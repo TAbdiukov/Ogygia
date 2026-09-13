@@ -113,7 +113,7 @@
     "secondary_width": 96,
     "secondary_height": 64,
     "secondary_flush": 18643192,
-    "show_secondary": false,
+    "show_secondary": true,
     "plane_order": [
       0,
       1

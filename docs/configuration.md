@@ -97,7 +97,7 @@ Windowed runs continue until closed by default. Use an explicit --max-quanta bud
 - sim.operator_name (--operator-name) selects EF-SPN and the local operator, 1–16 printable ASCII characters without `%` in local mode. sim.imsi, sim.iccid, sim.pin and sim.pin_required configure the synthetic local card. Card-file updates remain in memory for this process; phone NOR settings still use the separate NVRAM file. The default PIN is1234 and starts disabled.
 - sim.service_quantum bounds native UART service slices; default1000 instructions. SIM initialization can take substantially more host quanta than absent-card startup.
 - audio.enabled (--mute disables it), audio.volume (--volume,0–1), audio.playback and audio.keyclick_fallback control output. Headless mode captures audio without opening a playback device. audio.wav_dump enables audio.wav in the run's output folder. The supported original SMAF wave and fallback keyclick remain separately identified in snapshots.
-- --at-console reads terminal lines while emulation continues; --at-script accepts command lines or a JSON string array. Responses come from the original parser. See at-console.md for local console controls and limits.
+- The AT console reads terminal lines by default and announces this at startup. --no-at-console disables it; --at-console explicitly enables it; --at-script accepts command lines or a JSON string array. Responses come from the original parser. See at-console.md for local console controls and limits.
 
 
 `network.local_registration=true` enables the [local mobility endpoint](local-network.md)
@@ -106,3 +106,5 @@ responses. `battery.full=true` supplies charged ADC channel11 input while the
 original averaging and thresholds run; see [battery](battery.md). Set either
 false to disable that policy independently. CLI summaries and snapshots identify
 the policies and their observed native state.
+
+The main and secondary LCD are visible by default (`display.show_secondary=true`). Use `--set display.show_secondary=false` to hide the secondary display.

@@ -328,3 +328,22 @@ pending host work and no active injected service, the next quantum ends one
 instruction earlier. Every instruction still executes and callback safety checks
 remain. The formerly failing Local Test operator run now completes with20 such
 sampling probes; the external-firmware regression retains that round quantum.
+
+
+## Default AT input and both LCDs (2026-09-14)
+
+The host AT stdin console is enabled by default and prints a startup notice
+explaining command entry, help, and opt-out. `--no-at-console` disables terminal
+input/output; script transcripts remain available. Native AT parsing is unchanged.
+`display.show_secondary` now defaults true in both built-in and shipped profiles.
+The existing layout renders the original secondary buffer below the main LCD.
+
+A default CLI/SDL run against the external firmware accepted piped AT and ATI
+without `--at-console`, completed both original replies, and displayed both LCDs.
+The captured 872x912 window was inspected; both LCD surfaces matched nearest-
+neighbor scaling of the original captured framebuffers. A separate run with
+both opt-outs had no AT commands executed and hid the secondary LCD. Existing
+host-UI/AT/startup/display checks passed, including the external-firmware AT test.
+
+Both rebuilt executables passed the same default window/AT-input check, plus
+the existing 400-quantum firmware/input and five-command AT package checks.

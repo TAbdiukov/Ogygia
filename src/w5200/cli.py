@@ -17,7 +17,8 @@ def main(argv=None):
     p.add_argument('--operator-name',help='SIM and local operator name (1-16 printable ASCII characters, no percent sign)')
     p.add_argument('--mute',action='store_true',help='Disable sound output')
     p.add_argument('--volume',type=float,help='Sound volume from 0 to 1')
-    p.add_argument('--at-console',action='store_true',help='Read AT commands from this terminal while the firmware runs')
+    p.add_argument('--at-console',action=argparse.BooleanOptionalAction,default=True,
+                   help='Read AT commands from this terminal while the firmware runs (enabled by default)')
     p.add_argument('--at-script',help='Text lines or JSON array of commands for the original AT parser')
     p.add_argument('--trace')
     p.add_argument('--output',default='artifacts/latest')
@@ -56,7 +57,7 @@ def main(argv=None):
                 elif row['origin']=='emulator': print('[emulator] '+row['text'],flush=True)
             machine.at.output=console_output
             machine.at.start_stdin()
-            print('AT console: enter commands; :help for host controls.',flush=True)
+            print('AT console enabled: type AT commands here and press Enter. :help for controls, :quit to close console input; --no-at-console disables it at startup.',flush=True)
         if args.at_script: machine.at.load_script(args.at_script)
         script=InputScript(args.input_script,config['input']) if args.input_script else None
         if not args.headless: ui=PygameUI(machine.display,config['input'])

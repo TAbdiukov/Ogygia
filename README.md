@@ -42,6 +42,8 @@ Both builds retain explicit firmware assertions and strict unknown-service diagn
 
 ## Controls and time
 
+Both the main and secondary LCD are visible by default. Hide the secondary LCD with `--set display.show_secondary=false`.
+
 The window uses physical SDL scancodes, independent of typed characters and Num Lock. Physical numpad `7 8 9` maps to phone `1 2 3`; numpad `4 5 6` maps to `4 5 6`; numpad `1 2 3` maps to `7 8 9`. Numpad0 is phone0, decimal is #, multiply is *, arrows navigate, Enter confirms, Escape is End/Power, F1 is Soft1, F2 is Call and Backspace is Back. Every known logical key also has a clickable button. Soft2 remains unassigned because its firmware code is unknown. See [controls](docs/controls.md).
 
 Host transitions call the original firmware key routine, which allocates and sends a native `0x1A01` message. Timers call the original tick routine from a safe native task context. This is an explicit host callback mechanism, not a claim to reproduce historical interrupt wiring. Callback context includes banked CPU state and survives native task switches. The scheduler's idle context defers callbacks until an evidenced safe task is available.
@@ -54,7 +56,7 @@ The measured 400-quantum firmware/input workload improved from **86.02 to 5.92 s
 
 ## AT console
 
-Use `--at-console` for a local terminal console, or `--at-script examples/at-basic.txt` for repeatable commands while the phone runs:
+The AT console is enabled by default and announces itself at startup. Type commands in the terminal and press Enter. Use `--no-at-console` to disable console input/output, or `--at-script examples/at-basic.txt` for repeatable commands while the phone runs:
 
 ```powershell
 .\dist\w5200emu-debug\w5200emu-debug.exe C:\path\to\firmware.bif --at-console --max-quanta 0

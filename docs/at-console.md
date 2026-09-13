@@ -2,7 +2,7 @@
 
 The console sends input to the loaded firmware's original AT parser on task 29. Its replies come from original transmit messages to task 28. The emulator does not implement substitute `AT`, `ATI`, `+CSQ` or `+COPS` handlers and never supplies a blanket `OK` for unknown commands.
 
-From a packaged executable directory, open the local stdin console while the phone runs:
+The local stdin console is enabled by default, with a startup notice explaining how to enter commands. `--at-console` remains accepted; `--no-at-console` disables terminal input/output. From a packaged executable directory:
 
 ```powershell
 ./w5200emu-debug.exe C:/firmware/phone.bif --at-console --max-quanta 0 --output artifacts/at-session
@@ -22,7 +22,7 @@ For scripted/headless operation, create a text file containing one command per l
 
 Blank text-file lines and lines beginning with `#` after whitespace are ignored. Each command is limited to 250 printable ASCII characters. The transport appends the firmware's current S3 terminator; the initial session waits for the original task's CR initialization. Commands are serialized. Firmware quiet mode or commands awaiting unimplemented hardware may produce no terminal reply; after 500 quanta the console records an explicit emulator timeout and proceeds. That timeout is not a firmware `ERROR` or `OK`.
 
-Every run writes `at-transcript.jsonl` in its output directory. Records identify `origin` as `host`, `firmware`, or `emulator`; firmware TX includes exact `raw_hex`, decoded text and the current command identifier. `snapshot.json`/`summary.json` include queued commands, active native work and completion counts. `--at-console` prints firmware text verbatim; diagnostic console messages have an `[emulator]` prefix. Without it, scripted responses remain in the transcript and trace.
+Every run writes `at-transcript.jsonl` in its output directory. Records identify `origin` as `host`, `firmware`, or `emulator`; firmware TX includes exact `raw_hex`, decoded text and the current command identifier. `snapshot.json`/`summary.json` include queued commands, active native work and completion counts. The default console prints firmware text verbatim; diagnostic console messages have an `[emulator]` prefix. With `--no-at-console`, scripted responses remain in the transcript and trace.
 
 Only colon-prefixed controls are emulator-owned:
 
