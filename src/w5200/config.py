@@ -13,7 +13,7 @@ DEFAULT = {
     "diagnostics": {"rtos_detail": False},
     "scheduler": {"quantum": 100000, "stack_alignment": 8, "max_quanta": 2000},
     "timer": {"callback": 0x1028991, "tick_hz": 100, "quanta_per_tick": 10, "enabled": True},
-    "mmio": {"gpio_latches": True, "native_audio_worker": True, "unsupported_smaf_failure": True, "null_text_store": True, "default": 0, "poll_limit": 10000, "shared_handshake": True, "dsp_init_completion": True, "defaults": {}, "clock_delay_reads": 2,
+    "mmio": {"gpio_latches": True, "native_audio_worker": True, "unsupported_smaf_failure": True, "null_text_store": True, "null_ringtone_store": True, "default": 0, "poll_limit": 10000, "shared_handshake": True, "dsp_init_completion": True, "defaults": {}, "clock_delay_reads": 2,
              "ranges": [[0x80450000,0x8000],[0x80460000,0x8000]], "pages": [0x10000000,0x18000000,0x20000000,0x80000000,0x80040000,0x80100000,
                        0x80140000,0x80180000,0x801C0000,0x80200000,0x80240000,0x80280000,
                        0x80380000,0x803C0000,0x80400000,0x8047F000,0x804C0000,0xC0000000,0xC0001000,0xC0002000]},

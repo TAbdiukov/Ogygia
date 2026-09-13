@@ -164,7 +164,7 @@ class Machine:
         uc.emu_stop()
     def map_memory(self):
         c=self.config["memory"]
-        if self.config["mmio"]["null_text_store"]:
+        if self.config["mmio"]["null_text_store"] or self.config["mmio"]["null_ringtone_store"]:
             self.map_region(0,4096,"scoped low-bus write sink; historical decoder UNKNOWN",UC_PROT_WRITE)
             self.uc.hook_add(UC_HOOK_MEM_WRITE,self.low_bus_store,begin=0,end=4095)
         self.map_region(self.firmware.base,len(self.firmware.data),"runtime image with command-store restoration",permissions(c["image_permissions"]))
@@ -193,7 +193,8 @@ class Machine:
         # passes args5/6=NULL, then this exact callee exit performs STRH to 0x1A.
         # No low-address read or instruction-fetch alias is made available.
         pc,sp=self.cpu.reg(15),self.cpu.reg(13)
-        matched=(address==0x1A and size==2 and pc==self.code_base+0x13020A
+        matched=(self.config["mmio"]["null_text_store"]
+                 and address==0x1A and size==2 and pc==self.code_base+0x13020A
                  and self.cpu.cpsr&0x20 and self.cpu.reg(4)==0)
         if matched:
             try:
@@ -201,6 +202,12 @@ class Machine:
                          and self.u32(sp+36)==self.code_base+0x12FFFD
                          and self.read(sp+40,8)==bytes(8))
             except UcError: matched=False
+        if not matched and self.null_ringtone_store(address,size,value):
+            self.low_bus_writes+=1
+            self.trace("cpu","null_ringtone_store_tolerated",address=address,width=size,value=value,
+                       confidence="TENTATIVE",policy="verified ringtone destructor flag store; write-only sink",
+                       caller=self.cpu.reg(14),**self.context())
+            return
         if not matched:
             self.pending=("trap",f"Unsupported low-address store: {address:#010x}, width={size}, pc={pc:#010x}")
             uc.emu_stop()
@@ -209,6 +216,34 @@ class Machine:
         self.trace("cpu","null_text_store_tolerated",address=address,width=size,value=value,
                    confidence="TENTATIVE",policy="exact original NULL text-wrapper store; write-only sink",
                    count=self.low_bus_writes,**self.context())
+    def null_ringtone_store(self,address,size,value):
+        # The native destructor frees/clears its local context before calling
+        # the stop helper. Only its expired playing-flag write is tolerated;
+        # the helper's native allocation/send of audio-stop 0x1A67 still runs.
+        # This is compatibility policy, not a confirmed historical bus alias.
+        if not self.config["mmio"]["null_ringtone_store"]: return False
+        pc,sp,owner=self.cpu.reg(15),self.cpu.reg(13),self.cpu.reg(4)
+        caller=self.code_base+0x1D3D27
+        if not (address==0x40C and size==1 and value==0
+                and pc==self.code_base+0x1D4170 and self.cpu.cpsr&0x20
+                and self.cpu.reg(0)==0x400 and self.cpu.reg(3)==0x400
+                and self.cpu.reg(1)==0 and self.cpu.reg(14)==caller):
+            return False
+        ram=self.config["memory"]["ram_base"]
+        end=ram+self.config["memory"]["ram_size"]
+        if not (ram<=sp<=end-40 and ram+12<=owner<=end-8): return False
+        try:
+            return (self.u32(sp+12)==caller and self.u32(sp+36)==0
+                    and self.u32(owner+4)==0
+                    and self.u32(owner-12)==self.code_base+0x1D3C91
+                    and self.read(self.code_base+0x1D3D18,16)==bytes.fromhex(
+                        "05a856f6fbf86760059800f01bfa6ae0")
+                    and self.read(self.code_base+0x1D415C,54)==bytes.fromhex(
+                        "80b582b00c4f69460ccf0cc1002101239b02c01801736a4604210848"
+                        "55f69cfb0199402008706946082055f6a7fa02b080bc08bc1847"))
+        except UcError:
+            return False
+
     def bus_write(self,device,address,size,value):
         # Unicorn reports the original STR/STRH width here, before mmio_map
         # splits unaligned transactions. Dispatch once at that original width.

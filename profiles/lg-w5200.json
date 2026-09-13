@@ -59,6 +59,7 @@
     "native_audio_worker": true,
     "unsupported_smaf_failure": true,
     "null_text_store": true,
+    "null_ringtone_store": true,
     "default": 0,
     "poll_limit": 10000,
     "shared_handshake": true,

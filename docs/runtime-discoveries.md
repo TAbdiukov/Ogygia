@@ -551,3 +551,31 @@ callbacks, the same final phonebook frame, and all 15 firmware milestones.
 Their package validator uses deterministic ticks (one per quantum) so a fast
 host cannot exhaust its instruction budget before wall-clock-scheduled keys.
 Both standard bootstrap/input/AT package checks and content audits passed.
+
+
+## Ring-tone destructor and expired-context flag (2026-09-14)
+
+The Ring-tone report reproduced with fresh isolated NVRAM at exactly Thumb PC
+0x011D4168, writing one zero byte to 0x40C. Native task 63 returns GUI event
+0x3808/status 5 for request 0x231B; firmware then closes the ringtone window and
+requests its List empty banner. This disproves an initial allocator-corruption
+hypothesis: R0=0x400 comes from adding 0x400 to a null argument.
+
+The original destructor at 0x011D3D10 calls free-and-clear, clears the owner,
+reloads the null local and calls the stop helper. Native free itself clears the
+pointer at 0x01029F6A, matching the reference C. The helper uses this pointer only
+for the playing-flag write; it then allocates/sends its original four-byte
+0x1A67 audio-stop to task 8. The new independently configurable
+mmio.null_ringtone_store policy tolerates only this write after checking both
+instruction sequences, register/stack/owner provenance and confirmed RAM bounds.
+Other low writes, reads and fetches remain diagnostic; valid live state still
+receives the original flag write. The historical bus interpretation remains
+TENTATIVE. See [Ring-tone evidence and validation](ringtone.md).
+
+The helper is outside the resident HLE range, so no high-address pointer guard
+applies. The fix passed 139 relevant checks with the external BIF and no skips,
+plus a copied saved-NVRAM run. Repeated Ring-tone opening/Back completed all
+16 physical press/release callbacks and both original task8 audio-stop receipts.
+Disabling the policy restored the exact diagnostic. Rebuilt debug/release
+packages passed the ringtone path and all 15 firmware milestones, as well as
+the existing physical-input and AT baseline validations.

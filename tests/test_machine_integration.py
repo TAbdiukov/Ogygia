@@ -220,9 +220,10 @@ def test_write_sink_does_not_expose_instruction_fetch(machine):
 
 
 
-def test_disabling_null_text_store_keeps_low_memory_unmapped(machine, tmp_path):
+def test_disabling_low_bus_policies_keeps_low_memory_unmapped(machine, tmp_path):
     config = load_config()
     config['mmio']['null_text_store'] = False
+    config['mmio']['null_ringtone_store'] = False
     config['nvram']['path'] = None
     config['boot']['assertions'] = False
     config['timer']['enabled'] = False
