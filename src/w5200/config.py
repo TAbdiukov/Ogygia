@@ -23,7 +23,7 @@ DEFAULT = {
     "input": {"callback": 0x104C679, "message_id": 0x1A01, "destination": 64, "allow_any": False, "numpad_arrangement": "phone", "bindings": [], "virtual_rows": []},
     "at": {"enabled": True},
     "audio": {"enabled": True, "volume": 0.25, "playback": True, "keyclick_fallback": True, "sample_rate": 22050, "click_frequency": 1000, "click_duration_ms": 45, "wav_dump": True},
-    "sim": {"presence_detection": True, "inserted": False, "operator_name": "Kaleidoscope", "imsi": "001010123456789", "iccid": "89010000000000000001", "pin": "1234", "pin_required": False, "service_quantum": 1000},
+    "sim": {"presence_detection": True, "inserted": False, "operator_name": "NTS", "imsi": "001010123456789", "iccid": "89010000000000000001", "pin": "1234", "pin_required": False, "service_quantum": 1000},
     "network": {"local_registration": True},
     "battery": {"full": True},
     "nvram": {"base": 0x1700000, "size": 0x100000, "sector_size": 0x10000, "path": "phone.nv", "fresh": False, "read_only": False},

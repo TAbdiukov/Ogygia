@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--mode', choices=('debug', 'release'), default='release')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--nvram', type=Path)
-    parser.add_argument('--operator-name', default='Kaleidoscope')
+    parser.add_argument('--operator-name', default='NTS')
     parser.add_argument('--max-quanta', type=int, default=6000)
     parser.add_argument('--timeout', type=float, default=150)
     args = parser.parse_args()

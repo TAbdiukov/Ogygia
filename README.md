@@ -36,15 +36,22 @@ $env:W5200_FIRMWARE='C:\path\to\firmware.bif'
 
 The Windows build applies an application-local launcher compatibility step for Unicorn and verifies it with `--runtime-self-test`; it does not alter system security settings. The retained `launcher-compatibility.json` records the change.
 
-The current revision passed **755 checks** with the external firmware, plus **65 targeted lifecycle checks** and **109 UI/input checks** after final reset and Auto scale refinements. Coverage includes native SMS text entry, Reset/Delete NVRAM, both numpad mappings, live Emulation settings, Auto scale, local registration/operator display, native unavailable-call handling, full battery, safe-point recovery, language selection and saved-English reboot, a matched input/no-input comparison, and both CPU observer backends. Both Windows builds passed all 15 reported bootstrap/GUI/input milestones in 400-quanta runs with both key callbacks complete.
+The toolbar/NTS update passed **209 relevant checks** with the external firmware,
+covering display geometry, host actions, SIM/operator overrides, native AT and
+reset/NVRAM behavior. A separate original-firmware idle run displayed NTS on
+both LCDs and returned NTS through `AT+COPS?`. Both Windows builds passed all
+15 reported bootstrap/GUI/input milestones in 400-quanta runs with both key
+callbacks complete. Earlier full-suite and compatibility evidence is retained
+in [runtime discoveries](docs/runtime-discoveries.md).
 
 Both builds retain explicit firmware assertions and strict unknown-service diagnostics. Release optimizes Python bytecode and removes docstrings; native CPU execution uses the same Unicorn library. The test firmware environment variable enables actual bootstrap, native callback, flash, original audio-worker and key/frame-causality regressions. Without it those runtime-input tests skip. The test runner disables its faulthandler plugin because this Windows Unicorn build emits a handled native exception during its initial register probe; normal source runs/tests complete successfully.
 
 ## Controls and time
 
-Open **Emulation** at the top right to insert/eject the SIM, show/hide the
-secondary LCD, choose Auto or fixed scale, switch the numpad arrangement,
-enable optional typing, toggle AT IO, reset the phone, or delete NVRAM.
+The top toolbar shows **Delete NVRAM | Reset | Insert SIM (F9) | Emulation**.
+The SIM button changes to **Eject SIM (F9)** when a card is inserted.
+Open **Emulation** to show/hide the secondary LCD, choose Auto or fixed scale,
+switch the numpad arrangement, enable optional typing, or toggle AT IO.
 The footer reads **With 🩶 by Tim Abdiukov**.
 
 **Auto** is the default scale. It chooses the floored whole-pixel zoom from the
@@ -99,12 +106,12 @@ Input executes the firmware's original task-29 parser; replies are observed from
 Before the first main LCD flush, the host displays an animated LG kaleidoscope. The firmware's own pixels replace it immediately, including its initial blank frame.
 
 ```powershell
-.\dist\w5200emu-debug\w5200emu-debug.exe C:\path\to\firmware.bif --sim --operator-name "Kaleidoscope" --at-console
+.\dist\w5200emu-debug\w5200emu-debug.exe C:\path\to\firmware.bif --sim --operator-name "NTS" --at-console
 ```
 
-An initialized SIM now registers with a local simulated cell, leaves Searching, and displays the configured operator (default Kaleidoscope). Outgoing service establishment receives native unavailable responses. The battery defaults to fully charged through the original ADC/averaging path. See [local network](docs/local-network.md) and [battery](docs/battery.md). Disable either policy with `--set network.local_registration=false` or `--set battery.full=false`.
+An initialized SIM now registers with a local simulated cell, leaves Searching, and displays the configured operator (default NTS). Outgoing service establishment receives native unavailable responses. The battery defaults to fully charged through the original ADC/averaging path. See [local network](docs/local-network.md) and [battery](docs/battery.md). Disable either policy with `--set network.local_registration=false` or `--set battery.full=false`.
 
-F9 or the SIM action in Emulation inserts/ejects the local test card. The original SIM driver reads its subscriber files, provider name and phonebook records. The provider is configurable through --operator-name or sim.operator_name. Card-file changes last for the process lifetime; the separate phone NVRAM persists normally. This does not provide a cellular network connection.
+F9 or the SIM toolbar button inserts/ejects the local test card. The original SIM driver reads its subscriber files, provider name and phonebook records. The provider is configurable through --operator-name or sim.operator_name. Card-file changes last for the process lifetime; the separate phone NVRAM persists normally. This does not provide a cellular network connection.
 
 Keys produce audible host tones. Supported original SMAF/Yamaha ADPCM wave assets also play through the host audio device. Use --mute, --volume 0.5, or audio.keyclick_fallback=false through --set to control sound. Headless runs write audio.wav without opening a speaker. See [sound](docs/audio.md) for decoder limits and provenance.
 

@@ -268,8 +268,7 @@ def test_numpad_arrangement_releases_old_mapping_before_accepting_new_press(ui):
 
 
 def test_reset_is_one_host_action_without_guest_key_input(ui):
-    click(ui, ui.menu_button)
-    assert click(ui, ui.menu_items["reset"]) == []
+    assert click(ui, ui.reset_button) == []
     assert ui.restart_requested == "reset"
     assert list(ui.host_commands) == [("reset", None)]
     assert not ui.menu_open
@@ -279,15 +278,14 @@ def test_reset_is_one_host_action_without_guest_key_input(ui):
 
 def test_delete_nvram_requires_explicit_delete_and_defaults_keyboard_to_cancel(ui):
     pg = ui.pg
-    click(ui, ui.menu_button)
-    click(ui, ui.menu_items["delete_nvram"])
+    click(ui, ui.delete_button)
     assert ui.delete_confirmation and not ui.host_commands
     key(ui, pg.K_RETURN, pg.KSCAN_RETURN)
     assert not ui.delete_confirmation and not ui.host_commands
-    click(ui, ui.menu_items["delete_nvram"])
+    click(ui, ui.delete_button)
     click(ui, ui.delete_cancel_rect)
     assert not ui.delete_confirmation and not ui.host_commands
-    click(ui, ui.menu_items["delete_nvram"])
+    click(ui, ui.delete_button)
     assert click(ui, ui.delete_confirm_rect) == []
     assert list(ui.host_commands) == [("delete_nvram", None)]
     assert ui.restart_requested == "delete_nvram"

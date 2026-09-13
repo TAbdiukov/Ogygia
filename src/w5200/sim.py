@@ -16,7 +16,7 @@ class SimCard:
         self.config=dict(config)
         self.trace=trace or (lambda *a,**k:None)
         self.inserted=bool(config.get('inserted',False))
-        self.operator_name=config.get('operator_name','Kaleidoscope')
+        self.operator_name=config.get('operator_name','NTS')
         if not self.operator_name or len(self.operator_name.encode('ascii'))>16:
             raise ValueError('sim.operator_name must be 1 to 16 ASCII characters')
         imsi=config.get('imsi','001010123456789')

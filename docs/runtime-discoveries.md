@@ -445,3 +445,29 @@ with the external firmware; 109 UI/input checks passed after adding exact Auto
 floor and large-resolution cases. Both final executable builds passed all 15 bootstrap/GUI/key milestones, both
 key callbacks and five original AT commands against the external image. Their
 key-driven framebuffer hash remains unchanged. Package audits passed.
+
+
+## Toolbar actions and NTS default (2026-09-14)
+
+Delete NVRAM, Reset and Insert/Eject SIM (F9) now sit immediately left of
+Emulation in that order. The dropdown retains its five configuration options.
+The action row fits at the minimum window size; a narrow window abbreviates
+or omits the duplicate inline title while retaining the OS window title.
+Delete still requires explicit confirmation, with Cancel initially selected;
+SIM remains a host presence transition, and F9 retains the same behavior.
+Neither the action row nor its clicks alter guest LCD buffers or keypad codes.
+
+NTS replaces Kaleidoscope in the built-in profile and SIM constructor fallback.
+Operator-name overrides remain supported. The external firmware's own main
+and secondary idle LCDs both rendered NTS, and the original AT parser returned
+`+COPS: 0,0,"NTS"`. Local registration remained stable for 1003 ticks after the
+unavailable-call check. Runtime evidence is in the ignored
+`artifacts/toolbar-nts-real/validation.json` and `window.png`; the run used
+fresh isolated NVRAM, never the user's saved data.
+
+The 209 relevant UI/configuration/SIM/operator/session/AT/network tests passed
+with the external firmware enabled. Both final packages passed all 15 bootstrap/GUI/key milestones, both key
+callbacks, and five original AT commands against the external image. Their
+runtime summaries confirm NTS as the default SIM name. Package audits passed. Existing explicit
+operator overrides are retained when updating an installed custom profile;
+only an old Kaleidoscope default is migrated to NTS.

@@ -154,7 +154,7 @@
   "sim": {
     "presence_detection": true,
     "inserted": false,
-    "operator_name": "Kaleidoscope",
+    "operator_name": "NTS",
     "imsi": "001010123456789",
     "iccid": "89010000000000000001",
     "pin": "1234",

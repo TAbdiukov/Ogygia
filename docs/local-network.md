@@ -2,7 +2,7 @@
 
 An inserted, initialized test SIM now registers with one local simulated cell.
 The original firmware leaves Searching and shows the configured operator,
-default Kaleidoscope. `--operator-name` / `sim.operator_name` overrides both SIM
+default NTS. `--operator-name` / `sim.operator_name` overrides both SIM
 and network identity. The original idle screen limits labels to 11 characters;
 SIM and AT retain all 16 supported characters. Names must be printable ASCII
 without percent signs, which the native formatter reserves.

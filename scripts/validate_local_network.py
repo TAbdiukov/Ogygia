@@ -19,7 +19,7 @@ from w5200.trace import Trace
 SEARCH_TIMERS = (0x080FC6FC, 0x080FC708, 0x080FC714, 0x080FC720)
 
 
-def validate(firmware, output, operator='Kaleidoscope', *, reinsert=False):
+def validate(firmware, output, operator='NTS', *, reinsert=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     config = load_config()
@@ -137,7 +137,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('firmware')
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--operator-name', default='Kaleidoscope')
+    parser.add_argument('--operator-name', default='NTS')
     parser.add_argument('--reinsert', action='store_true', help='Also require complete original SIM reinsertion')
     args = parser.parse_args()
     return bool(validate(args.firmware, args.output, args.operator_name, reinsert=args.reinsert)['error'])

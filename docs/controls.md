@@ -17,7 +17,14 @@ firmware buffer continues to update.
 
 ## Emulation menu and Auto scale
 
-Open **Emulation** at the top right of the window to change these live options:
+The top toolbar places **Delete NVRAM**, **Reset**, and **Insert SIM (F9)**
+immediately to the left of **Emulation**, in that order. The SIM label changes
+to **Eject SIM (F9)** when inserted. Delete NVRAM keeps its confirmation, with
+Cancel selected initially; Reset and SIM controls act directly. These controls
+remain visible while the configuration dropdown is closed. At narrow widths,
+the inline title is shortened or hidden so the actions remain accessible.
+
+Open **Emulation** to change these live options:
 
 - **Show secondary screen** hides or restores the original secondary LCD.
 - **Scale** has an **Auto** button, **- / +** controls, and an editable numeric
@@ -34,11 +41,6 @@ Open **Emulation** at the top right of the window to change these live options:
   **Original** (PC Numpad7 is phone 7, matching the PC key labels). Held phone
   keys are released before the mapping changes. Explicit custom bindings retain
   precedence.
-- **Insert SIM / Eject SIM** controls the local test card; F9 remains its shortcut.
-- **Reset** restarts the firmware while retaining saved phone data and current
-  host settings.
-- **Delete NVRAM...** shows a confirmation before deleting saved phone data and
-  restarting. **Cancel** is the initial keyboard selection.
 
 The window is resizable. Auto starts within the current desktop's dimensions
 with room for window decorations and follows subsequent resizing. The available

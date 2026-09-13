@@ -15,7 +15,7 @@ def main():
     parser.add_argument('firmware')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--nvram', type=Path)
-    parser.add_argument('--operator-name', default='Kaleidoscope')
+    parser.add_argument('--operator-name', default='NTS')
     parser.add_argument('--seconds', type=float, default=45)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -71,6 +71,7 @@ def main():
         result.update(wall_seconds=time.monotonic()-start, quanta=m.quanta, ticks=m.virtual_ticks,
                       milestones=m.milestones, network=m.network.snapshot(), battery=m.battery.snapshot(),
                       at=m.at.snapshot(), cpu=m.cpu.snapshot())
+        ui.pg.image.save(ui.screen,str(args.output/'window.png'))
         m.audio.close(); m.flash.save(); m.snapshot('local_phone_validation'); ui.close(); trace.close()
         (args.output/'validation.json').write_text(json.dumps(result, indent=2), encoding='utf8')
         print(json.dumps({k:v for k,v in result.items() if k not in ('cpu','milestones','network','battery','at')}), flush=True)

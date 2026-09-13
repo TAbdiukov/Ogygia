@@ -94,8 +94,8 @@ Validation: the actual `load_config` implementation loaded both shipped `profile
 Windowed runs continue until closed by default. Use an explicit --max-quanta budget for a bounded window run; headless runs retain the configured finite budget.
 
 - display.startup_logo enables the animated LG kaleidoscope until the first main LCD flush. It never writes guest framebuffer memory.
-- sim.inserted chooses startup card presence (--sim). F9 or the Emulation SIM action requests insertion/removal during execution through the original detector. sim.presence_detection=false disables the scoped host presence predicate.
-- sim.operator_name (--operator-name) selects EF-SPN and the local operator, 1–16 printable ASCII characters without `%` in local mode. sim.imsi, sim.iccid, sim.pin and sim.pin_required configure the synthetic local card. Card-file updates remain in memory for this process; phone NOR settings still use the separate NVRAM file. The default PIN is1234 and starts disabled.
+- sim.inserted chooses startup card presence (--sim). F9 or the SIM toolbar button requests insertion/removal during execution through the original detector. sim.presence_detection=false disables the scoped host presence predicate.
+- sim.operator_name (--operator-name, default NTS) selects EF-SPN and the local operator, 1–16 printable ASCII characters without `%` in local mode. sim.imsi, sim.iccid, sim.pin and sim.pin_required configure the synthetic local card. Card-file updates remain in memory for this process; phone NOR settings still use the separate NVRAM file. The default PIN is1234 and starts disabled.
 - sim.service_quantum bounds native UART service slices; default1000 instructions. SIM initialization can take substantially more host quanta than absent-card startup.
 - audio.enabled (--mute disables it), audio.volume (--volume,0–1), audio.playback and audio.keyclick_fallback control output. Headless mode captures audio without opening a playback device. audio.wav_dump enables audio.wav in the run's output folder. The supported original SMAF wave and fallback keyclick remain separately identified in snapshots.
 - The AT console reads terminal lines by default and announces this at startup. --no-at-console disables it; --at-console explicitly enables it; --at-script accepts command lines or a JSON string array. Responses come from the original parser. See at-console.md for local console controls and limits.
@@ -109,8 +109,8 @@ false to disable that policy independently. CLI summaries and snapshots identify
 the policies and their observed native state.
 
 The **Emulation** dropdown includes secondary display visibility, Auto/fixed
-scale, numpad arrangement, Allow any input, AT IO, SIM insertion/removal, Reset,
-and Delete NVRAM. Menu changes last for this run;
+scale, numpad arrangement, Allow any input and AT IO. Delete NVRAM, Reset and
+SIM insertion/removal are adjacent toolbar controls. Menu changes last for this run;
 use `--set` or save a profile to choose startup settings. Hiding the secondary
 LCD affects presentation only; the firmware still owns and flushes both buffers.
 

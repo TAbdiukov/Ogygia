@@ -109,7 +109,8 @@ class Display:
 class PygameUI:
     """Resizable host UI; all guest input still belongs to the machine."""
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
-    MENU_NAMES = ("secondary", "scale", "allow_any", "at", "numpad", "sim", "reset", "delete_nvram")
+    TOOLBAR_WIDTH = 112 + 58 + 128 + 116 + 3 * 8
+    MENU_NAMES = ("secondary", "scale", "allow_any", "at", "numpad")
     def __init__(self, display, controls_config=None, emulation_config=None):
         import pygame
         from .input import PhysicalKeyMap, VIRTUAL_ROWS, LABELS
@@ -184,7 +185,7 @@ class PygameUI:
         if self.show_secondary:
             width = max(width, cfg.get("secondary_width", 96) * scale)
             bottom += 38 + cfg.get("secondary_height", 64) * scale
-        return width + 360, max(bottom + 24, 48 + len(self.rows) * 43 + 48)
+        return max(width + 360, self.TOOLBAR_WIDTH + 40), max(bottom + 24, 48 + len(self.rows) * 43 + 48)
 
     def fit_scale(self, size):
         """Floor the available LCD area; Auto is not capped by manual zoom."""
@@ -197,7 +198,7 @@ class PygameUI:
             height += cfg.get("secondary_height", 64)
             chrome_height += 38
         keypad_height = 48 + len(self.rows) * 43 + 48
-        if size[1] < keypad_height:
+        if size[1] < keypad_height or size[0] < self.TOOLBAR_WIDTH + 40:
             return 1
         return max(1, min((int(size[0]) - 360) // width,
                           (int(size[1]) - chrome_height) // height))
@@ -220,8 +221,17 @@ class PygameUI:
             for column, key in enumerate(row):
                 rect = pg.Rect(x + cell_w * column, 48 + row_index * 43, cell_w - 5, 37)
                 self.buttons.append((rect, key, self.labels.get(key, key)))
-        self.menu_button = pg.Rect(self.screen.get_width() - 150, 8, 130, 30)
-        self.menu_rect = pg.Rect(self.screen.get_width() - 324, 43, 304, 390)
+        # The four controls fit the minimum 488px window without borrowing
+        # any LCD area. A compact title uses only the remaining header space.
+        toolbar_x = self.screen.get_width() - 20 - self.TOOLBAR_WIDTH
+        self.delete_button = pg.Rect(toolbar_x, 8, 112, 30)
+        self.reset_button = pg.Rect(self.delete_button.right + 8, 8, 58, 30)
+        self.sim_button = pg.Rect(self.reset_button.right + 8, 8, 128, 30)
+        self.menu_button = pg.Rect(self.sim_button.right + 8, 8, 116, 30)
+        self.toolbar_actions = {"delete_nvram": self.delete_button,
+                                "reset": self.reset_button, "sim": self.sim_button}
+        self.menu_rect = pg.Rect(self.screen.get_width() - 324, 43, 304,
+                                len(self.MENU_NAMES) * 43 + 46)
         mx, my = self.menu_rect.topleft
         self.menu_rows = [pg.Rect(mx + 8, my + 10 + i * 43, 288, 36) for i in range(len(self.MENU_NAMES))]
         self.menu_items = dict(zip(self.MENU_NAMES, self.menu_rows))
@@ -233,7 +243,6 @@ class PygameUI:
         ny = self.menu_items["numpad"].centery - 15
         self.numpad_original_rect = pg.Rect(mx + 79, ny, 93, 30)
         self.numpad_phone_rect = pg.Rect(mx + 178, ny, 108, 30)
-        self.sim_button = self.menu_items["sim"]
         self.confirm_rect = pg.Rect(mx, my, 304, 150)
         self.delete_confirm_rect = pg.Rect(mx + 16, my + 99, 128, 32)
         self.delete_cancel_rect = pg.Rect(mx + 160, my + 99, 128, 32)
@@ -337,14 +346,7 @@ class PygameUI:
 
     @property
     def sim_label(self):
-        label = "Eject SIM [F9]" if self.sim_inserted else "Insert SIM [F9]"
-        if self.sim_inserted and self.sim_operator_name:
-            candidate = label + " | " + self.sim_operator_name
-            while self.small.size(candidate)[0] > self.sim_button.width - 16:
-                candidate = candidate[:-1]
-            if len(candidate) > len(label) + 3:
-                label = candidate
-        return label
+        return "Eject SIM (F9)" if self.sim_inserted else "Insert SIM (F9)"
 
     def _release_all(self):
         self.sim_key_held = self.sim_mouse_held = False
@@ -401,14 +403,6 @@ class PygameUI:
             self.set_option("at.enabled", not self.at_enabled)
         elif row == 4:
             self.set_option("input.numpad_arrangement", "original" if self.numpad_arrangement == "phone" else "phone")
-        elif row == 5:
-            self.host_commands.append("sim_toggle")
-        elif row == 6:
-            self._request_restart("reset")
-        elif row == 7:
-            self.delete_confirmation = True
-            self.delete_focus = 1
-            self.dirty = True
 
     def _request_restart(self, action):
         self.host_commands.append((action, None))
@@ -446,10 +440,6 @@ class PygameUI:
         else:
             for index, rect in enumerate(self.menu_rows):
                 if rect.collidepoint(pos):
-                    if index == 5:
-                        if self.sim_mouse_held:
-                            break
-                        self.sim_mouse_held = True
                     self.scale_editing = False
                     self.scale_error = ""
                     self._activate_menu_row(index)
@@ -545,6 +535,27 @@ class PygameUI:
                     events.append(result)
                     self.dirty = True
             elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                if self.delete_confirmation:
+                    self._menu_click(event.pos)
+                    continue
+                action = next((name for name, rect in self.toolbar_actions.items()
+                               if rect.collidepoint(event.pos)), None)
+                if action is not None:
+                    if action == "sim" and self.sim_mouse_held:
+                        continue
+                    events.extend(self._release_all())
+                    self._close_menu()
+                    if action == "sim":
+                        self.sim_mouse_held = True
+                        self.host_commands.append("sim_toggle")
+                    elif action == "reset":
+                        self._request_restart("reset")
+                    else:
+                        self.menu_open = self.delete_confirmation = True
+                        self.delete_focus = 1
+                        self._sync_text_input()
+                    self.dirty = True
+                    continue
                 if self.menu_button.collidepoint(event.pos):
                     events.extend(self._release_all())
                     if self.menu_open:
@@ -576,6 +587,13 @@ class PygameUI:
 
     def _draw_menu(self):
         pg = self.pg
+        for name, label in (("delete_nvram", "Delete NVRAM"), ("reset", "Reset"),
+                            ("sim", self.sim_label)):
+            rect = self.toolbar_actions[name]
+            color = (64, 129, 145) if name == "sim" and self.sim_mouse_held else (48, 59, 74)
+            pg.draw.rect(self.screen, color, rect, border_radius=5)
+            rendered = self.small.render(label, True, (242, 244, 248))
+            self.screen.blit(rendered, rendered.get_rect(center=rect.center))
         pg.draw.rect(self.screen, (68, 112, 132) if self.menu_open else (48, 59, 74),
                      self.menu_button, border_radius=5)
         label = self.small.render("Emulation  " + ("-" if self.menu_open else "+"), True, (242, 244, 248))
@@ -600,7 +618,7 @@ class PygameUI:
         for index, (label, enabled) in enumerate([
                 ("Show secondary screen", self.show_secondary), ("Scale", None),
                 ("Allow any input", self.allow_any), ("AT input / output", self.at_enabled),
-                ("Numpad", None), (self.sim_label, None), ("Reset", None), ("Delete NVRAM...", None)]):
+                ("Numpad", None)]):
             rect = self.menu_rows[index]
             if index == self.menu_focus:
                 pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
@@ -658,7 +676,11 @@ class PygameUI:
         pg = self.pg
         self.screen.fill((26, 31, 39))
         title = "LG W5200 | startup" if splash_index is not None else "LG W5200 | firmware LCD"
-        self.screen.blit(self.font.render(title, True, (237, 241, 246)), (20, 18))
+        title_width = self.delete_button.left - 32
+        if self.font.size(title)[0] > title_width:
+            title = "LG W5200"
+        if self.font.size(title)[0] <= title_width:
+            self.screen.blit(self.font.render(title, True, (237, 241, 246)), (20, 18))
         for name, rect in (("main", self.main_rect), ("secondary", self.secondary_rect)):
             if rect is None:
                 continue

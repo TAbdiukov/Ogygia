@@ -1,6 +1,6 @@
 # Local test SIM
 
-Launch with `--sim --operator-name "Kaleidoscope"`. F9 or the SIM button requests insertion/ejection while the emulator runs. The button reports host card presence; `sim.firmware_ready` in the snapshot reports the original firmware's current acknowledgement. The historical `sim_ready` milestone stays recorded after removal.
+Launch with `--sim --operator-name "NTS"`. F9 or the SIM toolbar button beside Emulation requests insertion/ejection while the emulator runs. The button reports host card presence; `sim.firmware_ready` in the snapshot reports the original firmware's current acknowledgement. The historical `sim_ready` milestone stays recorded after removal.
 
 The card has a minimal T=0 ATR and a stateful GSM SIM filesystem. The original serial driver sends APDU bytes and receives procedure bytes/status/data through the emulated UART. Supported operations include file selection, GET RESPONSE/STATUS, transparent and record reads/updates, CHV1/PIN verification and retries, PIN enable/disable, and file invalidation/rehabilitation. Unknown files or commands return explicit errors. Authentication is unsupported; no operator network is simulated.
 

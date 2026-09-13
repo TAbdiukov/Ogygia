@@ -13,6 +13,7 @@ def test_new_defaults_and_integer_profile_compatibility(tmp_path):
     assert config['display']['show_secondary'] is True
     assert config['input']['allow_any'] is False
     assert config['at']['enabled'] is True
+    assert config['sim']['operator_name']=='NTS'
     profile=tmp_path/'old-profile.json'
     profile.write_text(json.dumps({'display':{'scale':4}}),encoding='utf8')
     assert load_config(profile)['display']['scale']==4
