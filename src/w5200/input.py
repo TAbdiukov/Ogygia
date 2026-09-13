@@ -21,7 +21,7 @@ LOGICAL_KEYS = {
 # Back/raw 15 is Clear/C; at idle it invokes the separate Voice Memo shortcut.
 LABELS = {**{f"Digit{i}": str(i) for i in range(10)},
     "EndPower": "End / power", "VolumeUp": "Volume +", "VolumeDown": "Volume -",
-    "Star": "*", "Hash": "#", "SendCall": "Call", "Soft1": "Soft 1", "Soft2": "Names / Back",
+    "Star": "*", "Hash": "#", "SendCall": "Call", "Soft1": "Soft 1", "Soft2": "Back",
     "Confirm": "OK", "Up": "Up", "Down": "Down", "Left": "Left", "Right": "Right",
     "Back": "Clear / C", "HookOff": "Hook off", "HookOn": "Hook on",
     "FlipOpen": "Flip open", "FlipClosed": "Flip closed"}

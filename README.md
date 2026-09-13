@@ -51,7 +51,7 @@ Converter digit entry now preserves the original numeric routine through a
 verified Thumb-to-ARM compatibility rule. See [Converter validation](docs/converter.md)
 for the reproduced crash, all-digit editing regression and arithmetic checks.
 
-Names now uses the confirmed right softkey (upper-right **Names / Back**, or
+Names now uses the confirmed right softkey (upper-right **Back**, or
 **F3**). Its update passed 148 relevant checks with external firmware and a
 separate copied-NVRAM/SIM-insertion run. See [Names validation](docs/names.md).
 
@@ -94,7 +94,7 @@ unsupported characters do not acquire invented handset-key codes. Existing
 handset navigation and physical numpad mappings continue to work. See
 [controls](docs/controls.md) for the exact limits.
 
-The handset controls use physical SDL scancodes, independent of typed characters and Num Lock. Physical numpad `7 8 9` maps to phone `1 2 3`; numpad `4 5 6` maps to `4 5 6`; numpad `1 2 3` maps to `7 8 9`. Numpad0 is phone0, decimal is #, multiply is *, arrows navigate, Enter confirms, Escape is End/Power, F1 is Soft1, F2 is Call, F3 is Soft2 (Names / Back), and Backspace is Clear/C. The upper-right on-screen button is Names / Back; Clear/C is separate beside the volume controls. Every known logical key also has a clickable button. See [controls](docs/controls.md).
+The handset controls use physical SDL scancodes, independent of typed characters and Num Lock. Physical numpad `7 8 9` maps to phone `1 2 3`; numpad `4 5 6` maps to `4 5 6`; numpad `1 2 3` maps to `7 8 9`. Numpad0 is phone0, decimal is #, multiply is *, arrows navigate, Enter confirms, Escape is End/Power, F1 is Soft1, F2 is Call, F3 is Soft2 (Back), and Backspace is Clear/C. The upper-right on-screen button is Back; it opens Names from the idle screen. Clear/C is separate beside the volume controls. Every known logical key also has a clickable button. See [controls](docs/controls.md).
 
 Host transitions call the original firmware key routine, which allocates and sends a native `0x1A01` message. Timers call the original tick routine from a safe native task context. This is an explicit host callback mechanism, not a claim to reproduce historical interrupt wiring. Callback context includes banked CPU state and survives native task switches. The scheduler's idle context defers callbacks until an evidenced safe task is available.
 

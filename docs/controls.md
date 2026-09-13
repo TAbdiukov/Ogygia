@@ -112,7 +112,7 @@ binding trace. The clickable keypad exposes every implemented logical key.
 | Upper right erase position / Backspace | Clear/C (legacy logical name `Back`, code 15) |
 | First function position / F1 | Soft key 1 |
 | Function position right of F1 / F2 | Send / call |
-| Third function position / F3 | Right softkey / Names / Back (code 21) |
+| Third function position / F3 | Right softkey / Back (code 21; opens Names from idle) |
 | Editing cluster upper right / PageUp | Volume up |
 | Editing cluster below PageUp / PageDown | Volume down |
 | Function positions F5 and F6 | Flip open and closed |
