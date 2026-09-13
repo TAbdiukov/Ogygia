@@ -46,6 +46,11 @@ in [runtime discoveries](docs/runtime-discoveries.md).
 
 Both builds retain explicit firmware assertions and strict unknown-service diagnostics. Release optimizes Python bytecode and removes docstrings; native CPU execution uses the same Unicorn library. The test firmware environment variable enables actual bootstrap, native callback, flash, original audio-worker and key/frame-causality regressions. Without it those runtime-input tests skip. The test runner disables its faulthandler plugin because this Windows Unicorn build emits a handled native exception during its initial register probe; normal source runs/tests complete successfully.
 
+The Converter fix passed the full external-firmware suite: **821 checks, no skips**.
+Converter digit entry now preserves the original numeric routine through a
+verified Thumb-to-ARM compatibility rule. See [Converter validation](docs/converter.md)
+for the reproduced crash, all-digit editing regression and arithmetic checks.
+
 ## Controls and time
 
 The top toolbar shows **Delete NVRAM | Reset | Insert SIM (F9) | Emulation**.

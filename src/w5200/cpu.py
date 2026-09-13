@@ -10,7 +10,7 @@ stop cannot cancel Unicorn's store, and NOR command writes deliberately use odd
 bus addresses; this read-compatibility layer never intercepts those commands.
 Full Unicorn contexts retain banked architectural state.
 """
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_READ, UC_ERR_EXCEPTION, UC_ERR_READ_UNMAPPED, UC_ERR_READ_PROT
+from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_READ, UC_ERR_EXCEPTION, UC_ERR_READ_UNMAPPED, UC_ERR_READ_PROT, UC_HOOK_CODE
 from unicorn.arm_const import *
 from .trace import Trap
 from .native_hooks import NativeHooks
@@ -27,7 +27,7 @@ def ror32(value, amount):
 class UnicornCPU:
     def __init__(self, model="TI925T", *, arm7_unaligned=True, trace=None, memory_read=None,
                  halfword_policy="strict", halfword_sites=(), halfword_ram_ranges=(),
-                 native_hooks="auto"):
+                 native_hooks="auto", thumb_bx_pc_policy="strict", thumb_bx_pc_sites=()):
         self.uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         self.uc.ctl_set_cpu_model({"TI925T": UC_CPU_ARM_TI925T, "ARM926": UC_CPU_ARM_926}[model])
         # Preserve backend privileged reset state; do not apply firmware's 0xD3.
@@ -51,6 +51,17 @@ class UnicornCPU:
                or region[0] < 0 or region[1] <= 0 or sum(region) > 0x100000000
                for region in self.halfword_ram_ranges):
             raise ValueError("Halfword policy ranges must be valid guest RAM extents")
+        if thumb_bx_pc_policy not in {"strict", "word-align-scoped"}:
+            raise ValueError("thumb_bx_pc_policy must be strict or word-align-scoped")
+        self.thumb_bx_pc_policy = thumb_bx_pc_policy
+        self.thumb_bx_pc_sites = frozenset(thumb_bx_pc_sites)
+        if any(type(pc) is not int or not 14 <= pc <= MASK32 - 50 or pc & 3 != 2
+               for pc in self.thumb_bx_pc_sites):
+            raise ValueError("Thumb BX PC sites must be halfword-aligned non-word-aligned addresses")
+        self.thumb_bx_pc_branches = 0
+        self._pending_thumb_bx_pc = None
+        self.thumb_bx_pc_hooks = [self.uc.hook_add(UC_HOOK_CODE, self._thumb_bx_pc_hook,
+            begin=pc, end=pc) for pc in sorted(self.thumb_bx_pc_sites)]
         self.last_compatibility_event = None
         self.last_stop_reason = None
         self._pending_unaligned = None
@@ -282,11 +293,65 @@ class UnicornCPU:
                                              pattern="odd-destination-head" if head else "source-byte-repair")
         self.trace("cpu", "scoped_unaligned_ldrh", **self.last_compatibility_event)
 
+    def _thumb_bx_pc_hook(self, uc, address, size, user):
+        # Stop before the backend changes state or fetches a misaligned ARM word.
+        self._pending_thumb_bx_pc = dict(pc=address, size=size, cpsr=self.cpsr)
+        uc.emu_stop()
+
+    def _emulate_scoped_thumb_bx_pc(self, pending):
+        """TENTATIVE word-aligned fetch for one verified interworking thunk.
+
+        ARM ARM A7-33 calls non-word-aligned Thumb BX PC UNPREDICTABLE.
+        This is an explicit firmware policy, not a generic BX correction.
+        The following original soft-double routine still executes in Unicorn.
+        """
+        pc = pending["pc"]
+        def reject(reason):
+            self.last_stop_reason = "unsupported_thumb_bx_pc"
+            self.last_compatibility_event = dict(pending, reason=reason)
+            self.trace("cpu", "thumb_bx_pc_trap", **self.last_compatibility_event)
+            raise Trap(f"Thumb BX PC policy: {reason}; pc={pc:#010x}, cpsr={pending['cpsr']:#010x}")
+        if self.thumb_bx_pc_policy != "word-align-scoped" or pc not in self.thumb_bx_pc_sites:
+            reject("non-word-aligned Thumb BX PC is UNPREDICTABLE; no scoped policy")
+        if (self.reg(15) != pc or self.cpsr != pending["cpsr"]
+                or not pending["cpsr"] & 0x20 or pending["size"] != 2 or pc & 3 != 2):
+            reject("CPU context does not match the stopped Thumb instruction")
+        # PUSH {r2,lr}; BL site; POP r3; STR r2,[r3]; POP r3; BX r3; BX pc.
+        wrapper = (0xB504, 0xF000, 0xF804, 0xBC08, 0x601A, 0xBC08, 0x4718, 0x4778)
+        # Original ARM entry: zero handling, exponent extraction and normalization.
+        body = (0xE1B00080, 0x03310000, 0x01A00060, 0x03A02000,
+                0x012FFF1E, 0xE1A02AA0, 0xE1C00A82, 0xE1A00060,
+                0xE3320000, 0xE2422C03, 0xE24220FE, 0x0A000006)
+        expected = b"".join(word.to_bytes(2, "little") for word in wrapper)
+        expected += b"".join(word.to_bytes(4, "little") for word in body)
+        try:
+            actual = bytes(self.uc.mem_read(pc - 14, len(expected)))
+        except UcError as error:
+            reject(f"cannot read interworking thunk: {error}")
+        if actual != expected:
+            reject("configured site does not match the evidenced interworking thunk")
+        target = (pc + 4) & ~3
+        self.branch(target)
+        self.uc.reg_write(UC_ARM_REG_CPSR, pending["cpsr"] & ~0x20)
+        self.thumb_bx_pc_branches += 1
+        self.last_stop_reason = "scoped_thumb_bx_pc"
+        self.last_compatibility_event = dict(pending, next_pc=target,
+            policy="word-align-scoped", confidence="TENTATIVE", pattern_verified=True)
+        self.trace("cpu", "scoped_thumb_bx_pc", **self.last_compatibility_event)
+
+    def compatibility_snapshot(self):
+        return dict(unaligned_word_loads=self.unaligned_loads,
+                    unaligned_halfword_loads=self.unaligned_halfword_loads,
+                    thumb_bx_pc_policy=self.thumb_bx_pc_policy,
+                    thumb_bx_pc_branches=self.thumb_bx_pc_branches,
+                    last_event=self.last_compatibility_event)
+
     def run(self, count):
         if not isinstance(count, int) or count <= 0:
             raise ValueError("CPU instruction quantum must be a positive integer")
         self.last_stop_reason = None
         self._pending_unaligned = None
+        self._pending_thumb_bx_pc = None
         try:
             self.uc.emu_start(self.reg(15) | ((self.cpsr >> 5) & 1), 0, count=count)
         except UcError as error:
@@ -309,6 +374,10 @@ class UnicornCPU:
                                                       cpsr=self.cpsr, opcode=opcode),
                                                  "unsupported unaligned SWP; backend rejects atomic transfer")
                 raise
+        if self._pending_thumb_bx_pc is not None:
+            pending = self._pending_thumb_bx_pc
+            self._pending_thumb_bx_pc = None
+            self._emulate_scoped_thumb_bx_pc(pending)
         if self._pending_unaligned is not None:
             pending = self._pending_unaligned
             self._pending_unaligned = None

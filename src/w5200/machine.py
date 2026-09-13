@@ -35,6 +35,8 @@ class Machine:
         self.config,self.trace,self.stop_at=config,trace,stop_at
         self.firmware=Firmware(firmware,config["boot"]["image_base"],config["boot"]["format"])
         self.cpu=UnicornCPU(config["cpu"]["model"],trace=trace,native_hooks=config["cpu"]["native_hooks"],
+            thumb_bx_pc_policy=config["cpu"]["thumb_bx_pc_policy"],
+            thumb_bx_pc_sites=[self.firmware.base-self.firmware.payload_offset+offset for offset in config["cpu"]["thumb_bx_pc_file_offsets"]],
             halfword_policy=config["cpu"]["halfword_policy"],
             halfword_sites=[self.firmware.base-self.firmware.payload_offset+offset for offset in config["cpu"]["halfword_file_offsets"]],
             halfword_ram_ranges=[(config["memory"]["ram_base"],config["memory"]["ram_size"])])
@@ -505,7 +507,7 @@ class Machine:
                           "rx":list(self.devices.rx),"recent_writes":list(self.devices.writes)}
         state["safe_point_sampling"]={"deferred_quanta":self.safe_point_misses,"probes":self.safe_point_probes}
         state["native_hooks"]=self.cpu.native_hooks.snapshot()
-        state["cpu_compatibility"]={"unaligned_word_loads":self.cpu.unaligned_loads,"last_event":self.cpu.last_compatibility_event}
+        state["cpu_compatibility"]=self.cpu.compatibility_snapshot()
         state["display"]={"counts":self.display.counts,"changed":self.display.changed}
         for base,size,kind in self.regions:
             if "RAM" in kind or "aperture" in kind:

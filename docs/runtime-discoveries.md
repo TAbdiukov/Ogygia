@@ -471,3 +471,44 @@ callbacks, and five original AT commands against the external image. Their
 runtime summaries confirm NTS as the default SIM name. Package audits passed. Existing explicit
 operator overrides are retained when updating an installed custom profile;
 only an old Kaleidoscope default is migrated to NTS.
+
+
+## Converter digit input and mixed-state numeric thunk (2026-09-14)
+
+The original Menu > Fun (7) > Converter (5) > 8 sequence reproduced the
+reported crash exactly: PC 0x0122596A, CPSR 0x60000093, R0 0x40200000 and R1 0.
+The input was correctly delivered as double 8.0. A scoped instruction trace
+showed Thumb BX PC at 0x01225966 entering ARM at the non-word-aligned address
+0x0122596A. The original ARM numeric routine starts at 0x01225968.
+
+ARM ARM A7-33 marks this non-word-aligned Thumb BX PC as UNPREDICTABLE.
+The new TENTATIVE word-align-scoped policy therefore applies only at the
+profile's evidenced file offset 0x22596E and verifies the 64-byte wrapper/ARM
+entry signature on every invocation. It stops before the native branch,
+changes only PC and CPSR.T, and yields. The original arithmetic and return
+wrapper then execute normally. Unknown instructions remain errors; no generic
+invalid-instruction recovery, HLE result, input value or LCD patch was added.
+There is one address-specific instruction hook, with no global instruction
+observer added. See [Converter compatibility](converter.md) for primary sources,
+configuration, strict-mode behavior, and reproduction commands.
+
+The original numeric routine passed 20 external-firmware checks (10 vectors
+with each observer backend), including signed zero, negative values, subnormal
+values and the largest finite double. Exact results match math.frexp, with
+output guards, stack restoration and callee-saved registers checked. The SDL
+regression exercised all ten digits, repeated 88 -> 8 -> 0 editing, and 52
+original key callbacks. Original LCD captures show 8.00 cm -> 0.08000 m and
+88.00 cm -> 0.88000 m. All runtime input/state/captures remain outside Git.
+
+The full external-firmware suite passed 821 checks with no skips in 260.71
+seconds. Both rebuilt executables passed the standard 15 bootstrap/GUI/input
+milestones and five original AT commands with native observers.
+
+The standalone debug and release Converter runs both completed all eight
+navigation/digit transitions and two verified numeric transitions. Each ran
+8000 quanta without a crash; both retained the same original 8.00 cm ->
+0.08000 m framebuffer as the SDL regression. The reusable package validator
+uses a shorter 5000-quantum budget to avoid spending most of the check idling
+after the input. Package audits passed and exclude external firmware, reference
+inputs, NVRAM and runtime captures. Evidence is under the ignored
+artifacts/converter-package-{debug,release} directories.

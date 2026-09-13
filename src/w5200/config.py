@@ -5,7 +5,8 @@ import copy
 DEFAULT = {
     "boot": {"entry_offset": 0x4008, "format": "auto", "entry": None, "thumb": False, "image_base": None,
              "cpsr_offset": 0x409C, "continuation_offset": 0x4338, "assertions": True},
-    "cpu": {"model": "TI925T", "native_hooks": "auto", "halfword_policy": "bytewise-scoped", "halfword_file_offsets": [0x1FEFA8, 0x1FEFFC]},
+    "cpu": {"model": "TI925T", "native_hooks": "auto", "halfword_policy": "bytewise-scoped", "halfword_file_offsets": [0x1FEFA8, 0x1FEFFC],
+            "thumb_bx_pc_policy": "word-align-scoped", "thumb_bx_pc_file_offsets": [0x22596E]},
     "memory": {"sram_base": 0xFE0000, "sram_size": 0x10000, "ram_base": 0x8000000,
                "ram_size": 0x17A47C, "poison": 0xA5, "hle_base": 0x70000000, "hle_size": 0x10000,
                "sram_permissions": "rwx", "ram_permissions": "rwx", "image_permissions": "rwx", "shared": [[0x40000000, 0x5000]]},
@@ -87,6 +88,8 @@ def load_config(path=None, overrides=()):
     if config["cpu"]["native_hooks"] not in ("auto","python","native"): raise ValueError("cpu.native_hooks must be auto, python, or native")
     if config["cpu"]["model"] not in ("TI925T","ARM926"): raise ValueError("Unsupported CPU model")
     if config["cpu"]["halfword_policy"] not in ("strict","bytewise-scoped"): raise ValueError("Unsupported halfword policy")
+    if config["cpu"]["thumb_bx_pc_policy"] not in ("strict", "word-align-scoped"):
+        raise ValueError("cpu.thumb_bx_pc_policy must be strict or word-align-scoped")
     for key in ("sram_size", "ram_size", "hle_size"):
         if config["memory"][key] <= 0: raise ValueError(f"memory.{key} must be positive")
     if config["sim"]["service_quantum"] <= 0: raise ValueError("sim.service_quantum must be positive")

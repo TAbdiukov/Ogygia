@@ -133,3 +133,38 @@ On this Windows/Python runtime, enabling Python's fault handler prints an
 access-violation diagnostic at Unicorn's first CPSR read even when execution
 continues successfully. Its cause remains unresolved. It is separate from the
 alignment behavior above and is not suppressed inside the CPU implementation.
+
+## Scoped Thumb-to-ARM interworking
+
+The Converter digit crash reaches Thumb `BX PC` at runtime `0x01225966`
+(file offset `0x22596E`). Unicorn changes to ARM state with PC `0x0122596A`,
+but the original ARM double-decomposition routine starts at `0x01225968`.
+The [Arm Architecture Reference Manual, DDI0100I, A7-33](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/1023/ARM-Architecture.pdf#page=549)
+classifies a non-word-aligned Thumb `BX PC` as UNPREDICTABLE. This is therefore
+a **TENTATIVE scoped firmware policy**, not a generic architecture correction.
+
+The W5200 profile enables `cpu.thumb_bx_pc_policy=word-align-scoped` and
+`cpu.thumb_bx_pc_file_offsets=[2251118]` (`0x22596E`). The machine converts file
+offsets to runtime addresses using `firmware.base - firmware.payload_offset`.
+Direct CPU construction remains strict unless explicitly configured:
+
+```python
+UnicornCPU(
+    thumb_bx_pc_policy="word-align-scoped",
+    thumb_bx_pc_sites=[code_base + 0x22596E],
+)
+```
+
+The exact-address hook stops before the branch. The handler verifies Thumb
+state, the unchanged stopped PC/CPSR, a two-byte instruction, and a 64-byte
+signature covering the wrapper and ARM prologue. It updates only PC and CPSR's
+T bit, entering ARM at `(PC + 4) & ~3`. All other registers and condition flags
+survive the correction. The original arithmetic, output store and return then
+execute in Unicorn. Mismatches trap; unrelated invalid instructions are not
+recovered. Set `cpu.thumb_bx_pc_policy=strict` to disable the compatibility choice.
+
+`scoped_thumb_bx_pc` trace events and `thumb_bx_pc_branches` report its use;
+`compatibility_snapshot()` includes these alongside the load corrections.
+The external-image `tests/test_converter_numeric.py` passed 20 cases across
+both observer backends, checking exact numeric results, signed zero, output
+guards and ABI restoration. See [Converter evidence and reproduction](converter.md).

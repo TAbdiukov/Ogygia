@@ -45,6 +45,7 @@ def summary(machine, result):
         'result': result, 'milestones': machine.milestones, 'quanta': machine.quanta,
         'timing': {'mode': machine.timing_mode, 'host_clock': machine.host_clock.snapshot() if machine.host_clock else None},
         'native_hooks': machine.cpu.native_hooks.snapshot(), 'virtual_ticks': machine.virtual_ticks,
+        'cpu_compatibility': machine.cpu.compatibility_snapshot(),
         'callbacks': machine.callbacks.snapshot(), 'audio_worker': machine.audio_worker.snapshot(),
         'sim': machine.sim.snapshot(), 'network': machine.network.snapshot(),
         'battery': machine.battery.snapshot(), 'audio': machine.audio.snapshot(),

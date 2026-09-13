@@ -26,7 +26,7 @@ The full numeric defaults are in `profiles/lg-w5200.json`. The following lists t
 | Section | Fields and value types |
 |---|---|
 | `boot` | `format`: `auto`, `bif`, or `raw`; `entry_offset`, `cpsr_offset`, `continuation_offset`: integer file offsets; `entry`, `image_base`: nullable integer addresses; `thumb`, `assertions`: booleans. |
-| `cpu` | `model`: `TI925T` or `ARM926`; `native_hooks`: `auto`, `native`, or `python`; `halfword_policy`: `strict` or `bytewise-scoped`; `halfword_file_offsets`: integer array. These are replaceable backend choices with explicit ARM7 compatibility checks. |
+| `cpu` | `model`: `TI925T` or `ARM926`; `native_hooks`: `auto`, `native`, or `python`; `halfword_policy`: `strict` or `bytewise-scoped`; `halfword_file_offsets`: integer array; `thumb_bx_pc_policy`: `strict` or `word-align-scoped`; `thumb_bx_pc_file_offsets`: integer array. These are replaceable backend choices with explicit ARM7 compatibility checks. |
 | `memory` | `sram_base`, `sram_size`, `ram_base`, `ram_size`, `hle_base`, `hle_size`, `poison`: integers; `sram_permissions`, `ram_permissions`, `image_permissions`: nonempty combinations of `r`, `w`, `x`; `shared`: array of `[base, size]` integer pairs. |
 | `scheduler` | `quantum`, `stack_alignment`, `max_quanta`: integers. A quantum is a backend instruction budget, not a hardware cycle measurement. `stack_alignment` affects the separate HLE task scheduler. |
 | `timer` | `callback`: integer code address; `tick_hz`, `quanta_per_tick`: positive integers; `enabled`: boolean. Default is 100 Hz in real-time mode; deterministic mode queues one tick per ten quanta. |
@@ -51,7 +51,7 @@ Three coordinate conventions coexist and must not be mixed:
 
 | Setting or value | Interpretation |
 |---|---|
-| `boot.entry_offset`, `boot.cpsr_offset`, `cpu.halfword_file_offsets` | File coordinates; effective instruction address is `image_base + file_offset - payload_offset`. |
+| `boot.entry_offset`, `boot.cpsr_offset`, `cpu.halfword_file_offsets`, `cpu.thumb_bx_pc_file_offsets` | File coordinates; effective instruction address is `image_base + file_offset - payload_offset`. |
 | `boot.continuation_offset` | Offset of a pointer word in the complete original file. The pointer's stored value is an absolute guest address. |
 | `timer.callback`, `input.callback`, display flush hooks, GUI milestone hooks | Legacy analysis code addresses: the configured value is reduced by `payload_offset`. For example `0x01028991` becomes callable Thumb address `0x01028989` for an eight-byte BIF header. These settings are not automatically rebased when changing `image_base`. |
 | Memory bases, MMIO addresses, framebuffers, queue/TCB pointers and data read from firmware | Absolute guest addresses. Do not subtract the header size or add the image base. |
@@ -67,6 +67,7 @@ The MMIO behavior switches, bootstrap assertions and timer default to enabled; N
 - `cpu.native_hooks=auto`: uses the native alignment filter and block-history ring when the helper is available; otherwise retains the full Python implementation. `python` forces the fallback and `native` requires the helper. Runtime summaries report the selected backend. See [native-hooks.md](native-hooks.md).
 - `diagnostics.rtos_detail=true`: restores full service entry/return snapshots for investigation at a substantial performance cost. It does not change native RTOS execution.
 - `cpu.halfword_policy=bytewise-scoped`: permits only the configured, instruction-verified trailing repair and conditional leading-byte branches of the packed NOR writer, with source reads inside main RAM. `strict` rejects that access. This is a tentative compatibility policy, not generic ARMv4 unaligned-halfword behavior.
+- `cpu.thumb_bx_pc_policy=word-align-scoped`: aligns the ARM target only at the configured, signature-verified numeric conversion thunk. This form of Thumb BX PC is architecturally unpredictable; `strict` stops with a diagnostic. See [Converter compatibility](converter.md).
 - `mmio.gpio_latches`: updates the evidenced GPIO data/direction set/clear aliases. External sampled input remains separate.
 - `mmio.shared_handshake`: supplies `0x110` at the identified first shared-handshake read. `mmio.dsp_init_completion`: consumes the identified DSP initialization ring transaction. Both are scoped emulated device completions.
 - `mmio.native_audio_worker`: at the verified inactive channel-4 stop wait, runs the original guest worker. It checks the request, native task/stack and return state and restores the full interrupted CPU context. It does not implement complete FIQ routing or audio output.

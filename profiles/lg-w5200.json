@@ -16,6 +16,10 @@
     "halfword_file_offsets": [
       2092968,
       2093052
+    ],
+    "thumb_bx_pc_policy": "word-align-scoped",
+    "thumb_bx_pc_file_offsets": [
+      2251118
     ]
   },
   "memory": {

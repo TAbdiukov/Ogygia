@@ -386,3 +386,104 @@ def test_packed_head_false_ne_condition_does_not_invoke_compatibility():
     cpu.run(1)
     assert cpu.reg(1)==0x87654321 and cpu.reg(15)==0x1010
     assert cpu.unaligned_halfword_loads==0
+
+
+# A compact instruction fixture for the observed interworking wrapper and ARM
+# exponent-extraction entry. Numeric behavior is tested against external firmware.
+THUMB_BX_PC_THUNK = struct.pack('<8H12I',
+    0xB504, 0xF000, 0xF804, 0xBC08, 0x601A, 0xBC08, 0x4718, 0x4778,
+    0xE1B00080, 0x03310000, 0x01A00060, 0x03A02000, 0x012FFF1E,
+    0xE1A02AA0, 0xE1C00A82, 0xE1A00060, 0xE3320000, 0xE2422C03,
+    0xE24220FE, 0x0A000006)
+
+
+def interworking_cpu(**options):
+    options.setdefault('thumb_bx_pc_policy', 'word-align-scoped')
+    options.setdefault('thumb_bx_pc_sites', [0x100E])
+    cpu = wrapper(THUMB_BX_PC_THUNK, **options)
+    for register in range(15):
+        cpu.set_reg(register, 0x40000000 + register)
+    cpu.uc.reg_write(UC_ARM_REG_CPSR, 0xA00000D3)
+    cpu.branch(0x100F)
+    return cpu
+
+
+def test_scoped_thumb_bx_pc_changes_only_pc_and_instruction_state_then_yields():
+    cpu = interworking_cpu()
+    before = cpu.snapshot()
+    cpu.run(100)
+    assert cpu.snapshot() == dict(registers=before['registers'][:15] + [0x1010],
+                                  cpsr=before['cpsr'] & ~0x20)
+    assert cpu.thumb_bx_pc_branches == 1
+    assert cpu.last_stop_reason == 'scoped_thumb_bx_pc'
+    assert cpu.last_compatibility_event['pattern_verified'] is True
+    assert cpu.last_compatibility_event['confidence'] == 'TENTATIVE'
+    # The original ARM MOVS executes on the following quantum, exactly once.
+    cpu.run(1)
+    assert cpu.reg(0) == 0x80000000 and cpu.reg(15) == 0x1014
+    assert cpu.thumb_bx_pc_branches == 1
+
+
+@pytest.mark.parametrize('offset', [0, 4, 12, 14, 16, 60])
+def test_scoped_thumb_bx_pc_rejects_changed_wrapper_or_arm_entry(offset):
+    cpu = interworking_cpu()
+    code = bytearray(THUMB_BX_PC_THUNK)
+    code[offset] ^= 1
+    cpu.uc.mem_write(0x1000, bytes(code))
+    before = cpu.snapshot()
+    # Invoke validation on a stopped instruction to test all signature bytes,
+    # including an opcode that the native decoder itself might reject.
+    with pytest.raises(Trap, match='evidenced interworking thunk'):
+        cpu._emulate_scoped_thumb_bx_pc(dict(pc=0x100E, size=2, cpsr=cpu.cpsr))
+    assert cpu.snapshot() == before
+    assert cpu.thumb_bx_pc_branches == 0
+
+
+def test_scoped_thumb_bx_pc_strict_policy_stops_without_changing_state():
+    cpu = interworking_cpu(thumb_bx_pc_policy='strict')
+    before = cpu.snapshot()
+    with pytest.raises(Trap, match='UNPREDICTABLE; no scoped policy'):
+        cpu.run(1)
+    assert cpu.snapshot() == before and cpu.thumb_bx_pc_branches == 0
+
+
+def test_unlisted_thumb_bx_pc_is_not_silently_word_aligned():
+    cpu = interworking_cpu(thumb_bx_pc_sites=[])
+    before = cpu.cpsr
+    cpu.run(1)
+    assert cpu.reg(15) == 0x1012 and cpu.cpsr == before & ~0x20
+    assert cpu.thumb_bx_pc_branches == 0
+    assert cpu.last_compatibility_event is None
+
+
+@pytest.mark.parametrize('change', ['pc', 'cpsr', 'size', 'arm'])
+def test_scoped_thumb_bx_pc_rejects_changed_stop_context(change):
+    cpu = interworking_cpu()
+    pending = dict(pc=0x100E, cpsr=cpu.cpsr, size=2)
+    if change == 'pc': cpu.branch(0x100B)
+    elif change == 'cpsr': pending['cpsr'] ^= 0x80000000
+    elif change == 'size': pending['size'] = 4
+    else:
+        cpu.uc.reg_write(UC_ARM_REG_CPSR, cpu.cpsr & ~0x20)
+        pending['cpsr'] = cpu.cpsr
+    before = cpu.snapshot()
+    with pytest.raises(Trap, match='context does not match'):
+        cpu._emulate_scoped_thumb_bx_pc(pending)
+    assert cpu.snapshot() == before and cpu.thumb_bx_pc_branches == 0
+
+
+@pytest.mark.parametrize('site', [0, 0x1000, 0x1001, -2, True, 0xFFFFFFFE])
+def test_invalid_scoped_thumb_bx_pc_site_is_rejected(site):
+    with pytest.raises(ValueError, match='Thumb BX PC sites'):
+        UnicornCPU(thumb_bx_pc_sites=[site])
+
+
+def test_invalid_instruction_elsewhere_remains_a_backend_error():
+    from unicorn import UcError, UC_ERR_INSN_INVALID
+    cpu = interworking_cpu()
+    cpu.uc.mem_write(0x1100, struct.pack('<I', 0xE7F000F0))
+    cpu.branch(0x1100)
+    with pytest.raises(UcError) as caught:
+        cpu.run(1)
+    assert caught.value.errno == UC_ERR_INSN_INVALID
+    assert cpu.thumb_bx_pc_branches == 0
