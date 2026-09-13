@@ -51,6 +51,9 @@ class NativeATConsole:
         self._saved_context = None
         self._stdin = Queue()
         self._stdin_thread = None
+        self._io_lock = threading.Lock()
+        self._io_enabled = machine.config.get('at', {}).get('enabled', True)
+        self._stdin_generation = 0
         self._response = bytearray()
         self.hooks = [machine.uc.hook_add(UC_HOOK_CODE, self._returned_hook,
                                          begin=self.sentinel, end=self.sentinel)]
@@ -66,7 +69,7 @@ class NativeATConsole:
             with self.transcript_path.open('a', encoding='utf8') as stream:
                 stream.write(json.dumps(row, ensure_ascii=True) + '\n')
         self.machine.trace('at', direction, origin=origin, text=text, **fields)
-        if self.output:
+        if self.output and self.enabled:
             self.output(row)
         return row
 
@@ -85,7 +88,8 @@ class NativeATConsole:
             elif command == ':quit':
                 self.closed = True
                 self.commands.clear()
-                self._record('emulator', 'control', 'AT stdin console closed; firmware execution is unchanged.')
+                self._record('emulator', 'control', 'AT stdin console closed; enable AT IO in Emulation to reopen it.')
+                self.set_io_enabled(False)
             else:
                 self._record('emulator', 'error', 'Unknown host command: ' + command)
             return True
@@ -113,28 +117,59 @@ class NativeATConsole:
             self.submit(line)
         return len(commands)
 
+    @property
+    def enabled(self):
+        """Whether terminal input/output is enabled; native/script work is separate."""
+        return self._io_enabled
+
+    def set_io_enabled(self, enabled):
+        """Toggle terminal IO without interrupting native commands or script work.
+
+        Complete lines already waiting in the reader queue expire on a state
+        change. A line is accepted according to the state when readline returns;
+        an unfinished terminal line cannot be inspected portably.
+        """
+        if not isinstance(enabled, bool):
+            raise ValueError('AT IO enabled must be a boolean')
+        with self._io_lock:
+            if enabled == self._io_enabled:
+                return False
+            self._io_enabled = enabled
+            self._stdin_generation += 1
+            if enabled:
+                self.closed = False
+        self.machine.config.setdefault('at', {})['enabled'] = enabled
+        return True
+
+    def _queue_stdin(self, line):
+        # The reader never touches guest state. State/generation and enqueue are
+        # atomic with respect to menu toggles, so disabled input cannot replay.
+        with self._io_lock:
+            if self._io_enabled:
+                self._stdin.put((self._stdin_generation, line))
+
     def start_stdin(self, stream=None):
-        """Reader thread only queues strings; all guest interaction stays on main thread."""
+        """Start one persistent reader; all guest interaction stays on main thread."""
         if self._stdin_thread is not None:
             return
-        stream = stream or sys.stdin
+        stream = stream if stream is not None else sys.stdin
         def reader():
             try:
                 for line in stream:
-                    self._stdin.put(line)
-                    if line.rstrip('\r\n') == ':quit':
-                        break
+                    self._queue_stdin(line)
             except (OSError, ValueError) as error:
-                self._stdin.put(error)
+                self._queue_stdin(error)
         self._stdin_thread = threading.Thread(target=reader, name='w5200-at-stdin', daemon=True)
         self._stdin_thread.start()
 
     def poll_stdin(self):
         while True:
             try:
-                line = self._stdin.get_nowait()
+                generation, line = self._stdin.get_nowait()
             except Empty:
                 break
+            if not self.enabled or generation != self._stdin_generation:
+                continue
             try:
                 if isinstance(line, Exception):
                     raise ValueError(str(line))
@@ -267,5 +302,5 @@ class NativeATConsole:
             if k not in {'payload', 'original_scratch', 'saved_cpu'}}
         return dict(session_open=self.session_open, active=active, waiting=self.waiting,
                     queued=[{'id':x['id'], 'command':x['command']} for x in self.commands],
-                    completed=self.completed, closed=self.closed, sentinel=self.sentinel,
+                    completed=self.completed, closed=self.closed, enabled=self.enabled, sentinel=self.sentinel,
                     mechanism='original task29 parser, native allocation/send, observed task28 TX')

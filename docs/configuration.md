@@ -4,7 +4,7 @@ The emulator always loads a firmware path supplied at runtime. Configuration sel
 
 ## Loading and precedence
 
-Settings apply in this order: built-in defaults, one `--config` file, each `--set section.field=value` from left to right, then the dedicated `--nvram`, `--fresh-nvram`, `--read-only-nvram` and `--tick-hz` flags. `--profile lg-w5200` names the only supported built-in profile; it does not automatically load the JSON file.
+Settings apply in this order: built-in defaults, one `--config` file, each `--set section.field=value` from left to right, then the dedicated `--nvram`, `--fresh-nvram`, `--read-only-nvram` and `--tick-hz` flags. `--at-console`/`--no-at-console` override `at.enabled`; without either flag the configured value is retained. `--profile lg-w5200` names the only supported built-in profile; it does not automatically load the JSON file.
 
 From a packaged executable directory:
 
@@ -17,7 +17,7 @@ A `.toml` configuration uses TOML syntax; all other extensions use JSON. A parti
 
 `--set` first parses its value as JSON, then as a base-prefixed integer, and otherwise keeps a string. Examples: `timer.enabled=false`, `scheduler.quantum=100000`, `boot.entry=0x01004000`, and `boot.format=raw`. Shell quoting is necessary when a string contains spaces. JSON numbers are decimal; TOML and `--set` integer values can use `0x` hexadecimal notation.
 
-Types match the built-in field type exactly: a boolean is not interchangeable with an integer. `boot.entry` and `boot.image_base` accept their default `null` or an explicit integer address. `nvram.path` is a string in file/CLI configuration; `nvram.path=null` is rejected. Object constructors also validate address mappings, geometry, key bindings and framebuffer formats. Invalid configuration is not silently normalized into a working profile.
+Except for `display.scale` (the string `"auto"` or an integer 1–16), types match the built-in field type exactly: a boolean is not interchangeable with an integer. `boot.entry` and `boot.image_base` accept their default `null` or an explicit integer address. `nvram.path` is a string in file/CLI configuration; `nvram.path=null` is rejected. Object constructors also validate address mappings, geometry, key bindings and framebuffer formats. Invalid configuration is not silently normalized into a working profile.
 
 ## Supported schema
 
@@ -31,8 +31,9 @@ The full numeric defaults are in `profiles/lg-w5200.json`. The following lists t
 | `scheduler` | `quantum`, `stack_alignment`, `max_quanta`: integers. A quantum is a backend instruction budget, not a hardware cycle measurement. `stack_alignment` affects the separate HLE task scheduler. |
 | `timer` | `callback`: integer code address; `tick_hz`, `quanta_per_tick`: positive integers; `enabled`: boolean. Default is 100 Hz in real-time mode; deterministic mode queues one tick per ten quanta. |
 | `mmio` | `pages`: array of page addresses; `ranges`: array of `[base, length]` pairs; `default`, `poll_limit`, `clock_delay_reads`: integers; `defaults`: dictionary keyed by lowercase `hex(address)` strings; `gpio_latches`, `native_audio_worker`, `unsupported_smaf_failure`, `null_text_store`, `shared_handshake`, `dsp_init_completion`: booleans. |
-| `display` | `framebuffer`, `width`, `height`, `bpp`, `flush`, `scale`: integers; `bit_order`: `lsb` or `msb`; `palette`, `plane_order`: integer arrays; `show_secondary`, `dump_frames`: booleans. Secondary equivalents are `secondary_framebuffer`, `secondary_width`, `secondary_height`, `secondary_bpp`, `secondary_flush`, `secondary_bit_order`, `secondary_palette`, `secondary_plane_order`. |
-| `input` | `callback`, `message_id`, `destination`: integers; `bindings`: binding-object array; `virtual_rows`: arrays of logical key names. See [controls.md](controls.md) for binding fields, scancode identities and replacement behavior. |
+| `display` | `framebuffer`, `width`, `height`, `bpp`, `flush`: integers; `scale`: `auto` (default) or integer 1–16; `bit_order`: `lsb` or `msb`; `palette`, `plane_order`: integer arrays; `show_secondary`, `dump_frames`: booleans. Secondary equivalents are `secondary_framebuffer`, `secondary_width`, `secondary_height`, `secondary_bpp`, `secondary_flush`, `secondary_bit_order`, `secondary_palette`, `secondary_plane_order`. |
+| `input` | `callback`, `message_id`, `destination`: integers; `allow_any`: boolean, default false; `bindings`: binding-object array; `virtual_rows`: arrays of logical key names. See [controls.md](controls.md) for binding fields, scancode identities and replacement behavior. |
+| `at` | `enabled`: boolean, default true; terminal input/output, independently switchable from explicit AT scripts. |
 | `network` | `local_registration`: boolean, default true; local registration with unavailable network service. |
 | `battery` | `full`: boolean, default true; calibrated charged ADC input. |
 | `nvram` | `base`, `size`, `sector_size`: integers; `path`: string; `fresh`, `read_only`: booleans. Default size is 1 MiB, sector size 64 KiB. Geometry is emulator policy. |
@@ -107,4 +108,21 @@ original averaging and thresholds run; see [battery](battery.md). Set either
 false to disable that policy independently. CLI summaries and snapshots identify
 the policies and their observed native state.
 
-The main and secondary LCD are visible by default (`display.show_secondary=true`). Use `--set display.show_secondary=false` to hide the secondary display.
+The **Emulation** dropdown applies four live settings: secondary display visibility,
+Auto/fixed scale, Allow any input, and AT IO. Menu changes last for this run;
+use `--set` or save a profile to choose startup settings. Hiding the secondary
+LCD affects presentation only; the firmware still owns and flushes both buffers.
+
+`display.scale=auto` is the default. Resizing the window selects the largest
+integer scale that fits the displays and controls. Fixed values 1–16 remain
+supported; existing integer-scale profiles still load. `display.show_secondary`
+defaults to true.
+
+`input.allow_any=false` preserves the physical handset keypad mapping. When
+enabled, host text uses the original firmware character-input path; the current
+widget and installed fonts determine what can be entered. Non-text controls
+retain their evidenced handset mappings. See [controls](controls.md) for limits.
+
+`at.enabled=true` enables terminal IO. The menu can disable and re-enable it,
+including after `:quit`. Disabled or stale queued terminal lines are discarded;
+active native work and explicit AT scripts complete and retain their transcripts.

@@ -17,10 +17,11 @@ DEFAULT = {
                        0x80140000,0x80180000,0x801C0000,0x80200000,0x80240000,0x80280000,
                        0x80380000,0x803C0000,0x80400000,0x8047F000,0x804C0000,0xC0000000,0xC0001000,0xC0002000]},
     "display": {"startup_logo": True, "framebuffer": 0xFEE880, "width": 128, "height": 128, "bpp": 2,
-                "flush": 0x11C189C, "scale": 4, "bit_order": "lsb", "palette": [255,170,85,0],
+                "flush": 0x11C189C, "scale": "auto", "bit_order": "lsb", "palette": [255,170,85,0],
                 "secondary_framebuffer": 0xFEF880, "secondary_width": 96, "secondary_height": 64,
                 "secondary_flush": 0x11C78F8, "show_secondary": True, "plane_order": [0,1], "dump_frames": True, "secondary_bpp": 1, "secondary_bit_order": "lsb", "secondary_palette": [255,0], "secondary_plane_order": [0]},
-    "input": {"callback": 0x104C679, "message_id": 0x1A01, "destination": 64, "bindings": [], "virtual_rows": []},
+    "input": {"callback": 0x104C679, "message_id": 0x1A01, "destination": 64, "allow_any": False, "bindings": [], "virtual_rows": []},
+    "at": {"enabled": True},
     "audio": {"enabled": True, "volume": 0.25, "playback": True, "keyclick_fallback": True, "sample_rate": 22050, "click_frequency": 1000, "click_duration_ms": 45, "wav_dump": True},
     "sim": {"presence_detection": True, "inserted": False, "operator_name": "Kaleidoscope", "imsi": "001010123456789", "iccid": "89010000000000000001", "pin": "1234", "pin_required": False, "service_quantum": 1000},
     "network": {"local_registration": True},
@@ -40,6 +41,12 @@ def merge(target, source, path=""):
         else:
             if isinstance(target[key],dict) and not isinstance(value,dict): raise ValueError(f"{path}{key} must be a table/object")
             target[key] = value
+
+def validate_scale(value):
+    if value != "auto" and (type(value) is not int or not 1 <= value <= 16):
+        raise ValueError('display.scale must be "auto" or an integer from 1 to 16')
+    return value
+
 
 def load_config(path=None, overrides=()):
     config = copy.deepcopy(DEFAULT)
@@ -69,6 +76,9 @@ def load_config(path=None, overrides=()):
         if not isinstance(config[section],dict): raise ValueError(f"{section} must be a table/object")
         for field,expected in fields.items():
             value=config[section][field]
+            if (section,field) == ("display","scale"):
+                validate_scale(value)
+                continue
             if isinstance(expected,float) and type(value) in (int,float): value=config[section][field]=float(value)
             if expected is not None and type(value) is not type(expected):
                 raise ValueError(f"{section}.{field} must be {type(expected).__name__}")

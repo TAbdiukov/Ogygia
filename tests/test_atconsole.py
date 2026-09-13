@@ -50,6 +50,76 @@ def test_stdin_thread_only_queues_until_main_thread_poll(console):
     a.poll_stdin();assert [x['command'] for x in a.commands]==['AT','ATI']
 
 
+
+def test_live_toggle_discards_pending_and_disabled_terminal_lines(console):
+    a,m,_=console
+    a._queue_stdin('AT+OLD\n')
+    assert a.set_io_enabled(False)
+    a._queue_stdin('AT+DISABLED\n')
+    assert a.set_io_enabled(True)
+    a._queue_stdin('AT\n')
+    a.poll_stdin()
+    assert [x['command'] for x in a.commands]==['AT']
+    assert a.enabled and a.snapshot()['enabled'] and m.config['at']['enabled']
+    assert not a.set_io_enabled(True)
+    with pytest.raises(ValueError,match='boolean'):a.set_io_enabled(1)
+
+
+def test_initially_disabled_reader_does_not_replay_input(console):
+    a,m,_=console
+    m.config.setdefault('at', {})['enabled']=False
+    disabled=NativeATConsole(m)
+    assert not disabled.enabled
+    disabled.start_stdin(StringIO('AT\nATI\n'))
+    disabled._stdin_thread.join(timeout=1)
+    disabled.set_io_enabled(True);disabled.poll_stdin()
+    assert not disabled.commands
+
+
+def test_live_toggle_preserves_script_work_and_transcript(console,tmp_path):
+    a,m,_=console;printed=[];a.output=printed.append
+    script=tmp_path/'queued-at.txt';script.write_text('AT\nATI\n',encoding='utf-8')
+    a.load_script(script);a.session_open=True
+    assert a.maybe_start()
+    active=a.active;saved=a._saved_context;waiting=a.waiting
+    printed.clear();a.set_io_enabled(False)
+    assert a.active is active and a._saved_context is saved and a.waiting is waiting
+    assert [x['command'] for x in a.commands]==['ATI']
+    before=m.cpu.snapshot()
+    a.submit('AT+CSQ')
+    assert m.cpu.snapshot()==before
+    transmit(a,m,b'\r\nOK\r\n')
+    assert a.completed==1 and a.waiting is None and a.active is active
+    assert a.records[-1]['origin']=='firmware' and not printed
+    rows=[json.loads(line) for line in a.transcript_path.read_text(encoding='utf-8').splitlines()]
+    assert rows[-1]['text']=='\r\nOK\r\n'
+    a.set_io_enabled(True)
+    a.submit(':help')
+    assert len(printed)==1 and printed[0]['direction']=='control'
+
+
+def test_menu_can_reopen_quit_console_using_the_same_stdin_thread(console):
+    import threading
+    from queue import Queue
+    a,m,_=console;lines=Queue();received=threading.Event()
+    original=a._queue_stdin
+    def queue_and_signal(line):
+        original(line);received.set()
+    a._queue_stdin=queue_and_signal
+    a.start_stdin(iter(lines.get,None));thread=a._stdin_thread
+    try:
+        lines.put(':quit\n');assert received.wait(1);received.clear();a.poll_stdin()
+        assert a.closed and not a.enabled
+        lines.put('AT+DISABLED\n');assert received.wait(1);received.clear()
+        a.set_io_enabled(True);a.start_stdin(StringIO('AT+WRONGREADER\n'))
+        assert not a.closed and a._stdin_thread is thread
+        lines.put('AT\n');assert received.wait(1);a.poll_stdin()
+        assert [x['command'] for x in a.commands]==['AT']
+    finally:
+        lines.put(None);thread.join(timeout=1)
+    assert not thread.is_alive()
+
+
 def test_script_shapes_and_line_filtering(console,tmp_path):
     a,m,_=console;p=tmp_path/'commands.txt';p.write_text('# comment\nAT\n\nATI\n')
     assert a.load_script(p)==2
@@ -119,7 +189,8 @@ def test_unanswered_command_has_explicit_host_timeout(console):
     assert a.waiting is None and a.records[-1]['origin']=='emulator'
     assert a.records[-1]['direction']=='timeout' and a.completed==0
 
-def test_original_firmware_at_responses_and_unknown_error(tmp_path):
+@pytest.mark.parametrize('io_enabled',[True,False])
+def test_original_firmware_at_responses_and_unknown_error(tmp_path,io_enabled):
     """External runtime oracle; neither source nor firmware bytes are embedded."""
     import os
     from w5200.machine import Machine
@@ -130,6 +201,7 @@ def test_original_firmware_at_responses_and_unknown_error(tmp_path):
     config=load_config();config['nvram'].update(path=None,fresh=True,read_only=False)
     trace=Trace(tmp_path,'at,assertion')
     machine=Machine(firmware,config,trace)
+    printed=[];machine.at.output=printed.append;machine.at.set_io_enabled(io_enabled)
     try:
         commands=['AT','ATI','AT+CSQ','AT+COPS?','AT+THISCOMMANDDOESNOTEXIST']
         for command in commands:machine.at.submit(command)
@@ -147,4 +219,6 @@ def test_original_firmware_at_responses_and_unknown_error(tmp_path):
         assert '+CSQ:' in replies[3] and '+COPS:' in replies[4]
         assert '\r\nERROR\r\n' in replies[5]
         assert not any(row['origin']=='emulator' and row['direction']=='tx' for row in machine.at.records)
+        assert bool(printed)==io_enabled
+        assert machine.at.snapshot()['enabled']==io_enabled
     finally:trace.close()

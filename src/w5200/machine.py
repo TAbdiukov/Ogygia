@@ -19,6 +19,8 @@ from .network import NativeLocalNetwork
 from .battery import NativeBatteryAdc
 from .kernel import Kernel
 from .timing import HostTickClock
+from .config import validate_scale
+from .text_input import NativeTextInput
 
 def rounded(size): return (size+4095)&~4095
 
@@ -98,6 +100,7 @@ class Machine:
         self.at=NativeATConsole(self,transcript_path=trace.directory/"at-transcript.jsonl")
         self.network=NativeLocalNetwork(self)
         self.battery=NativeBatteryAdc(self)
+        self.text_input=NativeTextInput(self)
         self.trace("bootstrap","entry",base=self.firmware.base,code_base=base,size=len(self.firmware.data),sha256=self.firmware.sha256,
                    pc=self.cpu.reg(15),initial_cpsr=self.cpu.initial_cpsr,payload_offset=self.firmware.payload_offset,irq=False,fiq=False)
 
@@ -345,6 +348,23 @@ class Machine:
         self.trace("key","host_transition",code=code,action=action,physical=physical,quanta=self.quanta)
         self.audio.key(code,action)
         self.callbacks.queue_key(code,action,physical)
+    def set_option(self,path,value):
+        """Apply the bounded host settings exposed by the Emulation menu."""
+        if path == 'display.scale':
+            validate_scale(value)
+        elif path in ('display.show_secondary','input.allow_any','at.enabled'):
+            if type(value) is not bool: raise ValueError(f'{path} must be a boolean')
+        else:
+            raise ValueError(f'Unsupported live setting: {path}')
+        section,field=path.split('.')
+        if path == 'at.enabled':
+            self.at.set_io_enabled(value)
+        else:
+            self.config[section][field]=value
+        if section == 'display': self.display.config[field]=value
+        if path == 'input.allow_any' and not value: self.text_input.cancel_pending()
+        self.trace('host','setting_changed',path=path,value=value)
+
     def _timer_ready(self):
         if self.callbacks._safe_context() is None:return False
         semaphore=self.u32(0x080C9994)
@@ -364,9 +384,16 @@ class Machine:
                 while getattr(ui,"host_commands",None):
                     command=ui.host_commands.popleft()
                     if command=="sim_toggle": self.sim.set_inserted(not self.sim.card.inserted)
+                    elif isinstance(command,tuple) and command[0]=='set_option':
+                        self.set_option(command[1],command[2])
+                    elif isinstance(command,tuple) and command[0]=='text_input':
+                        result=self.text_input.queue_text(command[1])
+                        if result['rejected'] and hasattr(ui,'set_notice'):
+                            ui.set_notice(result['rejected'][0]['reason'])
                 ui.set_sim_state(self.sim.card.inserted,self.sim.card.operator_name)
                 if ui.closed: return "window_closed"
             self.at.poll_stdin()
+            if ui and hasattr(ui,"set_at_io_enabled"): ui.set_at_io_enabled(self.at.enabled)
             if input_script: input_script.deliver(self)
             timer=self.config["timer"]
             delta=0
@@ -381,18 +408,18 @@ class Machine:
             probe_safe_point=False
             if not self.kernel:
                 if self.resume_guest: self.resume_guest=False
-                elif not self.audio_worker.active:
+                elif not self.audio_worker.active and not self.text_input.active:
                     # A device handler may wake another task before it returns.
                     # The identified audio wait and native timer must still run
                     # while the original SIM service is suspended on that task.
                     if not self.audio_worker.maybe_start():
-                        started=False
-                        if not self.sim.active and not self.at.active and not self.network.active:
+                        started=self.text_input.maybe_start()
+                        if not started and not self.sim.active and not self.at.active and not self.network.active:
                             started=self.sim.maybe_start() or self.network.maybe_start() or self.at.maybe_start()
                         if not started and not self.at.active and not self.network.active:
                             started=self.callbacks.maybe_start()
-                        busy=(self.callbacks.active or self.sim.active or self.at.active or self.network.active)
-                        waiting=(self.callbacks.queue or self.at.commands or self.network.pending or self.sim.pending_presence is not None)
+                        busy=(self.callbacks.active or self.sim.active or self.at.active or self.network.active or self.text_input.active)
+                        waiting=(self.callbacks.queue or self.at.commands or self.network.pending or self.text_input.pending or self.sim.pending_presence is not None)
                         if waiting and not started and not busy:
                             self.safe_point_misses+=1
                             if self.safe_point_misses>=32:
@@ -433,6 +460,10 @@ class Machine:
                     if self.at.on_return(): self.resume_guest=True
                 elif kind=="network_return":
                     if self.network.on_return(): self.resume_guest=True
+                elif kind=="text_ready": pass
+                elif kind=="text_return":
+                    self.text_input.on_return()
+                    self.resume_guest=True
                 elif kind=="task_return": self.kernel.terminate_current()
                 elif kind=="stop": return value
                 else: raise Trap(value)
@@ -452,6 +483,7 @@ class Machine:
         state["battery"]=self.battery.snapshot()
         state["audio"]=self.audio.snapshot()
         state["at"]=self.at.snapshot()
+        state["text_input"]=self.text_input.snapshot()
         state["low_bus_writes"]=self.low_bus_writes
         state["audio_worker"]=self.audio_worker.snapshot()
         state["virtual_ticks"]=self.virtual_ticks

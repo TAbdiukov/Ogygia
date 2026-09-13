@@ -101,7 +101,7 @@
     "height": 128,
     "bpp": 2,
     "flush": 18618524,
-    "scale": 4,
+    "scale": "auto",
     "bit_order": "lsb",
     "palette": [
       255,
@@ -133,8 +133,12 @@
     "callback": 17090169,
     "message_id": 6657,
     "destination": 64,
+    "allow_any": false,
     "bindings": [],
     "virtual_rows": []
+  },
+  "at": {
+    "enabled": true
   },
   "audio": {
     "enabled": true,

@@ -347,3 +347,52 @@ host-UI/AT/startup/display checks passed, including the external-firmware AT tes
 
 Both rebuilt executables passed the same default window/AT-input check, plus
 the existing 400-quantum firmware/input and five-command AT package checks.
+
+
+## Live Emulation settings and original character input (2026-09-14)
+
+The window now defaults to Auto scale, choosing the largest integer LCD zoom
+that fits the displays and controls. Its Emulation dropdown changes secondary
+visibility, scale, optional typing (default off), and terminal AT IO (default
+on) during execution. These are host settings for the current run; they do not
+alter guest display buffers or persist into phone NVRAM.
+
+`scripts/validate_emulation_menu.py` executed the external BIF and exercised
+actual SDL menu events. On the dummy SDL desktop the default fitted both LCDs
+at 2x (616x552); manual 3x used 744x720, and a 1000x950 resize selected 4x. Visible
+LCD pixels matched nearest-neighbor scaling of the original buffers throughout.
+Menu clicks and scale-entry Enter generated zero phone-key callbacks. Disabled
+terminal input was discarded, and enabling it again produced the original
+`ATI` identity/OK reply. Evidence is in the ignored
+`artifacts/emulation-menu-source/validation.json` and window captures.
+
+Runtime disproved treating an ASCII value as a physical key code: the original
+physical `0x1A01` route indexes an eight-bit matrix-key table. The separate
+original `sub_1BF080` produces semantic `0x2309` character events. Optional
+host typing now invokes that producer at the verified task64 GUI dispatch
+boundary, with signature checks, the native task stack, and full CPU context
+restoration. No editor buffer, font, or framebuffer is patched. A suspended
+timer callback on a different native task has its own independent saved context;
+excluding that case indefinitely delayed text despite the editor being ready.
+
+The external SDL regression navigated Menu > Messages > Write through six
+original physical callbacks, then delivered `WwЖé!` in order through five
+original character-producer calls. The original W frame shows W with the SMS
+counter changing 918 to 917. A separate `中` sample was delivered but rendered
+the firmware's missing-glyph box. Delivery is distinct from font/widget support.
+Nonprinting/control values, surrogates, non-BMP characters and the firmware's
+reserved command range are rejected. See [text input](text-input.md) for the
+exact contract and reproducible validation; runtime evidence is recorded in
+`artifacts/text-input-sdl/validation.json` and its original frame captures.
+
+The terminal reader remains a single daemon across live toggles. Disabling IO
+invalidates queued terminal lines; active native and scripted commands continue,
+with replies retained in the transcript. The menu can reopen IO after `:quit`.
+
+Validation completed: the full external-firmware suite passed 716 checks in
+168.10 seconds. Two additional AltGr UI cases were then added; the 85 UI checks
+passed without further production changes. Both rebuilt Windows executables
+passed all 15 bootstrap/GUI/key milestones, completed both physical callbacks,
+and ran the five-command original AT regression. Debug also booted in the normal
+window with Auto scale, both LCDs and default terminal input accepting AT/ATI.
+No firmware, reference inputs, runtime captures or NVRAM are included in Git.

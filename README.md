@@ -36,15 +36,29 @@ $env:W5200_FIRMWARE='C:\path\to\firmware.bif'
 
 The Windows build applies an application-local launcher compatibility step for Unicorn and verifies it with `--runtime-self-test`; it does not alter system security settings. The retained `launcher-compatibility.json` records the change.
 
-The current revision passed **642 checks** with the external firmware, including local registration/operator display, native unavailable-call handling, full battery, safe-point recovery, language selection and saved-English reboot, a matched input/no-input comparison, and both CPU observer backends. Both Windows builds passed all 15 reported bootstrap/GUI/input milestones in 400-quanta runs with both key callbacks complete.
+The current revision passed **716 checks** with the external firmware, plus **85 UI checks** after adding two AltGr cases. Coverage includes native SMS text entry, live Emulation settings, Auto scale, local registration/operator display, native unavailable-call handling, full battery, safe-point recovery, language selection and saved-English reboot, a matched input/no-input comparison, and both CPU observer backends. Both Windows builds passed all 15 reported bootstrap/GUI/input milestones in 400-quanta runs with both key callbacks complete.
 
 Both builds retain explicit firmware assertions and strict unknown-service diagnostics. Release optimizes Python bytecode and removes docstrings; native CPU execution uses the same Unicorn library. The test firmware environment variable enables actual bootstrap, native callback, flash, original audio-worker and key/frame-causality regressions. Without it those runtime-input tests skip. The test runner disables its faulthandler plugin because this Windows Unicorn build emits a handled native exception during its initial register probe; normal source runs/tests complete successfully.
 
 ## Controls and time
 
-Both the main and secondary LCD are visible by default. Hide the secondary LCD with `--set display.show_secondary=false`.
+Open **Emulation** at the top right for live settings: show/hide the secondary
+LCD, choose **Auto** scale or edit an integer zoom, enable **Allow any input**
+(off by default), and toggle **AT input / output** (on by default). Auto scale is
+the default and fits both displays and controls when the window is resized.
+Settings apply immediately for the current run. Startup overrides include
+`--set display.scale=3`, `--set display.scale=auto`,
+`--set display.show_secondary=false`, and `--set input.allow_any=true`.
 
-The window uses physical SDL scancodes, independent of typed characters and Num Lock. Physical numpad `7 8 9` maps to phone `1 2 3`; numpad `4 5 6` maps to `4 5 6`; numpad `1 2 3` maps to `7 8 9`. Numpad0 is phone0, decimal is #, multiply is *, arrows navigate, Enter confirms, Escape is End/Power, F1 is Soft1, F2 is Call and Backspace is Back. Every known logical key also has a clickable button. Soft2 remains unassigned because its firmware code is unknown. See [controls](docs/controls.md).
+With **Allow any input** enabled, type into an original firmware text editor:
+`W` is delivered as a character and appears in SMS composition. Case, keyboard
+layout, punctuation and supported BMP Unicode characters are preserved. The
+firmware's widget and fonts determine what can be entered or displayed;
+unsupported characters do not acquire invented handset-key codes. Existing
+handset navigation and physical numpad mappings continue to work. See
+[controls](docs/controls.md) for the exact limits.
+
+The handset controls use physical SDL scancodes, independent of typed characters and Num Lock. Physical numpad `7 8 9` maps to phone `1 2 3`; numpad `4 5 6` maps to `4 5 6`; numpad `1 2 3` maps to `7 8 9`. Numpad0 is phone0, decimal is #, multiply is *, arrows navigate, Enter confirms, Escape is End/Power, F1 is Soft1, F2 is Call and Backspace is Back. Every known logical key also has a clickable button. Soft2 remains unassigned because its firmware code is unknown. See [controls](docs/controls.md).
 
 Host transitions call the original firmware key routine, which allocates and sends a native `0x1A01` message. Timers call the original tick routine from a safe native task context. This is an explicit host callback mechanism, not a claim to reproduce historical interrupt wiring. Callback context includes banked CPU state and survives native task switches. The scheduler's idle context defers callbacks until an evidenced safe task is available.
 
@@ -56,7 +70,7 @@ The measured 400-quantum firmware/input workload improved from **86.02 to 5.92 s
 
 ## AT console
 
-The AT console is enabled by default and announces itself at startup. Type commands in the terminal and press Enter. Use `--no-at-console` to disable console input/output, or `--at-script examples/at-basic.txt` for repeatable commands while the phone runs:
+The AT console is enabled by default and announces itself at startup. Type commands in the terminal and press Enter. Use the Emulation menu to switch terminal IO while running, `--no-at-console` to disable it at startup, or `--at-script examples/at-basic.txt` for repeatable commands while the phone runs:
 
 ```powershell
 .\dist\w5200emu-debug\w5200emu-debug.exe C:\path\to\firmware.bif --at-console --max-quanta 0

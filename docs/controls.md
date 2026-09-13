@@ -11,10 +11,57 @@ the latest captured main screen.
 The default least-significant-bit-at-top interpretation and white-to-black
 palette `[255, 170, 85, 0]` are configurable emulator interpretation choices.
 Physical intensity ordering remains TENTATIVE pending runtime glyph calibration.
-Scaling is integer nearest-neighbor. `show_secondary` enables a second panel.
+Scaling uses integer nearest-neighbor pixels. Both LCD panels are visible by
+default; `display.show_secondary=false` hides the secondary panel while its
+firmware buffer continues to update.
 
-The host bindings use Pygame/SDL physical scancode identities. They never inspect
-typed characters, `event.key`, Unicode text, keyboard layout, or NumLock state.
+## Emulation menu and Auto scale
+
+Open **Emulation** at the top right of the window to change these live options:
+
+- **Show secondary screen** hides or restores the original secondary LCD.
+- **Scale** has an **Auto** button, **- / +** controls, and an editable numeric
+  field. Click the number, type a value from 1 to 16, and press Enter. Escape
+  cancels editing. Auto is the default and picks the largest whole-pixel zoom
+  that fits both visible LCDs and every keypad button in the available window.
+- **Allow any input** enables typed text for the firmware's original character
+  input path. It is disabled by default.
+- **AT input / output** enables or disables terminal AT I/O and is enabled by
+  default. The checkbox also follows changes made from the terminal.
+
+The window is resizable. Auto starts within the current desktop's dimensions
+with room for window decorations and follows subsequent resizing. Fixed zoom
+retains that integer scale; the window has a minimum size that keeps the LCDs
+and all keypad controls accessible. Changes take effect immediately for the
+current session; use the configuration file or command-line overrides for
+persistent defaults. The menu releases held phone keys when opened and consumes
+its own mouse and keyboard input. An outside click closes it without pressing
+an underlying phone button. Up/Down or Tab selects a menu row, Enter activates it,
+and Escape closes the menu.
+
+## Physical phone keys and optional text
+
+The phone-key bindings use Pygame/SDL physical scancode identities. They never
+inspect typed characters, `event.key`, Unicode text, keyboard layout, or NumLock
+state. Optional typed text is a separate input route: SDL TEXTINPUT preserves the
+keyboard layout, case, composed characters and input method. Mapped phone keys
+keep their established meaning and their accompanying text event is suppressed,
+so pressing Numpad7 does not enter both phone digit 1 and a second character 7.
+Typing in the scale editor never reaches the firmware.
+
+Typed characters go through the firmware's semantic character queue, rather
+than being reinterpreted as physical key codes. The active firmware editor,
+character repertoire and fonts determine what can appear; an editor may ignore
+characters inappropriate for its context. The host reports characters it cannot
+represent through this firmware interface. Printable BMP text is eligible except
+for the firmware's reserved `0x2100..0x2214` command range; control characters,
+surrogates and characters requiring more than one u16 are rejected. Committed
+SDL text from AltGr layouts is preserved, including Ctrl+Alt modifier states.
+Non-text keys continue to use the known phone-key bindings below. Unmapped
+nontext function/modifier keys have no evidenced firmware meaning and receive
+no invented handset code. Host-reserved F9 remains the SIM control. See
+[optional text input](text-input.md) for the original character mechanism,
+verified W/SMS editor behavior, and font/widget limitations.
 The numeric keypad physical coordinates increase rightward and upward:
 
 | Host physical position | Phone digit | Firmware code |
@@ -64,9 +111,9 @@ separate emulator convenience. `input.virtual_rows` can specify arrays of one
 to four logical key names per row; omitted implemented keys are appended so all
 controls stay accessible. An empty array uses the default arrangement.
 
-Key messages contain a u16 code, u8 action (1 down, 0 up), and deterministic
-zero padding. The reference `sub_4C678` allocates a four-byte payload despite
-only three semantic bytes. Pool identity belongs to the kernel allocator: the
+Key messages contain a u16 code and u8 action (1 down, 0 up). The original
+`sub_4C678` allocates a four-byte payload but initializes only those three
+semantic bytes; its final padding byte is not part of the key contract. Pool identity belongs to the kernel allocator: the
 encoding helper requires the actual pool/class rather than inventing ownership.
 Runtime evidence takes precedence if that inferred allocation contract changes.
 
@@ -79,6 +126,10 @@ phone 1 / firmware code 6. The tests cover repeat suppression, late key-up
 after focus loss, keyboard and mouse release on focus loss or quit, and mouse
 capture released outside a button. These are simulated SDL input regressions;
 they do not establish that a physical keyboard was pressed during the test.
+
+`tests/test_emulation_ui.py` covers Auto scaling and resize boundaries, live
+secondary visibility, scale entry and validation, dropdown focus isolation,
+optional text entry, and AT checkbox synchronization.
 
 Rendering checks compare every LCD output pixel against integer nearest-neighbor
 scaling and verify that all 27 controls, labels and footer lines fit the window
