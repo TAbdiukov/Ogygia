@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import wave
+import pytest
 
 spec = importlib.util.spec_from_file_location('verify_packages', Path(__file__).resolve().parents[1] / 'scripts/verify_packages.py')
 verifier = importlib.util.module_from_spec(spec)
@@ -76,3 +77,17 @@ def test_runtime_diagnostics_are_distinct_from_bundled_assets(tmp_path):
         assert verifier.is_runtime_diagnostic(tmp_path / relative, tmp_path)
     assert not verifier.is_runtime_diagnostic(tmp_path / '_internal/pygame/examples/data/car_door.wav', tmp_path)
     assert not verifier.is_runtime_diagnostic(tmp_path / 'examples/at-basic.txt', tmp_path)
+
+@pytest.mark.parametrize('variation', ['local_absent', 'missing_state', 'disabled', 'registered', 'inserted', 'ready'])
+def test_empty_operator_reply_requires_explicit_absent_sim_local_state(tmp_path, variation):
+    output = tmp_path / 'at'
+    rows = at_fixture(output)
+    summary = json.loads((output / 'summary.json').read_text())
+    if variation != 'missing_state':
+        summary.update(network={'enabled': variation != 'disabled', 'registered': variation == 'registered'},
+                       sim={'firmware_ready': variation == 'ready', 'card': {'inserted': variation == 'inserted'}})
+    (output / 'summary.json').write_text(json.dumps(summary))
+    reply = '\r\n+COPS: 0,0,""\r\nOK\r\n'
+    rows[7].update(text=reply, raw_hex=reply.encode().hex())
+    (output / 'at-transcript.jsonl').write_text('\n'.join(json.dumps(row) for row in rows))
+    assert verifier.verify_at_artifacts(output)['passed'] == (variation == 'local_absent')

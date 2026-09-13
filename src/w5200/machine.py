@@ -15,6 +15,8 @@ from .deferred import NativeAudioWorker
 from .sim import SimCard, NativeSimTransport
 from .audio import HostAudio
 from .atconsole import NativeATConsole
+from .network import NativeLocalNetwork
+from .battery import NativeBatteryAdc
 from .kernel import Kernel
 from .timing import HostTickClock
 
@@ -52,6 +54,8 @@ class Machine:
         self.key_received_count=0
         self.callbacks=None
         self.resume_guest=False
+        self.safe_point_misses=0
+        self.safe_point_probes=0
         self.continuation=self.firmware.word(config["boot"]["continuation_offset"])
         self.shared_reads=0
         self.display=Display(config["display"],trace.directory,trace)
@@ -92,6 +96,8 @@ class Machine:
         self.sim=NativeSimTransport(self,SimCard(config["sim"],trace))
         self.devices.sim=self.sim
         self.at=NativeATConsole(self,transcript_path=trace.directory/"at-transcript.jsonl")
+        self.network=NativeLocalNetwork(self)
+        self.battery=NativeBatteryAdc(self)
         self.trace("bootstrap","entry",base=self.firmware.base,code_base=base,size=len(self.firmware.data),sha256=self.firmware.sha256,
                    pc=self.cpu.reg(15),initial_cpsr=self.cpu.initial_cpsr,payload_offset=self.firmware.payload_offset,irq=False,fiq=False)
 
@@ -372,6 +378,7 @@ class Machine:
             if delta:
                 self.virtual_ticks+=delta
                 self.callbacks.queue_tick(delta)
+            probe_safe_point=False
             if not self.kernel:
                 if self.resume_guest: self.resume_guest=False
                 elif not self.audio_worker.active:
@@ -380,14 +387,30 @@ class Machine:
                     # while the original SIM service is suspended on that task.
                     if not self.audio_worker.maybe_start():
                         started=False
-                        if not self.sim.active and not self.at.active:
-                            started=self.sim.maybe_start() or self.at.maybe_start()
-                        if not started and not self.at.active: self.callbacks.maybe_start()
+                        if not self.sim.active and not self.at.active and not self.network.active:
+                            started=self.sim.maybe_start() or self.network.maybe_start() or self.at.maybe_start()
+                        if not started and not self.at.active and not self.network.active:
+                            started=self.callbacks.maybe_start()
+                        busy=(self.callbacks.active or self.sim.active or self.at.active or self.network.active)
+                        waiting=(self.callbacks.queue or self.at.commands or self.network.pending or self.sim.pending_presence is not None)
+                        if waiting and not started and not busy:
+                            self.safe_point_misses+=1
+                            if self.safe_point_misses>=32:
+                                probe_safe_point=True
+                                self.safe_point_misses=0
+                                self.safe_point_probes+=1
+                                self.trace('task','safe_point_sampling_probe',quanta=self.quanta)
+                        else: self.safe_point_misses=0
             elif self.kernel.idle: raise Trap("All HLE tasks blocked; inspect kernel wait dependencies")
             try:
                 quantum=self.config["scheduler"]["quantum"]
                 if (self.sim.active and self.sim.active["kind"] in ("rx","tx")) or self.sim.pending_tx or self.sim.card.rx:
                     quantum=min(quantum,self.config["sim"]["service_quantum"])
+                # Fixed quantum lengths can repeatedly sample the same locked
+                # instruction in a native polling loop. After bounded deferral,
+                # end one instruction earlier; every guest instruction still
+                # executes and all callback safety checks remain in force.
+                if probe_safe_point: quantum=max(1,quantum-1)
                 self.cpu.run(quantum)
             except UcError as e:
                 raise Trap(f"CPU {e}: {self.pending}; {self.cpu.snapshot()}") from e
@@ -408,6 +431,8 @@ class Machine:
                     self.resume_guest=True
                 elif kind=="at_return":
                     if self.at.on_return(): self.resume_guest=True
+                elif kind=="network_return":
+                    if self.network.on_return(): self.resume_guest=True
                 elif kind=="task_return": self.kernel.terminate_current()
                 elif kind=="stop": return value
                 else: raise Trap(value)
@@ -423,6 +448,8 @@ class Machine:
         state["native_rtos"]=self.native.snapshot() if self.native else None
         state["callbacks"]=self.callbacks.snapshot() if self.callbacks else None
         state["sim"]=self.sim.snapshot()
+        state["network"]=self.network.snapshot()
+        state["battery"]=self.battery.snapshot()
         state["audio"]=self.audio.snapshot()
         state["at"]=self.at.snapshot()
         state["low_bus_writes"]=self.low_bus_writes
@@ -439,6 +466,7 @@ class Machine:
                           "rtc_control":self.devices.rtc_control,"index":self.devices.index,
                           "index_values":self.devices.index_values,"index_response":self.devices.index_response,
                           "rx":list(self.devices.rx),"recent_writes":list(self.devices.writes)}
+        state["safe_point_sampling"]={"deferred_quanta":self.safe_point_misses,"probes":self.safe_point_probes}
         state["native_hooks"]=self.cpu.native_hooks.snapshot()
         state["cpu_compatibility"]={"unaligned_word_loads":self.cpu.unaligned_loads,"last_event":self.cpu.last_compatibility_event}
         state["display"]={"counts":self.display.counts,"changed":self.display.changed}

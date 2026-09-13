@@ -33,6 +33,8 @@ The full numeric defaults are in `profiles/lg-w5200.json`. The following lists t
 | `mmio` | `pages`: array of page addresses; `ranges`: array of `[base, length]` pairs; `default`, `poll_limit`, `clock_delay_reads`: integers; `defaults`: dictionary keyed by lowercase `hex(address)` strings; `gpio_latches`, `native_audio_worker`, `unsupported_smaf_failure`, `null_text_store`, `shared_handshake`, `dsp_init_completion`: booleans. |
 | `display` | `framebuffer`, `width`, `height`, `bpp`, `flush`, `scale`: integers; `bit_order`: `lsb` or `msb`; `palette`, `plane_order`: integer arrays; `show_secondary`, `dump_frames`: booleans. Secondary equivalents are `secondary_framebuffer`, `secondary_width`, `secondary_height`, `secondary_bpp`, `secondary_flush`, `secondary_bit_order`, `secondary_palette`, `secondary_plane_order`. |
 | `input` | `callback`, `message_id`, `destination`: integers; `bindings`: binding-object array; `virtual_rows`: arrays of logical key names. See [controls.md](controls.md) for binding fields, scancode identities and replacement behavior. |
+| `network` | `local_registration`: boolean, default true; local registration with unavailable network service. |
+| `battery` | `full`: boolean, default true; calibrated charged ADC input. |
 | `nvram` | `base`, `size`, `sector_size`: integers; `path`: string; `fresh`, `read_only`: booleans. Default size is 1 MiB, sector size 64 KiB. Geometry is emulator policy. |
 | `hle` | `services`: dictionary keyed by resident address strings; `quarantine_tasks`: reserved array, currently not consulted. Actual quarantine uses each service policy's explicit `allowed_tasks`. |
 | `diagnostics` | `rtos_detail`: boolean, default false. Enable entry/return inspection of all known RTOS services; normal mode retains task/queue observation and callback safety checks. |
@@ -92,7 +94,15 @@ Windowed runs continue until closed by default. Use an explicit --max-quanta bud
 
 - display.startup_logo enables the animated LG kaleidoscope until the first main LCD flush. It never writes guest framebuffer memory.
 - sim.inserted chooses startup card presence (--sim). F9 or the SIM button requests insertion/removal during execution through the original detector. sim.presence_detection=false disables the scoped host presence predicate.
-- sim.operator_name (--operator-name) selects the provider string, 1–16 ASCII characters, in EF-SPN. sim.imsi, sim.iccid, sim.pin and sim.pin_required configure the synthetic local card. Card-file updates remain in memory for this process; phone NOR settings still use the separate NVRAM file. The default PIN is1234 and starts disabled.
+- sim.operator_name (--operator-name) selects EF-SPN and the local operator, 1–16 printable ASCII characters without `%` in local mode. sim.imsi, sim.iccid, sim.pin and sim.pin_required configure the synthetic local card. Card-file updates remain in memory for this process; phone NOR settings still use the separate NVRAM file. The default PIN is1234 and starts disabled.
 - sim.service_quantum bounds native UART service slices; default1000 instructions. SIM initialization can take substantially more host quanta than absent-card startup.
 - audio.enabled (--mute disables it), audio.volume (--volume,0–1), audio.playback and audio.keyclick_fallback control output. Headless mode captures audio without opening a playback device. audio.wav_dump enables audio.wav in the run's output folder. The supported original SMAF wave and fallback keyclick remain separately identified in snapshots.
 - --at-console reads terminal lines while emulation continues; --at-script accepts command lines or a JSON string array. Responses come from the original parser. See at-console.md for local console controls and limits.
+
+
+`network.local_registration=true` enables the [local mobility endpoint](local-network.md)
+after original SIM/PIN readiness. Outgoing establishment gets native unavailable
+responses. `battery.full=true` supplies charged ADC channel11 input while the
+original averaging and thresholds run; see [battery](battery.md). Set either
+false to disable that policy independently. CLI summaries and snapshots identify
+the policies and their observed native state.

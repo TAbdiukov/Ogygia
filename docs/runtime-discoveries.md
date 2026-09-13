@@ -140,7 +140,7 @@ The optimized release executable completed its native runtime self-test and then
 
 The exact original channel4 audio worker was probed at the confirmed sub5515C wait, with requestmask2 and an inactive channel. The host saved the current complete CPU context and borrowed that native task's stack; it called originalThumbsub4A688(4), which returned on the same task/stack and cleared the request itself. FullCPU restoration matched exactly. No guest request/status word was directly cleared by the host.
 
-Continuing original execution rendered a normal Russian “Insert SIM card” screen with original handset/SIM artwork and status bars. artifacts/native-audio-worker/main-latest.png has framebuffer digestfd399a68d94c5e6646e8437c6d7820884a5619379c5536e242395eb98d567f05. This is a normal writable-NVRAM path, distinct from the earlier write-protection error dialog.
+Continuing original execution rendered a normal Russian â€œInsert SIM cardâ€ screen with original handset/SIM artwork and status bars. artifacts/native-audio-worker/main-latest.png has framebuffer digestfd399a68d94c5e6646e8437c6d7820884a5619379c5536e242395eb98d567f05. This is a normal writable-NVRAM path, distinct from the earlier write-protection error dialog.
 
 The full FIQ interrupt source is not yet established: copiedFIQ code routes a hardware source register through a controller table, so merely constructing bankedFIQ entry state would still invent an interrupt cause. The integrated service will invoke only the evidenced original worker at its exact channel4 stop-request wait. This is an explicit emulated deferred-service boundary, with no claim of cycle-accurate interrupt routing or audio output.
 
@@ -277,3 +277,54 @@ is in artifacts/language-final and artifacts/language-reboot-fixed. Read-only
 before/after snapshots confirm language data was persisted through the original
 save path; the user's NVRAM was copied into isolated artifacts and left untouched.
 See language-settings.md for policy limits and regression commands.
+
+
+## Local operator registration and charged battery
+
+The previous SIM already supplied Kaleidoscope in EF-SPN and original GUI
+storage08132158. The old native AT results were CREG0,2 and COPS0: SIM identity
+and network registration are separate. MTS occurs in the ROM250/01 PLMN table,
+but was not found as a provider in the inspected runtime SIM/NVRAM state.
+The user explicitly requested local registration without network service.
+
+The new endpoint consumes native task61->19 requests0501/136bytes and0505/148bytes
+at verified296D8 and frees them through original29AFA. Replies0506/0508 use
+original29740/296D8, full saved CPU context and a native task stack. They contain
+the configured SIM's BCD home PLMN, a local LAC/cell and explicit absent optional
+broadcast-record flags. Registration waits for original SIM readiness and PIN.
+Original71BE8/70A08 cancels search timers; original74D7C/72388 produces2F01.
+Only the bounded operator-name record is supplied in verified GUI/AT status
+messages. No firmware strings, native registration globals or LCD pixels are
+patched. The original idle label limit is11 characters; SIM/AT retain the full
+name. See [local network](local-network.md) and [operator encoding](local-operator.md).
+
+Original service establishment1802 receives native failure180B/cause3203,
+preserving transaction and initiator. Real ATD123; returned NO CARRIER and
+AT+CLCC showed no active call. Four native search timers were cancelled and
+no further mobility requests occurred across1600ticks. Removal cleared native
+registration/operator. Hot reinsertion remains an existing SIM transport
+limitation, independently reproduced with the new network policy disabled;
+restart the emulator after removing/reinserting a card if it does not initialize.
+
+Battery input is original ADC channel11, not generic indexed MMIO state.
+A scoped instruction/caller/task/message-checked tail-call supplies the ROM's
+calibrated charged ADC value to original49BE8. Native averaging and1A6C status
+produce GUI gauge3 (full) after about6.3 seconds of firmware time. Other ADC
+channels retain original handling. See [battery](battery.md).
+
+A normal real-time SDL run with an isolated copy of the user's English NVRAM
+rendered the native operator and full battery, returned CREG0,1 and
+COPS0,0,"Kaleidoscope", rejected a call and held registration for another1000ticks
+without repeated requests. It finished in27.95 seconds; captures are in
+artifacts/local-phone-realtime. The original startup dialog and ADC warmup remain.
+
+Two assumptions were disproven by broader tests. First, original4C678 writes
+only u16 key code and u8 action into its four-byte message: the last byte is
+uninitialized padding, now sometimes reused from battery status. Tests check
+the three semantic bytes, never zero the native padding. Second, a fixed10000
+instruction quantum can repeatedly sample the same native critical section,
+starving callbacks indefinitely. After32 consecutive deferred attempts with
+pending host work and no active injected service, the next quantum ends one
+instruction earlier. Every instruction still executes and callback safety checks
+remain. The formerly failing Local Test operator run now completes with20 such
+sampling probes; the external-firmware regression retains that round quantum.

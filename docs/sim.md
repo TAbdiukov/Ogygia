@@ -21,3 +21,6 @@ Startup AT scripts can execute before SIM initialization finishes. Use the conso
 ## Real-time validation after performance improvements
 
 The default real-time path now reaches SIM READY in 2.51 seconds, reads the configured EF-SPN and answers original CPIN/CIMI queries by 3.35 seconds. With unchanged 100000-instruction quanta and 100 Hz host time, the original startup dialog clears at 14.51 seconds. A simulated physical F1 then produces the original Messages menu frame in 205 ms. The 16.98-second run completed 1663 original ticks and 31 main LCD flushes without a trap. No explicit timer acceleration was used. `scripts/benchmark_sim_realtime.py` reproduces this run; `artifacts/perf-sim-realtime` retains the evidence. This supersedes the earlier need to accelerate virtual time for the menu probe, while that earlier evidence remains recorded above.
+
+
+The later user-requested local network mode supersedes the earlier Searching/COPS limitation: after original SIM/PIN readiness, native registration displays the configured operator. This is local registration without network service; see [local-network.md](local-network.md).

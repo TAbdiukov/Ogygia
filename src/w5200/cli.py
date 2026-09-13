@@ -14,7 +14,7 @@ def main(argv=None):
     p.add_argument('--set',dest='overrides',action='append',default=[])
     p.add_argument('--headless',action='store_true')
     p.add_argument('--sim',action='store_true',help='Insert the configured local test SIM at startup')
-    p.add_argument('--operator-name',help='Service provider name on the simulated SIM (1-16 ASCII characters)')
+    p.add_argument('--operator-name',help='SIM and local operator name (1-16 printable ASCII characters, no percent sign)')
     p.add_argument('--mute',action='store_true',help='Disable sound output')
     p.add_argument('--volume',type=float,help='Sound volume from 0 to 1')
     p.add_argument('--at-console',action='store_true',help='Read AT commands from this terminal while the firmware runs')
@@ -79,7 +79,7 @@ def main(argv=None):
             machine.snapshot(result)
             expected=('scatterload','vectors','reset_vector','stateful_rtos','task64_created','task_count','gui_entry','gui_loop','first_frame','nonblank_frame','native_audio_worker','timer_callback','key_event','key_received','frame_after_key')
             summary={'milestone_status':{name:'PASS' if machine.milestones.get(name) else 'NOT_REACHED' for name in expected},'result':result,'milestones':machine.milestones,'quanta':machine.quanta,
-                     'timing':{'mode':machine.timing_mode,'host_clock':machine.host_clock.snapshot() if machine.host_clock else None},'native_hooks':machine.cpu.native_hooks.snapshot(),'virtual_ticks':machine.virtual_ticks,'callbacks':machine.callbacks.snapshot(),'audio_worker':machine.audio_worker.snapshot(),'sim':machine.sim.snapshot(),'audio':machine.audio.snapshot(),'at':machine.at.snapshot(),
+                     'timing':{'mode':machine.timing_mode,'host_clock':machine.host_clock.snapshot() if machine.host_clock else None},'native_hooks':machine.cpu.native_hooks.snapshot(),'virtual_ticks':machine.virtual_ticks,'callbacks':machine.callbacks.snapshot(),'audio_worker':machine.audio_worker.snapshot(),'sim':machine.sim.snapshot(),'network':machine.network.snapshot(),'battery':machine.battery.snapshot(),'audio':machine.audio.snapshot(),'at':machine.at.snapshot(),
                      'display':{'counts':machine.display.counts,'changed':machine.display.changed}}
             (trace.directory/'summary.json').write_text(json.dumps(summary,indent=2),encoding='utf8')
             print(json.dumps(summary,indent=2))

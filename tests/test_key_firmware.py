@@ -65,14 +65,16 @@ def test_physical_numpad_event_changes_original_firmware_frame(tmp_path):
     # task64; the host never constructs or directly delivers these messages.
     received = [row['message'] for row in keyed['trace']
                 if row['category'] == 'key' and row['event'] == 'gui_received_key']
+    # Original 4C678 initializes u16 code and u8 action only; byte3 is
+    # allocator padding, now sometimes reused from a battery status message.
     assert len(received) >= 2
-    assert [(message['event'], message['destination'], message['payload_length'], message['payload_prefix'])
+    assert [(message['event'], message['destination'], message['payload_length'], message['payload_prefix'][:6])
             for message in received[:2]] == [
-        (0x1A01, 64, 4, '06000100'), (0x1A01, 64, 4, '06000000')]
+        (0x1A01, 64, 4, '060001'), (0x1A01, 64, 4, '060000')]
     native_sends = [row['message'] for row in keyed['trace']
                     if row['category'] == 'queue' and row['event'] == 'native_send_enter'
                     and (row.get('message') or {}).get('event') == 0x1A01]
-    assert {'06000100', '06000000'} <= {message['payload_prefix'] for message in native_sends
+    assert {'060001', '060000'} <= {message['payload_prefix'][:6] for message in native_sends
                                        if message['destination'] == 64}
 
     assert control['completed_keys'] == 0

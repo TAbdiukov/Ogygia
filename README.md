@@ -36,7 +36,7 @@ $env:W5200_FIRMWARE='C:\path\to\firmware.bif'
 
 The Windows build applies an application-local launcher compatibility step for Unicorn and verifies it with `--runtime-self-test`; it does not alter system security settings. The retained `launcher-compatibility.json` records the change.
 
-The current revision passed **542 checks** with the external firmware, including language selection and saved-English reboot, a matched input/no-input comparison, and both CPU observer backends. Both Windows builds passed all 15 reported bootstrap/GUI/input milestones in 400-quanta runs with both key callbacks complete.
+The current revision passed **642 checks** with the external firmware, including local registration/operator display, native unavailable-call handling, full battery, safe-point recovery, language selection and saved-English reboot, a matched input/no-input comparison, and both CPU observer backends. Both Windows builds passed all 15 reported bootstrap/GUI/input milestones in 400-quanta runs with both key callbacks complete.
 
 Both builds retain explicit firmware assertions and strict unknown-service diagnostics. Release optimizes Python bytecode and removes docstrings; native CPU execution uses the same Unicorn library. The test firmware environment variable enables actual bootstrap, native callback, flash, original audio-worker and key/frame-causality regressions. Without it those runtime-input tests skip. The test runner disables its faulthandler plugin because this Windows Unicorn build emits a handled native exception during its initial register probe; normal source runs/tests complete successfully.
 
@@ -69,6 +69,8 @@ Before the first main LCD flush, the host displays an animated LG kaleidoscope. 
 ```powershell
 .\dist\w5200emu-debug\w5200emu-debug.exe C:\path\to\firmware.bif --sim --operator-name "Kaleidoscope" --at-console
 ```
+
+An initialized SIM now registers with a local simulated cell, leaves Searching, and displays the configured operator (default Kaleidoscope). Outgoing service establishment receives native unavailable responses. The battery defaults to fully charged through the original ADC/averaging path. See [local network](docs/local-network.md) and [battery](docs/battery.md). Disable either policy with `--set network.local_registration=false` or `--set battery.full=false`.
 
 F9 or the SIM button inserts/ejects the local test card. The original SIM driver reads its subscriber files, provider name and phonebook records. The provider is configurable through --operator-name or sim.operator_name. Card-file changes last for the process lifetime; the separate phone NVRAM persists normally. This does not provide a cellular network connection.
 

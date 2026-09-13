@@ -156,6 +156,12 @@
     "pin_required": false,
     "service_quantum": 1000
   },
+  "network": {
+    "local_registration": true
+  },
+  "battery": {
+    "full": true
+  },
   "nvram": {
     "base": 24117248,
     "size": 1048576,

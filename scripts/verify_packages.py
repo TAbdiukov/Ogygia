@@ -47,11 +47,20 @@ def verify_at_artifacts(output: Path) -> dict:
             report['errors'].append('AT run did not use the five commands from examples/at-basic.txt')
         if any(row.get('origin') == 'emulator' and row.get('direction') in {'timeout', 'error'} for row in records):
             report['errors'].append('AT run contains emulator timeout or error records')
+        # A local cell scan without a SIM can produce the original empty-name
+        # COPS form. Accept it only when the recorded state is explicitly local,
+        # unregistered, card absent and not ready; it is not a provider result.
+        cops = {'+COPS: 0'}
+        network, sim = summary.get('network', {}), summary.get('sim', {})
+        if (network.get('enabled') is True and network.get('registered') is False
+                and sim.get('firmware_ready') is False
+                and sim.get('card', {}).get('inserted') is False):
+            cops.add('+COPS: 0,0,""')
         expected = {
             'AT': ('OK',),
             'ATI': ('LG Electronics Inc.', 'LG-G5200 GSM Mobile Station', 'OK'),
             'AT+CSQ': ('+CSQ: 0,0', 'OK'),
-            'AT+COPS?': ('+COPS: 0', 'OK'),
+            'AT+COPS?': ('OK',),
             'AT+THISCOMMANDDOESNOTEXIST': ('ERROR',),
         }
         for command in queued:
@@ -64,6 +73,8 @@ def verify_at_artifacts(output: Path) -> dict:
             report['responses'][command['text']] = lines
             if command['text'] in expected and not all(line in lines for line in expected[command['text']]):
                 report['errors'].append('Missing original TX response for ' + command['text'])
+            if command['text'] == 'AT+COPS?' and not cops.intersection(lines):
+                report['errors'].append('Missing state-matched original operator response')
             if command['text'] == AT_COMMANDS[-1] and 'OK' in lines:
                 report['errors'].append('Unknown AT command incorrectly received OK')
         report['transcript_sha256'] = sha256(output / 'at-transcript.jsonl')

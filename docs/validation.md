@@ -73,3 +73,44 @@ Both performance rebuilds also passed frozen runtime self-tests and repeated the
 ## English language selection and reboot
 
 The complete current suite passed542 tests with the external firmware, including the original Menu -> Settings4 -> Phone settings3 -> Language4 -> Down/OK English flow and a separate saved-NVRAM boot. Both original language bytes restore1; the original English Settings screens were inspected. All16 selection/navigation key callbacks returned, and both unsupported score requests followed original reset/mute/amplifier-off cleanup back to their native caller. The packed NOR writer leading-byte branch now has a separate instruction/predicate-checked compatibility regression. See [language-settings.md](language-settings.md) for scope, artifacts and commands.
+
+
+## Local phone state validation
+
+The updated firmware-enabled suite passed **642 tests**, with no skips. New
+coverage includes native registration and search timer cancellation, an alternate
+operator name, original unavailable-call handling, SIM removal, full battery ADC
+completion/averaging, and bounded recovery from fixed-quantum safe-point aliasing.
+Network and operator contract tests also cover unknown-message passthrough,
+modified contracts, native message ownership, full CPU/stack restoration and
+bounded name fields. Original key tests compare initialized semantic bytes;
+the fourth message byte is native allocator padding.
+
+`scripts/validate_local_phone.py` ran the actual SDL window loop using real-time
+timers and an isolated copy of the user's English NVRAM. It captured the native
+operator/full-battery idle screen, returned original CREG/COPS, rejected an AT
+call and observed ten seconds with no repeated mobility requests. The firmware
+retains its original 11-character idle label limit and ADC averaging warmup.
+
+`scripts/validate_local_network.py` additionally checks all four original search
+timer handles, 1,600 ticks without another search, native call failure cause and
+empty CLCC, registration after the failed call, and removal clearing SIM/operator
+state. Its round 10,000-instruction quantum exercises the formerly stalled
+safe-point sampling path. Hot reinsertion remains a separately reproduced prior
+SIM-transport limitation, including with local registration disabled.
+
+
+Both final Windows builds passed the 400-quantum bootstrap/GUI/key checks, all
+five original AT commands, audio capture, runtime self-test, and input-exclusion
+package audit. The updated verifier additionally checks the observed empty-name
+COPS response only for an explicitly absent SIM with local mode enabled;
+six new state-guard cases passed alongside its five existing checks.
+
+`scripts/validate_local_package.py` ran each actual executable for 6,000 quanta
+with real-time timing and an isolated copy of English NVRAM. Debug ran52.68s;
+release ran50.68s. Both registered, closed the original startup dialog, stopped
+all four search timers and retained the full operator record and battery gauge3
+in guest RAM. Both native idle LCDs were inspected. Source NVRAM hashes remained
+unchanged. Reports are in artifacts/package-local-debug and
+artifacts/package-local-release. The executable takes its image path from the
+public CLI; neither firmware nor its runtime captures are in either package.
