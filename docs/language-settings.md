@@ -1,0 +1,93 @@
+# Language confirmation and saved-preference compatibility
+
+The normal firmware sequence Menu -> Settings (4) -> Phone settings (3) ->
+Language (4) -> English (second row, Down then OK) now completes. The original
+GUI uses English and restores that preference after reboot. Physical keypad
+shortcuts open the settings submenus; the language radio list uses Down/OK.
+
+## Reported failure and bounded audio policy
+
+The preserved user snapshot stopped at native task8, PC01210FB6, with a halfword
+read from0000002C. The original SMAF synthesizer was preparing the confirmation
+sound after language selection. Original initialization deliberately zeroes five
+track pointers; parsing the239-byte MTR1 score fills only slot0 and sets active
+mask1. Earlier loops honor the active mask; this later loop dereferences absent
+slots. Original instructions and the reference C agree. This is not failed
+language allocation or an unaligned CPU load.
+
+The historical low-address bus behavior remains unknown. The emulator keeps
+low-page reads and instruction fetches protected. Its score synthesizer is
+unimplemented, so an explicit audio-device policy returns failure (-1) at the
+verified native audio-start boundary, letting the original caller reset, mute,
+switch off the amplifier and return. It does not fabricate successful playback,
+clear guest request bits, change the language preference, or replace GUI code.
+
+`mmio.unsupported_smaf_failure=true` enables this default, tentative device
+compatibility policy. Disabling it retains strict diagnostic behavior for further
+hardware investigation. Its scope requires:
+
+- Original Thumb start-entry and caller/error-path instruction fingerprints.
+- Validated native task8 context and channel4 state/format/start-request agreement.
+- Consistent resource header, pointer, bounded length, repeat and volume arguments.
+- A checksum-valid MMMD container with the recognized format0 MTR score framing.
+
+ATR audio tracks, unknown/malformed containers, unrelated callers and other
+channels do not match. Host mute, speaker failure and output volume do not decide
+whether the guest receives this response. Supported original sampled audio and
+host key clicks retain their existing behavior. The unsupported synthesized
+confirmation sound is currently unavailable; this change does not implement
+SMAF instruments or claim historical hardware failure semantics.
+
+`audio.start_policy` records each explicit failed score startup. In the validated
+language run two score transactions took the original reset -> mute -> amplifier
+off -> return path on the same native task and with the original stack restored.
+All16 key callbacks returned. The guest retains a start-request bit at the final
+snapshot; this is not a pending stop or a host-generated acknowledgement.
+
+## Saved settings and the second compatibility gap
+
+The original getter/setter `sub_13AEB0`/`sub_13AEBC` uses byte081325BA. The original
+resource table0800C45C maps value0 to the Russian token and value1 to English;
+`sub_530A0` also updates byte080D7A55. The confirmed run changes both to1. The
+original save helper sends the settings block to native task63 and its data
+appears in NVRAM. Record placement is dynamic and is not hardcoded by the emulator.
+
+Rebooting saved NVRAM exposed another branch of the already supported packed NOR
+writer. ARM LDRHNE at file offset1FEFA8 reads an odd source address in main RAM
+while handling an odd destination. Its following original instructions discard
+the high source byte and form `(source_low_byte << 8) | 0xFF`, decrement the
+NOR destination to an even address and consume one source byte. The captured
+example reads source byte1F and constructs halfword1FFF.
+
+The existing `bytewise-scoped` halfword policy now admits that exact configured
+site as well as the existing trailing repair site1FEFFC. It verifies the complete
+surrounding instruction sequence, ARM/NE condition, distinct register operands,
+odd destination, mode !=2, mask registerFF, and source extent inside configured
+RAM. Other odd halfword reads still diagnose unsupported ARMv4 behavior. This is
+a scoped compatibility choice, not a general architectural claim about ARM7 odd
+LDRH. Synthetic instruction tests prove the original instructions retain only
+the low byte and preserve flags, and reject mismatched sites/predicates/code.
+
+## Verification and reproduction
+
+`artifacts/language-reported` preserves the original crash. The source runs in
+`artifacts/language-final` and `artifacts/language-reboot-fixed` validate original
+English menu frames, preference bytes1, callback completion and native audio
+cleanup. The latter boots a separate copy of an earlier English test's saved settings;
+the user's NVRAM remains untouched.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\firmware.bif --output artifacts/my-language
+.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\firmware.bif --nvram artifacts/my-language/phone.nv --check-saved --output artifacts/my-language-reboot
+$env:W5200_FIRMWARE='C:\path\to\firmware.bif'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_language_firmware.py tests/test_audio_policy.py tests/test_cpu.py
+```
+
+The validator uses SDL dummy and simulated physical scancodes, follows the
+firmware's normal menus and waits for its own popup timer. It asserts the original
+language state, all key callback returns and each observed native cleanup return.
+`tests/test_language_firmware.py` repeats selection and a separate saved-state
+boot. No firmware image, reference C, captured resources or saved settings are
+compiled or embedded into the emulator.
+
+The complete suite passed542 checks in83.83 seconds with the external firmware. This includes the normal UI language change and an independent saved-English reboot, both CPU observer backends, original audio-wave output and the existing bootstrap/key/AT regressions.

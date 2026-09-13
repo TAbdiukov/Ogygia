@@ -1,0 +1,59 @@
+"""Source/frozen launcher with a native runtime packaging self-test."""
+import sys
+from pathlib import Path
+
+
+def windows_cfg_enabled():
+    if sys.platform != 'win32':
+        return False
+    import ctypes
+    policy=ctypes.c_uint32()
+    kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+    kernel.GetCurrentProcess.restype=ctypes.c_void_p
+    kernel.GetProcessMitigationPolicy.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_void_p,ctypes.c_size_t]
+    kernel.GetProcessMitigationPolicy.restype=ctypes.c_int
+    if not kernel.GetProcessMitigationPolicy(kernel.GetCurrentProcess(),7,ctypes.byref(policy),ctypes.sizeof(policy)):
+        raise OSError(ctypes.get_last_error(),'Cannot query Windows process CFG policy')
+    return bool(policy.value & 1)
+
+
+def runtime_self_test():
+    import json
+    import struct
+    import unicorn
+    from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R3,UC_ARM_REG_PC,UC_CPU_ARM_TI925T
+    engine=unicorn.Uc(unicorn.UC_ARCH_ARM,unicorn.UC_MODE_ARM)
+    engine.ctl_set_cpu_model(UC_CPU_ARM_TI925T)
+    engine.mem_map(0x1000,0x1000)
+    engine.mem_map(0x1000000,0x100000)
+    engine.mem_map(0x8000000,0x100000)
+    engine.mem_write(0x1000,struct.pack('<5I',0xE4912004,0xE4802004,0xE1500003,0x3AFFFFFB,0xEAFFFFFE))
+    expected=b'abcdefgh'*(0x100000//8)
+    engine.mem_write(0x1000000,expected)
+    for register,value in [(UC_ARM_REG_R0,0x8000000),(UC_ARM_REG_R1,0x1000000),(UC_ARM_REG_R3,0x8100000),(UC_ARM_REG_PC,0x1000)]:
+        engine.reg_write(register,value)
+    engine.hook_add(unicorn.UC_HOOK_MEM_READ,lambda *args:None)
+    engine.hook_add(unicorn.UC_HOOK_BLOCK,lambda *args:None)
+    for _ in range(12):
+        engine.emu_start(engine.reg_read(UC_ARM_REG_PC),0,count=100000)
+    if bytes(engine.mem_read(0x8000000,len(expected))) != expected:
+        raise RuntimeError('Native runtime copy self-test failed')
+    print(json.dumps(dict(runtime_self_test='passed',frozen=bool(getattr(sys,'frozen',False)),
+                          python=sys.version.split()[0],unicorn=unicorn.__version__,windows_cfg=windows_cfg_enabled(),
+                          quanta=12,instructions=1200000,copied_bytes=len(expected))))
+    return 0
+
+
+def launch():
+    if windows_cfg_enabled():
+        print('Unicorn 2.1.4 is incompatible with this launcher\'s Windows Control Flow Guard policy. Rebuild with scripts/build.ps1; system-wide protection settings must not be changed.',file=sys.stderr)
+        return 1
+    if sys.argv[1:]==['--runtime-self-test']:
+        return runtime_self_test()
+    sys.path.insert(0,str(Path(__file__).resolve().parent/'src'))
+    from w5200.cli import main
+    return main()
+
+
+if __name__=='__main__':
+    raise SystemExit(launch())

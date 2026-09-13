@@ -1,0 +1,108 @@
+{
+  "source": "installed pygame-ce freesansbold.ttf name table",
+  "font_sha256": "bf9251269f11e4b35582a99376096deee3d0c4973a459cbd97b0bebc01f440ad",
+  "fields": [
+    {
+      "name_id": 0,
+      "platform": 1,
+      "language": 0,
+      "value": "Copyright 2002 Free Software Foundation."
+    },
+    {
+      "name_id": 1,
+      "platform": 1,
+      "language": 0,
+      "value": "FreeSans"
+    },
+    {
+      "name_id": 5,
+      "platform": 1,
+      "language": 0,
+      "value": "$Revision: 0.4 $"
+    },
+    {
+      "name_id": 13,
+      "platform": 1,
+      "language": 0,
+      "value": "The use of this font is granted subject to GNU General Public License."
+    },
+    {
+      "name_id": 14,
+      "platform": 1,
+      "language": 0,
+      "value": "http://www.gnu.org/copyleft/gpl.html"
+    },
+    {
+      "name_id": 0,
+      "platform": 0,
+      "language": 0,
+      "value": "Copyright 2002 Free Software Foundation."
+    },
+    {
+      "name_id": 1,
+      "platform": 0,
+      "language": 0,
+      "value": "FreeSans"
+    },
+    {
+      "name_id": 5,
+      "platform": 0,
+      "language": 0,
+      "value": "$Revision: 0.4 $"
+    },
+    {
+      "name_id": 13,
+      "platform": 0,
+      "language": 0,
+      "value": "The use of this font is granted subject to GNU General Public License."
+    },
+    {
+      "name_id": 14,
+      "platform": 0,
+      "language": 0,
+      "value": "http://www.gnu.org/copyleft/gpl.html"
+    },
+    {
+      "name_id": 0,
+      "platform": 3,
+      "language": 1033,
+      "value": "Copyright 2002 Free Software Foundation."
+    },
+    {
+      "name_id": 1,
+      "platform": 3,
+      "language": 1033,
+      "value": "FreeSans"
+    },
+    {
+      "name_id": 5,
+      "platform": 3,
+      "language": 1033,
+      "value": "$Revision: 0.4 $"
+    },
+    {
+      "name_id": 13,
+      "platform": 3,
+      "language": 1033,
+      "value": "The use of this font is granted subject to GNU General Public License."
+    },
+    {
+      "name_id": 14,
+      "platform": 3,
+      "language": 1033,
+      "value": "http://www.gnu.org/copyleft/gpl.html"
+    },
+    {
+      "name_id": 13,
+      "platform": 3,
+      "language": 1060,
+      "value": "Dovoljena je uporaba v skladu z licenco GNU General Public License."
+    },
+    {
+      "name_id": 14,
+      "platform": 3,
+      "language": 1060,
+      "value": "http://www.gnu.org/copyleft/gpl.html"
+    }
+  ]
+}

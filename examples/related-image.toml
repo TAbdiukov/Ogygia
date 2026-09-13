@@ -1,0 +1,22 @@
+# Related-image override template. Values are illustrative; verify all addresses.
+[boot]
+format = "raw"
+image_base = 0x01000000
+entry_offset = 0x4008
+assertions = false
+[memory]
+ram_size = 0x180000
+[timer]
+tick_hz = 100
+quanta_per_tick = 10
+[display]
+width = 96
+height = 64
+bpp = 1
+framebuffer = 0x00FEF880
+palette = [255, 0]
+plane_order = [0]
+[input]
+bindings = [{host_physical="Numpad7",phone_key="Digit1",firmware_code=6,host_position=[-1,1]}]
+[mmio.defaults]
+"0x80100000" = 0

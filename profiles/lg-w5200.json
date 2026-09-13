@@ -1,0 +1,175 @@
+{
+  "boot": {
+    "entry_offset": 16392,
+    "format": "auto",
+    "entry": null,
+    "thumb": false,
+    "image_base": null,
+    "cpsr_offset": 16540,
+    "continuation_offset": 17208,
+    "assertions": true
+  },
+  "cpu": {
+    "model": "TI925T",
+    "native_hooks": "auto",
+    "halfword_policy": "bytewise-scoped",
+    "halfword_file_offsets": [
+      2092968,
+      2093052
+    ]
+  },
+  "memory": {
+    "sram_base": 16646144,
+    "sram_size": 65536,
+    "ram_base": 134217728,
+    "ram_size": 1549436,
+    "poison": 165,
+    "hle_base": 1879048192,
+    "hle_size": 65536,
+    "sram_permissions": "rwx",
+    "ram_permissions": "rwx",
+    "image_permissions": "rwx",
+    "shared": [
+      [
+        1073741824,
+        20480
+      ]
+    ]
+  },
+  "diagnostics": {
+    "rtos_detail": false
+  },
+  "scheduler": {
+    "quantum": 100000,
+    "stack_alignment": 8,
+    "max_quanta": 2000
+  },
+  "timer": {
+    "callback": 16943505,
+    "tick_hz": 100,
+    "quanta_per_tick": 10,
+    "enabled": true
+  },
+  "mmio": {
+    "gpio_latches": true,
+    "native_audio_worker": true,
+    "unsupported_smaf_failure": true,
+    "null_text_store": true,
+    "default": 0,
+    "poll_limit": 10000,
+    "shared_handshake": true,
+    "dsp_init_completion": true,
+    "defaults": {},
+    "clock_delay_reads": 2,
+    "ranges": [
+      [
+        2152005632,
+        32768
+      ],
+      [
+        2152071168,
+        32768
+      ]
+    ],
+    "pages": [
+      268435456,
+      402653184,
+      536870912,
+      2147483648,
+      2147745792,
+      2148532224,
+      2148794368,
+      2149056512,
+      2149318656,
+      2149580800,
+      2149842944,
+      2150105088,
+      2151153664,
+      2151415808,
+      2151677952,
+      2152198144,
+      2152464384,
+      3221225472,
+      3221229568,
+      3221233664
+    ]
+  },
+  "display": {
+    "startup_logo": true,
+    "framebuffer": 16705664,
+    "width": 128,
+    "height": 128,
+    "bpp": 2,
+    "flush": 18618524,
+    "scale": 4,
+    "bit_order": "lsb",
+    "palette": [
+      255,
+      170,
+      85,
+      0
+    ],
+    "secondary_framebuffer": 16709760,
+    "secondary_width": 96,
+    "secondary_height": 64,
+    "secondary_flush": 18643192,
+    "show_secondary": false,
+    "plane_order": [
+      0,
+      1
+    ],
+    "dump_frames": true,
+    "secondary_bpp": 1,
+    "secondary_bit_order": "lsb",
+    "secondary_palette": [
+      255,
+      0
+    ],
+    "secondary_plane_order": [
+      0
+    ]
+  },
+  "input": {
+    "callback": 17090169,
+    "message_id": 6657,
+    "destination": 64,
+    "bindings": [],
+    "virtual_rows": []
+  },
+  "audio": {
+    "enabled": true,
+    "volume": 0.25,
+    "playback": true,
+    "keyclick_fallback": true,
+    "sample_rate": 22050,
+    "click_frequency": 1000,
+    "click_duration_ms": 45,
+    "wav_dump": true
+  },
+  "sim": {
+    "presence_detection": true,
+    "inserted": false,
+    "operator_name": "Kaleidoscope",
+    "imsi": "001010123456789",
+    "iccid": "89010000000000000001",
+    "pin": "1234",
+    "pin_required": false,
+    "service_quantum": 1000
+  },
+  "nvram": {
+    "base": 24117248,
+    "size": 1048576,
+    "sector_size": 65536,
+    "path": "phone.nv",
+    "fresh": false,
+    "read_only": false
+  },
+  "hle": {
+    "services": {},
+    "quarantine_tasks": []
+  },
+  "milestones": {
+    "gui_entry": 18104454,
+    "gui_loop": 18100256
+  }
+}

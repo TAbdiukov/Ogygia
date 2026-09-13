@@ -1,0 +1,23 @@
+/handoff/
+/firmware/
+/build/
+/dist/
+/.venv/
+/artifacts/
+__pycache__/
+*.pyc
+*.nv
+*.nv.tmp
+*.bif
+*.bik
+
+/*.spec
+
+# External handoff/reference inputs are never repository sources.
+LG-W5200-ARM7TDMI-Firmware-Emulator-Handoff.zip
+reference_DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.c
+DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.c
+
+# Local Python tooling state.
+.pytest_cache/
+*.egg-info/

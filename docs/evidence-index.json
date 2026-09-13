@@ -1,0 +1,3465 @@
+{
+  "schema_version": 1,
+  "evidence_precedence": [
+    "observed runtime",
+    "derived invariants",
+    "external facts",
+    "Command-For-Later",
+    "RTOS direct-entry analysis",
+    "HLE policy",
+    "older reconnaissance CSV/Markdown",
+    "decompiler C",
+    "speculation"
+  ],
+  "all_csv_records_consumed": 15940,
+  "csv_sources": {
+    "lg_w5200_address_like_constants.csv": {
+      "records": 9702,
+      "sha256": "9715a7d65f5f6422b35fef6b11f54b4fcc63ee2d0da68a5b326360d47fb83eec",
+      "bytes": 942065,
+      "columns": [
+        "value",
+        "literal_forms",
+        "occurrences",
+        "functions",
+        "classification"
+      ],
+      "classification_counts": {
+        "MMIO candidate/confirmed hardware block": 150,
+        "RAM/global (decompiler runtime address)": 5899,
+        "ROM service/executable ROM": 88,
+        "clock/power/memory-control MMIO candidate": 14,
+        "command/data MMIO, peripheral unknown": 2,
+        "firmware flash/image or flash data": 2370,
+        "image-relative/data/value; not automatically CPU address": 567,
+        "main LCD MMIO": 2,
+        "secondary LCD MMIO": 2,
+        "shared/DSP SRAM candidate": 189,
+        "suspicious/unknown absolute value (possible false decompilation)": 419
+      }
+    },
+    "lg_w5200_direct_absolute_memory_accesses.csv": {
+      "records": 6016,
+      "sha256": "030f975ed80b49c6d8fdf368674e92c0c634e1bfe77f9cf524dea224e922529e",
+      "bytes": 1073016,
+      "columns": [
+        "address",
+        "access",
+        "occurrences",
+        "functions",
+        "classification",
+        "example_context"
+      ],
+      "classification_counts": {
+        "MMIO candidate/confirmed hardware block": 119,
+        "RAM/global (decompiler runtime address)": 4643,
+        "ROM service/executable ROM": 84,
+        "clock/power/memory-control MMIO candidate": 12,
+        "command/data MMIO, peripheral unknown": 2,
+        "firmware flash/image or flash data": 310,
+        "image-relative/data/value; not automatically CPU address": 518,
+        "main LCD MMIO": 2,
+        "secondary LCD MMIO": 2,
+        "shared/DSP SRAM candidate": 135,
+        "suspicious/unknown absolute value (possible false decompilation)": 189
+      },
+      "access_counts": {
+        "R": 1005,
+        "RW": 3059,
+        "W": 1763,
+        "X": 189
+      }
+    },
+    "lg_w5200_important_function_map.csv": {
+      "records": 58,
+      "sha256": "c41f209877afbc736a221eda18574a67187ce419bb328dc689fd38b977d78c37",
+      "bytes": 14122,
+      "columns": [
+        "image_relative",
+        "inferred_runtime",
+        "existing_name",
+        "proposed_name",
+        "category",
+        "called_by",
+        "calls",
+        "evidence",
+        "confidence"
+      ],
+      "confidence_counts": {
+        "CONFIRMED": 36,
+        "STRONG INFERENCE": 20,
+        "TENTATIVE": 2
+      },
+      "category_counts": {
+        "Boot": 2,
+        "Boot/C runtime": 3,
+        "Boot/RTOS": 1,
+        "CPU/RTOS": 2,
+        "Games": 4,
+        "Graphics": 3,
+        "IRQ/GPIO": 1,
+        "Input": 4,
+        "Input/IRQ": 1,
+        "LCD": 7,
+        "Platform/IRQ": 2,
+        "RTC": 2,
+        "RTOS": 3,
+        "RTOS/memory": 1,
+        "RTOS/message": 3,
+        "RTOS/timer": 4,
+        "Storage": 5,
+        "Storage/NOR": 2,
+        "Storage/RTOS": 1,
+        "Storage/peripheral": 1,
+        "UI": 4,
+        "UI/input": 1,
+        "UI/menu": 1
+      }
+    },
+    "lg_w5200_memory_map.csv": {
+      "records": 27,
+      "sha256": "5394204312529bdde48c9d74bdea117dc09e8c2bc126f50d9fdf3d183ad40336",
+      "bytes": 2479,
+      "columns": [
+        "start",
+        "end_or_size",
+        "proposed_type",
+        "permissions",
+        "confidence",
+        "evidence"
+      ],
+      "confidence_counts": {
+        "CONFIRMED": 14,
+        "CONFIRMED MMIO nature": 1,
+        "CONFIRMED callable region": 1,
+        "STRONG INFERENCE": 5,
+        "TENTATIVE type": 2,
+        "UNKNOWN": 3,
+        "UNKNOWN purpose": 1
+      }
+    },
+    "lg_w5200_mmio_inventory.csv": {
+      "records": 137,
+      "sha256": "d0662bf93c0fffd4e12a9ef5c24496b10f3253c9e685e2e62264d8e980bb620d",
+      "bytes": 18708,
+      "columns": [
+        "address",
+        "width_bits",
+        "access",
+        "proposed_peripheral",
+        "purpose",
+        "functions",
+        "confidence"
+      ],
+      "access_counts": {
+        "R": 19,
+        "RW": 51,
+        "W": 67
+      },
+      "confidence_counts": {
+        "CONFIRMED": 17,
+        "STRONG INFERENCE": 77,
+        "TENTATIVE": 43
+      },
+      "width_bits_counts": {
+        "16": 4,
+        "16?": 109,
+        "8": 6,
+        "8/16?": 16,
+        "unknown": 2
+      }
+    }
+  },
+  "validation_errors": [],
+  "manifest": [
+    {
+      "path": "00_READ_ME_FIRST.md",
+      "expected": "fc09872416579f36f64a2fc982c2b3ddc36feb3e98fd4d96708f27b3088b61a8",
+      "actual": "fc09872416579f36f64a2fc982c2b3ddc36feb3e98fd4d96708f27b3088b61a8",
+      "matches": true
+    },
+    {
+      "path": "analysis/HANDOFF_AUDIT_AND_GAPS.md",
+      "expected": "5a3a92e4778844ac5562ef4f4ddd0413e961a80e82914c001edf34db4e008a14",
+      "actual": "5a3a92e4778844ac5562ef4f4ddd0413e961a80e82914c001edf34db4e008a14",
+      "matches": true
+    },
+    {
+      "path": "analysis/lg_w5200_address_like_constants.csv",
+      "expected": "9715a7d65f5f6422b35fef6b11f54b4fcc63ee2d0da68a5b326360d47fb83eec",
+      "actual": "9715a7d65f5f6422b35fef6b11f54b4fcc63ee2d0da68a5b326360d47fb83eec",
+      "matches": true
+    },
+    {
+      "path": "analysis/lg_w5200_direct_absolute_memory_accesses.csv",
+      "expected": "030f975ed80b49c6d8fdf368674e92c0c634e1bfe77f9cf524dea224e922529e",
+      "actual": "030f975ed80b49c6d8fdf368674e92c0c634e1bfe77f9cf524dea224e922529e",
+      "matches": true
+    },
+    {
+      "path": "analysis/lg_w5200_firmware_emulator_recon.md",
+      "expected": "269f77a0177093e750886eb580b3f0e52215db4e1b6f3499fd333840cfdedff5",
+      "actual": "269f77a0177093e750886eb580b3f0e52215db4e1b6f3499fd333840cfdedff5",
+      "matches": true
+    },
+    {
+      "path": "analysis/lg_w5200_important_function_map.csv",
+      "expected": "c41f209877afbc736a221eda18574a67187ce419bb328dc689fd38b977d78c37",
+      "actual": "c41f209877afbc736a221eda18574a67187ce419bb328dc689fd38b977d78c37",
+      "matches": true
+    },
+    {
+      "path": "analysis/lg_w5200_memory_map.csv",
+      "expected": "5394204312529bdde48c9d74bdea117dc09e8c2bc126f50d9fdf3d183ad40336",
+      "actual": "5394204312529bdde48c9d74bdea117dc09e8c2bc126f50d9fdf3d183ad40336",
+      "matches": true
+    },
+    {
+      "path": "analysis/lg_w5200_mmio_inventory.csv",
+      "expected": "d0662bf93c0fffd4e12a9ef5c24496b10f3253c9e685e2e62264d8e980bb620d",
+      "actual": "d0662bf93c0fffd4e12a9ef5c24496b10f3253c9e685e2e62264d8e980bb620d",
+      "matches": true
+    },
+    {
+      "path": "analysis/README_NEW_HANDOFF_FILES.md",
+      "expected": "1470ad1721575b3e1daa117342aa94c89e91c76e3e5f96d224c1c530e3fc5da3",
+      "actual": "1470ad1721575b3e1daa117342aa94c89e91c76e3e5f96d224c1c530e3fc5da3",
+      "matches": true
+    },
+    {
+      "path": "analysis/RTOS_HLE_MMIO_DirectEntry_Analysis_As_Is.md",
+      "expected": "c31f5cfd0ab5e72dd706af2700c0649b850ccc2291c11a85a41a4caef3c65e2f",
+      "actual": "c31f5cfd0ab5e72dd706af2700c0649b850ccc2291c11a85a41a4caef3c65e2f",
+      "matches": true
+    },
+    {
+      "path": "facts/Command-For-Later.md",
+      "expected": "f8f7157a00ecc2c3ca0ead7b5bdb6a2529523a17b3ff795cf0e1b74e0e5b992f",
+      "actual": "f8f7157a00ecc2c3ca0ead7b5bdb6a2529523a17b3ff795cf0e1b74e0e5b992f",
+      "matches": true
+    },
+    {
+      "path": "facts/Derived Firmware Facts - Validation Invariants.md",
+      "expected": "78e75cb79f61fc2938e16ec163d1abf80630bfc08f86e246d7dfd022df58704d",
+      "actual": "78e75cb79f61fc2938e16ec163d1abf80630bfc08f86e246d7dfd022df58704d",
+      "matches": true
+    },
+    {
+      "path": "facts/Overriding - External Emulator Facts.md",
+      "expected": "8ae9353fd7beee2b5037c79e45ca9a6fb6fffdef7f15aed9b710a9f886918e9c",
+      "actual": "8ae9353fd7beee2b5037c79e45ca9a6fb6fffdef7f15aed9b710a9f886918e9c",
+      "matches": true
+    },
+    {
+      "path": "FINAL_PROMPT_BUILD_LG_W5200_EMULATOR.md",
+      "expected": "2b822a7c9b48d228ea48a63579390f31a5693b0e8f26fe14d1c8a2c90119f521",
+      "actual": "2b822a7c9b48d228ea48a63579390f31a5693b0e8f26fe14d1c8a2c90119f521",
+      "matches": true
+    },
+    {
+      "path": "policy/FFFE0000_FFFFFFFF_HLE_POLICY.md",
+      "expected": "c86cd816e88094bd937d1373c8f4b9d33aed8d6154b1ba0d0fd0846575cbc6f8",
+      "actual": "c86cd816e88094bd937d1373c8f4b9d33aed8d6154b1ba0d0fd0846575cbc6f8",
+      "matches": true
+    },
+    {
+      "path": "reference/DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.c",
+      "expected": "9fa939b61dc72d3c016d5c04ba7f59dc0a82c5d632e392c3ec2af5c50505c4b9",
+      "actual": "9fa939b61dc72d3c016d5c04ba7f59dc0a82c5d632e392c3ec2af5c50505c4b9",
+      "matches": true
+    }
+  ],
+  "reference_c_comparison": {
+    "packaged_sha256": "9fa939b61dc72d3c016d5c04ba7f59dc0a82c5d632e392c3ec2af5c50505c4b9",
+    "supplied_sha256": "b7eae95df0b555dbb1793931ac4f391e4e2c029b66bb2938d88827c879c1ff1b",
+    "matches": false,
+    "supplied_is_exact_packaged_suffix": true,
+    "packaging_header_bytes": 666
+  },
+  "memory_map_evidence": [
+    {
+      "start": "0x00000000",
+      "end_or_size": "unknown",
+      "proposed_type": "vector/reset mapping or alias",
+      "permissions": "UNKNOWN",
+      "confidence": "UNKNOWN",
+      "evidence": "C does not establish zero-page mapping"
+    },
+    {
+      "start": "0x00FE0000",
+      "end_or_size": "0x00FE016C",
+      "proposed_type": "initialized SRAM",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "copied from 0x014A31D8"
+    },
+    {
+      "start": "0x00FE016C",
+      "end_or_size": "0x00FE4E00",
+      "proposed_type": "SRAM/reserved gap",
+      "permissions": "RW if mapped",
+      "confidence": "UNKNOWN",
+      "evidence": "untouched gap between startup ranges"
+    },
+    {
+      "start": "0x00FE4E00",
+      "end_or_size": "0x00FEC4D4",
+      "proposed_type": "initialized SRAM",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "copied from 0x014A41A8"
+    },
+    {
+      "start": "0x00FEC4D4",
+      "end_or_size": "0x00FEE880",
+      "proposed_type": "SRAM/BSS",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "zeroed by startup"
+    },
+    {
+      "start": "0x00FEE880",
+      "end_or_size": "0x00FEF880",
+      "proposed_type": "main LCD software framebuffer",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "4096 B, 128x128, two bitplanes"
+    },
+    {
+      "start": "0x00FEF880",
+      "end_or_size": "0x00FEFB80",
+      "proposed_type": "secondary LCD framebuffer",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "768 B, 96x64 1bpp"
+    },
+    {
+      "start": "0x01000000",
+      "end_or_size": "0x014AB87C+",
+      "proposed_type": "firmware NOR/flash image",
+      "permissions": "RX normal; flash-command writes",
+      "confidence": "STRONG INFERENCE",
+      "evidence": "+0x01000000 rebase; startup sources"
+    },
+    {
+      "start": "0x014AB87C",
+      "end_or_size": "0x01700000",
+      "proposed_type": "unrepresented flash/resource gap",
+      "permissions": "R/flash if present",
+      "confidence": "UNKNOWN",
+      "evidence": "not represented in C"
+    },
+    {
+      "start": "0x01700000",
+      "end_or_size": "0x01800000",
+      "proposed_type": "user-data NOR/NVRAM",
+      "permissions": "R; program/erase semantics",
+      "confidence": "CONFIRMED",
+      "evidence": "logical 0x700000-0x800000 + 0x01000000"
+    },
+    {
+      "start": "0x08000000",
+      "end_or_size": "0x08002800",
+      "proposed_type": "initialized main RAM",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "startup copy"
+    },
+    {
+      "start": "0x08002800",
+      "end_or_size": "0x08004000",
+      "proposed_type": "untouched RAM gap",
+      "permissions": "RW if mapped",
+      "confidence": "UNKNOWN purpose",
+      "evidence": "startup leaves untouched"
+    },
+    {
+      "start": "0x08004000",
+      "end_or_size": "0x0801D5A0",
+      "proposed_type": "initialized main RAM",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "startup copy"
+    },
+    {
+      "start": "0x0801D5A0",
+      "end_or_size": "0x0817A47C",
+      "proposed_type": "main RAM/BSS",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "startup zero-fill"
+    },
+    {
+      "start": "0x08083C94",
+      "end_or_size": "0x080C9994",
+      "proposed_type": "RTOS variable heap/pool",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "sub_29F8C base+size 0x45D00"
+    },
+    {
+      "start": "0x0815D324",
+      "end_or_size": "size 3000",
+      "proposed_type": "BKGD task stack",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "sub_1FC7D4"
+    },
+    {
+      "start": "0x0815EB28",
+      "end_or_size": "size 2000",
+      "proposed_type": "RECL task stack",
+      "permissions": "RW",
+      "confidence": "CONFIRMED",
+      "evidence": "sub_1FC7D4"
+    },
+    {
+      "start": "0x10000000",
+      "end_or_size": "0x10000001",
+      "proposed_type": "main LCD MMIO",
+      "permissions": "MMIO",
+      "confidence": "CONFIRMED",
+      "evidence": "command/data"
+    },
+    {
+      "start": "0x18000000",
+      "end_or_size": "0x18000001",
+      "proposed_type": "secondary LCD MMIO",
+      "permissions": "MMIO",
+      "confidence": "CONFIRMED",
+      "evidence": "command/data"
+    },
+    {
+      "start": "0x20000000",
+      "end_or_size": "0x20000001",
+      "proposed_type": "unknown command/data peripheral",
+      "permissions": "MMIO",
+      "confidence": "STRONG INFERENCE",
+      "evidence": "register select/data pattern"
+    },
+    {
+      "start": "0x40000800",
+      "end_or_size": "0x400013DC",
+      "proposed_type": "shared SRAM / DSP-baseband candidate",
+      "permissions": "RW",
+      "confidence": "TENTATIVE type",
+      "evidence": "startup zero-fill; structured use"
+    },
+    {
+      "start": "0x40002000",
+      "end_or_size": "0x40002E54",
+      "proposed_type": "copied shared/DSP-baseband candidate",
+      "permissions": "RW ARM view; possible coprocessor X",
+      "confidence": "TENTATIVE type",
+      "evidence": "startup copy"
+    },
+    {
+      "start": "0x40003000",
+      "end_or_size": "0x4000375C",
+      "proposed_type": "shared/control SRAM candidate",
+      "permissions": "RW",
+      "confidence": "STRONG INFERENCE",
+      "evidence": "copy/clear plus direct access"
+    },
+    {
+      "start": "0x40003800",
+      "end_or_size": "0x40004A00",
+      "proposed_type": "shared work RAM candidate",
+      "permissions": "RW",
+      "confidence": "STRONG INFERENCE",
+      "evidence": "startup clear"
+    },
+    {
+      "start": "0x80000000",
+      "end_or_size": "0x804C000A+",
+      "proposed_type": "SoC MMIO subranges",
+      "permissions": "MMIO",
+      "confidence": "CONFIRMED MMIO nature",
+      "evidence": "see mmio inventory"
+    },
+    {
+      "start": "0xC0000000",
+      "end_or_size": "0xC0002000+",
+      "proposed_type": "clock/power/memory-control MMIO",
+      "permissions": "MMIO",
+      "confidence": "STRONG INFERENCE",
+      "evidence": "clock and bootstrap programming"
+    },
+    {
+      "start": "0xFFFE4E08",
+      "end_or_size": "0xFFFEC2B4+",
+      "proposed_type": "resident OS/boot ROM service ABI",
+      "permissions": "RX/X",
+      "confidence": "CONFIRMED callable region",
+      "evidence": "exact bounds unknown"
+    }
+  ],
+  "mmio_evidence": [
+    {
+      "address": "0x10000000",
+      "width_bits": "8",
+      "access": "W",
+      "proposed_peripheral": "main LCD",
+      "purpose": "command",
+      "functions": "sub_1C125E;sub_1C1424;sub_1C15A8;sub_1C1728;sub_1C179E;sub_1C1878;sub_1C1890;sub_1C189C;sub_1C7564;sub_1C757C;sub_1C75E4;sub_1C7600;sub_1C768C;sub_1C770C;sub_1C7852",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x10000001",
+      "width_bits": "8",
+      "access": "W",
+      "proposed_peripheral": "main LCD",
+      "purpose": "data",
+      "functions": "sub_1C125E;sub_1C1424;sub_1C15A8;sub_1C179E;sub_1C189C;sub_1C7600;sub_1C768C;sub_1C770C",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x18000000",
+      "width_bits": "8",
+      "access": "W",
+      "proposed_peripheral": "secondary LCD",
+      "purpose": "command",
+      "functions": "sub_1C77F0",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x18000001",
+      "width_bits": "8",
+      "access": "W",
+      "proposed_peripheral": "secondary LCD",
+      "purpose": "data",
+      "functions": "sub_1C7806",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x20000000",
+      "width_bits": "8",
+      "access": "W",
+      "proposed_peripheral": "command/data attached peripheral",
+      "purpose": "register/command select",
+      "functions": "sub_20C580;sub_20C5CA;sub_20C604;sub_20CEAC",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x20000001",
+      "width_bits": "8",
+      "access": "RW",
+      "proposed_peripheral": "command/data attached peripheral",
+      "purpose": "data",
+      "functions": "sub_20C580;sub_20C5CA;sub_20C604",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000140",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "global interrupt-controller enable/finalize (written 1 after table setup)",
+      "functions": "sub_57BC2",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000180",
+      "width_bits": "unknown",
+      "access": "R",
+      "proposed_peripheral": "interrupt/status source",
+      "purpose": "polled during NOR erase; exact source unknown",
+      "functions": "sub_1FEE40",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80000220",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4D134;sub_4D370;sub_4D390",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000222",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4F4EC;sub_4F85C;sub_B2C64;sub_B2D94;sub_B3478;sub_B3720;sub_B3998;sub_B3A60;sub_B3AE8;sub_B3BB0;sub_B3C32",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000224",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4C774;sub_4C7C4;sub_4F1A4",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000226",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4E96C;sub_4F85C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000228",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_27CCC;sub_27DF0;sub_4E198;sub_4E938;sub_4ED70;sub_4F4EC;sub_B32F0;sub_B33BC;sub_B3670;sub_B3720;sub_B3998;sub_B3AE8;sub_B3BB0",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8000022A",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4F85C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8000022C",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4D360;sub_4D380",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8000022E",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4F85C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000240",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4D39C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000242",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4F524;sub_4F914;sub_B2C64;sub_B2D94;sub_B3478;sub_B3720;sub_B3998;sub_B3A60;sub_B3AE8;sub_B3BB0;sub_B3C32",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000244",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4C774;sub_4C8A4;sub_4F328",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000246",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4ED70;sub_4F914",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000248",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_27BC0;sub_27D6C;sub_4E198;sub_4E8F4;sub_4E938;sub_4F524;sub_B32F0;sub_B33BC;sub_B3670;sub_B3720;sub_B3998;sub_B3AE8;sub_B3BB0",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8000024A",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4F914",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8000024E",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "source enable/disable/set/clear/mask banks; used by keypad/RTC/GPIO IRQ code",
+      "functions": "sub_4F914",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000300",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "IRQ channel/vector/routing initialization banks",
+      "functions": "sub_4CD1C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000320",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "IRQ channel/vector/routing initialization banks",
+      "functions": "sub_4BF54;sub_4BF60;sub_4BF70;sub_4BF7C;sub_4BF88;sub_4CC58;sub_4CD1C;sub_4CFB8;sub_4D134;sub_4D330;sub_4D340;sub_4D350;sub_57BC2;sub_B2C64;sub_B2D94;sub_B32F0;sub_B33BC;sub_B3478;sub_B3670;sub_B3720;sub_B3998;sub_B3A60;sub_B3AE8;sub_B3BB0;sub_B3C32",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000340",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "IRQ channel/vector/routing initialization banks",
+      "functions": "sub_4BF98;sub_4CD1C;sub_4F524;sub_57BC2;sub_B2C64;sub_B2D94;sub_B32F0;sub_B33BC;sub_B3478;sub_B3670;sub_B3720;sub_B3998;sub_B3A60;sub_B3AE8;sub_B3BB0;sub_B3C32",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x800003A0",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "IRQ channel/vector/routing initialization banks",
+      "functions": "sub_B2D40;sub_B3948;sub_B3998",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x800003C0",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt controller",
+      "purpose": "IRQ channel/vector/routing initialization banks",
+      "functions": "sub_4BF10;sub_4BF1C;sub_4BF2C;sub_4BF38;sub_4BF44;sub_4BFEC;sub_4D310;sub_4D320;sub_57BC2",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80000620",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "interrupt/controller timing",
+      "purpose": "single access in sub_4BFC0; exact role unknown",
+      "functions": "sub_4BFC0",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x800007A0",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "DMA/interrupt routing",
+      "purpose": "DMA source/channel IRQ routing/status/enable",
+      "functions": "sub_568C0;sub_5697C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x800007A2",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "DMA/interrupt routing",
+      "purpose": "DMA source/channel IRQ routing/status/enable",
+      "functions": "sub_568C0;sub_5697C;sub_56A24",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x800007A4",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "DMA/interrupt routing",
+      "purpose": "DMA source/channel IRQ routing/status/enable",
+      "functions": "sub_4EAA0;sub_4EADC;sub_56528;sub_568C0;sub_56A24",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x800007C4",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "DMA/interrupt routing",
+      "purpose": "DMA source/channel IRQ routing/status/enable",
+      "functions": "sub_4EAA0;sub_4EADC;sub_4EB2A;sub_4ED70;sub_4EDD4;sub_56528;sub_568C0;sub_5697C;sub_56A24;sub_56AD8;sub_56B90",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040002",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_53170",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040040",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_515E4;sub_51AAC;sub_57404;sub_57548;sub_578F4;sub_141D10",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040042",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_515E4;sub_51AAC;sub_53170;sub_57698;sub_579F8",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040044",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_57810;sub_57A88;sub_B2384",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8004004A",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_5537C;sub_143020",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040082",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_53170",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040090",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_1FFC54",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x800400A0",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_1FFC54",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x800400D0",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_1FFC54",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x800400E0",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_1FFC54",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040100",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "external GPIO IRQ enable/mask",
+      "functions": "sub_4F85C;sub_4F914",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040102",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "external GPIO IRQ mode/edge configuration",
+      "functions": "sub_4F85C;sub_4F960",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040104",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "external GPIO IRQ polarity/latch configuration",
+      "functions": "sub_4F85C;sub_57404;sub_57548;sub_57698;sub_57810;sub_578F4",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040106",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "external GPIO IRQ acknowledge/clear (handlers write one-hot bits)",
+      "functions": "sub_57404;sub_57548;sub_57698;sub_57810;sub_578F4;sub_579E4;sub_579F8;sub_57A88",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040200",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_4D418;sub_4E920;sub_1FFC54",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040208",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_4BE2C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040300",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_4C8E8;sub_4C8F8;sub_4C948;sub_143020",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040304",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_4D268;sub_570E0",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040308",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_588A0",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8004030A",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_588A0",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040406",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_4DED8",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040408",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_33EE2;sub_4DED8;sub_4E07C;sub_55224;sub_1417DC",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040500",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "keypad matrix / GPIO",
+      "purpose": "keypad scan/control enable",
+      "functions": "sub_4C774;sub_4C7C4",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x80040502",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "keypad matrix / GPIO",
+      "purpose": "keypad column/input state (active-low low 5 bits)",
+      "functions": "sub_4C6BC;sub_51FB4",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x80040504",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "keypad matrix / GPIO",
+      "purpose": "row/output drive/mask",
+      "functions": "sub_4C6BC;sub_4C774;sub_4C7C4",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x80040506",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "keypad matrix / GPIO",
+      "purpose": "row/output drive selector",
+      "functions": "sub_4C6BC;sub_4C774;sub_4C7C4",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x80040508",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "keypad matrix / GPIO",
+      "purpose": "keypad scan/IRQ configuration",
+      "functions": "sub_4C774",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x80040604",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_57CF4",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040700",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_1FFC54",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040708",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_4F560",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040714",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_4F698",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80040716",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "GPIO/pinmux/external IRQ",
+      "purpose": "GPIO/pinmux/pad state or external-interrupt-related register",
+      "functions": "sub_4F698",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80100000",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/UART-like controller",
+      "purpose": "mode/control or status-dependent register",
+      "functions": "sub_4AD68;sub_4B3D0;sub_4B414;sub_4BA20",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80100002",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/UART-like controller",
+      "purpose": "baud/divisor/config",
+      "functions": "sub_4B3D0;sub_4B414;sub_4B5BA;sub_53220",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80100004",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/UART-like controller",
+      "purpose": "control",
+      "functions": "sub_4AD68;sub_4B038;sub_4B414;sub_4B864;sub_4BA20;sub_53114;sub_53124;sub_53200;sub_53210;sub_53220;sub_5325C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80100006",
+      "width_bits": "8/16?",
+      "access": "W",
+      "proposed_peripheral": "serial/UART-like controller",
+      "purpose": "TX data",
+      "functions": "sub_4B038;sub_4B414",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80100008",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/UART-like controller",
+      "purpose": "interrupt/status flags",
+      "functions": "sub_4AD68;sub_4B414;sub_4B674;sub_4B864;sub_4BA20",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8010000A",
+      "width_bits": "8/16?",
+      "access": "W",
+      "proposed_peripheral": "serial/UART-like controller",
+      "purpose": "RX/status subfield",
+      "functions": "sub_4AD68",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8010000C",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/UART-like controller",
+      "purpose": "mode/control",
+      "functions": "sub_4AD68;sub_4B3D0;sub_4B414;sub_4BA20;sub_4BB7C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80140000",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "clock/power companion control",
+      "purpose": "status/control used during clock switching",
+      "functions": "sub_4E350;sub_56EA0",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80140002",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "clock/power companion control",
+      "purpose": "status/control used during clock switching",
+      "functions": "sub_4CD1C;sub_4E126",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80140004",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "clock/power companion control",
+      "purpose": "status/control used during clock switching",
+      "functions": "sub_4CD1C;sub_4E350;sub_4E360;sub_56EA0",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80180000",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "RTC/alarm",
+      "purpose": "counter low/mid fragment",
+      "functions": "sub_4F02C;sub_4F100;sub_4F1A4;sub_4F3BC",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x80180002",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "RTC/alarm",
+      "purpose": "counter middle fragment",
+      "functions": "sub_4F02C;sub_4F1A4;sub_4F3BC",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x80180004",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "RTC/alarm",
+      "purpose": "counter high fragment",
+      "functions": "sub_4F02C;sub_4F1A4;sub_4F3BC",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x80180008",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "RTC/alarm",
+      "purpose": "alarm compare low/mid",
+      "functions": "sub_4F1A4;sub_4F3BC",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x8018000A",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "RTC/alarm",
+      "purpose": "alarm compare high",
+      "functions": "sub_4F1A4;sub_4F3BC",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x8018000C",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "RTC/alarm",
+      "purpose": "RTC/alarm control",
+      "functions": "sub_4D134;sub_4EE74;sub_4EF1C;sub_4EF4C;sub_4EFA0;sub_4EFFC;sub_4F100;sub_4F1A4;sub_4F328;sub_4F3BC;sub_52A20;sub_52E16;sub_551D8;sub_57CF4",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x8018000E",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "RTC/alarm",
+      "purpose": "RTC status/ack; bits 0x20/0x40/2 observed",
+      "functions": "sub_4C9EA;sub_4D134;sub_4EE74;sub_4EF1C;sub_4EF4C;sub_4EFA0;sub_4EFFC;sub_4F100;sub_4F1A4;sub_4F328;sub_4F3BC;sub_52C06;sub_52E16;sub_52FF8",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0x801C0104",
+      "width_bits": "16",
+      "access": "W",
+      "proposed_peripheral": "DMA channel registers",
+      "purpose": "channel source/destination/count/control/status; 0x10-byte channel stride",
+      "functions": "sub_4EE2C;sub_4EE50;sub_4F4A6;sub_4F4C0;sub_56B90",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80200000",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4A89E4",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200006",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4D134",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200008",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4A88BC",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200012",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4A88BC",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200400",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CC58;sub_4CD1C;sub_4CEB4",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200402",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CC58;sub_4CD1C;sub_4CEB4",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200404",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CC58",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200406",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CC58",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200408",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CC58",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8020040A",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CB8E;sub_4CBDC;sub_4CC18",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8020040C",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CB8E;sub_4CBDC;sub_4CC18",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8020040E",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CB8E;sub_4CBDC;sub_4CC18",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200410",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CC58;sub_4CD1C;sub_4CEB4;sub_4D0C0;sub_4D134",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200412",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CD1C",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80200414",
+      "width_bits": "16?",
+      "access": "R",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "register bank used by low-level driver; exact peripheral unknown",
+      "functions": "sub_4CD1C",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8024000A",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "single low-level register access",
+      "functions": "sub_4BC10",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80280002",
+      "width_bits": "16",
+      "access": "W",
+      "proposed_peripheral": "synchronous serial/register-port controller",
+      "purpose": "TX/write data",
+      "functions": "sub_4BFF8;sub_4C0B8",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80280006",
+      "width_bits": "16",
+      "access": "R",
+      "proposed_peripheral": "synchronous serial/register-port controller",
+      "purpose": "RX/read data",
+      "functions": "sub_4C01C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80280008",
+      "width_bits": "16",
+      "access": "R",
+      "proposed_peripheral": "synchronous serial/register-port controller",
+      "purpose": "status; bit 2 TX-ready, bit 3 RX-ready",
+      "functions": "sub_4BFF8;sub_4C01C;sub_4C0B8",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80380000",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "pinmux/serial companion",
+      "purpose": "low-level configuration; exact peripheral unknown",
+      "functions": "sub_4D576",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80380008",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "pinmux/serial companion",
+      "purpose": "low-level configuration; exact peripheral unknown",
+      "functions": "sub_4D490;sub_4D576;sub_4DDC6;sub_B3720",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8038000A",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "pinmux/serial companion",
+      "purpose": "low-level configuration; exact peripheral unknown",
+      "functions": "sub_4D490;sub_4D576;sub_4DDC6;sub_50F34;sub_B3720",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8038000E",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "pinmux/serial companion",
+      "purpose": "low-level configuration; exact peripheral unknown",
+      "functions": "sub_4D490;sub_4D576",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80380010",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "pinmux/serial companion",
+      "purpose": "low-level configuration; exact peripheral unknown",
+      "functions": "sub_4D418;sub_4D490;sub_4D576;sub_4DDC6;sub_50F34;sub_B3720;sub_1FFC54",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x803C000C",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "serial controller",
+      "purpose": "configuration/status register bank",
+      "functions": "sub_B3670;sub_B3720",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x803C0010",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "serial controller",
+      "purpose": "configuration/status register bank",
+      "functions": "sub_4F4EC;sub_4F524;sub_55EC4;sub_B3720",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x803C0012",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "serial controller",
+      "purpose": "configuration/status register bank",
+      "functions": "sub_55EC4;sub_B3720",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x803C0014",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "serial controller",
+      "purpose": "configuration/status register bank",
+      "functions": "sub_55EC4;sub_B2C64;sub_B3720",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x803C0016",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "serial controller",
+      "purpose": "configuration/status register bank",
+      "functions": "sub_B2D40;sub_B3720;sub_B3930;sub_B3948",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80400000",
+      "width_bits": "8/16?",
+      "access": "W",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "TX data",
+      "functions": "sub_27BC0;sub_27CF4;sub_51E90;sub_1FFE20",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x80400005",
+      "width_bits": "8/16?",
+      "access": "R",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "RX data",
+      "functions": "sub_1FFDF0",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0x8040000A",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "status/config",
+      "functions": "sub_4EA34;sub_1FFC54;sub_1FFD10",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8040000C",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "status/config",
+      "functions": "sub_4E198;sub_4E938;sub_1FFE54;sub_1FFE74",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80400010",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "serial controller register",
+      "functions": "sub_27BC0;sub_27CCC;sub_27D6C;sub_27DF0;sub_4E198;sub_4E8F4;sub_4E938;sub_4E96C;sub_4ED2C;sub_4ED70",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80400012",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "serial controller register",
+      "functions": "sub_4E198",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x80400014",
+      "width_bits": "8/16?",
+      "access": "RW",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "serial controller register",
+      "functions": "sub_4E198;sub_B33BC",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8040002C",
+      "width_bits": "8/16?",
+      "access": "W",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "serial controller register",
+      "functions": "sub_1FFD10",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8040002E",
+      "width_bits": "8/16?",
+      "access": "W",
+      "proposed_peripheral": "serial/FIFO controller",
+      "purpose": "serial controller register",
+      "functions": "sub_1FFD10",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x8047FFFC",
+      "width_bits": "unknown",
+      "access": "W",
+      "proposed_peripheral": "unknown/boundary probe",
+      "purpose": "isolated absolute access; may be false decompilation or device boundary",
+      "functions": "sub_280E3C",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x804C0000",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "low-level register bank",
+      "functions": "sub_571D8",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x804C0006",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "low-level register bank",
+      "functions": "sub_571D8",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0x804C000A",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "unknown controller",
+      "purpose": "low-level register bank",
+      "functions": "sub_572CC",
+      "confidence": "TENTATIVE"
+    },
+    {
+      "address": "0xC0000000",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "clock divider/PLL switching control; bit 0x10 polled for readiness",
+      "functions": "sub_4CD1C;sub_4D2EC;sub_56C62;sub_56EA0",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "address": "0xC0000080",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "PLL/power status/control; 0xC0000084 bit 0x10 is polled",
+      "functions": "sub_570B8",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0000084",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "PLL/power status/control; 0xC0000084 bit 0x10 is polled",
+      "functions": "sub_4D268;sub_4E48C;sub_56E54;sub_570B8;sub_570E0;sub_57CF4;sub_282948",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0001000",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "clock/memory timing/divider programming",
+      "functions": "sub_56F9A",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0001100",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "clock/memory timing/divider programming",
+      "functions": "sub_56F5C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0001104",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "clock/memory timing/divider programming",
+      "functions": "sub_56F5C",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0001208",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "memory/clock controller bootstrap/timing configuration",
+      "functions": "sub_4018;sub_56EE0",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC000120C",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "memory/clock controller bootstrap/timing configuration",
+      "functions": "sub_4018",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0001210",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "memory/clock controller bootstrap/timing configuration",
+      "functions": "sub_4018",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0001214",
+      "width_bits": "16?",
+      "access": "W",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "memory/clock controller bootstrap/timing configuration",
+      "functions": "sub_56F30",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0001218",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "memory/clock controller bootstrap/timing configuration",
+      "functions": "sub_56F30;sub_56F9A",
+      "confidence": "STRONG INFERENCE"
+    },
+    {
+      "address": "0xC0002000",
+      "width_bits": "16?",
+      "access": "RW",
+      "proposed_peripheral": "clock/power/memory control",
+      "purpose": "global peripheral/clock gate bit 1 used before 0x804000xx serial init",
+      "functions": "sub_1FF524;sub_1FF5C4",
+      "confidence": "TENTATIVE"
+    }
+  ],
+  "important_function_evidence": [
+    {
+      "image_relative": "0x00004008",
+      "inferred_runtime": "0x01004008",
+      "existing_name": "sub_4008",
+      "proposed_name": "startup_shim_candidate",
+      "category": "Boot",
+      "called_by": "",
+      "calls": "sub_4010",
+      "evidence": "No direct callers; tail-calls sub_4010; low offset adjacent to image data. Role as reset handler not proven.",
+      "confidence": "TENTATIVE",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00004010",
+      "inferred_runtime": "0x01004010",
+      "existing_name": "sub_4010",
+      "proposed_name": "startup_register_shim_candidate",
+      "category": "Boot",
+      "called_by": "sub_4008",
+      "calls": "sub_4018",
+      "evidence": "Called only by sub_4008; decompiler has undefined register-derived locals; calls sub_4018(0).",
+      "confidence": "TENTATIVE",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00004018",
+      "inferred_runtime": "0x01004018",
+      "existing_name": "sub_4018",
+      "proposed_name": "scatterload_and_zero_boot_regions",
+      "category": "Boot/C runtime",
+      "called_by": "sub_4010",
+      "calls": "sub_4220;sub_4234",
+      "evidence": "Copies initialized ranges to 0x00FE...,0x080...,0x4000... and clears BSS-like ranges; changes CPSR to SVC/FIQ.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 5,
+      "hardware_or_shared_addresses": [
+        "0xC0001208",
+        "0xC000120C",
+        "0xC0001210"
+      ]
+    },
+    {
+      "image_relative": "0x00004220",
+      "inferred_runtime": "0x01004220",
+      "existing_name": "sub_4220",
+      "proposed_name": "memcpy_words_boot",
+      "category": "Boot/C runtime",
+      "called_by": "sub_4018",
+      "calls": "",
+      "evidence": "Word-copy loop used by sub_4018.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00004234",
+      "inferred_runtime": "0x01004234",
+      "existing_name": "sub_4234",
+      "proposed_name": "memzero_words_boot",
+      "category": "Boot/C runtime",
+      "called_by": "sub_4018",
+      "calls": "",
+      "evidence": "Word-zero loop used by sub_4018.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00028758",
+      "inferred_runtime": "0x01028758",
+      "existing_name": "sub_28758",
+      "proposed_name": "os_current_logical_task_id",
+      "category": "RTOS",
+      "called_by": "sub_280D0;sub_29740;sub_2996C",
+      "calls": "",
+      "evidence": "Gets current task via ROM ABI and returns logical task id from task info.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 2,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00028772",
+      "inferred_runtime": "0x01028772",
+      "existing_name": "sub_28772",
+      "proposed_name": "create_application_tasks_from_table",
+      "category": "RTOS",
+      "called_by": "sub_295FC",
+      "calls": "",
+      "evidence": "Iterates 50 16-byte descriptors at runtime 0x01283E18 and calls ROM task-create/resume services.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 4,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x000295FC",
+      "inferred_runtime": "0x010295FC",
+      "existing_name": "sub_295FC",
+      "proposed_name": "os_message_runtime_bootstrap",
+      "category": "RTOS",
+      "called_by": "sub_57CE6",
+      "calls": "sub_28772;sub_29274;sub_29F8C;sub_2A240",
+      "evidence": "Creates synchronization objects and calls task-table creation.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 4,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00029F8C",
+      "inferred_runtime": "0x01029F8C",
+      "existing_name": "sub_29F8C",
+      "proposed_name": "create_message_memory_pools",
+      "category": "RTOS/memory",
+      "called_by": "sub_295FC",
+      "calls": "",
+      "evidence": "Creates fixed pools plus variable pool 0x08083C94..0x080C9994 via ROM ABI.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 4,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x0002965C",
+      "inferred_runtime": "0x0102965C",
+      "existing_name": "sub_2965C",
+      "proposed_name": "msg_receive",
+      "category": "RTOS/message",
+      "called_by": "sub_257B8;sub_27DF0;sub_33D92;sub_33DCC;sub_377D2;sub_49320;sub_4B148;sub_55E1A;sub_5933E;sub_5F5D8;sub_610B4;sub_7572C;sub_88FCE;sub_8CA3A;sub_8F1EE;sub_91B48;sub_923A8;sub_A7C1E;sub_B2A68;sub_B5814;sub_BB7DC;sub_BC9B4;sub_BDC7C;sub_C1174;sub_C182C;sub_C1AFC;sub_C1C10;sub_C301C;sub_C62FC;sub_C99FC;...",
+      "calls": "sub_28F2C",
+      "evidence": "Receives from per-logical-task queue table 0x08038C48.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 1,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x000296D8",
+      "inferred_runtime": "0x010296D8",
+      "existing_name": "sub_296D8",
+      "proposed_name": "msg_send",
+      "category": "RTOS/message",
+      "called_by": "sub_25904;sub_25B08;sub_2654C;sub_27F74;sub_287F4;sub_291D4;sub_33DCC;sub_33EE2;sub_362A8;sub_362F0;sub_36338;sub_36378;sub_363B8;sub_36468;sub_364A4;sub_364E0;sub_36514;sub_36554;sub_36588;sub_365C4;sub_365F8;sub_3662C;sub_3666C;sub_3669C;sub_36AEC;sub_36B30;sub_36E30;sub_36FFC;sub_40394;sub_40474;...",
+      "calls": "",
+      "evidence": "Stamps destination logical task and sends via per-task queue table.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 3,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00029740",
+      "inferred_runtime": "0x01029740",
+      "existing_name": "sub_29740",
+      "proposed_name": "msg_alloc",
+      "category": "RTOS/message",
+      "called_by": "sub_25904;sub_25B08;sub_2654C;sub_27F74;sub_287F4;sub_291D4;sub_298B4;sub_33DCC;sub_33EE2;sub_362A8;sub_362F0;sub_36338;sub_36378;sub_363B8;sub_36468;sub_364A4;sub_364E0;sub_36514;sub_36554;sub_36588;sub_365C4;sub_365F8;sub_3662C;sub_3666C;sub_3669C;sub_36AEC;sub_36B30;sub_36E30;sub_36FFC;sub_40394;...",
+      "calls": "sub_28758;sub_287E0;sub_287EA",
+      "evidence": "Allocates message with id at header+10 and payload at +12.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 11,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00028A68",
+      "inferred_runtime": "0x01028A68",
+      "existing_name": "sub_28A68",
+      "proposed_name": "software_timer_task",
+      "category": "RTOS/timer",
+      "called_by": "",
+      "calls": "sub_28A18;sub_28B3C;sub_28BBC;sub_28C28;sub_2A18C",
+      "evidence": "Timer worker with 152 descriptors; waits/sorts/expires software timers.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 6,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x000288A8",
+      "inferred_runtime": "0x010288A8",
+      "existing_name": "sub_288A8",
+      "proposed_name": "software_timer_start",
+      "category": "RTOS/timer",
+      "called_by": "sub_2577C;sub_257F0;sub_27D6C;sub_27DF0;sub_28CA8;sub_4E040;sub_50590;sub_515E4;sub_51A66;sub_520F0;sub_55296;sub_552FC;sub_5537C;sub_5570C;sub_55A60;sub_55A98;sub_5A5CC;sub_5A7F0;sub_5CCEC;sub_5CCF8;sub_607FA;sub_627A0;sub_63398;sub_642A4;sub_65B3C;sub_66000;sub_67DE0;sub_6FEB0;sub_7095E;sub_70BD0;...",
+      "calls": "sub_2A000;sub_2A16C;sub_4BFA8;sub_4BFB4;sub_22106C",
+      "evidence": "Allocates/enqueues timer-start control message 258.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 2,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00028944",
+      "inferred_runtime": "0x01028944",
+      "existing_name": "sub_28944",
+      "proposed_name": "software_timer_cancel",
+      "category": "RTOS/timer",
+      "called_by": "sub_27D3C;sub_27D6C;sub_4E01C;sub_5056C;sub_515E4;sub_51A66;sub_51AAC;sub_51B88;sub_522B0;sub_552FC;sub_5537C;sub_5570C;sub_5A5CC;sub_5A7F0;sub_5A85C;sub_5CD5E;sub_627C6;sub_642E8;sub_66000;sub_66410;sub_67DE0;sub_68084;sub_68A9C;sub_68E1C;sub_6953C;sub_6FF74;sub_706F8;sub_7095E;sub_70A08;sub_73614;...",
+      "calls": "sub_2A000;sub_2A16C",
+      "evidence": "Enqueues timer-cancel control message 259.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 1,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00028990",
+      "inferred_runtime": "0x01028990",
+      "existing_name": "sub_28990",
+      "proposed_name": "software_timer_tick_advance",
+      "category": "RTOS/timer",
+      "called_by": "",
+      "calls": "",
+      "evidence": "Advances global tick counter and wakes timer worker.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 4,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00057B3C",
+      "inferred_runtime": "0x01057B3C",
+      "existing_name": "sub_57B3C",
+      "proposed_name": "register_driver_interrupt_callbacks",
+      "category": "Platform/IRQ",
+      "called_by": "sub_57CE6",
+      "calls": "",
+      "evidence": "Builds routing maps and calls ROM registration service 0xFFFEA7F4.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 2,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00057BC2",
+      "inferred_runtime": "0x01057BC2",
+      "existing_name": "sub_57BC2",
+      "proposed_name": "interrupt_controller_init",
+      "category": "Platform/IRQ",
+      "called_by": "sub_57CF4",
+      "calls": "sub_4BFB4;sub_57BB8",
+      "evidence": "Initializes 0x800003xx/0x800002xx tables and enables controller at 0x80000140.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 4,
+      "hardware_or_shared_addresses": [
+        "0x80000140",
+        "0x80000320",
+        "0x80000340",
+        "0x800003C0"
+      ]
+    },
+    {
+      "image_relative": "0x00057CE6",
+      "inferred_runtime": "0x01057CE6",
+      "existing_name": "sub_57CE6",
+      "proposed_name": "os_application_bootstrap_candidate",
+      "category": "Boot/RTOS",
+      "called_by": "",
+      "calls": "sub_295FC;sub_57B3C",
+      "evidence": "Calls sub_57B3C then sub_295FC; no direct C caller, likely init-array/table entry.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x004A52F4",
+      "inferred_runtime": "0x014A52F4",
+      "existing_name": "sub_4A52F4",
+      "proposed_name": "exception_mode_banked_context_restore",
+      "category": "CPU/RTOS",
+      "called_by": "",
+      "calls": "",
+      "evidence": "Explicitly switches SVC/Abort/Undefined/IRQ/FIQ CPSR modes and restores per-mode state.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x004A5374",
+      "inferred_runtime": "0x014A5374",
+      "existing_name": "sub_4A5374",
+      "proposed_name": "swi_context_trampoline_builder",
+      "category": "CPU/RTOS",
+      "called_by": "",
+      "calls": "",
+      "evidence": "Builds 0xEFxxxxxx ARM SWI instruction word and manipulates CPSR/PC.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00144086",
+      "inferred_runtime": "0x01144086",
+      "existing_name": "sub_144086",
+      "proposed_name": "ui_task_init_entry",
+      "category": "UI",
+      "called_by": "",
+      "calls": "sub_119010;sub_11BA84;sub_134150;sub_13A238;sub_13A258;sub_140308;sub_141CB6;sub_142E50;sub_142FDE;sub_143020;sub_144104;sub_1458EC;sub_146934;sub_15F274;sub_1635F4;sub_17E26C;sub_182E44;sub_189178;sub_18A678;sub_18A7D0;sub_1CF9D4;sub_1D50BC;sub_1DAD34",
+      "evidence": "Large UI/platform init followed by sub_143020; no direct C caller.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00143020",
+      "inferred_runtime": "0x01143020",
+      "existing_name": "sub_143020",
+      "proposed_name": "ui_event_loop_task64",
+      "category": "UI",
+      "called_by": "sub_144086",
+      "calls": "sub_280D0;sub_281A0;sub_288A8;sub_28944;sub_2965C;sub_296D8;sub_29740;sub_29AFA;sub_4F698;sub_51FB4;sub_55224;sub_142100;sub_142268;sub_1422B4;sub_142338;sub_142368;sub_1423B4;sub_1428C0;sub_142E38;sub_142E5C;sub_1438C0;sub_14390C;sub_143930;sub_143954;sub_143D90;sub_1C170C;sub_1C1790;sub_1C189C;sub_1C78F8",
+      "evidence": "Receives logical task 64 messages, initializes displays/handlers, dispatches event loop.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 19,
+      "hardware_or_shared_addresses": [
+        "0x8004004A",
+        "0x80040300"
+      ]
+    },
+    {
+      "image_relative": "0x001428C0",
+      "inferred_runtime": "0x011428C0",
+      "existing_name": "sub_1428C0",
+      "proposed_name": "ui_global_event_predispatch",
+      "category": "UI",
+      "called_by": "sub_143020",
+      "calls": "sub_27F9C;sub_288A8;sub_28944;sub_296D8;sub_29740;sub_13A38C;sub_142338;sub_142368;sub_1423FC;sub_142618;sub_142760;sub_142824;sub_1428A8;sub_1439DC;sub_1439E8;sub_1439F4;sub_143B30;sub_143E04;sub_143EA4;sub_143EBC;sub_17EE70;sub_1BFCA4;sub_1C0A18;sub_1C0B74;sub_1C0C9E;sub_1C189C;sub_1C75F6",
+      "evidence": "Central pre-dispatch handles key message 0x1A01 and flip/system events.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 30,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x00142100",
+      "inferred_runtime": "0x01142100",
+      "existing_name": "sub_142100",
+      "proposed_name": "ui_handler_dispatch",
+      "category": "UI",
+      "called_by": "sub_142268;sub_1422B4;sub_143020",
+      "calls": "sub_221026",
+      "evidence": "Invoked on registered handler list for each UI message.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 1,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001BFCA4",
+      "inferred_runtime": "0x011BFCA4",
+      "existing_name": "sub_1BFCA4",
+      "proposed_name": "ui_key_menu_dispatch",
+      "category": "UI/input",
+      "called_by": "sub_139E14;sub_1428C0",
+      "calls": "sub_142E38;sub_1439DC;sub_18A692;sub_18A7D0;sub_1BEF90;sub_1BF1EC;sub_1BF2B4;sub_1BF2E4;sub_1BF364;sub_1BF654;sub_1BF9B4;sub_1BF9F0;sub_1BFE04;sub_1C0F30;sub_1C85E4",
+      "evidence": "Consumes key actions and updates menu/UI state.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 11,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001DC4DA",
+      "inferred_runtime": "0x011DC4DA",
+      "existing_name": "sub_1DC4DA",
+      "proposed_name": "menu_handler",
+      "category": "UI/menu",
+      "called_by": "sub_1DD194",
+      "calls": "sub_27F9C;sub_2888E;sub_29740;sub_29E4C;sub_29F14;sub_142E2C;sub_142E38;sub_142ED4;sub_143E04;sub_143EB0;sub_1889C0;sub_189654;sub_18A7D0;sub_1DBAE0;sub_1DBAF6;sub_1DBB00;sub_1DBB46;sub_1DBBEC;sub_1DBCBE;sub_1DBD98;sub_1DBDE8;sub_1DC084;sub_1DC2BC;sub_1DC31A;sub_1DC3DE;sub_1DC406;sub_221028;sub_22123C",
+      "evidence": "String 'Afmn Menu Handler'; message-driven menu callback.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 7,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001C170C",
+      "inferred_runtime": "0x011C170C",
+      "existing_name": "sub_1C170C",
+      "proposed_name": "display_init_both_wrapper",
+      "category": "Graphics",
+      "called_by": "sub_143020",
+      "calls": "sub_1C1716",
+      "evidence": "Leads to main and secondary LCD initialization.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001C1728",
+      "inferred_runtime": "0x011C1728",
+      "existing_name": "sub_1C1728",
+      "proposed_name": "main_lcd_init",
+      "category": "LCD",
+      "called_by": "sub_1C1716",
+      "calls": "sub_4F560;sub_1C123C;sub_1C77F0;sub_221030",
+      "evidence": "Clears 0xFEE880/0xFEF880 buffers and sends reset/config commands.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 2,
+      "hardware_or_shared_addresses": [
+        "0x10000000"
+      ]
+    },
+    {
+      "image_relative": "0x001C189C",
+      "inferred_runtime": "0x011C189C",
+      "existing_name": "sub_1C189C",
+      "proposed_name": "main_lcd_flush",
+      "category": "LCD",
+      "called_by": "sub_11DABC;sub_141D10;sub_1428C0;sub_143020;sub_14F8D8;sub_151CD2;sub_17694C;sub_17FC4C;sub_18066C;sub_18BD30;sub_18BFD0;sub_18C0C0;sub_18C2C4;sub_18C2EC;sub_1C16A0;sub_1C8222;sub_1DEB30;sub_1EF4FC;sub_203E34",
+      "calls": "sub_1C1878;sub_1C1890",
+      "evidence": "16 pages x 128 columns x two bitplanes written to 0x10000001.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 2,
+      "hardware_or_shared_addresses": [
+        "0x10000000",
+        "0x10000001"
+      ]
+    },
+    {
+      "image_relative": "0x001C1878",
+      "inferred_runtime": "0x011C1878",
+      "existing_name": "sub_1C1878",
+      "proposed_name": "main_lcd_set_column",
+      "category": "LCD",
+      "called_by": "sub_1C125E;sub_1C1424;sub_1C15A8;sub_1C179E;sub_1C189C;sub_1C7600;sub_1C768C;sub_1C770C",
+      "calls": "",
+      "evidence": "Writes column command to 0x10000000.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 1,
+      "hardware_or_shared_addresses": [
+        "0x10000000"
+      ]
+    },
+    {
+      "image_relative": "0x001C1890",
+      "inferred_runtime": "0x011C1890",
+      "existing_name": "sub_1C1890",
+      "proposed_name": "main_lcd_set_page",
+      "category": "LCD",
+      "called_by": "sub_1C125E;sub_1C1424;sub_1C15A8;sub_1C179E;sub_1C189C;sub_1C7600;sub_1C768C;sub_1C770C",
+      "calls": "",
+      "evidence": "Writes B0|page command to 0x10000000.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 1,
+      "hardware_or_shared_addresses": [
+        "0x10000000"
+      ]
+    },
+    {
+      "image_relative": "0x001C78F8",
+      "inferred_runtime": "0x011C78F8",
+      "existing_name": "sub_1C78F8",
+      "proposed_name": "secondary_lcd_flush",
+      "category": "LCD",
+      "called_by": "sub_141D10;sub_143020;sub_145C34;sub_17FC70;sub_18BDEC;sub_18BFD0;sub_18C148",
+      "calls": "sub_1C77F0;sub_1C7806;sub_1C781C;sub_1C7840",
+      "evidence": "8 pages x 96 columns from 0xFEF880 to secondary data port.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001C77F0",
+      "inferred_runtime": "0x011C77F0",
+      "existing_name": "sub_1C77F0",
+      "proposed_name": "secondary_lcd_write_command",
+      "category": "LCD",
+      "called_by": "sub_1C1728;sub_1C781C;sub_1C7840;sub_1C7852;sub_1C78F8;sub_1C7DA4;sub_1C7E10;sub_1C7E36;sub_1C7EC0;sub_1C7F38",
+      "calls": "sub_1C123C",
+      "evidence": "Writes byte to 0x18000000.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 1,
+      "hardware_or_shared_addresses": [
+        "0x18000000"
+      ]
+    },
+    {
+      "image_relative": "0x001C7806",
+      "inferred_runtime": "0x011C7806",
+      "existing_name": "sub_1C7806",
+      "proposed_name": "secondary_lcd_write_data",
+      "category": "LCD",
+      "called_by": "sub_1C7852;sub_1C78F8;sub_1C7E36;sub_1C7EC0",
+      "calls": "sub_1C123C",
+      "evidence": "Writes byte to 0x18000001.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 1,
+      "hardware_or_shared_addresses": [
+        "0x18000001"
+      ]
+    },
+    {
+      "image_relative": "0x001C18EC",
+      "inferred_runtime": "0x011C18EC",
+      "existing_name": "sub_1C18EC",
+      "proposed_name": "gfx_blit_2plane_candidate",
+      "category": "Graphics",
+      "called_by": "sub_14F358;sub_14F420;sub_14F4E4;sub_14F59C;sub_14F63C;sub_14F674;sub_14F6E4;sub_14F738;sub_14F7AC;sub_1519B8;sub_1BDCC8;sub_1BDFFC;sub_1D9BBA;sub_1DA6CC",
+      "calls": "sub_22109C",
+      "evidence": "Writes main two-plane display memory; exact high-level primitive role inferred from access pattern.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001C5534",
+      "inferred_runtime": "0x011C5534",
+      "existing_name": "sub_1C5534",
+      "proposed_name": "gfx_wallpaper_blit",
+      "category": "Graphics",
+      "called_by": "sub_18AFD6",
+      "calls": "sub_2888E;sub_1C7F78;sub_221030;sub_22109C",
+      "evidence": "Wallpaper routine scales/crops to 128 width and writes both display planes.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x0004C6BC",
+      "inferred_runtime": "0x0104C6BC",
+      "existing_name": "sub_4C6BC",
+      "proposed_name": "keypad_matrix_scan",
+      "category": "Input",
+      "called_by": "sub_4C7C4",
+      "calls": "sub_2835F4",
+      "evidence": "Drives rows and reads active-low columns through 0x80040502/04/06.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 4,
+      "hardware_or_shared_addresses": [
+        "0x80040502",
+        "0x80040504",
+        "0x80040506"
+      ]
+    },
+    {
+      "image_relative": "0x0004C7C4",
+      "inferred_runtime": "0x0104C7C4",
+      "existing_name": "sub_4C7C4",
+      "proposed_name": "keypad_debounce_and_emit",
+      "category": "Input",
+      "called_by": "sub_49320;sub_4C774",
+      "calls": "sub_4C678;sub_4C6BC;sub_50590;sub_51E30;sub_2835F4",
+      "evidence": "Stable-state compare/debounce then press/release emission.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 9,
+      "hardware_or_shared_addresses": [
+        "0x80000224",
+        "0x80040500",
+        "0x80040504",
+        "0x80040506"
+      ]
+    },
+    {
+      "image_relative": "0x0004C678",
+      "inferred_runtime": "0x0104C678",
+      "existing_name": "sub_4C678",
+      "proposed_name": "key_event_message_emit",
+      "category": "Input",
+      "called_by": "sub_4C7C4;sub_51300;sub_51394;sub_51460;sub_515E4;sub_51CAC",
+      "calls": "sub_296D8;sub_29740",
+      "evidence": "Builds message 6657 (0x1A01): u16 key, u8 action.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 3,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x0004C774",
+      "inferred_runtime": "0x0104C774",
+      "existing_name": "sub_4C774",
+      "proposed_name": "keypad_init",
+      "category": "Input",
+      "called_by": "sub_492E0",
+      "calls": "sub_4C7C4",
+      "evidence": "Initializes keypad state and MMIO, enables source bit 64.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 9,
+      "hardware_or_shared_addresses": [
+        "0x80000224",
+        "0x80000244",
+        "0x80040500",
+        "0x80040504",
+        "0x80040506",
+        "0x80040508"
+      ]
+    },
+    {
+      "image_relative": "0x0004C8A4",
+      "inferred_runtime": "0x0104C8A4",
+      "existing_name": "sub_4C8A4",
+      "proposed_name": "keypad_irq_candidate",
+      "category": "Input/IRQ",
+      "called_by": "",
+      "calls": "sub_2970C;sub_298CE;sub_487B4;sub_4BFA8",
+      "evidence": "No direct C caller; acknowledges/disables keypad source and posts driver message.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 4,
+      "hardware_or_shared_addresses": [
+        "0x80000244"
+      ]
+    },
+    {
+      "image_relative": "0x0004F85C",
+      "inferred_runtime": "0x0104F85C",
+      "existing_name": "sub_4F85C",
+      "proposed_name": "gpio_external_irq_config",
+      "category": "IRQ/GPIO",
+      "called_by": "sub_4A0BC;sub_4F798",
+      "calls": "sub_4F914",
+      "evidence": "Configures 8 external GPIO IRQ descriptors and interrupt routing registers.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 7,
+      "hardware_or_shared_addresses": [
+        "0x80000222",
+        "0x80000226",
+        "0x8000022A",
+        "0x8000022E",
+        "0x80040100",
+        "0x80040102",
+        "0x80040104"
+      ]
+    },
+    {
+      "image_relative": "0x0004F02C",
+      "inferred_runtime": "0x0104F02C",
+      "existing_name": "sub_4F02C",
+      "proposed_name": "rtc_read_convert",
+      "category": "RTC",
+      "called_by": "sub_4F1A4;sub_524D8;sub_52B30;sub_52E16;sub_52EFE;sub_52FF8;sub_8EF88;sub_1F0EC2;sub_1F1050;sub_1F1092",
+      "calls": "sub_48890;sub_220FD8;sub_22106C",
+      "evidence": "Reads 0x80180000/02/04 counter fragments and converts to date/time.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 14,
+      "hardware_or_shared_addresses": [
+        "0x80180000",
+        "0x80180002",
+        "0x80180004"
+      ]
+    },
+    {
+      "image_relative": "0x0004F1A4",
+      "inferred_runtime": "0x0104F1A4",
+      "existing_name": "sub_4F1A4",
+      "proposed_name": "rtc_alarm_program",
+      "category": "RTC",
+      "called_by": "sub_4F100;sub_52490;sub_524D8;sub_52E16;sub_52EFE;sub_52FF8",
+      "calls": "sub_48A62;sub_4EF4C;sub_4F02C",
+      "evidence": "Programs compare/control/status at 0x80180008..0E.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 13,
+      "hardware_or_shared_addresses": [
+        "0x80000224",
+        "0x80180000",
+        "0x80180002",
+        "0x80180004",
+        "0x80180008",
+        "0x8018000A",
+        "0x8018000C",
+        "0x8018000E"
+      ]
+    },
+    {
+      "image_relative": "0x001E0FD4",
+      "inferred_runtime": "0x011E0FD4",
+      "existing_name": "sub_1E0FD4",
+      "proposed_name": "game_handler_all_support",
+      "category": "Games",
+      "called_by": "",
+      "calls": "sub_2888E;sub_29D60;sub_29F14;sub_13A38C;sub_142E2C;sub_142ED4;sub_142F60;sub_18A692;sub_1E0A14;sub_1E0B3C;sub_1E0B88;sub_1E0C12;sub_1E0CDE;sub_1E0DF8;sub_1E0E0E;sub_1E1168;sub_1E1198;sub_1E1512;sub_1E19F8",
+      "evidence": "String identifies generic game handler; allocates context and enters game engine.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 5,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001E0E0E",
+      "inferred_runtime": "0x011E0E0E",
+      "existing_name": "sub_1E0E0E",
+      "proposed_name": "game_input_dispatch",
+      "category": "Games",
+      "called_by": "sub_1E0FD4",
+      "calls": "sub_142E2C;sub_142ED4;sub_142F60;sub_1C1004;sub_1E0CC4;sub_1E0D88;sub_1E0DF8;sub_1E19F8",
+      "evidence": "Maps keypad events to game action codes.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001E0CDE",
+      "inferred_runtime": "0x011E0CDE",
+      "existing_name": "sub_1E0CDE",
+      "proposed_name": "game_timer_dispatch",
+      "category": "Games",
+      "called_by": "sub_1E0FD4",
+      "calls": "sub_288A8;sub_28944;sub_142E2C;sub_1C1004;sub_1E19F8",
+      "evidence": "Handles/rearms game timers and calls game engine.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 7,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001E19F8",
+      "inferred_runtime": "0x011E19F8",
+      "existing_name": "sub_1E19F8",
+      "proposed_name": "game_state_engine",
+      "category": "Games",
+      "called_by": "sub_1E0CDE;sub_1E0DF8;sub_1E0E0E;sub_1E0FD4",
+      "calls": "sub_1E133E;sub_1E13CC;sub_1E1428;sub_1E14A4;sub_1E1538;sub_1E1630;sub_1E1664;sub_1E16A8;sub_1E16DC;sub_1E1748;sub_1E1770;sub_1E17A8;sub_1E1848;sub_1E188C;sub_1E18D0;sub_1E1950;sub_1E1F84;sub_1E1FE8;sub_1E238C;sub_220FD8;sub_221024",
+      "evidence": "Generic game state/update dispatcher used by start/input/timer paths.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 5,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001FC7D4",
+      "inferred_runtime": "0x011FC7D4",
+      "existing_name": "sub_1FC7D4",
+      "proposed_name": "storage_tasks_init",
+      "category": "Storage/RTOS",
+      "called_by": "sub_1F5C74",
+      "calls": "",
+      "evidence": "Creates named storage sync objects and BKGD/RECL tasks.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 5,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001F7060",
+      "inferred_runtime": "0x011F7060",
+      "existing_name": "sub_1F7060",
+      "proposed_name": "flash_background_task_near_entry",
+      "category": "Storage",
+      "called_by": "",
+      "calls": "sub_2888E;sub_1F6826;sub_1F693E;sub_1F7018;sub_1F74A4;sub_1F7618;sub_1FA650;sub_1FC6F4;sub_28360C",
+      "evidence": "Nearest decompiled function to odd BKGD Thumb entry pointer 0x011F7059.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 12,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001FE21C",
+      "inferred_runtime": "0x011FE21C",
+      "existing_name": "sub_1FE21C",
+      "proposed_name": "flash_reclaim_task_near_entry",
+      "category": "Storage",
+      "called_by": "",
+      "calls": "sub_1F7618;sub_1FAD80;sub_1FC6F4;sub_1FD718;sub_1FE17C;sub_1FE8A8;sub_28360C;sub_283614;sub_283624;sub_28362C;sub_283634",
+      "evidence": "Nearest decompiled function to odd RECL Thumb entry pointer 0x011FE215.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 21,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001FEE40",
+      "inferred_runtime": "0x011FEE40",
+      "existing_name": "sub_1FEE40",
+      "proposed_name": "nor_sector_erase",
+      "category": "Storage/NOR",
+      "called_by": "sub_1FF158",
+      "calls": "",
+      "evidence": "AMD-style unlock/erase/status command sequence.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 4,
+      "hardware_or_shared_addresses": [
+        "0x80000180"
+      ]
+    },
+    {
+      "image_relative": "0x001FEF74",
+      "inferred_runtime": "0x011FEF74",
+      "existing_name": "sub_1FEF74",
+      "proposed_name": "nor_program",
+      "category": "Storage/NOR",
+      "called_by": "sub_1FF17C;sub_1FF20C",
+      "calls": "",
+      "evidence": "AMD-style program command and DQ7/DQ5 polling.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 3,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001FF158",
+      "inferred_runtime": "0x011FF158",
+      "existing_name": "sub_1FF158",
+      "proposed_name": "nvram_erase_wrapper",
+      "category": "Storage",
+      "called_by": "sub_28362C",
+      "calls": "sub_1FEE40",
+      "evidence": "Bounds logical 0x700000..0x800000 and maps +0x01000000.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001FF17C",
+      "inferred_runtime": "0x011FF17C",
+      "existing_name": "sub_1FF17C",
+      "proposed_name": "nvram_program_wrapper",
+      "category": "Storage",
+      "called_by": "sub_283624",
+      "calls": "sub_1FEF74;sub_28363C;sub_283648",
+      "evidence": "Bounds logical 0x700000..0x800000 and maps +0x01000000.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001FF20C",
+      "inferred_runtime": "0x011FF20C",
+      "existing_name": "sub_1FF20C",
+      "proposed_name": "nvram_copy_wrapper",
+      "category": "Storage",
+      "called_by": "sub_283634",
+      "calls": "sub_1FEF74;sub_1FF404;sub_28363C;sub_283648",
+      "evidence": "Operates within same 1 MiB logical flash data range.",
+      "confidence": "CONFIRMED",
+      "direct_access_records": 0,
+      "hardware_or_shared_addresses": []
+    },
+    {
+      "image_relative": "0x001FF524",
+      "inferred_runtime": "0x011FF524",
+      "existing_name": "sub_1FF524",
+      "proposed_name": "serial_storage_handshake_init",
+      "category": "Storage/peripheral",
+      "called_by": "sub_2835DC",
+      "calls": "sub_1FF898;sub_1FFC54;sub_1FFDF0;sub_1FFE20;sub_1FFE90",
+      "evidence": "Uses 0x804000xx and infinite handshakes for bytes 6 and 87.",
+      "confidence": "STRONG INFERENCE",
+      "direct_access_records": 3,
+      "hardware_or_shared_addresses": [
+        "0xC0002000"
+      ]
+    }
+  ],
+  "direct_access_64k_buckets": {
+    "0x004E0000": {
+      "records": 2,
+      "occurrences": 4
+    },
+    "0x004F0000": {
+      "records": 9,
+      "occurrences": 11
+    },
+    "0x00500000": {
+      "records": 33,
+      "occurrences": 80
+    },
+    "0x00550000": {
+      "records": 1,
+      "occurrences": 4
+    },
+    "0x005B0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x006E0000": {
+      "records": 7,
+      "occurrences": 15
+    },
+    "0x00740000": {
+      "records": 43,
+      "occurrences": 306
+    },
+    "0x008A0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x00FE0000": {
+      "records": 421,
+      "occurrences": 2940
+    },
+    "0x01000000": {
+      "records": 23,
+      "occurrences": 60
+    },
+    "0x01090000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x01100000": {
+      "records": 2,
+      "occurrences": 2
+    },
+    "0x01110000": {
+      "records": 2,
+      "occurrences": 2
+    },
+    "0x01220000": {
+      "records": 1,
+      "occurrences": 3
+    },
+    "0x01280000": {
+      "records": 43,
+      "occurrences": 4818
+    },
+    "0x012D0000": {
+      "records": 50,
+      "occurrences": 104
+    },
+    "0x012E0000": {
+      "records": 16,
+      "occurrences": 20
+    },
+    "0x012F0000": {
+      "records": 86,
+      "occurrences": 193
+    },
+    "0x01300000": {
+      "records": 6,
+      "occurrences": 7
+    },
+    "0x01310000": {
+      "records": 26,
+      "occurrences": 286
+    },
+    "0x01400000": {
+      "records": 2,
+      "occurrences": 9
+    },
+    "0x01410000": {
+      "records": 20,
+      "occurrences": 24
+    },
+    "0x01420000": {
+      "records": 9,
+      "occurrences": 14
+    },
+    "0x01430000": {
+      "records": 5,
+      "occurrences": 37
+    },
+    "0x01470000": {
+      "records": 16,
+      "occurrences": 35
+    },
+    "0x01480000": {
+      "records": 2,
+      "occurrences": 2
+    },
+    "0x048D0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x08000000": {
+      "records": 1282,
+      "occurrences": 10719
+    },
+    "0x08010000": {
+      "records": 695,
+      "occurrences": 7118
+    },
+    "0x08020000": {
+      "records": 26,
+      "occurrences": 55
+    },
+    "0x08030000": {
+      "records": 5,
+      "occurrences": 9
+    },
+    "0x08040000": {
+      "records": 11,
+      "occurrences": 11
+    },
+    "0x080C0000": {
+      "records": 289,
+      "occurrences": 1521
+    },
+    "0x080D0000": {
+      "records": 28,
+      "occurrences": 61
+    },
+    "0x080E0000": {
+      "records": 53,
+      "occurrences": 200
+    },
+    "0x080F0000": {
+      "records": 627,
+      "occurrences": 3579
+    },
+    "0x08100000": {
+      "records": 66,
+      "occurrences": 350
+    },
+    "0x08110000": {
+      "records": 242,
+      "occurrences": 1240
+    },
+    "0x08120000": {
+      "records": 295,
+      "occurrences": 1353
+    },
+    "0x08130000": {
+      "records": 609,
+      "occurrences": 2016
+    },
+    "0x08140000": {
+      "records": 186,
+      "occurrences": 935
+    },
+    "0x08150000": {
+      "records": 177,
+      "occurrences": 774
+    },
+    "0x08160000": {
+      "records": 48,
+      "occurrences": 300
+    },
+    "0x08170000": {
+      "records": 4,
+      "occurrences": 4
+    },
+    "0x10000000": {
+      "records": 2,
+      "occurrences": 40
+    },
+    "0x18000000": {
+      "records": 2,
+      "occurrences": 2
+    },
+    "0x20000000": {
+      "records": 2,
+      "occurrences": 7
+    },
+    "0x202D0000": {
+      "records": 3,
+      "occurrences": 6
+    },
+    "0x24240000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x24280000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x243E0000": {
+      "records": 1,
+      "occurrences": 4
+    },
+    "0x28350000": {
+      "records": 7,
+      "occurrences": 9
+    },
+    "0x30340000": {
+      "records": 2,
+      "occurrences": 2
+    },
+    "0x35340000": {
+      "records": 3,
+      "occurrences": 4
+    },
+    "0x35510000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x355E0000": {
+      "records": 6,
+      "occurrences": 8
+    },
+    "0x364E0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x38240000": {
+      "records": 6,
+      "occurrences": 13
+    },
+    "0x3D280000": {
+      "records": 4,
+      "occurrences": 4
+    },
+    "0x40000000": {
+      "records": 135,
+      "occurrences": 190
+    },
+    "0x40400000": {
+      "records": 4,
+      "occurrences": 4
+    },
+    "0x406C0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x44350000": {
+      "records": 1,
+      "occurrences": 2
+    },
+    "0x44430000": {
+      "records": 4,
+      "occurrences": 6
+    },
+    "0x444D0000": {
+      "records": 6,
+      "occurrences": 7
+    },
+    "0x44510000": {
+      "records": 6,
+      "occurrences": 6
+    },
+    "0x45510000": {
+      "records": 3,
+      "occurrences": 3
+    },
+    "0x487B0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x48A10000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x493D0000": {
+      "records": 4,
+      "occurrences": 5
+    },
+    "0x49500000": {
+      "records": 3,
+      "occurrences": 3
+    },
+    "0x4D280000": {
+      "records": 9,
+      "occurrences": 13
+    },
+    "0x4D300000": {
+      "records": 4,
+      "occurrences": 4
+    },
+    "0x4D400000": {
+      "records": 3,
+      "occurrences": 3
+    },
+    "0x50240000": {
+      "records": 9,
+      "occurrences": 9
+    },
+    "0x50350000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x50490000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x50580000": {
+      "records": 4,
+      "occurrences": 4
+    },
+    "0x50750000": {
+      "records": 3,
+      "occurrences": 3
+    },
+    "0x50E40000": {
+      "records": 4,
+      "occurrences": 4
+    },
+    "0x51350000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x51430000": {
+      "records": 2,
+      "occurrences": 4
+    },
+    "0x51490000": {
+      "records": 3,
+      "occurrences": 4
+    },
+    "0x52350000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x55280000": {
+      "records": 3,
+      "occurrences": 3
+    },
+    "0x55580000": {
+      "records": 7,
+      "occurrences": 17
+    },
+    "0x58510000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x58550000": {
+      "records": 5,
+      "occurrences": 5
+    },
+    "0x589A0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x58CD0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x614C0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x6BA90000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x6C790000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x75D40000": {
+      "records": 3,
+      "occurrences": 3
+    },
+    "0x80000000": {
+      "records": 27,
+      "occurrences": 171
+    },
+    "0x80040000": {
+      "records": 32,
+      "occurrences": 147
+    },
+    "0x80100000": {
+      "records": 7,
+      "occurrences": 50
+    },
+    "0x80140000": {
+      "records": 3,
+      "occurrences": 9
+    },
+    "0x80180000": {
+      "records": 7,
+      "occurrences": 134
+    },
+    "0x801C0000": {
+      "records": 1,
+      "occurrences": 5
+    },
+    "0x80200000": {
+      "records": 15,
+      "occurrences": 49
+    },
+    "0x80240000": {
+      "records": 1,
+      "occurrences": 7
+    },
+    "0x80280000": {
+      "records": 3,
+      "occurrences": 8
+    },
+    "0x80380000": {
+      "records": 5,
+      "occurrences": 304
+    },
+    "0x803C0000": {
+      "records": 5,
+      "occurrences": 28
+    },
+    "0x80400000": {
+      "records": 9,
+      "occurrences": 45
+    },
+    "0x80470000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x804C0000": {
+      "records": 3,
+      "occurrences": 6
+    },
+    "0x87800000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x88860000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x8AE10000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0x9B930000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0xA09A0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0xA4350000": {
+      "records": 3,
+      "occurrences": 3
+    },
+    "0xA43D0000": {
+      "records": 4,
+      "occurrences": 4
+    },
+    "0xA5AD0000": {
+      "records": 3,
+      "occurrences": 4
+    },
+    "0xA9A30000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0xAA500000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0xB1CD0000": {
+      "records": 2,
+      "occurrences": 2
+    },
+    "0xC0000000": {
+      "records": 12,
+      "occurrences": 95
+    },
+    "0xC0350000": {
+      "records": 3,
+      "occurrences": 3
+    },
+    "0xC4C30000": {
+      "records": 2,
+      "occurrences": 2
+    },
+    "0xC9510000": {
+      "records": 4,
+      "occurrences": 7
+    },
+    "0xC9C40000": {
+      "records": 1,
+      "occurrences": 2
+    },
+    "0xCAA00000": {
+      "records": 3,
+      "occurrences": 4
+    },
+    "0xCD240000": {
+      "records": 3,
+      "occurrences": 5
+    },
+    "0xD03D0000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0xD4D10000": {
+      "records": 2,
+      "occurrences": 4
+    },
+    "0xE6C40000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0xF5350000": {
+      "records": 4,
+      "occurrences": 7
+    },
+    "0xFF530000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0xFFA00000": {
+      "records": 1,
+      "occurrences": 1
+    },
+    "0xFFFE0000": {
+      "records": 84,
+      "occurrences": 743
+    },
+    "0xFFFF0000": {
+      "records": 4,
+      "occurrences": 4
+    }
+  },
+  "highest_frequency_hardware_accesses": [
+    {
+      "address": "0x80380008",
+      "access": "RW",
+      "occurrences": "113",
+      "functions": "sub_4D490;sub_4D576;sub_4DDC6;sub_B3720",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80380008] = MEMORY[0x80380008] & 0xFF0F | 0x20; | MEMORY[0x80380008] = MEMORY[0x80380008] & 0xFF0F | 0x20; | MEMORY[0x80380008] = MEMORY[0x80380008] & 0xF0FF | 0x200;"
+    },
+    {
+      "address": "0x80380010",
+      "access": "RW",
+      "occurrences": "90",
+      "functions": "sub_4D418;sub_4D490;sub_4D576;sub_4DDC6;sub_50F34;sub_B3720;sub_1FFC54",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80380010] |= 2u; | MEMORY[0x80380010] |= 2u; | MEMORY[0x80380010] &= ~4u;"
+    },
+    {
+      "address": "0x8018000C",
+      "access": "RW",
+      "occurrences": "71",
+      "functions": "sub_4D134;sub_4EE74;sub_4EF1C;sub_4EF4C;sub_4EFA0;sub_4EFFC;sub_4F100;sub_4F1A4;sub_4F328;sub_4F3BC;sub_52A20;sub_52E16;sub_551D8;sub_57CF4",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x8018000C] &= ~2u; | MEMORY[0x8018000C] = 2 * (MEMORY[0x8018000C] >> 1); | MEMORY[0x8018000C] = 2 * (MEMORY[0x8018000C] >> 1);"
+    },
+    {
+      "address": "0x8038000A",
+      "access": "RW",
+      "occurrences": "66",
+      "functions": "sub_4D490;sub_4D576;sub_4DDC6;sub_50F34;sub_B3720",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x8038000A] = MEMORY[0x8038000A] & 0xFFF0 | 2; | MEMORY[0x8038000A] = MEMORY[0x8038000A] & 0xFFF0 | 2; | MEMORY[0x8038000A] = MEMORY[0x8038000A] & 0xF0FF | 0x200;"
+    },
+    {
+      "address": "0xC0000000",
+      "access": "RW",
+      "occurrences": "55",
+      "functions": "sub_4CD1C;sub_4D2EC;sub_56C62;sub_56EA0",
+      "classification": "clock/power/memory-control MMIO candidate",
+      "example_context": "MEMORY[0xC0000000] = MEMORY[0xC0000000] | 0x200; | MEMORY[0xC0000000] = MEMORY[0xC0000000] | 0x200; | MEMORY[0xC0000000] = MEMORY[0xC0000000] | 0x80;"
+    },
+    {
+      "address": "0x8018000E",
+      "access": "RW",
+      "occurrences": "41",
+      "functions": "sub_4C9EA;sub_4D134;sub_4EE74;sub_4EF1C;sub_4EF4C;sub_4EFA0;sub_4EFFC;sub_4F100;sub_4F1A4;sub_4F328;sub_4F3BC;sub_52C06;sub_52E16;sub_52FF8",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "if ( (MEMORY[0x8018000E] & 2) == 2 && a1 > 0 ) | if ( (MEMORY[0x8018000E] & 4) == 4 ) | MEMORY[0x8018000E] &= ~0x10u;"
+    },
+    {
+      "address": "0x80000320",
+      "access": "W",
+      "occurrences": "34",
+      "functions": "sub_4BF54;sub_4BF60;sub_4BF70;sub_4BF7C;sub_4BF88;sub_4CC58;sub_4CD1C;sub_4CFB8;sub_4D134;sub_4D330;sub_4D340;sub_4D350;sub_57BC2;sub_B2C64;sub_B2D94;sub_B32F0;sub_B33BC;sub_B3478;sub_B3670;sub_B3720;sub_B3998;sub_B3A60;sub_B3AE8;sub_B3BB0;sub_B3C32",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80000320] = 16; | MEMORY[0x80000320] = 512; | MEMORY[0x80000320] = 1;"
+    },
+    {
+      "address": "0x8038000E",
+      "access": "RW",
+      "occurrences": "25",
+      "functions": "sub_4D490;sub_4D576",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x8038000E] |= 0x100u; | result = MEMORY[0x8038000E] | 0x200; | MEMORY[0x8038000E] |= 0x200u;"
+    },
+    {
+      "address": "0x80000340",
+      "access": "W",
+      "occurrences": "23",
+      "functions": "sub_4BF98;sub_4CD1C;sub_4F524;sub_57BC2;sub_B2C64;sub_B2D94;sub_B32F0;sub_B33BC;sub_B3478;sub_B3670;sub_B3720;sub_B3998;sub_B3A60;sub_B3AE8;sub_B3BB0;sub_B3C32",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80000340] = 1024; | MEMORY[0x80000340] = -5; | MEMORY[0x80000340] = 4096;"
+    },
+    {
+      "address": "0x10000000",
+      "access": "W",
+      "occurrences": "22",
+      "functions": "sub_1C125E;sub_1C1424;sub_1C15A8;sub_1C1728;sub_1C179E;sub_1C1878;sub_1C1890;sub_1C189C;sub_1C7564;sub_1C757C;sub_1C75E4;sub_1C7600;sub_1C768C;sub_1C770C;sub_1C7852",
+      "classification": "main LCD MMIO",
+      "example_context": "MEMORY[0x10000000] = -81; | MEMORY[0x10000000] = -81; | MEMORY[0x10000000] = -81;"
+    },
+    {
+      "address": "0xC0000084",
+      "access": "RW",
+      "occurrences": "20",
+      "functions": "sub_4D268;sub_4E48C;sub_56E54;sub_570B8;sub_570E0;sub_57CF4;sub_282948",
+      "classification": "clock/power/memory-control MMIO candidate",
+      "example_context": "if ( !(MEMORY[0xC0000084] & 1) ) | if ( !((MEMORY[0xC0000084] & 0x10) << 16) ) | while ( v1 < 100 && (MEMORY[0xC0000084] & 0x10) == 0 );"
+    },
+    {
+      "address": "0x80100004",
+      "access": "RW",
+      "occurrences": "19",
+      "functions": "sub_4AD68;sub_4B038;sub_4B414;sub_4B864;sub_4BA20;sub_53114;sub_53124;sub_53200;sub_53210;sub_53220;sub_5325C",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80100004] &= 5u; | MEMORY[0x80100004] |= 0x51u; | MEMORY[0x80100004] &= 0x55u;"
+    },
+    {
+      "address": "0x10000001",
+      "access": "W",
+      "occurrences": "18",
+      "functions": "sub_1C125E;sub_1C1424;sub_1C15A8;sub_1C179E;sub_1C189C;sub_1C7600;sub_1C768C;sub_1C770C",
+      "classification": "main LCD MMIO",
+      "example_context": "MEMORY[0x10000001] = *(_BYTE *)(v13 + k); | MEMORY[0x10000001] = *(_BYTE *)(v13 + k + 2048); | MEMORY[0x10000001] = *(_BYTE *)(v18 + j);"
+    },
+    {
+      "address": "0x80040040",
+      "access": "R",
+      "occurrences": "18",
+      "functions": "sub_515E4;sub_51AAC;sub_57404;sub_57548;sub_578F4;sub_141D10",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "if ( (MEMORY[0x80040040] & 0x10) != 0 ) | if ( (MEMORY[0x80040040] & 0x10) != 0 ) | if ( (MEMORY[0x80040040] & 0x10) != 0 )"
+    },
+    {
+      "address": "0x80040104",
+      "access": "RW",
+      "occurrences": "17",
+      "functions": "sub_4F85C;sub_57404;sub_57548;sub_57698;sub_57810;sub_578F4",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "v2 = ~*(_WORD *)(v1 + 134250264) & MEMORY[0x80040104]; | v2 = *(_WORD *)(v1 + 134250264) | MEMORY[0x80040104]; | MEMORY[0x80040104] = v2;"
+    },
+    {
+      "address": "0x80040408",
+      "access": "RW",
+      "occurrences": "16",
+      "functions": "sub_33EE2;sub_4DED8;sub_4E07C;sub_55224;sub_1417DC",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80040408] = (2 * (MEMORY[0x80040408] >> 1)) & 0xFFCD; | MEMORY[0x80040408] = (2 * (MEMORY[0x80040408] >> 1)) & 0xFFCD; | MEMORY[0x80040408] &= v3;"
+    },
+    {
+      "address": "0x80400010",
+      "access": "RW",
+      "occurrences": "16",
+      "functions": "sub_27BC0;sub_27CCC;sub_27D6C;sub_27DF0;sub_4E198;sub_4E8F4;sub_4E938;sub_4E96C;sub_4ED2C;sub_4ED70",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80400010] &= ~0x200u; | MEMORY[0x80400010] &= ~0x200u; | MEMORY[0x80400010] |= 0x200u;"
+    },
+    {
+      "address": "0x80000222",
+      "access": "W",
+      "occurrences": "15",
+      "functions": "sub_4F4EC;sub_4F85C;sub_B2C64;sub_B2D94;sub_B3478;sub_B3720;sub_B3998;sub_B3A60;sub_B3AE8;sub_B3BB0;sub_B3C32",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80000222] = 256; | MEMORY[0x80000222] = v4; | MEMORY[0x80000222] = 512;"
+    },
+    {
+      "address": "0x80000242",
+      "access": "W",
+      "occurrences": "15",
+      "functions": "sub_4F524;sub_4F914;sub_B2C64;sub_B2D94;sub_B3478;sub_B3720;sub_B3998;sub_B3A60;sub_B3AE8;sub_B3BB0;sub_B3C32",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80000242] = 256; | MEMORY[0x80000242] = v1; | MEMORY[0x80000242] = 512;"
+    },
+    {
+      "address": "0x80000248",
+      "access": "W",
+      "occurrences": "14",
+      "functions": "sub_27BC0;sub_27D6C;sub_4E198;sub_4E8F4;sub_4E938;sub_4F524;sub_B32F0;sub_B33BC;sub_B3670;sub_B3720;sub_B3998;sub_B3AE8;sub_B3BB0",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80000248] = 16; | MEMORY[0x80000248] = 16; | MEMORY[0x80000248] = 16;"
+    },
+    {
+      "address": "0x80000228",
+      "access": "W",
+      "occurrences": "13",
+      "functions": "sub_27CCC;sub_27DF0;sub_4E198;sub_4E938;sub_4ED70;sub_4F4EC;sub_B32F0;sub_B33BC;sub_B3670;sub_B3720;sub_B3998;sub_B3AE8;sub_B3BB0",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80000228] = 16; | MEMORY[0x80000228] = 8; | MEMORY[0x80000228] = 1024;"
+    },
+    {
+      "address": "0x80040042",
+      "access": "R",
+      "occurrences": "12",
+      "functions": "sub_515E4;sub_51AAC;sub_53170;sub_57698;sub_579F8",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "if ( (MEMORY[0x80040042] & 0x8000) != 0 ) | if ( (MEMORY[0x80040042] & 0x8000) != 0 ) | if ( (MEMORY[0x80040042] & 0x8000) != 0 )"
+    },
+    {
+      "address": "0x80040406",
+      "access": "RW",
+      "occurrences": "12",
+      "functions": "sub_4DED8",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "v5 = MEMORY[0x80040406] | (1 << a1); | v5 = MEMORY[0x80040406] & v3; | MEMORY[0x80040406] = v5;"
+    },
+    {
+      "address": "0x800007C4",
+      "access": "W",
+      "occurrences": "11",
+      "functions": "sub_4EAA0;sub_4EADC;sub_4EB2A;sub_4ED70;sub_4EDD4;sub_56528;sub_568C0;sub_5697C;sub_56A24;sub_56AD8;sub_56B90",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x800007C4] = 128; | MEMORY[0x800007C4] = 64; | MEMORY[0x800007C4] = 64;"
+    },
+    {
+      "address": "0x80200410",
+      "access": "RW",
+      "occurrences": "11",
+      "functions": "sub_4CC58;sub_4CD1C;sub_4CEB4;sub_4D0C0;sub_4D134",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80200410] &= ~8u; | MEMORY[0x80200410] |= 8u; | if ( (MEMORY[0x80200410] & 8) == 8 && (MEMORY[0x80200410] & 4) == 4 )"
+    },
+    {
+      "address": "0x80100008",
+      "access": "RW",
+      "occurrences": "10",
+      "functions": "sub_4AD68;sub_4B414;sub_4B674;sub_4B864;sub_4BA20",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "if ( (MEMORY[0x80100008] & 8) != 0 ) | MEMORY[0x80100008] &= ~8u; | if ( (MEMORY[0x80100008] & 0x20) != 0 )"
+    },
+    {
+      "address": "0x80380000",
+      "access": "RW",
+      "occurrences": "10",
+      "functions": "sub_4D576",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x80380000] = 4 * (MEMORY[0x80380000] >> 2); | MEMORY[0x80380000] = 4 * (MEMORY[0x80380000] >> 2); | v7 = MEMORY[0x80380000] >> 2;"
+    },
+    {
+      "address": "0x8040000A",
+      "access": "RW",
+      "occurrences": "10",
+      "functions": "sub_4EA34;sub_1FFC54;sub_1FFD10",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x8040000A] = 0x2000; | MEMORY[0x8040000A] |= 0xA000u; | MEMORY[0x8040000A] = MEMORY[0x8040000A] & 0x5FFF | 0x2000;"
+    },
+    {
+      "address": "0x40000EBC",
+      "access": "RW",
+      "occurrences": "9",
+      "functions": "sub_2A9FC;sub_3080C;sub_53494;sub_5386C;sub_1F4444",
+      "classification": "shared/DSP SRAM candidate",
+      "example_context": "MEMORY[0x40000EBC] = 0; | MEMORY[0x40000EBC] = 0; | MEMORY[0x40000EBC] = 1;"
+    },
+    {
+      "address": "0x800003C0",
+      "access": "W",
+      "occurrences": "9",
+      "functions": "sub_4BF10;sub_4BF1C;sub_4BF2C;sub_4BF38;sub_4BF44;sub_4BFEC;sub_4D310;sub_4D320;sub_57BC2",
+      "classification": "MMIO candidate/confirmed hardware block",
+      "example_context": "MEMORY[0x800003C0] = 16; | MEMORY[0x800003C0] = 512; | MEMORY[0x800003C0] = 1;"
+    }
+  ],
+  "suspicious_access_examples": [
+    {
+      "address": "0x38243551",
+      "access": "RW",
+      "occurrences": "5",
+      "functions": "sub_449EC8",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "*(_WORD *)((char *)dword_4 + MEMORY[0x38243551]) = MEMORY[0x38243551]; | *(_WORD *)((char *)dword_4 + MEMORY[0x38243551]) = MEMORY[0x38243551]; | MEMORY[0x38243551] = v9;"
+    },
+    {
+      "address": "0x55582024",
+      "access": "R",
+      "occurrences": "5",
+      "functions": "sub_44A566",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v22 = MEMORY[0x55582024]; | v39 = *(unsigned __int8 *)(MEMORY[0x55582024] + 19); | v41 = *(_DWORD *)(v39 + *(unsigned __int8 *)(MEMORY[0x55582030] + MEMORY[0x55582024]));"
+    },
+    {
+      "address": "0x243E028D",
+      "access": "RW",
+      "occurrences": "4",
+      "functions": "sub_43C16A",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "MEMORY[0x243E028D] = 1517633600; | v51 = MEMORY[0x243E028D]; | MEMORY[0x444DC475] = MEMORY[0x243E028D];"
+    },
+    {
+      "address": "0x355EF5D5",
+      "access": "RW",
+      "occurrences": "3",
+      "functions": "sub_454068",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v15 = (_DWORD *)MEMORY[0x355EF5D5]; | *MEMORY[0x355EF5D5] = MEMORY[0x355EF5D5]; | *MEMORY[0x355EF5D5] = MEMORY[0x355EF5D5];"
+    },
+    {
+      "address": "0x38243555",
+      "access": "W",
+      "occurrences": "3",
+      "functions": "sub_449EC8",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "MEMORY[0x38243555] = v5 >> 8; | MEMORY[0x38243555] = *(_WORD *)v9; | MEMORY[0x38243555] = 1024;"
+    },
+    {
+      "address": "0x4D2837B2",
+      "access": "R",
+      "occurrences": "3",
+      "functions": "sub_3DF85A",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "*(_DWORD *)(MEMORY[0x4D28376A] + 116) = MEMORY[0x4D2837B2]; | HIDWORD(v78) = MEMORY[0x4D2837B2]; | *(_DWORD *)(v64 + 116) = MEMORY[0x4D2837B2];"
+    },
+    {
+      "address": "0x5558203C",
+      "access": "R",
+      "occurrences": "3",
+      "functions": "sub_44A566",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v29 = (_BYTE *)MEMORY[0x5558203C]; | unk_FC = MEMORY[0x5558203C]; | *(_DWORD *)(MEMORY[0x5558203C] + v40) = v15;"
+    },
+    {
+      "address": "0xD4D1F0D4",
+      "access": "R",
+      "occurrences": "3",
+      "functions": "sub_44DA9E",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v7 = MEMORY[0xD4D1F0D4]; | v8 = (_BYTE *)(*(_DWORD *)(MEMORY[0xD4D1F0D4] - 724438816) + 241); | dword_28 = MEMORY[0xD4D1F0D4];"
+    },
+    {
+      "address": "0xF535C451",
+      "access": "R",
+      "occurrences": "3",
+      "functions": "sub_3DF85A",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v52 = MEMORY[0xF535C451]; | v67 = MEMORY[0xF535C451]; | *(_QWORD *)v17 = MEMORY[0xF535C451];"
+    },
+    {
+      "address": "0x202D4054",
+      "access": "R",
+      "occurrences": "2",
+      "functions": "sub_456C20",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v62 = *(unsigned int **)(MEMORY[0x202D405C] + MEMORY[0x202D4054]); | *MEMORY[0x202D4058] = MEMORY[0x202D4054];"
+    },
+    {
+      "address": "0x202D4058",
+      "access": "RW",
+      "occurrences": "2",
+      "functions": "sub_456C20",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v60 = MEMORY[0x202D4058]; | *MEMORY[0x202D4058] = MEMORY[0x202D4054];"
+    },
+    {
+      "address": "0x202D405C",
+      "access": "R",
+      "occurrences": "2",
+      "functions": "sub_456C20",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v61 = MEMORY[0x202D405C]; | v62 = *(unsigned int **)(MEMORY[0x202D405C] + MEMORY[0x202D4054]);"
+    },
+    {
+      "address": "0x28353581",
+      "access": "RW",
+      "occurrences": "2",
+      "functions": "sub_447C40",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v11 = MEMORY[0x28353581]; | *MEMORY[0x28353581] = MEMORY[0x28353585];"
+    },
+    {
+      "address": "0x28353585",
+      "access": "R",
+      "occurrences": "2",
+      "functions": "sub_447C40",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v12 = MEMORY[0x28353585]; | *MEMORY[0x28353581] = MEMORY[0x28353585];"
+    },
+    {
+      "address": "0x35344DC9",
+      "access": "R",
+      "occurrences": "2",
+      "functions": "sub_44654C",
+      "classification": "suspicious/unknown absolute value (possible false decompilation)",
+      "example_context": "v18 = *(int **)(MEMORY[0x35344DC9] + 892620249); | *(int *)((char *)v18 + MEMORY[0x35344DC9]) = 1026054089;"
+    }
+  ],
+  "caveats": [
+    "CSV confidence is subordinate to runtime and newer invariants.",
+    "137 MMIO widths include 109 tentative 16-bit and 16 tentative 8/16-bit widths; observe CPU access widths.",
+    "memory_map end_or_size mixes exclusive range ends, inclusive MMIO register endpoints, size literals and unknown bounds; not a machine mapping specification.",
+    "Only five CSV files are packaged.",
+    "Direct access and address-like constants inventories are extraction results, not authoritative mapping or service allowlists."
+  ]
+}

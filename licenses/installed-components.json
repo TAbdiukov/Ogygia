@@ -1,0 +1,51 @@
+{
+  "unicorn": {
+    "version": "2.1.4",
+    "license": "BSD License",
+    "license_expression": null
+  },
+  "pygame-ce": {
+    "version": "2.5.8",
+    "license": "LGPL v2.1",
+    "license_expression": null
+  },
+  "pillow": {
+    "version": "12.3.0",
+    "license": null,
+    "license_expression": "MIT-CMU"
+  },
+  "pyinstaller": {
+    "version": "6.22.3",
+    "license": "GPLv2-or-later with a special exception which allows to use PyInstaller to build and distribute non-free programs (including commercial ones)",
+    "license_expression": null
+  },
+  "altgraph": {
+    "version": "0.17.5",
+    "license": "MIT",
+    "license_expression": null
+  },
+  "packaging": {
+    "version": "26.3",
+    "license": null,
+    "license_expression": "Apache-2.0 OR BSD-2-Clause"
+  },
+  "pyinstaller-hooks-contrib": {
+    "version": "2026.7",
+    "license": null,
+    "license_expression": null
+  },
+  "pefile": {
+    "version": "2024.8.26",
+    "license": "MIT",
+    "license_expression": null
+  },
+  "pywin32-ctypes": {
+    "version": "0.2.3",
+    "license": "BSD-3-Clause",
+    "license_expression": null
+  },
+  "python": {
+    "version": "3.14.6",
+    "license": "PSF and incorporated-software licenses; see copied local LICENSE.txt"
+  }
+}

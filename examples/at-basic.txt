@@ -1,0 +1,6 @@
+# Commands execute in the loaded firmware's original AT parser.
+AT
+ATI
+AT+CSQ
+AT+COPS?
+AT+THISCOMMANDDOESNOTEXIST

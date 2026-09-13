@@ -1,0 +1,4 @@
+[
+  {"after":"first_frame", "physical":"Numpad7", "action":1},
+  {"after":"key_event", "physical":"Numpad7", "action":0}
+]

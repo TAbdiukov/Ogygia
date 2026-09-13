@@ -1,0 +1,4 @@
+[
+  {"after":"nonblank_frame", "physical":"Numpad7", "action":1},
+  {"after":"key_received", "physical":"Numpad7", "action":0}
+]

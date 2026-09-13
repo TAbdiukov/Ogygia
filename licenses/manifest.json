@@ -1,0 +1,335 @@
+{
+  "files": [
+    {
+      "file": "altgraph/LICENSE",
+      "source": "installed wheel: altgraph-0.17.5.dist-info/LICENSE",
+      "bytes": 1002,
+      "sha256": "6c194d6db0c64d45535d10c95142b9b0cda7b7dcc7f1ddee302b3d536f3dbe46"
+    },
+    {
+      "file": "altgraph/METADATA.txt",
+      "source": "installed distribution metadata: altgraph 0.17.5",
+      "bytes": 7519,
+      "sha256": "dc60641dba229a3aef09f764f562c38d908b930c92615af2e626af31d6ff19b5"
+    },
+    {
+      "file": "packaging/METADATA.txt",
+      "source": "installed distribution metadata: packaging 26.3",
+      "bytes": 3544,
+      "sha256": "70fdb89fc4d4a9a043bf7372b8972bcc883fddff34ab55e9cf80d73875384763"
+    },
+    {
+      "file": "packaging/licenses/LICENSE",
+      "source": "installed wheel: packaging-26.3.dist-info/licenses/LICENSE",
+      "bytes": 197,
+      "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48"
+    },
+    {
+      "file": "packaging/licenses/LICENSE.APACHE",
+      "source": "installed wheel: packaging-26.3.dist-info/licenses/LICENSE.APACHE",
+      "bytes": 10174,
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    {
+      "file": "packaging/licenses/LICENSE.BSD",
+      "source": "installed wheel: packaging-26.3.dist-info/licenses/LICENSE.BSD",
+      "bytes": 1344,
+      "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
+    },
+    {
+      "file": "pefile/LICENSE",
+      "source": "installed wheel: pefile-2024.8.26.dist-info/LICENSE",
+      "bytes": 1083,
+      "sha256": "b44409c067c6da52bfb54bb6624fb11a7b52157c3a13ae1400232f8196e86ad3"
+    },
+    {
+      "file": "pefile/METADATA.txt",
+      "source": "installed distribution metadata: pefile 2024.8.26",
+      "bytes": 1355,
+      "sha256": "8ad83a5f8659e8da6eeaabf2dafa0eebb8c05832a3def16a5db4dd0d52e72474"
+    },
+    {
+      "file": "pillow/METADATA.txt",
+      "source": "installed distribution metadata: pillow 12.3.0",
+      "bytes": 9093,
+      "sha256": "8fc07146cab33ef7582361dab6eac596d340b03ec648f18217da7894f73838c8"
+    },
+    {
+      "file": "pillow/licenses/LICENSE",
+      "source": "installed wheel: pillow-12.3.0.dist-info/licenses/LICENSE",
+      "bytes": 78016,
+      "sha256": "4f7866a74802c6326f81faff59a56546b6aec2b10b91973e0e9308de95e79857"
+    },
+    {
+      "file": "pygame-ce/FreeSans-embedded-NOTICE.json",
+      "source": "installed pygame-ce 2.5.8 font: embedded copyright and licensing metadata",
+      "bytes": 2392,
+      "sha256": "14886f8baf97ee5858d90f3fc9f0de9aecf0838a0d640c4885614cc9064ea732"
+    },
+    {
+      "file": "pygame-ce/LGPL.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/LGPL.txt",
+      "bytes": 26430,
+      "sha256": "a190dc9c8043755d90f8b0a75fa66b9e42d4af4c980bf5ddc633f0124db3cee7"
+    },
+    {
+      "file": "pygame-ce/METADATA.txt",
+      "source": "installed distribution metadata: pygame-ce 2.5.8",
+      "bytes": 11043,
+      "sha256": "c4c3c1d7303e913414ba3423b185118ddc7f10b9dcd01b406354e01f6263e6a8"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.FLAC.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.FLAC.txt",
+      "bytes": 1522,
+      "sha256": "349b7bdbf2de10e1303fc3e8aa81f944fd2832fe40270e1b805e20b1b131187c"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.fluidsynth.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.fluidsynth.txt",
+      "bytes": 26461,
+      "sha256": "9b872a8a070b8ad329c4bd380fb1bf0000f564c75023ec8e1e6803f15364b9e9"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.freetype.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.freetype.txt",
+      "bytes": 6912,
+      "sha256": "650737ec7589c35600de73b0db88dafb314f7e32e7e3cf38d0c87ceb1a7ed31b"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.jpeg.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.jpeg.txt",
+      "bytes": 3021,
+      "sha256": "2899a194cc43af0cfbeff33cdecfad20de8bbf784155b0cd0217d27c37609a28"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.modplug.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.modplug.txt",
+      "bytes": 59,
+      "sha256": "b64d05522976d26e870bfbbf701e5a89cc5e2ab8fbde677e24f07ddaf0dac7c1"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.mpg123.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.mpg123.txt",
+      "bytes": 41488,
+      "sha256": "892cd7e1c0b23374c8a82c244f64c30297c1feada0143cfdd9f6a25f445b0dd6"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.numpy.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.numpy.txt",
+      "bytes": 1543,
+      "sha256": "faaa516b85dbf609b0296918d61924e3145c9d2b8d91ea5be93e7ba073a78aa1"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.ogg-vorbis.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.ogg-vorbis.txt",
+      "bytes": 1498,
+      "sha256": "776b6f6ab87afa263d534ad4061b6180149de0fed90e2e18e1592992922327ce"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.opus.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.opus.txt",
+      "bytes": 1972,
+      "sha256": "fde149f902d124a8c02a218527c440ee2fab6884323f180061b1405fb06af60e"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.opusfile.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.opusfile.txt",
+      "bytes": 1515,
+      "sha256": "54e125c8250361407b34322e0f328f6bdf7fd30cd4f2941a321e47b41f9c159d"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.png.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.png.txt",
+      "bytes": 5479,
+      "sha256": "0ad3bfee8be10e5519949e7af492e36bc349376b75fbeb412229a5967e3e9434"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.portmidi.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.portmidi.txt",
+      "bytes": 11342,
+      "sha256": "eb5d0724b2ae76a94ae804c44b3d6cfaaca822b7d42907aefa9256cb93db6fe0"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.sdl2.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.sdl2.txt",
+      "bytes": 930,
+      "sha256": "ae4df3759a726538607b84c00ab8f8a5567d9f38ad5397486eb9b5c5f626caef"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.sdl2_image.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.sdl2_image.txt",
+      "bytes": 996,
+      "sha256": "45079362e2230154205413a6940544ca94e3479ccf76205c71c4f542a6815d25"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.sdl2_mixer.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.sdl2_mixer.txt",
+      "bytes": 994,
+      "sha256": "113727180e7956cb9718b03b41da85b63ea54743a33047071a623bf672895a10"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.sdl_gfx.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.sdl_gfx.txt",
+      "bytes": 191,
+      "sha256": "63744690fa28ecf2a9dedacafb08d1209031e7eff1820430d952264f678a1bcf"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.sse2neon-h.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.sse2neon-h.txt",
+      "bytes": 1832,
+      "sha256": "ada11c843d252c0b70837629ac7a54a525ecb7d8c0932ebccf863c55dbd32cb1"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.tiff.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.tiff.txt",
+      "bytes": 1160,
+      "sha256": "8eeab3915f97f6f7b62a8008bf77e7ac3bfbb034b04d93cd63aafa10b2dd6614"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.webp.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.webp.txt",
+      "bytes": 1526,
+      "sha256": "17c029a902ad45a199dfe8e3a1c39305ab28d302b0703360c4a27351a4673dcb"
+    },
+    {
+      "file": "pygame-ce/dependencies/LICENSE.zlib.txt",
+      "source": "https://raw.githubusercontent.com/pygame-community/pygame-ce/2.5.8/docs/licenses/LICENSE.zlib.txt",
+      "bytes": 1562,
+      "sha256": "31010e0bc26df3001c7bb3c1b7a7094a8972bf6d37a5d0c59d3d3c98fbfaf463"
+    },
+    {
+      "file": "pygame-ce/dependencies/libxmp-4.6.3-README-LICENSE",
+      "source": "https://raw.githubusercontent.com/libxmp/libxmp/libxmp-4.6.3/README",
+      "bytes": 3103,
+      "sha256": "8c8788a928222f9e69377255bc97c00204658bca3f9958d813bd28ae2d5e1729"
+    },
+    {
+      "file": "pygame-ce/dependencies/sdl2-installed-version-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/libsdl-org/SDL/release-2.32.10/LICENSE.txt",
+      "bytes": 884,
+      "sha256": "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127"
+    },
+    {
+      "file": "pygame-ce/dependencies/sdl2_image-installed-version-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/libsdl-org/SDL_image/release-2.8.12/LICENSE.txt",
+      "bytes": 878,
+      "sha256": "7826eca0a0f7e591f38dd844e207a200aac81a59b20d8a30c3af8c6282af13e6"
+    },
+    {
+      "file": "pygame-ce/dependencies/sdl2_mixer-installed-version-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/libsdl-org/SDL_mixer/release-2.8.2/LICENSE.txt",
+      "bytes": 878,
+      "sha256": "7826eca0a0f7e591f38dd844e207a200aac81a59b20d8a30c3af8c6282af13e6"
+    },
+    {
+      "file": "pygame-ce/dependencies/sdl2_ttf-installed-version-LICENSE.txt",
+      "source": "https://raw.githubusercontent.com/libsdl-org/SDL_ttf/release-2.24.0/LICENSE.txt",
+      "bytes": 878,
+      "sha256": "7826eca0a0f7e591f38dd844e207a200aac81a59b20d8a30c3af8c6282af13e6"
+    },
+    {
+      "file": "pygame-ce/dependencies/wavpack-5.6.0-license.txt",
+      "source": "https://raw.githubusercontent.com/dbry/WavPack/5.6.0/license.txt",
+      "bytes": 1557,
+      "sha256": "275d65ec11a78d552d078b9c26d950e3075892bca895a415ceaaec33bcfabff9"
+    },
+    {
+      "file": "pyinstaller-hooks-contrib/METADATA.txt",
+      "source": "installed distribution metadata: pyinstaller-hooks-contrib 2026.7",
+      "bytes": 16042,
+      "sha256": "66f4b89882a0f846cb3f3cd6379d74b85cbf096a88b73689a557438a7ccf431e"
+    },
+    {
+      "file": "pyinstaller-hooks-contrib/licenses/LICENSE",
+      "source": "installed wheel: pyinstaller_hooks_contrib-2026.7.dist-info/licenses/LICENSE",
+      "bytes": 27666,
+      "sha256": "91d0baaff00773038e72c0a1fc9d5d2d38706b7a2b9c04f34296608f931b9cd0"
+    },
+    {
+      "file": "pyinstaller/METADATA.txt",
+      "source": "installed distribution metadata: pyinstaller 6.22.3",
+      "bytes": 8517,
+      "sha256": "2991d3dcd53fe9966b8c16586322a7f9bbc564dd4752c190bd4fe8d6747f7046"
+    },
+    {
+      "file": "pyinstaller/licenses/COPYING.txt",
+      "source": "installed wheel: pyinstaller-6.22.3.dist-info/licenses/COPYING.txt",
+      "bytes": 32604,
+      "sha256": "0598064c7d2718e38d7914a7d08343b2fa008e3bea9ebba2aa7a6ffa5900dd64"
+    },
+    {
+      "file": "python/LICENSE.txt",
+      "source": "installed CPython 3.14.6: LICENSE.txt",
+      "bytes": 35407,
+      "sha256": "935cf13e19f8c31b497d20b05d73623431a226b230c3599bc30fa3348979bc68"
+    },
+    {
+      "file": "python/incorporated-software-licenses.html",
+      "source": "installed CPython 3.14.6: Doc\\html\\license.html",
+      "bytes": 89180,
+      "sha256": "6a849a0b6c96635e251e251e742fcbe5c7b67f6dca67c18c00ad70dde4897c59"
+    },
+    {
+      "file": "pywin32-ctypes/LICENSE.txt",
+      "source": "installed wheel: pywin32_ctypes-0.2.3.dist-info/LICENSE.txt",
+      "bytes": 1644,
+      "sha256": "dfa83b3e2709adfcdb838d9ad55823ca674abb780e60563d9dd9544ccbf785e9"
+    },
+    {
+      "file": "pywin32-ctypes/METADATA.txt",
+      "source": "installed distribution metadata: pywin32-ctypes 0.2.3",
+      "bytes": 3909,
+      "sha256": "1e3767d3faff4d5b9c347160883831098d1f25acf4306b02c9acdcc6bfb5883b"
+    },
+    {
+      "file": "tcl-tk/license.terms",
+      "source": "installed CPython 3.14.6: tcl\\tk8.6\\license.terms",
+      "bytes": 2307,
+      "sha256": "0d1e4405f6273f091732764ed89b57066be63ce64869be6c71ea337dc4f2f9b5"
+    },
+    {
+      "file": "unicorn/AUTHORS.TXT",
+      "source": "https://raw.githubusercontent.com/unicorn-engine/unicorn/2.1.4/AUTHORS.TXT",
+      "bytes": 81,
+      "sha256": "6dff517f42f12f2c64d0864cc06a7d2a1cc10c7435a1167a49c625e60813f51c"
+    },
+    {
+      "file": "unicorn/COPYING",
+      "source": "https://raw.githubusercontent.com/unicorn-engine/unicorn/2.1.4/COPYING",
+      "bytes": 17992,
+      "sha256": "6f04ae8364d0079a192b14635f4b1da294ce18724c034c39a6a41d1b09df6100"
+    },
+    {
+      "file": "unicorn/COPYING.LGPL2",
+      "source": "https://raw.githubusercontent.com/unicorn-engine/unicorn/2.1.4/COPYING.LGPL2",
+      "bytes": 25383,
+      "sha256": "b7993225104d90ddd8024fd838faf300bea5e83d91203eab98e29512acebd69c"
+    },
+    {
+      "file": "unicorn/COPYING_GLIB",
+      "source": "https://raw.githubusercontent.com/unicorn-engine/unicorn/2.1.4/COPYING_GLIB",
+      "bytes": 25292,
+      "sha256": "d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5"
+    },
+    {
+      "file": "unicorn/CREDITS.TXT",
+      "source": "https://raw.githubusercontent.com/unicorn-engine/unicorn/2.1.4/CREDITS.TXT",
+      "bytes": 2197,
+      "sha256": "ea18f463dee60f35024f5116f2c7fd553cb355fcf21843ac71e5406f0aa3279d"
+    },
+    {
+      "file": "unicorn/METADATA.txt",
+      "source": "installed distribution metadata: unicorn 2.1.4",
+      "bytes": 4246,
+      "sha256": "ce96de4160dc06c1bbcf35074cb542c9f296219f740aa0f34606f8837650c2e8"
+    },
+    {
+      "file": "unicorn/UPSTREAM-README.md",
+      "source": "https://raw.githubusercontent.com/unicorn-engine/unicorn/2.1.4/README.md",
+      "bytes": 2252,
+      "sha256": "46783e30cac8db14bef4ceb6bfd789a4592c24b3d5bba9698b0ef3a74fcb23c4"
+    }
+  ],
+  "errors": []
+}

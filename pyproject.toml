@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "w5200emu"
+version = "0.1.0"
+description = "Evidence-driven LG W5200 runtime firmware emulator"
+requires-python = ">=3.11"
+dependencies = ["unicorn==2.1.4", "pillow==12.3.0", "pygame-ce==2.5.8"]
+
+[project.optional-dependencies]
+dev = ["pytest==9.1.1", "capstone==5.0.9", "pyinstaller==6.22.3"]
+
+[project.scripts]
+w5200emu = "w5200.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
