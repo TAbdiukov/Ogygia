@@ -20,7 +20,7 @@ DEFAULT = {
                 "flush": 0x11C189C, "scale": "auto", "bit_order": "lsb", "palette": [255,170,85,0],
                 "secondary_framebuffer": 0xFEF880, "secondary_width": 96, "secondary_height": 64,
                 "secondary_flush": 0x11C78F8, "show_secondary": True, "plane_order": [0,1], "dump_frames": True, "secondary_bpp": 1, "secondary_bit_order": "lsb", "secondary_palette": [255,0], "secondary_plane_order": [0]},
-    "input": {"callback": 0x104C679, "message_id": 0x1A01, "destination": 64, "allow_any": False, "bindings": [], "virtual_rows": []},
+    "input": {"callback": 0x104C679, "message_id": 0x1A01, "destination": 64, "allow_any": False, "numpad_arrangement": "phone", "bindings": [], "virtual_rows": []},
     "at": {"enabled": True},
     "audio": {"enabled": True, "volume": 0.25, "playback": True, "keyclick_fallback": True, "sample_rate": 22050, "click_frequency": 1000, "click_duration_ms": 45, "wav_dump": True},
     "sim": {"presence_detection": True, "inserted": False, "operator_name": "Kaleidoscope", "imsi": "001010123456789", "iccid": "89010000000000000001", "pin": "1234", "pin_required": False, "service_quantum": 1000},
@@ -82,6 +82,8 @@ def load_config(path=None, overrides=()):
             if isinstance(expected,float) and type(value) in (int,float): value=config[section][field]=float(value)
             if expected is not None and type(value) is not type(expected):
                 raise ValueError(f"{section}.{field} must be {type(expected).__name__}")
+    from .input import validate_numpad_arrangement
+    validate_numpad_arrangement(config["input"]["numpad_arrangement"])
     if config["cpu"]["native_hooks"] not in ("auto","python","native"): raise ValueError("cpu.native_hooks must be auto, python, or native")
     if config["cpu"]["model"] not in ("TI925T","ARM926"): raise ValueError("Unsupported CPU model")
     if config["cpu"]["halfword_policy"] not in ("strict","bytewise-scoped"): raise ValueError("Unsupported halfword policy")

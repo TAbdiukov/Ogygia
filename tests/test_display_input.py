@@ -186,3 +186,30 @@ def test_native_decoder_matches_independent_pixel_reference(width, height, bpp, 
     assert image.mode == "L"
     assert image.size == (width, height)
     assert image.tobytes() == bytes(expected)
+
+
+@pytest.mark.parametrize('digit',range(10))
+def test_original_numpad_uses_pc_digit_labels(digit):
+    mapping=PhysicalKeyMap({'numpad_arrangement':'original'})
+    physical=f'Numpad{digit}'
+    scan=scancode_names()[physical]
+    expected=LOGICAL_KEYS[f'Digit{digit}']
+    assert mapping.transition(scan,1)==(expected,1,physical)
+    assert mapping.transition(scan,0)==(expected,0,physical)
+
+
+def test_numpad_choice_preserves_navigation_and_explicit_profile_bindings():
+    original=PhysicalKeyMap({'numpad_arrangement':'original'})
+    phone=PhysicalKeyMap({'numpad_arrangement':'phone'})
+    for physical in ('ArrowUp','Enter','F1','NumpadDecimal','NumpadMultiply'):
+        scan=scancode_names()[physical]
+        assert original.by_scancode[scan]==phone.by_scancode[scan]
+    custom=PhysicalKeyMap({'numpad_arrangement':'original','bindings':[
+        {'host_physical':'Numpad7','phone_key':'Digit5'}]})
+    assert custom.transition(scancode_names()['Numpad7'],1)==(12,1,'Numpad7')
+
+
+@pytest.mark.parametrize('value',['other',True,3,None])
+def test_invalid_numpad_arrangement_is_rejected(value):
+    with pytest.raises(ValueError,match='numpad_arrangement'):
+        PhysicalKeyMap({'numpad_arrangement':value})

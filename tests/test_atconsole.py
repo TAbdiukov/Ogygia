@@ -222,3 +222,26 @@ def test_original_firmware_at_responses_and_unknown_error(tmp_path,io_enabled):
         assert bool(printed)==io_enabled
         assert machine.at.snapshot()['enabled']==io_enabled
     finally:trace.close()
+
+def test_stdin_adoption_routes_one_reader_to_only_the_replacement(console):
+    import threading
+    from queue import Queue
+    a,m,_=console;lines=Queue();received=threading.Event()
+    original=a._queue_stdin
+    def queue_old(line):original(line);received.set()
+    a._queue_stdin=queue_old
+    a.start_stdin(iter(lines.get,None));thread=a._stdin_thread
+    replacement=NativeATConsole(m)
+    target=replacement._queue_stdin
+    def queue_new(line):target(line);received.set()
+    replacement._queue_stdin=queue_new
+    try:
+        lines.put('AT+OLD\n');assert received.wait(1);received.clear()
+        replacement.adopt_stdin(a)
+        assert replacement._stdin_thread is thread and a._stdin_thread is None
+        a.poll_stdin();assert not a.commands
+        lines.put('AT\n');assert received.wait(1);replacement.poll_stdin()
+        assert [x['command'] for x in replacement.commands]==['AT']
+        assert not a.commands
+    finally:
+        lines.put(None);thread.join(timeout=1)

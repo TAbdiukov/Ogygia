@@ -23,18 +23,35 @@ Open **Emulation** at the top right of the window to change these live options:
 - **Scale** has an **Auto** button, **- / +** controls, and an editable numeric
   field. Click the number, type a value from 1 to 16, and press Enter. Escape
   cancels editing. Auto is the default and picks the largest whole-pixel zoom
-  that fits both visible LCDs and every keypad button in the available window.
+  that fits both visible LCDs and every keypad button in the available canvas.
+  Auto computes the resolution-based floor directly and can exceed the manual
+  16x limit on large desktops.
 - **Allow any input** enables typed text for the firmware's original character
   input path. It is disabled by default.
 - **AT input / output** enables or disables terminal AT I/O and is enabled by
   default. The checkbox also follows changes made from the terminal.
+- **Numpad** selects **Phone layout** (the default: PC Numpad7 is phone 1) or
+  **Original** (PC Numpad7 is phone 7, matching the PC key labels). Held phone
+  keys are released before the mapping changes. Explicit custom bindings retain
+  precedence.
+- **Insert SIM / Eject SIM** controls the local test card; F9 remains its shortcut.
+- **Reset** restarts the firmware while retaining saved phone data and current
+  host settings.
+- **Delete NVRAM...** shows a confirmation before deleting saved phone data and
+  restarting. **Cancel** is the initial keyboard selection.
 
 The window is resizable. Auto starts within the current desktop's dimensions
-with room for window decorations and follows subsequent resizing. Fixed zoom
-retains that integer scale; the window has a minimum size that keeps the LCDs
+with room for window decorations and follows subsequent resizing. The available
+canvas is kept separately from the smaller natural window size produced by an
+integer zoom. Hiding the secondary display therefore gives the main LCD the
+largest fitting zoom, and showing it restores the appropriate smaller zoom.
+Switching from a manual scale to Auto reuses the full available canvas; the
+window's own resize notifications do not reduce that canvas. An explicit user
+resize establishes new available bounds. Fixed zoom retains that integer scale; the window has a minimum size that keeps the LCDs
 and all keypad controls accessible. Changes take effect immediately for the
 current session; use the configuration file or command-line overrides for
-persistent defaults. The menu releases held phone keys when opened and consumes
+persistent defaults. The attribution footer reads “With 🩶 by Tim Abdiukov”; the
+gray heart is drawn independently of installed fonts. The menu releases held phone keys when opened and consumes
 its own mouse and keyboard input. An outside click closes it without pressing
 an underlying phone button. Up/Down or Tab selects a menu row, Enter activates it,
 and Escape closes the menu.
@@ -62,7 +79,8 @@ nontext function/modifier keys have no evidenced firmware meaning and receive
 no invented handset code. Host-reserved F9 remains the SIM control. See
 [optional text input](text-input.md) for the original character mechanism,
 verified W/SMS editor behavior, and font/widget limitations.
-The numeric keypad physical coordinates increase rightward and upward:
+The default **Phone layout** numeric keypad coordinates increase rightward and
+upward. **Original** instead matches each Numpad digit to the same phone digit:
 
 | Host physical position | Phone digit | Firmware code |
 |---|---|---:|
@@ -129,10 +147,12 @@ they do not establish that a physical keyboard was pressed during the test.
 
 `tests/test_emulation_ui.py` covers Auto scaling and resize boundaries, live
 secondary visibility, scale entry and validation, dropdown focus isolation,
-optional text entry, and AT checkbox synchronization.
+optional text entry, AT checkbox synchronization, desktop bounds across
+secondary-display toggles, restart/delete confirmation, retained UI state after
+restart, and Original/Phone numpad transitions.
 
 Rendering checks compare every LCD output pixel against integer nearest-neighbor
-scaling and verify that all 27 controls, labels and footer lines fit the window
+scaling and verify that all 27 controls, labels and the attribution footer fit the window
 at scales 1 and 4, with and without the secondary display. Run them with:
 
 ```powershell

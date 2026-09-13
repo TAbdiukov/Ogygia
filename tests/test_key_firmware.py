@@ -11,9 +11,10 @@ from w5200.machine import Machine
 from w5200.trace import Trace
 
 
+@pytest.mark.parametrize('arrangement,code',[('phone',6),('original',8)])
 @pytest.mark.skipif(not os.environ.get('W5200_FIRMWARE'),
                     reason='Set W5200_FIRMWARE to an external runtime firmware image')
-def test_physical_numpad_event_changes_original_firmware_frame(tmp_path):
+def test_physical_numpad_event_changes_original_firmware_frame(tmp_path,arrangement,code):
     firmware = Path(os.environ['W5200_FIRMWARE'])
     assert firmware.is_file()
     script_path = Path(__file__).resolve().parents[1] / 'examples' / 'dial-1.json'
@@ -21,6 +22,7 @@ def test_physical_numpad_event_changes_original_firmware_frame(tmp_path):
 
     for name in ('input', 'control'):
         config = load_config()
+        config['input']['numpad_arrangement']=arrangement
         # Both runs use the same default scheduler/timer cadence and start from
         # independent erased, writable NVRAM; only the physical input differs.
         config['nvram'].update(fresh=True, path=None, read_only=False)
@@ -59,7 +61,7 @@ def test_physical_numpad_event_changes_original_firmware_frame(tmp_path):
     transitions = [row for row in keyed['trace']
                    if row['category'] == 'key' and row['event'] == 'host_transition']
     assert [(row['physical'], row['code'], row['action']) for row in transitions] == [
-        ('Numpad7', 6, 1), ('Numpad7', 6, 0)]
+        ('Numpad7', code, 1), ('Numpad7', code, 0)]
 
     # This trace is emitted only when the native queue receive returns to GUI
     # task64; the host never constructs or directly delivers these messages.
@@ -70,11 +72,11 @@ def test_physical_numpad_event_changes_original_firmware_frame(tmp_path):
     assert len(received) >= 2
     assert [(message['event'], message['destination'], message['payload_length'], message['payload_prefix'][:6])
             for message in received[:2]] == [
-        (0x1A01, 64, 4, '060001'), (0x1A01, 64, 4, '060000')]
+        (0x1A01, 64, 4, f'{code:02x}0001'), (0x1A01, 64, 4, f'{code:02x}0000')]
     native_sends = [row['message'] for row in keyed['trace']
                     if row['category'] == 'queue' and row['event'] == 'native_send_enter'
                     and (row.get('message') or {}).get('event') == 0x1A01]
-    assert {'060001', '060000'} <= {message['payload_prefix'][:6] for message in native_sends
+    assert {f'{code:02x}0001', f'{code:02x}0000'} <= {message['payload_prefix'][:6] for message in native_sends
                                        if message['destination'] == 64}
 
     assert control['completed_keys'] == 0

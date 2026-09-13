@@ -121,6 +121,9 @@ def test_sim_button_and_state_label_leave_phone_input_unchanged(startup_ui):
     ui, now = startup_ui
     pg = ui.pg
     before = lcd_pixels(ui)
+    pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center))
+    pg.event.post(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center))
+    assert ui.poll() == []
     for _ in range(2):
         pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center))
     assert ui.poll() == []
@@ -128,6 +131,9 @@ def test_sim_button_and_state_label_leave_phone_input_unchanged(startup_ui):
     pg.event.post(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=(0, 0)))
     assert ui.poll() == []
     ui.set_sim_state(True, "Emulator Network")
+    pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center))
+    pg.event.post(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center))
+    assert ui.poll() == []
     ui.present()
     assert ui.sim_label.startswith("Eject SIM [F9]")
     assert ui.sim_operator_name == "Emulator Network"
@@ -140,19 +146,18 @@ def test_sim_button_and_state_label_leave_phone_input_unchanged(startup_ui):
 
 
 @pytest.mark.parametrize("scale,secondary", [(1, False), (4, False), (1, True), (4, True)])
-def test_sim_button_fits_without_covering_lcd_or_phone_keys(tmp_path, monkeypatch, scale, secondary):
+def test_sim_control_lives_inside_dropdown_and_label_fits(tmp_path, monkeypatch, scale, secondary):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     ui = PygameUI(Display({"scale": scale, "show_secondary": secondary}, tmp_path))
     try:
         ui.set_sim_state(True, "A long operator name that must fit within the host button")
         ui.present()
-        assert ui.screen.get_rect().contains(ui.sim_button)
-        assert not ui.sim_button.colliderect(ui.main_rect.inflate(6, 6))
-        if ui.secondary_rect:
-            assert not ui.sim_button.colliderect(ui.secondary_rect.inflate(6, 6))
-        assert all(not ui.sim_button.colliderect(rect) for rect, key, label in ui.buttons)
+        assert ui.sim_button == ui.menu_items["sim"]
+        assert ui.menu_rect.contains(ui.sim_button)
+        assert ui.screen.get_rect().contains(ui.menu_rect)
         assert ui.sim_button.contains(ui.small.render(ui.sim_label, True, "white").get_rect(center=ui.sim_button.center))
+        assert not ui.menu_open
         assert len(ui.buttons) == 27
     finally:
         ui.close()

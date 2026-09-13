@@ -64,3 +64,5 @@ The firmware's own G5200 identity is preserved despite the W5200 handoff name. S
 `tests/test_atconsole.py` covers input validation, stdin isolation, script parsing, original allocation/send contracts, exact context/scratch restoration, changed S3 handling, TX provenance, unknown-command errors and timeout labeling. Its optional `W5200_FIRMWARE` test runs all five commands through the integrated original firmware parser without embedding the image. `scripts/probe_at_console.py <firmware-path>` creates a standalone transcript and snapshot using the same integration.
 
 With a ready SIM, original AT+CREG? now reports home registration and AT+COPS? returns the configured operator. ATD123; receives native NO CARRIER; AT+CLCC then reports no active call. This is local registration without network service; see [local-network.md](local-network.md).
+
+Reset redirects the same terminal reader to a new original-firmware runtime and discards commands from the previous boot. AT scripts are not replayed. Each boot has its own transcript; see [reset and saved data](runtime-session.md).

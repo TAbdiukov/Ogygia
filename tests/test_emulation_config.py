@@ -80,12 +80,12 @@ def test_rejected_live_setting_does_not_change_config(path,value):
     (['at.enabled=true'],['--no-at-console'],False),
 ])
 def test_cli_at_flag_precedence(tmp_path,monkeypatch,overrides,flags,expected):
-    from w5200 import cli
+    from w5200 import cli,session
     seen=[]
     def capture_config(firmware,config,trace,stop_at):
         seen.append(config['at']['enabled'])
         raise ValueError('configuration captured before firmware initialization')
-    monkeypatch.setattr(cli,'Machine',capture_config)
+    monkeypatch.setattr(session,'Machine',capture_config)
     args=['external.bif','--output',str(tmp_path/'cli')]+flags
     for value in overrides: args+=['--set',value]
     assert cli.main(args)==1
@@ -103,3 +103,16 @@ def test_live_at_setting_reaches_transport():
     m.set_option('at.enabled',True)
     assert called==[False,True]
     assert m.config['at']['enabled'] is True
+
+
+
+def test_numpad_default_profile_override_and_live_choice():
+    assert load_config()['input']['numpad_arrangement']=='phone'
+    cfg=load_config(overrides=['input.numpad_arrangement=original'])
+    assert cfg['input']['numpad_arrangement']=='original'
+    m=host_settings_machine()
+    m.set_option('input.numpad_arrangement','original')
+    assert m.config['input']['numpad_arrangement']=='original'
+    with pytest.raises(ValueError,match='numpad_arrangement'):
+        m.set_option('input.numpad_arrangement','other')
+    assert m.config['input']['numpad_arrangement']=='original'

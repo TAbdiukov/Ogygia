@@ -396,3 +396,52 @@ passed all 15 bootstrap/GUI/key milestones, completed both physical callbacks,
 and ran the five-command original AT regression. Debug also booted in the normal
 window with Auto scale, both LCDs and default terminal input accepting AT/ATI.
 No firmware, reference inputs, runtime captures or NVRAM are included in Git.
+
+
+## Auto canvas, menu controls and reboot lifecycle (2026-09-14)
+
+The previous Auto policy fitted the already reduced natural window. That
+feedback prevented a larger zoom when the secondary screen was hidden and
+prevented a manual-to-Auto transition from recovering the available resolution.
+Auto now retains the desktop/user canvas independently and floors the limiting
+width/height ratio after subtracting host controls and display spacing. Its own
+SDL resize notifications do not replace that canvas. Auto can exceed the manual
+1–16 scale range where the resolution permits it.
+
+The external-firmware menu validator observed 2x with both LCDs at a 944x668
+available canvas, 4x after hiding the secondary LCD, then 2x again when restored.
+It retained the same canvas throughout. Manual 3x, return to Auto, and an explicit
+1000x950 resize also passed pixel comparisons against the original LCD buffers.
+The former SIM row and two explanatory footer lines were removed; SIM is now
+in Emulation and the footer reads With 🩶 by Tim Abdiukov. Evidence is in
+`artifacts/controls-reset-menu/validation.json` and its window captures.
+
+The two numpad arrangements preserve native matrix events. Phone layout remains
+the default (physical Numpad7 sends code 6, digit 1); Original matches PC key labels
+(physical Numpad7 sends code 8, digit 7). Both arrangements passed matched input
+versus no-input firmware tests, including original GUI message payloads and a
+changed original LCD frame. Only the host mapping changes.
+
+Reset and confirmed Delete NVRAM create a new native firmware runtime in the
+same window. Three actual 400-quantum boots each passed original scatterload,
+vectors, GUI entry and frame assertions. Reset retained saved NOR even when the
+initial launch used fresh NVRAM. Delete removed only an isolated test data file,
+started the new NOR erased, and prevented the retired runtime saving old bytes.
+Current SIM presence/options, durable card files and PIN settings survive phone
+resets; card transaction/verification state starts fresh. Phone NVRAM deletion
+does not erase the separate SIM card. Startup scripts and pending old commands
+are not replayed. See [runtime sessions](runtime-session.md).
+
+One stdin reader is redirected through weak references after each reboot;
+both retired Machine and Unicorn instances were collected in the real reset
+regression. Unsafe/read-only deletion targets and replacement-construction
+failures preserve the old session. A diagnostic snapshot failure after a
+committed erase finishes attaching the replacement instead of reviving old NOR.
+Tests exercise these cases only on temporary storage.
+
+Validation: the full external-firmware suite passed 755 checks in 189.72 seconds.
+After final SIM/capture-error fixes, 65 targeted lifecycle/AT/config checks passed
+with the external firmware; 109 UI/input checks passed after adding exact Auto
+floor and large-resolution cases. Both final executable builds passed all 15 bootstrap/GUI/key milestones, both
+key callbacks and five original AT commands against the external image. Their
+key-driven framebuffer hash remains unchanged. Package audits passed.

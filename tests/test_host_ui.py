@@ -109,13 +109,11 @@ def assert_render_geometry(ui):
         assert all(not rect.colliderect(other) for other, _, _ in ui.buttons[index + 1:])
         text_rect = ui.small.render(label, True, "white").get_rect(center=rect.center)
         assert rect.contains(text_rect), label
-    footer = ["Physical numpad top row -> phone 1 2 3", "Keypad arrangement is emulator UI policy"]
-    footer_top = window.height - 48
-    assert max(rect.bottom for rect, _, _ in ui.buttons) < footer_top
-    for index, label in enumerate(footer):
-        text_rect = ui.small.render(label, True, "white").get_rect(
-            topleft=(ui.buttons[0][0].left, footer_top + index * 18))
-        assert window.contains(text_rect), label
+    assert ui.FOOTER_TEXT == "With 🩶 by Tim Abdiukov"
+    assert window.contains(ui.footer_rect)
+    assert max(rect.bottom for rect, _, _ in ui.buttons) < ui.footer_rect.top
+    assert all(not ui.footer_rect.colliderect(rect) for _, rect in frames if rect)
+
 
 
 @pytest.mark.parametrize("scale,secondary", [(1, False), (4, False), (1, True), (4, True)])

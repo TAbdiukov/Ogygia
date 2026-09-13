@@ -42,14 +42,24 @@ class Binding:
     host_adjacency: str = "separate function/navigation cluster"
 
 
-def default_bindings():
+NUMPAD_ARRANGEMENTS = {"phone": "Phone layout", "original": "Original"}
+
+
+def validate_numpad_arrangement(value):
+    if not isinstance(value,str) or value not in NUMPAD_ARRANGEMENTS:
+        raise ValueError('input.numpad_arrangement must be phone or original')
+    return value
+
+
+def default_bindings(arrangement="phone"):
+    validate_numpad_arrangement(arrangement)
     bindings = []
     for host, phone, position in [
         (7, 1, (-1, 1)), (8, 2, (0, 1)), (9, 3, (1, 1)),
         (4, 4, (-1, 0)), (5, 5, (0, 0)), (6, 6, (1, 0)),
         (1, 7, (-1, -1)), (2, 8, (0, -1)), (3, 9, (1, -1)),
     ]:
-        key = f"Digit{phone}"
+        key = f"Digit{host if arrangement == 'original' else phone}"
         bindings.append(Binding(f"Numpad{host}", key, LOGICAL_KEYS[key], position))
     for host, key, adjacency in [
         ("Numpad0", "Digit0", "below numpad digit grid"),
@@ -98,8 +108,9 @@ def scancode_names():
 class PhysicalKeyMap:
     def __init__(self, config=None):
         config = config or {}
+        self.numpad_arrangement = validate_numpad_arrangement(config.get("numpad_arrangement", "phone"))
         rows = config.get("bindings", [])
-        self.bindings = default_bindings() if not rows else [self._parse(row) for row in rows]
+        self.bindings = default_bindings(self.numpad_arrangement) if not rows else [self._parse(row) for row in rows]
         self.logical_keys = dict(LOGICAL_KEYS)
         names = scancode_names()
         self.by_scancode = {}

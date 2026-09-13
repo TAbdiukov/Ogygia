@@ -37,7 +37,7 @@ def main():
             expected=m.display.frames[name].image.convert('RGB').resize(rect.size,Image.Resampling.NEAREST)
             assert pg.image.tobytes(ui.screen.subsurface(rect),'RGB')==expected.tobytes()
         rows.append(dict(step=label,scale=ui.scale,mode=ui.scale_mode,
-                         window=list(ui.screen.get_size()),secondary=ui.secondary_rect is not None))
+                         window=list(ui.screen.get_size()),available=list(ui.available_bounds),secondary=ui.secondary_rect is not None))
         pg.image.save(ui.screen,str(a.output/(label+'.png')))
     try:
         assert m.run(400,ui=ui)=='budget_exhausted'
@@ -45,13 +45,18 @@ def main():
         assert not ui.allow_any and ui.at_enabled and ui.scale_mode=='auto'
         pixels('default-auto')
         key_count=m.callbacks.completed_keys
+        auto_bounds=ui.available_bounds
+        initial_scale=ui.scale
         click(ui.menu_button)
         click(ui.menu_rows[0])
         assert cfg['display']['show_secondary'] is False and ui.secondary_rect is None
+        assert ui.available_bounds==auto_bounds
+        assert ui.scale==ui.fit_scale(auto_bounds)
         click(ui.menu_button)
         pixels('secondary-hidden')
         click(ui.menu_button)
         click(ui.menu_rows[0])
+        assert ui.available_bounds==auto_bounds and ui.scale==initial_scale
         click(ui.scale_edit_rect)
         pg.event.post(pg.event.Event(pg.TEXTINPUT,text='3'))
         pg.event.post(pg.event.Event(pg.KEYDOWN,key=pg.K_RETURN,scancode=pg.KSCAN_RETURN))
@@ -90,6 +95,14 @@ def main():
         click(ui.menu_button)
         pixels('final-both-displays')
         assert m.callbacks.completed_keys==key_count
+        click(ui.menu_button)
+        click(ui.numpad_original_rect)
+        assert cfg['input']['numpad_arrangement']=='original'
+        assert ui.keymap.by_scancode[pg.KSCAN_KP7].firmware_code==8
+        click(ui.numpad_phone_rect)
+        assert cfg['input']['numpad_arrangement']=='phone'
+        assert ui.keymap.by_scancode[pg.KSCAN_KP7].firmware_code==6
+        click(ui.menu_button)
         result=dict(passed=True,steps=rows,at_completed=m.at.completed,
                     phone_keys_from_menu=m.callbacks.completed_keys-key_count,
                     milestones=m.milestones,at_reply=reply,config=cfg)

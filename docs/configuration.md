@@ -32,7 +32,7 @@ The full numeric defaults are in `profiles/lg-w5200.json`. The following lists t
 | `timer` | `callback`: integer code address; `tick_hz`, `quanta_per_tick`: positive integers; `enabled`: boolean. Default is 100 Hz in real-time mode; deterministic mode queues one tick per ten quanta. |
 | `mmio` | `pages`: array of page addresses; `ranges`: array of `[base, length]` pairs; `default`, `poll_limit`, `clock_delay_reads`: integers; `defaults`: dictionary keyed by lowercase `hex(address)` strings; `gpio_latches`, `native_audio_worker`, `unsupported_smaf_failure`, `null_text_store`, `shared_handshake`, `dsp_init_completion`: booleans. |
 | `display` | `framebuffer`, `width`, `height`, `bpp`, `flush`: integers; `scale`: `auto` (default) or integer 1–16; `bit_order`: `lsb` or `msb`; `palette`, `plane_order`: integer arrays; `show_secondary`, `dump_frames`: booleans. Secondary equivalents are `secondary_framebuffer`, `secondary_width`, `secondary_height`, `secondary_bpp`, `secondary_flush`, `secondary_bit_order`, `secondary_palette`, `secondary_plane_order`. |
-| `input` | `callback`, `message_id`, `destination`: integers; `allow_any`: boolean, default false; `bindings`: binding-object array; `virtual_rows`: arrays of logical key names. See [controls.md](controls.md) for binding fields, scancode identities and replacement behavior. |
+| `input` | `callback`, `message_id`, `destination`: integers; `allow_any`: boolean, default false; `numpad_arrangement`: `phone` (default) or `original`; `bindings`: binding-object array; `virtual_rows`: arrays of logical key names. See [controls.md](controls.md) for binding fields, scancode identities and replacement behavior. |
 | `at` | `enabled`: boolean, default true; terminal input/output, independently switchable from explicit AT scripts. |
 | `network` | `local_registration`: boolean, default true; local registration with unavailable network service. |
 | `battery` | `full`: boolean, default true; calibrated charged ADC input. |
@@ -94,7 +94,7 @@ Validation: the actual `load_config` implementation loaded both shipped `profile
 Windowed runs continue until closed by default. Use an explicit --max-quanta budget for a bounded window run; headless runs retain the configured finite budget.
 
 - display.startup_logo enables the animated LG kaleidoscope until the first main LCD flush. It never writes guest framebuffer memory.
-- sim.inserted chooses startup card presence (--sim). F9 or the SIM button requests insertion/removal during execution through the original detector. sim.presence_detection=false disables the scoped host presence predicate.
+- sim.inserted chooses startup card presence (--sim). F9 or the Emulation SIM action requests insertion/removal during execution through the original detector. sim.presence_detection=false disables the scoped host presence predicate.
 - sim.operator_name (--operator-name) selects EF-SPN and the local operator, 1–16 printable ASCII characters without `%` in local mode. sim.imsi, sim.iccid, sim.pin and sim.pin_required configure the synthetic local card. Card-file updates remain in memory for this process; phone NOR settings still use the separate NVRAM file. The default PIN is1234 and starts disabled.
 - sim.service_quantum bounds native UART service slices; default1000 instructions. SIM initialization can take substantially more host quanta than absent-card startup.
 - audio.enabled (--mute disables it), audio.volume (--volume,0–1), audio.playback and audio.keyclick_fallback control output. Headless mode captures audio without opening a playback device. audio.wav_dump enables audio.wav in the run's output folder. The supported original SMAF wave and fallback keyclick remain separately identified in snapshots.
@@ -108,13 +108,17 @@ original averaging and thresholds run; see [battery](battery.md). Set either
 false to disable that policy independently. CLI summaries and snapshots identify
 the policies and their observed native state.
 
-The **Emulation** dropdown applies four live settings: secondary display visibility,
-Auto/fixed scale, Allow any input, and AT IO. Menu changes last for this run;
+The **Emulation** dropdown includes secondary display visibility, Auto/fixed
+scale, numpad arrangement, Allow any input, AT IO, SIM insertion/removal, Reset,
+and Delete NVRAM. Menu changes last for this run;
 use `--set` or save a profile to choose startup settings. Hiding the secondary
 LCD affects presentation only; the firmware still owns and flushes both buffers.
 
 `display.scale=auto` is the default. Resizing the window selects the largest
-integer scale that fits the displays and controls. Fixed values 1–16 remain
+integer scale that fits the displays and controls. The available desktop or
+user-resized area is retained separately from the fitted window; changing
+secondary visibility or returning to Auto recalculates from that area.
+Fixed values 1–16 remain
 supported; existing integer-scale profiles still load. `display.show_secondary`
 defaults to true.
 
@@ -126,3 +130,16 @@ retain their evidenced handset mappings. See [controls](controls.md) for limits.
 `at.enabled=true` enables terminal IO. The menu can disable and re-enable it,
 including after `:quit`. Disabled or stale queued terminal lines are discarded;
 active native work and explicit AT scripts complete and retain their transcripts.
+
+
+`input.numpad_arrangement=phone` is the current ergonomic mapping (physical
+Numpad7/8/9 send phone digits1/2/3). `original` maps each physical number to its
+printed digit. Navigation and non-digit controls are unaffected. Explicit
+`input.bindings` retain precedence over either built-in arrangement. Changing
+the dropdown releases held keys before replacing the mapping.
+
+Reset boots the same external firmware again with saved NVRAM and current
+emulation settings. Delete NVRAM clears the configured data file after its
+confirmation and reboots erased; it does not delete the firmware. Read-only
+NVRAM cannot be deleted from the menu. See [reset](runtime-session.md) for lifecycle,
+recording and persistence details.

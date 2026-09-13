@@ -9,6 +9,7 @@ from queue import Queue, Empty
 import json
 import sys
 import threading
+import weakref
 from unicorn import UC_HOOK_CODE
 from .trace import Trap
 
@@ -51,6 +52,7 @@ class NativeATConsole:
         self._saved_context = None
         self._stdin = Queue()
         self._stdin_thread = None
+        self._stdin_target = [weakref.ref(self)]
         self._io_lock = threading.Lock()
         self._io_enabled = machine.config.get('at', {}).get('enabled', True)
         self._stdin_generation = 0
@@ -153,14 +155,36 @@ class NativeATConsole:
         if self._stdin_thread is not None:
             return
         stream = stream if stream is not None else sys.stdin
+        target = self._stdin_target
+        def deliver(line):
+            reference = target[0]
+            console = reference() if reference else None
+            if console is not None:
+                console._queue_stdin(line)
         def reader():
             try:
                 for line in stream:
-                    self._queue_stdin(line)
+                    deliver(line)
             except (OSError, ValueError) as error:
-                self._queue_stdin(error)
+                deliver(error)
         self._stdin_thread = threading.Thread(target=reader, name='w5200-at-stdin', daemon=True)
         self._stdin_thread.start()
+
+    def adopt_stdin(self, previous):
+        """Retarget the existing reader after reset without retaining an old CPU."""
+        if self._stdin_thread is not None:
+            raise ValueError('Replacement AT console already has a stdin reader')
+        previous.set_io_enabled(False)
+        self._stdin_thread = previous._stdin_thread
+        self._stdin_target = previous._stdin_target
+        self._stdin_target[0] = weakref.ref(self)
+        previous._stdin_thread = None
+        previous._stdin_target = [None]
+
+    def detach_stdin(self):
+        """Stop routing lines to this runtime; a blocking daemon reader may remain."""
+        self.set_io_enabled(False)
+        self._stdin_target[0] = None
 
     def poll_stdin(self):
         while True:

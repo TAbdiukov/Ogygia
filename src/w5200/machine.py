@@ -21,6 +21,7 @@ from .kernel import Kernel
 from .timing import HostTickClock
 from .config import validate_scale
 from .text_input import NativeTextInput
+from .input import validate_numpad_arrangement
 
 def rounded(size): return (size+4095)&~4095
 
@@ -352,6 +353,8 @@ class Machine:
         """Apply the bounded host settings exposed by the Emulation menu."""
         if path == 'display.scale':
             validate_scale(value)
+        elif path == 'input.numpad_arrangement':
+            validate_numpad_arrangement(value)
         elif path in ('display.show_secondary','input.allow_any','at.enabled'):
             if type(value) is not bool: raise ValueError(f'{path} must be a boolean')
         else:
@@ -384,6 +387,8 @@ class Machine:
                 while getattr(ui,"host_commands",None):
                     command=ui.host_commands.popleft()
                     if command=="sim_toggle": self.sim.set_inserted(not self.sim.card.inserted)
+                    elif isinstance(command,tuple) and command[0] in ('reset','delete_nvram'):
+                        return command[0]+'_requested'
                     elif isinstance(command,tuple) and command[0]=='set_option':
                         self.set_option(command[1],command[2])
                     elif isinstance(command,tuple) and command[0]=='text_input':

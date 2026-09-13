@@ -204,3 +204,134 @@ def test_altgr_committed_text_is_preserved_without_fabricated_phone_keys(ui, sym
     assert ui.poll() == []
     assert list(ui.host_commands) == [("text_input", character)]
     assert not ui.keymap.pressed
+
+
+def test_auto_uses_desktop_bounds_across_secondary_toggles_and_manual_zoom(tmp_path, monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    import pygame
+    pygame.display.quit()
+    monkeypatch.setattr(pygame.display, "get_desktop_sizes", lambda: [(1920, 1080)])
+    ui = PygameUI(Display({"scale": "auto", "show_secondary": True,
+                           "startup_logo": False, "dump_frames": False}, tmp_path))
+    try:
+        bounds = (1840, 980)
+        assert ui.available_bounds == bounds and ui.scale == 4
+        def echoes():
+            size = ui.screen.get_size()
+            pygame.event.post(pygame.event.Event(pygame.WINDOWSIZECHANGED, x=size[0], y=size[1]))
+            pygame.event.post(pygame.event.Event(pygame.WINDOWRESIZED, x=size[0], y=size[1]))
+            pygame.event.post(pygame.event.Event(pygame.VIDEORESIZE, size=size, w=size[0], h=size[1]))
+            assert ui.poll() == []
+            assert ui.available_bounds == bounds
+        for _ in range(3):
+            ui.set_option("display.show_secondary", False)
+            assert ui.scale == 7
+            echoes()
+            ui.set_option("display.show_secondary", True)
+            assert ui.scale == 4
+            echoes()
+        ui.set_option("display.scale", 1)
+        echoes()
+        ui.set_option("display.scale", "auto")
+        assert ui.scale == 4
+        echoes()
+    finally:
+        ui.close()
+
+
+def test_user_resize_establishes_new_auto_bounds_not_natural_window(ui):
+    ui.resize((1200, 700))
+    assert ui.available_bounds == (1200, 700) and ui.scale == 3
+    ui.set_option("display.show_secondary", False)
+    assert ui.scale == 4
+    assert ui.available_bounds == (1200, 700)
+    ui.set_option("display.scale", 1)
+    ui.set_option("display.scale", "auto")
+    assert ui.scale == 4
+    ui.set_option("display.show_secondary", True)
+    assert ui.scale == 3
+
+
+def test_numpad_arrangement_releases_old_mapping_before_accepting_new_press(ui):
+    pg = ui.pg
+    assert key(ui, pg.K_KP7, pg.KSCAN_KP7) == [(6, 1, "Numpad7")]
+    ui.set_option("input.numpad_arrangement", "original")
+    assert ui.poll() == [(6, 0, "Numpad7")]
+    assert key(ui, pg.K_KP7, pg.KSCAN_KP7, down=False) == []
+    assert key(ui, pg.K_KP7, pg.KSCAN_KP7) == [(8, 1, "Numpad7")]
+    assert key(ui, pg.K_KP7, pg.KSCAN_KP7, down=False) == [(8, 0, "Numpad7")]
+    click(ui, ui.menu_button)
+    click(ui, ui.numpad_phone_rect)
+    assert ui.numpad_arrangement == "phone"
+    click(ui, ui.menu_button)
+    assert key(ui, pg.K_KP7, pg.KSCAN_KP7) == [(6, 1, "Numpad7")]
+
+
+def test_reset_is_one_host_action_without_guest_key_input(ui):
+    click(ui, ui.menu_button)
+    assert click(ui, ui.menu_items["reset"]) == []
+    assert ui.restart_requested == "reset"
+    assert list(ui.host_commands) == [("reset", None)]
+    assert not ui.menu_open
+    text(ui, "w")
+    assert list(ui.host_commands) == [("reset", None)]
+
+
+def test_delete_nvram_requires_explicit_delete_and_defaults_keyboard_to_cancel(ui):
+    pg = ui.pg
+    click(ui, ui.menu_button)
+    click(ui, ui.menu_items["delete_nvram"])
+    assert ui.delete_confirmation and not ui.host_commands
+    key(ui, pg.K_RETURN, pg.KSCAN_RETURN)
+    assert not ui.delete_confirmation and not ui.host_commands
+    click(ui, ui.menu_items["delete_nvram"])
+    click(ui, ui.delete_cancel_rect)
+    assert not ui.delete_confirmation and not ui.host_commands
+    click(ui, ui.menu_items["delete_nvram"])
+    assert click(ui, ui.delete_confirm_rect) == []
+    assert list(ui.host_commands) == [("delete_nvram", None)]
+    assert ui.restart_requested == "delete_nvram"
+
+
+def test_rebind_display_discards_old_frames_input_and_commands_but_keeps_canvas(ui, tmp_path):
+    pg = ui.pg
+    ui.resize((1200, 700))
+    ui.set_option("input.allow_any", True)
+    assert key(ui, pg.K_KP7, pg.KSCAN_KP7) == [(6, 1, "Numpad7")]
+    ui.host_commands.append(("text_input", "old"))
+    pg.event.post(pg.event.Event(pg.TEXTINPUT, text="stale"))
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_KP7, scancode=pg.KSCAN_KP7, mod=0))
+    size, bounds, scale = ui.screen.get_size(), ui.available_bounds, ui.scale
+    fresh = Display({"scale": "auto", "show_secondary": True,
+                     "startup_logo": False, "dump_frames": False}, tmp_path / "new")
+    ui.rebind_display(fresh, {"input": {"allow_any": True}, "at": {"enabled": True}})
+    assert ui.display is fresh and not ui.display.frames
+    assert not ui.host_commands and not ui.keymap.pressed
+    assert ui.screen.get_size() == size and ui.available_bounds == bounds and ui.scale == scale
+    assert ui.poll() == []
+    assert ui.allow_any and ui.at_enabled
+
+
+def test_footer_is_exact_attribution_and_has_gray_heart(ui):
+    assert ui.FOOTER_TEXT == "With 🩶 by Tim Abdiukov"
+    ui.present()
+    pixels = ui.pg.image.tobytes(ui.screen.subsurface(ui.footer_rect), "RGB")
+    assert bytes((166, 172, 181)) in pixels
+    assert ui.screen.get_rect().contains(ui.footer_rect)
+
+
+
+def test_auto_floor_has_no_manual_zoom_cap_on_8k_canvas(ui):
+    assert ui.fit_scale((7680, 4320)) == 21
+    assert all(a <= b for a, b in zip(ui.layout_size(21), (7680, 4320)))
+    assert any(a > b for a, b in zip(ui.layout_size(22), (7680, 4320)))
+    ui.show_secondary = False
+    assert ui.fit_scale((7680, 4320)) == 33
+    assert all(a <= b for a, b in zip(ui.layout_size(33), (7680, 4320)))
+    assert any(a > b for a, b in zip(ui.layout_size(34), (7680, 4320)))
+
+
+def test_auto_floor_respects_custom_lcd_geometry_and_keypad_height(ui):
+    ui.display.config.update(width=256, height=96, secondary_width=512, secondary_height=128)
+    assert ui.fit_scale((7680, 4320)) == 14
+    assert ui.fit_scale((7680, 200)) == 1

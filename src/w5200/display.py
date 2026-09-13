@@ -108,13 +108,18 @@ class Display:
 
 class PygameUI:
     """Resizable host UI; all guest input still belongs to the machine."""
+    FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
+    MENU_NAMES = ("secondary", "scale", "allow_any", "at", "numpad", "sim", "reset", "delete_nvram")
     def __init__(self, display, controls_config=None, emulation_config=None):
         import pygame
         from .input import PhysicalKeyMap, VIRTUAL_ROWS, LABELS
         from .config import validate_scale
         self.pg = pygame
         self.display = display
-        self.keymap = PhysicalKeyMap(controls_config)
+        self.controls_config = dict(controls_config or {})
+        self.keymap = PhysicalKeyMap(self.controls_config)
+        self.numpad_arrangement = self.controls_config.get("numpad_arrangement", "phone")
+        self.pending_key_events = deque()
         self.closed = False
         self.mouse_key = None
         self.host_commands = deque()
@@ -131,6 +136,9 @@ class PygameUI:
         self.at_enabled = bool((emulation_config or {}).get("at", {}).get("enabled", True))
         self.menu_open = False
         self.menu_focus = 0
+        self.delete_confirmation = False
+        self.delete_focus = 1
+        self.restart_requested = None
         self.scale_editing = False
         self.scale_text = ""
         self.scale_replace = False
@@ -156,9 +164,11 @@ class PygameUI:
         self.rows.extend([extra[i:i + 3] for i in range(0, len(extra), 3)])
         self.labels = LABELS
         desktop = pygame.display.get_desktop_sizes()[0]
-        available = (max(1, desktop[0] - 80), max(1, desktop[1] - 100))
-        self.scale = self.fit_scale(available) if self.scale_mode == "auto" else self.scale_mode
-        self.screen = pygame.display.set_mode(self.layout_size(self.scale), pygame.RESIZABLE)
+        self.available_bounds = (max(1, desktop[0] - 80), max(1, desktop[1] - 100))
+        self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == "auto" else self.scale_mode
+        self.screen = None
+        self._window_size = None
+        self._set_window_size(self.layout_size(self.scale))
         self._layout()
         self._sync_text_input()
         pygame.display.set_caption("LG W5200 - original firmware")
@@ -174,15 +184,23 @@ class PygameUI:
         if self.show_secondary:
             width = max(width, cfg.get("secondary_width", 96) * scale)
             bottom += 38 + cfg.get("secondary_height", 64) * scale
-        return width + 360, max(bottom + 58, 48 + len(self.rows) * 43 + 74)
+        return width + 360, max(bottom + 24, 48 + len(self.rows) * 43 + 48)
 
     def fit_scale(self, size):
-        """Largest crisp whole-pixel zoom fitting both LCDs and the keypad."""
-        for scale in range(16, 0, -1):
-            width, height = self.layout_size(scale)
-            if width <= size[0] and height <= size[1]:
-                return scale
-        return 1
+        """Floor the available LCD area; Auto is not capped by manual zoom."""
+        cfg = self.display.config
+        width = cfg.get("width", 128)
+        height = cfg.get("height", 128)
+        chrome_height = 48 + 24
+        if self.show_secondary:
+            width = max(width, cfg.get("secondary_width", 96))
+            height += cfg.get("secondary_height", 64)
+            chrome_height += 38
+        keypad_height = 48 + len(self.rows) * 43 + 48
+        if size[1] < keypad_height:
+            return 1
+        return max(1, min((int(size[0]) - 360) // width,
+                          (int(size[1]) - chrome_height) // height))
 
     def _layout(self):
         pg, cfg, scale = self.pg, self.display.config, self.scale
@@ -195,7 +213,6 @@ class PygameUI:
                 cfg.get("secondary_width", 96) * scale, cfg.get("secondary_height", 64) * scale)
             bottom = self.secondary_rect.bottom
             panel_width = max(panel_width, self.secondary_rect.width)
-        self.sim_button = pg.Rect(20, bottom + 18, panel_width, 26)
         self.buttons = []
         x = panel_width + 44
         for row_index, row in enumerate(self.rows):
@@ -204,24 +221,71 @@ class PygameUI:
                 rect = pg.Rect(x + cell_w * column, 48 + row_index * 43, cell_w - 5, 37)
                 self.buttons.append((rect, key, self.labels.get(key, key)))
         self.menu_button = pg.Rect(self.screen.get_width() - 150, 8, 130, 30)
-        self.menu_rect = pg.Rect(self.screen.get_width() - 324, 43, 304, 242)
+        self.menu_rect = pg.Rect(self.screen.get_width() - 324, 43, 304, 390)
         mx, my = self.menu_rect.topleft
-        self.menu_rows = [pg.Rect(mx + 8, my + 10 + i * 48, 288, 36) for i in range(4)]
-        self.scale_auto_rect = pg.Rect(mx + 75, my + 60, 52, 30)
-        self.scale_minus_rect = pg.Rect(mx + 133, my + 60, 28, 30)
-        self.scale_edit_rect = pg.Rect(mx + 167, my + 60, 76, 30)
-        self.scale_plus_rect = pg.Rect(mx + 249, my + 60, 28, 30)
+        self.menu_rows = [pg.Rect(mx + 8, my + 10 + i * 43, 288, 36) for i in range(len(self.MENU_NAMES))]
+        self.menu_items = dict(zip(self.MENU_NAMES, self.menu_rows))
+        sy = self.menu_items["scale"].centery - 15
+        self.scale_auto_rect = pg.Rect(mx + 75, sy, 52, 30)
+        self.scale_minus_rect = pg.Rect(mx + 133, sy, 28, 30)
+        self.scale_edit_rect = pg.Rect(mx + 167, sy, 76, 30)
+        self.scale_plus_rect = pg.Rect(mx + 249, sy, 28, 30)
+        ny = self.menu_items["numpad"].centery - 15
+        self.numpad_original_rect = pg.Rect(mx + 79, ny, 93, 30)
+        self.numpad_phone_rect = pg.Rect(mx + 178, ny, 108, 30)
+        self.sim_button = self.menu_items["sim"]
+        self.confirm_rect = pg.Rect(mx, my, 304, 150)
+        self.delete_confirm_rect = pg.Rect(mx + 16, my + 99, 128, 32)
+        self.delete_cancel_rect = pg.Rect(mx + 160, my + 99, 128, 32)
+        self.footer_rect = pg.Rect(x, self.screen.get_height() - 32, 300, 24)
         self.dirty = True
 
-    def resize(self, size):
-        """Auto follows the client size; fixed zoom retains its minimum canvas."""
-        scale = self.fit_scale(size) if self.scale_mode == "auto" else self.scale_mode
-        minimum = self.layout_size(scale)
-        target = max(int(size[0]), minimum[0]), max(int(size[1]), minimum[1])
-        if self.screen.get_size() != target:
+    def _set_window_size(self, size):
+        """Ignore SDL echoes of our own natural-size window changes."""
+        target = tuple(map(int, size))
+        if target != self._window_size:
             self.screen = self.pg.display.set_mode(target, self.pg.RESIZABLE)
-        self.scale = scale
+            self._window_size = target
+            # set_mode may enqueue old/new resize notifications. They describe
+            # our presentation choice, not a user change to the available canvas.
+            self.pg.event.clear([self.pg.VIDEORESIZE, self.pg.WINDOWRESIZED, self.pg.WINDOWSIZECHANGED])
+
+    def _apply_zoom(self):
+        self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == "auto" else self.scale_mode
+        self._set_window_size(self.layout_size(self.scale))
         self._layout()
+
+    def resize(self, size):
+        """A user resize establishes bounds independently of the chosen zoom."""
+        self.available_bounds = tuple(max(1, int(value)) for value in size)
+        self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == "auto" else self.scale_mode
+        minimum = self.layout_size(self.scale)
+        target = tuple(max(value, minimum[i]) for i, value in enumerate(self.available_bounds))
+        self._set_window_size(target)
+        self._layout()
+
+    def rebind_display(self, display, emulation_config):
+        """Attach a restarted machine without carrying old guest input or pixels."""
+        from .input import PhysicalKeyMap
+        from .splash import StartupSplash
+        self._release_all()
+        self.host_commands.clear()
+        self.pending_key_events.clear()
+        self.pg.event.clear([self.pg.KEYDOWN, self.pg.KEYUP, self.pg.TEXTINPUT,
+                             self.pg.TEXTEDITING, self.pg.MOUSEBUTTONDOWN, self.pg.MOUSEBUTTONUP])
+        self.display = display
+        self.display.config.update(scale=self.scale_mode, show_secondary=self.show_secondary)
+        self.controls_config = dict(emulation_config.get("input", self.controls_config))
+        self.controls_config["numpad_arrangement"] = self.numpad_arrangement
+        self.keymap = PhysicalKeyMap(self.controls_config)
+        self.splash = StartupSplash(self.pg) if display.config.get("startup_logo", True) else None
+        self.sim_inserted, self.sim_operator_name = False, ""
+        self.restart_requested = None
+        self.notice = ""
+        self.presented = None
+        self._close_menu()
+        self._layout()
+        self.present()
 
     def set_option(self, path, value, *, notify=True):
         """Apply host presentation options immediately, then inform the machine."""
@@ -230,20 +294,20 @@ class PygameUI:
             validate_scale(value)
             self.scale_mode = value
             self.display.config["scale"] = value
-            if value == "auto":
-                self.resize(self.screen.get_size())
-            else:
-                self.scale = value
-                self.screen = self.pg.display.set_mode(self.layout_size(value), self.pg.RESIZABLE)
-                self._layout()
+            self._apply_zoom()
         elif path == "display.show_secondary":
             self.show_secondary = bool(value)
             self.display.config["show_secondary"] = self.show_secondary
-            if self.scale_mode == "auto":
-                self.resize(self.screen.get_size())
-            else:
-                self.screen = self.pg.display.set_mode(self.layout_size(self.scale), self.pg.RESIZABLE)
-                self._layout()
+            self._apply_zoom()
+        elif path == "input.numpad_arrangement":
+            from .input import PhysicalKeyMap
+            if value not in ("phone", "original"):
+                raise ValueError("Numpad arrangement must be phone or original")
+            self.pending_key_events.extend(self._release_all())
+            self.numpad_arrangement = value
+            self.controls_config["numpad_arrangement"] = value
+            self.keymap = PhysicalKeyMap(self.controls_config)
+            self.text_suppressed = False
         elif path == "input.allow_any":
             self.allow_any = bool(value)
             self.text_suppressed = False
@@ -299,7 +363,7 @@ class PygameUI:
             self.pg.key.stop_text_input()
 
     def _close_menu(self):
-        self.menu_open = self.scale_editing = False
+        self.menu_open = self.scale_editing = self.delete_confirmation = False
         self.scale_error = ""
         self.text_suppressed = False
         self._sync_text_input()
@@ -335,8 +399,30 @@ class PygameUI:
             self.set_option("input.allow_any", not self.allow_any)
         elif row == 3:
             self.set_option("at.enabled", not self.at_enabled)
+        elif row == 4:
+            self.set_option("input.numpad_arrangement", "original" if self.numpad_arrangement == "phone" else "phone")
+        elif row == 5:
+            self.host_commands.append("sim_toggle")
+        elif row == 6:
+            self._request_restart("reset")
+        elif row == 7:
+            self.delete_confirmation = True
+            self.delete_focus = 1
+            self.dirty = True
+
+    def _request_restart(self, action):
+        self.host_commands.append((action, None))
+        self.restart_requested = action
+        self._close_menu()
 
     def _menu_click(self, pos):
+        if self.delete_confirmation:
+            if self.delete_confirm_rect.collidepoint(pos):
+                self._request_restart("delete_nvram")
+            elif self.delete_cancel_rect.collidepoint(pos) or not self.confirm_rect.collidepoint(pos):
+                self.delete_confirmation = False
+            self.dirty = True
+            return
         if not self.menu_rect.collidepoint(pos):
             self._close_menu()
             return
@@ -347,15 +433,23 @@ class PygameUI:
             self._sync_text_input()
         elif self.scale_minus_rect.collidepoint(pos) or self.scale_plus_rect.collidepoint(pos):
             delta = 1 if self.scale_plus_rect.collidepoint(pos) else -1
+            if delta > 0 and self.scale >= 16:
+                return
             self.scale_editing = False
             self.scale_error = ""
             self.set_option("display.scale", min(16, max(1, self.scale + delta)))
             self._sync_text_input()
         elif self.scale_edit_rect.collidepoint(pos):
             self._edit_scale()
+        elif self.numpad_original_rect.collidepoint(pos) or self.numpad_phone_rect.collidepoint(pos):
+            self.set_option("input.numpad_arrangement", "original" if self.numpad_original_rect.collidepoint(pos) else "phone")
         else:
             for index, rect in enumerate(self.menu_rows):
                 if rect.collidepoint(pos):
+                    if index == 5:
+                        if self.sim_mouse_held:
+                            break
+                        self.sim_mouse_held = True
                     self.scale_editing = False
                     self.scale_error = ""
                     self._activate_menu_row(index)
@@ -365,9 +459,21 @@ class PygameUI:
 
     def _menu_key(self, event):
         pg = self.pg
-        if event.type != pg.KEYDOWN:
+        if event.type != pg.KEYDOWN or getattr(event, "repeat", False):
             return
         key = getattr(event, "key", None)
+        if self.delete_confirmation:
+            if key == pg.K_ESCAPE:
+                self.delete_confirmation = False
+            elif key in (pg.K_TAB, pg.K_LEFT, pg.K_RIGHT):
+                self.delete_focus = 1 - self.delete_focus
+            elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
+                if self.delete_focus == 0:
+                    self._request_restart("delete_nvram")
+                else:
+                    self.delete_confirmation = False
+            self.dirty = True
+            return
         if key == pg.K_ESCAPE:
             if self.scale_editing:
                 self.scale_editing = False
@@ -384,14 +490,17 @@ class PygameUI:
                 self.scale_replace = False
                 self.dirty = True
         elif key in (pg.K_UP, pg.K_DOWN, pg.K_TAB):
-            self.menu_focus = (self.menu_focus + (-1 if key == pg.K_UP else 1)) % 4
+            self.menu_focus = (self.menu_focus + (-1 if key == pg.K_UP else 1)) % len(self.MENU_NAMES)
             self.dirty = True
         elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
             self._activate_menu_row(self.menu_focus)
 
     def poll(self):
-        pg, events = self.pg, []
+        pg, events = self.pg, list(self.pending_key_events)
+        self.pending_key_events.clear()
         for event in pg.event.get():
+            if self.restart_requested:
+                break
             if event.type == pg.QUIT:
                 events.extend(self._release_all())
                 self.closed = True
@@ -401,9 +510,11 @@ class PygameUI:
             elif event.type == pg.WINDOWEXPOSED:
                 self.dirty = True
             elif event.type == pg.VIDEORESIZE:
-                self.resize(event.size)
+                if tuple(event.size) != self._window_size:
+                    self.resize(event.size)
             elif event.type in (pg.WINDOWRESIZED, pg.WINDOWSIZECHANGED):
-                self.resize((event.x, event.y))
+                if (event.x, event.y) != self._window_size:
+                    self.resize((event.x, event.y))
             elif event.type == pg.TEXTINPUT:
                 if self.scale_editing:
                     typed = "".join(c for c in event.text if c in "0123456789")
@@ -447,12 +558,6 @@ class PygameUI:
                 if self.menu_open:
                     self._menu_click(event.pos)
                     continue
-                if self.sim_button.collidepoint(event.pos):
-                    if self.mouse_key is None and not self.sim_mouse_held:
-                        self.sim_mouse_held = True
-                        self.host_commands.append("sim_toggle")
-                        self.dirty = True
-                    continue
                 for rect, key, _ in self.buttons:
                     if rect.collidepoint(event.pos) and self.mouse_key is None and not self.sim_mouse_held:
                         self.mouse_key = self.keymap.logical_keys[key], "Virtual:" + key
@@ -465,6 +570,8 @@ class PygameUI:
                 if self.mouse_key is not None:
                     events.append((self.mouse_key[0], 0, self.mouse_key[1]))
                     self.mouse_key = None
+        events.extend(self.pending_key_events)
+        self.pending_key_events.clear()
         return events
 
     def _draw_menu(self):
@@ -475,11 +582,25 @@ class PygameUI:
         self.screen.blit(label, label.get_rect(center=self.menu_button.center))
         if not self.menu_open:
             return
-        pg.draw.rect(self.screen, (12, 17, 24), self.menu_rect.move(3, 4), border_radius=7)
-        pg.draw.rect(self.screen, (38, 48, 61), self.menu_rect, border_radius=7)
+        panel = self.confirm_rect if self.delete_confirmation else self.menu_rect
+        pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
+        pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
+        if self.delete_confirmation:
+            for index, line in enumerate(("Delete saved phone data", "and restart?")):
+                self.screen.blit(self.font.render(line, True, (238, 242, 249)),
+                                 (panel.left + 16, panel.top + 20 + 23 * index))
+            for index, (rect, label) in enumerate(((self.delete_confirm_rect, "Delete"), (self.delete_cancel_rect, "Cancel"))):
+                color = (153, 68, 68) if index == 0 else (65, 78, 94)
+                pg.draw.rect(self.screen, color, rect, border_radius=4)
+                if index == self.delete_focus:
+                    pg.draw.rect(self.screen, (204, 216, 230), rect, 2, border_radius=4)
+                rendered = self.small.render(label, True, (242, 244, 248))
+                self.screen.blit(rendered, rendered.get_rect(center=rect.center))
+            return
         for index, (label, enabled) in enumerate([
                 ("Show secondary screen", self.show_secondary), ("Scale", None),
-                ("Allow any input", self.allow_any), ("AT input / output", self.at_enabled)]):
+                ("Allow any input", self.allow_any), ("AT input / output", self.at_enabled),
+                ("Numpad", None), (self.sim_label, None), ("Reset", None), ("Delete NVRAM...", None)]):
             rect = self.menu_rows[index]
             if index == self.menu_focus:
                 pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
@@ -496,13 +617,34 @@ class PygameUI:
                 (self.scale_auto_rect, "Auto", self.scale_mode == "auto"),
                 (self.scale_minus_rect, "-", False),
                 (self.scale_edit_rect, self.scale_text if self.scale_editing else f"{self.scale}x", self.scale_editing),
-                (self.scale_plus_rect, "+", False)]:
+                (self.scale_plus_rect, "+", False),
+                (self.numpad_original_rect, "Original", self.numpad_arrangement == "original"),
+                (self.numpad_phone_rect, "Phone layout", self.numpad_arrangement == "phone")]:
             pg.draw.rect(self.screen, (54, 115, 133) if selected else (65, 78, 94), rect, border_radius=4)
             rendered = self.small.render(text, True, (242, 244, 248))
             self.screen.blit(rendered, rendered.get_rect(center=rect.center))
-        hint = self.scale_error or ("Enter applies scale; Esc cancels." if self.scale_editing else "Changes apply immediately.")
+        hint = self.scale_error or ("Enter applies scale; Esc cancels." if self.scale_editing else self.notice or "Changes apply immediately.")
         rendered = self.small.render(hint, True, (255, 183, 143) if self.scale_error else (178, 192, 209))
         self.screen.blit(rendered, (self.menu_rect.left + 16, self.menu_rect.bottom - 26))
+
+    def _draw_footer(self):
+        """Render the exact attribution with a gray heart independent of fonts."""
+        pg = self.pg
+        before = self.small.render("With ", True, (177, 187, 201))
+        after = self.small.render(" by Tim Abdiukov", True, (177, 187, 201))
+        heart_width = 16
+        width = before.get_width() + heart_width + after.get_width()
+        x = self.footer_rect.centerx - width // 2
+        y = self.footer_rect.centery
+        self.screen.blit(before, (x, y - before.get_height() // 2))
+        x += before.get_width()
+        # U+1FA76 is absent from many SDL default fonts. Drawing the symbol
+        # avoids a missing-glyph box while retaining its requested gray color.
+        color = (166, 172, 181)
+        pg.draw.circle(self.screen, color, (x + 4, y - 3), 4)
+        pg.draw.circle(self.screen, color, (x + 11, y - 3), 4)
+        pg.draw.polygon(self.screen, color, [(x, y - 2), (x + 15, y - 2), (x + 8, y + 7)])
+        self.screen.blit(after, (x + heart_width, y - after.get_height() // 2))
 
     def present(self):
         if self.closed:
@@ -539,9 +681,6 @@ class PygameUI:
                     self.screen.blit(self.small.render(text, True, (180, 189, 203)),
                                      (rect.left + 8, rect.top + 12 + line * 18))
                 self.screen.set_clip(clip)
-        pg.draw.rect(self.screen, (64, 129, 145) if self.sim_mouse_held else (43, 54, 68), self.sim_button, border_radius=5)
-        sim_text = self.small.render(self.sim_label, True, (219, 228, 239))
-        self.screen.blit(sim_text, sim_text.get_rect(center=self.sim_button.center))
         held = {b.firmware_code for b in self.keymap.pressed.values()}
         if self.mouse_key:
             held.add(self.mouse_key[0])
@@ -550,13 +689,7 @@ class PygameUI:
             pg.draw.rect(self.screen, color, rect, border_radius=5)
             text = self.small.render(label, True, (242, 244, 248))
             self.screen.blit(text, text.get_rect(center=rect.center))
-        footer = ["Physical numpad top row -> phone 1 2 3", self.notice or "Keypad arrangement is emulator UI policy"]
-        clip = self.screen.get_clip()
-        self.screen.set_clip(pg.Rect(self.buttons[0][0].left, self.screen.get_height() - 48, 310, 48))
-        for i, text in enumerate(footer):
-            self.screen.blit(self.small.render(text, True, (177, 187, 201)),
-                             (self.buttons[0][0].left, self.screen.get_height() - 48 + i * 18))
-        self.screen.set_clip(clip)
+        self._draw_footer()
         self._draw_menu()
         pg.display.flip()
 

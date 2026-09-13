@@ -36,19 +36,35 @@ $env:W5200_FIRMWARE='C:\path\to\firmware.bif'
 
 The Windows build applies an application-local launcher compatibility step for Unicorn and verifies it with `--runtime-self-test`; it does not alter system security settings. The retained `launcher-compatibility.json` records the change.
 
-The current revision passed **716 checks** with the external firmware, plus **85 UI checks** after adding two AltGr cases. Coverage includes native SMS text entry, live Emulation settings, Auto scale, local registration/operator display, native unavailable-call handling, full battery, safe-point recovery, language selection and saved-English reboot, a matched input/no-input comparison, and both CPU observer backends. Both Windows builds passed all 15 reported bootstrap/GUI/input milestones in 400-quanta runs with both key callbacks complete.
+The current revision passed **755 checks** with the external firmware, plus **65 targeted lifecycle checks** and **109 UI/input checks** after final reset and Auto scale refinements. Coverage includes native SMS text entry, Reset/Delete NVRAM, both numpad mappings, live Emulation settings, Auto scale, local registration/operator display, native unavailable-call handling, full battery, safe-point recovery, language selection and saved-English reboot, a matched input/no-input comparison, and both CPU observer backends. Both Windows builds passed all 15 reported bootstrap/GUI/input milestones in 400-quanta runs with both key callbacks complete.
 
 Both builds retain explicit firmware assertions and strict unknown-service diagnostics. Release optimizes Python bytecode and removes docstrings; native CPU execution uses the same Unicorn library. The test firmware environment variable enables actual bootstrap, native callback, flash, original audio-worker and key/frame-causality regressions. Without it those runtime-input tests skip. The test runner disables its faulthandler plugin because this Windows Unicorn build emits a handled native exception during its initial register probe; normal source runs/tests complete successfully.
 
 ## Controls and time
 
-Open **Emulation** at the top right for live settings: show/hide the secondary
-LCD, choose **Auto** scale or edit an integer zoom, enable **Allow any input**
-(off by default), and toggle **AT input / output** (on by default). Auto scale is
-the default and fits both displays and controls when the window is resized.
-Settings apply immediately for the current run. Startup overrides include
-`--set display.scale=3`, `--set display.scale=auto`,
-`--set display.show_secondary=false`, and `--set input.allow_any=true`.
+Open **Emulation** at the top right to insert/eject the SIM, show/hide the
+secondary LCD, choose Auto or fixed scale, switch the numpad arrangement,
+enable optional typing, toggle AT IO, reset the phone, or delete NVRAM.
+The footer reads **With 🩶 by Tim Abdiukov**.
+
+**Auto** is the default scale. It chooses the floored whole-pixel zoom from the
+available display area and recalculates when the window or visible displays
+change. It retains that available area separately from the smaller fitted
+window, so hiding the second display can increase the main LCD's zoom.
+
+**Phone layout** is the default physical numpad arrangement: PC Numpad7 sends
+phone digit 1. **Original** matches the PC's printed digits: Numpad7 sends 7.
+This setting changes physical numpad mapping, not the on-screen phone keys.
+
+**Reset** reboots the original firmware while retaining saved phone data and
+current emulation settings. **Delete NVRAM** asks for confirmation, clears the
+configured phone-data file, and restarts with fresh data. Reset does not replay
+startup input/AT scripts. See [reset and NVRAM](docs/runtime-session.md).
+
+Menu settings apply to the current run. Startup overrides include
+`--set display.scale=auto`, `--set display.scale=3`,
+`--set display.show_secondary=false`, `--set input.numpad_arrangement=original`,
+and `--set input.allow_any=true`.
 
 With **Allow any input** enabled, type into an original firmware text editor:
 `W` is delivered as a character and appears in SMS composition. Case, keyboard
@@ -88,7 +104,7 @@ Before the first main LCD flush, the host displays an animated LG kaleidoscope. 
 
 An initialized SIM now registers with a local simulated cell, leaves Searching, and displays the configured operator (default Kaleidoscope). Outgoing service establishment receives native unavailable responses. The battery defaults to fully charged through the original ADC/averaging path. See [local network](docs/local-network.md) and [battery](docs/battery.md). Disable either policy with `--set network.local_registration=false` or `--set battery.full=false`.
 
-F9 or the SIM button inserts/ejects the local test card. The original SIM driver reads its subscriber files, provider name and phonebook records. The provider is configurable through --operator-name or sim.operator_name. Card-file changes last for the process lifetime; the separate phone NVRAM persists normally. This does not provide a cellular network connection.
+F9 or the SIM action in Emulation inserts/ejects the local test card. The original SIM driver reads its subscriber files, provider name and phonebook records. The provider is configurable through --operator-name or sim.operator_name. Card-file changes last for the process lifetime; the separate phone NVRAM persists normally. This does not provide a cellular network connection.
 
 Keys produce audible host tones. Supported original SMAF/Yamaha ADPCM wave assets also play through the host audio device. Use --mute, --volume 0.5, or audio.keyclick_fallback=false through --set to control sound. Headless runs write audio.wav without opening a speaker. See [sound](docs/audio.md) for decoder limits and provenance.
 

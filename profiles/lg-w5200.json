@@ -134,6 +134,7 @@
     "message_id": 6657,
     "destination": 64,
     "allow_any": false,
+    "numpad_arrangement": "phone",
     "bindings": [],
     "virtual_rows": []
   },
