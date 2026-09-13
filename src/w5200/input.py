@@ -1,7 +1,7 @@
 """Firmware logical key events and host physical controls.
 
-Codes are CONFIRMED by the handoff except the two accessory opposites marked
-below. Host adjacency and the virtual keypad arrangement are emulator UI policy.
+Codes are CONFIRMED by the handoff or runtime evidence except the two
+accessory opposites marked below. Host adjacency and the virtual keypad arrangement are emulator UI policy.
 No binding uses event.key, text, Unicode, NumLock, or a keyboard layout symbol.
 """
 from dataclasses import dataclass
@@ -12,25 +12,26 @@ LOGICAL_KEYS = {
     "Digit7": 8, "Star": 9, "VolumeDown": 10, "Digit2": 11,
     "Digit5": 12, "Digit8": 13, "Digit0": 14, "Back": 15,
     "Digit3": 16, "Digit6": 17, "Digit9": 18, "Hash": 19,
-    "SendCall": 22, "Soft1": 23, "Confirm": 24, "Up": 26,
+    "Soft2": 21, "SendCall": 22, "Soft1": 23, "Confirm": 24, "Up": 26,
     "Right": 27, "Left": 28, "Down": 29,
     "HookOff": 250, "HookOn": 251, "FlipOpen": 252, "FlipClosed": 253,
 }
 # STRONG INFERENCE: HookOff and FlipOpen are opposite accessory states.
-# UNKNOWN: Soft2 has deliberately no default firmware code.
+# CONFIRMED at runtime: Soft2/raw 21 produces semantic 0x218F and opens Names.
+# Back/raw 15 is Clear/C; at idle it invokes the separate Voice Memo shortcut.
 LABELS = {**{f"Digit{i}": str(i) for i in range(10)},
     "EndPower": "End / power", "VolumeUp": "Volume +", "VolumeDown": "Volume -",
-    "Star": "*", "Hash": "#", "SendCall": "Call", "Soft1": "Soft 1",
+    "Star": "*", "Hash": "#", "SendCall": "Call", "Soft1": "Soft 1", "Soft2": "Names / Back",
     "Confirm": "OK", "Up": "Up", "Down": "Down", "Left": "Left", "Right": "Right",
-    "Back": "Back", "HookOff": "Hook off", "HookOn": "Hook on",
+    "Back": "Clear / C", "HookOff": "Hook off", "HookOn": "Hook on",
     "FlipOpen": "Flip open", "FlipClosed": "Flip closed"}
 # Row placement is ergonomic UI policy, not historical handset coordinates.
 VIRTUAL_ROWS = [
-    ["Soft1", "Up", "Back"], ["Left", "Confirm", "Right"],
+    ["Soft1", "Up", "Soft2"], ["Left", "Confirm", "Right"],
     ["SendCall", "Down", "EndPower"],
     ["Digit1", "Digit2", "Digit3"], ["Digit4", "Digit5", "Digit6"],
     ["Digit7", "Digit8", "Digit9"], ["Star", "Digit0", "Hash"],
-    ["VolumeDown", "VolumeUp"], ["FlipOpen", "FlipClosed"], ["HookOff", "HookOn"],
+    ["VolumeDown", "VolumeUp", "Back"], ["FlipOpen", "FlipClosed"], ["HookOff", "HookOn"],
 ]
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ def default_bindings(arrangement="phone"):
         ("Backspace", "Back", "typing cluster, upper right erase position"),
         ("F1", "Soft1", "function row, first key after Escape"),
         ("F2", "SendCall", "function row, right of F1"),
+        ("F3", "Soft2", "function row, third function key; right softkey"),
         ("PageUp", "VolumeUp", "editing cluster, upper right key"),
         ("PageDown", "VolumeDown", "editing cluster, below PageUp"),
         ("F5", "FlipOpen", "function row, fifth function position"),

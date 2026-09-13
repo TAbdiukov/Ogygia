@@ -34,7 +34,7 @@ def test_startup_logo_is_present_immediately_without_firmware_capture(startup_ui
     assert ui.display.counts == {"main": 0, "secondary": 0}
     assert ui.display.changed == {"main": 0, "secondary": 0}
     assert not list(ui.display.output_dir.iterdir())
-    assert len(ui.buttons) == 27
+    assert len(ui.buttons) == 28
 
 
 def test_startup_animates_and_coalesces_same_host_frame(startup_ui, monkeypatch):
@@ -157,6 +157,6 @@ def test_actions_live_beside_emulation_and_labels_fit(tmp_path, monkeypatch, sca
         assert ui.screen.get_rect().contains(ui.menu_rect)
         assert ui.sim_button.contains(ui.small.render(ui.sim_label, True, "white").get_rect(center=ui.sim_button.center))
         assert not ui.menu_open
-        assert len(ui.buttons) == 27
+        assert len(ui.buttons) == 28
     finally:
         ui.close()

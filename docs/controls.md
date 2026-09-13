@@ -109,19 +109,27 @@ binding trace. The clickable keypad exposes every implemented logical key.
 | Navigation arrow cluster | Up, down, left, right |
 | Main return position / Enter | OK |
 | Far left function-row key / Escape | End / power |
-| Upper right erase position / Backspace | Back |
+| Upper right erase position / Backspace | Clear/C (legacy logical name `Back`, code 15) |
 | First function position / F1 | Soft key 1 |
 | Function position right of F1 / F2 | Send / call |
+| Third function position / F3 | Right softkey / Names / Back (code 21) |
 | Editing cluster upper right / PageUp | Volume up |
 | Editing cluster below PageUp / PageDown | Volume down |
 | Function positions F5 and F6 | Flip open and closed |
 | Function positions F7 and F8 | Hook off and on |
 
-Hook off and flip open codes are STRONG INFERENCE. Soft key 2 remains UNKNOWN
-and unbound; a profile can provide an explicit firmware code. Window focus loss
+Hook off and flip open codes are STRONG INFERENCE. Soft key 2/code 21 is
+confirmed by the original key tables and phonebook runtime. The upper-right
+virtual button sends Soft2; Clear/C is separately placed beside the volume
+buttons. Window focus loss
 releases held keys. OS repeat events are ignored so each press has one down and
 one up event. Keypad MMIO remains the machine's stable no-key state when logical
 injection is active.
+
+Names uses the right softkey, not Clear/C. Clear has context-dependent behavior:
+it erases text or returns in some menus, but its home-screen short-release
+action launches Voice Memo. That separate original initialization path still
+reaches a null read under emulation. See [Names evidence](names.md).
 
 An empty `input.bindings` uses the defaults. A nonempty array replaces host
 bindings; each row requires `host_physical` and `phone_key`, and can override

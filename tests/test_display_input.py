@@ -100,11 +100,11 @@ def test_mandatory_physical_coordinate_mapping(host, phone, code, position):
     assert mapping.transition(scan, 0) is None
 
 
-def test_unknown_soft2_is_unbound_until_explicitly_configured():
-    assert "Soft2" not in LOGICAL_KEYS
+def test_unknown_accessory_is_unbound_until_explicitly_configured():
+    assert "Auxiliary" not in LOGICAL_KEYS
     with pytest.raises(ValueError, match="explicit u16"):
-        PhysicalKeyMap({"bindings": [{"host_physical": "F3", "phone_key": "Soft2"}]})
-    mapping = PhysicalKeyMap({"bindings": [{"host_physical": "F3", "phone_key": "Soft2", "firmware_code": 123}]})
+        PhysicalKeyMap({"bindings": [{"host_physical": "F3", "phone_key": "Auxiliary"}]})
+    mapping = PhysicalKeyMap({"bindings": [{"host_physical": "F3", "phone_key": "Auxiliary", "firmware_code": 123}]})
     assert mapping.transition(scancode_names()["F3"], 1) == (123, 1, "F3")
 
 
@@ -213,3 +213,30 @@ def test_numpad_choice_preserves_navigation_and_explicit_profile_bindings():
 def test_invalid_numpad_arrangement_is_rejected(value):
     with pytest.raises(ValueError,match='numpad_arrangement'):
         PhysicalKeyMap({'numpad_arrangement':value})
+
+
+
+def test_names_softkey_is_distinct_from_clear_and_keeps_repeat_suppression():
+    mapping = PhysicalKeyMap()
+    names, clear = scancode_names()['F3'], scancode_names()['Backspace']
+    assert LOGICAL_KEYS['Soft2'] == 21 and LOGICAL_KEYS['Back'] == 15
+    assert mapping.transition(names, 1) == (21, 1, 'F3')
+    assert mapping.transition(names, 1) is None
+    assert mapping.transition(clear, 1) == (15, 1, 'Backspace')
+    assert mapping.transition(names, 0) == (21, 0, 'F3')
+    assert mapping.transition(clear, 0) == (15, 0, 'Backspace')
+
+
+def test_top_right_virtual_names_and_separate_clear_send_distinct_keys(tmp_path, monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    ui = PygameUI(Display({'scale': 1}, tmp_path))
+    try:
+        assert ui.rows[0] == ['Soft1', 'Up', 'Soft2']
+        for key, code in [('Soft2', 21), ('Back', 15)]:
+            rect = next(rect for rect, name, _ in ui.buttons if name == key)
+            ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+            ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONUP, button=1, pos=rect.center))
+            assert ui.poll() == [(code, 1, 'Virtual:' + key), (code, 0, 'Virtual:' + key)]
+    finally:
+        ui.close()

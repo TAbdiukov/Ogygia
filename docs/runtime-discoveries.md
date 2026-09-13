@@ -512,3 +512,42 @@ uses a shorter 5000-quantum budget to avoid spending most of the check idling
 after the input. Package audits passed and exclude external firmware, reference
 inputs, NVRAM and runtime captures. Evidence is under the ignored
 artifacts/converter-package-{debug,release} directories.
+
+
+## Names/right-softkey discovery (2026-09-14)
+
+The reported PC 0x011F3ECE / read 0x0E is in Voice Memo initialization. The
+upper-right virtual Back button sent raw 15, whose original idle short-release
+semantic is 0x21C7 (Voice Memo). The actual Names/right-softkey is raw 21,
+translated by the original idle resource 0x06F6 to 0x218F. Resource 0x06B7 maps
+both keys to Back inside Names; their behavior differs on the home screen.
+This disproves the earlier assumption that Soft2 was still unidentified and
+that Back/Clear could occupy its position. See [Names evidence](names.md).
+
+The new default upper-right Names / Back button and F3 send Soft2/21. Clear/C
+remains code 15 on Backspace and a separate lower button, preserving original
+editor behavior. This is a host mapping correction; the distinct Voice Memo
+null-read path remains diagnostic rather than receiving a speculative zero-page
+alias or memory patch. The actual user NVRAM was copied for isolated validation;
+the original saved data is not modified by the investigation.
+
+
+Validation: 147 existing UI/configuration/physical-input/Converter/language/text
+checks passed with the external firmware, followed by the new Names regression
+(1 passed). The real-time default-control sequence used virtual Soft2 and F3,
+completed 18 native callbacks and three original Names menu opens, compared
+Search/Back/reopen frame round-trips, and never entered Voice Memo. A separate
+run copied the user's NVRAM, inserted the SIM through F9, delayed opening by
+400 ticks and completed the same sequence in 59.89 seconds without altering
+the source file. Evidence is in artifacts/names-default-saved-hot-ready.
+
+The validator waits for both the original frame transition and the next key's
+installed descriptor. A fixed 100-tick pause alone was insufficient after hot
+SIM startup: firmware can flush a graph before installing its input table.
+That was a test-driver race; no production input timing policy was changed.
+
+Both rebuilt packages passed Names/Search/Back/reopen with ten original key
+callbacks, the same final phonebook frame, and all 15 firmware milestones.
+Their package validator uses deterministic ticks (one per quantum) so a fast
+host cannot exhaust its instruction budget before wall-clock-scheduled keys.
+Both standard bootstrap/input/AT package checks and content audits passed.

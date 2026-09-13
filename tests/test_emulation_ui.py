@@ -47,7 +47,7 @@ def assert_visible(ui):
     assert canvas.contains(ui.sim_button)
     assert all(canvas.contains(rect) for rect, _, _ in ui.buttons)
     assert max(rect.bottom for rect, _, _ in ui.buttons) < canvas.height - 48
-    assert len(ui.buttons) == 27
+    assert len(ui.buttons) == 28
 
 
 @pytest.mark.parametrize("size,scale", [((640, 720), 2), ((1000, 1000), 4),

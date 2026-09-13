@@ -1,0 +1,73 @@
+# Names and the right softkey
+
+The reported Names crash was a host key-mapping problem. The upper-right
+virtual button sent `Back`/raw 15. On the original home screen, its short
+release starts Voice Memo, where initialization reaches a null read at
+0x011F3ECE. The right softkey that opens Names is raw 21.
+
+The default upper-right button now reads **Names / Back** and sends Soft2/21.
+Physical **F3** sends the same key. **Clear / C** remains separately accessible
+beside the volume buttons and through Backspace; the legacy logical/config key
+name `Back` is retained so existing editor bindings and scripts still work.
+The default virtual keypad has 28 controls with the same number of rows.
+
+## Original key evidence
+
+In the firmware-built idle key table, each raw key's slot byte is at
+0x08141A44 + 8 * key and its resolved resource pointer at slot + 4:
+
+| Raw key | Resource | Original ROM row | Result |
+| --- | --- | --- | --- |
+| 21 | 0x06F6, type 22 | 0x013CB070: `15 00 8F 21` | 0x218F, Names |
+| 15 | 0x0719, type 24 | 0x013CB528: `0F 00 00 21 C8 21 C7 21` | no initial action, 0x21C8 hold, 0x21C7 short release |
+
+The original idle dispatcher handles 0x218F by opening the phonebook handler
+at 0x011DD18D. It handles 0x21C7 by selecting mode 3 and opening the Voice Memo
+handler at 0x011F3D59. The decompiler corroborates this in its idle event cases
+8591 and 8647 (reference C lines 330274-330315); the actual key table and
+executed instructions are stronger evidence. In the Names menu, resource
+0x06B7 maps both 21 and 15 to 0x2186 (Back), which explains why Clear sometimes
+appeared to act as the right softkey.
+
+The supplied report and fresh/saved-state probes reach the same Voice Memo
+instruction: `LDRB r1,[r1,#14]` with r1 zero. The constructor zeroes its newly
+allocated object, reads an as-yet-unassigned context field, and only later
+stores the incoming context there. CPU memset, jump-table dispatch, and
+register state were checked against the original bytes. No evidence supports
+mapping zero-page RAM or returning zero for this read. This change corrects
+Names input; Voice Memo remains a separate unsupported initialization path.
+No firmware instructions, GUI buffers, SIM records, or CPU/MMIO rules change.
+
+## Reproduction
+
+Use an external firmware image and isolated runtime data:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_names_ui.py C:\path\to\firmware.bif --output artifacts/names
+$env:W5200_FIRMWARE='C:\path\to\firmware.bif'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_names_firmware.py tests/test_display_input.py
+```
+
+The runtime validator uses the default bindings and real SDL mouse/physical
+key events; it never substitutes phonebook UI or injects a semantic GUI event.
+Firmware and saved phone data remain external inputs. Regression tests skip
+when W5200_FIRMWARE is absent.
+
+
+Validation passed: 148 relevant checks including the new Names regression,
+with external firmware enabled. A separate copied-NVRAM run inserted the SIM
+through F9 and passed the same 18-callback sequence, three Names menu opens,
+and Search/Back/reopen comparisons. Neither run entered Voice Memo; the source
+NVRAM was unchanged. The test waits for the original next-key descriptor as
+well as the frame change, avoiding keys during graph installation.
+
+Both debug and release packages passed Names/Search/Back/reopen through the
+public F3 input mapping and rendered matching original phonebook frames. Run:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_names_package.py C:\path\to\firmware.bif --mode debug
+.\.venv\Scripts\python.exe scripts/validate_names_package.py C:\path\to\firmware.bif --mode release
+```
+
+These package checks use deterministic test timing. Normal window runs retain
+elapsed-host-time timers; the real-time SDL tests cover that production path.
