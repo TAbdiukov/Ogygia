@@ -141,3 +141,14 @@ these totals have a different scope from the Machine.run comparison above.
 `artifacts/perf-native-final-validation.json` records the executable hashes and
 results. Both package-verification reports pass supplied-input exclusion, runtime
 artifact exclusion, launcher integrity and current documentation/profile checks.
+
+## Games
+
+The later [game timing investigation](game-timing.md) distinguishes intended
+firmware update periods from actual emulator FPS. Corsair and Stone Axe request
+approximately 250–200 ms stage delays; their conversion strongly indicates
+216.666… Hz timer units. The 100 Hz default stretches those waits, and native
+execution/MMIO observation adds further delay. Source benchmarks measured about
+1.1–1.3 FPS at 100 Hz versus 1.8–2.1 FPS with a 217 Hz diagnostic override. The latter
+is a global approximate clock experiment, not an FPS target or default change.
+Use `scripts/benchmark_games.py` to reproduce active gameplay measurements.

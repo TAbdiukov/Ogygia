@@ -579,3 +579,27 @@ plus a copied saved-NVRAM run. Repeated Ring-tone opening/Back completed all
 Disabling the policy restored the exact diagnostic. Rebuilt debug/release
 packages passed the ringtone path and all 15 firmware milestones, as well as
 the existing physical-input and AT baseline validations.
+
+## Game cadence and the uncalibrated 100 Hz default
+
+Original Corsair and Stone Axe use identical stage delay tables decreasing
+from 250 to 200. The original game timer wrapper at file 0x1E0C8C / runtime
+0x011E0C84 converts these values with floor((13*d+30)/60); runtime request 250
+produced 54 native timer ticks in both games. This strongly supports millisecond
+delays and 650/3 Hz GSM frame timing. The handoff marked physical tick frequency
+UNKNOWN; the chosen 100 Hz default was not a confirmed hardware frequency.
+
+Active gameplay was verified by original game ID/state (Corsair 3/state 4,
+Stone Axe 1/state 2), after normal SDL navigation. Fifteen-second source
+benchmarks measured Corsair 1.27 FPS and Stone Axe 1.07 FPS at 100 Hz, versus
+2.06/1.80 FPS with a 217 Hz diagnostic override. Their intended timer waits
+suggest about 4–5 updates/s before processing time, not a claim of measured
+handset FPS. Original update execution and LCD MMIO observation add delay
+before each timer is rearmed; monotonic elapsed-time accounting alone does
+not eliminate that latency.
+
+The earlier animated CORSAIR/STAGE selector is not active gameplay; Confirm,
+not a digit selecting the stage, is required to proceed. No production timing
+or device behavior changed during this investigation. The repeatable benchmark,
+evidence addresses, calibration limits and validation are in
+[game-timing.md](game-timing.md).
