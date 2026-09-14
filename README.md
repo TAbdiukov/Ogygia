@@ -82,6 +82,8 @@ snapshots, PNG/raw frames and audio/AT captures. Snapshots are not resumable
 save states. Exit codes: **0** completion, **1** diagnostic, **2** budget
 exhausted, **130** interrupted. Report blockers with the command, configuration,
 firmware hash, starting NVRAM state and relevant capture files.
+Closing the window exits successfully with a brief message; full diagnostics
+remain in the output directory.
 
 ## Build and verify
 

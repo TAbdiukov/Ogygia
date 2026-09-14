@@ -694,3 +694,28 @@ path, nonzero score output, native completion/freeing, all 15 baseline milestone
 and all five original AT commands. Final evidence and executable hashes are in
 [composer-audio.md](composer-audio.md). An actual WASAPI playback check also
 passed. Instrument timbres remain approximate; no firmware data is embedded.
+
+
+## Normal window closure and console diagnostics
+
+A host window-close event was already a successful stop: SDL QUIT releases held
+host controls, Machine.run returns `window_closed` before another CPU quantum,
+and the CLI retains exit code 0. No firmware exception was involved. The large
+console JSON was the same unconditional final summary used for diagnostic stops;
+`NOT_REACHED` entries can simply mean the user closed before those milestones.
+
+After successful session cleanup, `window_closed` now prints a brief message
+with the session directory. The full summary, RAM/register snapshots and captures
+remain on disk. Writable NVRAM is still saved, audio/WAV finalized, AT input
+detached and the UI closed. This terminates host execution at its current point;
+it does not synthesize End/Power or claim an orderly guest OS power-off. Real
+traps, cleanup failures, budget stops, interrupts and milestone stops retain
+their reporting and exit semantics.
+
+The focused regression run passed all 65 checks with the external BIF, including
+actual SDL QUIT before the first CPU quantum and after 400 quanta of native
+bootstrap/GUI execution. Both returned success, saved matching NOR data and
+retained snapshots without printing console JSON. Additional cases verify that
+CPU traps (even one whose text is `window_closed`) and save failures still fail,
+while budget, interrupt and milestone exits retain their previous behavior.
+Evidence: `artifacts/shutdown-tests-final.log` and `tests/test_cli_shutdown*.py`.

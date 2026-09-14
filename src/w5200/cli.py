@@ -85,7 +85,11 @@ def main(argv=None):
         try:
             if session:
                 result_summary=session.close(result)
-                if result_summary: print(json.dumps(result_summary,indent=2))
+                if result_summary:
+                    if result=='window_closed' and status==0:
+                        print('[emulator] Emulator closed. Session files: '+result_summary['output_directory'],flush=True)
+                    else:
+                        print(json.dumps(result_summary,indent=2))
         except (Trap,ValueError,OSError) as error:
             print('[emulator] Runtime cleanup failed: '+str(error),flush=True)
             status=1

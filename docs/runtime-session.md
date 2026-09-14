@@ -1,5 +1,13 @@
 # Reset and saved phone data
 
+Closing the emulator window is a successful host stop (exit code 0). The console
+prints a brief closure message and the session output directory. Writable NVRAM
+is saved, audio and AT input are closed, and the full `summary.json`, snapshots
+and captures remain on disk. This stops execution at the current point; it does
+not send the firmware's End/Power key or run its power-off sequence. CPU traps
+and cleanup failures still report errors. Budget stops and interrupted runs
+retain their diagnostic summaries and exit codes.
+
 The toolbar beside Emulation has **Reset** and **Delete NVRAM** actions. Reset runs the loaded image's original bootstrap again in the same window. It keeps the current scale, screen visibility, keyboard arrangement, text-input/AT options and SIM presence. Writable SIM files, file invalidation, PIN settings and retry counts also survive both actions because the card is separate from phone NVRAM. Card transaction state and PIN verification restart normally. RAM, timers, pending key/text events, callbacks and AT commands start over. Startup input and AT scripts belong to the initial boot and are not replayed.
 
 Reset saves the current writable NOR data before restarting. An initial `--fresh-nvram` applies only to the initial boot; ordinary Reset reloads the saved state. A run with no NVRAM path, or read-only NVRAM, retains its current in-memory NOR contents across Reset without writing the file.
