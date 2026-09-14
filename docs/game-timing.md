@@ -5,10 +5,42 @@ second** during gameplay, before the time needed to process/draw each update.
 The observed 1–2 FPS is slower than their requested cadence. These are game
 update periods, not measured physical-handset FPS or the LCD refresh rate.
 
-Two emulator costs compound: the current 100 Hz host timer stretches the
-firmware's delays, and original rendering/MMIO plus callback scheduling adds
-time before the game registers its next timer. This investigation adds a
-repeatable benchmark; production clock/device behavior is unchanged.
+The original investigation found two compounding costs: the former 100 Hz
+host timer stretched the firmware's delays, and rendering/MMIO plus callback
+scheduling added time before the game registered its next timer.
+
+## Implemented correction
+
+The default is now the exact rational rate **650/3 Hz**. HostTickClock uses
+integer nanoseconds, numerator and denominator throughout; it preserves
+fractional ticks, large elapsed deltas and delayed delivery without floating
+point drift. Existing integer clock overrides remain valid. Deterministic
+instruction-based scheduling is unchanged.
+
+Repeated one-byte stores to the two known LCD data ports no longer collect
+an expensive native task/PC diagnostic context on every byte. The firmware
+still executes every store; shadows, commands, counters, poll resets and
+recent byte history remain active. Omitted context is explicitly marked, never
+filled with a stale task identity. First accesses and other MMIO retain fresh
+context; `mmio.lcd_data_context=true` restores full per-byte diagnostics.
+
+Corrected defaults, same external image and copied NVRAM, unprofiled 15-second
+samples of active stage 1:
+
+| Game | Before (100 Hz, full LCD context) | Corrected defaults | Changed frames in corrected sample |
+| --- | ---: | ---: | ---: |
+| Corsair | 1.27 FPS | **2.80 FPS** | 42 |
+| Stone Axe | 1.07 FPS | **2.27 FPS** | 34 |
+
+Artifacts: `artifacts/games-fixed-corsair` and `artifacts/games-fixed-stone`.
+Both samples completed without a diagnostic at the exact rate, with each LCD
+flush changing the frame. Host load influences these measurements. Original
+update work and safe callback scheduling still reduce the attained rate below
+the nominal delay-only cadence; no instructions or game updates are skipped.
+
+A controlled 54,000-store device benchmark fell from 1.079 seconds to 0.0848
+seconds (12.7 times faster for that call path, not the entire emulator).
+`artifacts/performance-lcd-diagnostics/comparison.json` records the comparison.
 
 ## Original firmware evidence
 
@@ -41,7 +73,7 @@ The handoff left the physical timer frequency UNKNOWN. Its silence did not
 establish the subsequently chosen 100 Hz default as correct.
 
 At 100 Hz, 54 ticks take **540 ms**. At 650/3 Hz they take **249.23 ms**.
-Thus the current clock stretches this wait by about **2.17 times**, even when
+Thus the former clock stretched this wait by about **2.17 times**, even when
 its monotonic clock accounting has no lost ticks.
 
 Both games contain this ten-stage delay table:
@@ -66,7 +98,7 @@ and transition screens, the ship enters the playfield before state 4 begins.
 The benchmark checks these original state transitions rather than treating
 a changing title image as successful gameplay.
 
-## Actual emulator measurements
+## Measurements before correction
 
 On this Windows host, source at `4ec4f8b` plus the observer-only benchmark,
 Unicorn 2.1.4 and the native observer DLL, 2026-09-14. Both clocks used the same
@@ -90,9 +122,9 @@ key steps and milestone results. All four runs reached `sample_completed`
 without a diagnostic. These values vary with host load and instrumentation;
 earlier exploratory Corsair runs measured about 1.1/1.6 FPS.
 
-217 Hz is the nearest currently supported integer approximation, about 0.154%
-above 650/3 Hz. It is useful for comparison, not an exact calibration. It affects
-all firmware software timers, not just games. Headless deterministic runs are
+217 Hz was the nearest supported integer approximation during the initial
+investigation, about 0.154% above 650/3 Hz. Exact fractions are now supported. The approximation is useful for comparison,
+not an exact calibration. It affects all firmware software timers, not just games. Headless deterministic runs are
 instruction-scheduled and cannot be compared as wall-clock FPS benchmarks.
 
 ## Where the remaining time goes
@@ -113,12 +145,11 @@ resume slice also constrain when callbacks can start.
 The host framebuffer capture/decode/file-save path took median **4–6 ms** per
 flush in these runs. That is distinct from executing the firmware's LCD
 transfer: each original byte store still enters the Python device model, which
-collects task/PC diagnostic context. A separate eight-second **active Corsair**
+formerly collected task/PC diagnostic context for every byte. A separate eight-second **active Corsair**
 profile recorded 54,532 device writes, spending **2.86 seconds** in `Devices.write`; **2.29 seconds** were
 task/PC context collection (included in the 2.86 seconds). The raw profile is
-`artifacts/games-active-profile/profile.pstats`. This makes per-byte MMIO
-observation a concrete optimization candidate, rather than evidence that PNG
-rendering is the main delay.
+`artifacts/games-active-profile/profile.pstats`. This profile motivated the implemented LCD diagnostic fast path; PNG
+rendering was a much smaller cost.
 
 Process CPU usage during the four active samples was approximately **99% of
 one core**. Low machine-wide CPU percentages can hide this saturation. A faster
@@ -126,13 +157,16 @@ clock alone therefore cannot achieve the nominal 4–5 update cadence here.
 
 ## Reproduce
 
+The commands below remeasure the current implementation at 100 Hz and at its
+corrected default; the historical table also includes the former LCD overhead.
+
 The benchmark uses external firmware and optional copied NVRAM; neither input
 is committed or modified. Omit `--nvram` for fresh initialization. Output
 contains captures and local test state and should remain ignored.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --output artifacts\corsair-100
-.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --tick-hz 217 --output artifacts\corsair-217
+.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --tick-hz 100 --output artifacts\corsair-100
+.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --output artifacts\corsair-corrected
 # Repeat with --game stone-axe.
 ```
 
@@ -143,12 +177,58 @@ do not compare a profiled FPS result directly with an unprofiled run. A run
 that leaves active gameplay reports that shorter window explicitly. A timeout,
 diagnostic, or fewer than five observed updates/changed frames exits nonzero.
 
-Validation: the four external-firmware benchmarks above completed, script
+Initial investigation validation: the four external-firmware benchmarks above completed, script
 compilation passed, and the existing timing/native-callback/display tests
 passed **87/87**. No skipped firmware check is counted as a pass.
 
-A calibrated clock change should represent 650/3 Hz exactly and validate other
-phone timers. Further performance work should preserve original guest drawing,
+The implemented correction represents 650/3 Hz exactly. Further performance
+work should preserve original guest drawing,
 MMIO shadows, unknown-access diagnostics and elapsed-time accounting. Increasing
 the clock until a desired FPS appears would mask processing delays rather than
 establish accurate handset timing.
+
+The Converter and Ring-tone navigation fixtures now express their existing
+one-second post-key pause in host seconds. At the corrected clock, the former
+100-tick pause was only 462 ms; callback completion alone did not guarantee
+that the next menu would accept its shortcut. The pending-layout word was
+zero during this failure, so adding that guard did not fix it. Original
+callback, changed-frame, repeated-edit and strict-diagnostic assertions remain.
+
+Correction validation: **879 tests passed** with `W5200_FIRMWARE` set to the
+external reference BIF (`artifacts/games-final-pytest.log`). This includes exact
+rational clock boundaries/backlogs, legacy integer configuration, repeated
+short runs, MMIO shadow/context behavior and original firmware regressions.
+
+Both debug/release packages rebuilt and passed the frozen runtime self-test,
+original firmware input/AT/audio/display checks and distribution checks. Their
+deterministic keyboard runs produced the same LCD hash. Packaged gameplay also
+passed all 16 checks at 650/3 Hz: debug Corsair reached ID 3 / phase 4 with
+16 callbacks and 26 distinct post-input frames; release Stone Axe reached ID 1 /
+phase 2 with 14 callbacks and 28 distinct frames. These bounded functional runs
+are not FPS benchmarks.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\phone.bif --mode debug --game corsair --window-loop --timeout 240 --output artifacts\game-package-corsair-debug-window
+.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\phone.bif --mode release --game stone-axe --timeout 240 --output artifacts\game-package-stone-release-quanta
+```
+
+The validator uses normal mapped keys, minimum host ticks and guest quanta,
+and verifies original game state plus current-run frame/trace hashes. Its
+`--window-loop` option runs the normal frontend with subprocess-local SDL dummy
+drivers. The first host-tick-only debug attempt queued all keys during a native
+safe-point deferral; adding quantum gaps still missed the intended menus in a
+headless debug attempt. Neither failed attempt is counted as gameplay validation.
+The normal window loop passed. Scripted absolute deadlines remain sensitive to
+host/guest scheduling; the source benchmark instead waits between completed key
+callbacks and checks the original key descriptors. No firmware state or GUI
+handlers were changed to make these runs pass.
+
+| Package | Executable SHA256 |
+| --- | --- |
+| Debug | `a7eaa6607dad49058457174f30892baa80cee2401e6eaa0611a8bae6999a15da` |
+| Release | `02a25d6343bd59d85726ba2d093ad30c15f6e5158af504950fe05fa05d005ceb` |
+
+Detailed package results: `artifacts/perf-native-final-validation.json`,
+`artifacts/{debug,release}-interactive/package-verification.json`, and the two
+game output directories above. Firmware, reference inputs and runtime state
+were excluded from both distributions.

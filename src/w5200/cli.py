@@ -1,6 +1,7 @@
 import argparse
 import json
 from .config import load_config
+from .timing import normalize_tick_hz
 from .trace import Trap
 from .session import RuntimeSession
 from .display import PygameUI
@@ -30,7 +31,8 @@ def main(argv=None):
     timing=p.add_mutually_exclusive_group()
     timing.add_argument('--deterministic',action='store_true',help='Advance ticks by CPU quanta (headless default)')
     timing.add_argument('--realtime',action='store_true',help='Drive original timers from host monotonic time (window default)')
-    p.add_argument('--tick-hz',type=int)
+    p.add_argument('--tick-hz',type=normalize_tick_hz,
+                   help='Exact ticks/second: integer or fraction (default 650/3)')
     p.add_argument('--input-script',help='JSON physical-key transitions at virtual ticks/quanta/milestones')
     args=p.parse_args(argv)
     session=ui=None
@@ -48,7 +50,6 @@ def main(argv=None):
         if args.read_only_nvram: config['nvram']['read_only']=True
         if args.nvram: config['nvram']['path']=args.nvram
         if args.tick_hz is not None:
-            if args.tick_hz<=0: raise ValueError('tick-hz must be positive')
             config['timer']['tick_hz']=args.tick_hz
         session=RuntimeSession(args.firmware,config,args.output,args.trace,args.stop_at)
         def console_output(row):

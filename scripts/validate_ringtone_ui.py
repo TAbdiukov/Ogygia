@@ -135,7 +135,9 @@ def main():
                 continue
             if machine.virtual_ticks < ready_tick or release: continue
             if pending is not None:
-                if (machine.virtual_ticks < pending['tick'] + 100
+                # Preserve the human-paced one-second pause at any clock rate.
+                # Key callbacks can finish before menu dispatch/drawing settles.
+                if (time.monotonic() - started < pending['host_seconds'] + 1.0
                         or machine.callbacks.completed_keys < pending['callbacks_before'] + 2):
                     continue
                 if (pending.get('expected_digest') and machine.display.frames['main'].digest
@@ -178,6 +180,7 @@ def main():
                 continue
             if not steps: capture('00-idle')
             pending = dict(item, tick=machine.virtual_ticks,
+                host_seconds=time.monotonic()-started,
                 digest_before=machine.display.frames['main'].digest,
                 callbacks_before=machine.callbacks.completed_keys,
                 descriptor_wait_ticks=(machine.virtual_ticks-descriptor_wait_start

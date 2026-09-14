@@ -21,6 +21,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from unicorn import UC_HOOK_CODE
 from w5200.config import load_config
+from w5200.timing import normalize_tick_hz
 from w5200.display import PygameUI
 from w5200.machine import Machine
 from w5200.trace import Trace
@@ -48,12 +49,13 @@ def main():
     parser.add_argument("--nvram", type=Path, help="Copy this input; otherwise start fresh")
     parser.add_argument("--seconds", type=float, default=15, help="Active gameplay sample length")
     parser.add_argument("--startup-budget", type=float, default=100)
-    parser.add_argument("--tick-hz", type=int, default=100)
+    parser.add_argument("--tick-hz", type=normalize_tick_hz, default=None,
+                        help="Diagnostic override; otherwise use the production clock")
     parser.add_argument("--quantum", type=int, default=100000)
     parser.add_argument("--no-dump", action="store_true", help="Disable routine numbered frame dumps")
     parser.add_argument("--profile", action="store_true", help="Profile the sample (adds overhead)")
     args = parser.parse_args()
-    if min(args.seconds, args.startup_budget, args.tick_hz, args.quantum) <= 0:
+    if min(args.seconds, args.startup_budget, args.quantum) <= 0:
         parser.error("Durations, clock frequency, and quantum must be positive")
     args.output.mkdir(parents=True, exist_ok=True)
     state_path = args.output / "phone.nv"
@@ -65,7 +67,8 @@ def main():
     config["sim"]["inserted"] = True
     config["audio"]["playback"] = False
     config["nvram"].update(path=str(state_path), fresh=not bool(args.nvram))
-    config["timer"]["tick_hz"] = args.tick_hz
+    if args.tick_hz is not None:
+        config["timer"]["tick_hz"] = args.tick_hz
     config["scheduler"]["quantum"] = args.quantum
     config["display"]["dump_frames"] = not args.no_dump
     trace = Trace(args.output, "key,lcd")

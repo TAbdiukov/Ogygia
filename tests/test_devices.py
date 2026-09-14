@@ -142,3 +142,87 @@ def test_unsupported_mmio_width_is_rejected(device,width):
         bus.read(0x80040080,width)
     with pytest.raises(ValueError,match='width'):
         bus.write(0x80040080,width,0)
+
+@pytest.mark.parametrize('address', [0x10000001, 0x18000001])
+def test_lcd_byte_diagnostics_sample_first_context_without_reusing_it(address):
+    events, observations, forwarded = [], [], []
+    state = dict(task=64, pc=0x011C7800)
+    def context():
+        observations.append(dict(state))
+        return dict(state)
+    bus = Devices(load_config()['mmio'],
+        lambda category, event, **fields: events.append(dict(category=category, event=event, **fields)), context)
+    class SerialObserver:
+        def write(self, *args): forwarded.append(args)
+    bus.sim = SerialObserver()
+    for index in range(40):
+        state.update(task=64 + index, pc=0x011C7800 + 2 * index)
+        bus.write(address, 1, 0x100 + index)
+    assert observations == [dict(task=64, pc=0x011C7800)]
+    assert events == [dict(category='mmio', event='first_write', address=address,
+                           width=1, value=0, task=64, pc=0x011C7800)]
+    assert list(bus.writes) == [dict(address=address, width=1, value=index,
+                                    context_sampled=False) for index in range(8, 40)]
+    assert bus.get(address, 1) == 39
+    assert bus.lcd_bytes[address] == 40
+    assert forwarded == [(address, 1, index) for index in range(40)]
+
+
+@pytest.mark.parametrize('address', [0x10000001, 0x18000001])
+def test_lcd_verbose_context_observes_each_actual_task_and_can_toggle(device, address):
+    bus, _, state = device
+    bus.write(address, 1, 1)
+    bus.write(address, 1, 2)
+    assert bus.writes[-1]['context_sampled'] is False
+    bus.config['lcd_data_context'] = True
+    for task, pc in [(4, 0x1022220), (64, 0x1133330)]:
+        state.update(task=task, pc=pc)
+        bus.write(address, 1, task)
+        assert bus.writes[-1] == dict(address=address, width=1, value=task, task=task, pc=pc)
+    bus.config['lcd_data_context'] = False
+    bus.write(address, 1, 3)
+    assert bus.writes[-1] == dict(address=address, width=1, value=3, context_sampled=False)
+
+
+@pytest.mark.parametrize('address', [0x10000001, 0x18000001])
+def test_lcd_other_widths_keep_context_and_byte_overlaps(device, address):
+    bus, _, state = device
+    bus.write(address, 1, 0x12)
+    bus.write(address, 2, 0x3344)
+    state.update(task=5, pc=0x01055550)
+    bus.write(address, 2, 0x5566)
+    assert bus.writes[-1] == dict(address=address, width=2, value=0x5566, **state)
+    bus.write(address, 4, 0xAABBCCDD)
+    bus.write(address, 1, 0xEE)
+    assert bus.get(address, 4) == 0xAABBCCEE
+    assert bus.lcd_bytes[address] == 5
+
+
+@pytest.mark.parametrize('address', [0x10000000, 0x18000000, 0x10000002, 0x18000002, 0x80400008])
+def test_lcd_commands_and_unrecognized_ports_keep_full_context(device, address):
+    bus, events, state = device
+    for index in range(40):
+        state.update(task=index, pc=0x01000000 + index * 2)
+        bus.write(address, 1, index)
+        assert bus.writes[-1] == dict(address=address, width=1, value=index, **state)
+    first = [event for event in events if event['event'] == 'first_write']
+    assert len(first) == 1 and first[0]['task'] == 0 and first[0]['pc'] == 0x01000000
+    if address in bus.lcd_commands:
+        assert bus.lcd_commands[address] == list(range(8, 40))
+
+
+def test_repeated_lcd_byte_write_resets_poll_stall_and_history_is_truthful(device):
+    bus, events, _ = device
+    bus.config['poll_limit'] = 3
+    for value in (3, 4):
+        bus.read(0x80040080, 1)
+        bus.read(0x80040080, 1)
+        bus.write(0x10000001, 1, value)
+        assert not bus.polls and bus.last_poll_key is None
+    bus.read(0x80040080, 1)
+    bus.read(0x80040080, 1)
+    with pytest.raises(Trap, match='MMIO poll stall'):
+        bus.read(0x80040080, 1)
+    recent = events[-1]['recent_writes']
+    assert recent[-1] == dict(address=0x10000001, width=1, value=4, context_sampled=False)
+    assert recent[0]['task'] == 8 and recent[0]['pc'] == 0x0104eebe

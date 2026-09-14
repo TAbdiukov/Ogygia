@@ -17,7 +17,7 @@ A `.toml` configuration uses TOML syntax; all other extensions use JSON. A parti
 
 `--set` first parses its value as JSON, then as a base-prefixed integer, and otherwise keeps a string. Examples: `timer.enabled=false`, `scheduler.quantum=100000`, `boot.entry=0x01004000`, and `boot.format=raw`. Shell quoting is necessary when a string contains spaces. JSON numbers are decimal; TOML and `--set` integer values can use `0x` hexadecimal notation.
 
-Except for `display.scale` (the string `"auto"` or an integer 1–16), types match the built-in field type exactly: a boolean is not interchangeable with an integer. `boot.entry` and `boot.image_base` accept their default `null` or an explicit integer address. `nvram.path` is a string in file/CLI configuration; `nvram.path=null` is rejected. Object constructors also validate address mappings, geometry, key bindings and framebuffer formats. Invalid configuration is not silently normalized into a working profile.
+Except for `display.scale` (the string `"auto"` or an integer 1–16) and `timer.tick_hz` (a positive integer or rational string such as `"650/3"`), types match the built-in field type exactly: a boolean is not interchangeable with an integer. `boot.entry` and `boot.image_base` accept their default `null` or an explicit integer address. `nvram.path` is a string in file/CLI configuration; `nvram.path=null` is rejected. Object constructors also validate address mappings, geometry, key bindings and framebuffer formats. Invalid configuration is rejected. Equivalent valid clock fractions are reduced exactly (for example, `1300/6` becomes `650/3`); floating-point rates are rejected.
 
 ## Supported schema
 
@@ -29,8 +29,8 @@ The full numeric defaults are in `profiles/lg-w5200.json`. The following lists t
 | `cpu` | `model`: `TI925T` or `ARM926`; `native_hooks`: `auto`, `native`, or `python`; `halfword_policy`: `strict` or `bytewise-scoped`; `halfword_file_offsets`: integer array; `thumb_bx_pc_policy`: `strict` or `word-align-scoped`; `thumb_bx_pc_file_offsets`: integer array. These are replaceable backend choices with explicit ARM7 compatibility checks. |
 | `memory` | `sram_base`, `sram_size`, `ram_base`, `ram_size`, `hle_base`, `hle_size`, `poison`: integers; `sram_permissions`, `ram_permissions`, `image_permissions`: nonempty combinations of `r`, `w`, `x`; `shared`: array of `[base, size]` integer pairs. |
 | `scheduler` | `quantum`, `stack_alignment`, `max_quanta`: integers. A quantum is a backend instruction budget, not a hardware cycle measurement. `stack_alignment` affects the separate HLE task scheduler. |
-| `timer` | `callback`: integer code address; `tick_hz`, `quanta_per_tick`: positive integers; `enabled`: boolean. Default is 100 Hz in real-time mode; deterministic mode queues one tick per ten quanta. |
-| `mmio` | `pages`: array of page addresses; `ranges`: array of `[base, length]` pairs; `default`, `poll_limit`, `clock_delay_reads`: integers; `defaults`: dictionary keyed by lowercase `hex(address)` strings; `gpio_latches`, `native_audio_worker`, `unsupported_smaf_failure`, `null_text_store`, `null_ringtone_store`, `shared_handshake`, `dsp_init_completion`: booleans. |
+| `timer` | `callback`: integer code address; `tick_hz`: positive integer or rational string, default `"650/3"` Hz; `quanta_per_tick`: positive integer; `enabled`: boolean. Real-time mode uses exact integer arithmetic; deterministic mode still queues one tick per ten quanta. `--tick-hz 100` and existing integer profiles remain supported. |
+| `mmio` | `pages`: array of page addresses; `ranges`: array of `[base, length]` pairs; `default`, `poll_limit`, `clock_delay_reads`: integers; `defaults`: dictionary keyed by lowercase `hex(address)` strings; `gpio_latches`, `lcd_data_context`, `native_audio_worker`, `unsupported_smaf_failure`, `null_text_store`, `null_ringtone_store`, `shared_handshake`, `dsp_init_completion`: booleans. |
 | `display` | `framebuffer`, `width`, `height`, `bpp`, `flush`: integers; `scale`: `auto` (default) or integer 1–16; `bit_order`: `lsb` or `msb`; `palette`, `plane_order`: integer arrays; `show_secondary`, `dump_frames`: booleans. Secondary equivalents are `secondary_framebuffer`, `secondary_width`, `secondary_height`, `secondary_bpp`, `secondary_flush`, `secondary_bit_order`, `secondary_palette`, `secondary_plane_order`. |
 | `input` | `callback`, `message_id`, `destination`: integers; `allow_any`: boolean, default false; `numpad_arrangement`: `phone` (default) or `original`; `bindings`: binding-object array; `virtual_rows`: arrays of logical key names. See [controls.md](controls.md) for binding fields, scancode identities and replacement behavior. |
 | `at` | `enabled`: boolean, default true; terminal input/output, independently switchable from explicit AT scripts. |
@@ -145,3 +145,18 @@ emulation settings. Delete NVRAM clears the configured data file after its
 confirmation and reboots erased; it does not delete the firmware. Read-only
 NVRAM cannot be deleted from the menu. See [reset](runtime-session.md) for lifecycle,
 recording and persistence details.
+
+## Clock and LCD diagnostics
+
+The default clock is exactly 650/3 Hz, inferred from the original game delay
+conversion; see [game timing](game-timing.md). Use `--tick-hz 650/3` or
+`--set timer.tick_hz=650/3` to select it explicitly. Snapshots include the exact
+rate numerator/denominator and fractional-tick remainder. Explicit legacy
+100 Hz configurations retain that requested rate.
+
+`mmio.lcd_data_context=false` is the default. Every LCD byte still executes and
+updates device shadows, counters and recent-write history. Repeated byte stores
+to the two known LCD data ports omit repeated task/PC lookup and mark the record
+`context_sampled: false`. First accesses, commands, other widths and other MMIO
+retain full context. Set `mmio.lcd_data_context=true` for per-byte task/PC
+diagnostics, at a substantial performance cost.

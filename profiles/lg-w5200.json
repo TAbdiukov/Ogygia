@@ -50,12 +50,13 @@
   },
   "timer": {
     "callback": 16943505,
-    "tick_hz": 100,
+    "tick_hz": "650/3",
     "quanta_per_tick": 10,
     "enabled": true
   },
   "mmio": {
     "gpio_latches": true,
+    "lcd_data_context": false,
     "native_audio_worker": true,
     "unsupported_smaf_failure": true,
     "null_text_store": true,

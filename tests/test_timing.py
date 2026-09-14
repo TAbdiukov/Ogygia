@@ -1,6 +1,6 @@
 """Interactive timer clock conversion is independent of CPU speed and sleeping."""
 import pytest
-from w5200.timing import HostTickClock
+from w5200.timing import HostTickClock, normalize_tick_hz
 
 
 class Clock:
@@ -137,7 +137,7 @@ def test_snapshot_is_passive_and_names_time_policy():
     assert host.calls == 1
 
 
-@pytest.mark.parametrize("hz", [0, -1, 0.1, True, "100"])
+@pytest.mark.parametrize("hz", [0, -1, 0.1, True, "100.0", "650/0", "-650/3", "0/3", "nan", "650/-3", "1/2/3"])
 def test_invalid_tick_rate_is_rejected(hz):
     with pytest.raises(ValueError, match="positive integer"):
         HostTickClock(hz)
@@ -150,3 +150,67 @@ def test_clock_interface_must_supply_integer_nanoseconds():
     with pytest.raises(ValueError, match="integer nanoseconds"):
         timer.advance(True)
     assert not timer.armed
+
+@pytest.mark.parametrize("value,expected", [(100,100),("100",100),("650/3","650/3"),
+                                             ("1300/6","650/3"),("600/3",200)])
+def test_rate_normalization_is_exact_and_json_safe(value, expected):
+    import json
+    assert normalize_tick_hz(value) == expected
+    assert json.loads(json.dumps(normalize_tick_hz(value))) == expected
+
+
+def test_gsm_rate_has_exact_nanosecond_boundary_and_three_second_count():
+    host = Clock(10**20 + 123)
+    timer = HostTickClock("650/3", clock_ns=host)
+    timer.advance(True)
+    anchor = host.ns
+    host.ns = anchor + 4_615_384
+    assert timer.advance(True) == 0
+    host.ns += 1
+    assert timer.advance(True) == 1
+    host.ns = anchor + 249_230_769
+    assert timer.advance(True) == 52  # 53 total: the 54-tick game wait is not due.
+    host.ns += 1
+    assert timer.advance(True) == 1
+    host.ns = anchor + 3_000_000_000
+    assert timer.advance(True) == 596
+    state = timer.snapshot()
+    assert state['emitted_ticks'] == 650
+    assert state['tick_rate_numerator'] == 650 and state['tick_rate_denominator'] == 3
+    assert state['fractional_tick_numerator'] == 0
+    assert state['fractional_tick_denominator'] == 3_000_000_000
+
+
+@pytest.mark.parametrize('rate', ['650/3', '1300/6'])
+def test_gsm_irregular_polling_and_long_backlog_do_not_lose_ticks(rate):
+    host = Clock(10**20)
+    timer = HostTickClock(rate, clock_ns=host)
+    timer.advance(True)
+    anchor, emitted = host.ns, 0
+    for elapsed in [1, 7_000_000, 15_000_007, 333_333_333, 3_000_000_000, 12_345_678_901]:
+        host.ns = anchor + elapsed
+        emitted += timer.advance(True)
+        expected, remainder = divmod(elapsed * 650, 3_000_000_000)
+        assert emitted == expected
+        assert timer.snapshot()['fractional_tick_numerator'] == remainder
+    target = timer.MAX_DELTA * 3 + 13
+    elapsed = (target * 3_000_000_000 + 649) // 650
+    host.ns = anchor + elapsed
+    while timer.emitted_ticks < target:
+        assert 0 < timer.advance(True) <= timer.MAX_DELTA
+    assert timer.emitted_ticks == target and timer.advance(True) == 0
+    assert timer.tick_hz == rate  # Machine.run compares with the caller's configuration.
+
+
+def test_config_keeps_legacy_integer_rates_and_accepts_exact_fraction(tmp_path):
+    import json
+    from w5200.config import load_config
+    assert load_config()['timer']['tick_hz'] == '650/3'
+    old = tmp_path / 'old.json'
+    old.write_text(json.dumps({'timer': {'tick_hz': 100}}), encoding='utf-8')
+    assert load_config(old)['timer']['tick_hz'] == 100
+    assert load_config(old, ['timer.tick_hz=1300/6'])['timer']['tick_hz'] == '650/3'
+    assert load_config(overrides=['timer.tick_hz=217'])['timer']['tick_hz'] == 217
+    for value in ('0', '650/0', '-1', 'true', '216.67', '1/2/3'):
+        with pytest.raises(ValueError, match='tick_hz'):
+            load_config(overrides=['timer.tick_hz=' + value])

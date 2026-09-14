@@ -1,6 +1,7 @@
 from pathlib import Path
 import json
 import copy
+from .timing import normalize_tick_hz
 
 DEFAULT = {
     "boot": {"entry_offset": 0x4008, "format": "auto", "entry": None, "thumb": False, "image_base": None,
@@ -12,8 +13,8 @@ DEFAULT = {
                "sram_permissions": "rwx", "ram_permissions": "rwx", "image_permissions": "rwx", "shared": [[0x40000000, 0x5000]]},
     "diagnostics": {"rtos_detail": False},
     "scheduler": {"quantum": 100000, "stack_alignment": 8, "max_quanta": 2000},
-    "timer": {"callback": 0x1028991, "tick_hz": 100, "quanta_per_tick": 10, "enabled": True},
-    "mmio": {"gpio_latches": True, "native_audio_worker": True, "unsupported_smaf_failure": True, "null_text_store": True, "null_ringtone_store": True, "default": 0, "poll_limit": 10000, "shared_handshake": True, "dsp_init_completion": True, "defaults": {}, "clock_delay_reads": 2,
+    "timer": {"callback": 0x1028991, "tick_hz": "650/3", "quanta_per_tick": 10, "enabled": True},
+    "mmio": {"gpio_latches": True, "lcd_data_context": False, "native_audio_worker": True, "unsupported_smaf_failure": True, "null_text_store": True, "null_ringtone_store": True, "default": 0, "poll_limit": 10000, "shared_handshake": True, "dsp_init_completion": True, "defaults": {}, "clock_delay_reads": 2,
              "ranges": [[0x80450000,0x8000],[0x80460000,0x8000]], "pages": [0x10000000,0x18000000,0x20000000,0x80000000,0x80040000,0x80100000,
                        0x80140000,0x80180000,0x801C0000,0x80200000,0x80240000,0x80280000,
                        0x80380000,0x803C0000,0x80400000,0x8047F000,0x804C0000,0xC0000000,0xC0001000,0xC0002000]},
@@ -77,6 +78,9 @@ def load_config(path=None, overrides=()):
         if not isinstance(config[section],dict): raise ValueError(f"{section} must be a table/object")
         for field,expected in fields.items():
             value=config[section][field]
+            if (section,field) == ("timer","tick_hz"):
+                config[section][field] = normalize_tick_hz(value)
+                continue
             if (section,field) == ("display","scale"):
                 validate_scale(value)
                 continue
@@ -95,6 +99,6 @@ def load_config(path=None, overrides=()):
     if config["sim"]["service_quantum"] <= 0: raise ValueError("sim.service_quantum must be positive")
     if config["scheduler"]["quantum"] <= 0: raise ValueError("quantum must be positive")
     if config["display"]["height"] % 8: raise ValueError("display height must be divisible by 8")
-    for key in ("tick_hz", "quanta_per_tick"):
-        if config["timer"][key] <= 0: raise ValueError(f"timer.{key} must be positive")
+    if config["timer"]["quanta_per_tick"] <= 0:
+        raise ValueError("timer.quanta_per_tick must be positive")
     return config

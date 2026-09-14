@@ -260,6 +260,7 @@ def test_realtime_uses_elapsed_host_time_and_deterministic_mode_is_unchanged(mac
     m.config['scheduler']['quantum']=1
     m.config['timer']['enabled']=True
     now=[0]
+    m.config['timer']['tick_hz']=100
     m.host_clock=HostTickClock(100,clock_ns=lambda:now[0])
     m._timer_ready=lambda:False
     m.run(1,realtime=True)
@@ -278,3 +279,23 @@ def test_realtime_uses_elapsed_host_time_and_deterministic_mode_is_unchanged(mac
     now[0]+=20_000_000_000
     m.run(1,realtime=False)
     assert m.virtual_ticks==5
+
+@pytest.mark.parametrize('rate', ['650/3', '1300/6'])
+def test_repeated_short_runs_preserve_rational_host_clock(machine, rate):
+    from w5200.timing import HostTickClock
+    m = machine
+    program(m, [0xeafffffe])
+    m.config['scheduler']['quantum'] = 1
+    m.config['timer']['enabled'] = True
+    m.config['timer']['tick_hz'] = rate
+    now = [0]
+    clock = HostTickClock(rate, clock_ns=lambda: now[0])
+    m.host_clock = clock
+    m._timer_ready = lambda: True
+    m.run(1, realtime=True)
+    for ns in (4_615_384, 4_615_385, 250_000_000, 1_000_000_000, 3_000_000_000):
+        now[0] = ns
+        m.run(1, realtime=True)
+        assert m.host_clock is clock
+        assert m.virtual_ticks == ns * 650 // 3_000_000_000
+    assert m.callbacks.queue == [dict(kind='tick', delta=650)]

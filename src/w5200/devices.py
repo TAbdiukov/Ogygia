@@ -34,7 +34,8 @@ class Devices:
         the separate +40 sampled input. No external input is invented here.
         Banks 0, 1, 2, 4 and 5 are evidenced by those generic pin helpers.
         """
-        if not self.config.get("gpio_latches", True):
+        if (not self.config.get("gpio_latches", True)
+                or address >= 0x800400B0 or address + size <= 0x80040000):
             return
         aliases = {0x10: (0x00, True), 0x20: (0x00, False),
                    0x90: (0x80, True), 0xA0: (0x80, False)}
@@ -61,14 +62,23 @@ class Devices:
         self._check_width(size)
         self.polls.clear()
         self.last_poll_key=None
-        previous = self.get(address, size)
+        previous = self.get(address, size) if address == 0x8018000E else None
         value &= (1 << (8*size))-1
         self.put(address,size,value)
         self._gpio_alias_write(address, size, value)
         if self.sim: self.sim.write(address,size,value)
-        record = dict(address=address, width=size, value=value, **self.context())
-        self.writes.append(record)
         key = ("write",address,size)
+        record = dict(address=address, width=size, value=value)
+        if (size == 1 and address in self.lcd_bytes and key in self.seen
+                and not self.config.get("lcd_data_context", False)):
+            # Retain every byte in recent-write order without traversing the
+            # mutable native TCB for every LCD pixel byte. Omitted context is
+            # explicit: neither the previous task nor its PC is reused. First
+            # accesses, LCD commands and other access widths remain complete.
+            record["context_sampled"] = False
+        else:
+            record.update(self.context())
+        self.writes.append(record)
         if key not in self.seen:
             self.seen.add(key)
             self.trace("mmio","first_write",**record)

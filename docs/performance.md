@@ -147,8 +147,11 @@ artifact exclusion, launcher integrity and current documentation/profile checks.
 The later [game timing investigation](game-timing.md) distinguishes intended
 firmware update periods from actual emulator FPS. Corsair and Stone Axe request
 approximately 250–200 ms stage delays; their conversion strongly indicates
-216.666… Hz timer units. The 100 Hz default stretches those waits, and native
+216.666… Hz timer units. The former 100 Hz default stretched those waits, and native
 execution/MMIO observation adds further delay. Source benchmarks measured about
 1.1–1.3 FPS at 100 Hz versus 1.8–2.1 FPS with a 217 Hz diagnostic override. The latter
-is a global approximate clock experiment, not an FPS target or default change.
+was a global approximate clock experiment, not an FPS target. The corrected
+default now uses exact 650/3 Hz; reduced per-byte LCD diagnostic work raised
+measured Corsair/Stone Axe rates to 2.80/2.27 FPS. Guest rendering and device
+store semantics are retained.
 Use `scripts/benchmark_games.py` to reproduce active gameplay measurements.

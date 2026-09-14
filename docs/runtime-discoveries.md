@@ -603,3 +603,39 @@ not a digit selecting the stage, is required to proceed. No production timing
 or device behavior changed during this investigation. The repeatable benchmark,
 evidence addresses, calibration limits and validation are in
 [game-timing.md](game-timing.md).
+
+## Exact game timer units and LCD observation correction
+
+The default real-time rate is now the rational value 650/3 Hz. HostTickClock
+retains integer remainder/backlog arithmetic and anchors only when the firmware
+timer is ready. Configuration/CLI accept positive integers or rational strings;
+existing 100 Hz overrides and deterministic quanta scheduling still work.
+Repeated short Machine.run calls preserve the same clock, including equivalent
+unreduced programmatic rates such as 1300/6. Snapshots expose exact rate terms.
+
+The observed per-byte LCD task lookup cost is now avoided for repeated one-byte
+stores to known data ports 0x10000001 and 0x18000001. Such recent-write records
+mark context_sampled:false while retaining address, width and byte value. All
+guest instructions, shadows, counters and poll resets remain; first accesses,
+command writes, other widths and other MMIO retain fresh diagnostic context.
+mmio.lcd_data_context=true restores the expensive per-byte context collection.
+
+With both corrections, 15-second active gameplay samples rendered 42 changed
+Corsair frames (2.80 FPS) and 34 Stone Axe frames (2.27 FPS), compared with
+1.27/1.07 FPS before correction. These are host measurements, not assertions
+about physical-handset FPS. See game-timing.md for the firmware delay evidence,
+remaining execution overhead, benchmark commands and artifacts.
+
+Correction validation: **879 tests passed** with `W5200_FIRMWARE` set to the
+external reference BIF (`artifacts/games-final-pytest.log`). This includes exact
+rational clock boundaries/backlogs, legacy integer configuration, repeated
+short runs, MMIO shadow/context behavior and original firmware regressions.
+
+Rebuilt debug/release EXEs passed their runtime self-tests and original firmware
+input, LCD, audio and AT checks. Debug Corsair in the normal window loop and
+release Stone Axe reached their native active-game states, rendered changing
+frames and passed exact clock accounting. Fixed absolute key schedules in two
+headless debug attempts missed menu transitions despite completed callbacks;
+those attempts were not counted as gameplay passes. The package validator now
+also supports the normal window loop and explicit guest-processing gaps.
+See [game-timing.md](game-timing.md) for commands, checks and executable hashes.

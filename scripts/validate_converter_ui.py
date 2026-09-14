@@ -101,7 +101,10 @@ def main():
             if machine.virtual_ticks < ready_tick or release:
                 continue
             if pending is not None:
-                if (machine.virtual_ticks < pending["tick"] + 100
+                # Preserve the original human-paced one-second pause when the
+                # emulated timer frequency changes. Callback completion alone
+                # does not mean the firmware menu is ready for another key.
+                if (time.monotonic() < pending["posted_at"] + 1.0
                         or machine.callbacks.completed_keys < pending["callbacks_before"] + 2):
                     continue
                 pending["digest_after"] = capture(
@@ -133,6 +136,7 @@ def main():
             if not steps:
                 capture("00-idle")
             pending = dict(sequence[len(steps)], tick=machine.virtual_ticks,
+                           posted_at=time.monotonic(),
                            digest_before=machine.display.frames["main"].digest,
                            callbacks_before=machine.callbacks.completed_keys,
                            compatibility_branches_before=getattr(machine.cpu, "thumb_bx_pc_branches", 0))
