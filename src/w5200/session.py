@@ -4,7 +4,7 @@ import gc
 import json
 from pathlib import Path
 import weakref
-from .machine import Machine
+from .models.lg_w5200.machine import LGW5200Machine as Machine
 from .trace import Trace, Trap
 
 
@@ -43,6 +43,7 @@ def summary(machine, result):
     return {
         'milestone_status': {name: 'PASS' if machine.milestones.get(name) else 'NOT_REACHED' for name in expected},
         'result': result, 'milestones': machine.milestones, 'quanta': machine.quanta,
+        'model': {'id': machine.model_id, 'hardware': machine.hardware_snapshot()},
         'timing': {'mode': machine.timing_mode, 'host_clock': machine.host_clock.snapshot() if machine.host_clock else None},
         'native_hooks': machine.cpu.native_hooks.snapshot(), 'virtual_ticks': machine.virtual_ticks,
         'cpu_compatibility': machine.cpu.compatibility_snapshot(),

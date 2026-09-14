@@ -1,109 +1,48 @@
-"""Read and render guest-owned LCD buffers without replacing guest drawing.
-
-Layout is CONFIRMED by the flush loop and graphics writers in the handoff.
-Bit order, intensity order, and the host window layout remain emulator policy.
-"""
+"""LG W5200 display defaults and host controls over shared framebuffer capture."""
 from collections import deque
-from dataclasses import dataclass
-from hashlib import sha256
-from pathlib import Path
-import json
-from PIL import Image, ImageChops
-
-
-@dataclass(frozen=True)
-class Frame:
-    image: Image.Image
-    raw: bytes
-    digest: str
-    number: int
-    secondary: bool
+from phoneemu.display import Display as FramebufferDisplay, Frame, PixelFormat, ScreenDescriptor
+from phoneemu.display import decode_framebuffer as _decode_framebuffer
 
 
 def decode_framebuffer(raw, width=128, height=128, bpp=2, *, bit_order="lsb",
                        palette=None, plane_order=None):
-    """Decode column-major vertical pages and separately contiguous bitplanes."""
-    if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0 or height % 8:
-        raise ValueError("LCD width/height must be positive integers; height must be a multiple of 8")
-    if bpp not in (1, 2):
-        raise ValueError("Supported LCD formats are one or two separate bitplanes")
-    if bit_order not in ("lsb", "msb"):
-        raise ValueError("bit_order must be lsb or msb")
-    pages = height // 8
-    plane_size = width * pages
-    if len(raw) != plane_size * bpp:
-        raise ValueError(f"Expected {plane_size * bpp} framebuffer bytes, received {len(raw)}")
-    order = list(range(bpp)) if plane_order is None else list(plane_order)
-    if sorted(order) != list(range(bpp)):
-        raise ValueError("plane_order must be a permutation of the physical planes")
-    palette = ([255, 0] if bpp == 1 else [255, 170, 85, 0]) if palette is None else list(palette)
-    if len(palette) != 1 << bpp or any(not isinstance(p, int) or not 0 <= p <= 255 for p in palette):
-        raise ValueError("palette must contain one grayscale byte for each possible pixel value")
-    # Each physical column is a contiguous row of vertical bits. Decode those
-    # rows with Pillow's native one-bit unpacker, combine the plane weights,
-    # then transpose once into ordinary LCD coordinates. The reversed raw mode
-    # changes bit order within a byte only; plane and intensity policies remain
-    # exactly the same. This avoids a Python generator for every LCD pixel.
-    values = None
-    for weight, plane in enumerate(order):
-        packed = bytes(raw[plane * plane_size:(plane + 1) * plane_size])
-        bits = Image.frombytes("1", (height, width), packed, "raw",
-                               "1;R" if bit_order == "lsb" else "1")
-        weighted = bits.convert("L").point([0] * 255 + [1 << weight])
-        values = weighted if values is None else ImageChops.add(values, weighted)
-    return values.point(palette + [0] * (256 - len(palette))).transpose(Image.Transpose.TRANSPOSE)
+    """Legacy W5200 defaults; pixel decoding belongs to phoneemu.display."""
+    return _decode_framebuffer(raw, width, height, bpp, bit_order=bit_order,
+                               palette=palette, plane_order=plane_order)
 
 
-class Display:
+class Display(FramebufferDisplay):
+    """Adapt the existing W5200 profile and capture API to shared descriptors."""
     def __init__(self, config, output_dir, trace=None):
         self.config = dict(config)
-        self.output_dir = Path(output_dir)
-        self.trace = trace or (lambda *args, **kwargs: None)
-        self.frames = {}
-        self.counts = {"main": 0, "secondary": 0}
-        self.changed = {"main": 0, "secondary": 0}
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+        screens = [self._descriptor("main")]
+        secondary = self._descriptor("secondary")
+        if secondary is not None:
+            screens.append(secondary)
+        super().__init__(screens, output_dir, trace, dump_frames=self.config.get("dump_frames", True))
+
+    def _descriptor(self, name):
+        cfg = self.config
+        secondary = name == "secondary"
+        prefix = "secondary_" if secondary else ""
+        address = cfg.get(prefix + "framebuffer", 0xFEF880 if secondary else 0xFEE880)
+        if address is None and secondary:
+            return None
+        fmt = PixelFormat(bpp=cfg.get(prefix + "bpp", 1 if secondary else 2),
+            bit_order=cfg.get(prefix + "bit_order", cfg.get("bit_order", "lsb")),
+            palette=cfg.get(prefix + "palette", [255, 0] if secondary else [255, 170, 85, 0]),
+            plane_order=cfg.get(prefix + "plane_order"))
+        return ScreenDescriptor(name, address, cfg.get(prefix + "width", 96 if secondary else 128),
+            cfg.get(prefix + "height", 64 if secondary else 128), fmt, "TENTATIVE")
+
+    def screen(self, name="main"):
+        if name not in ("main", "secondary"):
+            return None
+        return self._descriptor(name)
 
     def capture(self, memory_read, secondary=False):
-        cfg = self.config
-        name = "secondary" if secondary else "main"
-        prefix = "secondary_" if secondary else ""
-        width = cfg.get(prefix + "width", 96 if secondary else 128)
-        height = cfg.get(prefix + "height", 64 if secondary else 128)
-        bpp = cfg.get(prefix + "bpp", 1 if secondary else 2)
-        address = cfg.get(prefix + "framebuffer", 0xFEF880 if secondary else 0xFEE880)
-        bit_order = cfg.get(prefix + "bit_order", cfg.get("bit_order", "lsb"))
-        palette = cfg.get(prefix + "palette", [255, 0] if secondary else [255, 170, 85, 0])
-        plane_order = cfg.get(prefix + "plane_order")
-        if width <= 0 or height <= 0 or height % 8 or bpp not in (1, 2):
-            raise ValueError("Invalid LCD geometry/format")
-        raw = bytes(memory_read(address, width * (height // 8) * bpp))
-        digest = sha256(raw).hexdigest()
-        self.counts[name] += 1
-        old = self.frames.get(name)
-        different = old is None or old.digest != digest
-        if different:
-            self.changed[name] += 1
-            image = decode_framebuffer(raw, width, height, bpp, bit_order=bit_order,
-                                       palette=palette, plane_order=plane_order)
-            frame = Frame(image, raw, digest, self.counts[name], secondary)
-            self.frames[name] = frame
-            if cfg.get("dump_frames", True):
-                stem = f"{name}-{frame.number:06d}"
-                image.save(self.output_dir / (stem + ".png"))
-                (self.output_dir / (stem + ".raw")).write_bytes(raw)
-                image.save(self.output_dir / (name + "-latest.png"))
-                (self.output_dir / (name + "-latest.raw")).write_bytes(raw)
-                metadata = {"name": name, "frame": frame.number, "sha256": digest,
-                            "address": address, "width": width, "height": height, "bpp": bpp,
-                            "layout": "column-major vertical 8-pixel pages, contiguous planes",
-                            "bit_order": bit_order, "palette": palette, "plane_order": plane_order,
-                            "pixel_interpretation_confidence": "TENTATIVE"}
-                (self.output_dir / (stem + ".json")).write_text(json.dumps(metadata, indent=2), encoding="utf8")
-        self.trace("lcd", "frame", display=name, number=self.counts[name],
-                   changed=different, digest=digest, width=width, height=height,
-                   framebuffer=address, bytes=len(raw))
-        return digest
+        self.dump_frames = self.config.get("dump_frames", True)
+        return super().capture(memory_read, "secondary" if secondary else "main")
 
 
 class PygameUI:
@@ -132,7 +71,7 @@ class PygameUI:
         self.dirty = True
         self.scale_mode = display.config.get("scale", "auto")
         validate_scale(self.scale_mode)
-        self.show_secondary = bool(display.config.get("show_secondary", True))
+        self.show_secondary = bool(display.config.get("show_secondary", True)) and display.screen("secondary") is not None
         self.allow_any = bool((controls_config or {}).get("allow_any", False))
         self.at_enabled = bool((emulation_config or {}).get("at", {}).get("enabled", True))
         self.menu_open = False
@@ -179,23 +118,22 @@ class PygameUI:
 
     def layout_size(self, scale):
         """Natural size at an integer LCD zoom, including all host controls."""
-        cfg = self.display.config
-        width = cfg.get("width", 128) * scale
-        bottom = 48 + cfg.get("height", 128) * scale
-        if self.show_secondary:
-            width = max(width, cfg.get("secondary_width", 96) * scale)
-            bottom += 38 + cfg.get("secondary_height", 64) * scale
+        main, secondary = self.display.screen("main"), self.display.screen("secondary")
+        width = main.width * scale
+        bottom = 48 + main.height * scale
+        if self.show_secondary and secondary is not None:
+            width = max(width, secondary.width * scale)
+            bottom += 38 + secondary.height * scale
         return max(width + 360, self.TOOLBAR_WIDTH + 40), max(bottom + 24, 48 + len(self.rows) * 43 + 48)
 
     def fit_scale(self, size):
         """Floor the available LCD area; Auto is not capped by manual zoom."""
-        cfg = self.display.config
-        width = cfg.get("width", 128)
-        height = cfg.get("height", 128)
+        main, secondary = self.display.screen("main"), self.display.screen("secondary")
+        width, height = main.size
         chrome_height = 48 + 24
-        if self.show_secondary:
-            width = max(width, cfg.get("secondary_width", 96))
-            height += cfg.get("secondary_height", 64)
+        if self.show_secondary and secondary is not None:
+            width = max(width, secondary.width)
+            height += secondary.height
             chrome_height += 38
         keypad_height = 48 + len(self.rows) * 43 + 48
         if size[1] < keypad_height or size[0] < self.TOOLBAR_WIDTH + 40:
@@ -204,14 +142,14 @@ class PygameUI:
                           (int(size[1]) - chrome_height) // height))
 
     def _layout(self):
-        pg, cfg, scale = self.pg, self.display.config, self.scale
-        self.main_rect = pg.Rect(20, 48, cfg.get("width", 128) * scale,
-                                 cfg.get("height", 128) * scale)
+        pg, scale = self.pg, self.scale
+        main, secondary = self.display.screen("main"), self.display.screen("secondary")
+        self.main_rect = pg.Rect(20, 48, main.width * scale, main.height * scale)
         self.secondary_rect = None
         bottom, panel_width = self.main_rect.bottom, self.main_rect.width
-        if self.show_secondary:
+        if self.show_secondary and secondary is not None:
             self.secondary_rect = pg.Rect(20, bottom + 38,
-                cfg.get("secondary_width", 96) * scale, cfg.get("secondary_height", 64) * scale)
+                secondary.width * scale, secondary.height * scale)
             bottom = self.secondary_rect.bottom
             panel_width = max(panel_width, self.secondary_rect.width)
         self.buttons = []
@@ -305,7 +243,7 @@ class PygameUI:
             self.display.config["scale"] = value
             self._apply_zoom()
         elif path == "display.show_secondary":
-            self.show_secondary = bool(value)
+            self.show_secondary = bool(value) and self.display.screen("secondary") is not None
             self.display.config["show_secondary"] = self.show_secondary
             self._apply_zoom()
         elif path == "input.numpad_arrangement":

@@ -98,6 +98,7 @@ Firmware-dependent tests skip when `W5200_FIRMWARE` is unset. Debug and release
 use the same Unicorn engine and retain diagnostics for unsupported services.
 See [native acceleration](docs/native-hooks.md), [performance](docs/performance.md)
 and the [runtime findings](docs/runtime-discoveries.md) for deeper investigation.
+For new phone ports, see the [shared core and model boundaries](docs/architecture.md).
 
 [Project license](LICENSE) · [Dependency notices](THIRD_PARTY_NOTICES.md).
 Firmware and reference material remain external.

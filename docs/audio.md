@@ -52,7 +52,36 @@ key-click fallback or the unsupported confirmation-score failure policy.
 
 ## Integration and validation
 
-Construct `HostAudio(config, trace, output)`, call `attach(machine)` after memory mapping and `code_base` exist, forward accepted input transitions to `key(code, action)`, and call `close()` before closing the trace. Include `snapshot()` in diagnostics. The mixer is opened lazily. An existing UI mixer is reused, and only a mixer opened by this object is closed by it.
+`phoneemu.audio.HostAudio(config, trace, output)` owns host PCM output, capture,
+resampling and fallback clicks. It has no CPU, MMIO or handset dependency and
+never attaches firmware hooks. Other models can submit decoded PCM or tones
+through the `PCMOutput` protocol, use the bounded codecs in
+`phoneemu.audio.codecs` / `phoneemu.audio.smaf_score`, and supply their own sound
+device. Output success or failure describes the host sink only; it must not be
+used as a guest chip-ready bit or firmware return value.
+
+The W5200 model explicitly selects `w5200.sound.W5200Audio`. It attaches a
+`W5200SoundAdapter(machine, sink)` after memory mapping and `code_base` exist.
+That adapter owns the native command observers, `AudioStartPolicy` and
+`NativeScoreDevice`; the original native audio worker remains part of the
+W5200 runtime. W5200 accessory-key filtering also remains in this model layer.
+`w5200.audio.HostAudio` and `w5200.smaf_score` remain compatibility imports.
+
+Forward accepted input transitions to `key(code, action)`, include `snapshot()`
+in diagnostics, and call `close()` before closing the trace. The W5200 facade
+closes its adapter before its host sink. The mixer is opened lazily; an existing
+UI mixer is reused and only a mixer opened by the sink is closed by it.
+
+This split does not claim a complete Yamaha sound-chip implementation or a
+confirmed exact chip model. The indexed sound ports at `0x20000000/1` retain
+their prior register-shadow behavior; Composer's bounded firmware-facing
+synthesizer contract remains in the W5200 adapter. The unrelated indexed
+peripheral at `0x8028000x` is not treated as a sound chip.
+
+`tests/test_audio_architecture.py` verifies standalone PCM/score output while
+actively rejecting imports of both `w5200` and `unicorn`, explicit adapter
+injection and cleanup, model-specific accessory filtering and compatibility
+imports. Existing signal, native policy and real firmware tests still apply.
 
 `tests/test_audio.py` has 30 local checks plus an external-firmware regression. The latter passed against the supplied image with `audio.keyclick_fallback=false`, proving that original asset selection alone produces PCM. Local checks cover signal frequency/duration/volume, dual-tone clipping, WAV contents, repeat suppression, master mute, PCM resampling, Yamaha predictor vectors, malformed/unsupported SMAF, actual SDL dummy-device playback, stereo UI mixer reuse, and graceful device failure. `artifacts/audio-device-smoke/report.json` records successful playback through the actual Windows WASAPI device.
 

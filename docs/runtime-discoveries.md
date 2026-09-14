@@ -719,3 +719,64 @@ retained snapshots without printing console JSON. Additional cases verify that
 CPU traps (even one whose text is `window_closed`) and save failures still fail,
 while budget, interrupt and milestone exits retain their previous behavior.
 Evidence: `artifacts/shutdown-tests-final.log` and `tests/test_cli_shutdown*.py`.
+
+
+## Shared components and an explicit W5200 model
+
+The runtime now composes vendor-neutral CPU/reset, firmware parsing, memory bus,
+clock, PCM/codecs and screen capture from `phoneemu`. W5200 defaults/hardware and
+its bootstrap, RTOS, device bindings and compatibility policies remain under
+`w5200`, with the concrete runtime in `models/lg_w5200`. Historical imports are
+retained, and the existing CLI/session explicitly constructs that model.
+
+CPU reset now occurs before image parsing. Scoped W5200 opcode policies attach
+after file addresses resolve. The firmware still writes its own CPSR/stacks,
+copies executable RAM, clears memory and installs vectors. CPU nominal frequency
+remains unknown; the 650/3 Hz native timer is not relabeled as a CPU clock.
+BIF header byte order is independent of CPU byte order. Sound remains the existing
+bounded device approximation with shared PCM/codec output, not a newly claimed
+complete Yamaha chip model. Shared screen descriptors retain W5200's pixels and
+can represent other geometries/formats without its flush addresses.
+
+Independent memory tests found a previous partial-page gap: accesses starting
+before the confirmed region end, and instruction fetches, could enter page
+padding. The shared mapper now guards the region boundary for straddling
+reads/writes/fetches, including starts in the preceding page. This adds no global instruction hook and changes no confirmed
+RAM extent. Executable RAM remains unified backend storage; unimplemented hardware
+cache policies are explicitly rejected. See [architecture](architecture.md).
+
+
+The final memory review added a cross-page case: an ARM926 word access starting
+at RAM+0xFFF could overrun a region ending at RAM+0x1001 while bypassing a guard
+that began at RAM+0x1000. Guarding from seven bytes before the confirmed end
+covers the supported backend's word/doubleword transactions and instruction
+fetches without observing an entire valid page. All 46 shared-machine tests
+pass, including reads and writes across this boundary, guest-written executable
+RAM and explicit host code invalidation.
+
+Sequential before/after release comparisons used the same external BIF, copied
+profile, 400 deterministic quanta and isolated NVRAM. All six runs matched
+11,237,334 native blocks, 39 ticks, 15 milestones, two key callbacks and both LCD,
+WAV and NVRAM hashes. Median whole-process time was 12.815 seconds before and
+11.279 seconds after extraction. This noisy short test found no regression; it
+is not evidence of a reliable speedup. Evidence is retained in
+`artifacts/architecture-release-benchmark/validation.json`.
+
+
+The first full refactor run passed 1,089 tests and exposed a language-validator
+race. At the calibrated 650/3 Hz timer, its fixed 150-tick spacing could deliver
+the next key while a previous menu animation was still visible. Native list
+activation alone also precedes completed rendering. The validator now observes
+original sub_1DE170, waits for the destination LCD flush, released key and
+committed key resources, and verifies the live English cursor before Enter.
+It retains all 16 callbacks, original confirmation audio and persisted-English
+reboot assertions. No production delay, timer or menu behavior was changed to
+satisfy the harness.
+
+Final validation: all 1,145 tests passed in 371.13 seconds with W5200_FIRMWARE
+set to the external image; none skipped. This includes the complete existing
+firmware suite and the new independent CPU, loader, memory, sound and screen
+checks. Both final EXEs passed runtime self-test, 15 bootstrap/GUI/key milestones,
+all five original AT commands and normal window closure with saved NVRAM and
+brief successful console reporting. Final baseline instruction totals and
+frame hashes match the previous executable. See [validation](validation.md).

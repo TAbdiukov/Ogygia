@@ -126,3 +126,44 @@ and passed its nine-step, 18-callback route. This is separate from emulator faul
 Both final EXEs passed Composer playback, native cleanup, the 15-milestone
 baseline and five-command AT checks. See [composer audio](composer-audio.md)
 for exact scope, evidence paths, hashes and the approximate-voice limitation.
+
+
+## Shared core and explicit W5200 model
+
+The architecture refactor passed **1,145 tests** in 371.13 seconds with the
+external BIF configured through W5200_FIRMWARE; no firmware tests skipped.
+Evidence: `artifacts/architecture-full-pytest-final.log`. New isolation checks
+execute a non-LG raw program with W5200 imports forbidden, along with endian,
+reset-before-parser, executable RAM, code invalidation, exact memory boundaries,
+independent PCM/codecs and alternate-screen tests. Existing W5200 functionality
+continues through the same original firmware paths.
+
+Both final debug/release builds passed runtime self-test and the 400-quantum
+baseline: 39 ticks, all 15 milestones, 11,237,334 native blocks for the key run,
+and 11,117,120 for the five-command AT run. Their key frame is
+`a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`;
+the AT frame is
+`fd399a68d94c5e6646e8437c6d7820884a5619379c5536e242395eb98d567f05`.
+The counts and hashes match the previous release. See
+`artifacts/architecture-package-baseline-final.log`.
+
+Each actual EXE also ran its window, rendered firmware pixels and received a
+normal close event targeted only at its own SDL window. Both exited0, saved
+NOR/NVRAM, retained diagnostic captures and printed the brief successful close
+message. Reports: `artifacts/architecture-close-debug` and
+`artifacts/architecture-close-release`.
+
+Final executable SHA-256 values:
+
+| Build | SHA-256 |
+|---|---|
+| debug | `db950652e41059e3d1c5d691a62b2617b87e680bb18a35b2d13443c7c1edf5d4` |
+| release | `a545c9a6ccb901cca15054cb2ab790a4f4a5f0e64358277150096f23a602aa2d` |
+
+See [architecture](architecture.md) for the reusable APIs and explicit limits.
+
+
+The exact final release executable also passed the real-firmware Composer
+input and Listen route, nonzero firmware-score PCM, native completion
+and freed handles, with no host-key fallback or audio errors. Evidence:
+`artifacts/architecture-composer-release-final`.

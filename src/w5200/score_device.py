@@ -9,7 +9,7 @@ from hashlib import sha256
 
 from unicorn import UC_HOOK_CODE, UcError
 
-from .smaf_score import decode_smaf_score
+from phoneemu.audio.smaf_score import decode_smaf_score
 from .timing import _tick_rate
 from .trace import Trap
 
