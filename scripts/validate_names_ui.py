@@ -64,9 +64,11 @@ def main():
                 ("reopen_virtual", "Soft2")]
     steps = []
     pending = release = ready = None
+    idle_ready = None
     inserted = not args.hot_insert
     memo_entries = []
     menu_requests = []
+    idle_renders = []
     started = time.monotonic()
     error = None
     reason = "wall_budget"
@@ -74,13 +76,29 @@ def main():
     def graph_call(uc, address, size, user):
         target, parent, length, data = (machine.cpu.reg(i) for i in range(4))
         if target == 0x011DD18D and length == 20:
-            menu_requests.append(dict(target=target, root=machine.u32(data)))
+            menu_requests.append(dict(target=target, root=machine.u32(data), tick=machine.virtual_ticks))
 
     def voice_memo(uc, address, size, user):
         memo_entries.append(address)
 
+    def idle_render(uc, address, size, user):
+        # Original sub_1330D8 prepares the home screen then calls
+        # sub_1342C0(1). Its key map can already exist during WELCOME.
+        if machine.cpu.reg(0) == 1:
+            idle_renders.append(dict(tick=machine.virtual_ticks,
+                                     frame_before=machine.display.counts['main']))
+
+    def right_semantic():
+        descriptor = machine.u32(0x08141A48 + 8 * 21)
+        if not descriptor or machine.read(descriptor, 2) != b'\x15\x00':
+            return None
+        return int.from_bytes(machine.read(descriptor + 2, 2), 'little')
+
     hooks = [machine.uc.hook_add(UC_HOOK_CODE, graph_call, begin=0x01142E54, end=0x01142E54),
-             machine.uc.hook_add(UC_HOOK_CODE, voice_memo, begin=0x011F3D58, end=0x011F3D58)]
+             machine.uc.hook_add(UC_HOOK_CODE, voice_memo, begin=0x011F3D58, end=0x011F3D58),
+             machine.uc.hook_add(UC_HOOK_CODE, idle_render,
+                                 begin=machine.code_base + 0x1342C0,
+                                 end=machine.code_base + 0x1342C0)]
 
     def capture(name):
         frame = machine.display.frames["main"]
@@ -110,8 +128,15 @@ def main():
                     inserted = True
                 continue
             if ready is None:
+                rendered = [row for row in idle_renders if 'main' in machine.display.frames
+                            and machine.display.frames['main'].number > row['frame_before']]
                 if (machine.sim.firmware_ready and machine.network.registered
-                        and machine.milestones.get("nonblank_frame") and machine.u32(0x08131F20) == 0):
+                        and machine.u32(0x08131F20) == 0 and rendered
+                        and machine.read(0x081320E4, 1) == b'\x01'
+                        and right_semantic() == 0x218F):
+                    idle_ready = dict(rendered[-1], observed_tick=machine.virtual_ticks,
+                                      frame=machine.display.frames['main'].number,
+                                      digest=machine.display.frames['main'].digest)
                     ready = machine.virtual_ticks + args.open_delay
                 continue
             if machine.virtual_ticks < ready or release:
@@ -121,6 +146,18 @@ def main():
                         or machine.callbacks.completed_keys < pending["callbacks_before"] + 2
                         or machine.display.frames["main"].digest == pending["digest_before"]):
                     continue
+                expected_semantic = 0x218F if pending['name'].startswith('close_') else 0x2186
+                if right_semantic() != expected_semantic:
+                    continue
+                new_menus = menu_requests[pending['menus_before']:]
+                if pending['name'].startswith(('names_', 'reopen_')):
+                    if not new_menus:
+                        continue
+                    assert len(new_menus) == 1 and new_menus[0]['root'] == 0x0800B35C, new_menus
+                else:
+                    assert not new_menus, ('Unexpected Names menu creation', pending, new_menus)
+                pending['right_semantic_after'] = right_semantic()
+                pending['menus_after'] = len(menu_requests)
                 pending["digest_after"] = capture(f"{len(steps)+1:02d}-" + pending["name"])
                 pending["callbacks_after"] = machine.callbacks.completed_keys
                 steps.append(pending)
@@ -142,6 +179,9 @@ def main():
                 reason = "names_sequence_completed"
                 break
             name, key = sequence[len(steps)]
+            expected_semantic = 0x218F if name.startswith(('names_', 'reopen_')) else 0x2186
+            if right_semantic() != expected_semantic:
+                continue
             code = 24 if key == "RETURN" else 21
             descriptor = machine.u32(0x08141A48 + 8 * code)
             # A graph can flush its frame before installing its input map.
@@ -153,6 +193,7 @@ def main():
                     continue
                 capture("00-idle")
             pending = dict(name=name, key=key, tick=machine.virtual_ticks,
+                           menus_before=len(menu_requests), right_semantic_before=right_semantic(),
                            callbacks_before=machine.callbacks.completed_keys,
                            digest_before=machine.display.frames["main"].digest)
             post(key, True)
@@ -178,6 +219,7 @@ def main():
         result = dict(reason=reason, error=error, steps=steps, pending=pending,
                       expected_steps=len(sequence), gui_keys=trace.gui_keys,
                       voice_memo_entries=memo_entries, menu_requests=menu_requests,
+                      idle_ready=idle_ready, idle_renders=idle_renders,
                       callbacks=machine.callbacks.snapshot(), sim=machine.sim.snapshot(),
                       milestones=machine.milestones, audio=machine.audio.snapshot(),
                       source_nvram_preserved=source_preserved, hot_insert=args.hot_insert,

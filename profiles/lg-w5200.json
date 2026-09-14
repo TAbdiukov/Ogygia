@@ -155,7 +155,8 @@
     "sample_rate": 22050,
     "click_frequency": 1000,
     "click_duration_ms": 45,
-    "wav_dump": true
+    "wav_dump": true,
+    "smaf_scores": true
   },
   "sim": {
     "presence_detection": true,

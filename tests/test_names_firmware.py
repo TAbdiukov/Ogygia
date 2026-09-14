@@ -23,6 +23,15 @@ def test_original_names_search_back_and_reopen(tmp_path):
     result = json.loads((output / "validation.json").read_text(encoding="utf-8"))
     assert process.returncode == 0, result
     assert result["reason"] == "names_sequence_completed" and result["error"] is None
+    ready = result['idle_ready']
+    assert ready and ready['frame'] > ready['frame_before']
+    assert ready['tick'] <= ready['observed_tick'] <= result['steps'][0]['tick']
+    assert result['steps'][0]['digest_before'] == ready['digest']
+    for step in result['steps']:
+        opening = step['name'].startswith(('names_', 'reopen_'))
+        assert step['menus_after'] - step['menus_before'] == int(opening)
+        assert step['right_semantic_before'] == (0x218F if opening else 0x2186)
+        assert step['right_semantic_after'] == (0x218F if step['name'].startswith('close_') else 0x2186)
     assert result["callbacks"]["completed_key_callbacks"] == 18
     assert not result["voice_memo_entries"]
     assert sum(row["root"] == 0x0800B35C for row in result["menu_requests"]) == 3

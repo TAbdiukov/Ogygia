@@ -639,3 +639,58 @@ headless debug attempts missed menu transitions despite completed callbacks;
 those attempts were not counted as gameplay passes. The package validator now
 also supports the normal window loop and explicit guest-processing gaps.
 See [game-timing.md](game-timing.md) for commands, checks and executable hashes.
+
+
+## Composer silence and intentionally absent score tracks
+
+The original composer Listen path converts its iMelody into a four-track SMAF
+score. The existing audio sink decoded ATR/Awa samples only, so this score
+produced no PCM. Native preparation additionally failed after its voice setup
+because `sub_20E61E(1,64)` received no sound-chip acknowledgement.
+
+The user's empty-track-pointer hypothesis was checked by executing the original
+initializer, parser and validator in isolation. One MTR1 note is valid with
+pointers `[T1,0,0,0,0]` and mask1. Four MTR tracks become `[T1,T2,T3,T4,T4]` and
+mask15 because the native parser shifts slots1..4 down without clearing slot4.
+The inactive duplicate is not an extra track; unused null slots are accepted
+native state. Most loops honor the mask, but the metadata scan at runtime
+0x01210FB6 reads all five pointers. The one-note preview can therefore fault at
+0x2C; four-track Listen reaches the later device-acknowledgement failure instead.
+Filling absent pointers would conceal valid native structure semantics.
+
+The bounded composer score adapter retains original parsing, context/handle
+ownership, repeats, completion messages and freeing. It implements verified
+synthesizer prepare/start/stop/rewind for accepted composer score buffers and
+calls the original end-of-media handler using saved/restored native CPU context.
+It neither fills absent slots nor relaxes low-address protection. Original
+pitch, timing and levels are decoded; generic harmonic voices approximate the
+sound, and Yamaha FM instrument timbres remain unsupported. See
+[composer audio](composer-audio.md) for evidence, bounds and validation commands.
+
+
+The final audio review measured 0.27–0.31 seconds of synchronous host rendering
+for the 7.5-second captured melody. Its last note sounds through the end, so a
+deadline anchored before rendering could truncate roughly 30% of that note.
+Real-time score starts now passively sample the monotonic clock after PCM starts,
+round upward to preserve the fractional-tick tail, and add only unaccounted host
+time to the deadline. Timer delivery, clock accounting and deterministic ticks
+remain unchanged. Tests cover rendering delay, prior deterministic offsets,
+clock regression, continuous replay and the fractional boundary.
+
+
+Composer validation: the initial full suite reported 989 passed and one Names
+validator timeout. Its screenshots showed the validator had mistaken WELCOME
+for the idle screen: the idle key descriptor was installed before the first
+home render. The validator now observes original sub_1330D8 calling
+sub_1342C0(1), waits for the following LCD flush and checks each native menu-root
+transition. It then completed all 18 callbacks and exactly three Names openings;
+no production Names behavior or additional delay was introduced.
+
+After the final score-deadline correction, all 225 affected tests passed with
+W5200_FIRMWARE set, including native parser semantics, audio PCM, clock and
+machine integration, continuous audition, C4 preview, manual Stop and two
+identical completed Listens. Both final EXEs passed the normal Composer input
+path, nonzero score output, native completion/freeing, all 15 baseline milestones
+and all five original AT commands. Final evidence and executable hashes are in
+[composer-audio.md](composer-audio.md). An actual WASAPI playback check also
+passed. Instrument timbres remain approximate; no firmware data is embedded.

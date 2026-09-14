@@ -1,7 +1,7 @@
 """PCM audio output and explicitly labeled host key-click fallback.
 
-Firmware channel requests are observed, never acknowledged by this module.
-Unknown music formats remain diagnostic evidence for a future decoder.
+Sampled waves are observed at the original start boundary. A separate scoped
+score device retains the native composer parser, sequence lifecycle and cleanup.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import wave
 
 DEFAULT_AUDIO = dict(enabled=True, volume=0.25, playback=True, keyclick_fallback=True,
                      sample_rate=22050, click_frequency=1000, click_duration_ms=45,
-                     wav_dump=True)
+                     wav_dump=True, smaf_scores=True)
 
 
 def _pcm_bytes(samples):
@@ -183,6 +183,7 @@ class HostAudio:
         self._machine = None
         self._hooks = []
         self.start_policy = None
+        self.score_device = None
         self.trace('audio', 'configuration', **self.config,
                    fallback_description='Configured host key click; not a decoded handset tone')
 
@@ -308,6 +309,29 @@ class HostAudio:
         return self._emit(_pcm_bytes(values), source='firmware_pcm', channel=channel,
                           input_sample_rate=sample_rate, level=level)
 
+    def firmware_score(self, score, *, channel=4, level=1.0):
+        """Render the original decoded note timeline with approximate voices.
+
+        Output/mute failures cannot alter the native sequencer's lifecycle.
+        """
+        from .smaf_score import render_smaf_score
+        try:
+            if not math.isfinite(level) or not 0 <= level <= 1:
+                raise ValueError('Firmware score level must be between zero and one')
+            self.counts['smaf_scores'] += 1
+            self.trace('audio', 'smaf_score_decoded', channel=channel, **score.metadata())
+            if self.closed or not self.config['enabled'] or self.config['volume'] == 0:
+                self.counts['muted'] += 1
+                return False
+            pcm = render_smaf_score(score, self.sample_rate, self.config['volume'] * level)
+            return self._emit(pcm, source='firmware_score', channel=channel,
+                              duration_ms=score.duration_ms, notes=len(score.notes),
+                              tracks=len(score.tracks), level=level,
+                              rendering=score.metadata()['rendering'])
+        except Exception as error:
+            self._error('score_output', error)
+            return False
+
     def stop(self, channel):
         previous = self.channels.pop(channel, None)
         if previous:
@@ -343,7 +367,9 @@ class HostAudio:
         if self._machine is not None:
             raise ValueError('Audio observer is already attached')
         from unicorn import UC_HOOK_CODE
+        from .score_device import NativeScoreDevice
         self._machine = machine
+        self.score_device = NativeScoreDevice(machine, self)
         def command(uc, address, size, user):
             try:
                 channel = machine.cpu.reg(0)
@@ -370,6 +396,9 @@ class HostAudio:
                     raise ValueError('Firmware audio format is not a supported SMAF wave')
                 if not 0 <= level <= 100:
                     raise ValueError('Firmware channel volume is outside the observed 0..100 range')
+                if self.score_device.observe_asset(format_id, pointer, length, repeat,
+                                                    channel, level, blob):
+                    return
                 self.firmware_smaf(blob, channel=channel, level=level / 100)
             except Exception as error:
                 self.counts['unsupported_assets'] += 1
@@ -391,11 +420,14 @@ class HostAudio:
                     wav_path=str(self.wav_path) if self.frames_written else None,
                     frames_written=self.frames_written, recent=list(self.recent), errors=list(self.errors),
                     start_policy=self.start_policy.snapshot() if self.start_policy else None,
-                    firmware_decoder='Bounded mono SMAF/Yamaha ADPCM wave plus PCM/tone sink; complex sequences unsupported')
+                    score_device=self.score_device.snapshot() if self.score_device else None,
+                    firmware_decoder='SMAF/Yamaha ADPCM waves and bounded composer HPS scores with approximate voices')
 
     def close(self):
         if self.closed:
             return
+        if self.score_device is not None:
+            self.score_device.close()
         if self.start_policy is not None:
             self.start_policy.close()
         if self._machine is not None:

@@ -450,18 +450,21 @@ class Machine:
             probe_safe_point=False
             if not self.kernel:
                 if self.resume_guest: self.resume_guest=False
-                elif not self.audio_worker.active and not self.text_input.active:
+                elif not self.audio_worker.active and not self.text_input.active and not self.audio.score_device.active:
                     # A device handler may wake another task before it returns.
                     # The identified audio wait and native timer must still run
                     # while the original SIM service is suspended on that task.
                     if not self.audio_worker.maybe_start():
-                        started=self.text_input.maybe_start()
+                        started=False
+                        if not (self.callbacks.active or self.sim.active or self.at.active or self.network.active):
+                            started=self.audio.score_device.maybe_start()
+                        if not started: started=self.text_input.maybe_start()
                         if not started and not self.sim.active and not self.at.active and not self.network.active:
                             started=self.sim.maybe_start() or self.network.maybe_start() or self.at.maybe_start()
                         if not started and not self.at.active and not self.network.active:
                             started=self.callbacks.maybe_start()
-                        busy=(self.callbacks.active or self.sim.active or self.at.active or self.network.active or self.text_input.active)
-                        waiting=(self.callbacks.queue or self.at.commands or self.network.pending or self.text_input.pending or self.sim.pending_presence is not None)
+                        busy=(self.callbacks.active or self.sim.active or self.at.active or self.network.active or self.text_input.active or self.audio.score_device.active)
+                        waiting=(self.audio.score_device.pending_completion or self.callbacks.queue or self.at.commands or self.network.pending or self.text_input.pending or self.sim.pending_presence is not None)
                         if waiting and not started and not busy:
                             self.safe_point_misses+=1
                             if self.safe_point_misses>=32:
@@ -491,6 +494,9 @@ class Machine:
                 if kind=="hle": self.dispatch_hle(value)
                 elif kind=="callback_return":
                     self.callbacks.on_return()
+                    self.resume_guest=True
+                elif kind=="score_return":
+                    self.audio.score_device.on_return()
                     self.resume_guest=True
                 elif kind=="audio_return":
                     self.audio_worker.on_return()

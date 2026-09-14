@@ -114,3 +114,15 @@ in guest RAM. Both native idle LCDs were inspected. Source NVRAM hashes remained
 unchanged. Reports are in artifacts/package-local-debug and
 artifacts/package-local-release. The executable takes its image path from the
 public CLI; neither firmware nor its runtime captures are in either package.
+
+
+## Composer score playback
+
+The final composer revision passed 225 affected checks with the external BIF,
+including actual preview, continuous audition rollover, Stop and two identical
+Listen replays. The initial full suite had 989 passes and one Names validator
+startup timeout; the validator was corrected to wait for original home rendering
+and passed its nine-step, 18-callback route. This is separate from emulator faults.
+Both final EXEs passed Composer playback, native cleanup, the 15-milestone
+baseline and five-command AT checks. See [composer audio](composer-audio.md)
+for exact scope, evidence paths, hashes and the approximate-voice limitation.

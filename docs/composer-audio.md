@@ -1,0 +1,136 @@
+# Melody composer playback
+
+The composer uses synthesized SMAF score tracks, unlike the sampled ATR/Awa
+sounds previously decoded by the emulator. Its original Listen handler builds
+an iMelody string, sends task8 event `0x1A71`, and converts that string into
+SMAF before starting playback. Note previews use the separate `0x1A73` handler.
+The initial Edit list's ten "No title" slots contain factory melodies. Confirm
+selects a row; a digit pressed on that list may be ignored by its original widget.
+The emulator renders the resulting notes with approximate harmonic voices;
+it does not reproduce the handset's Yamaha FM instrument timbres.
+
+## What the original firmware does with track pointers
+
+Unused pointers are intentional. Original initialization zeroes five track
+slots. The parser fills only slots with present track chunks and sets an
+active-track mask. For MTR1 through MTR4, it moves pointers from slots1..4 to
+slots0..3 and shifts the mask right. It leaves slot4 unchanged. Consequently:
+
+| Input | Five pointer fields after parsing | Active mask |
+|---|---|---|
+| One MTR1 preview | T1, null, null, null, null | `0x01` |
+| Four MTR tracks | T1, T2, T3, T4, T4 | `0x0F` |
+
+The duplicate fifth pointer is an inactive leftover from that shift. It is not
+an extra track. Running the original initializer, parser and validator in
+isolation accepts both layouts, independently of emulator audio policies.
+The single-note preview has a 1,000 ms gate; the captured first melody lasts 7,500 ms.
+
+Most native playback loops test the active mask. One metadata scan in
+`sub_210E80` instead visits all five pointers and reads a halfword at offset44.
+Its instruction at runtime `0x01210FB6` faults at address `0x0000002C` for the
+accepted one-track preview. The historical low-address bus response is unknown;
+the emulator continues to protect low-memory reads. Filling unused pointers
+would misrepresent the accepted native data structure.
+
+This is separate from Listen's silence. The captured four-track Listen has
+non-null pointers, passes that scan, then fails preparation in
+`sub_20D370 -> sub_20E61E(1,64)`. The latter polls the sound-device acknowledgement
+after sending the Yamaha voice definition and returns failure when it never
+arrives. No native playback start follows that failure.
+
+## Supported device behavior
+
+`audio.smaf_scores=true` enables the bounded composer score device by default.
+The original firmware still parses the container, opens its sequence/context,
+changes sequence state, handles repeats, sends completion notifications and
+frees its own resources. The adapter implements verified synthesizer prepare,
+start, stop and rewind operations for an owned, decoded score. It schedules
+end-of-media through the original `sub_210296` callback, preserving repeat=0
+(continuous replay), finite repeats and original completion cleanup. Host mute
+or output-device failure does not change guest playback success or timing.
+In real-time mode, the completion deadline includes time spent rendering and
+starting host PCM. A passive monotonic-clock sample accounts for that delay
+without consuming firmware ticks. The captured 7.5-second melody takes about
+0.30 seconds to render and sounds through its final millisecond; starting its
+deadline before rendering would truncate the last note. Deterministic runs
+retain their virtual-tick scheduling.
+
+Every transaction requires original instruction/caller fingerprints, native
+audio task8/channel4, the preview or converted-composer resource contract, and
+agreement between the parsed active tracks and the supplied runtime buffer.
+Absent pointers remain untouched. Unknown formats and unrelated calls do not
+receive blanket success; the existing unsupported confirmation-score policy
+remains separate. `audio.smaf_scores=false` restores the previous diagnostic
+behavior for investigation.
+
+The HPS decoder validates CRC, chunk bounds, track identities, phrase markers,
+note pitches, gates, rests, program/bank and volume controls. It supports up to
+four melodic tracks, 256 notes, 512 events, sixteen concurrent voices and 60 seconds.
+Unknown event extensions are rejected. Pitches, timing and levels come from the
+original generated score; instrument definitions are reported but represented
+by generic harmonic voices. This is functional composer playback, not complete
+SMAF/chip or analogue emulation.
+
+`audio.wav` captures emitted score PCM chunks, as it does sampled waves. It is
+not a wall-clock recording: repeated chunks, overlap and manual stop timing are
+reported in the trace, not reconstructed in the WAV. Disable host key clicks
+with `--set audio.keyclick_fallback=false` to inspect firmware sound alone.
+
+## Evidence and checks
+
+All addresses named `sub_...` are reference/file offsets. The supplied BIF loads
+with runtime address equal to file offset plus `0x00FFFFF8`. Relevant original
+routines are: Listen154B50, iMelody generation1579A0, download15B8C0/509C8,
+conversion207A84, preview50BD4, parser20FD44, validator210210, prepare210E80,
+start2110D4, stop211170, rewind21165C and completion210296/209956.
+Native note/timing grammar is established by208AEC,208BD4,20C1E0,20E71C,
+20E9B4,20F22C and20FAEC. The reference C is evidence only and is never compiled.
+
+Read-only captures are retained locally in `artifacts/composer-track-state`,
+`artifacts/composer-device-before` and `artifacts/composer-before-raw`.
+`tests/test_score_tracks_firmware.py` checks native parser semantics;
+`tests/test_smaf_score.py` and `tests/test_score_device.py` check decoder bounds,
+PCM and device ownership/lifecycle contracts without embedded firmware assets.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_composer_ui.py C:\firmware\phone.bif --output artifacts/composer-check
+$env:W5200_FIRMWARE='C:\firmware\phone.bif'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q
+```
+
+The UI validator navigates the original menus using physical SDL scancodes;
+assertions require firmware-originated score PCM and native completion rather
+than accepting a host key click as melody playback. Use `--loop-audition`,
+`--preview`, `--stop-first` and `--listen-count 2` for the full lifecycle run.
+
+Both rebuilt executables passed the original Composer Listen path with all
+12 physical press/release callbacks, nonzero score PCM, original completion,
+freed native handles and no audio/ownership diagnostic. Their existing
+bootstrap, LCD, sampled-wave, key and five-command AT checks also passed.
+An actual Windows playback smoke test opened WASAPI and played the decoded
+one-second firmware preview; capture-only tests were not counted as that check.
+
+| Build | EXE SHA-256 |
+|---|---|
+| Debug | `e17a8908ed0fb415baee2695f2f1a1ea5a7108d1fe7d6fad73a91260b0133223` |
+| Release | `99c72296feb64f5f84dce544da6c29396bed9e8d087a2e915e05b8bc8935a2d6` |
+
+Package evidence: `artifacts/composer-final-package-debug/validation.json`,
+`artifacts/composer-final-package-release/validation.json`, and
+`artifacts/composer-final-package-baseline.log`. Windows output evidence:
+`artifacts/composer-device-smoke/validation.json`.
+
+
+The extended source regression also passed automatic repeat=0 rollover, a C4
+preview, explicit F3 Stop before the deadline, and two complete replays of the
+identical edited melody. All 24 key callbacks returned, native ownership was
+released, and the six emitted score segments contained PCM. Its validator waits
+for the firmware to restore the Options descriptor after completion; queuing
+that key immediately had tested an unrelated editor transition instead.
+Evidence: `artifacts/composer-firmware-regression-v2/test_original_composer_preview0/composer/validation.json`.
+
+After the final real-time deadline correction, all 225 affected checks passed
+with the external BIF, including the complete Composer lifecycle, audio PCM,
+original parser, CPU/host-clock integration and device ownership tests
+(`artifacts/composer-final-targeted.log`).

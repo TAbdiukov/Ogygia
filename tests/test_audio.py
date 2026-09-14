@@ -276,3 +276,43 @@ def test_original_firmware_selects_decodable_audio_without_key_fallback(tmp_path
         if machine is not None:
             machine.audio.close()
         trace.close()
+
+
+def _score_sink_fixture():
+    from w5200.smaf_score import SmafNote, SmafScore
+    return SmafScore((SmafNote(1, 0, 0, 100, 69, 127, 0, 0, 127, 127),),
+                     (), (), 100, 1)
+
+
+def test_composer_score_pcm_has_original_pitch_and_firmware_gain(audio_factory):
+    audio = audio_factory(volume=0.5, keyclick_fallback=False)
+    assert audio.firmware_score(_score_sink_fixture(), channel=4, level=0.5)
+    audio.close()
+    with wave.open(str(audio.wav_path), 'rb') as captured:
+        signal = samples(captured.readframes(captured.getnframes()))
+        rate = captured.getframerate()
+    assert len(signal) == 2205
+    assert magnitude(signal, 440, rate) > 20 * magnitude(signal, 510, rate)
+    assert max(abs(value) for value in signal) <= 8192
+    assert audio.counts['firmware_score'] == 1 and audio.counts['host_keyclick'] == 0
+    assert 'approximate' in audio.recent[-1]['rendering']
+
+
+@pytest.mark.parametrize('options', [{'enabled': False}, {'volume': 0}])
+def test_muted_composer_score_still_records_decoding_without_pcm(audio_factory, options):
+    audio = audio_factory(**options)
+    assert not audio.firmware_score(_score_sink_fixture())
+    assert audio.counts['smaf_scores'] == 1
+    assert audio.counts['muted'] == 1
+    assert audio.frames_written == 0
+
+
+def test_composer_output_failure_is_diagnostic_not_a_guest_exception(audio_factory, monkeypatch):
+    import w5200.smaf_score
+    def unavailable(*args):
+        raise RuntimeError('injected host renderer failure')
+    monkeypatch.setattr(w5200.smaf_score, 'render_smaf_score', unavailable)
+    audio = audio_factory()
+    assert not audio.firmware_score(_score_sink_fixture())
+    assert audio.errors[-1]['stage'] == 'score_output'
+    assert audio.frames_written == 0

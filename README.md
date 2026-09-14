@@ -16,8 +16,8 @@ recorded in the [runtime evidence](docs/runtime-discoveries.md).
 - **SIM integration:** card insertion, file exchanges through the original
   driver and configurable operator identity; local registration and the
   firmware's battery gauge complete the idle screen.
-- **Sound:** supported original SMAF/Yamaha ADPCM waves, audible host key tones,
-  volume controls and WAV capture.
+- **Sound:** original SMAF/Yamaha ADPCM waves, composer note playback with
+  approximate voices, audible host key tones, volume controls and WAV capture.
 - **Original AT console:** firmware-parsed commands and replies, enabled by
   default, with scripted input and saved transcripts.
 - **Inspection and automation:** native CPU acceleration, deterministic runs,

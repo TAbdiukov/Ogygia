@@ -13,6 +13,7 @@ Audio is enabled by default at volume `0.25`. The host produces signed 16-bit mo
 | `audio.sample_rate` | `22050` | PCM capture/output rate |
 | `audio.click_frequency` | `1000` | Fallback frequency in Hz |
 | `audio.click_duration_ms` | `45` | Fallback duration, including short fades |
+| `audio.smaf_scores` | `true` | Bounded native composer score device and approximate note synthesis |
 | `audio.wav_dump` | `true` | Write emitted PCM chunks to the output directory |
 
 For example, `--set audio.keyclick_fallback=false` selects firmware-originated sound only. `--set audio.enabled=false` mutes both paths. `--headless` retains WAV capture without opening a device. Key-up and OS repeat transitions produce no click; flip/hook accessory transitions also produce none. The generic click is explicitly tagged `host_keyclick` and is not presented as an authentic LG key tone.
@@ -29,15 +30,25 @@ The original firmware probe `artifacts/audio-request-probe/firmware-audio-reques
 
 The observed asset contains one mono ATR track, one Awa wave with 997 Yamaha ADPCM bytes, and one simple play/NOP/end sequence. It decodes to 1994 samples at 8000 Hz. The complete 400-quanta firmware/key run captured 5496 resampled original-wave frames plus 992 host-click frames: 6488 frames total, with all GUI/key milestones passing and no audio errors. Evidence is in `artifacts/firmware-audio-startup/summary.json` and `audio.wav`.
 
-## Supported scope
+## Sampled-wave scope
 
-The decoder accepts a bounded single mono SMAF audio wave at 8000, 11025, 22050, or 44100 Hz. It validates chunk bounds and the single-wave sequence shape, then decodes the selected Yamaha ADPCM wave. It rejects score tracks, stereo, multiple waves/tracks, unfamiliar sequences and formats, and samples longer than five seconds. The trailing SMAF CRC is retained but is not verified.
+The decoder accepts a bounded single mono SMAF audio wave at 8000, 11025, 22050, or 44100 Hz. It validates chunk bounds and the single-wave sequence shape, then decodes the selected Yamaha ADPCM wave. The sampled-wave decoder rejects score tracks, stereo, multiple waves/tracks, unfamiliar sequences and formats, and samples longer than five seconds. The trailing SMAF CRC is retained but is not verified.
 
-This renders the selected original wave. SMAF event delays, gate durations, repeat scheduling, instrument synthesis, DSP timing and analogue output characteristics remain unsupported. The `repeat` argument and sequence timing are recorded rather than guessed. Linear resampling supplies the host output rate; it is not an analogue reconstruction model. Firmware channel volume scales the original wave before the configured master volume.
+This sampled-wave path renders the selected original wave. Its SMAF event delays, gate durations, repeat scheduling, instrument synthesis, DSP timing and analogue output characteristics remain unsupported. The `repeat` argument and sequence timing are recorded rather than guessed. Linear resampling supplies the host output rate; it is not an analogue reconstruction model. Firmware channel volume scales the original wave before the configured master volume.
 
 `HostAudio.firmware_pcm` and `firmware_tone` are explicit sinks for future evidence-backed decoders. Unknown assets stay diagnostic; the host click remains a separately configurable fallback. The tested digit press/release reached the original GUI key route `sub_1BFCA4`, but generated no additional calls to the instrumented start/barrier boundaries in that run. This does not establish that every handset key-tone path is decoded.
 
 The container layout and predictor arithmetic were checked against primary FFmpeg sources: [SMAF demuxer](https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/mmf.c), [ADPCM decoder](https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/adpcm.c), and [ADPCM tables](https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/adpcm_data.c). Playback behavior follows the [pygame-ce mixer documentation](https://pyga.me/docs/ref/mixer.html).
+
+## Melody composer scores
+
+Composer Listen and note preview additionally use a bounded HPS score device.
+Original firmware parsing, conversion, sequence state, repeats and completion
+cleanup remain active. The host renders the decoded pitch/gate/rest/volume
+sequence with approximate harmonic voices; Yamaha FM instrument timbres remain
+unimplemented. See [composer audio](composer-audio.md) for track-pointer evidence,
+transaction guards, limits and reproduction. This path does not use the host
+key-click fallback or the unsupported confirmation-score failure policy.
 
 ## Integration and validation
 
