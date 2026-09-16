@@ -26,8 +26,8 @@ the source and SHA-256 of each retained file.
 | libxmp / WavPack | 4.6.3 / 5.6.0 | Versions queried from the installed DLLs. Their versioned upstream copyright and license texts are retained in `licenses/pygame-ce/dependencies/`. |
 | FreeSans default font | Embedded revision 0.4 | pygame includes `freesansbold.ttf`. Its embedded metadata identifies Copyright 2002 Free Software Foundation and GNU General Public License; [extracted metadata](licenses/pygame-ce/FreeSans-embedded-NOTICE.json) preserves the exact terms, copyright, and license URL. No font exception or license-version choice is inferred from those fields. |
 | Pillow | 12.3.0 | [Installed LICENSE](licenses/pillow/licenses/LICENSE) includes the MIT-CMU Pillow/PIL terms and the wheel's incorporated-library notices. Preserve the entire file. |
-| CPython | 3.14.6 | [Installed LICENSE.txt](licenses/python/LICENSE.txt) includes the PSF terms, historical notices, and Windows distributable-code notices. [Installed documentation license page](licenses/python/incorporated-software-licenses.html) preserves additional incorporated-software acknowledgements. |
-| Tcl/Tk | Included by the inspected CPython/PyInstaller build | [Installed license.terms](licenses/tcl-tk/license.terms). Inclusion in a future build depends on PyInstaller's collected modules. |
+| CPython | 3.14.7 | [Installed LICENSE.txt](licenses/python/LICENSE.txt) includes the PSF terms, historical notices, and Windows distributable-code notices. [Installed documentation license page](licenses/python/incorporated-software-licenses.html) preserves additional incorporated-software acknowledgements. |
+| Tcl/Tk | 9.0, included by the inspected CPython/PyInstaller build | [Installed license.terms](licenses/tcl-tk/license.terms), retained from `tcl/tk9.0/demos/license.terms`. Inclusion in future builds depends on PyInstaller's collected modules. |
 | PyInstaller | 6.22.3 | [COPYING.txt](licenses/pyinstaller/licenses/COPYING.txt) includes GPLv2-or-later, the bootloader exception, and Apache-2.0 terms for runtime hooks/additional runtime modules. The bootloader exception applies to the identified PyInstaller files; it does not change other dependencies' terms. |
 | altgraph | 0.17.5 | [MIT license](licenses/altgraph/LICENSE). Build dependency. |
 | packaging | 26.3 | [License choice](licenses/packaging/licenses/LICENSE), [Apache-2.0](licenses/packaging/licenses/LICENSE.APACHE), [BSD-2-Clause](licenses/packaging/licenses/LICENSE.BSD). Build/runtime inclusion depends on the frozen dependency graph. |
@@ -51,7 +51,7 @@ were not rewritten. Upstream source locations:
 - [Unicorn 2.1.4](https://github.com/unicorn-engine/unicorn/tree/2.1.4)
 - [pygame-ce 2.5.8](https://github.com/pygame-community/pygame-ce/tree/2.5.8)
 - [Pillow 12.3.0](https://github.com/python-pillow/Pillow/tree/12.3.0)
-- [CPython 3.14.6](https://github.com/python/cpython/tree/v3.14.6)
+- [CPython 3.14.7](https://github.com/python/cpython/tree/v3.14.7)
 - [PyInstaller 6.22.3](https://github.com/pyinstaller/pyinstaller/tree/v6.22.3)
 
 The original emulator sources and build scripts accompany this project.

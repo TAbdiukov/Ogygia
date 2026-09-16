@@ -260,15 +260,15 @@
     },
     {
       "file": "python/LICENSE.txt",
-      "source": "installed CPython 3.14.6: LICENSE.txt",
+      "source": "installed CPython 3.14.7: LICENSE.txt",
       "bytes": 35407,
       "sha256": "935cf13e19f8c31b497d20b05d73623431a226b230c3599bc30fa3348979bc68"
     },
     {
       "file": "python/incorporated-software-licenses.html",
-      "source": "installed CPython 3.14.6: Doc\\html\\license.html",
-      "bytes": 89180,
-      "sha256": "6a849a0b6c96635e251e251e742fcbe5c7b67f6dca67c18c00ad70dde4897c59"
+      "source": "installed CPython 3.14.7: Doc\\html\\license.html",
+      "bytes": 92530,
+      "sha256": "8e1ac19941df41a4b4e7e21e2b389fc59e40664f5c816007e4205afc997b3fce"
     },
     {
       "file": "pywin32-ctypes/LICENSE.txt",
@@ -284,7 +284,7 @@
     },
     {
       "file": "tcl-tk/license.terms",
-      "source": "installed CPython 3.14.6: tcl\\tk8.6\\license.terms",
+      "source": "installed CPython 3.14.7: tcl\\tk9.0\\demos\\license.terms",
       "bytes": 2307,
       "sha256": "0d1e4405f6273f091732764ed89b57066be63ce64869be6c71ea337dc4f2f9b5"
     },

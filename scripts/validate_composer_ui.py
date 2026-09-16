@@ -26,6 +26,12 @@ from w5200.display import PygameUI
 from w5200.machine import Machine
 from w5200.smaf_score import decode_smaf_score
 from w5200.trace import Trace
+from ui_validation_probe import NativeIdleProbe
+from validate_language_ui import NativeMenuProbe
+
+
+# Original main menu and the seven enabled children of Fun root 0x0800B1CC.
+MENU_COUNTS = {'menu': 8, 'fun_7': 7}
 
 
 class ComposerTrace(Trace):
@@ -179,10 +185,13 @@ def main():
     machine = Machine(args.firmware, config, trace)
     trace.machine = machine
     observer = ComposerObserver(machine, trace)
+    idle = NativeIdleProbe(machine)
+    menu = NativeMenuProbe(machine)
     ui = PygameUI(machine.display, config['input'], config)
     sequence = composer_steps(args.preview, args.listen_count, args.stop_first)
     steps, playbacks, wav_segments = [], [], []
     pending = release = awaiting = ready = interrupted = awaiting_loop = loop_audition = None
+    idle_ready = None
     error, reason = None, 'wall_budget'
     started = time.monotonic()
 
@@ -204,9 +213,9 @@ def main():
                                                    key=ui.pg.K_z, unicode=''))
                 release = None
             if ready is None:
-                if (machine.sim.firmware_ready and machine.network.registered
-                        and machine.milestones.get('nonblank_frame') and machine.u32(0x08131F20) == 0):
-                    ready = now + 2.5
+                idle_ready = idle.ready()
+                if idle_ready is not None:
+                    ready = now
                 continue
             if now < ready or release is not None:
                 continue
@@ -252,6 +261,18 @@ def main():
                 awaiting = None
             if pending is not None:
                 if now < pending['seconds'] + 1.5 or machine.callbacks.completed_keys < pending['callbacks_before'] + 2:
+                    continue
+                if pending['name'] in MENU_COUNTS:
+                    rendered = menu.ready_after(pending['render_before'], MENU_COUNTS[pending['name']])
+                    if rendered is None:
+                        continue
+                    pending['menu_after'] = rendered
+                if not pending.get('audio') and (
+                        machine.display.counts['main'] <= pending['frame_before']
+                        or machine.display.frames['main'].digest == pending['digest_before']):
+                    # Native callbacks can return while Composer initialization
+                    # or its destination render is still pending. Keep running
+                    # until the original frame arrives or the wall budget ends.
                     continue
                 if pending.get('stop'):
                     assert interrupted is not None, 'Stop has no active Listen to interrupt'
@@ -336,6 +357,7 @@ def main():
             # observation; require the original completed callbacks and route.
             pending = dict(item, seconds=now, tick=machine.virtual_ticks,
                            sequence_before=trace.seq, descriptor=descriptor,
+                           render_before=menu.serial, frame_before=machine.display.counts['main'],
                            callbacks_before=machine.callbacks.completed_keys,
                            digest_before=machine.display.frames['main'].digest,
                            audio_before=dict(machine.audio.counts),
@@ -357,6 +379,8 @@ def main():
         device_snapshot = machine.audio.score_device.snapshot() if machine.audio.score_device is not None else None
         cleanup_snapshot = native_cleanup(machine)
         observer.close()
+        idle.close()
+        menu.close()
         machine.audio.close()
         if reason == 'composer_sequence_completed':
             try:
@@ -377,6 +401,7 @@ def main():
                       score_device=device_snapshot, cleanup=cleanup_snapshot,
                       audio=machine.audio.snapshot(), callbacks=machine.callbacks.snapshot(),
                       milestones=machine.milestones, quanta=machine.quanta, ticks=machine.virtual_ticks,
+                      idle_ready=idle_ready,
                       source_nvram_preserved=preserved, source_nvram_sha256=source_hash,
                       profile=str(args.profile) if args.profile else None,
                       wall_seconds=time.monotonic() - started,

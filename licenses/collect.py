@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib.metadata as metadata
 import json
+import re
 import sys
 import struct
 import urllib.request
@@ -19,6 +20,20 @@ def retain(relative, data, source):
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
     return {'file': relative, 'source': source, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+def find_tk_license(base):
+    """Support the root Tk 8.6 notice and the Tk 9 demo-tree notice."""
+    directories = sorted((base / 'tcl').glob('tk[0-9]*'),
+                         key=lambda path: tuple(map(int, re.findall(r'\d+', path.name))),
+                         reverse=True)
+    for directory in directories:
+        for relative in ('license.terms', 'demos/license.terms'):
+            source = directory / relative
+            if source.is_file():
+                return source
+    return None
+
 
 packages = ['unicorn', 'pygame-ce', 'pillow', 'pyinstaller', 'altgraph', 'packaging', 'pyinstaller-hooks-contrib', 'pefile', 'pywin32-ctypes']
 versions = {}
@@ -38,7 +53,12 @@ for name in packages:
             relative = name + '/' + '/'.join(path.parts[1:])
             records.append(retain(relative, source.read_bytes(), 'installed wheel: ' + str(file)))
 base = Path(sys.base_prefix)
-for source, relative in [(base/'LICENSE.txt', 'python/LICENSE.txt'), (base/'Doc/html/license.html', 'python/incorporated-software-licenses.html'), (base/'tcl/tk8.6/license.terms', 'tcl-tk/license.terms')]:
+local_notices = [(base/'LICENSE.txt', 'python/LICENSE.txt'),
+                 (base/'Doc/html/license.html', 'python/incorporated-software-licenses.html')]
+tk_license = find_tk_license(base)
+if tk_license is not None:
+    local_notices.append((tk_license, 'tcl-tk/license.terms'))
+for source, relative in local_notices:
     if source.is_file():
         records.append(retain(relative, source.read_bytes(), 'installed CPython ' + sys.version.split()[0] + ': ' + str(source.relative_to(base))))
 

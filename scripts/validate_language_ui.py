@@ -9,6 +9,7 @@ from w5200.machine import Machine
 from w5200.display import PygameUI
 from w5200.trace import Trace
 from audio_cleanup_probe import AudioCleanupProbe
+from ui_validation_probe import NativeIdleProbe
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_R0
 
@@ -89,8 +90,8 @@ def main():
  state=a.output/'phone.nv'
  if a.nvram:shutil.copy2(a.nvram,state)
  c['nvram'].update(path=str(state),fresh=not bool(a.nvram))
- trace=Trace(a.output);m=Machine(a.firmware,c,trace);cleanup=AudioCleanupProbe(m);menu=NativeMenuProbe(m);ui=PygameUI(m.display,c['input'])
- started=time.monotonic();steps=[];phase=0;next_tick=0;release=None;ready_tick=None;reason='wall_budget';error=None
+ trace=Trace(a.output);m=Machine(a.firmware,c,trace);cleanup=AudioCleanupProbe(m);menu=NativeMenuProbe(m);idle=NativeIdleProbe(m);ui=PygameUI(m.display,c['input'])
+ started=time.monotonic();steps=[];phase=0;next_tick=0;release=None;idle_ready=None;reason='wall_budget';error=None
  sequence=[('menu','F1'),('settings_4','KP4'),('phone_settings_3','KP9'),('language_4','KP4'),('english_2','DOWN'),('confirm_english','RETURN'),('back_phone_settings','BACKSPACE'),('back_settings','BACKSPACE')]
  if a.check_saved:sequence=sequence[:2]
  expected_counts=[8,7,4,2,2,4,7,8]
@@ -101,9 +102,8 @@ def main():
     ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYUP,scancode=release[0],key=ui.pg.K_z,unicode=''))
     release=None
    if not phase:
-    if not (m.sim.firmware_ready and m.milestones.get('nonblank_frame') and m.u32(0x08131f20)==0):continue
-    if ready_tick is None:ready_tick=m.virtual_ticks
-    if m.virtual_ticks-ready_tick<250:continue
+    idle_ready=idle.ready()
+    if idle_ready is None:continue
     m.display.frames['main'].image.save(a.output/'00-before-menu.png');phase=1
    if m.virtual_ticks<next_tick or release:continue
    if phase>1:
@@ -140,8 +140,9 @@ def main():
   error=str(exc);reason='diagnostic'
  finally:
   if 'main' in m.display.frames:m.display.frames['main'].image.save(a.output/'final.png')
-  m.audio.close();m.flash.save();m.snapshot(reason);ui.close();cleanup.close();menu.close();trace.close()
+  m.audio.close();m.flash.save();m.snapshot(reason);ui.close();cleanup.close();menu.close();idle.close();trace.close()
   result=dict(reason=reason,error=error,language=m.read(0x081325BA,1)[0],language_mirror=m.read(0x080D7A55,1)[0],audio_cleanup=cleanup.snapshot(),steps=steps,quanta=m.quanta,ticks=m.virtual_ticks,milestones=m.milestones,callbacks=m.callbacks.snapshot(),sim=m.sim.snapshot(),audio=m.audio.snapshot(),wall_seconds=time.monotonic()-started)
+  result['idle_ready']=idle_ready
   (a.output/'validation.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
   print('LANGUAGE_RESULT',json.dumps({k:result[k] for k in ['reason','error','quanta','ticks','wall_seconds']}),flush=True)
  return 0 if reason=='language_sequence_completed' else 1

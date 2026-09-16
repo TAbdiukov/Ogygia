@@ -18,6 +18,11 @@ from w5200.config import load_config
 from w5200.display import PygameUI
 from w5200.machine import Machine
 from w5200.trace import Trace
+from ui_validation_probe import NativeIdleProbe
+from validate_language_ui import NativeMenuProbe
+
+# Original main menu and the seven enabled children of Fun root 0x0800B1CC.
+MENU_COUNTS = {"menu": 8, "fun_7": 7}
 
 PHONE_SCANCODES = {
     "0": "KP0", "1": "KP7", "2": "KP8", "3": "KP9", "4": "KP4",
@@ -69,10 +74,13 @@ def main():
     config["nvram"].update(path=str(args.output / "phone.nv"), fresh=True)
     trace = Trace(args.output)
     machine = Machine(args.firmware, config, trace)
+    idle = NativeIdleProbe(machine)
+    menu = NativeMenuProbe(machine)
     ui = PygameUI(machine.display, config["input"], config)
     sequence = converter_steps()
     started = time.monotonic()
     ready_tick = None
+    idle_ready = None
     pending = None
     release = None
     steps = []
@@ -93,10 +101,9 @@ def main():
                     ui.pg.KEYUP, scancode=release[0], key=ui.pg.K_z, unicode=""))
                 release = None
             if ready_tick is None:
-                if (machine.sim.firmware_ready
-                        and machine.milestones.get("nonblank_frame")
-                        and machine.u32(0x08131F20) == 0):
-                    ready_tick = machine.virtual_ticks + 250
+                idle_ready = idle.ready()
+                if idle_ready is not None:
+                    ready_tick = machine.virtual_ticks
                 continue
             if machine.virtual_ticks < ready_tick or release:
                 continue
@@ -106,6 +113,18 @@ def main():
                 # does not mean the firmware menu is ready for another key.
                 if (time.monotonic() < pending["posted_at"] + 1.0
                         or machine.callbacks.completed_keys < pending["callbacks_before"] + 2):
+                    continue
+                if pending["name"] in MENU_COUNTS:
+                    rendered = menu.ready_after(pending["render_before"], MENU_COUNTS[pending["name"]])
+                    if rendered is None:
+                        continue
+                    pending["menu_after"] = rendered
+                if pending.get("expect_change", True) and (
+                        machine.display.counts["main"] <= pending["frame_before"]
+                        or machine.display.frames["main"].digest == pending["digest_before"]):
+                    # A returned key callback need not have reached the GUI's
+                    # destination render yet. Preserve the frame assertion,
+                    # bounded by the existing overall wall budget.
                     continue
                 pending["digest_after"] = capture(
                     f"{len(steps) + 1:02d}-" + pending["name"])
@@ -137,6 +156,7 @@ def main():
                 capture("00-idle")
             pending = dict(sequence[len(steps)], tick=machine.virtual_ticks,
                            posted_at=time.monotonic(),
+                           render_before=menu.serial, frame_before=machine.display.counts["main"],
                            digest_before=machine.display.frames["main"].digest,
                            callbacks_before=machine.callbacks.completed_keys,
                            compatibility_branches_before=getattr(machine.cpu, "thumb_bx_pc_branches", 0))
@@ -155,6 +175,8 @@ def main():
         machine.audio.close()
         machine.flash.save()
         machine.snapshot(reason)
+        idle.close()
+        menu.close()
         ui.close()
         trace.close()
         result = dict(reason=reason, error=error, steps=steps, pending=pending,
@@ -163,6 +185,7 @@ def main():
                       thumb_bx_pc_branches=getattr(machine.cpu, "thumb_bx_pc_branches", 0),
                       last_compatibility_event=machine.cpu.last_compatibility_event,
                       milestones=machine.milestones,
+                      idle_ready=idle_ready,
                       callbacks=machine.callbacks.snapshot(),
                       sim=machine.sim.snapshot(), audio=machine.audio.snapshot(),
                       wall_seconds=time.monotonic() - started)

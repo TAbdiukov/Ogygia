@@ -1,4 +1,4 @@
-"""Build the optional CRT-free x64 observer DLL with locally installed MSVC.
+"""Build the optional CRT-free x64 observer DLL with local MSVC or explicit Zig.
 
 No firmware, compiler download, SDK libraries, Python headers, or runtime CRT is
 required. Build metadata records source and output hashes. Source execution has
@@ -64,11 +64,19 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--optional", action="store_true",
                         help="succeed with a Python fallback when no local MSVC compiler exists")
+    parser.add_argument("--zig", type=Path, metavar="PATH",
+                        help="use this existing Zig executable instead of discovering MSVC")
     args = parser.parse_args(argv)
+    zig = args.zig.resolve() if args.zig is not None else None
+    if zig is not None and not zig.is_file():
+        parser.error(f"Zig compiler is not an existing file: {zig}")
     if cached_build(SOURCE, OUTPUT) is not None:
         print("Reusing verified native observers: " + str(OUTPUT / "w5200_native.dll"))
         return 0
-    toolchain = find_msvc() if sys.platform == "win32" else None
+    if zig is not None:
+        toolchain = zig, zig
+    else:
+        toolchain = find_msvc() if sys.platform == "win32" else None
     if toolchain is None:
         message = "Native observers unavailable: local MSVC x64 compiler/linker not found; Python hooks remain supported."
         if (OUTPUT / "w5200_native.dll").exists():
@@ -79,18 +87,36 @@ def main(argv=None):
             return 0
         parser.error(message)
     compiler, linker = toolchain
+    compiler_details = {"compiler_kind": "msvc", "target": "x86_64-windows-msvc"}
+    if zig is not None:
+        try:
+            version = subprocess.run([str(zig), "version"], check=True,
+                                     capture_output=True, text=True).stdout.strip()
+        except (OSError, subprocess.CalledProcessError) as error:
+            parser.error(f"Cannot execute Zig compiler {zig}: {error}")
+        compiler_details.update(compiler_kind="zig", compiler_version=version,
+                                linker_kind="lld-link")
     OUTPUT.mkdir(parents=True, exist_ok=True)
     obj = OUTPUT / "hooks.obj"
     dll = OUTPUT / "w5200_native.dll"
-    commands = [
-        [str(compiler), "/nologo", "/O2", "/GS-", "/Zl", "/Brepro", "/c",
-         str(SOURCE), "/Fo" + str(obj)],
-        [str(linker), "/NOLOGO", "/DLL", "/NOENTRY", "/NODEFAULTLIB",
-         "/MACHINE:X64", "/Brepro", "/OUT:" + str(dll), str(obj)],
-    ]
+    if zig is not None:
+        commands = [
+            [str(zig), "cc", "-target", "x86_64-windows-msvc", "-O2",
+             "-fno-stack-protector", "-nostdlib", "-nostdinc", "-c", str(SOURCE), "-o", str(obj)],
+            [str(zig), "lld-link", "/NOLOGO", "/DLL", "/NOENTRY", "/NODEFAULTLIB",
+             "/MACHINE:X64", "/Brepro", "/OUT:" + str(dll), str(obj)],
+        ]
+    else:
+        commands = [
+            [str(compiler), "/nologo", "/O2", "/GS-", "/Zl", "/Brepro", "/c",
+             str(SOURCE), "/Fo" + str(obj)],
+            [str(linker), "/NOLOGO", "/DLL", "/NOENTRY", "/NODEFAULTLIB",
+             "/MACHINE:X64", "/Brepro", "/OUT:" + str(dll), str(obj)],
+        ]
     for command in commands:
         subprocess.run(command, check=True)
     metadata = {"abi": ABI_VERSION, "compiler": str(compiler), "linker": str(linker),
+        **compiler_details,
         "source": str(SOURCE.relative_to(ROOT)),
         "source_sha256": hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
         "dll_sha256": hashlib.sha256(dll.read_bytes()).hexdigest(),

@@ -1,6 +1,9 @@
 # Optional native CPU observers
 
-The Windows packages include a small DLL built from `src/w5200/native/hooks.c`.
+Windows packages built with a local MSVC x64 toolchain or explicitly selected
+Zig include a small DLL built from `src/w5200/native/hooks.c`. Builds without a
+toolchain use the supported Python observer fallback; each release identifies
+which backend it includes.
 It reduces Python callback overhead without replacing guest instructions or
 changing ARM7 load behavior:
 
@@ -25,11 +28,29 @@ From the project directory:
 .\scripts\build.ps1 debug
 ```
 
-The build script discovers an existing MSVC x64 compiler and linker. It does not
-install a toolchain. The DLL needs no C runtime, Python headers, Windows SDK
-libraries or Unicorn import library. `build/native/build.json` records compiler
-paths, exact arguments, and source/DLL hashes. `/Brepro` enables deterministic
-compiler and linker output. A matching ABI, source hash, DLL hash and DLL size
+The default build script discovers an existing MSVC x64 compiler and linker.
+Alternatively, supply an already downloaded/extracted Zig executable explicitly.
+The portable build uses Zig 0.14.1, targeting `x86_64-windows-msvc` with `zig cc`
+and its `lld-link` subcommand:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/build_native_hooks.py --zig .\build\tools\zig-0.14.1\ziglang\zig.exe
+.\scripts\build.ps1 debug
+.\scripts\build.ps1 release
+```
+
+Download or extract the compiler separately; neither build script downloads or
+installs a toolchain. The example path is an ignored local tool directory, not
+a compiler bundled with the emulator. An invalid explicit `--zig` path is an
+error even with `--optional`. Omitting `--zig` keeps MSVC discovery as the default;
+the packaging script can reuse a verified DLL previously built with either compiler.
+
+The DLL needs no C runtime, Python headers, Windows SDK headers/libraries or
+Unicorn import library. Zig compilation explicitly disables standard include
+and library paths; linking uses `/NOENTRY` and `/NODEFAULTLIB`.
+`build/native/build.json` records compiler paths, selected target, exact
+arguments, source/DLL hashes and the Zig version when selected. MSVC compilation
+and both linkers use `/Brepro`. A matching ABI, source hash, DLL hash and DLL size
 allow reuse of the existing build, including while another emulator process
 has it loaded. Changed or incomplete artifacts are rebuilt. The packaged DLL resides under
 `_internal/w5200/native/w5200_native.dll`.

@@ -21,6 +21,14 @@ from w5200.config import load_config
 from w5200.display import PygameUI
 from w5200.machine import Machine
 from w5200.trace import Trace
+from ui_validation_probe import NativeIdleProbe
+from validate_language_ui import NativeMenuProbe
+
+
+MENU_COUNTS = {
+    'menu': 8, 'fun_7': 7, 'my_folder_1': 5,
+    'back_to_fun': 7, 'my_folder_reopen': 5, 'back_to_fun_again': 7,
+}
 
 
 class RingtoneTrace(Trace):
@@ -107,10 +115,12 @@ def main():
     trace = RingtoneTrace(args.output)
     machine = Machine(args.firmware, config, trace)
     observer = CleanupObserver(machine, trace)
+    idle_probe = NativeIdleProbe(machine)
+    menu_probe = NativeMenuProbe(machine)
     ui = PygameUI(machine.display, config['input'], config)
     sequence = ringtone_steps()
     started = time.monotonic()
-    ready_tick = pending = release = None
+    idle = pending = release = None
     descriptor_wait_start = None
     steps = []
     error, reason = None, 'wall_budget'
@@ -128,20 +138,29 @@ def main():
                 ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYUP,
                     scancode=release[0], key=ui.pg.K_z, unicode=''))
                 release = None
-            if ready_tick is None:
-                if (machine.sim.firmware_ready and machine.milestones.get('nonblank_frame')
-                        and machine.u32(0x08131F20) == 0):
-                    ready_tick = machine.virtual_ticks + 250
-                continue
-            if machine.virtual_ticks < ready_tick or release: continue
+            if idle is None:
+                idle = idle_probe.ready()
+                if idle is None:
+                    continue
+            if release: continue
             if pending is not None:
                 # Preserve the human-paced one-second pause at any clock rate.
                 # Key callbacks can finish before menu dispatch/drawing settles.
                 if (time.monotonic() - started < pending['host_seconds'] + 1.0
                         or machine.callbacks.completed_keys < pending['callbacks_before'] + 2):
                     continue
+                if pending['name'] in MENU_COUNTS:
+                    menu = menu_probe.ready_after(pending['render_before'], MENU_COUNTS[pending['name']])
+                    if menu is None:
+                        continue
+                    pending['menu_after'] = menu
                 if (pending.get('expected_digest') and machine.display.frames['main'].digest
                         != pending['expected_digest']):
+                    continue
+                # A completed key callback does not mean the firmware has
+                # finished dispatching and drawing its destination screen.
+                # Keep waiting within the existing wall budget for that frame.
+                if machine.display.frames['main'].digest == pending['digest_before']:
                     continue
                 pending.update(digest_after=capture(f'{len(steps)+1:02d}-'+pending['name']),
                     callbacks_after=machine.callbacks.completed_keys,
@@ -181,6 +200,7 @@ def main():
             if not steps: capture('00-idle')
             pending = dict(item, tick=machine.virtual_ticks,
                 host_seconds=time.monotonic()-started,
+                render_before=menu_probe.serial,
                 digest_before=machine.display.frames['main'].digest,
                 callbacks_before=machine.callbacks.completed_keys,
                 descriptor_wait_ticks=(machine.virtual_ticks-descriptor_wait_start
@@ -206,12 +226,14 @@ def main():
     finally:
         if 'main' in machine.display.frames: capture('final')
         observer.close()
+        idle_probe.close()
+        menu_probe.close()
         machine.audio.close()
         machine.flash.save()
         machine.snapshot(reason)
         ui.close()
         trace.close()
-        result = dict(reason=reason, error=error, strict=args.strict, steps=steps, pending=pending,
+        result = dict(reason=reason, error=error, strict=args.strict, idle=idle, steps=steps, pending=pending,
             expected_steps=len(sequence), quanta=machine.quanta, ticks=machine.virtual_ticks,
             tolerated_count=len(trace.tolerated), tolerated=trace.tolerated,
             cleanup=observer.snapshot(), cpu=machine.cpu.snapshot(), milestones=machine.milestones,

@@ -780,3 +780,31 @@ checks. Both final EXEs passed runtime self-test, 15 bootstrap/GUI/key milestone
 all five original AT commands and normal window closure with saved NVRAM and
 brief successful console reporting. Final baseline instruction totals and
 frame hashes match the previous executable. See [validation](validation.md).
+
+## Release-host UI validation readiness (2026-09-16)
+
+The new release host reproduced startup races in the Composer, Converter,
+Language and Ringtone validators. The Converter's alleged idle capture still
+showed WELCOME, and its final frame was the original Enter number editor. Its
+zero conversion-thunk count therefore correctly rejected a route that never
+entered Converter. Language likewise sent its first F1 during startup loading.
+Composer reached its native score initialization but the validator asserted an
+LCD change before the original destination flush. No guest trap explained these
+failures; original numeric and ringtone policy checks continued to pass.
+
+These validation scripts now reuse the Names regression's evidenced home gate:
+observe original sub_1342C0(1), wait for a later main flush, and require the live
+home state and idle key mapping. Composer/Converter main/Fun transitions and
+Ringtone's Menu/Fun/My Folder transitions also wait for the original active list,
+render event, later flush and committed input resources. The native My Folder
+list has five entries; capturing it before its render instead recorded the Fun
+animation and made the subsequent frame round-trip comparison impossible.
+The scripts retain their existing bounded budgets and semantic assertions.
+This changes test-driver readiness only; no guest state, timing, opcode policy
+or host input behavior is patched. See [release validation](releases/v0.1.0.md).
+
+Validation covered all 1,157 test cases without skips: 1,156 passed in the final
+full run, and the remaining Ringtone test passed after the final capture fix,
+including both two complete original cleanup cycles and the strict-policy
+diagnostic. Both rebuilt native-observer EXEs passed all 15 baseline milestones,
+five original AT commands and identical LCD/audio hashes.
