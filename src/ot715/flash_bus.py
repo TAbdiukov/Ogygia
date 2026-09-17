@@ -1,0 +1,160 @@
+"""Executable NOR bus views without persisting command/status overlay bytes.
+
+Unicorn's mapped RAM stores cannot be cancelled by a memory-write hook. Each
+guest command is therefore followed by restoration from the committed NOR
+array, before the next instruction and again at every machine run boundary.
+Only real device completion changes the backing array and translated code.
+"""
+from dataclasses import dataclass
+
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+
+from phoneemu.errors import Trap
+
+
+@dataclass(frozen=True)
+class FlashMapping:
+    guest_base: int
+    size: int
+    physical_base: int
+
+
+class FlashBus:
+    def __init__(self, machine, flash, mappings):
+        self.machine, self.flash = machine, flash
+        self.uc, self.cpu = machine.uc, machine.cpu
+        self.mappings = tuple(FlashMapping(*mapping) for mapping in mappings)
+        for index, mapping in enumerate(self.mappings):
+            if (any(type(value) is not int for value in (
+                    mapping.guest_base, mapping.size, mapping.physical_base))
+                    or mapping.guest_base < 0 or mapping.size <= 0
+                    or mapping.guest_base + mapping.size > 1 << 32
+                    or not flash.base <= mapping.physical_base
+                    or mapping.physical_base + mapping.size > flash.base + flash.size):
+                raise ValueError('Flash bus views must fit the guest address space and physical NOR')
+            if any(mapping.guest_base < old.guest_base + old.size
+                   and old.guest_base < mapping.guest_base + mapping.size
+                   for old in self.mappings[:index]):
+                raise ValueError('Flash bus guest views cannot overlap')
+        self._pending = []
+        self._hooks = []
+        self._callback_depth = 0
+        self._previous_change = flash.on_change
+        self._previous_memory_read = self.cpu.memory_read
+        self._sync(flash.base, bytes(flash.data))
+        flash.on_change = self._changed
+        # ARM7 unaligned-load correction uses an explicit host read after its
+        # cancelled native transaction. It must still see the device's status.
+        self.cpu.memory_read = self._corrected_read
+        # Install before translation: a dynamic hook at PC + instruction size
+        # misses loads that write PC and can miss an already translated block.
+        # This OT-only observer repairs at the next actual instruction, whatever
+        # its address; the usual path only checks an empty pending list.
+        self._hooks.append(self.uc.hook_add(UC_HOOK_CODE, self._before_next_instruction))
+        for mapping in self.mappings:
+            self._hooks.append(self.uc.hook_add(UC_HOOK_MEM_READ, self._read,
+                begin=mapping.guest_base, end=mapping.guest_base + mapping.size - 1,
+                user_data=mapping))
+            self._hooks.append(self.uc.hook_add(UC_HOOK_MEM_WRITE, self._write,
+                begin=mapping.guest_base, end=mapping.guest_base + mapping.size - 1,
+                user_data=mapping))
+
+    def _translate(self, mapping, address, width):
+        if width <= 0 or not mapping.guest_base <= address < address + width <= mapping.guest_base + mapping.size:
+            raise Trap(f'OT715 NOR access crosses mapped view: {address:#010x}, width={width}')
+        return mapping.physical_base + address - mapping.guest_base
+
+    def _sync(self, address, data, *, invalidate=True):
+        """Synchronize committed bytes, including separate/shared alias views."""
+        for mapping in self.mappings:
+            start = max(address, mapping.physical_base)
+            end = min(address + len(data), mapping.physical_base + mapping.size)
+            if start < end:
+                write = self.machine.memory.write_code if invalidate else self.machine.write
+                write(mapping.guest_base + start - mapping.physical_base,
+                      data[start - address:end - address])
+
+    def _changed(self, address, data):
+        if self._callback_depth:
+            # Completion can occur while servicing the very read that reports
+            # the final value. Invalidating code inside that memory callback
+            # invalidates its native transaction too; defer cache maintenance.
+            self._sync(address, data, invalidate=False)
+            self._pending.append((address, len(data)))
+        else:
+            self._sync(address, data)
+        if self._previous_change is not None:
+            self._previous_change(address, data)
+
+    def _queue_restore(self, mapping, address, width):
+        start = max(address, mapping.guest_base)
+        end = min(address + width, mapping.guest_base + mapping.size)
+        if start < end:
+            self._pending.append((mapping.physical_base + start - mapping.guest_base, end - start))
+
+    def _fail(self, error):
+        self.machine.pending = ('trap', f'OT715 NOR bus at PC={self.cpu.reg(15):#010x}: '
+                                f'{type(error).__name__}: {error}')
+        self.uc.emu_stop()
+
+    def _write(self, uc, access, address, width, value, mapping):
+        # Queue first: even a rejected/unsupported command is still written by
+        # Unicorn after emu_stop(), and must never contaminate executable ROM.
+        try:
+            self._callback_depth += 1
+            self._queue_restore(mapping, address, width)
+            physical = self._translate(mapping, address, width)
+            self.flash.write(physical, width, value)
+        except Exception as error:
+            self._fail(error)
+        finally:
+            self._callback_depth -= 1
+
+    def _read(self, uc, access, address, width, value, mapping):
+        if self.cpu.suppress_mmio_read:
+            return
+        try:
+            self._callback_depth += 1
+            physical = self._translate(mapping, address, width)
+            value = self.flash.read(physical, width)
+            committed = self.flash.array_read(physical, width)
+            if value != committed:
+                self._queue_restore(mapping, address, width)
+                # This is a transient data-bus result. Instruction fetches use
+                # committed bytes again at the next instruction boundary.
+                self.machine.write(address, value.to_bytes(width, 'little'))
+        except Exception as error:
+            self._fail(error)
+        finally:
+            self._callback_depth -= 1
+
+    def _corrected_read(self, address, width):
+        mapping = next((mapping for mapping in self.mappings
+                        if mapping.guest_base <= address < mapping.guest_base + mapping.size), None)
+        if mapping is None:
+            return self._previous_memory_read(address, width)
+        physical = self._translate(mapping, address, width)
+        return self.flash.read(physical, width).to_bytes(width, 'little')
+
+    def _before_next_instruction(self, uc, address, size, data):
+        if not self._pending:
+            return
+        try:
+            self.restore()
+        except Exception as error:
+            self._fail(error)
+
+    def restore(self):
+        """Repair overlays after every CPU run, including stopped/error runs."""
+        pending, self._pending = self._pending, []
+        for address, width in pending:
+            offset = address - self.flash.base
+            self._sync(address, bytes(self.flash.data[offset:offset + width]))
+
+    def close(self):
+        self.restore()
+        for hook in self._hooks:
+            self.uc.hook_del(hook)
+        self._hooks.clear()
+        self.flash.on_change = self._previous_change
+        self.cpu.memory_read = self._previous_memory_read

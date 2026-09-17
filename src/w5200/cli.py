@@ -8,7 +8,14 @@ from .display import PygameUI
 from .input_script import InputScript
 
 def main(argv=None):
+    selector=argparse.ArgumentParser(add_help=False)
+    selector.add_argument('--machine',choices=['lg-w5200','alcatel-ot715'],default='lg-w5200')
+    selection,argv=selector.parse_known_args(argv)
+    if selection.machine=='alcatel-ot715':
+        from ot715.cli import main as ot715_main
+        return ot715_main(argv)
     p=argparse.ArgumentParser(description='LG W5200 runtime ARM/Thumb firmware emulator')
+    p.add_argument('--machine',choices=['lg-w5200','alcatel-ot715'],help='Select the phone hardware model')
     p.add_argument('firmware')
     p.add_argument('--profile',choices=['lg-w5200'],default='lg-w5200')
     p.add_argument('--config')

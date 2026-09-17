@@ -115,6 +115,7 @@ def verify(mode: str, inputs: list[Path], refresh_docs: bool, features: bool = F
     assert output.is_dir(), output
     if refresh_docs:
         shutil.copy2(ROOT / 'README.md', package / 'README.md')
+        shutil.copy2(ROOT / 'OT715_STATUS.md', package / 'OT715_STATUS.md')
         for directory in SUPPORT_DIRECTORIES:
             shutil.copytree(ROOT / directory, package / directory, dirs_exist_ok=True)
     files = sorted(path for path in package.rglob('*') if path.is_file())
@@ -131,7 +132,7 @@ def verify(mode: str, inputs: list[Path], refresh_docs: bool, features: bool = F
         content = path.read_text(encoding='utf-8').lower()
         if any(name in content for name in input_names):
             toc_hits.append(str(path.relative_to(ROOT)))
-    support_files = [ROOT / 'README.md', *sorted(path for directory in SUPPORT_DIRECTORIES
+    support_files = [ROOT / 'README.md', ROOT / 'OT715_STATUS.md', *sorted(path for directory in SUPPORT_DIRECTORIES
                     for path in (ROOT / directory).rglob('*') if path.is_file())]
     stale_docs = [str(path.relative_to(ROOT)) for path in support_files
                   if not (package / path.relative_to(ROOT)).is_file() or

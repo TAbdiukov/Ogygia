@@ -10,7 +10,7 @@ stop cannot cancel Unicorn's store, and NOR command writes deliberately use odd
 bus addresses; this read-compatibility layer never intercepts those commands.
 Full Unicorn contexts retain banked architectural state.
 """
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_READ, UC_ERR_EXCEPTION, UC_ERR_READ_UNMAPPED, UC_ERR_READ_PROT, UC_HOOK_CODE, UC_MODE_BIG_ENDIAN
+from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_READ, UC_ERR_EXCEPTION, UC_ERR_READ_UNMAPPED, UC_ERR_READ_PROT, UC_HOOK_CODE, UC_MODE_BIG_ENDIAN, UC_HOOK_INTR, UC_HOOK_INSN_INVALID
 from unicorn.arm_const import *
 from dataclasses import dataclass, asdict
 from typing import Protocol
@@ -20,6 +20,11 @@ from .native_hooks import NativeHooks
 
 REGS = [UC_ARM_REG_R0 + n for n in range(13)] + [UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC]
 MASK32 = 0xFFFFFFFF
+_EXCEPTIONS = {
+    'undefined': (0x1B, 0x04), 'swi': (0x13, 0x08),
+    'prefetch_abort': (0x17, 0x0C), 'data_abort': (0x17, 0x10),
+    'irq': (0x12, 0x18), 'fiq': (0x11, 0x1C),
+}
 
 
 def ror32(value, amount):
@@ -152,6 +157,9 @@ class UnicornCPU:
         self._pending_unaligned = None
         self.last_compatibility_event = None
         self.last_stop_reason = None
+        self._exception_hooks = []
+        self._pending_exception = None
+        self.last_exception = None
         self.thumb_bx_pc_hooks = []
         self.configure_compatibility(halfword_policy=halfword_policy,
             halfword_sites=halfword_sites, halfword_ram_ranges=halfword_ram_ranges,
@@ -189,6 +197,8 @@ class UnicornCPU:
         self.unaligned_loads = 0
         self.unaligned_halfword_loads = 0
         self.thumb_bx_pc_branches = 0
+        self._pending_exception = None
+        self.last_exception = None
 
     def configure_compatibility(self, *, halfword_policy="strict", halfword_sites=(),
             halfword_ram_ranges=(), thumb_bx_pc_policy="strict", thumb_bx_pc_sites=(),
@@ -259,6 +269,70 @@ class UnicornCPU:
         self.branch(self.reg(14))
     def save(self): return self.uc.context_save()
     def restore(self, context): self.uc.context_restore(context)
+
+    def take_exception(self, kind, *, instruction_address=None, vector_base=0):
+        """Enter a real ARM exception between guest instructions.
+
+        For IRQ/FIQ the current PC is the *next* instruction to execute. For
+        synchronous exceptions instruction_address identifies the faulting/SWI
+        instruction and defaults to the current PC. The backend retains banked
+        SP/LR/SPSR; firmware performs dispatch and exception return itself.
+        Masked IRQ/FIQ return False without changing CPU state. No device source
+        is selected or acknowledged by this vendor-neutral operation.
+        """
+        if kind not in _EXCEPTIONS:
+            raise ValueError('Unsupported ARM exception kind')
+        if (type(vector_base) is not int or vector_base < 0 or vector_base & 31
+                or vector_base > MASK32 - 31):
+            raise ValueError('Exception vector base must be aligned to 32 bytes')
+        saved_cpsr = self.cpsr
+        pc = self.reg(15) if instruction_address is None else instruction_address
+        alignment = 2 if saved_cpsr & 0x20 else 4
+        if type(pc) is not int or not 0 <= pc <= MASK32 or pc % alignment:
+            raise ValueError('Exception instruction address must match ARM/Thumb alignment')
+        if kind in {'irq', 'fiq'} and saved_cpsr & (0x80 if kind == 'irq' else 0x40):
+            return False
+        mode, offset = _EXCEPTIONS[kind]
+        advance = alignment if kind in {'swi', 'undefined'} else 8 if kind == 'data_abort' else 4
+        link = (pc + advance) & MASK32
+        entry_cpsr = (saved_cpsr & ~0x3F) | mode | 0x80
+        if kind == 'fiq':
+            entry_cpsr |= 0x40
+        self.uc.reg_write(UC_ARM_REG_CPSR, entry_cpsr)
+        self.uc.reg_write(UC_ARM_REG_SPSR, saved_cpsr)
+        self.set_reg(14, link)
+        self.set_reg(15, vector_base + offset)
+        self.last_exception = dict(kind=kind, pc=pc, saved_cpsr=saved_cpsr,
+            cpsr=self.cpsr, lr=link, vector=vector_base + offset)
+        self.trace('exception', 'entry', **self.last_exception)
+        return True
+
+    def enable_exception_vectors(self, vector_base=0):
+        """Opt into native SWI/undefined vector dispatch for a bare-metal board.
+
+        Existing machines retain their current synchronous-exception behavior
+        until explicitly enabled. IRQ/FIQ remain board-injected. Abort routing
+        also remains a board bus decision through take_exception().
+        """
+        if (type(vector_base) is not int or vector_base < 0 or vector_base & 31
+                or vector_base > MASK32 - 31):
+            raise ValueError('Exception vector base must be aligned to 32 bytes')
+        for hook in self._exception_hooks:
+            self.uc.hook_del(hook)
+        def interrupt(uc, number, user):
+            if number != 2:
+                self._pending_exception = ('unsupported', self.reg(15), number)
+            else:
+                # Unicorn reports SWI after advancing past its ARM/Thumb opcode.
+                size = 2 if self.cpsr & 0x20 else 4
+                self._pending_exception = ('swi', (self.reg(15) - size) & MASK32, vector_base)
+            uc.emu_stop()
+        def undefined(uc, user):
+            self._pending_exception = ('undefined', self.reg(15), vector_base)
+            uc.emu_stop()
+            return True
+        self._exception_hooks = [self.uc.hook_add(UC_HOOK_INTR, interrupt),
+                                 self.uc.hook_add(UC_HOOK_INSN_INVALID, undefined)]
 
     def _memory_read_hook(self, uc, access, address, size, value, user):
         if size <= 1 or not address % size:
@@ -463,8 +537,11 @@ class UnicornCPU:
         self.last_stop_reason = None
         self._pending_unaligned = None
         self._pending_thumb_bx_pc = None
+        self._pending_exception = None
         try:
-            self.uc.emu_start(self.reg(15) | ((self.cpsr >> 5) & 1), 0, count=count)
+            # Zero is a real ARM reset/vector address, not a stop sentinel.
+            # Unicorn accepts the exclusive end of the 32-bit address space.
+            self.uc.emu_start(self.reg(15) | ((self.cpsr >> 5) & 1), 1 << 32, count=count)
         except UcError as error:
             if self._pending_unaligned is not None and error.errno in (UC_ERR_READ_UNMAPPED, UC_ERR_READ_PROT):
                 # Aborted native byte-spanning access may touch the following
@@ -485,6 +562,13 @@ class UnicornCPU:
                                                       cpsr=self.cpsr, opcode=opcode),
                                                  "unsupported unaligned SWP; backend rejects atomic transfer")
                 raise
+        if self._pending_exception is not None:
+            kind, pc, vector_base = self._pending_exception
+            self._pending_exception = None
+            if kind == 'unsupported':
+                raise Trap(f'Unsupported backend exception {vector_base} at {pc:#010x}')
+            self.take_exception(kind, instruction_address=pc, vector_base=vector_base)
+            self.last_stop_reason = 'exception_entry'
         if self._pending_thumb_bx_pc is not None:
             pending = self._pending_thumb_bx_pc
             self._pending_thumb_bx_pc = None

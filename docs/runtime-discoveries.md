@@ -808,3 +808,102 @@ full run, and the remaining Ringtone test passed after the final capture fix,
 including both two complete original cleanup cycles and the strict-policy
 diagnostic. Both rebuilt native-observer EXEs passed all 15 baseline milestones,
 five original AT commands and identical LCD/audio hashes.
+
+## Alcatel OT-715 original-instruction bring-up (2026-09-17)
+
+The separate `alcatel-ot715` machine executes the external 6 MiB image from its
+original ARM reset vector at zero, through `03C005B0`, native low-memory copies
+and remap, `BX 03C008A5`, and OS bootstrap `03C42338`. The observed SVC stack
+is `41520`; the original `AAAAAAAA` fill covers `414E0..41A23`. No scheduler,
+task creation, GUI, game or real settings-persistence milestone is claimed.
+
+Raw instructions corrected two handoff assumptions. The cold-copy loop at
+`03C40D38..50` copies low RAM starting at `5000` to `03000000`, not the reverse.
+The graphics surface is allocated dynamically and addressed through
+`u32[030DA06C]`; `55430000` is an initial global value, not a demonstrated fixed
+framebuffer. Heap initialization proves low RAM through exclusive `60000`.
+Physical resource flash at `03A00000` is distinct from mutable `030xxxxx` RAM.
+The vector alias becomes RAM on the first protected low store as an explicitly
+provisional remap policy; the exact native instruction is retried unchanged.
+
+Native lookup at `03C2145A` requests resource tag `10`, traverses 47 records,
+and reaches erased `03FFE014`. The entire final 8 KiB of this supplied image
+is `FF`. A separate metadata chain has offsets for tags `10/11/12`, but no
+matching payloads were identified. The model reports this exact blocker before
+the next native dereference follows `FFFFFFFF`. An isolated empty-tail
+experiment instead reached missing-resource error `10003420` and the original
+fatal reporter; it did not establish a useful bypass and is not enabled.
+Missing board/factory data is supported under this map; alternative bank or
+overlay behavior remains unresolved.
+
+Controlled external-firmware tests separately execute the original low IRQ
+dispatcher and exception return in ARM and Thumb, and the original NOR erase
+and program routines. These establish component behavior, not later normal-boot
+milestones. Unknown MMIO reads stop; no globally successful peripheral defaults,
+replacement scheduler, graphics/application rewrite, or modem/SIM HLE is active.
+See [OT-715 status](../OT715_STATUS.md) and [bring-up evidence](ot715-bringup.md)
+for confidence levels, remaining unknowns and reproducible commands.
+
+Writable executable aliases exposed a native cache-invalidation fault when
+translation cache removal occurred inside a pre-store callback. Shared aliases
+now defer that work until the next instruction using an observer installed
+before translation. Ordinary LG mappings do not enable this observer. NOR bus
+status is temporary, committed data is synchronized across its views, and
+every stopped run restores the array before captures or persistence.
+
+The LG SMS validator also reproduced a pre-existing readiness race: home/menu
+entry preceded completed rendering and input readiness. Its test driver now
+waits for evidenced native menu/editor dispatch and the subsequent flush while
+retaining the existing wall-clock budget and all six original key callbacks.
+No LG production timing or guest code was changed for the validator.
+
+The first integrated OT/LG run finished with 1,309 passed, four LG GUI failures
+and no skips in 658.01 seconds. Composer, Converter, Names and updated SMS all
+passed in a subsequent sequential focused run (four passed, 148.97 seconds),
+with unchanged budgets and assertions. A preceding comparison of the same four
+checks on archived HEAD `acba5e17` produced three passes and a Composer timeout
+in 174.94 seconds, using the same interpreter and native DLL. The evidence
+supports existing realtime readiness variability; it is not one clean full-suite
+pass or a performance guarantee. SMS's current readiness harness also differs
+from archived HEAD. See [LG regression evidence](ot715-bringup-regression.md)
+for the precise blocked state, comparison scope and logs.
+
+### Optional factory resources and baseline clock table
+
+The explicit `--factory-resource-fallback` option now supplies bounded synthetic
+board fields for the exact image and erased-directory condition above. It
+redirects one native traversal register to a separate read-only directory;
+original open/getter/length instructions and consumers still execute. Typed
+allowlists and native-code, metadata and descriptor guards reject unsupported
+data. The image, NOR contents and erased calibration header remain unchanged.
+This is provisional HLE data, not recovered factory configuration.
+
+Native boot completes its initial resource opens, three identified serial write
+transactions, and the original timer-based calibration, which stores three
+abstract ticks at the default quantum. The serial FIFO completes transactions
+after advancing device time; the board endpoint accepts identified write packets
+only. No clock-lock flag, endpoint read value or calibration success is invented.
+
+Tag `19` provides one baseline clock row with the native 22-byte stride and two
+alignment bytes, an aligned `1901` scalar, one `1902` client mapping and four
+`1903` selector bytes. Original `03C023D4` initializes the clock state;
+`03C02604` takes its native unchanged-selection path and returns to `03C02480`.
+Cached-table guards stop nonbaseline transitions and unsupported clients before
+access. The next diagnostic is unsupported structured resource `1A00` at
+`03C215BC`. No frequency or sixfold clock-ratio behavior is claimed.
+See [factory resources](ot715-factory-resources.md),
+[clock evidence](ot715-clock-resources.md) and [serial](ot715-serial.md).
+
+The final OT/component regression run passed 211 tests without skips using the
+external image, including 42 focused factory/strict-resource tests. These check
+the original clock-init return, alignment, bounds and mutation guards, and
+unchanged NOR. Strict mode retains its erased-directory stop.
+
+Final debug and release packages pass their runtime self-tests and reproduce
+both OT modes: strict stops at the erased directory; the optional fallback
+passes clock initialization and stops at unsupported `1A00`. Both packaged LG
+runs complete 400 deterministic quanta, all 15 baseline milestones and two key
+callbacks, with raw framebuffer SHA-256
+`a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`, identical to
+the saved pre-change debug/release baseline. This is a deterministic package
+regression check, separate from the realtime GUI variability above.

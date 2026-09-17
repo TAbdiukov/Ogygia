@@ -24,4 +24,9 @@ def test_original_sms_editor_receives_sdl_W_and_unicode(tmp_path):
     assert report['text_input']['counts']['completed'] == len(report['text'])
     assert report['text_input']['pending'] == [] and report['text_input']['active'] is None
     assert report['callbacks']['completed_key_callbacks'] == 6
+    assert report['idle_ready'] is not None
+    assert [step['name'] for step in report['steps']] == ['menu', 'messages', 'write']
+    assert [step['menu_after']['count'] for step in report['steps'][:2]] == [8, 9]
+    assert report['editor_ready']['flushed_frame'] > report['editor_ready']['frame_before']
+    assert report['pending'] is None
     assert (tmp_path/'W.png').is_file()

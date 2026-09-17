@@ -25,7 +25,7 @@ class PixelFormat:
     byte_order: str = "little"
 
     def __post_init__(self):
-        if self.layout not in ("vertical-bitplanes", "rgb565"):
+        if self.layout not in ("vertical-bitplanes", "packed", "rgb565"):
             raise ValueError("Unsupported framebuffer layout")
         if self.layout == "rgb565":
             if type(self.bpp) is not int or self.bpp != 16 or self.byte_order not in ("little", "big"):
@@ -34,10 +34,12 @@ class PixelFormat:
                 raise ValueError("RGB565 has no palette or separate planes")
             return
         if type(self.bpp) is not int or self.bpp not in (1, 2):
-            raise ValueError("Supported planar LCD formats have one or two bitplanes")
+            raise ValueError("Supported grayscale LCD formats have one or two bits per pixel")
         if self.bit_order not in ("lsb", "msb"):
             raise ValueError("bit_order must be lsb or msb")
         if self.plane_order is not None:
+            if self.layout == "packed":
+                raise ValueError("Packed pixels have no separate planes")
             order = tuple(self.plane_order)
             if any(type(p) is not int for p in order) or sorted(order) != list(range(self.bpp)):
                 raise ValueError("plane_order must be a permutation of the physical planes")
@@ -61,6 +63,8 @@ class PixelFormat:
             if height % 8:
                 raise ValueError("Planar LCD height must be a multiple of 8")
             return width * (height // 8) * self.bpp
+        if self.layout == "packed":
+            return ((width * self.bpp + 7) // 8) * height
         return width * height * 2
 
 
@@ -124,6 +128,20 @@ def decode_pixels(raw, width, height, pixel_format):
             rgb[offset:offset + 3] = bytes(((red << 3) | (red >> 2),
                 (green << 2) | (green >> 4), (blue << 3) | (blue >> 2)))
         return Image.frombytes("RGB", (width, height), bytes(rgb))
+    if pixel_format.layout == "packed":
+        packed = bytes(raw)
+        stride = (width * pixel_format.bpp + 7) // 8
+        per_byte = 8 // pixel_format.bpp
+        mask = (1 << pixel_format.bpp) - 1
+        palette = pixel_format.grayscale_palette
+        pixels = bytearray(width * height)
+        for y in range(height):
+            for x in range(width):
+                shift = (x % per_byte) * pixel_format.bpp
+                if pixel_format.bit_order == "msb":
+                    shift = 8 - pixel_format.bpp - shift
+                pixels[y * width + x] = palette[(packed[y * stride + x // per_byte] >> shift) & mask]
+        return Image.frombytes("L", (width, height), bytes(pixels))
     plane_size = width * (height // 8)
     order = range(pixel_format.bpp) if pixel_format.plane_order is None else pixel_format.plane_order
     values = None
@@ -198,6 +216,9 @@ class Display:
             metadata.update(layout="column-major vertical 8-pixel pages, contiguous planes",
                 bit_order=fmt.bit_order, palette=list(fmt.grayscale_palette),
                 plane_order=None if fmt.plane_order is None else list(fmt.plane_order))
+        elif fmt.layout == "packed":
+            metadata.update(layout="row-major packed grayscale", bit_order=fmt.bit_order,
+                palette=list(fmt.grayscale_palette), row_stride=(screen.width * fmt.bpp + 7) // 8)
         else:
             metadata.update(layout="row-major packed RGB565", byte_order=fmt.byte_order)
         if screen.pixel_interpretation_confidence is not None:

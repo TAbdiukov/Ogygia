@@ -1,0 +1,13 @@
+{
+  "machine": "alcatel-ot715",
+  "quantum": 1000,
+  "ticks_per_quantum": 1,
+  "frame_interval": 32,
+  "reset_cause": 1,
+  "cold_memory_flags": 0,
+  "clock_control_reset": 0,
+  "scale": 4,
+  "flash_sector_size": null,
+  "flash_writable_ranges": [],
+  "factory_resource_fallback": false
+}

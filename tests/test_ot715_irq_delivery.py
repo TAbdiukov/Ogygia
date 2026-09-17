@@ -1,0 +1,58 @@
+"""OT-715 machine-loop interrupt arbitration against the real ARM core."""
+from types import SimpleNamespace
+
+import pytest
+
+from ot715.interrupts import InterruptController
+from ot715.machine import OT715Machine
+from ot715.timers import Timers
+from phoneemu.cpu import ResetState
+from phoneemu.machine import CoreMachine
+from phoneemu.memory import MemoryRegion
+
+
+@pytest.mark.parametrize("cpsr,expected,vector,source", [
+    (0x13, "fiq", 0x1C, 22),  # FIQ wins when both exceptions are allowed.
+    (0x53, "irq", 0x18, 21),  # Masked FIQ does not starve unmasked IRQ.
+    (0x93, "fiq", 0x1C, 22),  # IRQ mask does not inhibit FIQ.
+    (0xD3, None, 0x1004, None),
+])
+def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected, vector, source):
+    events = []
+    # Exercise the production OT715Machine.run loop with real CPU, controller
+    # and timers. Inert display/flash endpoints isolate this from firmware boot
+    # and unrelated storage/rendering; no exception decision is mocked.
+    machine = OT715Machine.__new__(OT715Machine)
+    CoreMachine.__init__(machine, reset_state=ResetState(cpsr=cpsr),
+                         native_hooks="python",
+                         trace=lambda category, event, **fields: events.append((category, event, fields)))
+    machine.profile = SimpleNamespace(quantum=1, ticks_per_quantum=1, frame_interval=32)
+    machine.time = 0
+    machine.irq = InterruptController()
+    machine.timers = Timers(irq=machine.irq)
+    machine.flash_bus = SimpleNamespace(restore=lambda: None)
+    machine.flash = SimpleNamespace(advance=lambda ticks: None)
+    machine.serial = SimpleNamespace(advance=lambda ticks: None)
+    machine.display = SimpleNamespace(refresh_surface=lambda: None)
+    machine.memory.map(MemoryRegion(0x1000, 0x1000, "test instruction", "rx"))
+    machine.write(0x1000, bytes.fromhex("0000a0e1"))  # Synthetic ARM MOV r0,r0.
+    machine.cpu.branch(0x1000)
+    irq = machine.irq
+    irq.write(irq.BASE + 4 * 22, 2, 0x20)
+    irq.write(irq.BASE + 0x94, 2, (1 << 5) | (1 << 6))
+    irq.raise_irq(21)
+    irq.raise_irq(22)
+    assert irq.irq_asserted and irq.fiq_asserted
+
+    assert machine.run(1) == "budget_exhausted"
+    assert machine.cpu.reg(15) == vector
+    delivered = [fields for category, event, fields in events
+                 if category == "irq" and event == "delivered"]
+    if expected is None:
+        assert machine.cpu.last_exception is None
+        assert delivered == []
+    else:
+        assert machine.cpu.last_exception["kind"] == expected
+        assert len(delivered) == 1 and delivered[0]["sources"] == 1 << source
+    # Exception entry is not acknowledgement; both hardware conditions remain.
+    assert irq.pending == (1 << 21) | (1 << 22)

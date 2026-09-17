@@ -6,9 +6,10 @@ can support another phone port. `phoneemu` contains no imports of `w5200`.
 the machine started by the existing CLI/session. Legacy `w5200.*` imports,
 command-line options, profiles, saved data and capture names continue to work.
 
-Only the LG W5200 model is implemented. Alcatel, Samsung and Pantech need their
-own hardware evidence, firmware loader selection, boot contract and peripheral
-bindings. Brand names are not sufficient to select a CPU, memory map or ABI.
+The LG W5200 model supports its original UI; `ot715` is a separate Alcatel OT-715
+bring-up model, currently reaching native OS bootstrap. It owns its hardware,
+raw loader selection, boot contract and peripheral bindings. Samsung and Pantech
+remain unimplemented. Brand names do not select a CPU, memory map or ABI.
 The existing W5200 window/session also owns its phone controls, SIM/AT facilities
 and reset lifecycle; it is not silently applied to another model.
 
@@ -46,6 +47,13 @@ image parser is called. Reset entries set r0..r12, SP, LR, PC and optionally CPS
 `None` preserves the fresh backend value. A CPU reset restores pristine banked
 state while retaining mapped memory/hooks. Restarting the whole W5200 session
 still constructs a fresh machine and executes the original bootstrap.
+
+OT-715 selects explicit ARM7 reset state at address zero. Shared `take_exception`
+enters IRQ/FIQ and synchronous exceptions using real banked LR/SPSR; the optional
+native SWI/undefined vector hooks are enabled only by the OT model. LG's existing
+exception behavior is unchanged. `AddressSpace.map_shared`/`map_alias` optionally
+share storage between real executable mappings, while ordinary `map` retains its
+existing backend allocation. Physical remap decisions belong to each board.
 
 Parsing does not execute firmware or change CPU state. The W5200 model installs
 its verified instruction-policy sites after resolving file offsets, maps the

@@ -19,7 +19,7 @@ $taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"
 $taskExecutable = Join-Path $taskOutput "w5200emu-$Mode.exe"
 & $taskExecutable --runtime-self-test
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-foreach ($taskFile in @("README.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
+foreach ($taskFile in @("README.md","OT715_STATUS.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
     if (Test-Path -LiteralPath $taskFile) { Copy-Item -LiteralPath $taskFile -Destination $taskOutput -Force }
 }
 foreach ($taskDirectory in @("licenses","profiles","examples","docs")) {

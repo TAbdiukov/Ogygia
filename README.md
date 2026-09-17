@@ -100,6 +100,29 @@ See [native acceleration](docs/native-hooks.md), [performance](docs/performance.
 and the [runtime findings](docs/runtime-discoveries.md) for deeper investigation.
 For new phone ports, see the [shared core and model boundaries](docs/architecture.md).
 
+## Alcatel OT-715 bring-up
+
+An independent ARMv4T OT-715 profile now executes the original raw firmware from
+its reset vector through OS bootstrap. It currently stops on an erased required
+resource record in the supplied image; OT-715 menus/games are not yet running.
+The LG profile remains the default and retains its existing features.
+
+```powershell
+.\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --machine alcatel-ot715 --headless --output artifacts\ot715
+```
+
+Use `--stop-at MILESTONE_THUMB_BOOTSTRAP` for a bounded early boot check.
+The optional `--factory-resource-fallback` supplies narrowly guarded synthetic
+board-resource data and a baseline-only clock table to continue beyond the
+erased directory. Original clock initialization completes; the next unsupported
+resource is `1A00`. The fallback leaves the image unchanged and traps unsupported
+fields or clock selections; this is explicit HLE, not a reconstruction of the
+missing factory data.
+OT tests use `OT715_FIRMWARE`; LG tests continue to use `W5200_FIRMWARE`.
+See [OT715_STATUS.md](OT715_STATUS.md) for reached milestones, hardware coverage,
+known deviations and the exact blocker, and [OT evidence](docs/ot715-bringup.md)
+for corrected handoff assumptions and trace commands.
+
 [Project license](LICENSE) · [Dependency notices](THIRD_PARTY_NOTICES.md).
 Firmware and reference material remain external.
 

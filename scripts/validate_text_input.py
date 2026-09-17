@@ -13,6 +13,56 @@ from w5200.config import load_config
 from w5200.display import PygameUI
 from w5200.machine import Machine
 from w5200.trace import Trace
+from ui_validation_probe import NativeIdleProbe
+from validate_language_ui import NativeMenuProbe
+
+
+class NativeSmsEditorProbe:
+    """Observe the original editor's render event and its later LCD flush."""
+    HANDLER = 0x207219
+
+    def __init__(self, machine):
+        self.machine = machine
+        self.serial = 0
+        self.render = None
+        address = machine.code_base + self.HANDLER - 1
+        self.hook = machine.uc.hook_add(UC_HOOK_CODE, self._on_handler,
+                                       begin=address, end=address)
+
+    def _state(self):
+        m = self.machine
+        base = m.config['memory']['ram_base']
+        end = base + m.config['memory']['ram_size']
+        node = m.u32(0x08139958)
+        if not base <= node <= end - 20:
+            return None
+        if m.u32(node) != m.code_base + self.HANDLER:
+            return None
+        return dict(handle=m.u32(node + 4), state=m.u32(node + 16))
+
+    def _on_handler(self, uc, address, size, data=None):
+        m = self.machine
+        state = self._state()
+        envelope = m.cpu.reg(0)
+        if state is not None and m.read(m.u32(envelope), 2) == b'\x0b\x23':
+            self.serial += 1
+            self.render = dict(state, serial=self.serial,
+                               frame_before=m.display.counts['main'])
+
+    def ready_after(self, serial):
+        m = self.machine
+        state = self._state()
+        if (state is None or self.render is None or self.render['serial'] <= serial
+                or any(state[key] != self.render[key] for key in ('handle', 'state'))
+                or m.display.counts['main'] <= self.render['frame_before']
+                or m.read(0x08141962, 1) != b'\x00' or m.u32(0x08141A40) != 0):
+            return None
+        return dict(self.render, flushed_frame=m.display.counts['main'])
+
+    def close(self):
+        if self.hook is not None:
+            self.machine.uc.hook_del(self.hook)
+            self.hook = None
 
 
 def main():
@@ -30,6 +80,9 @@ def main():
     trace = Trace(args.output)
     machine = Machine(args.firmware, config, trace)
     ui = PygameUI(machine.display, config['input'], config)
+    idle = NativeIdleProbe(machine)
+    menu = NativeMenuProbe(machine)
+    editor = NativeSmsEditorProbe(machine)
     received = []
     def dispatch(uc, address, size, data):
         envelope = machine.cpu.reg(0)
@@ -37,40 +90,62 @@ def main():
         if machine.read(descriptor, 2) == b'\x09\x23':
             value = machine.read(payload, 3)
             received.append(dict(codepoint=int.from_bytes(value[:2], 'little'),
-                                 action=value[2], tick=machine.virtual_ticks))
+                                 action=value[2], tick=machine.virtual_ticks,
+                                 frame_before=machine.display.counts['main']))
     hook = machine.uc.hook_add(UC_HOOK_CODE, dispatch,
         begin=machine.code_base+0x1428C0, end=machine.code_base+0x1428C0)
     started = time.monotonic()
     deadline = started + args.seconds
-    ready = None
+    idle_ready = editor_ready = None
     sequence = [('menu', ui.pg.KSCAN_F1), ('messages', ui.pg.KSCAN_KP7),
                 ('write', ui.pg.KSCAN_KP7)]
-    phase, next_tick, release = 0, 0, None
+    steps, pending, release = [], None, None
     error, reason, before = None, 'wall_budget', None
-    first_done = None
     sample = 'WwЖé!'
-    posted = False
+    posted = rest_posted = False
     try:
         while time.monotonic() < deadline:
             machine.run(1, ui=ui, realtime=True)
             if release and machine.virtual_ticks >= release[1]:
                 ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYUP, scancode=release[0], key=ui.pg.K_z))
                 release = None
-            if not phase:
-                if not (machine.sim.firmware_ready and machine.u32(0x08131F20) == 0
-                        and machine.milestones.get('nonblank_frame')):
+            if idle_ready is None:
+                idle_ready = idle.ready()
+                if idle_ready is None:
                     continue
-                if ready is None: ready = machine.virtual_ticks
-                if machine.virtual_ticks - ready < 250: continue
-                phase = 1
-            if release or machine.virtual_ticks < next_tick: continue
-            if phase <= len(sequence):
-                name, scan = sequence[phase - 1]
+            if release:
+                continue
+            if pending is not None:
+                if (machine.callbacks.completed_keys < pending['callbacks_before'] + 2
+                        or machine.display.counts['main'] <= pending['frame_before']
+                        or machine.display.frames['main'].digest == pending['digest_before']):
+                    continue
+                if pending['name'] in ('menu', 'messages'):
+                    ready = menu.ready_after(pending['render_before'],
+                                             8 if pending['name'] == 'menu' else 9)
+                    if ready is None:
+                        continue
+                    pending['menu_after'] = ready
+                else:
+                    editor_ready = editor.ready_after(pending['editor_before'])
+                    if editor_ready is None:
+                        continue
+                    pending['editor_after'] = editor_ready
+                pending.update(callbacks_after=machine.callbacks.completed_keys,
+                    digest_after=machine.display.frames['main'].digest,
+                    observed_tick=machine.virtual_ticks)
+                steps.append(pending)
+                print('TEXT_STEP', json.dumps(pending), flush=True)
+                pending = None
+            if len(steps) < len(sequence):
+                name, scan = sequence[len(steps)]
+                pending = dict(name=name, tick=machine.virtual_ticks,
+                    callbacks_before=machine.callbacks.completed_keys,
+                    render_before=menu.serial, editor_before=editor.serial,
+                    frame_before=machine.display.counts['main'],
+                    digest_before=machine.display.frames['main'].digest)
                 ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, scancode=scan, key=ui.pg.K_z, unicode='z'))
                 release = (scan, machine.virtual_ticks + 10)
-                next_tick = machine.virtual_ticks + 150
-                phase += 1
-                print('TEXT_STEP', name, machine.virtual_ticks, flush=True)
                 continue
             if not posted:
                 before = machine.display.frames['main'].digest
@@ -82,22 +157,30 @@ def main():
                 posted = True
                 continue
             completed = machine.text_input.counts['completed']
-            if completed >= 1 and first_done is None:
-                first_done = machine.virtual_ticks + 150
-            if first_done is not None and machine.virtual_ticks >= first_done:
-                if phase == len(sequence) + 1:
-                    assert machine.display.frames['main'].digest != before, 'W did not change original LCD'
+            if completed >= 1:
+                if not rest_posted:
+                    # Native producer completion can precede widget handling
+                    # and drawing. Keep the existing wall budget as the bound.
+                    first = next((row for row in received if row['codepoint'] == ord('W')), None)
+                    if (first is None or machine.display.counts['main'] <= first['frame_before']
+                            or machine.display.frames['main'].digest == before):
+                        continue
                     machine.display.frames['main'].image.save(args.output/'W.png')
                     ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN,
                         scancode=ui.pg.KSCAN_W, key=ui.pg.K_w, unicode='w', mod=0))
                     ui.pg.event.post(ui.pg.event.Event(ui.pg.TEXTINPUT, text=sample[1:]))
                     ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYUP, scancode=ui.pg.KSCAN_W, key=ui.pg.K_w))
-                    phase += 1
-                    next_tick = machine.virtual_ticks + 250
+                    rest_posted = True
                 elif completed == len(sample):
-                    semantic = [(row['codepoint'], row['action']) for row in received
-                                if row['codepoint'] in set(map(ord, sample))]
+                    delivered = [row for row in received if row['codepoint'] in set(map(ord, sample))]
+                    semantic = [(row['codepoint'], row['action']) for row in delivered]
+                    # The producer queues original events; its return does not
+                    # imply the GUI has dispatched every queued character yet.
+                    if len(semantic) < len(sample):
+                        continue
                     assert semantic == [(ord(c), 1) for c in sample], semantic
+                    if machine.display.counts['main'] <= delivered[-1]['frame_before']:
+                        continue
                     assert not machine.text_input.pending and machine.text_input.active is None
                     assert machine.callbacks.completed_keys == 6, 'Text was incorrectly converted to physical keys'
                     reason = 'original_editor_text_completed'
@@ -109,12 +192,16 @@ def main():
             machine.display.frames['main'].image.save(args.output/'final.png')
             ui.pg.image.save(ui.screen, str(args.output/'window.png'))
         machine.uc.hook_del(hook)
+        idle.close()
+        menu.close()
+        editor.close()
         machine.audio.close()
         machine.snapshot(reason)
         machine.flash.save()
         ui.close()
         trace.close()
         result = dict(reason=reason, error=error, text=sample, received=received,
+            idle_ready=idle_ready, editor_ready=editor_ready, steps=steps, pending=pending,
             text_input=machine.text_input.snapshot(), callbacks=machine.callbacks.snapshot(),
             quanta=machine.quanta, ticks=machine.virtual_ticks,
             elapsed_seconds=time.monotonic()-started, milestones=machine.milestones,
