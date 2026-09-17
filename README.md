@@ -105,13 +105,19 @@ For new phone ports, see the [shared core and model boundaries](docs/architectur
 An independent ARMv4T OT-715 profile now executes the original raw firmware from
 its reset vector through OS bootstrap. It currently stops on an erased required
 resource record in the supplied image; OT-715 menus/games are not yet running.
-The LG profile remains the default and retains its existing features.
+The launcher recognizes this OT-715 raw layout from its ARM vectors and selects
+its separate loader automatically. Other images keep the LG default; filenames
+and extensions do not select a phone model. Explicit `--machine` or `--profile`
+choices take precedence, and a profile file's `machine` field can select OT-715.
+Conflicting model choices are rejected. LG retains its existing features.
 
 ```powershell
-.\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --machine alcatel-ot715 --headless --output artifacts\ot715
+.\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --headless --output artifacts\ot715
 ```
 
 Use `--stop-at MILESTONE_THUMB_BOOTSTRAP` for a bounded early boot check.
+Use `--machine alcatel-ot715` to select the OT-715 loader explicitly, or
+`--machine lg-w5200` to force LG's existing loading conventions.
 The optional `--factory-resource-fallback` supplies narrowly guarded synthetic
 board-resource data and a baseline-only clock table to continue beyond the
 erased directory. Original clock initialization completes; the next unsupported

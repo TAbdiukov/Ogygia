@@ -10,7 +10,7 @@ from .display import OT715Window
 from .profile import load_profile
 
 
-def main(argv=None):
+def build_parser():
     parser = argparse.ArgumentParser(description='Alcatel OT-715 original ARM/Thumb firmware bring-up')
     parser.add_argument('firmware', help='External raw OT-715 .dat image')
     parser.add_argument('--headless', action='store_true')
@@ -26,6 +26,11 @@ def main(argv=None):
                         help='Enable the guarded synthetic factory-resource compatibility path')
     parser.add_argument('--stop-at')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_args(argv)
     output = Path(args.output)
     trace = Trace(output, args.trace)

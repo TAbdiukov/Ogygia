@@ -7,15 +7,10 @@ from .session import RuntimeSession
 from .display import PygameUI
 from .input_script import InputScript
 
-def main(argv=None):
-    selector=argparse.ArgumentParser(add_help=False)
-    selector.add_argument('--machine',choices=['lg-w5200','alcatel-ot715'],default='lg-w5200')
-    selection,argv=selector.parse_known_args(argv)
-    if selection.machine=='alcatel-ot715':
-        from ot715.cli import main as ot715_main
-        return ot715_main(argv)
+def build_parser():
     p=argparse.ArgumentParser(description='LG W5200 runtime ARM/Thumb firmware emulator')
-    p.add_argument('--machine',choices=['lg-w5200','alcatel-ot715'],help='Select the phone hardware model')
+    p.add_argument('--machine',choices=['auto','lg-w5200','alcatel-ot715'],
+                   help='Select the phone hardware model (default: detect OT-715, otherwise LG W5200)')
     p.add_argument('firmware')
     p.add_argument('--profile',choices=['lg-w5200'],default='lg-w5200')
     p.add_argument('--config')
@@ -41,6 +36,22 @@ def main(argv=None):
     p.add_argument('--tick-hz',type=normalize_tick_hz,
                    help='Exact ticks/second: integer or fraction (default 650/3)')
     p.add_argument('--input-script',help='JSON physical-key transitions at virtual ticks/quanta/milestones')
+    return p
+
+
+def main(argv=None):
+    from ot715 import cli as ot715_cli
+    from .machine_selection import select_machine
+    p=build_parser()
+    try:
+        machine,argv,detected=select_machine(argv,(p,ot715_cli.build_parser()))
+    except (ValueError,OSError) as error:
+        print('[emulator] '+str(error),flush=True)
+        return 1
+    if machine=='alcatel-ot715':
+        if detected:
+            print('[emulator] Detected Alcatel OT-715 firmware; using its raw-image memory map.',flush=True)
+        return ot715_cli.main(argv)
     args=p.parse_args(argv)
     session=ui=None
     result='initialization failed'

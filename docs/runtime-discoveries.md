@@ -907,3 +907,42 @@ callbacks, with raw framebuffer SHA-256
 `a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`, identical to
 the saved pre-change debug/release baseline. This is a deterministic package
 regression check, separate from the realtime GUI variability above.
+
+### OT-715 launcher routing and the misleading image-base error
+
+Starting the supplied `.dat` without `--machine` reproduced
+`Image base must be page aligned for this backend`. The legacy LG loader read
+the file's first word, `00010056`, as a load address. That convention belongs to
+LG raw images; OT-715 uses its own fixed memory map and vectors at file offset
+`200000`. Rounding that word to a page would load the wrong bytes at the wrong
+addresses and would not repair the phone model selection.
+
+The launcher now recognizes the exact eight vector instructions and eight
+literal destinations, within the OT-715 machine's existing image-size bounds,
+and dispatches to its separate raw loader. This rule is specific to OT-715,
+independent of filename or extension. The generic parser, mapping checks and
+LG loader are unchanged. Explicit machine/profile/config selections must agree
+and take precedence over detection; unrecognized images retain the LG default.
+The discovery pass uses both actual CLI parsers' option arities so options placed
+before the firmware path do not turn an output directory into the guessed input.
+Autodetection does not enable synthetic factory resources or alter storage policy.
+
+The original no-machine launch now executes real reset through OS bootstrap.
+Strict mode still reports the known missing resource directory; explicitly
+enabling the factory fallback continues through the baseline clock initializer
+to unsupported `1A00`, as before.
+
+The targeted loader/launcher regression run passed **94 tests with no skips**
+using both external firmware images. It covers matching and near-miss layouts,
+renamed files, option ordering, explicit selectors and conflicts, unchanged LG
+raw/BIF parsing, native OT reset, and native LG window closure before and after
+boot. Missing files and invalid configuration retain normal loader diagnostics.
+
+Both rebuilt EXEs pass their runtime self-tests and auto-select OT-715 from a
+plain firmware path: reset through OS bootstrap succeeds, strict mode retains
+its resource diagnostic, and the explicit factory fallback reaches `1A00`.
+Both LG packages still pass all 15 baseline milestones and two key callbacks,
+with the same raw-frame hash recorded above. The release output directory was
+held open by another process during collection; a separate staging build was
+copied into the existing output directory and validated without stopping that
+process.

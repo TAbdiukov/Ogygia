@@ -46,7 +46,8 @@ See [clock-table evidence](docs/ot715-clock-resources.md).
 
 ## Implemented
 
-- Separate `alcatel-ot715` machine/profile and CLI selection; LG remains default.
+- Separate `alcatel-ot715` machine/profile, automatic vector-layout detection
+  and explicit CLI selection; other images retain the LG default.
 - External raw loader, shared executable aliases, physical resource flash view,
   low RAM/remap, actual ARM/Thumb/exception execution.
 - 28-source IRQ controller, counted interrupt gate, provisional IRQ/FIQ routing,
@@ -104,6 +105,9 @@ fresh and read-only leaves the saved state file intact. Neither erases the image
 Use `--factory-resource-fallback` to explore beyond the missing directory with
 the guarded synthetic board data. Establishing real missing payloads or an
 alternative flash-bank mapping remains preferable for hardware fidelity.
+The launcher recognizes the established OT-715 vector layout without requiring
+`--machine`; detection alone does not enable the factory fallback. Its raw loader
+uses the model's fixed memory map instead of LG's first-word address convention.
 Next: establish the structured `1A00` device/calibration configuration and its
 endpoint responses. Nonzero clock transitions and additional clock clients
 also require evidence before expanding the baseline profile.
