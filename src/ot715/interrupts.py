@@ -12,6 +12,8 @@ class InterruptController:
     BASE = 0x06002800
     SOURCE_COUNT = 28
     SOURCE_MASK = (1 << SOURCE_COUNT) - 1
+    SOFTWARE_TRIGGER = BASE + 0xB8
+    SOFTWARE_SOURCE = 19
 
     def __init__(self, trace=None):
         self.trace = trace
@@ -113,6 +115,9 @@ class InterruptController:
         if not self.contains(address):
             raise Trap(f"OT715 IRQ write outside controller {address:#010x}")
         offset = aligned - self.BASE
+        if offset == 0xB8 and (address != self.SOFTWARE_TRIGGER or width != 2 or value not in (0, 2)):
+            raise Trap(f"OT715 software IRQ control unsupported store {address:#010x}/{width}={value:#x}; "
+                       "only native halfword 0/2 is established")
         lane_mask = ((1 << (width * 8)) - 1) << shift
         data = (value << shift) & lane_mask & 0xFFFF
         old = self.shadow.get(aligned, 0)
@@ -132,6 +137,14 @@ class InterruptController:
             self.source_qualifier &= self.SOURCE_MASK
         elif offset in (0xD4, 0xD8):
             self.source_qualifier &= ~(data << (16 if offset == 0xD8 else 0))
+        elif offset == 0xB8:
+            # Original low 6670 installs handler 64e9 for source 19. Queue
+            # helpers write 2 here; that handler acknowledges with 0 at 64ee.
+            # This is one software line, not a pending-bit mask or host task call.
+            self.set_line(self.SOFTWARE_SOURCE, bool(data & 2))
+            self._event("software_trigger", address=address, value=data,
+                        source=self.SOFTWARE_SOURCE, asserted=bool(data & 2),
+                        confidence="STRONG INFERENCE from native queue/handler pairing")
         else:
             # Unknown writes are retained, never treated as acknowledgement.
             self._event("shadow_write", address=address, width=width, value=value)

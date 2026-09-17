@@ -1,9 +1,12 @@
-"""OT-715 firmware surface observation; no replacement drawing or LCD protocol.
+"""OT-715 RAM and original LCD-write observation; no replacement drawing.
 
 The handoff's fixed 0x55430000 surface is only a candidate: binary code loads
 the live pointer from 0x030da06c after an allocator call. See the evidence doc.
 """
 from dataclasses import replace
+from collections import deque
+from hashlib import sha256
+import struct
 
 from unicorn import UC_HOOK_MEM_WRITE, UcError
 
@@ -16,6 +19,140 @@ WIDTH = 160
 HEIGHT = 104
 ROW_STRIDE = 40
 SURFACE_SIZE = ROW_STRIDE * HEIGHT
+LCD_COMMAND_PORT = 0x02800000
+LCD_DATA_PORT = 0x02880000
+LCD_PORT_PAGE_SIZE = 0x1000
+LCD_PANEL_DESCRIPTOR = 0x03CF13A8
+LCD_WIDTH = 100
+LCD_HEIGHT = 150
+LCD_ROW_STRIDE = LCD_WIDTH // 4
+
+
+class LCDWriteBus:
+    """Capture evidenced LCD stores without inventing panel read/status data.
+
+    Register framing is decoded only when an attached observer's selected
+    descriptor matches the binary-evidenced 100x150 driver. The alternative
+    single-byte panel protocol remains a raw write sink.
+    """
+    def __init__(self, trace=None, *, context=None):
+        self.trace = trace or (lambda *args, **kwargs: None)
+        self.context = context or (lambda: {})
+        self.writes = self.read_attempts = 0
+        self.command_writes = self.data_writes = 0
+        self.command_bytes = self.data_bytes = 0
+        self.widths = {1: 0, 2: 0}
+        self.recent = deque(maxlen=64)
+        self._stream_digest = sha256()
+        self.display = None
+        self.selected_panel = lambda: None
+        self._panel = None
+        self._partial = {}
+        self.command = None
+        self.registers = {}
+        self.cursor = None
+        self.gram = {}
+        self.gram_writes = 0
+
+    def attach_display(self, display, *, selected_panel):
+        if self.display is not None:
+            raise ValueError('LCD display observer is already attached')
+        self.display, self.selected_panel = display, selected_panel
+
+    def _observe_transfer(self, port, width, value):
+        panel = self.selected_panel()
+        if panel != self._panel:
+            self._partial.clear()
+            self.command = self.cursor = None
+            self.registers.clear()
+            self._panel = panel
+        if self.display is None or panel != LCD_PANEL_DESCRIPTOR:
+            return
+        other = 'data' if port == 'command' else 'command'
+        if other in self._partial or (width == 2 and port in self._partial):
+            raise Trap('OT715 LCD transfer interrupts an incomplete high/low word')
+        if width == 1:
+            if port not in self._partial:
+                self._partial[port] = value
+                return
+            value |= self._partial.pop(port) << 8
+        if port == 'command':
+            self.command = value
+            return
+        if self.command is None:
+            raise Trap('OT715 LCD data has no preceding controller command')
+        if self.command != 0x12:
+            # Shadow original initialization/control writes for diagnostics.
+            # They never provide guest readback or invented optical effects.
+            self.registers[self.command] = value
+            if self.command == 0x11:
+                self.cursor = value
+            return
+        if self.registers.get(5) != 4:
+            raise Trap('OT715 LCD GRAM cursor mode is not established (expected register 5 = 4)')
+        if self.cursor is None or 0x10 not in self.registers:
+            raise Trap('OT715 LCD GRAM write requires original address and mask setup')
+        address = self.cursor
+        if not (0 <= address >> 5 < LCD_WIDTH and 0 <= (address & 31) <= 18):
+            raise Trap(f'OT715 LCD GRAM cursor outside evidenced geometry: {address:#x}; wrap unknown')
+        mask = self.registers[0x10]
+        old = self.gram.get(address, 0)
+        updated = (old & mask) | (value & ~mask & 0xFFFF)
+        self.gram[address] = updated
+        self.gram_writes += 1
+        self.display.observe_lcd_word(address, updated, ~mask & 0xFFFF, **self.context())
+        # Native 03C1AD20 sends successive source words and advances logical X.
+        # No wrapping behavior is inferred beyond the final visible column.
+        self.cursor -= 32
+
+    @staticmethod
+    def handles(address, width):
+        return address in (LCD_COMMAND_PORT, LCD_DATA_PORT) and width in (1, 2)
+
+    def read(self, address, width):
+        self.read_attempts += 1
+        self.trace('lcd', 'unimplemented_read', address=address, width=width, **self.context())
+        raise Trap(f'Unimplemented OT715 LCD read: {address:#010x}, width={width}; '
+                   'no panel status or ID value is established')
+
+    def write(self, address, width, value):
+        if not self.handles(address, width):
+            raise Trap(f'Unsupported OT715 LCD write: {address:#010x}, width={width}')
+        if type(value) is not int or not 0 <= value < 1 << (8 * width):
+            raise ValueError('LCD transfer value must fit its access width')
+        port = 'command' if address == LCD_COMMAND_PORT else 'data'
+        self.writes += 1
+        self.widths[width] += 1
+        if port == 'command':
+            self.command_writes += 1
+            self.command_bytes += width
+            count = self.command_writes
+        else:
+            self.data_writes += 1
+            self.data_bytes += width
+            count = self.data_writes
+        row = dict(address=address, width=width, value=value, port=port,
+                   sequence=self.writes, port_count=count, **self.context())
+        self.recent.append(row)
+        # Digest records include width/address: two STRB transfers remain
+        # distinguishable from one STRH, without retaining an unbounded stream.
+        self._stream_digest.update(struct.pack('<IBI', address, width, value))
+        if count <= 8 or count & (count - 1) == 0:
+            self.trace('lcd', 'port_write_sample', **row)
+        self.trace('lcd_bytes', 'port_write', **row)
+        self._observe_transfer(port, width, value)
+
+    def snapshot(self):
+        return dict(command_port=LCD_COMMAND_PORT, data_port=LCD_DATA_PORT,
+                    writes=self.writes, read_attempts=self.read_attempts,
+                    command_writes=self.command_writes, data_writes=self.data_writes,
+                    command_bytes=self.command_bytes, data_bytes=self.data_bytes,
+                    widths=dict(self.widths), recent=list(self.recent),
+                    stream_sha256=self._stream_digest.hexdigest(),
+                    selected_panel=self._panel, command=self.command,
+                    registers=dict(self.registers), cursor=self.cursor,
+                    gram_writes=self.gram_writes, gram_words=len(self.gram),
+                    policy='Write-only transfers; selected 100x150 driver GRAM observer; no readback')
 
 
 class OT715Display(Display):
@@ -25,6 +162,11 @@ class OT715Display(Display):
             PixelFormat(layout="packed", bpp=2, bit_order=bit_order, palette=palette),
             "STRONG INFERENCE geometry and MSB packing; UNKNOWN optical palette/panel path")
         super().__init__([descriptor], output_dir, trace, dump_frames=dump_frames)
+        self.ram_surface = descriptor
+        self.source = 'ram_surface'
+        self.lcd_raw = bytearray(LCD_ROW_STRIDE * LCD_HEIGHT)
+        self.lcd_writes = 0
+        self.lcd_written_pixels = set()
         self.dirty = False
         self.write_count = 0
         self.dirty_rows = set()
@@ -41,11 +183,19 @@ class OT715Display(Display):
     def _install_hook(self):
         if self._hook is not None:
             self._core.uc.hook_del(self._hook)
-        screen = self.screen()
+        screen = self.ram_surface
         self._hook = self._core.uc.hook_add(UC_HOOK_MEM_WRITE, self._guest_write,
             begin=screen.framebuffer, end=screen.framebuffer + screen.byte_size - 1)
 
     def _guest_write(self, uc, access, address, width, value, data):
+        # Unicorn also invokes this pre-write hook for unmapped/protected
+        # stores. A candidate address or rounded page padding is not evidence
+        # of a committed framebuffer write; let the normal bus fault report
+        # it without dirtying a surface that cleanup cannot read.
+        writable = any(region.base <= address and address + width <= region.base + region.size
+                       and 'w' in region.permissions for region in self._core.memory.descriptors)
+        if not writable or (self._core.pending and self._core.pending[0] == 'trap'):
+            return
         try:
             self.observe_write(address, width, value, **self._core.context())
         except Trap as error:
@@ -53,16 +203,18 @@ class OT715Display(Display):
             uc.emu_stop()
             return
         self._core.mark("MILESTONE_FIRST_FRAMEBUFFER_WRITE", address=address,
-                        framebuffer=self.screen().framebuffer)
+                        framebuffer=self.ram_surface.framebuffer)
 
     def observe_write(self, address, width, value=0, **context):
-        screen = self.screen()
+        screen = self.ram_surface
         offset = address - screen.framebuffer
         if width <= 0 or offset < 0 or offset + width > screen.byte_size:
             raise Trap(f"OT715 surface write outside bounds: {address:#010x}, width={width}")
+        self.write_count += 1
+        if self.source != 'ram_surface':
+            return
         first = not self.dirty
         self.dirty = True
-        self.write_count += 1
         self.dirty_rows.update(range(offset // ROW_STRIDE, (offset + width - 1) // ROW_STRIDE + 1))
         # One record per dirty interval keeps ordinary graphics traces bounded.
         if first:
@@ -71,12 +223,14 @@ class OT715Display(Display):
 
     def bind_surface(self, address):
         """Follow an evidenced live pointer; this never allocates guest memory."""
-        current = self.screen()
+        current = self.ram_surface
         if address == current.framebuffer:
             return False
-        self.screens["main"] = replace(current, framebuffer=address)
-        self.dirty = False
-        self.dirty_rows.clear()
+        self.ram_surface = replace(current, framebuffer=address)
+        if self.source == 'ram_surface':
+            self.screens["main"] = self.ram_surface
+            self.dirty = False
+            self.dirty_rows.clear()
         if self._core is not None:
             self._install_hook()
         self.trace("framebuffer", "surface_pointer", address=address, previous=current.framebuffer)
@@ -107,10 +261,58 @@ class OT715Display(Display):
             return False
         if self.bind_surface(address):
             # The allocation and first clear may happen in one CPU quantum.
-            self.dirty = True
-            self.dirty_rows.update(range(HEIGHT))
+            if self.source == 'ram_surface':
+                self.dirty = True
+                self.dirty_rows.update(range(HEIGHT))
             return True
         return False
+
+    def observe_lcd_word(self, address, value, written_mask, **context):
+        """Observe eight vertical 2-bit pixels from the selected native driver.
+
+        Address inversion and the two-row offset come from original 03CF01A4.
+        Masked/unwritten values are diagnostic zero until firmware writes them;
+        neither this image nor register shadows are readable by guest code.
+        """
+        x = 99 - (address >> 5)
+        first_y = (18 - (address & 31)) * 8 - 2
+        rows = set()
+        for index in range(8):
+            y = first_y + index
+            shift = 2 * (7 - index)
+            if not (written_mask & (3 << shift)) or not (0 <= y < LCD_HEIGHT):
+                continue
+            if not 0 <= x < LCD_WIDTH:
+                raise Trap('OT715 LCD observed pixel outside evidenced geometry')
+            pixel = value >> shift & 3
+            offset = y * LCD_ROW_STRIDE + x // 4
+            packed_shift = 6 - (x % 4) * 2
+            self.lcd_raw[offset] = (self.lcd_raw[offset] & ~(3 << packed_shift)) | pixel << packed_shift
+            self.lcd_written_pixels.add(y * LCD_WIDTH + x)
+            rows.add(y)
+        self.lcd_writes += 1
+        if not rows:
+            return
+        if self.source != 'lcd_gram':
+            self.source = 'lcd_gram'
+            self.screens['main'] = ScreenDescriptor('main', LCD_DATA_PORT, LCD_WIDTH, LCD_HEIGHT,
+                PixelFormat(layout='packed', bpp=2, bit_order='msb',
+                            palette=self.ram_surface.format.palette),
+                'CONFIRMED native 100x150 coordinates; STRONG INFERENCE GRAM cursor/mask; '
+                'UNKNOWN optical palette; address denotes write port, not readable framebuffer')
+            self.dirty_rows.clear()
+            self.trace('framebuffer', 'source_selected', source=self.source,
+                       width=LCD_WIDTH, height=LCD_HEIGHT)
+        self.dirty = True
+        self.dirty_rows.update(rows)
+        if self._core is not None:
+            self._core.mark('MILESTONE_FIRST_FRAMEBUFFER_WRITE', address=LCD_DATA_PORT,
+                            framebuffer=LCD_DATA_PORT, source='lcd_gram')
+
+    def capture(self, memory_read, screen='main'):
+        if self.source == 'lcd_gram' and screen == 'main':
+            return super().capture(lambda address, size: bytes(self.lcd_raw), screen)
+        return super().capture(memory_read, screen)
 
     def capture_if_dirty(self, memory_read):
         if not self.dirty:
@@ -123,20 +325,26 @@ class OT715Display(Display):
         return digest
 
     def snapshot(self):
-        return dict(framebuffer=self.screen().framebuffer, width=WIDTH, height=HEIGHT,
-                    row_stride=ROW_STRIDE, bytes=SURFACE_SIZE, dirty=self.dirty,
+        screen = self.screen()
+        return dict(framebuffer=screen.framebuffer, width=screen.width, height=screen.height,
+                    row_stride=(screen.width + 3) // 4, bytes=screen.byte_size, dirty=self.dirty,
                     writes=self.write_count, captures=self.counts["main"],
-                    changed=self.changed["main"], live_pointer=FRAMEBUFFER_POINTER)
+                    changed=self.changed["main"], live_pointer=FRAMEBUFFER_POINTER,
+                    source=self.source, ram_surface=self.ram_surface.framebuffer,
+                    ram_width=WIDTH, ram_height=HEIGHT, lcd_writes=self.lcd_writes,
+                    lcd_written_pixels=len(self.lcd_written_pixels),
+                    lcd_unwritten_pixel_policy='diagnostic zero; never guest-readable')
 
 
 class OT715Window:
-    """Small host framebuffer window with only the established numeric keys."""
+    """Host framebuffer window using established physical keypad patterns."""
     def __init__(self, display, keypad, *, scale=4):
         if type(scale) is not int or not 1 <= scale <= 12:
             raise ValueError("Display scale must be between 1 and 12")
         import pygame
         self.pg = pygame
         self.display, self.keypad = display, keypad
+        self.scale = scale
         try:
             pygame.display.init()
             self.screen = pygame.display.set_mode((WIDTH * scale, HEIGHT * scale))
@@ -152,6 +360,9 @@ class OT715Window:
         self._keys = {getattr(pygame, f"K_{n}"): str(n) for n in range(10)}
         self._keys.update({getattr(pygame, f"K_KP{n}"): str(n) for n in range(10)})
         self._keys[pygame.K_KP_MULTIPLY] = "*"
+        self._keys.update({pygame.K_UP: "up", pygame.K_DOWN: "down",
+                           pygame.K_LEFT: "left", pygame.K_RIGHT: "right",
+                           pygame.K_RETURN: "select", pygame.K_KP_ENTER: "select"})
 
     def pump(self):
         for event in self.pg.event.get():
@@ -178,6 +389,13 @@ class OT715Window:
         if self.closed or frame is None or frame.digest == self._digest:
             return
         surface = self.pg.image.frombytes(frame.image.convert("RGB").tobytes(), frame.image.size, "RGB")
+        size = tuple(dimension * self.scale for dimension in frame.image.size)
+        if self.screen.get_size() != size:
+            try:
+                self.screen = self.pg.display.set_mode(size)
+            except self.pg.error as error:
+                self.close()
+                raise OSError(f'OT715 display resize failed: {error}') from error
         self.screen.blit(self.pg.transform.scale(surface, self.screen.get_size()), (0, 0))
         self.pg.display.flip()
         self._digest = frame.digest

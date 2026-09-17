@@ -1,0 +1,119 @@
+# OT-715 frame interrupt and native software timers
+
+The native software-timer queue uses a countdown in the `060060xx` block.
+It does not initially arm any of the three `06009000/9100/9200` compare
+timers. `FrameTimer` supplies a bounded offline clock and interrupt interface;
+the original queue, IRQ dispatch, event wakeup, scheduler and callback code
+continue to execute. Only the OT-715 compatibility profile enables its clock.
+Strict mode creates no frame events or countdown responses, and LG W5200
+does not import or instantiate this device.
+
+## Binary and runtime evidence
+
+The copied addresses below were checked against the external raw image, using
+file offset `00507188 + low_address`. The C representation loses several of
+these copied functions and is not authoritative for their branches or values.
+
+1. `03C253AE` calls the native `03C413C0` veneer with delay ten, unit one,
+   and callback `03C25347`. The veneer enters copied `0000AFBA`.
+   `AF30` leaves this unit's delay unchanged; `AF10/B6D6` allocate and insert
+   a native timer descriptor and set dirty byte `0309330E`.
+2. Native initializer `00006414` installs handler `000063F3` in
+   `0004192C[0]` and `000061CD` in `[1]`. It unmasks their actual IRQ sources,
+   then writes `0060` to `06006010` and one to `06004008`.
+3. Source-one handler `61CC` reads `06004010`. Bit zero invokes `6186`,
+   whose call at `619C` enters the native countdown programmer `BA6E`.
+   It consumes the queue's dirty flag, decrements the head delay by one,
+   writes the low halfword to `0600601C`, and writes the high nine bits to
+   `06006020`, clearing bit 15. With no head, it writes low zero/high `8000`.
+   The clean-queue branch reads the same pair back into `03093320`.
+4. Source-zero handler `63F2` reads `0600400C`. Its bit-three path calls
+   `BA4A` with `r0=1`, signaling the native timer task. That task's `B85A`
+   loop calls `B760`, which invokes the saved original callback. Callback
+   `03C25346` stores one at `03084DEC`, releasing the real `253B2` loop.
+   The software interrupt used by the event wakeup is independently modeled
+   in the IRQ controller; this device does not select or run a task.
+5. Both hardware handlers reread their status register until bit 15 is one.
+   A consumed-cause/empty-status interface is therefore a **STRONG INFERENCE**.
+
+An initial interpretation of `4008.bit0` as a frame enable was disproved by
+execution. Native `5AC8` clears that bit while publishing a command-ring entry
+and sets software flag `0308090C.bit2`. Native `62E8` sets the bit when those
+flags become empty. Disabling frame service on that clear deadlocks the very
+operation just published. The emulator retains `4008` as configuration and
+does not interpret its bit zero as a clock gate. Native power-idle initializer
+`03C0B298` also writes three at `03C0B2BE`; that exact value is retained, while
+bit one's electrical effects remain **UNKNOWN**. Other encodings still stop.
+
+In the observed real-reset continuation, native `BA6E` wrote nine at abstract
+tick 3848 and the countdown expired at tick 3928. The original expiry handler,
+software interrupt, task switch and callback then completed, reaching
+`03C253B8`. These tick values describe this emulator quantum, not physical
+milliseconds. Delivery of the actual countdown IRQ records
+`MILESTONE_FIRST_TIMER_IRQ`; recurring frame IRQs alone do not record it.
+
+## Explicit compatibility behavior
+
+The six exact halfword registers are `4008`, `400C`, `4010`, `6010`, `601C`
+and `6020` within the `06000000` peripheral bank. Known initialization activates
+an abstract periodic frame event. Its period is eight DSP phases and follows
+the configured `DspControl.phase_ticks`; no physical oscillator or GSM rate
+is established. No events accumulate before native configuration.
+
+The high countdown write commits a previously written low halfword. A value
+of N expires after N+1 abstract frames, consistent with the native programmer's
+subtraction. High bit 15 disables the counter only in the observed low-zero,
+high-`8000` form. Unrecognized upper bits and incomplete programming stop.
+Expiry asserts source zero; each frame asserts source one. Pending causes
+coalesce while unread. A status read consumes only its own cause, returns
+eight or one respectively, and otherwise returns the native empty marker
+`8000`. Reads never create elapsed time. Reprogramming or disabling the counter
+does not erase an unread expiry; a subsequent frame can assert a fresh cause
+after an earlier read. Coalescing and exact electrical acknowledgement timing
+are **TENTATIVE** and deliberately local to this model.
+
+## Packed frame-counter components
+
+The expiry handler also enters original copied frame readers. In particular,
+`55A2` reads `6030`, `6038`, and `6040` and computes:
+
+```text
+T1 = read16(6030) & 07FF
+T2 = (read16(6038) & 000F) + 13 * ((read16(6038) >> 4) & 1)
+T3 = read16(6040) & 003F
+FN = 1326*T1 + 51*((T3-T2) mod 26) + T3
+```
+
+These extraction widths and arithmetic are **CONFIRMED**. The interpretation
+as GSM frame components is a **STRONG INFERENCE**. The offline device derives
+them from the same abstract FN exposed by `6000/6004`: `T1=FN//1326`,
+`T2=FN%26`, and `T3=FN%51`. Bits 10:8 of `6038` also feed a second phase field;
+the provisional policy chooses the same whole-frame T2 for that field. This
+phase relationship is **TENTATIVE**, not recovered calibration or electrical
+timing. Only the inspected original Thumb consumer PCs can read the new
+components in the machine; a new consumer stops for investigation.
+
+The relationship between the 11-bit T1 rollover and the existing 32-bit full
+counter has not been established. Component reads stop at FN `1326*2048`,
+rather than silently return inconsistent counters or alter the existing full
+counter's wrap policy. Counter-setting registers such as `602C/6034/603C`
+are outside this addition. No network synchronization or radio scheduling is
+claimed.
+
+The later display-task event loop reaches original copied reader `56E2`. It
+stable-double-reads `6038` around the other component reads and stores four
+bytes: T1 low/high, T2 and T3. Its exact reads at `56EA/EC/EE/F0` are supported;
+the same native boundary tests verify both output layouts without inventing
+additional status bits.
+
+## Checks
+
+`tests/test_ot715_frame_timer.py` covers causal configuration, quiet strict
+mode, read consumption, independent pending causes, countdown commit/disable,
+bulk versus split time, the disproved `4008` gate assumption, shared DSP clock
+ratios, and rejection of unknown fields and access widths. External-firmware
+tests execute the unmodified `BA6E` programmer and `55A2` packed reader,
+including 13/26/51/1326 boundaries and the last representable T1 frame. A real
+reset integration test observes `03C25346` and stops at `03C253B8`, proving the
+original callback path and unchanged executable NOR bytes. Those native tests
+skip when `OT715_FIRMWARE` is absent; no external firmware is embedded.

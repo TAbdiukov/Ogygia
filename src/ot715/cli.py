@@ -1,6 +1,7 @@
 """OT-715 source/runtime entry, selected with --machine alcatel-ot715."""
 import argparse
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from phoneemu.errors import Trap
@@ -8,6 +9,46 @@ from phoneemu.trace import Trace
 from .machine import OT715Machine
 from .display import OT715Window
 from .profile import load_profile
+
+
+def _same_path(left, right):
+    if left.resolve() == right.resolve():
+        return True
+    try:
+        return left.samefile(right)  # Existing hard links need identity checks.
+    except FileNotFoundError:
+        return False
+
+
+def _capture_filename(name):
+    if name.casefold() in ('main-latest.png', 'main-latest.raw'):
+        return True
+    match = re.fullmatch(r'main-(\d{6,})\.(png|raw|json)', name, re.IGNORECASE)
+    return bool(match and int(match[1]) > 0 and match[1] == f'{int(match[1]):06d}')
+
+
+def _validate_paths(firmware, nvram, output, config=None):
+    """Reject destructive aliases before opening any generated output file."""
+    inputs = [('firmware input', Path(firmware))]
+    if config is not None:
+        inputs.append(('profile input', Path(config)))
+    for label, path in inputs:
+        if _same_path(path, nvram):
+            raise ValueError(f'OT715 NVRAM state must not replace the {label}')
+    protected = [*inputs, ('NVRAM state', nvram)]
+    generated = [output / name for name in ('trace.jsonl', 'summary.json',
+                                           'main-latest.png', 'main-latest.raw')]
+    # Capture counters restart at one each run. Include existing generated
+    # names so symlinks/hard links to inputs outside the output directory are
+    # rejected too; retain ordinary firmware/NVRAM files in that directory.
+    if output.exists():
+        generated.extend(path for path in output.iterdir() if _capture_filename(path.name))
+    for label, path in protected:
+        resolved = path.resolve()
+        if resolved.parent == output.resolve() and _capture_filename(resolved.name):
+            raise ValueError(f'OT715 {label} conflicts with generated display output: {path}')
+        if any(_same_path(path, target) for target in generated):
+            raise ValueError(f'OT715 {label} conflicts with generated output: {path}')
 
 
 def build_parser():
@@ -22,8 +63,9 @@ def build_parser():
     parser.add_argument('--nvram', help='Sparse NOR delta state; defaults to output/ot715.nv')
     parser.add_argument('--fresh-nvram', action='store_true', help='Start from supplied image without saved deltas')
     parser.add_argument('--read-only-nvram', action='store_true')
-    parser.add_argument('--factory-resource-fallback', action='store_true',
-                        help='Enable the guarded synthetic factory-resource compatibility path')
+    parser.add_argument('--factory-resource-fallback', action=argparse.BooleanOptionalAction,
+                        default=None,
+                        help='Use guarded factory-resource HLE (enabled by default for OT-715)')
     parser.add_argument('--stop-at')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
     return parser
@@ -33,14 +75,22 @@ def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     output = Path(args.output)
-    trace = Trace(output, args.trace)
+    nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
+    try:
+        _validate_paths(args.firmware, nvram, output, args.config)
+        trace = Trace(output, args.trace)
+    except (ValueError, OSError) as error:
+        # There may be no safe diagnostics path, so leave files untouched and
+        # report this preflight error only on the host console.
+        print('[emulator] ' + str(error), flush=True)
+        return 1
     machine = None
     ui = None
     result, status = 'initialization failed', 1
     try:
         profile = load_profile(args.config)
-        if args.factory_resource_fallback:
-            profile = replace(profile, factory_resource_fallback=True)
+        if args.factory_resource_fallback is not None:
+            profile = replace(profile, factory_resource_fallback=args.factory_resource_fallback)
         machine = OT715Machine(args.firmware, trace=trace, stop_at=args.stop_at, output_dir=output,
                               profile=profile, nvram=args.nvram or output / 'ot715.nv',
                               fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram)

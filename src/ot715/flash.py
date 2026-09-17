@@ -34,15 +34,19 @@ class NorFlash:
     """One independently configured NOR window; all addresses are absolute.
 
     ``writable_ranges`` contains (start, exclusive_end) pairs and defaults empty.
-    Omitted sector geometry stays unknown and blocks erase/block unlock.
+    Omitted sector geometry stays unknown and blocks erase. Block unlock needs
+    geometry only when an existing lock can change; an empty lock set stays empty.
     With no supplied initial image the array starts erased; an image never grants it
     executable-memory or bus-alias behavior. The machine owns those bindings.
+    ``sector_regions`` optionally supplies (start, exclusive_end, sector_size)
+    for only the established regions; unlisted extents remain unknown. Full
+    ``sector_size``/``sector_sizes`` geometry is an alternative, not an overlay.
     ``advance`` or bounded status polls complete an operation. Until then array
     bytes and persistence stay unchanged. DQ5 failures are sticky until reset.
     """
     FILE_FORMAT = "ot715-nor-delta-v1"
 
-    def __init__(self, base, size, *, sector_size=None, sector_sizes=None,
+    def __init__(self, base, size, *, sector_size=None, sector_sizes=None, sector_regions=None,
                  initial=None, path=None, fresh=False, read_only=False,
                  writable_ranges=None, locked_sectors=(),
                  manufacturer_id=None, device_id=None, query_words=None,
@@ -50,8 +54,8 @@ class NorFlash:
         if (type(base) is not int or base < 0 or base % 0x1000 or
                 type(size) is not int or size <= 0 or base + size > 1 << 32):
             raise ValueError("NOR requires a page-aligned base and bounded positive size")
-        if sector_size is not None and sector_sizes is not None:
-            raise ValueError("Specify either sector_size or sector_sizes, not both")
+        if sum(value is not None for value in (sector_size, sector_sizes, sector_regions)) > 1:
+            raise ValueError("Specify only one of sector_size, sector_sizes or sector_regions")
         if sector_size is not None:
             if type(sector_size) is not int or sector_size <= 0 or size % sector_size:
                 raise ValueError("Uniform sector_size must divide the NOR size")
@@ -61,6 +65,17 @@ class NorFlash:
                 any(type(n) is not int or n < 0x1000 or n & (n - 1) for n in sizes)
                 or sum(sizes) != size):
             raise ValueError("Sector sizes must be powers of two >= 4096 covering the NOR exactly")
+        regions = None if sector_regions is None else tuple(tuple(region) for region in sector_regions)
+        previous_end = base
+        for region in regions or ():
+            if len(region) != 3:
+                raise ValueError("Sector regions require (start, exclusive_end, sector_size)")
+            start, end, stride = region
+            if (any(type(n) is not int for n in region) or stride < 0x1000 or stride & (stride - 1)
+                    or not base <= start < end <= base + size or start < previous_end
+                    or (start - base) % stride or (end - start) % stride):
+                raise ValueError("Sector regions must be ordered, disjoint, aligned extents within NOR")
+            previous_end = end
         for name, value in (("busy_ticks", busy_ticks), ("busy_reads", busy_reads)):
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{name} must be positive; completion cannot be unconditional")
@@ -69,9 +84,15 @@ class NorFlash:
                 raise ValueError(f"{name} must be a halfword or None")
         self.base, self.size = base, size
         self.sector_sizes = sizes
-        self._sector_offsets = [0]
+        self.sector_regions = regions
+        self._sector_bounds = []
+        start = base
         for n in sizes or ():
-            self._sector_offsets.append(self._sector_offsets[-1] + n)
+            self._sector_bounds.append((start, start + n))
+            start += n
+        for start, end, stride in regions or ():
+            self._sector_bounds.extend((address, address + stride) for address in range(start, end, stride))
+        self._sector_starts = [start for start, _ in self._sector_bounds]
         ranges = () if writable_ranges is None else tuple(writable_ranges)
         self.writable_ranges = tuple(sorted(ranges))
         previous_end = base
@@ -88,7 +109,7 @@ class NorFlash:
                 merged.append((start, end))
         self.writable_ranges = tuple(merged)
         self.locked_sectors = set(locked_sectors)
-        if any(type(n) is not int or not 0 <= n < len(sizes or ()) for n in self.locked_sectors):
+        if any(type(n) is not int or not 0 <= n < len(self._sector_bounds) for n in self.locked_sectors):
             raise ValueError("Locked sector index is outside the configured geometry")
         baseline = bytes([0xff]) * size if initial is None else bytes(initial)
         if len(baseline) != size:
@@ -118,6 +139,7 @@ class NorFlash:
         if self.path and self.path.exists() and not fresh:
             self._load()
         self._log("initialize", base=base, size=size, sector_sizes=None if sizes is None else list(sizes),
+                  sector_regions=self._region_state(),
                   writable_ranges=self.writable_ranges, read_only=self.read_only,
                   geometry_confidence="UNKNOWN; explicitly configured",
                   identity_confidence="UNKNOWN; explicit IDs required for identification")
@@ -136,13 +158,24 @@ class NorFlash:
             raise Trap(f"Out-of-range/unsupported OT715 NOR access: {address:#x}, width={width}")
         return address - self.base
 
+    def _known_sector(self, address):
+        self._extent(address, 1)
+        index = bisect_right(self._sector_starts, address) - 1
+        if index >= 0:
+            start, end = self._sector_bounds[index]
+            if address < end:
+                return index, start, end
+        return None
+
     def _sector(self, address):
-        if self.sector_sizes is None:
-            raise Trap("OT715 NOR sector geometry is unknown; configure it before erase/block unlock")
-        offset = self._extent(address, 1)
-        index = bisect_right(self._sector_offsets, offset) - 1
-        start = self.base + self._sector_offsets[index]
-        return index, start, start + self.sector_sizes[index]
+        sector = self._known_sector(address)
+        if sector is None:
+            raise Trap(f"OT715 NOR sector geometry is unknown at {address:#010x}; "
+                       "configure it before erase/block unlock")
+        return sector
+
+    def _region_state(self):
+        return None if self.sector_regions is None else [list(region) for region in self.sector_regions]
 
     def _writable(self, start, end):
         return any(a <= start and end <= b for a, b in self.writable_ranges)
@@ -308,10 +341,19 @@ class NorFlash:
             self._erase(address)
             return
         elif self.state == "BLOCK_UNLOCK" and value == 0xd0:
-            sector, _, _ = self._sector(address)
-            self.locked_sectors.discard(sector)
+            locks_before = len(self.locked_sectors)
+            sector = None
+            if self._known_sector(address) is not None or self.locked_sectors:
+                sector, _, _ = self._sector(address)
+                self.locked_sectors.discard(sector)
+            # Native 035FC774 issues D0 followed by F0 without a status poll.
+            # An already-empty model lock set needs no invented sector extent.
+            # This never changes host writability or commits an array operation.
             self.state = "ARRAY"
             self._log("block_unlock", address=address, sector=sector,
+                      geometry_known=sector is not None,
+                      locks_before=locks_before, locks_after=len(self.locked_sectors),
+                      empty_lock_state_unchanged=locks_before == 0,
                       confidence="STRONG INFERENCE; never overrides host write protection")
             return
         if next_state is not None:
@@ -344,13 +386,24 @@ class NorFlash:
     def _load(self):
         state = json.loads(self.path.read_text(encoding="utf8"))
         expected = dict(format=self.FILE_FORMAT, base=self.base, size=self.size,
-                        sector_sizes=None if self.sector_sizes is None else list(self.sector_sizes),
                         baseline_sha256=self._baseline_hash)
         if not isinstance(state, dict) or any(state.get(k) != v for k, v in expected.items()):
             raise ValueError("NOR state does not match the configured image and geometry")
         changes = state.get("changes")
         if not isinstance(changes, list):
             raise ValueError("NOR state requires a list of byte deltas")
+        geometry = dict(sector_sizes=None if self.sector_sizes is None else list(self.sector_sizes),
+                        sector_regions=self._region_state())
+        if any(state.get(k) != v for k, v in geometry.items()):
+            if changes:
+                raise ValueError("NOR state does not match the configured image and geometry")
+            # Old protected bring-up runs saved no changed bytes and no geometry.
+            # Identity must match first; an empty delta leaves the baseline exact.
+            # Rewrite metadata only on explicit save, preserving read-only use.
+            self.dirty = True
+            self._log("empty_geometry_migration", path=str(self.path),
+                      previous_sector_sizes=state.get("sector_sizes"),
+                      previous_sector_regions=state.get("sector_regions"), **geometry)
         parsed, previous_end = [], 0
         for change in changes:
             if not isinstance(change, dict) or set(change) != {"offset", "data"}:
@@ -377,6 +430,7 @@ class NorFlash:
             return False
         state = dict(format=self.FILE_FORMAT, base=self.base, size=self.size,
                      sector_sizes=None if self.sector_sizes is None else list(self.sector_sizes),
+                     sector_regions=self._region_state(),
                      baseline_sha256=self._baseline_hash,
                      changes=self._changes())
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -405,6 +459,7 @@ class NorFlash:
             reads_remaining=operation.reads_remaining, error=operation.error, finished=operation.finished)
         return dict(base=self.base, size=self.size,
                     sector_sizes=None if self.sector_sizes is None else list(self.sector_sizes),
+                    sector_regions=self._region_state(),
                     writable_ranges=self.writable_ranges, locked_sectors=sorted(self.locked_sectors),
                     state=self.state, pending=pending, time=self.time, completed=self.completed,
                     failed=self.failed, dirty=self.dirty, path=str(self.path) if self.path else None,

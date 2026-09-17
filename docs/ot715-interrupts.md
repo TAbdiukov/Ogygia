@@ -5,8 +5,9 @@ LG hardware nor replaces the firmware dispatcher. Evidence below uses the
 external raw image SHA-256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
 Canonical addresses are `0x03000000 + file_offset`; the observed executable
-alias adds `0x00A00000`. Low addresses refer to the stored vector/kernel image
-at file offset `0x200000`.
+alias adds `0x00A00000`. Low vector addresses come from file offset `0x200000`;
+other low routines are copied by the native bootstrap, with their original
+file/canonical addresses given where relevant below.
 
 ## Interrupt controller
 
@@ -16,6 +17,7 @@ at file offset `0x200000`.
 | `0x06002890/94` | Write-one mask clear, low/high halves | CONFIRMED original unmask helper `0x032EFD34`; low IRQ exit `0x238/240` |
 | `0x06002898/9C` | Write-one mask set, low/high halves | CONFIRMED original mask helper `0x032EFD56`; low IRQ nesting `0x1EC/1F4` |
 | `0x060028A8/AC` | Unmasked IRQ pending halves, non-destructive reads | CONFIRMED halfword reads `0xD0/D4`, repeated `0x244/248`; filtering is STRONG INFERENCE from the dispatch loop and nesting masks |
+| `0x060028B8` | Exact halfword `2` asserts software source 19; `0` deasserts it | STRONG INFERENCE from original queue writers, source-19 handler installation and handler acknowledgement; other values/store widths stop |
 | `0x060028C8` | Increment interrupt-inhibit nesting depth | STRONG INFERENCE from low `0x344` and enter helper `0x03200940` |
 | `0x060028C0` | Decrement inhibit depth, return remaining depth | STRONG INFERENCE from low `0x374..37C`, which only reschedules when the returned value is zero |
 | `0x060028C4` | Read inhibit depth without changing it | STRONG INFERENCE from low `0x324..340`, which drains C4/C0 until zero |
@@ -25,7 +27,8 @@ Reset starts masked as a conservative local power-on policy. The original reset
 immediately masks both halves itself at `0x03C005B8/5C4`. Peripheral lines retain
 their state while masked. A peripheral acknowledges its own condition through
 `clear_irq`/`set_line`; pending-register reads and arbitrary writes never clear
-sources. The original handler determines priority and nesting from its tables;
+sources. The established software-trigger register is the local exception
+described below. The original handler determines priority and nesting from its tables;
 the host does not invoke handlers or perform RTOS scheduling.
 
 Machine delivery tries FIQ first, then IRQ if FIQ was not CPU-eligible. A pending
@@ -149,3 +152,48 @@ original IRQ instructions, including preservation of masked pending events; it
 does not establish cold-boot timer delivery, native scheduler progress, or
 historical electrical timer acknowledgement semantics. Both cases pass with the
 external reference image; neither embeds firmware in the repository.
+
+## Software deferred-work interrupt
+
+Actual frame-countdown expiry entered the original source-zero handler, queued
+work, and then executed `STRH 2,[0x060028B8]` at low PC `0x0000666C`. Retaining
+that write as an inert shadow left the native callback wait at `0x03C253B2`
+spinning. The binary establishes the missing causal connection:
+
+- Low initializer `0x00006670` (canonical `0x0350D7F8`, raw file `0x50D7F8`)
+  masks `1<<19`, stores handler pointer `0x000064E9` at `0x4192C+0x4C`, then
+  unmasks `1<<19`. The immediate shift and table index agree on source **19**.
+- Low queue helper `0x00006642` (canonical `0x0350D7CA`) appends a twelve-byte
+  work record and writes halfword `2` to `B8` at `0x666C`. Other original
+  enqueue helpers at `0x658A`, `0x66B4` and `0x66EC` use the same value/register.
+- Low handler `0x000064E8` (canonical `0x0350D670`) immediately writes halfword
+  **zero** to `B8` at `0x64EE`, then processes the original pending-work state,
+  callbacks and double-buffered queue. This is an explicit acknowledgement;
+  pending-register reads and CPU exception entry do not replace it.
+
+The model therefore treats this exact register as one software interrupt line.
+Value `2` is not an IRQ source bitmap and does not raise source 1. Repeated
+assertions coalesce at the controller; firmware owns queue counts and dispatch.
+Normal source masking, inhibit depth, priority selection and exception return
+continue to apply. A subsequent native write of zero clears only source 19,
+leaving other pending peripherals intact. A fresh read is still unknown; after
+an established write, harmless shadow readback returns the retained value.
+Unobserved store values, byte stores, word stores and upper-lane stores stop
+without changing either line or shadow. Additional software-control bits and
+electrical trigger details remain **UNKNOWN**.
+
+`tests/test_ot715_software_irq.py` verifies masked and gated pending retention,
+coalescing, non-destructive reads, acknowledgement, and strict unknown stores.
+Its external-image harness executes the original source-19 initializer and
+request helper, complete low IRQ dispatcher, original deferred-work handler,
+and exception return from both ARM and Thumb. The only synthetic callback
+records its argument in test RAM; the original instructions call it and clear
+the pending callback pointer. The interrupted CPU state is restored exactly.
+That isolated harness suppresses unrelated RTOS rescheduling with an explicit
+test guard, as the timer harness does above.
+
+A separate real-reset regression observes the original `B8=0` acknowledgement
+and stops only when native execution reaches `0x03C253B8` after its timer
+callback wait. It uses the real task queues, scheduler, frame/countdown device,
+software interrupt, and callback; no scheduling guard or return replacement is
+installed. Frame timing details are documented separately from this controller.

@@ -946,3 +946,85 @@ with the same raw-frame hash recorded above. The release output directory was
 held open by another process during collection; a separate staging build was
 copied into the existing output directory and validated without stopping that
 process.
+
+### OT-715 continuation through native task startup
+
+The next continuation supplies narrowly typed panel, analog/battery, calendar,
+storage-reservation, board-option and task-configuration data in the existing
+image-specific compatibility directory. It also reconnects the original tag31
+record at `03C00A14`; its payload is not synthesized. Original getters, copies,
+initializers, RTOS context building and task dispatch continue to execute.
+The missing-field policies and native consumers are recorded in
+[factory resources](ot715-factory-resources.md), with separate documents for
+each added boundary. The complete NOR image remains unchanged in normal probes.
+
+Native context initialization is now observed before enqueue, since task-create
+can dispatch a new task before its public call returns. Scheduler milestones
+require the observed TCB install, original stack/frame and native trampoline
+entry. A continuation checkpoint has 38 initialized native task contexts, 37
+returned creation handles and 51 TCB installs. These observations establish
+native scheduler activity; they do not establish a phone UI or a boot timer IRQ.
+
+Added OT-specific devices include delayed ADC acquisition with explicit virtual
+battery/ID samples, offline DSP revision/power/frame handshakes, silent output
+configuration, disabled comparator configuration, retained memory-range controls,
+and the auxiliary serial configuration bank. Unknown data/status accesses remain
+localized diagnostics. The selected original LCD driver establishes 100x150
+GRAM coordinates. Original scanner, translation and game-coordinate tests now
+verify numeric keys, star/hash, arrows and center/select. Isolated component
+tests are kept distinct from integrated boot milestones.
+
+The user subsequently requested default HLE. Both the OT profile and its bundled
+configuration now enable the compatibility layer; an ordinary detected OT image
+uses it without an extra flag. `--no-factory-resource-fallback` selects strict
+diagnostics. Explicit CLI values override configuration in either direction.
+The exact-image and live-data guards remain active. LG defaults and production
+code are unchanged.
+
+A source checkpoint passed 727 selected OT, ARM core, memory/image, routing and
+package tests with external firmware, before the later default-selection and
+auxiliary-port additions. Default-selection validation then passed 113 focused
+external-firmware checks. These are scoped checkpoints, not a new clean full
+suite or successful phone boot. Final continuation validation is recorded in
+[OT715_STATUS.md](../OT715_STATUS.md).
+
+The subsequent native filesystem path identifies fifteen 64-KiB data sectors
+from `03A00000` to exclusive end `03AF0000`. The compatibility profile now permits
+programming and erasing only that partition; geometry elsewhere remains unknown.
+The original packed-byte flash writer deliberately uses four odd halfword loads
+whose upper bits are discarded. An exact-image, live-code and operand guard
+supplies only the meaningful low byte at those four sites; generic ARM behavior
+is unchanged. The original NOR driver then issues commands and polls delayed
+status. A later checkpoint completes 23 native program operations with zero
+failures and reaches 85 native context installs. Thus the earlier unchanged-NOR
+checkpoint no longer describes the full continuation: only the data partition
+changes, with code/resources still protected and the input file untouched.
+
+Sparse NVRAM deltas preserve these writes across restart. An existing empty
+state file can adopt the newly evidenced partial geometry only after its format,
+base, size and firmware hash match. Nonempty geometry mismatches and protected
+deltas remain errors. The current callback wait at `03C253B2` depends on a
+DSP-side frame service and timer event, rather than an armed compare in the three
+general timers. Implementing that path and software IRQ19 now wakes the native
+timer task and executes its callback. A further checkpoint reaches 125 context
+installs and passes the display task's startup barrier. The native
+callback/scheduler are not bypassed.
+
+The continuation through native frame timers, software IRQ19 and command-driven
+idle/wake passed 1,025 selected OT, CPU, memory/image, routing and package checks.
+Two symlink checks skipped because Windows did not grant symlink creation
+privilege; hard-link checks passed. Later focused additions are recorded with
+their device evidence. The LG source baseline still passes all 15 milestones
+and two key callbacks at 400 deterministic quanta, with unchanged raw framebuffer
+SHA-256 `a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`.
+
+The completed source checkpoint passes 1,085 selected tests with two Windows
+symlink-privilege skips. Its original analog startup event consumes guarded
+`1107` flags while preserving the native uncalibrated rejection, then stops at
+missing `1159`. There are 38 initialized task contexts and 130 observed native
+context installations; the display event loop is reached, but no GRAM write or
+recognizable frame. Rebuilt debug and release EXEs reproduce the same default-HLE
+boundary and CPU/milestone/resource state, while explicit strict mode retains
+the erased-directory diagnostic. Both packaged LG checks retain all 15 milestones,
+two key callbacks and the framebuffer hash above. Staged builds preserve all five
+pre-existing user firmware/NVRAM/capture files byte-for-byte.

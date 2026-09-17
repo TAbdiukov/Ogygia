@@ -77,11 +77,48 @@ The integrated run at quantum 1000 stores a baseline of three abstract ticks,
 then completes native clock initialization `03C023D4` using the optional,
 [baseline-only tag `19` data](ot715-clock-resources.md). Requested and current
 selection tuples are zero, so `03C02604` executes its original unchanged-state
-return without programming a new clock mode. Boot then stops on unsupported
-resource `1A00` at getter `03C215BC`.
+return without programming a new clock mode. Later boot progress and resource
+boundaries are recorded in [OT715_STATUS.md](../OT715_STATUS.md).
 
 The measured baseline depends on the execution quantum; the clock-resource
 document records values from seven down to zero across supported quantum
 choices. The C representation's fixed `3C7BCxx` table addresses are initial-pointer
 artifacts; actual native table pointers come from resource lookup. Nonzero
 clock selections and the later sixfold frequency relationship remain unsupported.
+
+
+## Auxiliary and I/O configuration
+
+Two additional halfwords are retained configuration in the observed auxiliary
+port initialization. Their bitfields' electrical meanings and power-on values
+remain **UNKNOWN**. Local shadow/readback behavior is a **STRONG INFERENCE**
+from the original write/read sequences; the factory profile's reset zeros are
+explicit **TENTATIVE** settings.
+
+| Address | API and native evidence |
+| --- | --- |
+| `06000008` | `aux_control_reset`; `03CF084C` reads and discards the value, `03CF086E` writes the complete halfword `8000`, and `03CF0900` reads it into cache `0300066C`. |
+| `0600081C` | `io_control_reset`; `03CF08B6..C2` performs `(old & FFF7) + 8`. Native `03C0A440` sets/clears bit three or five, and `03C0A464` reads back bit three. |
+
+`03CF096E..72` later clears bits zero/one of `06000008`; `03C23D68..78`
+conditionally sets its bit fifteen. Neither established path polls this
+register for a ready transition. The decompiler collapses `03CF081C` to a
+constant return and omits almost the entire initializer. Raw instructions prove
+the discarded initial read, full configuration write and subsequent readback.
+
+`SystemControl(aux_control_reset=None, io_control_reset=None)` leaves both
+unwritten values unknown. Only the explicit OT factory compatibility profile
+supplies zero. A real halfword write establishes subsequent retained readback
+even without a reset assumption. Other widths, unaligned accesses and unrelated
+registers remain unsupported. These words do not generate IRQs, peripheral
+completion, PLL-lock signals or hidden modifications of auxiliary device state.
+
+`tests/test_ot715_system_config.py` checks default-unknown behavior, optional
+halfword values, width rejection and preservation across reads/writes. With
+external firmware it executes the original I/O setter for both bits and both
+values, followed by the original getter. Another native instruction checkpoint
+executes the discarded-read/full-write portion of the auxiliary initializer and
+verifies `8000` in both the register and firmware's own cache. Test RAM models
+only the adjacent auxiliary write destinations; the focused test does not claim
+that the whole port has initialized or that its physical electrical protocol is
+known.

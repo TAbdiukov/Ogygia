@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from ot715.machine import OT715Machine
+from ot715.profile import OT715Profile
 from ot715.resources import FLASH_BASE, REQUIRED_BOOT_TAGS, ROOT, inspect_directory
 from phoneemu.errors import Trap
 
@@ -40,6 +41,7 @@ def test_external_native_boot_reaches_os_then_reports_erased_resource_without_pa
     digest = hashlib.sha256(raw).hexdigest()
     events = []
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
+                           profile=OT715Profile(factory_resource_fallback=False),
                            trace=lambda category, event, **fields: events.append((category, event, fields)))
     with pytest.raises(Trap, match=r'OT715 resource blocker:.*requires tag 0x10.*0x03ffe014.*0xffffffff'):
         machine.run(1000, quantum=1000)

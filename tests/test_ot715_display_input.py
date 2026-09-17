@@ -13,7 +13,8 @@ from phoneemu.machine import CoreMachine
 from phoneemu.memory import MemoryRegion
 from ot715.display import (CANDIDATE_FRAMEBUFFER, FRAMEBUFFER_POINTER, HEIGHT,
                            OT715Display, OT715Window, ROW_STRIDE, SURFACE_SIZE)
-from ot715.input import DRIVE, SENSE, KEY_MATRIX, Keypad
+from ot715.input import (DRIVE, SENSE, EVENT_STATUS, EVENT_EMPTY, KEY_MATRIX, Keypad)
+from ot715.interrupts import InterruptController
 
 
 @pytest.mark.parametrize("order,expected", [
@@ -62,7 +63,7 @@ def test_framebuffer_bounds_last_row_and_capture_metadata(tmp_path):
 
 
 def test_original_guest_store_marks_dirty_and_milestone(tmp_path):
-    core = CoreMachine(native_hooks="python")
+    core = CoreMachine(native_hooks="python", stop_at='MILESTONE_FIRST_FRAMEBUFFER_WRITE')
     core.memory.map(MemoryRegion(0x1000, 0x1000, "synthetic code", "rwx"))
     core.memory.map(MemoryRegion(CANDIDATE_FRAMEBUFFER, SURFACE_SIZE, "candidate surface", "rw"))
     # STRB r1,[r0]; B . -- synthetic test instructions, no firmware embedded.
@@ -72,11 +73,36 @@ def test_original_guest_store_marks_dirty_and_milestone(tmp_path):
     core.cpu.branch(0x1000)
     display = OT715Display(tmp_path, dump_frames=False)
     display.attach(core)
-    core.run(1, quantum=2)
+    assert core.run(1, quantum=2) == 'MILESTONE_FIRST_FRAMEBUFFER_WRITE'
     assert display.write_count == 1 and display.dirty_rows == {103}
     assert core.milestones["MILESTONE_FIRST_FRAMEBUFFER_WRITE"]
     display.capture_if_dirty(core.read)
     assert display.frames["main"].raw[-1] == 3
+
+
+@pytest.mark.parametrize('mapping', ['unmapped', 'read-only', 'padding'])
+def test_faulted_surface_write_does_not_claim_a_frame_or_trigger_cleanup_capture(tmp_path, mapping):
+    core = CoreMachine(native_hooks='python')
+    core.memory.map(MemoryRegion(0x1000, 0x1000, 'synthetic code', 'rwx'))
+    destination = CANDIDATE_FRAMEBUFFER
+    if mapping == 'read-only':
+        core.memory.map(MemoryRegion(CANDIDATE_FRAMEBUFFER, SURFACE_SIZE, 'read-only candidate', 'r'))
+    elif mapping == 'padding':
+        core.memory.map(MemoryRegion(CANDIDATE_FRAMEBUFFER, 1, 'one confirmed byte', 'rw'))
+        destination += 1
+    # Synthetic STRB attempts a real guest store; normal memory fault handling
+    # stays authoritative even though Unicorn calls the display pre-write hook.
+    core.memory.write_code(0x1000, bytes.fromhex('0010c0e5feffffea'))
+    core.cpu.set_reg(0, destination)
+    core.cpu.set_reg(1, 3)
+    core.cpu.branch(0x1000)
+    display = OT715Display(tmp_path, dump_frames=False)
+    display.attach(core)
+    with pytest.raises(Trap):
+        core.run(1, quantum=2)
+    assert not core.milestones.get('MILESTONE_FIRST_FRAMEBUFFER_WRITE')
+    assert not display.dirty and display.write_count == 0 and not display.dirty_rows
+    assert display.capture_if_dirty(lambda *args: pytest.fail('faulted surface must not be captured')) is None
 
 
 def test_live_framebuffer_pointer_does_not_create_arbitrary_maps(tmp_path):
@@ -111,7 +137,67 @@ def test_numeric_matrix_active_low_and_host_press_release(key, position):
     assert keypad.release(key)
     assert not keypad.release(key)
     assert keypad.read(SENSE, 2) == 0x7f
-    assert irqs == [(2, True), (2, False), (2, True), (2, False)]
+    assert irqs == [(2, True), (2, True)]
+    assert keypad.read(EVENT_STATUS, 2) == 3
+    assert irqs[-1] == (2, False)
+    assert keypad.read(EVENT_STATUS, 2) == EVENT_EMPTY
+
+
+def test_keypad_latch_survives_mask_and_matrix_scan_then_rearms_independently():
+    irq = InterruptController()
+    keypad = Keypad(irq=irq.set_line)
+    irq.raise_irq(21)
+    keypad.press('1')
+    assert keypad.pending_events == 2 and irq.pending == (1 << 21) | 4
+    assert not irq.irq_asserted
+    irq.write(irq.BASE + 0x90, 2, 4)
+    assert irq.irq_asserted
+    for value in (0x1F, 0x1B, 0):
+        keypad.write(DRIVE, 2, value)
+        keypad.read(SENSE, 2)
+        assert keypad.pending_events == 2 and irq.read(irq.BASE + 0xA8, 2) == 4
+    assert keypad.read(EVENT_STATUS, 2) == 2
+    assert irq.pending == 1 << 21 and not irq.irq_asserted
+    assert keypad.pressed == {KEY_MATRIX['1']}
+    assert keypad.read(EVENT_STATUS, 2) == EVENT_EMPTY
+    keypad.release('1')
+    assert irq.irq_asserted and keypad.read(EVENT_STATUS, 2) == 1
+    assert irq.pending == 1 << 21
+
+
+def test_keypad_shared_contacts_and_focus_loss_coalesce_only_physical_changes():
+    irq = InterruptController()
+    keypad = Keypad(irq=irq.set_line)
+    keypad.press('left')
+    assert keypad.read(EVENT_STATUS, 2) == 2
+    assert not keypad.press('select')  # This contact already belongs to left.
+    assert keypad.read(EVENT_STATUS, 2) == EVENT_EMPTY and not irq.pending
+    keypad.release('left')
+    assert keypad.pressed == {(1, 4)} and keypad.read(EVENT_STATUS, 2) == 1
+    keypad.press('up')
+    keypad.press('1')
+    keypad.release_all()  # The host focus-loss boundary.
+    assert keypad.read(EVENT_STATUS, 2) == 3 and not irq.pending
+    assert not keypad.release_all() and keypad.read(EVENT_STATUS, 2) == EVENT_EMPTY
+
+
+@pytest.mark.parametrize('address,width', [(EVENT_STATUS, 1), (EVENT_STATUS, 4),
+                                         (EVENT_STATUS + 1, 1), (EVENT_STATUS + 2, 2)])
+def test_keypad_event_status_invalid_reads_preserve_pending_cause(address, width):
+    keypad = Keypad()
+    keypad.press('2')
+    with pytest.raises(Trap):
+        keypad.read(address, width)
+    assert keypad.pending_events == 2
+
+
+@pytest.mark.parametrize('width', [1, 2, 4])
+def test_keypad_event_status_writes_never_acknowledge(width):
+    keypad = Keypad()
+    keypad.press('3')
+    with pytest.raises(Trap):
+        keypad.write(EVENT_STATUS, width, 0)
+    assert keypad.pending_events == 2
 
 
 def test_multiple_contacts_widths_and_unknown_registers():
@@ -130,7 +216,7 @@ def test_multiple_contacts_widths_and_unknown_registers():
     with pytest.raises(Trap):
         keypad.write(SENSE, 2, 0)
     with pytest.raises(ValueError, match="not established"):
-        keypad.press("up")
+        keypad.press("soft_left")
     keypad.release_all()
     assert keypad.read(SENSE, 2) == 0x7f
 

@@ -6,6 +6,8 @@ import pytest
 from ot715.interrupts import InterruptController
 from ot715.machine import OT715Machine
 from ot715.timers import Timers
+from ot715.dsp import DspControl
+from ot715.frame_timer import FrameTimer
 from phoneemu.cpu import ResetState
 from phoneemu.machine import CoreMachine
 from phoneemu.memory import MemoryRegion
@@ -28,11 +30,14 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
                          trace=lambda category, event, **fields: events.append((category, event, fields)))
     machine.profile = SimpleNamespace(quantum=1, ticks_per_quantum=1, frame_interval=32)
     machine.time = 0
+    machine.power_idle = None
     machine.irq = InterruptController()
     machine.timers = Timers(irq=machine.irq)
     machine.flash_bus = SimpleNamespace(restore=lambda: None)
     machine.flash = SimpleNamespace(advance=lambda ticks: None)
     machine.serial = SimpleNamespace(advance=lambda ticks: None)
+    machine.dsp = DspControl()
+    machine.frame_timer = FrameTimer()
     machine.display = SimpleNamespace(refresh_surface=lambda: None)
     machine.memory.map(MemoryRegion(0x1000, 0x1000, "test instruction", "rx"))
     machine.write(0x1000, bytes.fromhex("0000a0e1"))  # Synthetic ARM MOV r0,r0.
@@ -45,6 +50,7 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     assert irq.irq_asserted and irq.fiq_asserted
 
     assert machine.run(1) == "budget_exhausted"
+    assert machine.dsp.ticks == 1
     assert machine.cpu.reg(15) == vector
     delivered = [fields for category, event, fields in events
                  if category == "irq" and event == "delivered"]

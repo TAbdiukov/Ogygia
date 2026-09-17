@@ -1,0 +1,179 @@
+"""Offline frame IRQ and the firmware's 25-bit software-timer countdown.
+
+This is an explicit OT-715 compatibility device, not a physical GSM clock.
+Native IRQ dispatch, countdown programming, task wakeup and callbacks execute
+unchanged. See docs/ot715-frame-timer.md for the observed register consumers.
+"""
+from phoneemu.errors import Trap
+
+
+class FrameTimer:
+    CONTROL = 0x06004008
+    TIMER_STATUS = 0x0600400C
+    FRAME_STATUS = 0x06004010
+    FRAME_CONFIG = 0x06006010
+    COUNT_LOW = 0x0600601C
+    COUNT_HIGH = 0x06006020
+    REGISTERS = (CONTROL, TIMER_STATUS, FRAME_STATUS, FRAME_CONFIG, COUNT_LOW, COUNT_HIGH)
+    MMIO_RANGES = tuple((address, address + 2) for address in REGISTERS)
+    FRAME_SOURCE, TIMER_SOURCE = 1, 0
+    COUNT_MASK = 0x1FFFFFF
+
+    def __init__(self, irq=None, trace=None, context=None, *, offline=False, frame_ticks=8,
+                 clock=None):
+        if type(offline) is not bool:
+            raise ValueError('OT715 frame timer offline selection must be boolean')
+        if type(frame_ticks) is not int or frame_ticks <= 0:
+            raise ValueError('OT715 frame timer period must be a positive integer')
+        self.irq, self.trace, self.context = irq, trace, context
+        self.offline, self._frame_ticks, self.clock = offline, frame_ticks, clock
+        self.ticks = 0
+        self.control = self.configuration = None
+        self.low_latch = None
+        self.remaining = None
+        self.frame_pending = self.timer_pending = False
+        self.frame_events = self.expirations = self.arms = 0
+
+    @classmethod
+    def contains(cls, address):
+        return any(start <= address < end for start, end in cls.MMIO_RANGES)
+
+    handles = contains
+
+    @property
+    def frame_ticks(self):
+        # Share the explicitly provisional DSP phase ratio when machine-wired.
+        # The standalone period is convenient for deterministic device tests.
+        return 8 * self.clock.phase_ticks if self.clock is not None else self._frame_ticks
+
+    @property
+    def enabled(self):
+        # Native low 6414 installs the handlers before these two writes.
+        # 4008.bit0 is subsequently cleared when publishing a command-ring
+        # entry (5AC8), and set when its flags become empty (62E8): it cannot
+        # gate the frame clock needed to process that very entry. Its precise
+        # meaning remains unknown. Only initialized, observed configurations
+        # activate this compatibility clock; no electrical enable is claimed.
+        return self.offline and self.control is not None and self.configuration == 0x60
+
+    def _check(self, address, width):
+        if address not in self.REGISTERS or width != 2:
+            raise Trap(f'OT715 frame timer unsupported register/width {address:#010x}/{width}')
+
+    def _offline(self):
+        if not self.offline:
+            raise Trap('OT715 frame timer response requires explicit offline profile')
+
+    def _event(self, event, **fields):
+        if self.trace:
+            context = dict(self.context()) if self.context else {}
+            self.trace('timer', event, **(context | dict(ticks=self.ticks) | fields))
+
+    def _sync_irq(self):
+        if self.irq:
+            self.irq.set_line(self.FRAME_SOURCE, self.frame_pending)
+            self.irq.set_line(self.TIMER_SOURCE, self.timer_pending)
+
+    def read(self, address, width):
+        self._check(address, width)
+        if address in (self.CONTROL, self.FRAME_CONFIG):
+            value = self.control if address == self.CONTROL else self.configuration
+            if value is None:
+                raise Trap(f'OT715 frame timer unknown configuration reset {address:#010x}')
+            return value
+        self._offline()
+        if address in (self.FRAME_STATUS, self.TIMER_STATUS):
+            # Both original handlers consume the first value, then read until
+            # bit15 says empty. Only the observed cause in each bank is modeled.
+            frame = address == self.FRAME_STATUS
+            pending = self.frame_pending if frame else self.timer_pending
+            value = (1 if frame else 8) if pending else 0x8000
+            if frame:
+                self.frame_pending = False
+            else:
+                self.timer_pending = False
+            self._sync_irq()
+            if pending:
+                self._event('frame_status_consumed' if frame else 'countdown_status_consumed',
+                            value=value)
+            return value
+        if self.remaining is None:
+            return 0x8000 if address == self.COUNT_HIGH else 0
+        return (self.remaining >> (16 if address == self.COUNT_HIGH else 0)) & 0xFFFF
+
+    def write(self, address, width, value):
+        self._check(address, width)
+        if type(value) is not int or not 0 <= value <= 0xFFFF:
+            raise Trap('OT715 frame timer value must fit a halfword')
+        if address in (self.CONTROL, self.FRAME_CONFIG):
+            # Native 03C0B298 schedules a real no-op timer callback, writes3
+            # here, then enters its power-idle handshake. Retain that observed
+            # configuration; bit1's physical effects remain unknown.
+            allowed = (0, 1, 3) if address == self.CONTROL else (0, 0x60)
+            if value not in allowed:
+                raise Trap(f'OT715 frame timer unknown configuration {address:#010x}={value:#06x}')
+            if address == self.CONTROL:
+                self.control = value
+            else:
+                self.configuration = value
+            self._event('frame_configuration', address=address, value=value, enabled=self.enabled)
+            return
+        if address in (self.FRAME_STATUS, self.TIMER_STATUS):
+            raise Trap(f'OT715 frame timer status write is not established: {address:#010x}')
+        self._offline()
+        if address == self.COUNT_LOW:
+            self.low_latch = value
+            return
+        if value & ~0x81FF:
+            raise Trap(f'OT715 frame timer unsupported countdown high bits {value:#06x}')
+        if value & 0x8000:
+            # Original no-head branch writes low=0, high=8000. Other disabled
+            # encodings have not been established.
+            if value != 0x8000 or self.low_latch != 0:
+                raise Trap('OT715 frame timer unsupported disabled countdown encoding')
+            self.remaining = None
+            self.low_latch = None
+            self._event('countdown_disabled')
+            return
+        if self.low_latch is None:
+            raise Trap('OT715 frame timer high write requires a preceding low halfword')
+        self.remaining = ((value & 0x1FF) << 16) | self.low_latch
+        self.low_latch = None
+        self.arms += 1
+        # An unread earlier expiry stays pending. Reprogramming the counter is
+        # not an inferred acknowledgement of its separate status register.
+        self._event('countdown_armed', remaining=self.remaining, frames=self.remaining + 1)
+
+    def advance(self, ticks):
+        if type(ticks) is not int or ticks < 0:
+            raise ValueError('OT715 frame timer advancement must be nonnegative integer ticks')
+        old = self.ticks
+        self.ticks += ticks
+        if not self.enabled:
+            return
+        frames = self.ticks // self.frame_ticks - old // self.frame_ticks
+        if not frames:
+            return
+        self.frame_events += frames
+        newly_pending = not self.frame_pending
+        self.frame_pending = True
+        if self.remaining is not None:
+            if frames > self.remaining:
+                self.remaining = None
+                self.timer_pending = True
+                self.expirations += 1
+                self._event('countdown_expired', source=self.TIMER_SOURCE)
+            else:
+                self.remaining -= frames
+        self._sync_irq()
+        if newly_pending:
+            self._event('frame_pending', source=self.FRAME_SOURCE,
+                        confidence='offline abstract frame period; physical frequency UNKNOWN')
+
+    def snapshot(self):
+        return dict(offline=self.offline, ticks=self.ticks, frame_ticks=self.frame_ticks,
+                    enabled=self.enabled, control=self.control, configuration=self.configuration,
+                    low_latch=self.low_latch, remaining=self.remaining,
+                    frame_pending=self.frame_pending, timer_pending=self.timer_pending,
+                    frame_events=self.frame_events, expirations=self.expirations, arms=self.arms,
+                    limitation='abstract frame clock, coalesced pending causes; other status bits UNKNOWN')

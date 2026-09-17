@@ -1,4 +1,4 @@
-"""Opt-in, image-specific synthetic factory data; original resource code runs.
+"""Default OT-only, image-specific factory data; original resource code runs.
 
 These bytes are provisional board defaults, not recovered calibration. Unknown
 fields trap before the native getter can expose their placeholder storage.
@@ -10,6 +10,10 @@ from types import MappingProxyType
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
 from .resources import FLASH_BASE, inspect_directory
+from .task_resources import TASK_RESOURCE_FIELDS, TaskResourceGuard
+from .watcher_resources import WATCHER_FIELDS, AnalogWatcherGuard
+from .analog_requests import ANALOG_REQUEST_FIELDS, AnalogRequestGuard
+from .analog_flags import ANALOG_FLAG_FIELDS, AnalogFlagsGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -26,6 +30,78 @@ CLOCK_APPLY_PC, CLOCK_CHOOSER_PC = 0x03C02604, 0x03C02548
 CLOCK_CLIENT_PCS = (0x03C02482, 0x03C024AA, 0x03C024D2, 0x03C024FA)
 CLOCK_STATIC_SELECTOR_PCS = (0x03C01B64, 0x03C01B86)
 CLOCK_FIELD_GLOBALS = {0: 0x0307EB58, 2: 0x0307EB54, 3: 0x0307EB5C}
+PANEL_RESOURCE_ID = 0x1A00
+PANEL_INIT_PC, PANEL_CONFIG_PC = 0x03C1A374, 0x03C1A650
+PANEL_CURVE_INIT_PC, PANEL_CURVE_PC = 0x03CF0258, 0x03CF02A2
+PANEL_LEVEL_PC, PANEL_OVERRIDE_PC = 0x03C1A7EC, 0x03CF0296
+PANEL_ENABLE_PC = 0x03CEFD7C
+PANEL_INFO_PCS = (0x03C1AEC8, 0x03FE927A)
+PANEL_CONFIG_GLOBAL, PANEL_CURVE_GLOBAL = 0x030005B4, 0x0307DF5C
+PANEL_VTABLE = 0x03CF13A8
+PANEL_LEVEL_COUNT, PANEL_POINT_COUNT = 1, 1
+CALENDAR_SAVE_INTERVAL_MINUTES = 60
+STARTUP_KEY_CODE = 0x19
+STARTUP_KEY_SCAN_PC = 0x03C0A9DE
+RESOURCE_131D_FLAGS = 0
+RESOURCE_131D_CACHE, RESOURCE_131D_CONSUMER = 0x03092B42, 0x03C32604
+BOARD_INIT_PC = 0x03C027D6
+BOARD_OPTION_FIELDS = MappingProxyType({0x0D: b'\0', 0x0E: b'\0'})
+RANGE_INIT_PC, RANGE_RESET_PC, RANGE_APPLY_PC = 0x03C1A108, 0x03C1A190, 0x03CEFADC
+# The native reset/recovery helper writes precisely this tuple, then invokes
+# the same configuration packer as the resource initializer. Physical field
+# names and electrical meaning are unknown; these are selectors, not units.
+RANGE_CONTROL_FIELDS = MappingProxyType({0x1A: b'\0', 0x1B: b'\1', 0x1C: b'\0'})
+ANALOG_ANCHORS = (800, 600)
+ANALOG_BATTERY_SAMPLE = 763
+ANALOG_ID_SAMPLE = 128
+ANALOG_INIT_PC, ANALOG_READY_PC, ANALOG_INVERSE_PC = 0x03C077EA, 0x03C07AAE, 0x03C07274
+ANALOG_CACHE_BASE, ANALOG_TYPE_GLOBAL = 0x03000686, 0x0307FFA4
+ANALOG_CACHE_LAYOUT = {0x33: 0, 0x28: 8, 0x2D: 16, 0x2A: 24, 0x29: 32,
+                       0x2E: 40, 0x30: 48, 0x31: 56, 0x32: 64, 0x42: 72,
+                       0x44: 80, 0x51: 88, 0x52: 96, 0x53: 104, 0x5F: 112}
+ANALOG_TYPE_PCS = (0x03C06A08, 0x03C06B3E, 0x03C07F20, 0x03C07FBE,
+                   0x03C0800C, 0x03C080BC, 0x03C09112, 0x03C09956,
+                   0x03C09B96, 0x03C09CF2, 0x03C09D82)
+# Explicit virtual-battery policy, not recovered battery/charging calibration.
+# Native code converts these normalized voltage thresholds into ten-bit counts.
+# Four supported type rows use the same source; no charging-state flags change.
+ANALOG_THRESHOLD_MV = MappingProxyType({
+    0x28: 4350, 0x29: 4250, 0x2A: 3500, 0x2D: 3200, 0x2E: 3750,
+    0x30: 4150, 0x31: 3900, 0x32: 4200, 0x33: 4450,
+    0x42: 4400, 0x44: 4550, 0x51: 4200, 0x52: 3500, 0x53: 3300,
+})
+ANALOG_GAUGE_MV = (3300, 3500, 3650, 3800, 3950, 4100, 4200)
+ANALOG_GAUGE_PERCENT = (0, 10, 25, 45, 65, 85, 100)
+
+
+def _normalized_voltage(millivolts):
+    return (millivolts * 1023 + 1575) // 3150
+
+
+ANALOG_FIELDS = MappingProxyType({
+    **WATCHER_FIELDS,
+    **ANALOG_REQUEST_FIELDS,
+    **ANALOG_FLAG_FIELDS,
+    0: struct.pack('<H', ANALOG_ANCHORS[0]), 1: struct.pack('<H', ANALOG_ANCHORS[1]),
+    **{index: struct.pack('<4H', *([_normalized_voltage(value)] * 4))
+       for index, value in ANALOG_THRESHOLD_MV.items()},
+    0x5F: struct.pack('<28H', *([_normalized_voltage(value) for value in ANALOG_GAUGE_MV] * 4)),
+    # Raw08068 reads a smoothing percent; raw080AE uses an ADC-count hysteresis.
+    0x1F: struct.pack('<H', 25), 0x49: struct.pack('<H', 8),
+    0x54: bytes(ANALOG_GAUGE_PERCENT),
+    # Native ID classification uses byte band limits plus one u16 upper bound.
+    # The selected ten-bit sample lies inside 64..192. Original 09E58 still
+    # overwrites the computed provisional class with type1; no host patch does.
+    0x55: b'\0', 0x5A: bytes((64,)), 0x5B: bytes((192,)),
+    0x5C: bytes((64,)), 0x5D: bytes((192,)), 0x5E: struct.pack('<H', 1024),
+})
+# Two optional-event u32s, level count, provisional metadata byte, five level
+# slots, four packed controller-configuration bytes, point count, and one
+# u16 threshold/i8 value/padding point. Only level slot zero is exposed. The
+# zero packed configuration and contrast are provisional; the native enable
+# callback still derives and writes controller registers from those bytes.
+# The original curve clamps to one zero point without calculating slopes.
+PANEL_PROFILE = bytes(8) + bytes((PANEL_LEVEL_COUNT,)) + bytes(10) + bytes((PANEL_POINT_COUNT,)) + bytes(4)
 
 # 100F/1010 are provisional peripheral configuration halfwords. The 120x
 # zero masks skip optional controller updates; 120B=0 remains explicitly
@@ -34,11 +110,30 @@ CLOCK_FIELD_GLOBALS = {0: 0x0307EB58, 2: 0x0307EB54, 3: 0x0307EB5C}
 # 131F=0 selects its explicit native branch; 1417=0 is the bounded selector.
 ALLOWED_FIELDS = MappingProxyType({
     tag: MappingProxyType(fields) for tag, fields in {
+        0x30: dict(TASK_RESOURCE_FIELDS),
         0x10: {0x0F: b'\0\0', 0x10: b'\0\0'},
-        0x11: {},
+        0x11: dict(ANALOG_FIELDS),
         0x12: {index: bytes(2 if index in (4, 5, 12) else 1) for index in range(13)},
-        0x13: {1: b'\0', 2: b'\0', 3: b'\0\0\xff\0', 0x1F: b'\0'},
-        0x17: {}, 0x1A: {}, 0x14: {0x17: b'\0'},
+        # Native 03C36D32 compares signed elapsed calendar minutes with this
+        # u8 interval. Sixty minutes is an explicit provisional HLE policy,
+        # not a recovered default; due/forced saves retain their native path.
+        # 1300 is a native u32 capacity reservation, subtracted from reported
+        # available bytes. Zero provisionally reserves no bytes; it neither
+        # grants NOR writes nor replaces the filesystem's own accounting.
+        0x13: {0: bytes(4), 1: b'\0', 2: b'\0', 3: b'\0\0\xff\0',
+               8: bytes((CALENDAR_SAVE_INTERVAL_MINUTES,)), **RANGE_CONTROL_FIELDS,
+               # Native startup queries this logical key through the original
+               # matrix scanner. 19 is an existing special-key code, not an
+               # invented pressed state; its physical label is inferred.
+               0x0D: bytes((STARTUP_KEY_CODE,)),
+               # Bit0 gates an optional compressed display-message copy;
+               # bit1=0 retains the original subsequent condition check.
+               # The zero flag policy is provisional, not recovered data.
+               0x1D: bytes((RESOURCE_131D_FLAGS,)), 0x1F: b'\0'},
+        # Original 027D6 reads these as booleans. Zero selects the native
+        # 06008034=3 path and leaves optional 06000004 bit0100 untouched.
+        # Their physical functions remain unknown; neither supplies status.
+        0x17: dict(BOARD_OPTION_FIELDS), 0x1A: {0: PANEL_PROFILE}, 0x14: {0x17: b'\0'},
         # Baseline-only clock data: one 22-byte row plus two explicit trailing
         # alignment bytes keeps the following 1901 u32 word-aligned. Zero
         # selectors retain the calibrated baseline through native 02604's
@@ -57,6 +152,13 @@ class FactoryResourceFallback:
         self.active = False
         self.redirects = self.reads = self.length_reads = 0
         self.clock_applications = self.clock_client_lookups = self.clock_choices = 0
+        self.panel_initializations = self.panel_configurations = self.panel_curve_initializations = 0
+        self.panel_level_requests = self.panel_curve_lookups = self.panel_info_reads = 0
+        self.panel_enables = 0
+        self.analog_initializations = self.analog_conversions = self.analog_type_lookups = 0
+        self.analog_ready = False
+        self._resource_131d_active = False
+        self._startup_key_active = False
         self.read_ids = {}
         self._hooks = []
         if (len(self.raw) != EXPECTED_SIZE or
@@ -83,6 +185,74 @@ class FactoryResourceFallback:
             (0x03C01BE8, self._original(0x03C01BE8, 4)),
         ]
         self._runtime_guards.extend(self._clock_code_guards)
+        self._resource_131d_code_guards = [
+            (0x03C345AE, self._original(0x03C345AE, 14)),
+            (0x03C34690, self._original(0x03C34690, 8)),
+            (RESOURCE_131D_CONSUMER, self._original(RESOURCE_131D_CONSUMER, 0xCC)),
+            (0x03C32790, self._original(0x03C32790, 16)),
+            (0x03C254AE, self._original(0x03C254AE, 0x1C)),
+            (0x03C256B0, self._original(0x03C256B0, 4)),
+        ]
+        self._runtime_guards.extend(self._resource_131d_code_guards)
+        self._startup_key_code_guards = [
+            (0x03C0A570, self._original(0x03C0A570, 0x66)),
+            (0x03C0A5F0, self._original(0x03C0A5F0, 12)),
+            (0x03C0A9A4, self._original(0x03C0A9A4, 0xE0)),
+            (0x03C1CC30, self._original(0x03C1CC30, 10)),
+            (0x03C1CC50, self._original(0x03C1CC50, 4)),
+            (0x03C46F79, self._original(0x03C46F79, 30)),
+        ]
+        self._startup_key_codes = frozenset(self._original(0x03C46F7E, 25)) - {0xFF}
+        if (STARTUP_KEY_CODE not in self._startup_key_codes or
+                self._original(0x03C46F7E, 25).index(STARTUP_KEY_CODE) != 4):
+            raise Trap('OT715 startup-key profile requires the original bounded key matrix')
+        self._runtime_guards.extend(self._startup_key_code_guards)
+        self._panel_code_guards = [
+            (PANEL_INIT_PC, self._original(PANEL_INIT_PC, 0x40)),
+            (0x03C1A63C, self._original(0x03C1A63C, 4)),  # optional-event globals
+            (PANEL_CONFIG_PC, self._original(PANEL_CONFIG_PC, 0x6E)),
+            (0x03C1A7DC, self._original(0x03C1A7DC, 0x3E)),
+            (0x03C1AA04, self._original(0x03C1AA04, 8)),  # driver globals
+            (PANEL_CURVE_INIT_PC, self._original(PANEL_CURVE_INIT_PC, 0xF8)),
+            (PANEL_ENABLE_PC, self._original(PANEL_ENABLE_PC, 0x1EC)),
+            (0x03CF015C, self._original(0x03CF015C, 0x10)),
+            (0x03CF0434, self._original(0x03CF0434, 8)),  # callback/global literals
+            (PANEL_VTABLE, self._original(PANEL_VTABLE, 0x58)),
+            (0x03C1AE90, self._original(0x03C1AE90, 0x50)),
+            (0x03FE9244, self._original(0x03FE9244, 0x46)),
+            (0x03FE929C, self._original(0x03FE929C, 8)),
+        ]
+        self._runtime_guards.extend(self._panel_code_guards)
+        self._analog_code_guards = [
+            (0x03C07274, self._original(0x03C07274, 0x3E)),
+            (0x03C07460, self._original(0x03C07460, 0x24)),
+            (0x03C077C4, self._original(0x03C077C4, 0xB6)),
+            (0x03C07894, self._original(0x03C07894, 4)),
+            (0x03C078B8, self._original(0x03C078B8, 4)),
+            (0x03C07940, self._original(0x03C07940, 0x172)),
+            (0x03C07CAC, self._original(0x03C07CAC, 4)),
+            (0x03C07FB2, self._original(0x03C07FB2, 0x96)),
+            (0x03C080AE, self._original(0x03C080AE, 0x92)),
+            (0x03C0829C, self._original(0x03C0829C, 0x34)),
+            (0x03C09DFC, self._original(0x03C09DFC, 0x5E)),
+            (0x03C09E9C, self._original(0x03C09E9C, 4)),
+            *((pc, self._original(pc, 6)) for pc in ANALOG_TYPE_PCS),
+        ]
+        self._runtime_guards.extend(self._analog_code_guards)
+        self._board_code_guards = [
+            (BOARD_INIT_PC, self._original(BOARD_INIT_PC, 0xC0)),
+            (0x03C02B2C, self._original(0x03C02B2C, 0x30)),
+            (0x03C21880, self._original(0x03C21880, 0x12)),
+            (0x03C218EC, self._original(0x03C218EC, 4)),
+        ]
+        self._runtime_guards.extend(self._board_code_guards)
+        self._range_code_guards = [
+            (RANGE_INIT_PC, self._original(RANGE_INIT_PC, 0x88)),
+            (RANGE_RESET_PC, self._original(RANGE_RESET_PC, 0x34)),
+            (RANGE_APPLY_PC, self._original(RANGE_APPLY_PC, 0xC4)),
+            (0x03CF12F8, self._original(0x03CF12F8, 0x40)),
+        ]
+        self._runtime_guards.extend(self._range_code_guards)
         if self._original(ERASED_TAIL_BASE, 0x2000) != b'\xff' * 0x2000:
             raise Trap('OT715 factory resource fallback requires an erased original tail and header')
         if struct.unpack_from('<I', self._original(TAIL_LINK, 8))[0] != ERASED_RECORD:
@@ -102,6 +272,15 @@ class FactoryResourceFallback:
         compiled = inspect_directory(self.raw, COMPILED_ROOT)
         if compiled['reason'] != 'terminated':
             raise Trap('OT715 factory resource fallback requires the terminated compiled metadata chain')
+        # Tag31 is already present at the head of the disconnected compiled
+        # chain: one kind1000 field, with the original six-byte payload.
+        # Expose that existing record, never manufacture another copy of it.
+        original_tag31 = self._original(COMPILED_ROOT, 20)
+        if (struct.unpack_from('<I5H', original_tag31) !=
+                (COMPILED_METADATA[0x10][0], 0x31, 0x1000, 1, 10, 16) or
+                original_tag31[14:] != b'   103'):
+            raise Trap('OT715 original tag31 record layout differs from the supported image')
+        self._runtime_guards.append((COMPILED_ROOT, original_tag31))
         for entry in compiled['entries']:
             address = entry['address']
             self._runtime_guards.append((address, self._original(address, 8)))
@@ -111,6 +290,12 @@ class FactoryResourceFallback:
         machine.memory.map(MemoryRegion(SYNTHETIC_BASE, SYNTHETIC_SIZE,
                                        'OT715 provisional factory resources (HLE)', 'r'))
         machine.write(SYNTHETIC_BASE, blob)
+        board_record = next(record for record in self.records if record['tag'] == 0x17)
+        self._board_record_guard = (board_record['node'], machine.read(
+            board_record['node'], board_record['size']))
+        range_record = next(record for record in self.records if record['tag'] == 0x13)
+        self._range_record_guard = (range_record['node'], machine.read(
+            range_record['node'], range_record['size']))
         clock_record = next(record for record in self.records if record['tag'] == 0x19)
         clock_indices = struct.unpack('<5H', machine.read(clock_record['index_table'], 10))
         self.clock_fields = MappingProxyType({index: (clock_record['node'] + 4 + clock_indices[index],
@@ -118,14 +303,43 @@ class FactoryResourceFallback:
                                              for index, value in ALLOWED_FIELDS[0x19].items()})
         if self.clock_fields[0][0] % 2 or self.clock_fields[1][0] % 4:
             raise Trap('OT715 synthetic clock row/scalar alignment differs from its native access width')
+        panel_record = next(record for record in self.records if record['tag'] == 0x1A)
+        panel_offset = struct.unpack('<H', machine.read(panel_record['index_table'], 2))[0]
+        self.panel_field = (panel_record['node'] + 4 + panel_offset, len(PANEL_PROFILE))
+        if self.panel_field[0] % 4:
+            raise Trap('OT715 synthetic panel optional-event words require native u32 alignment')
+        analog_record = next(record for record in self.records if record['tag'] == 0x11)
+        self.analog_fields = MappingProxyType({index: (analog_record['node'] + 4 + self._indices[0x11][index],
+                                                      len(value))
+                                              for index, value in ANALOG_FIELDS.items()})
+        self._analog_cache_bytes = self._expected_analog_cache()
         self._hooks = [machine._code_hook(self._redirect, REDIRECT_PC),
                        machine._code_hook(self._getter, GETTER_PC),
                        machine._code_hook(self._length, LENGTH_PC),
+                       machine._code_hook(self._resource_131d_consumer, RESOURCE_131D_CONSUMER),
+                       machine._code_hook(self._startup_key_scan, STARTUP_KEY_SCAN_PC),
                        machine._code_hook(self._clock_apply, CLOCK_APPLY_PC),
                        machine._code_hook(self._clock_choose, CLOCK_CHOOSER_PC),
                        *(machine._code_hook(self._clock_client, pc) for pc in CLOCK_CLIENT_PCS),
                        *(machine._code_hook(self._clock_static_selector, pc)
-                         for pc in CLOCK_STATIC_SELECTOR_PCS)]
+                         for pc in CLOCK_STATIC_SELECTOR_PCS),
+                       machine._code_hook(self._panel_init, PANEL_INIT_PC),
+                       machine._code_hook(self._panel_config, PANEL_CONFIG_PC),
+                       machine._code_hook(self._panel_curve_init, PANEL_CURVE_INIT_PC),
+                       machine._code_hook(self._panel_level, PANEL_LEVEL_PC),
+                       machine._code_hook(self._panel_curve, PANEL_CURVE_PC),
+                       machine._code_hook(self._panel_enable, PANEL_ENABLE_PC),
+                       machine._code_hook(self._panel_override, PANEL_OVERRIDE_PC),
+                       *(machine._code_hook(self._panel_info, pc) for pc in PANEL_INFO_PCS),
+                       machine._code_hook(self._analog_init, ANALOG_INIT_PC),
+                       machine._code_hook(self._analog_ready, ANALOG_READY_PC),
+                       machine._code_hook(self._analog_inverse, ANALOG_INVERSE_PC),
+                       machine._code_hook(self._analog_classify, 0x03C09DFC),
+                       *(machine._code_hook(self._analog_type, pc) for pc in ANALOG_TYPE_PCS)]
+        self.task_resources = TaskResourceGuard(self)
+        self.analog_watcher = AnalogWatcherGuard(self)
+        self.analog_requests = AnalogRequestGuard(self)
+        self.analog_flags = AnalogFlagsGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
         machine.trace('bootstrap', 'factory_resource_fallback_enabled',
@@ -157,6 +371,11 @@ class FactoryResourceFallback:
             else:
                 count = max(fields, default=-1) + 1
                 indices = [6 + 2 * (count + 1)]
+                if tag in (0x13, 0x1A):
+                    # Native 03C163A4 and 03C1A388/38E consume u32 fields.
+                    # Leading padding lies outside the returned resource; its
+                    # native length remains exactly the declared payload size.
+                    indices[0] += (-(cursor + 4 + indices[0])) % 4
                 for index in range(count):
                     indices.append(indices[-1] + len(fields.get(index, b'')))
                 payload = bytearray(4 + indices[-1])
@@ -186,16 +405,19 @@ class FactoryResourceFallback:
 
     def _redirect(self, uc, address, size, data):
         cpu = self.machine.cpu
-        if cpu.reg(2) != ERASED_RECORD or cpu.reg(6) not in ALLOWED_FIELDS:
+        tag = cpu.reg(6)
+        if cpu.reg(2) != ERASED_RECORD or (tag not in ALLOWED_FIELDS and tag != 0x31):
             return
         self._context_guard(REDIRECT_PC)
         if cpu.reg(1) != TAIL_LINK or cpu.reg(0) != TAIL_LINK + 4:
             raise Trap('OT715 factory resource fallback directory traversal context differs')
         self._validate_runtime()
-        cpu.set_reg(2, SYNTHETIC_BASE)
+        target = COMPILED_ROOT if tag == 0x31 else SYNTHETIC_BASE
+        cpu.set_reg(2, target)
         self.redirects += 1
-        self.machine.trace('hle', 'factory_resource_redirect', requested_tag=cpu.reg(6),
-                           source=ERASED_RECORD, target=SYNTHETIC_BASE,
+        self.machine.trace('hle', 'factory_resource_redirect', requested_tag=tag,
+                           source=ERASED_RECORD, target=target,
+                           record_source='original' if tag == 0x31 else 'synthetic',
                            **self.machine.context())
 
     def _check_field(self, expected_pc, *, length):
@@ -225,6 +447,36 @@ class FactoryResourceFallback:
                                identifier=identifier, handle=handle, **self.machine.context())
             raise Trap(f'OT715 factory resource fallback has no typed value for resource {identifier:#06x} '
                        f'(tag {tag:#x}); original lookup stopped')
+        if tag == 0x11 and index in WATCHER_FIELDS:
+            self.analog_watcher.field()
+        if tag == 0x11 and index in ANALOG_REQUEST_FIELDS:
+            self.analog_requests.field()
+        if tag == 0x11 and index in ANALOG_FLAG_FIELDS:
+            self.analog_flags.field()
+        if tag == 0x30:
+            self.task_resources.field(identifier, length=length)
+        if tag == 0x17:
+            for address, expected in self._board_code_guards:
+                if self.machine.read(address, len(expected)) != expected:
+                    raise Trap(f'OT715 synthetic board option runtime native-code guard failed at {address:#010x}')
+            address, expected = self._board_record_guard
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap('OT715 synthetic board option record differs from its bounded data')
+        if tag == 0x13 and index in RANGE_CONTROL_FIELDS:
+            for address, expected in self._range_code_guards:
+                if self.machine.read(address, len(expected)) != expected:
+                    raise Trap(f'OT715 synthetic range-control runtime native-code guard failed at {address:#010x}')
+            address, expected = self._range_record_guard
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap('OT715 synthetic range-control record differs from its bounded data')
+        if identifier == 0x131D:
+            self._resource_131d_validate()
+            if not length:
+                self._resource_131d_active = True
+        if identifier == 0x130D:
+            self._startup_key_validate()
+            if not length:
+                self._startup_key_active = True
         if length:
             self.length_reads += 1
         else:
@@ -240,6 +492,41 @@ class FactoryResourceFallback:
 
     def _length(self, uc, address, size, data):
         self._check_field(LENGTH_PC, length=True)
+
+    def _resource_131d_validate(self):
+        for address, expected in self._resource_131d_code_guards:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 synthetic resource 0x131d native-code guard failed at {address:#010x}')
+        address, expected = self._range_record_guard  # the same owned tag13 record
+        if self.machine.read(address, len(expected)) != expected:
+            raise Trap('OT715 synthetic resource 0x131d record differs from its bounded data')
+
+    def _startup_key_validate(self):
+        for address, expected in self._startup_key_code_guards:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 synthetic resource 0x130d native-code/matrix guard failed at {address:#010x}')
+        address, expected = self._range_record_guard
+        if self.machine.read(address, len(expected)) != expected:
+            raise Trap('OT715 synthetic resource 0x130d record differs from its bounded data')
+
+    def _startup_key_scan(self, uc, address, size, data):
+        if not self._startup_key_active:
+            return
+        self._context_guard(STARTUP_KEY_SCAN_PC)
+        self._startup_key_validate()
+        # The native search has no not-found check before dividing the index
+        # and reading a five-byte drive table. Preserve all original valid
+        # keys, but do not let a new caller turn missing data into row five.
+        if self.machine.cpu.reg(5) not in self._startup_key_codes:
+            raise Trap('OT715 startup-key scanner received a code outside the original matrix')
+
+    def _resource_131d_consumer(self, uc, address, size, data):
+        if not self._resource_131d_active:
+            return
+        self._context_guard(RESOURCE_131D_CONSUMER)
+        self._resource_131d_validate()
+        if self.machine.read(RESOURCE_131D_CACHE, 1) != bytes((RESOURCE_131D_FLAGS,)):
+            raise Trap('OT715 synthetic resource 0x131d cached flags changed; optional message path unsupported')
 
     def _clock_cache(self, index):
         pointer = self.machine.u32(CLOCK_FIELD_GLOBALS[index])
@@ -299,6 +586,181 @@ class FactoryResourceFallback:
         if self._clock_cache(3):
             self._clock_context(address)
 
+    def _panel_data(self, pointer, offset):
+        if not SYNTHETIC_BASE <= pointer < SYNTHETIC_BASE + SYNTHETIC_SIZE:
+            return False
+        expected, length = self.panel_field
+        if pointer != expected + offset or self.machine.read(expected, length) != PANEL_PROFILE:
+            raise Trap('OT715 synthetic panel cached field 0x1a00 differs from its bounded data')
+        return True
+
+    def _panel_context(self, pc):
+        self._context_guard(pc)
+        for address, expected in self._panel_code_guards:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 synthetic panel runtime native-code guard failed at {address:#010x}')
+
+    def _panel_cache(self, global_address, offset):
+        pointer = self.machine.u32(global_address)
+        initialized = (self.panel_configurations if global_address == PANEL_CONFIG_GLOBAL
+                       else self.panel_curve_initializations)
+        if initialized and pointer != self.panel_field[0] + offset:
+            raise Trap('OT715 synthetic panel cached pointer changed after native initialization')
+        return self._panel_data(pointer, offset)
+
+    def _panel_vtable(self, pointer):
+        if pointer != PANEL_VTABLE:
+            raise Trap('OT715 synthetic panel requires its original compiled callback table')
+
+    def _panel_init(self, uc, address, size, data):
+        if not self._panel_data(self.machine.cpu.reg(1), 0):
+            return
+        self._panel_context(PANEL_INIT_PC)
+        self._panel_vtable(self.machine.cpu.reg(0))
+        self.panel_initializations += 1
+        self.machine.trace('hle', 'factory_panel_initialize', resource=PANEL_RESOURCE_ID,
+                           policy='one provisional level and flat point; optional events disabled',
+                           **self.machine.context())
+
+    def _panel_config(self, uc, address, size, data):
+        if not self._panel_data(self.machine.cpu.reg(1), 8):
+            return
+        self._panel_context(PANEL_CONFIG_PC)
+        self._panel_vtable(self.machine.cpu.reg(0))
+        self.panel_configurations += 1
+
+    def _panel_curve_init(self, uc, address, size, data):
+        if not self._panel_data(self.machine.cpu.reg(0), 10):
+            return
+        self._panel_context(PANEL_CURVE_INIT_PC)
+        if self.machine.cpu.reg(1) != PANEL_LEVEL_COUNT:
+            raise Trap('OT715 synthetic panel curve initialization has an unsupported level count')
+        self.panel_curve_initializations += 1
+
+    def _panel_level(self, uc, address, size, data):
+        if not self._panel_cache(PANEL_CONFIG_GLOBAL, 8):
+            return
+        self._panel_context(PANEL_LEVEL_PC)
+        self._panel_vtable(self.machine.u32(PANEL_CONFIG_GLOBAL - 4))
+        level = self.machine.cpu.reg(0)
+        if level == 0:
+            raise Trap('OT715 synthetic panel level zero would underflow its native cached index')
+        # Larger levels retain the original bounds-check/error-7 path. Only
+        # level one can reach the guarded index-zero curve callback.
+        self.panel_level_requests += 1
+
+    def _panel_curve(self, uc, address, size, data):
+        if not self._panel_cache(PANEL_CURVE_GLOBAL, 10):
+            return
+        self._panel_context(PANEL_CURVE_PC)
+        index, sample = self.machine.cpu.reg(0), self.machine.cpu.reg(1)
+        if index >= PANEL_LEVEL_COUNT or sample > 0xFFFF:
+            raise Trap(f'OT715 synthetic panel curve index/sample unsupported: index={index}, sample={sample}; '
+                       'only index zero and a u16 sample are supplied')
+        if self.machine.read(0x0307DF84, 1) != b'\0':
+            raise Trap('OT715 synthetic panel calibration override is unsupported')
+        self.panel_curve_lookups += 1
+        self.machine.trace('hle', 'factory_panel_curve', index=index, sample=sample,
+                           policy='native one-point clamp; physical contrast calibration unknown',
+                           **self.machine.context())
+
+    def _panel_override(self, uc, address, size, data):
+        if self._panel_cache(PANEL_CURVE_GLOBAL, 10):
+            self._panel_context(PANEL_OVERRIDE_PC)
+            raise Trap('OT715 synthetic panel calibration override is unsupported')
+
+    def _panel_enable(self, uc, address, size, data):
+        if self._panel_cache(PANEL_CURVE_GLOBAL, 10):
+            self._panel_context(PANEL_ENABLE_PC)
+            self.panel_enables += 1
+            self.machine.trace('hle', 'factory_panel_enable', resource=PANEL_RESOURCE_ID,
+                               policy='native controller writes; packed configuration zeros provisional',
+                               **self.machine.context())
+
+    def _panel_info(self, uc, address, size, data):
+        if self._panel_cache(PANEL_CONFIG_GLOBAL, 8):
+            self._panel_context(address)
+            self._panel_vtable(self.machine.u32(PANEL_CONFIG_GLOBAL - 4))
+            self.panel_info_reads += 1
+
+    def _analog_selected(self):
+        handle = int.from_bytes(self.machine.read(0x0308464E, 2), 'little')
+        if handle >= 50:
+            return False
+        descriptor = self.machine.read(HANDLE_TABLE + 16 * handle, 16)
+        base = struct.unpack_from('<I', descriptor, 4)[0]
+        record = self._owned.get(base)
+        return record is not None and record['tag'] == 0x11
+
+    def _analog_context(self, pc):
+        self._context_guard(pc)
+        for address, expected in self._analog_code_guards:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 synthetic analog runtime native-code guard failed at {address:#010x}')
+        for index, (pointer, length) in self.analog_fields.items():
+            if self.machine.read(pointer, length) != ANALOG_FIELDS[index]:
+                raise Trap(f'OT715 synthetic analog field 0x{0x1100 + index:04x} changed from its bounded profile')
+
+    @staticmethod
+    def _expected_analog_cache():
+        anchor, other = ANALOG_ANCHORS
+        delta = anchor - other
+        if not 0 <= other < anchor <= 1023:
+            raise Trap('OT715 synthetic analog anchors must have a positive nonzero ten-bit span')
+        result = bytearray(168)
+        for index, offset in ANALOG_CACHE_LAYOUT.items():
+            raw = ANALOG_FIELDS[index]
+            values = struct.unpack('<' + str(len(raw) // 2) + 'H', raw)
+            # All configured numerators are positive, so this matches native
+            # signed division. It asserts completed guest conversion only.
+            converted = [min(1023, max(0, (delta * (value - 1364) + 358 * anchor) // 358))
+                         for value in values]
+            struct.pack_into('<' + str(len(converted)) + 'H', result, offset, *converted)
+            if index == 0x5F:
+                for row in range(4):
+                    points = converted[row * 7:(row + 1) * 7]
+                    if any(a >= b for a, b in zip(points, points[1:])):
+                        raise Trap('OT715 synthetic analog gauge points must remain strictly ordered after conversion')
+        return bytes(result)
+
+    def _analog_init(self, uc, address, size, data):
+        if not self._analog_selected():
+            return
+        self._analog_context(ANALOG_INIT_PC)
+        self.analog_ready = False
+        self.analog_initializations += 1
+        self.machine.trace('hle', 'factory_analog_initialize', anchors=ANALOG_ANCHORS,
+                           confidence='PROVISIONAL virtual battery; original conversion executes',
+                           **self.machine.context())
+
+    def _analog_ready(self, uc, address, size, data):
+        if not self._analog_selected():
+            return
+        self._analog_context(ANALOG_READY_PC)
+        if self.machine.read(ANALOG_CACHE_BASE, 168) != self._analog_cache_bytes:
+            raise Trap('OT715 original analog conversion differs from the bounded synthetic profile')
+        self.analog_ready = True
+
+    def _analog_inverse(self, uc, address, size, data):
+        if self._analog_selected():
+            self._analog_context(ANALOG_INVERSE_PC)
+            self.analog_conversions += 1
+
+    def _analog_classify(self, uc, address, size, data):
+        if self._analog_selected():
+            self._analog_context(address)
+
+    def _analog_type(self, uc, address, size, data):
+        if not self.analog_ready:
+            return
+        self._analog_context(address)
+        battery_type = self.machine.read(ANALOG_TYPE_GLOBAL, 1)[0]
+        if battery_type >= 4:
+            raise Trap(f'OT715 synthetic analog battery type {battery_type} is outside the four supplied rows')
+        if self.machine.read(ANALOG_CACHE_BASE, 168) != self._analog_cache_bytes:
+            raise Trap('OT715 synthetic analog converted thresholds changed after native initialization')
+        self.analog_type_lookups += 1
+
     def snapshot(self):
         return dict(active=self.active, confidence='PROVISIONAL',
                     synthetic_base=SYNTHETIC_BASE, synthetic_size=SYNTHETIC_SIZE,
@@ -310,10 +772,36 @@ class FactoryResourceFallback:
                                client_lookups=self.clock_client_lookups, choices=self.clock_choices,
                                fields={f'0x{0x1900 + index:04x}': dict(address=pointer, size=length)
                                        for index, (pointer, length) in self.clock_fields.items()}),
+                    panel=dict(profile='one provisional level and flat point; physical contrast unknown',
+                               resource=PANEL_RESOURCE_ID, address=self.panel_field[0], size=self.panel_field[1],
+                               levels=PANEL_LEVEL_COUNT, points=PANEL_POINT_COUNT,
+                               initializations=self.panel_initializations,
+                               configurations=self.panel_configurations,
+                               curve_initializations=self.panel_curve_initializations,
+                               enables=self.panel_enables,
+                               level_requests=self.panel_level_requests,
+                               curve_lookups=self.panel_curve_lookups, info_reads=self.panel_info_reads),
+                    analog=dict(profile='PROVISIONAL virtual battery; four identical types',
+                                anchors=list(ANALOG_ANCHORS), battery_sample=ANALOG_BATTERY_SAMPLE,
+                                battery_id_sample=ANALOG_ID_SAMPLE,
+                                nominal_millivolts=4000, types=4, gauge_points=7,
+                                ready=self.analog_ready, initializations=self.analog_initializations,
+                                inverse_conversions=self.analog_conversions,
+                                type_lookups=self.analog_type_lookups),
+                    task_resources=self.task_resources.snapshot(),
+                    analog_watcher=self.analog_watcher.snapshot(),
+                    analog_requests=self.analog_requests.snapshot(),
+                    analog_flags=self.analog_flags.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.analog_flags.close()
+        self.analog_requests.close()
+        # CPU corrected-read guards wrap in constructor order; unwind them
+        # in reverse so closing cannot retain or discard an inner reader.
+        self.analog_watcher.close()
+        self.task_resources.close()
         for hook in self._hooks:
             self.machine.uc.hook_del(hook)
         self._hooks.clear()

@@ -34,6 +34,65 @@ destinations. At `0x035FD108..12A` it loads its current destination through
 nor `0x0E1E0004` is a universally established flash/data mapping from those
 decompiled expressions. No low-address NOR mapping is installed on that basis.
 
+The standalone unlock routine at canonical `0x035FC774`, copied to runtime
+`0x0004218C`, emits `F0/AA/55/60/D0/F0` for each target. The failing D0 store was
+observed at runtime `0x000421CE`. It performs no status poll and returns zero
+through its original instructions. Runtime `0x03C12F00` copies the 28-byte
+compiled descriptor at physical `0x03C46FC4`, increments its halfword count at
++8 from 14 to 15, and invokes this routine. The descriptor supplies base
+`0x03A00000` and stride `0x10000`, establishing fifteen unlock targets through
+`0x03AE0000`. The next descriptor is identical. This confirms requested storage
+region spacing, not the erase geometry of the complete 6 MiB device.
+
+## Bounded filesystem data partition
+
+The original mounted descriptor pointer at `0x0300002C` resolves to
+`0x03C46FC4`. The first fields are `u32 base=0x03A00000`,
+`u32 stride=0x10000`, `u16 final_index=14`. These are original image data,
+not replacement factory resources.
+
+The raw range checks at `0x03C12F30..44` (erase) and
+`0x03C12F5C..76` (program) compute `(final_index+1)*stride`. Program rejects
+`offset+length > 0xF0000`; erase rejects `offset >= 0xF0000`. The program
+wrapper adds the descriptor's physical base before calling the low NOR driver.
+This establishes the software's writable storage extent as
+`[0x03A00000, 0x03AF0000)`, excluding the endpoint.
+
+The formatter at `0x03C0BC60` supplies further erase evidence:
+
+- `0x03C0BC94..BCA0` calls the erase wrapper with `index*stride`.
+- `0x03C0BD0A..12` iterates indices 0 through 14.
+- After erase, it writes an eight-byte footer at `(index+1)*stride-8`.
+- The low driver's mode-zero path issues the actual sector-erase `30` command,
+  then executes the original DQ7/DQ5 polling loop.
+
+**CONFIRMED:** the firmware uses fifteen 64 KiB filesystem blocks and bounds
+its native program/erase wrappers to this extent. **STRONG INFERENCE:** each
+of those commands erases one 64 KiB data sector. This does not establish
+geometry in the remainder of the NOR. Physical `0x03AF0000` begins an original
+resource container with its `AA55` header and tag `0x18` record; it is protected.
+Code, other resources and the erased factory tail at `0x03FFE000` stay outside
+the writable extent.
+
+The first observed native write was a one-byte metadata change at
+`0x03A101FE`. At `0x03C0FC94..FCA8`, original instructions construct byte `7F`
+and pass length one to the filesystem wrapper. The RAM source was
+`0x0307041A` (`7F 0E`), but the copied programmer at `0x00041CA8..CC6`
+explicitly masks the unused second byte with `FF00`. It ANDs this with the
+existing `FFFF` and issues a halfword program of `FF7F` at `0x00041CFE`.
+Consequently only the first destination byte changes, `FF -> 7F`; the adjacent
+byte stays `FF`. The scoped byte-extraction compatibility policy is separate
+from NOR transactions; it neither grants writes nor substitutes a program result.
+
+The OT compatibility profile enables this data partition by default. Its
+`flash_writable_ranges=null` selects the partition only when factory fallback
+is enabled; an explicit empty list protects everything, and strict mode has
+no automatic writable range. `flash_sector_size=null` selects only this
+partial geometry in compatibility mode. An explicit full geometry or writable
+range remains an experiment override. Standalone `NorFlash` retains its
+protected, unknown-geometry defaults. All operations still require original
+commands, bounded delayed completion and successful status polling.
+
 ## Device policies and unresolved hardware
 
 `ot715.flash.NorFlash` retains these separately classified behaviors:
@@ -42,6 +101,9 @@ decompiled expressions. No low-address NOR mapping is installed on that basis.
   arithmetic, DQ6/DQ7/DQ5 consumers, original success/failure returns.
 - **STRONG INFERENCE:** one-to-zero NOR programming; `60/D0` unlocks a configured
   sector. An unlock never overrides host protection or grants a writable range.
+  With an already-empty model lock set, unlock leaves that set unchanged and
+  needs no sector extent. The trace records this explicitly, including unknown
+  geometry and a null sector identifier where no geometry was configured.
 - **TENTATIVE:** bounded operation latency measured by explicit `advance()`
   ticks or status-read count; the exact physical program/erase durations are
   unknown. DQ6 toggles, DQ7 complements expected data and DQ5 remains clear
@@ -49,12 +111,17 @@ decompiled expressions. No low-address NOR mapping is installed on that basis.
 - **Engineering policy:** program/erase bytes commit at completion, not when
   their commands are issued. Reset during an unfinished transaction discards
   uncommitted work. Only committed bytes are eligible for persistence.
-- **UNKNOWN:** chip identity, full writable partition layout, historical sector
+- **UNKNOWN:** chip identity, writable partitions beyond the evidenced filesystem, historical sector
   geometry, additional command sets and physical status timing.
 
-Uniform or nonuniform erase geometry is configurable. If no geometry is
-provided it stays `None`, and erase/block-unlock commands give an explicit
-diagnostic. Ordinary array reads and protected program polling do not require
+Uniform, nonuniform or partial erase geometry is configurable. If no geometry is
+provided it stays `None`, and erase commands give an explicit diagnostic.
+With partial geometry, addresses outside its regions remain unknown even if
+another region has established sectors. Geometry never grants write permission.
+Changing an existing block lock also requires geometry; idempotent unlock of
+an empty lock set does not. This operation changes no array bytes and invents
+neither an erase boundary nor a program/erase success status. Ordinary array
+reads and protected program polling do not require
 invented sector sizes. No address is writable until explicitly included in
 `writable_ranges`. Read-only mode adds an independent protection layer.
 
@@ -83,7 +150,9 @@ Mapping `physical = 0x03A00000 + file_offset` makes the raw records coherent:
 
 Further links traverse physical `0x03F6xxxx`, `0x03AFxxxx`, and `0x03B0xxxx`
 through `0x03BExxxx`. This supports an image-backed physical view of the complete
-6 MiB external image at `0x03A00000..0x03FFFFFF`, protected by default. The first
+6 MiB external image at `0x03A00000..0x03FFFFFF`, initially protected during
+bring-up. The current compatibility profile enables only the evidenced data
+partition described above. The first
 2 MiB physical view must stay separate from the initialized writable RAM at canonical
 `0x03000000..0x031FFFFF`; aliasing it to mutated working RAM would corrupt
 resources. The upper 4 MiB can share the already established code/resource
@@ -112,17 +181,26 @@ at `0x0321C822` immediately invoked the firmware reporting path through
 unimplemented UART read. Required opens for tags `0x11`, `0x12`, `0x13` and
 `0x17` follow in the caller but were not reached. An empty-tail substitution
 therefore does not establish a usable firmware fallback and is **not a
-production HLE path**. Neither assertion bypass nor invented resource contents
-are justified by this evidence.
+production HLE path**. The subsequently authorized, guarded data fallback is
+documented in [factory resources](ot715-factory-resources.md); it preserves the
+invalid physical factory header and does not make that tail writable.
 
 ## Persistence and machine binding
 
 The constructor accepts absolute physical `base` and `size`, optional external
-`initial` bytes of exactly that size, optional `sector_size` or `sector_sizes`,
+`initial` bytes of exactly that size, optional `sector_size`, `sector_sizes`
+or `sector_regions`,
 an optional state `path`, and explicit `writable_ranges` as pairs of start and
 exclusive end addresses. `fresh=True` ignores prior saved state;
 `read_only=True` prevents host saving and programming. The default writable
 range list is empty.
+
+`sector_regions` contains ordered, disjoint absolute
+`(start, exclusive_end, sector_size)` tuples. Each region expands into its own
+aligned sectors; holes and the trailing device extent remain unknown. It is
+mutually exclusive with full-device `sector_size`/`sector_sizes`. Lock indices
+refer to the known sectors in ascending address order. The partial OT data
+configuration is `((0x03A00000, 0x03AF0000, 0x10000),)`.
 
 Relevant methods and integration points:
 
@@ -150,9 +228,10 @@ The integrated `FlashBus` binds the full physical `03A00000..03FFFFFF` image
 and its canonical executable view to this device. Original stores run with their
 architectural width; transient command/status bytes are restored before the next
 instruction and at stopped run boundaries. Only committed NOR changes update all
-views and invalidate executable translations. The default profile specifies no
-writable ranges and no erase geometry. Explicit `flash_writable_ranges` and
-`flash_sector_size` are experiment settings, not inferred handset partitions.
+views and invalidate executable translations. The machine selects the bounded
+filesystem policy above; the backend itself does not infer permissions from
+an image. Explicit `flash_writable_ranges` and `flash_sector_size` remain
+experiment settings.
 
 CLI state defaults to `OUTPUT/ot715.nv`. `--fresh-nvram` ignores saved deltas
 relative to the supplied image for this run; saving replaces the previous state.
@@ -164,23 +243,52 @@ image copy is written to NVRAM.
 Saved state is versioned JSON containing the baseline SHA-256, mapping/geometry
 and only changed byte runs. It does not serialize unchanged firmware or complete
 ROM sectors. Loading rejects mismatched baselines, geometry, overlapping,
-out-of-bounds or protected deltas. Saving uses a same-directory temporary file,
+out-of-bounds or protected deltas. Partial region metadata is included in the
+geometry check. A verified state with **no changed bytes** may migrate geometry
+metadata after format, base, size and baseline SHA-256 match. This permits old
+protected bring-up runs to adopt the evidenced data partition. Loading leaves
+the existing file untouched; only a subsequent save rewrites its metadata,
+and read-only mode preserves it. A nonempty delta with changed geometry still
+fails validation. Saving uses a same-directory temporary file,
 flush/fsync and atomic replacement; failed replacement retains the previous
 state. State files are external runtime artifacts and must not enter commits.
 
 ## Validation
 
-All 19 checks in `tests/test_ot715_flash.py` passed with `OT715_FIRMWARE` pointing
-to the supplied external raw image. Four checks execute the original
+All 40 checks in `tests/test_ot715_flash.py` passed with `OT715_FIRMWARE` pointing
+to the supplied external raw image. Five checks execute the original
 `0x035FD024`/`0x035FD0AE` routines unmodified, with isolated retained clock
 registers and a synthetic explicitly configured NOR bank. Successful erase and
 program return native `0x80` and commit the expected bytes; read-only attempts
-return native `0x81` and preserve the array. This establishes original command
-and polling compatibility, not a historically verified handset partition.
+return native `0x81` and preserve the array. A partial-geometry case confirms
+the original erase loop succeeds while adjacent unknown geometry stays strict.
+Three further checks execute the original filesystem wrappers with the original
+descriptor, proving boundary rejection and the empty-write endpoint behavior.
 
 Other checks cover delayed commit, DQ6/DQ7/DQ5, write protection, nonuniform
-erase boundaries, unknown geometry/IDs, strict widths, command-bank offsets,
-atomic failure, power interruption before commit, fresh state and restart
-persistence. External checks skip when `OT715_FIRMWARE` is unset; a skipped
-firmware check is not a pass. The full phone boot still requires the missing
-resource issue and any subsequent device blockers to be resolved.
+erase boundaries, unknown geometry/IDs, idempotent unlock with unknown geometry,
+unchanged host protection after unlock, individual configured sector locks,
+strict widths, command-bank offsets,
+partial geometry and its gaps, safe empty-state migration, atomic failure,
+power interruption before commit, fresh state and restart persistence. External
+checks skip when `OT715_FIRMWARE` is unset; a skipped firmware check is not a
+pass. The current full-phone milestone is recorded in `OT715_STATUS.md`.
+
+Four external-firmware checks in `tests/test_ot715_flash_machine.py` also pass.
+The default-machine test boots from the real reset vector through the original
+filesystem metadata program, stops at its native return, and observes one
+successful delayed transaction with status polls. It saves the single `7F`
+byte delta at file offset `0x101FE` and constructs a fresh machine against that
+state. The restarted physical array contains exactly that change; initialized
+RAM remains separate, and the entire code/resource area plus erased factory
+tail still matches the input. The input file is unchanged. This proves native
+NOR persistence across machine restart, without claiming that all settings or
+application save flows have been exercised.
+
+The other three checks execute the original NOR programmer through the machine
+bus with explicit-empty writable ranges, strict defaults, and read-only mode.
+Each reaches native return `0x81`, records one failed protected transaction,
+and leaves all image bytes intact. Strict mode also retains unknown geometry;
+read-only mode writes no state file. These checks use a bounded isolated caller
+and retained interrupt-clock configuration rather than booting unrelated strict
+resource paths.

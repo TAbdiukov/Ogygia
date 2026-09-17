@@ -6,9 +6,9 @@ firmware still opens tag `19`, obtains pointers through the original getter,
 initializes its globals and executes the original clock-selection function.
 No clock-change or calibration function has a patched success return.
 
-This data belongs to the guarded `factory_resource_fallback` option, selected
-with `--factory-resource-fallback` or its boolean profile field. Strict mode
-remains the default. The [factory resource boundary](ot715-factory-resources.md)
+This data belongs to the guarded `factory_resource_fallback` option, enabled
+by default for OT-715. `--no-factory-resource-fallback` or a false profile field
+selects strict mode. The [factory resource boundary](ot715-factory-resources.md)
 describes its image identity, erased-tail, callsite and typed-field guards.
 The values below are **TENTATIVE HLE defaults**, not recovered factory values.
 
@@ -135,9 +135,11 @@ The integrated run starts at the real reset vector, executes all tag `19`
 opens/getters, enters `03C02604` with requested/current tuple zero, and returns
 through the original unchanged-selection path. Native initializer `03C023D4`
 completes. The fallback records one guarded clock application, with no ARM7
-unaligned-load corrections needed for the aligned synthetic data. Boot then
-reaches unsupported resource `1A00` at `03C215BC`. All six MiB of physical NOR
-remain unchanged. The final focused production checks passed **42 tests**.
+unaligned-load corrections needed for the aligned synthetic data. That stage
+initially stopped at resource `1A00`; the subsequent
+[panel-resource extension](ot715-panel-resources.md) now passes its native
+initializer. All six MiB of physical NOR remain unchanged. The clock-stage
+focused production checks passed **42 tests**.
 
 This proves baseline resource compatibility and continuation to that next
 dependency. It does not prove the missing calibration data, nonzero clock

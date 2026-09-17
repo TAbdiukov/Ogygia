@@ -8,6 +8,6 @@
   "clock_control_reset": 0,
   "scale": 4,
   "flash_sector_size": null,
-  "flash_writable_ranges": [],
-  "factory_resource_fallback": false
+  "flash_writable_ranges": null,
+  "factory_resource_fallback": true
 }

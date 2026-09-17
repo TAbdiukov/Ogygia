@@ -22,6 +22,8 @@ class Devices:
         for start, end, device in self.routes:
             if start <= address and address + size <= end:
                 return device
+            if address < end and start < address + size:
+                raise Trap(f'OT715 MMIO access crosses device boundary: {address:#010x}/{size}')
         return None
 
     def _record(self, operation, address, size, value, known):
@@ -44,7 +46,11 @@ class Devices:
 
     def read(self, address, size):
         self.reads += 1
-        device = self._device(address, size)
+        try:
+            device = self._device(address, size)
+        except Trap as error:
+            self._record('read', address, size, None, False)
+            raise Trap(f'{error}; PC={self.machine.cpu.reg(15):#010x}') from error
         if device is not None:
             try:
                 value = device.read(address, size)
@@ -72,12 +78,16 @@ class Devices:
 
     def write(self, address, size, value):
         self.writes += 1
-        device = self._device(address, size)
-        if device is not None:
-            device.write(address, size, value)
-        else:
-            for i in range(size):
-                self.shadow[address + i] = (value >> (8 * i)) & 255
+        try:
+            device = self._device(address, size)
+            if device is not None:
+                device.write(address, size, value)
+            else:
+                for i in range(size):
+                    self.shadow[address + i] = (value >> (8 * i)) & 255
+        except Trap as error:
+            self._record('write', address, size, value, False)
+            raise Trap(f'{error}; PC={self.machine.cpu.reg(15):#010x}') from error
         self.polls.clear()
         self._record('write', address, size, value, device is not None)
 

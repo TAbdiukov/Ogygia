@@ -11,8 +11,25 @@ from ot715.devices import Devices
 def test_supplied_profile_matches_defaults():
     profile = Path(__file__).resolve().parents[1] / 'profiles' / 'alcatel-ot715.json'
     assert load_profile(profile) == OT715Profile()
-    assert load_profile(profile).flash_writable_ranges == ()
+    assert load_profile(profile).flash_writable_ranges is None
     assert load_profile(profile).flash_sector_size is None
+    assert load_profile(profile).factory_resource_fallback is True
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+def test_profile_honors_explicit_factory_resource_setting(tmp_path, enabled):
+    path = tmp_path / 'profile.json'
+    path.write_text(json.dumps({'machine': 'alcatel-ot715',
+                               'factory_resource_fallback': enabled}), encoding='utf8')
+    assert load_profile(path).factory_resource_fallback is enabled
+
+
+@pytest.mark.parametrize('ranges,expected', [(None, None), ([], ()),
+    ([[0x03A00000, 0x03AF0000]], ((0x03A00000, 0x03AF0000),))])
+def test_storage_policy_distinguishes_automatic_from_explicit_protection(tmp_path, ranges, expected):
+    path = tmp_path / 'profile.json'
+    path.write_text(json.dumps({'flash_writable_ranges': ranges}), encoding='utf8')
+    assert load_profile(path).flash_writable_ranges == expected
 
 
 @pytest.mark.parametrize('field,value', [('quantum', 0), ('ticks_per_quantum', False),

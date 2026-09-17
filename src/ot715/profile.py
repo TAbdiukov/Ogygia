@@ -15,8 +15,10 @@ class OT715Profile:
     clock_control_reset: int = 0
     scale: int = 4
     flash_sector_size: int | None = None
-    flash_writable_ranges: tuple = ()
-    factory_resource_fallback: bool = False
+    # None selects the evidenced filesystem partition in compatibility mode;
+    # an explicit empty list/tuple keeps all NOR protected.
+    flash_writable_ranges: tuple | None = None
+    factory_resource_fallback: bool = True
 
     def __post_init__(self):
         if self.machine != 'alcatel-ot715':
@@ -38,6 +40,8 @@ class OT715Profile:
         if self.flash_sector_size is not None and (type(self.flash_sector_size) is not int or
                 self.flash_sector_size < 4096 or self.flash_sector_size & (self.flash_sector_size - 1)):
             raise ValueError('OT715 flash_sector_size must be a power of two >= 4096, or null when unknown')
+        if self.flash_writable_ranges is None:
+            return
         try:
             ranges = tuple(tuple(pair) for pair in self.flash_writable_ranges)
         except TypeError as error:

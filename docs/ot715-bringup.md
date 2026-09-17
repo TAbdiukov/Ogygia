@@ -19,7 +19,8 @@ Existing LG scheduling, host phone controls, NOR, SIM and audio protocols remain
 in `w5200` / `w5200.models.lg_w5200`. The new `ot715` package composes the shared
 core rather than inheriting LG services or its RTOS ABI.
 
-The command selector defaults to LG. `--machine alcatel-ot715` chooses its own
+The command selector recognizes the OT-715 raw vector layout; other inputs
+retain the LG default. `--machine alcatel-ot715` explicitly chooses its own
 CLI/profile, display window, matrix, controller, timebase and boot observations.
 No LG MMIO value or firmware instruction exception is enabled for OT-715.
 
@@ -94,7 +95,9 @@ are sampled at powers of two, reported as possible polls at 4096, and bounded
 at 65536 unchanged reads. Unknown initial reads stop with the exact access;
 callback ABI zero is discarded when the outer machine raises that stop.
 Shadowed writes preserve overlapping byte/halfword/word values and do not imply
-transaction completion.
+transaction completion. Accesses overlapping a routed register but crossing its
+boundary trap with their original width and PC; they cannot fall through to
+unknown-write shadow storage and bypass the device's width checks.
 
 Physical host key transitions use `key`; matrix drive/sense accesses use `keypad`.
 
@@ -104,21 +107,30 @@ Reads do not themselves advance time: the original delay routine requires two
 consecutive reads of `D000` to agree. Profile quantum and tick ratio are
 provisional and independently configurable. Host speed does not redefine a tick.
 
-Task creation observation checks the original function's return, and scheduler
-observation requires execution at an original task entry with a nonzero native
-current-task pointer. Entering a function alone is not proof of completion.
+Task creation observation checks the original context builder before native
+enqueue; the later public return supplies its actual handle. Scheduler
+observation requires execution at an original task entry after the native
+context-install store, with the current TCB matching that store, the entry
+matching its saved stack descriptor, and the original task trampoline return
+address. A nonzero current-task pointer alone also describes bootstrap/idle
+state and is not proof of dispatch. Context-install counts are observations
+of the TCB store; the scheduler milestone additionally requires task entry.
+[Native scheduler proof](ot715-scheduler-observation.md) explains the ordering
+and negative tests.
 Display writes, captured frames and recognizable UI are distinct milestones.
 
-## Optional HLE data boundary
+## Guarded HLE data boundary
 
 The supplied image has an erased factory-resource tail. Strict mode preserves
-that blocker. The explicitly selected `factory_resource_fallback` profile field
-or `--factory-resource-fallback` option provides guarded, typed synthetic data
+that blocker and is selected with `--no-factory-resource-fallback` or a false
+`factory_resource_fallback` profile field. OT-715 enables the fallback by default,
+providing guarded, typed synthetic data
 while the original resource open/getter/consumer instructions continue to run.
 The [factory resource evidence](ot715-factory-resources.md) documents the image
 and callsite guards, provisional values, unsupported calibration IDs and native
 prototype result. This compatibility path is local to OT-715 and leaves the
-supplied image and persistent NOR contents unchanged.
+supplied image unchanged. The extension does not alter NOR resources; subsequent
+native filesystem writes persist through the separate bounded flash model.
 
 ## Reproduction
 

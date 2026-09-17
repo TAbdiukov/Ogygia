@@ -1,4 +1,4 @@
-"""Opt-in factory data HLE guards and original external resource ABI execution."""
+"""Guarded factory data HLE and original external resource ABI execution."""
 from dataclasses import replace
 import hashlib
 import os
@@ -27,9 +27,10 @@ def firmware():
     return Path(filename)
 
 
-def test_factory_resource_compatibility_requires_explicit_boolean_opt_in():
-    assert OT715Profile().factory_resource_fallback is False
+def test_factory_resource_compatibility_defaults_enabled_with_boolean_strict_override():
+    assert OT715Profile().factory_resource_fallback is True
     assert OT715Profile(factory_resource_fallback=True).factory_resource_fallback is True
+    assert OT715Profile(factory_resource_fallback=False).factory_resource_fallback is False
     for value in (1, 'true', None):
         with pytest.raises(ValueError, match='boolean'):
             OT715Profile(factory_resource_fallback=value)
@@ -38,7 +39,8 @@ def test_factory_resource_compatibility_requires_explicit_boolean_opt_in():
 @pytest.mark.parametrize('mutation', ['hash', 'payload-hash', 'size', 'tail', 'link',
                                      'metadata-kind', 'metadata-count'])
 def test_external_factory_guard_rejects_changed_image_or_runtime_layout(firmware, tmp_path, mutation):
-    machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path)
+    machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
+                          profile=OT715Profile(factory_resource_fallback=False))
     if mutation in ('hash', 'payload-hash', 'size'):
         data = machine.firmware.data
         changed = data[:-1] if mutation == 'size' else bytes([data[0] ^ 1]) + data[1:]
@@ -137,13 +139,18 @@ def test_external_tail_adapter_changes_only_the_next_record_register(abi):
 
 
 def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fields(abi):
-    assert set(ALLOWED_FIELDS) == {0x10, 0x11, 0x12, 0x13, 0x14, 0x17, 0x19, 0x1A}
+    assert set(ALLOWED_FIELDS) == {0x10, 0x11, 0x12, 0x13, 0x14, 0x17, 0x19, 0x1A, 0x30}
     handles = []
     for tag, fields in ALLOWED_FIELDS.items():
         handle = open_tag(abi, tag)
         handles.append(handle)
         for index, expected in fields.items():
             identifier = (tag << 8) | index
+            if identifier == 0x3030:
+                # This unknown byte is only exposed to the exact native copy.
+                with pytest.raises(Trap, match='exact native constructor copy'):
+                    abi.call(0x03C215BC, handle, identifier, 0x00100084)
+                continue
             assert abi.call(0x03C215BC, handle, identifier, 0x00100084) == 0
             pointer = abi.u32(0x00100084)
             assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
@@ -151,12 +158,12 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
             assert length == len(expected)
             assert SYNTHETIC_BASE <= pointer < pointer + length <= SYNTHETIC_BASE + SYNTHETIC_SIZE
             assert abi.read(pointer, length) == expected
-            if identifier == 0x1901:
+            if identifier in (0x1300, 0x1901, 0x1A00):
                 assert pointer % 4 == 0
     assert len(set(handles)) == len(handles)
     assert abi.factory_fallback.redirects == len(ALLOWED_FIELDS)
-    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values()))
-    assert abi.factory_fallback.length_reads == sum(map(len, ALLOWED_FIELDS.values()))
+    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
+    assert abi.factory_fallback.length_reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
     assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
 
 
@@ -247,8 +254,8 @@ def test_external_existing_resource_uses_original_data_without_hle_interception(
     assert abi.factory_fallback.reads == abi.factory_fallback.length_reads == 0
 
 
-@pytest.mark.parametrize('tag,identifier', [(0x10, 0x1000), (0x11, 0x1100),
-                                           (0x17, 0x1700), (0x1A, 0x1A00)])
+@pytest.mark.parametrize('tag,identifier', [(0x10, 0x1000), (0x11, 0x1102),
+                                           (0x17, 0x1700), (0x1A, 0x1A01)])
 @pytest.mark.parametrize('entry', [0x03C215BC, 0x03C21620], ids=['get-pointer', 'get-length'])
 def test_external_unsupported_synthetic_id_stops_before_native_output_write(abi, tag, identifier, entry):
     handle = open_tag(abi, tag)
@@ -287,7 +294,7 @@ def test_external_factory_region_rejects_guest_writes_and_execution(abi):
         abi.run(1, quantum=1)
 
 
-def test_external_opt_in_native_boot_passes_resource_gate_without_changing_nor(firmware, tmp_path):
+def test_external_compatible_native_boot_passes_resource_gate_without_changing_nor(firmware, tmp_path):
     raw = firmware.read_bytes()
     original_hash = hashlib.sha256(raw).hexdigest()
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
@@ -321,3 +328,46 @@ def test_external_opt_in_native_boot_passes_resource_gate_without_changing_nor(f
     assert bytes(machine.flash.data) == raw
     assert machine.read(0x03FFE000, 0x2000) == b'\xff' * 0x2000
     assert hashlib.sha256(firmware.read_bytes()).hexdigest() == original_hash
+
+
+def test_external_native_boot_unlocks_then_consumes_panel_resource_without_changing_nor(firmware, tmp_path):
+    raw = firmware.read_bytes()
+    unlocks = []
+
+    def trace(category, event, **fields):
+        if category == 'flash' and event == 'block_unlock':
+            unlocks.append(fields)
+
+    machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
+                          trace=trace, profile=OT715Profile(factory_resource_fallback=True))
+
+    def checkpoint(uc, address, size, data):
+        # Observe the real caller after 03C1A374 returned. No call, MMIO,
+        # resource getter, flash sequence, or return value is stubbed.
+        machine.pending = ('stop', 'native_panel_initialized')
+        uc.emu_stop()
+
+    machine._code_hook(checkpoint, 0x03C1C944)
+    assert machine.run(2000, quantum=1000) == 'native_panel_initialized'
+    assert machine.cpu.reg(0) == 0
+    fallback = machine.factory_fallback
+    panel, length = fallback.panel_field
+    assert panel % 4 == 0 and length == 24
+    assert fallback.read_ids['0x1a00'] == 1
+    assert fallback.panel_initializations == fallback.panel_configurations == 1
+    assert fallback.panel_curve_initializations == 1
+    assert machine.u32(0x030005B4) == panel + 8
+    assert machine.u32(0x0307DF5C) == panel + 10
+    assert machine.read(0x0308074B, 1) == b'\x01'
+    assert machine.milestones['MILESTONE_OS_BOOTSTRAP']
+    assert [event['address'] for event in unlocks] == list(range(0x03A00000, 0x03AF0000, 0x10000))
+    assert all(event['empty_lock_state_unchanged'] and event['geometry_known'] for event in unlocks)
+    assert machine.flash.sector_sizes is None
+    assert machine.flash.sector_regions == ((0x03A00000, 0x03AF0000, 0x10000),)
+    assert not machine.flash.locked_sectors
+    assert machine.flash.writable_ranges == ((0x03A00000, 0x03AF0000),)
+    assert machine.flash.pending is None
+    assert machine.flash.completed == machine.flash.failed == 0
+    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
+    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert firmware.read_bytes() == raw

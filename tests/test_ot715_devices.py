@@ -82,6 +82,15 @@ def test_routed_device_receives_original_width_and_unknown_neighbor_stays_strict
     assert device.read(UNKNOWN, 2) == 0x1234
     assert transactions == [('write', UNKNOWN, 2, 0x3456), ('read', UNKNOWN, 2)]
     assert events[-1][2]['known']
-    with pytest.raises(Trap, match='Unknown OT715 MMIO read'):
+    with pytest.raises(Trap, match='crosses device boundary'):
         device.read(UNKNOWN, 4)
+    with pytest.raises(Trap, match='crosses device boundary'):
+        device.write(UNKNOWN, 4, 0xFFFFFFFF)
+    with pytest.raises(Trap, match='crosses device boundary'):
+        device.write(UNKNOWN - 1, 2, 0xFFFF)
     assert len(transactions) == 2
+    assert device.shadow == {}
+    assert events[-1][2]['address'] == UNKNOWN - 1
+    assert events[-1][2]['width'] == 2
+    assert events[-1][2]['value'] == 0xFFFF
+    assert events[-1][2]['pc'] == 0x03C01234

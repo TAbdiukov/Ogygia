@@ -208,20 +208,22 @@ def test_help_does_not_require_a_firmware_argument(arguments, expected):
     assert machine == expected and '--help' in forwarded and not detected
 
 
-def test_external_ot715_plain_launch_boots_original_reset_without_enabling_hle(tmp_path):
+@pytest.mark.parametrize('flags,enabled', [([], True), (['--no-factory-resource-fallback'], False)],
+                         ids=['default-compatible', 'explicit-strict'])
+def test_external_ot715_auto_launch_uses_default_hle_and_honors_strict_override(tmp_path, flags, enabled):
     filename = os.environ.get('OT715_FIRMWARE')
     if not filename:
         pytest.skip('Set OT715_FIRMWARE to an external original OT-715 raw image')
     firmware = Path(filename)
     before = hashlib.sha256(firmware.read_bytes()).hexdigest()
     output = tmp_path / 'auto-ot715'
-    assert lg_cli.main([str(firmware), '--headless', '--output', str(output),
+    assert lg_cli.main([str(firmware), '--headless', '--output', str(output), *flags,
                         '--stop-at', 'MILESTONE_OS_BOOTSTRAP', '--max-quanta', '2000']) == 0
     summary = json.loads((output / 'summary.json').read_text(encoding='utf8'))
     assert summary['machine'] == 'alcatel-ot715'
     for milestone in ('MILESTONE_RESET_VECTOR', 'MILESTONE_RESET_HANDLER',
                       'MILESTONE_THUMB_BOOTSTRAP', 'MILESTONE_OS_BOOTSTRAP'):
         assert summary['milestones'][milestone]
-    assert summary['factory_resources']['active'] is False
-    assert summary['profile']['factory_resource_fallback'] is False
+    assert summary['factory_resources']['active'] is enabled
+    assert summary['profile']['factory_resource_fallback'] is enabled
     assert hashlib.sha256(firmware.read_bytes()).hexdigest() == before

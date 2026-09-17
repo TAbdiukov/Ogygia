@@ -120,9 +120,44 @@ def lifecycle(monkeypatch, tmp_path):
     return state
 
 
-def test_factory_resource_fallback_is_an_explicit_profile_override(lifecycle):
-    assert lifecycle.invoke('--headless', '--factory-resource-fallback') == 0
-    assert lifecycle.kwargs['profile'].factory_resource_fallback is True
+@pytest.mark.parametrize('arguments,expected', [
+    ([], None), (['--factory-resource-fallback'], True),
+    (['--no-factory-resource-fallback'], False),
+])
+def test_factory_resource_argument_preserves_unspecified_state(arguments, expected):
+    args = cli.build_parser().parse_args(['external.dat', *arguments])
+    assert args.factory_resource_fallback is expected
+
+
+@pytest.mark.parametrize('configured,arguments,expected', [
+    (None, [], True),
+    (None, ['--no-factory-resource-fallback'], False),
+    (False, [], False),
+    (True, [], True),
+    (False, ['--factory-resource-fallback'], True),
+    (True, ['--no-factory-resource-fallback'], False),
+])
+def test_factory_resource_cli_overrides_config_in_both_directions(
+        lifecycle, tmp_path, configured, arguments, expected):
+    config_args = []
+    if configured is not None:
+        config = tmp_path / 'ot-profile.json'
+        config.write_text(json.dumps({'factory_resource_fallback': configured}), encoding='utf8')
+        config_args = ['--config', str(config)]
+    assert lifecycle.invoke('--headless', *config_args, *arguments) == 0
+    assert lifecycle.kwargs['profile'].factory_resource_fallback is expected
+
+
+@pytest.mark.parametrize('flag', ['--factory-resource-fallback', '--no-factory-resource-fallback'])
+@pytest.mark.parametrize('selection', [[], ['--machine', 'lg-w5200']])
+def test_lg_loader_rejects_ot715_factory_resource_flags(monkeypatch, selection, flag):
+    monkeypatch.setattr(lg_cli, 'RuntimeSession', lambda *args, **kwargs:
+                        pytest.fail('LG session must not start after an OT-only argument'))
+    monkeypatch.setattr(cli, 'main', lambda argv:
+                        pytest.fail('OT-only HLE flags must not change machine selection'))
+    with pytest.raises(SystemExit) as error:
+        lg_cli.main([*selection, 'external.bif', '--headless', flag])
+    assert error.value.code == 2
 
 
 @pytest.mark.parametrize('result,error,status', [
@@ -193,7 +228,7 @@ def test_explicit_persistence_flags_reach_ot715_machine(lifecycle, tmp_path):
     assert lifecycle.run_args[1]['ui'] is None
 
 
-def test_external_firmware_cannot_be_used_as_nvram_output(tmp_path):
+def test_external_firmware_cannot_be_used_as_nvram_output(tmp_path, capsys):
     filename = os.environ.get('OT715_FIRMWARE')
     if not filename:
         pytest.skip('Set OT715_FIRMWARE to an external original OT-715 raw image')
@@ -202,8 +237,111 @@ def test_external_firmware_cannot_be_used_as_nvram_output(tmp_path):
     output = tmp_path / 'diagnostics'
     assert cli.main([str(firmware), '--headless', '--nvram', str(firmware),
                      '--output', str(output)]) == 1
-    summary = json.loads((output / 'summary.json').read_text(encoding='utf8'))
-    assert 'must not replace the firmware input' in summary['result']
+    assert 'must not replace the firmware input' in capsys.readouterr().out
     assert hashlib.sha256(firmware.read_bytes()).hexdigest() == before
-    # The real trace was closed even though machine construction failed.
-    (output / 'trace.jsonl').rename(output / 'closed-trace.jsonl')
+    assert not output.exists()  # Reject before any output file is opened.
+
+
+@pytest.mark.parametrize('role', ['firmware', 'nvram', 'config'])
+@pytest.mark.parametrize('name', ['trace.jsonl', 'summary.json', 'main-latest.png',
+                                 'main-latest.raw', 'main-000001.png',
+                                 'main-999999.raw', 'main-1000000.json'])
+def test_generated_outputs_cannot_replace_input_or_nvram_files(
+        monkeypatch, tmp_path, capsys, role, name):
+    output = tmp_path / 'output'
+    output.mkdir()
+    protected = output / name
+    original = b'prior input or persistent state must survive exactly'
+    protected.write_bytes(original)
+    monkeypatch.setattr(cli, 'Trace', lambda *args, **kwargs:
+                        pytest.fail('Collision must be rejected before opening trace'))
+    monkeypatch.setattr(cli, 'OT715Machine', lambda *args, **kwargs:
+                        pytest.fail('Collision must be rejected before machine construction'))
+    arguments = [str(protected) if role == 'firmware' else 'external.dat',
+                 '--headless', '--output', str(output)]
+    if role != 'firmware':
+        arguments.extend(['--' + role, str(protected)])
+    if role == 'nvram':
+        arguments.append('--fresh-nvram')
+    assert cli.main(arguments) == 1
+    assert 'conflicts with generated' in capsys.readouterr().out
+    assert protected.read_bytes() == original
+    assert set(output.iterdir()) == {protected}
+
+
+@pytest.mark.parametrize('alias_kind', ['hardlink', 'symlink'])
+@pytest.mark.parametrize('name', ['trace.jsonl', 'main-000123.raw'])
+def test_existing_generated_alias_to_external_input_is_rejected(
+        monkeypatch, tmp_path, capsys, alias_kind, name):
+    output = tmp_path / 'output'
+    output.mkdir()
+    protected = tmp_path / 'original.dat'
+    protected.write_bytes(b'external original bytes')
+    generated = output / name
+    try:
+        if alias_kind == 'hardlink':
+            os.link(protected, generated)
+        else:
+            generated.symlink_to(protected)
+    except OSError as error:
+        pytest.skip(f'Host cannot create {alias_kind}: {error}')
+    monkeypatch.setattr(cli, 'Trace', lambda *args, **kwargs:
+                        pytest.fail('Output alias must be rejected before opening trace'))
+    assert cli.main([str(protected), '--headless', '--output', str(output)]) == 1
+    assert 'conflicts with generated' in capsys.readouterr().out
+    assert protected.read_bytes() == generated.read_bytes() == b'external original bytes'
+
+
+@pytest.mark.parametrize('role', ['firmware', 'config'])
+def test_nvram_cannot_replace_an_input_through_normalized_path(
+        monkeypatch, tmp_path, capsys, role):
+    output = tmp_path / 'output'
+    output.mkdir()
+    (tmp_path / 'other').mkdir()
+    protected = tmp_path / 'original.data'
+    protected.write_bytes(b'unchanged input')
+    alias = tmp_path / 'other' / '..' / protected.name
+    monkeypatch.setattr(cli, 'Trace', lambda *args, **kwargs:
+                        pytest.fail('Input/NVRAM alias must be rejected before opening trace'))
+    arguments = [str(protected) if role == 'firmware' else 'external.dat',
+                 '--headless', '--nvram', str(alias), '--fresh-nvram', '--output', str(output)]
+    if role == 'config':
+        arguments.extend(['--config', str(protected)])
+    assert cli.main(arguments) == 1
+    assert 'must not replace' in capsys.readouterr().out
+    assert protected.read_bytes() == b'unchanged input'
+    assert list(output.iterdir()) == []
+
+
+def test_default_nvram_path_cannot_replace_firmware(monkeypatch, tmp_path, capsys):
+    output = tmp_path / 'output'
+    output.mkdir()
+    firmware = output / 'ot715.nv'
+    firmware.write_bytes(b'original image despite unusual name')
+    monkeypatch.setattr(cli, 'Trace', lambda *args, **kwargs:
+                        pytest.fail('Default NVRAM alias must be rejected before trace'))
+    assert cli.main([str(firmware), '--headless', '--output', str(output)]) == 1
+    assert 'must not replace the firmware input' in capsys.readouterr().out
+    assert firmware.read_bytes() == b'original image despite unusual name'
+
+
+def test_ordinary_firmware_and_state_can_share_the_output_directory(lifecycle):
+    lifecycle.output.mkdir()
+    firmware, state = lifecycle.output / 'phone.dat', lifecycle.output / 'settings.nv'
+    firmware.write_bytes(b'original image')
+    state.write_bytes(b'prior state')
+    assert cli.main([str(firmware), '--headless', '--nvram', str(state),
+                     '--output', str(lifecycle.output)]) == 0
+    assert firmware.read_bytes() == b'original image'
+    assert state.read_bytes() == b'prior state'
+    assert lifecycle.events[-1] == 'trace_close'
+
+
+def test_trace_creation_error_is_reported_without_starting_the_machine(monkeypatch, tmp_path, capsys):
+    def failed_trace(*args, **kwargs):
+        raise OSError('output is not writable')
+    monkeypatch.setattr(cli, 'Trace', failed_trace)
+    monkeypatch.setattr(cli, 'OT715Machine', lambda *args, **kwargs:
+                        pytest.fail('Machine must not start without its trace'))
+    assert cli.main(['external.dat', '--headless', '--output', str(tmp_path / 'output')]) == 1
+    assert 'output is not writable' in capsys.readouterr().out

@@ -11,8 +11,15 @@ from .devices import Devices
 from .interrupts import InterruptController
 from .timers import Timers
 from .serial import SerialFIFO
+from .dsp import DspControl
+from .frame_timer import FrameTimer
+from .audio import AudioControl
+from .comparators import ComparatorBank
+from .memory_ranges import MemoryRangeControl
+from .aux_serial import AuxSerialPort
 from .input import Keypad
-from .display import OT715Display
+from .display import (OT715Display, LCDWriteBus, LCD_COMMAND_PORT,
+                      LCD_DATA_PORT, LCD_PORT_PAGE_SIZE)
 from .system import SystemControl
 from .profile import OT715Profile
 from .resources import inspect_directory
@@ -34,7 +41,11 @@ class OT715Machine(CoreMachine):
         self.remaps = 0
         self.tasks = []
         self._observed_task_entries = set()
+        self._pending_task_creations = {}
         self._last_task = None
+        self._pending_switch = None
+        self._switch_target = None
+        self.context_switches = 0
         self.load_image(firmware, format='raw', base=IMAGE_BASE)
         if nvram is not None and Path(nvram).resolve() == Path(firmware).resolve():
             raise ValueError('OT715 NVRAM state must not replace the firmware input')
@@ -61,9 +72,19 @@ class OT715Machine(CoreMachine):
         self.memory.map_alias(MemoryRegion(0, 0x1000, 'OT715 boot vector alias', 'rx'), IMAGE_BASE+VECTOR_OFFSET)
         # Original 03c3d2f0 clears through literal 03c485e8 + 0x40 = 0x60000.
         self.memory.map(MemoryRegion(0x1000, 0x5F000, 'OT715 internal RAM', 'rwx', 0))
+        # Original filesystem descriptor and formatter cover exactly fifteen
+        # 64-KiB data sectors. Code/resources begin beyond this partition;
+        # their erase geometry stays unknown and they remain protected.
+        data_partition = ((0x03A00000, 0x03AF0000),)
+        writable_ranges = self.profile.flash_writable_ranges
+        if writable_ranges is None:
+            writable_ranges = data_partition if self.profile.factory_resource_fallback else ()
+        sector_regions = None
+        if self.profile.factory_resource_fallback and self.profile.flash_sector_size is None:
+            sector_regions = ((0x03A00000, 0x03AF0000, 0x10000),)
         self.flash = NorFlash(0x03A00000, len(data), initial=data,
                               sector_size=self.profile.flash_sector_size,
-                              writable_ranges=self.profile.flash_writable_ranges,
+                              sector_regions=sector_regions, writable_ranges=writable_ranges,
                               path=nvram, fresh=fresh_nvram, read_only=read_only_nvram,
                               trace=self.trace, context=self.context)
         self.flash_bus = FlashBus(self, self.flash, mappings=[
@@ -72,33 +93,86 @@ class OT715Machine(CoreMachine):
         self.devices = Devices(self)
         self.devices.reset_values[0x0600080C] = (self.profile.cold_memory_flags, 4)
         self.system = SystemControl(reset_cause=self.profile.reset_cause, trace=self.trace,
-                                    clock_control_reset=self.profile.clock_control_reset)
+                                    clock_control_reset=self.profile.clock_control_reset,
+                                    aux_control_reset=0 if self.profile.factory_resource_fallback else None,
+                                    io_control_reset=0 if self.profile.factory_resource_fallback else None,
+                                    misc_control_reset=0 if self.profile.factory_resource_fallback else None,
+                                    context=self.context, code_reader=self.read)
         self.devices.route(0x06000000, 0x06000002, self.system)
+        self.devices.route(0x06000008, 0x0600000A, self.system)
         self.devices.route(0x06000818, 0x0600081C, self.system)
+        self.devices.route(0x0600081C, 0x0600081E, self.system)
+        self.devices.route(0x06000810, 0x06000812, self.system)
         self.irq = InterruptController(trace=self.trace)
         self.timers = Timers(irq=self.irq, trace=self.trace)
-        self.serial = SerialFIFO(trace=self.trace, context=self.context)
+        adc_samples = None
+        if self.profile.factory_resource_fallback:
+            from .factory_resources import ANALOG_BATTERY_SAMPLE, ANALOG_ID_SAMPLE
+            # Explicit OT-only virtual battery and ID; other channels remain
+            # unknown until their units and native use are established.
+            adc_samples = {0: ANALOG_BATTERY_SAMPLE, 2: ANALOG_ID_SAMPLE}
+        self.serial = SerialFIFO(trace=self.trace, context=self.context, adc_samples=adc_samples,
+                                  board_status0=0 if self.profile.factory_resource_fallback else None)
+        self.dsp = DspControl(trace=self.trace, context=self.context,
+                              offline=self.profile.factory_resource_fallback)
+        self.frame_timer = FrameTimer(self.irq, trace=self.trace, context=self.context,
+                                      offline=self.profile.factory_resource_fallback, clock=self.dsp)
+        self.audio = AudioControl(trace=self.trace, context=self.context,
+                                  silent=self.profile.factory_resource_fallback)
+        self.comparators = ComparatorBank(trace=self.trace, context=self.context)
+        self.memory_ranges = MemoryRangeControl(trace=self.trace, context=self.context,
+                             mask_reset=0 if self.profile.factory_resource_fallback else None)
+        self.aux_serial = AuxSerialPort(trace=self.trace, context=self.context,
+                                       offline=self.profile.factory_resource_fallback)
         self.keypad = Keypad(trace=self.trace,
-                            irq=lambda source, asserted: self.irq.raise_irq(source) if asserted else None,
+                            irq=self.irq.set_line,
                             context=self.context)
         self.devices.route(0x06002800, 0x06002900, self.irq)
         self.devices.route(0x0600D000, 0x0600D020, self.timers)
         self.devices.route(0x06009800, 0x06009818, self.serial)
+        for start, end in self.dsp.MMIO_RANGES:
+            self.devices.route(start, end, self.dsp)
+        for start, end in self.frame_timer.MMIO_RANGES:
+            self.devices.route(start, end, self.frame_timer)
+        for start, end in self.audio.MMIO_RANGES:
+            self.devices.route(start, end, self.audio)
+        for start, end in self.comparators.MMIO_RANGES:
+            self.devices.route(start, end, self.comparators)
+        for start, end in self.memory_ranges.MMIO_RANGES:
+            self.devices.route(start, end, self.memory_ranges)
+        for start, end in self.aux_serial.MMIO_RANGES:
+            self.devices.route(start, end, self.aux_serial)
         for base in self.timers.BASES:
             self.devices.route(base, base + 0x18, self.timers)
         self.devices.route(0x06000820, 0x06000822, self.keypad)
         self.devices.route(0x06000824, 0x06000826, self.keypad)
+        self.devices.route(0x06004014, 0x06004016, self.keypad)
         self.map_device(0x06000000, 0x10000, self.devices, 'OT715 peripheral bus')
+        self.lcd_bus = LCDWriteBus(trace=self.trace, context=self.context)
+        for port in (LCD_COMMAND_PORT, LCD_DATA_PORT):
+            self.map_device(port, LCD_PORT_PAGE_SIZE, self.lcd_bus, 'OT715 LCD write port')
         for pc in BOOT_ENTRIES:
             self._code_hook(self._boot_entry, pc)
         self._code_hook(self._task_create, 0x03C4320C)
+        self._code_hook(self._task_initialized, 0x03C432B8)
+        self._code_hook(self._context_switch_start, 0x03C43138)
+        self._code_hook(self._context_switch_installed, 0x03C43142)
         self._code_hook(self._resource_read, 0x03C2145A)
         self.display = OT715Display(output_dir or getattr(trace, 'directory', 'artifacts/ot715-latest'), self.trace)
         self.display.attach(self)
+        self.lcd_bus.attach_display(self.display, selected_panel=lambda: self.u32(0x030005B0))
         self.factory_fallback = None
+        self.packed_flash_bytes = None
+        self.power_idle = None
         if self.profile.factory_resource_fallback:
             from .factory_resources import FactoryResourceFallback
+            from .packed_flash import PackedFlashByteLoads
+            from .power_idle import PowerIdle
             self.factory_fallback = FactoryResourceFallback(self)
+            self.packed_flash_bytes = PackedFlashByteLoads(self)
+            self.power_idle = PowerIdle(self)
+            self.dsp.idle_request = self.power_idle.request
+            self.dsp.idle_restore = self.power_idle.resume_control
         self._last_execution_state = None
         if 'execution' in (getattr(trace, 'categories', None) or set()):
             self.uc.hook_add(UC_HOOK_BLOCK, self._execution_trace)
@@ -145,7 +219,10 @@ class OT715Machine(CoreMachine):
         call = dict(return_pc=self.cpu.reg(14) & ~1, sp=self.cpu.reg(13),
                     output=self.cpu.reg(1), descriptor=self.u32(self.cpu.reg(13)))
         call['entry'] = self.u32(call['descriptor'] + 8)
-        self.trace('task', 'create_enter', **call, **self.context())
+        call['record'] = None
+        self._pending_task_creations[call['sp']] = call
+        self.trace('task', 'create_enter', **{key: value for key, value in call.items() if key != 'record'},
+                   **self.context())
         entry = call['entry'] & ~1
         if entry not in self._observed_task_entries:
             self._observed_task_entries.add(entry)
@@ -154,19 +231,70 @@ class OT715Machine(CoreMachine):
             if self.cpu.reg(13) != call['sp']:
                 return
             uc.hook_del(hook)
+            self._pending_task_creations.pop(call['sp'], None)
             result = self.cpu.reg(0)
             handle = self.u32(call['output']) if result == 0 else None
-            self.trace('task', 'create_return', result=result, handle=handle, **call, **self.context())
+            self.trace('task', 'create_return', result=result, handle=handle,
+                       **{key: value for key, value in call.items() if key != 'record'}, **self.context())
             if result == 0:
-                self.tasks.append(dict(handle=handle, entry=call['entry']))
-                self.mark('MILESTONE_FIRST_TASK_CREATED', handle=handle, entry=call['entry'])
+                if call['record'] is None:
+                    raise Trap('OT715 task create returned success without observed native context initialization')
+                call['record']['handle'] = handle
         hook = self._code_hook(returned, call['return_pc'])
+
+    def _task_initialized(self, uc, address, size, data):
+        # Original create pushes nine registers and one local word. At B8 the
+        # real 03C42A2C builder has returned, before enqueue/scheduling at CC;
+        # the public create call can remain suspended until its task yields.
+        call = self._pending_task_creations.get(self.cpu.reg(13) + 0x28)
+        if call is None or self.cpu.reg(5) != call['descriptor']:
+            raise Trap('OT715 task context initialization has no matching native create call')
+        task = self.cpu.reg(4)
+        frame = self.u32(task + 0x14)
+        stack_base, stack_size = self.u32(task + 0x18), self.u32(task + 0x1C)
+        if (stack_size < 0x28 or frame != stack_base + stack_size - 0x28 or
+                self.u32(stack_base) != call['entry'] or
+                self.u32(frame + 0x18) != stack_base or self.u32(frame + 0x24) != 0x03C4310D):
+            raise Trap('OT715 native task context differs from its descriptor/stack/trampoline')
+        if call['record'] is None:
+            call['record'] = dict(tcb=task, handle=None, entry=call['entry'],
+                                  stack_base=stack_base, stack_size=stack_size)
+            self.tasks.append(call['record'])
+        self.trace('task', 'context_initialized', **call['record'], **self.context())
+        self.mark('MILESTONE_FIRST_TASK_CREATED', task=task, entry=call['entry'],
+                  evidence='native context builder returned before enqueue')
 
     def _task_start(self, uc, address, size, data):
         current = self.u32(0x25D4)
-        self.trace('task', 'entry', task=current, **self.context())
-        if current:
+        # 25D4 already names the bootstrap/idle TCB before task creation.
+        # Require native switch installation and the original task trampoline,
+        # whose BL/BX leaves LR=03C4311F, rather than just a nonzero global.
+        created = any(task['tcb'] == current and task['entry'] & ~1 == address for task in self.tasks)
+        dispatched = created and current != 0 and current == self._switch_target and self.cpu.reg(14) == 0x03C4311F
+        if dispatched:
+            stack_base = self.u32(current + 0x18)
+            dispatched = (self.u32(stack_base) & ~1) == address
+        self.trace('task', 'entry', task=current, native_dispatch=dispatched, **self.context())
+        if dispatched:
             self.mark('MILESTONE_SCHEDULER_RUNNING', task=current, **self.context())
+
+    def _context_switch_start(self, uc, address, size, data):
+        self._pending_switch = (self.u32(0x25D4), self.cpu.reg(0))
+
+    def _context_switch_installed(self, uc, address, size, data):
+        current = self.u32(0x25D4)
+        if self._pending_switch is None:
+            return
+        previous, requested = self._pending_switch
+        self._pending_switch = None
+        if current != requested:
+            self.trace('task', 'switch_observation_mismatch', previous=previous,
+                       requested=requested, installed=current, **self.context())
+            return
+        self._switch_target = current
+        self.context_switches += 1
+        self.trace('task', 'context_switch', previous=previous, current=current,
+                   count=self.context_switches, **self.context())
 
     def _execution_trace(self, uc, address, size, data):
         state = self.cpu.cpsr & 0x3F
@@ -202,7 +330,8 @@ class OT715Machine(CoreMachine):
             self.pending = None
             error = None
             try:
-                self.cpu.run(quantum)
+                if self.power_idle is None or not self.power_idle.sleeping:
+                    self.cpu.run(quantum)
             except UcError as exc:
                 error = exc
             finally:
@@ -214,7 +343,8 @@ class OT715Machine(CoreMachine):
                 kind, value = self.pending
                 if kind == 'stop':
                     return value
-                raise Trap(value)
+                if kind != 'idle':
+                    raise Trap(value)
             if error:
                 raise Trap(f'OT715 CPU {error}: {self.cpu.snapshot()}') from error
             self.quanta += 1
@@ -222,6 +352,10 @@ class OT715Machine(CoreMachine):
             self.timers.advance(self.profile.ticks_per_quantum)
             self.flash.advance(self.profile.ticks_per_quantum)
             self.serial.advance(self.profile.ticks_per_quantum)
+            self.dsp.advance(self.profile.ticks_per_quantum)
+            self.frame_timer.advance(self.profile.ticks_per_quantum)
+            if self.power_idle is not None:
+                self.power_idle.advance(self.profile.ticks_per_quantum)
             taken, sources = False, 0
             if self.irq.fiq_asserted:
                 taken = self.cpu.take_exception('fiq')
@@ -233,7 +367,9 @@ class OT715Machine(CoreMachine):
                 sources = self.irq.irq_pending
             if taken:
                 self.trace('irq', 'delivered', sources=sources, **self.context())
-                if sources & sum(1 << n for n in self.timers.SOURCES):
+                if (sources & sum(1 << n for n in self.timers.SOURCES)
+                        or (sources & (1 << self.frame_timer.TIMER_SOURCE)
+                            and self.frame_timer.timer_pending)):
                     self.mark('MILESTONE_FIRST_TIMER_IRQ', sources=sources)
                 if sources & (1 << 2):
                     self.mark('MILESTONE_FIRST_KEYPAD_IRQ', sources=sources)
@@ -252,10 +388,17 @@ class OT715Machine(CoreMachine):
                     resource_directory=self.resource_directory,
                     factory_resources=(self.factory_fallback.snapshot() if self.factory_fallback
                                        else {'active': False}),
+                    packed_flash_bytes=(self.packed_flash_bytes.snapshot() if self.packed_flash_bytes
+                                        else {'enabled': False}),
                     cpu=self.cpu.snapshot(), quanta=self.quanta, time=self.time,
                     milestones=self.milestones, remaps=self.remaps,
-                    tasks=self.tasks, display=self.display.snapshot(),
+                    tasks=self.tasks, context_switches=self.context_switches,
+                    display=self.display.snapshot(), lcd_bus=self.lcd_bus.snapshot(),
                     flash=self.flash.snapshot(),
                     recent_blocks=list(self.recent_blocks), devices=self.devices.snapshot(),
                     irq=self.irq.snapshot(), timers=self.timers.snapshot(),
-                    system=self.system.snapshot(), serial=self.serial.snapshot())
+                    system=self.system.snapshot(), serial=self.serial.snapshot(), dsp=self.dsp.snapshot(),
+                    frame_timer=self.frame_timer.snapshot(),
+                    power_idle=self.power_idle.snapshot() if self.power_idle else {'enabled': False},
+                    audio=self.audio.snapshot(), comparators=self.comparators.snapshot(),
+                    memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot())

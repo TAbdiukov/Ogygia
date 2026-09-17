@@ -8,6 +8,7 @@ from unicorn import UC_HOOK_CODE
 
 from ot715.hardware import CODE_ALIAS, IMAGE_BASE, VECTOR_OFFSET, VECTOR_TARGETS
 from ot715.machine import OT715Machine
+from ot715.profile import OT715Profile
 
 
 @pytest.fixture(scope='module')
@@ -21,6 +22,7 @@ def firmware():
 @pytest.fixture
 def machine(firmware):
     return OT715Machine(firmware, native_hooks='python',
+                        profile=OT715Profile(factory_resource_fallback=False),
                         stop_at='MILESTONE_THUMB_BOOTSTRAP')
 
 
@@ -31,6 +33,7 @@ def boot(machine):
 
 def test_external_reset_executes_vector_then_original_arm_handler(machine):
     assert machine.cpu.reg(15) == 0 and machine.cpu.cpsr & 0xFF == 0xD3
+    assert machine.serial.endpoint.adc_samples is None
     expected = machine.firmware.data[VECTOR_OFFSET:VECTOR_OFFSET + 64]
     assert machine.read(0, 64) == expected
     assert struct.unpack('<8I', machine.read(0x20, 32)) == VECTOR_TARGETS

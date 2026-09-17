@@ -73,7 +73,8 @@ ticks. `--max-quanta 0` removes the run budget. `--stop-at first_frame` stops at
 that milestone; `--trace hle,task,queue,mmio,key,lcd` selects diagnostic detail.
 Use `--mute`, `--volume 0.5` or `--no-at-console` for host output preferences.
 
-`--fresh-nvram` starts erased and replaces the selected state file on save;
+`--fresh-nvram` starts LG storage erased, or restores OT storage to the supplied
+image baseline, and replaces the selected state file on save;
 `--read-only-nvram` prevents changes. Normal resets retain phone data.
 [Reset and storage details](docs/runtime-session.md).
 
@@ -94,7 +95,8 @@ $env:W5200_FIRMWARE='C:\firmware\phone.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler
 ```
 
-Firmware-dependent tests skip when `W5200_FIRMWARE` is unset. Debug and release
+LG firmware-dependent tests skip when `W5200_FIRMWARE` is unset; OT tests use
+`OT715_FIRMWARE`. Debug and release
 use the same Unicorn engine and retain diagnostics for unsupported services.
 See [native acceleration](docs/native-hooks.md), [performance](docs/performance.md)
 and the [runtime findings](docs/runtime-discoveries.md) for deeper investigation.
@@ -103,8 +105,10 @@ For new phone ports, see the [shared core and model boundaries](docs/architectur
 ## Alcatel OT-715 bring-up
 
 An independent ARMv4T OT-715 profile now executes the original raw firmware from
-its reset vector through OS bootstrap. It currently stops on an erased required
-resource record in the supplied image; OT-715 menus/games are not yet running.
+its reset vector through OS bootstrap. With the default guarded compatibility profile,
+its original RTOS now creates and dispatches tasks. Native filesystem metadata
+writes and timer callbacks succeed; the display task passes its startup barrier.
+OT-715 menus/games are not yet running.
 The launcher recognizes this OT-715 raw layout from its ARM vectors and selects
 its separate loader automatically. Other images keep the LG default; filenames
 and extensions do not select a phone model. Explicit `--machine` or `--profile`
@@ -118,12 +122,22 @@ Conflicting model choices are rejected. LG retains its existing features.
 Use `--stop-at MILESTONE_THUMB_BOOTSTRAP` for a bounded early boot check.
 Use `--machine alcatel-ot715` to select the OT-715 loader explicitly, or
 `--machine lg-w5200` to force LG's existing loading conventions.
-The optional `--factory-resource-fallback` supplies narrowly guarded synthetic
-board-resource data and a baseline-only clock table to continue beyond the
-erased directory. Original clock initialization completes; the next unsupported
-resource is `1A00`. The fallback leaves the image unchanged and traps unsupported
-fields or clock selections; this is explicit HLE, not a reconstruction of the
-missing factory data.
+The OT-715 profile enables narrowly guarded factory-resource HLE by default.
+Use `--no-factory-resource-fallback` for strict bring-up without that HLE, or set
+`"factory_resource_fallback": false` in the OT-715 JSON profile. An explicit
+`--factory-resource-fallback` or `--no-factory-resource-fallback` overrides the
+profile in either direction. These options apply only to OT-715; LG is unchanged.
+The compatibility profile supplies narrowly guarded synthetic
+board-resource data, a baseline clock table and a bounded panel configuration
+to continue beyond the erased directory. Original clock, panel, calendar,
+filesystem, analog and output configuration now complete. The default OT-715 profile
+also provides delayed virtual-battery measurements and an offline frame-timebase
+handshake. See the status document for the current native execution boundary.
+The fallback requires the exact supported firmware hash, leaves the image
+unchanged and traps unsupported fields, clock
+selections or panel indices. This is explicit HLE, not recovered factory data.
+Native filesystem writes are confined to the evidenced data partition and saved
+as separate NVRAM deltas. Code and resource regions remain protected.
 OT tests use `OT715_FIRMWARE`; LG tests continue to use `W5200_FIRMWARE`.
 See [OT715_STATUS.md](OT715_STATUS.md) for reached milestones, hardware coverage,
 known deviations and the exact blocker, and [OT evidence](docs/ot715-bringup.md)
