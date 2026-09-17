@@ -45,6 +45,7 @@ The deliberately limited values are:
 | `1100`, `1101`, selected `11xx` | Explicit virtual-battery anchors, four-row threshold tables, seven-point gauge and ID band limits. Original conversion and classification execute; these are not recovered electrical calibration. See [analog evidence](ot715-analog-resources.md). |
 | `1107` | Four zero battery-type flag bytes, restricted to three verified native load sites. The original uncalibrated reason-1 response remains active. See [startup flag evidence](ot715-analog-startup-flags.md). |
 | `1116`, `113A` | A zero request interval and four zero history counts select native no-schedule/no-allocation branches. History-buffer consumption remains guarded. See [analog request evidence](ot715-analog-resources.md). |
+| `1159`, `114E` | Four provisional zero control bytes and a zero interval, restricted to the original state-one consumers. Native control transmission and no-submit logic execute; calibration remains invalid. See [analog control evidence](ot715-analog-control.md). |
 | `116C`, `116D` | Pointer-only opaque threshold and u16 zero period. The native zero-period branch disables an optional analog watcher; threshold consumption remains blocked. See [watcher evidence](ot715-watcher-resources.md). |
 | `1200`–`120A` | Zero values and masks; the early consumer uses zero masks to skip optional controller updates. |
 | `120B` | Zero byte, explicitly provisional; later consequences remain unresolved. |
@@ -54,6 +55,7 @@ The deliberately limited values are:
 | `1303` | Four bytes `00 00 FF 00`; byte two skips an optional callback, byte three selects an existing alternative initialization path. |
 | `1308` | One byte `60` selects a provisional 60-minute calendar-save interval; due and forced saves retain native control flow. See [calendar/storage evidence](ot715-calendar-storage-resources.md). |
 | `130D` | Logical key byte `19` selects an original matrix-table entry. Native scans still distinguish held/released contacts; no key event is forced. See [startup-key evidence](ot715-startup-key-resource.md). |
+| `130E`–`1314` | Startup-only stream configuration: optional ring and second pass disabled, record capacity 132 within native bounds. Four unknown parameters permit the verified initializer copy only; active processing consumers trap. See [stream evidence](ot715-stream-resources.md). |
 | `131A`, `131B`, `131C` | One-byte tuple `0,1,0`, copied from the native reset/recovery helper. Original code packs it into control halfword eight; physical selector meanings remain unknown. See [controller-selector evidence](ot715-range-resources.md). |
 | `131D` | Zero bitfield disables an optional display-message copy and retains the other consumer's native condition. See [flag evidence](ot715-resource-flags.md). |
 | `131F` | Zero byte selects the native branch that sets `0308431A` to one. |

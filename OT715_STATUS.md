@@ -1,7 +1,7 @@
 # OT-715 status
 
 Furthest native milestone: **MILESTONE_FIRST_TIMER_IRQ**. The original RTOS
-has initialized 38 native task contexts and performed 130 observed native
+has initialized 38 native task contexts and performed 145 observed native
 context installations.
 Original clock, NOR unlock, panel, calendar, filesystem,
 analog/battery and output initializers complete with the compatibility profile.
@@ -19,7 +19,16 @@ tag `31` now load. The optional analog watcher and auxiliary-port configuration
 also initialize. Native timer waits and the power-idle/wake path now complete.
 The display task enters its event loop. Guarded factory field `1107` supplies
 four provisional analog flag bytes; the original uncalibrated response remains
-active. The next missing field is `1159`, under investigation.
+active. Guarded `1159`/`114E` data now lets the original analog control and
+zero-period initialization finish. The `130E`–`1314` stream initializer also
+finishes; unknown processing parameters remain copy-only and guarded.
+
+Work is paused at the user's request. At device tick 7512 the firmware has
+requested shutdown with reason `0x40`; execution stops on unimplemented power
+command `0x0010` at `03C0B27E` in the original shutdown routine. The reason was
+set by native `03D42B36` after its startup-source checks found no accepted cause.
+The upstream input/flag cause is not yet established. Do not bypass this
+shutdown or assume that an automatic power-key press is the correct fix.
 No LCD GRAM write, captured frame or recognizable screen has been reached.
 No callback or scheduler bypass is used.
 Original filesystem code has completed 23 NOR program operations with no failed
@@ -73,7 +82,9 @@ clock modes, calibration, LCD optics, NOR identity and erase geometry outside
 the filesystem partition remain unresolved. Time is in deterministic device
 ticks, not measured ARM cycles. Native filesystem writes can persist in a separate
 NVRAM file; settings/menu persistence has not been reached. The remaining native boundaries are investigated one at a
-time, without global unknown-read defaults.
+time, without global unknown-read defaults. Resume by tracing the incoming flags
+at `03D42A20`, then investigate the legitimate power lifecycle. See the
+[saved handoff](docs/ot715-resume.md). No further research is running.
 
 ```powershell
 .\dist\w5200emu-release\w5200emu-release.exe C:\firmware\ot715.dat
@@ -89,7 +100,7 @@ the installed EXEs. Firmware and reference inputs are never bundled.
 
 External original-instruction tests cover the completed initializers, timed ADC
 and frame requests, native timer callbacks, idle/wake and unchanged executable
-NOR. A continuation checkpoint passes 1,085 selected tests; two Windows symlink
+NOR. Checkpoint `4be76ad` passes 1,085 selected tests; two Windows symlink
 checks skip because the host lacks symlink privilege. Tests without supplied firmware skip.
 Current production changes are confined to OT-715; generic and LG behavior is
 unchanged. The LG source baseline passes all 15 milestones and two key callbacks,
@@ -101,3 +112,9 @@ baseline with the same framebuffer hash. Rebuilds preserved the five existing
 user firmware/state/capture files byte-for-byte. Earlier variable LG GUI
 readiness results remain documented in
 [regression evidence](docs/ot715-bringup-regression.md).
+
+Later source additions pass 39 analog-control tests and 76 stream/factory tests
+with external firmware; related analog suites pass 43 tests. These are focused
+checks, not another full-suite result. The debug/release EXEs remain at validated
+checkpoint `4be76ad` (boundary `1159`); the later source changes have not been
+rebuilt into EXEs because work is paused.

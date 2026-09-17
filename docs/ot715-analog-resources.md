@@ -172,3 +172,8 @@ The four focused external tests cover the native getter/length, the original
 zero branch and register arguments, skipped scheduling, and changed data or
 native-code rejection. Other timer parameters and analog request resources
 are not inferred from this one disabled request.
+
+The later state-one board-control field `1159` and zero-period field `114E`
+have separate native consumer guards and tests, documented in
+[OT-715 analog control](ot715-analog-control.md). They preserve the original
+uncalibrated state; clearing the board field is not proof that charging is off.

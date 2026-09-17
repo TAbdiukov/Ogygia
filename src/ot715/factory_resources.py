@@ -14,6 +14,7 @@ from .task_resources import TASK_RESOURCE_FIELDS, TaskResourceGuard
 from .watcher_resources import WATCHER_FIELDS, AnalogWatcherGuard
 from .analog_requests import ANALOG_REQUEST_FIELDS, AnalogRequestGuard
 from .analog_flags import ANALOG_FLAG_FIELDS, AnalogFlagsGuard
+from .analog_control import ANALOG_CONTROL_FIELDS, AnalogControlGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -44,6 +45,22 @@ STARTUP_KEY_CODE = 0x19
 STARTUP_KEY_SCAN_PC = 0x03C0A9DE
 RESOURCE_131D_FLAGS = 0
 RESOURCE_131D_CACHE, RESOURCE_131D_CONSUMER = 0x03092B42, 0x03C32604
+STREAM_INIT_PC, STREAM_CACHE = 0x03C27810, 0x03085150
+# Startup-only stream policy. The native allocator/check permits 132 records
+# of twelve bytes plus a four-byte header in its fixed 0x63e-byte buffer.
+# Unknown score/processing parameters remain copy-only; their consumers trap.
+STREAM_RESOURCE_FIELDS = MappingProxyType({
+    0x0E: b'\0', 0x0F: b'\0', 0x10: bytes(2), 0x11: struct.pack('<H', 132),
+    0x12: bytes(2), 0x13: bytes(2), 0x14: bytes(2),
+})
+STREAM_CACHE_BYTES = struct.pack('<5H2B', 0, 132, 0, 0, 0, 0, 0)
+STREAM_OPAQUE_CALLERS = {0x10: 0x03C27849, 0x12: 0x03C2788B,
+                         0x13: 0x03C278A1, 0x14: 0x03C278B7}
+STREAM_OPAQUE_PCS = (0x03C27D18, 0x03C27D98, 0x03C27E16, 0x03C28066)
+STREAM_POLICY_PCS = (0x03C27244, 0x03C27264, 0x03C272CA, 0x03C2736C,
+                     0x03C27558, 0x03C276C0, 0x03C277F0, 0x03C278DA,
+                     0x03C27972, 0x03C27EB4, 0x03C27EF8, 0x03C27FFA,
+                     0x03C2810A, 0x03C28114)
 BOARD_INIT_PC = 0x03C027D6
 BOARD_OPTION_FIELDS = MappingProxyType({0x0D: b'\0', 0x0E: b'\0'})
 RANGE_INIT_PC, RANGE_RESET_PC, RANGE_APPLY_PC = 0x03C1A108, 0x03C1A190, 0x03CEFADC
@@ -82,6 +99,7 @@ ANALOG_FIELDS = MappingProxyType({
     **WATCHER_FIELDS,
     **ANALOG_REQUEST_FIELDS,
     **ANALOG_FLAG_FIELDS,
+    **ANALOG_CONTROL_FIELDS,
     0: struct.pack('<H', ANALOG_ANCHORS[0]), 1: struct.pack('<H', ANALOG_ANCHORS[1]),
     **{index: struct.pack('<4H', *([_normalized_voltage(value)] * 4))
        for index, value in ANALOG_THRESHOLD_MV.items()},
@@ -122,6 +140,7 @@ ALLOWED_FIELDS = MappingProxyType({
         # grants NOR writes nor replaces the filesystem's own accounting.
         0x13: {0: bytes(4), 1: b'\0', 2: b'\0', 3: b'\0\0\xff\0',
                8: bytes((CALENDAR_SAVE_INTERVAL_MINUTES,)), **RANGE_CONTROL_FIELDS,
+               **STREAM_RESOURCE_FIELDS,
                # Native startup queries this logical key through the original
                # matrix scanner. 19 is an existing special-key code, not an
                # invented pressed state; its physical label is inferred.
@@ -158,6 +177,8 @@ class FactoryResourceFallback:
         self.analog_initializations = self.analog_conversions = self.analog_type_lookups = 0
         self.analog_ready = False
         self._resource_131d_active = False
+        self._stream_resources_active = False
+        self.stream_initializations = 0
         self._startup_key_active = False
         self.read_ids = {}
         self._hooks = []
@@ -194,6 +215,12 @@ class FactoryResourceFallback:
             (0x03C256B0, self._original(0x03C256B0, 4)),
         ]
         self._runtime_guards.extend(self._resource_131d_code_guards)
+        self._stream_code_guards = [
+            (0x03C2720C, self._original(0x03C2720C, 0xF30)),
+            (0x03C09EB6, self._original(0x03C09EB6, 0xA0)),
+            (0x03C0AC64, self._original(0x03C0AC64, 0xAA)),
+        ]
+        self._runtime_guards.extend(self._stream_code_guards)
         self._startup_key_code_guards = [
             (0x03C0A570, self._original(0x03C0A570, 0x66)),
             (0x03C0A5F0, self._original(0x03C0A5F0, 12)),
@@ -317,6 +344,8 @@ class FactoryResourceFallback:
                        machine._code_hook(self._getter, GETTER_PC),
                        machine._code_hook(self._length, LENGTH_PC),
                        machine._code_hook(self._resource_131d_consumer, RESOURCE_131D_CONSUMER),
+                       *(machine._code_hook(self._stream_policy, pc) for pc in STREAM_POLICY_PCS),
+                       *(machine._code_hook(self._stream_opaque, pc) for pc in STREAM_OPAQUE_PCS),
                        machine._code_hook(self._startup_key_scan, STARTUP_KEY_SCAN_PC),
                        machine._code_hook(self._clock_apply, CLOCK_APPLY_PC),
                        machine._code_hook(self._clock_choose, CLOCK_CHOOSER_PC),
@@ -340,6 +369,7 @@ class FactoryResourceFallback:
         self.analog_watcher = AnalogWatcherGuard(self)
         self.analog_requests = AnalogRequestGuard(self)
         self.analog_flags = AnalogFlagsGuard(self)
+        self.analog_control = AnalogControlGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
         machine.trace('bootstrap', 'factory_resource_fallback_enabled',
@@ -453,6 +483,8 @@ class FactoryResourceFallback:
             self.analog_requests.field()
         if tag == 0x11 and index in ANALOG_FLAG_FIELDS:
             self.analog_flags.field()
+        if tag == 0x11 and index in ANALOG_CONTROL_FIELDS:
+            self.analog_control.field(index, length=length)
         if tag == 0x30:
             self.task_resources.field(identifier, length=length)
         if tag == 0x17:
@@ -473,6 +505,16 @@ class FactoryResourceFallback:
             self._resource_131d_validate()
             if not length:
                 self._resource_131d_active = True
+        if tag == 0x13 and index in STREAM_RESOURCE_FIELDS:
+            self._stream_validate()
+            if not length:
+                if index in STREAM_OPAQUE_CALLERS and (
+                        cpu.reg(14) != STREAM_OPAQUE_CALLERS[index] or
+                        cpu.reg(2) != cpu.reg(13) + 4 or
+                        handle != int.from_bytes(self.machine.read(cpu.reg(13), 2), 'little')):
+                    raise Trap(f'OT715 opaque stream resource {identifier:#06x} requires its '
+                               'exact native initializer copy and stack output')
+                self._stream_resources_active = True
         if identifier == 0x130D:
             self._startup_key_validate()
             if not length:
@@ -500,6 +542,37 @@ class FactoryResourceFallback:
         address, expected = self._range_record_guard  # the same owned tag13 record
         if self.machine.read(address, len(expected)) != expected:
             raise Trap('OT715 synthetic resource 0x131d record differs from its bounded data')
+
+    def _stream_validate(self):
+        for address, expected in self._stream_code_guards:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 stream resource native-code guard failed at {address:#010x}')
+        address, expected = self._range_record_guard
+        if self.machine.read(address, len(expected)) != expected:
+            raise Trap('OT715 stream resource record differs from its bounded data')
+
+    def _stream_policy(self, uc, address, size, data):
+        if not self._stream_resources_active:
+            return
+        self._context_guard(address)
+        self._stream_validate()
+        if self.machine.read(STREAM_CACHE, len(STREAM_CACHE_BYTES)) != STREAM_CACHE_BYTES:
+            raise Trap('OT715 stream resource cached policy changed; active processing unsupported')
+        if address == 0x03C278DA:
+            self.stream_initializations += 1
+            self.machine.trace('hle', 'factory_stream_resources_initialized',
+                optional_ring=False, second_pass=False, record_capacity=132,
+                opaque_fields=['0x1310', '0x1312', '0x1313', '0x1314'],
+                policy='native startup only; unknown processing consumers stop',
+                **self.machine.context())
+
+    def _stream_opaque(self, uc, address, size, data):
+        if not self._stream_resources_active:
+            return
+        self._stream_policy(uc, address, size, data)
+        field = '0x1310 score threshold' if address == 0x03C28066 else '0x1312/0x1313/0x1314 parameters'
+        raise Trap(f'OT715 opaque stream resource {field} would be consumed at {address:#010x}; '
+                   'only native startup and disabled optional-stream policy are modeled')
 
     def _startup_key_validate(self):
         for address, expected in self._startup_key_code_guards:
@@ -788,14 +861,19 @@ class FactoryResourceFallback:
                                 ready=self.analog_ready, initializations=self.analog_initializations,
                                 inverse_conversions=self.analog_conversions,
                                 type_lookups=self.analog_type_lookups),
+                    stream_resources=dict(profile='native startup only; optional ring and second pass disabled',
+                                          record_capacity=132, initializations=self.stream_initializations,
+                                          opaque_fields=['0x1310', '0x1312', '0x1313', '0x1314']),
                     task_resources=self.task_resources.snapshot(),
                     analog_watcher=self.analog_watcher.snapshot(),
                     analog_requests=self.analog_requests.snapshot(),
                     analog_flags=self.analog_flags.snapshot(),
+                    analog_control=self.analog_control.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.analog_control.close()
         self.analog_flags.close()
         self.analog_requests.close()
         # CPU corrected-read guards wrap in constructor order; unwind them

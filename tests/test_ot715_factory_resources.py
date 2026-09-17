@@ -10,6 +10,7 @@ from unicorn import UC_HOOK_CODE
 from ot715.factory_resources import (
     ALLOWED_FIELDS, CLOCK_APPLY_PC, CLOCK_CLIENT_PCS, CLOCK_CHOOSER_PC,
     FactoryResourceFallback, SYNTHETIC_BASE, SYNTHETIC_SIZE,
+    STREAM_OPAQUE_CALLERS,
 )
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
@@ -151,6 +152,14 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
                 with pytest.raises(Trap, match='exact native constructor copy'):
                     abi.call(0x03C215BC, handle, identifier, 0x00100084)
                 continue
+            if tag == 0x13 and index in STREAM_OPAQUE_CALLERS:
+                # These unknown values are only copied by the exact native
+                # initializer. Their length metadata remains available.
+                with pytest.raises(Trap, match='exact native initializer copy'):
+                    abi.call(0x03C215BC, handle, identifier, 0x00100084)
+                assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
+                assert abi.u32(0x00100088) == len(expected)
+                continue
             assert abi.call(0x03C215BC, handle, identifier, 0x00100084) == 0
             pointer = abi.u32(0x00100084)
             assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
@@ -162,7 +171,7 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
                 assert pointer % 4 == 0
     assert len(set(handles)) == len(handles)
     assert abi.factory_fallback.redirects == len(ALLOWED_FIELDS)
-    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
+    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 1 - len(STREAM_OPAQUE_CALLERS)
     assert abi.factory_fallback.length_reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
     assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
 
