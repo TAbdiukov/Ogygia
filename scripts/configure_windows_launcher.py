@@ -14,9 +14,12 @@ import json
 import pefile
 
 
-def configure(mode):
+def configure(mode, package_dir=None):
     root=Path(__file__).resolve().parent.parent
-    path=root/'dist'/f'w5200emu-{mode}'/f'w5200emu-{mode}.exe'
+    if mode not in ('debug', 'release'):
+        raise ValueError('Launcher mode must be debug or release')
+    package=Path(package_dir) if package_dir is not None else root/'dist'/f'w5200emu-{mode}'
+    path=package/f'w5200emu-{mode}.exe'
     before=path.read_bytes()
     pe=pefile.PE(data=before)
     if pe.FILE_HEADER.Machine != 0x8664:
@@ -46,4 +49,6 @@ def configure(mode):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode',choices=['debug','release'])
-    configure(parser.parse_args().mode)
+    parser.add_argument('--package-dir',type=Path,help='Explicit clean package directory, e.g. a staged build')
+    args=parser.parse_args()
+    configure(args.mode,args.package_dir)

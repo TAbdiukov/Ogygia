@@ -1,0 +1,35 @@
+# Building without removing user files
+
+`scripts/build.ps1 debug` and `scripts/build.ps1 release` build each package in a
+new directory under `build/package-staging`. PyInstaller never receives the
+installed `dist/w5200emu-MODE` directory as its collection destination.
+
+The script configures and self-tests the clean staged executable, copies its
+generated files into the existing installation, then self-tests the installed
+executable. Firmware, NVRAM and captures beside the installed EXE are retained.
+If an older generated native-hook DLL is absent from the new package, that one
+DLL moves into the stage's backup directory so it cannot silently override the
+new package's Python fallback. No recursive deletion is performed.
+
+`build/package-staging/latest-MODE.json` records the clean package, matching
+PyInstaller work directory and installation. The default package verifier reads
+that manifest to locate matching build inputs, rejects mismatches, and still
+audits every file in the installed directory. User-added firmware and captures
+there remain reportable; they are not silently exempted from package checks.
+
+To audit the actual clean deliverable separately from those user-added files:
+
+```powershell
+$taskBuild = Get-Content build/package-staging/latest-release.json | ConvertFrom-Json
+.\.venv\Scripts\python.exe scripts/verify_packages.py release --package-dir $taskBuild.package_dir --build-dir $taskBuild.build_dir --input C:\firmware\phone.bif --require-runtime-pass
+```
+
+The runtime audit requires a corresponding fresh external-firmware run captured
+in `artifacts/release-interactive` (or `debug-interactive`). Supply all relevant
+external firmware/reference inputs with repeated `--input` arguments when
+checking a deliverable for accidental inclusion. Staging does not weaken the
+content, build-input, documentation or executable-identity checks.
+
+Staging regression tests exercise real PowerShell merge/backup operations,
+matching and invalid manifests, and deliberate prohibited-file fixtures.
+Firmware, runtime data and compiled packages remain outside Git.

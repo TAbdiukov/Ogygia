@@ -1,28 +1,87 @@
 param([ValidateSet("debug","release")][string]$Mode="debug")
 $ErrorActionPreference = "Stop"
+
+function Move-ObsoleteNativeHook {
+    param([string]$Package, [string]$Installed, [string]$Backup)
+    $taskNativeRelative = "_internal/w5200/native/w5200_native.dll"
+    $taskNewNative = Join-Path $Package $taskNativeRelative
+    $taskOldNative = Join-Path $Installed $taskNativeRelative
+    if (-not (Test-Path -LiteralPath $taskNewNative -PathType Leaf) -and
+        (Test-Path -LiteralPath $taskOldNative -PathType Leaf)) {
+        # This one generated DLL would otherwise be auto-loaded despite being
+        # absent from the validated package. Preserve it outside installed dist.
+        New-Item -ItemType Directory -Path $Backup -Force | Out-Null
+        $taskNativeBackup = Join-Path $Backup "w5200_native.dll"
+        if (Test-Path -LiteralPath $taskNativeBackup) {
+            throw "Obsolete native hook backup already exists: $taskNativeBackup"
+        }
+        Move-Item -LiteralPath $taskOldNative -Destination $taskNativeBackup
+        return $taskNativeBackup
+    }
+}
+
 $taskRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $taskRoot
+# Never give PyInstaller the user's installed directory: its onedir rebuild
+# removes that directory, which may also contain external firmware and saves.
+$taskStageRoot = Join-Path $taskRoot ("build/package-staging/{0}-{1}" -f $Mode, [guid]::NewGuid().ToString("N"))
+$taskStageDist = Join-Path $taskStageRoot "dist"
+$taskStageWork = Join-Path $taskStageRoot "work"
+$taskStageSpec = Join-Path $taskStageRoot "spec"
+New-Item -ItemType Directory -Path $taskStageRoot | Out-Null
+New-Item -ItemType Directory -Path $taskStageDist,$taskStageWork,$taskStageSpec | Out-Null
 & ./.venv/Scripts/python.exe scripts/build_native_hooks.py --optional
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./.venv/Scripts/python.exe -m compileall -q src
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$taskOptions = @("--noconfirm","--onedir","--console","--name","w5200emu-$Mode","--paths","src","--collect-all","unicorn","--collect-all","pygame")
-if (Test-Path -LiteralPath "build/native/w5200_native.dll") {
-    $taskOptions += @("--add-binary","build/native/w5200_native.dll;w5200/native")
+$taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
+                 "--distpath",$taskStageDist,"--workpath",$taskStageWork,"--specpath",$taskStageSpec)
+$taskNativeLibrary = Join-Path $taskRoot "build/native/w5200_native.dll"
+$taskIncludeNative = Test-Path -LiteralPath $taskNativeLibrary
+if ($taskIncludeNative) {
+    $taskOptions += @("--add-binary","$taskNativeLibrary;w5200/native")
 }
 if ($Mode -eq "release") { $taskOptions += @("--optimize","2") }
-& ./.venv/Scripts/python.exe -m PyInstaller @taskOptions run.py
+& ./.venv/Scripts/python.exe -m PyInstaller @taskOptions (Join-Path $taskRoot "run.py")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-& ./.venv/Scripts/python.exe scripts/configure_windows_launcher.py $Mode
+$taskPackage = Join-Path $taskStageDist "w5200emu-$Mode"
+if ($taskIncludeNative -and -not (Test-Path -LiteralPath (Join-Path $taskPackage "_internal/w5200/native/w5200_native.dll"))) {
+    throw "Generated package is missing the selected native hook library"
+}
+& ./.venv/Scripts/python.exe scripts/configure_windows_launcher.py $Mode --package-dir $taskPackage
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"
-$taskExecutable = Join-Path $taskOutput "w5200emu-$Mode.exe"
+$taskExecutable = Join-Path $taskPackage "w5200emu-$Mode.exe"
 & $taskExecutable --runtime-self-test
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 foreach ($taskFile in @("README.md","OT715_STATUS.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
-    if (Test-Path -LiteralPath $taskFile) { Copy-Item -LiteralPath $taskFile -Destination $taskOutput -Force }
+    if (Test-Path -LiteralPath $taskFile) { Copy-Item -LiteralPath $taskFile -Destination $taskPackage -Force }
 }
 foreach ($taskDirectory in @("licenses","profiles","examples","docs")) {
-    if (Test-Path -LiteralPath $taskDirectory) { Copy-Item -LiteralPath $taskDirectory -Destination $taskOutput -Recurse -Force }
+    if (Test-Path -LiteralPath $taskDirectory) { Copy-Item -LiteralPath $taskDirectory -Destination $taskPackage -Recurse -Force }
 }
+$taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"
+New-Item -ItemType Directory -Path $taskOutput -Force | Out-Null
+$taskObsoleteNative = Move-ObsoleteNativeHook -Package $taskPackage -Installed $taskOutput -Backup (Join-Path $taskStageRoot "obsolete-generated")
+# Merge only the clean package's generated files. Unrelated files in dist,
+# including the user's firmware, captures and NVRAM, are never removed.
+foreach ($taskItem in Get-ChildItem -LiteralPath $taskPackage -Force) {
+    Copy-Item -LiteralPath $taskItem.FullName -Destination $taskOutput -Recurse -Force
+}
+$taskInstalledExecutable = Join-Path $taskOutput "w5200emu-$Mode.exe"
+& $taskInstalledExecutable --runtime-self-test
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$taskManifest = @{
+    mode = $Mode
+    package_dir = $taskPackage
+    build_dir = (Join-Path $taskStageWork "w5200emu-$Mode")
+    spec_dir = $taskStageSpec
+    installed_dir = $taskOutput
+    obsolete_native_backup = $taskObsoleteNative
+    installation_policy = "Merge generated package files; preserve unrelated existing files"
+}
+$taskManifestPath = Join-Path $taskRoot "build/package-staging/latest-$Mode.json"
+$taskManifest | ConvertTo-Json | Set-Content -LiteralPath $taskManifestPath -Encoding UTF8
+Write-Output "Clean package: $taskPackage"
+Write-Output "Installed without deleting user files: $taskOutput"
+Write-Output "Build manifest: $taskManifestPath"
 exit 0
