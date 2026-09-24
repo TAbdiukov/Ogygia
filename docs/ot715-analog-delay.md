@@ -58,6 +58,13 @@ native contracts stop, and unrelated shared-helper callers still reach their
 ordinary allocator. They also cover an already active slot, strict `1117`
 lookup and idempotent removal of the three owned observers.
 
+A full-reset probe exposed a host logging error after the zero branch: the
+payload name `event` collided with the real trace writer's positional argument.
+The payload now uses `event_id`. Regression coverage runs the native return with
+the actual `Trace` writer, with the category both enabled and filtered out. A
+one-off AST scan found no other explicit duplicate trace argument names in the
+OT-715 modules. The earlier no-op fixture logger did not catch this error.
+
 No complete reset run is performed by this focused test file. Later boot
 progress and any new boundary belong in `OT715_STATUS.md` after an integration
 run has actually established them.

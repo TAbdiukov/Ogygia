@@ -1,10 +1,13 @@
 """Execute the original 1118 byte load and no-schedule branch unchanged."""
+import json
+
 import pytest
 
 from ot715.analog_delay import (
     CALL_RETURN, DELAY_LOAD, EVENT_ID, REQUEST_HELPER, TIMER_HANDLES, TIMER_SLOT,
 )
 from phoneemu.errors import Trap
+from phoneemu.trace import Trace
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -68,6 +71,28 @@ def test_external_original_zero_branch_never_allocates_schedules_or_touches_hand
     assert guard.loads == guard.disabled_requests == 1
     assert guard._load_sp is guard._request_sp is None
     assert delay.read(0x03A00000, len(delay.firmware.data)) == delay.firmware.data
+
+
+@pytest.mark.parametrize('categories', ['hle', 'keypad'])
+def test_native_zero_return_works_with_real_trace_including_filtered_output(delay, tmp_path, categories):
+    previous = delay.trace
+    trace = Trace(tmp_path, categories)
+    delay.trace = trace
+    try:
+        native_slice(delay)
+        events = [row for row in trace.recent if row['event'] == 'analog_delay_disabled']
+        assert len(events) == 1
+        row = events[0]
+        assert row['category'] == 'hle' and row['event_id'] == EVENT_ID
+        assert row['resource'] == 0x1118 and row['timer_slot'] == TIMER_SLOT
+        assert delay.factory_fallback.analog_delay.disabled_requests == 1
+        assert delay.pending == ('stop', 'original analog delay returned')
+    finally:
+        delay.trace = previous
+        trace.close()
+    recorded = [json.loads(line) for line in (tmp_path / 'trace.jsonl').read_text().splitlines()]
+    assert [row for row in recorded if row['event'] == 'analog_delay_disabled'] == (
+        events if categories == 'hle' else [])
 
 
 @pytest.mark.parametrize('magnitude', [1, 5, 255])

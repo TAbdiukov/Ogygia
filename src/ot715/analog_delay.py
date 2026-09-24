@@ -89,7 +89,7 @@ class AnalogDelayGuard:
         self._request_sp = None
         self.disabled_requests += 1
         self.machine.trace('hle', 'analog_delay_disabled', resource=0x1118,
-                           timer_slot=TIMER_SLOT, event=EVENT_ID,
+                           timer_slot=TIMER_SLOT, event_id=EVENT_ID,
                            policy='original zero-magnitude branch', **self.machine.context())
 
     def snapshot(self):
