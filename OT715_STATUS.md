@@ -18,9 +18,16 @@ provisional factory data. The native five-word035E/0243 batch completes as a
 silent delayed transfer, with the correct two-command0102 publish strobe.
 Thirteen DSP transactions complete through the original queues and timers.
 
-The current blocker is missing factory field **1401**, requested during the
-native frame/IRQ callback chain through `03CB4365 -> 03CC0539 -> 00016D13`.
-Its structure and physical meaning require investigation. Field100E has a
+Missing field **1401** now has an explicitly invalid 64-byte virtual block.
+Original code checks its checksum, follows its own failure branch and builds
+eight default zero words. A real-reset run verifies all 17 getters, 63 checksum
+reads, 16 indexed pointers and eight stores without changing guest results.
+That completed reset stops at clock client **8** at `03C02482`, requested by
+the same native activation chain before the pending factory packet is transmitted.
+Client8 now has a guarded mapping to the existing provisional clock class1;
+original activation request/release and reference counts pass focused tests.
+A new full-reset run is in progress to establish the next transport boundary.
+The block's physical meaning remains unknown. Field100E has a
 guarded, isolated-test-verified optional-feature adapter, but the latest full
 reset has not yet consumed it; its provisional bit11 must not be described as
 a recovered factory setting.
@@ -64,6 +71,8 @@ resource record 03FFE014 for tag 10.
   grants no write permission and replaces no downstream firmware comparison.
 - Narrow compatibility rules preserve already-zero resources 5102/5103 during
   native writability checks and handle evidenced packed resource byte loads.
+  Missing1401 is represented as invalid so original checksum-failure defaults
+  run; no valid calibration or corresponding DSP reply is fabricated.
   Unknown fields, commands and hardware accesses remain diagnostic boundaries.
 
 No GUI, application, scheduler, exception, IRQ or flash-status HLE is used.
@@ -72,7 +81,7 @@ retention remain unresolved. Timing is instruction-slice based, not cycle exact.
 
 ## Validation and next work
 
-Both rebuilt executables pass runtime self-tests, default-HLE original reset
+The preceding rebuilt executables pass runtime self-tests, default-HLE original reset
 through action expiry/selector RX, strict OT startup/original-resource-blocker
 checks and LG400 boot/display/input checks. All 15 LG milestones pass with two
 key callbacks and unchanged frame SHA256
@@ -81,18 +90,23 @@ Both clean packages pass audits; all five protected installed user files remain
 unchanged. External firmware/reference inputs are not bundled. The longer
 run to field1401 is source validation, not a packaged full-boot claim.
 
-The latest sound/resource/mailbox suite has 219 passes, including original
+The factory/sound/resource/mailbox suite has 229 passes, including original
 queue success/full cases and packet producers on both backends. Earlier
 validation includes eight original selector-parser cases, timer/action tests,
 original-reset integration, and 219 generic CPU checks. These suites overlap and
 are not a combined full-suite count. External native routines were exercised
 on both hook backends; no skipped check is counted as a pass.
+The subsequent activation-clock/factory/clock/boot selection has 140 passes,
+including 17 new native activation-clock checks. Fresh source LG400 validation
+also retains all 15 milestones, two keys and the same frame hash.
 
-Next: establish field1401's exact consumer, continue native service replies
+Next: inspect the actual pending DSP transfer after activation. Continue native service replies
 and view initialization, and verify100E if execution reaches that consumer.
 See the [work handoff](docs/ot715-resume.md),
 [action timer](docs/ot715-action-timer.md),
 [DSP configuration evidence](docs/ot715-dsp-resource-setup.md),
 [sound resource evidence](docs/ot715-sound-resources.md),
+[factory checksum fallback](docs/ot715-dsp-factory-block.md),
+[activation clock](docs/ot715-activation-clock.md),
 [startup](docs/ot715-startup-power.md), [flash](docs/ot715-flash.md),
 [display](docs/ot715-display-input.md) and [keys](docs/ot715-ui-keys.md).

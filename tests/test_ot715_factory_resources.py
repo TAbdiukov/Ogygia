@@ -164,8 +164,8 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
         handles.append(handle)
         for index, expected in fields.items():
             identifier = (tag << 8) | index
-            if identifier in (0x100E, 0x1700, 0x1702, 0x1706):
-                with pytest.raises(Trap, match='exact native sound'):
+            if identifier in (0x100E, 0x1401, 0x1700, 0x1702, 0x1706):
+                with pytest.raises(Trap, match='exact native'):
                     abi.call(0x03C215BC, handle, identifier, 0x00100084)
                 assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
                 assert abi.u32(0x00100088) == len(expected)
@@ -194,7 +194,7 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
                 assert pointer % 4 == 0
     assert len(set(handles)) == len(handles)
     assert abi.factory_fallback.redirects == len(ALLOWED_FIELDS)
-    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 5 - len(STREAM_OPAQUE_CALLERS)
+    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 6 - len(STREAM_OPAQUE_CALLERS)
     assert abi.factory_fallback.length_reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
     assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
 
@@ -218,7 +218,7 @@ def test_external_original_clock_initialization_uses_aligned_bounded_resources(c
     assert int.from_bytes(abi.read(0x0308432C + handle * 16, 2), 'little') == 0x19
     assert fallback.clock_applications == 1
     assert {index: size for index, (_, size) in fallback.clock_fields.items()} == {
-        0: 44, 1: 4, 2: 1, 3: 4,
+        0: 44, 1: 4, 2: 9, 3: 4,
     }
     assert fallback.clock_fields[0][0] % 2 == 0
     assert fallback.clock_fields[1][0] % 4 == 0
@@ -247,7 +247,7 @@ def test_external_cached_clock_table_rejects_unprovided_transitions_before_mmio(
 
 
 @pytest.mark.parametrize('entry', CLOCK_CLIENT_PCS)
-@pytest.mark.parametrize('client', [1, 15])
+@pytest.mark.parametrize('client', [1, 7, 9, 15])
 def test_external_cached_clock_client_mapping_rejects_out_of_bounds_indices(clock_abi, entry, client):
     abi = clock_abi
     initialize_clock(abi)

@@ -6,7 +6,21 @@ established yet. LG and generic CPU production code remain unchanged.
 
 ## Sound resource and DSP batch checkpoint (latest)
 
-The latest source reset reaches tick7427/409 switches and missing1401 through
+New source continuation: `ot715-factory-block-probe` passes missing1401 using
+an explicitly invalid 64-byte block. Original checksum failure and default
+packet construction execute: 17 getters, 63 checksum loads, 16 indexed pointers,
+eight default stores, one completed producer. At tick7427 the next boundary is
+clock client8 at C02482, through CC199C(6) ->16CFA -> C02482. The packet has not
+yet reached the DSP mailbox. No DSP0B37 acceptance was added. See
+[factory block evidence](ot715-dsp-factory-block.md). The focused suite now has
+229 passes; a fresh source LG400 run retains all15 milestones, two key callbacks
+and the unchanged frame hash. Client8 now maps to provisional class1 only via
+the original activation-index6 request/release wrappers. Its native reference
+counts, idempotence and guard boundaries pass 17 new checks; the combined
+activation/factory/clock/boot selection has140 passes. A fresh reset and both
+package rebuilds are in progress. See [activation clock](ot715-activation-clock.md).
+
+The preceding source reset reached tick7427/409 switches and missing1401 through
 the frame/IRQ callback chain CB4365 -> CC0539 ->16D13 -> C3A609 -> C215BC.
 Protected NOR remains unchanged. There are still no GUI pixel writes or a
 recognizable frame on the corrected startup path.

@@ -19,6 +19,7 @@ from .analog_delay import ANALOG_DELAY_FIELDS, AnalogDelayGuard
 from .output_resources import OUTPUT_FIELDS, OutputResourceGuard
 from .sound_resources import SOUND_FIELDS, SoundResourceGuard
 from .sound_feature import SOUND_FEATURE_FIELDS, SoundFeatureGuard
+from .dsp_factory_block import DSP_FACTORY_FIELDS, DspFactoryBlockGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -30,7 +31,15 @@ REDIRECT_PC, GETTER_PC, LENGTH_PC = 0x03C21454, 0x03C215BC, 0x03C21620
 HANDLE_TABLE = 0x0308432C
 COMPILED_METADATA = {0x10: (0x03F0BFB8, 17), 0x11: (0x03F0BFE8, 112),
                      0x12: (0x03F0C14C, 13)}
-CLOCK_ROW_STRIDE, CLOCK_ROW_COUNT, CLOCK_CLIENT_COUNT = 22, 2, 1
+CLOCK_ROW_STRIDE, CLOCK_ROW_COUNT = 22, 2
+# Sparse, provisional board mapping. The zero storage between known clients
+# is inaccessible through the native consumer guards; it is not class-zero
+# policy for clients1..7. Client8 is confined to native activation index6.
+CLOCK_CLIENT_CLASSES = MappingProxyType({0: 1, 8: 1})
+CLOCK_CLIENT_COUNT = len(CLOCK_CLIENT_CLASSES)
+CLOCK_CLIENT_DATA = bytes(CLOCK_CLIENT_CLASSES.get(index, 0)
+                          for index in range(max(CLOCK_CLIENT_CLASSES) + 1))
+CLOCK_ACTIVATION_INDEX, CLOCK_ACTIVATION_FLAGS = 6, 0x03094F9F
 # Virtual board: preserve the observed reset memory timings and board value13.
 # Selector10 is deliberately assigned a sixfold CPU rate by the OT clock
 # model. Its physical encoding/frequency are unknown, not recovered data.
@@ -172,10 +181,10 @@ ALLOWED_FIELDS = MappingProxyType({
         # 06008034=3 path and leaves optional 06000004 bit0100 untouched.
         # Their physical functions remain unknown; neither supplies status.
         0x17: {**BOARD_OPTION_FIELDS, **SOUND_FIELDS},
-        0x1A: {0: PANEL_PROFILE}, 0x14: {0x17: b'\0'},
+        0x1A: {0: PANEL_PROFILE}, 0x14: {**DSP_FACTORY_FIELDS, 0x17: b'\0'},
         # Two 22-byte rows keep 1901 naturally word-aligned. Original code
         # requests class1 for the CPU/middle domain and class0 for the third.
-        0x19: {0: CLOCK_ROWS, 1: bytes(4), 2: b'\1', 3: b'\0\0\1\1'},
+        0x19: {0: CLOCK_ROWS, 1: bytes(4), 2: CLOCK_CLIENT_DATA, 3: b'\0\0\1\1'},
     }.items()
 })
 
@@ -223,6 +232,18 @@ class FactoryResourceFallback:
             (0x03C01BE8, self._original(0x03C01BE8, 4)),
         ]
         self._runtime_guards.extend(self._clock_code_guards)
+        # These original activation wrappers are copied during reset. Verify
+        # them when client8 is consumed, after scatterload, not at construction.
+        self._activation_clock_guards = [
+            (start, self.raw[start + delta:end + delta]) for start, end, delta in (
+                (0x03CC193C, 0x03CC1A84, -0x03A00000),
+                (0x03CDB66C, 0x03CDB69C, -0x03A00000),
+                (0x16CE8, 0x16D0C, 0x507188),
+                (0x2F998, 0x2F9B8, 0x507188),
+                # Native activation-index to clock-client map and clear lists.
+                (0x030E33A2, 0x030E33AF, 0x53DF72 - 0x030E33A2),
+                (0x030E334A, 0x030E335C, 0x53DF1A - 0x030E334A),
+            )]
         self._resource_131d_code_guards = [
             (0x03C345AE, self._original(0x03C345AE, 14)),
             (0x03C34690, self._original(0x03C34690, 8)),
@@ -391,6 +412,7 @@ class FactoryResourceFallback:
         self.output_resources = OutputResourceGuard(self)
         self.sound_resources = SoundResourceGuard(self)
         self.sound_feature = SoundFeatureGuard(self)
+        self.dsp_factory_block = DspFactoryBlockGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
         machine.trace('bootstrap', 'factory_resource_fallback_enabled',
@@ -517,6 +539,8 @@ class FactoryResourceFallback:
             self.sound_resources.field(index, length=length)
         if tag == 0x10 and index in SOUND_FEATURE_FIELDS:
             self.sound_feature.field(index, length=length)
+        if tag == 0x14 and index in DSP_FACTORY_FIELDS:
+            self.dsp_factory_block.field(index, length=length)
         if tag == 0x17:
             for address, expected in self._board_code_guards:
                 if self.machine.read(address, len(expected)) != expected:
@@ -670,11 +694,28 @@ class FactoryResourceFallback:
             return
         self._clock_context(address)
         client = self.machine.cpu.reg(0)
-        if client >= CLOCK_CLIENT_COUNT:
+        if client not in CLOCK_CLIENT_CLASSES:
             raise Trap(f'OT715 synthetic clock client index {client} is unsupported; '
-                       f'bounded mapping has {CLOCK_CLIENT_COUNT} entry')
+                       'only clients0 and8 have typed mappings')
+        if client == 8:
+            for pc, expected in self._activation_clock_guards:
+                if self.machine.read(pc, len(expected)) != expected:
+                    raise Trap(f'OT715 activation clock client8 original contract changed at {pc:#010x}')
+            cpu = self.machine.cpu
+            request = address == 0x03C02482
+            release = address == 0x03C024AA
+            flag = self.machine.read(CLOCK_ACTIVATION_FLAGS + CLOCK_ACTIVATION_INDEX, 1)
+            if (not (request or release)
+                    or cpu.reg(14) != (0x16D01 if request else 0x16CEF)
+                    or self.machine.u32(cpu.reg(13) + 4) != (0x03CC19ED if request else 0x03CC1955)
+                    or flag != bytes((1 if request else 0,))
+                    or (request and (cpu.reg(5) != CLOCK_ACTIVATION_INDEX
+                                     or cpu.reg(6) != CLOCK_ACTIVATION_FLAGS))
+                    or (release and cpu.reg(1) != 0x030E33A2)):
+                raise Trap('OT715 activation clock client8 requires its exact native request/release')
         self.clock_client_lookups += 1
-        self.machine.trace('hle', 'factory_clock_client', client=client, clock_class=1,
+        self.machine.trace('hle', 'factory_clock_client', client=client,
+                           clock_class=CLOCK_CLIENT_CLASSES[client],
                            **self.machine.context())
 
     def _clock_choose(self, uc, address, size, data):
@@ -877,7 +918,8 @@ class FactoryResourceFallback:
                     read_ids=dict(self.read_ids), records=[dict(record) for record in self.records],
                     clock=dict(profile='provisional classes 0/1; sixfold virtual CPU; physical frequency unknown',
                                row_stride=CLOCK_ROW_STRIDE, rows=CLOCK_ROW_COUNT,
-                               clients=CLOCK_CLIENT_COUNT, applications=self.clock_applications,
+                               clients=CLOCK_CLIENT_COUNT, client_indices=list(CLOCK_CLIENT_CLASSES),
+                               applications=self.clock_applications,
                                client_lookups=self.clock_client_lookups, choices=self.clock_choices,
                                fields={f'0x{0x1900 + index:04x}': dict(address=pointer, size=length)
                                        for index, (pointer, length) in self.clock_fields.items()}),
@@ -909,10 +951,12 @@ class FactoryResourceFallback:
                     output_resources=self.output_resources.snapshot(),
                     sound_resources=self.sound_resources.snapshot(),
                     sound_feature=self.sound_feature.snapshot(),
+                    dsp_factory_block=self.dsp_factory_block.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.dsp_factory_block.close()
         self.sound_feature.close()
         self.sound_resources.close()
         self.output_resources.close()
