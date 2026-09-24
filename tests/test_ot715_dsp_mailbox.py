@@ -20,7 +20,7 @@ def stage(mailbox, packet):
 
 def publish(mailbox, packet):
     stage(mailbox, packet)
-    mailbox.write(mailbox.CONTROL, 2, 0x101)
+    mailbox.write(mailbox.CONTROL, 2, 0x102 if packet == mailbox.SOUND_BATCH else 0x101)
 
 
 def consume(mailbox):
@@ -99,7 +99,10 @@ def test_split_and_bulk_time_have_the_same_transaction_and_operation_deadlines()
                                     (0x0336, 1, 0x3024), (0x045D, 3, 0x03FE, 0xA000),
                                     (0x045D, 4, 0x03FE, 0xA002),
                                     (0x027C, 0xFF05), (0x027C, 0x0006),
-                                    (0x035E, 0, 0), (0x035E, 0x8000, 1)])
+                                    (0x035E, 0, 0), (0x035E, 0x8000, 1),
+                                    (0x0243, 0xE000), (0x0243, 0xE101), (0x0243, 0xE100, 0),
+                                    (0x0243, 0xE100, 0x035E, 0x8300, 0),
+                                    (0x035E, 0x8300, 0, 0x0243, 0xE101)])
 def test_unknown_commands_and_address_variants_do_not_create_success(packet):
     mailbox = device()
     for index, word in enumerate(packet):
@@ -213,6 +216,46 @@ def test_strict_mode_and_missing_or_expired_consumer_guard_reject_response():
     for address in (mailbox.HEADER, mailbox.CONTROL, mailbox.WINDOW):
         with pytest.raises(Trap, match='verified original consumer'):
             mailbox.read(address, 2)
+
+
+@pytest.mark.parametrize('batch', [False, True])
+def test_signed_sound_parameter_completes_after_its_configuration_without_reply_or_irq(batch):
+    packet = DspMailbox.SOUND_BATCH if batch else DspMailbox.SOUND_PARAMETER
+    with pytest.raises(Trap, match='before its completed'):
+        stage(device(), packet)
+    timer = FrameTimer(InterruptController(), offline=True)
+    mailbox = device(frame_timer=timer)
+    for setup_packet, ticks in ((mailbox.START, 4), (mailbox.RESOURCE_SETUP, 2), (mailbox.SELECTOR, 2)):
+        publish(mailbox, setup_packet)
+        mailbox.advance(ticks)
+    consume(mailbox)
+    timer.read(timer.TIMER_STATUS, 2)
+    if not batch:
+        publish(mailbox, (0x035E, 0x8300, 0))
+        mailbox.advance(2)
+    publish(mailbox, packet)
+    mailbox.advance(1)
+    assert mailbox.sound_parameter is None
+    mailbox.advance(1)
+    assert mailbox.sound_parameter == 0xE100
+    assert mailbox.audio_setup == (0x8300, 0)
+    assert mailbox.replies == mailbox.acknowledgements == 1
+    assert mailbox.reply is None and mailbox.control == 0
+    assert not timer.response_pending and timer.irq.pending == 0
+
+
+def test_batch_strobe_counts_two_commands_not_five_halfwords():
+    mailbox = device()
+    mailbox.selector = 6  # Isolate publication after the separately tested setup.
+    stage(mailbox, mailbox.SOUND_BATCH)
+    before = mailbox.snapshot()
+    for value in (0x100, 0x101, 0x105, 2):
+        with pytest.raises(Trap, match='publish strobe'):
+            mailbox.write(mailbox.CONTROL, 2, value)
+        assert mailbox.snapshot() == before
+    mailbox.write(mailbox.CONTROL, 2, 0x102)
+    mailbox.advance(2)
+    assert mailbox.completed == 1 and mailbox.sound_parameter == 0xE100
 
 
 def test_unread_reply_cannot_be_overwritten_or_acknowledged_before_native_copy():

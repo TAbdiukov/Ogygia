@@ -18,7 +18,8 @@ def guarded(firmware, tmp_path):
     # Isolate the guard after the ordinary low-code copy. These bytes come
     # directly from the external image; no firmware instructions are replaced.
     ranges = (DspMailboxGuard.RANGES + DspMailboxGuard.SETUP_RANGES
-              + DspMailboxGuard.SELECTOR_RANGES + DspMailboxGuard.AUDIO_RANGES)
+              + DspMailboxGuard.SELECTOR_RANGES + DspMailboxGuard.AUDIO_RANGES
+              + DspMailboxGuard.PARAMETER_RANGES)
     for start, end, delta in ranges:
         if start < 0x3000000:
             machine.write(start, machine.firmware.data[start + delta:end + delta])
@@ -44,6 +45,15 @@ def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, pa
     machine.write(SELF_TEST, b'\1')
     if packet in guard.AUDIO_SETUPS:
         machine.write(0x0307EBF8, b''.join(word.to_bytes(2, 'little') for word in packet[1:]))
+    if packet in (guard.SOUND_PARAMETER, guard.SOUND_BATCH):
+        sound = machine.factory_fallback.sound_resources
+        sound.active.update((0, 2))
+        sound.signed_queue.append(0x0307EC98)  # Isolated successful-copy fixture.
+        guard.transmitted_words = {0: (0x0307EC98, 0x0243), 1: (0x0307EC9A, 0xE100)}
+        if packet == guard.SOUND_BATCH:
+            guard.transmitted_words = {3: (0x0307EC98, 0x0243), 4: (0x0307EC9A, 0xE100)}
+            machine.write(0x0307EBF8, b'\0\x83\0\0')
+        machine.cpu.branch(0x6023)
     before_cpu = machine.cpu.snapshot()
     before_ram = machine.read(0x03080000, 0x1000)
     before_devices = machine.devices.snapshot()
@@ -180,3 +190,62 @@ def test_strict_machine_cannot_install_mailbox_adapter(firmware, tmp_path):
     with pytest.raises(Trap, match='requires the exact-image factory guard'):
         DspMailboxGuard(machine)
     assert machine.cpu.snapshot() == before
+
+
+@pytest.mark.parametrize('mutation', ['missing-producer', 'source', 'packet', 'caller', 'literal', 'timer', 'queue'])
+def test_signed_parameter_requires_observed_producer_and_unchanged_native_contract(guarded, mutation):
+    machine, guard = guarded
+    sound = machine.factory_fallback.sound_resources
+    sound.active.update((0, 2))
+    sound.signed_queue.append(0x0307EC98)
+    guard.transmitted_words = {0: (0x0307EC98, 0x0243), 1: (0x0307EC9A, 0xE100)}
+    machine.cpu.branch(0x6023)
+    assert guard(guard.SOUND_PARAMETER)
+    address = {'caller': 0x03C052C8, 'literal': 0x03C02B64, 'timer': 0x03C02CE0,
+               'queue': 0x5754}.get(mutation)
+    original = machine.read(address, 1) if address is not None else None
+    if mutation == 'source':
+        guard.transmitted_words[1] = (0x0307EC9C, 0xE100)
+    elif mutation == 'packet':
+        guard.transmitted_words[1] = (0x0307EC9A, 0xE101)
+    elif address is None:
+        sound.signed_queue.clear()
+    else:
+        machine.write(address, bytes((original[0] ^ 1,)))
+    try:
+        with pytest.raises(Trap, match='sound parameter|native code changed'):
+            guard(guard.SOUND_PARAMETER)
+    finally:
+        if address is not None:
+            machine.write(address, original)
+
+
+@pytest.mark.parametrize('slot', [0x0307EC98, 0x0307EF88])
+@pytest.mark.parametrize('batch', [False, True])
+def test_signed_packet_authorization_survives_queue_wrap_and_state_changes_but_cannot_replay(guarded, slot, batch):
+    machine, guard = guarded
+    sound = machine.factory_fallback.sound_resources
+    sound.signed_queue.append(slot)
+    packet = guard.SOUND_BATCH if batch else guard.SOUND_PARAMETER
+    offset = 3 if batch else 0
+    if batch:
+        machine.write(0x0307EBF8, b'\0\x83\0\0')
+    for index, value in enumerate(packet):
+        machine.cpu.set_reg(1, slot + 2 * (index - offset) + 2)
+        guard.word_staged(0x06003804 + 4 * index, value)
+    # The original wrap path resets the consumer before publishing the header.
+    machine.write(0x0307EF94, (0x0307EC98).to_bytes(4, 'little'))
+    machine.cpu.branch(0x6023)
+    guard.staged(packet)
+    assert not sound.signed_queue
+    with pytest.raises(Trap, match='already reserved'):
+        guard.staged(packet)
+    machine.write(0x0307EB98, b'\x0c')
+    machine.write(0x0307EBF8, b'NEXT')
+    machine.write(0x0307EC98, b'USED')  # Queue storage can be reused after TX copy.
+    machine.cpu.branch(0x63C3)
+    assert guard(packet)
+    guard.completed(packet)
+    machine.cpu.branch(0x6023)
+    with pytest.raises(Trap, match='lacks its original'):
+        guard(packet)

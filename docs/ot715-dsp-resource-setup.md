@@ -104,3 +104,8 @@ The first configuration completes in a real-reset run, which then reaches the
 second table row at tick5937/251 context switches. Its original software timer
 continues the sound state machine; protected NOR remains unchanged. No native
 playback completion or GUI frame is established by this checkpoint.
+
+The subsequent missing1706/1702/1700 sound parameters and bounded0243 signed
+configuration are documented in [sound resources](ot715-sound-resources.md).
+Their provisional calibration and per-enqueued-packet authorization are
+separate from the fixed ROM035E configurations above.

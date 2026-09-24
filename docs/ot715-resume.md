@@ -4,7 +4,37 @@ Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
 current milestone and limitation. No recognizable frame or interactive menu is
 established yet. LG and generic CPU production code remain unchanged.
 
-## Action timer and DSP checkpoint (latest)
+## Sound resource and DSP batch checkpoint (latest)
+
+The latest source reset reaches tick7427/409 switches and missing1401 through
+the frame/IRQ callback chain CB4365 -> CC0539 ->16D13 -> C3A609 -> C215BC.
+Protected NOR remains unchanged. There are still no GUI pixel writes or a
+recognizable frame on the corrected startup path.
+
+Native1706(channel0),1702(mask bits10/11) and1700(eleven-byte rows10/11) now run
+with explicitly provisional zero parameters. Mode11's original signed-byte
+producer queues0243/E100. The firmware combines035E/8300/0000 and0243/E100 into
+one five-word transfer at7400; publish0102 counts its two commands. The delayed
+silent transfer completes at7402:13 transactions,4 replies/acks in total.
+
+Authorization is tied to original57C6's successful queue copy, then actual
+source addresses observed at39136. A failed enqueue grants nothing. Staging
+reserves one token and completion consumes it; wrap, replay and changed sound
+state are covered. No native queue, timer, callback or sound result is replaced.
+
+The next static sound transition can read100E bit11 in C03808. A guarded
+provisional zero adapter exists with20 isolated native cases, but this full
+reset has not yet consumed100E. Do not claim it is a recovered factory value
+or a demonstrated full-reset branch. See [sound resources](ot715-sound-resources.md).
+
+Validation:219 focused sound/resource/mailbox tests pass. Both rebuilt packages
+pass runtime self-tests, strict OT startup/original-blocker checks, default-HLE
+1300 checks and all15 LG400 milestones with two keys and the unchanged frame
+hash. All five protected installed user files remain unchanged. Generic CPU
+and LG production files are unchanged. Latest source evidence is ignored
+`artifacts/ot715-sound-feature-probe`; package logs use `ot715-sound-feature-*`.
+
+## Previous action timer and DSP checkpoint
 
 The former sound-service stall was caused by shadowed action countdown
 06006014/18. The new 18-bit counter expires through400C.bit2 and executes

@@ -7,17 +7,23 @@ only for OT-715; LG and generic CPU production code are unchanged by this work.
 
 ## Boot progress and current boundary
 
-The latest real-reset run reaches tick7301 and 325 native context switches.
+The latest real-reset run reaches tick7427 and 409 native context switches.
 The previously stalled action countdown now fires through source-zero bit2;
 the original action collector, dispatcher and completion callback execute.
 The DSP resource setup completes without an invented reply, and two bounded
 selector responses pass through original RX parsing and callbacks. Native
 event1916 restores event set1005 and releases queued sound-service work.
-Two original audio table configurations complete as silent, delayed writes.
+Original sound routing and mode10/11 parameter reads now execute using guarded
+provisional factory data. The native five-word035E/0243 batch completes as a
+silent delayed transfer, with the correct two-command0102 publish strobe.
+Thirteen DSP transactions complete through the original queues and timers.
 
-The current blocker is missing factory field **1706**, requested by original
-sound configuration routine `03C046F0` at tick7301. Its byte-table consumer is
-`03C04782`; its physical calibration and original factory values are unknown.
+The current blocker is missing factory field **1401**, requested during the
+native frame/IRQ callback chain through `03CB4365 -> 03CC0539 -> 00016D13`.
+Its structure and physical meaning require investigation. Field100E has a
+guarded, isolated-test-verified optional-feature adapter, but the latest full
+reset has not yet consumed it; its provisional bit11 must not be described as
+a recovered factory setting.
 This run has no GUI pixel writes or LCD frame. The owned 100x150 allocation is
 recognized, but a recognizable UI and native key consumption remain unproven.
 The earlier 12,000-quantum run without a trap was stalled behind the missing
@@ -48,7 +54,10 @@ resource record 03FFE014 for tag 10.
 - Default HLE supplies guarded missing factory resources, virtual battery/ID
   ADC inputs, a sixfold virtual CPU clock selector, silent audio/output setup,
   bounded serial/power handshakes and delayed offline DSP identity, diagnostic,
-  resource, selector and silent audio-configuration transactions. Original
+  resource, selector and silent audio-configuration transactions. Missing
+  sound fields1706/1702/1700 are limited to the observed channel/modes; signed
+  parameter authorization belongs to one successful native queue copy and
+  remains correct across wrap and delayed completion. Original
   self-tests, queues, timer completion and callbacks execute.
 - The explicit virtual flash query personality 20:A0 exposes opaque identity
   `OT715EMU00000001`. Physical chip/OTP and geometry are unknown; this identity
@@ -70,18 +79,20 @@ key callbacks and unchanged frame SHA256
 `a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`.
 Both clean packages pass audits; all five protected installed user files remain
 unchanged. External firmware/reference inputs are not bundled. The longer
-run to field1706 is source validation, not a packaged full-boot claim.
+run to field1401 is source validation, not a packaged full-boot claim.
 
-Focused checks include 97 mailbox/guard/audio-producer passes, eight original
-selector-parser cases, timer/action regressions, original-reset integration,
-and 219 generic CPU checks. These suites overlap with earlier validation and
+The latest sound/resource/mailbox suite has 219 passes, including original
+queue success/full cases and packet producers on both backends. Earlier
+validation includes eight original selector-parser cases, timer/action tests,
+original-reset integration, and 219 generic CPU checks. These suites overlap and
 are not a combined full-suite count. External native routines were exercised
 on both hook backends; no skipped check is counted as a pass.
 
-Next: establish field1706's exact byte-table contract and a bounded provisional
-sound profile, then continue native service replies and view initialization.
+Next: establish field1401's exact consumer, continue native service replies
+and view initialization, and verify100E if execution reaches that consumer.
 See the [work handoff](docs/ot715-resume.md),
 [action timer](docs/ot715-action-timer.md),
 [DSP configuration evidence](docs/ot715-dsp-resource-setup.md),
+[sound resource evidence](docs/ot715-sound-resources.md),
 [startup](docs/ot715-startup-power.md), [flash](docs/ot715-flash.md),
 [display](docs/ot715-display-input.md) and [keys](docs/ot715-ui-keys.md).

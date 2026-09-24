@@ -21,6 +21,8 @@ class DspMailbox:
     AUDIO_SETUP = (0x035E, 0x8000, 0)
     # Distinct rows of the original C464D8..C46504 configuration table.
     AUDIO_SETUPS = (AUDIO_SETUP, (0x035E, 0x8300, 0), (0x035E, 0x8304, 0))
+    SOUND_PARAMETER = (0x0243, 0xE100)
+    SOUND_BATCH = (0x035E, 0x8300, 0) + SOUND_PARAMETER
 
     def __init__(self, frame_timer=None, trace=None, context=None, *, offline=False,
                  guard=None, reply_ticks=2, selftest_ticks=2):
@@ -46,6 +48,7 @@ class DspMailbox:
         self.resource_setup = None
         self.selector = None
         self.audio_setup = None
+        self.sound_parameter = None
 
     def _event(self, event, **fields):
         if self.trace:
@@ -82,7 +85,7 @@ class DspMailbox:
             raise Trap('OT715 DSP mailbox header does not match staged halfwords')
         packet = tuple(self.staged[n] for n in range(count))
         if packet not in ((self.QUERY, self.START, self.RESULT, self.RESOURCE_SETUP,
-                           self.SELECTOR) + self.AUDIO_SETUPS):
+                           self.SELECTOR, self.SOUND_PARAMETER, self.SOUND_BATCH) + self.AUDIO_SETUPS):
             raise Trap(f'OT715 DSP mailbox unknown command packet: {packet!r}')
         if packet == self.RESULT and not self.selftest_started:
             raise Trap('OT715 DSP diagnostic read without its preceding start transaction')
@@ -92,8 +95,10 @@ class DspMailbox:
             raise Trap('OT715 DSP resource setup before the native diagnostic completes')
         if packet == self.SELECTOR and self.resource_setup != self.RESOURCE_SETUP[1:]:
             raise Trap('OT715 DSP selector before its completed resource setup')
-        if packet in self.AUDIO_SETUPS and self.selector != 6:
+        if packet in self.AUDIO_SETUPS + (self.SOUND_BATCH,) and self.selector != 6:
             raise Trap('OT715 DSP audio setup before its completed selector transaction')
+        if packet == self.SOUND_PARAMETER and self.audio_setup != (0x8300, 0):
+            raise Trap('OT715 DSP sound parameter before its completed native audio configuration')
         self._guard(packet)
         return packet
 
@@ -143,7 +148,10 @@ class DspMailbox:
             raise Trap('OT715 DSP mailbox write during an active transaction or unread reply')
         if address == self.CONTROL:
             self._context((0x63C2,))
-            if value != 0x0101 or self.packet is None:
+            # Native63B8..63C2 combines bit8 with the queued command count,
+            # which differs from the header's halfword count.
+            expected_strobe = 0x0102 if self.packet == self.SOUND_BATCH else 0x0101
+            if value != expected_strobe or self.packet is None:
                 raise Trap('OT715 DSP mailbox unsupported publish strobe or missing packet')
             self._guard(self.packet)
             self.control = value
@@ -157,14 +165,18 @@ class DspMailbox:
             return
         if address == self.HEADER:
             self._context((0x6022,))
-            packet = self._packet(value)
             if self.packet is not None:
                 raise Trap('OT715 DSP mailbox header repeated before its publish strobe')
+            packet = self._packet(value)
+            if hasattr(self.guard, 'staged'):
+                self.guard.staged(packet)
             self.header, self.packet = value, packet
             return
         self._context((0x03C39136,))
         if self.packet is not None:
             raise Trap('OT715 DSP mailbox staged payload changed after its header')
+        if hasattr(self.guard, 'word_staged'):
+            self.guard.word_staged(address, value)
         self.staged[(address - self.WINDOW) // 4] = value
 
     def advance(self, ticks):
@@ -206,6 +218,17 @@ class DspMailbox:
                 # transition does not consume a DSP acknowledgement.
                 self.audio_setup = packet[1:]
                 reply = None
+            elif packet == self.SOUND_PARAMETER:
+                # Original C052C8 submits the signed row11 parameter then
+                # schedules event1922 through C02CE0. No DSP RX is consumed.
+                self.sound_parameter = packet[1]
+                reply = None
+            elif packet == self.SOUND_BATCH:
+                # Native TX can concatenate these two queued commands into
+                # one five-word transfer. Preserve their observed order.
+                self.audio_setup = packet[1:3]
+                self.sound_parameter = packet[4]
+                reply = None
             else:
                 # Word1 is provisional/opaque and accepted only by the exact
                 # guarded self-test path. Result reflects a prior timed start.
@@ -227,6 +250,8 @@ class DspMailbox:
             else:
                 self.control = 0  # Accepted write has no response packet.
             self._event('mailbox_transaction_complete', packet=list(packet), completed_at=completed_at)
+            if hasattr(self.guard, 'completed'):
+                self.guard.completed(packet)
         if self.selftest_due is not None and self.selftest_due <= target:
             self._guard(self.START)
             self.selftest_due = None
@@ -246,4 +271,5 @@ class DspMailbox:
                     resource_setup=self.resource_setup,
                     selector=self.selector,
                     audio_setup=self.audio_setup,
+                    sound_parameter=self.sound_parameter,
                     limitation='virtual DSP identity, timed self-test, exact setup/selector/audio configuration; no DSP execution')

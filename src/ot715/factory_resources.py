@@ -17,6 +17,8 @@ from .analog_flags import ANALOG_FLAG_FIELDS, AnalogFlagsGuard
 from .analog_control import ANALOG_CONTROL_FIELDS, AnalogControlGuard
 from .analog_delay import ANALOG_DELAY_FIELDS, AnalogDelayGuard
 from .output_resources import OUTPUT_FIELDS, OutputResourceGuard
+from .sound_resources import SOUND_FIELDS, SoundResourceGuard
+from .sound_feature import SOUND_FEATURE_FIELDS, SoundFeatureGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -132,7 +134,9 @@ PANEL_PROFILE = bytes(8) + bytes((PANEL_LEVEL_COUNT,)) + bytes(10) + bytes((PANE
 # Storage padding in an inaccessible unknown field keeps later 1310..1314
 # halfwords aligned after the six-byte 1303 profile and one-byte 1304 count.
 # This is not typed data: 1305 remains rejected by the getter/length guards.
-SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 1}
+# Likewise, hidden1701 padding aligns the native1702 word after the bounded
+# sound table. Field1701 remains unknown and cannot expose its padding bytes.
+SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 1, (0x17, 0x01): 2}
 
 # 100F/1010 are provisional peripheral configuration halfwords. The 120x
 # zero masks skip optional controller updates; 120B=0 remains explicitly
@@ -142,7 +146,7 @@ SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 1}
 ALLOWED_FIELDS = MappingProxyType({
     tag: MappingProxyType(fields) for tag, fields in {
         0x30: dict(TASK_RESOURCE_FIELDS),
-        0x10: {0x0F: b'\0\0', 0x10: b'\0\0'},
+        0x10: {**SOUND_FEATURE_FIELDS, 0x0F: b'\0\0', 0x10: b'\0\0'},
         0x11: dict(ANALOG_FIELDS),
         0x12: {index: bytes(2 if index in (4, 5, 12) else 1) for index in range(13)},
         # Native 03C36D32 compares signed elapsed calendar minutes with this
@@ -167,7 +171,8 @@ ALLOWED_FIELDS = MappingProxyType({
         # Original 027D6 reads these as booleans. Zero selects the native
         # 06008034=3 path and leaves optional 06000004 bit0100 untouched.
         # Their physical functions remain unknown; neither supplies status.
-        0x17: dict(BOARD_OPTION_FIELDS), 0x1A: {0: PANEL_PROFILE}, 0x14: {0x17: b'\0'},
+        0x17: {**BOARD_OPTION_FIELDS, **SOUND_FIELDS},
+        0x1A: {0: PANEL_PROFILE}, 0x14: {0x17: b'\0'},
         # Two 22-byte rows keep 1901 naturally word-aligned. Original code
         # requests class1 for the CPU/middle domain and class0 for the third.
         0x19: {0: CLOCK_ROWS, 1: bytes(4), 2: b'\1', 3: b'\0\0\1\1'},
@@ -384,6 +389,8 @@ class FactoryResourceFallback:
         self.analog_control = AnalogControlGuard(self)
         self.analog_delay = AnalogDelayGuard(self)
         self.output_resources = OutputResourceGuard(self)
+        self.sound_resources = SoundResourceGuard(self)
+        self.sound_feature = SoundFeatureGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
         machine.trace('bootstrap', 'factory_resource_fallback_enabled',
@@ -506,6 +513,10 @@ class FactoryResourceFallback:
             self.task_resources.field(identifier, length=length)
         if tag == 0x13 and index in OUTPUT_FIELDS:
             self.output_resources.field(index, length=length)
+        if tag == 0x17 and index in SOUND_FIELDS:
+            self.sound_resources.field(index, length=length)
+        if tag == 0x10 and index in SOUND_FEATURE_FIELDS:
+            self.sound_feature.field(index, length=length)
         if tag == 0x17:
             for address, expected in self._board_code_guards:
                 if self.machine.read(address, len(expected)) != expected:
@@ -896,10 +907,14 @@ class FactoryResourceFallback:
                     analog_control=self.analog_control.snapshot(),
                     analog_delay=self.analog_delay.snapshot(),
                     output_resources=self.output_resources.snapshot(),
+                    sound_resources=self.sound_resources.snapshot(),
+                    sound_feature=self.sound_feature.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.sound_feature.close()
+        self.sound_resources.close()
         self.output_resources.close()
         self.analog_delay.close()
         self.analog_control.close()

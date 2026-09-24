@@ -164,6 +164,12 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
         handles.append(handle)
         for index, expected in fields.items():
             identifier = (tag << 8) | index
+            if identifier in (0x100E, 0x1700, 0x1702, 0x1706):
+                with pytest.raises(Trap, match='exact native sound'):
+                    abi.call(0x03C215BC, handle, identifier, 0x00100084)
+                assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
+                assert abi.u32(0x00100088) == len(expected)
+                continue
             if identifier == 0x3030:
                 # This unknown byte is only exposed to the exact native copy.
                 with pytest.raises(Trap, match='exact native constructor copy'):
@@ -188,7 +194,7 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
                 assert pointer % 4 == 0
     assert len(set(handles)) == len(handles)
     assert abi.factory_fallback.redirects == len(ALLOWED_FIELDS)
-    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 1 - len(STREAM_OPAQUE_CALLERS)
+    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 5 - len(STREAM_OPAQUE_CALLERS)
     assert abi.factory_fallback.length_reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
     assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
 
@@ -286,7 +292,7 @@ def test_external_existing_resource_uses_original_data_without_hle_interception(
 
 
 @pytest.mark.parametrize('tag,identifier', [(0x10, 0x1000), (0x11, 0x1102),
-                                           (0x17, 0x1700), (0x1A, 0x1A01)])
+                                           (0x17, 0x1701), (0x1A, 0x1A01)])
 @pytest.mark.parametrize('entry', [0x03C215BC, 0x03C21620], ids=['get-pointer', 'get-length'])
 def test_external_unsupported_synthetic_id_stops_before_native_output_write(abi, tag, identifier, entry):
     handle = open_tag(abi, tag)
