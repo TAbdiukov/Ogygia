@@ -27,6 +27,14 @@ class DspMailbox:
     BOOT_STREAM_BATCH = (0x0437, 1, 0x1CBA, 0, 0x04F5, 0x1458, 0, 0xFF)
     STREAM_CONTROL = (0x0225, 3)
 
+    @staticmethod
+    def is_stream_data(packet):
+        # Original selector-zero producer: fourteen opaque bytes bracketed by
+        # its nine-word header and fixed trailer. The machine guard separately
+        # proves native ring consumption and exact transmitted source addresses.
+        return (len(packet) == 9 and packet[0] == 0x093C and packet[-1] == 0x0400
+                and all(type(word) is int and 0 <= word <= 0xFFFF for word in packet))
+
     def __init__(self, frame_timer=None, trace=None, context=None, *, offline=False,
                  guard=None, reply_ticks=2, selftest_ticks=2):
         if type(offline) is not bool:
@@ -58,6 +66,8 @@ class DspMailbox:
         self.boot_stream_completions = 0
         self.stream_control = None
         self.stream_control_completions = 0
+        self.stream_data = None
+        self.stream_data_completions = 0
 
     def _event(self, event, **fields):
         if self.trace:
@@ -96,7 +106,7 @@ class DspMailbox:
         if packet not in ((self.QUERY, self.START, self.RESULT, self.RESOURCE_SETUP,
                            self.SELECTOR, self.SOUND_PARAMETER, self.SOUND_BATCH,
                            self.ACTIVATION_BATCH, self.BOOT_STREAM_BATCH,
-                           self.STREAM_CONTROL) + self.AUDIO_SETUPS):
+                           self.STREAM_CONTROL) + self.AUDIO_SETUPS) and not self.is_stream_data(packet):
             raise Trap(f'OT715 DSP mailbox unknown command packet: {packet!r}')
         if packet == self.RESULT and not self.selftest_started:
             raise Trap('OT715 DSP diagnostic read without its preceding start transaction')
@@ -118,6 +128,8 @@ class DspMailbox:
             raise Trap('OT715 DSP boot stream transfer requires its completed initial activation')
         if packet == self.STREAM_CONTROL and self.boot_stream_completions != 1:
             raise Trap('OT715 DSP stream control requires its completed initial stream transfer')
+        if self.is_stream_data(packet) and (self.stream_control_completions != 1 or self.stream_control != 3):
+            raise Trap('OT715 DSP stream data requires its completed initial stream control')
         self._guard(packet)
         return packet
 
@@ -280,6 +292,15 @@ class DspMailbox:
                 reply = None
                 self._event('mailbox_offline_stream_control', value=packet[1],
                             confidence='PROVISIONAL silent transport; playback lifecycle remains native')
+            elif self.is_stream_data(packet):
+                # Native CD8B10 has already consumed fourteen ring bytes.
+                # Accept transport only; no DSP parsing, playback, EOF result,
+                # extra buffer consumption, or B5/B7 response is synthesized.
+                self.stream_data = packet
+                self.stream_data_completions += 1
+                reply = None
+                self._event('mailbox_offline_stream_data', packet=list(packet),
+                            confidence='PROVISIONAL silent transport; opaque native stream bytes')
             else:
                 # Word1 is provisional/opaque and accepted only by the exact
                 # guarded self-test path. Result reflects a prior timed start.
@@ -329,4 +350,6 @@ class DspMailbox:
                     boot_stream_completions=self.boot_stream_completions,
                     stream_control=self.stream_control,
                     stream_control_completions=self.stream_control_completions,
+                    stream_data=self.stream_data,
+                    stream_data_completions=self.stream_data_completions,
                     limitation='virtual DSP identity, timed self-test, exact setup/selector/audio/activation/stream transfers; no DSP execution')

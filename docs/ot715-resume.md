@@ -19,6 +19,13 @@ original131E baud setter, then stops at7552/00006022 on sound data packet
 `093C,003B,1003,9204,7402,05F7,0316,7402,0400`. Only the host-owned tag13 record
 was updated for131E; original CPU and RAM were verified unchanged before
 continuing. Native config writes produce divisor29/high0/line-control70.
+The next guarded093C adapter now passes all eight native data transfers,
+7552..7802/completed7804. Actual112-byte payload equals the original100-byte
+startup stream plus native twelve-byte padding. At8352 the ring is drained
+(read/write112,amount0), but state3 still waits for playback completion. No B7
+has been generated. Combined stream/DSP validation passes493 tests with no
+skips; independent57-case review also passes. See the stream document for
+source/cursor/clock guards and evidence. A bounded silent endpoint is next.
 See [serial baud evidence](ot715-serial-baud.md). The installed91f27aa packages
 still predate these changes; a current rebuild and package validation are pending.
 

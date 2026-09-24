@@ -26,10 +26,12 @@ through the UI remain unproven.
 That fresh process predates the A800 serial model and stops at its first busy
 poll. A retained-guest diagnostic continuation with the current A800 model and
 guarded factory baud field131E passes original port initialization: control79,
-divisor0029 and line-control70. At tick7552 it next stops at PC00006022 on the
-sound data packet `093C,003B,1003,9204,7402,05F7,0316,7402,0400`. Its original
-producer and offline transport contract are being investigated. This further
-continuation is diagnostic evidence, not yet another integrated reset proof.
+divisor0029 and line-control70. The original selector-zero sound producer now sends eight guarded093C data
+transfers from7552 through7802, completing7804. Their112 bytes exactly match
+the original100-byte startup stream plus twelve bytes of native padding. The
+firmware continues to8352 with the ring drained and state3 waiting for sound
+completion. A bounded silent endpoint is being implemented. This continuation
+is diagnostic evidence, not yet another integrated reset proof.
 
 Strict diagnostics (`--no-factory-resource-fallback`) still stop at the erased
 resource record03FFE014 for tag10. Earlier blank frames came from a premature
@@ -76,8 +78,8 @@ B5/B7 lifecycle responses have not been synthesized.
 
 ## Validation and packaging
 
-The combined DSP, stream/control, guard, sleep, allocator, clock, audio, factory
-and selector selection passes **436 tests with no skips** using the external
+The combined DSP, stream/control/data, guard, sleep, allocator, clock, audio,
+factory and selector selection passes **493 tests with no skips** using the external
 image. A800 serial/machine checks pass25 tests with no skips. Baud/factory/range/flag/serial checks pass121 tests with no skips; an
 independent54-test review also passes, with one long reset test deselected. These overlapping selections are not a full-suite total.
 
@@ -91,7 +93,7 @@ All five protected installed user files are unchanged. Firmware/reference inputs
 are excluded from clean packages and commits. Rebuilding current executables
 and repeating package checks remains pending.
 
-Next: model the observed sound-data transfer, continue original execution,
+Next: complete the bounded silent startup-sound lifecycle, continue original execution,
 verify the integrated reset and native menu keys, then rebuild both executables.
 Evidence and HLE details: [handoff](docs/ot715-resume.md),
 [sound stream](docs/ot715-dsp-stream.md), [serial](docs/ot715-async-serial.md),

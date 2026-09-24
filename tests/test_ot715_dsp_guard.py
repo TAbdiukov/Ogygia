@@ -21,7 +21,8 @@ def guarded(firmware, tmp_path):
     ranges = (DspMailboxGuard.RANGES + DspMailboxGuard.SETUP_RANGES
               + DspMailboxGuard.SELECTOR_RANGES + DspMailboxGuard.AUDIO_RANGES
               + DspMailboxGuard.PARAMETER_RANGES + DspMailboxGuard.ACTIVATION_RANGES
-              + DspMailboxGuard.BOOT_STREAM_RANGES + DspMailboxGuard.STREAM_CONTROL_RANGES)
+              + DspMailboxGuard.BOOT_STREAM_RANGES + DspMailboxGuard.STREAM_CONTROL_RANGES
+              + DspMailboxGuard.STREAM_DATA_RANGES)
     for start, end, delta in ranges:
         if start < 0x3000000:
             machine.write(start, machine.firmware.data[start + delta:end + delta])

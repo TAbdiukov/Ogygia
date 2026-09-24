@@ -176,6 +176,91 @@ passed **436 tests in 177.01 seconds, with no skips**, using the external image.
 The run log is retained outside Git at
 `artifacts/ot715-dsp-checkpoint-tests.log`.
 
+## Native selector-zero stream data
+
+The next observed boundary was tick `7552`, PC `0x6022`, with nine original
+halfwords from `0x03097982..0x03097992`:
+
+```text
+093C 003B 1003 9204 7402 05F7 0316 7402 0400
+```
+
+**CONFIRMED:** for selector `0x0309872B=0`, `0x03CD89E4 -> 0x03CD8F32`
+checks the stream ring before taking `0x03CD8B10`. The original producer asks
+`0x131BC` for nine halfwords at template index `0x128`; `0x03CD8B2C` calls
+`0x03CD835E` to copy and consume fourteen ring bytes into packet offset two.
+It then writes literal header `0x093C` and trailer `0x0400`. An additional
+original store of `0x0400` at offset `0x22` lies outside this eighteen-byte
+transfer; the emulator does not transmit it. The trailer is not interpreted
+as an end-of-stream or success indication.
+
+The observed startup allocation is control object `0x0300A994`, whose `+0x0C`
+field points to ring descriptor `0x0300A9A8`. That descriptor contains halfword
+capacity, amount, read cursor and write cursor, followed by the data pointer
+`0x030134D0`. Capacity is `0x01F8` (504 bytes). After the first packet's native
+copy, amount was `0x56`, read cursor `0x0E`, and write cursor `0x64`.
+Original `0x03CD82D2` subtracts fourteen from the amount and advances the read
+cursor modulo capacity; `0x03CD830A` implements the corresponding bounded
+copy, including a split at the buffer end.
+
+For a nonempty tail shorter than fourteen bytes, original `0x03CD8F94` calls
+`0x03CD837E` to append bytes from its native padding source. The captured
+startup source is zero. This advances the ring's write cursor and amount
+before the normal fourteen-byte consumption; no host padding or pointer
+updates are needed. The original 100-byte `.SEQ` resource therefore produces
+eight packets, with twelve native padding bytes in the last one. Its in-band
+bytes remain opaque to the transport model.
+
+The adapter accepts the proven current format rather than a list of literal
+payloads: nine words, header `0x093C`, trailer `0x0400`, exact original source
+addresses, selector zero and the original state-three/action-seven context.
+The first read cursor is tied to this one startup stream's initial zero cursor.
+Each new publication must advance it by exactly fourteen bytes; payload must
+match those consumed ring bytes, including wrap. The original allocation,
+capacity, pointer bounds, amount and read/write relationship are checked,
+alongside the completed stream-control prerequisite, clock holds, code and
+table-derived action deadline. Completed transport counts bind successive
+authorizations so skipped or replayed consumption is rejected. A different
+stream allocation or playback restart remains unsupported.
+
+**STRONG INFERENCE:** the same unchanged selector-zero producer supports payloads
+satisfying this contract; acceptance does not establish their DSP semantics.
+The eight packets of the current startup stream have since been observed in
+the diagnostic continuation described below. **PROVISIONAL:** transport alone
+completes after two deterministic device ticks. It preserves the opaque packet
+without parsing stream data, producing audio, changing guest RAM or cursors,
+or inventing `B5`/`B7` responses. Mutable refill and action state may advance
+after staging; the reserved packet and original code remain checked throughout
+the delay.
+
+Native-producer tests execute the complete original `0x03CD89E4` path on both
+CPU-hook backends, using the external image's 100-byte resource, and verify all
+eight packets, queue descriptors, counts, cursor advancement, the extra store
+and short-tail padding. Independent unchanged-native helper tests cover a
+linear copy, exact-end wrap, split wrap and insufficient amount. Guard tests
+cover different consecutive payloads, allocation and ring corruption, skipped
+or replayed consumption, altered sources/code/state, and authorization across
+refill and delayed completion. Transport tests retain absent RX and verify
+timing, prerequisites and rejected packet shapes.
+
+The retained-guest live continuation observed **eight ordered data packets**
+published between ticks `7552` and `7802`, each completed two ticks later.
+Their 112 payload bytes exactly match the original 100-byte resource followed
+by twelve native zero-padding bytes. At tick `8352` there had been no further
+data publication: capacity remained 504, amount was zero, and both cursors were
+112. The original state-three/action-seven loop continued waiting. This proves
+native data production and transport across the complete captured stream; it
+does not prove playback completion or authorize a fabricated receive response.
+The diagnostic evidence is retained outside Git in
+`artifacts/ot715-offline-sleep-probe/stream-eof-transactions.json`,
+`stream-eof-context.json`, and the stream-data continuation snapshots. It is
+not a fresh-reset validation.
+
+The combined DSP stream/data/control, native-ring, activation, mailbox, guard,
+sleep, reservation, activation-clock, audio-setup, factory-block and selector
+selection passed **493 tests in 259.71 seconds, with no skips**, using the
+external image. Log: `artifacts/ot715-stream-data-tests.log` (outside Git).
+
 ## Fresh-reset validation
 
 A subsequent reset with both stream adapters (`ot715-stream-probe`) reaches
