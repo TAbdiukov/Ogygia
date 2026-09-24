@@ -19,6 +19,7 @@ from .analog_delay import ANALOG_DELAY_FIELDS, AnalogDelayGuard
 from .output_resources import OUTPUT_FIELDS, OutputResourceGuard
 from .sound_resources import SOUND_FIELDS, SoundResourceGuard
 from .sound_feature import SOUND_FEATURE_FIELDS, SoundFeatureGuard
+from .sound_cleanup import SoundCleanupGuard
 from .dsp_factory_block import DSP_FACTORY_FIELDS, DspFactoryBlockGuard
 from .serial_baud import SERIAL_BAUD_FIELDS, SerialBaudGuard
 
@@ -414,6 +415,7 @@ class FactoryResourceFallback:
         self.output_resources = OutputResourceGuard(self)
         self.sound_resources = SoundResourceGuard(self)
         self.sound_feature = SoundFeatureGuard(self)
+        self.sound_cleanup = SoundCleanupGuard(self)
         self.dsp_factory_block = DspFactoryBlockGuard(self)
         self.serial_baud = SerialBaudGuard(self)
         self.active = True
@@ -957,12 +959,14 @@ class FactoryResourceFallback:
                     output_resources=self.output_resources.snapshot(),
                     sound_resources=self.sound_resources.snapshot(),
                     sound_feature=self.sound_feature.snapshot(),
+                    sound_cleanup=self.sound_cleanup.snapshot(),
                     dsp_factory_block=self.dsp_factory_block.snapshot(),
                     serial_baud=self.serial_baud.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.sound_cleanup.close()
         self.serial_baud.close()
         self.dsp_factory_block.close()
         self.sound_feature.close()

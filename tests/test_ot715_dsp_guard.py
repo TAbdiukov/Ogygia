@@ -6,6 +6,7 @@ from ot715.dsp_factory_block import OUTPUT, PACKET_BYTES
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from ot715.sound_endpoint import SoundEndpoint
+from ot715.sound_cleanup import SoundCleanupGuard
 from phoneemu.errors import Trap
 from test_ot715_factory_resources import firmware  # noqa: F401
 
@@ -27,6 +28,7 @@ def guarded(firmware, tmp_path):
               + DspMailboxGuard.STREAM_RELEASE_RANGES)
     ranges += tuple((start, end, delta) for start, end, delta in SoundEndpoint.RANGES
                     if start < 0x03000000)
+    ranges += SoundCleanupGuard.RANGES
     for start, end, delta in ranges:
         if start < 0x3000000:
             machine.write(start, machine.firmware.data[start + delta:end + delta])
@@ -154,6 +156,24 @@ def stream_release_request(machine, guard):
     machine.cpu.branch(0x6023)
 
 
+def sound_cleanup_request(machine, guard):
+    """Successful-copy checkpoint; actual native producer is tested separately."""
+    stream_release_request(machine, guard)
+    machine.dsp_mailbox.stream_release = guard.STREAM_RELEASE
+    machine.dsp_mailbox.stream_release_completions = 1
+    pointer = 0x0307ECDE
+    cleanup = machine.factory_fallback.sound_cleanup
+    cleanup.requests = cleanup.enqueued = 1
+    cleanup.candidate = None
+    cleanup.queued[:] = [pointer]
+    machine.write(0x0307EBF8, b'\0\x83\0\0')
+    machine.write(pointer, b''.join(word.to_bytes(2, 'little') for word in guard.SOUND_CLEANUP_BATCH))
+    for index, word in enumerate(guard.SOUND_CLEANUP_BATCH):
+        machine.cpu.set_reg(1, pointer + 2 * index + 2)
+        guard.word_staged(0x06003804 + 4 * index, word)
+    machine.cpu.branch(0x6023)
+
+
 @pytest.mark.parametrize('packet', DspMailboxGuard.COMMANDS)
 def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, packet):
     machine, guard = guarded
@@ -168,6 +188,8 @@ def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, pa
         stream_stop_request(machine, guard)
     if packet == guard.STREAM_RELEASE:
         stream_release_request(machine, guard)
+    if packet == guard.SOUND_CLEANUP_BATCH:
+        sound_cleanup_request(machine, guard)
     if packet in guard.AUDIO_SETUPS:
         machine.write(0x0307EBF8, b''.join(word.to_bytes(2, 'little') for word in packet[1:]))
     if packet in (guard.SOUND_PARAMETER, guard.SOUND_BATCH):

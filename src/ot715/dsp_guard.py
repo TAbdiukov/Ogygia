@@ -12,6 +12,7 @@ class DspMailboxGuard:
     AUDIO_SETUPS = (AUDIO_SETUP, (0x035E, 0x8300, 0), (0x035E, 0x8304, 0))
     SOUND_PARAMETER = (0x0243, 0xE100)
     SOUND_BATCH = (0x035E, 0x8300, 0) + SOUND_PARAMETER
+    SOUND_CLEANUP_BATCH = (0x0243, 0xE0E7, 0x035E, 0x8300, 0)
     ACTIVATION_BATCH = (0x013A,) + FACTORY_PACKET + (0x0115,)
     ACTIVATION_SOURCES = (0x03097922,) + tuple(FACTORY_OUTPUT + 2 * index for index in range(11)) + (0x0309776E,)
     BOOT_STREAM_BATCH = (0x0437, 1, 0x1CBA, 0, 0x04F5, 0x1458, 0, 0xFF)
@@ -29,7 +30,8 @@ class DspMailboxGuard:
     STREAM_CAPACITY = 0x01F8
     COMMANDS = ((0x012B,), (0x0437, 1, 0x3024, 1), (0x0336, 1, 0x3023),
                 RESOURCE_SETUP, SELECTOR, SOUND_PARAMETER, SOUND_BATCH, ACTIVATION_BATCH,
-                BOOT_STREAM_BATCH, STREAM_CONTROL, STREAM_STOP, STREAM_RELEASE) + AUDIO_SETUPS
+                BOOT_STREAM_BATCH, STREAM_CONTROL, STREAM_STOP, STREAM_RELEASE,
+                SOUND_CLEANUP_BATCH) + AUDIO_SETUPS
     # Copied low code is derived from the original scatterload source, not
     # regenerated from the C representation. Include tables/literal pools.
     RANGES = ((0x5808, 0x64A4, 0x507188),
@@ -174,6 +176,8 @@ class DspMailboxGuard:
         self.stream_stop_consumed = 0
         self.stream_release_inflight = None
         self.stream_release_consumed = 0
+        self.sound_cleanup_inflight = None
+        self.sound_cleanup_consumed = 0
         self.sound_endpoint = SoundEndpoint(machine)
         self.transmitted_words = {}
 
@@ -194,6 +198,8 @@ class DspMailboxGuard:
             return self._stream_stop(packet)
         if packet == self.STREAM_RELEASE:
             return self._stream_release(packet)
+        if packet == self.SOUND_CLEANUP_BATCH:
+            return self._sound_cleanup(packet)
         if DspMailbox.is_stream_data(packet):
             return self._stream_data(packet)
         if packet in (self.SOUND_PARAMETER, self.SOUND_BATCH):
@@ -286,6 +292,14 @@ class DspMailboxGuard:
         return True
 
     def staged(self, packet):
+        if tuple(packet) == self.SOUND_CLEANUP_BATCH:
+            self(packet)
+            if self.sound_cleanup_inflight is not None:
+                raise Trap('OT715 DSP sound cleanup authorization already reserved')
+            pointer = self.transmitted_words[0][0]
+            self.machine.factory_fallback.sound_cleanup.reserve(pointer)
+            self.sound_cleanup_consumed = 1
+            self.sound_cleanup_inflight = tuple(packet)
         if tuple(packet) == self.STREAM_RELEASE:
             self(packet)
             if self.stream_release_inflight is not None:
@@ -333,6 +347,11 @@ class DspMailboxGuard:
             self.parameter_inflight = (tuple(packet), pointer)
 
     def completed(self, packet):
+        if tuple(packet) == self.SOUND_CLEANUP_BATCH:
+            if self.sound_cleanup_inflight != tuple(packet):
+                raise Trap('OT715 DSP sound cleanup completion has no reserved authorization')
+            self.machine.factory_fallback.sound_cleanup.complete()
+            self.sound_cleanup_inflight = None
         if tuple(packet) == self.STREAM_RELEASE:
             if self.stream_release_inflight != tuple(packet):
                 raise Trap('OT715 DSP stream release completion has no reserved authorization')
@@ -510,6 +529,37 @@ class DspMailboxGuard:
                 or frame >= 0x297000 or machine.u32(0x03093DAC) != frame
                 or machine.read(0x03093FA4, 8) != b'\x37\4\1\0\xba\x1c\1\0'):
             raise Trap('OT715 DSP stream release native cleanup, clock or action context differs')
+        return True
+
+    def _sound_cleanup(self, packet):
+        cleanup = self.machine.factory_fallback.sound_cleanup
+        cleanup.validate()
+        for address, expected in self.audio_code + self.parameter_code:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 DSP sound cleanup original code changed at {address:#010x}')
+        # Mutable queue slots, event storage and configuration can be reused
+        # after publication. The successfully copied native token is one-use.
+        if self.sound_cleanup_inflight is not None:
+            if self.sound_cleanup_inflight != packet:
+                raise Trap('OT715 DSP sound cleanup authorization reserved for a different transfer')
+            return True
+        machine, cpu = self.machine, self.machine.cpu
+        first = self.transmitted_words.get(0)
+        pointer = first[0] if first else None
+        expected = {index: (pointer + 2 * index, word) for index, word in enumerate(packet)} if pointer is not None else {}
+        if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
+                or pointer is None or not cleanup.QUEUE_BASE <= pointer <= cleanup.QUEUE_END - 10
+                or self.transmitted_words != expected or cleanup.queued != [pointer]
+                or cleanup.candidate is not None or cleanup.enqueued != 1):
+            raise Trap('OT715 DSP sound cleanup lacks its original successful queue sources')
+        mailbox, endpoint = machine.dsp_mailbox, self.sound_endpoint
+        if (self.sound_cleanup_consumed or mailbox.stream_release_completions != 1
+                or mailbox.stream_release != self.STREAM_RELEASE
+                or mailbox.sound_cleanup_completions != 0
+                or endpoint.completions != 1 or endpoint.acknowledgements != 1
+                or endpoint.reply_pending):
+            raise Trap('OT715 DSP sound cleanup requires its first completed startup release')
+        self(packet[2:])  # Original035E follows the signed cleanup parameter.
         return True
 
     def _stream_data(self, packet):

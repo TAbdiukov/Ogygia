@@ -52,6 +52,19 @@ Raw review also corrects the old5011 theory: successful-start100A can produce
 that UI reply; completion100B takes a different notification path. Current UI
 waits must be observed, not inferred from the older pending-request snapshot.
 
+The new sound-cleanup observer now verifies originalC046A4 ->C029E2 and
+successful57C6 copy before admitting0243/E0E7 +035E/8300/0. It uses a separate
+one-use token from mode11 initialization. Diagnostic continuation completes
+the27th DSP transfer at7850, resumes original1922/1005 processing at7874 and
+reaches8891: ADCchannel6 lacks a configured sample (CE/36, startC1BAC0).
+Protected NOR remains unchanged; the original startup image has animated
+through five changed captures. This is still not an interactive menu.
+The old guest's observer token was reconstructed only from its recorded
+native entry/copy/return proof; a fresh integrated reset is running separately.
+At7848 the UI task7 outer IRQ frame resumesC30E7A inside its native pixel-fill
+loop, with empty deferred queues. No further5011 startup bypass is justified.
+See [cleanup evidence](ot715-sound-cleanup.md).
+
 ## Earlier radio omission and DSP checkpoints
 
 

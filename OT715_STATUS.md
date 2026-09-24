@@ -33,9 +33,10 @@ firmware continues to8352 with the ring drained and state3 waiting for sound
 completion. A bounded silent endpoint now returns one B7/ID0 only after that exact
 stream and original EOF state are verified. Native RX and acknowledgement execute, followed by the original0225/2 stop
 and0437/1/1CBA/1 release. Their silent transports complete at7820 and7844.
-The current boundary at7848 is the cleanup batch0243/E0E7 +035E/8300/0;
-its original successful queue copy has been captured and separate authorization
-is being implemented. These later continuations remain diagnostic
+The cleanup batch0243/E0E7 +035E/8300/0 now completes at7850, authorized by
+its original successful queue copy. Original sound-service timers and messages
+continue. At8891 the next boundary is an unconfigured ADC channel6 request,
+CE/36 fromC1BAC0. Its consumer is under investigation. These later continuations remain diagnostic
 evidence; the fresh baud reset independently proves port initialization and
 startup rendering through7552.
 
@@ -82,13 +83,18 @@ and warm-reset retention remain unresolved. Timing uses deterministic instructio
 slices rather than exact CPU cycles. Sound is silent. A one-use B7 completion is limited to the exact100-byte
 startup stream after112 bytes of native transport and validated EOF. Its
 ID comes from the accepted04F5 request; B5 and general audio decoding remain
-unmodeled. Original receive dispatch and cleanup execute.
+unmodeled. Original receive dispatch and cleanup execute. A separate one-use
+observer authorizes the native1919 cleanup parameter; it does not manufacture
+queue entries or replace the producer. The observed contiguous five-word batch
+completes silently after two device ticks, without an invented reply.
 
 ## Validation and packaging
 
 The broad DSP, stream, endpoint, clock, factory, resource, serial and sound
 selection passes **1,044 tests with no skips** using the external image, with
 source frozen at7c7ccdf. Later stop/release checks pass283 tests with no skips;
+a cleanup/helper and existing mode11 selection passes100, and cleanup transport/
+shared mailbox checks pass242 plus two later source-boundary cases, no skips;
 a preceding stop/endpoint selection passes328. These are overlapping runs. A800 serial/machine checks pass25 tests with no skips. Baud/factory/range/flag/serial checks pass121 tests with no skips; an
 independent54-test review also passes, with one long reset test deselected. A further85 endpoint/native checks and6 mailbox integration cases pass with
 no skips, including real staging, ring refill, padding and all14 native B7
@@ -104,11 +110,14 @@ All five protected installed user files are unchanged. Firmware/reference inputs
 are excluded from clean packages and commits. Rebuilding current executables
 and repeating package checks remains pending.
 
-Next: authorize the observed native cleanup batch, continue original execution,
-verify the integrated reset and native menu keys, then rebuild both executables.
+Next: model the observed channel6 ADC request, verify the integrated reset and
+native menu keys, then rebuild both executables. A current fresh-reset run is
+in progress. The saved UI interrupt frame at7848 resumes original pixel drawing;
+there is no evidence of a remaining5011 startup wait at that point.
 Evidence and HLE details: [handoff](docs/ot715-resume.md),
 [sound stream](docs/ot715-dsp-stream.md), [silent endpoint](docs/ot715-sound-endpoint.md),
 [stop/release](docs/ot715-dsp-stream-stop.md), [serial](docs/ot715-async-serial.md),
+[sound cleanup](docs/ot715-sound-cleanup.md),
 [baud field](docs/ot715-serial-baud.md),
 [offline sleep](docs/ot715-offline-radio-sleep.md),
 [activation clock](docs/ot715-activation-clock.md),
