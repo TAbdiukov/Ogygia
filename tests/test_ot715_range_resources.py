@@ -77,8 +77,8 @@ def test_external_range_selector_guards_reject_changed_records_or_consumers(cont
         controls.call(entry, controls.range_handle, 0x131A, 0x00100088)
 
 
-def test_external_neighboring_range_resource_remains_unknown(controls):
-    with pytest.raises(Trap, match='no typed value for resource 0x131e'):
+def test_external_neighboring_serial_resource_rejects_wrong_caller(controls):
+    with pytest.raises(Trap, match='exact native serial caller'):
         controls.call(0x03C215BC, controls.range_handle, 0x131E, 0x00100084)
 
 

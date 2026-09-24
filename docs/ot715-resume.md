@@ -2,9 +2,28 @@
 
 Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
 current milestone and limitation. A recognizable original startup frame now
-exists in a retained-guest diagnostic; an interactive menu is not established. LG and generic CPU production code remain unchanged.
+is proven from a fresh reset; an interactive menu is not established. LG and generic CPU production code remain unchanged.
 
-## Verified radio omission and current DSP boundary
+## Latest fresh-reset checkpoint
+
+`artifacts/ot715-stream-probe` now confirms the original startup image from
+reset at7536:38 task contexts,431 context switches,16 completed DSP transfers,
+5700 GUI stores,1900 LCD word writes and all15,000 pixels. Protected NOR is
+unchanged. Packed LCD SHA256 is
+`d55ef02e12b6974cf736e859e01150a875c6805a446e9672b696cb2eb07df558`.
+This supersedes the earlier diagnostic-only screen evidence below. It is a
+startup screen, not yet an interactive menu.
+
+A subsequent retained-guest continuation passes A800 initialization and the
+original131E baud setter, then stops at7552/00006022 on sound data packet
+`093C,003B,1003,9204,7402,05F7,0316,7402,0400`. Only the host-owned tag13 record
+was updated for131E; original CPU and RAM were verified unchanged before
+continuing. Native config writes produce divisor29/high0/line-control70.
+See [serial baud evidence](ot715-serial-baud.md). The installed91f27aa packages
+still predate these changes; a current rebuild and package validation are pending.
+
+## Earlier radio omission and DSP checkpoints
+
 
 Fresh tracing now confirms both uninitialized radio inputs:137EE reads2117
 through null03098630 (so its0231 parameter0018 is vector data), and1610E reads
@@ -36,8 +55,7 @@ A subsequent fresh reset now confirms client6, both omissions and the same
 7480 eight-word stream boundary with protected NOR unchanged. LG source400 passes all15 milestones,
 two keys and unchanged frame; generic/LG code remains unchanged.
 The integrated twelve-file DSP/clock selection passes436 tests with no skips
-(177.01s); original packet producers execute in the new tests. A fresh reset
-with both stream transports is running inot715-stream-probe.
+(177.01s); original packet producers execute in the new tests. The subsequent fresh reset is recorded in the latest checkpoint above.
 See [offline radio sleep](ot715-offline-radio-sleep.md) and
 [sound stream](ot715-dsp-stream.md).
 

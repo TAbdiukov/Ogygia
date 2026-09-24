@@ -175,3 +175,16 @@ reservation, activation-clock, audio-setup, factory-block and selector selection
 passed **436 tests in 177.01 seconds, with no skips**, using the external image.
 The run log is retained outside Git at
 `artifacts/ot715-dsp-checkpoint-tests.log`.
+
+## Fresh-reset validation
+
+A subsequent reset with both stream adapters (`ot715-stream-probe`) reaches
+tick7536 and431 context switches, completes16 DSP transfers, and renders the
+same recognizable Alcatel startup screen. Original graphics execute5700 GUI
+stores and1900 LCD word writes covering all15,000 pixels. Packed LCD SHA256:
+`d55ef02e12b6974cf736e859e01150a875c6805a446e9672b696cb2eb07df558`.
+Protected NOR is unchanged. This establishes the startup image from reset,
+superseding the diagnostic-only limitation above; it does not establish an
+interactive menu or audio playback. The process predates the A800 model and
+stops at its first busy poll. Captures remain outside Git under
+`artifacts/ot715-stream-probe/`.

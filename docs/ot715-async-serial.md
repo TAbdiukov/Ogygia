@@ -53,11 +53,13 @@ completion events, host serial traffic, or generated IRQs.
 Retaining control `0x79` **does not mean its interrupt behavior is implemented**.
 In particular, transmit-empty interrupt generation after enabling bit five is
 unresolved. The bounded native TX path did not reveal a control-bit-five clear:
-it changes separate interrupt-controller and queue state on exhaustion.
+it changes separate control-register and queue state on exhaustion.
 Native channel-one initialization passes `3` through
 `0x77AE -> 0x2EF48 -> 0x03CEFA60`, whose original shift/store sets bit three
-at `0x06000010`; its relationship to UART TX/RX interrupt outputs still needs
-verification. No speculative source mapping or `IIR=4` is supplied.
+at `0x06000010`. That is outside the confirmed interrupt-controller block at
+`0x06002800` and is currently generic shadow storage; a peripheral-clock gate
+is one possible interpretation. This write does not establish a UART IRQ
+identity. No speculative interrupt source mapping or `IIR=4` is supplied.
 
 This is a diagnostic initialization boundary, not complete UART support.
 Snapshots and trace events state the interrupt limitation. The next actual

@@ -104,6 +104,6 @@ def test_external_changed_code_after_native_cache_initialization_stops_consumer(
         flags.call(RESOURCE_131D_CONSUMER, 0, 0, 0xDEAD0000, 8)
 
 
-def test_external_neighboring_unknown_resource_still_traps(flags):
-    with pytest.raises(Trap, match='no typed value'):
+def test_external_neighboring_serial_resource_rejects_wrong_caller(flags):
+    with pytest.raises(Trap, match='exact native serial caller'):
         flags.call(0x03C215BC, 0, 0x131E, 0x00100084)
