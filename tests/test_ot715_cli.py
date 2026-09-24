@@ -56,7 +56,7 @@ def lifecycle(monkeypatch, tmp_path):
     events = []
     state = SimpleNamespace(result='window_closed', run_error=None, init_error=None,
                             capture_error=None, save_error=None, traces=[], kwargs=None,
-                            run_args=None, ui=None, events=events)
+                            run_args=None, run_results=[], run_calls=[], ui=None, events=events)
     output = tmp_path / 'output'
 
     class Trace:
@@ -82,10 +82,11 @@ def lifecycle(monkeypatch, tmp_path):
 
         def run(self, limit, **kwargs):
             state.run_args = (limit, kwargs)
+            state.run_calls.append(state.run_args)
             events.append('run')
             if state.run_error is not None:
                 raise state.run_error
-            return state.result
+            return state.run_results.pop(0) if state.run_results else state.result
 
         def read(self, address, width):
             pytest.fail('Mock display must not read firmware')
@@ -193,6 +194,37 @@ def test_display_capture_failure_still_saves_nor_closes_window_and_trace(lifecyc
                                  'window_close', 'snapshot', 'trace_close']
     assert 'capture display: capture path unavailable' in lifecycle.summary()['result']
     assert lifecycle.summary()['exit_status'] == 1
+
+
+def test_default_window_continues_across_budgets_until_user_closes(lifecycle):
+    lifecycle.run_results = ['budget_exhausted', 'budget_exhausted', 'window_closed']
+    assert lifecycle.invoke() == 0
+    assert [limit for limit, _ in lifecycle.run_calls] == [1000] * 3
+    assert all(options['ui'] is lifecycle.ui for _, options in lifecycle.run_calls)
+    assert lifecycle.events == ['run', 'run', 'run', 'flash_restore', 'flash_save',
+                                'display_capture', 'window_close', 'snapshot', 'trace_close']
+    assert lifecycle.summary()['result'] == 'window_closed'
+
+
+def test_headless_default_remains_bounded(lifecycle):
+    lifecycle.result = 'budget_exhausted'
+    assert lifecycle.invoke('--headless') == 2
+    assert lifecycle.run_calls == [(10000, {'quantum': None, 'ui': None})]
+
+
+def test_explicit_unlimited_headless_run_stops_at_native_milestone(lifecycle):
+    lifecycle.run_results = ['budget_exhausted', 'MILESTONE_FIRST_UI_KEY_EVENT']
+    assert lifecycle.invoke('--headless', '--max-quanta', '0') == 0
+    assert [limit for limit, _ in lifecycle.run_calls] == [1000, 1000]
+    assert lifecycle.summary()['result'] == 'MILESTONE_FIRST_UI_KEY_EVENT'
+
+
+def test_negative_run_budget_fails_before_opening_outputs(lifecycle):
+    with pytest.raises(SystemExit) as error:
+        lifecycle.invoke('--max-quanta', '-1')
+    assert error.value.code == 2
+    assert lifecycle.events == []
+    assert not lifecycle.output.exists()
 
 
 def test_save_failure_still_captures_and_closes_trace(lifecycle):

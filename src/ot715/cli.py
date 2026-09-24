@@ -58,7 +58,8 @@ def build_parser():
     parser.add_argument('--output', default='artifacts/ot715-latest')
     parser.add_argument('--profile', choices=['alcatel-ot715'], default='alcatel-ot715')
     parser.add_argument('--config', help='OT715 JSON profile (see profiles/alcatel-ot715.json)')
-    parser.add_argument('--max-quanta', type=int, default=10000)
+    parser.add_argument('--max-quanta', type=int, default=None,
+                        help='Run budget; 0 is unlimited (default: window unlimited, headless 10000)')
     parser.add_argument('--quantum', type=int)
     parser.add_argument('--nvram', help='Sparse NOR delta state; defaults to output/ot715.nv')
     parser.add_argument('--fresh-nvram', action='store_true', help='Start from supplied image without saved deltas')
@@ -76,6 +77,9 @@ def build_parser():
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.max_quanta is not None and args.max_quanta < 0:
+        parser.error('--max-quanta must be nonnegative; use 0 for an unlimited run')
+    budget = args.max_quanta if args.max_quanta is not None else (10000 if args.headless else 0)
     output = Path(args.output)
     nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
     try:
@@ -100,7 +104,13 @@ def main(argv=None):
                               fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram)
         if not args.headless:
             ui = OT715Window(machine.display, machine.keypad, scale=profile.scale)
-        result = machine.run(args.max_quanta, quantum=args.quantum, ui=ui)
+        # Reuse the same machine across bounded internal slices. A windowed
+        # phone session ends on close, a requested milestone or a diagnostic,
+        # rather than expiring soon after its lengthy native startup.
+        while True:
+            result = machine.run(budget or 1000, quantum=args.quantum, ui=ui)
+            if budget or result != 'budget_exhausted':
+                break
         status = 2 if result == 'budget_exhausted' else 0
     except (Trap, ValueError, OSError) as error:
         result = str(error)

@@ -120,6 +120,9 @@ Conflicting model choices are rejected. LG retains its existing features.
 ```
 
 Use `--stop-at MILESTONE_THUMB_BOOTSTRAP` for a bounded early boot check.
+OT windowed sessions continue until the window is closed, a requested milestone
+is reached or a diagnostic stops execution. Headless runs default to 10,000
+quanta; `--max-quanta N` sets an explicit budget, and zero removes the limit.
 Use `--machine alcatel-ot715` to select the OT-715 loader explicitly, or
 `--machine lg-w5200` to force LG's existing loading conventions.
 The OT-715 profile enables narrowly guarded factory-resource HLE by default.
