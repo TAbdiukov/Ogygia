@@ -15,6 +15,7 @@ from .watcher_resources import WATCHER_FIELDS, AnalogWatcherGuard
 from .analog_requests import ANALOG_REQUEST_FIELDS, AnalogRequestGuard
 from .analog_flags import ANALOG_FLAG_FIELDS, AnalogFlagsGuard
 from .analog_control import ANALOG_CONTROL_FIELDS, AnalogControlGuard
+from .analog_delay import ANALOG_DELAY_FIELDS, AnalogDelayGuard
 from .output_resources import OUTPUT_FIELDS, OutputResourceGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
@@ -106,6 +107,7 @@ ANALOG_FIELDS = MappingProxyType({
     **ANALOG_REQUEST_FIELDS,
     **ANALOG_FLAG_FIELDS,
     **ANALOG_CONTROL_FIELDS,
+    **ANALOG_DELAY_FIELDS,
     0: struct.pack('<H', ANALOG_ANCHORS[0]), 1: struct.pack('<H', ANALOG_ANCHORS[1]),
     **{index: struct.pack('<4H', *([_normalized_voltage(value)] * 4))
        for index, value in ANALOG_THRESHOLD_MV.items()},
@@ -380,6 +382,7 @@ class FactoryResourceFallback:
         self.analog_requests = AnalogRequestGuard(self)
         self.analog_flags = AnalogFlagsGuard(self)
         self.analog_control = AnalogControlGuard(self)
+        self.analog_delay = AnalogDelayGuard(self)
         self.output_resources = OutputResourceGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
@@ -497,6 +500,8 @@ class FactoryResourceFallback:
             self.analog_flags.field()
         if tag == 0x11 and index in ANALOG_CONTROL_FIELDS:
             self.analog_control.field(index, length=length)
+        if tag == 0x11 and index in ANALOG_DELAY_FIELDS:
+            self.analog_delay.field(length=length)
         if tag == 0x30:
             self.task_resources.field(identifier, length=length)
         if tag == 0x13 and index in OUTPUT_FIELDS:
@@ -889,12 +894,14 @@ class FactoryResourceFallback:
                     analog_requests=self.analog_requests.snapshot(),
                     analog_flags=self.analog_flags.snapshot(),
                     analog_control=self.analog_control.snapshot(),
+                    analog_delay=self.analog_delay.snapshot(),
                     output_resources=self.output_resources.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
         self.output_resources.close()
+        self.analog_delay.close()
         self.analog_control.close()
         self.analog_flags.close()
         self.analog_requests.close()
