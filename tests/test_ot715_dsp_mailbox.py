@@ -96,7 +96,10 @@ def test_split_and_bulk_time_have_the_same_transaction_and_operation_deadlines()
 
 @pytest.mark.parametrize('packet', [(0x012C,), (0x0437, 1, 0x3025, 1),
                                     (0x0437, 2, 0x3024, 1), (0x0437, 1, 0x3024, 0),
-                                    (0x0336, 1, 0x3024)])
+                                    (0x0336, 1, 0x3024), (0x045D, 3, 0x03FE, 0xA000),
+                                    (0x045D, 4, 0x03FE, 0xA002),
+                                    (0x027C, 0xFF05), (0x027C, 0x0006),
+                                    (0x035E, 0, 0), (0x035E, 0x8000, 1)])
 def test_unknown_commands_and_address_variants_do_not_create_success(packet):
     mailbox = device()
     for index, word in enumerate(packet):
@@ -116,6 +119,79 @@ def test_diagnostic_read_without_start_and_overlapping_start_are_explicit_blocke
     mailbox.advance(2)
     with pytest.raises(Trap, match='operation is pending'):
         stage(mailbox, mailbox.START)
+
+
+def test_resource_setup_requires_completed_diagnostic_then_finishes_without_reply_or_irq():
+    timer = FrameTimer(InterruptController(), offline=True)
+    mailbox = device(frame_timer=timer)
+    with pytest.raises(Trap, match='before the native diagnostic completes'):
+        stage(mailbox, mailbox.RESOURCE_SETUP)
+    # A rejected packet cannot be republished; use a fresh device for the
+    # complete ordered transaction sequence.
+    mailbox = device(frame_timer=timer)
+    publish(mailbox, mailbox.START)
+    mailbox.advance(4)
+    assert mailbox.selftest_complete
+    sequence = mailbox.sequence
+    publish(mailbox, mailbox.RESOURCE_SETUP)
+    assert mailbox.resource_setup is None
+    mailbox.advance(1)
+    assert mailbox.resource_setup is None and mailbox.active is not None
+    mailbox.advance(1)
+    assert mailbox.resource_setup == (4, 0x03FE, 0xA000)
+    assert mailbox.active is None and mailbox.control == 0
+    assert mailbox.reply is None and mailbox.replies == mailbox.acknowledgements == 0
+    assert mailbox.sequence == sequence + 1 and mailbox.completed == 2
+    assert not timer.response_pending and timer.irq.pending == 0
+    with pytest.raises(Trap, match='without a completed reply'):
+        mailbox.read(mailbox.HEADER, 2)
+
+
+def test_selector_reply_follows_exact_prior_setup_and_elapsed_transaction_time():
+    with pytest.raises(Trap, match='before its completed resource setup'):
+        stage(device(), DspMailbox.SELECTOR)
+    timer = FrameTimer(InterruptController(), offline=True)
+    mailbox = device(frame_timer=timer)
+    publish(mailbox, mailbox.START)
+    mailbox.advance(4)
+    publish(mailbox, mailbox.RESOURCE_SETUP)
+    mailbox.advance(2)
+    publish(mailbox, mailbox.SELECTOR)
+    mailbox.advance(1)
+    assert mailbox.reply is None and mailbox.selector is None
+    assert not timer.response_pending
+    mailbox.advance(1)
+    assert mailbox.selector == 6 and timer.response_pending
+    assert timer.read(timer.TIMER_STATUS, 2) == 2
+    # Request's FF is not an incoming status. The original parser expects
+    # the requested selector in low8 and an explicit offline result in high8.
+    assert consume(mailbox) == (0x02A8, 6)
+    assert mailbox.replies == mailbox.acknowledgements == 1
+
+
+@pytest.mark.parametrize('packet', DspMailbox.AUDIO_SETUPS)
+def test_exact_audio_configuration_retains_words_after_selection_without_faking_a_reply(packet):
+    with pytest.raises(Trap, match='before its completed selector transaction'):
+        stage(device(), packet)
+    timer = FrameTimer(InterruptController(), offline=True)
+    mailbox = device(frame_timer=timer)
+    publish(mailbox, mailbox.START)
+    mailbox.advance(4)
+    publish(mailbox, mailbox.RESOURCE_SETUP)
+    mailbox.advance(2)
+    publish(mailbox, mailbox.SELECTOR)
+    mailbox.advance(2)
+    assert consume(mailbox) == (0x02A8, 6)
+    timer.read(timer.TIMER_STATUS, 2)
+    publish(mailbox, packet)
+    assert mailbox.audio_setup is None
+    mailbox.advance(1)
+    assert mailbox.audio_setup is None
+    mailbox.advance(1)
+    assert mailbox.audio_setup == packet[1:]
+    assert mailbox.active is None and mailbox.reply is None and mailbox.control == 0
+    assert mailbox.replies == mailbox.acknowledgements == 1
+    assert not timer.response_pending and timer.irq.pending == 0
 
 
 def test_strict_mode_and_missing_or_expired_consumer_guard_reject_response():

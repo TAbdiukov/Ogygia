@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from ot715.machine import OT715Machine
+from test_ot715_factory_resources import firmware  # noqa: F401
 
 
 def test_external_reset_completes_native_dsp_and_clock_checks(tmp_path):
@@ -43,3 +44,36 @@ def test_external_reset_completes_native_dsp_and_clock_checks(tmp_path):
     assert bytes(machine.flash.data[0xF0000:]) == raw[0xF0000:]
     assert machine.read(0x03C00000, 0x400000) == raw[0x200000:]
     assert firmware.read_bytes() == raw
+
+
+def test_external_reset_action_irq_runs_setup_callback_and_receives_selector_reply(firmware, tmp_path):
+    machine = OT715Machine(firmware, output_dir=tmp_path)
+    received = []
+
+    def original_command_ring(uc, address, size, data):
+        # R0 is an array of packet pointers, R1 is the number of packets.
+        packet = machine.read(machine.u32(machine.cpu.reg(0)), 4)
+        if packet[0] != 0xA8:
+            return
+        received.append(packet)
+        machine.pending = ('stop', 'native selector response reached command ring')
+        uc.emu_stop()
+
+    hook = machine._code_hook(original_command_ring, 0x03C1A1C4)
+    try:
+        assert machine.run(1400) == 'native selector response reached command ring'
+        assert received == [b'\xa8\x02\x06\0']
+        assert machine.frame_timer.action_arms == machine.frame_timer.action_expirations == 1
+        mailbox = machine.dsp_mailbox
+        assert (mailbox.published, mailbox.completed, mailbox.replies,
+                mailbox.acknowledgements) == (5, 5, 3, 3)
+        assert mailbox.resource_setup == (4, 0x03FE, 0xA000) and mailbox.selector == 6
+        assert mailbox.reply is None and mailbox.active is None
+        # Only original callback CC7CD8 can make this queue ready. No test or
+        # compatibility device writes its flag or invokes the callback.
+        assert machine.read(0x0308159C, 1) == b'\1'
+        assert machine.milestones['MILESTONE_SCHEDULER_RUNNING']
+        assert bytes(machine.flash.data[0xF0000:]) == machine.firmware.data[0xF0000:]
+    finally:
+        machine.uc.hook_del(hook)
+        machine.flash_bus.close()

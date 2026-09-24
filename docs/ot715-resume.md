@@ -4,7 +4,35 @@ Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
 current milestone and limitation. No recognizable frame or interactive menu is
 established yet. LG and generic CPU production code remain unchanged.
 
-## Latest checkpoint (supersedes the older boundaries below)
+## Action timer and DSP checkpoint (latest)
+
+The former sound-service stall was caused by shadowed action countdown
+06006014/18. The new 18-bit counter expires through400C.bit2 and executes
+original8622 -> CA2C -> CC7CE0. DSP045D setup has no reply; its original deferred
+callback makes the selector queue ready. Exact027C/FF06 gets delayed02A8/0006;
+original parsing and C1E0FA callbacks run. Native1916 reaches C043B2 -> C043A2
+and restores event set1005. Queued sound events then execute normally.
+
+The three literal audio table rows at C464D8..C46504 are the only accepted
+035E configurations; they are retained silently with no fabricated RX packet.
+Native software timers handle the caller's next transition. Both observed
+8000/0000 and8300/0000 complete. The latest source reset reaches tick7301,
+325 switches and missing resource1706 in native C046F0 -> C0477C. No GUI writes
+or recognizable frame yet. Protected NOR is unchanged. See the new
+[action](ot715-action-timer.md) and [DSP](ot715-dsp-resource-setup.md) evidence.
+
+Both rebuilt debug/release packages pass default-HLE1300 original-reset/action/
+selector checks, strict OT startup/blocker checks, all15 LG400 milestones,
+two key callbacks, unchanged frame hash, runtime self-tests and clean audits.
+All five protected installed user files remain unchanged. Source code remains
+isolated to OT; generic CPU and LG production files are unchanged.
+
+Ignored evidence: ot715-audio-table-probe, ot715-action-audio-default-packages.json,
+ot715-action-audio-package-{debug,release}.log, ot715-action-audio-package-audit-*.json.
+The 1706 raw consumer loads an unsigned byte indexed by saved0307EB88; index0
+was observed. Avoid treating the decompiler's constant-index rendering as fact.
+
+## Previous checkpoint (superseded by action/DSP work)
 
 Source and both executables include the late automatic startup-key release
 (be5745c) and explicit virtual flash query identity (c5cbd3a). The original UI

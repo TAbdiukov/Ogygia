@@ -7,20 +7,21 @@ only for OT-715; LG and generic CPU production code are unchanged by this work.
 
 ## Boot progress and current boundary
 
-The current release completes a clean 12,000-quantum reset run without a trap:
-367 context switches and 307 native idle/wake/restore cycles. Its automatic
-power contact releases at tick 7299, after the original UI startup check accepts
-it. The original NOR identification routine then completes using the explicit
-virtual flash identity. Both earlier blockers are resolved in this run.
+The latest real-reset run reaches tick7301 and 325 native context switches.
+The previously stalled action countdown now fires through source-zero bit2;
+the original action collector, dispatcher and completion callback execute.
+The DSP resource setup completes without an invented reply, and two bounded
+selector responses pass through original RX parsing and callbacks. Native
+event1916 restores event set1005 and releases queued sound-service work.
+Two original audio table configurations complete as silent, delayed writes.
 
-The UI is now waiting inside a synchronous native startup request
-(outgoing 5010, expected 5011, class 4/service 1/operation 90). Its renderer is
-waiting for a draw request. The owned 100x150 GUI allocation is recognized,
-but this corrected startup path has not written GUI pixels or sent an LCD frame.
-The exact missing reply/dependency is under investigation; no reply is invented.
-A separate source run reached tick 12099/377 switches with a physical Select
-press and release. Both keypad IRQs occurred, but no native UI key consumption
-was observed.
+The current blocker is missing factory field **1706**, requested by original
+sound configuration routine `03C046F0` at tick7301. Its byte-table consumer is
+`03C04782`; its physical calibration and original factory values are unknown.
+This run has no GUI pixel writes or LCD frame. The owned 100x150 allocation is
+recognized, but a recognizable UI and native key consumption remain unproven.
+The earlier 12,000-quantum run without a trap was stalled behind the missing
+action timer; it did not establish equivalent progress.
 
 Furthest historical milestone: **MILESTONE_FIRST_FRAMEBUFFER_WRITE**. An earlier
 startup path reached 3800 native GUI stores and all 15,000 LCD pixels; both
@@ -36,7 +37,7 @@ resource record 03FFE014 for tag 10.
 - Separate raw loader, vectors, executable aliases and provisional low-RAM
   remap; original instructions perform scatter loading and RTOS initialization.
 - IRQ controller, compare timers, free-running/frame timebases, native software
-  timers and idle/wake. Pending interrupts follow the original outer gate load.
+  timers, the independent 18-bit action countdown and idle/wake. Pending interrupts follow the original outer gate load.
 - Real keypad matrix and IRQ2, automatic startup contact, and passive observation
   of native Select/Down consumption. `--no-auto-power-on` disables the contact.
 - LCD command/GRAM backend and observer of the owned native 3800-byte 100x150
@@ -46,8 +47,9 @@ resource record 03FFE014 for tag 10.
   firmware code and resources remain protected.
 - Default HLE supplies guarded missing factory resources, virtual battery/ID
   ADC inputs, a sixfold virtual CPU clock selector, silent audio/output setup,
-  bounded serial/power handshakes and three delayed offline DSP transactions.
-  Original clock/DSP self-tests and native callbacks execute.
+  bounded serial/power handshakes and delayed offline DSP identity, diagnostic,
+  resource, selector and silent audio-configuration transactions. Original
+  self-tests, queues, timer completion and callbacks execute.
 - The explicit virtual flash query personality 20:A0 exposes opaque identity
   `OT715EMU00000001`. Physical chip/OTP and geometry are unknown; this identity
   grants no write permission and replaces no downstream firmware comparison.
@@ -61,23 +63,25 @@ retention remain unresolved. Timing is instruction-slice based, not cycle exact.
 
 ## Validation and next work
 
-Debug and release executables built from c5cbd3a pass runtime self-tests, strict
-OT reset/original-blocker checks, and LG400 boot/display/input checks. All 15 LG
-milestones pass with unchanged frame SHA256
+Both rebuilt executables pass runtime self-tests, default-HLE original reset
+through action expiry/selector RX, strict OT startup/original-resource-blocker
+checks and LG400 boot/display/input checks. All 15 LG milestones pass with two
+key callbacks and unchanged frame SHA256
 `a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`.
-The release also passes the default-HLE 12,000-quantum continuation above.
-Both clean 815-file packages pass audits; all five protected installed user
-files remain unchanged. External firmware/reference inputs are not bundled.
+Both clean packages pass audits; all five protected installed user files remain
+unchanged. External firmware/reference inputs are not bundled. The longer
+run to field1706 is source validation, not a packaged full-boot claim.
 
-Focused validation includes 134 late-startup/CLI passes (two Windows symlink
-skips), 42 startup branch/guard checks across both backends, six original flash
-identity probe/caller cases and 73 existing flash/bus/resource checks. These
-overlap and are not a combined full-suite count. Earlier display/input/LCD
-validation passed 120 checks. Skipped checks are not counted as passes.
+Focused checks include 97 mailbox/guard/audio-producer passes, eight original
+selector-parser cases, timer/action regressions, original-reset integration,
+and 219 generic CPU checks. These suites overlap with earlier validation and
+are not a combined full-suite count. External native routines were exercised
+on both hook backends; no skipped check is counted as a pass.
 
-Next: trace the exact native 5010 operation 90 handler and its 5011 reply dependency,
-then continue original view initialization and key handling. See the
-[work handoff](docs/ot715-resume.md), [startup evidence](docs/ot715-startup-power.md),
-[flash evidence](docs/ot715-flash.md), [DSP boundary](docs/ot715-dsp-mailbox.md),
-[display evidence](docs/ot715-display-input.md) and
-[native key observation](docs/ot715-ui-keys.md).
+Next: establish field1706's exact byte-table contract and a bounded provisional
+sound profile, then continue native service replies and view initialization.
+See the [work handoff](docs/ot715-resume.md),
+[action timer](docs/ot715-action-timer.md),
+[DSP configuration evidence](docs/ot715-dsp-resource-setup.md),
+[startup](docs/ot715-startup-power.md), [flash](docs/ot715-flash.md),
+[display](docs/ot715-display-input.md) and [keys](docs/ot715-ui-keys.md).

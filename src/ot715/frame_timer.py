@@ -1,4 +1,4 @@
-"""Offline frame IRQ and the firmware's 25-bit software-timer countdown.
+"""Offline frame IRQ, 18-bit action timer and 25-bit software timer.
 
 This is an explicit OT-715 compatibility device, not a physical GSM clock.
 Native IRQ dispatch, countdown programming, task wakeup and callbacks execute
@@ -12,12 +12,16 @@ class FrameTimer:
     TIMER_STATUS = 0x0600400C
     FRAME_STATUS = 0x06004010
     FRAME_CONFIG = 0x06006010
+    ACTION_COUNT_LOW = 0x06006014
+    ACTION_COUNT_HIGH = 0x06006018
     COUNT_LOW = 0x0600601C
     COUNT_HIGH = 0x06006020
-    REGISTERS = (CONTROL, TIMER_STATUS, FRAME_STATUS, FRAME_CONFIG, COUNT_LOW, COUNT_HIGH)
+    REGISTERS = (CONTROL, TIMER_STATUS, FRAME_STATUS, FRAME_CONFIG,
+                 ACTION_COUNT_LOW, ACTION_COUNT_HIGH, COUNT_LOW, COUNT_HIGH)
     MMIO_RANGES = tuple((address, address + 2) for address in REGISTERS)
     FRAME_SOURCE, TIMER_SOURCE = 1, 0
     COUNT_MASK = 0x1FFFFFF
+    ACTION_COUNT_MASK = 0x3FFFF
 
     def __init__(self, irq=None, trace=None, context=None, *, offline=False, frame_ticks=8,
                  clock=None):
@@ -31,6 +35,9 @@ class FrameTimer:
         self.control = self.configuration = None
         self.low_latch = None
         self.remaining = None
+        self.action_low_latch = self.action_remaining = None
+        self.action_pending = False
+        self.action_arms = self.action_expirations = 0
         self.frame_pending = self.timer_pending = False
         self.command_service = self.command_pending = False
         self.response_pending = False
@@ -76,7 +83,8 @@ class FrameTimer:
         if self.irq:
             self.irq.set_line(self.FRAME_SOURCE, self.frame_pending)
             self.irq.set_line(self.TIMER_SOURCE,
-                              self.timer_pending or self.command_pending or self.response_pending)
+                              self.timer_pending or self.command_pending or self.response_pending
+                              or self.action_pending)
 
     def raise_response(self):
         """Called only when a modeled mailbox transaction has a real reply."""
@@ -100,7 +108,7 @@ class FrameTimer:
             frame = address == self.FRAME_STATUS
             value = (int(self.frame_pending) if frame else
                      (8 * int(self.timer_pending)) | int(self.command_pending) |
-                     (2 * int(self.response_pending)))
+                     (2 * int(self.response_pending)) | (4 * int(self.action_pending)))
             pending = bool(value)
             value = value if pending else 0x8000
             if frame:
@@ -109,11 +117,16 @@ class FrameTimer:
                 self.timer_pending = False
                 self.command_pending = False
                 self.response_pending = False
+                self.action_pending = False
             self._sync_irq()
             if pending:
                 self._event('frame_status_consumed' if frame else 'service_status_consumed',
                             value=value)
             return value
+        if address in (self.ACTION_COUNT_LOW, self.ACTION_COUNT_HIGH):
+            if self.action_remaining is None:
+                return 0x8000 if address == self.ACTION_COUNT_HIGH else 0
+            return (self.action_remaining >> (16 if address == self.ACTION_COUNT_HIGH else 0)) & 0xFFFF
         if self.remaining is None:
             return 0x8000 if address == self.COUNT_HIGH else 0
         return (self.remaining >> (16 if address == self.COUNT_HIGH else 0)) & 0xFFFF
@@ -150,6 +163,31 @@ class FrameTimer:
         if address in (self.FRAME_STATUS, self.TIMER_STATUS):
             raise Trap(f'OT715 frame timer status write is not established: {address:#010x}')
         self._offline()
+        if address in (self.ACTION_COUNT_LOW, self.ACTION_COUNT_HIGH):
+            # Original copied 877A/C commits low then high; 8808..881C reads
+            # a stable pair and keeps only high bits1:0 (18-bit countdown).
+            # The event scheduler subtracts one before the observed write2
+            # for its frame+3 request. Its expiry has a distinct bit2 cause.
+            if address == self.ACTION_COUNT_LOW:
+                self.action_low_latch = value
+                return
+            if value & ~0x8003:
+                raise Trap(f'OT715 action timer unsupported countdown high bits {value:#06x}')
+            if value & 0x8000:
+                if value != 0x8000 or self.action_low_latch != 0:
+                    raise Trap('OT715 action timer unsupported disabled countdown encoding')
+                self.action_remaining = self.action_low_latch = None
+                self._event('action_countdown_disabled')
+                return
+            if self.action_low_latch is None:
+                raise Trap('OT715 action timer high write requires a preceding low halfword')
+            self.action_remaining = (value << 16) | self.action_low_latch
+            self.action_low_latch = None
+            self.action_arms += 1
+            self._event('action_countdown_armed', remaining=self.action_remaining,
+                        frames=self.action_remaining + 1,
+                        confidence='CONFIRMED native fields; abstract frame latency TENTATIVE')
+            return
         if address == self.COUNT_LOW:
             self.low_latch = value
             return
@@ -201,6 +239,15 @@ class FrameTimer:
                 self._event('countdown_expired', source=self.TIMER_SOURCE)
             else:
                 self.remaining -= frames
+        if self.action_remaining is not None:
+            if frames > self.action_remaining:
+                self.action_remaining = None
+                self.action_pending = True
+                self.action_expirations += 1
+                self._event('action_countdown_expired', source=self.TIMER_SOURCE,
+                            status_bit=4)
+            else:
+                self.action_remaining -= frames
         self._sync_irq()
         if newly_pending:
             self._event('frame_pending', source=self.FRAME_SOURCE,
@@ -210,6 +257,10 @@ class FrameTimer:
         return dict(offline=self.offline, ticks=self.ticks, frame_ticks=self.frame_ticks,
                     enabled=self.enabled, control=self.control, configuration=self.configuration,
                     low_latch=self.low_latch, remaining=self.remaining,
+                    action_low_latch=self.action_low_latch,
+                    action_remaining=self.action_remaining,
+                    action_pending=self.action_pending,
+                    action_arms=self.action_arms, action_expirations=self.action_expirations,
                     frame_pending=self.frame_pending, timer_pending=self.timer_pending,
                     command_service=self.command_service, command_pending=self.command_pending,
                     response_pending=self.response_pending,

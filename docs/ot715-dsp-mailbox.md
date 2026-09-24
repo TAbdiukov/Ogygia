@@ -1,7 +1,10 @@
 # OT-715 bounded offline DSP mailbox
 
-`DspMailbox` implements three exact transactions observed in the original
-firmware. Original ARM/Thumb queue producers, IRQ dispatch, receive copies,
+`DspMailbox` implements bounded transactions observed in the original
+firmware. The three startup exchanges are described here; later resource,
+selector and sound setup are documented in the
+[configuration transaction evidence](ot715-dsp-resource-setup.md).
+Original ARM/Thumb queue producers, IRQ dispatch, receive copies,
 callbacks, timer cancellation, packet parsing and error branches still execute.
 This is a documented virtual DSP peripheral; it does not execute DSP code or
 claim modem, radio or network functionality. LG W5200 does not use it.

@@ -1,6 +1,6 @@
 """Bounded offline DSP mailbox transactions; native queues and IRQ consumers run.
 
-Only the original startup identity and exact diagnostic write/read exchange are
+Only bounded startup identity, diagnostic and resource-setup exchanges are
 defined. Reply fields and timing are explicit virtual-DSP policy, not recovered
 DSP firmware. Unknown commands and unverified consumers remain blockers.
 """
@@ -16,6 +16,11 @@ class DspMailbox:
     QUERY = (0x012B,)
     START = (0x0437, 1, 0x3024, 1)
     RESULT = (0x0336, 1, 0x3023)
+    RESOURCE_SETUP = (0x045D, 4, 0x03FE, 0xA000)
+    SELECTOR = (0x027C, 0xFF06)
+    AUDIO_SETUP = (0x035E, 0x8000, 0)
+    # Distinct rows of the original C464D8..C46504 configuration table.
+    AUDIO_SETUPS = (AUDIO_SETUP, (0x035E, 0x8300, 0), (0x035E, 0x8304, 0))
 
     def __init__(self, frame_timer=None, trace=None, context=None, *, offline=False,
                  guard=None, reply_ticks=2, selftest_ticks=2):
@@ -38,6 +43,9 @@ class DspMailbox:
         self.selftest_started = self.selftest_complete = False
         self.published = self.completed = self.replies = self.acknowledgements = 0
         self.last_packet = None
+        self.resource_setup = None
+        self.selector = None
+        self.audio_setup = None
 
     def _event(self, event, **fields):
         if self.trace:
@@ -73,12 +81,19 @@ class DspMailbox:
         if set(self.staged) != set(range(count)):
             raise Trap('OT715 DSP mailbox header does not match staged halfwords')
         packet = tuple(self.staged[n] for n in range(count))
-        if packet not in (self.QUERY, self.START, self.RESULT):
+        if packet not in ((self.QUERY, self.START, self.RESULT, self.RESOURCE_SETUP,
+                           self.SELECTOR) + self.AUDIO_SETUPS):
             raise Trap(f'OT715 DSP mailbox unknown command packet: {packet!r}')
         if packet == self.RESULT and not self.selftest_started:
             raise Trap('OT715 DSP diagnostic read without its preceding start transaction')
         if packet == self.START and self.selftest_due is not None:
             raise Trap('OT715 DSP diagnostic start while its operation is pending')
+        if packet == self.RESOURCE_SETUP and not self.selftest_complete:
+            raise Trap('OT715 DSP resource setup before the native diagnostic completes')
+        if packet == self.SELECTOR and self.resource_setup != self.RESOURCE_SETUP[1:]:
+            raise Trap('OT715 DSP selector before its completed resource setup')
+        if packet in self.AUDIO_SETUPS and self.selector != 6:
+            raise Trap('OT715 DSP audio setup before its completed selector transaction')
         self._guard(packet)
         return packet
 
@@ -171,6 +186,26 @@ class DspMailbox:
                 # Original startup only interprets word10 here; zero selects
                 # a no-download virtual DSP. Other identity words are opaque.
                 reply = (0x0BA1,) + (0,) * 10
+            elif packet == self.RESOURCE_SETUP:
+                # Original CC7CE0 publishes this exact setup and enqueues a
+                # native frame-completion callback. C6A4 drains that callback
+                # even when its DSP receive queue is empty; no reply opcode
+                # or success status is fabricated. DSP execution is omitted.
+                self.resource_setup = packet[1:]
+                reply = None
+            elif packet == self.SELECTOR:
+                # Native C1A0C8 verifies selector in word1's low byte and
+                # result in its high byte. The exact offline selector6 is
+                # accepted only after resource setup, not by echoing FF06.
+                # RX routing, busy release and callbacks all execute natively.
+                self.selector = 6
+                reply = (0x02A8, self.selector)
+            elif packet in self.AUDIO_SETUPS:
+                # C02A94 copies two native configuration halfwords. Its
+                # caller C02FB0 schedules a real RTOS timer at C03086; that
+                # transition does not consume a DSP acknowledgement.
+                self.audio_setup = packet[1:]
+                reply = None
             else:
                 # Word1 is provisional/opaque and accepted only by the exact
                 # guarded self-test path. Result reflects a prior timed start.
@@ -208,4 +243,7 @@ class DspMailbox:
                     selftest_due=self.selftest_due, published=self.published, completed=self.completed,
                     replies=self.replies, acknowledgements=self.acknowledgements,
                     reply_ticks=self.reply_ticks, selftest_ticks=self.selftest_ticks,
-                    limitation='virtual no-patch DSP identity and exact timed self-test only')
+                    resource_setup=self.resource_setup,
+                    selector=self.selector,
+                    audio_setup=self.audio_setup,
+                    limitation='virtual DSP identity, timed self-test, exact setup/selector/audio configuration; no DSP execution')

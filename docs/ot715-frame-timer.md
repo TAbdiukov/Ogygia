@@ -57,8 +57,10 @@ milliseconds. Delivery of the actual countdown IRQ records
 
 ## Explicit compatibility behavior
 
-The six exact halfword registers are `4008`, `400C`, `4010`, `6010`, `601C`
-and `6020` within the `06000000` peripheral bank. Known initialization activates
+The eight exact halfword registers are `4008`, `400C`, `4010`, `6010`, `6014`,
+`6018`, `601C` and `6020` within the `06000000` peripheral bank. The separate
+18-bit action countdown at `6014/6018` is documented in
+[native action timing](ot715-action-timer.md). Known initialization activates
 an abstract periodic frame event. Its period is eight DSP phases and follows
 the configured `DspControl.phase_ticks`; no physical oscillator or GSM rate
 is established. No events accumulate before native configuration.
@@ -69,8 +71,8 @@ subtraction. High bit 15 disables the counter only in the observed low-zero,
 high-`8000` form. Unrecognized upper bits and incomplete programming stop.
 Expiry asserts source zero; each frame asserts source one. Pending causes
 coalesce while unread. A status read consumes its register's causes: `400C`
-returns eight for countdown, one for command service, two for a completed
-mailbox response, or their bitwise combination; `4010`
+returns eight for the software countdown, four for the action countdown,
+one for command service, two for a completed mailbox response, or their bitwise combination; `4010`
 returns one for its frame cause. An empty register returns the native marker
 `8000`. Reads never create elapsed time. Reprogramming or disabling the counter
 does not erase an unread expiry; a subsequent frame can assert a fresh cause
