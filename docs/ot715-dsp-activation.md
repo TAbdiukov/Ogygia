@@ -110,18 +110,19 @@ At tick7448, after414 native context installations, the firmware reports
 module20/errorB801 and requests recovery. Fourteen DSP transactions have
 completed, including one activation batch; the mailbox is no longer active.
 The captured outgoing queue at0309813C has two commands totaling242 words:
-the valid `0231,0018` template and a null-pointer descriptor with length240.
+`0231,0018` and a null-pointer descriptor with length240. The later producer
+trace shows that0018 is also invalid:137EE reads the missing2117 configuration
+through null global03098630 and takes byte18 from the ARM vector atzero.
 Original `130C6 -> 16A2E -> 5724` rejects the request against the127-word TX
 window, and its native error wrapper adds the fatal bit before reportingB801.
 
-The malformed descriptor is **CONFIRMED** in the capture. A null argument to
-native enqueuer163C2 would derive lengthF0 from the original ARM vector's first
-halfword at addresszero, exactly matching the observed240-word descriptor.
-That producer explanation is a **STRONG INFERENCE** until its originating
-call/store is captured. The producer is under investigation; there is no
-evidence yet that fabricating a DSP reply would address it. No queue repair
-or native error bypass has been added. This reset records zero GUI stores
-and zero LCD pixel writes.
+The fresh `ot715-null-packet-probe` stops before16128 reads that vector through
+null global030959D8, confirming the second producer. CallbackCC02E2 calls137EE
+throughCC0342, then1610E throughCCA2D8. The missing globals normally receive
+resources2117 and2009 in event2626's initializerCB8D9A. Their zero values are
+the correct native BSS state, not an alias or scatter-copy defect. This is
+**CONFIRMED** native production of malformed commands. A fabricated DSP reply
+would not repair it. Both captures have zero GUI stores and LCD pixel writes.
 
 The implemented transport and authorization pass the combined factory, sound,
 mailbox and activation selection: **298 tests, no skips**. This includes the

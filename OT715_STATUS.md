@@ -35,9 +35,13 @@ is not a recovered factory setting.
 
 The current blocker is a malformed outgoing queue at0309813C. It contains a
 two-word packet and a null-pointer descriptor with length240, totaling242 words.
+Fresh tracing identifies both uninitialized radio-resource consumers:137EE
+reads2117 through null global03098630, while1610E reads2009 through030959D8.
 The original127-word window allocator rejects this request and reports fatal
-error20/B801 at7448. The null descriptor's producer is under investigation;
-neither the queue nor the native error branch is bypassed. This evidence does
+error20/B801 at7448. A bounded offline policy now omits only those two
+uninitialized radio operations, preserving original dirty flags, stack handling,
+callback bookkeeping and cleanup. A fresh reset is validating this continuation.
+Neither queue contents nor the native allocation error are patched. This evidence does
 not establish a missing DSP reply as the cause.
 This run has no GUI pixel writes or LCD frame. The owned 100x150 allocation is
 recognized, but a recognizable UI and native key consumption remain unproven.
@@ -76,6 +80,9 @@ resource record 03FFE014 for tag 10.
   self-tests, queues, timer completion and callbacks execute.
   The exact initial activation batch also has a provisional delayed transport
   model, with one-use native factory-generation authorization and no invented RX.
+- A one-use offline-radio exception omits the two uninitialized2117/2009 packet
+  tails in the observed first sleep callback. It invents no resource, command,
+  reply or success result; nonnull resource pointers keep their original path.
 - The explicit virtual flash query personality 20:A0 exposes opaque identity
   `OT715EMU00000001`. Physical chip/OTP and geometry are unknown; this identity
   grants no write permission and replaces no downstream firmware comparison.
@@ -118,9 +125,12 @@ The latest combined factory, sound, activation transport and guard suite has
 Eight further original-instruction checks pass on both hook backends for the TX
 allocator's remaining capacity and unchanged counters on failure. They reproduce
 the 242-word error without any MMIO read or fabricated acknowledgement.
+The subsequent offline-radio, allocator, activation/guard, reset, machine and
+factory selection passes238 tests with no skips, including38 new radio-omission
+checks. Its full-reset continuation is still being measured separately.
 
-Next: identify the native producer of the null queue descriptor and resolve its
-cause, then continue service replies and view initialization toward real UI pixels.
+Next: validate the bounded offline-radio continuation from reset, then continue
+service replies and view initialization toward real UI pixels.
 See the [work handoff](docs/ot715-resume.md),
 [action timer](docs/ot715-action-timer.md),
 [DSP configuration evidence](docs/ot715-dsp-resource-setup.md),
@@ -128,5 +138,6 @@ See the [work handoff](docs/ot715-resume.md),
 [factory checksum fallback](docs/ot715-dsp-factory-block.md),
 [activation clock](docs/ot715-activation-clock.md),
 [DSP activation](docs/ot715-dsp-activation.md),
+[offline radio sleep](docs/ot715-offline-radio-sleep.md),
 [startup](docs/ot715-startup-power.md), [flash](docs/ot715-flash.md),
 [display](docs/ot715-display-input.md) and [keys](docs/ot715-ui-keys.md).

@@ -6,6 +6,15 @@ established yet. LG and generic CPU production code remain unchanged.
 
 ## Verified activation and current queue boundary
 
+Fresh tracing now confirms both uninitialized radio inputs:137EE reads2117
+through null03098630 (so its0231 parameter0018 is vector data), and1610E reads
+2009 through null030959D8. A new one-use OT-only offline policy omits both
+enqueue tails at13802/16116 while preserving native dirty stores, PUSH/POP,
+callback bookkeeping and cleanup. No0231 mailbox acceptance was added.
+The combined selection passes238 tests, no skips, including38 native omission
+cases on both backends. A clean source reset is running; its new result is
+not yet established. See [offline radio sleep](ot715-offline-radio-sleep.md).
+
 The fresh `ot715-dsp-activation-probe` reset now publishes the three-command
 batch at7427 and completes it at7429. Original100E handling also executes at7428
 and retains the already-inactive optional feature. At7448/414 context installs,

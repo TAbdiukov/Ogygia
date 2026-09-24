@@ -174,6 +174,7 @@ class OT715Machine(CoreMachine):
         self.ui_key_observer = None
         self.virtual_clock = None
         self.dsp_mailbox = None
+        self.offline_dsp_sleep = None
         if self.profile.factory_resource_fallback:
             from .factory_resources import FactoryResourceFallback
             from .packed_flash import PackedFlashByteLoads
@@ -187,6 +188,8 @@ class OT715Machine(CoreMachine):
             self.virtual_clock = VirtualClock()
             self.dsp_mailbox = DspMailbox(self.frame_timer, trace=self.trace,
                 context=self.context, offline=True, guard=DspMailboxGuard(self))
+            from .dsp_sleep import OfflineDspSleep
+            self.offline_dsp_sleep = OfflineDspSleep(self)
             for start, end in self.dsp_mailbox.MMIO_RANGES:
                 self.devices.route(start, end, self.dsp_mailbox)
             self.packed_flash_bytes = PackedFlashByteLoads(self)
@@ -472,6 +475,8 @@ class OT715Machine(CoreMachine):
                     irq_boundary=self.irq_boundary.snapshot(),
                     system=self.system.snapshot(), serial=self.serial.snapshot(), dsp=self.dsp.snapshot(),
                     dsp_mailbox=self.dsp_mailbox.snapshot() if self.dsp_mailbox else {'offline': False},
+                    offline_dsp_sleep=(self.offline_dsp_sleep.snapshot() if self.offline_dsp_sleep
+                                       else {'enabled': False}),
                     frame_timer=self.frame_timer.snapshot(),
                     power_idle=self.power_idle.snapshot() if self.power_idle else {'enabled': False},
                     startup_power_key=(self.startup_power_key.snapshot() if self.startup_power_key
