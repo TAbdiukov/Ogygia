@@ -26,6 +26,35 @@ LCD_PANEL_DESCRIPTOR = 0x03CF13A8
 LCD_WIDTH = 100
 LCD_HEIGHT = 150
 LCD_ROW_STRIDE = LCD_WIDTH // 4
+GUI_DESCRIPTOR = 0x03093078
+GUI_HANDLE = 0x030AB090
+GUI_OWNER = 0x030931D4
+GUI_TOP_PADDING = 2
+GUI_NATIVE_BYTES = 2 * LCD_WIDTH * ((LCD_HEIGHT + GUI_TOP_PADDING + 7) // 8)
+GUI_IMAGE_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
+# Original allocator/clear, pixel writer, drawing-origin adjustment, submitter
+# and the UI's descriptor handle. Expected bytes come from the external image.
+GUI_CODE_RANGES = ((0x03C363A2, 0x03C36590), (0x03C3121E, 0x03C31288),
+                   (0x03C35328, 0x03C3541E), (0x03C36180, 0x03C363A2),
+                   (0x03DF011C, 0x03DF0130))
+
+
+def decode_gui_surface(raw):
+    """Normalize native vertical halfwords to the host's packed 2-bpp rows.
+
+    Native visible (x,y) occupies pair 14-2*((y+2)&7), in little-endian
+    halfword ((y+2)//8)*100+x. The first two physical rows are hidden.
+    """
+    if len(raw) != GUI_NATIVE_BYTES:
+        raise ValueError(f'Expected {GUI_NATIVE_BYTES} native GUI bytes, got {len(raw)}')
+    words = struct.unpack(f'<{GUI_NATIVE_BYTES // 2}H', raw)
+    packed = bytearray(LCD_ROW_STRIDE * LCD_HEIGHT)
+    for y in range(LCD_HEIGHT):
+        row, shift = (y + GUI_TOP_PADDING) // 8, 14 - 2 * ((y + GUI_TOP_PADDING) & 7)
+        for x in range(LCD_WIDTH):
+            pixel = words[row * LCD_WIDTH + x] >> shift & 3
+            packed[y * LCD_ROW_STRIDE + x // 4] |= pixel << (6 - 2 * (x & 3))
+    return bytes(packed)
 
 
 class LCDWriteBus:
@@ -172,6 +201,12 @@ class OT715Display(Display):
         self.dirty_rows = set()
         self._core = None
         self._hook = None
+        self.gui_surface = None
+        self.gui_writes = 0
+        self.gui_bindings = 0
+        self._gui_hook = None
+        self._gui_code = ()
+        self._gui_supported = False
 
     def attach(self, core):
         """Observe mapped guest storage without copying or replacing stores."""
@@ -179,6 +214,101 @@ class OT715Display(Display):
             raise ValueError("Display is already attached")
         self._core = core
         self._install_hook()
+        firmware = getattr(core, 'firmware', None)
+        if firmware is not None:
+            image = firmware.data
+            self._gui_supported = (len(image) == 0x600000 and
+                firmware.sha256 == GUI_IMAGE_SHA256 and sha256(image).hexdigest() == GUI_IMAGE_SHA256)
+            if self._gui_supported:
+                self._gui_code = tuple((start, image[start - 0x03A00000:end - 0x03A00000])
+                                       for start, end in GUI_CODE_RANGES)
+
+    def _gui_pointer(self, *, check_code=True):
+        """Accept only the original main GUI's active, owned RAM descriptor."""
+        if not self._gui_supported:
+            return None
+        core = self._core
+        try:
+            descriptor = core.read(GUI_DESCRIPTOR, 0x54)
+            owner = core.read(GUI_OWNER, 2)
+            if (core.read(GUI_HANDLE, 2) != b'\x00\x01' or
+                    descriptor[8:14] != bytes((100, 150, 0, 1, 0, 0)) or
+                    descriptor[0x40:0x42] != owner or owner == b'\xff\xff' or
+                    descriptor[0x43:0x45] != b'\x01\x01' or descriptor[0x51] != 0):
+                return None
+            address = int.from_bytes(descriptor[:4], 'little')
+            # NOR also has backend write permission for command decoding.
+            # Only actual initialized RAM can own this allocation.
+            if address & 1 or not 0x03000000 <= address <= 0x03200000 - GUI_NATIVE_BYTES:
+                return None
+            if not any(region.base <= address and address + GUI_NATIVE_BYTES <= region.base + region.size
+                       and 'r' in region.permissions and 'w' in region.permissions
+                       for region in core.memory.descriptors):
+                return None
+            if check_code and any(core.read(start, len(expected)) != expected
+                                  for start, expected in self._gui_code):
+                return None
+            return address
+        except (Trap, UcError):
+            return None
+
+    def refresh_gui_surface(self):
+        """Follow descriptor ownership, without allocating or writing guest RAM."""
+        address = self._gui_pointer()
+        previous = self.gui_surface.framebuffer if self.gui_surface is not None else None
+        if address == previous:
+            return False
+        if self._gui_hook is not None:
+            self._core.uc.hook_del(self._gui_hook)
+            self._gui_hook = None
+        self.gui_surface = None
+        if address is None:
+            if self.source == 'gui_surface':
+                self.source = 'ram_surface'
+                self.screens['main'] = self.ram_surface
+                self.dirty = False
+                self.dirty_rows.clear()
+            self.trace('framebuffer', 'gui_surface_released', previous=previous)
+            return True
+        self.gui_surface = ScreenDescriptor('main', address, LCD_WIDTH, LCD_HEIGHT,
+            PixelFormat(layout='packed', bpp=2, bit_order='msb', palette=self.ram_surface.format.palette),
+            'CONFIRMED native 100x150 vertical 2-bit halfwords with two hidden rows; '
+            'host capture normalized to packed rows; UNKNOWN optical palette')
+        self._gui_hook = self._core.uc.hook_add(UC_HOOK_MEM_WRITE, self._gui_guest_write,
+            begin=address, end=address + GUI_NATIVE_BYTES - 1)
+        self.gui_bindings += 1
+        if self.source != 'lcd_gram':
+            self.source = 'gui_surface'
+            self.screens['main'] = self.gui_surface
+            self.dirty = True
+            self.dirty_rows = set(range(LCD_HEIGHT))
+        self.trace('framebuffer', 'gui_surface_pointer', address=address, previous=previous,
+                   descriptor=GUI_DESCRIPTOR, native_bytes=GUI_NATIVE_BYTES)
+        # A live descriptor or an initial blank capture is not a pixel store.
+        return True
+
+    def _gui_guest_write(self, uc, access, address, width, value, data):
+        surface = self.gui_surface
+        if surface is None or (self._core.pending and self._core.pending[0] == 'trap'):
+            return
+        offset = address - surface.framebuffer
+        if (width <= 0 or offset < 0 or offset + width > GUI_NATIVE_BYTES or
+                self._gui_pointer() != surface.framebuffer):
+            return
+        self.gui_writes += 1
+        rows = set()
+        for word in range(offset // 2, (offset + width - 1) // 2 + 1):
+            first = (word // LCD_WIDTH) * 8 - GUI_TOP_PADDING
+            rows.update(range(max(0, first), min(LCD_HEIGHT, first + 8)))
+        if self.source == 'gui_surface':
+            first = not self.dirty
+            self.dirty = True
+            self.dirty_rows.update(rows)
+            if first:
+                self.trace('framebuffer', 'gui_dirty', address=address, width=width,
+                           value=value, writes=self.gui_writes, **self._core.context())
+        self._core.mark('MILESTONE_FIRST_FRAMEBUFFER_WRITE', address=address,
+                        framebuffer=surface.framebuffer, source='gui_surface')
 
     def _install_hook(self):
         if self._hook is not None:
@@ -244,28 +374,29 @@ class OT715Display(Display):
         """
         if self._core is None:
             raise ValueError("Attach before following guest pointers")
+        gui_changed = self.refresh_gui_surface()
         read = memory_read or self._core.read
         try:
             raw = bytes(read(pointer, 4))
         except (Trap, UcError):
-            return False
+            return gui_changed
         if len(raw) != 4:
-            return False
+            return gui_changed
         address = int.from_bytes(raw, "little")
         if address in (0, CANDIDATE_FRAMEBUFFER):
-            return False
+            return gui_changed
         valid = any(region.base <= address and address + SURFACE_SIZE <= region.base + region.size
                     and "r" in region.permissions and "w" in region.permissions
                     for region in self._core.memory.descriptors)
         if not valid:
-            return False
+            return gui_changed
         if self.bind_surface(address):
             # The allocation and first clear may happen in one CPU quantum.
             if self.source == 'ram_surface':
                 self.dirty = True
                 self.dirty_rows.update(range(HEIGHT))
             return True
-        return False
+        return gui_changed
 
     def observe_lcd_word(self, address, value, written_mask, **context):
         """Observe eight vertical 2-bit pixels from the selected native driver.
@@ -312,12 +443,22 @@ class OT715Display(Display):
     def capture(self, memory_read, screen='main'):
         if self.source == 'lcd_gram' and screen == 'main':
             return super().capture(lambda address, size: bytes(self.lcd_raw), screen)
+        if self.source == 'gui_surface' and screen == 'main':
+            # Trap cleanup can capture before the usual per-quantum refresh.
+            # Do not expose a freed/reused allocation as the previous GUI.
+            self.refresh_gui_surface()
+            if self.source != 'gui_surface':
+                return None
+            return super().capture(lambda address, size:
+                decode_gui_surface(bytes(memory_read(address, GUI_NATIVE_BYTES))), screen)
         return super().capture(memory_read, screen)
 
     def capture_if_dirty(self, memory_read):
         if not self.dirty:
             return None
         digest = self.capture(memory_read)
+        if digest is None:
+            return None
         self.trace("framebuffer", "capture", rows=len(self.dirty_rows),
                    writes=self.write_count, digest=digest)
         self.dirty = False
@@ -332,8 +473,20 @@ class OT715Display(Display):
                     changed=self.changed["main"], live_pointer=FRAMEBUFFER_POINTER,
                     source=self.source, ram_surface=self.ram_surface.framebuffer,
                     ram_width=WIDTH, ram_height=HEIGHT, lcd_writes=self.lcd_writes,
+                    gui_surface=self.gui_surface.framebuffer if self.gui_surface else None,
+                    gui_descriptor=GUI_DESCRIPTOR, gui_supported_image=self._gui_supported,
+                    gui_native_bytes=GUI_NATIVE_BYTES, gui_top_padding=GUI_TOP_PADDING,
+                    gui_writes=self.gui_writes, gui_bindings=self.gui_bindings,
                     lcd_written_pixels=len(self.lcd_written_pixels),
                     lcd_unwritten_pixel_policy='diagnostic zero; never guest-readable')
+
+    def close(self):
+        if self._core is not None:
+            for name in ('_hook', '_gui_hook'):
+                hook = getattr(self, name)
+                if hook is not None:
+                    self._core.uc.hook_del(hook)
+                    setattr(self, name, None)
 
 
 class OT715Window:

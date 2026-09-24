@@ -56,6 +56,71 @@ reads a partially committed store from a pre-write hook. Dirty rows and store
 counts are observable under the `framebuffer` trace category. It renders only
 bytes written by guest execution or an explicit diagnostic test.
 
+## Main GUI allocation and direct observation
+
+The main GUI has a separately confirmed 100 × 150 surface. Addresses in this
+section use the physical executable alias (`file offset + 0x03A00000`). Original
+`0x03DF011C` submits handle `0x030AB090` to `0x03C36826`; handle bytes `00 01`
+select descriptor zero at `0x03093078`, with descriptor stride `0x54`.
+The descriptor contains its allocated pointer at `+0`, width/height at `+8/+9`,
+format bytes `00 01` at `+10/+11`, origin at `+12/+13`, owner at `+0x40`, active
+state at `+0x44`, and rotation at `+0x51`. Descriptor-zero ownership matches
+`u16[0x030931D4]` in the original allocation path. These fields are **CONFIRMED**
+by raw instructions and the captured native descriptor, rather than decompiler
+constant propagation.
+
+Original allocator caller `0x03C3642C..0x03C36474` requests and clears:
+
+```text
+2 * width * ceil((height + ((origin_y + 2) & 7)) / 8) bytes
+```
+
+For the observed width 100, height 150, and origin (0,0), this is exactly 3,800
+bytes. Original pixel writer `0x03C3121E..0x03C31284` selects a little-endian
+halfword at `2 * ((y >> 3) * width + x)` and replaces the pair at shift
+`14 - 2 * (y & 7)`. Drawing `0x03C353BC` and submission `0x03C361BA` add the
+origin-dependent hidden-row offset. Visible (x,y) therefore uses halfword
+`((y + 2) >> 3) * 100 + x`, most significant pair first. The first two physical
+rows are hidden. This format and extent are **CONFIRMED**; the optical palette
+remains **UNKNOWN**.
+
+`refresh_surface()` follows this live descriptor only for the exact supported
+external image, matching live allocator/drawing/pixel/submission code. It also
+requires the original main handle, owner agreement, active state, evidenced
+geometry/format/origin/rotation, aligned pointer, and the full extent inside
+initialized RAM (`0x03000000..0x03200000`) with readable/writable backing. A NOR
+mapping's backend write permission cannot make it a GUI allocation. Unsupported,
+uninitialized, freed, or changed descriptors are ignored or release observation;
+they never stop or modify the firmware. Capture revalidates ownership even when
+called during trap cleanup before the next normal pointer refresh.
+
+The observer follows allocations; `0x030200D8` is one runtime result, not a
+hardcoded framebuffer. Binding may capture an already initialized blank buffer,
+but only an observed bounded guest store earns `MILESTONE_FIRST_FRAMEBUFFER_WRITE`.
+Descriptor metadata writes, host writes, binding, and uniform frames do not earn
+`MILESTONE_RECOGNIZABLE_FRAME`. Per-quantum binding can miss stores performed
+before the allocation is observed; it does not retrospectively invent them.
+
+Host captures normalize the 3,800 native bytes into 3,750 bytes of row-major
+packed two-bit pixels. The existing capture format/metadata describes these
+normalized bytes; the OT snapshot separately reports `gui_native_bytes`,
+`gui_top_padding`, descriptor/pointer, bindings, and actual observed store count.
+Source priority is observed LCD GRAM, then the validated main GUI surface, then
+the existing 160 × 104 candidate. Following a game allocation cannot overwrite
+the selected main GUI or controller capture. Both RAM observers remain distinct,
+and actual LCD transfers retain final display precedence. No drawing HLE or
+guest memory changes are involved.
+
+Validation in `test_ot715_gui_surface.py` executes the external original
+allocation-size calculation, format-context constructor, and pixel writer with
+both hook backends. It checks hidden rows, byte/pair order, first/last pixels,
+unchanged neighboring RAM and firmware bytes, cached repeated native stores,
+owner/free/code/geometry rejection, capture-time invalidation, overlapping
+out-of-bounds stores, source priority, rebinding, and hook cleanup. Without
+`OT715_FIRMWARE` the native fixtures skip; the complete synthetic format test
+still runs. A pre-drawing runtime capture at tick 7293 contained 3,800 zero bytes,
+so it is evidence of allocation, not a recognizable frame.
+
 ## LCD command/data bus
 
 `LCDWriteBus` accepts original writes at command port `0x02800000` and data

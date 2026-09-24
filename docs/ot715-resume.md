@@ -32,8 +32,14 @@ The complete two-level 1303/1304 virtual output profile now passes original
 range checks and produces native off/on stores. An inaccessible layout byte
 also preserves downstream stream-field alignment. The new passive UI-key
 observer can distinguish native select/down consumption from a mere keypad IRQ.
-A fresh full reset passes that boundary and reaches missing field 1118 at tick
-7293 in the original event-160B handler. No frame is claimed.
+A fresh full reset passes the output and1118 delay boundaries, runs both native
+widget callbacks and updates every LCD pixel. Its first frame is blank white.
+At tick7368/333 switches, the next boundary is outgoing DSP packet0129 at6022.
+The main GUI buffer is still zero; recognizable UI and menu interaction remain
+unproven. The new main-GUI observer follows descriptor03093078 and its owned
+3800-byte100x150 allocation, distinct from the legacy160x104 candidate surface.
+It passes focused native tests; the completed reset used the existing LCD path.
+Windowed OT sessions now continue until closed or explicitly stopped.
 
 ## Validation
 
@@ -53,7 +59,9 @@ pass 51 tests, including all nine external-image cases. Both c20fc61 packages pa
 all five protected installed user files unchanged. The subsequent output
 profile passes58 output/factory and 35 stream checks; the passive key observer
 passes63 checks across both backends. CLI/automatic startup checks pass 63 with
-two Windows symlink skips. The newest source still needs final packaging.
+two Windows symlink skips. The newest source still needs final packaging. The GUI/display/input/LCD run
+passes120 tests, analog delay23 (including real Trace), and final CLI63 with two
+Windows symlink skips.
 
 ## Local evidence and packaging
 

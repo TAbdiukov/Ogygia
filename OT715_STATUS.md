@@ -1,7 +1,7 @@
 # OT-715 status
 
 Work resumed on 2026-09-24. Furthest reached milestone:
-**MILESTONE_FIRST_KEYPAD_IRQ**, with original reset, OS bootstrap, 38 native
+**MILESTONE_FIRST_FRAMEBUFFER_WRITE**, with original reset, OS bootstrap, 38 native
 RTOS task contexts, scheduler execution and timer callbacks. The display task
 runs its event loop. No recognizable frame, menu or game is established yet.
 
@@ -18,19 +18,22 @@ Both original self-tests return success, without a deferred fatal error.
 The native main-loop idle entry at 03C0B20E now sleeps and wakes through the
 original interrupt path. Pending interrupts are delivered after the original
 outermost gate-release load, avoiding starvation when the firmware releases and
-reacquires the gate within one instruction slice. A real reset reached tick 7293,
-308 context switches and 25 native idle/wake/restore cycles. The outstanding 1280
-transaction completed with the firmware's own 1281 response and status 5.
-Both original resource 5102/5103 writability checks then completed with unchanged
-NOR contents. The UI task is processing event 6100 and has selected a native view.
+reacquires the gate within one instruction slice. A real reset reached tick 7368
+and 333 context switches. The outstanding 1280 transaction completed with the
+firmware's own 1281 response and status 5. Original resource 5102/5103 checks
+complete without changing protected NOR. The UI task selects a native view,
+runs both widget callbacks and submits its first complete LCD update.
 
-The complete six-byte 1303 table and one-byte 1304 count now define a
-provisional off/on output. Original range checks, messages, timer requests and
-driver stores execute; higher levels remain rejected. A fresh full reset passes
-that boundary and stops at missing field 1118 in the native event-160B handler
-at tick 7293. Its physical meaning is under investigation. No pixel write is
-established yet.
-No recovery, assertion, scheduler or self-test branch has been bypassed.
+All 15,000 pixels of the 100x150 display were written through the original LCD
+routines. The captured frame is blank white; this is not recognizable UI or an
+interactive menu. The native main GUI buffer is also still zero at this point.
+
+The complete 1303/1304 off/on output profile and provisional 1118=0 analog delay
+now pass their original consumers. The latter takes an existing no-schedule
+branch. The current boundary is a new outgoing DSP packet `(0129)` at native
+PC00006022. Its expected response is under investigation; no success reply or
+application branch has been fabricated. No recovery, assertion, scheduler or
+self-test branch has been bypassed.
 
 Strict mode still stops at erased resource record03FFE014 for tag10.
 
@@ -53,8 +56,10 @@ Strict mode still stops at erased resource record03FFE014 for tag10.
 - Silent audio/output configuration, including a bounded two-level digital
   output profile and retained 06008020 stores; bounded memory-range models,
   strict active-comparator boundaries and no invented unknown ready flags.
-- LCD command/GRAM backend and RAM-surface observer, host window and keypad.
-  Selected native panel is100x150; the separate known RAM surface is160x104.
+- LCD command/GRAM backend and native main-GUI RAM observer: 100x150 pixels,
+  vertical halfwords, 3800 native bytes including two hidden rows. The separate
+  160x104 candidate/game surface is retained. Host window and matrix input remain
+  independent of LG. Windowed sessions now run until closed or explicitly stopped.
 - NOR command lifecycle, delayed status and atomic sparse NVRAM. Original
   filesystem writes are confined to fifteen64-KiB data sectors03A00000..03AF0000;
   code/resources remain protected. Firmware/reference inputs are not bundled.
@@ -80,14 +85,21 @@ The selected broad suite reported1409 passes, one subsequently corrected test
 fixture and two Windows symlink skips. All84 IRQ/lifecycle follow-up checks pass
 after the final IRQ change;109 boundary checks include both backend modes and a
 full-reset wake/restore/scheduler continuation. The c20fc61 debug/release packages both pass strict/default OT and LG checks.
-Newer output resources and the passive UI-key observer still need final packaging.
+Newer output resources, the passive UI-key observer and native GUI surface still
+need final packaging. GUI/display/input/LCD tests pass120 checks with the external
+image. Analog-delay tests pass23, including real tracing; CLI tests pass63 with
+two Windows symlink skips. The latest full reset used the LCD backend; the new
+main-GUI observer has focused native coverage and awaits the next reset run.
 
-Next: follow the first GUI application message after resource initialization. Unknown
+Next: establish the exact offline DSP0129 transaction, then follow the next native
+view and input events toward a recognizable frame. Unknown
 DSP commands, clock encodings, real factory calibration and warm-reset retention
 remain open. See [startup evidence](docs/ot715-startup-power.md),
 [clock resources](docs/ot715-clock-resources.md) and
 [frame IRQs](docs/ot715-frame-timer.md), and the
 [offline DSP boundary](docs/ot715-dsp-mailbox.md) and
 [resource writability checks](docs/ot715-resource-probe.md),
-[output profile](docs/ot715-output-resources.md) and
+[output profile](docs/ot715-output-resources.md),
+[analog delay](docs/ot715-analog-delay.md),
+[display evidence](docs/ot715-display-input.md) and
 [passive UI-key evidence](docs/ot715-ui-keys.md).
