@@ -22,11 +22,13 @@ Missing field **1401** now has an explicitly invalid 64-byte virtual block.
 Original code checks its checksum, follows its own failure branch and builds
 eight default zero words. A real-reset run verifies all 17 getters, 63 checksum
 reads, 16 indexed pointers and eight stores without changing guest results.
-That completed reset stops at clock client **8** at `03C02482`, requested by
-the same native activation chain before the pending factory packet is transmitted.
-Client8 now has a guarded mapping to the existing provisional clock class1;
-original activation request/release and reference counts pass focused tests.
-A new full-reset run is in progress to establish the next transport boundary.
+The following completed reset also passes clock client **8** at `03C02482`
+through its guarded mapping to provisional class1. Original activation then
+stages thirteen DSP halfwords: `013A`, the eleven-word `0B37` factory packet,
+and `0115`. Its header at `00006022` is the latest verified boundary.
+The implementation now accepts that exact batch with a three-command0103
+strobe and delayed silent completion. This is provisional offline behavior;
+298 focused checks pass, while a fresh reset is testing the continuation.
 The block's physical meaning remains unknown. Field100E has a
 guarded, isolated-test-verified optional-feature adapter, but the latest full
 reset has not yet consumed it; its provisional bit11 must not be described as
@@ -66,6 +68,8 @@ resource record 03FFE014 for tag 10.
   parameter authorization belongs to one successful native queue copy and
   remains correct across wrap and delayed completion. Original
   self-tests, queues, timer completion and callbacks execute.
+  The exact initial activation batch also has a provisional delayed transport
+  model, with one-use native factory-generation authorization and no invented RX.
 - The explicit virtual flash query personality 20:A0 exposes opaque identity
   `OT715EMU00000001`. Physical chip/OTP and geometry are unknown; this identity
   grants no write permission and replaces no downstream firmware comparison.
@@ -81,7 +85,7 @@ retention remain unresolved. Timing is instruction-slice based, not cycle exact.
 
 ## Validation and next work
 
-The preceding rebuilt executables pass runtime self-tests, default-HLE original reset
+Both5ca7cb4 executables pass runtime self-tests, default-HLE original reset
 through action expiry/selector RX, strict OT startup/original-resource-blocker
 checks and LG400 boot/display/input checks. All 15 LG milestones pass with two
 key callbacks and unchanged frame SHA256
@@ -99,8 +103,11 @@ on both hook backends; no skipped check is counted as a pass.
 The subsequent activation-clock/factory/clock/boot selection has 140 passes,
 including 17 new native activation-clock checks. Fresh source LG400 validation
 also retains all 15 milestones, two keys and the same frame hash.
+The latest combined factory, sound, activation transport and guard suite has
+298 passes with no skips. The initial-activation transport addition is newer
+than those packaged5ca7cb4 checks and is being validated separately.
 
-Next: inspect the actual pending DSP transfer after activation. Continue native service replies
+Next: verify the activation transfer in a fresh reset, then continue native service replies
 and view initialization, and verify100E if execution reaches that consumer.
 See the [work handoff](docs/ot715-resume.md),
 [action timer](docs/ot715-action-timer.md),
@@ -108,5 +115,6 @@ See the [work handoff](docs/ot715-resume.md),
 [sound resource evidence](docs/ot715-sound-resources.md),
 [factory checksum fallback](docs/ot715-dsp-factory-block.md),
 [activation clock](docs/ot715-activation-clock.md),
+[DSP activation](docs/ot715-dsp-activation.md),
 [startup](docs/ot715-startup-power.md), [flash](docs/ot715-flash.md),
 [display](docs/ot715-display-input.md) and [keys](docs/ot715-ui-keys.md).

@@ -2,6 +2,7 @@
 import pytest
 
 from ot715.dsp_guard import DspMailboxGuard
+from ot715.dsp_factory_block import OUTPUT, PACKET_BYTES
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from phoneemu.errors import Trap
@@ -19,7 +20,7 @@ def guarded(firmware, tmp_path):
     # directly from the external image; no firmware instructions are replaced.
     ranges = (DspMailboxGuard.RANGES + DspMailboxGuard.SETUP_RANGES
               + DspMailboxGuard.SELECTOR_RANGES + DspMailboxGuard.AUDIO_RANGES
-              + DspMailboxGuard.PARAMETER_RANGES)
+              + DspMailboxGuard.PARAMETER_RANGES + DspMailboxGuard.ACTIVATION_RANGES)
     for start, end, delta in ranges:
         if start < 0x3000000:
             machine.write(start, machine.firmware.data[start + delta:end + delta])
@@ -39,10 +40,32 @@ def guarded(firmware, tmp_path):
     machine.power_idle.close()
 
 
+def activation_request(machine, guard, *, generation=1):
+    """Isolated observed-state fixture; native production is tested separately."""
+    block = machine.factory_fallback.dsp_factory_block
+    block.completed = generation
+    block.active = False
+    block.invalid = True
+    block.checksum_offset, block.index_count, block.output_count = 63, 16, 8
+    machine.write(OUTPUT, PACKET_BYTES)
+    machine.write(0x03097922, b'\x3a\x01')
+    machine.write(0x0309776E, b'\x15\x01')
+    machine.w32(0x0307EB54, machine.factory_fallback.clock_fields[2][0])
+    for address, value in ((0x03094FA5, 1), (0x0307EB6C, 1),
+                           (0x03080157, 1), (0x03093965, 2)):
+        machine.write(address, bytes((value,)))
+    for index, (source, value) in enumerate(zip(guard.ACTIVATION_SOURCES, guard.ACTIVATION_BATCH)):
+        machine.cpu.set_reg(1, source + 2)
+        guard.word_staged(0x06003804 + 4 * index, value)
+    machine.cpu.branch(0x6023)
+
+
 @pytest.mark.parametrize('packet', DspMailboxGuard.COMMANDS)
 def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, packet):
     machine, guard = guarded
     machine.write(SELF_TEST, b'\1')
+    if packet == guard.ACTIVATION_BATCH:
+        activation_request(machine, guard)
     if packet in guard.AUDIO_SETUPS:
         machine.write(0x0307EBF8, b''.join(word.to_bytes(2, 'little') for word in packet[1:]))
     if packet in (guard.SOUND_PARAMETER, guard.SOUND_BATCH):
@@ -249,3 +272,123 @@ def test_signed_packet_authorization_survives_queue_wrap_and_state_changes_but_c
     machine.cpu.branch(0x6023)
     with pytest.raises(Trap, match='lacks its original'):
         guard(packet)
+
+
+def test_activation_generation_is_consumed_once_and_survives_native_queue_reuse(guarded):
+    machine, guard = guarded
+    activation_request(machine, guard)
+    packet = guard.ACTIVATION_BATCH
+    guard.staged(packet)
+    assert guard.activation_consumed == 1 and guard.activation_inflight == (packet, 1)
+    with pytest.raises(Trap, match='already reserved'):
+        guard.staged(packet)
+    # These are copied words: asynchronous guest code may reuse their sources
+    # and release/change activation state before the delayed device completion.
+    machine.write(OUTPUT, b'REUSED')
+    machine.write(0x03097922, b'XX')
+    machine.write(0x0309776E, b'YY')
+    machine.write(0x03094FA5, b'\0')
+    machine.write(0x0307EB6C, b'\0')
+    machine.w32(0x0307EB54, 0)
+    machine.factory_fallback.dsp_factory_block.active = True
+    machine.cpu.branch(0x63C3)
+    assert guard(packet)
+    guard.completed(packet)
+    assert guard.activation_inflight is None and not guard.transmitted_words
+    activation_request(machine, guard)  # Same completed producer cannot replay.
+    with pytest.raises(Trap, match='unused native factory-block completion'):
+        guard.staged(packet)
+    # A new original producer generation permits exactly one new reservation.
+    activation_request(machine, guard, generation=2)
+    guard.staged(packet)
+    assert guard.activation_inflight == (packet, 2)
+
+
+@pytest.mark.parametrize('mutation', ['source', 'word', 'extra-source', 'caller', 'ARM',
+                                     'missing-producer', 'active-producer', 'checksum',
+                                     'index-count', 'default-count', 'output', 'precursor',
+                                     'final-template', 'activation', 'clock', 'power', 'state'])
+def test_activation_rejects_changed_native_source_producer_or_context(guarded, mutation):
+    machine, guard = guarded
+    activation_request(machine, guard)
+    block = machine.factory_fallback.dsp_factory_block
+    if mutation == 'source':
+        guard.transmitted_words[2] = (OUTPUT + 4, 0xF008)
+    elif mutation == 'word':
+        guard.transmitted_words[2] = (OUTPUT + 2, 0xF009)
+    elif mutation == 'extra-source':
+        guard.transmitted_words[13] = (OUTPUT, 0)
+    elif mutation == 'caller':
+        machine.cpu.branch(0x6025)
+    elif mutation == 'ARM':
+        machine.cpu.branch(0x6020)
+    elif mutation == 'missing-producer':
+        block.completed = 0
+    elif mutation == 'active-producer':
+        block.active = True
+    elif mutation == 'checksum':
+        block.invalid = False
+    elif mutation == 'index-count':
+        block.index_count = 15
+    elif mutation == 'default-count':
+        block.output_count = 7
+    else:
+        address = {'output': OUTPUT + 6, 'precursor': 0x03097922,
+                   'final-template': 0x0309776E, 'activation': 0x03094FA5,
+                   'clock': 0x0307EB6C, 'power': 0x03080157, 'state': 0x03093965}[mutation]
+        original = machine.read(address, 1)[0]
+        machine.write(address, bytes((original ^ 1,)))
+    with pytest.raises(Trap, match='DSP activation'):
+        guard.staged(guard.ACTIVATION_BATCH)
+    assert guard.activation_consumed == 0 and guard.activation_inflight is None
+
+
+@pytest.mark.parametrize('address', [0x64B4, 0x131BC, 0x132B8, 0x14122, 0x141FA,
+                                   0x142EA, 0x14360, 0x14432, 0x145CC,
+                                   0x163C2, 0x16440, 0x16C72, 0x2F958,
+                                   0x03CC0538, 0x03CC19E8, 0x03CDB5A8,
+                                   0x03C02482, 0x03C0B42C, 0x03C39136])
+def test_activation_rechecks_original_template_producer_and_sender_code(guarded, address):
+    machine, guard = guarded
+    activation_request(machine, guard)
+    original = machine.read(address, 1)
+    machine.write(address, bytes((original[0] ^ 1,)))
+    try:
+        with pytest.raises(Trap, match='DSP activation original code changed'):
+            guard.staged(guard.ACTIVATION_BATCH)
+        assert guard.activation_consumed == 0
+    finally:
+        machine.write(address, original)
+
+
+def test_activation_retains_code_and_factory_data_guards_during_delayed_completion(guarded):
+    machine, guard = guarded
+    activation_request(machine, guard)
+    guard.staged(guard.ACTIVATION_BATCH)
+    block = machine.factory_fallback.dsp_factory_block
+    original = machine.read(block.pointer, 1)
+    machine.write(block.pointer, b'\1')
+    try:
+        with pytest.raises(Trap, match='factory block1401'):
+            guard(guard.ACTIVATION_BATCH)
+    finally:
+        machine.write(block.pointer, original)
+
+
+@pytest.mark.parametrize('packet', [DspMailboxGuard.ACTIVATION_BATCH[1:],
+                                  DspMailboxGuard.ACTIVATION_BATCH[:-1],
+                                  (0x013B,) + DspMailboxGuard.ACTIVATION_BATCH[1:],
+                                  DspMailboxGuard.ACTIVATION_BATCH[:4] + (1,)
+                                  + DspMailboxGuard.ACTIVATION_BATCH[5:]])
+def test_activation_exception_does_not_accept_neighboring_packets(guarded, packet):
+    machine, guard = guarded
+    activation_request(machine, guard)
+    with pytest.raises(Trap, match='offline DSP command is not modeled'):
+        guard(packet)
+    assert guard.activation_consumed == 0
+
+
+def test_activation_cannot_complete_without_a_staged_authorization(guarded):
+    _, guard = guarded
+    with pytest.raises(Trap, match='no reserved authorization'):
+        guard.completed(guard.ACTIVATION_BATCH)

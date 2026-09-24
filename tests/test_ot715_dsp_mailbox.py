@@ -20,7 +20,8 @@ def stage(mailbox, packet):
 
 def publish(mailbox, packet):
     stage(mailbox, packet)
-    mailbox.write(mailbox.CONTROL, 2, 0x102 if packet == mailbox.SOUND_BATCH else 0x101)
+    strobe = {mailbox.SOUND_BATCH: 0x102, mailbox.ACTIVATION_BATCH: 0x103}.get(packet, 0x101)
+    mailbox.write(mailbox.CONTROL, 2, strobe)
 
 
 def consume(mailbox):

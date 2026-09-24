@@ -1,5 +1,6 @@
 """Image-specific boundary for the deliberately minimal offline DSP mailbox."""
 from phoneemu.errors import Trap
+from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKET, PACKET_BYTES
 
 
 class DspMailboxGuard:
@@ -9,8 +10,10 @@ class DspMailboxGuard:
     AUDIO_SETUPS = (AUDIO_SETUP, (0x035E, 0x8300, 0), (0x035E, 0x8304, 0))
     SOUND_PARAMETER = (0x0243, 0xE100)
     SOUND_BATCH = (0x035E, 0x8300, 0) + SOUND_PARAMETER
+    ACTIVATION_BATCH = (0x013A,) + FACTORY_PACKET + (0x0115,)
+    ACTIVATION_SOURCES = (0x03097922,) + tuple(FACTORY_OUTPUT + 2 * index for index in range(11)) + (0x0309776E,)
     COMMANDS = ((0x012B,), (0x0437, 1, 0x3024, 1), (0x0336, 1, 0x3023),
-                RESOURCE_SETUP, SELECTOR, SOUND_PARAMETER, SOUND_BATCH) + AUDIO_SETUPS
+                RESOURCE_SETUP, SELECTOR, SOUND_PARAMETER, SOUND_BATCH, ACTIVATION_BATCH) + AUDIO_SETUPS
     # Copied low code is derived from the original scatterload source, not
     # regenerated from the C representation. Include tables/literal pools.
     RANGES = ((0x5808, 0x64A4, 0x507188),
@@ -34,6 +37,24 @@ class DspMailboxGuard:
                         (0x592C, 0x5944, 0x507188), (0xC5F4, 0xC60C, 0x507188),
                         (0x03C39130, 0x03C39150, -0x03A00000),
                         (0x03C413D0, 0x03C413E0, -0x03A00000))
+    ACTIVATION_RANGES = (
+        (0x63B4, 0x64B8, 0x507188),  # Native command count/strobe and literal64B4.
+        (0x131BC, 0x132C6, 0x507188), (0x1343C, 0x13450, 0x507188),
+        (0x14122, 0x1421A, 0x507188), (0x142EA, 0x14366, 0x507188),
+        (0x1442E, 0x14438, 0x507188), (0x145C8, 0x145FC, 0x507188),
+        (0x163C2, 0x163EC, 0x507188), (0x1643C, 0x16444, 0x507188),
+        (0x16C72, 0x16C80, 0x507188), (0x16CE8, 0x16D14, 0x507188),
+        (0x2F808, 0x2F818, 0x507188), (0x2F958, 0x2F968, 0x507188),
+        (0x2F998, 0x2F9C8, 0x507188), (0xCCBA, 0xCD32, 0x507188),
+        (0x03C02482, 0x03C02548, -0x03A00000),
+        (0x03C0B422, 0x03C0B44A, -0x03A00000),
+        (0x03C39130, 0x03C39150, -0x03A00000),
+        (0x03CC039A, 0x03CC0400, -0x03A00000),
+        (0x03CC0534, 0x03CC0572, -0x03A00000),
+        (0x03CC193C, 0x03CC1A84, -0x03A00000),
+        (0x03CDB59C, 0x03CDB5CC, -0x03A00000),
+        (0x03CDB66C, 0x03CDB69C, -0x03A00000),
+    )
 
     def __init__(self, machine):
         if machine.factory_fallback is None:
@@ -49,7 +70,11 @@ class DspMailboxGuard:
                            for start, end, delta in self.AUDIO_RANGES]
         self.parameter_code = [(start, machine.firmware.data[start + delta:end + delta])
                                for start, end, delta in self.PARAMETER_RANGES]
+        self.activation_code = [(start, machine.firmware.data[start + delta:end + delta])
+                                for start, end, delta in self.ACTIVATION_RANGES]
         self.parameter_inflight = None
+        self.activation_inflight = None
+        self.activation_consumed = 0
         self.transmitted_words = {}
 
     def __call__(self, packet):
@@ -59,6 +84,8 @@ class DspMailboxGuard:
         for address, expected in self.code:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 DSP mailbox original code changed at {address:#010x}')
+        if packet == self.ACTIVATION_BATCH:
+            return self._activation(packet)
         if packet in (self.SOUND_PARAMETER, self.SOUND_BATCH):
             for address, expected in self.parameter_code:
                 if self.machine.read(address, len(expected)) != expected:
@@ -114,7 +141,48 @@ class DspMailboxGuard:
             raise Trap('OT715 offline DSP memory operation requires the original self-test context')
         return True
 
+    def _activation(self, packet):
+        for address, expected in self.activation_code:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 DSP activation original code changed at {address:#010x}')
+        fallback = self.machine.factory_fallback
+        block = fallback.dsp_factory_block
+        block.validate()
+        if self.activation_inflight is not None:
+            if self.activation_inflight[0] != packet:
+                raise Trap('OT715 DSP activation authorization reserved for a different transfer')
+            return True
+        cpu = self.machine.cpu
+        expected = dict(enumerate(zip(self.ACTIVATION_SOURCES, packet)))
+        # The native sender has already drained/reused its queue descriptors.
+        # Bind what its original sparse-window stores actually transmitted,
+        # not the current producer/consumer indices or guessed contiguous RAM.
+        if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
+                or self.transmitted_words != expected):
+            raise Trap('OT715 DSP activation lacks its exact native batch sources')
+        if (block.completed <= self.activation_consumed or block.active or not block.invalid
+                or (block.checksum_offset, block.index_count, block.output_count) != (63, 16, 8)):
+            raise Trap('OT715 DSP activation lacks an unused native factory-block completion')
+        if (self.machine.read(FACTORY_OUTPUT, len(PACKET_BYTES)) != PACKET_BYTES
+                or self.machine.read(self.ACTIVATION_SOURCES[0], 2) != b'\x3a\x01'
+                or self.machine.read(self.ACTIVATION_SOURCES[-1], 2) != b'\x15\x01'):
+            raise Trap('OT715 DSP activation native factory packet or templates changed')
+        if (not fallback._clock_cache(2)
+                or self.machine.read(0x03094FA5, 1) != b'\1'
+                or self.machine.read(0x0307EB6C, 1) == b'\0'
+                or self.machine.read(0x03080157, 1) != b'\1'
+                or self.machine.read(0x03093965, 1) != b'\2'):
+            raise Trap('OT715 DSP activation lacks its original activation and clock context')
+        return True
+
     def staged(self, packet):
+        if tuple(packet) == self.ACTIVATION_BATCH:
+            self(packet)
+            if self.activation_inflight is not None:
+                raise Trap('OT715 DSP activation authorization already reserved')
+            generation = self.machine.factory_fallback.dsp_factory_block.completed
+            self.activation_consumed = generation
+            self.activation_inflight = (tuple(packet), generation)
         if tuple(packet) in (self.SOUND_PARAMETER, self.SOUND_BATCH):
             self(packet)
             if self.parameter_inflight is not None:
@@ -124,6 +192,10 @@ class DspMailboxGuard:
             self.parameter_inflight = (tuple(packet), pointer)
 
     def completed(self, packet):
+        if tuple(packet) == self.ACTIVATION_BATCH:
+            if self.activation_inflight is None or self.activation_inflight[0] != tuple(packet):
+                raise Trap('OT715 DSP activation completion has no reserved authorization')
+            self.activation_inflight = None
         if tuple(packet) in (self.SOUND_PARAMETER, self.SOUND_BATCH):
             self.parameter_inflight = None
         self.transmitted_words.clear()

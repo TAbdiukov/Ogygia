@@ -6,6 +6,22 @@ established yet. LG and generic CPU production code remain unchanged.
 
 ## Sound resource and DSP batch checkpoint (latest)
 
+The next completed reset, `ot715-activation-clock-probe`, passes client8 and
+stages `(013A,0B37,F008,0,0,0,0,0,0,0,0,0,0115)` at tick7427/409 switches.
+Its actual source buffers are03097922,03098808..1C,0309776E. Header0D11 and
+native command count3 establish publish0103. A prior documentation error is
+corrected: factory163C2 uses queue0309813C, because both Thumb literal loads
+resolve16440. No RAM alias or firmware correction was needed.
+
+The new bounded offline transfer has a two-tick silent completion and no
+fabricated RX or guest state. Its authorization consumes one completed native
+factory generation and retains that reservation across later queue reuse.
+The combined factory/sound/mailbox/activation/guard selection passes298 tests
+with no skips; a fresh reset is running. See [DSP activation](ot715-dsp-activation.md).
+Both5ca7cb4 debug/release packages pass self-tests, strict OT reset/blocker,
+default1300, LG400/all15/two keys, unchanged LG frame, clean audits and all five
+protected-user-file checks. Those packages precede this new transport change.
+
 New source continuation: `ot715-factory-block-probe` passes missing1401 using
 an explicitly invalid 64-byte block. Original checksum failure and default
 packet construction execute: 17 getters, 63 checksum loads, 16 indexed pointers,

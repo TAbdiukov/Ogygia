@@ -105,8 +105,10 @@ preserving the missing-data distinction.
 `03CC0538 -> 03CDB5BC -> 000163C2` passes the builder's returned pointer to
 the original command queue. At `000163CC` the queue reads the first halfword;
 `000163D8` extracts its high-byte length. It increments the command count at
-`03095298`, adds the halfword count at `03095299`, and records the pointer
+`0309813C`, adds the halfword count at `0309813D`, and records the pointer
 and length in the descriptor selected by the producer index at `030981A0`.
+Both literal loads at `000163C4` and `000163C6` resolve to `00016440`,
+which contains `0309813C`; the neighboring literal at1643C is not used here.
 This stores a pointer, not a copy of the packet payload. The routine returns
 at `000163EA` without reading DSP RX, polling a reply or registering a
 completion callback.
@@ -125,6 +127,8 @@ prove that the broader activation sequence needs no later DSP RX, that
 silently. The command can also be grouped with other activation commands by
 the native transport. Acceptance, timing, batching and effects require their
 own evidence and tests. This factory adapter adds **no 0B37 mailbox model**.
+The subsequent exact native batch and its separate compatibility policy are
+documented in [DSP activation](ot715-dsp-activation.md).
 
 ## Scope and guards
 
