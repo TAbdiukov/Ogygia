@@ -1,5 +1,22 @@
 # OT-715 work handoff
 
+## Paused checkpoint, 2026-09-24
+
+The user requested builds, pushed changes/findings and a pause for the weekly
+usage limit. Production checkpoint **cde22f7** is pushed to origin/main. Both
+debug/release executables now include the guarded sound-cleanup path and pass
+their clean/installed runtime self-tests; all47 embedded OT modules match the
+checkpoint. Package validation results are summarized in OT715_STATUS.md.
+Final integrated reset `artifacts/ot715-cleanup-reset-probe` independently
+reaches8891/477 switches/27 DSP completions/5 native reply acknowledgements.
+The original cleanup token is observed, reserved and completed once. Five
+changed startup-animation frames render; protected NOR is unchanged. The
+fresh stop is the same channel6 CE36 request atC1BADC. Both live probes are
+closed. This supersedes earlier diagnostic-only qualifications below.
+No ADC6 production change was made. The next boundary and unfinished fixture
+are documented in [ADC6 resume findings](ot715-adc6-resume.md). No further
+research or background continuation should run until the user resumes.
+
 Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
 current milestone and limitation. A recognizable original startup frame now
 is proven from a fresh reset; an interactive menu is not established. LG and generic CPU production code remain unchanged.

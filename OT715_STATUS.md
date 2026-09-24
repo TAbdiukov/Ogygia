@@ -1,11 +1,25 @@
 # OT-715 status
 
-Updated 2026-09-24. **A fresh reset now renders the original Alcatel startup
+Paused at the user's request on 2026-09-24. **A fresh reset now renders the original Alcatel startup
 screen. An interactive menu or game has not yet been demonstrated.** OT-715
 compatibility HLE is enabled by default. LG W5200 and generic CPU production
 code remain unchanged against the paused checkpoint c1dec06.
 
 ## Boot progress and current boundary
+
+The final integrated fresh reset, `artifacts/ot715-cleanup-reset-probe`, reaches
+tick8891 with477 context switches,27 completed DSP transfers and5 native
+reply acknowledgements. All eight original sound chunks, B7 receive, stop,
+release and cleanup execute. The cleanup observer obtains and consumes its
+one token through original instructions; no host token reconstruction or
+source reload is used in this run. Protected NOR remains unchanged.
+
+Original graphics produce24,700 GUI stores,11,400 LCD word writes and five
+changed captures. The final100x150 startup-animation frame has packed SHA256
+`844d7ee4bceaa7c97046cbf98998a38a6befe69bfc4d1a5699cf0f351c8b82d7`.
+**Current blocker:** ADC channel6, transactionCE36, startPC03C1BAC0 and stop
+PC03C1BADC. Menus and games remain unproven. This fresh run supersedes the
+diagnostic-only qualification of the earlier checkpoints below.
 
 The fresh `ot715-stream-probe` reset reaches tick 7536, 38 native RTOS task
 contexts and 431 context switches. Real reset, scatter loading, OS startup,
@@ -103,17 +117,24 @@ dispatch columns. These overlapping selections are not a full-suite total.
 Source LG400 validation retains all15 milestones, two key callbacks and frame
 SHA256 `a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`.
 
-The installed debug/release executables currently contain91f27aa and predate
-clock-client6, stream and A800 changes. Both pass runtime self-tests, strict OT
-startup, default-HLE1300 checks, LG400 checks and clean-stage package audits.
-All five protected installed user files are unchanged. Firmware/reference inputs
-are excluded from clean packages and commits. Rebuilding current executables
-and repeating package checks remains pending.
+Both debug/release executables have been rebuilt from validated production
+checkpoint **cde22f7**, including A800, baud, stream data, silent endpoint and
+native sound cleanup. Clean and installed builds pass runtime self-tests. All47
+OT modules in each installed EXE match the source and staged archive. Both
+pass strict OT startup and retain the original erased-resource diagnostic;
+default-HLE1300 checks complete5 DSP transfers and3 replies/acknowledgements.
+Both LG400 checks pass all15 milestones, two key callbacks and unchanged
+pixels. All five protected installed user files remain unchanged. Firmware
+and reference inputs remain external; installation preserves existing files.
 
-Next: model the observed channel6 ADC request, verify the integrated reset and
-native menu keys, then rebuild both executables. A current fresh-reset run is
-in progress. The saved UI interrupt frame at7848 resumes original pixel drawing;
+On resume: model the observed channel6 ADC request, verify the integrated reset
+and native menu keys. No channel6 policy or factory thresholds have been added.
+The saved UI interrupt frame at7848 resumes original pixel drawing;
 there is no evidence of a remaining5011 startup wait at that point.
+See [ADC6 resume findings](docs/ot715-adc6-resume.md) for the exact native chain,
+unimplemented provisional input and incomplete isolated-test setup.
+Both live diagnostic processes were closed after saving their captures. Work
+is paused; no background research or continuation is scheduled.
 Evidence and HLE details: [handoff](docs/ot715-resume.md),
 [sound stream](docs/ot715-dsp-stream.md), [silent endpoint](docs/ot715-sound-endpoint.md),
 [stop/release](docs/ot715-dsp-stream-stop.md), [serial](docs/ot715-async-serial.md),
