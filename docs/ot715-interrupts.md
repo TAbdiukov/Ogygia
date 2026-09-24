@@ -197,3 +197,50 @@ and stops only when native execution reaches `0x03C253B8` after its timer
 callback wait. It uses the real task queues, scheduler, frame/countdown device,
 software interrupt, and callback; no scheduling guard or return replacement is
 installed. Frame timing details are documented separately from this controller.
+
+## Outermost gate release and instruction boundaries
+
+Arbitrating only after a whole CPU slice can miss an interrupt indefinitely:
+the original idle path releases `C0` at `03C0B218`, then loops and acquires `C8`
+again before the slice ends. A default reset reached 1,245 idle/wake cycles with
+pending sources zero/one, enabled CPU interrupts and no native restore command.
+Observing just the two idle release successors permitted restore, but the same
+problem then appeared in ordinary critical sections around frame snapshots.
+
+**CONFIRMED:** the common Thumb release helper is `03C00948..94C`; `94A` loads
+the halfword at `060028C0` and `94C` returns. Low interworking thunk `2EC98`
+targets this helper through literal `2ECA4=03C00949`. The original low ARM
+kernel also releases at `374` before checking its returned count at `378`.
+All seventeen release sites retained in the early trace use unsigned LDRH
+with immediate offset zero and no writeback, including cases where destination
+and base are the same register. The gate's counted semantics remain the
+**STRONG INFERENCE** described above.
+
+`ot715.irq_boundary.IRQBoundary` handles that established load form locally to
+the OT machine, whether or not HLE peripherals are enabled. If a running CPU
+is about to perform an outermost `C0` read and already has a controller-unmasked,
+CPSR-eligible IRQ/FIQ, the board stops the load **before** accessing the device.
+Unicorn cancels an MMIO load when its read callback stops execution; therefore
+this first attempt does not decrement the gate, consume a bus read, or commit
+a guest register. Outside the callback, the board runs exactly one unchanged
+native instruction with deferral disabled. It verifies the single real bus
+read, gate decrement `1→0`, zero load result, unchanged CPSR/other registers and
+architectural successor PC, then uses ordinary exception arbitration.
+
+No device time advances between these operations. The usual single device
+advance follows the shortened CPU slice; no exact remaining instruction budget
+or physical interrupt latency is claimed. This is not host emulation of an ARM
+load: the backend executes its original bytes. It installs no global instruction
+hook, does not patch instructions or invoke a handler, and does not acknowledge
+any pending source. FIQ priority and the masked-FIQ/unmasked-IRQ fallback remain
+the existing CPU/controller rules. Debugger reads are not deferred. Unsupported
+eligible widths, offsets, writeback, PC targets or instruction forms stop
+explicitly before touching the controller.
+
+`tests/test_ot715_irq_boundary.py` exercises the backend transaction, aliases of
+base/destination registers, cached blocks, instruction-budget edges, masks and
+strict unsupported forms. `tests/test_ot715_idle_irq_boundary.py` additionally
+executes original main-idle instructions and checks IRQ/FIQ entry at `B21A`,
+after the load has committed and before any extra timer tick. Its full-reset
+regression requires the native vector, restore callback and later task-context
+installation; no test handler or forced ready flag substitutes for that path.

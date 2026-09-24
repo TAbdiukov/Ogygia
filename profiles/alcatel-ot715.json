@@ -9,5 +9,6 @@
   "scale": 4,
   "flash_sector_size": null,
   "flash_writable_ranges": null,
-  "factory_resource_fallback": true
+  "factory_resource_fallback": true,
+  "auto_power_on": true
 }

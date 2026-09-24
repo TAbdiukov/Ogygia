@@ -1,71 +1,58 @@
-# OT-715 paused-work handoff
+# OT-715 work handoff
 
-Research paused at the user's request to conserve usage. No automatic follow-up
-or continuing investigation is scheduled. LG/generic production code remains
-unchanged.
+Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
+current milestone and limitation. No recognizable frame or interactive menu is
+established yet. LG and generic CPU production code remain unchanged.
 
-## Saved checkpoint and builds
+## Changes since the paused checkpoint
 
-`4be76ad` is pushed to origin/main. Its debug/release EXEs are installed under
-`dist/w5200emu-debug` and `dist/w5200emu-release`. Both use OT HLE by default and
-reach missing field `1159`; strict mode retains the erased-directory diagnostic.
-Both pass the LG 15-milestone/two-key baseline with unchanged framebuffer hash.
-Clean package audits pass; the five existing user firmware/state/capture files
-were preserved byte-for-byte. The source continuation below is newer than those
-EXEs and needs rebuilding after work resumes.
+- Default OT compatibility supplies a virtual power-key action through the
+  original matrix and source latch. Original code accepts startup flag one;
+  the missing-source shutdown is resolved. Strict mode supplies no action.
+- Original clock-table writes select the provisional sixfold virtual CPU rate.
+  The native clock comparison passes; peripheral time still advances per slice.
+- The bounded offline DSP mailbox completes its identity and timed diagnostic
+  exchanges through real IRQs, native receive/callback code and task queues.
+  Both original startup self-tests pass without a deferred fatal flag.
+- Independent auxiliary power, frame command-service IRQs and main-loop idle
+  are modeled. The outermost gate-release load now completes before pending
+  IRQ/FIQ arbitration, fixing starvation across short critical sections.
+- The original startup service returns1281/status5 after request1280. The latest
+  full-reset capture reached299 context switches and25 idle/wake/restore cycles
+  before an uncommanded NOR zero-fill at resource5102 stopped it.
 
-## Current source and actual boundary
+The zero-fill is a native writability check, not a NOR programming command.
+Resources5102 and5103 already contain zeroes in the supplied image. The guarded
+compatibility rule now preserves those bytes and lets the original comparison
+decide its path. It does not expand the writable partition or fabricate a flash
+completion. Native regression passes; a fresh full reset is in progress.
 
-- Native analog `1159`/`114E` initialization completes, sends `CE 20`, and retains
-  invalid calibration and the original error state. Zero interval uses native
-  no-submit logic; it is not a fabricated completion.
-- Native stream initializer consumes `130E`–`1314`. Capacity 132 is within its
-  checked fixed-buffer bound. Unknown score/processing parameters remain opaque;
-  exact initializer getters/copies are allowed and later consumers trap.
-- Fresh reset reaches device tick 7512, 38 task contexts and 145 native context
-  installations. First timer IRQ/callbacks and display event loop are reached.
-  No GRAM write or recognizable frame exists yet.
-- The firmware requests shutdown reason `0x40` in `030008D0`. Raw `03D42B36`
-  writes that reason after `03D42A20` finds no accepted startup-source flag.
-  `03C38DCA` loads it and calls `03C25176`; execution stops on power command
-  `0x0010` at `03C0B27E`. This is an upstream boot-source question, not evidence
-  that the shutdown should be bypassed.
+## Validation
 
-## Next investigation
+The selected broad suite reported1409 passed, one failed and two skipped. The
+failure was an older timeout fixture that now needed an explicitly delayed DSP
+reply; the subsequent84-test IRQ/lifecycle suite passes after the generalized
+IRQ boundary change. Another109 checks cover that boundary, including original
+idle IRQ/FIQ entry and full-reset wake, restore and later task scheduling.
+The two skips were Windows symlink-privilege cases. No skipped firmware check
+is counted as passing. External inputs use OT715_FIRMWARE and W5200_FIRMWARE;
+run pytest with -p no:faulthandler on this host.
 
-Trace incoming payload `R1` and flags at `R1+2` in `03D42A20`, including its
-producer, resource `5019` capability filtering, reset source and native startup
-key scan. A released startup key is observed, but causality is not established.
-Do not silently inject a power key or invent a valid calibration flag.
+The source LG smoke reached its usual15 milestones and two key callbacks, with
+main-frame SHA256 a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e.
+The resource-probe and flash-bus checks pass33 tests. Existing flash checks
+pass51 tests, including all nine external-image cases. Final packages and the
+longer boot continuation are still being validated.
 
-Raw power routine `B274` holds the IRQ gate, writes `10`, delays, releases the
-gate, polls status bit1 clear, writes `1`, then loops at `B294`. Separately,
-`B3F6` writes `10` and returns, while `B422` writes `20` and returns; these update
-cache `03080157` to 0/1. Thus command `10` alone must not be modeled as CPU halt.
-Its auxiliary-domain/status behavior is still unimplemented.
+## Local evidence and packaging
 
-Display ring is empty, and main GUI/renderer tasks await native messages. A
-saved stack showed the system task preempted during startup notification;
-group1 had arrived/expected 10/10. There is no proven calibration barrier.
-Pixel path is `326D0 → 32732 → 1A4B6 → 1AD20`; `258A4` alone is only a command
-dispatcher and does not establish a draw.
+Ignored artifacts include ot715-irq-boundary-probe/{summary.json,trace.jsonl,
+low-ram.bin,initialized-ram.bin}, ot715-ui-startup-1280-chain.md,
+ot715-resumed-final-regression.log and ot715-generalized-irq-followup.log.
+They contain external-image runtime evidence and must not enter commits.
 
-## Validation and local evidence
-
-Checkpoint selected suite: 1,085 passed, two Windows symlink-privilege skips.
-Later focused external-image checks: analog-control 39 passed, related analog
-43 passed, stream/factory 76 passed. No later clean full-suite or packaged result
-is claimed. Firmware tests must use external `OT715_FIRMWARE`; LG uses
-`W5200_FIRMWARE`. Run pytest with `-p no:faulthandler` on this host.
-
-Ignored local evidence: `artifacts/ot715-boot-probe/{summary.json,trace.jsonl,
-low-ram.bin,initialized-ram.bin}`, `artifacts/ot715_boot_probe.py`,
-`ot715-first-frame-review.{md,json}`, `ot715-1159-investigation.md`,
-`ot715-130e-investigation.md`, and `ot715-2a00-endpoint.md` under `artifacts`.
-The original built source probe is saved as `artifacts/ot715-checkpoint-summary.json`.
-
-After resuming, build with `scripts/build.ps1 debug` then `release`; these stage
-and merge packages without deleting user files. Audit the clean staging paths
-from `build/package-staging/latest-*.json`, since the installed release folder
-also contains the user's firmware and captures. Never commit those inputs or
-runtime outputs.
+Build with scripts/build.ps1 debug, then release. This stages clean packages
+and merges generated files into the installed folders without deleting user
+firmware, saves or captures. Audit the clean staging paths recorded in
+build/package-staging/latest-*.json. The canonical installed release directory
+contains user inputs and is deliberately not a clean package audit target.

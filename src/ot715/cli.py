@@ -67,6 +67,8 @@ def build_parser():
                         default=None,
                         help='Use guarded factory-resource HLE (enabled by default for OT-715)')
     parser.add_argument('--stop-at')
+    parser.add_argument('--auto-power-on', action=argparse.BooleanOptionalAction, default=None,
+                        help='Press the virtual startup key automatically (OT compatibility mode only)')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
     return parser
 
@@ -91,6 +93,8 @@ def main(argv=None):
         profile = load_profile(args.config)
         if args.factory_resource_fallback is not None:
             profile = replace(profile, factory_resource_fallback=args.factory_resource_fallback)
+        if args.auto_power_on is not None:
+            profile = replace(profile, auto_power_on=args.auto_power_on)
         machine = OT715Machine(args.firmware, trace=trace, stop_at=args.stop_at, output_dir=output,
                               profile=profile, nvram=args.nvram or output / 'ot715.nv',
                               fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram)

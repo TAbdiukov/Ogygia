@@ -1,0 +1,211 @@
+"""Bounded offline DSP mailbox transactions; native queues and IRQ consumers run.
+
+Only the original startup identity and exact diagnostic write/read exchange are
+defined. Reply fields and timing are explicit virtual-DSP policy, not recovered
+DSP firmware. Unknown commands and unverified consumers remain blockers.
+"""
+from phoneemu.errors import Trap
+
+
+class DspMailbox:
+    HEADER = 0x06003800
+    WINDOW = 0x06003804
+    CONTROL = 0x06004000
+    MAX_WORDS = 127
+    MMIO_RANGES = ((HEADER, 0x06003A00), (CONTROL, CONTROL + 2))
+    QUERY = (0x012B,)
+    START = (0x0437, 1, 0x3024, 1)
+    RESULT = (0x0336, 1, 0x3023)
+
+    def __init__(self, frame_timer=None, trace=None, context=None, *, offline=False,
+                 guard=None, reply_ticks=2, selftest_ticks=2):
+        if type(offline) is not bool:
+            raise ValueError('OT715 DSP mailbox offline selection must be boolean')
+        for name, value in (('reply_ticks', reply_ticks), ('selftest_ticks', selftest_ticks)):
+            if type(value) is not int or value <= 0:
+                raise ValueError(f'OT715 DSP mailbox {name} must be a positive integer')
+        self.frame_timer, self.trace, self.context = frame_timer, trace, context
+        self.offline, self.guard = offline, guard
+        self.reply_ticks, self.selftest_ticks = reply_ticks, selftest_ticks
+        self.ticks = self.sequence = 0
+        self.staged = {}
+        self.header = self.control = None
+        self.packet = self.active = None
+        self.due = None
+        self.reply = self.reply_header = self.reply_request = None
+        self.reply_reads = set()
+        self.selftest_due = None
+        self.selftest_started = self.selftest_complete = False
+        self.published = self.completed = self.replies = self.acknowledgements = 0
+        self.last_packet = None
+
+    def _event(self, event, **fields):
+        if self.trace:
+            context = dict(self.context()) if self.context else {}
+            self.trace('dsp', event, **(context | dict(ticks=self.ticks) | fields))
+
+    def _offline(self):
+        if not self.offline:
+            raise Trap('OT715 DSP mailbox requires explicit offline profile')
+
+    def _context(self, pcs):
+        if self.context:
+            context = self.context()
+            if (context.get('state') != 'Thumb' or context.get('mode') != 0x13
+                    or context.get('pc') not in pcs):
+                raise Trap('OT715 DSP mailbox access has an unverified native consumer')
+
+    def _guard(self, packet):
+        if self.guard is None or self.guard(packet) is not True:
+            raise Trap('OT715 DSP mailbox request lacks a verified original consumer')
+
+    def _access(self, address, width):
+        self._offline()
+        if width != 2 or (address not in (self.HEADER, self.CONTROL) and not (
+                self.WINDOW <= address < self.WINDOW + 4 * self.MAX_WORDS
+                and (address - self.WINDOW) % 4 == 0)):
+            raise Trap(f'OT715 DSP mailbox unsupported register/width {address:#010x}/{width}')
+
+    def _packet(self, header):
+        count = header >> 8
+        if not 1 <= count <= self.MAX_WORDS or (header & 0xFF) != self.sequence:
+            raise Trap('OT715 DSP mailbox invalid count or native sequence')
+        if set(self.staged) != set(range(count)):
+            raise Trap('OT715 DSP mailbox header does not match staged halfwords')
+        packet = tuple(self.staged[n] for n in range(count))
+        if packet not in (self.QUERY, self.START, self.RESULT):
+            raise Trap(f'OT715 DSP mailbox unknown command packet: {packet!r}')
+        if packet == self.RESULT and not self.selftest_started:
+            raise Trap('OT715 DSP diagnostic read without its preceding start transaction')
+        if packet == self.START and self.selftest_due is not None:
+            raise Trap('OT715 DSP diagnostic start while its operation is pending')
+        self._guard(packet)
+        return packet
+
+    def read(self, address, width):
+        self._access(address, width)
+        if address == self.CONTROL:
+            self._context((0x6270, 0x6288))
+            if self.control is None:
+                raise Trap('OT715 DSP mailbox control has no established initial value')
+            if self.reply is not None:
+                self._guard(self.reply_request)
+            return self.control
+        if address == self.HEADER:
+            self._context((0x5F26, 0x5F44))
+            if self.reply is None:
+                raise Trap('OT715 DSP mailbox receive header without a completed reply')
+            self._guard(self.reply_request)
+            return self.reply_header
+        self._context((0x03C39144,))
+        index = (address - self.WINDOW) // 4
+        if self.reply is not None:
+            self._guard(self.reply_request)
+            if index >= len(self.reply):
+                raise Trap('OT715 DSP mailbox receive read exceeds the actual reply')
+            self.reply_reads.add(index)
+            return self.reply[index]
+        if index not in self.staged:
+            raise Trap('OT715 DSP mailbox read from an unwritten halfword')
+        return self.staged[index]  # Native outgoing-history copy, before publication.
+
+    def write(self, address, width, value):
+        self._access(address, width)
+        if type(value) is not int or not 0 <= value <= 0xFFFF:
+            raise Trap('OT715 DSP mailbox write must fit a halfword')
+        if address == self.CONTROL and self.reply is not None:
+            self._context((0x6292,))
+            self._guard(self.reply_request)
+            if value != (self.control & 0xFDFF) or self.reply_reads != set(range(len(self.reply))):
+                raise Trap('OT715 DSP mailbox reply acknowledgement before its full native copy')
+            self.control = value
+            self.reply = self.reply_header = self.reply_request = None
+            self.reply_reads.clear()
+            self.acknowledgements += 1
+            self._event('mailbox_reply_acknowledged', value=value)
+            return
+        if self.active is not None or self.reply is not None:
+            raise Trap('OT715 DSP mailbox write during an active transaction or unread reply')
+        if address == self.CONTROL:
+            self._context((0x63C2,))
+            if value != 0x0101 or self.packet is None:
+                raise Trap('OT715 DSP mailbox unsupported publish strobe or missing packet')
+            self._guard(self.packet)
+            self.control = value
+            self.active, self.packet = self.packet, None
+            self.last_packet = self.active
+            self.sequence = (self.sequence + 1) & 0xFF
+            self.due = self.ticks + self.reply_ticks
+            self.published += 1
+            self._event('mailbox_transaction', packet=list(self.active), header=self.header,
+                        due=self.due, confidence='native TX; explicit offline DSP commands')
+            return
+        if address == self.HEADER:
+            self._context((0x6022,))
+            packet = self._packet(value)
+            if self.packet is not None:
+                raise Trap('OT715 DSP mailbox header repeated before its publish strobe')
+            self.header, self.packet = value, packet
+            return
+        self._context((0x03C39136,))
+        if self.packet is not None:
+            raise Trap('OT715 DSP mailbox staged payload changed after its header')
+        self.staged[(address - self.WINDOW) // 4] = value
+
+    def advance(self, ticks):
+        if type(ticks) is not int or ticks < 0:
+            raise ValueError('OT715 DSP mailbox advancement must be nonnegative integer ticks')
+        target = self.ticks + ticks
+        if self.active is not None and self.due <= target:
+            packet, completed_at = self.active, self.due
+            self._guard(packet)
+            if self.selftest_due is not None and self.selftest_due <= completed_at:
+                self.selftest_complete = True
+                self.selftest_due = None
+            if packet == self.START:
+                self.selftest_started = True
+                self.selftest_complete = False
+                self.selftest_due = completed_at + self.selftest_ticks
+                reply = None
+            elif packet == self.QUERY:
+                # Original startup only interprets word10 here; zero selects
+                # a no-download virtual DSP. Other identity words are opaque.
+                reply = (0x0BA1,) + (0,) * 10
+            else:
+                # Word1 is provisional/opaque and accepted only by the exact
+                # guarded self-test path. Result reflects a prior timed start.
+                reply = (0x03E0, 0, int(self.selftest_complete))
+            self.active = self.due = None
+            self.staged.clear()
+            self.completed += 1
+            if reply is not None:
+                self.reply, self.reply_request = reply, packet
+                self.reply_header = (len(reply) << 8) | self.sequence
+                self.sequence = (self.sequence + 1) & 0xFF
+                self.control = 0x0201  # One actual reply, receiver strobe bit9.
+                self.replies += 1
+                if self.frame_timer is not None:
+                    self.frame_timer.raise_response()
+                self._event('mailbox_reply_ready', header=self.reply_header,
+                            words=list(reply), completed_at=completed_at,
+                            confidence='explicit virtual DSP response; opaque fields provisional')
+            else:
+                self.control = 0  # Accepted write has no response packet.
+            self._event('mailbox_transaction_complete', packet=list(packet), completed_at=completed_at)
+        if self.selftest_due is not None and self.selftest_due <= target:
+            self._guard(self.START)
+            self.selftest_due = None
+            self.selftest_complete = True
+            self._event('mailbox_diagnostic_complete', confidence='offline virtual operation')
+        self.ticks = target
+
+    def snapshot(self):
+        return dict(offline=self.offline, ticks=self.ticks, sequence=self.sequence,
+                    header=self.header, control=self.control, staged=dict(self.staged),
+                    packet=self.packet, active=self.active, due=self.due,
+                    reply=self.reply, reply_header=self.reply_header,
+                    selftest_started=self.selftest_started, selftest_complete=self.selftest_complete,
+                    selftest_due=self.selftest_due, published=self.published, completed=self.completed,
+                    replies=self.replies, acknowledgements=self.acknowledgements,
+                    reply_ticks=self.reply_ticks, selftest_ticks=self.selftest_ticks,
+                    limitation='virtual no-patch DSP identity and exact timed self-test only')

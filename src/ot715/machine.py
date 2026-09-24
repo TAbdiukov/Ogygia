@@ -9,6 +9,7 @@ from phoneemu.errors import Trap
 from .hardware import IMAGE_BASE, VECTOR_OFFSET, CODE_ALIAS, VECTOR_TARGETS, BOOT_ENTRIES
 from .devices import Devices
 from .interrupts import InterruptController
+from .irq_boundary import IRQBoundary
 from .timers import Timers
 from .serial import SerialFIFO
 from .dsp import DspControl
@@ -94,16 +95,19 @@ class OT715Machine(CoreMachine):
         self.devices.reset_values[0x0600080C] = (self.profile.cold_memory_flags, 4)
         self.system = SystemControl(reset_cause=self.profile.reset_cause, trace=self.trace,
                                     clock_control_reset=self.profile.clock_control_reset,
+                                    clock_mode_reset=0 if self.profile.factory_resource_fallback else None,
                                     aux_control_reset=0 if self.profile.factory_resource_fallback else None,
                                     io_control_reset=0 if self.profile.factory_resource_fallback else None,
                                     misc_control_reset=0 if self.profile.factory_resource_fallback else None,
                                     context=self.context, code_reader=self.read)
         self.devices.route(0x06000000, 0x06000002, self.system)
+        self.devices.route(0x06000004, 0x06000006, self.system)
         self.devices.route(0x06000008, 0x0600000A, self.system)
         self.devices.route(0x06000818, 0x0600081C, self.system)
         self.devices.route(0x0600081C, 0x0600081E, self.system)
         self.devices.route(0x06000810, 0x06000812, self.system)
         self.irq = InterruptController(trace=self.trace)
+        self.irq_boundary = IRQBoundary(self)
         self.timers = Timers(irq=self.irq, trace=self.trace)
         adc_samples = None
         if self.profile.factory_resource_fallback:
@@ -163,16 +167,33 @@ class OT715Machine(CoreMachine):
         self.lcd_bus.attach_display(self.display, selected_panel=lambda: self.u32(0x030005B0))
         self.factory_fallback = None
         self.packed_flash_bytes = None
+        self.resource_write_probe = None
         self.power_idle = None
+        self.startup_power_key = None
+        self.virtual_clock = None
+        self.dsp_mailbox = None
         if self.profile.factory_resource_fallback:
             from .factory_resources import FactoryResourceFallback
             from .packed_flash import PackedFlashByteLoads
             from .power_idle import PowerIdle
+            from .clock import VirtualClock
+            from .dsp_mailbox import DspMailbox
+            from .dsp_guard import DspMailboxGuard
             self.factory_fallback = FactoryResourceFallback(self)
+            self.virtual_clock = VirtualClock()
+            self.dsp_mailbox = DspMailbox(self.frame_timer, trace=self.trace,
+                context=self.context, offline=True, guard=DspMailboxGuard(self))
+            for start, end in self.dsp_mailbox.MMIO_RANGES:
+                self.devices.route(start, end, self.dsp_mailbox)
             self.packed_flash_bytes = PackedFlashByteLoads(self)
+            from .resource_probe import ResourceWriteProbe
+            self.resource_write_probe = ResourceWriteProbe(self)
             self.power_idle = PowerIdle(self)
             self.dsp.idle_request = self.power_idle.request
             self.dsp.idle_restore = self.power_idle.resume_control
+            if self.profile.auto_power_on:
+                from .startup import StartupPowerKey
+                self.startup_power_key = StartupPowerKey(self)
         self._last_execution_state = None
         if 'execution' in (getattr(trace, 'categories', None) or set()):
             self.uc.hook_add(UC_HOOK_BLOCK, self._execution_trace)
@@ -320,6 +341,51 @@ class OT715Machine(CoreMachine):
         self.remaps += 1
         self.trace('bootstrap', 'low_ram_remap', confidence='TENTATIVE', **self.context())
 
+    def _deliver_interrupts(self):
+        """Arbitrate at a completed instruction boundary, without advancing time."""
+        taken, sources = False, 0
+        if self.irq.fiq_asserted:
+            taken = self.cpu.take_exception('fiq')
+            sources = self.irq.fiq_pending
+        # A pending FIQ masked by CPSR.F must not suppress an IRQ that
+        # CPSR.I permits. FIQ keeps priority whenever it is actually taken.
+        if not taken and self.irq.irq_asserted:
+            taken = self.cpu.take_exception('irq')
+            sources = self.irq.irq_pending
+        if taken:
+            self.trace('irq', 'delivered', sources=sources, **self.context())
+            if (sources & sum(1 << n for n in self.timers.SOURCES)
+                    or (sources & (1 << self.frame_timer.TIMER_SOURCE)
+                        and self.frame_timer.timer_pending)):
+                self.mark('MILESTONE_FIRST_TIMER_IRQ', sources=sources)
+            if sources & (1 << 2):
+                self.mark('MILESTONE_FIRST_KEYPAD_IRQ', sources=sources)
+        return taken
+
+    def device_read(self, device, address, size):
+        if self.cpu.suppress_mmio_read:
+            return 0
+        boundary = getattr(self, 'irq_boundary', None)
+        if boundary is not None:
+            try:
+                if boundary.before_read(address, size):
+                    return 0  # Canceled load; no device access has happened yet.
+            except Exception as error:
+                self.pending = ('trap', f'OT715 IRQ gate boundary: {error}')
+                self.uc.emu_stop()
+                return 0
+        return super().device_read(device, address, size)
+
+    def _run_cpu(self, instructions):
+        boundary = getattr(self, 'irq_boundary', None)
+        if boundary is not None:
+            boundary.running = True
+        try:
+            self.cpu.run(instructions)
+        finally:
+            if boundary is not None:
+                boundary.running = False
+
     def run(self, max_quanta=1000, *, quantum=None, ui=None):
         quantum = self.profile.quantum if quantum is None else quantum
         if type(max_quanta) is not int or max_quanta <= 0 or type(quantum) is not int or quantum <= 0:
@@ -331,7 +397,9 @@ class OT715Machine(CoreMachine):
             error = None
             try:
                 if self.power_idle is None or not self.power_idle.sleeping:
-                    self.cpu.run(quantum)
+                    instructions = (self.virtual_clock.instruction_budget(quantum, self.system.clock_control)
+                                    if self.virtual_clock else quantum)
+                    self._run_cpu(instructions)
             except UcError as exc:
                 error = exc
             finally:
@@ -343,36 +411,31 @@ class OT715Machine(CoreMachine):
                 kind, value = self.pending
                 if kind == 'stop':
                     return value
-                if kind != 'idle':
+                if kind not in ('idle', 'irq_gate'):
                     raise Trap(value)
             if error:
                 raise Trap(f'OT715 CPU {error}: {self.cpu.snapshot()}') from error
+            if self.pending and self.pending[0] == 'irq_gate':
+                # The first attempt stopped before touching the controller.
+                # Execute the original single load once, then arbitrate at
+                # its committed successor before normal device advancement.
+                # This may shorten a slice; it creates no second device tick.
+                self.irq_boundary.finish()
+                self._deliver_interrupts()
+                if self.pending and self.pending[0] == 'stop':
+                    return self.pending[1]
             self.quanta += 1
             self.time += self.profile.ticks_per_quantum
             self.timers.advance(self.profile.ticks_per_quantum)
             self.flash.advance(self.profile.ticks_per_quantum)
             self.serial.advance(self.profile.ticks_per_quantum)
             self.dsp.advance(self.profile.ticks_per_quantum)
+            if self.dsp_mailbox is not None:
+                self.dsp_mailbox.advance(self.profile.ticks_per_quantum)
             self.frame_timer.advance(self.profile.ticks_per_quantum)
             if self.power_idle is not None:
                 self.power_idle.advance(self.profile.ticks_per_quantum)
-            taken, sources = False, 0
-            if self.irq.fiq_asserted:
-                taken = self.cpu.take_exception('fiq')
-                sources = self.irq.fiq_pending
-            # A pending FIQ masked by CPSR.F must not suppress an IRQ that
-            # CPSR.I permits. FIQ keeps priority whenever it is actually taken.
-            if not taken and self.irq.irq_asserted:
-                taken = self.cpu.take_exception('irq')
-                sources = self.irq.irq_pending
-            if taken:
-                self.trace('irq', 'delivered', sources=sources, **self.context())
-                if (sources & sum(1 << n for n in self.timers.SOURCES)
-                        or (sources & (1 << self.frame_timer.TIMER_SOURCE)
-                            and self.frame_timer.timer_pending)):
-                    self.mark('MILESTONE_FIRST_TIMER_IRQ', sources=sources)
-                if sources & (1 << 2):
-                    self.mark('MILESTONE_FIRST_KEYPAD_IRQ', sources=sources)
+            self._deliver_interrupts()
             self.display.refresh_surface()
             if self.quanta % self.profile.frame_interval == 0:
                 self.display.capture_if_dirty(self.read)
@@ -390,6 +453,8 @@ class OT715Machine(CoreMachine):
                                        else {'active': False}),
                     packed_flash_bytes=(self.packed_flash_bytes.snapshot() if self.packed_flash_bytes
                                         else {'enabled': False}),
+                    resource_write_probe=(self.resource_write_probe.snapshot()
+                                          if self.resource_write_probe else {'enabled': False}),
                     cpu=self.cpu.snapshot(), quanta=self.quanta, time=self.time,
                     milestones=self.milestones, remaps=self.remaps,
                     tasks=self.tasks, context_switches=self.context_switches,
@@ -397,8 +462,16 @@ class OT715Machine(CoreMachine):
                     flash=self.flash.snapshot(),
                     recent_blocks=list(self.recent_blocks), devices=self.devices.snapshot(),
                     irq=self.irq.snapshot(), timers=self.timers.snapshot(),
+                    irq_boundary=self.irq_boundary.snapshot(),
                     system=self.system.snapshot(), serial=self.serial.snapshot(), dsp=self.dsp.snapshot(),
+                    dsp_mailbox=self.dsp_mailbox.snapshot() if self.dsp_mailbox else {'offline': False},
                     frame_timer=self.frame_timer.snapshot(),
                     power_idle=self.power_idle.snapshot() if self.power_idle else {'enabled': False},
+                    startup_power_key=(self.startup_power_key.snapshot() if self.startup_power_key
+                                       else {'enabled': False}),
+                    virtual_clock=dict(enabled=self.virtual_clock is not None,
+                        cpu_selector=self.system.clock_control & 0x70,
+                        policy='provisional CPU work per device tick: selector0=1x, selector10=6x',
+                        limitation='quantum timing; physical frequency/selector encoding UNKNOWN'),
                     audio=self.audio.snapshot(), comparators=self.comparators.snapshot(),
                     memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot())

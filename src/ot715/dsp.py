@@ -31,22 +31,27 @@ class DspControl:
     }
 
     def __init__(self, trace=None, context=None, *, offline=False,
-                 power_ticks=2, snapshot_ticks=1, phase_ticks=1):
+                 power_ticks=2, aux_power_ticks=2, snapshot_ticks=1, phase_ticks=1):
         if type(offline) is not bool:
             raise ValueError('OT715 offline DSP selection must be boolean')
-        for name, value in (('power_ticks', power_ticks), ('snapshot_ticks', snapshot_ticks),
+        for name, value in (('power_ticks', power_ticks), ('aux_power_ticks', aux_power_ticks),
+                            ('snapshot_ticks', snapshot_ticks),
                             ('phase_ticks', phase_ticks)):
             if type(value) is not int or value <= 0:
                 raise ValueError(f'OT715 DSP {name} must be a positive integer')
         self.offline = offline
         self.trace, self.context = trace, context
         self.power_ticks, self.snapshot_ticks, self.phase_ticks = power_ticks, snapshot_ticks, phase_ticks
+        self.aux_power_ticks = aux_power_ticks
         self.ticks = 0
         self.power_control = None
         self.auxiliary_command = None
         self.power_config = 0 if offline else None
         self.power_running = False
         self.power_due = self.power_target = None
+        self.aux_power_running = False
+        self.aux_power_due = self.aux_power_target = None
+        self.aux_power_transitions = 0
         self.frame_requested = False
         self.frame_due = None
         self.frame_word = 0
@@ -83,7 +88,7 @@ class DspControl:
         if address == self.REVISION:
             return self.SUPPORTED_REVISION
         if address == self.POWER_STATUS:
-            return int(self.power_running)
+            return int(self.power_running) | (int(self.aux_power_running) << 1)
         if address in (self.FRAME_COUNTER_LOW, self.FRAME_COUNTER_HIGH):
             # Original copied 000056D4 combines high/low halfwords into a
             # u32. Use the same abstract frame domain as phase snapshots;
@@ -125,6 +130,20 @@ class DspControl:
                         confidence='observed RMW storage; offline reset zero TENTATIVE')
             return
         if address == self.POWER_CONTROL:
+            if value in (0x10, 0x20):
+                self._require_offline(address)
+                if self.aux_power_due is not None:
+                    raise Trap('OT715 auxiliary power command during a pending transition')
+                # B274 polls status bit1 clear after 10. B3F6/B422 issue
+                # 10/20, delay, cache 0/1 and return. This domain is separate
+                # from DSP bit0; command10 must not stop the ARM CPU.
+                self.power_control = value
+                self.aux_power_target = value == 0x20
+                self.aux_power_due = self.ticks + self.aux_power_ticks
+                self._event('aux_power_request', value=value,
+                            running_target=self.aux_power_target, due=self.aux_power_due,
+                            confidence='native command pair; HLE delayed status bit1')
+                return
             if value == 4:
                 self._require_offline(address)
                 if self.idle_restore is None:
@@ -201,6 +220,13 @@ class DspControl:
             self.power_target = self.power_due = None
             self.power_transitions += 1
             self._event('power_complete', running=self.power_running, completed_at=completed_at)
+        if self.aux_power_due is not None and self.ticks >= self.aux_power_due:
+            completed_at = self.aux_power_due
+            self.aux_power_running = self.aux_power_target
+            self.aux_power_target = self.aux_power_due = None
+            self.aux_power_transitions += 1
+            self._event('aux_power_complete', running=self.aux_power_running,
+                        completed_at=completed_at)
         if self.frame_due is not None and self.ticks >= self.frame_due:
             completed_at = self.frame_due
             # Abstract offline timebase, not a claimed GSM symbol/frame rate.
@@ -221,9 +247,13 @@ class DspControl:
                     auxiliary_command=self.auxiliary_command,
                     power_running=self.power_running, power_due=self.power_due,
                     power_target=self.power_target, power_transitions=self.power_transitions,
+                    aux_power_running=self.aux_power_running, aux_power_due=self.aux_power_due,
+                    aux_power_target=self.aux_power_target,
+                    aux_power_transitions=self.aux_power_transitions,
                     frame_requested=self.frame_requested, frame_due=self.frame_due,
                     frame_word=self.frame_word, frame_snapshots=self.frame_snapshots,
                     frame_counter=(self.ticks // self.phase_ticks // 8) & 0xFFFFFFFF if self.offline else None,
-                    power_ticks=self.power_ticks, snapshot_ticks=self.snapshot_ticks,
+                    power_ticks=self.power_ticks, aux_power_ticks=self.aux_power_ticks,
+                    snapshot_ticks=self.snapshot_ticks,
                     phase_ticks=self.phase_ticks,
                     limitation='offline handshake only; no DSP execution or physical frame-rate claim')

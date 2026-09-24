@@ -104,7 +104,16 @@ class FlashBus:
             self._callback_depth += 1
             self._queue_restore(mapping, address, width)
             physical = self._translate(mapping, address, width)
-            self.flash.write(physical, width, value)
+            # The verified resource-clear routine first attempts an ordinary
+            # zero fill, then compares before deciding to issue NOR commands.
+            # These scoped array-mode stores have no device effect; the normal
+            # restore above still repairs Unicorn's mapped-memory write.
+            probe = getattr(self.machine, 'resource_write_probe', None)
+            ignored_probe = (probe is not None and self.flash.state == 'ARRAY'
+                             and self.flash.pending is None
+                             and probe.ignore_write(physical, width, value))
+            if not ignored_probe:
+                self.flash.write(physical, width, value)
         except Exception as error:
             self._fail(error)
         finally:

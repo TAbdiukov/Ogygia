@@ -40,10 +40,13 @@ An initial interpretation of `4008.bit0` as a frame enable was disproved by
 execution. Native `5AC8` clears that bit while publishing a command-ring entry
 and sets software flag `0308090C.bit2`. Native `62E8` sets the bit when those
 flags become empty. Disabling frame service on that clear deadlocks the very
-operation just published. The emulator retains `4008` as configuration and
-does not interpret its bit zero as a clock gate. Native power-idle initializer
+operation just published. The emulator uses a one-to-zero transition of bit zero
+to request command service, without gating the independent frame clock. Native power-idle initializer
 `03C0B298` also writes three at `03C0B2BE`; that exact value is retained, while
 bit one's electrical effects remain **UNKNOWN**. Other encodings still stop.
+The native publication RMW can subsequently clear bit zero of that retained
+three, producing two. Values zero through three are therefore accepted without
+inventing electrical effects for bit one.
 
 In the observed real-reset continuation, native `BA6E` wrote nine at abstract
 tick 3848 and the countdown expired at tick 3928. The original expiry handler,
@@ -65,12 +68,57 @@ of N expires after N+1 abstract frames, consistent with the native programmer's
 subtraction. High bit 15 disables the counter only in the observed low-zero,
 high-`8000` form. Unrecognized upper bits and incomplete programming stop.
 Expiry asserts source zero; each frame asserts source one. Pending causes
-coalesce while unread. A status read consumes only its own cause, returns
-eight or one respectively, and otherwise returns the native empty marker
+coalesce while unread. A status read consumes its register's causes: `400C`
+returns eight for countdown, one for command service, two for a completed
+mailbox response, or their bitwise combination; `4010`
+returns one for its frame cause. An empty register returns the native marker
 `8000`. Reads never create elapsed time. Reprogramming or disabling the counter
 does not erase an unread expiry; a subsequent frame can assert a fresh cause
 after an earlier read. Coalescing and exact electrical acknowledgement timing
 are **TENTATIVE** and deliberately local to this model.
+
+## Native command service
+
+The self-test at `03C1C200` sends halfword packets through veneer `03C41390`
+to copied queue producer `5A1C`. After copying the packet, `5AC8` clears
+`06004008.bit0` and `5AD2` sets software flag `0308090C.bit2`. Source-zero
+handler `61FA` inspects cached `0600400C.bit0` at `62AA`; when that cause and
+the software flag are present, its call at `6364` executes worker `5E50`.
+The worker copies original queued halfwords to the DSP mailbox at `06003804`
+with four-byte bus stride, using native `03C39130`. Once software work flags
+are empty, native `62E8` sets control bit zero again. The `E0` packet later
+expected by `1C200` belongs to this mailbox, not the board-control serial FIFO.
+
+The relation between native publication and source-zero status bit zero is a
+**STRONG INFERENCE**. In compatibility mode, a retained control-bit transition
+from one to zero requests command-service events on subsequent abstract frame
+boundaries. Requests continue while that bit remains clear so the original
+handler can transmit queued work and subsequently close its own service window.
+An initial write of zero, without a preceding initialized one, creates no such
+request. Setting bit zero stops future service events without erasing a cause
+already pending. Known frame configuration and the offline profile remain
+required. Exact delay, repeated-event timing and physical mask polarity are
+**TENTATIVE**.
+
+Command service and countdown expiry share source zero but retain independent
+pending state. Reading `400C` returns their combined cause bits, acknowledges
+both represented causes, and returns `8000` on another read without elapsed
+time. Reads of `4010`, counter programming and control writes cannot discard
+either pending source-zero cause. The original IRQ controller still applies
+its masks and gate. Trace events `command_service_requested` and
+`command_service_pending` and snapshot fields expose this behavior.
+
+Command service supplies the causal opportunity for the original transmitter
+to run. It does not itself create a DSP response or place a packet in guest RAM.
+The separate [bounded DSP mailbox](ot715-dsp-mailbox.md) calls `raise_response()`
+only after a real modeled transaction has completed and its reply is available.
+That latches independent status bit one, which combines with command and
+countdown causes without overwriting either. Reading source-zero status consumes
+all represented causes; mailbox payload remains available until native copying
+and the distinct mailbox acknowledgement finish.
+`tests/test_ot715_command_service.py` verifies delay, cold configuration,
+strict mode, repeated service, combined countdown causes, acknowledgement,
+bulk/split advancement, and the original copied publication/completion stores.
 
 ## Packed frame-counter components
 

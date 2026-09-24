@@ -7,7 +7,7 @@ recorded in the [runtime evidence](docs/runtime-discoveries.md).
 
 ## What it implements
 
-- **Both original displays:** 128×128 main LCD and 96×64 secondary LCD, automatic
+- **Both original displays:** 128Ã—128 main LCD and 96Ã—64 secondary LCD, automatic
   integer scaling, and an LG kaleidoscope animation before the firmware takes over.
 - **Phone controls:** clickable keypad, physical numpad layouts and optional
   direct typing in supported firmware text editors.
@@ -126,13 +126,17 @@ The OT-715 profile enables narrowly guarded factory-resource HLE by default.
 Use `--no-factory-resource-fallback` for strict bring-up without that HLE, or set
 `"factory_resource_fallback": false` in the OT-715 JSON profile. An explicit
 `--factory-resource-fallback` or `--no-factory-resource-fallback` overrides the
-profile in either direction. These options apply only to OT-715; LG is unchanged.
+profile in either direction. The default also performs a guarded virtual
+power-key startup; `--no-auto-power-on` disables that action independently.
+Strict mode performs no automatic key action. These options apply only to
+OT-715; LG is unchanged.
 The compatibility profile supplies narrowly guarded synthetic
-board-resource data, a baseline clock table and a bounded panel configuration
+board-resource data, a two-row virtual clock table and a bounded panel configuration
 to continue beyond the erased directory. Original clock, panel, calendar,
 filesystem, analog and output configuration now complete. The default OT-715 profile
-also provides delayed virtual-battery measurements and an offline frame-timebase
-handshake. See the status document for the current native execution boundary.
+also provides delayed virtual-battery measurements, an offline frame timebase
+and a bounded DSP mailbox. The original clock and DSP startup checks pass.
+See the status document for the current native execution boundary.
 The fallback requires the exact supported firmware hash, leaves the image
 unchanged and traps unsupported fields, clock
 selections or panel indices. This is explicit HLE, not recovered factory data.
@@ -143,7 +147,7 @@ See [OT715_STATUS.md](OT715_STATUS.md) for reached milestones, hardware coverage
 known deviations and the exact blocker, and [OT evidence](docs/ot715-bringup.md)
 for corrected handoff assumptions and trace commands.
 
-[Project license](LICENSE) · [Dependency notices](THIRD_PARTY_NOTICES.md).
+[Project license](LICENSE) Â· [Dependency notices](THIRD_PARTY_NOTICES.md).
 Firmware and reference material remain external.
 
-With 🩶 by Tim Abdiukov
+With ðŸ©¶ by Tim Abdiukov

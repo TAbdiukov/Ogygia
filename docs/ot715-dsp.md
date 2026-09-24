@@ -18,7 +18,8 @@ copied low-memory code and must not substitute for its actual instructions.
 | --- | --- | --- |
 | `0600403C`, read16 | `03C258FE` compares the value with `1043`, stored in literal `03C25B24`; the matching path sets `03084DF9` to one and polls frame phase | CONFIRMED comparison; the actual installed revision is UNKNOWN |
 | `06000800`, write16 | `03C258BC` writes `0080` then polls status bit zero set; patch paths at `03C25974` and `03C259D0` write `0040` then poll that bit clear | STRONG INFERENCE: domain enable/disable commands |
-| `06000804`, read16 | Bit zero is the acknowledgment consumed by those command loops | CONFIRMED polling polarity; other status bits UNKNOWN |
+| `06000804`, read16 | Bit zero is the acknowledgment consumed by those command loops; `03C0B28A` waits for bit one clear after command `0010` | CONFIRMED polling polarities; physical domain identities UNKNOWN |
+| `06000800`, write16 `0010`/`0020` | `03C0B400`/`03C0B42C` issue the command, delay, store zero/one to `03080157`, and return | CONFIRMED native pair; separate domain disable/enable is STRONG INFERENCE |
 | `06000814`, read/write16 | The power-up path reads it, clears bits zero and two with `FFFA`, and writes it back; a patch path writes four | CONFIRMED storage/RMW behavior; physical bit meanings UNKNOWN |
 | `06006048`, write16 | The copied snapshot routine writes one before polling and zero after validity | CONFIRMED request/release sequence |
 | `06006028`, read16 | The copied routine waits for bit 15, extracts bits 14:12 as a byte, and stores bits 11:0 as a halfword | CONFIRMED layout and width; physical counter interpretation remains an inference |
@@ -77,8 +78,9 @@ can be read back; those shadows do not create a completion.
 The compatibility model exposes revision `1043`, an initially stopped power domain
 and configuration reset zero. These are **TENTATIVE HLE profile choices**, not
 recovered factory or electrical reset values. Command `0080` schedules status
-bit zero becoming one; command `0040` schedules it becoming zero. Other status
-bits remain locally clear and their meanings are unsupported. Reads do not
+bit zero becoming one; command `0040` schedules it becoming zero. Status bit one
+belongs to the separate command pair described below; higher bits remain locally
+clear and their meanings are unsupported. Reads do not
 advance time. The default delay is two abstract device ticks. Overlapping
 power requests stop instead of silently discarding an in-flight transition.
 
@@ -108,7 +110,7 @@ choices**, not measurements of physical hardware. No separate high/low-read
 latch is inferred. The native getter is tested within one execution quantum;
 physical cross-rollover atomicity remains unknown.
 
-Only the eight exact halfword registers are routed. Adjacent registers, other
+Only the listed exact halfword registers are routed. Adjacent registers, other
 widths, unrecognized commands and writes to response registers stop. Existing
 timer, serial and board-register ownership is unchanged. Trace category `dsp`
 records requests, scheduled completions, phase/counter values and releases;
@@ -151,3 +153,46 @@ the combined value and all NOR bytes remain unchanged.
 
 The expanded DSP test file passed 18 tests with the external image. Without
 `OT715_FIRMWARE`, 14 unit tests pass and four external checks skip.
+
+## Auxiliary domain and native shutdown polling
+
+The original Thumb routines `03C0B3F6` and `03C0B422` enter the IRQ gate,
+write `0010` or `0020` at `03C0B400`/`03C0B42C`, execute
+`03CF107E(64, 0)`, release the gate, and store zero or one respectively to
+`03080157`. Both return normally. The delay computes `ceil(64 / 32) = 2`
+then waits until the stable-read timebase has passed that target. Thus command
+`0010` cannot mean an immediate ARM CPU halt.
+
+The distinct shutdown routine `03C0B274` writes `0010` at `03C0B27E`, delays,
+then repeatedly reads `06000804` at `03C0B28A` until bit one clears. Only then
+does it write `0001` at `03C0B292` and self-loop at `03C0B294`. The clear
+polarity is **CONFIRMED**. Treating `0020` as enabling the same domain and
+asserting bit one is **STRONG INFERENCE** from the paired helper and cache.
+The electrical domain identity and physical latency remain **UNKNOWN**.
+
+In the default OT compatibility profile, these two commands schedule an
+independent `aux_power_running` transition. Initial state stopped and the
+default `aux_power_ticks=2` are **TENTATIVE HLE choices**. Before the deadline,
+status retains the previous state; a disable request for an already stopped
+domain does not manufacture a busy bit. Reads never advance time. A second
+request to the same domain before completion traps without changing state.
+Concurrent DSP bit-zero requests and frame snapshots retain their own state
+and deadlines, as do the separately retained serial strobes `0100`/`0200`.
+Early combined bootstrap command `0014` retains its previous limited behavior.
+
+Trace events `aux_power_request` and `aux_power_complete` expose the target,
+deadline and completion under the existing `dsp` category. The snapshot includes
+pending auxiliary state and its completed transaction count. Strict mode rejects
+the commands, and terminal command `0001` remains unimplemented. No guest
+shutdown reason is bypassed, and this behavior does not establish successful
+GUI boot.
+
+`tests/test_ot715_aux_power.py` covers delayed status, independent transactions,
+read-only polling, bulk/split advancement, stopped-domain requests, overlap
+rejection, access widths and strict terminal behavior. External-image tests
+execute both complete native helpers and prove normal returns, cache stores,
+real delays, balanced gates and unchanged NOR. A separate native shutdown test
+starts the domain active and lengthens its transition beyond the firmware's
+fixed delay: original instructions repeatedly observe bit one set, then clear,
+before reaching the still-strict `0001` command. The new file and existing DSP
+suite together pass 37 tests with the external image.

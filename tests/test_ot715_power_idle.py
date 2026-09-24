@@ -14,7 +14,10 @@ CONTROL, GATE, SOURCE = 0x06000800, 0x060028C0, 19
 
 @pytest.fixture
 def native(firmware, tmp_path):
-    machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path)
+    # This fixture isolates an explicit interrupt source; an automatic startup
+    # key would add an unrelated real IRQ2 cause before the tested idle entry.
+    machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
+                          profile=OT715Profile(auto_power_on=False))
     machine.cpu.set_reg(4, GATE)
     machine.cpu.set_reg(5, 1)
     machine.cpu.set_reg(13, 0x03070F00)
@@ -168,16 +171,45 @@ def test_external_strict_machine_leaves_power_idle_commands_unmodeled(firmware, 
     assert machine.dsp.power_control is None
 
 
-def test_external_real_reset_completes_native_idle_wake_restore_before_startup_barrier(firmware, tmp_path):
-    machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path)
+def test_external_bad_clock_reaches_native_power_entry_rejection(firmware, tmp_path):
+    machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
+                          profile=OT715Profile(auto_power_on=False))
+    # Explicit hardware fault injection: withhold the virtual CPU rate change
+    # even after the original clock-table code writes its selector. The native
+    # measurement/comparison must fail and drive the real power-retry path; no
+    # firmware instruction, measurement, return value or branch is replaced.
+    machine.virtual_clock = None
+    clock_results = []
 
-    def startup_barrier(uc, address, size, data):
-        machine.pending = ('stop', 'native_startup_barrier_after_idle')
+    def calibration_return(uc, address, size, data):
+        if machine.cpu.reg(7) == 0:
+            clock_results.append(machine.cpu.reg(0))
+
+    def power_entry_rejected(uc, address, size, data):
+        # Successful DSP initialization leaves this native admission flag set.
+        # B298 reads it once, then B29E/B2A0 assert by looping without reload.
+        # A bad clock therefore reaches rejection before any idle command.
+        machine.pending = ('stop', 'native_bad_clock_power_entry_rejected')
         uc.emu_stop()
 
-    machine._code_hook(startup_barrier, 0x03C257EA)
-    assert machine.run(7000, quantum=1000) == 'native_startup_barrier_after_idle'
+    rejection_hook = machine._code_hook(power_entry_rejected, 0x03C0B2A0)
+    machine._code_hook(calibration_return, 0x03C1C1FE)
+    assert machine.run(7000, quantum=1000) == 'native_bad_clock_power_entry_rejected'
+    assert clock_results == [0x10003C00]
+    assert machine.system.clock_control & 0x70 == 0x10
+    admission_flag = machine.read(0x03080155, 1)[0]
+    assert machine.cpu.reg(1) == admission_flag and admission_flag != 0
+    assert not machine.cpu.cpsr & (1 << 30)  # Original CMP's zero flag is clear.
+    machine.uc.hook_del(rejection_hook)
+    machine.cpu.run(1)  # Execute the original BNE, without advancing devices.
+    assert machine.cpu.reg(15) == 0x03C0B29E
+    machine.cpu.run(2)  # Original CMP/BNE loop does not reread its admission flag.
+    assert machine.cpu.reg(15) == 0x03C0B29E and machine.cpu.reg(1) == admission_flag
     idle = machine.power_idle
-    assert idle.requests == idle.wakes == idle.restores == 1
-    assert idle.idle_ticks > 0 and not idle.requested and not idle.sleeping
-    assert machine.context_switches > 90
+    assert idle.requests == idle.wakes == idle.restores == idle.idle_ticks == 0
+    assert not idle.requested and not idle.sleeping
+    assert machine.milestones['MILESTONE_SCHEDULER_RUNNING']
+    raw = firmware.read_bytes()
+    assert machine.read(0x03C1C174, 0x8C) == raw[0x21C174:0x21C200]
+    assert machine.read(0x60C8, 0x2C) == raw[0x50D250:0x50D27C]
+    assert machine.read(0x03C0B298, 10) == raw[0x20B298:0x20B2A2]

@@ -71,7 +71,7 @@ def test_native_command_publication_bit_does_not_stop_the_frame_clock():
     device.advance(79)
     assert device.remaining == 0 and device.expirations == 0
     device.advance(1)
-    assert device.expirations == 1 and device.read(device.TIMER_STATUS, 2) == 8
+    assert device.expirations == 1 and device.read(device.TIMER_STATUS, 2) == 9
     assert device.frame_events == 10
 
 
@@ -122,7 +122,7 @@ def test_frame_period_uses_the_same_configured_dsp_phase_domain():
 
 
 @pytest.mark.parametrize('address,width,value', [
-    (FrameTimer.CONTROL, 2, 2), (FrameTimer.FRAME_CONFIG, 2, 1),
+    (FrameTimer.CONTROL, 2, 4), (FrameTimer.FRAME_CONFIG, 2, 1),
     (FrameTimer.COUNT_HIGH, 2, 0x200), (FrameTimer.COUNT_HIGH, 2, 0x8001),
     (FrameTimer.FRAME_STATUS, 2, 1), (FrameTimer.COUNT_LOW, 4, 0),
     (FrameTimer.COUNT_LOW + 1, 1, 0), (0x06006024, 2, 0),
@@ -242,9 +242,13 @@ def test_frame_components_reject_unknown_consumers_rollover_writes_and_widths():
             DspControl().read(address, 2)
 
 
-def test_external_reset_countdown_irq_wakes_native_timer_task_and_callback(firmware, tmp_path):
+def test_external_delayed_mailbox_timeout_wakes_native_timer_task_and_callback(firmware, tmp_path):
     from ot715.machine import OT715Machine
     machine = OT715Machine(firmware, output_dir=tmp_path)
+    # Explicit delayed-device fault: the normal A1 response now cancels this
+    # native timeout. Delay the actual mailbox completion beyond that timer,
+    # preserving the original IRQ, task wakeup, callback and loop store.
+    machine.dsp_mailbox.reply_ticks = 200
     callbacks = []
 
     def callback(uc, address, size, data):

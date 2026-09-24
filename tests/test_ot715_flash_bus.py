@@ -64,6 +64,50 @@ def test_original_halfword_commands_restore_array_and_completion_updates_both_vi
     assert flash.completed == 1
 
 
+def test_resource_probe_dispatch_never_intercepts_armed_or_pending_programming():
+    core, flash, bus = board()
+    consulted = []
+
+    class Probe:
+        def ignore_write(self, address, width, value):
+            consulted.append((flash.state, flash.pending, address, width, value))
+            return False
+
+    core.resource_write_probe = Probe()
+    try:
+        program(core, bus, ALIAS + 0x100, 0x1234)
+        # Only the initial unlock write was in unarmed ARRAY state.
+        assert consulted == [('ARRAY', None, BASE + 0xAAA, 2, 0xAA)]
+        assert flash.pending is not None and flash.state == 'BUSY'
+        with pytest.raises(Trap, match='before completion'):
+            instruction(core, bus, 0xE1C010B0, address=BASE + 0x100, value=0)
+        assert len(consulted) == 1
+        flash.advance(2)
+        assert flash.completed == 1
+        assert core.read(BASE + 0x100, 2) == core.read(ALIAS + 0x100, 2) == b'\x34\x12'
+    finally:
+        bus.close()
+
+
+def test_ignored_array_probe_still_repairs_committed_bytes_in_all_views():
+    core, flash, bus = board()
+
+    class Probe:
+        def ignore_write(self, address, width, value):
+            # This test isolates bus restoration, not resource authorization.
+            return (address, width, value) == (BASE + 0x100, 1, 0)
+
+    core.resource_write_probe = Probe()
+    try:
+        instruction(core, bus, 0xE5C01000, address=ALIAS + 0x100, value=0)
+        assert core.read(BASE + 0x100, 1) == core.read(ALIAS + 0x100, 1) == b'\xff'
+        assert flash.array_read(BASE + 0x100, 1) == 0xFF
+        assert not flash.dirty and flash.completed == 0 and flash.pending is None
+        assert not bus._pending
+    finally:
+        bus.close()
+
+
 def test_original_status_loads_consume_one_poll_per_transaction_and_do_not_persist_status():
     core, flash, bus = board(busy_reads=2)
     program(core, bus, BASE + 0x100, 0x1234)

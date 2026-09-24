@@ -61,9 +61,9 @@ A later mode-zero call compares six times its new measurement against that
 stored baseline with tolerance eight. The decompiler's apparent fixed `FFFF`
 reference is a propagated data artifact: raw instructions load the actual
 stored halfword. The sixfold relationship suggests a clock-rate change, but
-its selector encoding and timing are unresolved. The current abstract tick
-model does not implement that ratio and must not claim later calibration
-validation succeeds.
+its selector encoding and timing are unresolved. The OT compatibility clock now assigns selector10 a provisional sixfold CPU
+work ratio. Original clock writes and the later comparison execute unchanged;
+see the [virtual clock](ot715-virtual-clock.md).
 
 `tests/test_ot715_system.py` covers exact register widths, configurable reset,
 native RMW preservation and rejection of unrelated accesses. Its external
@@ -73,18 +73,11 @@ It asserts that `030808E4` equals the observed counter difference and that the
 original routine has disabled timer1 again. This checks the native measurement
 and storage relationship without assuming a physical clock frequency.
 
-The integrated run at quantum 1000 stores a baseline of three abstract ticks,
-then completes native clock initialization `03C023D4` using the optional,
-[baseline-only tag `19` data](ot715-clock-resources.md). Requested and current
-selection tuples are zero, so `03C02604` executes its original unchanged-state
-return without programming a new clock mode. Later boot progress and resource
-boundaries are recorded in [OT715_STATUS.md](../OT715_STATUS.md).
-
-The measured baseline depends on the execution quantum; the clock-resource
-document records values from seven down to zero across supported quantum
-choices. The C representation's fixed `3C7BCxx` table addresses are initial-pointer
-artifacts; actual native table pointers come from resource lookup. Nonzero
-clock selections and the later sixfold frequency relationship remain unsupported.
+The integrated run at quantum1000 stores the baseline from original counter
+reads. The [two-row tag19 board](ot715-clock-resources.md) then requests class1;
+native `02604` programs selector10, memory timings and clock-mode halfword
+`06000004`. The later native sixfold comparison now passes. Physical frequency
+and selector encoding remain provisional, and timing remains quantized.
 
 
 ## Auxiliary and I/O configuration

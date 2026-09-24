@@ -19,12 +19,15 @@ class OT715Profile:
     # an explicit empty list/tuple keeps all NOR protected.
     flash_writable_ranges: tuple | None = None
     factory_resource_fallback: bool = True
+    auto_power_on: bool = True
 
     def __post_init__(self):
         if self.machine != 'alcatel-ot715':
             raise ValueError('An OT715 profile must select alcatel-ot715')
         if type(self.factory_resource_fallback) is not bool:
             raise ValueError('OT715 factory_resource_fallback must be a boolean')
+        if type(self.auto_power_on) is not bool:
+            raise ValueError('OT715 auto_power_on must be a boolean')
         for name in ('quantum', 'ticks_per_quantum', 'frame_interval'):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:

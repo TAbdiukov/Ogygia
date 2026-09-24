@@ -26,7 +26,12 @@ REDIRECT_PC, GETTER_PC, LENGTH_PC = 0x03C21454, 0x03C215BC, 0x03C21620
 HANDLE_TABLE = 0x0308432C
 COMPILED_METADATA = {0x10: (0x03F0BFB8, 17), 0x11: (0x03F0BFE8, 112),
                      0x12: (0x03F0C14C, 13)}
-CLOCK_ROW_STRIDE, CLOCK_ROW_COUNT, CLOCK_CLIENT_COUNT = 22, 1, 1
+CLOCK_ROW_STRIDE, CLOCK_ROW_COUNT, CLOCK_CLIENT_COUNT = 22, 2, 1
+# Virtual board: preserve the observed reset memory timings and board value13.
+# Selector10 is deliberately assigned a sixfold CPU rate by the OT clock
+# model. Its physical encoding/frequency are unknown, not recovered data.
+CLOCK_ROWS = b''.join(struct.pack('<11H', 13, 0, 0x9F0E, 0x52, 0, 0, 0, 0, 0, selector, 0)
+                      for selector in (0, 0x10))
 CLOCK_APPLY_PC, CLOCK_CHOOSER_PC = 0x03C02604, 0x03C02548
 CLOCK_CLIENT_PCS = (0x03C02482, 0x03C024AA, 0x03C024D2, 0x03C024FA)
 CLOCK_STATIC_SELECTOR_PCS = (0x03C01B64, 0x03C01B86)
@@ -138,7 +143,9 @@ ALLOWED_FIELDS = MappingProxyType({
         # 1300 is a native u32 capacity reservation, subtracted from reported
         # available bytes. Zero provisionally reserves no bytes; it neither
         # grants NOR writes nor replaces the filesystem's own accounting.
-        0x13: {0: bytes(4), 1: b'\0', 2: b'\0', 3: b'\0\0\xff\0',
+        # 1301 bit0 permits source-latch bit0x10; the native startup path
+        # still requires the selected 130D contact to be physically held.
+        0x13: {0: bytes(4), 1: b'\1', 2: b'\0', 3: b'\0\0\xff\0',
                8: bytes((CALENDAR_SAVE_INTERVAL_MINUTES,)), **RANGE_CONTROL_FIELDS,
                **STREAM_RESOURCE_FIELDS,
                # Native startup queries this logical key through the original
@@ -153,12 +160,9 @@ ALLOWED_FIELDS = MappingProxyType({
         # 06008034=3 path and leaves optional 06000004 bit0100 untouched.
         # Their physical functions remain unknown; neither supplies status.
         0x17: dict(BOARD_OPTION_FIELDS), 0x1A: {0: PANEL_PROFILE}, 0x14: {0x17: b'\0'},
-        # Baseline-only clock data: one 22-byte row plus two explicit trailing
-        # alignment bytes keeps the following 1901 u32 word-aligned. Zero
-        # selectors retain the calibrated baseline through native 02604's
-        # existing unchanged-state path. No clock frequency is inferred.
-        0x19: {0: bytes(CLOCK_ROW_STRIDE + 2), 1: bytes(4),
-               2: bytes(CLOCK_CLIENT_COUNT), 3: bytes(4)},
+        # Two 22-byte rows keep 1901 naturally word-aligned. Original code
+        # requests class1 for the CPU/middle domain and class0 for the third.
+        0x19: {0: CLOCK_ROWS, 1: bytes(4), 2: b'\1', 3: b'\0\0\1\1'},
     }.items()
 })
 
@@ -623,12 +627,17 @@ class FactoryResourceFallback:
         requested = self.machine.cpu.reg(0)
         current = self.machine.u32(0x0307EB7C)
         current_class = self.machine.u32(0x0307EB78)
-        if requested != 0 or current != 0 or current_class != 0:
+        def classes(value):
+            return [(value >> shift) & 0xFF for shift in (0, 8, 16)]
+        if (requested >> 24 or current >> 24 or
+                any(value >= CLOCK_ROW_COUNT for value in classes(requested) + classes(current)) or
+                current_class != max(classes(current))):
             raise Trap(f'OT715 synthetic clock selector/transition unsupported: requested={requested:#x}, '
-                       f'current={current:#x}, class={current_class}; only baseline class 0 is supplied')
+                       f'current={current:#x}, class={current_class}; only classes 0 and 1 are supplied')
         self.clock_applications += 1
-        self.machine.trace('hle', 'factory_clock_baseline', requested=requested, current=current,
-                           policy='original unchanged-state path; frequency unknown', **self.machine.context())
+        self.machine.trace('hle', 'factory_clock_selection', requested=requested, current=current,
+                           policy='original clock writes; provisional baseline/sixfold CPU board',
+                           **self.machine.context())
 
     def _clock_client(self, uc, address, size, data):
         if not self._clock_cache(2):
@@ -639,7 +648,7 @@ class FactoryResourceFallback:
             raise Trap(f'OT715 synthetic clock client index {client} is unsupported; '
                        f'bounded mapping has {CLOCK_CLIENT_COUNT} entry')
         self.clock_client_lookups += 1
-        self.machine.trace('hle', 'factory_clock_client', client=client, clock_class=0,
+        self.machine.trace('hle', 'factory_clock_client', client=client, clock_class=1,
                            **self.machine.context())
 
     def _clock_choose(self, uc, address, size, data):
@@ -647,12 +656,13 @@ class FactoryResourceFallback:
             return
         self._clock_context(CLOCK_CHOOSER_PC)
         # Both native reference-count arrays have seven entries. Classes above
-        # zero are not backed by this one-row profile, even when a later client
+        # one are not backed by this two-row profile, even when a later client
         # updates the counters without using the four known mapping helpers.
-        if (any(self.machine.read(0x0307EB65, 6)) or
-                any(self.machine.read(0x0307EB6C, 6)) or
-                self.machine.u32(0x0307EB7C) != 0):
-            raise Trap('OT715 synthetic clock chooser references an unsupported nonbaseline class')
+        current = self.machine.u32(0x0307EB7C)
+        if (any(self.machine.read(0x0307EB66, 5)) or
+                any(self.machine.read(0x0307EB6D, 5)) or current >> 24 or
+                any(((current >> shift) & 0xFF) >= CLOCK_ROW_COUNT for shift in (0, 8, 16))):
+            raise Trap('OT715 synthetic clock chooser references an unsupported class')
         self.clock_choices += 1
 
     def _clock_static_selector(self, uc, address, size, data):
@@ -839,7 +849,7 @@ class FactoryResourceFallback:
                     synthetic_base=SYNTHETIC_BASE, synthetic_size=SYNTHETIC_SIZE,
                     redirects=self.redirects, reads=self.reads, length_reads=self.length_reads,
                     read_ids=dict(self.read_ids), records=[dict(record) for record in self.records],
-                    clock=dict(profile='baseline class 0 only; frequency unknown',
+                    clock=dict(profile='provisional classes 0/1; sixfold virtual CPU; physical frequency unknown',
                                row_stride=CLOCK_ROW_STRIDE, rows=CLOCK_ROW_COUNT,
                                clients=CLOCK_CLIENT_COUNT, applications=self.clock_applications,
                                client_lookups=self.clock_client_lookups, choices=self.clock_choices,

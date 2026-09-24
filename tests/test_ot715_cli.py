@@ -129,6 +129,13 @@ def test_factory_resource_argument_preserves_unspecified_state(arguments, expect
     assert args.factory_resource_fallback is expected
 
 
+@pytest.mark.parametrize('arguments,expected', [([], True), (['--auto-power-on'], True),
+                                               (['--no-auto-power-on'], False)])
+def test_ot_startup_action_can_be_disabled_independently(lifecycle, arguments, expected):
+    assert lifecycle.invoke('--headless', *arguments) == 0
+    assert lifecycle.kwargs['profile'].auto_power_on is expected
+
+
 @pytest.mark.parametrize('configured,arguments,expected', [
     (None, [], True),
     (None, ['--no-factory-resource-fallback'], False),

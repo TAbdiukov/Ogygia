@@ -37,7 +37,7 @@ transaction; the model does not skip it or force its comparison result.
 
 ## Model boundary
 
-The accepted command is restricted to its verified native call site and code.
+The accepted command is restricted to its verified native call sites and code.
 The CPU pauses before executing its first successor instruction. Pausing and
 waking do not alter registers, CPSR, PC, stack or firmware RAM. Device time
 continues to advance while execution is paused.
@@ -58,6 +58,56 @@ interrupt, jumping to a callback, or manufacturing a successful return.
 The boundary is enabled by the OT compatibility profile. Strict execution
 retains an explicit blocker for this unmodeled power command. It has no effect
 on LG hardware or on generic CPU instruction and exception semantics.
+
+## Main task idle selection
+
+After successful startup diagnostics, the main task calls `03C0B0DE` from
+`03C25660`. Raw instructions show a returning idle policy routine, although
+the C representation incorrectly marks it `noreturn`. It queries native work
+and deadline predicates, tests registered callbacks, and selects among idle
+levels. The path reached in the default boot chooses `r5=30`, records that
+choice in byte `03080152`, writes frame control three, and installs the same
+native command-four restore callback `03C0B067` through `03CEFC40`.
+
+At `03C0B208` it reads `060028C8` to hold the interrupt gate, then writes
+command two at **`03C0B20E`**. Its successor `03C0B210` sets `r1=0`; the
+original `03CF107E(40, 0)` delay follows at `B214`, and `B218` reads the gate
+release register. The routine returns through its original stack to the main
+loop at `03C25546`. This is an idle/wake path, not the terminal shutdown
+sequence `B274`/command one.
+
+The guard accepts this second store only with its live original
+`B0DE..B236` code and shared literals intact, Thumb/SVC state, command/register
+operands, a held gate, `r4=060028C0`, `r5=30`, `r6=3`, nonzero `r7`, and native
+cached idle choice `03080152=30`. The saved reset trace at tick 5771 exhibits
+these values after executing the preceding conditions; no predicate or cached
+value is replaced by the emulator. Pausing happens at successor `B210`, using
+the same existing interrupt-driven wake mechanism and complete CPU-state
+preservation as the earlier timer-specific idle path.
+
+## Interrupt eligibility after wake
+
+The first continued boot reached 1,245 native idle requests and hardware wakes
+without executing command four or scheduling another task. At tick 11,999,
+sources zero and one were pending and unmasked, CPSR allowed interrupts, and
+the counted gate was held at depth one. The native `B218` release and subsequent
+`B208` re-entry both fit inside one CPU slice. Arbitrating only after the slice
+therefore missed the intervening eligible interval indefinitely. This is an
+emulator scheduling defect, not evidence that the firmware ignores its timer.
+
+The OT interrupt boundary now commits eligible outermost gate-release loads
+before normal board arbitration. This includes main-idle `B218` (successor
+`B21A`) and timer-specific `B2EA` (successor `B2EC`), as well as common release
+helpers used outside idle. That broader scope is necessary: limiting the
+boundary to idle alone allowed command-four restore to run, then encountered
+the same starvation in ordinary frame-snapshot critical sections.
+
+The mechanism is architectural OT interrupt handling, independent of the HLE
+power device; see [the controller documentation](ot715-interrupts.md). It does
+not acknowledge sources, call restore callbacks, or alter firmware state.
+Nested controller gates, source masks and CPSR masks still govern delivery.
+Only the two original pause observers belong to the power-idle device, and
+both are removed when it closes.
 
 ## Interrupt-side restore command
 
@@ -89,9 +139,27 @@ gate. A quantum ending exactly after the power store is covered separately.
 Other checks execute the original command-4 store and delay, verify unchanged
 DSP status, and reject changed call sites, CPU state, operands, code, literal
 pools, a missing counted gate, repeated requests and active-sleep restore attempts. Strict mode keeps
-both commands unavailable. A real-reset integration check reaches the native
-startup boundary at `0x03C257EA` after one idle request, one hardware wake and
-one restore command, with real task scheduling and no test return stubs.
+both commands unavailable. With the corrected clock and DSP startup devices,
+normal reset no longer takes the earlier calibration retry/idle branch. A
+separate bad-clock regression disables only virtual CPU scaling and verifies
+the original failed comparison and subsequent native assertion loop at
+`03C0B29E..B2A0`; it does not clear the DSP-ready flag to force an idle path.
 
 These tests establish emulator control-flow consistency, not physical sleep
 timing, current consumption, or complete phone boot.
+
+`tests/test_ot715_main_idle.py` adds thirteen passing external-image checks for
+the second path: the original store, IRQ/FIQ wake with gate held, a masked
+source that cannot wake it, unchanged CPU state, original successor and delay,
+native gate release, a quantum ending on the store, rejection of changed code,
+literals, operands or cached prerequisites, and idempotent hook cleanup. Its
+isolated fixture disables automatic startup-key input so unrelated keypad
+activity does not supply the tested wake source.
+
+`tests/test_ot715_idle_irq_boundary.py` checks that the original main-idle load
+commits its zero return before IRQ/FIQ entry at `B21A`, with no device tick
+between eligibility observation and exception entry and no pending-source
+acknowledgement. A separate real-reset integration check follows native idle,
+wake, interrupt dispatch and command-four restore until the original scheduler
+installs a further task context. It does not install a test handler, force a
+task-ready flag, or replace an instruction.

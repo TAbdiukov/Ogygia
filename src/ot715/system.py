@@ -4,6 +4,7 @@ from phoneemu.errors import Trap
 
 class SystemControl:
     CLOCK_CONTROL = 0x06000000
+    CLOCK_MODE = 0x06000004
     RESET_CAUSE = 0x06000818
     AUX_CONTROL = 0x06000008
     IO_CONTROL = 0x0600081C
@@ -14,14 +15,15 @@ class SystemControl:
         (0x03C1FC50, bytes.fromhex('00080006feff0000')),
     )
 
-    def __init__(self, *, reset_cause=1, clock_control_reset=0,
+    def __init__(self, *, reset_cause=1, clock_control_reset=0, clock_mode_reset=None,
                  aux_control_reset=None, io_control_reset=None, misc_control_reset=None,
                  context=None, code_reader=None, trace=None):
         if type(reset_cause) is not int or not 0 <= reset_cause <= 0xFFFF:
             raise ValueError("reset_cause must be a 16-bit unsigned value")
         if type(clock_control_reset) is not int or not 0 <= clock_control_reset <= 0xFFFF:
             raise ValueError("clock_control_reset must be a 16-bit unsigned value")
-        for name, value in (("aux_control_reset", aux_control_reset),
+        for name, value in (("clock_mode_reset", clock_mode_reset),
+                            ("aux_control_reset", aux_control_reset),
                             ("io_control_reset", io_control_reset),
                             ("misc_control_reset", misc_control_reset)):
             if value is not None and (type(value) is not int or not 0 <= value <= 0xFFFF):
@@ -29,6 +31,7 @@ class SystemControl:
         # Only the explicit OT factory profile supplies tentative reset zero.
         # Without it, an unwritten read remains unknown; real writes establish
         # retained configuration without manufacturing completion/status bits.
+        self.clock_mode = clock_mode_reset
         self.aux_control = aux_control_reset
         self.io_control = io_control_reset
         self.misc_control = misc_control_reset
@@ -45,6 +48,7 @@ class SystemControl:
     @classmethod
     def contains(cls, address):
         return (cls.CLOCK_CONTROL <= address < cls.CLOCK_CONTROL + 2
+                or cls.CLOCK_MODE <= address < cls.CLOCK_MODE + 2
                 or cls.RESET_CAUSE <= address < cls.RESET_CAUSE + 4
                 or cls.AUX_CONTROL <= address < cls.AUX_CONTROL + 2
                 or cls.IO_CONTROL <= address < cls.IO_CONTROL + 2
@@ -70,12 +74,13 @@ class SystemControl:
                            value=self.misc_control, established_by_write=self.misc_written,
                            confidence='TENTATIVE initial storage; no status or electrical effects')
             return self.misc_control
-        configuration = {self.AUX_CONTROL: "aux_control", self.IO_CONTROL: "io_control"}
+        configuration = {self.CLOCK_MODE: "clock_mode", self.AUX_CONTROL: "aux_control",
+                         self.IO_CONTROL: "io_control"}
         if address in configuration and width == 2:
             name = configuration[address]
             value = getattr(self, name)
             if value is None:
-                raise Trap(f"OT715 system unknown {name} reset read {address:#010x}/{width}")
+                raise Trap(f"OT715 system unknown read {address:#010x}/{width}: {name} reset")
             if self.trace:
                 self.trace("mmio", name, address=address, width=width, value=value,
                            confidence="TENTATIVE retained configuration; electrical meaning unknown")
@@ -108,7 +113,8 @@ class SystemControl:
                            value=value, previous=previous,
                            confidence='retained configuration; electrical effects UNKNOWN')
             return
-        configuration = {self.AUX_CONTROL: "aux_control", self.IO_CONTROL: "io_control"}
+        configuration = {self.CLOCK_MODE: "clock_mode", self.AUX_CONTROL: "aux_control",
+                         self.IO_CONTROL: "io_control"}
         for base, name in configuration.items():
             if base <= address < base + 2:
                 if address != base or width != 2:
@@ -137,6 +143,7 @@ class SystemControl:
 
     def snapshot(self):
         return dict(reset_cause=self.reset_cause, clock_control=self.clock_control,
+                    clock_mode=self.clock_mode,
                     aux_control=self.aux_control, io_control=self.io_control,
                     misc_control=self.misc_control, misc_written=self.misc_written,
                     clock_frequency="unknown", confidence="TENTATIVE")

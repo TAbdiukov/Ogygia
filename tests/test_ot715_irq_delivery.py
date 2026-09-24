@@ -31,6 +31,8 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     machine.profile = SimpleNamespace(quantum=1, ticks_per_quantum=1, frame_interval=32)
     machine.time = 0
     machine.power_idle = None
+    machine.virtual_clock = None
+    machine.dsp_mailbox = None
     machine.irq = InterruptController()
     machine.timers = Timers(irq=machine.irq)
     machine.flash_bus = SimpleNamespace(restore=lambda: None)

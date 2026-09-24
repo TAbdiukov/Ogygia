@@ -3,6 +3,7 @@ from dataclasses import replace
 import hashlib
 import os
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 from unicorn import UC_HOOK_CODE
@@ -125,6 +126,22 @@ def open_tag(machine, tag):
     return handle
 
 
+@pytest.fixture
+def clock_abi(monkeypatch, request):
+    """Use the board's baseline choice for isolated resource-ABI tests.
+
+    This fixture has no clock-change peripherals. Change only the initial
+    synthetic selection before constructing it, retaining both supplied rows
+    and the original initializer's unchanged-selection instructions.
+    """
+    import ot715.factory_resources as resources
+
+    fields = dict(resources.ALLOWED_FIELDS)
+    fields[0x19] = MappingProxyType({**fields[0x19], 3: bytes(4)})
+    monkeypatch.setattr(resources, 'ALLOWED_FIELDS', MappingProxyType(fields))
+    return request.getfixturevalue('abi')
+
+
 def test_external_tail_adapter_changes_only_the_next_record_register(abi):
     abi.cpu.branch(0x03C21455)
     abi.cpu.set_reg(0, 0x03BEFF34)
@@ -187,14 +204,15 @@ def initialize_clock(machine):
     assert machine.u32(0x0307EB78) == machine.u32(0x0307EB7C) == 0
 
 
-def test_external_original_clock_initialization_uses_aligned_bounded_resources(abi):
+def test_external_original_clock_initialization_uses_aligned_bounded_resources(clock_abi):
+    abi = clock_abi
     initialize_clock(abi)
     fallback = abi.factory_fallback
     handle = int.from_bytes(abi.read(0x0308465A, 2), 'little')
     assert int.from_bytes(abi.read(0x0308432C + handle * 16, 2), 'little') == 0x19
     assert fallback.clock_applications == 1
     assert {index: size for index, (_, size) in fallback.clock_fields.items()} == {
-        0: 24, 1: 4, 2: 1, 3: 4,
+        0: 44, 1: 4, 2: 1, 3: 4,
     }
     assert fallback.clock_fields[0][0] % 2 == 0
     assert fallback.clock_fields[1][0] % 4 == 0
@@ -207,10 +225,11 @@ def test_external_original_clock_initialization_uses_aligned_bounded_resources(a
 
 
 @pytest.mark.parametrize('selector,current,current_class', [
-    (1, 0, 0), (0x100, 0, 0), (0x10000, 0, 0), (0, 1, 0), (0, 0, 1),
+    (2, 0, 0), (0x200, 0, 0), (0x20000, 0, 0), (0, 2, 0), (0, 0, 2),
 ])
 def test_external_cached_clock_table_rejects_unprovided_transitions_before_mmio(
-        abi, selector, current, current_class):
+        clock_abi, selector, current, current_class):
+    abi = clock_abi
     initialize_clock(abi)
     abi.write(0x0307EB7C, current.to_bytes(4, 'little'))
     abi.write(0x0307EB78, current_class.to_bytes(4, 'little'))
@@ -223,7 +242,8 @@ def test_external_cached_clock_table_rejects_unprovided_transitions_before_mmio(
 
 @pytest.mark.parametrize('entry', CLOCK_CLIENT_PCS)
 @pytest.mark.parametrize('client', [1, 15])
-def test_external_cached_clock_client_mapping_rejects_out_of_bounds_indices(abi, entry, client):
+def test_external_cached_clock_client_mapping_rejects_out_of_bounds_indices(clock_abi, entry, client):
+    abi = clock_abi
     initialize_clock(abi)
     before = abi.read(0x0307EB54, 0x2C)
     with pytest.raises(Trap, match=rf'synthetic clock client index {client} is unsupported'):
@@ -232,16 +252,18 @@ def test_external_cached_clock_client_mapping_rejects_out_of_bounds_indices(abi,
     assert abi.factory_fallback.clock_client_lookups == 0
 
 
-@pytest.mark.parametrize('address', [0x0307EB65, 0x0307EB6C])
-def test_external_cached_clock_chooser_rejects_unprovided_active_class(abi, address):
+@pytest.mark.parametrize('address', [0x0307EB66, 0x0307EB6D])
+def test_external_cached_clock_chooser_rejects_unprovided_active_class(clock_abi, address):
+    abi = clock_abi
     initialize_clock(abi)
     abi.write(address, b'\x01')
-    with pytest.raises(Trap, match='clock chooser references an unsupported nonbaseline class'):
+    with pytest.raises(Trap, match='clock chooser references an unsupported'):
         abi.call(CLOCK_CHOOSER_PC)
     assert abi.factory_fallback.clock_choices == 0
 
 
-def test_external_cached_clock_guard_rechecks_original_consumer_code(abi):
+def test_external_cached_clock_guard_rechecks_original_consumer_code(clock_abi):
+    abi = clock_abi
     initialize_clock(abi)
     original = abi.read(CLOCK_APPLY_PC, 2)
     abi.write(CLOCK_APPLY_PC, bytes([original[0] ^ 1, original[1]]))

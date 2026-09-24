@@ -89,7 +89,7 @@ def test_power_config_preserves_original_rmw_and_other_registers_stay_strict():
     for address, width in ((dsp.REVISION, 4), (dsp.FRAME_STATUS + 1, 1), (0x06005000, 2)):
         with pytest.raises(Trap, match='unsupported register/width'):
             dsp.read(address, width)
-    for address, value in ((dsp.REVISION, 0x20C3), (dsp.POWER_CONTROL, 0x20), (dsp.FRAME_REQUEST, 2)):
+    for address, value in ((dsp.REVISION, 0x20C3), (dsp.POWER_CONTROL, 0x08), (dsp.FRAME_REQUEST, 2)):
         with pytest.raises(Trap):
             dsp.write(address, 2, value)
 

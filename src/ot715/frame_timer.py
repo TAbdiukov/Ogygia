@@ -32,6 +32,9 @@ class FrameTimer:
         self.low_latch = None
         self.remaining = None
         self.frame_pending = self.timer_pending = False
+        self.command_service = self.command_pending = False
+        self.response_pending = False
+        self.command_events = 0
         self.frame_events = self.expirations = self.arms = 0
 
     @classmethod
@@ -72,7 +75,15 @@ class FrameTimer:
     def _sync_irq(self):
         if self.irq:
             self.irq.set_line(self.FRAME_SOURCE, self.frame_pending)
-            self.irq.set_line(self.TIMER_SOURCE, self.timer_pending)
+            self.irq.set_line(self.TIMER_SOURCE,
+                              self.timer_pending or self.command_pending or self.response_pending)
+
+    def raise_response(self):
+        """Called only when a modeled mailbox transaction has a real reply."""
+        self._offline()
+        self.response_pending = True
+        self._sync_irq()
+        self._event('mailbox_response_pending', source=self.TIMER_SOURCE)
 
     def read(self, address, width):
         self._check(address, width)
@@ -84,17 +95,23 @@ class FrameTimer:
         self._offline()
         if address in (self.FRAME_STATUS, self.TIMER_STATUS):
             # Both original handlers consume the first value, then read until
-            # bit15 says empty. Only the observed cause in each bank is modeled.
+            # bit15 says empty. Source0 combines independent command/countdown
+            # causes; neither may overwrite the other before consumption.
             frame = address == self.FRAME_STATUS
-            pending = self.frame_pending if frame else self.timer_pending
-            value = (1 if frame else 8) if pending else 0x8000
+            value = (int(self.frame_pending) if frame else
+                     (8 * int(self.timer_pending)) | int(self.command_pending) |
+                     (2 * int(self.response_pending)))
+            pending = bool(value)
+            value = value if pending else 0x8000
             if frame:
                 self.frame_pending = False
             else:
                 self.timer_pending = False
+                self.command_pending = False
+                self.response_pending = False
             self._sync_irq()
             if pending:
-                self._event('frame_status_consumed' if frame else 'countdown_status_consumed',
+                self._event('frame_status_consumed' if frame else 'service_status_consumed',
                             value=value)
             return value
         if self.remaining is None:
@@ -108,12 +125,24 @@ class FrameTimer:
         if address in (self.CONTROL, self.FRAME_CONFIG):
             # Native 03C0B298 schedules a real no-op timer callback, writes3
             # here, then enters its power-idle handshake. Retain that observed
-            # configuration; bit1's physical effects remain unknown.
-            allowed = (0, 1, 3) if address == self.CONTROL else (0, 0x60)
+            # configuration. The original command publisher preserves bit1
+            # when clearing bit0, so 3 -> 2 and completion 2 -> 3 are also
+            # established RMW values; bit1's physical effects remain unknown.
+            allowed = (0, 1, 2, 3) if address == self.CONTROL else (0, 0x60)
             if value not in allowed:
                 raise Trap(f'OT715 frame timer unknown configuration {address:#010x}={value:#06x}')
             if address == self.CONTROL:
+                previous = self.control
                 self.control = value
+                if value & 1:
+                    self.command_service = False
+                elif previous is not None and previous & 1:
+                    # Native5AC8 clears bit0 when publishing queued work.
+                    # Native62E8 sets it after software flags become empty.
+                    # A cold, uninitialized zero is not a transaction request.
+                    self.command_service = True
+                    self._event('command_service_requested',
+                                confidence='native publication; next-frame timing TENTATIVE')
             else:
                 self.configuration = value
             self._event('frame_configuration', address=address, value=value, enabled=self.enabled)
@@ -157,6 +186,13 @@ class FrameTimer:
         self.frame_events += frames
         newly_pending = not self.frame_pending
         self.frame_pending = True
+        if self.command_service:
+            self.command_events += frames
+            newly_command_pending = not self.command_pending
+            self.command_pending = True
+            if newly_command_pending:
+                self._event('command_service_pending', source=self.TIMER_SOURCE,
+                            confidence='STRONG INFERENCE native publication/status bit0')
         if self.remaining is not None:
             if frames > self.remaining:
                 self.remaining = None
@@ -175,5 +211,8 @@ class FrameTimer:
                     enabled=self.enabled, control=self.control, configuration=self.configuration,
                     low_latch=self.low_latch, remaining=self.remaining,
                     frame_pending=self.frame_pending, timer_pending=self.timer_pending,
+                    command_service=self.command_service, command_pending=self.command_pending,
+                    response_pending=self.response_pending,
+                    command_events=self.command_events,
                     frame_events=self.frame_events, expirations=self.expirations, arms=self.arms,
                     limitation='abstract frame clock, coalesced pending causes; other status bits UNKNOWN')

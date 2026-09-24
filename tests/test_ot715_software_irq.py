@@ -114,8 +114,12 @@ def test_external_original_software_request_dispatch_callback_ack_and_return(fir
     assert irq.pending == 0 and irq.read(TRIGGER, 2) == 0 and not irq.irq_asserted
 
 
-def test_external_real_reset_timer_callback_resumes_native_wait(firmware, tmp_path):
+def test_external_delayed_mailbox_timer_callback_resumes_native_wait(firmware, tmp_path):
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path)
+    # The normal mailbox reply now cancels this startup timer. Delay actual
+    # device completion so the original timeout callback, software IRQ and
+    # waiting task execute; no callback result or firmware branch is replaced.
+    machine.dsp_mailbox.reply_ticks = 200
     acknowledgements = []
 
     def acknowledged(uc, address, size, data):
@@ -131,3 +135,4 @@ def test_external_real_reset_timer_callback_resumes_native_wait(firmware, tmp_pa
     assert any(pending & (1 << SOURCE) for pending in acknowledgements)
     assert not machine.irq.pending & (1 << SOURCE)
     assert machine.context_switches > 85
+    assert machine.u32(0x03084DEC) == 1  # The original timeout callback's store.

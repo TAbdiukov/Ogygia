@@ -27,7 +27,7 @@ handle allocation, reference counting, pointer lookup and length lookup run.
 Tags `0x10`, `0x11` and `0x12` use synthetic kind `0x1001` payloads with original
 kind `0x1002` index tables at `0x03F0BFB8`, `0x03F0BFE8` and `0x03F0C14C`.
 Their counts are 17, 112 and 13. The remaining needed tags use minimal kind
-`0x1000` records, including the baseline-only clock tag `0x19`. Tag `0x11`
+`0x1000` records, including the two-row virtual clock tag `0x19`. Tag `0x11`
 supplies bounded [analog and battery data](ot715-analog-resources.md); tag
 `0x17` supplies two optional-control booleans. Tag `0x1A` supplies only its
 bounded panel field `1A00`.
@@ -47,23 +47,23 @@ The deliberately limited values are:
 | `1116`, `113A` | A zero request interval and four zero history counts select native no-schedule/no-allocation branches. History-buffer consumption remains guarded. See [analog request evidence](ot715-analog-resources.md). |
 | `1159`, `114E` | Four provisional zero control bytes and a zero interval, restricted to the original state-one consumers. Native control transmission and no-submit logic execute; calibration remains invalid. See [analog control evidence](ot715-analog-control.md). |
 | `116C`, `116D` | Pointer-only opaque threshold and u16 zero period. The native zero-period branch disables an optional analog watcher; threshold consumption remains blocked. See [watcher evidence](ot715-watcher-resources.md). |
-| `1200`–`120A` | Zero values and masks; the early consumer uses zero masks to skip optional controller updates. |
+| `1200`â€“`120A` | Zero values and masks; the early consumer uses zero masks to skip optional controller updates. |
 | `120B` | Zero byte, explicitly provisional; later consequences remain unresolved. |
 | `120C` | Zero halfword; the immediate boot consumer treats its first byte as a boolean and accepts only one as true. |
 | `1300` | Aligned u32 zero reserves no filesystem capacity. Original accounting and NOR protection remain active. |
-| `1301`, `1302` | Zero bytes select native clearing of optional capability bits. |
+| `1301`, `1302` | `01` enables the native power-key source capability; `00` clears the other optional source bits. The physical contact and latch are still required; see [startup evidence](ot715-startup-power.md). |
 | `1303` | Four bytes `00 00 FF 00`; byte two skips an optional callback, byte three selects an existing alternative initialization path. |
 | `1308` | One byte `60` selects a provisional 60-minute calendar-save interval; due and forced saves retain native control flow. See [calendar/storage evidence](ot715-calendar-storage-resources.md). |
 | `130D` | Logical key byte `19` selects an original matrix-table entry. Native scans still distinguish held/released contacts; no key event is forced. See [startup-key evidence](ot715-startup-key-resource.md). |
-| `130E`–`1314` | Startup-only stream configuration: optional ring and second pass disabled, record capacity 132 within native bounds. Four unknown parameters permit the verified initializer copy only; active processing consumers trap. See [stream evidence](ot715-stream-resources.md). |
+| `130E`â€“`1314` | Startup-only stream configuration: optional ring and second pass disabled, record capacity 132 within native bounds. Four unknown parameters permit the verified initializer copy only; active processing consumers trap. See [stream evidence](ot715-stream-resources.md). |
 | `131A`, `131B`, `131C` | One-byte tuple `0,1,0`, copied from the native reset/recovery helper. Original code packs it into control halfword eight; physical selector meanings remain unknown. See [controller-selector evidence](ot715-range-resources.md). |
 | `131D` | Zero bitfield disables an optional display-message copy and retains the other consumer's native condition. See [flag evidence](ot715-resource-flags.md). |
 | `131F` | Zero byte selects the native branch that sets `0308431A` to one. |
 | `1417` | Zero byte selects the first compiled configuration; bootstrap clamps other selector values to zero. |
 | `170D`, `170E` | Zero bytes select native optional-control branches in `03C027D6`; no ready/status value is supplied. |
-| `1900`–`1903` | One baseline clock row, an aligned retained word, one client-to-class entry and a four-byte initial-selection structure. The [clock-resource evidence](ot715-clock-resources.md) gives exact lengths, native consumers and guards. |
+| `1900`â€“`1903` | Two virtual clock rows, an aligned retained word, one client-to-class entry and a four-byte initial-selection structure. The [clock-resource evidence](ot715-clock-resources.md) gives exact lengths, native consumers and guards. |
 | `1A00` | Aligned 24-byte panel configuration with one level and one flat interpolation point. Optional-event words, metadata and packed controller fields are provisional zeros. See [native panel evidence and guards](ot715-panel-resources.md). |
-| `3001`–`3032` (49 consumed fields) | Bounded native task configuration with explicit positive intervals, capacities and encoded capabilities. `3030` permits its known constructor copy only; unknown consumption traps. See the complete [task-resource values and evidence](ot715-task-resources.md). |
+| `3001`â€“`3032` (49 consumed fields) | Bounded native task configuration with explicit positive intervals, capacities and encoded capabilities. `3030` permits its known constructor copy only; unknown consumption traps. See the complete [task-resource values and evidence](ot715-task-resources.md). |
 
 Tag `31` is not synthetic: its complete original compiled record already exists
 at `03C00A14`. A guarded redirect lets the native lookup reach it past the erased
