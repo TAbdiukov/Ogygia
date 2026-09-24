@@ -18,6 +18,7 @@ from .audio import AudioControl
 from .comparators import ComparatorBank
 from .memory_ranges import MemoryRangeControl
 from .aux_serial import AuxSerialPort
+from .async_serial import AsyncSerialPort
 from .input import Keypad
 from .display import (OT715Display, LCDWriteBus, LCD_COMMAND_PORT,
                       LCD_DATA_PORT, LCD_PORT_PAGE_SIZE)
@@ -128,6 +129,8 @@ class OT715Machine(CoreMachine):
                              mask_reset=0 if self.profile.factory_resource_fallback else None)
         self.aux_serial = AuxSerialPort(trace=self.trace, context=self.context,
                                        offline=self.profile.factory_resource_fallback)
+        self.async_serial = AsyncSerialPort(trace=self.trace, context=self.context,
+                                           offline=self.profile.factory_resource_fallback)
         self.keypad = Keypad(trace=self.trace,
                             irq=self.irq.set_line,
                             context=self.context)
@@ -146,6 +149,8 @@ class OT715Machine(CoreMachine):
             self.devices.route(start, end, self.memory_ranges)
         for start, end in self.aux_serial.MMIO_RANGES:
             self.devices.route(start, end, self.aux_serial)
+        for start, end in self.async_serial.MMIO_RANGES:
+            self.devices.route(start, end, self.async_serial)
         for base in self.timers.BASES:
             self.devices.route(base, base + 0x18, self.timers)
         self.devices.route(0x06000820, 0x06000822, self.keypad)
@@ -488,4 +493,5 @@ class OT715Machine(CoreMachine):
                         policy='provisional CPU work per device tick: selector0=1x, selector10=6x',
                         limitation='quantum timing; physical frequency/selector encoding UNKNOWN'),
                     audio=self.audio.snapshot(), comparators=self.comparators.snapshot(),
-                    memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot())
+                    memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot(),
+                    async_serial=self.async_serial.snapshot())

@@ -27,7 +27,9 @@ startup screen (packed SHA d55ef02e12b6974cf736e859e01150a875c6805a446e9672b696c
 At7512 the next original packet is0225/3, from0309797E/80; its bounded transport
 now completes7514. The next stop is7536/431 switches atPC7700 readingbyte
 0600A818 (bit3 busy poll), with no earlier A800writes. Its separate serial
-model is being investigated. Raw upstream evidence identifies .SEQ sound playback.
+idle/configuration model now passes native init: control79, divisor0029,
+line-control70. The next getter is131E; it selects a baud-table entry and is
+being added separately. A800 serial/machine checks pass25 tests without skips. Raw upstream evidence identifies .SEQ sound playback.
 No asynchronous B5/B7 audio lifecycle response is modeled yet. This screen
 is retained-guest diagnostic evidence; full integrated reset remains pending.
 A subsequent fresh reset now confirms client6, both omissions and the same

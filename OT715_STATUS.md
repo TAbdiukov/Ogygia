@@ -55,9 +55,11 @@ silent stream transport: raw upstream callers identify original .SEQ sound
 playback, not a network operation. Diagnostic publication at7480 completes
 at7482, then original action6 reaches the next packet `0225,0003` at7512.
 That control transfer now completes at7514 using its original state3/action7
-context and one-use authorization. At7536/431 context switches, original serial
-initialization stops on byte read0600A818 atPC7700. It polls bit3 before
-configuring the port; its cold state and register behavior are being traced.
+context and one-use authorization. At7536/431 context switches, original serial initialization reaches the
+A800 port. Its scoped offline idle/configuration model now passes the bit3
+poll and retains original control79, divisor0029 and line-control70. No
+TX/RX, IRQ or received input is invented. The next native getter stops on
+missing baud-selector field131E; a typed setting is being implemented.
 No B5/B7 playback lifecycle response has been synthesized. A clean reset
 with both stream transfers is now running.
 
@@ -167,8 +169,11 @@ factory-block and selector selection passes **436 tests with no skips** using
 the external image. This includes the new original packet-producer checks and
 rejection of altered sources/context, premature completion and replay.
 
-Next: establish the serial-port cold-idle/configuration contract at0600A800,
-validate the stream path from reset, then continue toward an interactive menu.
+The A800 serial/machine selection passes25 tests with no skips, including
+the original poll, strict-mode rejection and separation from A000/C300.
+
+Next: provide the guarded131E baud selector, validate the stream path from
+reset, then continue toward an interactive menu.
 See the [work handoff](docs/ot715-resume.md),
 [action timer](docs/ot715-action-timer.md),
 [DSP configuration evidence](docs/ot715-dsp-resource-setup.md),
@@ -177,6 +182,7 @@ See the [work handoff](docs/ot715-resume.md),
 [activation clock](docs/ot715-activation-clock.md),
 [DSP activation](docs/ot715-dsp-activation.md),
 [sound stream](docs/ot715-dsp-stream.md),
+[A800 serial](docs/ot715-async-serial.md),
 [offline radio sleep](docs/ot715-offline-radio-sleep.md),
 [startup](docs/ot715-startup-power.md), [flash](docs/ot715-flash.md),
 [display](docs/ot715-display-input.md) and [keys](docs/ot715-ui-keys.md).
