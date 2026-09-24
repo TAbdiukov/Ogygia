@@ -169,6 +169,8 @@ class DspMailbox:
             self._guard(self.reply_request)
             if value != (self.control & 0xFDFF) or self.reply_reads != set(range(len(self.reply))):
                 raise Trap('OT715 DSP mailbox reply acknowledgement before its full native copy')
+            if hasattr(self.guard, 'reply_acknowledged'):
+                self.guard.reply_acknowledged(self.reply_request)
             self.control = value
             self.reply = self.reply_header = self.reply_request = None
             self.reply_reads.clear()
@@ -278,6 +280,8 @@ class DspMailbox:
                 # action6 independently. Only transport completion is modeled.
                 # B5/B7 receive handlers exist; no stream result or later RX
                 # is implied, and the original action/state machine runs.
+                if hasattr(self.guard, 'stream_started'):
+                    self.guard.stream_started(packet)
                 self.boot_stream_batch = packet
                 self.boot_stream_completions += 1
                 reply = None
@@ -294,13 +298,17 @@ class DspMailbox:
                             confidence='PROVISIONAL silent transport; playback lifecycle remains native')
             elif self.is_stream_data(packet):
                 # Native CD8B10 has already consumed fourteen ring bytes.
-                # Accept transport only; no DSP parsing, playback, EOF result,
-                # extra buffer consumption, or B5/B7 response is synthesized.
+                # The bounded silent endpoint completes only the exact original
+                # startup stream, after its full data and native EOF are proven.
+                # Native receive routing and cleanup then run unchanged.
+                reply = self.guard.stream_received(packet) if hasattr(self.guard, 'stream_received') else None
                 self.stream_data = packet
                 self.stream_data_completions += 1
-                reply = None
                 self._event('mailbox_offline_stream_data', packet=list(packet),
                             confidence='PROVISIONAL silent transport; opaque native stream bytes')
+                if reply is not None:
+                    self._event('mailbox_startup_sound_complete', request_id=reply[1],
+                                confidence='PROVISIONAL exact original startup stream consumed silently')
             else:
                 # Word1 is provisional/opaque and accepted only by the exact
                 # guarded self-test path. Result reflects a prior timed start.
@@ -352,4 +360,6 @@ class DspMailbox:
                     stream_control_completions=self.stream_control_completions,
                     stream_data=self.stream_data,
                     stream_data_completions=self.stream_data_completions,
+                    sound_endpoint=self.guard.sound_endpoint.snapshot()
+                    if hasattr(self.guard, 'sound_endpoint') else None,
                     limitation='virtual DSP identity, timed self-test, exact setup/selector/audio/activation/stream transfers; no DSP execution')

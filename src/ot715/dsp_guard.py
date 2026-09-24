@@ -1,6 +1,7 @@
 """Image-specific boundary for the deliberately minimal offline DSP mailbox."""
 from phoneemu.errors import Trap
 from .dsp_mailbox import DspMailbox
+from .sound_endpoint import SoundEndpoint
 from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKET, PACKET_BYTES
 
 
@@ -150,6 +151,7 @@ class DspMailboxGuard:
         self.stream_data_inflight = None
         self.stream_data_consumed = 0
         self.stream_data_read_cursor = 0  # This one native startup stream only.
+        self.sound_endpoint = SoundEndpoint(machine)
         self.transmitted_words = {}
 
     def __call__(self, packet):
@@ -393,6 +395,11 @@ class DspMailboxGuard:
             if self.stream_data_inflight != packet:
                 raise Trap('OT715 DSP stream data authorization reserved for a different transfer')
             return True
+        if self.sound_endpoint.reply_pending:
+            # Native RX copying and acknowledgement outlive the outgoing
+            # transfer. Retain its terminal authorization, not stale EOF RAM.
+            self.sound_endpoint.validate_reply(packet)
+            return True
         machine, cpu = self.machine, self.machine.cpu
         expected = dict(enumerate(zip(self.STREAM_DATA_SOURCES, packet)))
         if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
@@ -436,6 +443,16 @@ class DspMailboxGuard:
                 or machine.u32(0x03093DAC) != (frame + interval) % 0x297000):
             raise Trap('OT715 DSP stream data native configuration, clock or action context differs')
         return True
+
+    def stream_started(self, packet):
+        self.sound_endpoint.start(packet)
+
+    def stream_received(self, packet):
+        return self.sound_endpoint.receive(packet)
+
+    def reply_acknowledged(self, packet):
+        if self.sound_endpoint.reply_pending:
+            self.sound_endpoint.ack(packet)
 
     def word_staged(self, address, value):
         # Original39132 loads[R1],39134 advancesR1,39136 writes the sparse

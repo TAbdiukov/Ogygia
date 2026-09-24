@@ -1,0 +1,154 @@
+"""Exact startup .SEQ consumption by a provisional silent DSP endpoint.
+
+This is not a general sequence decoder. Original firmware supplies every byte,
+and the mailbox owns delay, IRQ, receive transport and acknowledgement. This
+helper never writes guest state or manufactures queued requests.
+"""
+from hashlib import sha256
+import struct
+
+from phoneemu.errors import Trap
+from .factory_resources import EXPECTED_SHA256
+
+
+class SoundEndpoint:
+    BOOT_STREAM_BATCH = (0x0437, 1, 0x1CBA, 0, 0x04F5, 0x1458, 0, 0xFF)
+    RESOURCE, SECTION, DATA, DATA_SIZE = 0x03AFB880, 0x03AFB898, 0x03AFB8A0, 100
+    TRANSFER_SIZE, CHUNK_SIZE = 112, 14
+    CONTROL, RING, BUFFER = 0x0300A994, 0x0300A9A8, 0x030134D0
+    STAGING, NEXT_STAGING = 0x03014DE8, 0x03015204
+    RANGES = tuple((start, end, 0x507188 if start < 0x03000000 else -0x03A00000)
+                   for start, end in (
+        (RESOURCE, DATA + DATA_SIZE),
+        (0x03C03CB0, 0x03C03EC6), (0x03C03F70, 0x03C041A8),
+        (0x03C04458, 0x03C04480), (0x03C056A0, 0x03C05720),
+        (0x03C3D2DC, 0x03C3D2EC), (0x2DBFC, 0x2E0A4),
+        (0x03CD82D2, 0x03CD83F2), (0x03CD8468, 0x03CD846C),
+        (0x03CD8624, 0x03CD868C), (0x03CD88F8, 0x03CD8918),
+        (0x03CD8956, 0x03CD8996), (0x03CD89A8, 0x03CD89BC),
+        (0x03CD89E4, 0x03CD8BA2), (0x03CD8C28, 0x03CD8CA8),
+        (0x03CD8E26, 0x03CD8E90), (0x03CD8F32, 0x03CD9100),
+        (0x03CDBA4C, 0x03CDBA5C), (0x170D6, 0x170DE),
+        (0x2FB88, 0x2FB98), (0x03C05B7E, 0x03C05BB0),
+        (0x03C04672, 0x03C046F0),
+        # Original RX filter/dispatch and all fourteen B7 handler columns.
+        (0xC6A4, 0xCCB8), (0x2EDE8, 0x2EDF8),
+        (0x03CDBB82, 0x03CDBC42), (0x31B50, 0x31B88),
+    ))
+
+    def __init__(self, machine):
+        self.machine = machine
+        fallback = getattr(machine, 'factory_fallback', None)
+        raw = machine.firmware.data
+        if (fallback is None or not fallback.active or fallback.raw != raw or
+                machine.firmware.sha256 != EXPECTED_SHA256 or
+                sha256(raw).hexdigest() != EXPECTED_SHA256):
+            raise Trap('OT715 sound endpoint requires its exact-image factory compatibility profile')
+        section = raw[self.SECTION - 0x03A00000:self.DATA - 0x03A00000]
+        if (raw[self.RESOURCE - 0x03A00000:self.RESOURCE - 0x03A00000 + 4] != b'.SEQ'
+                or section[0] & 0x3F != 0x1E or section[2] & 0x3F != 1
+                or int.from_bytes(section[3:6], 'little') * 2 - 8 != self.DATA_SIZE):
+            raise Trap('OT715 sound endpoint original .SEQ section extent changed')
+        self.data = raw[self.DATA - 0x03A00000:self.DATA - 0x03A00000 + self.DATA_SIZE]
+        if len(self.data) != self.DATA_SIZE or self.data[-2:] != b'\xfe\1':
+            raise Trap('OT715 sound endpoint original startup .SEQ ending changed')
+        self.expected = self.data + bytes(self.TRANSFER_SIZE - self.DATA_SIZE)
+        self.code = []
+        for start, end, delta in self.RANGES:
+            offset = start + delta
+            self.code.append((start, raw[offset:offset + end - start]))
+        self.started = False
+        self.request_id = None
+        self.payload = b''
+        self.packets = self.completions = self.acknowledgements = 0
+        self.terminal_packet = None
+        self.reply_pending = False
+
+    def validate_code(self):
+        for address, expected in self.code:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 sound endpoint original code/resource changed at {address:#010x}')
+        return True
+
+    @staticmethod
+    def _words(packet):
+        packet = tuple(packet)
+        if any(type(word) is not int or not 0 <= word <= 0xFFFF for word in packet):
+            raise Trap('OT715 sound endpoint requires unsigned native halfwords')
+        return packet
+
+    def start(self, packet):
+        """Called only after the mailbox accepts and completes the start batch."""
+        packet = self._words(packet)
+        self.validate_code()
+        if self.started or packet != self.BOOT_STREAM_BATCH:
+            raise Trap('OT715 sound endpoint supports one exact completed startup request')
+        self.request_id = (packet[6] >> 8) & 0xFF  #04F5 word2, not word3.
+        self.started = True
+
+    def _validate_eof(self):
+        machine = self.machine
+        if (machine.u32(0x0307EBC8) != self.DATA_SIZE or
+                machine.u32(0x0307EBCC) != self.DATA_SIZE or
+                machine.read(0x0307EBE1, 1) != b'\1' or
+                machine.read(0x0307EBE3, 1) != b'\0' or
+                machine.read(0x0307EBD8, 2) != b'\0\xff' or
+                machine.read(0x0307EBAC, 16) != struct.pack('<IHHIHH',
+                    self.STAGING, self.DATA_SIZE, self.DATA_SIZE, self.NEXT_STAGING, 0, 0) or
+                machine.read(self.STAGING, self.DATA_SIZE) != self.data):
+            raise Trap('OT715 sound endpoint lacks the original exhausted .SEQ producer')
+        if (machine.read(0x03098714, 2) != b'\1\3' or
+                machine.read(0x0309872B, 1) != b'\0' or
+                machine.read(0x03098733, 1) != bytes((self.request_id,)) or
+                machine.u32(0x03098718) != self.CONTROL or
+                machine.u32(self.CONTROL + 12) != self.RING or
+                machine.read(self.RING, 12) != struct.pack('<4HI',
+                    504, 0, self.TRANSFER_SIZE, self.TRANSFER_SIZE, self.BUFFER) or
+                machine.read(0x0309871D, self.CHUNK_SIZE) != bytes(self.CHUNK_SIZE) or
+                machine.read(self.BUFFER, self.TRANSFER_SIZE) != self.expected):
+            raise Trap('OT715 sound endpoint lacks its original consumed stream and native padding')
+
+    def receive(self, packet):
+        """Consume one already authorized, delayed native data transfer."""
+        packet = self._words(packet)
+        self.validate_code()
+        if not self.started or self.completions:
+            raise Trap('OT715 sound endpoint data is outside its one startup stream')
+        if len(packet) != 9 or packet[0] != 0x093C or packet[8] != 0x0400:
+            raise Trap('OT715 sound endpoint requires the original nine-word data frame')
+        candidate = self.payload + struct.pack('<7H', *packet[1:8])
+        if len(candidate) > self.TRANSFER_SIZE or not self.expected.startswith(candidate):
+            raise Trap('OT715 sound endpoint data differs from the ordered original startup stream')
+        complete = len(candidate) == self.TRANSFER_SIZE
+        if complete:
+            self._validate_eof()
+        # Commit only after all checks. The last authorization thereafter owns
+        # the reply; native cleanup may legitimately change every EOF global.
+        self.payload = candidate
+        self.packets += 1
+        if complete:
+            self.terminal_packet = packet
+            self.reply_pending = True
+            self.completions += 1
+            return (0x02B7, self.request_id)
+        return None
+
+    def validate_reply(self, packet):
+        packet = self._words(packet)
+        self.validate_code()
+        if not self.reply_pending or packet != self.terminal_packet:
+            raise Trap('OT715 sound endpoint reply lacks its retained terminal transaction')
+        return True
+
+    def ack(self, packet):
+        self.validate_reply(packet)
+        self.reply_pending = False
+        self.acknowledgements += 1
+
+    def snapshot(self):
+        return dict(policy='PROVISIONAL exact startup .SEQ silent consumption',
+                    started=self.started, request_id=self.request_id,
+                    resource_bytes=self.DATA_SIZE, transport_bytes=len(self.payload),
+                    packets=self.packets, completions=self.completions,
+                    reply_pending=self.reply_pending, acknowledgements=self.acknowledgements,
+                    limitation='no general sequence decoder, rendered audio or measured playback duration')

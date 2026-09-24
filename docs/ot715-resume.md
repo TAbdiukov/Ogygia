@@ -29,6 +29,16 @@ source/cursor/clock guards and evidence. A bounded silent endpoint is next.
 See [serial baud evidence](ot715-serial-baud.md). The installed91f27aa packages
 still predate these changes; a current rebuild and package validation are pending.
 
+The subsequent fresh `ot715-baud-probe` reset independently passes A800 and
+131E, retaining the original startup frame and reaching7552. A diagnostic
+continuation adds the bounded silent endpoint before any data transfer. All
+eight native chunks pass, B7/ID0 is delivered once and acknowledged through
+original code, then execution reaches7818/454 switches on0225/2. Original
+state8 cleared flag03098738 and scheduled action6 three frames ahead; native
+cleanup is deferred until that action. Protected NOR is unchanged.
+Endpoint/native checks pass85 cases and mailbox integration passes6, no skips.
+See [silent endpoint](ot715-sound-endpoint.md). No menu interaction is claimed.
+
 ## Earlier radio omission and DSP checkpoints
 
 

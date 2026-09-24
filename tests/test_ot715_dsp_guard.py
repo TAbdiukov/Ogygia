@@ -5,6 +5,7 @@ from ot715.dsp_guard import DspMailboxGuard
 from ot715.dsp_factory_block import OUTPUT, PACKET_BYTES
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
+from ot715.sound_endpoint import SoundEndpoint
 from phoneemu.errors import Trap
 from test_ot715_factory_resources import firmware  # noqa: F401
 
@@ -23,6 +24,8 @@ def guarded(firmware, tmp_path):
               + DspMailboxGuard.PARAMETER_RANGES + DspMailboxGuard.ACTIVATION_RANGES
               + DspMailboxGuard.BOOT_STREAM_RANGES + DspMailboxGuard.STREAM_CONTROL_RANGES
               + DspMailboxGuard.STREAM_DATA_RANGES)
+    ranges += tuple((start, end, delta) for start, end, delta in SoundEndpoint.RANGES
+                    if start < 0x03000000)
     for start, end, delta in ranges:
         if start < 0x3000000:
             machine.write(start, machine.firmware.data[start + delta:end + delta])

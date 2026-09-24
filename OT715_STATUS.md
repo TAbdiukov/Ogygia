@@ -30,8 +30,12 @@ divisor0029 and line-control70. The original selector-zero sound producer now se
 transfers from7552 through7802, completing7804. Their112 bytes exactly match
 the original100-byte startup stream plus twelve bytes of native padding. The
 firmware continues to8352 with the ring drained and state3 waiting for sound
-completion. A bounded silent endpoint is being implemented. This continuation
-is diagnostic evidence, not yet another integrated reset proof.
+completion. A bounded silent endpoint now returns one B7/ID0 only after that exact
+stream and original EOF state are verified. Native RX and acknowledgement
+execute, reaching7818/454 switches and stop-control packet0225/2. That next
+transport is being modeled. These later continuations remain diagnostic
+evidence; the fresh baud reset independently proves port initialization and
+startup rendering through7552.
 
 Strict diagnostics (`--no-factory-resource-fallback`) still stop at the erased
 resource record03FFE014 for tag10. Earlier blank frames came from a premature
@@ -73,15 +77,19 @@ original data. Unknown fields and device commands still produce diagnostics.
 No GUI, application, scheduler, exception, IRQ or flash-status HLE is used.
 Physical clock rates, calibration, modem/DSP execution, peripheral identification
 and warm-reset retention remain unresolved. Timing uses deterministic instruction
-slices rather than exact CPU cycles. Sound is currently silent; asynchronous
-B5/B7 lifecycle responses have not been synthesized.
+slices rather than exact CPU cycles. Sound is silent. A one-use B7 completion is limited to the exact100-byte
+startup stream after112 bytes of native transport and validated EOF. Its
+ID comes from the accepted04F5 request; B5 and general audio decoding remain
+unmodeled. Original receive dispatch and cleanup execute.
 
 ## Validation and packaging
 
 The combined DSP, stream/control/data, guard, sleep, allocator, clock, audio,
 factory and selector selection passes **493 tests with no skips** using the external
 image. A800 serial/machine checks pass25 tests with no skips. Baud/factory/range/flag/serial checks pass121 tests with no skips; an
-independent54-test review also passes, with one long reset test deselected. These overlapping selections are not a full-suite total.
+independent54-test review also passes, with one long reset test deselected. A further85 endpoint/native checks and6 mailbox integration cases pass with
+no skips, including real staging, ring refill, padding and all14 native B7
+dispatch columns. These overlapping selections are not a full-suite total.
 
 Source LG400 validation retains all15 milestones, two key callbacks and frame
 SHA256 `a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`.
@@ -93,10 +101,10 @@ All five protected installed user files are unchanged. Firmware/reference inputs
 are excluded from clean packages and commits. Rebuilding current executables
 and repeating package checks remains pending.
 
-Next: complete the bounded silent startup-sound lifecycle, continue original execution,
+Next: model native stop-control0225/2, continue original execution,
 verify the integrated reset and native menu keys, then rebuild both executables.
 Evidence and HLE details: [handoff](docs/ot715-resume.md),
-[sound stream](docs/ot715-dsp-stream.md), [serial](docs/ot715-async-serial.md),
+[sound stream](docs/ot715-dsp-stream.md), [silent endpoint](docs/ot715-sound-endpoint.md), [serial](docs/ot715-async-serial.md),
 [baud field](docs/ot715-serial-baud.md),
 [offline sleep](docs/ot715-offline-radio-sleep.md),
 [activation clock](docs/ot715-activation-clock.md),
