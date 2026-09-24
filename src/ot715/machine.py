@@ -168,6 +168,7 @@ class OT715Machine(CoreMachine):
         self.factory_fallback = None
         self.packed_flash_bytes = None
         self.resource_write_probe = None
+        self.flash_identity = {'enabled': False}
         self.power_idle = None
         self.startup_power_key = None
         self.ui_key_observer = None
@@ -181,6 +182,8 @@ class OT715Machine(CoreMachine):
             from .dsp_mailbox import DspMailbox
             from .dsp_guard import DspMailboxGuard
             self.factory_fallback = FactoryResourceFallback(self)
+            from .flash_identity import configure_virtual_identity
+            self.flash_identity = configure_virtual_identity(self)
             self.virtual_clock = VirtualClock()
             self.dsp_mailbox = DspMailbox(self.frame_timer, trace=self.trace,
                 context=self.context, offline=True, guard=DspMailboxGuard(self))
@@ -463,6 +466,7 @@ class OT715Machine(CoreMachine):
                     tasks=self.tasks, context_switches=self.context_switches,
                     display=self.display.snapshot(), lcd_bus=self.lcd_bus.snapshot(),
                     flash=self.flash.snapshot(),
+                    flash_identity=dict(self.flash_identity),
                     recent_blocks=list(self.recent_blocks), devices=self.devices.snapshot(),
                     irq=self.irq.snapshot(), timers=self.timers.snapshot(),
                     irq_boundary=self.irq_boundary.snapshot(),

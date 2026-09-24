@@ -36,7 +36,10 @@ before the UI's second startup check. The contact now remains held until the
 original check and branch accept startup at03DB4C92, then releases normally.
 A full-reset timing probe passes that check at tick7299 and reaches a new
 boundary at tick7319/336 switches: NOR query-mode halfword read03A00000 from
-copied PC0000803C, after native command98. Chip identity is still unconfigured.
+copied PC0000803C, after native command98. The compatibility board now supplies
+an explicit virtual query identity, validated through the original probe and
+caller; its next full-reset run is in progress. Physical chip identity remains
+unknown.
 This corrected startup path has not yet drawn a frame; the blank full-frame
 capture above belongs to the earlier shutdown path. No recovery, assertion,
 scheduler or self-test branch has been bypassed.
@@ -69,6 +72,9 @@ Strict mode still stops at erased resource record03FFE014 for tag10.
 - NOR command lifecycle, delayed status and atomic sparse NVRAM. Original
   filesystem writes are confined to fifteen64-KiB data sectors03A00000..03AF0000;
   code/resources remain protected. Firmware/reference inputs are not bundled.
+- Explicit virtual flash query personality20:A0 and opaque identity
+  `OT715EMU00000001`, without inferred geometry, new write permissions or
+  replacement downstream checks. Strict mode still has no identification data.
 - Image-specific factory data, narrowly guarded packed-flash byte loads and
   preservation of already-zero resources 5102/5103 during native writability
   checks. That rule grants no new writable region or flash completion.

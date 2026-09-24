@@ -130,8 +130,44 @@ trying `98` and then an `AA/55/90` family. It branches for several manufacturer
 and device IDs. This proves the probe addresses and alternatives, not which
 chip the supplied handset has. `AUTOSELECT` reads require explicit
 `manufacturer_id` and `device_id`; `QUERY` reads require explicit `query_words`.
-An unconfigured identification word traps. The backend does not return a
-fabricated known chip, empty query table or unconditional success.
+An unconfigured identification word traps. Strict mode and standalone NOR
+devices retain that policy. The default compatibility board now explicitly
+configures the narrow virtual identity below.
+
+## Provisional virtual identity
+
+After the UI's original held-key startup check, the firmware reaches copied
+routine `0000800C..000081F8` (raw source offset `00507188 + runtime PC`). This
+is an identification/opaque-byte probe, not a CFI geometry reader. Native code
+writes `98` at `03A00AAA`, reads two identity halfwords at `03A00000/2`, and
+resets with `FF`. One supported pair is `20:A0`. That branch selects a second
+`98` transaction at `03A000AA`, reads eight halfwords at `03A0010A..03A00118`,
+resets with `FF` at `03A0010A`, and emits each halfword's high byte then low
+byte into a sixteen-byte output. These addresses, widths and branches are
+**CONFIRMED** by original instructions.
+
+Only the exact-image OT compatibility board configures query offsets `0=20`,
+`2=A0` and those eight identity words. The resulting opaque value is the stable
+ASCII string `OT715EMU00000001`, deliberately recognizable as synthetic. The
+native caller `03CF3F20` prefixes length eight and copies the first eight bytes;
+later firmware calculations still execute. No checksum, comparison, return,
+instruction or security outcome is replaced.
+
+This is **PROVISIONAL** virtual hardware data. The actual chip model and OTP
+identity are **UNKNOWN**. The chosen query pair supplies a supported command
+personality; it does not establish physical chip geometry. It changes no array
+bytes, sector permissions, program/erase timing, status bits, persistence or
+locking. Other query offsets/widths remain explicit diagnostics, and the
+separate `AUTOSELECT` identity remains unconfigured. The snapshot and `hle`
+trace identify the synthetic policy.
+
+`test_ot715_flash_identity.py` passes six external-image checks. Both backends
+execute the original copied probe repeatedly and the original interworking
+caller/memcpy. They verify the ten halfword reads, four command/reset stores,
+exact sixteen-byte and length-prefixed eight-byte results, restored clocks and
+interrupt gate, array/alias bytes unchanged, and no program/erase completion.
+Unknown fields/widths and strict-mode/standalone defaults remain diagnostic.
+The existing flash, bus and resource-probe suites also pass73 checks.
 
 ## Physical image mapping and resource evidence
 
