@@ -20,7 +20,8 @@ def guarded(firmware, tmp_path):
     # directly from the external image; no firmware instructions are replaced.
     ranges = (DspMailboxGuard.RANGES + DspMailboxGuard.SETUP_RANGES
               + DspMailboxGuard.SELECTOR_RANGES + DspMailboxGuard.AUDIO_RANGES
-              + DspMailboxGuard.PARAMETER_RANGES + DspMailboxGuard.ACTIVATION_RANGES)
+              + DspMailboxGuard.PARAMETER_RANGES + DspMailboxGuard.ACTIVATION_RANGES
+              + DspMailboxGuard.BOOT_STREAM_RANGES + DspMailboxGuard.STREAM_CONTROL_RANGES)
     for start, end, delta in ranges:
         if start < 0x3000000:
             machine.write(start, machine.firmware.data[start + delta:end + delta])
@@ -60,12 +61,62 @@ def activation_request(machine, guard, *, generation=1):
     machine.cpu.branch(0x6023)
 
 
+def boot_stream_request(machine, guard):
+    """Captured post-activation state; this fixture does not claim native boot."""
+    mailbox = machine.dsp_mailbox
+    mailbox.activation_batch = guard.ACTIVATION_BATCH
+    mailbox.activation_completions = 1
+    machine.offline_dsp_sleep.config_omissions = 1
+    machine.offline_dsp_sleep.template_omissions = 1
+    machine.w32(0x0307EB54, machine.factory_fallback.clock_fields[2][0])
+    machine.write(0x03094FA4, b'\1\1')
+    machine.write(0x0307EB6C, b'\2')
+    machine.write(0x03098714, b'\1\2')
+    machine.write(0x0309872B, bytes.fromhex('0058140000ffff000001'))
+    machine.write(0x03093DA4, b'\1')
+    machine.write(0x03093DA8, b'\6')
+    machine.w32(0x03093DAC, 0x3AA)
+    machine.w32(0x03093E50, 0x3A7)
+    machine.write(0x03093FA4, bytes.fromhex('37040100ba1c0000'))
+    machine.write(0x030979EE, bytes.fromhex('f50458140000ff00'))
+    for index, (source, value) in enumerate(zip(guard.BOOT_STREAM_SOURCES, guard.BOOT_STREAM_BATCH)):
+        machine.cpu.set_reg(1, source + 2)
+        guard.word_staged(0x06003804 + 4 * index, value)
+    machine.cpu.branch(0x6023)
+
+
+def stream_control_request(machine, guard):
+    """Captured action6 continuation; no synthetic RX or native-boot claim."""
+    machine.dsp_mailbox.boot_stream_batch = guard.BOOT_STREAM_BATCH
+    machine.dsp_mailbox.boot_stream_completions = 1
+    machine.w32(0x0307EB54, machine.factory_fallback.clock_fields[2][0])
+    machine.write(0x03094FA4, b'\1\1')
+    machine.write(0x0307EB6C, b'\2')
+    machine.write(0x03098714, b'\1\3')
+    machine.write(0x0309872B, b'\0')
+    machine.write(0x03098738, b'\1')
+    machine.write(0x03093DA4, b'\0\1')
+    machine.write(0x03093DA8, b'\7')
+    machine.write(0x03093E49, b'\3')
+    machine.w32(0x03093E50, 0x3AB)
+    machine.w32(0x03093DAC, 0x3AF)
+    machine.write(0x0309797E, b'\x25\2\3\0')
+    for index, (source, value) in enumerate(zip(guard.STREAM_CONTROL_SOURCES, guard.STREAM_CONTROL)):
+        machine.cpu.set_reg(1, source + 2)
+        guard.word_staged(0x06003804 + 4 * index, value)
+    machine.cpu.branch(0x6023)
+
+
 @pytest.mark.parametrize('packet', DspMailboxGuard.COMMANDS)
 def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, packet):
     machine, guard = guarded
     machine.write(SELF_TEST, b'\1')
     if packet == guard.ACTIVATION_BATCH:
         activation_request(machine, guard)
+    if packet == guard.BOOT_STREAM_BATCH:
+        boot_stream_request(machine, guard)
+    if packet == guard.STREAM_CONTROL:
+        stream_control_request(machine, guard)
     if packet in guard.AUDIO_SETUPS:
         machine.write(0x0307EBF8, b''.join(word.to_bytes(2, 'little') for word in packet[1:]))
     if packet in (guard.SOUND_PARAMETER, guard.SOUND_BATCH):

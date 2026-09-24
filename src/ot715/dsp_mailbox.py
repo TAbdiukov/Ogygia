@@ -24,6 +24,8 @@ class DspMailbox:
     SOUND_PARAMETER = (0x0243, 0xE100)
     SOUND_BATCH = (0x035E, 0x8300, 0) + SOUND_PARAMETER
     ACTIVATION_BATCH = (0x013A, 0x0B37, 0xF008, 0) + (0,) * 8 + (0x0115,)
+    BOOT_STREAM_BATCH = (0x0437, 1, 0x1CBA, 0, 0x04F5, 0x1458, 0, 0xFF)
+    STREAM_CONTROL = (0x0225, 3)
 
     def __init__(self, frame_timer=None, trace=None, context=None, *, offline=False,
                  guard=None, reply_ticks=2, selftest_ticks=2):
@@ -52,6 +54,10 @@ class DspMailbox:
         self.sound_parameter = None
         self.activation_batch = None
         self.activation_completions = 0
+        self.boot_stream_batch = None
+        self.boot_stream_completions = 0
+        self.stream_control = None
+        self.stream_control_completions = 0
 
     def _event(self, event, **fields):
         if self.trace:
@@ -89,7 +95,8 @@ class DspMailbox:
         packet = tuple(self.staged[n] for n in range(count))
         if packet not in ((self.QUERY, self.START, self.RESULT, self.RESOURCE_SETUP,
                            self.SELECTOR, self.SOUND_PARAMETER, self.SOUND_BATCH,
-                           self.ACTIVATION_BATCH) + self.AUDIO_SETUPS):
+                           self.ACTIVATION_BATCH, self.BOOT_STREAM_BATCH,
+                           self.STREAM_CONTROL) + self.AUDIO_SETUPS):
             raise Trap(f'OT715 DSP mailbox unknown command packet: {packet!r}')
         if packet == self.RESULT and not self.selftest_started:
             raise Trap('OT715 DSP diagnostic read without its preceding start transaction')
@@ -107,6 +114,10 @@ class DspMailbox:
                 self.resource_setup != self.RESOURCE_SETUP[1:] or self.selector != 6
                 or self.audio_setup != (0x8300, 0) or self.sound_parameter != 0xE100):
             raise Trap('OT715 DSP activation before its completed native setup sequence')
+        if packet == self.BOOT_STREAM_BATCH and self.activation_completions != 1:
+            raise Trap('OT715 DSP boot stream transfer requires its completed initial activation')
+        if packet == self.STREAM_CONTROL and self.boot_stream_completions != 1:
+            raise Trap('OT715 DSP stream control requires its completed initial stream transfer')
         self._guard(packet)
         return packet
 
@@ -159,7 +170,8 @@ class DspMailbox:
             # Native63B8..63C2 combines bit8 with the queued command count,
             # which differs from the header's halfword count.
             expected_strobe = {self.SOUND_BATCH: 0x0102,
-                               self.ACTIVATION_BATCH: 0x0103}.get(self.packet, 0x0101)
+                               self.ACTIVATION_BATCH: 0x0103,
+                               self.BOOT_STREAM_BATCH: 0x0102}.get(self.packet, 0x0101)
             if value != expected_strobe or self.packet is None:
                 raise Trap('OT715 DSP mailbox unsupported publish strobe or missing packet')
             self._guard(self.packet)
@@ -249,6 +261,25 @@ class DspMailbox:
                 reply = None
                 self._event('mailbox_offline_activation', packet=list(packet),
                             confidence='PROVISIONAL silent completion; physical effects and later RX unknown')
+            elif packet == self.BOOT_STREAM_BATCH:
+                # Original CD8CD8 queues these exact writes and schedules
+                # action6 independently. Only transport completion is modeled.
+                # B5/B7 receive handlers exist; no stream result or later RX
+                # is implied, and the original action/state machine runs.
+                self.boot_stream_batch = packet
+                self.boot_stream_completions += 1
+                reply = None
+                self._event('mailbox_offline_boot_stream', packet=list(packet),
+                            confidence='PROVISIONAL silent transport; stream operation and later RX unknown')
+            elif packet == self.STREAM_CONTROL:
+                # Native action6 advances to state3, queues these two words,
+                # and arms action7. Retain the observed control value without
+                # reporting playback started, finished or ready for data.
+                self.stream_control = packet[1]
+                self.stream_control_completions += 1
+                reply = None
+                self._event('mailbox_offline_stream_control', value=packet[1],
+                            confidence='PROVISIONAL silent transport; playback lifecycle remains native')
             else:
                 # Word1 is provisional/opaque and accepted only by the exact
                 # guarded self-test path. Result reflects a prior timed start.
@@ -294,4 +325,8 @@ class DspMailbox:
                     sound_parameter=self.sound_parameter,
                     activation_batch=self.activation_batch,
                     activation_completions=self.activation_completions,
-                    limitation='virtual DSP identity, timed self-test, exact setup/selector/audio/activation transfers; no DSP execution')
+                    boot_stream_batch=self.boot_stream_batch,
+                    boot_stream_completions=self.boot_stream_completions,
+                    stream_control=self.stream_control,
+                    stream_control_completions=self.stream_control_completions,
+                    limitation='virtual DSP identity, timed self-test, exact setup/selector/audio/activation/stream transfers; no DSP execution')

@@ -1,8 +1,9 @@
 # OT-715 status
 
 Updated 2026-09-24. Original reset, OS initialization, 38 RTOS task contexts,
-scheduling and timer/keypad IRQs execute. **No recognizable UI, interactive
-menu or game has been demonstrated.** Compatibility HLE is enabled by default
+scheduling and timer/keypad IRQs execute. **A recognizable original Alcatel
+startup screen is demonstrated in a retained-guest diagnostic continuation.
+An interactive menu or game has not yet been demonstrated.** Compatibility HLE is enabled by default
 only for OT-715; LG and generic CPU production code are unchanged by this work.
 
 ## Boot progress and current boundary
@@ -44,21 +45,35 @@ callback bookkeeping and cleanup. A fresh reset confirms both omissions once.
 Neither queue contents nor the native allocation error are patched. This evidence
 does not establish a missing DSP reply as the cause.
 
-That reset next reaches clock client6 at03C02482. Its raw activation-index5
+That first reset next reached clock client6 at03C02482. Its raw activation-index5
 mapping is now supplied with guarded provisional class1, alongside client8.
-A retained-guest diagnostic passes the original request after changing only
-synthetic1902 byte6; CPU state and native RAM remain untouched. It next stops
-at7480/00006022 on the unmodeled DSP batch
-`0437,0001,1CBA,0000,04F5,1458,0000,00FF`. Its original producer and completion
-contract are under investigation; a clean reset with client6 is still pending.
+A subsequent clean reset confirms client6 and both prior omissions, with no
+native CPU/RAM edits and unchanged protected NOR. It next stops
+at7480/00006022 on the DSP batch
+`0437,0001,1CBA,0000,04F5,1458,0000,00FF`. This is now a guarded, one-use
+silent stream transport: raw upstream callers identify original .SEQ sound
+playback, not a network operation. Diagnostic publication at7480 completes
+at7482, then original action6 reaches the next packet `0225,0003` at7512.
+That control transfer now completes at7514 using its original state3/action7
+context and one-use authorization. At7536/431 context switches, original serial
+initialization stops on byte read0600A818 atPC7700. It polls bit3 before
+configuring the port; its cold state and register behavior are being traced.
+No B5/B7 playback lifecycle response has been synthesized. A clean reset
+with both stream transfers is now running.
 
-The reset reaches original widget59/62 drawing and3378 GUI stores, but the
-current capture is blank white and no LCD pixels have been transferred. A
-recognizable UI and native key consumption remain unproven.
+The diagnostic continuation reaches5700 GUI stores and transfers all15,000
+LCD pixels. Its 100x150 frame shows an Alcatel phone and www.alcatel.com.
+Packed LCD SHA256 is
+`d55ef02e12b6974cf736e859e01150a875c6805a446e9672b696cb2eb07df558`.
+The earlier3378-store partial frame was blank. Native menu/key consumption
+remains unproven; a startup image is not an interactive-boot claim.
 The earlier 12,000-quantum run without a trap was stalled behind the missing
 action timer; it did not establish equivalent progress.
 
-Furthest historical milestone: **MILESTONE_FIRST_FRAMEBUFFER_WRITE**. An earlier
+Furthest visually verified diagnostic milestone: **MILESTONE_RECOGNIZABLE_FRAME**.
+The current automatic observer records **MILESTONE_FIRST_FRAMEBUFFER_WRITE**;
+recognition is based on the captured original startup image, not a nonblank
+pixel heuristic. An earlier
 startup path reached 3800 native GUI stores and all 15,000 LCD pixels; both
 decoded captures matched and were blank white. That was a shutdown path caused
 by releasing the automatic power contact too early, not a successful UI boot.
@@ -90,6 +105,9 @@ resource record 03FFE014 for tag 10.
   self-tests, queues, timer completion and callbacks execute.
   The exact initial activation batch also has a provisional delayed transport
   model, with one-use native factory-generation authorization and no invented RX.
+  The subsequent eight-word sound-stream setup also completes silently, using
+  exact native sources and one-use authorization; later audio lifecycle remains
+  an explicit boundary.
 - A one-use offline-radio exception omits the two uninitialized2117/2009 packet
   tails in the observed first sleep callback. It invents no resource, command,
   reply or success result; nonnull resource pointers keep their original path.
@@ -144,8 +162,13 @@ counts on both backends. Independent LG400 source validation retains all15
 milestones, two keys and the same frame hash; generic/LG production code is
 unchanged against c1dec06.
 
-Next: establish the exact new DSP batch contract, validate the integrated path
-from reset, then continue service replies and view initialization toward real UI.
+The integrated DSP, stream/control, guard, sleep, allocator, clock, audio,
+factory-block and selector selection passes **436 tests with no skips** using
+the external image. This includes the new original packet-producer checks and
+rejection of altered sources/context, premature completion and replay.
+
+Next: establish the serial-port cold-idle/configuration contract at0600A800,
+validate the stream path from reset, then continue toward an interactive menu.
 See the [work handoff](docs/ot715-resume.md),
 [action timer](docs/ot715-action-timer.md),
 [DSP configuration evidence](docs/ot715-dsp-resource-setup.md),
@@ -153,6 +176,7 @@ See the [work handoff](docs/ot715-resume.md),
 [factory checksum fallback](docs/ot715-dsp-factory-block.md),
 [activation clock](docs/ot715-activation-clock.md),
 [DSP activation](docs/ot715-dsp-activation.md),
+[sound stream](docs/ot715-dsp-stream.md),
 [offline radio sleep](docs/ot715-offline-radio-sleep.md),
 [startup](docs/ot715-startup-power.md), [flash](docs/ot715-flash.md),
 [display](docs/ot715-display-input.md) and [keys](docs/ot715-ui-keys.md).

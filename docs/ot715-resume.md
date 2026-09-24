@@ -1,8 +1,8 @@
 # OT-715 work handoff
 
 Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
-current milestone and limitation. No recognizable frame or interactive menu is
-established yet. LG and generic CPU production code remain unchanged.
+current milestone and limitation. A recognizable original startup frame now
+exists in a retained-guest diagnostic; an interactive menu is not established. LG and generic CPU production code remain unchanged.
 
 ## Verified radio omission and current DSP boundary
 
@@ -20,10 +20,24 @@ context switches. Original widget59/62 drawing executes3378 GUI stores, but
 the capture remains blank white with no LCD transfer. Clock client6 is the
 next guarded boundary. Its raw index5 mapping is now implemented (65 clock
 tests pass); retained-guest continuation with only synthetic1902 byte6 changed
-then reaches the new DSP batch0437/1/1CBA/0 +04F5/1458/0/FF at00006022.
-Fresh reset with client6 remains pending. LG source400 passes all15 milestones,
+then reaches DSP batch0437/1/1CBA/0 +04F5/1458/0/FF at00006022.
+The new guarded silent transport completes it at7482. Original drawing then
+transfers all15,000 LCD pixels and shows the Alcatel phone/www.alcatel.com
+startup screen (packed SHA d55ef02e12b6974cf736e859e01150a875c6805a446e9672b696cb2eb07df558).
+At7512 the next original packet is0225/3, from0309797E/80; its bounded transport
+now completes7514. The next stop is7536/431 switches atPC7700 readingbyte
+0600A818 (bit3 busy poll), with no earlier A800writes. Its separate serial
+model is being investigated. Raw upstream evidence identifies .SEQ sound playback.
+No asynchronous B5/B7 audio lifecycle response is modeled yet. This screen
+is retained-guest diagnostic evidence; full integrated reset remains pending.
+A subsequent fresh reset now confirms client6, both omissions and the same
+7480 eight-word stream boundary with protected NOR unchanged. LG source400 passes all15 milestones,
 two keys and unchanged frame; generic/LG code remains unchanged.
-See [offline radio sleep](ot715-offline-radio-sleep.md).
+The integrated twelve-file DSP/clock selection passes436 tests with no skips
+(177.01s); original packet producers execute in the new tests. A fresh reset
+with both stream transports is running inot715-stream-probe.
+See [offline radio sleep](ot715-offline-radio-sleep.md) and
+[sound stream](ot715-dsp-stream.md).
 
 The fresh `ot715-dsp-activation-probe` reset now publishes the three-command
 batch at7427 and completes it at7429. Original100E handling also executes at7428
