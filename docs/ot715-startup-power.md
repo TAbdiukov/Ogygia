@@ -32,13 +32,27 @@ holds the real matrix contact before reset. Early bootstrap tests only latch
 bits `0002/0004` for the cold data copy; adding `0010` preserves that copy.
 Reset cause `06000818` remains a separate register.
 
-The contact is released at `03C25802`, after original key initialization
-`A570` returned. That initializer has scanned and cached held state and code
-`19`, and scheduled its own repeat processing. Release produces an ordinary
-keypad cause and original IRQ handling. Timing the host action to firmware
-readiness is an explicit HLE convenience, not a claimed electrical duration.
-It is one-shot, leaves other host keys held, and validates live original code,
-Thumb/SVC state and native held-key cache before releasing.
+The contact remains held through both low-level initialization and the later
+UI startup check. Original `03C0A570` scans and caches held state and code `19`,
+and schedules its own repeat processing. Original UI handler `03DB4C5E` later
+calls `03C0A5D6`, which resets the retry counter and returns zero while that
+native held state remains set. Its actual conditional branch at `03DB4C7C`
+accepts startup and reaches `03DB4C92`; only then does the adapter release the
+physical contact and publish the ordinary keypad cause.
+
+The former release at `03C25802` was too early: a full reset showed timer10
+selecting this UI check after the key was already released. The original
+nonzero return, context bytes and service query selected `03DB4D42`, then UI
+context2/state2 and entry action `03D8BF40`. That action enabled a close request
+which ultimately selected native shutdown reason46 and DSP packet0129.
+Completing that packet would merely advance shutdown.
+
+The new release boundary requires the native zero result, reset counter,
+held-key cache, Thumb/SVC mode, original code and the real UI task/callback
+stack. Other native startup causes converge on the same PC with nonzero R0;
+they do not authorize this automatic release. Timing the host action to
+firmware readiness is explicit HLE convenience, not a claimed electrical
+duration. The action is one-shot and leaves other host keys held.
 
 No final startup flag, guest instruction, function return, shutdown condition
 or scheduler state is patched. The factory adapter still requires the exact
@@ -59,3 +73,17 @@ released-key controls later failed the separate startup self-tests; this ruled
 out key release as their cause. With the virtual clock and bounded DSP mailbox,
 those original checks now pass. The startup action itself suppresses no test
 and does not constitute a recognizable GUI boot.
+
+The late-release timing probe accepts startup and releases the contact at
+tick7299, then reaches an unconfigured NOR identification read at tick7319.
+Its captured native UI task, stack and zero result satisfy the new release
+boundary. The original shutdown handler is not entered. This continuation
+does not yet establish a recognizable frame.
+
+`test_ot715_ui_startup_key.py` executes the original key check, inactive-timer
+helper and UI branches for held, released and all three alternative acceptance
+conditions. The nonzero released return is `10003C00`, loaded from literal
+`03C0A5FC`; it is not the neighboring cached-key pointer. `test_ot715_auto_power.py`
+also executes the original check through the real release hook under both
+backends, verifies that the old release site leaves the contact held, and
+checks unchanged CPU/RAM, strict mode, one-shot release and unrelated contacts.

@@ -34,11 +34,19 @@ also preserves downstream stream-field alignment. The new passive UI-key
 observer can distinguish native select/down consumption from a mere keypad IRQ.
 A fresh full reset passes the output and1118 delay boundaries, runs both native
 widget callbacks and updates every LCD pixel. Its first frame is blank white.
-At tick7368/333 switches, the next boundary is outgoing DSP packet0129 at6022.
+At tick7368/333 switches, DSP packet0129 at6022 exposes a native shutdown,
+reason0x46. Native UI action03D8BF40 enables the close request when the automatic
+power key has been released before the later startup check. The action now
+holds the real contact until that check accepts startup at03DB4C92, then
+releases normally. A full-reset timing probe passes this point at tick7299;
+at7319/336 switches it reaches NOR command98 identification and blocks on the
+unconfigured query halfword at03A00000 from copiedPC803C. That is the current
+boundary. Its normal startup continuation has not yet drawn a frame.
 The main GUI buffer is still zero; recognizable UI and menu interaction remain
 unproven. The new main-GUI observer follows descriptor03093078 and its owned
 3800-byte100x150 allocation, distinct from the legacy160x104 candidate surface.
-It passes focused native tests; the completed reset used the existing LCD path.
+It passes focused native tests and a full reset:3800 native RAM stores produce
+the same decoded pixels as the complete LCD update. Both captures are blank.
 Windowed OT sessions now continue until closed or explicitly stopped.
 
 ## Validation
@@ -59,9 +67,18 @@ pass 51 tests, including all nine external-image cases. Both c20fc61 packages pa
 all five protected installed user files unchanged. The subsequent output
 profile passes58 output/factory and 35 stream checks; the passive key observer
 passes63 checks across both backends. CLI/automatic startup checks pass 63 with
-two Windows symlink skips. The newest source still needs final packaging. The GUI/display/input/LCD run
+two Windows symlink skips. The e2f8041 debug/release executables are now built;
+strict OT startup/original-blocker and LG400 checks pass in both, with unchanged
+LG pixels and all five protected user files preserved. The release default-HLE
+run reproduces the old blank-frame/shutdown boundary. Both clean815-file stages
+pass package audits with external input names/hashes excluded. The late
+key-release correction still needs packaging. The GUI/display/input/LCD run
 passes120 tests, analog delay23 (including real Trace), and final CLI63 with two
 Windows symlink skips.
+
+The late startup/CLI run passes134 checks with two Windows symlink skips, and
+42 focused checks cover the real release-hook execution in both backends,
+native held/released/alternative-source branches, and rejection guards.
 
 ## Local evidence and packaging
 

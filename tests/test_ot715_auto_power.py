@@ -27,16 +27,22 @@ def test_startup_action_is_local_to_enabled_ot_compatibility(firmware, tmp_path,
     assert machine.snapshot()['startup_power_key']['enabled'] is active
 
 
-@pytest.fixture
-def startup(firmware, tmp_path):
-    return OT715Machine(firmware, output_dir=tmp_path, native_hooks='python')
+@pytest.fixture(params=['python', 'native'])
+def startup(firmware, tmp_path, request):
+    return OT715Machine(firmware, output_dir=tmp_path, native_hooks=request.param)
 
 
 def ready(machine):
     # Unit-test observation boundary; integration tests execute the producer.
     machine.cpu.branch(StartupPowerKey.RELEASE_PC | 1)
-    machine.write(0x03080010, b'\1')
+    machine.cpu.set_reg(0, 0)
+    machine.cpu.set_reg(13, 0x03075900)
+    machine.write(0x03080010, b'\1\0')
     machine.write(0x0308001D, b'\x19')
+    machine.w32(StartupPowerKey.CURRENT_TASK, 0x16E0)
+    machine.tasks.append(dict(tcb=0x16E0, entry=StartupPowerKey.UI_ENTRY, handle=7,
+                              stack_base=0x03074000, stack_size=0x2000))
+    machine.w32(0x03075924, 0x03DC3743)
 
 
 def release(machine):
@@ -47,8 +53,10 @@ def test_automatic_release_preserves_cpu_and_unrelated_host_keys(startup):
     ready(startup)
     startup.keypad.set_key('1', True)
     before = startup.cpu.snapshot()
+    ram = startup.read(0x03000000, 0x200000)
     release(startup)
     assert startup.cpu.snapshot() == before
+    assert startup.read(0x03000000, 0x200000) == ram
     assert startup.keypad.pressed == {(2, 3)}
     assert startup.keypad.held_keys == {'1'}
     assert startup.keypad.pending_events & 1
@@ -58,7 +66,10 @@ def test_automatic_release_preserves_cpu_and_unrelated_host_keys(startup):
     assert startup.keypad.transitions == transitions
 
 
-@pytest.mark.parametrize('invalid', ['arm', 'wrong-pc', 'no-held-cache', 'wrong-code', 'changed-code'])
+@pytest.mark.parametrize('invalid', ['arm', 'wrong-pc', 'no-held-cache', 'wrong-code',
+                                   'changed-code', 'changed-ui-code', 'rejected-key',
+                                   'counter-not-reset', 'foreign-task', 'foreign-entry',
+                                   'wrong-stack', 'wrong-caller'])
 def test_unverified_release_leaves_contact_held(startup, invalid):
     ready(startup)
     if invalid == 'arm':
@@ -69,14 +80,75 @@ def test_unverified_release_leaves_contact_held(startup, invalid):
         startup.write(0x03080010, b'\0')
     elif invalid == 'wrong-code':
         startup.write(0x0308001D, b'\xff')
-    else:
+    elif invalid == 'changed-code':
         startup.write(0x03C21282, b'\0\0')
+    elif invalid == 'changed-ui-code':
+        startup.write(0x03DB4C7C, b'\0\0')
+    elif invalid == 'rejected-key':
+        startup.cpu.set_reg(0, 0x10003C00)
+    elif invalid == 'counter-not-reset':
+        startup.write(0x03080011, b'\x08')
+    elif invalid == 'foreign-task':
+        startup.w32(StartupPowerKey.CURRENT_TASK, 0x16A0)
+    elif invalid == 'foreign-entry':
+        startup.tasks[0]['entry'] = 0x03D4DA33
+    elif invalid == 'wrong-stack':
+        startup.cpu.set_reg(13, 0x03073900)
+    elif invalid == 'wrong-caller':
+        startup.w32(0x03075924, 0x03DC3745)
     before = startup.cpu.snapshot()
     with pytest.raises(Trap, match='startup-power'):
         release(startup)
     assert startup.cpu.snapshot() == before
     assert startup.keypad.pressed == {(4, 0)}
     assert not startup.startup_power_key.released
+
+
+def test_original_early_release_site_now_keeps_startup_contact_held(startup):
+    ready(startup)
+    startup.cpu.branch(0x03C25803)
+    # Execute the real first instruction at the former release boundary. A
+    # premature release hook would drop the contact and publish an IRQ here.
+    transitions = startup.keypad.transitions
+    startup.cpu.run(1)
+    assert startup.keypad.transitions == transitions
+    assert startup.keypad.pressed == {(4, 0)}
+    assert not startup.startup_power_key.released
+
+
+def test_original_ui_acceptance_releases_actual_contact_once(startup):
+    ready(startup)
+    startup.write(0x03080011, b'\x09')
+    startup.write(0x03084118, b'\xff\xff')  # Native inactive retry timer.
+    startup.keypad.set_key('1', True)
+    transitions = startup.keypad.transitions
+    returns = []
+
+    def returned(uc, address, size, data):
+        returns.append((startup.cpu.reg(0), startup.read(0x03080010, 2)))
+        assert not startup.startup_power_key.released
+
+    def accepted(uc, address, size, data):
+        startup.pending = ('stop', 'accepted_startup_key')
+        uc.emu_stop()
+
+    hooks = [startup._code_hook(returned, 0x03DB4C7A),
+             startup._code_hook(accepted, 0x03DB4C94)]
+    startup.cpu.branch(0x03DB4C77)
+    try:
+        assert startup.run(1, quantum=128) == 'accepted_startup_key'
+    finally:
+        for hook in hooks:
+            startup.uc.hook_del(hook)
+    assert returns == [(0, b'\1\0')]
+    assert startup.cpu.reg(15) == 0x03DB4C94
+    assert startup.cpu.reg(13) == 0x03075900
+    assert startup.startup_power_key.released
+    assert startup.keypad.pressed == {(2, 3)}
+    assert startup.keypad.pending_events & 1
+    assert startup.keypad.transitions == transitions + 1
+    assert startup.read(0x03080010, 2) == b'\1\0'
+    assert startup.read(0x03A00000, len(startup.firmware.data)) == startup.firmware.data
 
 
 @pytest.mark.parametrize('value', [None, 1, 'true'])

@@ -111,6 +111,13 @@ the selected main GUI or controller capture. Both RAM observers remain distinct,
 and actual LCD transfers retain final display precedence. No drawing HLE or
 guest memory changes are involved.
 
+A full reset with this observer reaches 3,800 native GUI RAM stores and a
+complete 15,000-pixel LCD update. Both sources produce normalized SHA256
+`a60bb0878a2f243bd3ac9e87effdeb479151e95e767e94bd4a5131e931999707`.
+Both inspected captures are blank white. This confirms the direct observation
+boundary against the original LCD transfer, but does not establish recognizable
+UI or input navigation.
+
 Validation in `test_ot715_gui_surface.py` executes the external original
 allocation-size calculation, format-context constructor, and pixel writer with
 both hook backends. It checks hidden rows, byte/pair order, first/last pixels,
@@ -333,7 +340,11 @@ The bounded startup resource `0x130D` selects native code `0x19` at table index
 4, so original query `0x03C0A9A4` tests drive 4/sense 0. Initialization
 `0x03C0A570` accepts the contact being released: it records zero at
 `0x03080010` and does not schedule a held-key retry. Only a held result remembers
-the code at `0x0308001D` and starts retry work. No contact is automatically held.
+the code at `0x0308001D` and starts retry work. The matrix device itself does
+not generate a startup action. The default OT compatibility profile separately
+holds and releases this contact through the guarded
+[startup action](ot715-startup-power.md); strict mode and `--no-auto-power-on`
+supply no automatic contact.
 Separate routine `0x03C0A7E2` constructs coordinates (sense 0, drive 4); its
 caller `0x03C1BF2C` is an analog threshold/event path, so this evidence does not
 establish a normal matrix-driven host power-key binding.

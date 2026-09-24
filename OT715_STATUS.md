@@ -26,14 +26,20 @@ runs both widget callbacks and submits its first complete LCD update.
 
 All 15,000 pixels of the 100x150 display were written through the original LCD
 routines. The captured frame is blank white; this is not recognizable UI or an
-interactive menu. The native main GUI buffer is also still zero at this point.
+interactive menu. A full reset also observed 3800 original main-GUI RAM stores;
+its decoded frame matches the LCD capture exactly. Both surfaces remain blank.
 
 The complete 1303/1304 off/on output profile and provisional 1118=0 analog delay
-now pass their original consumers. The latter takes an existing no-schedule
-branch. The current boundary is a new outgoing DSP packet `(0129)` at native
-PC00006022. Its expected response is under investigation; no success reply or
-application branch has been fabricated. No recovery, assertion, scheduler or
-self-test branch has been bypassed.
+pass their original consumers. The latter takes an existing no-schedule branch.
+The later shutdown reason46 was caused by releasing the automatic power key
+before the UI's second startup check. The contact now remains held until the
+original check and branch accept startup at03DB4C92, then releases normally.
+A full-reset timing probe passes that check at tick7299 and reaches a new
+boundary at tick7319/336 switches: NOR query-mode halfword read03A00000 from
+copied PC0000803C, after native command98. Chip identity is still unconfigured.
+This corrected startup path has not yet drawn a frame; the blank full-frame
+capture above belongs to the earlier shutdown path. No recovery, assertion,
+scheduler or self-test branch has been bypassed.
 
 Strict mode still stops at erased resource record03FFE014 for tag10.
 
@@ -85,14 +91,23 @@ The selected broad suite reported1409 passes, one subsequently corrected test
 fixture and two Windows symlink skips. All84 IRQ/lifecycle follow-up checks pass
 after the final IRQ change;109 boundary checks include both backend modes and a
 full-reset wake/restore/scheduler continuation. The c20fc61 debug/release packages both pass strict/default OT and LG checks.
-Newer output resources, the passive UI-key observer and native GUI surface still
-need final packaging. GUI/display/input/LCD tests pass120 checks with the external
+The newer e2f8041 debug/release executables are built and pass strict OT startup
+and the original erased-resource diagnostic, plus LG400 boot/display/input with
+the same frame hash. All five protected installed user files remain unchanged.
+The e2f8041 release default-HLE run also reproduces the source's blank full
+frame and old shutdown boundary. These executables precede the late key-release
+fix; that fix still needs packaging.
+GUI/display/input/LCD tests pass120 checks with the external
 image. Analog-delay tests pass23, including real tracing; CLI tests pass63 with
-two Windows symlink skips. The latest full reset used the LCD backend; the new
-main-GUI observer has focused native coverage and awaits the next reset run.
+two Windows symlink skips. The latest source full reset validates both the
+main-GUI observer and LCD backend, with identical normalized pixel hashes.
 
-Next: establish the exact offline DSP0129 transaction, then follow the next native
-view and input events toward a recognizable frame. Unknown
+The late startup/CLI suite passes134 tests with two Windows symlink skips;
+42 further focused checks include original instructions reaching the release
+hook in both backends and five native held/released/alternate-source branches.
+
+Next: model the observed flash-identification transaction, then follow view
+and input events toward a recognizable frame. The original shutdown branch remains intact. Unknown
 DSP commands, clock encodings, real factory calibration and warm-reset retention
 remain open. See [startup evidence](docs/ot715-startup-power.md),
 [clock resources](docs/ot715-clock-resources.md) and

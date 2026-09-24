@@ -10,9 +10,16 @@ class StartupPowerKey:
     SOURCE_LATCH = 0x0600080C
     SOURCE_BIT = 0x10
     CONTACT = (4, 0)
-    RELEASE_PC = 0x03C25802
+    # The UI performs a second native held-key check after low-level input
+    # initialization. Releasing at 03C25802 passed the early source check but
+    # selected the later, legitimate shutdown path at 03DB4D42.
+    RELEASE_PC = 0x03DB4C92
+    UI_ENTRY = 0x03DF07DD
+    CURRENT_TASK = 0x25D4
     CODE_RANGES = ((0x03C211DC, 0x03C2133C), (0x03C1CBA0, 0x03C1CC54),
-                   (0x03C257F4, 0x03C25808), (0x03C0A570, 0x03C0A5A0))
+                   (0x03C0A570, 0x03C0A600),
+                   (0x03DB4C5E, 0x03DB4CCC), (0x03DB4CD8, 0x03DB4CDC),
+                   (0x03DB4D08, 0x03DB4D0C))
 
     def __init__(self, machine):
         self.machine = machine
@@ -43,17 +50,26 @@ class StartupPowerKey:
         self._validate()
         cpu = self.machine.cpu
         if (cpu.reg(15) != self.RELEASE_PC or cpu.cpsr & 0x3F != 0x33 or
-                self.machine.read(0x03080010, 1) != b'\1' or
+                cpu.reg(0) != 0 or self.machine.read(0x03080010, 2) != b'\1\0' or
                 self.machine.read(0x0308001D, 1) != b'\x19'):
-            raise Trap('OT715 startup-power release requires the native held-key initialization')
+            raise Trap('OT715 startup-power release requires native UI held-key acceptance')
+        current = self.machine.u32(self.CURRENT_TASK)
+        task = next((task for task in self.machine.tasks
+                     if task['tcb'] == current and task['entry'] == self.UI_ENTRY
+                     and task['handle'] == 7), None)
+        sp = cpu.reg(13)
+        if (task is None or sp & 3 or
+                not task['stack_base'] + 4 <= sp <= task['stack_base'] + task['stack_size'] - 0x28 or
+                self.machine.u32(sp + 0x24) != 0x03DC3743):
+            raise Trap('OT715 startup-power release requires the native UI task/callback frame')
         self.machine.keypad.set_matrix(*self.CONTACT, False)
         self.released = True
         self.release_time = self.machine.time
         self.machine.trace('hle', 'startup_power_key_released', contact=self.CONTACT,
-                           confidence='PROVISIONAL release after native key initialization',
+                           confidence='PROVISIONAL release after native UI startup acceptance',
                            **self.machine.context())
 
     def snapshot(self):
         return dict(enabled=True, released=self.released, release_time=self.release_time,
                     contact=self.CONTACT, source_bit=self.SOURCE_BIT,
-                    policy='virtual power-key hold through native input initialization')
+                    policy='virtual power-key hold through native UI startup acceptance')
