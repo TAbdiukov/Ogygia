@@ -15,6 +15,7 @@ from .watcher_resources import WATCHER_FIELDS, AnalogWatcherGuard
 from .analog_requests import ANALOG_REQUEST_FIELDS, AnalogRequestGuard
 from .analog_flags import ANALOG_FLAG_FIELDS, AnalogFlagsGuard
 from .analog_control import ANALOG_CONTROL_FIELDS, AnalogControlGuard
+from .output_resources import OUTPUT_FIELDS, OutputResourceGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -126,10 +127,15 @@ ANALOG_FIELDS = MappingProxyType({
 # The original curve clamps to one zero point without calculating slopes.
 PANEL_PROFILE = bytes(8) + bytes((PANEL_LEVEL_COUNT,)) + bytes(10) + bytes((PANEL_POINT_COUNT,)) + bytes(4)
 
+# Storage padding in an inaccessible unknown field keeps later 1310..1314
+# halfwords aligned after the six-byte 1303 profile and one-byte 1304 count.
+# This is not typed data: 1305 remains rejected by the getter/length guards.
+SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 1}
+
 # 100F/1010 are provisional peripheral configuration halfwords. The 120x
 # zero masks skip optional controller updates; 120B=0 remains explicitly
-# provisional. 1301/1302 clear optional capabilities; 1303[2]=FF skips an
-# optional callback and [3]=0 selects the observed alternative configuration.
+# provisional. 1301/1302 bound optional capabilities; 1303 supplies complete
+# off/on level data in mode zero, paired with the exclusive 1304 count.
 # 131F=0 selects its explicit native branch; 1417=0 is the bounded selector.
 ALLOWED_FIELDS = MappingProxyType({
     tag: MappingProxyType(fields) for tag, fields in {
@@ -145,7 +151,7 @@ ALLOWED_FIELDS = MappingProxyType({
         # grants NOR writes nor replaces the filesystem's own accounting.
         # 1301 bit0 permits source-latch bit0x10; the native startup path
         # still requires the selected 130D contact to be physically held.
-        0x13: {0: bytes(4), 1: b'\1', 2: b'\0', 3: b'\0\0\xff\0',
+        0x13: {0: bytes(4), 1: b'\1', 2: b'\0', **OUTPUT_FIELDS,
                8: bytes((CALENDAR_SAVE_INTERVAL_MINUTES,)), **RANGE_CONTROL_FIELDS,
                **STREAM_RESOURCE_FIELDS,
                # Native startup queries this logical key through the original
@@ -374,6 +380,7 @@ class FactoryResourceFallback:
         self.analog_requests = AnalogRequestGuard(self)
         self.analog_flags = AnalogFlagsGuard(self)
         self.analog_control = AnalogControlGuard(self)
+        self.output_resources = OutputResourceGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
         machine.trace('bootstrap', 'factory_resource_fallback_enabled',
@@ -411,7 +418,8 @@ class FactoryResourceFallback:
                     # native length remains exactly the declared payload size.
                     indices[0] += (-(cursor + 4 + indices[0])) % 4
                 for index in range(count):
-                    indices.append(indices[-1] + len(fields.get(index, b'')))
+                    size = len(fields[index]) if index in fields else SYNTHETIC_FIELD_PADDING.get((tag, index), 0)
+                    indices.append(indices[-1] + size)
                 payload = bytearray(4 + indices[-1])
                 struct.pack_into('<HHH', payload, 4, tag, 0x1000, count)
                 struct.pack_into('<' + str(count + 1) + 'H', payload, 10, *indices)
@@ -491,6 +499,8 @@ class FactoryResourceFallback:
             self.analog_control.field(index, length=length)
         if tag == 0x30:
             self.task_resources.field(identifier, length=length)
+        if tag == 0x13 and index in OUTPUT_FIELDS:
+            self.output_resources.field(index, length=length)
         if tag == 0x17:
             for address, expected in self._board_code_guards:
                 if self.machine.read(address, len(expected)) != expected:
@@ -879,10 +889,12 @@ class FactoryResourceFallback:
                     analog_requests=self.analog_requests.snapshot(),
                     analog_flags=self.analog_flags.snapshot(),
                     analog_control=self.analog_control.snapshot(),
+                    output_resources=self.output_resources.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.output_resources.close()
         self.analog_control.close()
         self.analog_flags.close()
         self.analog_requests.close()

@@ -170,6 +170,7 @@ class OT715Machine(CoreMachine):
         self.resource_write_probe = None
         self.power_idle = None
         self.startup_power_key = None
+        self.ui_key_observer = None
         self.virtual_clock = None
         self.dsp_mailbox = None
         if self.profile.factory_resource_fallback:
@@ -188,6 +189,8 @@ class OT715Machine(CoreMachine):
             self.packed_flash_bytes = PackedFlashByteLoads(self)
             from .resource_probe import ResourceWriteProbe
             self.resource_write_probe = ResourceWriteProbe(self)
+            from .ui_keys import UIKeyObserver
+            self.ui_key_observer = UIKeyObserver(self)
             self.power_idle = PowerIdle(self)
             self.dsp.idle_request = self.power_idle.request
             self.dsp.idle_restore = self.power_idle.resume_control
@@ -469,6 +472,8 @@ class OT715Machine(CoreMachine):
                     power_idle=self.power_idle.snapshot() if self.power_idle else {'enabled': False},
                     startup_power_key=(self.startup_power_key.snapshot() if self.startup_power_key
                                        else {'enabled': False}),
+                    ui_key_observer=(self.ui_key_observer.snapshot() if self.ui_key_observer
+                                     else {'active': False}),
                     virtual_clock=dict(enabled=self.virtual_clock is not None,
                         cpu_selector=self.system.clock_control & 0x70,
                         policy='provisional CPU work per device tick: selector0=1x, selector10=6x',

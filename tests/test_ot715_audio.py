@@ -60,6 +60,19 @@ def test_native_enable_disable_commands_preserve_settings_and_trace_lifecycle():
     assert audio.read(audio.PWM[2], 2) == 0x03FF
 
 
+def test_digital_output_halfword_retains_off_and_on_without_status_or_irq():
+    audio = AudioControl(silent=True)
+    assert AudioControl.contains(0x06008020)
+    with pytest.raises(Trap, match='unknown initial'):
+        audio.read(0x06008020, 2)
+    for value in (3, 0x8003, 3):
+        audio.write(0x06008020, 2, value)
+        assert audio.read(0x06008020, 2) == value
+    assert audio.writes == 3
+    with pytest.raises(Trap, match='unsupported register/width'):
+        audio.write(0x06008020, 4, 0)
+
+
 def test_unknown_audio_registers_and_widths_do_not_gain_success_values():
     audio = AudioControl(silent=True)
     for address, width in ((0x0600B008, 2), (0x060068D4, 2), (0x06008810, 2),

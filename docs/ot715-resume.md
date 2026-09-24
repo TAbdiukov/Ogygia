@@ -17,15 +17,23 @@ established yet. LG and generic CPU production code remain unchanged.
 - Independent auxiliary power, frame command-service IRQs and main-loop idle
   are modeled. The outermost gate-release load now completes before pending
   IRQ/FIQ arbitration, fixing starvation across short critical sections.
-- The original startup service returns1281/status5 after request1280. The latest
-  full-reset capture reached299 context switches and25 idle/wake/restore cycles
-  before an uncommanded NOR zero-fill at resource5102 stopped it.
+- The original startup service returns 1281/status 5 after request 1280. The latest
+  full-reset capture reached299 context switches and 25 idle/wake/restore cycles
+  before an uncommanded NOR zero-fill at resource 5102 stopped it.
 
 The zero-fill is a native writability check, not a NOR programming command.
-Resources5102 and5103 already contain zeroes in the supplied image. The guarded
-compatibility rule now preserves those bytes and lets the original comparison
-decide its path. It does not expand the writable partition or fabricate a flash
-completion. Native regression passes; a fresh full reset is in progress.
+Resources5102 and 5103 already contain zeroes in the supplied image. The guarded
+compatibility rule preserves those bytes and lets the original comparison
+decide its path. Both clears now pass in a full reset without expanding the
+writable partition or fabricating a flash completion. That run reached tick 7291
+and 306 context switches, then stopped on field 1304 in an active UI event handler.
+
+The complete two-level 1303/1304 virtual output profile now passes original
+range checks and produces native off/on stores. An inaccessible layout byte
+also preserves downstream stream-field alignment. The new passive UI-key
+observer can distinguish native select/down consumption from a mere keypad IRQ.
+A fresh full reset passes that boundary and reaches missing field 1118 at tick
+7293 in the original event-160B handler. No frame is claimed.
 
 ## Validation
 
@@ -38,11 +46,14 @@ The two skips were Windows symlink-privilege cases. No skipped firmware check
 is counted as passing. External inputs use OT715_FIRMWARE and W5200_FIRMWARE;
 run pytest with -p no:faulthandler on this host.
 
-The source LG smoke reached its usual15 milestones and two key callbacks, with
+The source LG smoke reached its usual 15 milestones and two key callbacks, with
 main-frame SHA256 a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e.
-The resource-probe and flash-bus checks pass33 tests. Existing flash checks
-pass51 tests, including all nine external-image cases. Final packages and the
-longer boot continuation are still being validated.
+The resource-probe and flash-bus checks pass 33 tests. Existing flash checks
+pass 51 tests, including all nine external-image cases. Both c20fc61 packages pass strict OT, default-HLE6000 and LG400 checks, with
+all five protected installed user files unchanged. The subsequent output
+profile passes58 output/factory and 35 stream checks; the passive key observer
+passes63 checks across both backends. CLI/automatic startup checks pass 63 with
+two Windows symlink skips. The newest source still needs final packaging.
 
 ## Local evidence and packaging
 

@@ -52,7 +52,7 @@ The deliberately limited values are:
 | `120C` | Zero halfword; the immediate boot consumer treats its first byte as a boolean and accepts only one as true. |
 | `1300` | Aligned u32 zero reserves no filesystem capacity. Original accounting and NOR protection remain active. |
 | `1301`, `1302` | `01` enables the native power-key source capability; `00` clears the other optional source bits. The physical contact and latch are still required; see [startup evidence](ot715-startup-power.md). |
-| `1303` | Four bytes `00 00 FF 00`; byte two skips an optional callback, byte three selects an existing alternative initialization path. |
+| `1303`, `1304` | Complete six-byte digital-output profile `00 01 FF 00 00 01` and exclusive count `02`. Original bounds, message/timer requests and off/on stores execute; physical output identity remains unknown. See [output profile evidence](ot715-output-resources.md). |
 | `1308` | One byte `60` selects a provisional 60-minute calendar-save interval; due and forced saves retain native control flow. See [calendar/storage evidence](ot715-calendar-storage-resources.md). |
 | `130D` | Logical key byte `19` selects an original matrix-table entry. Native scans still distinguish held/released contacts; no key event is forced. See [startup-key evidence](ot715-startup-key-resource.md). |
 | `130E`â€“`1314` | Startup-only stream configuration: optional ring and second pass disabled, record capacity 132 within native bounds. Four unknown parameters permit the verified initializer copy only; active processing consumers trap. See [stream evidence](ot715-stream-resources.md). |
