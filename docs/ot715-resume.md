@@ -4,6 +4,47 @@ Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
 current milestone and limitation. No recognizable frame or interactive menu is
 established yet. LG and generic CPU production code remain unchanged.
 
+## Latest checkpoint (supersedes the older boundaries below)
+
+Source and both executables include the late automatic startup-key release
+(be5745c) and explicit virtual flash query identity (c5cbd3a). The original UI
+check accepts the still-held contact at 03DB4C92; the host releases it at tick
+7299. The original copied NOR probe and its caller complete with virtual
+identity OT715EMU00000001. No CPU return value or downstream check is replaced.
+
+The clean packaged release run completes its 12,000-quantum budget without a
+trap, at tick11999/367 context switches and 307 idle/wake/restore cycles. A
+separate source run with one physical Select press/release reaches tick12099
+and 377 switches. It observes both IRQs but no native UI key consumption.
+Neither corrected-startup run has written GUI pixels or sent an LCD frame.
+The older blank complete frame below belongs to the early-release shutdown
+path; do not describe it as a normal UI boot.
+
+The current native UI stack waits for event5011, class4/service1/operation90,
+after request5010 through DC8EA8 -> DC612C -> DC2E6E. Service1 is a native sound
+controller: handler D1920A dispatches operation90 to D18E52, which starts
+playback through D199DC -> C0592E and retains the request pending a reply.
+The resulting native1905 packet source51/destination0F remains associated with
+the hardware/display service queue. Resolve its delivery and completion before
+adding an audio HLE response. Renderer task1620 waits for a draw request.
+
+Evidence: ignored ot715-flash-identity-probe/{summary.json,trace.jsonl,
+low-ram.bin,initialized-ram.bin}, ot715-c5cbd3a-release-default/summary.json,
+and ot715-ui-shutdown-entry-chain.md. The source run preserves protected NOR;
+changes in its data partition are legitimate native filesystem writes.
+
+Both c5cbd3a packages pass runtime self-tests, strict OT startup/original-blocker
+checks and LG400 boot/display/input checks (all15 milestones and two key
+callbacks, unchanged frame hash below). Both clean815-file stages pass audits.
+All five protected installed user files remain unchanged. The longer default
+run above is release-only; no equivalent full debug run is claimed.
+
+Latest focused checks:134 startup/CLI passes with two Windows symlink skips,
+42 startup branch/guard checks, six original flash-identity probe/caller cases
+and73 existing flash/bus/resource checks. These suites overlap. All firmware
+checks used external inputs. The executable code is c5cbd3a; documentation can
+be refreshed in the staged and installed packages without rebuilding binaries.
+
 ## Changes since the paused checkpoint
 
 - Default OT compatibility supplies a virtual power-key action through the
@@ -72,7 +113,7 @@ strict OT startup/original-blocker and LG400 checks pass in both, with unchanged
 LG pixels and all five protected user files preserved. The release default-HLE
 run reproduces the old blank-frame/shutdown boundary. Both clean815-file stages
 pass package audits with external input names/hashes excluded. The late
-key-release correction still needs packaging. The GUI/display/input/LCD run
+key-release correction was subsequently packaged at c5cbd3a. The GUI/display/input/LCD run
 passes120 tests, analog delay23 (including real Trace), and final CLI63 with two
 Windows symlink skips.
 
