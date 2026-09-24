@@ -4,7 +4,23 @@ Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
 current milestone and limitation. No recognizable frame or interactive menu is
 established yet. LG and generic CPU production code remain unchanged.
 
-## Sound resource and DSP batch checkpoint (latest)
+## Verified activation and current queue boundary
+
+The fresh `ot715-dsp-activation-probe` reset now publishes the three-command
+batch at7427 and completes it at7429. Original100E handling also executes at7428
+and retains the already-inactive optional feature. At7448/414 context installs,
+native recovery reports20/B801: the outgoing queue has a two-word packet plus
+a null-pointer descriptor interpreted as240 words. The127-word allocator
+correctly rejects242. Trace the pointer producer; do not infer a missing DSP
+reply or bypass the native allocation error. No GUI/LCD pixels were written.
+
+Both19aa3b6 binaries pass self-tests, strict OT reset/blocker, default1300,
+LG400/all15/two keys with unchanged frame, clean staged audits and preservation
+of all five installed user files. Activation completion is source-run evidence;
+the packaged checks stop earlier. Eight additional native allocator tests pass
+on both backends. See [DSP activation](ot715-dsp-activation.md) and the status file.
+
+## Earlier sound resource and DSP batch checkpoints
 
 The next completed reset, `ot715-activation-clock-probe`, passes client8 and
 stages `(013A,0B37,F008,0,0,0,0,0,0,0,0,0,0115)` at tick7427/409 switches.

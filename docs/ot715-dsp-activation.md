@@ -1,8 +1,8 @@
 # OT-715 bounded DSP activation batch
 
-The full-reset activation-clock capture reaches tick7427 and 409 native
+The initial full-reset activation-clock capture reached tick7427 and 409 native
 context installations after consuming the guarded invalid factory block1401
-and activation clock client8. It then stops at original mailbox header store
+and activation clock client8. It stopped at original mailbox header store
 `00006022`, with this thirteen-halfword transfer staged by the native sender:
 
 ```text
@@ -72,9 +72,10 @@ The unchanged copied instructions calculate the following publish value:
 
 Thus the required strobe is **0103**, distinct from both the thirteen-word
 header and the0101/0102 strobes used by earlier single/two-command transfers.
-At this checkpoint it is confirmed by the live command count and original
-instructions. The stop at6022 precedes the strobe, so this capture does not
-itself prove that the0103 store or DSP completion has executed.
+At the initial checkpoint it was confirmed by the live command count and
+original instructions. That stop at6022 preceded the strobe. The subsequent
+fresh reset now confirms native0103 publication at tick7427 and the bounded
+offline completion at7429.
 
 ## Provisional offline completion and limits
 
@@ -98,11 +99,29 @@ remain visible and be investigated separately. Altered command order, values,
 counts, sources and unsupported neighboring commands must remain rejected.
 LG W5200 does not use this OT-specific mailbox policy.
 
-The existing capture proves native production and staging, including one
-complete checksum-failure/default-word transaction. It does not establish
-successful activation completion, a recognizable display or a booted phone.
-Focused authorization/lifecycle tests and the next full-reset result are
-reported with the implementation checkpoint rather than inferred here.
+The fresh `ot715-dsp-activation-probe` reset confirms native production,
+publication and delayed transport completion, including one complete
+checksum-failure/default-word transaction. It also executes the guarded100E
+optional-feature read at7428, with one native branch choosing the already-inactive
+feature. Neither result establishes physical DSP activation, a recognizable
+display or a booted phone.
+
+At tick7448, after414 native context installations, the firmware reports
+module20/errorB801 and requests recovery. Fourteen DSP transactions have
+completed, including one activation batch; the mailbox is no longer active.
+The captured outgoing queue at0309813C has two commands totaling242 words:
+the valid `0231,0018` template and a null-pointer descriptor with length240.
+Original `130C6 -> 16A2E -> 5724` rejects the request against the127-word TX
+window, and its native error wrapper adds the fatal bit before reportingB801.
+
+The malformed descriptor is **CONFIRMED** in the capture. A null argument to
+native enqueuer163C2 would derive lengthF0 from the original ARM vector's first
+halfword at addresszero, exactly matching the observed240-word descriptor.
+That producer explanation is a **STRONG INFERENCE** until its originating
+call/store is captured. The producer is under investigation; there is no
+evidence yet that fabricating a DSP reply would address it. No queue repair
+or native error bypass has been added. This reset records zero GUI stores
+and zero LCD pixel writes.
 
 The implemented transport and authorization pass the combined factory, sound,
 mailbox and activation selection: **298 tests, no skips**. This includes the
@@ -110,5 +129,19 @@ wrong-strobe and preceding-setup checks, unknown packet/value rejection,
 exact native source validation, one-use generation reservation, replay
 rejection and legitimate RAM reuse before delayed completion. The independent
 guard selection has116 passes and the device selection57; these overlap the
-combined selection and are not additional tests to sum. A fresh original-reset
-run is still required to establish this completion in the normal boot path.
+combined selection and are not additional tests to sum.
+
+Eight additional native allocator cases in `test_ot715_dsp_reservation.py` pass
+on the Python and native hook backends. Original5724 accepts exact remaining
+capacity, rejects overflow without changing either counter, and returns10003801
+for the observed242-word request. Its output slot then contains0600343C because
+the error branch still calculates `06003804 + (0 - 242) * 4`; no MMIO access
+occurs. This explains that stack value without treating it as a status port.
+
+Both debug and release executables built from19aa3b6 pass runtime self-tests,
+strict OT startup and original erased-resource-blocker checks, default OT
+execution for1300 quanta, and LG400 display/input regression. Their clean staged
+packages pass external-input/documentation audits. The packaged checks do not
+run through tick7429; activation completion and the laterB801 recovery above
+are source-run evidence. LG retains all15 milestones, two completed key
+callbacks and the unchanged framebuffer hash recorded in `OT715_STATUS.md`.
