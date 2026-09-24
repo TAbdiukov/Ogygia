@@ -4,7 +4,7 @@ Work resumed on 2026-09-24. See [OT715_STATUS.md](../OT715_STATUS.md) for the
 current milestone and limitation. No recognizable frame or interactive menu is
 established yet. LG and generic CPU production code remain unchanged.
 
-## Verified activation and current queue boundary
+## Verified radio omission and current DSP boundary
 
 Fresh tracing now confirms both uninitialized radio inputs:137EE reads2117
 through null03098630 (so its0231 parameter0018 is vector data), and1610E reads
@@ -12,8 +12,18 @@ through null03098630 (so its0231 parameter0018 is vector data), and1610E reads
 enqueue tails at13802/16116 while preserving native dirty stores, PUSH/POP,
 callback bookkeeping and cleanup. No0231 mailbox acceptance was added.
 The combined selection passes238 tests, no skips, including38 native omission
-cases on both backends. A clean source reset is running; its new result is
-not yet established. See [offline radio sleep](ot715-offline-radio-sleep.md).
+cases on both backends. Both91f27aa packages pass self-tests, strict/default OT,
+LG400/all15/two keys/unchanged frame and clean-stage audits. All five protected
+user files remain unchanged, and both frozen HLE modules match current source.
+The clean source reset now passes both omissions once and reaches7480/422
+context switches. Original widget59/62 drawing executes3378 GUI stores, but
+the capture remains blank white with no LCD transfer. Clock client6 is the
+next guarded boundary. Its raw index5 mapping is now implemented (65 clock
+tests pass); retained-guest continuation with only synthetic1902 byte6 changed
+then reaches the new DSP batch0437/1/1CBA/0 +04F5/1458/0/FF at00006022.
+Fresh reset with client6 remains pending. LG source400 passes all15 milestones,
+two keys and unchanged frame; generic/LG code remains unchanged.
+See [offline radio sleep](ot715-offline-radio-sleep.md).
 
 The fresh `ot715-dsp-activation-probe` reset now publishes the three-command
 batch at7427 and completes it at7429. Original100E handling also executes at7428

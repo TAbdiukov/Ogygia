@@ -7,8 +7,8 @@ only for OT-715; LG and generic CPU production code are unchanged by this work.
 
 ## Boot progress and current boundary
 
-The latest real-reset run reaches tick7448 and 414 native context switches,
-then requests native recovery for error20/B801.
+The latest real-reset run reaches tick7480 and 422 native context switches.
+Both bounded radio omissions execute and the former20/B801 failure is passed.
 The previously stalled action countdown now fires through source-zero bit2;
 the original action collector, dispatcher and completion callback execute.
 The DSP resource setup completes without an invented reply, and two bounded
@@ -33,18 +33,28 @@ meaning remains unknown. Native code also consumes field100E at7428 and follows
 the guarded already-inactive optional-feature branch. Its provisional bit11
 is not a recovered factory setting.
 
-The current blocker is a malformed outgoing queue at0309813C. It contains a
+The previous blocker was a malformed outgoing queue at0309813C: a
 two-word packet and a null-pointer descriptor with length240, totaling242 words.
 Fresh tracing identifies both uninitialized radio-resource consumers:137EE
 reads2117 through null global03098630, while1610E reads2009 through030959D8.
 The original127-word window allocator rejects this request and reports fatal
 error20/B801 at7448. A bounded offline policy now omits only those two
 uninitialized radio operations, preserving original dirty flags, stack handling,
-callback bookkeeping and cleanup. A fresh reset is validating this continuation.
-Neither queue contents nor the native allocation error are patched. This evidence does
-not establish a missing DSP reply as the cause.
-This run has no GUI pixel writes or LCD frame. The owned 100x150 allocation is
-recognized, but a recognizable UI and native key consumption remain unproven.
+callback bookkeeping and cleanup. A fresh reset confirms both omissions once.
+Neither queue contents nor the native allocation error are patched. This evidence
+does not establish a missing DSP reply as the cause.
+
+That reset next reaches clock client6 at03C02482. Its raw activation-index5
+mapping is now supplied with guarded provisional class1, alongside client8.
+A retained-guest diagnostic passes the original request after changing only
+synthetic1902 byte6; CPU state and native RAM remain untouched. It next stops
+at7480/00006022 on the unmodeled DSP batch
+`0437,0001,1CBA,0000,04F5,1458,0000,00FF`. Its original producer and completion
+contract are under investigation; a clean reset with client6 is still pending.
+
+The reset reaches original widget59/62 drawing and3378 GUI stores, but the
+current capture is blank white and no LCD pixels have been transferred. A
+recognizable UI and native key consumption remain unproven.
 The earlier 12,000-quantum run without a trap was stalled behind the missing
 action timer; it did not establish equivalent progress.
 
@@ -98,7 +108,7 @@ retention remain unresolved. Timing is instruction-slice based, not cycle exact.
 
 ## Validation and next work
 
-Both19aa3b6 executables pass runtime self-tests, default-HLE original reset
+Both91f27aa executables pass runtime self-tests, default-HLE original reset
 through1300 quanta, strict OT startup/original-resource-blocker checks and LG400
 boot/display/input checks. The bounded default runs each complete five DSP
 transactions and three replies. All 15 LG milestones pass with two
@@ -107,8 +117,9 @@ key callbacks and unchanged frame SHA256
 Both clean staged packages pass audits; all five protected installed user files
 remain unchanged. External firmware/reference inputs are not bundled. Canonical
 installed distributions contain user inputs and are not treated as clean staging
-directories. The longer run through activation completion to error20/B801 is
-source validation, not a packaged full-boot claim.
+directories. The longer run through both radio omissions to clock client6 is
+source validation, not a packaged full-boot claim. The current binaries precede
+the client6 extension.
 
 The factory/sound/resource/mailbox suite has 229 passes, including original
 queue success/full cases and packet producers on both backends. Earlier
@@ -121,16 +132,20 @@ including 17 new native activation-clock checks. Fresh source LG400 validation
 also retains all 15 milestones, two keys and the same frame hash.
 The latest combined factory, sound, activation transport and guard suite has
 298 passes with no skips. The initial-activation transport is included in the
-19aa3b6 binaries. Their package/runtime checks remain bounded as described above.
+current binaries. Their package/runtime checks remain bounded as described above.
 Eight further original-instruction checks pass on both hook backends for the TX
 allocator's remaining capacity and unchanged counters on failure. They reproduce
 the 242-word error without any MMIO read or fabricated acknowledgement.
 The subsequent offline-radio, allocator, activation/guard, reset, machine and
 factory selection passes238 tests with no skips, including38 new radio-omission
-checks. Its full-reset continuation is still being measured separately.
+checks. Its full reset passes the formerB801 boundary. The client6 extension
+passes65 clock checks with no skips, including native mixed-client reference
+counts on both backends. Independent LG400 source validation retains all15
+milestones, two keys and the same frame hash; generic/LG production code is
+unchanged against c1dec06.
 
-Next: validate the bounded offline-radio continuation from reset, then continue
-service replies and view initialization toward real UI pixels.
+Next: establish the exact new DSP batch contract, validate the integrated path
+from reset, then continue service replies and view initialization toward real UI.
 See the [work handoff](docs/ot715-resume.md),
 [action timer](docs/ot715-action-timer.md),
 [DSP configuration evidence](docs/ot715-dsp-resource-setup.md),

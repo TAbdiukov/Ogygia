@@ -14,7 +14,7 @@ These are **PROVISIONAL** replacement factory values, not recovered data.
 | --- | --- | --- |
 | `1900` | Two 22-byte rows, 44 bytes total | Table at `0307EB58`; naturally aligns the next field |
 | `1901` | One zero word | Retained at `0307EB60`; higher-level meaning unknown |
-| `1902` | Nine bytes; indices0/8 contain `01` | Clients0/8 map to class one; other clients trap; client8 requires the [native activation path](ot715-activation-clock.md) |
+| `1902` | Nine bytes; indices0/6/8 contain `01` | Clients0/6/8 map to class one; other clients trap; clients6/8 require the [native activation path](ot715-activation-clock.md) |
 | `1903` | `00 00 01 01` | Initial CPU/middle classes one, third class zero; dynamic default/fallback one |
 
 Each row is eleven little-endian halfwords:

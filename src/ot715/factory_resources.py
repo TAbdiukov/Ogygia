@@ -34,12 +34,13 @@ COMPILED_METADATA = {0x10: (0x03F0BFB8, 17), 0x11: (0x03F0BFE8, 112),
 CLOCK_ROW_STRIDE, CLOCK_ROW_COUNT = 22, 2
 # Sparse, provisional board mapping. The zero storage between known clients
 # is inaccessible through the native consumer guards; it is not class-zero
-# policy for clients1..7. Client8 is confined to native activation index6.
-CLOCK_CLIENT_CLASSES = MappingProxyType({0: 1, 8: 1})
+# policy for unsupplied clients. Clients6/8 require native activation indices5/6.
+CLOCK_CLIENT_CLASSES = MappingProxyType({0: 1, 6: 1, 8: 1})
 CLOCK_CLIENT_COUNT = len(CLOCK_CLIENT_CLASSES)
 CLOCK_CLIENT_DATA = bytes(CLOCK_CLIENT_CLASSES.get(index, 0)
                           for index in range(max(CLOCK_CLIENT_CLASSES) + 1))
-CLOCK_ACTIVATION_INDEX, CLOCK_ACTIVATION_FLAGS = 6, 0x03094F9F
+CLOCK_ACTIVATION_INDICES = MappingProxyType({6: 5, 8: 6})
+CLOCK_ACTIVATION_FLAGS = 0x03094F9F
 # Virtual board: preserve the observed reset memory timings and board value13.
 # Selector10 is deliberately assigned a sixfold CPU rate by the OT clock
 # model. Its physical encoding/frequency are unknown, not recovered data.
@@ -233,7 +234,7 @@ class FactoryResourceFallback:
         ]
         self._runtime_guards.extend(self._clock_code_guards)
         # These original activation wrappers are copied during reset. Verify
-        # them when client8 is consumed, after scatterload, not at construction.
+        # them when client6/8 is consumed, after scatterload, not at construction.
         self._activation_clock_guards = [
             (start, self.raw[start + delta:end + delta]) for start, end, delta in (
                 (0x03CC193C, 0x03CC1A84, -0x03A00000),
@@ -696,23 +697,24 @@ class FactoryResourceFallback:
         client = self.machine.cpu.reg(0)
         if client not in CLOCK_CLIENT_CLASSES:
             raise Trap(f'OT715 synthetic clock client index {client} is unsupported; '
-                       'only clients0 and8 have typed mappings')
-        if client == 8:
+                       'only clients0,6,8 have typed mappings')
+        if client in CLOCK_ACTIVATION_INDICES:
+            index = CLOCK_ACTIVATION_INDICES[client]
             for pc, expected in self._activation_clock_guards:
                 if self.machine.read(pc, len(expected)) != expected:
-                    raise Trap(f'OT715 activation clock client8 original contract changed at {pc:#010x}')
+                    raise Trap(f'OT715 activation clock client{client} original contract changed at {pc:#010x}')
             cpu = self.machine.cpu
             request = address == 0x03C02482
             release = address == 0x03C024AA
-            flag = self.machine.read(CLOCK_ACTIVATION_FLAGS + CLOCK_ACTIVATION_INDEX, 1)
+            flag = self.machine.read(CLOCK_ACTIVATION_FLAGS + index, 1)
             if (not (request or release)
                     or cpu.reg(14) != (0x16D01 if request else 0x16CEF)
                     or self.machine.u32(cpu.reg(13) + 4) != (0x03CC19ED if request else 0x03CC1955)
                     or flag != bytes((1 if request else 0,))
-                    or (request and (cpu.reg(5) != CLOCK_ACTIVATION_INDEX
+                    or (request and (cpu.reg(5) != index
                                      or cpu.reg(6) != CLOCK_ACTIVATION_FLAGS))
                     or (release and cpu.reg(1) != 0x030E33A2)):
-                raise Trap('OT715 activation clock client8 requires its exact native request/release')
+                raise Trap(f'OT715 activation clock client{client} requires its exact native request/release')
         self.clock_client_lookups += 1
         self.machine.trace('hle', 'factory_clock_client', client=client,
                            clock_class=CLOCK_CLIENT_CLASSES[client],

@@ -115,12 +115,20 @@ dirty stores and epilogues; checks unchanged queues, templates and stack;
 rejects altered caller/code/state and replay; and verifies both populated
 pointer paths remain native. With the policy removed, the original producer
 still demonstrates the vector-derived0231/0018 failure.
-A clean reset with both omissions is **pending**.
+A clean reset now executes both omissions once and passes the former20/B801
+recovery boundary. It reaches tick7480/422 native context switches and stops
+at the next unsupported clock client6. The owned GUI surface records3378
+native stores; its capture is blank white, so this is not a successful UI boot.
 The combined offline-radio, native allocator, activation, guard, reset, machine
 and factory selection passes **238 tests with no skips**; this includes the38
 focused cases and must not be summed with them as a separate total.
-The retained diagnostic guest already contains vector-derived 0231 data and
-cannot establish a successful clean boot for this change.
+Both91f27aa executables pass self-tests, strict OT startup/original blocker,
+default1300 and LG400 regression checks. Clean staged audits pass, both frozen
+HLE modules match source, and all five protected installed user files remain
+unchanged. These packaged runs stop before the new omission boundary.
+The earlier retained guest with vector-derived0231 data was discarded; the
+reported omission result comes from a fresh reset. A later retained-guest
+clock6 continuation is diagnostic evidence, separately identified in the status.
 
 Firmware SHA256:
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
