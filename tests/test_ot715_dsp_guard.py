@@ -23,7 +23,8 @@ def guarded(firmware, tmp_path):
               + DspMailboxGuard.SELECTOR_RANGES + DspMailboxGuard.AUDIO_RANGES
               + DspMailboxGuard.PARAMETER_RANGES + DspMailboxGuard.ACTIVATION_RANGES
               + DspMailboxGuard.BOOT_STREAM_RANGES + DspMailboxGuard.STREAM_CONTROL_RANGES
-              + DspMailboxGuard.STREAM_DATA_RANGES)
+              + DspMailboxGuard.STREAM_DATA_RANGES + DspMailboxGuard.STREAM_STOP_RANGES
+              + DspMailboxGuard.STREAM_RELEASE_RANGES)
     ranges += tuple((start, end, delta) for start, end, delta in SoundEndpoint.RANGES
                     if start < 0x03000000)
     for start, end, delta in ranges:
@@ -111,6 +112,48 @@ def stream_control_request(machine, guard):
     machine.cpu.branch(0x6023)
 
 
+def stream_stop_request(machine, guard):
+    """Isolated post-B7/ack checkpoint; native production is tested separately."""
+    stream_control_request(machine, guard)
+    mailbox, endpoint = machine.dsp_mailbox, guard.sound_endpoint
+    mailbox.stream_control, mailbox.stream_control_completions = 3, 1
+    mailbox.stream_data_completions = guard.stream_data_consumed = 8
+    endpoint.started, endpoint.request_id = True, 0
+    endpoint.packets, endpoint.completions, endpoint.acknowledgements = 8, 1, 1
+    endpoint.reply_pending = False
+    machine.write(0x03098714, b'\1\10')
+    machine.write(0x03098733, b'\0')
+    machine.write(0x03098738, b'\0')
+    machine.write(0x03093DA4, b'\1\1')
+    machine.write(0x03093DA8, b'\6')
+    machine.w32(0x03093E50, 0x3D1)
+    machine.w32(0x03093DAC, 0x3D4)
+    machine.write(0x0309797E, b'\x25\2\2\0')
+    for index, (source, value) in enumerate(zip(guard.STREAM_CONTROL_SOURCES, guard.STREAM_STOP)):
+        machine.cpu.set_reg(1, source + 2)
+        guard.word_staged(0x06003804 + 4 * index, value)
+    machine.cpu.branch(0x6023)
+
+
+def stream_release_request(machine, guard):
+    """Isolated observed post-stop cleanup checkpoint, not a reset simulation."""
+    stream_stop_request(machine, guard)
+    guard.stream_stop_consumed = 1
+    machine.dsp_mailbox.stream_stop, machine.dsp_mailbox.stream_stop_completions = 2, 1
+    machine.write(0x03094FA4, b'\0\1')
+    machine.write(0x0307EB6C, b'\1')
+    machine.write(0x0309870C, bytes(8))
+    machine.write(0x03098714, b'\1\0')
+    machine.write(0x03093DA4, bytes(2))
+    machine.w32(0x03093E50, 0x3D4)
+    machine.w32(0x03093DAC, 0x3D4)
+    machine.write(0x03093FA4, b'\x37\4\1\0\xba\x1c\1\0')
+    for index, (source, value) in enumerate(zip(guard.STREAM_RELEASE_SOURCES, guard.STREAM_RELEASE)):
+        machine.cpu.set_reg(1, source + 2)
+        guard.word_staged(0x06003804 + 4 * index, value)
+    machine.cpu.branch(0x6023)
+
+
 @pytest.mark.parametrize('packet', DspMailboxGuard.COMMANDS)
 def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, packet):
     machine, guard = guarded
@@ -121,6 +164,10 @@ def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, pa
         boot_stream_request(machine, guard)
     if packet == guard.STREAM_CONTROL:
         stream_control_request(machine, guard)
+    if packet == guard.STREAM_STOP:
+        stream_stop_request(machine, guard)
+    if packet == guard.STREAM_RELEASE:
+        stream_release_request(machine, guard)
     if packet in guard.AUDIO_SETUPS:
         machine.write(0x0307EBF8, b''.join(word.to_bytes(2, 'little') for word in packet[1:]))
     if packet in (guard.SOUND_PARAMETER, guard.SOUND_BATCH):

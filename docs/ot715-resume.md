@@ -39,6 +39,19 @@ cleanup is deferred until that action. Protected NOR is unchanged.
 Endpoint/native checks pass85 cases and mailbox integration passes6, no skips.
 See [silent endpoint](ot715-sound-endpoint.md). No menu interaction is claimed.
 
+The guarded stop now publishes7818/completes7820; release publishes7842 and
+completes7844. Native state8 sends1919, clears dispatch/action state, releases
+clock client6 and queues its own callback. Sound-service cleanup reaches
+7848 on batch0243/E0E7 +035E/8300/0. Passive entry/copy/return observations
+confirm the original1919 caller and successful queue slot; no parameter HLE
+has yet been added. See [stop/release](ot715-dsp-stream-stop.md).
+The frozen7c7ccdf broad selection passes1,044 tests with no skips; later
+stop/release checks pass283. Fresh source LG400 retains all15 milestones,
+two completed key callbacks and unchanged pixels. These overlap earlier runs.
+Raw review also corrects the old5011 theory: successful-start100A can produce
+that UI reply; completion100B takes a different notification path. Current UI
+waits must be observed, not inferred from the older pending-request snapshot.
+
 ## Earlier radio omission and DSP checkpoints
 
 

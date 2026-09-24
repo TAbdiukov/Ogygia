@@ -13,19 +13,19 @@ The startup resource begins with `.SEQ` at physical `03AFB880` (raw file offset
 `0FB880`). Its section header is at `03AFB898`. The original parser checks the
 section type at `03C04114..03C0411C` and subtype at `03C04130..03C04138`, then
 computes a length from three little-endian bytes in halfword units. For this
-section that value is54 halfwords. `03C0415C..03C04162` subtracts the eight-byte
+section that value is 54 halfwords. `03C0415C..03C04162` subtracts the eight-byte
 section header, giving **100 data bytes**, at `03AFB8A0..03AFB903`.
 
 The captured native staging buffer and circular buffer contain those exact
-100 bytes. The staging length and consumed amount are both100; native total
-length `0307EBC8` and current offset `0307EBCC` are also100. The resource's
+100 bytes. The staging length and consumed amount are both 100; native total
+length `0307EBC8` and current offset `0307EBCC` are also 100. The resource's
 last halfword is `01FE`.
 
 Two original ARM behaviors establish more than a coincidental byte match:
 
 * `03C03CB0` scans halfword boundaries. It skips an additional parameter word
-  for commands whose low five bits are2 or17hex. Executing this scanner on the
-  supplied resource finds `01FE` at word49, the final word; an identical value
+  for commands whose low five bits are 2 or 17hex. Executing this scanner on the
+  supplied resource finds `01FE` at word 49, the final word; an identical value
   in a skipped parameter word is not treated as a match.
 * At end of a copied section, `03C03E40..03C03E56` tests remaining repetitions.
   When playback is to repeat and the format is `.SEQ`, `03C03E58..03C03E62`
@@ -46,9 +46,9 @@ allocates the nine-halfword `093C` packet, consumes fourteen data bytes into
 words1..7, and writes `0400` at word8. This framing has no independently
 established end flag. The final word is part of the stream data.
 
-Actual native publications now confirm all eight packets: seven consume98
+Actual native publications now confirm all eight packets: seven consume 98
 bytes; the eighth carries `01FE`, six zero halfwords of native padding,
-and the usual `0400` word8. Their112 data bytes exactly match the original100
+and the usual `0400` word8. Their 112 data bytes exactly match the original 100
 bytes plus twelve native padding bytes. Ring emptiness alone remains
 insufficient evidence of completed sound.
 
@@ -57,16 +57,16 @@ insufficient evidence of completed sound.
 The accepted `04F5` configuration contains the request identity in the high
 byte of **word2**: `03CD8B5A..03CD8B64` loads byte `03098733`, shifts it by eight,
 and combines it with the scalar's upper part before storing packet+4. The
-current `04F5 1458 0000 00FF` therefore carries ID0. Word3 bits12..13 come from
+current `04F5 1458 0000 00FF` therefore carries ID 0. Word3 bits12..13 come from
 another field, `03098732`, and are not this ID.
 
 The original receive handler `03CD8C28` requires an active stream state, stream
 kind0, and incoming **halfword1 equal to the full request-ID byte**. At
-`03CD8C48..03CD8C64` it queries action6, schedules it if absent, and writes
-state8. A mismatch, inactive stream or different kind leaves those effects
+`03CD8C48..03CD8C64` it queries action 6, schedules it if absent, and writes
+state 8. A mismatch, inactive stream or different kind leaves those effects
 untouched. A received halfword with extra high bits does not match its low byte.
 
-The later original state8 path sends event1919 through
+The later original state 8 path sends event 1919 through
 `03CDBA4C -> 170D6 -> 2FB88 -> 03C05B7E`, echoing the ID to the sound service.
 Its handler compares that byte with `0307EBA7` before native cleanup. Therefore
 an eventual endpoint must retain identity from the accepted configuration;
@@ -76,12 +76,12 @@ reading a mutable guest global when completing is not transaction identity.
 
 The helper requires the supported image and factory compatibility profile.
 `start()` retains the ID only from the accepted original `04F5` batch.
-`receive()` accumulates only ordered, completed `093C` transfers, with a112-byte
+`receive()` accumulates only ordered, completed `093C` transfers, with a 112-byte
 ceiling and exact comparison against the externally loaded original resource.
 At the final transfer it also verifies the producer's total/current offsets,
 format and exhausted repetition count, inactive staging fill, both staging
 descriptors, all original staged bytes, the active stream identity, and the
-native ring's pointers, exhausted amount,112-byte cursors and zero padding.
+native ring's pointers, exhausted amount, 112-byte cursors and zero padding.
 No endpoint method writes guest registers or RAM.
 
 Only then does it return `02B7, retained-ID` to the mailbox. The mailbox's
@@ -94,7 +94,7 @@ ARM/Thumb call trampoline and B7 handler bytes remain validated through ack.
 Unknown resources, reordered/extra data, different requests and replay trap.
 
 A retained-guest diagnostic consumed all eight actual transfers, produced one
-B7 and received one native acknowledgement. It progressed to tick7818 and454
+B7 and received one native acknowledgement. It progressed to tick 7818 and 454
 context switches, next stopping at original stream-control packet `0225,0002`.
 Protected NOR remained unchanged. Captures are outside Git under
 `artifacts/ot715-baud-probe/sound-endpoint-continuation*`. This continuation
@@ -104,18 +104,25 @@ of the complete endpoint or interactive UI.
 ## Isolated native validation
 
 `tests/test_ot715_sound_completion.py` executes the external original B7 handler,
-all fourteen native dispatch-table columns and `.SEQ` scanner. Two explicit action registry/scheduler stand-ins supply
-action6 presence and record a scheduling request; all B7 loads, comparisons,
-branches and the state8 store are original instructions. These tests do not
+all fourteen native dispatch-table columns and `.SEQ` scanner. Two explicit
+action registry/scheduler stand-ins supply
+action 6 presence and record a scheduling request; all B7 loads, comparisons,
+branches and the state 8 store are original instructions. These tests do not
 claim an actual RTOS action ran, generate any mailbox reply, or change production
-behavior themselves. They cover matched IDs, full-halfword mismatch, inactive/different
-stream contexts, existing/missing action6, the real final word and parameter-word
+behavior themselves. They cover matched IDs, full-halfword mismatch,
+inactive/different
+stream contexts, existing/missing action 6, the real final word and parameter-word
 exclusion.
+
 The original staging routine and relocated ARM copy helper are also executed
-with one and two repetitions: they produce100 and198 bytes respectively,
+with one and two repetitions: they produce 100 and 198 bytes respectively,
 retaining the final word only on the last repetition. Those producer tests use
 the native memory-source branch and no copy/read stand-in. Including them,
-the native test file has33 passing cases. `tests/test_ot715_sound_endpoint.py`
+the native test file has 33 passing cases. `tests/test_ot715_sound_endpoint.py`
 additionally covers exact accumulation, EOF/state rejection, image/code guards,
 unchanged guest memory, retained identity, mutable cleanup and one-use ack.
-The combined selection passed **85 tests, no skips** (2026-09-24).
+Mailbox integration tests additionally execute original staging, refill and
+packet production for all eight chunks, then verify the delayed response,
+interrupt, receive reads, full/partial acknowledgement, replay rejection and
+retained authorization through native cleanup. The combined three-file
+selection passed **91 tests, no skips** (2026-09-24).

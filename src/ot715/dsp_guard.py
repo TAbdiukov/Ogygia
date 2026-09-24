@@ -18,6 +18,9 @@ class DspMailboxGuard:
     BOOT_STREAM_SOURCES = tuple(base + 2 * index for base in (0x03093FA4, 0x030979EE)
                                for index in range(4))
     STREAM_CONTROL = (0x0225, 3)
+    STREAM_STOP = (0x0225, 2)
+    STREAM_RELEASE = (0x0437, 1, 0x1CBA, 1)
+    STREAM_RELEASE_SOURCES = tuple(0x03093FA4 + 2 * index for index in range(4))
     STREAM_CONTROL_SOURCES = (0x0309797E, 0x03097980)
     STREAM_DATA_SOURCES = tuple(0x03097982 + 2 * index for index in range(9))
     STREAM_CONTROL_OBJECT = 0x0300A994
@@ -26,7 +29,7 @@ class DspMailboxGuard:
     STREAM_CAPACITY = 0x01F8
     COMMANDS = ((0x012B,), (0x0437, 1, 0x3024, 1), (0x0336, 1, 0x3023),
                 RESOURCE_SETUP, SELECTOR, SOUND_PARAMETER, SOUND_BATCH, ACTIVATION_BATCH,
-                BOOT_STREAM_BATCH, STREAM_CONTROL) + AUDIO_SETUPS
+                BOOT_STREAM_BATCH, STREAM_CONTROL, STREAM_STOP, STREAM_RELEASE) + AUDIO_SETUPS
     # Copied low code is derived from the original scatterload source, not
     # regenerated from the C representation. Include tables/literal pools.
     RANGES = ((0x5808, 0x64A4, 0x507188),
@@ -118,6 +121,18 @@ class DspMailboxGuard:
         (0x03CD8FAE, 0x03CD9100, -0x03A00000),
         (0x03CDB12C, 0x03CDB13C, -0x03A00000),
     )
+    STREAM_STOP_RANGES = STREAM_CONTROL_RANGES + (
+        (0x03CD8530, 0x03CD855C, -0x03A00000),
+        (0x03CD8CD8, 0x03CD8D0A, -0x03A00000),  # Includes state8 jump-table entry.
+        (0x03CD8DF6, 0x03CD8EEC, -0x03A00000),  # Stop branch, cleanup and literals.
+        (0x03CDB2FC, 0x03CDB30C, -0x03A00000),
+    )
+    STREAM_RELEASE_RANGES = STREAM_STOP_RANGES + BOOT_STREAM_RANGES + (
+        (0x03CD84B8, 0x03CD84C4, -0x03A00000),
+        (0x03CD85F8, 0x03CD8600, -0x03A00000),
+        (0x03CD8CB4, 0x03CD8CD8, -0x03A00000),
+        (0x03CDBA4C, 0x03CDBA5C, -0x03A00000),
+    )
 
     def __init__(self, machine):
         if machine.factory_fallback is None:
@@ -141,6 +156,10 @@ class DspMailboxGuard:
                                     for start, end, delta in self.STREAM_CONTROL_RANGES]
         self.stream_data_code = [(start, machine.firmware.data[start + delta:end + delta])
                                  for start, end, delta in self.STREAM_DATA_RANGES]
+        self.stream_stop_code = [(start, machine.firmware.data[start + delta:end + delta])
+                                for start, end, delta in self.STREAM_STOP_RANGES]
+        self.stream_release_code = [(start, machine.firmware.data[start + delta:end + delta])
+                                   for start, end, delta in self.STREAM_RELEASE_RANGES]
         self.parameter_inflight = None
         self.activation_inflight = None
         self.activation_consumed = 0
@@ -151,6 +170,10 @@ class DspMailboxGuard:
         self.stream_data_inflight = None
         self.stream_data_consumed = 0
         self.stream_data_read_cursor = 0  # This one native startup stream only.
+        self.stream_stop_inflight = None
+        self.stream_stop_consumed = 0
+        self.stream_release_inflight = None
+        self.stream_release_consumed = 0
         self.sound_endpoint = SoundEndpoint(machine)
         self.transmitted_words = {}
 
@@ -167,6 +190,10 @@ class DspMailboxGuard:
             return self._boot_stream(packet)
         if packet == self.STREAM_CONTROL:
             return self._stream_control(packet)
+        if packet == self.STREAM_STOP:
+            return self._stream_stop(packet)
+        if packet == self.STREAM_RELEASE:
+            return self._stream_release(packet)
         if DspMailbox.is_stream_data(packet):
             return self._stream_data(packet)
         if packet in (self.SOUND_PARAMETER, self.SOUND_BATCH):
@@ -259,6 +286,18 @@ class DspMailboxGuard:
         return True
 
     def staged(self, packet):
+        if tuple(packet) == self.STREAM_RELEASE:
+            self(packet)
+            if self.stream_release_inflight is not None:
+                raise Trap('OT715 DSP stream release authorization already reserved')
+            self.stream_release_consumed = 1
+            self.stream_release_inflight = tuple(packet)
+        if tuple(packet) == self.STREAM_STOP:
+            self(packet)
+            if self.stream_stop_inflight is not None:
+                raise Trap('OT715 DSP stream stop authorization already reserved')
+            self.stream_stop_consumed = 1
+            self.stream_stop_inflight = tuple(packet)
         if DspMailbox.is_stream_data(packet):
             self(packet)
             if self.stream_data_inflight is not None:
@@ -294,6 +333,14 @@ class DspMailboxGuard:
             self.parameter_inflight = (tuple(packet), pointer)
 
     def completed(self, packet):
+        if tuple(packet) == self.STREAM_RELEASE:
+            if self.stream_release_inflight != tuple(packet):
+                raise Trap('OT715 DSP stream release completion has no reserved authorization')
+            self.stream_release_inflight = None
+        if tuple(packet) == self.STREAM_STOP:
+            if self.stream_stop_inflight != tuple(packet):
+                raise Trap('OT715 DSP stream stop completion has no reserved authorization')
+            self.stream_stop_inflight = None
         if DspMailbox.is_stream_data(packet):
             if self.stream_data_inflight != tuple(packet):
                 raise Trap('OT715 DSP stream data completion has no reserved authorization')
@@ -385,6 +432,84 @@ class DspMailboxGuard:
                 or machine.u32(0x03093DAC) != (frame + interval) % 0x297000
                 or machine.read(0x0309797E, 4) != b'\x25\2\3\0'):
             raise Trap('OT715 DSP stream control native configuration, clock or action context differs')
+        return True
+
+    def _stream_stop(self, packet):
+        for address, expected in self.stream_stop_code:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 DSP stream stop original code changed at {address:#010x}')
+        self.sound_endpoint.validate_code()
+        # Preserve this authorization while the native next action can clean up
+        # the allocation, flags, clocks and source template during transport.
+        if self.stream_stop_inflight is not None:
+            if self.stream_stop_inflight != packet:
+                raise Trap('OT715 DSP stream stop authorization reserved for a different transfer')
+            return True
+        machine, cpu = self.machine, self.machine.cpu
+        expected = dict(enumerate(zip(self.STREAM_CONTROL_SOURCES, packet)))
+        if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
+                or self.transmitted_words != expected):
+            raise Trap('OT715 DSP stream stop lacks its exact native sources')
+        mailbox, endpoint = machine.dsp_mailbox, self.sound_endpoint
+        if (self.stream_stop_consumed or mailbox is None
+                or mailbox.stream_stop_completions != 0
+                or mailbox.stream_control_completions != 1 or mailbox.stream_control != 3
+                or mailbox.stream_data_completions != 8 or self.stream_data_consumed != 8
+                or endpoint.packets != 8 or endpoint.completions != 1
+                or endpoint.acknowledgements != 1 or endpoint.reply_pending):
+            raise Trap('OT715 DSP stream stop requires its first acknowledged startup completion')
+        frame = machine.u32(0x03093E50)
+        if (not machine.factory_fallback._clock_cache(2)
+                or machine.read(0x03094FA4, 2) != b'\1\1'
+                or machine.read(0x0307EB6C, 1) != b'\2'
+                or machine.read(0x03098714, 2) != b'\1\10'
+                or machine.read(0x0309872B, 1) != b'\0'
+                or machine.read(0x03098738, 1) != b'\0'
+                or machine.read(0x03098733, 1)[0] != endpoint.request_id
+                or machine.read(0x03093DA4, 2) != b'\1\1'
+                or machine.read(0x03093DA8, 1) != b'\6'
+                or frame >= 0x297000
+                or machine.u32(0x03093DAC) != (frame + 3) % 0x297000
+                or machine.read(0x0309797E, 4) != b'\x25\2\2\0'):
+            raise Trap('OT715 DSP stream stop native configuration, clock or action context differs')
+        return True
+
+    def _stream_release(self, packet):
+        for address, expected in self.stream_release_code:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 DSP stream release original code changed at {address:#010x}')
+        self.sound_endpoint.validate_code()
+        if self.stream_release_inflight is not None:
+            if self.stream_release_inflight != packet:
+                raise Trap('OT715 DSP stream release authorization reserved for a different transfer')
+            return True
+        machine, cpu = self.machine, self.machine.cpu
+        expected = dict(enumerate(zip(self.STREAM_RELEASE_SOURCES, packet)))
+        if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
+                or self.transmitted_words != expected):
+            raise Trap('OT715 DSP stream release lacks its exact native sources')
+        mailbox, endpoint = machine.dsp_mailbox, self.sound_endpoint
+        if (self.stream_release_consumed or self.stream_stop_consumed != 1
+                or mailbox is None or mailbox.stream_stop_completions != 1
+                or mailbox.stream_stop != 2 or mailbox.stream_release_completions != 0
+                or mailbox.stream_data_completions != 8 or self.stream_data_consumed != 8
+                or endpoint.packets != 8 or endpoint.completions != 1
+                or endpoint.acknowledgements != 1 or endpoint.reply_pending):
+            raise Trap('OT715 DSP stream release requires its first acknowledged startup cleanup')
+        frame = machine.u32(0x03093E50)
+        if (not machine.factory_fallback._clock_cache(2)
+                or machine.read(0x03094FA4, 2) != b'\0\1'
+                or machine.read(0x0307EB6C, 1) != b'\1'
+                or machine.read(0x0309870C, 8) != bytes(8)
+                or machine.read(0x03098714, 2) != b'\1\0'
+                or machine.read(0x0309872B, 1) != b'\0'
+                or machine.read(0x03098738, 1) != b'\0'
+                or machine.read(0x03098733, 1)[0] != endpoint.request_id
+                or machine.read(0x03093DA4, 2) != b'\0\0'
+                or machine.read(0x03093DA8, 1) != b'\6'
+                or frame >= 0x297000 or machine.u32(0x03093DAC) != frame
+                or machine.read(0x03093FA4, 8) != b'\x37\4\1\0\xba\x1c\1\0'):
+            raise Trap('OT715 DSP stream release native cleanup, clock or action context differs')
         return True
 
     def _stream_data(self, packet):

@@ -26,6 +26,8 @@ class DspMailbox:
     ACTIVATION_BATCH = (0x013A, 0x0B37, 0xF008, 0) + (0,) * 8 + (0x0115,)
     BOOT_STREAM_BATCH = (0x0437, 1, 0x1CBA, 0, 0x04F5, 0x1458, 0, 0xFF)
     STREAM_CONTROL = (0x0225, 3)
+    STREAM_STOP = (0x0225, 2)
+    STREAM_RELEASE = (0x0437, 1, 0x1CBA, 1)
 
     @staticmethod
     def is_stream_data(packet):
@@ -68,6 +70,10 @@ class DspMailbox:
         self.stream_control_completions = 0
         self.stream_data = None
         self.stream_data_completions = 0
+        self.stream_stop = None
+        self.stream_stop_completions = 0
+        self.stream_release = None
+        self.stream_release_completions = 0
 
     def _event(self, event, **fields):
         if self.trace:
@@ -106,7 +112,8 @@ class DspMailbox:
         if packet not in ((self.QUERY, self.START, self.RESULT, self.RESOURCE_SETUP,
                            self.SELECTOR, self.SOUND_PARAMETER, self.SOUND_BATCH,
                            self.ACTIVATION_BATCH, self.BOOT_STREAM_BATCH,
-                           self.STREAM_CONTROL) + self.AUDIO_SETUPS) and not self.is_stream_data(packet):
+                           self.STREAM_CONTROL, self.STREAM_STOP,
+                           self.STREAM_RELEASE) + self.AUDIO_SETUPS) and not self.is_stream_data(packet):
             raise Trap(f'OT715 DSP mailbox unknown command packet: {packet!r}')
         if packet == self.RESULT and not self.selftest_started:
             raise Trap('OT715 DSP diagnostic read without its preceding start transaction')
@@ -130,6 +137,13 @@ class DspMailbox:
             raise Trap('OT715 DSP stream control requires its completed initial stream transfer')
         if self.is_stream_data(packet) and (self.stream_control_completions != 1 or self.stream_control != 3):
             raise Trap('OT715 DSP stream data requires its completed initial stream control')
+        if packet == self.STREAM_STOP and (self.stream_control_completions != 1
+                or self.stream_control != 3 or self.stream_data_completions != 8
+                or self.stream_stop_completions != 0):
+            raise Trap('OT715 DSP stream stop requires its completed startup data sequence')
+        if packet == self.STREAM_RELEASE and (self.stream_stop_completions != 1
+                or self.stream_stop != 2 or self.stream_release_completions != 0):
+            raise Trap('OT715 DSP stream release requires its completed startup stop')
         self._guard(packet)
         return packet
 
@@ -296,6 +310,22 @@ class DspMailbox:
                 reply = None
                 self._event('mailbox_offline_stream_control', value=packet[1],
                             confidence='PROVISIONAL silent transport; playback lifecycle remains native')
+            elif packet == self.STREAM_STOP:
+                # State8 clears its flag and schedules the next action6 itself.
+                # Complete only transport; native cleanup needs no new DSP RX.
+                self.stream_stop = packet[1]
+                self.stream_stop_completions += 1
+                reply = None
+                self._event('mailbox_offline_stream_stop', value=packet[1],
+                            confidence='PROVISIONAL silent transport; original state8 cleanup remains native')
+            elif packet == self.STREAM_RELEASE:
+                # The original state8 cleanup already notified its service,
+                # released client6 and queued this original four-word command.
+                self.stream_release = packet
+                self.stream_release_completions += 1
+                reply = None
+                self._event('mailbox_offline_stream_release', packet=list(packet),
+                            confidence='PROVISIONAL silent transport; original completion callback remains native')
             elif self.is_stream_data(packet):
                 # Native CD8B10 has already consumed fourteen ring bytes.
                 # The bounded silent endpoint completes only the exact original
@@ -360,6 +390,10 @@ class DspMailbox:
                     stream_control_completions=self.stream_control_completions,
                     stream_data=self.stream_data,
                     stream_data_completions=self.stream_data_completions,
+                    stream_stop=self.stream_stop,
+                    stream_stop_completions=self.stream_stop_completions,
+                    stream_release=self.stream_release,
+                    stream_release_completions=self.stream_release_completions,
                     sound_endpoint=self.guard.sound_endpoint.snapshot()
                     if hasattr(self.guard, 'sound_endpoint') else None,
                     limitation='virtual DSP identity, timed self-test, exact setup/selector/audio/activation/stream transfers; no DSP execution')

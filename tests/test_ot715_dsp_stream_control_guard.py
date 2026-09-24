@@ -135,9 +135,16 @@ def test_control_reservation_still_checks_original_code(guarded):
         machine.write(0x03CD89BC, original)
 
 
-@pytest.mark.parametrize('value', [0, 1, 2, 4, 0xFFFF])
+@pytest.mark.parametrize('value', [0, 1, 4, 0xFFFF])
 def test_control_exception_does_not_authorize_other_values(guarded, value):
     machine, guard = guarded
     stream_control_request(machine, guard)
     with pytest.raises(Trap, match='not modeled'):
         guard((0x0225, value))
+
+
+def test_start_control_does_not_authorize_early_stop(guarded):
+    machine, guard = guarded
+    stream_control_request(machine, guard)
+    with pytest.raises(Trap, match='exact native sources'):
+        guard(guard.STREAM_STOP)

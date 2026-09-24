@@ -114,7 +114,7 @@ def test_native_stream_control_order_and_time_do_not_create_a_playback_reply():
     assert timer.irq.pending == 0 and not timer.response_pending
 
 
-@pytest.mark.parametrize('packet', [(0x0225, 0), (0x0225, 1), (0x0225, 2),
+@pytest.mark.parametrize('packet', [(0x0225, 0), (0x0225, 1),
                                     (0x0225, 4), (0x0225, 3, 0), (0x0325, 3)])
 def test_stream_control_does_not_authorize_other_operations(packet):
     mailbox, _ = ready()
@@ -124,3 +124,12 @@ def test_stream_control_does_not_authorize_other_operations(packet):
     with pytest.raises(Trap, match='unknown command packet'):
         stage(mailbox, packet)
     assert mailbox.completed == before and mailbox.stream_control is None
+
+
+def test_stream_stop_cannot_precede_completed_startup_data():
+    mailbox, _ = ready()
+    publish(mailbox, mailbox.BOOT_STREAM_BATCH)
+    mailbox.advance(2)
+    with pytest.raises(Trap, match='completed startup data sequence'):
+        stage(mailbox, mailbox.STREAM_STOP)
+    assert mailbox.stream_stop is None and mailbox.stream_stop_completions == 0

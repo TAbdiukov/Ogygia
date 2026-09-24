@@ -31,9 +31,11 @@ transfers from7552 through7802, completing7804. Their112 bytes exactly match
 the original100-byte startup stream plus twelve bytes of native padding. The
 firmware continues to8352 with the ring drained and state3 waiting for sound
 completion. A bounded silent endpoint now returns one B7/ID0 only after that exact
-stream and original EOF state are verified. Native RX and acknowledgement
-execute, reaching7818/454 switches and stop-control packet0225/2. That next
-transport is being modeled. These later continuations remain diagnostic
+stream and original EOF state are verified. Native RX and acknowledgement execute, followed by the original0225/2 stop
+and0437/1/1CBA/1 release. Their silent transports complete at7820 and7844.
+The current boundary at7848 is the cleanup batch0243/E0E7 +035E/8300/0;
+its original successful queue copy has been captured and separate authorization
+is being implemented. These later continuations remain diagnostic
 evidence; the fresh baud reset independently proves port initialization and
 startup rendering through7552.
 
@@ -84,9 +86,10 @@ unmodeled. Original receive dispatch and cleanup execute.
 
 ## Validation and packaging
 
-The combined DSP, stream/control/data, guard, sleep, allocator, clock, audio,
-factory and selector selection passes **493 tests with no skips** using the external
-image. A800 serial/machine checks pass25 tests with no skips. Baud/factory/range/flag/serial checks pass121 tests with no skips; an
+The broad DSP, stream, endpoint, clock, factory, resource, serial and sound
+selection passes **1,044 tests with no skips** using the external image, with
+source frozen at7c7ccdf. Later stop/release checks pass283 tests with no skips;
+a preceding stop/endpoint selection passes328. These are overlapping runs. A800 serial/machine checks pass25 tests with no skips. Baud/factory/range/flag/serial checks pass121 tests with no skips; an
 independent54-test review also passes, with one long reset test deselected. A further85 endpoint/native checks and6 mailbox integration cases pass with
 no skips, including real staging, ring refill, padding and all14 native B7
 dispatch columns. These overlapping selections are not a full-suite total.
@@ -101,10 +104,11 @@ All five protected installed user files are unchanged. Firmware/reference inputs
 are excluded from clean packages and commits. Rebuilding current executables
 and repeating package checks remains pending.
 
-Next: model native stop-control0225/2, continue original execution,
+Next: authorize the observed native cleanup batch, continue original execution,
 verify the integrated reset and native menu keys, then rebuild both executables.
 Evidence and HLE details: [handoff](docs/ot715-resume.md),
-[sound stream](docs/ot715-dsp-stream.md), [silent endpoint](docs/ot715-sound-endpoint.md), [serial](docs/ot715-async-serial.md),
+[sound stream](docs/ot715-dsp-stream.md), [silent endpoint](docs/ot715-sound-endpoint.md),
+[stop/release](docs/ot715-dsp-stream-stop.md), [serial](docs/ot715-async-serial.md),
 [baud field](docs/ot715-serial-baud.md),
 [offline sleep](docs/ot715-offline-radio-sleep.md),
 [activation clock](docs/ot715-activation-clock.md),
