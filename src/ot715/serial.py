@@ -23,7 +23,7 @@ class BoardControlEndpoint:
                     0xCC: 1, 0xCE: 1, 0xDE: 1}
 
     def __init__(self, *, adc_samples=None, adc_conversion_ticks=2,
-                 board_status0=None, trace=None):
+                 board_status0=None, trace=None, adc_irq=None):
         if adc_samples is not None and (
                 not isinstance(adc_samples, Mapping) or
                 any(type(channel) is not int or not 0 <= channel <= 15 or
@@ -44,6 +44,8 @@ class BoardControlEndpoint:
         self.ticks = 0
         self.adc_channel = self.adc_sample = self.adc_due = None
         self.adc_ready = False
+        self.adc_irq = adc_irq
+        self.adc_interrupt_pending = self.adc_irq_asserted = False
         self.adc_started = self.adc_completed = 0
 
     def _event(self, event, **fields):
@@ -58,10 +60,24 @@ class BoardControlEndpoint:
             completed_at = self.adc_due
             self.adc_due = None
             self.adc_ready = True
+            self.adc_interrupt_pending = True
             self.adc_completed += 1
             self._event('adc_ready', channel=self.adc_channel, sample=self.adc_sample,
                         completed_at=completed_at,
                         confidence='HLE sample; TENTATIVE conversion latency')
+            self._sync_adc_irq()
+
+    def _sync_adc_irq(self):
+        # Native boot uses CCFF while polling conversions, then C1FBF6/B57A
+        # clears the selected CC bits before asynchronous requests. Bit0 is
+        # the ADC cause in the original EA dispatcher. Mask polarity is a
+        # strong inference; an unwritten mask does not authorize an event.
+        mask = self.registers.get(0x0C)
+        asserted = bool(self.adc_interrupt_pending and mask is not None and not mask[1] & 1)
+        if asserted != self.adc_irq_asserted:
+            self.adc_irq_asserted = asserted
+            if self.adc_irq is not None:
+                self.adc_irq(asserted)
 
     @staticmethod
     def _unknown(data):
@@ -82,6 +98,11 @@ class BoardControlEndpoint:
             if not self.adc_ready:
                 raise Trap(f'OT715 ADC result before a completed conversion: tx={data.hex(" ")}')
             value = self.adc_sample
+            # Original async worker reads the result and has no separate ADC
+            # acknowledgement write. Clear only its event cause; readiness
+            # remains readable until the next conversion starts.
+            self.adc_interrupt_pending = False
+            self._sync_adc_irq()
         self.transactions.append(dict(tx=data.hex(), register=command & 0x1F,
                                       width=width, value=value, operation='adc_read'))
         self._event('adc_status' if command == 0xEA else 'adc_result',
@@ -127,10 +148,14 @@ class BoardControlEndpoint:
             self.adc_sample = self.adc_samples[channel]
             self.adc_due = self.ticks + self.adc_conversion_ticks
             self.adc_ready = False
+            self.adc_interrupt_pending = False
+            self._sync_adc_irq()
             self.adc_started += 1
             self._event('adc_start', channel=channel, sample=self.adc_sample,
                         due=self.adc_due, control=value,
                         confidence='CONFIRMED command; HLE sample; TENTATIVE latency')
+        if command == 0xCC:
+            self._sync_adc_irq()
         # Provisional idle-line samples for write-only transfers. These are
         # deliberately unavailable for read commands, including written regs.
         return bytes(len(data))
@@ -148,6 +173,8 @@ class BoardControlEndpoint:
                              conversion_ticks=self.adc_conversion_ticks,
                              channel=self.adc_channel, sample=self.adc_sample,
                              due=self.adc_due, ready=self.adc_ready,
+                             interrupt_pending=self.adc_interrupt_pending,
+                             irq_asserted=self.adc_irq_asserted,
                              started=self.adc_started, completed=self.adc_completed))
 
 
@@ -159,12 +186,13 @@ class SerialFIFO:
     TRANSFER_TICKS = 1
 
     def __init__(self, trace=None, context=None, *, adc_samples=None, adc_conversion_ticks=2,
-                 board_status0=None):
+                 board_status0=None, adc_irq=None):
         self.trace = trace
         self.context = context
         self.endpoint = BoardControlEndpoint(adc_samples=adc_samples,
                                              adc_conversion_ticks=adc_conversion_ticks,
                                              board_status0=board_status0,
+                                             adc_irq=adc_irq,
                                              trace=self._event)
         self.control = 0x0200
         self.tx = deque()

@@ -12,6 +12,7 @@ from .interrupts import InterruptController
 from .irq_boundary import IRQBoundary
 from .timers import Timers
 from .serial import SerialFIFO
+from .board_events import BoardEvents
 from .dsp import DspControl
 from .frame_timer import FrameTimer
 from .audio import AudioControl
@@ -110,6 +111,8 @@ class OT715Machine(CoreMachine):
         self.irq = InterruptController(trace=self.trace)
         self.irq_boundary = IRQBoundary(self)
         self.timers = Timers(irq=self.irq, trace=self.trace)
+        self.board_events = BoardEvents(irq=self.irq, trace=self.trace, context=self.context,
+                                        enabled=self.profile.factory_resource_fallback)
         adc_samples = None
         if self.profile.factory_resource_fallback:
             from .factory_resources import ANALOG_BATTERY_SAMPLE, ANALOG_ID_SAMPLE
@@ -118,7 +121,8 @@ class OT715Machine(CoreMachine):
             # UNKNOWN; native acquisition and classification still execute.
             adc_samples = {0: ANALOG_BATTERY_SAMPLE, 2: ANALOG_ID_SAMPLE, 6: 1023}
         self.serial = SerialFIFO(trace=self.trace, context=self.context, adc_samples=adc_samples,
-                                  board_status0=0 if self.profile.factory_resource_fallback else None)
+                                  board_status0=0 if self.profile.factory_resource_fallback else None,
+                                  adc_irq=self.board_events.set_adc_line)
         self.dsp = DspControl(trace=self.trace, context=self.context,
                               offline=self.profile.factory_resource_fallback)
         self.frame_timer = FrameTimer(self.irq, trace=self.trace, context=self.context,
@@ -138,6 +142,7 @@ class OT715Machine(CoreMachine):
         self.devices.route(0x06002800, 0x06002900, self.irq)
         self.devices.route(0x0600D000, 0x0600D020, self.timers)
         self.devices.route(0x06009800, 0x06009818, self.serial)
+        self.devices.route(BoardEvents.STATUS, BoardEvents.STATUS + 2, self.board_events)
         for start, end in self.dsp.MMIO_RANGES:
             self.devices.route(start, end, self.dsp)
         for start, end in self.frame_timer.MMIO_RANGES:
@@ -480,6 +485,7 @@ class OT715Machine(CoreMachine):
                     irq=self.irq.snapshot(), timers=self.timers.snapshot(),
                     irq_boundary=self.irq_boundary.snapshot(),
                     system=self.system.snapshot(), serial=self.serial.snapshot(), dsp=self.dsp.snapshot(),
+                    board_events=self.board_events.snapshot(),
                     dsp_mailbox=self.dsp_mailbox.snapshot() if self.dsp_mailbox else {'offline': False},
                     offline_dsp_sleep=(self.offline_dsp_sleep.snapshot() if self.offline_dsp_sleep
                                        else {'enabled': False}),
