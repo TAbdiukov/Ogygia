@@ -61,7 +61,9 @@ a wake event. It changes no file, selection, PIN or card phase. Malformed
 parameters return explicit card errors; authentication remains unsupported.
 The firmware still transmits the command and consumes the delayed serial
 response itself. A new integrated reset is needed to establish the resulting
-manager state and subsequent boot progress.
+manager state and subsequent boot progress. That subsequent fresh reset
+consumed `9000` and reached the native
+[SIM idle timer resources](ot715-sim-idle-resources.md) at tick 6064.
 
 Card presence changes clear local transfer queues. They do not manufacture a
 firmware card-detect interrupt: physical detection wiring is unresolved.

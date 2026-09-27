@@ -24,6 +24,7 @@ from .dsp_factory_block import DSP_FACTORY_FIELDS, DspFactoryBlockGuard
 from .serial_baud import SERIAL_BAUD_FIELDS, SerialBaudGuard
 from .detection_resources import DETECTION_FIELDS, DetectionResourceGuard
 from .key_sound_resources import KEY_SOUND_FIELDS, KeySoundResourceGuard
+from .sim_idle_resources import SIM_IDLE_FIELDS, SimIdleResourceGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -146,12 +147,13 @@ ANALOG_FIELDS = MappingProxyType({
 # The original curve clamps to one zero point without calculating slopes.
 PANEL_PROFILE = bytes(8) + bytes((PANEL_LEVEL_COUNT,)) + bytes(10) + bytes((PANEL_POINT_COUNT,)) + bytes(4)
 
-# Storage padding in an inaccessible unknown field keeps later 1310..1314
-# halfwords aligned after the six-byte 1303 profile and one-byte 1304 count.
+# Storage padding in an inaccessible unknown field aligns the1309 halfword
+# after1308's byte and keeps later1310..1314 halfwords aligned after the
+# six-byte1303 profile,1304 count, and new1309/130A delay/unit pair.
 # This is not typed data: 1305 remains rejected by the getter/length guards.
 # Likewise, hidden1701 padding aligns the native1702 word after the bounded
 # sound table. Field1701 remains unknown and cannot expose its padding bytes.
-SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 1, (0x17, 0x01): 2}
+SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 2, (0x17, 0x01): 2}
 
 # 100F/1010 are provisional peripheral configuration halfwords. The 120x
 # zero masks skip optional controller updates; 120B=0 remains explicitly
@@ -173,7 +175,7 @@ ALLOWED_FIELDS = MappingProxyType({
         # 1301 bit0 permits source-latch bit0x10; the native startup path
         # still requires the selected 130D contact to be physically held.
         0x13: {0: bytes(4), 1: b'\1', 2: b'\0', **OUTPUT_FIELDS,
-               8: bytes((CALENDAR_SAVE_INTERVAL_MINUTES,)), **RANGE_CONTROL_FIELDS,
+               8: bytes((CALENDAR_SAVE_INTERVAL_MINUTES,)), **SIM_IDLE_FIELDS, **RANGE_CONTROL_FIELDS,
                **STREAM_RESOURCE_FIELDS,
                # Native startup queries this logical key through the original
                # matrix scanner. 19 is an existing special-key code, not an
@@ -423,6 +425,7 @@ class FactoryResourceFallback:
         self.serial_baud = SerialBaudGuard(self)
         self.detection_resources = DetectionResourceGuard(self)
         self.key_sound_resources = KeySoundResourceGuard(self)
+        self.sim_idle_resources = SimIdleResourceGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
         machine.trace('bootstrap', 'factory_resource_fallback_enabled',
@@ -557,6 +560,8 @@ class FactoryResourceFallback:
             self.dsp_factory_block.field(index, length=length)
         if tag == 0x13 and index in SERIAL_BAUD_FIELDS:
             self.serial_baud.field(length=length)
+        if tag == 0x13 and index in SIM_IDLE_FIELDS:
+            self.sim_idle_resources.field(index, length=length)
         if tag == 0x17:
             for address, expected in self._board_code_guards:
                 if self.machine.read(address, len(expected)) != expected:
@@ -973,10 +978,12 @@ class FactoryResourceFallback:
                     serial_baud=self.serial_baud.snapshot(),
                     detection_resources=self.detection_resources.snapshot(),
                     key_sound_resources=self.key_sound_resources.snapshot(),
+                    sim_idle_resources=self.sim_idle_resources.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.sim_idle_resources.close()
         self.key_sound_resources.close()
         self.detection_resources.close()
         self.sound_cleanup.close()
