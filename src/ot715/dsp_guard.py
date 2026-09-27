@@ -25,6 +25,8 @@ class DspMailboxGuard:
     STREAM_RELEASE_SOURCES = tuple(0x03093FA4 + 2 * index for index in range(4))
     STREAM_CONTROL_SOURCES = (0x0309797E, 0x03097980)
     STREAM_DATA_SOURCES = tuple(0x03097982 + 2 * index for index in range(9))
+    # Historical no-SIM fixture addresses; runtime follows and pins native
+    # allocation links through SoundEndpoint.native_allocation().
     STREAM_CONTROL_OBJECT = 0x0300A994
     STREAM_RING = 0x0300A9A8
     STREAM_BUFFER = 0x030134D0
@@ -323,6 +325,7 @@ class DspMailboxGuard:
             self(packet)
             if self.stream_data_inflight is not None:
                 raise Trap('OT715 DSP stream data authorization already reserved')
+            self.sound_endpoint.bind_allocation(self._startup_stream_allocation())
             self.stream_data_read_cursor = (self.stream_data_read_cursor + 14) % self.STREAM_CAPACITY
             self.stream_data_consumed += 1
             self.stream_data_inflight = tuple(packet)
@@ -573,6 +576,12 @@ class DspMailboxGuard:
         self(packet[2:])  # Original035E follows the signed cleanup parameter.
         return True
 
+    def _startup_stream_allocation(self):
+        try:
+            return self.sound_endpoint.native_allocation()
+        except Trap as error:
+            raise Trap(f'OT715 DSP stream data invalid native allocation: {error}') from error
+
     def _stream_data(self, packet):
         for address, expected in self.stream_data_code:
             if self.machine.read(address, len(expected)) != expected:
@@ -596,15 +605,15 @@ class DspMailboxGuard:
                 or mailbox.stream_control != 3
                 or mailbox.stream_data_completions != self.stream_data_consumed):
             raise Trap('OT715 DSP stream data lacks its completed native transport sequence')
-        if (machine.u32(0x03098718) != self.STREAM_CONTROL_OBJECT
-                or machine.u32(self.STREAM_CONTROL_OBJECT + 12) != self.STREAM_RING):
-            raise Trap('OT715 DSP stream data native startup allocation changed')
-        descriptor = machine.read(self.STREAM_RING, 12)
+        control, ring, buffer = self._startup_stream_allocation()
+        if self.stream_data_consumed == 0:
+            self.sound_endpoint.validate_source()
+        descriptor = machine.read(ring, 12)
         capacity, amount, read_cursor, write_cursor = (
             int.from_bytes(descriptor[index:index + 2], 'little') for index in range(0, 8, 2))
         data_pointer = int.from_bytes(descriptor[8:12], 'little')
         previous = self.stream_data_read_cursor
-        if (capacity != self.STREAM_CAPACITY or data_pointer != self.STREAM_BUFFER
+        if (capacity != self.STREAM_CAPACITY or data_pointer != buffer
                 or not 0 <= previous < capacity or not 0 <= write_cursor < capacity
                 or read_cursor != (previous + 14) % capacity
                 or not 0 <= amount <= capacity - 14

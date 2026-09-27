@@ -10,9 +10,13 @@ from test_ot715_dsp_guard import guarded, stream_control_request  # noqa: F401
 from test_ot715_dsp_stream_guard import execute_original
 from test_ot715_dsp_stream_data import FIRST, SECOND
 from test_ot715_factory_resources import firmware  # noqa: F401
+from test_ot715_sound_endpoint import prepare_eof
 
 
 def data_request(machine, guard, packet=FIRST, *, previous=None, amount=86):
+    # The first publication also proves the original source parser exhausted
+    # the exact100-byte .SEQ; ring consumption is isolated below.
+    prepare_eof(machine, guard.sound_endpoint)
     stream_control_request(machine, guard)
     machine.dsp_mailbox.stream_control = 3
     machine.dsp_mailbox.stream_control_completions = 1

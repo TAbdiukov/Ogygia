@@ -15,6 +15,7 @@ class SoundEndpoint:
     BOOT_STREAM_BATCH = (0x0437, 1, 0x1CBA, 0, 0x04F5, 0x1458, 0, 0xFF)
     RESOURCE, SECTION, DATA, DATA_SIZE = 0x03AFB880, 0x03AFB898, 0x03AFB8A0, 100
     TRANSFER_SIZE, CHUNK_SIZE = 112, 14
+    # Captured no-SIM fixture defaults, not required runtime addresses.
     CONTROL, RING, BUFFER = 0x0300A994, 0x0300A9A8, 0x030134D0
     STAGING, NEXT_STAGING = 0x03014DE8, 0x03015204
     RANGES = tuple((start, end, 0x507188 if start < 0x03000000 else -0x03A00000)
@@ -63,6 +64,7 @@ class SoundEndpoint:
         self.packets = self.completions = self.acknowledgements = 0
         self.terminal_packet = None
         self.reply_pending = False
+        self.allocation = None
 
     def validate_code(self):
         for address, expected in self.code:
@@ -86,7 +88,32 @@ class SoundEndpoint:
         self.request_id = (packet[6] >> 8) & 0xFF  #04F5 word2, not word3.
         self.started = True
 
-    def _validate_eof(self):
+    def native_allocation(self):
+        """Follow the original allocation links, never a captured heap address."""
+        machine = self.machine
+        control = machine.u32(0x03098718)
+        if control & 3 or not 0x03000000 <= control <= 0x03200000 - 16:
+            raise Trap('OT715 sound endpoint original control allocation is outside aligned RAM')
+        ring = machine.u32(control + 12)
+        if ring & 3 or not 0x03000000 <= ring <= 0x03200000 - 12:
+            raise Trap('OT715 sound endpoint original ring allocation is outside aligned RAM')
+        buffer = machine.u32(ring + 8)
+        if not 0x03000000 <= buffer <= 0x03200000 - 504:
+            raise Trap('OT715 sound endpoint original buffer allocation is outside RAM')
+        extents = sorted(((control, control + 16), (ring, ring + 12), (buffer, buffer + 504)))
+        if any(left[1] > right[0] for left, right in zip(extents, extents[1:])):
+            raise Trap('OT715 sound endpoint original allocations overlap')
+        allocation = (control, ring, buffer)
+        if self.allocation is not None and allocation != self.allocation:
+            raise Trap('OT715 sound endpoint original allocation changed during its startup request')
+        return allocation
+
+    def bind_allocation(self, allocation):
+        if self.allocation is not None and tuple(allocation) != self.allocation:
+            raise Trap('OT715 sound endpoint original allocation changed during its startup request')
+        self.allocation = tuple(allocation)
+
+    def validate_source(self):
         machine = self.machine
         if (machine.u32(0x0307EBC8) != self.DATA_SIZE or
                 machine.u32(0x0307EBCC) != self.DATA_SIZE or
@@ -97,15 +124,20 @@ class SoundEndpoint:
                     self.STAGING, self.DATA_SIZE, self.DATA_SIZE, self.NEXT_STAGING, 0, 0) or
                 machine.read(self.STAGING, self.DATA_SIZE) != self.data):
             raise Trap('OT715 sound endpoint lacks the original exhausted .SEQ producer')
+
+    def _validate_eof(self):
+        self.validate_source()
+        machine = self.machine
+        control, ring, buffer = self.native_allocation()
         if (machine.read(0x03098714, 2) != b'\1\3' or
                 machine.read(0x0309872B, 1) != b'\0' or
                 machine.read(0x03098733, 1) != bytes((self.request_id,)) or
-                machine.u32(0x03098718) != self.CONTROL or
-                machine.u32(self.CONTROL + 12) != self.RING or
-                machine.read(self.RING, 12) != struct.pack('<4HI',
-                    504, 0, self.TRANSFER_SIZE, self.TRANSFER_SIZE, self.BUFFER) or
+                machine.u32(0x03098718) != control or
+                machine.u32(control + 12) != ring or
+                machine.read(ring, 12) != struct.pack('<4HI',
+                    504, 0, self.TRANSFER_SIZE, self.TRANSFER_SIZE, buffer) or
                 machine.read(0x0309871D, self.CHUNK_SIZE) != bytes(self.CHUNK_SIZE) or
-                machine.read(self.BUFFER, self.TRANSFER_SIZE) != self.expected):
+                machine.read(buffer, self.TRANSFER_SIZE) != self.expected):
             raise Trap('OT715 sound endpoint lacks its original consumed stream and native padding')
 
     def receive(self, packet):
@@ -120,11 +152,13 @@ class SoundEndpoint:
         if len(candidate) > self.TRANSFER_SIZE or not self.expected.startswith(candidate):
             raise Trap('OT715 sound endpoint data differs from the ordered original startup stream')
         complete = len(candidate) == self.TRANSFER_SIZE
+        allocation = self.native_allocation() if self.allocation is None else self.allocation
         if complete:
             self._validate_eof()
         # Commit only after all checks. The last authorization thereafter owns
         # the reply; native cleanup may legitimately change every EOF global.
         self.payload = candidate
+        self.bind_allocation(allocation)
         self.packets += 1
         if complete:
             self.terminal_packet = packet
@@ -148,6 +182,7 @@ class SoundEndpoint:
     def snapshot(self):
         return dict(policy='PROVISIONAL exact startup .SEQ silent consumption',
                     started=self.started, request_id=self.request_id,
+                    allocation=self.allocation,
                     resource_bytes=self.DATA_SIZE, transport_bytes=len(self.payload),
                     packets=self.packets, completions=self.completions,
                     reply_pending=self.reply_pending, acknowledgements=self.acknowledgements,
