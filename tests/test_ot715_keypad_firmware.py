@@ -9,7 +9,7 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot715.display import OT715Display, OT715Window
 from ot715.input import (DRIVE, SENSE, EVENT_STATUS, EVENT_EMPTY, KEY_CONTACTS, KEY_LOGICAL_CODES,
-                         KEY_MATRIX, JOYSTICK_SCANS, Keypad)
+                         JOYSTICK_SCANS, Keypad)
 from ot715.interrupts import InterruptController
 from ot715.timers import Timers
 from phoneemu.cpu import CPUModel, ResetState
@@ -53,7 +53,7 @@ def test_manual_contact_owner_and_release_all_do_not_leave_stuck_contacts():
     assert not keypad.release('8')
     with pytest.raises(ValueError, match='boolean'):
         keypad.set_key('up', 1)
-    for name in ('soft_left', 'soft_right', 'power', 'back'):
+    for name in ('soft_left', 'soft_right', 'power', 'end', 'send', 'clear'):
         with pytest.raises(ValueError, match='not established'):
             keypad.press(name)
 
@@ -137,8 +137,8 @@ def test_external_original_scanner_and_table_produce_keycode(native_keypad, key)
     # observing its ABI neither injects an event nor changes original code.
     assert core.call(0x03C0A656) == 0x03C0A628
     sense, drive = core.cpu.reg(0), core.cpu.reg(1)
-    expected = (JOYSTICK_SCANS[key][0], 3) if key in JOYSTICK_SCANS else (
-        (4, 1) if key == 'select' else tuple(reversed(KEY_MATRIX[key])))
+    expected = ((JOYSTICK_SCANS[key][0], 3) if key in JOYSTICK_SCANS else
+                tuple(reversed(next(iter(KEY_CONTACTS[key])))))
     assert (sense, drive) == expected
     assert timers.ticks > 0 and keypad.reads > 0 and keypad.writes > 0
     # Execute the original event-to-logical-key table lookup, supplying only
@@ -160,6 +160,41 @@ def test_external_incomplete_joystick_contact_is_deferred_not_a_key(native_keypa
     assert core.call(0x03C0A656) == 0x00100000
     assert core.read(0x03080022, 1) == b'\x01'
     assert keypad.drive == 0
+
+
+@pytest.mark.parametrize('drive,logical,ui_code,game_action', [
+    (0, 15, 12, 0), (2, 16, 14, 1), (3, 24, 15, 0),
+])
+def test_external_special_row_contacts_keep_distinct_native_translations(
+        native_keypad, drive, logical, ui_code, game_action):
+    core, keypad, _ = native_keypad
+    keypad.set_matrix(drive, 4, True)
+    assert core.call(0x03C0A656) == 0x03C0A628
+    assert (core.cpu.reg(0), core.cpu.reg(1)) == (4, drive)
+    core.write(0x00100110, bytes((4, drive)))
+    core.cpu.set_reg(4, 0x00100100)
+    core.cpu.set_reg(2, 0x03C46F7E)
+    core.cpu.set_reg(3, 20)
+    assert core.call(0x03C0A8FA) == 0x03C0A908
+    assert core.cpu.reg(4) == logical
+    assert core.call(0x03DF0D70, logical) == 0x00100000
+    assert core.cpu.reg(0) == ui_code
+    assert core.call(0x03EE8A9E, logical) == 0x00100000
+    assert core.cpu.reg(0) == game_action
+    keypad.set_matrix(drive, 4, False)
+    assert core.call(0x03C0A656) == 0x00100000
+    assert keypad.drive == 0 and keypad.sense == 0x7F
+
+
+def test_external_startup_contact_is_not_an_ordinary_scanned_key(native_keypad):
+    core, keypad, _ = native_keypad
+    # This fifth drive line is queried separately during startup. Giving it
+    # the same host policy as a normal key would invent runtime power input.
+    assert core.read(0x03C46F7E + 4, 1) == bytes((25,))
+    keypad.set_matrix(4, 0, True)
+    assert core.call(0x03C0A656) == 0x00100000
+    assert core.call(0x03DF0D70, 25) == 0x00100000
+    assert core.cpu.reg(0) == 12
 
 
 @pytest.mark.parametrize('key,action,xy', [
@@ -199,7 +234,8 @@ def test_external_native_select_translation_and_list_confirmation(native_keypad)
     ('both', [0x03C0A657, 0x03C0A601]), ('empty', []),
 ])
 @pytest.mark.parametrize('thumb', [False, True], ids=['ARM', 'Thumb'])
-def test_external_irq2_handler_consumes_cause_queues_original_callbacks_and_returns(cause, callbacks, thumb):
+@pytest.mark.parametrize('key', ['1', 'back'])
+def test_external_irq2_handler_consumes_cause_queues_original_callbacks_and_returns(cause, callbacks, thumb, key):
     filename = os.environ.get('OT715_FIRMWARE')
     if not filename:
         pytest.skip('Set OT715_FIRMWARE to the external original OT715 raw image')
@@ -239,11 +275,11 @@ def test_external_irq2_handler_consumes_cause_queues_original_callbacks_and_retu
     core.cpu.set_reg(13, 0x40000)
     core.cpu.set_reg(14, resume | 1)
     if cause != 'empty':
-        keypad.press('1')
+        keypad.press(key)
         if cause == 'release':
             assert keypad.read(EVENT_STATUS, 2) == 2
         if cause in ('release', 'both'):
-            keypad.release('1')
+            keypad.release(key)
     expected_status = {'press': 2, 'release': 1, 'both': 3, 'empty': EVENT_EMPTY}[cause]
     events.clear()
     entered = []

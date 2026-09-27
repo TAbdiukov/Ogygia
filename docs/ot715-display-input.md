@@ -329,12 +329,16 @@ latched IRQ2 cause. Logical keys and explicit diagnostic contacts retain indepen
 ownership, so releasing a direction cannot release a numeric or center contact
 that is still held separately. Repeated host key-down events have no effect.
 
-**UNKNOWN:** separate left/right soft-key identities and a fully proven
-back/clear mapping. Those names, Escape/Backspace, and F1/F2 remain unsupported.
-The original table's contact `(drive=2,sense=4)` produces code 16, and the game
-translator maps it to action 1, but that alone is not treated as proof that it
-is the back key. Power is also not inferred from table code 25: the regular
-scanner never selects drive 4 and the original power callback is separate.
+**CONFIRMED:** contact `(drive=2,sense=4)` produces logical code 16 and UI event
+14. A physical press returned the original SMS submenu to the SMS carousel.
+The host now exposes this as Back, also bound to Escape/Backspace; see
+[special-key evidence](ot715-special-keys.md) and the
+[host window](ot715-host-window.md).
+
+**UNKNOWN:** separate left/right soft-key identities, Send/End and text-deletion
+(Clear) semantics remain unproven. F1/F2 are unsupported. Runtime Power is not
+inferred from table code 25: the regular scanner never selects drive 4 and the
+original power callback is separate.
 
 The bounded startup resource `0x130D` selects native code `0x19` at table index
 4, so original query `0x03C0A9A4` tests drive 4/sense 0. Initialization

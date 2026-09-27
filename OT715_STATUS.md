@@ -6,6 +6,13 @@ SMS. Original ARM/Thumb code renders and handles these actions. Games and
 user settings persistence remain unproven. OT compatibility HLE is enabled
 by default.
 
+The OT host window now offers a clickable keypad/joystick, confirmed Back,
+Reset, Insert/Eject SIM and integer zoom. Escape/Backspace map to OT Back;
+F9 changes the local card and restarts. Reset preserves committed phone/card
+data. Unsupported firmware behavior leaves the last LCD visible with a
+diagnostic and usable Reset control. See [window controls](docs/ot715-host-window.md)
+and [native Back evidence](docs/ot715-special-keys.md). LG host code is unchanged.
+
 ## Furthest verified progress
 
 The clean reset in `artifacts/ot715-board-irq-reset` executes reset/vector boot,

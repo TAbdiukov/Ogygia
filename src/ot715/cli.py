@@ -3,6 +3,7 @@ import argparse
 import gc
 import json
 import re
+import time
 from dataclasses import replace
 from pathlib import Path
 from phoneemu.errors import Trap
@@ -78,6 +79,17 @@ def build_parser():
     return parser
 
 
+def _wait_for_host_action(ui):
+    """Keep a stopped phone visible; only host controls run until reset/close."""
+    while ui.pump():
+        action = ui.take_action()
+        if action is not None:
+            return action
+        ui.present()
+        time.sleep(0.016)
+    return 'window_closed'
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -97,7 +109,9 @@ def main(argv=None):
     machine = None
     ui = None
     result, status = 'initialization failed', 1
-    sim_restarts = 0
+    sim_restarts = phone_restarts = 0
+    stopped_reason = None
+    closed_after_trap = False
     try:
         profile = load_profile(args.config)
         overrides = {}
@@ -116,18 +130,49 @@ def main(argv=None):
         if not args.headless:
             ui = OT715Window(machine.display, machine.keypad, scale=profile.scale, sim=machine.sim_card)
         # Reuse the same machine across bounded internal slices. A windowed
-        # phone session ends on close, a requested milestone or a diagnostic,
-        # rather than expiring soon after its lengthy native startup.
+        # phone session ends on close or a requested milestone. A firmware
+        # diagnostic keeps its last screen visible while waiting for Reset.
         while True:
-            result = machine.run(budget or 1000, quantum=args.quantum, ui=ui)
-            if result in ('insert_sim_requested', 'eject_sim_requested'):
-                from .session import restart_with_sim
+            if stopped_reason is not None:
+                result = _wait_for_host_action(ui)
+                if result == 'window_closed':
+                    result, closed_after_trap = stopped_reason, True
+                    break
+            else:
+                try:
+                    result = machine.run(budget or 1000, quantum=args.quantum, ui=ui)
+                except Trap as error:
+                    if ui is None:
+                        raise
+                    stopped_reason = str(error)
+                    trace('cpu', 'trap', reason=stopped_reason)
+                    ui.set_status('Emulation stopped — reset or close the window')
+                    ui.set_notice(stopped_reason)
+                    continue
+            if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested'):
+                from .session import restart_phone, restart_with_sim
+                reset = result == 'reset_requested'
                 inserted = result == 'insert_sim_requested'
-                print('[emulator] Restarting OT-715 ' +
-                      (f'with {profile.sim_operator_name} SIM.' if inserted else 'without SIM.'), flush=True)
-                machine = restart_with_sim(machine, inserted)
+                try:
+                    replacement = restart_phone(machine) if reset else restart_with_sim(machine, inserted)
+                except (Trap, ValueError, OSError) as error:
+                    # Keep the current phone usable if saving or constructing
+                    # its replacement fails. No new machine was committed.
+                    if ui is None:
+                        raise
+                    message = f'Restart failed: {error}'
+                    trace('host', 'restart_refused', action=result, reason=str(error))
+                    ui.set_notice(message)
+                    print('[emulator] ' + message, flush=True)
+                    continue
+                machine = replacement
+                stopped_reason = None
                 profile = machine.profile
-                sim_restarts += 1
+                if reset:
+                    phone_restarts += 1
+                else:
+                    sim_restarts += 1
+                print('[emulator] Restarted OT-715; phone storage retained.', flush=True)
                 if ui:
                     ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                     # The retired CPU owns callback cycles and mapped storage.
@@ -136,7 +181,7 @@ def main(argv=None):
                 continue
             if budget or result != 'budget_exhausted':
                 break
-        status = 2 if result == 'budget_exhausted' else 0
+        status = 1 if closed_after_trap else 2 if result == 'budget_exhausted' else 0
     except (Trap, ValueError, OSError) as error:
         result = str(error)
         trace('cpu', 'trap', reason=result)
@@ -169,6 +214,8 @@ def main(argv=None):
             summary.update(result=result, exit_status=status)
             if sim_restarts:
                 summary['sim_restarts'] = sim_restarts
+            if phone_restarts:
+                summary['phone_restarts'] = phone_restarts
             try:
                 (output / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf8')
             except OSError as error:

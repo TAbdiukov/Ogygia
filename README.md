@@ -109,6 +109,9 @@ its reset vector through RTOS startup, graphics and an interactive menu.
 With default compatibility settings and `--sim`, Select opens the original
 menu and the arrow keys navigate it; the SMS submenu has also been verified.
 Games and saved user settings remain under investigation.
+The OT window has a clickable keypad and joystick, Back, Reset, SIM insertion
+and integer LCD zoom. Its controls follow the W5200 host window's style while
+using OT-specific physical key contacts. See [OT window controls](docs/ot715-host-window.md).
 The launcher recognizes this OT-715 raw layout from its ARM vectors and selects
 its separate loader automatically. Other images keep the LG default; filenames
 and extensions do not select a phone model. Explicit `--machine` or `--profile`
@@ -120,8 +123,9 @@ Conflicting model choices are rejected. LG retains its existing features.
 ```
 
 Use `--stop-at MILESTONE_THUMB_BOOTSTRAP` for a bounded early boot check.
-OT windowed sessions continue until the window is closed, a requested milestone
-is reached or a diagnostic stops execution. Headless runs default to 10,000
+OT windowed sessions continue until the window is closed or a requested milestone
+is reached. If unsupported firmware behavior stops execution, the last screen
+stays visible with a diagnostic and Reset remains available. Headless runs default to 10,000
 quanta; `--max-quanta N` sets an explicit budget, and zero removes the limit.
 Use `--machine alcatel-ot715` to select the OT-715 loader explicitly, or
 `--machine lg-w5200` to force LG's existing loading conventions.
@@ -136,7 +140,10 @@ OT-715; LG is unchanged.
 
 For the local NTS test card, add `--sim`. In the OT window, **F9** inserts or
 ejects the card and restarts the original firmware, preserving phone storage.
-Once startup completes, Enter/Select opens the menu.
+The SIM toolbar button performs the same action. Once startup completes,
+Enter/Select opens the menu; **Escape / Backspace / Back** returns from a submenu.
+Click and hold on-screen phone keys long enough for the firmware to scan them.
+**Reset** retains storage and the current card; **− / + / Auto** control LCD zoom.
 `--no-sim` selects the default absent card; `--operator-name` changes the local
 provider name. This supplies card responses without cellular calls or network
 service. See [OT SIM controls](docs/ot715-local-sim-controls.md) and the status

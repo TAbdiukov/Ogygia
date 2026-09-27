@@ -1,4 +1,4 @@
-"""OT-only host restart for an explicitly inserted or removed local SIM."""
+"""OT-only phone reset and local SIM insertion, preserving committed storage."""
 import copy
 from dataclasses import replace
 
@@ -15,6 +15,16 @@ def restart_with_sim(machine, inserted):
     """
     if type(inserted) is not bool or machine.sim_card is None:
         raise ValueError('OT715 SIM restart requires a local card and boolean insertion state')
+    return _restart(machine, inserted, sim_action=True)
+
+
+def restart_phone(machine):
+    """Restart through the original vector with the current card and NOR state."""
+    inserted = machine.sim_card.inserted if machine.sim_card is not None else False
+    return _restart(machine, inserted, sim_action=False)
+
+
+def _restart(machine, inserted, *, sim_action):
     machine.flash_bus.restore()
     machine.flash.save()
     machine.display.capture_if_dirty(machine.read)
@@ -22,17 +32,20 @@ def restart_with_sim(machine, inserted):
         stop_at=machine.stop_at, native_hooks=machine.cpu.native_hooks.mode,
         output_dir=machine.display.output_dir,
         profile=replace(machine.profile, sim_inserted=inserted),
-        nvram=machine.flash.path, fresh_nvram=False, read_only_nvram=machine.flash.read_only)
+        # The committed in-memory array below is authoritative for this reset.
+        # A fresh read-only session may deliberately ignore a stale state file.
+        nvram=machine.flash.path, fresh_nvram=True, read_only_nvram=machine.flash.read_only)
     replacement.flash.data[:] = machine.flash.data
     replacement.flash.dirty = machine.flash.dirty
     replacement.flash_bus._sync(replacement.flash.base, bytes(replacement.flash.data))
     replacement.display.counts.update(machine.display.counts)
-    for field in ('files', 'records', 'invalidated', 'pin', 'pin_required', 'retries'):
-        setattr(replacement.sim_card, field, copy.deepcopy(getattr(machine.sim_card, field)))
-    replacement.sim_card.pin_verified = not replacement.sim_card.pin_required
-    machine.trace('sim', 'phone_restarted', inserted=inserted,
-                  operator_name=replacement.sim_card.operator_name,
-                  policy='original reset; hotplug detection is not established')
+    if machine.sim_card is not None:
+        for field in ('files', 'records', 'invalidated', 'pin', 'pin_required', 'retries'):
+            setattr(replacement.sim_card, field, copy.deepcopy(getattr(machine.sim_card, field)))
+        replacement.sim_card.pin_verified = not replacement.sim_card.pin_required
+    machine.trace('sim' if sim_action else 'host', 'phone_restarted', inserted=inserted,
+                  operator_name=(replacement.sim_card.operator_name if replacement.sim_card else None),
+                  policy='original reset; committed NOR and card files retained')
     machine.flash_bus.close()
     if machine.factory_fallback is not None:
         machine.factory_fallback.close()

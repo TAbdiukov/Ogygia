@@ -56,7 +56,8 @@ def lifecycle(monkeypatch, tmp_path):
     events = []
     state = SimpleNamespace(result='window_closed', run_error=None, init_error=None,
                             capture_error=None, save_error=None, traces=[], kwargs=None,
-                            run_args=None, run_results=[], run_calls=[], ui=None, events=events)
+                            run_args=None, run_results=[], run_calls=[], ui=None, events=events,
+                            window_actions=[])
     output = tmp_path / 'output'
 
     class Trace:
@@ -115,6 +116,22 @@ def lifecycle(monkeypatch, tmp_path):
         def rebind(self, display, keypad, *, sim=None):
             self.sim = sim
             events.append('window_rebind')
+
+        def set_notice(self, message):
+            self.notice = message
+            events.append('window_notice')
+
+        def set_status(self, message):
+            self.status = message
+
+        def pump(self):
+            return bool(state.window_actions)
+
+        def take_action(self):
+            return state.window_actions.pop(0)
+
+        def present(self):
+            pass
 
         def close(self):
             events.append('window_close')
@@ -182,6 +199,94 @@ def test_ot_window_restart_routes_sim_action_then_continues(lifecycle, monkeypat
     assert lifecycle.events.count('window_close') == 1
 
 
+def test_ot_reset_button_keeps_current_sim_and_continues_same_window(lifecycle, monkeypatch):
+    from ot715 import session
+    calls = []
+
+    def restart(machine):
+        calls.append(machine.sim_card.inserted)
+        machine.profile = lifecycle.kwargs['profile']
+        return machine
+
+    monkeypatch.setattr(session, 'restart_phone', restart)
+    lifecycle.run_results = ['reset_requested', 'window_closed']
+    assert lifecycle.invoke('--sim') == 0
+    assert calls == [True]
+    assert lifecycle.summary()['phone_restarts'] == 1
+    assert 'sim_restarts' not in lifecycle.summary()
+    assert lifecycle.events.count('window_rebind') == 1
+    assert lifecycle.events.count('window_close') == 1
+
+
+@pytest.mark.parametrize('action', ['reset_requested', 'insert_sim_requested'])
+def test_failed_toolbar_restart_keeps_phone_and_reports_visible_notice(lifecycle, monkeypatch, action):
+    from ot715 import session
+
+    def refuse(*args):
+        raise OSError('state cannot be saved')
+
+    monkeypatch.setattr(session, 'restart_phone', refuse)
+    monkeypatch.setattr(session, 'restart_with_sim', refuse)
+    lifecycle.run_results = [action, 'window_closed']
+    assert lifecycle.invoke() == 0
+    assert lifecycle.ui.notice == 'Restart failed: state cannot be saved'
+    assert 'window_rebind' not in lifecycle.events
+    assert lifecycle.events.count('run') == 2
+    assert lifecycle.events.count('window_close') == 1
+    assert not lifecycle.ui.sim.inserted
+    assert 'phone_restarts' not in lifecycle.summary()
+    assert 'sim_restarts' not in lifecycle.summary()
+
+
+def test_trap_keeps_window_visible_and_resumes_only_after_explicit_reset(lifecycle, monkeypatch):
+    from ot715 import session
+    lifecycle.run_error = Trap('unimplemented phone peripheral')
+    lifecycle.window_actions = [None, 'reset_requested']
+    sleeps, resets = [], []
+    monkeypatch.setattr(cli.time, 'sleep', lambda delay: sleeps.append(delay))
+
+    def restart(machine):
+        assert lifecycle.ui.notice == 'unimplemented phone peripheral'
+        assert lifecycle.ui.status.startswith('Emulation stopped')
+        assert len(lifecycle.run_calls) == 1  # Pumping a stopped UI executes no guest work.
+        resets.append(machine)
+        lifecycle.run_error = None
+        machine.profile = lifecycle.kwargs['profile']
+        return machine
+
+    monkeypatch.setattr(session, 'restart_phone', restart)
+    assert lifecycle.invoke() == 0
+    assert len(resets) == 1 and len(lifecycle.run_calls) == 2
+    assert sleeps == [0.016]
+    assert lifecycle.events.count('window_rebind') == 1
+    assert lifecycle.summary()['phone_restarts'] == 1
+    assert lifecycle.summary()['result'] == 'window_closed'
+
+
+def test_failed_reset_after_trap_does_not_retry_the_stopped_instruction(lifecycle, monkeypatch):
+    from ot715 import session
+    lifecycle.run_error = Trap('unknown transaction')
+    lifecycle.window_actions = ['reset_requested']
+
+    def refuse(machine):
+        raise OSError('state cannot be saved')
+
+    monkeypatch.setattr(session, 'restart_phone', refuse)
+    assert lifecycle.invoke() == 1
+    assert len(lifecycle.run_calls) == 1
+    assert lifecycle.ui.notice == 'Restart failed: state cannot be saved'
+    assert 'window_rebind' not in lifecycle.events
+    assert lifecycle.summary()['result'] == 'unknown transaction'
+
+
+def test_headless_trap_exits_without_waiting_for_host_controls(lifecycle):
+    lifecycle.run_error = Trap('strict unknown register')
+    assert lifecycle.invoke('--headless') == 1
+    assert lifecycle.ui is None and len(lifecycle.run_calls) == 1
+    assert 'window_notice' not in lifecycle.events
+    assert lifecycle.summary()['result'] == 'strict unknown register'
+
+
 @pytest.mark.parametrize('configured,arguments,expected', [
     (None, [], True),
     (None, ['--no-factory-resource-fallback'], False),
@@ -224,7 +329,8 @@ def test_ot715_run_outcomes_save_state_and_close_all_host_resources(lifecycle, r
     lifecycle.result, lifecycle.run_error = result, error
     assert lifecycle.invoke('--max-quanta', '123', '--quantum', '45') == status
     assert lifecycle.run_args == (123, {'quantum': 45, 'ui': lifecycle.ui})
-    assert lifecycle.events == ['run', 'flash_restore', 'flash_save', 'display_capture',
+    assert lifecycle.events == ['run', *(['window_notice'] if isinstance(error, Trap) else []),
+                                 'flash_restore', 'flash_save', 'display_capture',
                                  'window_close', 'snapshot', 'trace_close']
     expected = 'interrupted' if status == 130 else str(error) if error else result
     assert lifecycle.summary()['result'] == expected

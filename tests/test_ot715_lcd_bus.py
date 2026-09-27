@@ -245,20 +245,24 @@ def test_live_ram_surface_remains_separate_after_controller_frame_selection(tmp_
     assert display.screen().framebuffer == LCD_DATA_PORT and display.write_count == 1
 
 
-def test_ot_window_resizes_to_actual_controller_geometry(tmp_path, monkeypatch):
+def test_ot_window_uses_actual_controller_geometry_without_resizing_host_controls(tmp_path, monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
     display, bus = observed_bus(tmp_path)
+    display.observe_write(CANDIDATE_FRAMEBUFFER, 1, 0)
+    display.capture_if_dirty(lambda address, width: bytes(width))
     window = OT715Window(display, Keypad(), scale=2)
     try:
-        assert window.screen.get_size() == (320, 208)
+        assert window.lcd_rect.size == (320, 208)
+        host_size = window.screen.get_size()
         command(bus, 0x11, 0)
         command(bus, 0x10, 0xFFFC)
         command(bus, 0x12)
         bus.write(LCD_DATA_PORT, 2, 3)
         display.capture_if_dirty(lambda *args: pytest.fail('no guest readback'))
         window.present()
-        assert window.screen.get_size() == (200, 300)
+        assert window.lcd_rect.size == (200, 300)
+        assert window.screen.get_size() == host_size
     finally:
         window.close()
 

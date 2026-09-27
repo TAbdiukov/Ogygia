@@ -235,7 +235,8 @@ def test_ot715_window_numeric_input_and_close_releases_keys(tmp_path, monkeypatc
         assert window.pump()
         assert KEY_MATRIX["1"] in keypad.pressed
         window.present()
-        assert pg.image.tobytes(window.screen, "RGB") == display.frames["main"].image.convert("RGB").tobytes()
+        pixels = pg.image.tobytes(window.screen.subsurface(window.lcd_rect), "RGB")
+        assert pixels == display.frames["main"].image.convert("RGB").tobytes()
         pg.event.post(pg.event.Event(pg.QUIT))
         assert not window.pump()
         assert not keypad.pressed
@@ -253,7 +254,7 @@ def test_ot715_window_initialization_failure_releases_display(monkeypatch, failu
     cause = DisplayError('video device unavailable')
 
     def operation(name):
-        def run(*args):
+        def run(*args, **kwargs):
             calls.append(name)
             if name == failure:
                 raise cause
@@ -262,9 +263,9 @@ def test_ot715_window_initialization_failure_releases_display(monkeypatch, failu
     fake_display = SimpleNamespace(**{name: operation(name) for name in
                                      ('init', 'set_mode', 'set_caption', 'quit')})
     monkeypatch.setitem(sys.modules, 'pygame', SimpleNamespace(error=DisplayError,
-                                                              display=fake_display))
+                                                              display=fake_display, RESIZABLE=16))
     with pytest.raises(OSError, match='OT715 display initialization failed: video device unavailable') as caught:
-        OT715Window(object(), Keypad())
+        OT715Window(SimpleNamespace(frames={}), Keypad())
     expected = ['init', 'set_mode', 'set_caption']
     assert calls == expected[:expected.index(failure) + 1] + ['quit']
     assert caught.value.__cause__ is cause

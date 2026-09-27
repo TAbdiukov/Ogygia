@@ -1,6 +1,6 @@
 """OT-715 active-low keypad matrix and host press/release boundary.
 
-Registers, numeric coordinates and joystick scan patterns are binary-confirmed.
+Registers, numeric/Back coordinates and joystick scan patterns are binary-confirmed.
 Joystick contact topology is a local inference from the original scan masks.
 IRQ2 causes remain latched until the original handler reads its status word.
 The read-to-clear interpretation and electrical edge timing are inferences;
@@ -37,6 +37,9 @@ JOYSTICK_SCANS = {
 }
 KEY_CONTACTS = {key: frozenset((position,)) for key, position in KEY_MATRIX.items()}
 KEY_CONTACTS["select"] = frozenset(((1, 4),))
+# Original matrix -> logical16 -> UI14; a physical press/release returns
+# the native SMS submenu to its carousel. Text deletion remains unverified.
+KEY_CONTACTS["back"] = frozenset(((2, 4),))
 KEY_CONTACTS.update({
     key: frozenset(((3, row),)) | frozenset((1, bit) for bit in range(5) if mask & (1 << bit))
     for key, (row, mask, code) in JOYSTICK_SCANS.items()
@@ -45,6 +48,7 @@ KEY_LOGICAL_CODES = {key: int(key) if key.isdigit() else {"*": 10, "#": 11}[key]
                      for key in KEY_MATRIX}
 KEY_LOGICAL_CODES.update({key: code for key, (_, _, code) in JOYSTICK_SCANS.items()})
 KEY_LOGICAL_CODES["select"] = 18
+KEY_LOGICAL_CODES["back"] = 16
 
 
 class Keypad:
