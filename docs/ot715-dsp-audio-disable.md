@@ -99,3 +99,8 @@ published disable completed at tick 16250. Native execution continued through
 tick 16748 without a trap, with 1270 observed context switches. This establishes
 the bounded device transition, not a complete boot or an interactive-menu
 claim. The longer integrated continuation is recorded in the main status notes.
+
+The final source subsequently passes an uninterrupted reset and three physical
+keys through the original interactive menu and SMS submenu at tick 20691.
+No host adapter migration or guest-state write is needed in that run; see
+[final integration evidence](ot715-interactive-boot.md).

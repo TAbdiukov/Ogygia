@@ -5,7 +5,39 @@ NTS SIM. Rendering, menu logic, key translation, task scheduling and sound
 queue production all execute the original ARM/Thumb instructions. The host
 supplies the documented peripheral/HLE boundaries; it does not replace the UI.
 
-## Reproducible setup and evidence
+## Final source: uninterrupted reset
+
+The independent final run, `artifacts/ot715-final-menu-reset`, starts at the
+real reset vector with a fresh NOR image, inserted NTS SIM and the final
+production source (`3a64fc5`). Source and native-helper hashes are checked
+before/after; they are identical to the audited executable payloads. There
+are no additional firmware hooks, mid-run code updates or host writes to CPU
+registers/guest RAM. All progress is original execution and physical contacts.
+
+| Native input and checkpoint | Device tick | Actual screenshot |
+| --- | ---: | --- |
+| Reset, before menu input | 18249 | `boot-ready.png` |
+| Select held 64 ticks, released 750: Phonebook carousel | 19063 | `1-select-released.png` |
+| Down held 64 ticks, released 750: SMS highlighted | 19877 | `2-down-released.png` |
+| Select held 64 ticks, released 750: SMS submenu | 20691 | `3-select-released.png` |
+
+All three frames were visually inspected. Native UI consumption is two Select
+presses and one Down press; all three key-tone data/acknowledgement/stop/release/
+cleanup sequences complete, with no remaining sound transaction. Final counts
+are 107 card APDUs, 1,414 context switches, 109,379 GUI stores, 60,800 LCD word
+writes, 37 capture opportunities and 23 changed frames. Protected NOR remains
+unchanged at every checkpoint. The process exits successfully after 498.4 host
+seconds. This is a full boot/navigation measurement, not a frame-rate claim.
+
+The final packed-display SHA256 is
+`878fb5c9f29684b33fd236d023b1ecbe7d781ea3761062f1f758376342daac5a`.
+Per-stage CPU/device summaries and PNGs are retained in that ignored directory;
+the log is `artifacts/ot715-final-menu-reset.log`. This independently confirms
+**MILESTONE_INTERACTIVE_MENU** and supersedes the earlier retained-guest
+qualification below. The complete menu run uses source; executable validation
+separately covers identical embedded modules and packaged runtime smoke checks.
+
+## Earlier retained-guest evidence
 
 Use the supported external KK188451 image, default OT compatibility settings
 and `--sim`. Its SHA256 is

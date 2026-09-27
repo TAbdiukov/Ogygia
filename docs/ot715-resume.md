@@ -15,8 +15,10 @@ invariance checked before continuing the stopped instruction. Physical
 Select/Down/Select then opens the carousel, selects SMS and opens its submenu.
 By 20690 there are 1,414 context switches, 24 changed frames and three complete
 key-tone lifecycles; protected NOR is unchanged. That retained process is
-closed. A final uninterrupted reset and remaining regression checks are in
-progress; consult [current status](../OT715_STATUS.md) for final results.
+closed. The final uninterrupted reset in `artifacts/ot715-final-menu-reset`
+independently reproduces all three actions through tick 20691, with 107 card
+transactions, three complete key tones and unchanged protected NOR. Its final
+SMS submenu was visually inspected. That process also exited successfully.
 
 Relevant changes are the channel-6 and board events (`4508acd`, `25c4117`,
 `7dd5333`), native key tones (`9570381`, `41b0f2d`), shared card/OT serial and
@@ -24,8 +26,15 @@ controls (`b51bcee`, `d58c5df`), native sound allocation/release (`7ab81aa`,
 `48c9dbc`), SIM idle resources (`861dc9d`) and audio disable (`3a64fc5`).
 The shared pending-hook filter (`9f6c079`) makes the measured short reset
 3.33x faster without changing emulated timing. Both current executables are
-built and their source/runtime audits pass; the final support-doc refresh is
-pending. Build outputs and firmware remain excluded from Git.
+built and their source/runtime audits pass. Build outputs and firmware remain
+excluded from Git; installed packages receive the current generated support
+documentation separately from the executable payload.
+
+All 3,780 originally collected regression cases were executed in two parts.
+Four stale OT test assumptions were repaired and passed focused reruns; no LG
+test failed. Two Windows symlink-privilege checks skipped. Both packaged LG
+display/input smoke checks and strict OT checks pass. See the current status
+for the exact validation scope and remaining unverified features.
 
 See [interactive boot](ot715-interactive-boot.md),
 [SIM controls](ot715-local-sim-controls.md),

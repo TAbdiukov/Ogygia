@@ -39,17 +39,18 @@ and all five phonebook records. Protected NOR remains unchanged. Standardized
 SLEEP receives `9000`; bounded resources `1309=5`/`130A=3` schedule native idle
 timers (34 observed requests by 14999), without injecting timer callbacks.
 
-The native audio-disable packet `035E 0000 0000` now completes at 16250.
-After updating only its host device adapter at the stopped header, the retained
-original guest reaches 19876 without a trap. Physical Select opens the menu;
-Down changes the highlight to SMS. Two key tones complete through native
-queues and IRQs. This establishes **MILESTONE_INTERACTIVE_MENU**, manually
-verified from native key consumption and the resulting original frames.
+Final source now passes an **uninterrupted fresh reset** in
+`artifacts/ot715-final-menu-reset`, including the native audio-disable packet
+`035E 0000 0000`. Select opens the original menu at 19063; Down highlights
+SMS at 19877; Select opens its submenu at 20691. Three key tones complete
+through native queues and IRQs. This establishes **MILESTONE_INTERACTIVE_MENU**,
+manually verified from native key consumption and the resulting original frames.
 
-The checkpoint has 1,368 context switches, 102,428 GUI stores, 57,795 LCD word
-writes and 22 changed frames. Protected NOR remains unchanged. This is a
-reset-origin retained-guest integration run; a separate uninterrupted reset
-with the final packaged executable is not yet claimed. See
+The final checkpoint has 107 card transactions, 1,414 context switches,
+109,379 GUI stores, 60,800 LCD word writes and 23 changed frames. There is no
+trap, mid-run code replacement or host-written CPU/RAM state. Protected NOR
+is unchanged at every checkpoint. The run used source verified identical to
+the rebuilt executables; separate packaged smoke checks also pass. See
 [interactive boot evidence](docs/ot715-interactive-boot.md).
 
 SIM activity changes heap order. Startup audio now follows bounded native
@@ -95,14 +96,22 @@ The shared pending-hook filter reduced a short equivalent reset from 3.075 s
 to 0.924 s (3.33x), with identical CPU/RAM/NOR/device state. It changes host
 callback overhead, not emulated device timing; this is not a frame-rate claim.
 
-Full regression is running in a completed prefix and its remaining tail.
-Two stale test fixtures have been corrected; the historical short-power-press
-idle check is being made explicit. Final results are pending. Both debug and
-release executables have been rebuilt from production checkpoint `3a64fc5`,
-with clean-staging and installed runtime self-tests passing. The package audit
-and LG firmware smoke checks remain in progress.
+All 3,780 collected regression cases ran across the original prefix and its
+remaining tail: 3,774 initially passed, four stale OT test assumptions failed,
+and two Windows symlink-privilege checks skipped. The analog caller, IRQ test
+device, resource-padding and default-idle expectations were corrected in tests
+and passed focused reruns. The native gate/IRQ contract and isolated idle
+IRQ/FIQ checks remain covered. No production behavior was relaxed for these
+repairs; no LG test failed. Logs: `artifacts/ot715-sep27-*-regression.log`.
 
-Next: complete final validation, then exercise local applications, games and
-settings persistence. See [SIM controls](docs/ot715-local-sim-controls.md),
+Both debug and release executables were rebuilt from production checkpoint
+`3a64fc5`. Staging/installed self-tests, all 54 OT and 104 total embedded source
+modules, native helper exports, strict OT checks and LG 400-quantum display/input
+checks pass. All 22 existing installed firmware/save/capture files are unchanged;
+clean packages contain no supplied firmware or runtime captures. Later commits
+change tests and documentation only.
+
+Next: exercise local applications, games and settings persistence. See
+[SIM controls](docs/ot715-local-sim-controls.md),
 [SIM evidence](docs/ot715-sim-serial.md), [sound allocation](docs/ot715-startup-stream-allocation.md),
 [performance](docs/ot715-host-performance.md) and [handoff](docs/ot715-resume.md).
