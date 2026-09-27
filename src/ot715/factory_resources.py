@@ -22,6 +22,7 @@ from .sound_feature import SOUND_FEATURE_FIELDS, SoundFeatureGuard
 from .sound_cleanup import SoundCleanupGuard
 from .dsp_factory_block import DSP_FACTORY_FIELDS, DspFactoryBlockGuard
 from .serial_baud import SERIAL_BAUD_FIELDS, SerialBaudGuard
+from .detection_resources import DETECTION_FIELDS, DetectionResourceGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -122,6 +123,7 @@ ANALOG_FIELDS = MappingProxyType({
     **ANALOG_FLAG_FIELDS,
     **ANALOG_CONTROL_FIELDS,
     **ANALOG_DELAY_FIELDS,
+    **DETECTION_FIELDS,
     0: struct.pack('<H', ANALOG_ANCHORS[0]), 1: struct.pack('<H', ANALOG_ANCHORS[1]),
     **{index: struct.pack('<4H', *([_normalized_voltage(value)] * 4))
        for index, value in ANALOG_THRESHOLD_MV.items()},
@@ -418,6 +420,7 @@ class FactoryResourceFallback:
         self.sound_cleanup = SoundCleanupGuard(self)
         self.dsp_factory_block = DspFactoryBlockGuard(self)
         self.serial_baud = SerialBaudGuard(self)
+        self.detection_resources = DetectionResourceGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
         machine.trace('bootstrap', 'factory_resource_fallback_enabled',
@@ -536,6 +539,8 @@ class FactoryResourceFallback:
             self.analog_control.field(index, length=length)
         if tag == 0x11 and index in ANALOG_DELAY_FIELDS:
             self.analog_delay.field(length=length)
+        if tag == 0x11 and index in DETECTION_FIELDS:
+            self.detection_resources.field(index, length=length)
         if tag == 0x30:
             self.task_resources.field(identifier, length=length)
         if tag == 0x13 and index in OUTPUT_FIELDS:
@@ -962,10 +967,12 @@ class FactoryResourceFallback:
                     sound_cleanup=self.sound_cleanup.snapshot(),
                     dsp_factory_block=self.dsp_factory_block.snapshot(),
                     serial_baud=self.serial_baud.snapshot(),
+                    detection_resources=self.detection_resources.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.detection_resources.close()
         self.sound_cleanup.close()
         self.serial_baud.close()
         self.dsp_factory_block.close()
