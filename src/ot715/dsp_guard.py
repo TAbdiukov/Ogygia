@@ -2,6 +2,7 @@
 from phoneemu.errors import Trap
 from .dsp_mailbox import DspMailbox
 from .sound_endpoint import SoundEndpoint
+from .key_sound_stream import KeySoundStream
 from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKET, PACKET_BYTES
 
 
@@ -179,10 +180,13 @@ class DspMailboxGuard:
         self.sound_cleanup_inflight = None
         self.sound_cleanup_consumed = 0
         self.sound_endpoint = SoundEndpoint(machine)
+        self.key_sound_stream = KeySoundStream(machine, self)
         self.transmitted_words = {}
 
     def __call__(self, packet):
         packet = tuple(packet)
+        if self.key_sound_stream.handles(packet):
+            return self.key_sound_stream.validate(packet, self.transmitted_words)
         if packet not in self.COMMANDS and not DspMailbox.is_stream_data(packet):
             raise Trap(f'OT715 offline DSP command is not modeled: {packet!r}')
         for address, expected in self.code:
@@ -292,6 +296,9 @@ class DspMailboxGuard:
         return True
 
     def staged(self, packet):
+        if self.key_sound_stream.handles(packet):
+            self.key_sound_stream.submitted(packet, self.transmitted_words)
+            return
         if tuple(packet) == self.SOUND_CLEANUP_BATCH:
             self(packet)
             if self.sound_cleanup_inflight is not None:
@@ -347,6 +354,10 @@ class DspMailboxGuard:
             self.parameter_inflight = (tuple(packet), pointer)
 
     def completed(self, packet):
+        if self.key_sound_stream.handles(packet):
+            self.key_sound_stream.completed(packet)
+            self.transmitted_words.clear()
+            return
         if tuple(packet) == self.SOUND_CLEANUP_BATCH:
             if self.sound_cleanup_inflight != tuple(packet):
                 raise Trap('OT715 DSP sound cleanup completion has no reserved authorization')
@@ -626,6 +637,9 @@ class DspMailboxGuard:
         return self.sound_endpoint.receive(packet)
 
     def reply_acknowledged(self, packet):
+        if self.key_sound_stream.reply_pending:
+            self.key_sound_stream.ack(packet)
+            return
         if self.sound_endpoint.reply_pending:
             self.sound_endpoint.ack(packet)
 

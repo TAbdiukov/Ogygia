@@ -21,7 +21,7 @@ class SoundCleanupGuard:
         (0x2EC88, 0x2ECA8), (0x2F338, 0x2F348),
     ))
 
-    def __init__(self, fallback):
+    def __init__(self, fallback, *, install_hooks=True):
         self.fallback, self.machine = fallback, fallback.machine
         self.code = [(start, fallback.raw[start + delta:end + delta])
                      for start, end, delta in self.RANGES]
@@ -29,9 +29,17 @@ class SoundCleanupGuard:
         self.queued = []
         self.inflight = None
         self.requests = self.enqueued = self.reserved = self.completions = 0
+        self.delegates_key_cleanup = install_hooks
         self.hooks = [self.machine._code_hook(observer, pc) for observer, pc in (
             (self.parameter, self.ENTRY), (self.copied, self.COPIED),
-            (self.returned, self.RETURN))]
+            (self.returned, self.RETURN))] if install_hooks else []
+
+    def _key_cleanup(self):
+        if not self.delegates_key_cleanup:
+            return None
+        mailbox = getattr(self.machine, 'dsp_mailbox', None)
+        stream = getattr(getattr(mailbox, 'guard', None), 'key_sound_stream', None)
+        return stream.cleanup if stream is not None and stream.starts else None
 
     def validate(self):
         # FactoryResourceFallback has already verified the exact original hash.
@@ -49,6 +57,9 @@ class SoundCleanupGuard:
         self.validate()
 
     def parameter(self, uc, address, size, data):
+        key = self._key_cleanup()
+        if key is not None:
+            return key.parameter(uc, address, size, data)
         machine, cpu = self.machine, self.machine.cpu
         if cpu.reg(14) != self.RETURN | 1:
             return  # Other original producers retain their separate policies.
@@ -68,6 +79,12 @@ class SoundCleanupGuard:
                         or (mailbox.stream_release_completions == 1
                             and mailbox.stream_release == guard.STREAM_RELEASE))):
             raise Trap('OT715 sound cleanup requires its acknowledged startup and accepted release')
+        stack = self._matching_context(0)
+        self.requests += 1
+        self.candidate = (stack, False)
+
+    def _matching_context(self, request_id):
+        machine, cpu = self.machine, self.machine.cpu
         stack, payload = cpu.reg(13), cpu.reg(4)
         if (stack & 3 or not 0x03000028 <= stack <= 0x031FFFE0
                 or payload & 3 or not 0x03000010 <= payload < 0x03200000
@@ -76,15 +93,17 @@ class SoundCleanupGuard:
                 or cpu.reg(7) != 0x1919 or machine.read(stack, 1) != b'\3'
                 or machine.u32(stack + 4) != payload - 0x10
                 or machine.read(payload - 4, 2) != b'\x19\x19'
-                or machine.read(payload, 1) != b'\0'
-                or machine.read(0x0307EBA7, 1) != b'\1'
+                or machine.read(payload, 1)[0] != request_id
+                or machine.read(0x0307EBA7, 1)[0] != ((request_id + 1) & 255)
                 or machine.read(0x0307EB98, 1) != b'\x0b'):
             raise Trap('OT715 sound cleanup requires its exact native matching1919 caller')
-        self.requests += 1
-        self.candidate = (stack, False)
+        return stack
 
     def copied(self, uc, address, size, data):
         if self.candidate is None:
+            key = self._key_cleanup()
+            if key is not None:
+                return key.copied(uc, address, size, data)
             return
         machine, cpu = self.machine, self.machine.cpu
         stack, copied = self.candidate
@@ -109,6 +128,9 @@ class SoundCleanupGuard:
 
     def returned(self, uc, address, size, data):
         if self.candidate is None:
+            key = self._key_cleanup()
+            if key is not None:
+                return key.returned(uc, address, size, data)
             return
         stack, copied = self.candidate
         cpu = self.machine.cpu
