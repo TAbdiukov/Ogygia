@@ -23,6 +23,7 @@ from .sound_cleanup import SoundCleanupGuard
 from .dsp_factory_block import DSP_FACTORY_FIELDS, DspFactoryBlockGuard
 from .serial_baud import SERIAL_BAUD_FIELDS, SerialBaudGuard
 from .detection_resources import DETECTION_FIELDS, DetectionResourceGuard
+from .key_sound_resources import KEY_SOUND_FIELDS, KeySoundResourceGuard
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -185,7 +186,7 @@ ALLOWED_FIELDS = MappingProxyType({
         # Original 027D6 reads these as booleans. Zero selects the native
         # 06008034=3 path and leaves optional 06000004 bit0100 untouched.
         # Their physical functions remain unknown; neither supplies status.
-        0x17: {**BOARD_OPTION_FIELDS, **SOUND_FIELDS},
+        0x17: {**BOARD_OPTION_FIELDS, **SOUND_FIELDS, **KEY_SOUND_FIELDS},
         0x1A: {0: PANEL_PROFILE}, 0x14: {**DSP_FACTORY_FIELDS, 0x17: b'\0'},
         # Two 22-byte rows keep 1901 naturally word-aligned. Original code
         # requests class1 for the CPU/middle domain and class0 for the third.
@@ -421,6 +422,7 @@ class FactoryResourceFallback:
         self.dsp_factory_block = DspFactoryBlockGuard(self)
         self.serial_baud = SerialBaudGuard(self)
         self.detection_resources = DetectionResourceGuard(self)
+        self.key_sound_resources = KeySoundResourceGuard(self)
         self.active = True
         machine.trace('hle', 'factory_resources_enabled', **self.snapshot())
         machine.trace('bootstrap', 'factory_resource_fallback_enabled',
@@ -547,6 +549,8 @@ class FactoryResourceFallback:
             self.output_resources.field(index, length=length)
         if tag == 0x17 and index in SOUND_FIELDS:
             self.sound_resources.field(index, length=length)
+        if tag == 0x17 and index in KEY_SOUND_FIELDS:
+            self.key_sound_resources.field(index, length=length)
         if tag == 0x10 and index in SOUND_FEATURE_FIELDS:
             self.sound_feature.field(index, length=length)
         if tag == 0x14 and index in DSP_FACTORY_FIELDS:
@@ -968,10 +972,12 @@ class FactoryResourceFallback:
                     dsp_factory_block=self.dsp_factory_block.snapshot(),
                     serial_baud=self.serial_baud.snapshot(),
                     detection_resources=self.detection_resources.snapshot(),
+                    key_sound_resources=self.key_sound_resources.snapshot(),
                     unsupported_fields='trap before original resource lookup',
                     original_firmware_modified=False)
 
     def close(self):
+        self.key_sound_resources.close()
         self.detection_resources.close()
         self.sound_cleanup.close()
         self.serial_baud.close()
