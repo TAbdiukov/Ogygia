@@ -8,6 +8,7 @@ from ot715.factory_resources import (
     ANALOG_FIELDS, ANALOG_ID_SAMPLE, ANALOG_INIT_PC, ANALOG_INVERSE_PC,
     ANALOG_TYPE_GLOBAL, ANALOG_TYPE_PCS,
 )
+from ot715.detection_resources import DETECTION_FIELDS
 from phoneemu.errors import Trap
 
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
@@ -32,6 +33,11 @@ def initialize_analog(machine):
 
 def test_external_analog_resource_widths_match_native_compiled_indices(analog):
     for index, expected in ANALOG_FIELDS.items():
+        if index in DETECTION_FIELDS:
+            # Context-bound detection thresholds are covered by the original
+            # classifier/width checks in test_ot715_detection_resources.py.
+            # An unrestricted ABI getter is deliberately rejected for them.
+            continue
         assert analog.call(0x03C215BC, 0, 0x1100 + index, 0x00100084) == 0
         pointer = analog.u32(0x00100084)
         assert analog.call(0x03C21620, 0, 0x1100 + index, 0x00100088) == 0

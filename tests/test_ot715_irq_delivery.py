@@ -38,6 +38,7 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     machine.flash_bus = SimpleNamespace(restore=lambda: None)
     machine.flash = SimpleNamespace(advance=lambda ticks: None)
     machine.serial = SimpleNamespace(advance=lambda ticks: None)
+    machine.aux_serial = SimpleNamespace(advance=lambda ticks: None)
     machine.dsp = DspControl()
     machine.frame_timer = FrameTimer()
     machine.display = SimpleNamespace(refresh_surface=lambda: None)
