@@ -8,10 +8,10 @@ All logical and UI codes in the table are decimal.
 
 | Contact (drive, sense) | Logical code | UI code | Game action | Interpretation |
 | --- | --- | --- | --- | --- |
-| `(0, 4)` | 15 | 12 | 0 | Ordinary contact; end-key label unconfirmed |
-| `(1, 4)` | 18 | 13 | 7 | Existing Select/confirm |
-| `(2, 4)` | 16 | 14 | 1 | Back, confirmed in the native SMS menu; text deletion untested |
-| `(3, 4)` | 24 | 15 | 0 | Ordinary contact; send-key label unconfirmed |
+| `(0, 4)` | 15 | 12 | 0 | Phone-symbol correspondence is a STRONG INFERENCE; firmware owns the action |
+| `(1, 4)` | 18 | 13 | 7 | Handset label OK; internal name `select` |
+| `(2, 4)` | 16 | 14 | 1 | Handset label C; internal name `back`; native menu return confirmed |
+| `(3, 4)` | 24 | 15 | 0 | Configurable shortcut path; physical identity unconfirmed |
 | `(4, 0)` | 25 | 12 | 0 | Separately queried startup contact; runtime power input unconfirmed |
 
 ## Confirmed original execution
@@ -69,6 +69,57 @@ the startup contact does not create an ordinary scanned event. The focused
 external run passed **71 tests with no skips** across the keypad and
 startup-key resource files. The named Back key is also covered by the
 original scanner and IRQ2 handler/exception-return tests in both ARM and
-Thumb states. Physical labels for End,
-Send and runtime Power remain unknown; no corresponding named keys or
-host bindings are added on the basis of the table alone.
+Thumb states. The later Phone addition extends those tests through the same
+original scan and IRQ paths: 58 cases passed, and the one host focus-loss
+case passed after its assertion was migrated to the shared window keymap
+API (59 total, no skips). Separate End, Send and runtime Power mappings
+remain unestablished.
+
+## Handset labels and the remaining contact
+
+The user's handset description establishes a joystick center labeled **OK**,
+a **C** key to its left, and one combined colored phone-symbol key to its
+right. Host labels use that evidence; internal `select` and `back` names
+remain compatible with existing input scripts. C's confirmed menu behavior
+is return/back. Text deletion remains untested and is never implemented by
+the host: the same physical contact reaches the original view's callback.
+
+`phone` exposes `(0, 4)` / logical15 as a **STRONG INFERENCE** of handset
+correspondence. The contact, scan result and UI translation are confirmed;
+its correspondence to the printed phone symbol is inferred from the user's
+description and the distinct native paths below. This does not establish
+separate Send/End contacts, a power-on/off gesture, or successful calls.
+No call, hangup, radio, network or power HLE is introduced.
+
+Additional binary evidence follows the native event path beyond the key
+translator. `03DF1184` and its table at `03E0002C` produce paired event bytes
+7/8 for UI12, 11/12 for UI14 and 22/23 for UI15. `03DF0B8A` writes packet
+event `6100` hex and category60. Native `03DC3768` and `03DC29C2` use the
+category tables at `03DF7CDC`, `03DF7EC6`, and `03DF7EE6` to obtain global
+UI event IDs 9/10, 13/14 and 24/25 respectively. These are paired input
+events; their complete short/long timing policy is not established here.
+
+The captured real menu state retains inherited context2, view19 hex.
+Native `03DC2076` resolves its original callback tables as follows:
+
+| Contact | Global UI event | Native callback and next action |
+| --- | --- | --- |
+| logical15 | 9 | `03D80BFA` → `03D80254`; requests context4/view119 when its state byte at `+3E` equals one |
+| logical15 | 10 | `03D80BF2` → `03D80236`; requests context4/view116 under the same condition |
+| logical24 | 24 | `03D80C2E` → `03D808CC`; reads setting `6260` hex with `03DDA14C`, then calls `03D806D4` |
+| logical24 | 25 | `03D80C36` → `03D808F0`; reads setting `6261` hex, then calls `03D806D4` |
+
+`03D806D4` selects among twenty shortcut actions. This makes logical24 a
+poor basis for a guessed Send/End key; it remains available only through
+explicit matrix coordinates. Views119/116 initialize through `03D58F98` and
+`03D58422`. They build record-selection/list interfaces using classes10/11,
+`03DCF526`, `03DCF754`, and `03DC6894`; `03DCF754` reads the retained-selection
+settings `6259`/`625B` hex. Their exact displayed titles and call/hangup
+semantics remain unverified, so the host uses the neutral name Phone.
+
+The C listing locates these relationships (`sub_3380254`, `sub_3380236`,
+`sub_33808CC`, `sub_33808F0`, `sub_3358F98`, `sub_3358422`). Raw instructions
+take precedence: for example, the listing folds the class argument of
+`sub_3358F98` to `FFFF`, while original `03D58FC4`/`03D58FD0` load the
+actual halfword at `0309C8AA`. The listing's `MEMORY[3D]` conditions likewise
+do not preserve the native base-pointer load and `+3E` byte access.

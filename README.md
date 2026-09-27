@@ -106,12 +106,13 @@ For new phone ports, see the [shared core and model boundaries](docs/architectur
 
 An independent ARMv4T OT-715 profile executes the original raw firmware from
 its reset vector through RTOS startup, graphics and an interactive menu.
-With default compatibility settings and `--sim`, Select opens the original
+With default compatibility settings and `--sim`, OK opens the original
 menu and the arrow keys navigate it; the SMS submenu has also been verified.
 Games and saved user settings remain under investigation.
-The OT window has a clickable keypad and joystick, Back, Reset, SIM insertion
-and integer LCD zoom. Its controls follow the W5200 host window's style while
-using OT-specific physical key contacts. See [OT window controls](docs/ot715-host-window.md).
+Both phones use a [shared host window](docs/shared-host-window.md) based on
+W5200's interface, including its Emulation menu and gray-heart credit.
+OT supplies its own clickable joystick, OK, C, Phone and numeric keys,
+Reset/SIM controls and LCD scale options. See [OT window controls](docs/ot715-host-window.md).
 The launcher recognizes this OT-715 raw layout from its ARM vectors and selects
 its separate loader automatically. Other images keep the LG default; filenames
 and extensions do not select a phone model. Explicit `--machine` or `--profile`
@@ -141,9 +142,11 @@ OT-715; LG is unchanged.
 For the local NTS test card, add `--sim`. In the OT window, **F9** inserts or
 ejects the card and restarts the original firmware, preserving phone storage.
 The SIM toolbar button performs the same action. Once startup completes,
-Enter/Select opens the menu; **Escape / Backspace / Back** returns from a submenu.
+Enter/OK opens the menu; **Escape / Backspace / C** returns from a submenu.
+The single **Phone / F2** contact is inferred from the handset's phone-symbol
+key; call/end semantics remain under investigation.
 Click and hold on-screen phone keys long enough for the firmware to scan them.
-**Reset** retains storage and the current card; **− / + / Auto** control LCD zoom.
+**Reset** retains storage and the current card; **Emulation → Scale** controls LCD zoom.
 `--no-sim` selects the default absent card; `--operator-name` changes the local
 provider name. This supplies card responses without cellular calls or network
 service. See [OT SIM controls](docs/ot715-local-sim-controls.md) and the status

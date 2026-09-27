@@ -8,6 +8,7 @@ import pytest
 from ot715.display import OT715Window as CompatibilityWindow
 from ot715.input import KEY_CONTACTS, Keypad
 from ot715.window import OT715Window
+from phoneemu.window import SharedPhoneWindow
 
 
 def frame_display(size=(100, 150)):
@@ -39,21 +40,23 @@ def key_rect(ui, key):
     return next(rect for rect, name, _ in ui.buttons if name == key)
 
 
-def test_display_compatibility_import_is_dedicated_ot_window():
+def test_display_compatibility_import_is_shared_shell_ot_adapter():
     assert CompatibilityWindow is OT715Window
+    assert issubclass(OT715Window, SharedPhoneWindow)
 
 
 @pytest.mark.parametrize('size', [(380, 440), (640, 480), (800, 600), (1280, 720)])
 @pytest.mark.parametrize('native', [(100, 150), (160, 104)])
 def test_small_and_large_layouts_keep_controls_and_integer_lcd_visible(window, size, native):
-    window.display = frame_display(native)
-    window.resize(size)
+    window.display.source = frame_display(native)
     window.set_scale('auto')
+    window.resize(size)
     window.present()
     bounds = window.screen.get_rect()
-    assert bounds.size == size
+    minimum = window.layout_size(window.scale)
+    assert bounds.size == tuple(max(requested, natural) for requested, natural in zip(size, minimum))
     assert bounds.contains(window.lcd_rect)
-    controls = [rect for rect, _, _ in window.buttons] + list(window.toolbar.values())
+    controls = [rect for rect, _, _ in window.buttons] + list(window.toolbar_actions.values()) + [window.menu_button]
     for index, rect in enumerate(controls):
         assert bounds.contains(rect) and rect.height >= 24
         assert not rect.colliderect(window.lcd_rect)
@@ -62,9 +65,34 @@ def test_small_and_large_layouts_keep_controls_and_integer_lcd_visible(window, s
     rgb = window.display.frames['main'].image
     expected = rgb.resize(window.lcd_rect.size, Image.Resampling.NEAREST).tobytes()
     assert window.pg.image.tobytes(window.screen.subsurface(window.lcd_rect), 'RGB') == expected
+    assert bounds.contains(window.footer_rect) and bounds.contains(window.status_rect)
+    assert bounds.contains(window.help_rect)
+    assert max(rect.bottom for rect, _, _ in window.buttons) < window.status_rect.top
+    assert not window.footer_rect.colliderect(window.lcd_rect)
+    assert window.FOOTER_TEXT == 'With 🩶 by Tim Abdiukov'
+    footer = window.pg.image.tobytes(window.screen.subsurface(window.footer_rect), 'RGB')
+    assert len(set(zip(footer[0::3], footer[1::3], footer[2::3]))) > 2
 
 
-@pytest.mark.parametrize('key', ['0', '1', '*', '#', 'up', 'down', 'left', 'right', 'select', 'back'])
+def test_shared_emulation_controls_keep_model_specific_capabilities_and_printed_labels(window):
+    labels = {key: label for _, key, label in window.buttons}
+    assert labels['select'] == 'OK' and labels['back'] == 'C'
+    assert labels['phone'] == 'Phone'
+    assert set(window.toolbar_actions) == {'reset', 'sim'}
+    assert set(window.menu_items) == {'scale'}
+    pg = window.pg
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.menu_button.center)
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=window.menu_button.center)
+    assert window.menu_open and not window.keypad.pressed
+    for rect in (window.scale_auto_rect, window.scale_minus_rect,
+                 window.scale_edit_rect, window.scale_plus_rect):
+        assert window.menu_rect.contains(rect)
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.scale_plus_rect.center)
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=window.scale_plus_rect.center)
+    assert window.scale_mode == 3 and not window.keypad.pressed
+
+
+@pytest.mark.parametrize('key', ['0', '1', '*', '#', 'up', 'down', 'left', 'right', 'select', 'back', 'phone'])
 def test_clickable_phone_keys_use_original_contacts_and_release_outside(window, key):
     pg = window.pg
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, key).center)
@@ -95,6 +123,20 @@ def test_escape_and_backspace_share_the_confirmed_back_contact(window):
     assert window.keypad.pressed == {(2, 4)}
     post(window, pg.KEYUP, key=pg.K_BACKSPACE)
     assert not window.keypad.pressed
+
+
+def test_f2_and_phone_button_share_matrix_ownership_without_host_call_action(window):
+    pg = window.pg
+    post(window, pg.KEYDOWN, key=pg.K_F2, unicode='')
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, 'phone').center)
+    assert window.keypad.pressed == set(KEY_CONTACTS['phone'])
+    assert window.keypad.transitions == 1
+    assert window.take_action() is None
+    post(window, pg.KEYUP, key=pg.K_F2)
+    assert window.keypad.held_keys == {'phone'}
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=(-1, -1))
+    assert not window.keypad.pressed and window.keypad.transitions == 2
+    assert window.take_action() is None
 
 
 def test_mouse_drag_off_and_window_leave_release_only_mouse_owner(window):
@@ -129,7 +171,7 @@ def test_focus_loss_releases_window_keys_and_ignores_os_repeats(window):
 @pytest.mark.parametrize('inserted', [False, True])
 def test_sim_button_requests_restart_once_and_preserves_card_until_host_handles_it(window, inserted):
     window.sim.inserted = inserted
-    pg, pos = window.pg, window.toolbar['sim'].center
+    pg, pos = window.pg, window.toolbar_actions['sim'].center
     for _ in range(2):
         post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() == ('eject_sim_requested' if inserted else 'insert_sim_requested')
@@ -148,15 +190,34 @@ def test_sim_button_requests_restart_once_and_preserves_card_until_host_handles_
 
 def test_reset_and_disabled_sim_are_host_actions_without_phone_keys(window):
     pg = window.pg
-    window.sim = None
-    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.toolbar['sim'].center)
+    window.rebind(frame_display(), Keypad(), sim=None)
+    assert not window.sim_available and window.sim_label == 'SIM unavailable'
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.toolbar_actions['sim'].center)
     assert window.take_action() is None
     post(window, pg.MOUSEBUTTONUP, button=1, pos=(0, 0))
     post(window, pg.KEYDOWN, key=pg.K_F9, unicode='')
     assert window.take_action() is None
-    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.toolbar['reset'].center)
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.toolbar_actions['reset'].center)
     assert window.take_action() == 'reset_requested'
     assert not window.keypad.pressed
+
+
+def test_reset_mouse_latch_survives_rebind_until_real_release(window):
+    pg = window.pg
+    post(window, pg.KEYDOWN, key=pg.K_1, unicode='1')
+    pos = window.toolbar_actions['reset'].center
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
+    assert window.take_action() == 'reset_requested' and not window.keypad.pressed
+    old = window.keypad
+    replacement = Keypad()
+    window.rebind(frame_display(), replacement, sim=window.sim)
+    pos = window.toolbar_actions['reset'].center
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
+    assert window.take_action() is None
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=pos)
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
+    assert window.take_action() == 'reset_requested'
+    assert not old.pressed and not replacement.pressed
 
 
 def test_rebind_releases_old_phone_and_retains_zoom_size_notice_independence(window):
@@ -191,8 +252,13 @@ def test_zoom_preserves_queued_keyup_and_original_pixel_capture(window):
     window.present()
     assert window.display.frames['main'].image.tobytes() == source
     pg.event.post(pg.event.Event(pg.VIDEORESIZE, size=(640, 480), w=640, h=480))
-    assert window.pump() and window.screen.get_size() == (640, 480)
-    assert window.lcd_rect.height <= window.controls_rect.height
+    assert window.pump()
+    assert window.screen.get_size() == tuple(max(requested, natural) for requested, natural
+                                             in zip((640, 480), window.layout_size(3)))
+    assert window.scale == 3
+    assert window.lcd_rect.bottom < window.status_rect.top
+    expected = window.display.frames['main'].image.resize(window.lcd_rect.size, Image.Resampling.NEAREST)
+    assert pg.image.tobytes(window.screen.subsurface(window.lcd_rect), 'RGB') == expected.tobytes()
 
 
 def test_quit_releases_keys_and_stops_processing_later_events(window):
@@ -212,6 +278,23 @@ def test_resize_failure_closes_host_display_and_releases_owned_keys(window, monk
     monkeypatch.setattr(pg.display, 'set_mode', fail)
     with pytest.raises(OSError, match='OT715 display resize failed: video mode unavailable'):
         window.resize((900, 700))
+    assert window.closed and not window.keypad.pressed and not pg.display.get_init()
+
+
+def test_scale_menu_resize_failure_closes_display_and_releases_owned_keys(window, monkeypatch):
+    pg = window.pg
+    post(window, pg.KEYDOWN, key=pg.K_1, unicode='1')
+    # Opening the shared menu releases phone ownership; the failed zoom must
+    # also close SDL cleanly rather than leaking a partially usable window.
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.menu_button.center)
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=window.menu_button.center)
+    assert not window.keypad.pressed
+    def fail(*args, **kwargs):
+        raise pg.error('video mode unavailable')
+    monkeypatch.setattr(pg.display, 'set_mode', fail)
+    pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=window.scale_plus_rect.center))
+    with pytest.raises(OSError, match='OT715 display resize failed: video mode unavailable'):
+        window.pump()
     assert window.closed and not window.keypad.pressed and not pg.display.get_init()
 
 

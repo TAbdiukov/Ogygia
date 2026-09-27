@@ -1,5 +1,52 @@
 # OT-715 work handoff
 
+## Shared-window checkpoint, 2026-09-27
+
+Both phones now use `phoneemu.window.SharedPhoneWindow` with immutable
+per-phone definitions. LG's host layout/features are preserved; OT supplies
+OK/C/Phone labels, physical contacts, Reset/SIM and scale controls. The common
+footer reads “With 🩶 by Tim Abdiukov.” Internal `select`/`back` names remain
+compatible. Phone contact15 is explicitly a strong inference of the handset
+symbol; logical24 is a configurable shortcut and stays unnamed. No call/end
+or power HLE is added. See [shared UI](shared-host-window.md) and
+[special-key evidence](ot715-special-keys.md).
+
+Current validation: 174 shared/LG host checks passed without skips; 282 OT
+checks passed with two existing Windows symlink skips. LG native-frame host
+output is byte-identical before/after extraction. New shared-window QA uses
+existing native captures and exact-pixel comparisons; it is separate from a
+fresh full boot with this renderer. Package checkpoint details are in
+[current status](../OT715_STATUS.md).
+
+Native progress reached the Killer Expo launcher at tick27389 through mouse
+OK in the earlier host window. The retained diagnostic process then exited
+on a Windows command-file sharing error before New game was selected; there
+was no firmware trap. All 34 native checkpoints preserve protected NOR.
+Games work is recorded in [runtime findings](ot715-games-ui-progress.md).
+Next: select New game and verify gameplay, then settings/save persistence.
+The helper needs atomic command publication and sharing-error retries; the
+production window/session does not use that mailbox file.
+
+## Host controls checkpoint, 2026-09-27
+
+Production `9aeed4c` adds an OT-only pygame control panel: clickable numeric
+keys/joystick, Back, Reset, SIM insertion/ejection and integer zoom. It keeps
+the original LCD visible after a firmware diagnostic; only host actions run
+until reset/close. Committed NOR and card files survive Reset, including
+read-only sessions deliberately ignoring stale saved files. LG and generic
+production code are unchanged. See [host window](ot715-host-window.md).
+
+Back `(drive=2,sense=4)` is now confirmed: original IRQ/scanner/translation
+produces logical16/UI14, returning the SMS submenu to the carousel. Escape
+and Backspace use this physical contact. End/Send/Power and text deletion
+remain unproven. See [special keys](ot715-special-keys.md).
+
+Validation: 266 selected OT cases passed with two existing Windows symlink
+skips; after the stale-file reset fix, all 28 reset/SIM integration cases
+passed. The unchanged LG host/display/session selection passed 112 cases.
+Builds and later native Games/window evidence are tracked in the current
+[status](../OT715_STATUS.md); do not infer a playable game from its splash.
+
 ## Resumed checkpoint, 2026-09-27
 
 **Original interactive menus now work with the local NTS SIM.** The user

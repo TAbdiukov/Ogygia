@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import sys
 from types import SimpleNamespace
 
 import pytest
@@ -246,29 +245,29 @@ def test_ot715_window_numeric_input_and_close_releases_keys(tmp_path, monkeypatc
 
 @pytest.mark.parametrize('failure', ['init', 'set_mode', 'set_caption'])
 def test_ot715_window_initialization_failure_releases_display(monkeypatch, failure):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    import pygame
+    pygame.display.quit()
     calls = []
-
-    class DisplayError(Exception):
-        pass
-
-    cause = DisplayError('video device unavailable')
+    cause = pygame.error('video device unavailable')
 
     def operation(name):
+        original = getattr(pygame.display, name)
         def run(*args, **kwargs):
             calls.append(name)
             if name == failure:
                 raise cause
+            return original(*args, **kwargs)
         return run
-
-    fake_display = SimpleNamespace(**{name: operation(name) for name in
-                                     ('init', 'set_mode', 'set_caption', 'quit')})
-    monkeypatch.setitem(sys.modules, 'pygame', SimpleNamespace(error=DisplayError,
-                                                              display=fake_display, RESIZABLE=16))
+    for name in ('init', 'set_mode', 'set_caption', 'quit'):
+        monkeypatch.setattr(pygame.display, name, operation(name))
     with pytest.raises(OSError, match='OT715 display initialization failed: video device unavailable') as caught:
         OT715Window(SimpleNamespace(frames={}), Keypad())
     expected = ['init', 'set_mode', 'set_caption']
     assert calls == expected[:expected.index(failure) + 1] + ['quit']
     assert caught.value.__cause__ is cause
+    assert not pygame.display.get_init()
 
 
 def test_external_firmware_key_table_and_dynamic_surface_evidence():

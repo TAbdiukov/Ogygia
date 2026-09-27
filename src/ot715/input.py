@@ -40,6 +40,11 @@ KEY_CONTACTS["select"] = frozenset(((1, 4),))
 # Original matrix -> logical16 -> UI14; a physical press/release returns
 # the native SMS submenu to its carousel. Text deletion remains unverified.
 KEY_CONTACTS["back"] = frozenset(((2, 4),))
+# STRONG INFERENCE: correspondence to the handset's combined phone-symbol
+# key. This contact/logical15/UI12 path is binary-confirmed and distinct from
+# logical24's configurable shortcut. Native firmware decides its action;
+# this name provides no call, hangup, power or networking implementation.
+KEY_CONTACTS["phone"] = frozenset(((0, 4),))
 KEY_CONTACTS.update({
     key: frozenset(((3, row),)) | frozenset((1, bit) for bit in range(5) if mask & (1 << bit))
     for key, (row, mask, code) in JOYSTICK_SCANS.items()
@@ -49,6 +54,7 @@ KEY_LOGICAL_CODES = {key: int(key) if key.isdigit() else {"*": 10, "#": 11}[key]
 KEY_LOGICAL_CODES.update({key: code for key, (_, _, code) in JOYSTICK_SCANS.items()})
 KEY_LOGICAL_CODES["select"] = 18
 KEY_LOGICAL_CODES["back"] = 16
+KEY_LOGICAL_CODES["phone"] = 15
 
 
 class Keypad:

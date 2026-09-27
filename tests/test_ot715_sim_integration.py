@@ -120,11 +120,13 @@ def test_f9_requests_visible_sim_restart_without_fabricating_key_or_card_event(t
     window = OT715Window(OT715Display(tmp_path), keypad, scale=1, sim=card)
     try:
         pg = window.pg
-        assert ('Eject SIM' if inserted else 'Insert NTS SIM') in pg.display.get_caption()[0]
+        assert window.sim_label == ('Eject SIM (F9)' if inserted else 'Insert SIM (F9)')
+        assert window.sim_operator_name == 'NTS'
+        assert 'Alcatel OT-715' in pg.display.get_caption()[0]
         for _ in range(2):
             pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_F9, unicode=''))
         assert window.pump()
-        assert 'Restarting' in pg.display.get_caption()[0]
+        assert window.status.startswith('Restarting phone')
         assert window.take_action() == ('eject_sim_requested' if inserted else 'insert_sim_requested')
         assert window.take_action() is None
         assert not keypad.pressed
@@ -165,7 +167,7 @@ def test_f9_latch_and_event_queue_survive_phone_rebind(tmp_path, monkeypatch, qu
             pg.event.post(pg.event.Event(pg.KEYUP, key=pg.K_F9))
         window.rebind(OT715Display(tmp_path), new_keypad, sim=new_card)
         assert not old_keypad.pressed and not new_keypad.pressed
-        assert 'Eject SIM' in pg.display.get_caption()[0]
+        assert window.sim_label == 'Eject SIM (F9)'
         assert window._sim_key_down
         if not queued_keyup:
             pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_F9, unicode='', repeat=True))

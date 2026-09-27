@@ -81,7 +81,7 @@ def test_host_arrows_and_duplicate_select_keys_release_on_focus_loss(tmp_path, m
         assert keypad.held_keys == {'select'}
         pg.event.post(pg.event.Event(pg.WINDOWFOCUSLOST))
         window.pump()
-        assert not window.held and not keypad.pressed
+        assert not window.keymap.pressed and not keypad.held_keys and not keypad.pressed
     finally:
         window.close()
 
@@ -234,7 +234,7 @@ def test_external_native_select_translation_and_list_confirmation(native_keypad)
     ('both', [0x03C0A657, 0x03C0A601]), ('empty', []),
 ])
 @pytest.mark.parametrize('thumb', [False, True], ids=['ARM', 'Thumb'])
-@pytest.mark.parametrize('key', ['1', 'back'])
+@pytest.mark.parametrize('key', ['1', 'back', 'phone'])
 def test_external_irq2_handler_consumes_cause_queues_original_callbacks_and_returns(cause, callbacks, thumb, key):
     filename = os.environ.get('OT715_FIRMWARE')
     if not filename:
