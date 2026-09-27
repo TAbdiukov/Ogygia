@@ -174,14 +174,21 @@ def test_added_baud_byte_consumes_padding_without_moving_other_records(abi, monk
     node, size = record['node'], record['size']
     start = node - resources.SYNTHETIC_BASE
     current = abi.read(resources.SYNTHETIC_BASE, len(previous))
-    assert size == 112
+    # The typed 1309/130A fields enlarge the current tag13 baseline to 116;
+    # adding only 131E must still consume padding without moving any record.
+    assert size == 116
     assert previous[:start] == current[:start]
     assert previous[start + size:] == current[start + size:]
     old_indices = struct.unpack_from('<33H', previous, record['index_table'] - resources.SYNTHETIC_BASE)
     new_indices = struct.unpack('<33H', abi.read(record['index_table'], 66))
     assert new_indices[:31] == old_indices[:31]
     assert new_indices[31:] == tuple(index + 1 for index in old_indices[31:])
-    assert current[start + size - 2:start + size] == bytes(2)
+    old_end, new_end = start + 4 + old_indices[-1], start + 4 + new_indices[-1]
+    assert new_end == old_end + 1
+    old_pad_len, new_pad_len = start + size - old_end, start + size - new_end
+    assert new_pad_len >= 0 and old_pad_len == new_pad_len + 1
+    assert previous[old_end:start + size] == bytes(old_pad_len)
+    assert current[new_end:start + size] == bytes(new_pad_len)
 
 
 def test_serial_observer_close_removes_only_owned_hooks(abi):
