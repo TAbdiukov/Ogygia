@@ -92,8 +92,14 @@ passed, four stale OT test assumptions failed and then passed corrected focused
 reruns, and two Windows symlink checks skipped. No LG test failed. The full
 suite was not repeated for each UI increment.
 
-The prior executable checkpoint `9aeed4c` predates the shared-window extraction.
-Current-source rebuild and package verification are in progress.
+Debug and release executables now contain shared-window production checkpoint
+`ca241cc`. All 55 OT and 106 total project modules match source. Staged and
+installed runtime self-tests, native helper exports/ABI, actual windowed OT
+Thumb boot, strict OT checks and LG 400-quantum display/input checks pass in
+both packages. LG LCD hashes are unchanged. All 22 current installed
+firmware/save/capture files are preserved; clean packages contain no supplied
+inputs or runtime captures. Package report:
+`artifacts/unified-phone-ui-package-checkpoint.json`.
 
 Next: choose New game in the original Games launcher, prove an actual game
 screen and input response, then verify settings/game state across process

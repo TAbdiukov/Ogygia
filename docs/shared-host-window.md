@@ -59,5 +59,22 @@ menu/footer and display-failure cleanup. The full LG firmware regression was
 not repeated for each UI increment; the preceding full checkpoint remains
 documented in [status](../OT715_STATUS.md).
 
+Debug and release packages from production commit `ca241cc` pass source
+identity checks for all 106 embedded project modules, native helper ABI/export
+checks and staged/installed runtime self-tests. Each also opens the shared OT
+window under SDL's dummy driver and reaches the native Thumb bootstrap,
+preserves strict OT diagnostics, and passes a bounded LG display/input run.
+All 22 current installed input/save/capture files retain their prebuild hashes.
+Clean package audits exclude supplied firmware, references and runtime captures.
+
+| Executable | SHA256 |
+| --- | --- |
+| Debug | `4fa4182f2e4c53fff9f14d413967da1d07b0f711da0ad2ac2ae6b65b00d4de5b` |
+| Release | `9c6608936a5ba0918b2431426e73d5618927ca38d621be9800d5f6c0a58be83a` |
+
+Detailed package evidence is local to
+`artifacts/unified-phone-ui-package-checkpoint.json`; build outputs and
+firmware remain outside commits.
+
 See [OT controls and evidence](ot715-host-window.md),
 [LG controls](controls.md) and [architecture](architecture.md).

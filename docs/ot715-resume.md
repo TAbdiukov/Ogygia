@@ -2,6 +2,12 @@
 
 ## Shared-window checkpoint, 2026-09-27
 
+Production checkpoint `ca241cc` is pushed and included in both rebuilt
+debug/release packages. Source/runtime/native-helper and clean-package audits,
+windowed OT startup and bounded LG display/input checks pass. All 22 current
+installed firmware/save/capture files are preserved. Later changes only record
+these results and refresh packaged support documents.
+
 Both phones now use `phoneemu.window.SharedPhoneWindow` with immutable
 per-phone definitions. LG's host layout/features are preserved; OT supplies
 OK/C/Phone labels, physical contacts, Reset/SIM and scale controls. The common
