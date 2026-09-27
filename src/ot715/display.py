@@ -129,7 +129,7 @@ class LCDWriteBus:
         updated = (old & mask) | (value & ~mask & 0xFFFF)
         self.gram[address] = updated
         self.gram_writes += 1
-        self.display.observe_lcd_word(address, updated, ~mask & 0xFFFF, **self.context())
+        self.display.observe_lcd_word(address, updated, ~mask & 0xFFFF)
         # Native 03C1AD20 sends successive source words and advances logical X.
         # No wrapping behavior is inferred beyond the final visible column.
         self.cursor -= 32
@@ -296,11 +296,11 @@ class OT715Display(Display):
                 self._gui_pointer() != surface.framebuffer):
             return
         self.gui_writes += 1
-        rows = set()
-        for word in range(offset // 2, (offset + width - 1) // 2 + 1):
-            first = (word // LCD_WIDTH) * 8 - GUI_TOP_PADDING
-            rows.update(range(max(0, first), min(LCD_HEIGHT, first + 8)))
         if self.source == 'gui_surface':
+            rows = set()
+            for word in range(offset // 2, (offset + width - 1) // 2 + 1):
+                first = (word // LCD_WIDTH) * 8 - GUI_TOP_PADDING
+                rows.update(range(max(0, first), min(LCD_HEIGHT, first + 8)))
             first = not self.dirty
             self.dirty = True
             self.dirty_rows.update(rows)

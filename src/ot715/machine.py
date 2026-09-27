@@ -249,8 +249,8 @@ class OT715Machine(CoreMachine):
             uc.emu_stop()
 
     def context(self):
-        cpsr = self.cpu.cpsr
-        return dict(pc=self.cpu.reg(15), state='Thumb' if cpsr & 32 else 'ARM',
+        pc, cpsr = self.cpu.execution_position()
+        return dict(pc=pc, state='Thumb' if cpsr & 32 else 'ARM',
                     mode=cpsr & 31, emulated_time=getattr(self, 'time', 0),
                     time_unit='deterministic device ticks')
 

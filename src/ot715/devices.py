@@ -4,6 +4,8 @@ from phoneemu.errors import Trap
 
 
 class Devices:
+    ROUTE_CACHE_LIMIT = 256
+
     def __init__(self, machine):
         self.machine = machine
         self.shadow = {}
@@ -14,13 +16,24 @@ class Devices:
         # Original 03c40d20 then performs its real data copy.
         self.reset_values = {0x0600080C: (0, 4)}
         self.routes = []
+        self._route_cache = {}
 
     def route(self, start, end, device):
         self.routes.append((start, end, device))
+        self._route_cache.clear()
 
     def _device(self, address, size):
+        key = (address, size)
+        cached = self._route_cache.get(key)
+        if cached is not None:
+            return cached
         for start, end, device in self.routes:
             if start <= address and address + size <= end:
+                # Cache only exact, successfully routed transactions. Retain
+                # ordered overlap/crossing checks on every new address/width;
+                # never cache unknown/shadow traffic or a failed lookup.
+                if device is not None and len(self._route_cache) < self.ROUTE_CACHE_LIMIT:
+                    self._route_cache[key] = device
                 return device
             if address < end and start < address + size:
                 raise Trap(f'OT715 MMIO access crosses device boundary: {address:#010x}/{size}')

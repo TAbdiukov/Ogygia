@@ -129,6 +129,13 @@ class FlashBus:
         try:
             self._callback_depth += 1
             physical = self._translate(mapping, address, width)
+            if self.flash.state == 'ARRAY' and self.flash.pending is None and not self._pending:
+                # The synchronized mapping already contains the committed NOR
+                # array. Ordinary loads need access validation, not two copies
+                # of the same bytes through read()/array_read(). Keep queued
+                # overlays and every command/status phase on the full path.
+                self.flash._extent(physical, width)
+                return
             value = self.flash.read(physical, width)
             committed = self.flash.array_read(physical, width)
             if value != committed:

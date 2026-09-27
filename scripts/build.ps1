@@ -1,4 +1,4 @@
-param([ValidateSet("debug","release")][string]$Mode="debug")
+param([ValidateSet("debug","release")][string]$Mode="debug", [switch]$NoInstall)
 $ErrorActionPreference = "Stop"
 
 function Move-ObsoleteNativeHook {
@@ -60,6 +60,12 @@ foreach ($taskDirectory in @("licenses","profiles","examples","docs")) {
     if (Test-Path -LiteralPath $taskDirectory) { Copy-Item -LiteralPath $taskDirectory -Destination $taskPackage -Recurse -Force }
 }
 $taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"
+if ($NoInstall) {
+    # Keep a running installed phone and its saves untouched. The staged
+    # directory is a complete, self-tested portable package.
+    Write-Output "Clean package (installation skipped): $taskPackage"
+    exit 0
+}
 New-Item -ItemType Directory -Path $taskOutput -Force | Out-Null
 $taskObsoleteNative = Move-ObsoleteNativeHook -Package $taskPackage -Installed $taskOutput -Backup (Join-Path $taskStageRoot "obsolete-generated")
 # Merge only the clean package's generated files. Unrelated files in dist,

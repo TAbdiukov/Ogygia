@@ -14,6 +14,8 @@ from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_MEM_READ, UC_
 from unicorn.arm_const import *
 from dataclasses import dataclass, asdict
 from typing import Protocol
+import ctypes
+from unicorn.unicorn_py3 import unicorn as binding
 
 from .errors import Trap
 from .native_hooks import NativeHooks
@@ -141,6 +143,13 @@ class UnicornCPU:
         self.arm7_unaligned = arm7_unaligned
         mode = UC_MODE_ARM | (UC_MODE_BIG_ENDIAN if self.model.endianness == "big" else 0)
         self.uc = Uc(UC_ARCH_ARM, mode)
+        # Fixed-width ARM registers used together by bus diagnostics. Reuse
+        # the C API's argument buffers, never the register values: each call
+        # below still reads the current architectural PC and full CPSR.
+        self._position_ids = (ctypes.c_int * 2)(UC_ARM_REG_PC, UC_ARM_REG_CPSR)
+        self._position_values = (ctypes.c_uint32(), ctypes.c_uint32())
+        self._position_pointers = (ctypes.c_void_p * 2)(
+            *(ctypes.addressof(value) for value in self._position_values))
         self.uc.ctl_set_cpu_model(_BACKEND_MODELS[self.model.backend_model][0])
         # Preserve backend privileged reset state; do not apply firmware's CPSR.
         if self.cpsr & 0x1F == 0x10:
@@ -259,6 +268,19 @@ class UnicornCPU:
 
     @property
     def cpsr(self): return self.uc.reg_read(UC_ARM_REG_CPSR)
+    def execution_position(self):
+        """Read (PC, CPSR) together without per-poll binding allocations.
+
+        Like guest execution, this reader is owned by the CPU's host thread.
+        The backend batch read cannot enter guest callbacks; returned Python
+        integers remain independent of the reusable argument buffers.
+        """
+        error = binding.uclib.uc_reg_read_batch(self.uc._uch, self._position_ids,
+                                              self._position_pointers, 2)
+        if error:
+            raise UcError(error)
+        return self._position_values[0].value, self._position_values[1].value
+
     def reg(self, n): return self.uc.reg_read(REGS[n])
     def set_reg(self, n, v): self.uc.reg_write(REGS[n], v & MASK32)
     def branch(self, address):

@@ -242,9 +242,130 @@ def test_only_committed_program_data_is_persisted_and_loaded_into_mappings(tmp_p
 
 def test_device_exception_never_escapes_through_ctypes_callback():
     core, flash, bus = board()
+    flash.state = 'QUERY'  # A device response, rather than an ordinary array load.
     def failed_read(address, width):
         raise ValueError('deliberate device failure')
     flash.read = failed_read
     with pytest.raises(Trap, match='ValueError: deliberate device failure'):
         instruction(core, bus, 0xE1D010B0, address=BASE)
     assert core.read(BASE, SIZE) == bytes([0xFF]) * SIZE
+
+
+@pytest.mark.parametrize('view', [BASE, ALIAS])
+@pytest.mark.parametrize('opcode,width', [(0xE5D01000, 1), (0xE1D010B0, 2), (0xE5901000, 4)])
+def test_quiescent_array_native_loads_use_mapped_bytes_after_validation(monkeypatch, view, opcode, width):
+    baseline = bytearray([0xFF]) * SIZE
+    baseline[0x100:0x104] = b'\x12\x34\x56\x78'
+    core, flash, bus = board(initial=bytes(baseline))
+    validated = []
+    original_extent = flash._extent
+    def extent(address, size):
+        validated.append((address, size))
+        return original_extent(address, size)
+    def unexpected_read(*args):
+        pytest.fail('Quiescent native array load should use synchronized mapped bytes')
+    monkeypatch.setattr(flash, '_extent', extent)
+    monkeypatch.setattr(flash, 'read', unexpected_read)
+    monkeypatch.setattr(flash, 'array_read', unexpected_read)
+    try:
+        instruction(core, bus, opcode, address=view + 0x100)
+        assert core.cpu.reg(1) == int.from_bytes(baseline[0x100:0x100 + width], 'little')
+        assert validated == [(BASE + 0x100, width)]
+        assert flash.state == 'ARRAY' and flash.pending is None
+        assert not bus._pending and not bus._restore_gate.active
+        assert bus._callback_depth == 0 and core.pending is None
+    finally:
+        bus.close()
+
+
+@pytest.mark.parametrize('offset,width,reason', [
+    (0x100, 3, 'unsupported OT715 NOR access'),
+    (0x100, 8, 'unsupported OT715 NOR access'),
+    (0x100, True, 'unsupported OT715 NOR access'),
+    (SIZE - 1, 2, 'crosses mapped view'),
+    (-1, 1, 'crosses mapped view'),
+])
+def test_quiescent_fast_path_retains_extent_and_width_failures(offset, width, reason):
+    core, flash, bus = board()
+    try:
+        # Direct callback isolates range/width diagnostics from Unicorn's own
+        # instruction restrictions and unmapped-page handling.
+        bus._read(core.uc, 0, ALIAS + offset, width, 0, bus.mappings[1])
+        assert core.pending[0] == 'trap' and reason in core.pending[1]
+        assert core.read(BASE, SIZE) == core.read(ALIAS, SIZE) == bytes([0xFF]) * SIZE
+        assert flash.state == 'ARRAY' and flash.pending is None
+        assert not bus._pending and bus._callback_depth == 0
+    finally:
+        bus.close()
+
+
+@pytest.mark.parametrize('phase', ['UNLOCK1', 'PROGRAM', 'AUTOSELECT', 'QUERY', 'BUSY', 'overlay'])
+def test_nonquiescent_reads_keep_device_response_path(monkeypatch, phase):
+    core, flash, bus = board(manufacturer_id=0x1234, device_id=0x5678,
+                              query_words={0: 0x0051}, busy_reads=2)
+    if phase == 'BUSY':
+        program(core, bus, BASE + 0x100, 0x1234)
+    elif phase == 'overlay':
+        bus._queue_restore(bus.mappings[0], BASE + 0x100, 2)
+    else:
+        flash.state = phase
+    calls = []
+    original_read = flash.read
+    def observed_read(address, width):
+        calls.append((address, width))
+        return original_read(address, width)
+    monkeypatch.setattr(flash, 'read', observed_read)
+    try:
+        address = BASE if phase in ('AUTOSELECT', 'QUERY') else BASE + 0x100
+        # No intervening code hook may drain the deliberately queued overlay.
+        bus._read(core.uc, 0, address, 2, 0, bus.mappings[0])
+        assert calls == [(address, 2)] and core.pending is None
+        assert bus._callback_depth == 0
+        if phase == 'BUSY':
+            assert flash.pending.reads_remaining == 1
+    finally:
+        bus.close()
+
+
+def test_program_completion_returns_to_validated_array_path(monkeypatch):
+    core, flash, bus = board(busy_reads=1)
+    program(core, bus, ALIAS + 0x100, 0x1234)
+    calls = []
+    original_read = flash.read
+    def observed_read(address, width):
+        calls.append((address, width))
+        return original_read(address, width)
+    monkeypatch.setattr(flash, 'read', observed_read)
+    try:
+        instruction(core, bus, 0xE1D010B0, address=ALIAS + 0x100)
+        assert flash.pending is not None and flash.pending.reads_remaining == 0
+        instruction(core, bus, 0xE1D010B0, address=BASE + 0x100)
+        assert core.cpu.reg(1) == 0x1234 and flash.completed == 1
+        assert flash.state == 'ARRAY' and flash.pending is None
+        assert len(calls) == 2
+        instruction(core, bus, 0xE1D010B0, address=ALIAS + 0x100)
+        assert core.cpu.reg(1) == 0x1234 and len(calls) == 2
+        assert core.read(BASE + 0x100, 2) == core.read(ALIAS + 0x100, 2) == b'\x34\x12'
+        assert not bus._pending
+    finally:
+        bus.close()
+
+
+def test_quiescent_arm7_unaligned_load_keeps_corrected_device_reader(monkeypatch):
+    baseline = bytearray([0xFF]) * SIZE
+    baseline[0x100:0x104] = b'\x12\x34\x56\x78'
+    core, flash, bus = board(initial=bytes(baseline))
+    calls = []
+    original_read = flash.read
+    def observed_read(address, width):
+        calls.append((address, width))
+        return original_read(address, width)
+    monkeypatch.setattr(flash, 'read', observed_read)
+    try:
+        instruction(core, bus, 0xE5901000, address=ALIAS + 0x101)
+        assert core.cpu.unaligned_loads == 1 and core.cpu.reg(1) == 0x12785634
+        assert calls == [(BASE + 0x100, 4)]
+        assert core.read(BASE + 0x100, 4) == core.read(ALIAS + 0x100, 4) == b'\x12\x34\x56\x78'
+        assert flash.state == 'ARRAY' and flash.pending is None and not bus._pending
+    finally:
+        bus.close()

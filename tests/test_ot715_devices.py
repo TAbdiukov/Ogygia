@@ -94,3 +94,90 @@ def test_routed_device_receives_original_width_and_unknown_neighbor_stays_strict
     assert events[-1][2]['width'] == 2
     assert events[-1][2]['value'] == 0xFFFF
     assert events[-1][2]['pc'] == 0x03C01234
+
+
+class CountedRoutes(list):
+    def __init__(self):
+        super().__init__()
+        self.lookups = 0
+
+    def __iter__(self):
+        self.lookups += 1
+        return super().__iter__()
+
+
+def test_cached_route_still_calls_device_and_records_every_transaction(bus):
+    device, events = bus
+    device.routes = CountedRoutes()
+    transactions = []
+    peripheral = SimpleNamespace(
+        read=lambda address, width: transactions.append(('read', address, width)) or len(transactions),
+        write=lambda address, width, value: transactions.append(('write', address, width, value)))
+    device.route(UNKNOWN, UNKNOWN + 4, peripheral)
+    assert device.read(UNKNOWN, 2) == 1
+    assert device.read(UNKNOWN, 2) == 2
+    device.write(UNKNOWN, 2, 0xABCD)
+    assert device.read(UNKNOWN, 2) == 4
+    assert device.routes.lookups == 1
+    assert transactions == [('read', UNKNOWN, 2), ('read', UNKNOWN, 2),
+                            ('write', UNKNOWN, 2, 0xABCD), ('read', UNKNOWN, 2)]
+    assert len(device.recent) == len(events) == 4
+    assert (device.reads, device.writes) == (3, 1)
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_route_cache_preserves_first_overlap_and_crossing_precedence(bus, reverse):
+    device, _ = bus
+    narrow, broad = object(), object()
+    routes = [(UNKNOWN + 2, UNKNOWN + 4, narrow), (UNKNOWN, UNKNOWN + 8, broad)]
+    for route in reversed(routes) if reverse else routes:
+        device.route(*route)
+    expected = broad if reverse else narrow
+    for _ in range(2):
+        assert device._device(UNKNOWN + 2, 2) is expected
+        assert device._device(UNKNOWN, 1) is broad
+        assert device._device(UNKNOWN + 4, 4) is broad
+        assert device._device(UNKNOWN + 8, 1) is None
+        if reverse:
+            assert device._device(UNKNOWN, 4) is broad
+        else:
+            # The earlier partial overlap must reject this wider transaction,
+            # even though a later route could contain all its bytes.
+            with pytest.raises(Trap, match='crosses device boundary'):
+                device._device(UNKNOWN, 4)
+
+
+def test_route_added_after_shadow_access_takes_ownership_without_stale_miss(bus):
+    device, _ = bus
+    device.write(UNKNOWN, 2, 0xABCD)
+    assert device.read(UNKNOWN, 2) == 0xABCD
+    assert not device._route_cache
+    first = SimpleNamespace(read=lambda address, size: 7)
+    device.route(UNKNOWN, UNKNOWN + 2, first)
+    assert device.read(UNKNOWN, 2) == 7
+    second = SimpleNamespace(read=lambda address, size: 9)
+    device.route(UNKNOWN, UNKNOWN + 4, second)
+    assert device.read(UNKNOWN, 2) == 7
+    assert device.read(UNKNOWN + 2, 2) == 9
+    with pytest.raises(Trap, match='crosses device boundary'):
+        device.read(UNKNOWN, 4)
+    assert device.shadow == {UNKNOWN: 0xCD, UNKNOWN + 1: 0xAB}
+
+
+def test_route_cache_is_bounded_and_does_not_retain_unmapped_or_crossing_accesses(bus):
+    device, _ = bus
+    peripheral = object()
+    count = device.ROUTE_CACHE_LIMIT + 20
+    device.route(UNKNOWN, UNKNOWN + count, peripheral)
+    for offset in range(count):
+        assert device._device(UNKNOWN + offset, 1) is peripheral
+    assert len(device._route_cache) == device.ROUTE_CACHE_LIMIT
+    expected = device._route_cache.copy()
+    for offset in range(count):
+        assert device._device(UNKNOWN + count + offset, 1) is None
+    for width in (2, 4, 8):
+        with pytest.raises(Trap, match='crosses device boundary'):
+            device._device(UNKNOWN - 1, width)
+    assert device._route_cache == expected
+    # Saturation affects only performance; uncached mapped accesses still work.
+    assert device._device(UNKNOWN + count - 1, 1) is peripheral

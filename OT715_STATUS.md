@@ -5,6 +5,17 @@ the local NTS SIM and reaches the native Killer Expo Games launcher.** Actual
 gameplay and user settings/game persistence remain unproven. Compatibility
 HLE is enabled by default; launch with `--sim` for the local card.
 
+Startup performance: profiling confirms heavy timer-poll diagnostic overhead.
+Live CPU-state reads, OT device routing, ordinary NOR reads and display
+bookkeeping are now cheaper; guest timing and polling assertions are unchanged.
+Focused validation passed 397 tests. A separate inferred free-counter/frame
+clock mismatch remains **deferred**, with raw evidence and proposed validation
+in [performance notes](docs/ot715-host-performance.md). Real-time startup is
+not yet achieved; no CPU frequency or five-second boot claim is made.
+Ten complete boot checkpoints through tick 14000 match the prior behavior.
+Fresh debug/release packages are in `dist/w5200emu-performance-20260927-*`;
+the running installed phone was preserved.
+
 ## Host interface
 
 LG W5200 and OT-715 now use one W5200-based host window, including its toolbar,

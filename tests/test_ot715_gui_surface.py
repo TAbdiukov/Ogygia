@@ -179,6 +179,16 @@ def test_gui_priority_survives_game_binding_then_lcd_takes_precedence(native_gui
     assert display.source == 'gui_surface' and display.screen().framebuffer == surface
     display.observe_lcd_word((99 << 5) + 18, 0x03FF, 0xFFFF)
     assert display.source == 'lcd_gram'
+    display.capture_if_dirty(core.read)
+    lcd_pixels = bytes(display.lcd_raw)
+    context = 0x03040000
+    call(0x03C28B58, context, surface, LCD_WIDTH, LCD_HEIGHT + 2)
+    call(0x03C3121E, context, 0, 2, 3)
+    assert display.gui_writes == 1
+    assert core.milestones['MILESTONE_FIRST_FRAMEBUFFER_WRITE']
+    assert int.from_bytes(core.read(surface, 2), 'little') == 0x0C00
+    assert not display.dirty and not display.dirty_rows
+    assert bytes(display.lcd_raw) == lcd_pixels
     core.w32(GUI_DESCRIPTOR, surface + 0x1000)
     assert display.refresh_surface()
     assert display.gui_surface.framebuffer == surface + 0x1000

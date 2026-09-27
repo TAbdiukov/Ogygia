@@ -1,5 +1,60 @@
 # OT-715 instruction observer throughput
 
+## September 27 startup profiling and overhead reductions
+
+A fresh headless original-image run with the local SIM reproduced the slow
+startup without a host window. At ticks 3500–3650, 223,402 of 223,629 MMIO reads
+were timer reads. Under cProfile, MMIO callbacks took 9.793 of 11.725 seconds;
+bus diagnostic recording took 6.801 seconds, including 5.263 seconds building
+CPU position/mode context. Surface refresh took 0.010 seconds and trace handling
+0.055 seconds. These nested times overlap; they must not be added together.
+This segment is CPU-bound polling, not frame saving or a deliberate host sleep.
+
+The implemented, timing-neutral optimizations are:
+
+- Read live PC/CPSR together using reusable binding buffers. The shared ARM
+  helper has no hardware addresses; only OT-715 opts into it. No register value
+  is cached, and normal LG register access is unchanged.
+- Cache bounded, exact OT device routes while preserving ordered boundary
+  checks, unknown accesses, per-read device calls and diagnostics.
+- Let quiescent NOR array loads use their already synchronized mapped bytes
+  after width/bounds validation. Commands, status, pending repairs and ARM7
+  unaligned correction keep their existing paths.
+- Remove unused LCD context construction and GUI dirty-row calculations after
+  the LCD becomes the active source. Firmware/descriptor checks remain intact.
+
+The same 150-tick profile now makes 4,512,207 Python calls versus 8,094,096
+(44% fewer). Unprofiled ticks 1000–3500 took 76.174 seconds before and 62.196
+seconds after in these samples, but another phone session began during this
+comparison: these are not a controlled end-to-end speedup claim. The firmware
+still runs substantially slower than the user's roughly five-second reference.
+The separate clock-domain finding below is deliberately deferred.
+
+Focused combined validation: **397 passed, no skips**, covering generic CPU
+state/exceptions, OT routing, NOR bus, GUI observation, IRQ delivery and native
+reset boot, using the external firmware. Additional display/NOR tests were
+run during development. No full LG regression was repeated for this checkpoint.
+Ignored phase profiles and state checkpoints are under
+`artifacts/ot715-startup-perf-baseline` and `artifacts/ot715-startup-perf-optimized`.
+Use `scripts/profile_ot715.py EXTERNAL.dat --sim --warmup 3500 --quanta 150
+--output artifacts/NEW-DIRECTORY` for another isolated headless sample. It uses
+fresh in-memory NOR and never reads or saves the user's NVRAM.
+
+Both executable modes can be built without touching a running phone using
+`scripts/build.ps1 -Mode debug -NoInstall` (or `release`). The reported clean
+package directory is complete and self-tested; keep its files together.
+
+Final checkpoint: **all ten saved states through tick 14000 match exactly**
+before/after, including CPU, device snapshots, low/initialized RAM and NOR hashes,
+12 changed frames, 7,738,756 reads and 277,707 writes. Only the isolated NVRAM
+pathname was normalized for comparison. Later timing samples overlapped builds
+and are excluded from speedup claims. Debug and release packages passed runtime
+self-tests and original-firmware 350-quantum smoke runs; all 106 embedded source
+modules matched current source. The profiling helper's short smoke run passed.
+New packages are under `dist/w5200emu-performance-20260927-debug` and
+`dist/w5200emu-performance-20260927-release`; the running installed release and
+its files were not replaced. Audit: `artifacts/ot715-performance-packages.json`.
+
 The September 2026 OT-715 investigation measured substantial host overhead in
 two global instruction hooks: NOR array restoration and executable-memory alias
 invalidation. Both correctly ran before every instruction, but entered Python
@@ -79,3 +134,65 @@ The existing live emulator DLL was not replaced during this validation.
 This change adds no HLE, guessed hardware behavior, firmware patch or CPU timing
 policy. Full firmware/LG regression and packaged builds belong to the enclosing
 integration checkpoint; these focused results do not substitute for them.
+
+## Deferred investigation: independent timebase and frame rates
+
+The later startup profile identifies a second issue beyond callback overhead.
+This section records evidence only: **no timer cadence change is implemented**.
+The source still advances the free-running `0600D000/4/8` counter by one per
+device tick, independently retaining the existing compare-timer behavior.
+
+The ignored `artifacts/ot715-startup-perf-baseline/3500-state.json` and
+`3650-state.json` both show the original delay at `03C37A74..82`, with
+R2=start1162, R3=target5514, R4=`0600D000`, and LR=`03C1A5F5`.
+The original loads at `37A74/76` reread the counter until stable; the later
+comparisons wait until it passes the target. This is a legitimate finite wait,
+not the infinite loop suggested by the C representation's damaged wrap path.
+The requested span is 4352 raw counts, and its nonwrapping exit is at 5515.
+
+Raw caller `03C1A5D0..F4` reads elapsed time through `03C378E8(0)`, subtracts
+the timestamp at `03080738`, compares with 150, and requests
+`(150-elapsed)*32` raw counts if still short. The captured span is `136*32`.
+The C representation incorrectly folds the saved timestamp subtraction into
+an addition of one; the raw load at `1A5DC` and subtraction at `1A5E0` prevail.
+It is a minimum elapsed-time wait, not an unconditional fixed delay.
+
+The raw counter conversions support separate clock domains:
+
+- `03C378E8` mode0 reconstructs `counter>>5` and applies an approximately
+  `125/128` conversion at `37918..2C`; mode2 reconstructs `counter>>15`.
+  Modes3/4/5 divide the upper counter limbs by 30/180/1800.
+- `03C379CC..37A3C` computes elapsed whole units from `counter>>15`, plus
+  ten fractional bits, then returns `1000*whole + (1000*fraction>>10)`.
+  This is the existing **STRONG INFERENCE** for a 32,768-count timebase unit,
+  conventionally seconds; it is not a measured oscillator or CPU frequency.
+- Original copied converter `0000AF30`, at raw offset `00507188+AF30`,
+  converts unit3 to `floor(13*N/6)+1`, unit4 to `floor(650*N/3)+1`, and
+  units5/6/7 to `13000*N`, `78000*N`, `780000*N`. Its table and literals
+  were checked in the external binary. The matching second/minute/six-minute/
+  hour relationships strongly support `650/3` frame counts per timebase unit.
+
+Together these conversions imply approximately `49152/325` free-counter counts
+per frame. The compatibility board currently supplies only eight, because a
+frame is eight abstract phases and the free counter advances once per phase.
+That is a candidate **18.9046-fold relative-rate mismatch**. The captured
+4352-count wait corresponds to about132.8ms under the inferred counter units,
+but occupies544 current emulated frames. This does not establish real handset
+startup duration; CPU throughput and other initialization work also matter.
+
+A proposed next investigation is an explicit OT compatibility free-counter
+ratio `6144/325` per abstract phase, accumulated with an integer remainder.
+It must leave the three `06009000/9100/9200` compare timers independent:
+native CPU calibration measures `0600910C`, not this free-running counter.
+Original `03C38FBC` also writes `A814` to `0600D01C` (literals `C39078/7C`),
+but its physical divider bits remain unknown; no specific register divisor
+should be invented from that value. CPU selector0/10's sixfold work ratio
+does not establish the absolute rate of either peripheral clock.
+
+Before enabling a different ratio, test fractional/chunk accumulation,
+48-bit rollover, stable consecutive reads, unchanged compare IRQ timing,
+the original delay's wrap and nonwrap paths, actual calibration measurements,
+and an uninterrupted reset with native UI/card/timer activity. Keep this
+behavioral timing experiment separate from optimizations that preserve exact
+guest state and device ticks. Neither the ratio nor a poll-loop shortcut is
+part of the current performance changes.
