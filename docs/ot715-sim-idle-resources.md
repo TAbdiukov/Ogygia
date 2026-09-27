@@ -63,6 +63,14 @@ before the timer's RTOS lock/allocation because it has no running scheduler;
 it does not stub the timer or invent completion. The integrated reset is the
 separate validation of real task scheduling and eventual event delivery.
 
+The fresh integrated reset subsequently passes both getters and reaches 14999
+without a trap, observing 68 native loads and 34 original timer registrations.
+Card transactions continue through the real tasks. At 12188 the native UI
+query reports the SIM present; by 16248 the firmware completes 106 card APDUs.
+The later unrelated DSP audio-disable boundary is now addressed, and physical
+keys reach the [original menu](ot715-interactive-boot.md). No timer callback,
+queue result or SIM-ready state was manufactured.
+
 Tests also reject changed data, live code, converter, packet, active handle,
 and timer arguments; check hidden-padding rejection and later alignment;
 and verify that external firmware bytes remain unchanged. No LG firmware

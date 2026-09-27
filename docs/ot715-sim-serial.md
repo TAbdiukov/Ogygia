@@ -60,10 +60,15 @@ This is an immediate normal command response, with no need to defer it until
 a wake event. It changes no file, selection, PIN or card phase. Malformed
 parameters return explicit card errors; authentication remains unsupported.
 The firmware still transmits the command and consumes the delayed serial
-response itself. A new integrated reset is needed to establish the resulting
-manager state and subsequent boot progress. That subsequent fresh reset
-consumed `9000` and reached the native
-[SIM idle timer resources](ot715-sim-idle-resources.md) at tick 6064.
+response itself. The subsequent integrated reset with typed
+[idle-timer resources](ot715-sim-idle-resources.md) establishes native
+manager/provider state 1. At 12188 the original UI query returns 0 and writes
+presence byte 1. By 16248, 106 original APDUs have read IMSI, EF-SPN/NTS, five
+SMS records and five phonebook records; there are no pending response bytes.
+This is original firmware recognition and file access, not a host-written
+readiness flag. The later DSP audio-disable boundary has also been addressed;
+native Select/Down navigation now establishes the original interactive menu
+and SMS submenu. See [integrated boot evidence](ot715-interactive-boot.md).
 
 Card presence changes clear local transfer queues. They do not manufacture a
 firmware card-detect interrupt: physical detection wiring is unresolved.

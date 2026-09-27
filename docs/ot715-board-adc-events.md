@@ -108,3 +108,10 @@ publication boundary is a fixture stand-in. No ADC handler or
 callback is replaced, and mapped NOR remains byte-identical. This bounded
 test is not a claim of full-reset callback delivery; fresh integrated
 progress is recorded in [OT715_STATUS.md](../OT715_STATUS.md).
+
+The integrated reset `artifacts/ot715-board-irq-reset` subsequently confirms
+the entire path without fixture stand-ins. Two source-3 events are delivered
+and acknowledged, original callbacks execute at 8897 and 8906, and the real
+two-sample classifier computes unmatched result 21 at 8906. At 11999 the guest has 502
+context switches, no pending ADC cause and no trap; protected NOR remains
+unchanged. Each bounded 1163/1161/1169 read completes once.

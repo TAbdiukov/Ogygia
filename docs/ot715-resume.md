@@ -1,5 +1,43 @@
 # OT-715 work handoff
 
+## Resumed checkpoint, 2026-09-27
+
+**Original interactive menus now work with the local NTS SIM.** The user
+resumed work after the historical pause below and authorized SIM insertion
+without calls or network I/O. Default OT HLE remains enabled. Launch with
+`--sim`; F9 inserts/ejects and restarts through the real reset vector while
+retaining committed phone NOR. Enter/Select opens the original menu.
+
+The reset-origin run in `artifacts/ot715-sim-timer-reset` reaches native SIM
+presence at tick 12188 and 106 APDUs by 16248. Its audio-disable boundary was
+resolved in `3a64fc5` by changing only the host adapter, with CPU/RAM/NOR
+invariance checked before continuing the stopped instruction. Physical
+Select/Down/Select then opens the carousel, selects SMS and opens its submenu.
+By 20690 there are 1,414 context switches, 24 changed frames and three complete
+key-tone lifecycles; protected NOR is unchanged. That retained process is
+closed. A final uninterrupted reset and remaining regression checks are in
+progress; consult [current status](../OT715_STATUS.md) for final results.
+
+Relevant changes are the channel-6 and board events (`4508acd`, `25c4117`,
+`7dd5333`), native key tones (`9570381`, `41b0f2d`), shared card/OT serial and
+controls (`b51bcee`, `d58c5df`), native sound allocation/release (`7ab81aa`,
+`48c9dbc`), SIM idle resources (`861dc9d`) and audio disable (`3a64fc5`).
+The shared pending-hook filter (`9f6c079`) makes the measured short reset
+3.33x faster without changing emulated timing. Both current executables are
+built and their source/runtime audits pass; the final support-doc refresh is
+pending. Build outputs and firmware remain excluded from Git.
+
+See [interactive boot](ot715-interactive-boot.md),
+[SIM controls](ot715-local-sim-controls.md),
+[SIM serial evidence](ot715-sim-serial.md) and
+[performance](ot715-host-performance.md). The absent-card SIM warning below
+is expected native behavior, not the inserted-card result. Games, audible
+audio and user settings persistence remain unproven.
+
+Use focused OT checks during bring-up and full LG regression at the final
+checkpoint. Keep OT hardware local, generic behavior generic, and do not
+force native UI readiness or skip unknown peripheral transactions.
+
 ## Paused checkpoint, 2026-09-24
 
 The user requested builds, pushed changes/findings and a pause for the weekly

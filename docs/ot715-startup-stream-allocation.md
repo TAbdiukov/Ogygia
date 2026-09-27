@@ -52,6 +52,12 @@ At6770, release reaches a separate timing guard: its native action stamp is
 otherwise match. This is a later scheduling boundary, not an allocation or
 payload failure; it needs its own causal validation.
 
+The subsequent [release scheduling correction](ot715-dsp-stream-stop.md)
+passes that original queued publication. Retained-guest execution reaches 7770
+without a trap, completing release and startup cleanup. Both diagnostic
+processes are now closed; complete inserted-card initialization is validated
+separately from a new reset.
+
 This fix is confined to the OT startup stream guard and endpoint. The source
 staging contract remains deliberately tied to the observed original startup
 producer; unrelated sound streams are not authorized by this change.

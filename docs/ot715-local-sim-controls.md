@@ -51,3 +51,11 @@ in writable/read-only modes, capture numbering, card-file ownership and save
 failure. These checks establish the host/card boundary; successful original
 SIM initialization and menu behavior must be established by native-driver and
 full-boot tests, not inferred from card insertion or these host-control checks.
+
+The integrated September 27 reset now establishes that distinction: the
+original UI query at tick 12188 returns success with presence byte 1. By tick
+16248 the native driver has completed 106 card transactions, including the NTS
+provider name, IMSI and all five SMS and phonebook records. The firmware's
+provider and SIM manager both reach state 1 without host-written readiness
+flags. This proves native recognition of the inserted card; an interactive
+menu is still a separate bring-up milestone. See [serial evidence](ot715-sim-serial.md).

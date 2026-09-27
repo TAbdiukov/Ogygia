@@ -7,7 +7,7 @@ the machine started by the existing CLI/session. Legacy `w5200.*` imports,
 command-line options, profiles, saved data and capture names continue to work.
 
 The LG W5200 model supports its original UI; `ot715` is a separate Alcatel OT-715
-bring-up model, currently reaching native OS bootstrap. It owns its hardware,
+bring-up model executing native RTOS, graphics and input paths. It owns its hardware,
 raw loader selection, boot contract and peripheral bindings. Samsung and Pantech
 remain unimplemented. Brand names do not select a CPU, memory map or ABI.
 The existing W5200 window/session also owns its phone controls, SIM/AT facilities
@@ -24,12 +24,14 @@ and reset lifecycle; it is not silently applied to another model.
 | Execution/bus plumbing | `phoneemu.machine.CoreMachine` | Original bootstrap observations, RTOS scheduling, resident services, SIM/AT/network/battery and compatibility policies in the LG model |
 | Host/peripheral time | `phoneemu.timing.HostTickClock` | W5200 timer callback and calibrated 650/3 Hz tick remain model settings |
 | Sound output and codecs | `phoneemu.audio` PCM sink, ADPCM/SMAF codecs and interfaces | `w5200.sound.W5200SoundAdapter`, native worker and score-device lifecycle |
+| Local test SIM | `phoneemu.sim_card.SimCard` identity, files and T=0 commands | LG native transport remains in `w5200.sim`; OT owns its C300 serial/IRQ8 adapter and restart controls |
 | Screen capture and pixels | `phoneemu.display` descriptors, planar/RGB565 decoding | W5200 framebuffer/flush addresses, palettes and display declarations; phone host controls remain in `w5200.display` |
 | Diagnostics | `phoneemu.trace`, `phoneemu.errors` | W5200 milestones and device-specific state |
 
 ```mermaid
 flowchart TD
     LG[W5200 model and profile] --> CORE[CoreMachine]
+    OT[OT-715 model and profile] --> CORE
     CORE --> CPU[CPUModel and ResetState]
     CORE --> IMAGE[Independent image parser]
     CORE --> RAM[AddressSpace and MemoryRegion]
@@ -38,6 +40,10 @@ flowchart TD
     SOUND --> PCM[Shared PCM sink and codecs]
     LG --> LCD[W5200 flush bindings]
     LCD --> FRAME[Shared screen descriptors and capture]
+    LG --> LGSIM[LG SIM transport]
+    OT --> OTSIM[OT C300 serial and IRQ8]
+    LGSIM --> CARD[Shared local test card]
+    OTSIM --> CARD
 ```
 
 ## CPU state, frequency and limitations

@@ -104,11 +104,11 @@ For new phone ports, see the [shared core and model boundaries](docs/architectur
 
 ## Alcatel OT-715 bring-up
 
-An independent ARMv4T OT-715 profile now executes the original raw firmware from
-its reset vector through OS bootstrap. With the default guarded compatibility profile,
-its original RTOS now creates and dispatches tasks. Native filesystem metadata
-writes and timer callbacks succeed; the display task passes its startup barrier.
-OT-715 menus/games are not yet running.
+An independent ARMv4T OT-715 profile executes the original raw firmware from
+its reset vector through RTOS startup, graphics and an interactive menu.
+With default compatibility settings and `--sim`, Select opens the original
+menu and the arrow keys navigate it; the SMS submenu has also been verified.
+Games and saved user settings remain under investigation.
 The launcher recognizes this OT-715 raw layout from its ARM vectors and selects
 its separate loader automatically. Other images keep the LG default; filenames
 and extensions do not select a phone model. Explicit `--machine` or `--profile`
@@ -136,6 +136,7 @@ OT-715; LG is unchanged.
 
 For the local NTS test card, add `--sim`. In the OT window, **F9** inserts or
 ejects the card and restarts the original firmware, preserving phone storage.
+Once startup completes, Enter/Select opens the menu.
 `--no-sim` selects the default absent card; `--operator-name` changes the local
 provider name. This supplies card responses without cellular calls or network
 service. See [OT SIM controls](docs/ot715-local-sim-controls.md) and the status
