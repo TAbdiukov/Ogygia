@@ -75,14 +75,19 @@ class KeySoundStream:
     def _action(self, state, action, delay, *, released=False):
         m = self.machine
         frame = m.u32(0x03093E50)
+        deadline = m.u32(0x03093DAC)
+        # Release uses the same queued native producer as the startup stream.
+        # Completed action flags, rather than a stale deadline's equality to
+        # the later TX frame, establish that no sound action remains pending.
+        timing_invalid = (m.read(0x03093DA4, 2) != bytes(2) if released
+                          else deadline != (frame + delay) % 0x297000)
         if (not m.factory_fallback._clock_cache(2)
                 or m.read(0x03094FA4, 2) != (b'\0\1' if released else b'\1\1')
                 or m.read(0x0307EB6C, 1) != (b'\1' if released else b'\2')
                 or m.read(0x03098714, 2) != bytes((1, state))
                 or m.read(0x0309872B, 1) != b'\0'
                 or m.read(0x03093DA8, 1) != bytes((action,))
-                or frame >= 0x297000
-                or m.u32(0x03093DAC) != (frame + delay) % 0x297000):
+                or frame >= 0x297000 or deadline >= 0x297000 or timing_invalid):
             raise Trap('OT715 key sound stream native action or clock context changed')
 
     def _allocation(self):

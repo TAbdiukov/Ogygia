@@ -540,7 +540,10 @@ class DspMailboxGuard:
                 or machine.read(0x03098733, 1)[0] != endpoint.request_id
                 or machine.read(0x03093DA4, 2) != b'\0\0'
                 or machine.read(0x03093DA8, 1) != b'\6'
-                or frame >= 0x297000 or machine.u32(0x03093DAC) != frame
+                # Both actions have completed. The shared last-scheduled
+                # deadline is stale while 1421A's queued template awaits TX;
+                # the native release producer never compares it with frame.
+                or frame >= 0x297000 or machine.u32(0x03093DAC) >= 0x297000
                 or machine.read(0x03093FA4, 8) != b'\x37\4\1\0\xba\x1c\1\0'):
             raise Trap('OT715 DSP stream release native cleanup, clock or action context differs')
         return True

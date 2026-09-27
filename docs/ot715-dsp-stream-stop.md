@@ -138,3 +138,40 @@ The retained-guest continuation published release at7842 and completed it at
 existing035E/8300/0 configuration. Execution next stopped at7848 on that
 five-word batch. Protected NOR remained unchanged. This is diagnostic
 continuation evidence, not a fresh-reset or interactive-menu claim.
+
+## Release publication can follow the completed action
+
+A later fresh reset with the optional inserted SIM completed all eight native
+startup data frames, the bounded endpoint reply, native RX acknowledgement and
+STOP. Its retained continuation reached release at tick6770, PC `0x6022`, with
+all cleanup/clock/source values above intact, but current frame `0x34E` and
+last scheduled deadline `0x34D`. Capture:
+`artifacts/ot715-sim-reset-probe/dynamic-sound-summary.json` and its RAM files.
+
+**CONFIRMED from original instructions:** `0x03CD8538/40` records the last
+scheduled action number and deadline; this is shared diagnostic state used by
+other action producers too. The release path `0x03CD8E54 -> 0x14298 -> 0x1421A`
+queues a template pointer and length. It never reads that deadline or the current
+frame. By the release header both sound action flags are zero. Requiring the
+later TX frame to equal the historical action deadline therefore incorrectly
+coupled queue publication to one scheduling instant.
+
+The startup and generated key-tone release guards now require normalized frame
+and historical deadline values below `0x297000`, completed action flags, and
+their existing original-code, source, clock, state and transaction checks.
+They do not impose a guessed maximum queue delay or derive future/past ordering
+from a stale wrapping counter. Pending actions and out-of-range counters still
+trap. Active START, CONTROL, DATA and STOP timing checks remain unchanged.
+After publication each release retains its existing one-use token through the
+device delay; this change performs no guest write or synchronous completion.
+
+External-image tests execute the original state8 cleanup and release producer,
+then publish the queued native bytes at the same frame, later frames and after
+counter wrap. Service notification and clock release remain explicitly isolated
+boundaries in those tests. Key-tone lifecycle tests cover the same delay/wrap
+while retaining request IDs, reply acknowledgement, STOP, release and cleanup.
+Negative tests retain pending-action and invalid-counter rejection.
+The focused release, key stream and key cleanup selection passed **121 tests
+in 50.64 seconds, with no skips**. Two additional checks confirmed active START
+still rejects both earlier and later-than-expected deadlines (**2 passed,
+1.34 seconds**). These checks use the external image and do not run LG tests.

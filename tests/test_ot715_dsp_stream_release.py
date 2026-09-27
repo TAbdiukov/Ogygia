@@ -10,8 +10,19 @@ from test_ot715_sound_endpoint_mailbox import publish_native
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
-def test_original_state8_cleanup_notifies_queues_release_and_requests_clock_release(guarded):
-    machine, _ = guarded
+@pytest.mark.parametrize('deadline,publication_frame', [
+    (0x34D, 0x34D), (0x34D, 0x34E), (0x34D, 0x353),
+    (0x296FFF, 0), (0x296FFF, 2),
+])
+def test_original_state8_cleanup_queues_release_before_later_publication(
+        guarded, deadline, publication_frame):
+    machine, guard = guarded
+    # Isolate the completed startup/clock checkpoint, then execute the actual
+    # producer below. Native service notification and clock release are the
+    # explicitly isolated boundaries; this is not a complete reset run.
+    stream_release_request(machine, guard)
+    machine.w32(0x03093E50, deadline)
+    machine.w32(0x03093DAC, deadline)
     machine.write(0x03093E00, b'\1')
     machine.write(0x0309813C, bytes(0x68))
     machine.write(0x0309870C, b'\x11' * 8)
@@ -52,6 +63,19 @@ def test_original_state8_cleanup_notifies_queues_release_and_requests_clock_rele
     assert machine.read(0x03093E78, 1) == b'\1'
     assert machine.u32(0x03093E7C) == 0x03CD8CB5
     assert machine.cpu.reg(13) == 0x03001000
+    assert machine.u32(0x03093DAC) == deadline
+    # The native producer has queued a pointer, not a deadline-dependent TX.
+    # Model elapsed frames before publishing its actual four template words.
+    machine.w32(0x03093E50, publication_frame)
+    packet = tuple(int.from_bytes(machine.read(address, 2), 'little')
+                   for address in guard.STREAM_RELEASE_SOURCES)
+    machine.dsp_mailbox.guard = guard
+    publish_native(machine, guard, packet, guard.STREAM_RELEASE_SOURCES)
+    before = machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)
+    machine.dsp_mailbox.advance(2)
+    assert machine.dsp_mailbox.stream_release_completions == 1
+    assert guard.stream_release_consumed == 1
+    assert (machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)) == before
 
 
 def test_release_has_separate_delayed_history_and_no_receive_or_guest_side_effect(guarded):
@@ -135,13 +159,24 @@ def test_release_requires_one_completed_stop_and_acknowledged_startup(guarded, o
 
 @pytest.mark.parametrize('address', [0x03094FA4, 0x03094FA5, 0x0307EB6C, 0x0309870C,
     0x03098710, 0x03098714, 0x03098715, 0x0309872B, 0x03098733, 0x03098738,
-    0x03093DA4, 0x03093DA5, 0x03093DA8, 0x03093DAC, 0x03093E50, 0x03093FAA])
+    0x03093DA4, 0x03093DA5, 0x03093DA8, 0x03093FAA])
 def test_release_rejects_changed_native_cleanup_clock_and_action(guarded, address):
     machine, guard = guarded
     stream_release_request(machine, guard)
     machine.write(address, bytes((machine.read(address, 1)[0] ^ 1,)))
     with pytest.raises(Trap, match='cleanup, clock or action context differs'):
         guard(guard.STREAM_RELEASE)
+
+
+@pytest.mark.parametrize('address', [0x03093DAC, 0x03093E50])
+@pytest.mark.parametrize('value', [0x297000, 0xFFFFFFFF])
+def test_release_rejects_unnormalized_frame_or_stale_deadline(guarded, address, value):
+    machine, guard = guarded
+    stream_release_request(machine, guard)
+    machine.w32(address, value)
+    with pytest.raises(Trap, match='cleanup, clock or action context differs'):
+        guard.staged(guard.STREAM_RELEASE)
+    assert guard.stream_release_consumed == 0
 
 
 @pytest.mark.parametrize('address', [0x14298, 0x142A8, 0x146EA, 0x03CD84BE,

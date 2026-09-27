@@ -20,6 +20,8 @@ def action(machine, state, action_id, delay, *, released=False):
     machine.write(0x0307EB6C, b'\1' if released else b'\2')
     machine.write(0x03098714, bytes((1, state)))
     machine.write(0x0309872B, b'\0')
+    if released:
+        machine.write(0x03093DA4, bytes(2))
     machine.write(0x03093DA8, bytes((action_id,)))
     machine.write(0x03093E49, b'\3')
     machine.w32(0x03093E50, 100)
@@ -87,7 +89,9 @@ def exhausted(machine, model):
 
 
 @pytest.mark.parametrize('request_id', [0, 1, 2, 255])
-def test_delayed_native_tone_transaction_retains_request_id_through_reply_cleanup_and_repeat(guarded, request_id):
+@pytest.mark.parametrize('release_deadline,release_frame', [(100, 100), (100, 106), (0x296FFF, 1)])
+def test_delayed_native_tone_transaction_retains_request_id_through_reply_cleanup_and_repeat(
+        guarded, request_id, release_deadline, release_frame):
     machine, guard = guarded
     model = controlled(machine, guard, request_id)
     mailbox = machine.dsp_mailbox
@@ -111,6 +115,8 @@ def test_delayed_native_tone_transaction_retains_request_id_through_reply_cleanu
     publish(machine, guard, model.STOP, model.CONTROL_SOURCES)
     mailbox.advance(2)
     action(machine, 0, 6, 0, released=True)
+    machine.w32(0x03093DAC, release_deadline)
+    machine.w32(0x03093E50, release_frame)
     machine.write(0x0309870C, bytes(8))
     publish(machine, guard, model.RELEASE, model.RELEASE_SOURCES)
     mailbox.advance(2)
@@ -131,6 +137,40 @@ def test_delayed_native_tone_transaction_retains_request_id_through_reply_cleanu
     publish(machine, guard, next_packet, model.START_SOURCES)
     mailbox.advance(2)
     assert model.starts == 2
+
+
+@pytest.mark.parametrize('address,value,width', [
+    (0x03093DA4, 1, 1), (0x03093DA5, 1, 1),
+    (0x03093DA8, 7, 1), (0x03098715, 8, 1),
+    (0x03093DAC, 0x297000, 4), (0x03093DAC, 0xFFFFFFFF, 4),
+    (0x03093E50, 0x297000, 4), (0x03093E50, 0xFFFFFFFF, 4),
+])
+def test_release_rejects_pending_action_or_invalid_counter_without_reserving(
+        guarded, address, value, width):
+    machine, guard = guarded
+    model = guard.key_sound_stream
+    # Isolate the already completed STOP; full lifecycle is exercised above.
+    start_request(machine, guard)
+    model.phase, model.request_id = 'stopped', 1
+    action(machine, 0, 6, 0, released=True)
+    machine.write(0x0309870C, bytes(8))
+    machine.write(address, value.to_bytes(width, 'little'))
+    source_words(machine, guard, model.RELEASE, model.RELEASE_SOURCES)
+    with pytest.raises(Trap, match='native action or clock context changed'):
+        guard.staged(model.RELEASE)
+    assert model.inflight is None and model.releases == 0
+
+
+@pytest.mark.parametrize('deadline', [102, 104])
+def test_active_start_still_requires_its_exact_scheduled_deadline(guarded, deadline):
+    machine, guard = guarded
+    model = guard.key_sound_stream
+    packet = start_request(machine, guard)
+    machine.w32(0x03093DAC, deadline)  # This active action is due at frame103.
+    source_words(machine, guard, packet, model.START_SOURCES)
+    with pytest.raises(Trap, match='native action or clock context changed'):
+        guard.staged(packet)
+    assert model.inflight is None and model.starts == 0
 
 
 def test_original_start_producers_retain_native_5000_duration_and_identifier(guarded):
