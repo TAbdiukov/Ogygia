@@ -132,8 +132,15 @@ class OT715Machine(CoreMachine):
         self.comparators = ComparatorBank(trace=self.trace, context=self.context)
         self.memory_ranges = MemoryRangeControl(trace=self.trace, context=self.context,
                              mask_reset=0 if self.profile.factory_resource_fallback else None)
+        self.sim_card = None
+        if self.profile.factory_resource_fallback:
+            from phoneemu.sim_card import SimCard
+            self.sim_card = SimCard(dict(inserted=self.profile.sim_inserted,
+                                         operator_name=self.profile.sim_operator_name), self.trace)
         self.aux_serial = AuxSerialPort(trace=self.trace, context=self.context,
-                                       offline=self.profile.factory_resource_fallback)
+                                       offline=self.profile.factory_resource_fallback,
+                                       card=self.sim_card,
+                                       irq=lambda asserted: self.irq.set_line(8, asserted))
         self.async_serial = AsyncSerialPort(trace=self.trace, context=self.context,
                                            offline=self.profile.factory_resource_fallback)
         self.keypad = Keypad(trace=self.trace,
@@ -413,6 +420,10 @@ class OT715Machine(CoreMachine):
         for _ in range(max_quanta):
             if ui and not ui.pump():
                 return 'window_closed'
+            if ui:
+                action = ui.take_action()
+                if action is not None:
+                    return action
             self.pending = None
             error = None
             try:
@@ -449,6 +460,7 @@ class OT715Machine(CoreMachine):
             self.timers.advance(self.profile.ticks_per_quantum)
             self.flash.advance(self.profile.ticks_per_quantum)
             self.serial.advance(self.profile.ticks_per_quantum)
+            self.aux_serial.advance(self.profile.ticks_per_quantum)
             self.dsp.advance(self.profile.ticks_per_quantum)
             if self.dsp_mailbox is not None:
                 self.dsp_mailbox.advance(self.profile.ticks_per_quantum)
@@ -501,4 +513,5 @@ class OT715Machine(CoreMachine):
                         limitation='quantum timing; physical frequency/selector encoding UNKNOWN'),
                     audio=self.audio.snapshot(), comparators=self.comparators.snapshot(),
                     memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot(),
+                    sim=self.sim_card.snapshot() if self.sim_card is not None else {'enabled': False},
                     async_serial=self.async_serial.snapshot())

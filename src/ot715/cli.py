@@ -1,5 +1,6 @@
 """OT-715 source/runtime entry, selected with --machine alcatel-ot715."""
 import argparse
+import gc
 import json
 import re
 from dataclasses import replace
@@ -70,6 +71,9 @@ def build_parser():
     parser.add_argument('--stop-at')
     parser.add_argument('--auto-power-on', action=argparse.BooleanOptionalAction, default=None,
                         help='Press the virtual startup key automatically (OT compatibility mode only)')
+    parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
+                        help='Insert the local test SIM before reset (default: absent; no radio service)')
+    parser.add_argument('--operator-name', help='Local SIM provider name (default: NTS)')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
     return parser
 
@@ -93,22 +97,43 @@ def main(argv=None):
     machine = None
     ui = None
     result, status = 'initialization failed', 1
+    sim_restarts = 0
     try:
         profile = load_profile(args.config)
+        overrides = {}
         if args.factory_resource_fallback is not None:
-            profile = replace(profile, factory_resource_fallback=args.factory_resource_fallback)
+            overrides['factory_resource_fallback'] = args.factory_resource_fallback
         if args.auto_power_on is not None:
-            profile = replace(profile, auto_power_on=args.auto_power_on)
+            overrides['auto_power_on'] = args.auto_power_on
+        if args.sim is not None:
+            overrides['sim_inserted'] = args.sim
+        if args.operator_name is not None:
+            overrides['sim_operator_name'] = args.operator_name
+        profile = replace(profile, **overrides)
         machine = OT715Machine(args.firmware, trace=trace, stop_at=args.stop_at, output_dir=output,
                               profile=profile, nvram=args.nvram or output / 'ot715.nv',
                               fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram)
         if not args.headless:
-            ui = OT715Window(machine.display, machine.keypad, scale=profile.scale)
+            ui = OT715Window(machine.display, machine.keypad, scale=profile.scale, sim=machine.sim_card)
         # Reuse the same machine across bounded internal slices. A windowed
         # phone session ends on close, a requested milestone or a diagnostic,
         # rather than expiring soon after its lengthy native startup.
         while True:
             result = machine.run(budget or 1000, quantum=args.quantum, ui=ui)
+            if result in ('insert_sim_requested', 'eject_sim_requested'):
+                from .session import restart_with_sim
+                inserted = result == 'insert_sim_requested'
+                print('[emulator] Restarting OT-715 ' +
+                      (f'with {profile.sim_operator_name} SIM.' if inserted else 'without SIM.'), flush=True)
+                machine = restart_with_sim(machine, inserted)
+                profile = machine.profile
+                sim_restarts += 1
+                if ui:
+                    ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
+                    # The retired CPU owns callback cycles and mapped storage.
+                    # Release those after the old window drops its display.
+                    gc.collect()
+                continue
             if budget or result != 'budget_exhausted':
                 break
         status = 2 if result == 'budget_exhausted' else 0
@@ -142,6 +167,8 @@ def main(argv=None):
                 result += '; cleanup failed: ' + '; '.join(errors)
                 status = 1
             summary.update(result=result, exit_status=status)
+            if sim_restarts:
+                summary['sim_restarts'] = sim_restarts
             try:
                 (output / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf8')
             except OSError as error:

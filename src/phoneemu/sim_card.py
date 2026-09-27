@@ -107,6 +107,13 @@ class SimCard:
         self.trace('sim','command',header=bytes(header).hex(),data=bytes(data).hex(),selected=hex(self.selected))
         if not self.inserted:return b'\x93\x00'
         if cla!=0xa0:return b'\x6e\x00'
+        if ins==0xfa:
+            # GSM 11.11 legacy SLEEP. ETSI TS 101 086 V8.0.0, 6.5.17
+            # requires immediate normal completion, including Phase 2 cards.
+            # This local card has no electrical power state to change.
+            if p1 or p2:return b'\x6b\x00'
+            if p3 or data:return b'\x67\x00'
+            return b'\x90\x00'
         if ins==0xa4:
             if p1 or p2 or p3!=2 or len(data)!=2:return b'\x67\x00'
             fid=int.from_bytes(data,'big')

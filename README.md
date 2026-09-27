@@ -133,6 +133,14 @@ profile in either direction. The default also performs a guarded virtual
 power-key startup; `--no-auto-power-on` disables that action independently.
 Strict mode performs no automatic key action. These options apply only to
 OT-715; LG is unchanged.
+
+For the local NTS test card, add `--sim`. In the OT window, **F9** inserts or
+ejects the card and restarts the original firmware, preserving phone storage.
+`--no-sim` selects the default absent card; `--operator-name` changes the local
+provider name. This supplies card responses without cellular calls or network
+service. See [OT SIM controls](docs/ot715-local-sim-controls.md) and the status
+document for the latest integrated boot result.
+
 The compatibility profile supplies narrowly guarded synthetic
 board-resource data, a two-row virtual clock table and a bounded panel configuration
 to continue beyond the erased directory. Original clock, panel, calendar,

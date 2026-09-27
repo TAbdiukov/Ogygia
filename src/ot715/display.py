@@ -491,17 +491,20 @@ class OT715Display(Display):
 
 class OT715Window:
     """Host framebuffer window using established physical keypad patterns."""
-    def __init__(self, display, keypad, *, scale=4):
+    def __init__(self, display, keypad, *, scale=4, sim=None):
         if type(scale) is not int or not 1 <= scale <= 12:
             raise ValueError("Display scale must be between 1 and 12")
         import pygame
         self.pg = pygame
         self.display, self.keypad = display, keypad
+        self.sim = sim
+        self._action = None
+        self._sim_key_down = False
         self.scale = scale
         try:
             pygame.display.init()
             self.screen = pygame.display.set_mode((WIDTH * scale, HEIGHT * scale))
-            pygame.display.set_caption("Alcatel OT-715 — firmware surface")
+            pygame.display.set_caption(self._caption())
         except pygame.error as error:
             # The caller cannot close a window whose constructor did not
             # return. Release SDL here and preserve its useful error message.
@@ -523,12 +526,22 @@ class OT715Window:
                 self.close()
                 break
             elif event.type == self.pg.KEYDOWN and event.key not in self.held:
+                if event.key == self.pg.K_F9 and self.sim is not None:
+                    if not self._sim_key_down and self._action is None:
+                        inserted = not self.sim.inserted
+                        self._action = 'insert_sim_requested' if inserted else 'eject_sim_requested'
+                        state = f'with {self.sim.operator_name} SIM' if inserted else 'without SIM'
+                        self.pg.display.set_caption(f'Alcatel OT-715 — Restarting {state}...')
+                    self._sim_key_down = True
+                    continue
                 key = getattr(event, "unicode", "")
                 if key not in ("*", "#"):
                     key = self._keys.get(event.key)
                 if key is not None:
                     self.held[event.key] = key
                     self.keypad.set_key(key, True)
+            elif event.type == self.pg.KEYUP and event.key == self.pg.K_F9:
+                self._sim_key_down = False
             elif event.type == self.pg.KEYUP and event.key in self.held:
                 key = self.held.pop(event.key)
                 if key not in self.held.values():
@@ -536,6 +549,26 @@ class OT715Window:
             elif event.type == self.pg.WINDOWFOCUSLOST:
                 self._release_keys()
         return not self.closed
+
+    def _caption(self):
+        if self.sim is None:
+            return 'Alcatel OT-715 — firmware surface'
+        if self.sim.inserted:
+            return f'Alcatel OT-715 — {self.sim.operator_name} SIM inserted | F9: Eject SIM and restart'
+        return f'Alcatel OT-715 — F9: Insert {self.sim.operator_name} SIM and restart'
+
+    def take_action(self):
+        action, self._action = self._action, None
+        return action
+
+    def rebind(self, display, keypad, *, sim=None):
+        """Keep the host window/event queue and held F9 across a phone reset."""
+        self._release_keys(release_sim=False)
+        self.display, self.keypad, self.sim = display, keypad, sim
+        self._digest = self._action = None
+        self.pg.display.set_caption(self._caption())
+        self.screen.fill((255, 255, 255))
+        self.pg.display.flip()
 
     def present(self):
         frame = self.display.frames.get("main")
@@ -553,10 +586,12 @@ class OT715Window:
         self.pg.display.flip()
         self._digest = frame.digest
 
-    def _release_keys(self):
+    def _release_keys(self, *, release_sim=True):
         for key in set(self.held.values()):
             self.keypad.set_key(key, False)
         self.held.clear()
+        if release_sim:
+            self._sim_key_down = False
 
     def close(self):
         if not self.closed:

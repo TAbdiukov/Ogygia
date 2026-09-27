@@ -1,10 +1,14 @@
 # OT-715 C300 auxiliary serial configuration
 
 `ot715.aux_serial.AuxSerialPort` retains the four configuration halfwords used
-by original initializer `03CF081C`. Related original byte transmit/receive
-helpers establish a serial-port role; **UART versus SIM identity is UNKNOWN**.
+by original initializer `03CF081C`. The later native service chain identifies
+this endpoint as the SIM serial port (**STRONG INFERENCE**), as detailed in
+[the SIM warning investigation](ot715-sim-warning.md). An optional
+[local card backend](ot715-sim-serial.md) now supplies reset/ATR and byte
+transactions through the original driver. The configuration-only behavior
+below describes a device constructed without that card backend.
 Register names in the module describe their observed use, not a recovered
-hardware datasheet. No phone, SIM or network protocol is implemented here.
+hardware datasheet. No radio or network service is implemented here.
 
 The OT-715 factory fallback supplies a **TENTATIVE** zero cold value only for
 the four known configuration registers. The fallback is enabled by default;

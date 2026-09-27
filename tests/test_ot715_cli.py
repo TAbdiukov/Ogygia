@@ -77,6 +77,8 @@ def lifecycle(monkeypatch, tmp_path):
                 raise state.init_error
             self.display = SimpleNamespace(capture_if_dirty=self.capture)
             self.keypad = object()
+            self.sim_card = SimpleNamespace(inserted=kwargs['profile'].sim_inserted,
+                                            operator_name=kwargs['profile'].sim_operator_name)
             self.flash_bus = SimpleNamespace(restore=lambda: events.append('flash_restore'))
             self.flash = SimpleNamespace(save=self.save)
 
@@ -106,8 +108,13 @@ def lifecycle(monkeypatch, tmp_path):
             return {'machine': 'alcatel-ot715', 'milestones': {'MILESTONE_RESET_VECTOR': True}}
 
     class Window:
-        def __init__(self, display, keypad, *, scale):
+        def __init__(self, display, keypad, *, scale, sim=None):
             state.ui = self
+            self.sim = sim
+
+        def rebind(self, display, keypad, *, sim=None):
+            self.sim = sim
+            events.append('window_rebind')
 
         def close(self):
             events.append('window_close')
@@ -135,6 +142,44 @@ def test_factory_resource_argument_preserves_unspecified_state(arguments, expect
 def test_ot_startup_action_can_be_disabled_independently(lifecycle, arguments, expected):
     assert lifecycle.invoke('--headless', *arguments) == 0
     assert lifecycle.kwargs['profile'].auto_power_on is expected
+
+
+@pytest.mark.parametrize('configured,arguments,expected', [
+    (None, [], False), (None, ['--sim'], True), (True, ['--no-sim'], False),
+    (False, ['--sim'], True), (True, [], True),
+])
+def test_ot_sim_cli_and_profile_choose_reset_presence(lifecycle, tmp_path, configured, arguments, expected):
+    config_args = []
+    if configured is not None:
+        config = tmp_path / 'sim-profile.json'
+        config.write_text(json.dumps({'sim_inserted': configured, 'sim_operator_name': 'Local'}))
+        config_args = ['--config', str(config)]
+    assert lifecycle.invoke('--headless', *config_args, *arguments, '--operator-name', 'NTS') == 0
+    assert lifecycle.kwargs['profile'].sim_inserted is expected
+    assert lifecycle.kwargs['profile'].sim_operator_name == 'NTS'
+
+
+def test_ot_inserted_sim_cannot_silently_enable_hle_in_strict_mode(lifecycle):
+    assert lifecycle.invoke('--headless', '--sim', '--no-factory-resource-fallback') == 1
+    assert lifecycle.kwargs is None
+    assert 'local SIM requires factory-resource HLE' in lifecycle.summary()['result']
+
+
+def test_ot_window_restart_routes_sim_action_then_continues(lifecycle, monkeypatch):
+    from ot715 import session
+    calls = []
+    def restart(machine, inserted):
+        calls.append(inserted)
+        machine.profile = cli.replace(lifecycle.kwargs['profile'], sim_inserted=inserted)
+        machine.sim_card.inserted = inserted
+        return machine
+    monkeypatch.setattr(session, 'restart_with_sim', restart)
+    lifecycle.run_results = ['insert_sim_requested', 'eject_sim_requested', 'window_closed']
+    assert lifecycle.invoke() == 0
+    assert calls == [True, False]
+    assert lifecycle.summary()['sim_restarts'] == 2
+    assert lifecycle.events.count('window_rebind') == 2
+    assert lifecycle.events.count('window_close') == 1
 
 
 @pytest.mark.parametrize('configured,arguments,expected', [

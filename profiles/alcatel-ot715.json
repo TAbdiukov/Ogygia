@@ -10,5 +10,7 @@
   "flash_sector_size": null,
   "flash_writable_ranges": null,
   "factory_resource_fallback": true,
-  "auto_power_on": true
+  "auto_power_on": true,
+  "sim_inserted": false,
+  "sim_operator_name": "NTS"
 }

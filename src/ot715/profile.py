@@ -20,6 +20,8 @@ class OT715Profile:
     flash_writable_ranges: tuple | None = None
     factory_resource_fallback: bool = True
     auto_power_on: bool = True
+    sim_inserted: bool = False
+    sim_operator_name: str = 'NTS'
 
     def __post_init__(self):
         if self.machine != 'alcatel-ot715':
@@ -28,6 +30,14 @@ class OT715Profile:
             raise ValueError('OT715 factory_resource_fallback must be a boolean')
         if type(self.auto_power_on) is not bool:
             raise ValueError('OT715 auto_power_on must be a boolean')
+        if type(self.sim_inserted) is not bool:
+            raise ValueError('OT715 sim_inserted must be a boolean')
+        if (not isinstance(self.sim_operator_name, str) or
+                not 1 <= len(self.sim_operator_name) <= 16 or
+                any(not 32 <= ord(char) <= 126 or char == '%' for char in self.sim_operator_name)):
+            raise ValueError('OT715 sim_operator_name must be 1..16 printable ASCII characters without percent signs')
+        if self.sim_inserted and not self.factory_resource_fallback:
+            raise ValueError('The OT715 local SIM requires factory-resource HLE; use --no-sim for strict mode')
         for name in ('quantum', 'ticks_per_quantum', 'frame_interval'):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
