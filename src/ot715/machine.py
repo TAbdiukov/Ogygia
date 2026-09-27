@@ -113,9 +113,10 @@ class OT715Machine(CoreMachine):
         adc_samples = None
         if self.profile.factory_resource_fallback:
             from .factory_resources import ANALOG_BATTERY_SAMPLE, ANALOG_ID_SAMPLE
-            # Explicit OT-only virtual battery and ID; other channels remain
-            # unknown until their units and native use are established.
-            adc_samples = {0: ANALOG_BATTERY_SAMPLE, 2: ANALOG_ID_SAMPLE}
+            # Explicit OT-only virtual battery/ID and PROVISIONAL channel6
+            # held at full scale. Its physical identity and idle polarity are
+            # UNKNOWN; native acquisition and classification still execute.
+            adc_samples = {0: ANALOG_BATTERY_SAMPLE, 2: ANALOG_ID_SAMPLE, 6: 1023}
         self.serial = SerialFIFO(trace=self.trace, context=self.context, adc_samples=adc_samples,
                                   board_status0=0 if self.profile.factory_resource_fallback else None)
         self.dsp = DspControl(trace=self.trace, context=self.context,
