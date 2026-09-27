@@ -101,7 +101,7 @@ def test_split_and_bulk_time_have_the_same_transaction_and_operation_deadlines()
                                     (0x0336, 1, 0x3024), (0x045D, 3, 0x03FE, 0xA000),
                                     (0x045D, 4, 0x03FE, 0xA002),
                                     (0x027C, 0xFF05), (0x027C, 0x0006),
-                                    (0x035E, 0, 0), (0x035E, 0x8000, 1),
+                                    (0x035E, 0x0300, 0), (0x035E, 0, 1), (0x035E, 0x8000, 1),
                                     (0x0243, 0xE000), (0x0243, 0xE101), (0x0243, 0xE100, 0),
                                     (0x0243, 0xE100, 0x035E, 0x8300, 0),
                                     (0x035E, 0x8300, 0, 0x0243, 0xE101)])

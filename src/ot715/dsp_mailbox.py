@@ -19,6 +19,7 @@ class DspMailbox:
     RESOURCE_SETUP = (0x045D, 4, 0x03FE, 0xA000)
     SELECTOR = (0x027C, 0xFF06)
     AUDIO_SETUP = (0x035E, 0x8000, 0)
+    AUDIO_DISABLE = (0x035E, 0, 0)
     # Distinct rows of the original C464D8..C46504 configuration table.
     AUDIO_SETUPS = (AUDIO_SETUP, (0x035E, 0x8300, 0), (0x035E, 0x8304, 0))
     SOUND_PARAMETER = (0x0243, 0xE100)
@@ -125,7 +126,8 @@ class DspMailbox:
                            self.SELECTOR, self.SOUND_PARAMETER, self.SOUND_BATCH,
                            self.ACTIVATION_BATCH, self.BOOT_STREAM_BATCH,
                            self.STREAM_CONTROL, self.STREAM_STOP,
-                           self.STREAM_RELEASE, self.SOUND_CLEANUP_BATCH) + self.AUDIO_SETUPS) and not self.is_stream_data(packet):
+                           self.STREAM_RELEASE, self.SOUND_CLEANUP_BATCH,
+                           self.AUDIO_DISABLE) + self.AUDIO_SETUPS) and not self.is_stream_data(packet):
             raise Trap(f'OT715 DSP mailbox unknown command packet: {packet!r}')
         if packet == self.RESULT and not self.selftest_started:
             raise Trap('OT715 DSP diagnostic read without its preceding start transaction')
@@ -137,6 +139,8 @@ class DspMailbox:
             raise Trap('OT715 DSP selector before its completed resource setup')
         if packet in self.AUDIO_SETUPS + (self.SOUND_BATCH,) and self.selector != 6:
             raise Trap('OT715 DSP audio setup before its completed selector transaction')
+        if packet == self.AUDIO_DISABLE and (self.selector != 6 or self.audio_setup != (0x8000, 0)):
+            raise Trap('OT715 DSP audio disable before its completed native 8000 configuration')
         if packet == self.SOUND_PARAMETER and self.audio_setup != (0x8300, 0):
             raise Trap('OT715 DSP sound parameter before its completed native audio configuration')
         if packet == self.ACTIVATION_BATCH and (
@@ -289,12 +293,15 @@ class DspMailbox:
                 # RX routing, busy release and callbacks all execute natively.
                 self.selector = 6
                 reply = (0x02A8, self.selector)
-            elif packet in self.AUDIO_SETUPS:
+            elif packet in self.AUDIO_SETUPS + (self.AUDIO_DISABLE,):
                 # C02A94 copies two native configuration halfwords. Its
                 # caller C02FB0 schedules a real RTOS timer at C03086; that
                 # transition does not consume a DSP acknowledgement.
                 self.audio_setup = packet[1:]
                 reply = None
+                if packet == self.AUDIO_DISABLE:
+                    self._event('mailbox_offline_audio_disable', packet=list(packet),
+                                confidence='PROVISIONAL silent configuration; native timer remains unchanged')
             elif packet == self.SOUND_PARAMETER:
                 # Original C052C8 submits the signed row11 parameter then
                 # schedules event1922 through C02CE0. No DSP RX is consumed.

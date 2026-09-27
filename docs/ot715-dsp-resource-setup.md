@@ -72,6 +72,11 @@ packet, timer completion or callback. The words' physical meaning remains
 unknown. Other configuration values still trap. Live producer, literal, timer
 caller and configuration guards keep this exception local.
 
+The later inserted-SIM run also produces a native bit15-clear transition from
+`8000,0000` to `0000,0000`. Its separate bounded policy, source/state guards and
+original-instruction evidence are documented in
+[ot715-dsp-audio-disable.md](ot715-dsp-audio-disable.md).
+
 ## Validation
 
 All instruction evidence comes from the external raw image with SHA256

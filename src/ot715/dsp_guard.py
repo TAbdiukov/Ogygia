@@ -10,6 +10,7 @@ class DspMailboxGuard:
     RESOURCE_SETUP = (0x045D, 4, 0x03FE, 0xA000)
     SELECTOR = (0x027C, 0xFF06)
     AUDIO_SETUP = (0x035E, 0x8000, 0)
+    AUDIO_DISABLE = (0x035E, 0, 0)
     AUDIO_SETUPS = (AUDIO_SETUP, (0x035E, 0x8300, 0), (0x035E, 0x8304, 0))
     SOUND_PARAMETER = (0x0243, 0xE100)
     SOUND_BATCH = (0x035E, 0x8300, 0) + SOUND_PARAMETER
@@ -34,7 +35,7 @@ class DspMailboxGuard:
     COMMANDS = ((0x012B,), (0x0437, 1, 0x3024, 1), (0x0336, 1, 0x3023),
                 RESOURCE_SETUP, SELECTOR, SOUND_PARAMETER, SOUND_BATCH, ACTIVATION_BATCH,
                 BOOT_STREAM_BATCH, STREAM_CONTROL, STREAM_STOP, STREAM_RELEASE,
-                SOUND_CLEANUP_BATCH) + AUDIO_SETUPS
+                SOUND_CLEANUP_BATCH, AUDIO_DISABLE) + AUDIO_SETUPS
     # Copied low code is derived from the original scatterload source, not
     # regenerated from the C representation. Include tables/literal pools.
     RANGES = ((0x5808, 0x64A4, 0x507188),
@@ -54,6 +55,14 @@ class DspMailboxGuard:
                     (0x03C02FB0, 0x03C0308C, -0x03A00000),
                     (0x03C03408, 0x03C03418, -0x03A00000),
                     (0x03C464D8, 0x03C46504, -0x03A00000))
+    AUDIO_DISABLE_RANGES = AUDIO_RANGES + (
+        (0x03C05538, 0x03C055B8, -0x03A00000),
+        (0x03C056F4, 0x03C0570C, -0x03A00000),
+        (0x03C46938, 0x03C4693C, -0x03A00000),  # Original Thumb handler entry.
+        (0x03C413D0, 0x03C413E0, -0x03A00000),
+        (0x5754, 0x5808, 0x507188), (0x592C, 0x5948, 0x507188),
+        (0xC5F4, 0xC60C, 0x507188), (0x2F338, 0x2F348, 0x507188),
+    )
     PARAMETER_RANGES = ((0x5754, 0x5808, 0x507188),
                         (0x592C, 0x5944, 0x507188), (0xC5F4, 0xC60C, 0x507188),
                         (0x03C39130, 0x03C39150, -0x03A00000),
@@ -151,6 +160,9 @@ class DspMailboxGuard:
                               for start, end, delta in self.SELECTOR_RANGES]
         self.audio_code = [(start, machine.firmware.data[start + delta:end + delta])
                            for start, end, delta in self.AUDIO_RANGES]
+        self.audio_disable_code = [(start, machine.firmware.data[start + delta:end + delta])
+                                   for start, end, delta in self.AUDIO_DISABLE_RANGES]
+        self.audio_disable_inflight = None
         self.parameter_code = [(start, machine.firmware.data[start + delta:end + delta])
                                for start, end, delta in self.PARAMETER_RANGES]
         self.activation_code = [(start, machine.firmware.data[start + delta:end + delta])
@@ -194,6 +206,8 @@ class DspMailboxGuard:
         for address, expected in self.code:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 DSP mailbox original code changed at {address:#010x}')
+        if packet == self.AUDIO_DISABLE:
+            return self._audio_disable(packet)
         if packet == self.ACTIVATION_BATCH:
             return self._activation(packet)
         if packet == self.BOOT_STREAM_BATCH:
@@ -263,6 +277,34 @@ class DspMailboxGuard:
             raise Trap('OT715 offline DSP memory operation requires the original self-test context')
         return True
 
+    def _audio_disable(self, packet):
+        for address, expected in self.audio_disable_code:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 DSP audio disable original code changed at {address:#010x}')
+        if self.audio_disable_inflight is not None:
+            if self.audio_disable_inflight != packet:
+                raise Trap('OT715 DSP audio disable reserved for a different transfer')
+            return True
+        machine, cpu = self.machine, self.machine.cpu
+        mailbox = machine.dsp_mailbox
+        # Native C05580..C05592 clears bit15 and queues the current two words.
+        # Restrict the new policy to the observed mode1A/state4 transition from
+        # its previously completed8000 configuration. It does not authorize
+        # arbitrary zero packets or other masked audio-table configurations.
+        if (mailbox is None or mailbox.selector != 6 or mailbox.audio_setup != (0x8000, 0)
+                or machine.read(0x0307EB97, 2) != b'\x04\x1a'
+                or machine.read(0x0307EBF8, 4) != bytes(4)):
+            raise Trap('OT715 DSP audio disable lacks its native prior configuration and state')
+        first = self.transmitted_words.get(0)
+        source = first[0] if first else None
+        if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
+                or source is None or source & 1 or not 0x0307EC98 <= source <= 0x0307EF90 - 6
+                or self.transmitted_words != {
+                    index: (source + index * 2, value) for index, value in enumerate(packet)}
+                or machine.read(source, 6) != b'\x5e\x03\0\0\0\0'):
+            raise Trap('OT715 DSP audio disable lacks its original native queue sources')
+        return True
+
     def _activation(self, packet):
         for address, expected in self.activation_code:
             if self.machine.read(address, len(expected)) != expected:
@@ -301,6 +343,11 @@ class DspMailboxGuard:
         if self.key_sound_stream.handles(packet):
             self.key_sound_stream.submitted(packet, self.transmitted_words)
             return
+        if tuple(packet) == self.AUDIO_DISABLE:
+            self(packet)
+            if self.audio_disable_inflight is not None:
+                raise Trap('OT715 DSP audio disable authorization already reserved')
+            self.audio_disable_inflight = tuple(packet)
         if tuple(packet) == self.SOUND_CLEANUP_BATCH:
             self(packet)
             if self.sound_cleanup_inflight is not None:
@@ -361,6 +408,10 @@ class DspMailboxGuard:
             self.key_sound_stream.completed(packet)
             self.transmitted_words.clear()
             return
+        if tuple(packet) == self.AUDIO_DISABLE:
+            if self.audio_disable_inflight != tuple(packet):
+                raise Trap('OT715 DSP audio disable completion has no reserved authorization')
+            self.audio_disable_inflight = None
         if tuple(packet) == self.SOUND_CLEANUP_BATCH:
             if self.sound_cleanup_inflight != tuple(packet):
                 raise Trap('OT715 DSP sound cleanup completion has no reserved authorization')

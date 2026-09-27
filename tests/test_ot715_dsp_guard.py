@@ -25,7 +25,7 @@ def guarded(firmware, tmp_path):
               + DspMailboxGuard.PARAMETER_RANGES + DspMailboxGuard.ACTIVATION_RANGES
               + DspMailboxGuard.BOOT_STREAM_RANGES + DspMailboxGuard.STREAM_CONTROL_RANGES
               + DspMailboxGuard.STREAM_DATA_RANGES + DspMailboxGuard.STREAM_STOP_RANGES
-              + DspMailboxGuard.STREAM_RELEASE_RANGES)
+              + DspMailboxGuard.STREAM_RELEASE_RANGES + DspMailboxGuard.AUDIO_DISABLE_RANGES)
     ranges += tuple((start, end, delta) for start, end, delta in SoundEndpoint.RANGES
                     if start < 0x03000000)
     ranges += SoundCleanupGuard.RANGES
@@ -192,6 +192,17 @@ def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, pa
         sound_cleanup_request(machine, guard)
     if packet in guard.AUDIO_SETUPS:
         machine.write(0x0307EBF8, b''.join(word.to_bytes(2, 'little') for word in packet[1:]))
+    if packet == guard.AUDIO_DISABLE:
+        # Isolate the later native mode1A/state4 bit15-clear transition.
+        # Original production and timer arguments have separate execution tests.
+        machine.dsp_mailbox.selector = 6
+        machine.dsp_mailbox.audio_setup = (0x8000, 0)
+        machine.write(0x0307EB97, b'\x04\x1a')
+        machine.write(0x0307EBF8, bytes(4))
+        machine.write(0x0307ECEE, b'\x5e\x03\0\0\0\0')
+        guard.transmitted_words = {index: (0x0307ECEE + index * 2, value)
+                                   for index, value in enumerate(packet)}
+        machine.cpu.branch(0x6023)
     if packet in (guard.SOUND_PARAMETER, guard.SOUND_BATCH):
         sound = machine.factory_fallback.sound_resources
         sound.active.update((0, 2))
