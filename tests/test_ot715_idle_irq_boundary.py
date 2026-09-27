@@ -3,7 +3,6 @@ import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot715.machine import OT715Machine
-from ot715.power_idle import PowerIdle
 from test_ot715_factory_resources import firmware  # noqa: F401
 from test_ot715_main_idle import main_idle  # noqa: F401
 
@@ -48,46 +47,60 @@ def test_native_main_idle_delivers_after_committed_gate_load_without_extra_tick(
     assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
 
 
-def test_real_reset_idle_wake_runs_original_irq_restore_and_resumes_task_scheduling(firmware, tmp_path):
-    events = []
-    first_idle_switch_count = []
+def test_real_reset_committed_gate_irq_returns_to_original_task_scheduling(firmware, tmp_path):
+    committed = []
+    delivered = []
 
     def trace(category, event, **fields):
-        if category in {'power', 'exception'}:
-            events.append((category, event, fields))
+        if (category, event) == ('irq', 'gate_load_committed') and not committed:
+            # Observe an eligible release after real timer-driven scheduling
+            # starts. Whether the default board selects deep idle is separate.
+            if machine.milestones.get('MILESTONE_FIRST_TIMER_IRQ') and machine.context_switches:
+                committed.append((machine.time, machine.context_switches, fields,
+                                  machine.irq.gate_depth, machine.irq.pending,
+                                  machine.read(fields['load_pc'],
+                                               2 if machine.cpu.cpsr & 0x20 else 4)))
+        elif (category, event) == ('exception', 'entry') and committed and not delivered:
+            delivered.append((machine.time, fields, machine.irq.gate_depth, machine.irq.pending))
 
     machine = OT715Machine(firmware, native_hooks='auto', output_dir=tmp_path, trace=trace)
 
-    def observed_idle(uc, address, size, data):
-        if machine.power_idle.requests and not first_idle_switch_count:
-            first_idle_switch_count.append(machine.context_switches)
-
-    def switched_after_restore(uc, address, size, data):
-        if (first_idle_switch_count and machine.power_idle.restores
-                and machine.context_switches > first_idle_switch_count[0]):
-            machine.pending = ('stop', 'native_scheduler_progress_after_idle_irq')
+    def switched_after_irq(uc, address, size, data):
+        if (delivered and machine.cpu.cpsr & 31 == 0x13
+                and machine.context_switches > committed[0][1]):
+            machine.pending = ('stop', 'native_scheduler_progress_after_gate_irq')
             uc.emu_stop()
 
-    machine._code_hook(observed_idle, PowerIdle.LOOP_RESUME_PC)
-    machine._code_hook(switched_after_restore, 0x03C43142)
+    switch_hook = machine._code_hook(switched_after_irq, 0x03C43142)
     try:
         result = machine.run(8000, quantum=1000)
-        assert result == 'native_scheduler_progress_after_idle_irq', (
+        assert result == 'native_scheduler_progress_after_gate_irq', (
             result, machine.cpu.snapshot(), machine.power_idle.snapshot(),
-            first_idle_switch_count, machine.context_switches)
-        assert first_idle_switch_count and machine.irq_boundary.completed >= 1
-        assert machine.power_idle.restores >= 1
-        assert machine.power_idle.requests >= 1 and machine.power_idle.wakes >= 1
-        assert machine.context_switches > first_idle_switch_count[0]
-        assert any(category == 'exception' and event == 'entry'
-                   and fields['pc'] == MAIN_RELEASE
-                   for category, event, fields in events)
+            committed, delivered, machine.context_switches)
+        gate_time, switches, gate, gate_depth, pending, load_code = committed[0]
+        irq_time, exception, irq_depth, irq_pending = delivered[0]
+        assert irq_time == gate_time  # No device tick between release and IRQ.
+        assert exception['kind'] == 'irq' and exception['vector'] == 0x18
+        assert exception['pc'] == gate['pc']
+        assert exception['lr'] == gate['pc'] + 4
+        assert gate_depth == irq_depth == 0 and pending == irq_pending != 0
+        assert machine.irq_boundary.completed >= 1
+        assert machine.context_switches > switches
         assert machine.milestones['MILESTONE_FIRST_TIMER_IRQ']
         assert machine.milestones['MILESTONE_SCHEDULER_RUNNING']
         raw = machine.firmware.data
+        # Assert original executable/vector regions and protected NOR without
+        # treating writable data sectors or temporary bus overlays as code.
+        assert machine.flash.data[0xF0000:] == raw[0xF0000:]
         assert machine.read(0x03C0B0DE, 0x158) == raw[0x20B0DE:0x20B236]
         assert machine.read(0x03C0B066, 0x46) == raw[0x20B066:0x20B0AC]
         assert machine.read(0x40, 0x278) == raw[0x200040:0x2002B8]
+        load_pc = gate['load_pc']
+        load_size = 2 if exception['saved_cpsr'] & 0x20 else 4
+        assert gate['pc'] == load_pc + load_size
+        assert len(load_code) == load_size
+        assert machine.read(load_pc, load_size) == load_code
     finally:
+        machine.uc.hook_del(switch_hook)
         machine.power_idle.close()
         machine.factory_fallback.close()

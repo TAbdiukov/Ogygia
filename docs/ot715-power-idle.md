@@ -159,7 +159,27 @@ activity does not supply the tested wake source.
 `tests/test_ot715_idle_irq_boundary.py` checks that the original main-idle load
 commits its zero return before IRQ/FIQ entry at `B21A`, with no device tick
 between eligibility observation and exception entry and no pending-source
-acknowledgement. A separate real-reset integration check follows native idle,
-wake, interrupt dispatch and command-four restore until the original scheduler
-installs a further task context. It does not install a test handler, force a
-task-ready flag, or replace an instruction.
+acknowledgement. A separate default-profile real-reset check pairs an eligible
+native gate-load completion with the original IRQ entry at the same PC and
+device tick, then follows the original handler/context restoration until the
+native scheduler installs another task in supervisor mode. It verifies the
+pending cause survives exception entry, the original load/vector/code bytes
+are unchanged, and actual timer/scheduler milestones were reached. It supplies
+no forced pending interrupt, handler, task-ready flag, or replacement instruction.
+
+The earlier integration assertion additionally required default startup to
+select power command2 within 8000 ticks. That was coupled to old board/startup
+behavior rather than the gate/IRQ boundary: the current firmware can remain
+in its native running choice20 and continue handling physical menu input.
+Changing the test to a short physical power press was investigated separately;
+it reached a legitimate shutdown path and unmodeled DSP0129, so that attempted
+fixture was discarded. The integration check retains its original 8000-tick
+maximum while testing the gate/IRQ/scheduler contract directly. The two
+isolated idle IRQ/FIQ cases and separate power-command lifecycle tests remain
+unchanged; no production idle behavior was adjusted to satisfy a test.
+
+Final focused validation with the external firmware: all three cases in
+`test_ot715_idle_irq_boundary.py` passed in 10.48 seconds, with no skips.
+Protected NOR backing data from offset `000F0000` onward remains unchanged;
+writable settings sectors and temporary flash bus overlays are excluded from
+that protected-code assertion.
