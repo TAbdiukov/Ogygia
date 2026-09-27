@@ -8,7 +8,7 @@ import ctypes
 from pathlib import Path
 import sys
 
-from unicorn import UcError, UC_HOOK_BLOCK, UC_HOOK_MEM_READ
+from unicorn import UcError, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.unicorn_py3 import unicorn as binding
 
 ABI_VERSION = 1
@@ -22,6 +22,10 @@ class _BlockEntry(ctypes.Structure):
 class _BlockRing(ctypes.Structure):
     _fields_ = [("total", ctypes.c_uint64), ("next", ctypes.c_uint32),
                 ("count", ctypes.c_uint32), ("entries", _BlockEntry * 32)]
+
+
+class _PendingCodeState(ctypes.Structure):
+    _fields_ = [("callback", ctypes.c_void_p), ("active", ctypes.c_uint32)]
 
 
 def _candidate_paths():
@@ -56,7 +60,55 @@ def _load_library():
     library.w5200_block_history.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
         ctypes.c_uint32, ctypes.c_void_p]
     library.w5200_block_history.restype = None
+    # Optional, ABI1-compatible extension. Older helpers keep the full Python
+    # path while retaining their existing alignment and block-history support.
+    if (hasattr(library, 'phoneemu_pending_code_filter')
+            and hasattr(library, 'phoneemu_pending_code_size')):
+        library.phoneemu_pending_code_size.argtypes = []
+        library.phoneemu_pending_code_size.restype = ctypes.c_uint32
+        if library.phoneemu_pending_code_size() != ctypes.sizeof(_PendingCodeState):
+            raise ValueError('native pending-code layout differs; rebuild the helper')
+        library.phoneemu_pending_code_filter.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+            ctypes.c_uint32, ctypes.c_void_p]
+        library.phoneemu_pending_code_filter.restype = None
     return library, path
+
+
+class PendingCodeHook:
+    """Preinstalled instruction-boundary callback, armed by its work producer.
+
+    A native flag avoids Python entry when no work exists. The same host
+    thread owns publication, guest execution and callback consumption. This
+    class does not clear the flag automatically: consumers disarm before
+    draining, so new work published during the drain can arm it again.
+    """
+    def __init__(self, uc, callback):
+        self.uc, self.callback = uc, callback
+        self._state = _PendingCodeState()
+        self.hook = None
+        self.backend = 'python'
+
+    @property
+    def active(self):
+        return bool(self._state.active)
+
+    def arm(self):
+        if self.hook is None:
+            raise RuntimeError('Cannot arm a closed instruction-boundary hook')
+        self._state.active = 1
+
+    def disarm(self):
+        self._state.active = 0
+
+    def _python(self, uc, address, size, data):
+        if self.active:
+            self.callback(uc, address, size, data)
+
+    def close(self):
+        self.disarm()
+        if self.hook is not None:
+            self.uc.hook_del(self.hook)
+            self.hook = None
 
 
 class NativeBlockHistory:
@@ -144,11 +196,41 @@ class NativeHooks:
         self.history = history
         return history
 
+    @property
+    def pending_code_available(self):
+        return (self.available and hasattr(self.library, 'phoneemu_pending_code_filter')
+                and hasattr(self.library, 'phoneemu_pending_code_size'))
+
+    def pending_code_hook(self, uc, callback):
+        """Observe the next actual instruction after arm(), even in cached code.
+
+        The global hook is installed before translation and remains present.
+        No address prediction, branch substitution or block-end deferral is
+        involved. Callback exceptions use Unicorn's original guarded wrapper.
+        """
+        if not callable(callback):
+            raise TypeError('Instruction-boundary callback must be callable')
+        gate = PendingCodeHook(uc, callback)
+        if not self.pending_code_available:
+            gate.hook = uc.hook_add(UC_HOOK_CODE, gate._python)
+            return gate
+
+        @binding.uccallback(uc, binding.HOOK_CODE_CFUNC)
+        def guarded(engine, address, size, unused):
+            callback(engine, address, size, None)
+
+        gate._state.callback = ctypes.cast(guarded, ctypes.c_void_p)
+        gate.hook = self._register(uc, UC_HOOK_CODE,
+            self.library.phoneemu_pending_code_filter, ctypes.byref(gate._state), (gate, guarded))
+        gate.backend = 'native'
+        return gate
+
     def snapshot(self):
         result = {"requested": self.mode,
                   "backend": "native" if self.available else "python",
                   "alignment": self.alignment,
-                  "block_history": "native" if self.history is not None else "python"}
+                  "block_history": "native" if self.history is not None else "python",
+                  "pending_code": "native" if self.pending_code_available else "python"}
         if self.path is not None:
             result["library"] = str(self.path)
             result["abi"] = ABI_VERSION

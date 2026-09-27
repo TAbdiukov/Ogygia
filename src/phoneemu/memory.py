@@ -67,6 +67,7 @@ class AddressSpace:
         self._region_hooks = {}
         self._alias_dirty = []
         self._alias_flush_hook = None
+        self._alias_flush_gate = None
         # A caller can retain the CPU after dropping its AddressSpace. Keep
         # externally mapped storage alive for at least the backend lifetime.
         if not hasattr(self.uc, '_phoneemu_memory_backings'):
@@ -159,7 +160,7 @@ class AddressSpace:
         return region
 
     def _refresh_alias_hooks(self):
-        from unicorn import UC_HOOK_MEM_WRITE, UC_HOOK_CODE
+        from unicorn import UC_HOOK_MEM_WRITE
         for handle in getattr(self, '_alias_hooks', []):
             self.uc.hook_del(handle)
         self._alias_hooks = []
@@ -172,7 +173,8 @@ class AddressSpace:
             if self._alias_flush_hook is None:
                 # This must exist before a block is translated; a code hook
                 # installed inside its store callback can miss the successor.
-                self._alias_flush_hook = self.uc.hook_add(UC_HOOK_CODE, self._flush_alias_code)
+                self._alias_flush_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self._flush_alias_code)
+                self._alias_flush_hook = self._alias_flush_gate.hook
             def written(uc, access, address, width, value, data,
                         mapped=region, start=offset, targets=peers):
                 physical_start = start + address - mapped.base
@@ -183,10 +185,12 @@ class AddressSpace:
                     if begin < end:
                         self._alias_dirty.append((peer.base + begin - peer_offset,
                                                   peer.base + end - peer_offset))
+                        self._alias_flush_gate.arm()
             self._alias_hooks.append(self.uc.hook_add(UC_HOOK_MEM_WRITE, written,
                 begin=region.base, end=region.base + region.size - 1))
 
     def _flush_alias_code(self, uc, address, width, data):
+        self._alias_flush_gate.disarm()
         pending, self._alias_dirty = self._alias_dirty, []
         for begin, end in pending:
             self.uc.ctl_remove_cache(begin, end)

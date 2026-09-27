@@ -1,10 +1,18 @@
 """Shared mappings exercise bytes, permissions and translated instructions."""
 import pytest
+import sys
 from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
 from phoneemu.memory import MemoryRegion
+from test_pending_code_hooks import pending_backend  # noqa: F401
 
 ROM, ALIAS, CODE = 0x10000, 0x20000, 0x30000
+BACKEND = 'python'
+
+
+@pytest.fixture(autouse=True)
+def backend(pending_backend, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'BACKEND', pending_backend)
 
 
 def words(*values):
@@ -12,9 +20,10 @@ def words(*values):
 
 
 def machine():
-    core = CoreMachine(native_hooks='python')
+    core = CoreMachine(native_hooks=BACKEND)
     core.memory.map_shared(MemoryRegion(ROM, 0x2000, 'shared ROM', 'rx'))
     core.memory.map_alias(MemoryRegion(ALIAS, 0x1000, 'writable alias', 'rwx'), ROM + 0x1000)
+    assert core.memory._alias_flush_gate.backend == BACKEND
     return core
 
 
@@ -58,18 +67,19 @@ def test_host_code_install_invalidates_all_executable_aliases():
         assert core.cpu.reg(2) == 2
 
 
-def test_guest_alias_store_invalidates_code_translated_through_rom():
+@pytest.mark.parametrize('thumb', [False, True])
+def test_guest_alias_store_invalidates_code_translated_through_rom(thumb):
     core = machine()
-    core.write(ALIAS, words(0xE3A02001))
-    core.cpu.branch(ROM + 0x1000)
+    core.write(ALIAS, bytes.fromhex('0122fee7') if thumb else words(0xE3A02001))
+    core.cpu.branch((ROM + 0x1000) | thumb)
     core.run(1, quantum=1)
     assert core.cpu.reg(2) == 1
     core.memory.map(MemoryRegion(CODE, 0x1000, 'writer', 'rx'))
-    core.write(CODE, words(0xE5801000, 0xE12FFF13))
+    core.write(CODE, bytes.fromhex('01601847') if thumb else words(0xE5801000, 0xE12FFF13))
     core.cpu.set_reg(0, ALIAS)
-    core.cpu.set_reg(1, 0xE3A02002)
-    core.cpu.set_reg(3, ROM + 0x1000)
-    core.cpu.branch(CODE)
+    core.cpu.set_reg(1, 0xE7FE2202 if thumb else 0xE3A02002)
+    core.cpu.set_reg(3, (ROM + 0x1000) | thumb)
+    core.cpu.branch(CODE | thumb)
     core.run(1, quantum=3)
     assert core.cpu.reg(2) == 2
 
@@ -118,7 +128,7 @@ def test_alias_remains_valid_after_source_is_unmapped():
 
 
 def test_repeated_stores_through_both_writable_executable_aliases_keep_native_memory_valid():
-    core = CoreMachine(native_hooks='python')
+    core = CoreMachine(native_hooks=BACKEND)
     core.memory.map_shared(MemoryRegion(ROM, 0x1000, 'shared code RAM', 'rwx'))
     core.memory.map_alias(MemoryRegion(ALIAS, 0x1000, 'shared code alias', 'rwx'), ROM)
     core.memory.map(MemoryRegion(CODE, 0x1000, 'writer', 'rx'))

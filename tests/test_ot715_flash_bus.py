@@ -1,5 +1,6 @@
 """Original synthetic loads/stores test executable NOR command bus overlays."""
 import json
+import sys
 
 import pytest
 from unicorn import UC_HOOK_CODE
@@ -9,8 +10,15 @@ from phoneemu.machine import CoreMachine
 from phoneemu.memory import MemoryRegion
 from ot715.flash import NorFlash
 from ot715.flash_bus import FlashBus
+from test_pending_code_hooks import pending_backend  # noqa: F401
 
 BASE, ALIAS, CODE, SIZE = 0x02000000, 0x03000000, 0x00100000, 0x4000
+BACKEND = 'python'
+
+
+@pytest.fixture(autouse=True)
+def backend(pending_backend, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'BACKEND', pending_backend)
 
 
 def words(*values):
@@ -18,7 +26,7 @@ def words(*values):
 
 
 def board(*, initial=None, **options):
-    core = CoreMachine(native_hooks='python')
+    core = CoreMachine(native_hooks=BACKEND)
     core.memory.map_shared(MemoryRegion(BASE, SIZE, 'NOR', 'rwx'))
     core.memory.map_alias(MemoryRegion(ALIAS, SIZE, 'NOR alias', 'rwx'), BASE)
     core.memory.map(MemoryRegion(CODE, 0x1000, 'instruction fixture', 'rwx'))
@@ -26,6 +34,8 @@ def board(*, initial=None, **options):
     flash = NorFlash(BASE, SIZE, initial=baseline, sector_size=0x1000,
                      writable_ranges=((BASE, BASE + SIZE),), **options)
     bus = FlashBus(core, flash, [(BASE, SIZE, BASE), (ALIAS, SIZE, BASE)])
+    assert bus._restore_gate.backend == BACKEND
+    assert core.memory._alias_flush_gate.backend == BACKEND
     return core, flash, bus
 
 
@@ -155,29 +165,32 @@ def test_busy_status_overlay_is_removed_before_execution_enters_that_word():
     assert core.read(BASE, 4) == words(0xE3A0702A)
 
 
-def test_status_load_to_pc_repairs_array_at_its_actual_nonsequential_successor():
+@pytest.mark.parametrize('thumb', [False, True])
+def test_status_load_to_pc_repairs_array_at_its_actual_nonsequential_successor(thumb):
     baseline = bytearray([0xFF]) * SIZE
-    baseline[0x200:0x204] = words(CODE + 0x100)
+    baseline[0x200:0x204] = words((CODE + 0x100) | thumb)
     core, flash, bus = board(initial=bytes(baseline))
-    program(core, bus, BASE + 0x200, 0x0100)
-    core.memory.write_code(CODE, words(0xE590F000))  # LDR pc,[r0].
+    program(core, bus, BASE + 0x200, 0x0100 | thumb)
+    # Thumb POP{PC} / ARM LDR PC,[R0] both transfer directly from the overlay.
+    core.memory.write_code(CODE, bytes.fromhex('00bd') if thumb else words(0xE590F000))
     # The first busy poll changes the target's low byte from 00 to C0.
     target = CODE + 0x1C0
-    core.memory.write_code(target, words(0xE3A0702A))  # MOV r7,#42.
+    core.memory.write_code(target, bytes.fromhex('2a27') if thumb else words(0xE3A0702A))
     observed = []
     def successor(uc, address, size, data):
         observed.append((address, core.read(BASE + 0x200, 4),
                          core.read(ALIAS + 0x200, 4), bool(bus._pending)))
     hook = core.uc.hook_add(UC_HOOK_CODE, successor, begin=target, end=target)
     core.cpu.set_reg(0, ALIAS + 0x200)
-    core.cpu.branch(CODE)
+    core.cpu.set_reg(13, ALIAS + 0x200)
+    core.cpu.branch(CODE | thumb)
     try:
         core.run(1, quantum=2)
     finally:
         bus.restore()
         core.uc.hook_del(hook)
-    assert observed == [(target, words(CODE + 0x100), words(CODE + 0x100), False)]
-    assert core.cpu.reg(7) == 42 and core.cpu.reg(15) == target + 4
+    assert observed == [(target, words((CODE + 0x100) | thumb), words((CODE + 0x100) | thumb), False)]
+    assert core.cpu.reg(7) == 42 and core.cpu.reg(15) == target + (2 if thumb else 4)
     assert flash.pending.reads_remaining == 3
 
 

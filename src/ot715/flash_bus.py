@@ -7,7 +7,7 @@ Only real device completion changes the backing array and translated code.
 """
 from dataclasses import dataclass
 
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 
 from phoneemu.errors import Trap
 
@@ -49,8 +49,10 @@ class FlashBus:
         # Install before translation: a dynamic hook at PC + instruction size
         # misses loads that write PC and can miss an already translated block.
         # This OT-only observer repairs at the next actual instruction, whatever
-        # its address; the usual path only checks an empty pending list.
-        self._hooks.append(self.uc.hook_add(UC_HOOK_CODE, self._before_next_instruction))
+        # its address. A native flag skips Python entry while no repair is
+        # pending; the observer itself remains installed before translation.
+        self._restore_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self._before_next_instruction)
+        self._hooks.append(self._restore_gate.hook)
         for mapping in self.mappings:
             self._hooks.append(self.uc.hook_add(UC_HOOK_MEM_READ, self._read,
                 begin=mapping.guest_base, end=mapping.guest_base + mapping.size - 1,
@@ -81,6 +83,7 @@ class FlashBus:
             # invalidates its native transaction too; defer cache maintenance.
             self._sync(address, data, invalidate=False)
             self._pending.append((address, len(data)))
+            self._restore_gate.arm()
         else:
             self._sync(address, data)
         if self._previous_change is not None:
@@ -91,6 +94,7 @@ class FlashBus:
         end = min(address + width, mapping.guest_base + mapping.size)
         if start < end:
             self._pending.append((mapping.physical_base + start - mapping.guest_base, end - start))
+            self._restore_gate.arm()
 
     def _fail(self, error):
         self.machine.pending = ('trap', f'OT715 NOR bus at PC={self.cpu.reg(15):#010x}: '
@@ -155,6 +159,7 @@ class FlashBus:
 
     def restore(self):
         """Repair overlays after every CPU run, including stopped/error runs."""
+        self._restore_gate.disarm()
         pending, self._pending = self._pending, []
         for address, width in pending:
             offset = address - self.flash.base
@@ -162,7 +167,8 @@ class FlashBus:
 
     def close(self):
         self.restore()
-        for hook in self._hooks:
+        self._restore_gate.close()
+        for hook in self._hooks[1:]:
             self.uc.hook_del(hook)
         self._hooks.clear()
         self.flash.on_change = self._previous_change
