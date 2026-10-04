@@ -20,7 +20,7 @@ from w5200.trace import Trace
 
 p = argparse.ArgumentParser()
 p.add_argument('firmware', type=Path)
-p.add_argument('--output', type=Path, default=Path('artifacts/perf-sim-realtime'))
+p.add_argument('--output', type=Path, default=Path('artifacts/devices/lg-w5200/perf-sim-realtime'))
 p.add_argument('--seconds', type=float, default=40)
 a = p.parse_args()
 config = load_config()

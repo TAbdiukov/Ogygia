@@ -45,7 +45,7 @@ subscriber for category 4 and still awaited the real lower-driver response.
 
 ## Actual runtime validation
 
-`artifacts/gpio-runtime` records a run of the external supplied BIF with fresh
+`artifacts/devices/lg-w5200/gpio-runtime` records a run of the external supplied BIF with fresh
 writable NVRAM, a 100000-instruction quantum and one virtual tick per quantum.
 The probe ran in 200-quanta chunks, with a final bound of 1000 quanta. Observation
 hooks never changed CPU registers, guest memory, queue contents or control flow.

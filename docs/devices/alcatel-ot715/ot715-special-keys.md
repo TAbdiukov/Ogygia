@@ -50,7 +50,7 @@ The original key-tone lifecycle completed, no trap occurred, and protected
 NOR bytes stayed unchanged. This confirms **Back navigation**, without
 establishing text deletion or any End/Send/Power behavior.
 
-Local captures are in ignored `artifacts/ot715-host-ui-milestones`:
+Local captures are in ignored `artifacts/devices/alcatel-ot715/ot715-host-ui-milestones`:
 `back-contact-native-events.json`, `back-contact-before.png`, and
 `back-contact-released.png`, with per-stage summaries. They contain runtime
 evidence and are not committed firmware or replacement UI assets.

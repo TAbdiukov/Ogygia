@@ -122,7 +122,7 @@ Alcatel phone/startup image with `www.alcatel.com`; execution next stopped at
 tick `7512` on original packet `0225 0003`. This run resumed at a diagnosed
 boundary after changing host-side HLE state, so it is **diagnostic evidence,
 not a fresh-reset proof or a completed interactive boot**. Captures are kept
-outside Git under `artifacts/ot715-offline-sleep-probe/`.
+outside Git under `artifacts/devices/alcatel-ot715/ot715-offline-sleep-probe/`.
 
 ## First `0225` stream-control continuation
 
@@ -174,7 +174,7 @@ Afterward, the combined stream, control, activation, mailbox, guard, sleep,
 reservation, activation-clock, audio-setup, factory-block and selector selection
 passed **436 tests in 177.01 seconds, with no skips**, using the external image.
 The run log is retained outside Git at
-`artifacts/ot715-dsp-checkpoint-tests.log`.
+`artifacts/shared/ot715-dsp-checkpoint-tests.log`.
 
 ## Native selector-zero stream data
 
@@ -252,14 +252,14 @@ data publication: capacity remained 504, amount was zero, and both cursors were
 native data production and transport across the complete captured stream; it
 does not prove playback completion or authorize a fabricated receive response.
 The diagnostic evidence is retained outside Git in
-`artifacts/ot715-offline-sleep-probe/stream-eof-transactions.json`,
+`artifacts/devices/alcatel-ot715/ot715-offline-sleep-probe/stream-eof-transactions.json`,
 `stream-eof-context.json`, and the stream-data continuation snapshots. It is
 not a fresh-reset validation.
 
 The combined DSP stream/data/control, native-ring, activation, mailbox, guard,
 sleep, reservation, activation-clock, audio-setup, factory-block and selector
 selection passed **493 tests in 259.71 seconds, with no skips**, using the
-external image. Log: `artifacts/ot715-stream-data-tests.log` (outside Git).
+external image. Log: `artifacts/devices/alcatel-ot715/ot715-stream-data-tests.log` (outside Git).
 
 ## Fresh-reset validation
 
@@ -272,4 +272,4 @@ Protected NOR is unchanged. This establishes the startup image from reset,
 superseding the diagnostic-only limitation above; it does not establish an
 interactive menu or audio playback. The process predates the A800 model and
 stops at its first busy poll. Captures remain outside Git under
-`artifacts/ot715-stream-probe/`.
+`artifacts/devices/alcatel-ot715/ot715-stream-probe/`.

@@ -5,7 +5,7 @@ The console sends input to the loaded firmware's original AT parser on task 29. 
 The local stdin console is enabled by default, with a startup notice explaining how to enter commands. `--at-console` remains accepted; `--no-at-console` disables terminal input/output. From a packaged executable directory:
 
 ```powershell
-./w5200emu-debug.exe C:/firmware/phone.bif --at-console --max-quanta 0 --output artifacts/at-session
+./w5200emu-debug.exe C:/firmware/phone.bif --at-console --max-quanta 0 --output artifacts/devices/lg-w5200/at-session
 ```
 
 Enter one command per line, for example `AT`, `ATI`, `AT+CSQ`, or `AT+COPS?`. A daemon stdin reader only queues lines; the emulation thread performs all guest interaction. No network listener is opened. Closing the phone window or Ctrl+C ends the run. `:quit` closes console input and cancels unsent lines while the phone continues running. Enable AT IO in the Emulation menu to reopen the console.
@@ -17,7 +17,7 @@ For scripted/headless operation, create a text file containing one command per l
 ```
 
 ```powershell
-./w5200emu-debug.exe C:/firmware/phone.bif --headless --fresh-nvram --at-script commands.json --max-quanta 400 --output artifacts/at-script
+./w5200emu-debug.exe C:/firmware/phone.bif --headless --fresh-nvram --at-script commands.json --max-quanta 400 --output artifacts/devices/lg-w5200/at-script
 ```
 
 Blank text-file lines and lines beginning with `#` after whitespace are ignored. Each command is limited to 250 printable ASCII characters. The transport appends the firmware's current S3 terminator; the initial session waits for the original task's CR initialization. Commands are serialized. Firmware quiet mode or commands awaiting unimplemented hardware may produce no terminal reply; after 500 quanta the console records an explicit emulator timeout and proceeds. That timeout is not a firmware `ERROR` or `OK`.
@@ -47,7 +47,7 @@ This is a logical serial transport at an evidenced firmware message boundary. It
 
 ## Validated original responses
 
-The external supplied firmware produced the following in `artifacts/at-console-probe/at-transcript.jsonl`, with five completed commands and restored native contexts:
+The external supplied firmware produced the following in `artifacts/devices/lg-w5200/at-console-probe/at-transcript.jsonl`, with five completed commands and restored native contexts:
 
 | Command | Original reply, excluding command echo |
 |---|---|
@@ -57,7 +57,7 @@ The external supplied firmware produced the following in `artifacts/at-console-p
 | `AT+COPS?` | `+COPS: 0`; `OK` |
 | `AT+THISCOMMANDDOESNOTEXIST` | `ERROR` |
 
-A separate SIM-absent run in `artifacts/at-sim-absent` verified `AT+CMEE=1` returning `OK`, followed by both `AT+CPIN?` and `AT+CIMI` returning the original `+CME ERROR: 10`. All three commands completed with the native context restored. These queries do not return a fabricated SIM identity when the card is absent.
+A separate SIM-absent run in `artifacts/devices/lg-w5200/at-sim-absent` verified `AT+CMEE=1` returning `OK`, followed by both `AT+CPIN?` and `AT+CIMI` returning the original `+CME ERROR: 10`. All three commands completed with the native context restored. These queries do not return a fabricated SIM identity when the card is absent.
 
 The firmware's own G5200 identity is preserved despite the W5200 handoff name. Signal/operator replies reflect guest state under the local device model, not a live cellular network. The configured simulated SIM service-provider name, such as `Kaleidoscope`, is separate from network registration; it is not substituted into `+COPS` replies.
 

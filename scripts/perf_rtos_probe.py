@@ -1,7 +1,7 @@
 """Repeatable, firmware-free observer microbenchmark using a synthetic valid TCB.
 
 This measures host inspection only; it does not execute or replace guest code.
-Run with the project Python. Results are written under artifacts/perf-rtos-probe.
+Run with the project Python. Results are written under artifacts/devices/lg-w5200/perf-rtos-probe.
 """
 import json
 import sys
@@ -13,7 +13,7 @@ from w5200.cpu import UnicornCPU
 from w5200.native_rtos import NativeRtosObserver
 from w5200.trace import Trace
 
-out=Path('artifacts/perf-rtos-probe'); out.mkdir(parents=True,exist_ok=True)
+out=Path('artifacts/devices/lg-w5200/perf-rtos-probe'); out.mkdir(parents=True,exist_ok=True)
 trace=Trace(out)
 cpu=UnicornCPU('TI925T',trace=trace)
 u=cpu.uc

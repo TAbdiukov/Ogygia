@@ -7,7 +7,7 @@ supplies the documented peripheral/HLE boundaries; it does not replace the UI.
 
 ## Final source: uninterrupted reset
 
-The independent final run, `artifacts/ot715-final-menu-reset`, starts at the
+The independent final run, `artifacts/devices/alcatel-ot715/ot715-final-menu-reset`, starts at the
 real reset vector with a fresh NOR image, inserted local test SIM and the final
 production source (`3a64fc5`). Source and native-helper hashes are checked
 before/after; they are identical to the audited executable payloads. There
@@ -32,7 +32,7 @@ seconds. This is a full boot/navigation measurement, not a frame-rate claim.
 The final packed-display SHA256 is
 `878fb5c9f29684b33fd236d023b1ecbe7d781ea3761062f1f758376342daac5a`.
 Per-stage CPU/device summaries and PNGs are retained in that ignored directory;
-the log is `artifacts/ot715-final-menu-reset.log`. This independently confirms
+the log is `artifacts/devices/alcatel-ot715/ot715-final-menu-reset.log`. This independently confirms
 **MILESTONE_INTERACTIVE_MENU** and supersedes the earlier retained-guest
 qualification below. The complete menu run uses source; executable validation
 separately covers identical embedded modules and packaged runtime smoke checks.
@@ -43,7 +43,7 @@ Use the supported external KK188451 image, default OT compatibility settings
 and `--sim`. Its SHA256 is
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
 The retained integrated run and captures are under the ignored directory
-`artifacts/ot715-sim-timer-reset/`. Firmware and runtime captures are not
+`artifacts/devices/alcatel-ot715/ot715-sim-timer-reset/`. Firmware and runtime captures are not
 repository inputs.
 
 The run begins at the real reset vector. At tick 12188 the original UI service

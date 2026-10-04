@@ -24,7 +24,7 @@ name. Its ten-character capacity cannot contain the twelve-character
 Kaleidoscope name. The helper therefore places the full configured name in the
 literal display template and its first ten characters in the short field. The
 long field retains the full name for the original AT formatter `sub_AA8B4`.
-Runtime inspection of `artifacts/local-phone-realtime/idle.png` confirms a
+Runtime inspection of `artifacts/devices/lg-w5200/local-phone-realtime/idle.png` confirms a
 further original idle limit: `sub_132E50` passes eleven characters and one line
 to `sub_12FD50` and then `sub_12F928`. The last routine terminates the label after
 eleven characters, so Kaleidoscope appears as Kaleidoscop on this original idle

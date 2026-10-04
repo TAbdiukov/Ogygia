@@ -49,7 +49,7 @@ GET RESPONSE returns the native directory data followed by `9000`. Unknown
 files and unsupported instructions retain their explicit card errors. No
 authentication success is fabricated.
 
-The first integrated card reset (`artifacts/ot715-sim-reset-probe`) executes
+The first integrated card reset (`artifacts/devices/alcatel-ot715/ot715-sim-reset-probe`) executes
 five native APDUs: SELECT `7F20`, GET RESPONSE, SELECT `6FAE`, READ BINARY
 one byte, and `A0 FA 00 00 00`. The final command is legacy SLEEP. Its previous
 unsupported response `6D00` caused original firmware to disable the port and

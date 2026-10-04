@@ -87,7 +87,7 @@ passes49 tests, including all typed lengths and alignment checks.
 Full reset and UI progress are recorded separately in
 [OT715_STATUS.md](../../../OT715_STATUS.md).
 
-The integrated reset `artifacts/ot715-board-irq-reset` later reaches the native
+The integrated reset `artifacts/devices/alcatel-ot715/ot715-board-irq-reset` later reaches the native
 SIM-warning screen. Physical Select at 14041 produces exactly one 1708 getter,
 seven-byte load/packing observation and completed parameter row. The next
 explicit stop is at 14122 on the generated key tone's stream setup packet

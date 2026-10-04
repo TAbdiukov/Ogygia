@@ -16,7 +16,7 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--timeout', type=float, default=120)
     args = parser.parse_args()
-    output = (args.output or ROOT / 'artifacts' / ('ringtone-package-' + args.mode)).resolve()
+    output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('ringtone-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
     executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
     sequence = [(5000, 'F1'), (5300, 'Numpad1'), (5600, 'Numpad7'), (5900, 'Numpad4')]

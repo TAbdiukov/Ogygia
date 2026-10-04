@@ -1,5 +1,6 @@
 import argparse
 import json
+from phoneemu.artifacts import device_artifact_root
 from .config import load_config
 from .timing import normalize_tick_hz
 from .trace import Trap
@@ -27,7 +28,7 @@ def build_parser():
                    help='Read AT commands from this terminal while the firmware runs (enabled by default)')
     p.add_argument('--at-script',help='Text lines or JSON array of commands for the original AT parser')
     p.add_argument('--trace')
-    p.add_argument('--output',default='artifacts/latest')
+    p.add_argument('--output',default=(device_artifact_root('lg-w5200') / 'latest').as_posix())
     p.add_argument('--stop-at')
     p.add_argument('--max-quanta',type=int,help='Zero runs until window closes or a diagnostic stops execution')
     p.add_argument('--nvram')

@@ -34,7 +34,8 @@ def _restart(machine, inserted, *, sim_action):
         profile=replace(machine.profile, sim_inserted=inserted),
         # The committed in-memory array below is authoritative for this reset.
         # A fresh read-only session may deliberately ignore a stale state file.
-        nvram=machine.flash.path, fresh_nvram=True, read_only_nvram=machine.flash.read_only)
+        nvram=machine.flash.path, fresh_nvram=True, read_only_nvram=machine.flash.read_only,
+        audio_config=dict(machine.host_audio.config))
     replacement.flash.data[:] = machine.flash.data
     replacement.flash.dirty = machine.flash.dirty
     replacement.flash_bus._sync(replacement.flash.base, bytes(replacement.flash.data))
@@ -53,4 +54,5 @@ def _restart(machine, inserted, *, sim_action):
         machine.factory_fallback.close()
     if machine.power_idle is not None:
         machine.power_idle.close()
+    machine.host_audio.close()
     return replacement

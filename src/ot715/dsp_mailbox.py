@@ -56,6 +56,7 @@ class DspMailbox:
         self.due = None
         self.reply = self.reply_header = self.reply_request = None
         self.reply_reads = set()
+        self.sound_due = self.sound_reply = self.sound_request = None
         self.selftest_due = None
         self.selftest_started = self.selftest_complete = False
         self.published = self.completed = self.replies = self.acknowledgements = 0
@@ -102,6 +103,26 @@ class DspMailbox:
     def _key_stream(self, packet):
         endpoint = getattr(self.guard, 'key_sound_stream', None)
         return endpoint if endpoint is not None and endpoint.handles(packet) else None
+
+    @property
+    def sound_publishable(self):
+        """A playback deadline must not overwrite an unfinished native TX/RX."""
+        return (self.active is None and self.reply is None and self.packet is None
+                and not self.staged)
+
+    def _publish_reply(self, reply, packet, completed_at):
+        if not self.sound_publishable:
+            raise Trap('OT715 DSP mailbox response would overwrite an active transaction or unread reply')
+        self.reply, self.reply_request = reply, packet
+        self.reply_header = (len(reply) << 8) | self.sequence
+        self.sequence = (self.sequence + 1) & 0xFF
+        self.control = 0x0201  # One actual reply, receiver strobe bit9.
+        self.replies += 1
+        if self.frame_timer is not None:
+            self.frame_timer.raise_response()
+        self._event('mailbox_reply_ready', header=self.reply_header,
+                    words=list(reply), completed_at=completed_at,
+                    confidence='explicit virtual DSP response; opaque fields provisional')
 
     def _access(self, address, width):
         self._offline()
@@ -373,17 +394,28 @@ class DspMailbox:
                             confidence='PROVISIONAL silent transport; original service cleanup remains native')
             elif self.is_stream_data(packet):
                 # Native CD8B10 has already consumed fourteen ring bytes.
-                # The bounded silent endpoint completes only the exact original
-                # startup stream, after its full data and native EOF are proven.
-                # Native receive routing and cleanup then run unchanged.
+                # Transport EOF is distinct from decoded musical playback EOF.
+                # Native receive routing waits for the emulated score duration,
+                # independently of host mute/output availability.
                 reply = self.guard.stream_received(packet) if hasattr(self.guard, 'stream_received') else None
                 self.stream_data = packet
                 self.stream_data_completions += 1
                 self._event('mailbox_offline_stream_data', packet=list(packet),
-                            confidence='PROVISIONAL silent transport; opaque native stream bytes')
+                            confidence='native sequence transport; decoded output at startup EOF')
                 if reply is not None:
-                    self._event('mailbox_startup_sound_complete', request_id=reply[1],
-                                confidence='PROVISIONAL exact original startup stream consumed silently')
+                    endpoint = getattr(self.guard, 'sound_endpoint', None)
+                    if endpoint is not None:
+                        duration = getattr(endpoint, 'playback_ticks', None)
+                        if type(duration) is not int or duration <= 0:
+                            raise Trap('OT715 startup completion requires a positive decoded playback duration')
+                        if self.sound_due is not None:
+                            raise Trap('OT715 startup completion already has a pending playback deadline')
+                        self.sound_due = completed_at + duration
+                        self.sound_reply, self.sound_request = tuple(reply), packet
+                        self._event('mailbox_startup_sound_playback', request_id=reply[1],
+                                    playback_ticks=duration, sound_due=self.sound_due,
+                                    confidence='decoded firmware sequence duration; virtual DSP output')
+                        reply = None
             else:
                 # Word1 is provisional/opaque and accepted only by the exact
                 # guarded self-test path. Result reflects a prior timed start.
@@ -392,16 +424,7 @@ class DspMailbox:
             self.staged.clear()
             self.completed += 1
             if reply is not None:
-                self.reply, self.reply_request = reply, packet
-                self.reply_header = (len(reply) << 8) | self.sequence
-                self.sequence = (self.sequence + 1) & 0xFF
-                self.control = 0x0201  # One actual reply, receiver strobe bit9.
-                self.replies += 1
-                if self.frame_timer is not None:
-                    self.frame_timer.raise_response()
-                self._event('mailbox_reply_ready', header=self.reply_header,
-                            words=list(reply), completed_at=completed_at,
-                            confidence='explicit virtual DSP response; opaque fields provisional')
+                self._publish_reply(reply, packet, completed_at)
             else:
                 self.control = 0  # Accepted write has no response packet.
             self._event('mailbox_transaction_complete', packet=list(packet), completed_at=completed_at)
@@ -412,6 +435,15 @@ class DspMailbox:
             self.selftest_due = None
             self.selftest_complete = True
             self._event('mailbox_diagnostic_complete', confidence='offline virtual operation')
+        if self.sound_due is not None and self.sound_due <= target and self.sound_publishable:
+            # Retained terminal authorization survives native stream bookkeeping
+            # changes but still verifies the original receiver and request ID.
+            self._guard(self.sound_request)
+            self._publish_reply(self.sound_reply, self.sound_request, self.sound_due)
+            self._event('mailbox_startup_sound_complete', request_id=self.sound_reply[1],
+                        completed_at=self.sound_due,
+                        confidence='decoded firmware sequence playback finished')
+            self.sound_due = self.sound_reply = self.sound_request = None
         self.ticks = target
 
     def snapshot(self):
@@ -419,6 +451,8 @@ class DspMailbox:
                     header=self.header, control=self.control, staged=dict(self.staged),
                     packet=self.packet, active=self.active, due=self.due,
                     reply=self.reply, reply_header=self.reply_header,
+                    sound_due=self.sound_due, sound_reply=self.sound_reply,
+                    sound_request=self.sound_request,
                     selftest_started=self.selftest_started, selftest_complete=self.selftest_complete,
                     selftest_due=self.selftest_due, published=self.published, completed=self.completed,
                     replies=self.replies, acknowledgements=self.acknowledgements,

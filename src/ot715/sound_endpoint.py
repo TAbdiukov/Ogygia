@@ -1,4 +1,4 @@
-"""Exact startup .SEQ consumption by a provisional silent DSP endpoint.
+"""Exact startup .SEQ consumption and synthesis by a provisional DSP endpoint.
 
 This is not a general sequence decoder. Original firmware supplies every byte,
 and the mailbox owns delay, IRQ, receive transport and acknowledgement. This
@@ -9,18 +9,20 @@ import struct
 
 from phoneemu.errors import Trap
 from .factory_resources import EXPECTED_SHA256
+from .sequence import decode_pitch_table, decode_sequence
 
 
 class SoundEndpoint:
     BOOT_STREAM_BATCH = (0x0437, 1, 0x1CBA, 0, 0x04F5, 0x1458, 0, 0xFF)
     RESOURCE, SECTION, DATA, DATA_SIZE = 0x03AFB880, 0x03AFB898, 0x03AFB8A0, 100
     TRANSFER_SIZE, CHUNK_SIZE = 112, 14
+    PITCH_TABLE = 0x03FEA72A
     # Captured no-SIM fixture defaults, not required runtime addresses.
     CONTROL, RING, BUFFER = 0x0300A994, 0x0300A9A8, 0x030134D0
     STAGING, NEXT_STAGING = 0x03014DE8, 0x03015204
     RANGES = tuple((start, end, 0x507188 if start < 0x03000000 else -0x03A00000)
                    for start, end in (
-        (RESOURCE, DATA + DATA_SIZE),
+        (RESOURCE, DATA + DATA_SIZE), (PITCH_TABLE, PITCH_TABLE + 24),
         (0x03C03CB0, 0x03C03EC6), (0x03C03F70, 0x03C041A8),
         (0x03C04458, 0x03C04480), (0x03C056A0, 0x03C05720),
         (0x03C3D2DC, 0x03C3D2EC), (0x2DBFC, 0x2E0A4),
@@ -54,6 +56,15 @@ class SoundEndpoint:
         if len(self.data) != self.DATA_SIZE or self.data[-2:] != b'\xfe\1':
             raise Trap('OT715 sound endpoint original startup .SEQ ending changed')
         self.expected = self.data + bytes(self.TRANSFER_SIZE - self.DATA_SIZE)
+        pitch_offset = self.PITCH_TABLE - 0x03A00000
+        self.pitch_table = decode_pitch_table(raw[pitch_offset:pitch_offset + 24])
+        score = decode_sequence(self.data, tick_microseconds=self.BOOT_STREAM_BATCH[5])
+        # PHASE_HZ=5200/3: round a real score's end upward to a board deadline.
+        # Completion is independent of mute, backend availability or CPU speed.
+        self.playback_ticks = (score.duration_us * 5200 + 2_999_999) // 3_000_000
+        self.render_attempts = 0
+        self.rendered = False
+        self.output_error = None
         self.code = []
         for start, end, delta in self.RANGES:
             offset = start + delta
@@ -165,6 +176,10 @@ class SoundEndpoint:
         allocation = self.native_allocation() if self.allocation is None else self.allocation
         if complete:
             self._validate_eof()
+            # Decode the bytes actually accepted from native093C transfers.
+            # Padding belongs to transport and is never a sequencer opcode.
+            score = decode_sequence(candidate[:self.DATA_SIZE],
+                                    tick_microseconds=self.BOOT_STREAM_BATCH[5])
         # Commit only after all checks. The last authorization thereafter owns
         # the reply; native cleanup may legitimately change every EOF global.
         self.payload = candidate
@@ -174,8 +189,57 @@ class SoundEndpoint:
             self.terminal_packet = packet
             self.reply_pending = True
             self.completions += 1
+            self._render(score)
             return (0x02B7, self.request_id)
         return None
+
+    def _render(self, score):
+        from .synthesis import render_sequence
+        output = getattr(self.machine, 'host_audio', None)
+        self.render_attempts += 1
+        self.machine.trace('audio', 'ot715_sequence', request_id=self.request_id,
+                           resource=self.RESOURCE, rendering='PROVISIONAL modal percussion HLE',
+                           **score.metadata())
+        if output is None:
+            return  # Isolated endpoint fixtures need no host resource.
+        try:
+            pcm = render_sequence(score, output.sample_rate, pitch_table=self.pitch_table)
+            self.rendered = output.firmware_pcm(pcm, output.sample_rate,
+                                               channel='ot715-startup')
+        except Exception as error:
+            # A failed host sink cannot become guest DSP status or change the
+            # sequencer's duration/IRQ. Preserve the diagnostic for correction.
+            self.output_error = str(error)
+            self.machine.trace('audio', 'ot715_output_unavailable', reason=self.output_error)
+
+    def resume_audio(self):
+        """Reconstruct only the unplayed tail after loading a pending DSP sound.
+
+        Mixer handles and PCM caches are host resources; the original accepted
+        sequence and saved emulated deadline suffice to reconstruct the phase.
+        This does not advance the guest, replay its start or alter its counters.
+        """
+        from .synthesis import render_sequence
+        mailbox = self.machine.dsp_mailbox
+        output = self.machine.host_audio
+        if (mailbox.sound_due is None or not self.reply_pending or
+                len(self.payload) != self.TRANSFER_SIZE):
+            return
+        score = decode_sequence(self.payload[:self.DATA_SIZE],
+                                tick_microseconds=self.BOOT_STREAM_BATCH[5])
+        remaining_ticks = max(0, mailbox.sound_due - mailbox.ticks)
+        started_at = mailbox.sound_due - self.playback_ticks
+        elapsed_ticks = max(0, mailbox.ticks - started_at)
+        elapsed_us = elapsed_ticks * 3_000_000 // 5200
+        try:
+            pcm = render_sequence(score, output.sample_rate, pitch_table=self.pitch_table)
+            offset = round(elapsed_us * output.sample_rate / 1_000_000) * 2
+            if offset < len(pcm):
+                output.firmware_pcm(pcm[offset:], output.sample_rate, channel='ot715-startup')
+            self.machine.trace('audio', 'ot715_sequence_resumed', elapsed_us=elapsed_us,
+                               remaining_ticks=remaining_ticks)
+        except Exception as error:
+            self.machine.trace('audio', 'ot715_output_unavailable', reason=str(error))
 
     def validate_reply(self, packet):
         packet = self._words(packet)
@@ -190,10 +254,12 @@ class SoundEndpoint:
         self.acknowledgements += 1
 
     def snapshot(self):
-        return dict(policy='PROVISIONAL exact startup .SEQ silent consumption',
+        return dict(policy='PROVISIONAL exact startup .SEQ modal synthesis',
                     started=self.started, request_id=self.request_id,
                     allocation=self.allocation,
                     resource_bytes=self.DATA_SIZE, transport_bytes=len(self.payload),
                     packets=self.packets, completions=self.completions,
                     reply_pending=self.reply_pending, acknowledgements=self.acknowledgements,
-                    limitation='no general sequence decoder, rendered audio or measured playback duration')
+                    playback_ticks=self.playback_ticks, render_attempts=self.render_attempts,
+                    rendered=self.rendered, output_error=self.output_error,
+                    limitation='startup instrument only; empirical modes/envelopes, no DSP ROM execution')

@@ -146,7 +146,7 @@ from phoneemu.memory import MemoryRegion
 from phoneemu.trace import Trace
 
 # Illustrative board addresses, not a claim about a particular handset.
-trace = Trace("artifacts/candidate-board")
+trace = Trace("artifacts/devices/candidate-board/latest")
 core = CoreMachine(CPUModel("ARM926", endianness="little", clock_hz=None),
                    reset_state=ResetState(), trace=trace)
 image = core.load_image("external.raw", format="raw", base=0x00100000)

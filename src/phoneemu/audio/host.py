@@ -214,7 +214,7 @@ class HostAudio:
                     pressed=sorted(self.pressed), sample_rate=self.sample_rate,
                     wav_path=str(self.wav_path) if self.frames_written else None,
                     frames_written=self.frames_written, recent=list(self.recent), errors=list(self.errors),
-                    firmware_decoder='SMAF/Yamaha ADPCM waves and bounded HPS scores with approximate voices')
+                    firmware_decoder='device-decoded PCM/tones; SMAF waves and HPS score helper')
 
     def close(self):
         if self.closed:

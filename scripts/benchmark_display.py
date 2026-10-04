@@ -24,7 +24,7 @@ def measure(function, iterations):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("artifacts/performance-ui"))
+    parser.add_argument("--output", type=Path, default=Path("artifacts/devices/lg-w5200/performance-ui"))
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     raw = bytes(4096)

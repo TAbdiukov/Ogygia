@@ -141,4 +141,4 @@ replies/acknowledgements, with signed parameterE100 retained. It then stops on
 missing resource1401 in the native frame/IRQ callback chain. Protected NOR is
 unchanged; no GUI pixel writes are observed. The optional100E consumer has not
 yet executed in this run. Evidence remains external in the ignored
-`artifacts/ot715-sound-feature-probe` directory.
+`artifacts/devices/alcatel-ot715/ot715-sound-feature-probe` directory.

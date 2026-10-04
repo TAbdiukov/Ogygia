@@ -28,7 +28,9 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 synthetic analog resources](ot715-analog-resources.md).
 - [Analog startup flags (`1107`)](ot715-analog-startup-flags.md).
 - [OT-715 A800 byte-port initialization](ot715-async-serial.md).
-- [OT-715 silent audio/output configuration](ot715-audio.md).
+- [OT-715 audio/output configuration](ot715-audio.md).
+- [OT-715 startup sequence synthesis and reference comparison](ot715-startup-audio.md).
+- [OT-715 original sequence fields and DSP tuning tables](ot715-sequence.md).
 - [OT-715 C300 auxiliary serial configuration](ot715-aux-serial.md).
 - [OT-715 asynchronous board ADC completion](ot715-board-adc-events.md).
 - [OT-715 provisional output configuration flags](ot715-board-options.md).
@@ -71,7 +73,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 local SIM serial boundary](ot715-sim-serial.md).
 - [OT-715 original SIM warning and input paths](ot715-sim-warning.md).
 - [OT-715 startup sound cleanup parameter](ot715-sound-cleanup.md).
-- [Evidence for a bounded silent sound endpoint](ot715-sound-endpoint.md).
+- [Evidence for the bounded startup sound endpoint](ot715-sound-endpoint.md).
 - [OT-715 bounded missing sound parameters](ot715-sound-resources.md).
 - [OT-715 startup key resource 130D](ot715-startup-key-resource.md).
 - [OT-715 virtual power-key startup](ot715-startup-power.md).

@@ -175,9 +175,9 @@ at scales 1 and 4, with and without the secondary display. Run them with:
 & ./.venv/Scripts/python.exe -m pytest -p no:faulthandler -q tests/test_host_ui.py
 ```
 
-The QA artifact `artifacts/host-ui-qa/host-window.png` is an 872 x 618 capture of
+The QA artifact `artifacts/devices/lg-w5200/host-ui-qa/host-window.png` is an 872 x 618 capture of
 the real host surface at scale 4, visually checked for clipping. Its 128 x 128
-LCD comes directly from `artifacts/gui-flip-probe-scheduled/main-latest.raw`,
+LCD comes directly from `artifacts/devices/lg-w5200/gui-flip-probe-scheduled/main-latest.raw`,
 SHA-256 `6a6114b961b10a09e9bd6cb292c6f54a153081b0794c122686d4b08fe92fcf2d`.
 The source is an original firmware error dialog captured during a development
 probe, rather than a claim that normal handset startup has completed. Adjacent
@@ -195,7 +195,7 @@ firmware callback code allocates event0x1A01 for GUI task64; the expected payloa
 are `06000100` and `06000000`. A no-input run at the same quantum/tick preserves
 Insert SIM while the input run opens the original number-entry screen.
 
-`artifacts/host-ui-interactive/host-window.png` is the corresponding validated
+`artifacts/devices/lg-w5200/host-ui-interactive/host-window.png` is the corresponding validated
 872x618 host surface. Its LCD is the captured firmware frame, with exactly4x
 nearest-neighbor pixels and all27 clickable controls visible. The automated
 input script and simulated SDL tests do not claim a person's physical keypress.

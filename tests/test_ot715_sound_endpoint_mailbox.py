@@ -5,6 +5,9 @@ fixtures. Original .SEQ staging, ring refill, padding and packet production run;
 the integration does not claim a full reset or execute the entire IRQ handler.
 """
 import struct
+import sys
+from types import SimpleNamespace
+import wave
 
 import pytest
 
@@ -46,10 +49,18 @@ def acknowledge(machine, value=1):
     machine.dsp_mailbox.write(machine.dsp_mailbox.CONTROL, 2, value)
 
 
+def finish_startup_playback(mailbox):
+    """Finish native transport, then the separate decoded musical deadline."""
+    mailbox.advance(mailbox.reply_ticks)
+    assert mailbox.reply is None and mailbox.sound_due is not None
+    mailbox.advance(mailbox.sound_due - mailbox.ticks)
+
+
 @pytest.fixture
 def terminal_transfer(guarded):
     machine, guard = guarded
     mailbox = machine.dsp_mailbox
+    machine.host_audio.config['playback'] = False
     mailbox.guard = guard
     endpoint = guard.sound_endpoint
     for address, expected in endpoint.code:
@@ -115,6 +126,7 @@ def terminal_transfer(guarded):
     assert machine.read(endpoint.RING, 12) == struct.pack('<4HI', 504, 0, 112, 112, endpoint.BUFFER)
     assert endpoint.packets == 7 and not endpoint.reply_pending
     yield machine, guard, packets[-1]
+    machine.host_audio.close()
 
 
 def test_native_eof_data_delivers_only_delayed_b7_and_normal_irq_cause(terminal_transfer):
@@ -123,6 +135,15 @@ def test_native_eof_data_delivers_only_delayed_b7_and_normal_irq_cause(terminal_
     before = machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)
     machine.irq.write(machine.irq.BASE + 0x90, 2, 1)
     mailbox.advance(1)
+    assert mailbox.reply is None and not machine.irq.irq_asserted
+    mailbox.advance(1)
+    assert (machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)) == before
+    assert mailbox.active is None and mailbox.reply is None and mailbox.control == 0
+    assert mailbox.sound_reply == (0x02B7, 0) and mailbox.sound_request == packet
+    assert mailbox.sound_due == mailbox.ticks + endpoint.playback_ticks
+    assert endpoint.packets == 8 and endpoint.completions == 1 and endpoint.reply_pending
+    assert not machine.frame_timer.response_pending and not machine.irq.irq_asserted
+    mailbox.advance(endpoint.playback_ticks - 1)
     assert mailbox.reply is None and not machine.irq.irq_asserted
     mailbox.advance(1)
     assert (machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)) == before
@@ -144,7 +165,7 @@ def test_native_eof_data_delivers_only_delayed_b7_and_normal_irq_cause(terminal_
 def test_terminal_reply_rejects_partial_or_wrong_ack_without_consuming_it(terminal_transfer, read_count, value):
     machine, guard, _ = terminal_transfer
     mailbox, endpoint = machine.dsp_mailbox, guard.sound_endpoint
-    mailbox.advance(2)
+    finish_startup_playback(mailbox)
     read_header(machine)
     for index in range(read_count):
         read_word(machine, index)
@@ -161,7 +182,7 @@ def test_terminal_reply_rejects_partial_or_wrong_ack_without_consuming_it(termin
 def test_reply_authorization_survives_native_cleanup_but_ends_at_full_ack(terminal_transfer):
     machine, guard, packet = terminal_transfer
     mailbox, endpoint = machine.dsp_mailbox, guard.sound_endpoint
-    mailbox.advance(2)
+    finish_startup_playback(mailbox)
     # Native B7 cleanup can alter EOF globals before the receiver's final ack.
     machine.write(0x03098715, b'\10')
     machine.write(endpoint.RING, bytes(12))
@@ -181,7 +202,7 @@ def test_reply_authorization_survives_native_cleanup_but_ends_at_full_ack(termin
 
 def test_pending_reply_still_rejects_changed_original_receiver_code(terminal_transfer):
     machine, guard, _ = terminal_transfer
-    machine.dsp_mailbox.advance(2)
+    finish_startup_playback(machine.dsp_mailbox)
     address = 0x03CD8C38
     original = machine.read(address, 1)
     machine.write(address, bytes((original[0] ^ 1,)))
@@ -192,3 +213,169 @@ def test_pending_reply_still_rejects_changed_original_receiver_code(terminal_tra
         machine.write(address, original)
     assert guard.sound_endpoint.reply_pending
     assert read_header(machine) >> 8 == 2
+
+
+def test_host_audio_failure_does_not_shorten_startup_score_or_block_native_completion(terminal_transfer, monkeypatch):
+    machine, guard, _ = terminal_transfer
+    def unavailable(*args, **kwargs):
+        raise OSError('host audio device unavailable')
+    monkeypatch.setattr(machine.host_audio, 'firmware_pcm', unavailable)
+    mailbox = machine.dsp_mailbox
+    mailbox.advance(2)
+    endpoint = guard.sound_endpoint
+    assert endpoint.output_error == 'host audio device unavailable'
+    assert not endpoint.rendered and mailbox.sound_due == mailbox.ticks + endpoint.playback_ticks
+    assert mailbox.reply is None and not machine.frame_timer.response_pending
+    mailbox.advance(endpoint.playback_ticks)
+    assert mailbox.reply == (0x02B7, endpoint.request_id) and machine.frame_timer.response_pending
+    read_word(machine, 0)
+    read_word(machine, 1)
+    acknowledge(machine)
+    assert endpoint.acknowledgements == 1
+
+
+@pytest.mark.parametrize('muted', [False, True])
+def test_startup_playback_deadline_and_native_completion_survive_state_load(terminal_transfer, tmp_path, muted):
+    from ot715.state import dispose
+    from phoneemu.savestates import load_state, save_state
+
+    machine, guard, packet = terminal_transfer
+    machine.host_audio.config['enabled'] = not muted
+    mailbox = machine.dsp_mailbox
+    mailbox.advance(2)
+    assert mailbox.sound_due is not None and mailbox.reply is None
+    endpoint = guard.sound_endpoint
+    assert endpoint.playback_ticks == 5290
+    mailbox.advance(guard.sound_endpoint.playback_ticks // 2)
+    endpoint_before = endpoint.snapshot()
+    guest_before = machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)
+    elapsed_ticks = mailbox.ticks - (mailbox.sound_due - endpoint.playback_ticks)
+    elapsed_us = elapsed_ticks * 3_000_000 // 5200
+    offset_frames = round(elapsed_us * machine.host_audio.sample_rate / 1_000_000)
+    original_pcm = None
+    machine.host_audio.close()
+    if not muted:
+        with wave.open(str(machine.host_audio.wav_path), 'rb') as output:
+            original_pcm = output.readframes(output.getnframes())
+    path = tmp_path / 'pending-sound.ppst'
+    save_state(machine, path)
+    restored = load_state(machine, path)
+    try:
+        current = restored.dsp_mailbox
+        assert current.sound_due == mailbox.sound_due and current.ticks == mailbox.ticks
+        assert current.sound_reply == (0x02B7, 0) and current.sound_request == packet
+        assert restored.host_audio.config['enabled'] is (not muted)
+        assert current.guard.sound_endpoint.snapshot() == endpoint_before
+        assert (restored.cpu.snapshot(), restored.read(0x03000000, 0x200000)) == guest_before
+        if muted:
+            assert restored.host_audio.frames_written == 0
+        else:
+            remaining_frames = len(original_pcm) // 2 - offset_frames
+            assert restored.host_audio.frames_written == remaining_frames
+            assert 0 < remaining_frames < len(original_pcm) // 2
+            restored.host_audio.close()
+            with wave.open(str(restored.host_audio.wav_path), 'rb') as output:
+                # Deterministic phase and envelope continue from the original
+                # score's exact elapsed sample, rather than restarting note one.
+                resumed_pcm = output.readframes(output.getnframes())
+                assert resumed_pcm == original_pcm[2 * offset_frames:]
+            from ot715.synthesis import note_modes
+            from test_ot715_synthesis import samples, magnitude
+            signal = samples(resumed_pcm)[:882]
+            # Halfway through this original score both guest pitches 50/58
+            # are sounding; restoring must retain their simultaneous modes.
+            rate = restored.host_audio.sample_rate
+            background = magnitude(signal, 700, rate)
+            for pitch in (50, 58):
+                fundamental, _ = note_modes(pitch, pitch_table=current.guard.sound_endpoint.pitch_table)
+                assert magnitude(signal, fundamental, rate) > 3 * background
+        current.advance(current.sound_due - current.ticks - 1)
+        assert current.reply is None and not restored.frame_timer.response_pending
+        current.advance(1)
+        assert current.reply == (0x02B7, 0) and restored.frame_timer.response_pending
+        assert (read_word(restored, 0), read_word(restored, 1)) == (0x02B7, 0)
+        acknowledge(restored)
+        assert current.acknowledgements == current.guard.sound_endpoint.acknowledgements == 1
+    finally:
+        dispose(restored)
+
+
+@pytest.mark.parametrize('fail_load', [False, True])
+def test_audible_state_resume_waits_for_old_mixer_retirement_and_failed_load_keeps_it_playing(
+        terminal_transfer, tmp_path, monkeypatch, fail_load):
+    from ot715 import state
+    from phoneemu.savestates import load_state, save_state
+
+    class Mixer:
+        def __init__(self):
+            self.initialized = False
+            self.channels = []
+            self.initializations = self.quits = 0
+        def get_init(self): return (22050, -16, 1) if self.initialized else None
+        def init(self, **kwargs):
+            self.initialized = True
+            self.initializations += 1
+        def get_driver(self): return 'test-output'
+        def quit(self):
+            self.initialized = False
+            self.quits += 1
+            for channel in self.channels: channel.playing = False
+        def Sound(self, *, file):
+            def play():
+                if not self.initialized: raise RuntimeError('mixer is closed')
+                channel = SimpleNamespace(playing=True)
+                channel.stop = lambda: setattr(channel, 'playing', False)
+                self.channels.append(channel)
+                return channel
+            return SimpleNamespace(play=play)
+
+    mixer = Mixer()
+    monkeypatch.setitem(sys.modules, 'pygame', SimpleNamespace(mixer=mixer))
+    machine, guard, _ = terminal_transfer
+    machine.host_audio.config['playback'] = True
+    machine.dsp_mailbox.advance(2)
+    machine.dsp_mailbox.advance(guard.sound_endpoint.playback_ticks // 2)
+    assert machine.host_audio._owns_mixer and mixer.initializations == 1
+    original_channel = mixer.channels[0]
+    endpoint_before = guard.sound_endpoint.snapshot()
+    guest_before = machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)
+    path = tmp_path / 'audible-state.ppst'
+    save_state(machine, path)
+    restored = None
+    try:
+        if fail_load:
+            original_after_load = state.after_load
+            def reject_candidate(candidate):
+                original_after_load(candidate)
+                raise ValueError('candidate state rejected after reconstruction')
+            monkeypatch.setattr(state, 'after_load', reject_candidate)
+            with pytest.raises(ValueError, match='candidate state rejected'):
+                load_state(machine, path)
+            assert original_channel.playing and mixer.get_init() is not None
+            assert mixer.initializations == 1 and mixer.quits == 0
+            assert not machine.host_audio.closed
+            assert guard.sound_endpoint.snapshot() == endpoint_before
+            assert (machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)) == guest_before
+            return
+        restored = load_state(machine, path)
+        assert restored._audio_resume_pending and restored.host_audio.frames_written == 0
+        assert restored.host_audio._mixer is None and original_channel.playing
+        assert mixer.initializations == 1 and mixer.quits == 0
+        with pytest.raises(ValueError, match='budgets must be positive'):
+            restored.run(0)
+        assert restored._audio_resume_pending and len(mixer.channels) == 1
+        machine.host_audio.close()
+        assert not original_channel.playing and mixer.get_init() is None
+        def stop_before_guest_execution(instructions):
+            restored.pending = ('stop', 'host resume verified')
+        monkeypatch.setattr(restored, '_run_cpu', stop_before_guest_execution)
+        assert restored.run(1) == 'host resume verified'
+        assert not restored._audio_resume_pending and restored.host_audio.frames_written > 0
+        assert restored.host_audio._owns_mixer and mixer.initializations == 2
+        assert len(mixer.channels) == 2 and mixer.channels[-1].playing
+        assert mixer.get_init() is not None and mixer.quits == 1
+        assert restored.dsp_mailbox.guard.sound_endpoint.snapshot() == endpoint_before
+        assert (restored.cpu.snapshot(), restored.read(0x03000000, 0x200000)) == guest_before
+    finally:
+        machine.host_audio.close()
+        if restored is not None: state.dispose(restored)

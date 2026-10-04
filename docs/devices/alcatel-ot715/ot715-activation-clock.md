@@ -82,7 +82,7 @@ skips** (24 unrelated cases deselected, 4.42 seconds) after adding client6.
 Before the client6 extension, the combined activation, factory-resource,
 clock-device and clock-boot selection passed **140 tests with no skips** using the external image
 (157.89 seconds). Its log is the ignored runtime artifact
-`artifacts/ot715-activation-clock-combined-tests.log`.
+`artifacts/shared/ot715-activation-clock-combined-tests.log`.
 
 This proves the isolated clock-client contract. The subsequent full-reset
 boundary and overall boot progress are recorded in `OT715_STATUS.md`.

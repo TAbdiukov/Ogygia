@@ -55,7 +55,7 @@ continue through existing handlers. No per-instruction observer is added.
 ```powershell
 $env:W5200_FIRMWARE='C:/path/to/firmware.bif'
 .venv/Scripts/python.exe -m pytest -p no:faulthandler tests/test_network.py tests/test_network_firmware.py tests/test_battery.py
-.venv/Scripts/python.exe scripts/validate_local_phone.py C:/path/to/firmware.bif --output artifacts/local-phone
+.venv/Scripts/python.exe scripts/validate_local_phone.py C:/path/to/firmware.bif --output artifacts/devices/lg-w5200/local-phone
 ```
 
 The real-time SDL validation captures native idle pixels, checks original

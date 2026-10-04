@@ -36,7 +36,7 @@ CLASSES = tuple('ot715.' + item for item in (
 ))
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
-            'OT715Machine': ('poll_reads', '_frame_return_gate'),
+            'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending'),
             'FactoryResourceFallback': ('raw',)}
 
 
@@ -60,7 +60,8 @@ def construct(machine):
     return OT715Machine(machine.firmware.path, trace=machine.trace,
         stop_at=machine.stop_at, native_hooks=machine.cpu.native_hooks.mode,
         output_dir=directory, profile=machine.profile, nvram=machine.flash.path,
-        fresh_nvram=True, read_only_nvram=machine.flash.read_only)
+        fresh_nvram=True, read_only_nvram=machine.flash.read_only,
+        audio_config=dict(machine.host_audio.config))
 
 
 def prepare_memory(machine, manifest):
@@ -118,9 +119,20 @@ def after_load(machine):
     if machine.display.source != 'ram_surface' or machine.display.ram_surface.framebuffer != 0x55430000:
         machine.display.dirty = True
         machine.display.capture_if_dirty(machine.read)
+    if machine.dsp_mailbox is not None:
+        endpoint = machine.dsp_mailbox.guard.sound_endpoint
+        if machine.host_audio.config['playback']:
+            # The candidate phone shares SDL with the current phone. Wait
+            # until its first run, after a successful installation retires
+            # the previous mixer owner; failed loads leave that owner intact.
+            machine._audio_resume_pending = (machine.dsp_mailbox.sound_due is not None
+                                              and endpoint.reply_pending)
+        else:
+            endpoint.resume_audio()
 
 
 def dispose(machine):
+    machine.host_audio.close()
     machine.poll_reads.close()
     machine._frame_return_gate.close()
     machine.flash_bus.close()

@@ -43,7 +43,7 @@ No firmware instructions, GUI buffers, SIM records, or CPU/MMIO rules change.
 Use an external firmware image and isolated runtime data:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_names_ui.py C:\path\to\firmware.bif --output artifacts/names
+.\.venv\Scripts\python.exe scripts/validate_names_ui.py C:\path\to\firmware.bif --output artifacts/devices/lg-w5200/names
 $env:W5200_FIRMWARE='C:\path\to\firmware.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_names_firmware.py tests/test_display_input.py
 ```

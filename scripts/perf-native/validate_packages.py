@@ -17,7 +17,7 @@ def main():
     for mode in ('debug', 'release'):
         executable = ROOT / 'dist' / f'w5200emu-{mode}' / f'w5200emu-{mode}.exe'
         for task in ('interactive', 'at'):
-            output = ROOT / 'artifacts' / f'{mode}-{task}'
+            output = ROOT / 'artifacts' / 'devices' / 'lg-w5200' / f'{mode}-{task}'
             output.mkdir(parents=True, exist_ok=True)
             command = [str(executable), str(args.firmware), '--headless', '--deterministic',
                        '--fresh-nvram', '--nvram', str(output / 'phone.nv'),
@@ -55,7 +55,8 @@ def main():
                       'executable_sha256': hashlib.sha256(executable.read_bytes()).hexdigest()}
             results.append(record)
             print(json.dumps(record), flush=True)
-    path = ROOT / 'artifacts' / 'perf-native-final-validation.json'
+    path = ROOT / 'artifacts' / 'shared' / 'perf-native-final-validation.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(results, indent=2) + '\n')
     print(path)
 

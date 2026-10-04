@@ -14,7 +14,7 @@ still active, the original sound task handles event1919 and produces another
 parameter. Release finishes at7844. At7848 the original sender reaches PC6022
 with **`0243,E0E7,035E,8300,0000`**, using five consecutive halfwords beginning
 at `0307ECDE`. The relevant capture is
-`artifacts/ot715-baud-probe/stream-release-continuation-summary.json`; passive
+`artifacts/devices/alcatel-ot715/ot715-baud-probe/stream-release-continuation-summary.json`; passive
 entry/copy/return observations are in `cleanup-parameter-observations.json`.
 
 Original `C04672` obtains the event and compares its payload ID against byte

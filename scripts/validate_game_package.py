@@ -46,7 +46,7 @@ def main():
     if args.max_quanta <= 0 or args.timeout <= 0 or args.quanta_start < 0 or args.quanta_gap <= 10:
         parser.error('Budgets must be positive, --quanta-start nonnegative, and --quanta-gap greater than 10')
     game = GAMES[args.game]
-    output = (args.output or ROOT / 'artifacts' / f'game-package-{args.game}-{args.mode}').resolve()
+    output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / f'game-package-{args.game}-{args.mode}').resolve()
     output.mkdir(parents=True, exist_ok=True)
     executable = ROOT / 'dist' / f'w5200emu-{args.mode}' / f'w5200emu-{args.mode}.exe'
     sequence = [(3000, 'F1'), (3300, 'Numpad1'), (3600, 'Numpad8'),

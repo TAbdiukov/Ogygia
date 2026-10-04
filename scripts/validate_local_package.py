@@ -30,7 +30,7 @@ def main():
     parser.add_argument('--max-quanta', type=int, default=6000)
     parser.add_argument('--timeout', type=float, default=150)
     args = parser.parse_args()
-    output = (args.output or ROOT / 'artifacts' / ('package-local-' + args.mode)).resolve()
+    output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('package-local-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
     executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
     state = output / 'phone.nv'

@@ -90,6 +90,8 @@ def benchmark():
         results[name]={'seconds':samples,'median_seconds':statistics.median(samples)}
     results['speedup'] = results['python_filter']['median_seconds']/results['native_filter']['median_seconds']
     print(json.dumps(results,indent=2))
-    (ROOT/'build'/'perf-native'/'benchmark.json').write_text(json.dumps(results,indent=2))
+    output = ROOT / 'artifacts' / 'shared' / 'perf-native-alignment'
+    output.mkdir(parents=True, exist_ok=True)
+    (output / 'benchmark.json').write_text(json.dumps(results,indent=2))
 if __name__ == '__main__':
     benchmark()

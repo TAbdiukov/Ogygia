@@ -18,7 +18,7 @@ then stopped at tick7818, PC `0x6022`, on:
 
 The two original TX sources were `0x0309797E` and `0x03097980`. Captures remain
 outside Git in
-`artifacts/ot715-baud-probe/sound-endpoint-continuation-summary.json` and its
+`artifacts/devices/alcatel-ot715/ot715-baud-probe/sound-endpoint-continuation-summary.json` and its
 RAM files. This continuation is diagnostic evidence, not a fresh reset claim.
 
 **CONFIRMED from raw instructions:** the state8 jump-table entry at
@@ -89,7 +89,7 @@ selection passed 328 tests in 205.91 seconds with no skips.
 The retained-guest continuation then confirmed publication at tick7818 and
 completion at7820, with no new RX. The original cleanup subsequently reached
 the release boundary described below. Capture:
-`artifacts/ot715-baud-probe/stream-stop-continuation-summary.json`.
+`artifacts/devices/alcatel-ot715/ot715-baud-probe/stream-stop-continuation-summary.json`.
 
 ## Original cleanup release command
 
@@ -146,7 +146,7 @@ startup data frames, the bounded endpoint reply, native RX acknowledgement and
 STOP. Its retained continuation reached release at tick6770, PC `0x6022`, with
 all cleanup/clock/source values above intact, but current frame `0x34E` and
 last scheduled deadline `0x34D`. Capture:
-`artifacts/ot715-sim-reset-probe/dynamic-sound-summary.json` and its RAM files.
+`artifacts/devices/alcatel-ot715/ot715-sim-reset-probe/dynamic-sound-summary.json` and its RAM files.
 
 **CONFIRMED from original instructions:** `0x03CD8538/40` records the last
 scheduled action number and deadline; this is shared diagnostic state used by

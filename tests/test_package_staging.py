@@ -38,7 +38,7 @@ def staged_package(tmp_path, monkeypatch):
     (package / 'launcher-compatibility.json').write_text(json.dumps({
         'sha256_after': verifier.sha256(executable),
     }), encoding='utf8')
-    output = tmp_path / 'artifacts' / 'release-interactive'
+    output = tmp_path / 'artifacts' / 'devices' / 'lg-w5200' / 'release-interactive'
     output.mkdir(parents=True)
     milestones = ('scatterload', 'vectors', 'reset_vector', 'stateful_rtos', 'task64_created',
                   'gui_entry', 'gui_loop', 'first_frame', 'nonblank_frame', 'timer_callback',

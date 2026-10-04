@@ -6,7 +6,7 @@ from unicorn import UC_HOOK_CODE
 from w5200.machine import Machine
 from w5200.config import load_config
 from w5200.trace import Trace
-out=Path(sys.argv[2] if len(sys.argv)>2 else 'artifacts/subscription-observer');c=load_config();c['nvram'].update(fresh=True,path=None,read_only=False);t=Trace(out,'assertion,lcd,key');m=Machine(sys.argv[1],c,t);events=[]
+out=Path(sys.argv[2] if len(sys.argv)>2 else 'artifacts/devices/lg-w5200/subscription-observer');c=load_config();c['nvram'].update(fresh=True,path=None,read_only=False);t=Trace(out,'assertion,lcd,key');m=Machine(sys.argv[1],c,t);events=[]
 def record(kind,**fields):
  row=dict(kind=kind,pc=hex(m.cpu.reg(15)),task=m.context()['task'],q=m.quanta,**fields);events.append(row);print('SUB',json.dumps(row),flush=True)
 def subscribers():

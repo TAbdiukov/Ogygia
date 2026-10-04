@@ -7,7 +7,7 @@ from w5200.machine import Machine
 from w5200.config import load_config
 from w5200.trace import Trace
 c=load_config();c['nvram']['fresh']=True;c['nvram']['read_only']=False;c['nvram']['path']=None;c['scheduler']['quantum']=10000;c['timer']['quanta_per_tick']=10
-out=Path('artifacts/gui-writable-input');t=Trace(out,'key,lcd,timer');m=Machine(sys.argv[1],c,t)
+out=Path('artifacts/devices/lg-w5200/gui-writable-input');t=Trace(out,'key,lcd,timer');m=Machine(sys.argv[1],c,t)
 counts={}; gui=[]
 def hit(u,a,s,d):
  name=d;counts[name]=counts.get(name,0)+1

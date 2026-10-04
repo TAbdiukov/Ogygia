@@ -58,7 +58,7 @@ and instruction fetches. Run with an external runtime image:
 ```powershell
 $env:W5200_FIRMWARE='C:\path\firmware.bif'
 .venv/Scripts/python.exe -m pytest -p no:faulthandler tests/test_ringtone_policy.py tests/test_ringtone_firmware.py
-.venv/Scripts/python.exe scripts/validate_ringtone_ui.py $env:W5200_FIRMWARE --output artifacts/ringtone-ui
+.venv/Scripts/python.exe scripts/validate_ringtone_ui.py $env:W5200_FIRMWARE --output artifacts/devices/lg-w5200/ringtone-ui
 .venv/Scripts/python.exe scripts/validate_ringtone_package.py $env:W5200_FIRMWARE --mode release
 ```
 

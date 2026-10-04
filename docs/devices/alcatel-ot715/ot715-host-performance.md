@@ -59,7 +59,7 @@ CPU/device state, read counts, recent-access rings, poll histories and traces
 matched exactly. Median wall time fell from 0.841 s to 0.051 s (16.37x);
 median process CPU time improved 14.83x. This measures the polling hotspot,
 with cooperative pacing disabled, rather than total handset startup.
-Ignored evidence: `artifacts/ot715-poll-cache-benchmark-oct04.json`.
+Ignored evidence: `artifacts/devices/alcatel-ot715/ot715-poll-cache-benchmark-oct04.json`.
 
 A fresh elapsed boot reached the original home screen with 106 native SIM
 APDUs. A complete late save state restored the original startup DSP history;
@@ -70,9 +70,9 @@ is not a controlled whole-phone speed claim. After load, physical OK/Down/OK
 opened the original SMS submenu at tick62198 and completed three key tones
 without changing protected NOR. Earlier experimental archives omitted callable
 DSP guard state; they are not evidence of valid sound/input restoration.
-Evidence: `artifacts/ot715-complete-state-boot-20261004/`,
-`artifacts/ot715-late-complete-state-validation-20261004/` and
-`artifacts/ot715-restored-complete-menu-20261004/`.
+Evidence: `artifacts/devices/alcatel-ot715/ot715-complete-state-boot-20261004/`,
+`artifacts/devices/alcatel-ot715/ot715-late-complete-state-validation-20261004/` and
+`artifacts/devices/alcatel-ot715/ot715-restored-complete-menu-20261004/`.
 
 These changes do not yet establish a five-second reset-to-menu time. Startup
 still includes substantial original CPU/IRQ/rendering work, and elapsed-time
@@ -114,9 +114,9 @@ state/exceptions, OT routing, NOR bus, GUI observation, IRQ delivery and native
 reset boot, using the external firmware. Additional display/NOR tests were
 run during development. No full LG regression was repeated for this checkpoint.
 Ignored phase profiles and state checkpoints are under
-`artifacts/ot715-startup-perf-baseline` and `artifacts/ot715-startup-perf-optimized`.
+`artifacts/devices/alcatel-ot715/ot715-startup-perf-baseline` and `artifacts/devices/alcatel-ot715/ot715-startup-perf-optimized`.
 Use `scripts/profile_ot715.py EXTERNAL.dat --sim --warmup 3500 --quanta 150
---output artifacts/NEW-DIRECTORY` for another isolated headless sample. It uses
+--output artifacts/devices/alcatel-ot715/NEW-DIRECTORY` for another isolated headless sample. It uses
 fresh in-memory NOR and never reads or saves the user's NVRAM.
 
 Both executable modes can be built without touching a running phone using
@@ -132,7 +132,7 @@ self-tests and original-firmware 350-quantum smoke runs; all 106 embedded source
 modules matched current source. The profiling helper's short smoke run passed.
 New packages are under `dist/w5200emu-performance-20260927-debug` and
 `dist/w5200emu-performance-20260927-release`; the running installed release and
-its files were not replaced. Audit: `artifacts/ot715-performance-packages.json`.
+its files were not replaced. Audit: `artifacts/devices/alcatel-ot715/ot715-performance-packages.json`.
 
 The September 2026 OT-715 investigation measured substantial host overhead in
 two global instruction hooks: NOR array restoration and executable-memory alias
@@ -165,7 +165,7 @@ RAM, 6 MiB NOR, milestones and IRQ/timer/serial/flash/frame/board-event/DSP/mail
 snapshots matched exactly. Both repair flags were inactive at the end.
 The original external firmware SHA-256 is
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
-Ignored diagnostic artifacts are under `artifacts/ot715-host-profile/`, including
+Ignored diagnostic artifacts are under `artifacts/devices/alcatel-ot715/ot715-host-profile/`, including
 `production-pending-results.json`; firmware and captures are not repository inputs.
 
 ## Ordering and compatibility
@@ -221,7 +221,7 @@ This section records evidence only: **no timer cadence change is implemented**.
 The source still advances the free-running `0600D000/4/8` counter by one per
 device tick, independently retaining the existing compare-timer behavior.
 
-The ignored `artifacts/ot715-startup-perf-baseline/3500-state.json` and
+The ignored `artifacts/devices/alcatel-ot715/ot715-startup-perf-baseline/3500-state.json` and
 `3650-state.json` both show the original delay at `03C37A74..82`, with
 R2=start1162, R3=target5514, R4=`0600D000`, and LR=`03C1A5F5`.
 The original loads at `37A74/76` reread the counter until stable; the later

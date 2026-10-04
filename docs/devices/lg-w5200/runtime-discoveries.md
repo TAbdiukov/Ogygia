@@ -6,7 +6,7 @@ Updated 2026-09-13. Runtime execution of the supplied image takes precedence ove
 
 The real firmware executes its bootstrap, establishes CPSR and banked stacks, performs its own scatterloads and zero-fill, installs the copied vector table, creates/runs the native RTOS tasks, and reaches GUI initialization/event-loop milestones. The first main 128x128 LCD flush and secondary display flush are captured.
 
-The first main frame is a blank, all-zero firmware framebuffer. This proves execution/rendering of the original initial LCD flush, not a populated phone UI. In `artifacts/key-first/summary.json`, a 500-quantum run completed 49 virtual tick callbacks and the physical-Numpad7 down/up callbacks, but retained only one main frame and one secondary frame. The second milestone remains pending: an original-firmware UI state/frame change following input has not yet been observed. A later explicitly write-protected NVRAM probe produced a nonblank original firmware error dialog; it is documented below and is not normal writable-storage boot.
+The first main frame is a blank, all-zero firmware framebuffer. This proves execution/rendering of the original initial LCD flush, not a populated phone UI. In `artifacts/devices/lg-w5200/key-first/summary.json`, a 500-quantum run completed 49 virtual tick callbacks and the physical-Numpad7 down/up callbacks, but retained only one main frame and one secondary frame. The second milestone remains pending: an original-firmware UI state/frame change following input has not yet been observed. A later explicitly write-protected NVRAM probe produced a nonblank original firmware error dialog; it is documented below and is not normal writable-storage boot.
 
 The confirmed first main framebuffer digest is `ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7`. Its geometry is 128x128, 2 bpp, two contiguous bitplanes at 0x00FEE880. Pixel bit order/palette remain explicitly configurable interpretations. No host-generated UI screen substitutes for firmware output.
 
@@ -80,19 +80,19 @@ Windows command sandbox initialization failed with `helper_sandbox_lock_failed` 
 
 The `key-first` native trace confirms that GUI task 64 completed receipt of its startup 0x0105 message from task 61, both physical key 0x1A01 messages, many configuration/storage responses, and subsequent native timer messages. It had passed the two-flag startup loop in sub_143020 and blocked normally on its next queue receive. Sixteen original GUI handler records were linked at u32[0x08139958], with HI Idle callback 0x01133649 at the head. Thus the earlier blank output was not explained by failure to deliver the initial GUI message or key events.
 
-An isolated probe, `scripts/probe_gui_blank.py`, enabled fresh, read-only NVRAM and observed original GUI function entries without altering guest code, registers, memory, task state, or event dispatch. With ordinary 100,000-instruction quanta and one tick per ten quanta it captured a second main frame at quantum 172, after native timer delta 16. The firmware generated a draw event through sub_142338 and called the original LCD flush. `artifacts/gui-flip-probe-scheduled/main-000002.png` shows a Russian phone-write-error dialog, rendered from firmware data. Its 4,096-byte framebuffer digest is `6a6114b961b10a09e9bd6cb292c6f54a153081b0794c122686d4b08fe92fcf2d`.
+An isolated probe, `scripts/probe_gui_blank.py`, enabled fresh, read-only NVRAM and observed original GUI function entries without altering guest code, registers, memory, task state, or event dispatch. With ordinary 100,000-instruction quanta and one tick per ten quanta it captured a second main frame at quantum 172, after native timer delta 16. The firmware generated a draw event through sub_142338 and called the original LCD flush. `artifacts/devices/lg-w5200/gui-flip-probe-scheduled/main-000002.png` shows a Russian phone-write-error dialog, rendered from firmware data. Its 4,096-byte framebuffer digest is `6a6114b961b10a09e9bd6cb292c6f54a153081b0794c122686d4b08fe92fcf2d`.
 
 This proves a nonblank firmware graphics path and provides a specific writable-storage investigation lead. It does not establish normal phone startup or the second input milestone. After the write-protection failure, native task 8 stayed at 0x01055196/0x0105519A. A tick callback originally entered on task 4 remained suspended, so queued probe keys could not start. No exception path was skipped to manufacture input progress.
 
 The same probe first exposed a host time-accounting limitation: with `timer.quanta_per_tick=1`, each counted quantum consisted entirely of a native callback and same-PC restoration. The next quantum immediately started another tick, starving the interrupted task. The observed task 35 PC remained 0x010F2504 while 2,099 ticks completed and GUI initialization never ran. This is an emulator scheduling limitation, not a guest busy loop. Normal ten-quantum spacing allowed original instructions to progress and produced the frame above. Machine.run now sets resume_guest after a callback returns, ensuring the interrupted task executes a guest slice before another callback can start, including when one-quantum tick spacing is selected.
 ## Writable NOR progress and the remaining GUI prerequisite
 
-The observer-only `scripts/probe_flash_progress.py` ran normal fresh, writable NVRAM for 3,000 quanta of 10,000 instructions, reaching 299 completed native timer ticks. `artifacts/flash-progress/flash-probe.json` records 18 original erase-routine returns and 56 original program-routine returns, all R0=0, comprising 183 halfword program commands. Thirty source loads used the explicit bytewise-scoped odd-LDRH policy at 0x011FEFF4. At the final snapshot the NOR state was ARRAY with no pending operation; task 4 was polling its native semaphore-protected storage/reclamation status through sub_1FC618 rather than waiting for DQ7/DQ5.
+The observer-only `scripts/probe_flash_progress.py` ran normal fresh, writable NVRAM for 3,000 quanta of 10,000 instructions, reaching 299 completed native timer ticks. `artifacts/devices/lg-w5200/flash-progress/flash-probe.json` records 18 original erase-routine returns and 56 original program-routine returns, all R0=0, comprising 183 halfword program commands. Thirty source loads used the explicit bytewise-scoped odd-LDRH policy at 0x011FEFF4. At the final snapshot the NOR state was ARRAY with no pending operation; task 4 was polling its native semaphore-protected storage/reclamation status through sub_1FC618 rather than waiting for DQ7/DQ5.
 
 The original programmer always returns zero after its sequence; those return values alone do not prove all requested bits were programmed. Twenty commands encountered already-zero bits requested as ones, often because the original partial-byte path preserves the adjacent byte with 0xFF. The model keeps the one-to-zero result, raises DQ5, and the original code resets/continues. There were 80 trace records across those 20 episodes (one program and three status reads each), not 80 independent failures. This did not leave a stuck NOR transaction. Unrecognized bare byte stores at 0x0170FFFA were logged and left unchanged; they do not authorize treating flash as RAM.
 
 The normal GUI remains in its original receive loop. Snapshot state shows HI Idle drawing-enable byte 0x081320C0=0, prerequisite byte 0x081320C2=1, and prerequisite byte 0x081320C3=0. Original handler sub_133650 sets the last byte on internal event 0x2313 and uses both prerequisites to activate its idle drawing path. The GUI telephony handler sub_1453C8 produces 0x2313 from response 0x3403, or selected 0x3405 status responses. This identifies an original protocol prerequisite to investigate; no fabricated message or guest state patch was used to satisfy it.
-The subsequent normal writable input probe in `artifacts/gui-writable-input` waited until quantum 1,800, then delivered original FlipOpen/code252 down/up and physical Numpad7/code6 down/up. All four callbacks completed; GUI receipt was traced. FlipOpen increased original main LCD flushes from one to three, but all retained the initial blank digest. The firmware flip flag 0x08139A33 was zero (open), while idle draw-enable 0x081320C0 remained zero. It also generated ordinary draw events, demonstrating that absence of a GUI timer wake alone does not explain the blank result.
+The subsequent normal writable input probe in `artifacts/devices/lg-w5200/gui-writable-input` waited until quantum 1,800, then delivered original FlipOpen/code252 down/up and physical Numpad7/code6 down/up. All four callbacks completed; GUI receipt was traced. FlipOpen increased original main LCD flushes from one to three, but all retained the initial blank digest. The firmware flip flag 0x08139A33 was zero (open), while idle draw-enable 0x081320C0 remained zero. It also generated ordinary draw events, demonstrating that absence of a GUI timer wake alone does not explain the blank result.
 
 EndPower/code0 down then completed at about tick379. The original 433-tick power timer reached its shutdown path at tick812, created another original window/layout, and entered task8's 0x01055196 loop without another main flush. The originating task4 tick callback remained suspended, leaving the power-up transition queued. No nonblank or frame-after-key milestone was claimed. The run stopped at its explicit 9,200-quantum budget; no guest instructions, RAM flags or protocol replies were changed.
 
@@ -100,7 +100,7 @@ EndPower/code0 down then completed at about tick379. The original 433-tick power
 
 PyInstaller 6.22.3's Windows launcher enabled Control Flow Guard, while Unicorn 2.1.4 uses a setjmp/longjmp path incompatible with that launcher configuration. The same firmware-free 1MiB ARM memory-copy probe passed in the source interpreter and failed in the original frozen launcher. Source/bundled Unicorn and Python DLL hashes matched.
 
-The project build now configures only its generated unsigned launcher for that compatibility requirement, retaining other PE flags and recording the before/after hashes. No system-wide mitigation is changed. `--runtime-self-test` checks the current process and runs 12 native CPU quanta/1.2 million instructions to verify a 1MiB copy. The repaired debug executable completed original-firmware bootstrap/GUI/first-frame validation at 136 quanta with exit0; see `artifacts/debug-first-frame/summary.json`. This was an actual packaged executable run, not inferred from source tests. See `scripts/configure_windows_launcher.py` and the build's `launcher-compatibility.json`.
+The project build now configures only its generated unsigned launcher for that compatibility requirement, retaining other PE flags and recording the before/after hashes. No system-wide mitigation is changed. `--runtime-self-test` checks the current process and runs 12 native CPU quanta/1.2 million instructions to verify a 1MiB copy. The repaired debug executable completed original-firmware bootstrap/GUI/first-frame validation at 136 quanta with exit0; see `artifacts/devices/lg-w5200/debug-first-frame/summary.json`. This was an actual packaged executable run, not inferred from source tests. See `scripts/configure_windows_launcher.py` and the build's `launcher-compatibility.json`.
 
 ## CPU and integration regression coverage
 
@@ -116,7 +116,7 @@ The early 0x3405/status18 messages to task29 and task72 did not prove that the l
 
 Original initialization sub_756B8 reads ROM byte[0x012F230E]=64 and registers task64 by default in every category. For category c, the recipient count is byte[0x0811944C+8*c+6], and the recipient bytes start one byte later. The 0x2D01 handler sub_8FC84 sends the ordinary 0x2D02 acknowledgement and adds a recipient only when absent. Only a newly added recipient gets internal 0x2D08, which causes category4 replay through sub_773B0. The GUI's later request is correctly recognized as a duplicate.
 
-Read-only hooks in `scripts/probe_subscriptions.py`, running the unchanged original firmware, confirmed this sequence in `artifacts/subscription-observer/subscription-events.json`:
+Read-only hooks in `scripts/probe_subscriptions.py`, running the unchanged original firmware, confirmed this sequence in `artifacts/devices/lg-w5200/subscription-observer/subscription-events.json`:
 
 - Quantum125: category4 initially contains [64]. Task29 requests registration, and replay receives payload `1D 04 00 00` with cached ready=0.
 - Quantum131: GUI request `40 04 01 00` finds [64,29], receives its acknowledgement, and generates no replay.
@@ -127,26 +127,26 @@ This rejects a proposed GUI-subscription ordering bug and rules out synthesizing
 
 ## GPIO aliases restore the original SIM lifecycle
 
-The GPIO correction models the evidenced data-latch and direction set/clear aliases, preserving separate sampled input registers. The original driver now reads back its direction/latch changes and exits the retry loop. Without any synthetic SIM/UI messages, task7 sends0x1208, task20 emits0x1402 with payload01000000, task61 calls originalsub75BD4(2), and GUI64 receives0x3405 payload3d020000. See gpio-runtime.md and artifacts/gpio-runtime/trace.jsonl.
+The GPIO correction models the evidenced data-latch and direction set/clear aliases, preserving separate sampled input registers. The original driver now reads back its direction/latch changes and exits the retry loop. Without any synthetic SIM/UI messages, task7 sends0x1208, task20 emits0x1402 with payload01000000, task61 calls originalsub75BD4(2), and GUI64 receives0x3405 payload3d020000. See gpio-runtime.md and artifacts/devices/lg-w5200/gpio-runtime/trace.jsonl.
 
 The next block at0x01055196/98/9A is now identified more precisely: sub5515C waits for an audio-channel request bit to be consumed by deferred/FIQ work. The prior description as a shutdown halt was unproven and is superseded. The observed request is channel4, mask2, at0x080E4596; pending flags are0x08007C3C/3E. The original audio worker sub4A688 contains the matching acknowledgement logic. Investigation will execute the evidenced original worker rather than clear these flags or return fabricated success.
 
 ## Optimized release validation
 
-The optimized release executable completed its native runtime self-test and then actually ran the supplied firmware to first_frame with exit0, 136 quanta and13 virtual ticks. Its original main framebuffer was4096 bytes and rendered as128x128. artifacts/release-first-frame contains summary, PNG/raw frame and package-verification.json. A scan of3453 packaged files found none matching the three supplied input filenames or hashes; build tables contain no supplied-input references. Later device changes require rebuilt milestone validation before final delivery.
+The optimized release executable completed its native runtime self-test and then actually ran the supplied firmware to first_frame with exit0, 136 quanta and13 virtual ticks. Its original main framebuffer was4096 bytes and rendered as128x128. artifacts/devices/lg-w5200/release-first-frame contains summary, PNG/raw frame and package-verification.json. A scan of3453 packaged files found none matching the three supplied input filenames or hashes; build tables contain no supplied-input references. Later device changes require rebuilt milestone validation before final delivery.
 
 
 ## First normal writable-firmware screen
 
 The exact original channel4 audio worker was probed at the confirmed sub5515C wait, with requestmask2 and an inactive channel. The host saved the current complete CPU context and borrowed that native task's stack; it called originalThumbsub4A688(4), which returned on the same task/stack and cleared the request itself. FullCPU restoration matched exactly. No guest request/status word was directly cleared by the host.
 
-Continuing original execution rendered a normal Russian “Insert SIM card” screen with original handset/SIM artwork and status bars. artifacts/native-audio-worker/main-latest.png has framebuffer digestfd399a68d94c5e6646e8437c6d7820884a5619379c5536e242395eb98d567f05. This is a normal writable-NVRAM path, distinct from the earlier write-protection error dialog.
+Continuing original execution rendered a normal Russian “Insert SIM card” screen with original handset/SIM artwork and status bars. artifacts/devices/lg-w5200/native-audio-worker/main-latest.png has framebuffer digestfd399a68d94c5e6646e8437c6d7820884a5619379c5536e242395eb98d567f05. This is a normal writable-NVRAM path, distinct from the earlier write-protection error dialog.
 
 The full FIQ interrupt source is not yet established: copiedFIQ code routes a hardware source register through a controller table, so merely constructing bankedFIQ entry state would still invent an interrupt cause. The integrated service will invoke only the evidenced original worker at its exact channel4 stop-request wait. This is an explicit emulated deferred-service boundary, with no claim of cycle-accurate interrupt routing or audio output.
 
 ## Binary-only periodic frame interrupt and NOR transaction-width correction
 
-CONFIRMED from the supplied image and copied SRAM in `artifacts/gpio-runtime`: interrupt dispatch table `0x00FEC5D4`, slot 29, contains callable Thumb address `0x01037B5D`. That original handler calls `0x01037950` at PC `0x01037BB0`. The latter routine starts by calling the original 13-phase frame service `sub_4AC10` at `0x0104AC08`, and ends by calling the original tick routine `0x01028988` with the elapsed value from halfword `0x0800794E`. Both intermediate functions are absent from the decompiler C's function bodies/call graph; decoding their actual Thumb BL instructions supplies the missing evidence.
+CONFIRMED from the supplied image and copied SRAM in `artifacts/devices/lg-w5200/gpio-runtime`: interrupt dispatch table `0x00FEC5D4`, slot 29, contains callable Thumb address `0x01037B5D`. That original handler calls `0x01037950` at PC `0x01037BB0`. The latter routine starts by calling the original 13-phase frame service `sub_4AC10` at `0x0104AC08`, and ends by calling the original tick routine `0x01028988` with the elapsed value from halfword `0x0800794E`. Both intermediate functions are absent from the decompiler C's function bodies/call graph; decoding their actual Thumb BL instructions supplies the missing evidence.
 
 Within `sub_4AC10`, phases 2, 6 and 11 call `sub_4ABA8`, then `sub_4AA90`, which visits channels selected by halfword `0x08007C3E` and executes `sub_4A688`. Its bit-2 path consumes the channel request and updates the global request flags itself. Thus the wait in `sub_5515C` is a general channel-command wait. Earlier language calling PC `0x01055196` a shutdown halt was an unproven interpretation and is superseded; the same wait occurs during ordinary audio initialization.
 
@@ -155,7 +155,7 @@ CONFIRMED controller-routing arithmetic: the copied ARM selector at `0x00FEC1E0`
 A minimal isolated Unicorn probe confirmed that one architectural unaligned ARM or Thumb STRH generates one `UC_HOOK_MEM_WRITE` with width 2, followed by two width-1 `mmio_map` callbacks. The historical ignored writes at `0x0170FFFA` were therefore not standalone guest byte stores: they were the zero high byte of odd-address `0x00F0` reset commands starting at `0x0170FFF9`. The old trace has 183 aligned width-2 data-program transactions and no odd data programs; all 17 ignored bytes follow the first byte of a split reset. This removes those records as evidence of truncated data programming in that run. Preserving the original transaction width at the device boundary is still required and avoids false ignored-write diagnostics. This conclusion supersedes the earlier description of those records as bare byte stores.
 ## Physical-key frame causality checked against a no-key control
 
-An independent control executed the original firmware with fresh writable NVRAM, default timing and no input to quantum 291 / virtual tick 29. Its latest main framebuffer retained the normal Insert SIM digest `fd399a68d94c5e6646e8437c6d7820884a5619379c5536e242395eb98d567f05`, with two changed main frames and no native key receipt. The physical Numpad7 probe at the same quantum and virtual tick used the normal mapping to phone Digit1/code6 and produced a third changed main frame, digest `7fe12b6551c471cfe266783405b7c9f0bdbf8a0a0cdc106b0c626404dd41643f`, after native GUI key receipt. The two original 4096-byte framebuffers differ in 1,610 bytes. This rejects the hypothesis that the extra frame was merely the ordinary startup render or a matching-time timer update. Reproducible evidence is in `artifacts/key-control-291/causality-comparison.json` and the complete control trace/snapshot, compared with `artifacts/key-ui-default`.
+An independent control executed the original firmware with fresh writable NVRAM, default timing and no input to quantum 291 / virtual tick 29. Its latest main framebuffer retained the normal Insert SIM digest `fd399a68d94c5e6646e8437c6d7820884a5619379c5536e242395eb98d567f05`, with two changed main frames and no native key receipt. The physical Numpad7 probe at the same quantum and virtual tick used the normal mapping to phone Digit1/code6 and produced a third changed main frame, digest `7fe12b6551c471cfe266783405b7c9f0bdbf8a0a0cdc106b0c626404dd41643f`, after native GUI key receipt. The two original 4096-byte framebuffers differ in 1,610 bytes. This rejects the hypothesis that the extra frame was merely the ordinary startup render or a matching-time timer update. Reproducible evidence is in `artifacts/devices/lg-w5200/key-control-291/causality-comparison.json` and the complete control trace/snapshot, compared with `artifacts/devices/lg-w5200/key-ui-default`.
 
 ## Integrated native worker and original-width bus stores
 
@@ -163,7 +163,7 @@ An independent control executed the original firmware with fresh writable NVRAM,
 
 The NOR and MMIO mappings now dispatch the original `UC_HOOK_MEM_WRITE` transaction once, then consume Unicorn's matching split callbacks without a second device operation. An unexpected fragment sequence traps. ARM and Thumb regressions verify aligned and odd halfword data stores program both bytes in a single transaction. This prevents odd NOR resets from generating a false extra byte command and preserves guest store widths for devices.
 
-`artifacts/key-ui-default/main-latest.png` was visually inspected: it is the original Russian number-entry screen. The first key-caused flush occurs before the input callback returns, because the firmware scheduler preempts the originating task to run GUI64. Therefore stopping at `frame_after_key` can truthfully show `key_received=PASS` while `key_event` (callback fully returned) is still pending. Final bounded interactive runs continue through the press/release callbacks to distinguish those events.
+`artifacts/devices/lg-w5200/key-ui-default/main-latest.png` was visually inspected: it is the original Russian number-entry screen. The first key-caused flush occurs before the input callback returns, because the firmware scheduler preempts the originating task to run GUI64. Therefore stopping at `frame_after_key` can truthfully show `key_received=PASS` while `key_event` (callback fully returned) is still pending. Final bounded interactive runs continue through the press/release callbacks to distinguish those events.
 
 
 ## Sustained text entry: deliberate NULL store and scoped low-bus policy
@@ -174,14 +174,14 @@ The original Thumb wrapper at `0x0112FFD6` (`sub_12FFDE`) explicitly stores zero
 
 The historical low-address decoder remains UNKNOWN. There is no evidence for installing RAM or reset vectors at zero. The emulator therefore exposes only a write-permitted low page and accepts one exact transaction: address `0x1A`, width2, the verified Thumb STRH opcode/site, R4=0, the proven wrapper return on the callee stack, and both optional arguments zero. Reads and instruction fetches remain protected; every other low-address store traps. The host does not change guest registers, skip instructions or install GUI objects. This write-sink treatment is a TENTATIVE compatibility policy, recorded as `cpu/null_text_store_tolerated`, counted in snapshots and disabled with `--set mmio.null_text_store=false`. It does not establish whether the handset ignored the store, had a low write alias, or tolerated a firmware defect by another mechanism.
 
-The failed sustained artifacts were retained under `artifacts/key-runtime-trap/packaged-debug-identical-fault` before rebuilt validation. They remain useful evidence that stopping at the first changed LCD frame would have concealed a later input-path failure.
+The failed sustained artifacts were retained under `artifacts/devices/lg-w5200/key-runtime-trap/packaged-debug-identical-fault` before rebuilt validation. They remain useful evidence that stopping at the first changed LCD frame would have concealed a later input-path failure.
 
 
 ## Final sustained interactive result
 
 After the scoped low-bus policy, both rebuilt Windows debug and optimized release executables completed400quanta/39ticks against the external originalBIF. All15 reported milestones passed, both native key callbacks completed, and the callback queue/active state were empty at the endpoint. The original LCD was flushed8times with4changed main frames. Its final number-entry screen visibly contains digit1, rawSHA256`a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`. This result continues beyond the first changed frame and therefore exercises the former null-store fault. The bounded budget endpoint is intentional, not a diagnostic failure. See validation.md and the compiled interactive artifacts.
 
-Final regression result: **227 passed** with the external firmware. The independent400-quanta/39-tick control retained Insert SIM while the input run displayed digit1 and completed both key callbacks. Full comparison/provenance is retained in `artifacts/key-causality/validation.json` and `key-causality-summary.json`.
+Final regression result: **227 passed** with the external firmware. The independent400-quanta/39-tick control retained Insert SIM while the input run displayed digit1 and completed both key callbacks. Full comparison/provenance is retained in `artifacts/devices/lg-w5200/key-causality/validation.json` and `key-causality-summary.json`.
 
 
 ## Stateful SIM UART and task-service dependencies
@@ -190,9 +190,9 @@ The local test SIM is consumed by the original serial-card driver, not supplied 
 
 The card implements SELECT/GET RESPONSE, transparent and record reads/writes, PIN verification and retry state, invalidation, and a small synthetic subscriber/provider profile. Unsupported files and authentication commands return explicit SIM status words. It advertises only implemented services. Card protocol layouts follow the contemporary [ETSI TS51.011 v4.5.0](https://www.etsi.org/deliver/etsi_ts/151000_151099/151011/04.05.00_60/ts_151011v040500p.pdf). This is a local test card, with no radio registration/authentication service. Card-file changes currently last for the process lifetime.
 
-Runtime artifacts/sim-ready confirm original reads of ICCID, IMSI, SST, LOCI, forbidden PLMNs, EF-SPN6F46 and ADN records. The name OpenAI-Mobile came from the configured card's17-byte EF-SPN; it was requested through original A0B0000011. At quantum6051 the firmware produced the first nonblank SIM boot-animation frame. That frame is only a loading-animation dot, so it is not by itself evidence of a usable idle screen or menu.
+Runtime artifacts/devices/lg-w5200/sim-ready confirm original reads of ICCID, IMSI, SST, LOCI, forbidden PLMNs, EF-SPN6F46 and ADN records. The name OpenAI-Mobile came from the configured card's17-byte EF-SPN; it was requested through original A0B0000011. At quantum6051 the firmware produced the first nonblank SIM boot-animation frame. That frame is only a loading-animation dot, so it is not by itself evidence of a usable idle screen or menu.
 
-A SIM RX callback may send an original message that immediately switches to another task. In artifacts/sim-full the suspended callback's origin was task4, while task8 waited at original audio channel4 stop PC01055198. Preventing audio service while the SIM callback was active caused a host scheduling deadlock. Allowing the separately saved native audio worker and timer callbacks to run removed this stall; no guest task state or request was cleared by the host. This supersedes the assumption that a device callback must return before any other device can be serviced.
+A SIM RX callback may send an original message that immediately switches to another task. In artifacts/devices/lg-w5200/sim-full the suspended callback's origin was task4, while task8 waited at original audio channel4 stop PC01055198. Preventing audio service while the SIM callback was active caused a host scheduling deadlock. Allowing the separately saved native audio worker and timer callbacks to run removed this stall; no guest task state or request was cleared by the host. This supersedes the assumption that a device callback must return before any other device can be serviced.
 
 ## Native AT parser and original sound evidence
 
@@ -242,7 +242,7 @@ with unchanged production settings reached READY at 2.506 seconds, returned
 original CPIN/CIMI data, and rendered Messages 205 ms after simulated F1. Its
 original startup dialog cleared at 14.511 seconds without virtual fast-forward.
 These observed timings supersede the earlier need to accelerate the SIM menu
-probe. See performance.md and artifacts/performance/comparison.json.
+probe. See performance.md and artifacts/devices/lg-w5200/performance/comparison.json.
 
 
 ## Language confirmation: unsupported score startup and saved-NVRAM head copy
@@ -273,7 +273,7 @@ all16 key callbacks. A separate boot reloads saved English and opens the origina
 English Settings list. Two explicit unsupported score failures both complete the
 original audio cleanup on the same task/stack. The guest's remaining start bit is
 recorded, not described as a cleared stop or modified by the host. Source evidence
-is in artifacts/language-final and artifacts/language-reboot-fixed. Read-only
+is in artifacts/devices/lg-w5200/language-final and artifacts/devices/lg-w5200/language-reboot-fixed. Read-only
 before/after snapshots confirm language data was persisted through the original
 save path; the user's NVRAM was copied into isolated artifacts and left untouched.
 See language-settings.md for policy limits and regression commands.
@@ -316,7 +316,7 @@ A normal real-time SDL run with an isolated copy of the user's English NVRAM
 rendered the native operator and full battery, returned CREG0,1 and
 COPS0,0,"Kaleidoscope", rejected a call and held registration for another1000ticks
 without repeated requests. It finished in27.95 seconds; captures are in
-artifacts/local-phone-realtime. The original startup dialog and ADC warmup remain.
+artifacts/devices/lg-w5200/local-phone-realtime. The original startup dialog and ADC warmup remain.
 
 Two assumptions were disproven by broader tests. First, original4C678 writes
 only u16 key code and u8 action into its four-byte message: the last byte is
@@ -364,7 +364,7 @@ LCD pixels matched nearest-neighbor scaling of the original buffers throughout.
 Menu clicks and scale-entry Enter generated zero phone-key callbacks. Disabled
 terminal input was discarded, and enabling it again produced the original
 `ATI` identity/OK reply. Evidence is in the ignored
-`artifacts/emulation-menu-source/validation.json` and window captures.
+`artifacts/devices/lg-w5200/emulation-menu-source/validation.json` and window captures.
 
 Runtime disproved treating an ASCII value as a physical key code: the original
 physical `0x1A01` route indexes an eight-bit matrix-key table. The separate
@@ -383,7 +383,7 @@ the firmware's missing-glyph box. Delivery is distinct from font/widget support.
 Nonprinting/control values, surrogates, non-BMP characters and the firmware's
 reserved command range are rejected. See [text input](text-input.md) for the
 exact contract and reproducible validation; runtime evidence is recorded in
-`artifacts/text-input-sdl/validation.json` and its original frame captures.
+`artifacts/devices/lg-w5200/text-input-sdl/validation.json` and its original frame captures.
 
 The terminal reader remains a single daemon across live toggles. Disabling IO
 invalidates queued terminal lines; active native and scripted commands continue,
@@ -414,7 +414,7 @@ It retained the same canvas throughout. Manual 3x, return to Auto, and an explic
 1000x950 resize also passed pixel comparisons against the original LCD buffers.
 The former SIM row and two explanatory footer lines were removed; SIM is now
 in Emulation and the footer reads With 🩶 by Tim Abdiukov. Evidence is in
-`artifacts/controls-reset-menu/validation.json` and its window captures.
+`artifacts/devices/lg-w5200/controls-reset-menu/validation.json` and its window captures.
 
 The two numpad arrangements preserve native matrix events. Phone layout remains
 the default (physical Numpad7 sends code 6, digit 1); Original matches PC key labels
@@ -512,7 +512,7 @@ navigation/digit transitions and two verified numeric transitions. Each ran
 uses a shorter 5000-quantum budget to avoid spending most of the check idling
 after the input. Package audits passed and exclude external firmware, reference
 inputs, NVRAM and runtime captures. Evidence is under the ignored
-artifacts/converter-package-{debug,release} directories.
+artifacts/devices/lg-w5200/converter-package-{debug,release} directories.
 
 
 ## Names/right-softkey discovery (2026-09-14)
@@ -540,7 +540,7 @@ completed 18 native callbacks and three original Names menu opens, compared
 Search/Back/reopen frame round-trips, and never entered Voice Memo. A separate
 run copied the user's NVRAM, inserted the SIM through F9, delayed opening by
 400 ticks and completed the same sequence in 59.89 seconds without altering
-the source file. Evidence is in artifacts/names-default-saved-hot-ready.
+the source file. Evidence is in artifacts/devices/lg-w5200/names-default-saved-hot-ready.
 
 The validator waits for both the original frame transition and the next key's
 installed descriptor. A fixed 100-tick pause alone was insufficient after hot
@@ -628,7 +628,7 @@ about physical-handset FPS. See game-timing.md for the firmware delay evidence,
 remaining execution overhead, benchmark commands and artifacts.
 
 Correction validation: **879 tests passed** with `W5200_FIRMWARE` set to the
-external reference BIF (`artifacts/games-final-pytest.log`). This includes exact
+external reference BIF (`artifacts/devices/lg-w5200/games-final-pytest.log`). This includes exact
 rational clock boundaries/backlogs, legacy integer configuration, repeated
 short runs, MMIO shadow/context behavior and original firmware regressions.
 
@@ -719,7 +719,7 @@ bootstrap/GUI execution. Both returned success, saved matching NOR data and
 retained snapshots without printing console JSON. Additional cases verify that
 CPU traps (even one whose text is `window_closed`) and save failures still fail,
 while budget, interrupt and milestone exits retain their previous behavior.
-Evidence: `artifacts/shutdown-tests-final.log` and `tests/test_cli_shutdown*.py`.
+Evidence: `artifacts/shared/shutdown-tests-final.log` and `tests/test_cli_shutdown*.py`.
 
 
 ## Shared components and an explicit W5200 model
@@ -761,7 +761,7 @@ profile, 400 deterministic quanta and isolated NVRAM. All six runs matched
 WAV and NVRAM hashes. Median whole-process time was 12.815 seconds before and
 11.279 seconds after extraction. This noisy short test found no regression; it
 is not evidence of a reliable speedup. Evidence is retained in
-`artifacts/architecture-release-benchmark/validation.json`.
+`artifacts/devices/lg-w5200/architecture-release-benchmark/validation.json`.
 
 
 The first full refactor run passed 1,089 tests and exposed a language-validator

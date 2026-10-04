@@ -8,13 +8,13 @@ messages.
 The retained diagnostic guest reached tick8891 after native startup sound
 cleanup and stopped at `03C1BADC`: channel6 has no configured sample,
 transaction **CE36**, transaction-start PC `03C1BAC0`. Captures are under
-`artifacts/ot715-baud-probe/sound-cleanup-continuation-` with summary, low RAM
+`artifacts/devices/alcatel-ot715/ot715-baud-probe/sound-cleanup-continuation-` with summary, low RAM
 and initialized RAM files. The captured pending serial transfer has reached
 its deadline but has not completed successfully.
 
 The final integrated fresh reset independently reproduces this same stop at
 8891, with27 DSP completions and the original cleanup observer token acquired
-and consumed normally. Its captures are in `artifacts/ot715-cleanup-reset-probe`.
+and consumed normally. Its captures are in `artifacts/devices/alcatel-ot715/ot715-cleanup-reset-probe`.
 Both probe processes have been closed for the pause; there is no live guest
 to resume. After implementing the next bounded model, start a fresh reset.
 
@@ -58,7 +58,7 @@ policy would need separate evidence and tests for these six typed thresholds.
 ## Incomplete test preparation
 
 The uncommitted candidate tests were moved out of the collected suite to
-ignored `artifacts/ot715-adc-channel6-tests-candidate.py` when work paused.
+ignored `artifacts/devices/alcatel-ot715/ot715-adc-channel6-tests-candidate.py` when work paused.
 An external-image trial had **4 passed and2 failed**: endpoint timing and the
 original two-sample/average consumer branches passed and stopped at missing
 1163 as expected; direct original ADC-helper tests on Python/native backends

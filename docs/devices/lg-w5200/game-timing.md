@@ -32,7 +32,7 @@ samples of active stage 1:
 | Corsair | 1.27 FPS | **2.80 FPS** | 42 |
 | Stone Axe | 1.07 FPS | **2.27 FPS** | 34 |
 
-Artifacts: `artifacts/games-fixed-corsair` and `artifacts/games-fixed-stone`.
+Artifacts: `artifacts/devices/lg-w5200/games-fixed-corsair` and `artifacts/devices/lg-w5200/games-fixed-stone`.
 Both samples completed without a diagnostic at the exact rate, with each LCD
 flush changing the frame. Host load influences these measurements. Original
 update work and safe callback scheduling still reduce the attained rate below
@@ -40,7 +40,7 @@ the nominal delay-only cadence; no instructions or game updates are skipped.
 
 A controlled 54,000-store device benchmark fell from 1.079 seconds to 0.0848
 seconds (12.7 times faster for that call path, not the entire emulator).
-`artifacts/performance-lcd-diagnostics/comparison.json` records the comparison.
+`artifacts/devices/lg-w5200/performance-lcd-diagnostics/comparison.json` records the comparison.
 
 ## Original firmware evidence
 
@@ -115,8 +115,8 @@ and lasts approximately 15 seconds. Profiling was off for these comparisons.
 | Stone Axe | 217 Hz diagnostic | 27 | 1.80 | 545 ms |
 
 Every flush in these windows changed the framebuffer. Source captures are in
-`artifacts/games-final-corsair-{100,217}` and
-`artifacts/games-final-stone-{100,217}`. Each contains its own `benchmark.json`,
+`artifacts/devices/lg-w5200/games-final-corsair-{100,217}` and
+`artifacts/devices/lg-w5200/games-final-stone-{100,217}`. Each contains its own `benchmark.json`,
 configuration, firmware/NVRAM hashes, timing rows, original PNG/raw frames,
 key steps and milestone results. All four runs reached `sample_completed`
 without a diagnostic. These values vary with host load and instrumentation;
@@ -148,7 +148,7 @@ transfer: each original byte store still enters the Python device model, which
 formerly collected task/PC diagnostic context for every byte. A separate eight-second **active Corsair**
 profile recorded 54,532 device writes, spending **2.86 seconds** in `Devices.write`; **2.29 seconds** were
 task/PC context collection (included in the 2.86 seconds). The raw profile is
-`artifacts/games-active-profile/profile.pstats`. This profile motivated the implemented LCD diagnostic fast path; PNG
+`artifacts/devices/lg-w5200/games-active-profile/profile.pstats`. This profile motivated the implemented LCD diagnostic fast path; PNG
 rendering was a much smaller cost.
 
 Process CPU usage during the four active samples was approximately **99% of
@@ -165,8 +165,8 @@ is committed or modified. Omit `--nvram` for fresh initialization. Output
 contains captures and local test state and should remain ignored.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --tick-hz 100 --output artifacts\corsair-100
-.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --output artifacts\corsair-corrected
+.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --tick-hz 100 --output artifacts\devices\lg-w5200\corsair-100
+.\.venv\Scripts\python.exe scripts\benchmark_games.py C:\firmware\phone.bif --game corsair --nvram C:\states\phone.nv --output artifacts\devices\lg-w5200\corsair-corrected
 # Repeat with --game stone-axe.
 ```
 
@@ -195,7 +195,7 @@ zero during this failure, so adding that guard did not fix it. Original
 callback, changed-frame, repeated-edit and strict-diagnostic assertions remain.
 
 Correction validation: **879 tests passed** with `W5200_FIRMWARE` set to the
-external reference BIF (`artifacts/games-final-pytest.log`). This includes exact
+external reference BIF (`artifacts/devices/lg-w5200/games-final-pytest.log`). This includes exact
 rational clock boundaries/backlogs, legacy integer configuration, repeated
 short runs, MMIO shadow/context behavior and original firmware regressions.
 
@@ -208,8 +208,8 @@ phase 2 with 14 callbacks and 28 distinct frames. These bounded functional runs
 are not FPS benchmarks.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\phone.bif --mode debug --game corsair --window-loop --timeout 240 --output artifacts\game-package-corsair-debug-window
-.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\phone.bif --mode release --game stone-axe --timeout 240 --output artifacts\game-package-stone-release-quanta
+.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\phone.bif --mode debug --game corsair --window-loop --timeout 240 --output artifacts\devices\lg-w5200\game-package-corsair-debug-window
+.\.venv\Scripts\python.exe scripts\validate_game_package.py C:\firmware\phone.bif --mode release --game stone-axe --timeout 240 --output artifacts\devices\lg-w5200\game-package-stone-release-quanta
 ```
 
 The validator uses normal mapped keys, minimum host ticks and guest quanta,
@@ -228,7 +228,7 @@ handlers were changed to make these runs pass.
 | Debug | `a7eaa6607dad49058457174f30892baa80cee2401e6eaa0611a8bae6999a15da` |
 | Release | `02a25d6343bd59d85726ba2d093ad30c15f6e5158af504950fe05fa05d005ceb` |
 
-Detailed package results: `artifacts/perf-native-final-validation.json`,
-`artifacts/{debug,release}-interactive/package-verification.json`, and the two
+Detailed package results: `artifacts/devices/lg-w5200/perf-native-final-validation.json`,
+`artifacts/devices/lg-w5200/{debug,release}-interactive/package-verification.json`, and the two
 game output directories above. Firmware, reference inputs and runtime state
 were excluded from both distributions.

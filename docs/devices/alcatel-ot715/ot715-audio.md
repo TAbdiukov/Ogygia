@@ -1,10 +1,11 @@
-# OT-715 silent audio/output configuration
+# OT-715 audio/output configuration
 
 `ot715.audio.AudioControl` retains the bounded control registers used by the
 original initializer `03C027D6` and its nearby output helpers. Audio/tone routing
 is a **STRONG INFERENCE** from the enable/disable pairs, output selection and
 PWM-like helpers; individual physical signal names remain unknown. This is
-currently a silent configuration boundary, not a DSP or audio waveform engine.
+the configuration boundary, separate from the
+[startup sequence synthesizer](ot715-startup-audio.md) and shared host mixer.
 
 The OT-715 factory fallback, enabled by default, selects `silent=True`.
 `--no-factory-resource-fallback` selects strict mode, which has no
@@ -56,8 +57,8 @@ Those reset values are explicitly **TENTATIVE** and traced as
 `audio/provisional_reset_read`; they are not proven silicon reset values.
 PWM and pad registers have no initial value until firmware writes them.
 
-The paired enable/disable bits produce `audio/output_enable` trace events. No
-sound is generated, but native enable/disable state and configuration survive
+The paired enable/disable bits produce `audio/output_enable` trace events. This
+register model generates no waveform; native enable/disable state and configuration survive
 readback. Firmware remains responsible for sequencing and stopping its outputs.
 There is no fabricated IRQ, elapsed-duration completion or audio-buffer
 consumption. Those behaviors require additional evidence if a later caller
@@ -81,5 +82,5 @@ with external `OT715_FIRMWARE`; the firmware check skips when it is absent.
 
 The subsequent native boot stopped on the distinct read16 `0600E210` at
 `03CEF53C`. Later progress belongs in
-[runtime discoveries](../lg-w5200/runtime-discoveries.md). Neither this checkpoint nor
+[OT bring-up evidence](ot715-bringup.md). Neither this historical checkpoint nor
 these tests establish audible playback or completion of the full boot sequence.

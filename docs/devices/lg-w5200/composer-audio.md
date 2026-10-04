@@ -87,14 +87,14 @@ start2110D4, stop211170, rewind21165C and completion210296/209956.
 Native note/timing grammar is established by208AEC,208BD4,20C1E0,20E71C,
 20E9B4,20F22C and20FAEC. The reference C is evidence only and is never compiled.
 
-Read-only captures are retained locally in `artifacts/composer-track-state`,
-`artifacts/composer-device-before` and `artifacts/composer-before-raw`.
+Read-only captures are retained locally in `artifacts/devices/lg-w5200/composer-track-state`,
+`artifacts/devices/lg-w5200/composer-device-before` and `artifacts/devices/lg-w5200/composer-before-raw`.
 `tests/test_score_tracks_firmware.py` checks native parser semantics;
 `tests/test_smaf_score.py` and `tests/test_score_device.py` check decoder bounds,
 PCM and device ownership/lifecycle contracts without embedded firmware assets.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_composer_ui.py C:\firmware\phone.bif --output artifacts/composer-check
+.\.venv\Scripts\python.exe scripts/validate_composer_ui.py C:\firmware\phone.bif --output artifacts/devices/lg-w5200/composer-check
 $env:W5200_FIRMWARE='C:\firmware\phone.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q
 ```
@@ -116,10 +116,10 @@ one-second firmware preview; capture-only tests were not counted as that check.
 | Debug | `e17a8908ed0fb415baee2695f2f1a1ea5a7108d1fe7d6fad73a91260b0133223` |
 | Release | `99c72296feb64f5f84dce544da6c29396bed9e8d087a2e915e05b8bc8935a2d6` |
 
-Package evidence: `artifacts/composer-final-package-debug/validation.json`,
-`artifacts/composer-final-package-release/validation.json`, and
-`artifacts/composer-final-package-baseline.log`. Windows output evidence:
-`artifacts/composer-device-smoke/validation.json`.
+Package evidence: `artifacts/devices/lg-w5200/composer-final-package-debug/validation.json`,
+`artifacts/devices/lg-w5200/composer-final-package-release/validation.json`, and
+`artifacts/devices/lg-w5200/composer-final-package-baseline.log`. Windows output evidence:
+`artifacts/devices/lg-w5200/composer-device-smoke/validation.json`.
 
 
 The extended source regression also passed automatic repeat=0 rollover, a C4
@@ -128,9 +128,9 @@ identical edited melody. All 24 key callbacks returned, native ownership was
 released, and the six emitted score segments contained PCM. Its validator waits
 for the firmware to restore the Options descriptor after completion; queuing
 that key immediately had tested an unrelated editor transition instead.
-Evidence: `artifacts/composer-firmware-regression-v2/test_original_composer_preview0/composer/validation.json`.
+Evidence: `artifacts/devices/lg-w5200/composer-firmware-regression-v2/test_original_composer_preview0/composer/validation.json`.
 
 After the final real-time deadline correction, all 225 affected checks passed
 with the external BIF, including the complete Composer lifecycle, audio PCM,
 original parser, CPU/host-clock integration and device ownership tests
-(`artifacts/composer-final-targeted.log`).
+(`artifacts/devices/lg-w5200/composer-final-targeted.log`).

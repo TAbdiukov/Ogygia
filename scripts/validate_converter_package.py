@@ -16,7 +16,7 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--timeout', type=float, default=120)
     args = parser.parse_args()
-    output = (args.output or ROOT / 'artifacts' / ('converter-package-' + args.mode)).resolve()
+    output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('converter-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
     executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
     sequence = [(1800, 'F1'), (2000, 'Numpad1'), (2200, 'Numpad5'), (2400, 'Numpad2')]

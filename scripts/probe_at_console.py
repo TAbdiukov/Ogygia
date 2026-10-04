@@ -6,7 +6,7 @@ from w5200.machine import Machine
 from w5200.config import load_config
 from w5200.trace import Trace
 
-out=Path('artifacts/at-console-probe')
+out=Path('artifacts/devices/lg-w5200/at-console-probe')
 c=load_config();c['nvram'].update(path=None,fresh=True)
 t=Trace(out,'at,assertion,lcd,poll')
 m=Machine(sys.argv[1],c,t)

@@ -19,7 +19,7 @@ screens = [
                      PixelFormat(layout="rgb565", bpp=16, byte_order="little")),
     ScreenDescriptor("status", 0x20010000, 80, 32, PixelFormat(bpp=1)),
 ]
-display = Display(screens, "artifacts/screens", dump_frames=True)
+display = Display(screens, "artifacts/shared/screens", dump_frames=True)
 display.capture(memory_read, "main")
 display.capture(memory_read, "status")
 ```

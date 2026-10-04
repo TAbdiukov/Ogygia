@@ -66,7 +66,7 @@ All eight main flushes have identical raw hashes at identical quanta. Secondary
 flush/change counts, all observed RTOS service counts, milestones, both completed
 key callbacks, 39 completed tick deltas and 20 scoped halfword corrections match.
 The captured audio WAV is byte-identical (6488 mono samples). Comparison evidence:
-`artifacts/performance/comparison.json`; raw runs: `baseline` and `optimized` in
+`artifacts/devices/lg-w5200/performance/comparison.json`; raw runs: `baseline` and `optimized` in
 that directory. The old baseline includes full diagnostics, whereas the new
 normal mode selects essential observation; use full diagnostics when investigating
 services at the acknowledged performance cost.
@@ -78,8 +78,8 @@ measurements, not guarantees for every image, menu, storage device or computer.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/build_native_hooks.py
-.\.venv\Scripts\python.exe scripts/benchmark_firmware.py C:\path\to\firmware.bif --output artifacts/my-benchmark
-.\.venv\Scripts\python.exe scripts/benchmark_firmware.py C:\path\to\firmware.bif --profile --output artifacts/my-profile
+.\.venv\Scripts\python.exe scripts/benchmark_firmware.py C:\path\to\firmware.bif --output artifacts/devices/lg-w5200/my-benchmark
+.\.venv\Scripts\python.exe scripts/benchmark_firmware.py C:\path\to\firmware.bif --profile --output artifacts/devices/lg-w5200/my-profile
 ```
 
 ## Interactive validation
@@ -91,7 +91,7 @@ after CLI start, delivered the original GUI key event in 59 ms, presented the
 first changed firmware frame in 213 ms, and showed the completed digit1 screen in
 518 ms. The final raw framebuffer equals the established digit1 oracle. Event
 poll gaps were median 7.18 ms and 95th percentile 48.82 ms. Evidence is in
-`artifacts/performance-window-complete`; this is not a human keyboard test.
+`artifacts/devices/lg-w5200/performance-window-complete`; this is not a human keyboard test.
 
 A separate default real-time SIM run reached READY in 2.506 seconds, read the
 configured provider and returned original CPIN/CIMI replies by 3.35 seconds.
@@ -99,7 +99,7 @@ The original startup dialog cleared at 14.511 seconds. Physical F1 injection the
 produced the original Messages menu frame in 205 ms. The 16.98-second run completed
 1663 ticks and 31 main flushes with no trap, timer acceleration or guest UI edits.
 The firmware's startup dialog duration should not be confused with frame latency.
-Evidence is in `artifacts/perf-sim-realtime`.
+Evidence is in `artifacts/devices/lg-w5200/perf-sim-realtime`.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/benchmark_window.py C:\path\to\firmware.bif
@@ -138,7 +138,7 @@ and five original AT commands. Native alignment and block history were active
 from each packaged DLL. Whole-process input checks took 8.76 seconds for debug
 and 8.26 seconds for release, including startup, shutdown and diagnostic snapshots;
 these totals have a different scope from the Machine.run comparison above.
-`artifacts/perf-native-final-validation.json` records the executable hashes and
+`artifacts/devices/lg-w5200/perf-native-final-validation.json` records the executable hashes and
 results. Both package-verification reports pass supplied-input exclusion, runtime
 artifact exclusion, launcher integrity and current documentation/profile checks.
 

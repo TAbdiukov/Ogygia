@@ -79,7 +79,7 @@ Emulation open and closed. All six host captures preserve exact nearest-neighbor
 LCD pixels and fit the OK/C/Phone controls, status/help text and gray-heart
 footer. These are host-only render checks, not another native boot or proof
 of gameplay. Captures and source hashes are recorded in
-`artifacts/ot715-shared-window-qa/summary.json`.
+`artifacts/devices/alcatel-ot715/ot715-shared-window-qa/summary.json`.
 
 The focused OT window/F9 selection passed **47 tests, no skips** with the
 external image configured. Coverage retains physical contacts, independent
@@ -91,8 +91,8 @@ repeated for this subtask.
 ## Evidence and limits
 
 Ignored captures and summaries are in
-`artifacts/ot715-host-ui-milestones/`; the process log is
-`artifacts/ot715-host-ui-milestones.log`. `host-attachment-proof.json` records
+`artifacts/devices/alcatel-ot715/ot715-host-ui-milestones/`; the process log is
+`artifacts/devices/alcatel-ot715/ot715-host-ui-milestones.log`. `host-attachment-proof.json` records
 the invariance checks. `games-entry-checkpoint-*` preserves the pre-entry
 native state. `games-host-select-host-released.png` shows the complete host
 window and launcher; its normalized LCD SHA256 is

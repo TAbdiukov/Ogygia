@@ -61,14 +61,14 @@ without calls or network I/O. Default OT HLE remains enabled. Launch with
 `--sim`; F9 inserts/ejects and restarts through the real reset vector while
 retaining committed phone NOR. Enter/Select opens the original menu.
 
-The reset-origin run in `artifacts/ot715-sim-timer-reset` reaches native SIM
+The reset-origin run in `artifacts/devices/alcatel-ot715/ot715-sim-timer-reset` reaches native SIM
 presence at tick 12188 and 106 APDUs by 16248. Its audio-disable boundary was
 resolved in `3a64fc5` by changing only the host adapter, with CPU/RAM/NOR
 invariance checked before continuing the stopped instruction. Physical
 Select/Down/Select then opens the carousel, selects SMS and opens its submenu.
 By 20690 there are 1,414 context switches, 24 changed frames and three complete
 key-tone lifecycles; protected NOR is unchanged. That retained process is
-closed. The final uninterrupted reset in `artifacts/ot715-final-menu-reset`
+closed. The final uninterrupted reset in `artifacts/devices/alcatel-ot715/ot715-final-menu-reset`
 independently reproduces all three actions through tick 20691, with 107 card
 transactions, three complete key tones and unchanged protected NOR. Its final
 SMS submenu was visually inspected. That process also exited successfully.
@@ -107,7 +107,7 @@ usage limit. Production checkpoint **cde22f7** is pushed to origin/main. Both
 debug/release executables now include the guarded sound-cleanup path and pass
 their clean/installed runtime self-tests; all47 embedded OT modules match the
 checkpoint. Package validation results are summarized in OT715_STATUS.md.
-Final integrated reset `artifacts/ot715-cleanup-reset-probe` independently
+Final integrated reset `artifacts/devices/alcatel-ot715/ot715-cleanup-reset-probe` independently
 reaches8891/477 switches/27 DSP completions/5 native reply acknowledgements.
 The original cleanup token is observed, reserved and completed once. Five
 changed startup-animation frames render; protected NOR is unchanged. The
@@ -123,7 +123,7 @@ is proven from a fresh reset; an interactive menu is not established. LG and gen
 
 ## Latest fresh-reset checkpoint
 
-`artifacts/ot715-stream-probe` now confirms the original startup image from
+`artifacts/devices/alcatel-ot715/ot715-stream-probe` now confirms the original startup image from
 reset at7536:38 task contexts,431 context switches,16 completed DSP transfers,
 5700 GUI stores,1900 LCD word writes and all15,000 pixels. Protected NOR is
 unchanged. Packed LCD SHA256 is
@@ -291,7 +291,7 @@ pass runtime self-tests, strict OT startup/original-blocker checks, default-HLE
 1300 checks and all15 LG400 milestones with two keys and the unchanged frame
 hash. All five protected installed user files remain unchanged. Generic CPU
 and LG production files are unchanged. Latest source evidence is ignored
-`artifacts/ot715-sound-feature-probe`; package logs use `ot715-sound-feature-*`.
+`artifacts/devices/alcatel-ot715/ot715-sound-feature-probe`; package logs use `ot715-sound-feature-*`.
 
 ## Previous action timer and DSP checkpoint
 

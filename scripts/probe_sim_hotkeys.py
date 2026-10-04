@@ -11,7 +11,7 @@ from w5200.trace import Trace
 
 p=argparse.ArgumentParser()
 p.add_argument("firmware",type=Path)
-p.add_argument("--output",type=Path,default=Path("artifacts/sim-hotkeys"))
+p.add_argument("--output",type=Path,default=Path("artifacts/devices/lg-w5200/sim-hotkeys"))
 p.add_argument("--insert-limit",type=int,default=3000)
 p.add_argument("--remove-limit",type=int,default=1000)
 a=p.parse_args()

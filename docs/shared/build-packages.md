@@ -25,7 +25,7 @@ $taskBuild = Get-Content build/package-staging/latest-release.json | ConvertFrom
 ```
 
 The runtime audit requires a corresponding fresh external-firmware run captured
-in `artifacts/release-interactive` (or `debug-interactive`). Supply all relevant
+in `artifacts/devices/lg-w5200/release-interactive` (or `debug-interactive`). Supply all relevant
 external firmware/reference inputs with repeated `--input` arguments when
 checking a deliverable for accidental inclusion. Staging does not weaken the
 content, build-input, documentation or executable-identity checks.

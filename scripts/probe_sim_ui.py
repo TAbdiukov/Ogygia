@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from w5200.machine import Machine
 from w5200.config import load_config
 from w5200.trace import Trace
-out=Path('artifacts/sim-ui-probe');c=load_config();c['sim'].update(inserted=True,operator_name='Test Mobile')
+out=Path('artifacts/devices/lg-w5200/sim-ui-probe');c=load_config();c['sim'].update(inserted=True,operator_name='Test Mobile')
 c['audio']['playback']=False;c['nvram'].update(fresh=True,path=None)
 t=Trace(out,'sim,lcd,key,at');m=Machine(sys.argv[1],c,t)
 sent=False;pressed=False;released=False;reason='budget';failed=False

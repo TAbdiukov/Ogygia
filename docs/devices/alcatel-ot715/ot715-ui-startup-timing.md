@@ -10,7 +10,7 @@ no emulated hardware or GUI HLE.
 ## Saved native state
 
 Evidence is the ignored capture
-`artifacts/ot715-detection-reset-recovery/initial-summary.json`,
+`artifacts/devices/alcatel-ot715/ot715-detection-reset-recovery/initial-summary.json`,
 `initial-low-ram.bin`, and `initial-initialized-ram.bin`. The snapshot reports
 47,500 native GUI stores,22,800 LCD data writes and nine changed captures.
 Its final packed display digest is
@@ -82,7 +82,7 @@ interrupts the proposed continuation before the timer can be assessed.
 
 ## Observed completion from a fresh reset
 
-`artifacts/ot715-board-irq-reset.log` records passive original-code probes
+`artifacts/devices/alcatel-ot715/ot715-board-irq-reset.log` records passive original-code probes
 after the integrated ADC/board-IRQ changes. At tick12682, `DB4D50` runs with
 index6/count7; `DB4D88` observes the native increment to7; `DC288E` receives
 R0=2,R1=6. At12693, the native class6 entry requests `DC288E(130,8)`.

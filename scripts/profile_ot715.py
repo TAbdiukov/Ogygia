@@ -1,7 +1,7 @@
 """Profile a headless original-firmware segment, after an optional warmup.
 
 Example: python scripts/profile_ot715.py EXTERNAL.dat --sim --warmup 3500
-         --quanta 150 --output artifacts/ot715-profile
+         --quanta 150 --output artifacts/devices/alcatel-ot715/profile
 Uses a fresh in-memory NOR image; never reads or saves the user's NVRAM.
 Profiled host times include instrumentation overhead, not emulated seconds.
 """
@@ -44,7 +44,8 @@ def main(argv=None):
                    headless=True, timing='host seconds, including profiler overhead')
     try:
         machine = OT715Machine(args.firmware, trace=trace, output_dir=args.output,
-            profile=OT715Profile(sim_inserted=args.sim), fresh_nvram=True)
+            profile=OT715Profile(sim_inserted=args.sim), fresh_nvram=True,
+            audio_config={'playback': False})
         machine.display.dump_frames = not args.no_frame_dumps
         summary['native_hooks'] = machine.cpu.native_hooks.snapshot()
         root = Path(__file__).resolve().parents[1]
@@ -73,6 +74,7 @@ def main(argv=None):
             pstats.Stats(profiler, stream=report).sort_stats('cumulative').print_stats(50)
             (args.output/'profile.txt').write_text(report.getvalue(), encoding='utf8')
         if machine is not None:
+            machine.host_audio.close()
             summary.update(result=result, machine=machine.snapshot())
         trace.close()
         (args.output/'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf8')

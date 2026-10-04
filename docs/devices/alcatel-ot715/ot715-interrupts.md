@@ -46,7 +46,7 @@ timer1 users install that pointer in `0x0350C188`. FIQ sources are excluded from
 the normal pending halves and exposed separately as `fiq_pending/fiq_asserted`.
 
 The C8/C0 return values were initially modeled as a binary gate. Real boot then
-stopped at ARM PC `0x328` reading C4 (`artifacts/ot715-boot-02/summary.json`).
+stopped at ARM PC `0x328` reading C4 (`artifacts/devices/alcatel-ot715/ot715-boot-02/summary.json`).
 The binary established the counted protocol above, including post-decrement
 status needed for outermost rescheduling. This was corrected before continuing
 boot. Saturation at zero is a **TENTATIVE** underflow policy; hardware counter

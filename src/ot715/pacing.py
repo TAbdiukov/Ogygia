@@ -40,6 +40,8 @@ def bounded_board_ticks(machine, debt):
         deadlines.append((machine.aux_serial, 'rx_due'))
     if machine.dsp_mailbox is not None:
         deadlines += [(machine.dsp_mailbox, 'due'), (machine.dsp_mailbox, 'selftest_due')]
+        if machine.dsp_mailbox.sound_publishable:
+            deadlines.append((machine.dsp_mailbox, 'sound_due'))
     for device, name in deadlines:
         due = getattr(device, name)
         if due is not None:

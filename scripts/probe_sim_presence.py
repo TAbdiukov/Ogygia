@@ -9,7 +9,7 @@ from w5200.trace import Trace
 
 parser=argparse.ArgumentParser()
 parser.add_argument("firmware",type=Path)
-parser.add_argument("--output",type=Path,default=Path("artifacts/sim-removal-forensics/runtime"))
+parser.add_argument("--output",type=Path,default=Path("artifacts/devices/lg-w5200/sim-removal-forensics/runtime"))
 a=parser.parse_args()
 config=load_config()
 config["nvram"].update(fresh=True,path=None,read_only=False)

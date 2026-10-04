@@ -16,7 +16,7 @@ class ProbeTrace(Trace):
    if fields.get('error'):self.errors.append(dict(event=event,**fields))
   return super().__call__(category,event,**fields)
 c=load_config();c['nvram'].update(fresh=True,read_only=False,path=None);c['scheduler']['quantum']=10000;c['timer']['quanta_per_tick']=10
-out=Path('artifacts/flash-progress');t=ProbeTrace(out);m=Machine(sys.argv[1],c,t);returns=Counter();active={};hooks=set();programs=[]
+out=Path('artifacts/devices/lg-w5200/flash-progress');t=ProbeTrace(out);m=Machine(sys.argv[1],c,t);returns=Counter();active={};hooks=set();programs=[]
 def enter(u,a,s,d):
  lr=m.cpu.reg(14);sp=m.cpu.reg(13);active[(lr&~1,sp)]=d
  if d=='program':programs.append(dict(quanta=m.quanta,args=[m.cpu.reg(i) for i in range(4)],lr=lr))

@@ -53,6 +53,12 @@ Reset boots the firmware again and retains phone storage; a save-state load
 resumes the captured CPU/device state. Diagnostic snapshots and framebuffer
 captures remain inspection artifacts and cannot be loaded as save states.
 
+OT startup sound states retain their original sequence and musical completion
+deadline. A load reconstructs the unplayed PCM tail at the saved phase. Audible
+output starts with resumed execution after retiring the previous mixer owner;
+a failed load leaves the original session playing. Muting does not change the
+saved guest deadline or acknowledgement.
+
 ## New models and validation
 
 Every new driver needs an explicit state adapter with a bounded class allowlist,

@@ -7,7 +7,7 @@ from phoneemu.errors import Trap
 from test_ot715_dsp_guard import guarded, stream_stop_request  # noqa: F401
 from test_ot715_dsp_stream_guard import execute_original
 from test_ot715_sound_endpoint_mailbox import (  # noqa: F401
-    terminal_transfer, publish_native, read_word, acknowledge)
+    terminal_transfer, publish_native, read_word, acknowledge, finish_startup_playback)
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -73,7 +73,7 @@ def test_original_state8_branch_produces_stop_and_rearms_native_action6(guarded,
 def test_stop_transport_after_real_endpoint_ack_does_not_modify_guest_or_generate_rx(terminal_transfer):
     machine, guard, _ = terminal_transfer
     mailbox = machine.dsp_mailbox
-    mailbox.advance(2)
+    finish_startup_playback(mailbox)
     read_word(machine, 0)
     read_word(machine, 1)
     acknowledge(machine)

@@ -7,7 +7,7 @@ The failure analysis below remains relevant when no card is selected.
 
 The September 27 integrated reset reaches the original SIM-absent/unreadable
 screen. The ignored capture
-`artifacts/ot715-board-irq-reset/startup-timer-continuation-*` at tick13999
+`artifacts/devices/alcatel-ot715/ot715-board-irq-reset/startup-timer-continuation-*` at tick13999
 has view stack `[1,2]`, with state8,class6,display/layout4 in view2's
 descriptor `0309DB20`. This is original firmware behavior and rendering;
 there is no SIM-screen or menu HLE.
@@ -87,7 +87,7 @@ the UI query would omit the lower transaction and later security state.
 ## Why the native SIM initialization fails in the offline configuration
 
 The earlier ignored evidence record
-`artifacts/ot715-ui-startup-1280-chain.md` follows the complete original
+`artifacts/devices/alcatel-ot715/ot715-ui-startup-1280-chain.md` follows the complete original
 failure propagation. Native manager initialization submits `5200`, the
 service builds request `1280` containing selectors `3F00` and `7F20`,
 and the hardware task drives its original `1A12/1A01/1A02` state machine.

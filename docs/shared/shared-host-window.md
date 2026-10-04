@@ -58,7 +58,7 @@ latches and queued release/close events explicitly.
 On 2026-09-27, **174 shared-window and LG host/display/session tests passed,
 without skips**, using the external LG firmware where required. The same
 native-frame LG screenshot is byte-for-byte identical before and after the
-extraction (`artifacts/ot715-shared-ui-lg-before.png` and `-after.png`, 616×526).
+extraction (`artifacts/devices/lg-w5200/ot715-shared-ui-lg-before.png` and `-after.png`, 616×526).
 Generic capability tests also instantiate a separate fixture phone with
 opaque key identifiers, different geometry and a reduced menu.
 
@@ -84,7 +84,7 @@ Clean package audits exclude supplied firmware, references and runtime captures.
 | Release | `9c6608936a5ba0918b2431426e73d5618927ca38d621be9800d5f6c0a58be83a` |
 
 Detailed package evidence is local to
-`artifacts/unified-phone-ui-package-checkpoint.json`; build outputs and
+`artifacts/shared/unified-phone-ui-package-checkpoint.json`; build outputs and
 firmware remain outside commits.
 
 See [OT controls and evidence](../devices/alcatel-ot715/ot715-host-window.md),

@@ -22,7 +22,7 @@ from w5200 import cli
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("firmware", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("artifacts/performance-window"))
+    parser.add_argument("--output", type=Path, default=Path("artifacts/devices/lg-w5200/performance-window"))
     parser.add_argument("--deadline", type=float, default=45)
     parser.add_argument("--deterministic", action="store_true")
     args = parser.parse_args()

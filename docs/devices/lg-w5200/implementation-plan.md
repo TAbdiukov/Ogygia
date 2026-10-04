@@ -11,7 +11,7 @@ The user's requested emulator is implemented as executable ARM/Thumb CPU, memory
 | LCD and host UI | Original main/secondary flushes render. Normal writable NVRAM reaches the original Insert SIM screen. SDL window, virtual keypad, physical controls and scaling pass integration tests. |
 | Debug executable | Built and actually executed against the BIF through first_frame with exit0; launcher native self-test guards the Windows packaging compatibility issue. |
 | Interactive normal UI | Complete for the two requested milestones: original SIM-driver progress, GUI rendering, physical Numpad7 event1A01/payload06000100 to GUI64, and a firmware-drawn number-entry screen. A no-key control at the same quantum/tick retains Insert SIM. |
-| Release/distribution | Debug and optimized release build paths validated against the real firmware. Final rebuilt interactive artifacts and notices are retained in dist/; runtime verification is recorded in artifacts/debug-interactive and artifacts/release-interactive. |
+| Release/distribution | Debug and optimized release build paths validated against the real firmware. Final rebuilt interactive artifacts and notices are retained in dist/; runtime verification is recorded in artifacts/devices/lg-w5200/debug-interactive and artifacts/devices/lg-w5200/release-interactive. |
 
 Final validation: 227 tests passed with the supplied external firmware. Both compiled builds completed400quanta/39ticks with all15 reported milestones passing and both key callbacks returned; a matched no-key control retained Insert SIM. See [validation.md](validation.md).
 

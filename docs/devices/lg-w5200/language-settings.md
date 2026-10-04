@@ -70,15 +70,15 @@ the low byte and preserve flags, and reject mismatched sites/predicates/code.
 
 ## Verification and reproduction
 
-`artifacts/language-reported` preserves the original crash. The source runs in
-`artifacts/language-final` and `artifacts/language-reboot-fixed` validate original
+`artifacts/devices/lg-w5200/language-reported` preserves the original crash. The source runs in
+`artifacts/devices/lg-w5200/language-final` and `artifacts/devices/lg-w5200/language-reboot-fixed` validate original
 English menu frames, preference bytes1, callback completion and native audio
 cleanup. The latter boots a separate copy of an earlier English test's saved settings;
 the user's NVRAM remains untouched.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\firmware.bif --output artifacts/my-language
-.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\firmware.bif --nvram artifacts/my-language/phone.nv --check-saved --output artifacts/my-language-reboot
+.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\firmware.bif --output artifacts/devices/lg-w5200/my-language
+.\.venv\Scripts\python.exe scripts/validate_language_ui.py C:\path\to\firmware.bif --nvram artifacts/devices/lg-w5200/my-language/phone.nv --check-saved --output artifacts/devices/lg-w5200/my-language-reboot
 $env:W5200_FIRMWARE='C:\path\to\firmware.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_language_firmware.py tests/test_audio_policy.py tests/test_cpu.py
 ```

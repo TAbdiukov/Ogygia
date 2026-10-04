@@ -37,8 +37,8 @@ Synthetic checks reject a menu in place of the editor, unrelated events, a rende
 without its LCD flush, held keys, deferred layouts and a replaced editor instance.
 External firmware remains required through `W5200_FIRMWARE`; it is not bundled.
 
-Evidence is retained in ignored `artifacts/ot715-lg-text-recheck`,
-`artifacts/ot715-lg-sms-probe` and `artifacts/ot715-lg-text-gated*`. The initial
+Evidence is retained in ignored `artifacts/devices/lg-w5200/ot715-lg-text-recheck`,
+`artifacts/devices/lg-w5200/ot715-lg-sms-probe` and `artifacts/devices/lg-w5200/ot715-lg-text-gated*`. The initial
 gated run passed the external text test and six readiness tests (7 passed).
 After tightening character-render capture, the final focused run passed all
 seven checks in 14.19 seconds, and a separate repeat of the external text test
@@ -95,5 +95,5 @@ full suite is free of intermittent failures, nor establish a source-performance
 guarantee or reliable speedup. No production LG behavior, semantic assertion or
 wall budget was changed to obtain the comparison.
 
-Logs remain in ignored `artifacts/ot715-final-tests.log`,
-`artifacts/ot715-oldhead-tests.log` and `artifacts/ot715-lg-focused-final.log`.
+Logs remain in ignored `artifacts/shared/ot715-final-tests.log`,
+`artifacts/shared/ot715-oldhead-tests.log` and `artifacts/devices/lg-w5200/ot715-lg-focused-final.log`.

@@ -135,7 +135,7 @@ native filesystem writes persist through the separate bounded flash model.
 ## Reproduction
 
 ```powershell
-.\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --machine alcatel-ot715 --headless --output artifacts\ot715 --trace bootstrap,mmio,poll,irq,task --max-quanta 10000
+.\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --machine alcatel-ot715 --headless --output artifacts\devices\alcatel-ot715\ot715 --trace bootstrap,mmio,poll,irq,task --max-quanta 10000
 .\.venv\Scripts\python.exe scripts\inspect_ot715.py C:\firmware\ot715.dat 0x03C2144E --thumb --size 0x80
 $env:OT715_FIRMWARE='C:\firmware\ot715.dat'
 $env:W5200_FIRMWARE='C:\firmware\w5200.bif'

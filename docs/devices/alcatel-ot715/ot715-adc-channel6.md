@@ -12,8 +12,8 @@ ADC samples. LG W5200 and the generic CPU are unchanged.
 
 The integrated cleanup reset stopped at tick8891 with **CE36**, transaction
 start `03C1BAC0`, and current PC `03C1BADC`. The capture is
-`artifacts/ot715-cleanup-reset-probe`; the earlier retained-guest capture is
-`artifacts/ot715-baud-probe/sound-cleanup-continuation-summary.json`.
+`artifacts/devices/alcatel-ot715/ot715-cleanup-reset-probe`; the earlier retained-guest capture is
+`artifacts/devices/alcatel-ot715/ot715-baud-probe/sound-cleanup-continuation-summary.json`.
 
 **CONFIRMED:** the original eight-byte descriptor at `03C46BE4` maps logical
 input8 to hardware channel6. The native request at `030842E4` has type8 at

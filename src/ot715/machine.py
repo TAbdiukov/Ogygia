@@ -6,6 +6,8 @@ from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.machine import CoreMachine
 from phoneemu.memory import MemoryRegion
 from phoneemu.errors import Trap
+from phoneemu.audio import HostAudio
+from phoneemu.artifacts import device_artifact_root
 from .hardware import IMAGE_BASE, VECTOR_OFFSET, CODE_ALIAS, VECTOR_TARGETS, BOOT_ENTRIES
 from .devices import Devices
 from .interrupts import InterruptController
@@ -34,7 +36,7 @@ class OT715Machine(CoreMachine):
     model_id = 'alcatel-ot715'
     def __init__(self, firmware, *, trace=None, stop_at=None, native_hooks='auto',
                  output_dir=None, profile=None, nvram=None, fresh_nvram=False,
-                 read_only_nvram=False):
+                 read_only_nvram=False, audio_config=None):
         self.profile = profile or OT715Profile()
         super().__init__(CPUModel('TI925T'), reset_state=ResetState(cpsr=0xD3,
                          registers=(None,) * 15 + (0,)), trace=trace,
@@ -194,7 +196,13 @@ class OT715Machine(CoreMachine):
         # Catch-up must wait until the original status-draining handler returns.
         self._code_hook(self._frame_handler_enter, 0x61CC)
         self._code_hook(self._frame_handler_exit, 0x61F8)
-        self.display = OT715Display(output_dir or getattr(trace, 'directory', 'artifacts/ot715-latest'), self.trace)
+        self.display = OT715Display(output_dir or getattr(trace, 'directory',
+            device_artifact_root(self.model_id) / 'latest'), self.trace)
+        # The shared sink owns host PCM playback/capture only. OT DSP endpoints
+        # retain their own firmware protocol and do not derive status from it.
+        self.host_audio = HostAudio({'keyclick_fallback': False, **(audio_config or {})},
+                                   self.trace, self.display.output_dir)
+        self._audio_resume_pending = False
         self.display.attach(self)
         self.lcd_bus.attach_display(self.display, selected_panel=lambda: self.u32(0x030005B0))
         self.factory_fallback = None
@@ -501,6 +509,12 @@ class OT715Machine(CoreMachine):
         quantum = self.profile.quantum if quantum is None else quantum
         if type(max_quanta) is not int or max_quanta <= 0 or type(quantum) is not int or quantum <= 0:
             raise ValueError('OT715 run budgets must be positive integers')
+        if self._audio_resume_pending:
+            # State installation retires the previous phone's mixer first.
+            # Reconstructing a candidate state must not touch its live audio.
+            self._audio_resume_pending = False
+            if self.dsp_mailbox is not None:
+                self.dsp_mailbox.guard.sound_endpoint.resume_audio()
         for _ in range(max_quanta):
             if ui and not ui.pump():
                 return 'window_closed'
@@ -591,7 +605,8 @@ class OT715Machine(CoreMachine):
                         cpu_selector=self.system.clock_control & 0x70,
                         policy='provisional CPU work per device tick: selector0=1x, selector10=6x',
                         limitation='quantum timing; physical frequency/selector encoding UNKNOWN'),
-                    audio=self.audio.snapshot(), comparators=self.comparators.snapshot(),
+                    audio=self.audio.snapshot(), host_audio=self.host_audio.snapshot(),
+                    comparators=self.comparators.snapshot(),
                     memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot(),
                     sim=self.sim_card.snapshot() if self.sim_card is not None else {'enabled': False},
                     async_serial=self.async_serial.snapshot())

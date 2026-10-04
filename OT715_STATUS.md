@@ -21,9 +21,9 @@ off/on. After load, physical OK → Down → OK opens the original SMS submenu a
 tick 62198. Three native silent key-tone lifecycles complete; protected NOR
 remains unchanged. F2/F3/F4 save/cycle/load and host rotation were exercised on
 that running checkpoint. Evidence is under
-`artifacts/ot715-complete-state-boot-20261004/`,
-`artifacts/ot715-late-complete-state-validation-20261004/` and
-`artifacts/ot715-restored-complete-menu-20261004/`.
+`artifacts/devices/alcatel-ot715/ot715-complete-state-boot-20261004/`,
+`artifacts/devices/alcatel-ot715/ot715-late-complete-state-validation-20261004/` and
+`artifacts/devices/alcatel-ot715/ot715-restored-complete-menu-20261004/`.
 
 **MILESTONE_GAME_START and MILESTONE_PERSISTENCE are not claimed.** Phone
 settings/game saves across a process restart still need direct verification.
@@ -65,7 +65,8 @@ status behavior, board serial/ADC and the C300 local SIM transport.
 
 HLE supplies guarded missing factory fields, virtual clock/panel configuration,
 battery/ID samples, silent DSP lifecycles and deterministic offline radio
-omissions. The new `0x1117` analog-delay fallback is an exact typed native no-delay
+omissions, plus the guarded startup modal percussion renderer. The `0x1117`
+analog-delay fallback is an exact typed native no-delay
 branch, not a general resource success value. Unknown commands/fields still
 trap; strict mode keeps the erased-directory tag `0x10` blocker. Electrical clock
 sources, calibration and reset/IRQ polarity remain partly unknown.
@@ -78,11 +79,32 @@ IRQ delivery, flash status and application graphics execute original code.
 NOR writes are restricted to fifteen evidenced 64-KiB data sectors and persisted
 as separate deltas; code/resources remain protected. Reset retains committed
 phone/card bytes. SIM file persistence across process restarts is not provided
-except through complete save states. Audible OT sound remains unimplemented.
+except through complete save states. The original startup SEQ now produces
+polyphonic audio through the shared host mixer, with original binary tuning
+and 124.992-ms note spacing. B7/IRQ/ack/cleanup wait for the decoded score's
+3.051888-second timeline. The instrument's modal waveform/envelopes remain
+empirical HLE; key tones and other instruments remain silent/unsupported.
+See [audio evidence and validation](docs/devices/alcatel-ot715/ot715-startup-audio.md).
 
 ## Package validation
 
-Final coverage is **4,290 passed and two existing Windows symlink-privilege
+The audio update adds original SEQ decoding and tuning-table tests, synthesis,
+output/deadline/mute/failure and save/load regressions. The shared/LG audio
+selection passes 191 tests; 490 OT audio/control cases pass, with two existing
+Windows privilege checks skipped. Fresh original-firmware startup produces one
+decoded score and native completion/cleanup without a trap. Further audio
+checks and package results are recorded in the device audio evidence.
+
+Final debug/release startup PCM matches the native-source capture byte for byte.
+All 121 project modules and 127 support files in each package match current
+source; runtime self-tests and LG display/key-callback checks pass in both modes.
+Per-phone executable captures are under
+`artifacts/devices/alcatel-ot715/audio-package-final-20261004/` and
+`artifacts/devices/lg-w5200/audio-package-final-20261004/`; their combined report
+is `artifacts/shared/audio-package-final-20261004/report.json`. Artifact output
+defaults/isolation pass 165 focused tests, with seven unrelated cases deselected.
+
+The preceding feature baseline covered **4,290 passed and two existing Windows symlink-privilege
 checks skipped**, across 4,292 current cases. The full run initially passed
 4,275 cases; eleven stale fixtures failed and then passed in the 110-case final
 rerun, which also includes three added save-state regressions. A subsequent
@@ -91,16 +113,16 @@ consistency test; the existing Windows privilege checks remain skipped. Correcti
 update physical Back shortcuts, rational-counter thresholds, context-bound
 resource coverage and the isolated IRQ fixture; no hardware guard was relaxed.
 Both external firmware images were supplied. Logs:
-`artifacts/full-suite-final-20261004.log` and
-`artifacts/final-corrected-regression-20261004.log`.
+`artifacts/shared/full-suite-final-20261004.log` and
+`artifacts/shared/final-corrected-regression-20261004.log`.
 
 Debug/release executables are installed under `dist/w5200emu-debug/` and
-`dist/w5200emu-release/`. Both pass runtime self-tests, actual windowed OT
+`dist/w5200emu-release/`. The preceding feature packages passed runtime self-tests, actual windowed OT
 Thumb-boot/default-HLE/SIM checks, strict OT checks and LG 400-quantum original
-display/key-callback checks. All 118 project modules in each actual executable
+display/key-callback checks. All 118 project modules in those earlier executables
 match source; bundled contracts match too. LG LCD hashes agree between modes.
 All 64 pre-build phone/save/capture files remain unchanged. Package report:
-`artifacts/final-device-package-validation-20261004/report.json`.
+`artifacts/shared/final-device-package-validation-20261004/report.json`.
 
 ## Next work
 

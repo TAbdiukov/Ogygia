@@ -72,7 +72,7 @@ and latest compatibility event.
 Run the automated navigation check against an external image:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/validate_converter_ui.py C:\path\to\firmware.bif --output artifacts/converter
+.\.venv\Scripts\python.exe scripts/validate_converter_ui.py C:\path\to\firmware.bif --output artifacts/devices/lg-w5200/converter
 $env:W5200_FIRMWARE='C:\path\to\firmware.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_cpu.py tests/test_converter_numeric.py tests/test_converter_firmware.py
 ```

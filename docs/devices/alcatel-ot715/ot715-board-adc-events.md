@@ -9,7 +9,7 @@ queued callback and RTOS message stores execute unchanged.
 This closes a separate boundary from the
 [channel6 sample](ot715-adc-channel6.md) and
 [detection thresholds](ot715-detection-resources.md). In the fresh reset
-`artifacts/ot715-detection-reset-recovery`, CE36 started at tick8891 and its
+`artifacts/devices/alcatel-ot715/ot715-detection-reset-recovery`, CE36 started at tick8891 and its
 sample was ready at8893, but no EA/A8 read or C08BCE callback occurred through
 tick11999. The asynchronous queue was busy and retained the callback; merely
 making polling data readable could not cause its consumer to run.
@@ -109,7 +109,7 @@ callback is replaced, and mapped NOR remains byte-identical. This bounded
 test is not a claim of full-reset callback delivery; fresh integrated
 progress is recorded in [OT715_STATUS.md](../../../OT715_STATUS.md).
 
-The integrated reset `artifacts/ot715-board-irq-reset` subsequently confirms
+The integrated reset `artifacts/devices/alcatel-ot715/ot715-board-irq-reset` subsequently confirms
 the entire path without fixture stand-ins. Two source-3 events are delivered
 and acknowledged, original callbacks execute at 8897 and 8906, and the real
 two-sample classifier computes unmatched result 21 at 8906. At 11999 the guest has 502

@@ -1,6 +1,6 @@
 # OT-715 SIM idle timer resources 1309 and 130A
 
-The fresh SLEEP-correct reset in `artifacts/ot715-sim-sleep-reset` completes
+The fresh SLEEP-correct reset in `artifacts/devices/alcatel-ot715/ot715-sim-sleep-reset` completes
 five native card APDUs, including `A0FA000000 -> 9000`, then reaches the
 original resource getter for `130A` at tick 6064. Saved LR is `C2187D` and
 the wrapper's stacked return is `C22F41`. The C representation of `C22EEA`

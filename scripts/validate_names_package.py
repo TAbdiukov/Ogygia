@@ -16,7 +16,7 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--timeout', type=float, default=120)
     args = parser.parse_args()
-    output = (args.output or ROOT / 'artifacts' / ('names-package-' + args.mode)).resolve()
+    output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('names-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
     executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
     # Keep original right-softkey semantics on F11; F3 now selects a state slot.

@@ -2,12 +2,14 @@
 import argparse
 import gc
 import json
+import math
 import re
 import time
 from dataclasses import replace
 from pathlib import Path
 from phoneemu.errors import Trap
 from phoneemu.trace import Trace
+from phoneemu.artifacts import device_artifact_root
 from .machine import OT715Machine
 from .display import OT715Window
 from .profile import load_profile
@@ -41,7 +43,7 @@ def _validate_paths(firmware, nvram, output, config=None, host_config=None):
             raise ValueError(f'OT715 NVRAM state must not replace the {label}')
     protected = [*inputs, ('NVRAM state', nvram)]
     generated = [output / name for name in ('trace.jsonl', 'summary.json',
-                                           'main-latest.png', 'main-latest.raw')]
+                                           'main-latest.png', 'main-latest.raw', 'audio.wav')]
     # Capture counters restart at one each run. Include existing generated
     # names so symlinks/hard links to inputs outside the output directory are
     # rejected too; retain ordinary firmware/NVRAM files in that directory.
@@ -59,7 +61,9 @@ def build_parser():
     parser = argparse.ArgumentParser(description='Alcatel OT-715 original ARM/Thumb firmware bring-up')
     parser.add_argument('firmware', help='External raw OT-715 .dat image')
     parser.add_argument('--headless', action='store_true')
-    parser.add_argument('--output', default='artifacts/ot715-latest')
+    parser.add_argument('--mute', action='store_true', help='Disable host sound playback and capture')
+    parser.add_argument('--volume', type=float, help='Host audio volume from 0 through 1 (default: 0.25)')
+    parser.add_argument('--output', default=(device_artifact_root('alcatel-ot715') / 'latest').as_posix())
     parser.add_argument('--profile', choices=['alcatel-ot715'], default='alcatel-ot715')
     parser.add_argument('--config', help='OT715 JSON profile (see profiles/alcatel-ot715.json)')
     parser.add_argument('--host-config', help='Editable shared host settings JSON/TOML')
@@ -102,6 +106,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.max_quanta is not None and args.max_quanta < 0:
         parser.error('--max-quanta must be nonnegative; use 0 for an unlimited run')
+    if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
+        parser.error('--volume must be a finite number from 0 through 1')
     budget = args.max_quanta if args.max_quanta is not None else (10000 if args.headless else 0)
     output = Path(args.output)
     nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
@@ -139,7 +145,9 @@ def main(argv=None):
         profile = replace(profile, **overrides)
         machine = OT715Machine(args.firmware, trace=trace, stop_at=args.stop_at, output_dir=output,
                               profile=profile, nvram=args.nvram or output / 'ot715.nv',
-                              fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram)
+                              fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram,
+                              audio_config={'enabled': not args.mute, 'playback': not args.headless,
+                                            **({'volume': args.volume} if args.volume is not None else {})})
         machine.configure_host(host_settings)
         from phoneemu.savestates import SlotStore
         states = SlotStore(machine, host_settings['save_state_directory'],
@@ -242,6 +250,8 @@ def main(argv=None):
             cleanup.extend((('restore flash bus', machine.flash_bus.restore),
                             ('save NOR state', machine.flash.save),
                             ('capture display', lambda: machine.display.capture_if_dirty(machine.read))))
+            if hasattr(machine, 'host_audio'):
+                cleanup.append(('close audio', machine.host_audio.close))
         if ui:
             cleanup.append(('close window', ui.close))
         try:

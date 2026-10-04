@@ -149,7 +149,7 @@ def verify(mode: str, inputs: list[Path], refresh_docs: bool, features: bool = F
         package, build = default_package_locations(mode)
     else:
         package, build = Path(package_dir).resolve(), Path(build_dir).resolve()
-    output = ROOT / 'artifacts' / f'{mode}-interactive'
+    output = ROOT / 'artifacts' / 'devices' / 'lg-w5200' / f'{mode}-interactive'
     assert package.is_dir(), package
     assert build.is_dir(), build
     assert output.is_dir(), output
@@ -197,7 +197,7 @@ def verify(mode: str, inputs: list[Path], refresh_docs: bool, features: bool = F
                   and frame['color_count'] > 1)
     feature_report = None
     if features:
-        at = verify_at_artifacts(ROOT / 'artifacts' / f'{mode}-at')
+        at = verify_at_artifacts(ROOT / 'artifacts' / 'devices' / 'lg-w5200' / f'{mode}-at')
         audio = verify_audio_artifacts(summary, output)
         feature_report = {'at': at, 'audio': audio, 'passed': at['passed'] and audio['passed']}
     exe_hash = sha256(executable)
@@ -229,7 +229,7 @@ if __name__ == '__main__':
     parser.add_argument('--refresh-docs', action='store_true', help='Refresh README, docs, examples and profiles')
     parser.add_argument('--require-runtime-pass', action='store_true')
     parser.add_argument('--features', action='store_true',
-                        help='Require separate artifacts/MODE-at original AT replies and interactive audio WAV evidence')
+                        help='Require separate artifacts/devices/lg-w5200/MODE-at original AT replies and interactive audio WAV evidence')
     parser.add_argument('--package-dir', type=Path,
                         help='Audit this complete clean package instead of canonical dist (one mode only)')
     parser.add_argument('--build-dir', type=Path,

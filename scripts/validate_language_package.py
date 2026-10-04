@@ -31,7 +31,7 @@ def main():
     parser.add_argument('--set', action='append', default=[])
     parser.add_argument('--timeout', type=float, default=180)
     args = parser.parse_args()
-    output = (args.output or ROOT / 'artifacts' / ('language-package-' + args.mode)).resolve()
+    output = (args.output or ROOT / 'artifacts' / 'devices' / 'lg-w5200' / ('language-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
     executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
     events = [dict(tick=tick + delay, physical=key, action=action)

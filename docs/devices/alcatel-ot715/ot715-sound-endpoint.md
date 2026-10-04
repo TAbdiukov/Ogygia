@@ -1,11 +1,14 @@
-# Evidence for a bounded silent sound endpoint
+# Evidence for a bounded startup sound endpoint
 
-The default OT-only `SoundEndpoint` models silent consumption of one exact
+The default OT-only `SoundEndpoint` consumes and synthesizes one exact
 startup `.SEQ` resource. It authorizes one B7 response only after the existing
 mailbox accepts all eight original data transfers and the native producer has
 reached EOF. The original mailbox, IRQ, receive dispatch, sound state changes
-and acknowledgement continue to execute. This is a **PROVISIONAL audio HLE**,
-not a general DSP decoder or a completed interactive-boot claim.
+and acknowledgement continue to execute. Since October 4, musical completion
+waits for the decoded score duration and the shared mixer receives synthesized
+PCM. This is **PROVISIONAL audio HLE**. The
+[decoder, tuning and recording comparison](ot715-startup-audio.md) document its
+current scope; the original instrument algorithm is not emulated.
 
 ## Data provenance and ending
 
@@ -33,8 +36,9 @@ Two original ARM behaviors establish more than a coincidental byte match:
   restarting. The final repetition retains those bytes.
 
 Thus treating this resource's final halfword as a termination word is a
-**STRONG INFERENCE**. Its general DSP opcode semantics, effect on active notes,
-and exact playback timing are still **UNKNOWN**. No general decoder should
+**STRONG INFERENCE**. The bounded PlayNote/instrument/volume/wait subset and
+microsecond timebase now have independent native-packer and recording evidence.
+Other DSP opcodes remain **UNKNOWN**. No general decoder should
 complete arbitrary data merely because it contains `01FE`.
 
 ## Native packet framing and padding
@@ -84,9 +88,10 @@ descriptors, all original staged bytes, the active stream identity, and the
 native ring's pointers, exhausted amount, 112-byte cursors and zero padding.
 No endpoint method writes guest registers or RAM.
 
-Only then does it return `02B7, retained-ID` to the mailbox. The mailbox's
-existing transaction deadline supplies the delay; this models silent data
-consumption, not measured sound duration. Native cleanup can subsequently change
+Only then does it return `02B7, retained-ID` to the mailbox and submit decoded
+original notes to the host output. The mailbox finishes the transport normally,
+retains that response until the 3.051888-second score ends, then delivers it
+through the same native receive path. Native cleanup can subsequently change
 the producer, ring and task state. A separate one-use authorization binds RX
 reads and acknowledgement to the accepted terminal transaction without freezing
 those mutable globals. Original parser, producer, resource, RX route/table,
@@ -97,7 +102,7 @@ A retained-guest diagnostic consumed all eight actual transfers, produced one
 B7 and received one native acknowledgement. It progressed to tick 7818 and 454
 context switches, next stopping at original stream-control packet `0225,0002`.
 Protected NOR remained unchanged. Captures are outside Git under
-`artifacts/ot715-baud-probe/sound-endpoint-continuation*`. This continuation
+`artifacts/devices/alcatel-ot715/ot715-baud-probe/sound-endpoint-continuation*`. This continuation
 reloaded host models at a diagnosed boundary; it is **not fresh-reset proof**
 of the complete endpoint or interactive UI.
 

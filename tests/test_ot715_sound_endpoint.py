@@ -1,4 +1,4 @@
-"""Bounded silent endpoint: exact bytes and causal EOF, no guest mutations."""
+"""Bounded startup endpoint: exact bytes and causal EOF, no guest mutations."""
 from dataclasses import replace
 import struct
 

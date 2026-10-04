@@ -6,8 +6,10 @@ model; CPU, host UI and reusable services are shared. Firmware is supplied at
 runtime and is never bundled or compiled from reference C.
 
 Both phones support a clickable keypad, local test SIM, reset, persistent phone
-storage, five save-state slots and optional host screen rotation. W5200 also has
-its secondary display, direct typing, original AT console and sound playback.
+storage, five save-state slots and optional host screen rotation. Both play
+firmware sound through the shared host mixer; OT coverage currently includes
+its startup sequence. W5200 also has its secondary display, direct typing and
+original AT console.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;
 cellular calls and live radio service are outside scope.
@@ -77,12 +79,12 @@ not establish a physical ARM frequency; host CPU capacity can still limit pace.
 .\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --sim --nvram ot715.nv --host-set rotation_controls=true --host-set save_state_directory=states
 
 # Repeatable LG input/AT run with isolated storage
-.\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --headless --deterministic --nvram artifacts\test.nv --fresh-nvram --input-script examples/dial-1.json --at-script examples/at-basic.txt --max-quanta 400 --output artifacts/test
+.\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --headless --deterministic --nvram artifacts/devices/lg-w5200/test/phone.nv --fresh-nvram --input-script examples/dial-1.json --at-script examples/at-basic.txt --max-quanta 400 --output artifacts/devices/lg-w5200/test
 ```
 
 `--operator-name Test` overrides the built-in local card/provider identity.
-LG accepts `--mute`,
-`--volume 0.5` and `--no-at-console`; terminal `:help` lists AT controls.
+Both phones accept `--mute` and `--volume 0.5`; headless runs capture decoded
+sound as `audio.wav`. LG also accepts `--no-at-console`; terminal `:help` lists AT controls.
 OT's `--no-factory-resource-fallback` selects strict bring-up, and
 `--no-auto-power-on` disables its guarded virtual power-key action.
 
@@ -97,6 +99,10 @@ The output directory contains summaries, traces, memory/register diagnostics and
 native LCD captures. Exit codes: **0** completion, **1** diagnostic, **2** budget
 exhausted, **130** interrupted. Report issues with the command, firmware hash,
 starting NVRAM, settings and relevant captures.
+
+Default captures go to `artifacts/devices/<machine-id>/latest`. Choose a named
+`--output` folder to retain a run. Shared tests and package audits belong under
+`artifacts/shared/`; see [runtime artifacts](docs/shared/artifacts.md).
 
 ## Documentation and development
 

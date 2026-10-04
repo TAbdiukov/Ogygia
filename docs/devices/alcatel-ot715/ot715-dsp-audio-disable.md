@@ -54,7 +54,7 @@ new boundary was captured; this is not a claim that a passive caller trace
 was collected. The focused fixture independently executes its original
 bit-clear, producer, queue copy and timer argument construction.
 
-Local captures are under `artifacts/ot715-sim-timer-reset/`:
+Local captures are under `artifacts/devices/alcatel-ot715/ot715-sim-timer-reset/`:
 `sim-initialized-summary.json`, the corresponding RAM files,
 `disable-producer-sources.json`, and `disable-sound-task-*.bin`.
 
