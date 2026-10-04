@@ -52,6 +52,40 @@ def run_native_state8(machine, frame):
     assert calls == ['query6', 'timing6', 'register6']
 
 
+def run_native_action7(machine):
+    """Execute the original dispatcher/table/feeder, with caller-owned state."""
+    machine.w32(0x03098710, 0x03CDD7D4)
+    machine.write(0x03093D96, b'\0')
+    machine.write(0x03093998, b'\0')
+    calls = []
+
+    def feeder(uc, address, size, data):
+        calls.append(address)
+
+    hooks = [machine._code_hook(feeder, address)
+             for address in (0x03CD8FAE, 0x03CD8FFE)]
+    try:
+        execute_original(machine, 0x03CD84FA)
+    finally:
+        for hook in hooks:
+            machine.uc.hook_del(hook)
+    assert calls == [0x03CD8FAE, 0x03CD8FFE]
+
+
+def test_native_feeder_finishes_in_state8_without_rearming_action7(guarded):
+    machine, guard = guarded
+    stream_stop_request(machine, guard)
+    action6 = machine.read(0x03093DA8, 8)
+    run_native_action7(machine)
+    assert machine.read(0x03093DA4, 2) == b'\1\0'
+    assert machine.read(0x03098714, 2) == b'\1\10'
+    assert machine.read(0x03093DA8, 8) == action6
+    machine.cpu.branch(0x6023)
+    before = machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)
+    assert guard(guard.STREAM_STOP)
+    assert before == (machine.cpu.snapshot(), machine.read(0x03000000, 0x200000))
+
+
 @pytest.mark.parametrize('frame', [0x3D1, 0x296FFE])
 def test_original_state8_branch_produces_stop_and_rearms_native_action6(guarded, frame):
     machine, _ = guarded
@@ -70,7 +104,9 @@ def test_original_state8_branch_produces_stop_and_rearms_native_action6(guarded,
     assert machine.cpu.reg(13) == 0x03001000
 
 
-def test_stop_transport_after_real_endpoint_ack_does_not_modify_guest_or_generate_rx(terminal_transfer):
+@pytest.mark.parametrize('feeder_finished', [False, True])
+def test_stop_transport_after_real_endpoint_ack_does_not_modify_guest_or_generate_rx(
+        terminal_transfer, feeder_finished):
     machine, guard, _ = terminal_transfer
     mailbox = machine.dsp_mailbox
     finish_startup_playback(mailbox)
@@ -80,6 +116,9 @@ def test_stop_transport_after_real_endpoint_ack_does_not_modify_guest_or_generat
     assert guard.sound_endpoint.acknowledgements == 1
     machine.frame_timer.read(machine.frame_timer.TIMER_STATUS, 2)
     run_native_state8(machine, 0x3D1)
+    if feeder_finished:
+        run_native_action7(machine)
+        assert machine.read(0x03093DA4, 2) == b'\1\0'
     before_counts = mailbox.completed, mailbox.replies, mailbox.acknowledgements
     publish_native(machine, guard, guard.STREAM_STOP, guard.STREAM_CONTROL_SOURCES)
     before_guest = machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)
@@ -171,14 +210,18 @@ def test_stop_requires_exact_prior_transport_history(guarded, field, value):
 def test_stop_rejects_changed_live_native_state_clock_and_action(guarded, address):
     machine, guard = guarded
     stream_stop_request(machine, guard)
-    machine.write(address, bytes((machine.read(address, 1)[0] ^ 1,)))
+    # Action7 can legitimately be either pending or finished. A value outside
+    # the native boolean domain remains rejected; all other checks are exact.
+    value = 2 if address == 0x03093DA5 else machine.read(address, 1)[0] ^ 1
+    machine.write(address, bytes((value,)))
     with pytest.raises(Trap, match='configuration, clock or action context differs'):
         guard(guard.STREAM_STOP)
 
 
 @pytest.mark.parametrize('address', [0x64B4, 0x14670, 0x03CD89DC, 0x03CD8D08,
     0x03CD8DFE, 0x03CD8E08, 0x03CD8E20, 0x03CD8EB4, 0x03CD8538,
-    0x03CDB2FC, 0x03CD8C38])
+    0x03CDB2FC, 0x03CD8C38, 0x03CD84FA, 0x03CD8500, 0x03CD8FAE,
+    0x03CD8FCC, 0x03CD8FFE, 0x03CDD7D4])
 def test_stop_checks_native_code_before_staging_and_during_delay(guarded, address):
     machine, guard = guarded
     stream_stop_request(machine, guard)

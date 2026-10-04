@@ -34,6 +34,7 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     machine.poll_reads = SimpleNamespace(flush=lambda: None,
                                          begin_slice=lambda **kwargs: None)
     machine.time = 0
+    machine._audio_resume_pending = False
     machine.power_idle = None
     machine.virtual_clock = None
     machine.dsp_mailbox = None

@@ -57,6 +57,42 @@ def test_source_configuration_keeps_fiq_out_of_original_irq_dispatcher():
     assert irq.irq_asserted and not irq.fiq_asserted
 
 
+def test_quiet_pending_lines_skip_routing_but_observe_live_changes(monkeypatch):
+    irq = InterruptController()
+    routing_reads = []
+    original = InterruptController.fiq_routes.fget
+
+    def routes(controller):
+        routing_reads.append(tuple(controller.config))
+        return original(controller)
+
+    monkeypatch.setattr(InterruptController, 'fiq_routes', property(routes))
+    assert irq.irq_pending == irq.fiq_pending == 0
+    irq.raise_irq(22)
+    irq.config[22] = 0x20
+    assert irq.irq_pending == irq.fiq_pending == 0  # Mask retains the cause.
+    assert routing_reads == []
+    assert irq.pending == 1 << 22
+
+    irq.write(IRQ + 0x94, 2, 1 << 6)
+    assert irq.irq_pending == 0 and irq.fiq_pending == 1 << 22
+    assert len(routing_reads) == 2
+    # Direct mutation and normal register writes both remain live; no derived
+    # routing cache can survive a source's transition between IRQ and FIQ.
+    irq.config[22] = 0
+    assert irq.irq_pending == 1 << 22 and irq.fiq_pending == 0
+    irq.write(IRQ + 4 * 22, 2, 0x20)
+    assert irq.irq_pending == 0 and irq.fiq_pending == 1 << 22
+    assert len(routing_reads) == 6
+
+    irq.write(IRQ + 0x9C, 2, 1 << 6)
+    assert irq.irq_pending == irq.fiq_pending == 0
+    irq.clear_irq(22)
+    irq.write(IRQ + 0x94, 2, 1 << 6)
+    assert irq.irq_pending == irq.fiq_pending == 0
+    assert len(routing_reads) == 6
+
+
 def test_counted_critical_section_gate_returns_remaining_depth_and_keeps_pending():
     irq = InterruptController()
     irq.write(IRQ + 0x90, 2, 4)

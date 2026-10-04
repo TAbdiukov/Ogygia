@@ -242,6 +242,7 @@ class StateGraph:
     def restore(self, machine, graph, blobs):
         nodes = graph['nodes']
         objects = [None] * len(nodes)
+        claimed_objects = set()
 
         def at_path(path):
             current = machine
@@ -272,9 +273,15 @@ class StateGraph:
                 cls = self.classes[node['cls']]
                 try: obj = at_path(node['path'])
                 except (KeyError, AttributeError, TypeError, IndexError): obj = None
-                if type(obj) is not cls:
+                # Constructor aliases can split during guest execution (for
+                # example, a display's active LCD and former RAM descriptor).
+                # Distinct saved nodes must not collapse back onto one fresh
+                # object. Same-node aliases still use objects[index] above;
+                # only the adapter's registered data records may be allocated.
+                if type(obj) is not cls or id(obj) in claimed_objects:
                     obj = self.adapter.new_object(cls, machine)
                 objects[index] = obj
+                claimed_objects.add(id(obj))
                 for field, value in node['attrs'].items():
                     allowed = set(vars(obj)) | set(getattr(cls, '__dataclass_fields__', {}))
                     if field not in allowed or self.omitted(obj, field, vars(obj).get(field)):

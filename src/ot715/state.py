@@ -120,7 +120,12 @@ def after_load(machine):
         machine.display.dirty = True
         machine.display.capture_if_dirty(machine.read)
     if machine.dsp_mailbox is not None:
-        endpoint = machine.dsp_mailbox.guard.sound_endpoint
+        guard = machine.dsp_mailbox.guard
+        # Complete older archives include these derived code caches. Keep
+        # native state and one-use tokens, but use this runtime's full original
+        # dispatcher/feeder provenance rather than restoring a weaker cache.
+        guard.refresh_stream_lifecycle_code()
+        endpoint = guard.sound_endpoint
         if machine.host_audio.config['playback']:
             # The candidate phone shares SDL with the current phone. Wait
             # until its first run, after a successful installation retires

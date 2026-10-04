@@ -27,6 +27,12 @@ class CallableModelFixture:
         return value
 
 
+@dataclass
+class IdentityRecordFixture:
+    value: str
+    owner: object = None
+
+
 @pytest.mark.parametrize('thumb', [False, True])
 def test_json_arm_context_preserves_all_banks_and_real_exception_return(thumb):
     original = UnicornCPU(native_hooks='python')
@@ -131,6 +137,41 @@ def test_registered_callable_device_retains_data_and_fresh_host_callbacks(toy_ad
     assert clone.guard.callback() == 'fresh host callback'
     clone.guard('next native request')
     assert original.guard.history == ['completed boot exchange']
+
+
+@pytest.mark.parametrize('saved_alias', [False, True], ids=['split', 'shared'])
+@pytest.mark.parametrize('constructor_alias', [False, True], ids=['separate-constructor', 'aliased-constructor'])
+def test_restore_preserves_saved_identity_when_constructor_aliases_differ(
+        toy_adapter, tmp_path, saved_alias, constructor_alias):
+    toy_adapter.CLASSES += (f'{__name__}.IdentityRecordFixture',)
+    construct = toy_adapter.construct
+
+    def fresh(machine):
+        result = construct(machine)
+        result.left = IdentityRecordFixture('constructor-left')
+        result.right = result.left if constructor_alias else IdentityRecordFixture('constructor-right')
+        result.third = result.right
+        return result
+
+    toy_adapter.construct = fresh
+    original = fresh(None)
+    original.left = IdentityRecordFixture('saved-left')
+    original.right = original.left if saved_alias else IdentityRecordFixture('saved-right')
+    original.left.owner = original
+    original.right.owner = original
+    # Keep the toy's earlier `reference` field unchanged so the primary
+    # saved paths really are left/right. A later alias must not allocate one
+    # of these nodes early through an unrelated constructor path.
+    original.third = original.right
+    path = tmp_path / 'identity.ppst'
+    states.save_state(original, path)
+    clone = states.load_state(original, path)
+    assert (clone.left is clone.right) is saved_alias
+    assert clone.third is clone.right
+    assert clone.left.value == 'saved-left'
+    assert clone.right.value == ('saved-left' if saved_alias else 'saved-right')
+    assert clone.left.owner is clone.right.owner is clone
+    assert original.left.owner is original.right.owner is original
 
 
 def _modify(path, edit):

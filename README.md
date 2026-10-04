@@ -13,6 +13,8 @@ original AT console.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;
 cellular calls and live radio service are outside scope.
+OT's native Killer Expo gameplay and language settings across process restart
+are verified; complete game and peripheral coverage remains unproven.
 
 ## Run
 
@@ -56,6 +58,10 @@ rotation buttons below the screen. Rotation is disabled by default; enable it
 for sideways OT game output. It rotates only the host view. **Reset** retains
 phone data. LG's separate **Delete NVRAM** action erases its selected storage.
 Phone-specific options include secondary display, typing and AT I/O.
+
+OT: choose English through **Tools → Settings → Languages**. OK selects it;
+C commits when leaving the view. The supplied Killer Expo configuration uses
+phone digits **6/4/2/8/5** for directions/fire; see [native game controls](docs/devices/alcatel-ot715/ot715-games-ui-progress.md).
 
 Save states use `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through
 `slot5.ppst`. Loading requires matching firmware and compatible runtime/settings.

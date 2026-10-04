@@ -136,10 +136,13 @@ class DspMailboxGuard:
         (0x03CDB12C, 0x03CDB13C, -0x03A00000),
     )
     STREAM_STOP_RANGES = STREAM_CONTROL_RANGES + (
+        (0x03CD84FA, 0x03CD8530, -0x03A00000),  # Action7 clears its armed flag before dispatch.
         (0x03CD8530, 0x03CD855C, -0x03A00000),
         (0x03CD8CD8, 0x03CD8D0A, -0x03A00000),  # Includes state8 jump-table entry.
         (0x03CD8DF6, 0x03CD8EEC, -0x03A00000),  # Stop branch, cleanup and literals.
+        (0x03CD8FAE, 0x03CD9100, -0x03A00000),  # Feeder returns without rearming in state8.
         (0x03CDB2FC, 0x03CDB30C, -0x03A00000),
+        (0x03CDD7D4, 0x03CDD80C, -0x03A00000),  # Original action7 feeder callback table.
     )
     STREAM_RELEASE_RANGES = STREAM_STOP_RANGES + BOOT_STREAM_RANGES + (
         (0x03CD84B8, 0x03CD84C4, -0x03A00000),
@@ -173,10 +176,7 @@ class DspMailboxGuard:
                                     for start, end, delta in self.STREAM_CONTROL_RANGES]
         self.stream_data_code = [(start, machine.firmware.data[start + delta:end + delta])
                                  for start, end, delta in self.STREAM_DATA_RANGES]
-        self.stream_stop_code = [(start, machine.firmware.data[start + delta:end + delta])
-                                for start, end, delta in self.STREAM_STOP_RANGES]
-        self.stream_release_code = [(start, machine.firmware.data[start + delta:end + delta])
-                                   for start, end, delta in self.STREAM_RELEASE_RANGES]
+        self.refresh_stream_lifecycle_code()
         self.parameter_inflight = None
         self.activation_inflight = None
         self.activation_consumed = 0
@@ -196,6 +196,20 @@ class DspMailboxGuard:
         self.sound_endpoint = SoundEndpoint(machine)
         self.key_sound_stream = KeySoundStream(machine, self)
         self.transmitted_words = {}
+
+    def refresh_stream_lifecycle_code(self):
+        """Rebuild derived provenance from this runtime and the external image.
+
+        Older complete save states can carry narrower expected-byte caches.
+        Rebuilding these two lists never changes native memory, transfer
+        authorization or playback history, and keeps current guards active
+        after restoring a compatible archive.
+        """
+        image = self.machine.firmware.data
+        self.stream_stop_code = [(start, image[start + delta:end + delta])
+                                 for start, end, delta in self.STREAM_STOP_RANGES]
+        self.stream_release_code = [(start, image[start + delta:end + delta])
+                                    for start, end, delta in self.STREAM_RELEASE_RANGES]
 
     def __call__(self, packet):
         packet = tuple(packet)
@@ -550,7 +564,12 @@ class DspMailboxGuard:
                 or machine.read(0x0309872B, 1) != b'\0'
                 or machine.read(0x03098738, 1) != b'\0'
                 or machine.read(0x03098733, 1)[0] != endpoint.request_id
-                or machine.read(0x03093DA4, 2) != b'\1\1'
+                or machine.read(0x03093DA4, 1) != b'\1'
+                # The native feeder can finish during actual playback:
+                # 03CD8500 clears action7, and 03CD8FAE returns without
+                # rearming it in state8. STOP only queries action6; it does
+                # not require action7 still to be pending after B7/ack.
+                or machine.read(0x03093DA5, 1)[0] not in (0, 1)
                 or machine.read(0x03093DA8, 1) != b'\6'
                 or frame >= 0x297000
                 or machine.u32(0x03093DAC) != (frame + 3) % 0x297000

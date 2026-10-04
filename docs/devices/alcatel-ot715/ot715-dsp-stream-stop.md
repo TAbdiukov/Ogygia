@@ -175,3 +175,66 @@ The focused release, key stream and key cleanup selection passed **121 tests
 in 50.64 seconds, with no skips**. Two additional checks confirmed active START
 still rejects both earlier and later-than-expected deadlines (**2 passed,
 1.34 seconds**). These checks use the external image and do not run LG tests.
+
+## Startup feeder can finish before STOP publication
+
+The October 4 fresh reset with actual startup-sequence playback reached a
+STOP publication at tick 17232, PC `0x6022`, after all eight original data
+transfers and the original B7 acknowledgement. All configuration, source,
+clock and action6 checks matched; only action7's armed flag `03093DA5` was
+zero rather than the historical immediate-completion fixture's one. The
+frame was 2154 and the pending action6 deadline 2157. This was a host guard
+blocker, not an early guest cancellation or an unacknowledged sound request.
+
+**CONFIRMED from raw instructions:** original action7 dispatcher
+`03CD84FA` clears its armed flag at `03CD8500` before calling the selected
+callback through the table at `03CDD7D4`. That table selects original feeder
+`03CD8FAE`. Its jump-table entries at `03CD8FCC` send states 4 through 8 to
+`03CD8FFE`, which returns without rearming action7. Only the active feeding
+state 3 takes the data/rearm branch. The native state8 STOP branch
+`03CD8DF6..03CD8E24` never reads action7; it queries action6 and schedules
+that cleanup action for frame+3 when absent. Actual three-second playback
+allows the earlier feeder action to finish before the queued STOP reaches TX.
+
+The OT startup STOP guard therefore accepts action7's native boolean states
+zero or one while still requiring action6 to be armed, its exact frame+3
+deadline, the acknowledged startup completion and every previous code,
+source, configuration, clock and one-use transaction check. Other armed
+values remain blockers. The original dispatcher, feeder and callback-table
+bytes are now guarded too. This changes no firmware instruction, guest RAM,
+CPU state, timer scheduling, generic device behavior or LG path.
+
+The regression executes the original action7 dispatcher, callback-table
+lookup and state8 feeder return, verifies the cleared flag without rearming,
+then validates STOP. A second case performs the complete original endpoint
+acknowledgement, native state8 STOP producer and feeder completion before
+normal two-tick STOP transport. Existing negative cases retain action6,
+clock, source, deadline, acknowledgement and replay rejection; action7's
+negative case now supplies invalid 2 rather than toggling between two valid
+boolean states. Changed dispatcher, feeder jump/return and callback-table
+bytes are rejected before publication and during reserved transport.
+
+The exact blocked checkpoint and field comparison are retained locally in
+`artifacts/devices/alcatel-ot715/milestones-live-20261004/` as
+`boot-5000-error.*` and `stop-action7-readonly-evidence.json`. The focused
+external-image STOP selection passed **61 tests, no skips, in 24.72 seconds**;
+the adjacent release and startup-deadline selection passed **62 tests, no
+skips, in 22.93 seconds**. These are separate regression runs, not a fresh
+reset/gameplay claim; integration progress is recorded in `OT715_STATUS.md`.
+
+Complete OT save states from before this change remain compatible. Their
+serialized expected-byte lists can omit the new dispatcher/feeder ranges.
+After load, the adapter rebuilds only the derived STOP and RELEASE provenance
+from the current runtime's ranges and the authoritative external image.
+Native RAM, CPU banks, timers, transfer history and reserved one-use tokens
+are preserved. No archive-version change or guest-memory repair is needed.
+The key-tone guard reads these same live lists, so it also retains the current
+provenance after a compatible restore.
+
+Five complete-state regressions passed with no skips in 6.87 seconds: they
+restore narrower preceding caches with and without a reserved STOP, compare
+native state, and reject changed dispatcher, feeder or callback-table bytes
+even when a transfer is already reserved. A further **22 focused tests, no
+skips, in 16.72 seconds** covered actual native STOP production/transport,
+code changes during transport and OT complete-state native continuation in
+a fresh process. These checks did not rerun LG firmware.

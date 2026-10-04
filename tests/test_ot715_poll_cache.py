@@ -87,9 +87,14 @@ def test_raw_external_image_confirms_actual_copied_poll_bytes():
     assert image[offset:offset + len(PollReadCache.CODE)] == PollReadCache.CODE
 
 
-@pytest.mark.parametrize('seed, instructions', [(0, 1800), (4093, 180), (65530, 300)])
+@pytest.mark.parametrize('seed, instructions', [(0, 1800), (4093, 180), (65530, 300),
+                                              (8193, 27000)])
 def test_cached_and_uncached_original_loads_preserve_cpu_devices_rings_and_poll_limits(backend, seed, instructions):
     cached, reference = PollFixture(backend), PollFixture(backend, enabled=False)
+    armed_limits = []
+    arm = cached.poll_reads.cache.arm
+    cached.poll_reads.cache.arm = lambda *args, **kwargs: (
+        armed_limits.append(args[5]), arm(*args, **kwargs))[1]
     for machine in (cached, reference):
         machine.seed_repeat(seed)
         machine._run_cpu(instructions)
@@ -103,6 +108,19 @@ def test_cached_and_uncached_original_loads_preserve_cpu_devices_rings_and_poll_
         assert cached.devices.reads == 65536
         assert cached.pending == reference.pending
         assert cached.pending[0] == 'trap' and 'polling blocker' in cached.pending[1]
+    elif seed == 8193:
+        # A batch larger than the diagnostic ring must retain its final 64
+        # reads and stop before the 16384th read's sampled trace callback.
+        assert cached.devices.reads == 17193
+        assert [row['repeat'] for row in cached.devices.recent] == list(range(17130, 17194))
+        sampled = [fields['repeat'] for category, event, fields in cached.events
+                   if category == 'mmio' and event == 'access']
+        assert sampled == [16384]
+        assert all(1 <= limit <= PollReadCache.MAX_READS for limit in armed_limits)
+        if backend == 'native':
+            assert 4096 in armed_limits
+        else:
+            assert armed_limits == []
     else:
         assert cached.devices.reads == 600
         assert [row['repeat'] for row in cached.devices.recent] == list(range(537, 601))

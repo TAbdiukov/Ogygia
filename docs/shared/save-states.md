@@ -43,6 +43,12 @@ and its hooks, applies the saved guest state, then commits the replacement.
 A corrupt file, unsupported format or identity mismatch leaves the active phone
 running and reports the failure.
 
+Saved object identity takes precedence over constructor aliases. Distinct
+saved data records remain distinct even when a fresh model initially shares
+their objects; references to the same saved node remain shared. This preserves
+OT's separate active LCD and game RAM surface geometry when loading gameplay.
+New records are restricted by the model adapter's existing class allowlist.
+
 Persistent NVRAM is a separate file lifecycle. Loading does not write that file
 or replace its path/read-only permissions from the current profile. The guest
 NOR contents rewind to the saved point; a later normal writable flush can

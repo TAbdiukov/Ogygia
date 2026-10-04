@@ -88,7 +88,79 @@ strict-mode SIM disablement, controller geometry changes, exact LCD pixels,
 and cleanup after SDL initialization/resize/zoom failures. No LG tests were
 repeated for this subtask.
 
-## Evidence and limits
+## Native gameplay confirmation, 2026-10-04
+
+A new run of the current implementation began at the real reset vector with
+the same external image and an inserted local test SIM. After the completed
+startup sound, physical OK opened the carousel; five Down presses selected
+Games. OK opened the animated splash, a wait allowed its native animation,
+and another OK opened Killer Expo. In this landscape launcher, physical Left
+selected **New game**, then OK entered the introduction. A further OK started
+the game; the introduction alone is not gameplay evidence.
+
+The original framework entered state `0x40` at tick 63155 and executed its
+initializer `03EEC6D8`. By tick 63962, the original game update `03EE607E`
+and renderer `03EE52AA` had each executed five times; by tick 64962 each had
+executed ten times, with changing native LCD output. These observations earn
+`MILESTONE_GAME_START` as runtime evidence. No production milestone hook was
+added: it would need further task/descriptor validation to become an automated
+assertion. The same fresh-reset process reached tick 66590 with 19 update/render
+pairs, physical key callbacks, no firmware trap and unchanged protected NOR.
+Captures are retained under
+`artifacts/devices/alcatel-ot715/milestones-fresh-20261004/`.
+
+### Causal input proof
+
+Physical Up and Left reached the original game input `03EE519A` with actions
+4 and 3. Movement between snapshots is insufficient to attribute a coordinate
+change to those keys: the game also updates autonomously. Original code gates
+joystick fallback on bit 1 of the resource byte addressed by `030DA230`.
+The active resource `03AF1F23` contains `0x01`, so that fallback is disabled.
+The five configured actions at `030DA119` are `0F 0D 0B 11 0E`: phone digits
+6/4/2/8/5 select up/down/left/right/fire in this particular game configuration.
+The host does not impose these directions or rewrite the game's controls.
+
+To prove causality, two independent phones loaded the complete
+`killer-native-ticks.ppst` saved by that fresh reset run. Their CPU banks,
+RAM, NOR, IRQ/timers, keypad, tick and quantum state matched before execution.
+Both ran exactly 814 deterministic quanta: 64 held-key quanta followed by 750
+released-key quanta, or the same budgets with no key. Each executed five further
+original update/render pairs. The no-key phone retained coordinates `(16,96)`.
+The physical digit 6 reached `03EE519A` at tick 64968 with R0=15; passive
+entry/return probes showed `(16,96)` changing to `(16,94)` within that same
+tick at `03EE52A6` and its caller return `03EEC6FA`. Both ended without traps,
+with unchanged protected NOR. This is a checkpoint-origin input comparison;
+the reset-to-game milestone above comes from the uninterrupted fresh run.
+No guest registers, RAM or code were fabricated for either comparison.
+
+Paired summaries and final LCD images are in
+`artifacts/devices/alcatel-ot715/milestone-game-input-20261004/`. Seven narrow
+external-firmware tests execute the original translation and game handler for
+the numeric directions, the disabled joystick fallback and a caller-owned key
+reassignment. They supply ordinary function fixture data, not a saved phone
+image or embedded firmware. This proves bounded input behavior, not complete
+game completion, scoring persistence or game audio.
+
+### Game save-state restoration
+
+The first no-key comparison exposed a host restoration bug before key input.
+The saved display had distinct 100x150 LCD and 160x104 game RAM descriptors;
+the fresh constructor initially aliases its main and RAM descriptors. The
+generic state graph reused that one object for both distinct saved nodes,
+shrinking the RAM bound to 3750 bytes. Original ARM STM at `0002DC4C` wrote
+`03029F28` inside the legitimate 4160-byte game allocation, causing a false
+surface-bound trap. The graph now reuses each constructor object for only
+one distinct saved node, while retaining aliases referring to the same saved
+node. Additional data records use the model adapter's existing allowlist;
+no device resources or guest state are synthesized to bypass the check.
+
+Four generic identity/alias/cycle cases, an OT LCD/game descriptor restore
+test executing the original STM and the seven input cases passed together:
+**12 passed, no skips** with the external OT image. The subsequent paired
+native comparison passed the former boundary. Unrelated full regression
+results are recorded separately.
+
+## Earlier capture evidence and limits
 
 Ignored captures and summaries are in
 `artifacts/devices/alcatel-ot715/ot715-host-ui-milestones/`; the process log is

@@ -14,6 +14,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [Alcatel OT-715 bring-up evidence](ot715-bringup.md).
 - [OT-715 special keypad contacts](ot715-special-keys.md).
 - [OT-715 NOR, persistence and the missing resource tail](ot715-flash.md).
+- [Native settings persistence candidates and restart verification](ot715-native-settings-persistence.md).
 
 Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to load. The phone contact previously bound to F2 is now **F10**; LG's right softkey/Back is **F11**. See [save states](../../shared/save-states.md) and [host preferences](../../shared/device-contracts.md). PC Numpad7 sends phone digit 1 by default; choose Original in Emulation to follow PC digit labels. Rotation controls are hidden by default; enable them in Emulation or use `--host-set rotation_controls=true` for sideways game output.
 

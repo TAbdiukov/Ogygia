@@ -67,11 +67,16 @@ class InterruptController:
 
     @property
     def irq_pending(self) -> int:
-        return self.pending & ~self.mask & ~self.fiq_routes & self.SOURCE_MASK
+        pending = self.pending & ~self.mask & self.SOURCE_MASK
+        # A quiet/masked controller cannot assert either line. Avoid walking
+        # all source configurations in the common no-interrupt path, while
+        # retaining live routing when a source becomes eligible.
+        return pending & ~self.fiq_routes if pending else 0
 
     @property
     def fiq_pending(self) -> int:
-        return self.pending & ~self.mask & self.fiq_routes
+        pending = self.pending & ~self.mask & self.SOURCE_MASK
+        return pending & self.fiq_routes if pending else 0
 
     @property
     def gate_blocked(self) -> bool:

@@ -12,7 +12,10 @@ from .factory_resources import EXPECTED_SHA256, EXPECTED_SIZE
 
 class PollReadCache:
     BASE, ADDRESS, PC = 0x06000000, 0x06006028, 0x544A
-    MAX_READS = 128
+    # A finite callback batch may span many original iterations. The next
+    # diagnostic trace/warning/blocker boundary independently clips it, and
+    # every slice or device transaction still drains and disarms the cache.
+    MAX_READS = 4096
     # Original copied bootstrap: LDRH r1,[r3,#8]; LSRS r5,r1,#15; BEQ poll.
     CODE = bytes.fromhex('1989cd0bfcd0')
 

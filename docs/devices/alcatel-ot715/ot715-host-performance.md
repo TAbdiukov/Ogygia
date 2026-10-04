@@ -1,5 +1,45 @@
 # OT-715 instruction observer throughput
 
+## October 4 quiet interrupt-controller queries
+
+OT's pending-line properties now return zero before scanning all 28 source
+configurations when no unmasked source is pending. An active source still
+uses its live configuration, including direct changes and restored lists;
+there is no routing cache or change to masks, pending causes, gates, IRQ
+delivery or device timing. Generic and LG code are unchanged.
+
+Six alternating baseline/current samples of 200,000 property queries each
+reduce median quiet-controller wall time from 0.415621 to 0.024356 seconds
+(17.06x), and masked-pending queries from 0.439971 to 0.027029 seconds
+(16.28x). This measures isolated Python controller queries, not original
+firmware or whole-phone throughput; it makes no reset-to-menu speed claim.
+The focused IRQ/timer/gate/software-source selection passes **129 tests,
+no skips**, with seven external-image cases explicitly deselected. The added
+regression checks avoided quiet routing scans, retained masked causes, live
+configuration changes and subsequent mask/clear transitions. Measurements,
+reproducer and test log are under
+`artifacts/devices/alcatel-ot715/milestone-performance-20261004/`.
+
+The proved pending DSP snapshot cache also permits a finite batch of up to
+4,096 original reads instead of 128. Each batch remains clipped before the
+next sampled trace, 4,096-read warning and 65,536-read blocker. Every native
+hit still checks PC, full CPSR, width and effective address; device/slice
+boundaries drain counts and invalidate authorization as before. The final
+64-read ring and all original instructions, quanta and device times remain
+unchanged. No native DLL or generic behavior changed.
+
+Six alternating original-loop samples (60,000 instructions/20,000 reads
+each) reduce median wall time from 11.54 to 4.28 milliseconds (2.69x), with
+identical CPU/device state, polling history, rings and events. Four separate
+150-quantum continuations from the fresh post-audio home checkpoint match
+complete guest graphs/blobs, all CPU banks, mapped memory/NOR hashes and
+diagnostic events; their noisy medians are 1.172 and 1.136 seconds. That is
+**no meaningful whole-phone speedup evidence**. The polling selection passes
+**40 tests, no skips**, with one external-byte check deselected, including
+a batch larger than the history ring, exact trace/warning/blocker limits and
+existing mode/address/code/transaction invalidation cases. The same artifact
+folder contains `poll-budget-benchmark.json` and `poll-cap-tests.log`.
+
 ## October 4 clock domains and native read filters
 
 The compatibility profile now advances the free counter by `6144/325` counts
