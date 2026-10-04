@@ -182,6 +182,60 @@ OT source hashes still match the run's origin. The reproducible proof and
 captures are in ignored
 `artifacts/devices/alcatel-ot715/menu-sound-guard-20261004/carousel-native-arm-wrap-100/acceptance.json`.
 
+## Initial request cancellation evidence
+
+**CONFIRMED by the original bytes and bounded native execution:** the
+`03CD8688` cancellation table also accepts native state1, before the first
+action6 callback has queued START. The table at`03CD86A0` is
+`1F 04 1F 04 1F 04 04 1F 04`; state1 reaches`03CD86AA`, whereas state2
+takes the separate notification/return branch at`03CD86E0`.
+State1 cancellation stores state8 and arms action6 through the same original
+callback as the observed pre-DATA cancellation. Since`03098738` is still zero,
+the next original state8 dispatcher skips STOP and queues the exact RELEASE
+template directly. It does not generate START, CONTROL, DATA or a B7 reply.
+
+The first START callback would acquire the format-zero audio clock through
+`03CD8D10..1E`. Cancellation before that callback has no audio-clock owner;
+the subsequent original`03CC193C` release checks the client byte and returns
+without decrementing another owner. Format byte`0309872B`, rather than the
+radio-owner flag, selects clock client5 or4.
+
+**CONFIRMED in October5 fresh-reset physical-input execution:** the original
+initial setup reaches`03CD85E4` at tick9564 with packed generation1/request1,
+an empty capacity504 ring and the eight-byte source at offset0. At tick9565,
+the actual `03CD86AA` callback enters state1 under task1B20/caller`03CB515B`;
+the replacement has already packed generation2 into the same known source.
+The nested action6 enqueue return and original callback return are both
+observed on their owned stacks. RELEASE then reaches the original transmitter
+at tick9592, while the endpoint still has zero key STARTs. Evidence, original
+low/RAM captures and producer witnesses are retained in ignored
+`artifacts/devices/alcatel-ot715/milestones-visible-optimized-20261005/game/`.
+Its images still show the startup illustration, so this proves the sound
+boundary rather than a visible/interactive Home or menu.
+
+`key_sound_prestart.py` now records a separate one-use setup/cancellation
+token. It requires the original setup-arm/cancel-arm instruction and literal
+bytes, task/caller/stack, format-zero clock ownership, request identifier,
+unchanged generated source/offset0 and empty native ring. RELEASE requires
+the exact native transmitted sources, original state0 cleanup, both actions
+clear and the witnessed action6 deadline. It completes through the existing
+delayed mailbox without RX. It does not create START, STOP, DATA, B7/ack,
+1919/E0E7 cleanup or change the startup and normal key-stream counters.
+The cancelled setup consumes generation1 only, preserving replacement
+generation2 for its subsequent genuine START. The callback-return witness
+is retained independently if release transport completes before that return.
+
+`test_ot715_key_sound_prestart.py` executes the original setup/cancellation
+table, action6 arm/stores, state8 dispatcher, template/queue producer and
+clock release. Timer-client and notification endpoints are isolated; these
+fixtures do not claim a fresh boot. The new cases check delayed transport,
+preservation of the replacement row and startup counters, malformed/stale
+sources and ownership, replay, complete in-progress archives and older archive
+defaults. The combined new/existing key-stream and update selection passed
+128 cases without skips; the final startup-isolation check plus all21
+non-archive cases passed on the frozen source (three archive cases passed in
+the combined selection). Full fresh native milestones are validated separately.
+
 ## Scope and validation
 
 `KeySoundStream` keeps later key-tone counters separate from the one startup
@@ -245,3 +299,55 @@ with different native ring allocations and reached15251/15783, each with one
 matching cleanup and release. No guest state or UI transition was injected.
 State8 intentionally ignores these navigation keys, so this proves repeatable
 input and sound-service completion, not an interactive menu.
+
+## Configuration refresh around pre-START RELEASE, 2026-10-05
+
+A fresh physical carousel → Games → Killer route reached an original `1918`
+configuration request at phase10224. Historical START/request5 was already
+terminal: START, reply, B7 acknowledgement, STOP, RELEASE and real1919 cleanup
+each completed once. A distinct setup generation6/request6 had been cancelled
+before START; its armed callback returned and its real RELEASE was reserved,
+with delayed completion due10226. Generation7 was already packed for the
+replacement. The prior guard incorrectly bound every1918 after any historical
+START to supersession of that START, rejecting this legitimate configuration.
+
+**CONFIRMED from raw instructions and live stack/RAM:** task19A0/event1918
+reaches `03C045C2 → 03C02ED4`, retaining return addresses `03C02EED` and
+`03C045C7`. Mode11/index0 consumes row columns0 and10. `03C02F9A` calls
+`03C029E2(1,0)`; original packing produces `0243,E100` through the existing
+queue/copy/return path. This is a configuration transfer, not a terminal-stream
+event. The earlier setup allocation is already freed and stream state cleared;
+ownership must use the immutable successful RELEASE reservation rather than
+reread freed control data. The native next-request byte is7.
+
+Fresh physical Tools → Settings → Languages navigation established the other
+ordering at phase 10659: setup/request 9 had already completed its seventh
+cancelled RELEASE and original callback return. Replacement 10 was packed, but
+the original `1918` consumer had not yet refreshed its parameters. Discarding
+the cancellation witness at RELEASE completion incorrectly sent this caller
+back to the historical-START supersession check.
+
+The OT guard now creates a separate typed `prestart_configuration` token only
+for that setup's armed/returned/reserved RELEASE, exact consumed and replacement
+row generations, native request counter and fully terminal historical START.
+It retains completed cancellation ownership until the matching configuration
+or a genuine later native setup/START consumes or replaces it. Completed RELEASE
+counts and old START counts must still match; freed allocation bytes are never
+used as live ownership. The existing resource guard still requires the original
+caller/task/stack, both signed row reads, successful parameter copy, original
+return and delayed E100 completion. Full-queue return withdraws the token.
+Completion records configuration only: it does not fabricate START, STOP, B7,
+1919 cleanup or supersession, and does not consume the replacement generation.
+Unknown ordering remains explicit; a new START before token completion/return
+is not authorized by this evidence.
+
+The focused prestart/configuration selection passes **55 tests, zero skips**.
+These execute original setup/cancellation and `1918`
+signed-load/packing/copy/return bytes with bounded fixture isolation, then the
+ordinary delayed transports. They cover request-counter wrap, a full queue,
+missing/changed/replayed ownership, preservation of old terminal counts,
+availability of the replacement START, and complete-state restoration with
+pending or already-completed RELEASE/configuration. Negative cases reject a
+missing, replayed or changed completed witness; a later genuine START withdraws
+unused configuration ownership. These fixtures do not claim complete boot;
+the fresh native milestone runner validates the affected phone route separately.

@@ -89,6 +89,50 @@ handles, active flags and callback storage are transient; complete save-state
 loading constructs fresh observers and rearms work from restored device state.
 No instruction, peripheral deadline, IRQ, or guest clock is advanced by grouping.
 
+## Explicit exact-address dispatch
+
+`CoreMachine(sparse_code_hooks=True)` optionally installs one native code
+observer before later ordinary code observers. Exact `UC_HOOK_CODE` registrations
+with equal integer `begin`/`end` addresses use a sorted native address table,
+preserving the original Python callbacks, user data and registration order at
+each PC. Other ranges and hook types still use Unicorn. OT-715 opts in;
+LG W5200 and bare cores retain the default separate registrations. OT's
+`sparse_code_hooks=False` constructor option permits a controlled comparison.
+Older helpers and the Python backend retain separate registrations.
+
+This is an explicit ordering contract: matching exact-address callbacks run
+before later ordinary code observers. It does not preserve arbitrary
+interleaving with range hooks. Callbacks may delete their own or later exact
+registrations and add a callback at the current PC; active flags and linked
+nodes preserve those live changes. Returned tokens belong to the engine and
+are deleted through its public `hook_del`, rather than passed to native FFI.
+The adapter retains Unicorn's public `hook_add` argument validation.
+
+Stops must use the live supplied `uc.emu_stop`, with the same bounded stop
+contract described for pending groups above. Cached/class/direct-native stops,
+or a replacement called before the callback returns, bypass the dispatcher
+marker. Recursive `emu_start` and whole-dispatcher close during callbacks are
+rejected. Exceptions suppress later matching callbacks and propagate through
+Unicorn's existing guarded wrapper; persistent method replacements survive
+temporary-wrapper cleanup. Registrations retain callback storage until close;
+limits are 1,024 distinct addresses and 4,096 callbacks per dispatcher lifetime.
+Complete states reconstruct fresh host hooks; no dispatcher state is serialized.
+
+The optional instruction meter is disabled by default. It records admissions
+after matching callbacks, plus the last seen PC/size and whether that instruction
+was admitted. A pending-group stop before the sparse observer publishes a
+non-admitted boundary. Admissions are still pre-instruction events: later MMIO
+aborts and CPU compatibility corrections require separate reconciliation and
+must not be reported blindly as committed instructions. Metering adds no
+Python callback for ordinary instructions.
+
+The optional `WorkMeter` reconciles final aborted attempts and completed CPU
+compatibility operations separately. A scoped Thumb BX PC completes without a
+native admission; its completion-counter delta supplies that one retirement.
+An admitted, software-completed unaligned LDR PC remains completed even when
+it branches back to its own address. These counters are diagnostic only and
+neither change CPU execution nor determine a phone's timing budget.
+
 ## Verification
 
 `tests/test_cpu.py` runs the existing 50 CPU regressions under each available

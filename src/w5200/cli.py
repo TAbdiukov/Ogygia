@@ -68,7 +68,9 @@ def main(argv=None):
         config=load_config(args.config,args.overrides)
         from phoneemu.device_definition import load_host_settings
         host_settings=load_host_settings('lg-w5200',args.host_config,args.host_set,
-            base={'numpad_arrangement':config['input']['numpad_arrangement']})
+            base={'numpad_arrangement':config['input']['numpad_arrangement'],
+                  'allow_any_input':config['input']['allow_any']})
+        config['input']['allow_any'] = host_settings['allow_any_input']
         if args.at_console is not None: config['at']['enabled']=args.at_console
         if args.sim: config['sim']['inserted']=True
         if args.operator_name: config['sim']['operator_name']=args.operator_name
@@ -136,4 +138,11 @@ def main(argv=None):
             status=1
         finally:
             if ui: ui.close()
+    if status == 0 and ui and getattr(ui, 'open_firmware_path', None):
+        from phoneemu.host_actions import launch_firmware
+        try:
+            launch_firmware(ui.open_firmware_path)
+        except (OSError, ValueError) as error:
+            print('[emulator] Could not open selected firmware: ' + str(error), flush=True)
+            return 1
     return status

@@ -42,7 +42,16 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FactoryResourceFallback': ('raw',)}
 
 
-def configuration(machine): return asdict(machine.profile)
+def configuration(machine):
+    value = asdict(machine.profile)
+    # Default-only profiles retain the existing archive configuration identity.
+    # Experimental rates/resolutions remain explicit and must match on load.
+    from fractions import Fraction
+    if Fraction(value['cpu_work_scale']) == 1:
+        value.pop('cpu_work_scale')
+    if value['cpu_slice_divisor'] == 1:
+        value.pop('cpu_slice_divisor')
+    return value
 
 
 def before_save(machine):
@@ -63,7 +72,8 @@ def construct(machine):
         stop_at=machine.stop_at, native_hooks=machine.cpu.native_hooks.mode,
         output_dir=directory, profile=machine.profile, nvram=machine.flash.path,
         fresh_nvram=True, read_only_nvram=machine.flash.read_only,
-        audio_config=dict(machine.host_audio.config))
+        audio_config=dict(machine.host_audio.config),
+        sparse_code_hooks=machine.cpu.native_hooks.sparse_code is not None)
 
 
 def prepare_memory(machine, manifest):
@@ -148,3 +158,5 @@ def dispose(machine):
     if machine.power_idle is not None: machine.power_idle.close()
     group = machine.cpu.native_hooks.pending_group
     if group is not None: group.close()
+    sparse = machine.cpu.native_hooks.sparse_code
+    if sparse is not None: sparse.close()

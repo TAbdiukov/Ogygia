@@ -160,6 +160,36 @@ test executing the original STM and the seven input cases passed together:
 native comparison passed the former boundary. Unrelated full regression
 results are recorded separately.
 
+## Fresh automated route, 2026-10-05
+
+The [physical milestone runner](ot715-milestone-validation.md) reached the
+visible native Games splash, Killer Expo, New game and introduction from one
+uninterrupted reset using the default work policy. Original state 40 initializer
+`03EEC6D8` ran at phase 11016; five update/render pairs and changing LCD pixels
+were present by 11772. This revalidates `MILESTONE_GAME_START` without relying
+on the earlier capture times. Equal-origin key/no-input comparisons passed
+digits 6/4/2/8, including original action 15 and causal digit 6 movement. The
+final helper/source recheck is preserved in
+`milestones-source-final-game-20261005`; every paired no-input branch ran the
+same 22–24 quanta from identical CPU, RAM, NOR, IRQ and timer state.
+
+Digit 5 reached original action 14 and projectile producer `03EE5110`, then
+stopped at the separate 170C factory audio-routing boundary before the game
+input caller returned. The complete game-control report therefore remains
+unsuccessful; the five-control lifecycle and audible game effects were not
+completed. The missing byte has no recovered default and remains
+an explicit trap. Exact original caller/bit extraction and capture paths are
+recorded in the linked milestone document.
+
+Separate final-source up/left/down/right comparisons loaded only that fresh
+run's healthy `native-gameplay.ppst`. All eight independent phones began with
+matching guest state; each key/no-key pair ran 22 quanta. Original translation,
+game handler and caller return consumed actions 4/3/5/2 while coordinates
+remained (16,96) in both branches. This revalidates disabled joystick movement
+through execution, not just its configuration byte. Its separate successful
+capture is `milestones-source-final-joystick-20261005`, and does not erase the
+projectile-audio failure in the complete game-control report.
+
 ## Earlier capture evidence and limits
 
 Ignored captures and summaries are in

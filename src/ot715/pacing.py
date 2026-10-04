@@ -17,8 +17,11 @@ def bounded_board_ticks(machine, debt):
         raise ValueError('OT715 board tick debt must be a nonnegative integer')
     timer = machine.frame_timer
     distance = timer.frame_ticks - timer.ticks % timer.frame_ticks
-    servicing = bool(getattr(machine, '_frame_service_depth', 0))
-    limit = distance - int(timer.frame_pending or servicing) if timer.enabled else debt
+    # Acknowledgement, rather than ISR return, releases the next frame edge.
+    # Original61F2 drains a fresh coalesced cause while the handler is active.
+    # Freezing that edge after acknowledgement deadlocks its C0B488 -> CF1048
+    # free-counter delay. IRQ masks/gates still control CPU delivery normally.
+    limit = distance - int(timer.frame_pending) if timer.enabled else debt
     wait = machine.pending if hasattr(machine, 'pending') else None
     if (wait and wait[0] == 'device_wait' and wait[1].get('source') == 'dsp_snapshot'
             and machine.dsp.frame_requested and machine.dsp.frame_due is not None

@@ -46,7 +46,7 @@ def validate_wake(guard):
 def clock_valid(guard, *, released=False, packet=None):
     """Bind audio clock ownership to the accepted startup path.
 
-    Native CD8D18/CD8E72 selects clock5 when the radio flag03094FA5 is clear,
+    Native CD8D10/CD8E6C selects clock5 when format byte0309872B is zero,
     otherwise clock4. CC199C/CC193C acquire/release just the audio reference.
     The recognized no-SIM path therefore owns one reference, the radio path two.
     """

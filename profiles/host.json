@@ -4,5 +4,6 @@
   "rotation": 0,
   "save_state_directory": "savestates",
   "timing_mode": "auto",
-  "native_poll_cache": true
+  "native_poll_cache": true,
+  "allow_any_input": false
 }

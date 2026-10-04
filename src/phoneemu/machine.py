@@ -17,9 +17,11 @@ from .memory import AddressSpace, MemoryRegion, permissions, rounded
 class CoreMachine:
     def __init__(self, cpu_model=None, *, reset_state=None, trace=None,
                  native_hooks='auto', arm7_unaligned=None, stop_at=None,
-                 grouped_pending_hooks=False):
+                 grouped_pending_hooks=False, sparse_code_hooks=False):
         if type(grouped_pending_hooks) is not bool:
             raise ValueError('grouped_pending_hooks must be boolean')
+        if type(sparse_code_hooks) is not bool:
+            raise ValueError('sparse_code_hooks must be boolean')
         self.trace = trace or (lambda *args, **kwargs: None)
         self.stop_at = stop_at
         self.pending = None
@@ -35,6 +37,8 @@ class CoreMachine:
         # code observers. Default cores retain individual registration order.
         if grouped_pending_hooks:
             self.cpu.native_hooks.enable_pending_code_group(self.uc)
+        if sparse_code_hooks:
+            self.cpu.native_hooks.enable_sparse_code_hooks(self.uc)
         self.memory = AddressSpace(self.cpu, self.trace, padding_handler=self.padding_access)
         self.regions = self.memory.regions  # Historical snapshot/observer contract.
         self.recent_blocks = deque(maxlen=32)

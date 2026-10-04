@@ -20,6 +20,19 @@ electrical clock functions are not established. Changing selectors takes
 effect when the machine next chooses an instruction budget, so this remains
 quantum-based timing. Timer reads themselves never advance time.
 
+The optional profile fields `cpu_work_scale` (exact integer/rational, default1)
+and `cpu_slice_divisor` (integer1..64, default1) support bounded experiments.
+Requested work per phase is `quantum * work_scale * selector_multiplier`;
+the divisor splits that same allowance into smaller CPU batches. Integer
+remainders retain fractional work and phase credit across selector transitions
+and save/load. Peripherals still consume integer phases at their existing
+deadlines; elapsed host pacing remains independently bounded by device events.
+An early native IRQ/polling yield can commit fewer instructions than its
+allowance, so this is not a promise of committed instructions/second. These
+fields are experimental, not physical MHz, and both defaults are unchanged.
+Default-only save-state configuration identities retain older compatibility;
+non-default timing profiles must match the archive on load.
+
 `SystemControl.CLOCK_MODE`, halfword `06000004`, retains exact guest writes.
 Its initial value is unknown by default; the compatibility machine may supply
 explicit reset zero. The native clock-table application preserves existing bit

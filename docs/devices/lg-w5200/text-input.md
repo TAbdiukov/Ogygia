@@ -5,6 +5,10 @@ phone window. This option is disabled by default. The ordinary physical
 handset bindings continue to work. A shifted W produces `W`, an unshifted W
 produces `w`, and the active host keyboard layout determines text. The menu's
 scale editor consumes its own typing. Console text belongs to the AT console.
+The shared host preference `allow_any_input=true` enables the same original
+producer at startup; a host file or override takes precedence over LG's existing
+`input.allow_any` setting. The shared toggle is available to every phone, while
+each machine must supply its own evidenced character adapter.
 
 Characters go to the original firmware; a field can ignore or reject characters
 that are inappropriate there. The tested SMS compose screen accepts `WwЖé!`.

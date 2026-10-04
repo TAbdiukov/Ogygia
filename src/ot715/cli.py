@@ -125,6 +125,7 @@ def main(argv=None):
     sim_restarts = phone_restarts = 0
     stopped_reason = None
     closed_after_trap = False
+    shutdown_succeeded = False
     try:
         profile = load_profile(args.config)
         from phoneemu.device_definition import load_host_settings
@@ -279,8 +280,19 @@ def main(argv=None):
             except OSError as error:
                 result += '; summary write failed: ' + str(error)
                 status = 1
+            else:
+                shutdown_succeeded = not errors
         finally:
             trace.close()
     print(json.dumps(dict(result=result, milestones=summary.get('milestones', {}),
                           output_directory=str(output.resolve())), indent=2))
+    # Opening another ROM is a host action. Preserve the old guest's trap
+    # result/status while allowing its requested replacement after clean shutdown.
+    if shutdown_succeeded and ui and getattr(ui, 'open_firmware_path', None):
+        from phoneemu.host_actions import launch_firmware
+        try:
+            launch_firmware(ui.open_firmware_path)
+        except (OSError, ValueError) as error:
+            print('[emulator] Could not open selected firmware: ' + str(error), flush=True)
+            return 1
     return status

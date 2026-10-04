@@ -53,10 +53,16 @@ The default **Phone** numpad arrangement maps PC Numpad7 to phone digit 1.
 Choose **Original** in Emulation to follow PC digit labels. Phone F2/F3 bindings
 have moved to F10/F11 so save-state shortcuts are consistent across devices.
 
+The shared menu bar offers **File → Open firmware** and **Close**. Opening
+another image saves the current phone's storage before launching its selected
+device. **Phone → Change language** shows concise instructions stored separately
+for each model; it does not change the phone setting.
+
 **Emulation** offers scale, numpad arrangement, save states and a toggle for
 rotation buttons below the screen. Rotation is disabled by default; enable it
 for sideways OT game output. It rotates only the host view. **Reset** retains
-phone data. LG's separate **Delete NVRAM** action erases its selected storage.
+phone data. **Phone** contains reset, SIM and device-specific storage actions.
+LG's **Delete NVRAM** action erases its selected storage.
 Phone-specific options include secondary display, typing and AT I/O.
 
 OT: choose English through **Tools → Settings → Languages**. OK selects it;
@@ -79,6 +85,13 @@ OT's `timing_mode` host setting chooses Auto (elapsed time in a window,
 deterministic headlessly), Realtime or Deterministic. `native_poll_cache=false`
 disables its optional polling acceleration for diagnosis. These OT settings do
 not establish a physical ARM frequency; host CPU capacity can still limit pace.
+For repeatable stage timings and bounded CPU-work experiments, see
+[OT startup measurement](docs/devices/alcatel-ot715/ot715-boot-measurement.md).
+The default work allowance remains unchanged; experimental scales are not MHz.
+`allow_any_input=true` enables the optional host typing preference globally;
+it is disabled by default. LG uses its guarded native text producer. OT currently
+shows an explanation because a native direct-character producer is not established;
+its physical keypad remains available.
 
 ```powershell
 # Separate phone storage and host preferences

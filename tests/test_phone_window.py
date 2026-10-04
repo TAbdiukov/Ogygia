@@ -61,6 +61,10 @@ def ui(monkeypatch):
     window.close()
 
 
+def open_phone(ui):
+    ui.menu_open, ui.menu_group, ui.menu_focus = True, "phone", 0
+
+
 def post(ui, kind, **fields):
     ui.pg.event.post(ui.pg.event.Event(kind, **fields))
     return ui.poll()
@@ -190,10 +194,12 @@ def test_explicit_unavailable_sim_ignores_mouse_and_f9(ui):
     pg = ui.pg
     post(ui, pg.KEYDOWN, key=pg.K_F9, unicode='')
     post(ui, pg.KEYUP, key=pg.K_F9)
+    open_phone(ui)
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.sim_button.center)
     assert not ui.host_commands and ui.sim_label == 'SIM unavailable'
     ui.set_sim_state(False, available=True)
+    ui._close_menu()
     post(ui, pg.KEYDOWN, key=pg.K_F9, unicode='')
     assert list(ui.host_commands) == ['sim_toggle']
 
@@ -210,9 +216,11 @@ def test_pending_restart_still_consumes_physical_releases(ui):
 
 def test_rebind_retains_sim_mouse_latch_and_queued_release_when_requested(ui):
     pg = ui.pg
+    open_phone(ui)
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center)
     assert list(ui.host_commands) == ['sim_toggle']
     ui.rebind_display(fixture_display(), {}, preserve_input_latches=True)
+    open_phone(ui)
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center)
     assert not ui.host_commands
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.sim_button.center)

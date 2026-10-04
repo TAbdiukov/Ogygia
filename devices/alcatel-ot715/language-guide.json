@@ -1,0 +1,12 @@
+{
+  "device_id": "alcatel-ot715",
+  "steps": [
+    "Start from the phone's main screen. Wait for each screen to finish opening.",
+    "Enter (OK) > Down four times to Tools > Enter.",
+    "Select Settings, then Enter. Select Language, then Enter.",
+    "Use Up/Down to choose the language, then Enter to check it.",
+    "Backspace (C) leaves Language and saves the choice.",
+    "Settings is normally the sixth Tools item; Language is the fourth Settings item. Availability can change their positions."
+  ],
+  "evidence": "docs/devices/alcatel-ot715/ot715-native-settings-persistence.md"
+}

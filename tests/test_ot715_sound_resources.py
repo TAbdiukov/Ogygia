@@ -242,9 +242,10 @@ def test_original_queue_success_or_full_result_controls_one_packet_authorization
 
 
 def native_update_parameters(machine, *, mode=11, index=0, task=0x19A0,
-                             event=0x1918, outer_return=None, stop=0x03C02EF4):
+                             event=0x1918, outer_return=None, stop=0x03C02EF4, map_low=True):
     """Isolated native1918 caller/stack, not a replacement sound function."""
-    machine.memory.map(MemoryRegion(0, 0x60000, 'original copied queue code', 'rwx', 0))
+    if map_low:
+        machine.memory.map(MemoryRegion(0, 0x60000, 'original copied queue code', 'rwx', 0))
     machine.write(0, machine.firmware.data[0x507188:0x567188])
     machine.w32(0x25D4, task)
     stack, packet = 0x03090000, 0x03001000

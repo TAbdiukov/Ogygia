@@ -56,7 +56,7 @@ def test_small_and_large_layouts_keep_controls_and_integer_lcd_visible(window, s
     minimum = window.layout_size(window.scale)
     assert bounds.size == tuple(max(requested, natural) for requested, natural in zip(size, minimum))
     assert bounds.contains(window.lcd_rect)
-    controls = [rect for rect, _, _ in window.buttons] + list(window.toolbar_actions.values()) + [window.menu_button]
+    controls = [rect for rect, _, _ in window.buttons] + list(window.menu_tabs.values())
     for index, rect in enumerate(controls):
         assert bounds.contains(rect) and rect.height >= 24
         assert not rect.colliderect(window.lcd_rect)
@@ -79,7 +79,7 @@ def test_shared_emulation_controls_keep_model_specific_capabilities_and_printed_
     assert labels['select'] == 'OK' and labels['back'] == 'C'
     assert labels['phone'] == 'Phone'
     assert set(window.toolbar_actions) == {'reset', 'sim'}
-    assert set(window.menu_items) == {'scale', 'numpad', 'rotation', 'save_state', 'state_slot', 'load_state'}
+    assert set(window.menu_items) == {'scale', 'numpad', 'allow_any', 'rotation', 'save_state', 'state_slot', 'load_state'}
     pg = window.pg
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.menu_button.center)
     post(window, pg.MOUSEBUTTONUP, button=1, pos=window.menu_button.center)
@@ -238,8 +238,10 @@ def test_focus_loss_releases_window_keys_and_ignores_os_repeats(window):
 @pytest.mark.parametrize('inserted', [False, True])
 def test_sim_button_requests_restart_once_and_preserves_card_until_host_handles_it(window, inserted):
     window.sim.inserted = inserted
+    window.menu_open, window.menu_group = True, 'phone'
     pg, pos = window.pg, window.toolbar_actions['sim'].center
     for _ in range(2):
+        window.menu_open, window.menu_group = True, 'phone'
         post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() == ('eject_sim_requested' if inserted else 'insert_sim_requested')
     assert window.sim.inserted == inserted and not window.keypad.pressed
@@ -247,9 +249,11 @@ def test_sim_button_requests_restart_once_and_preserves_card_until_host_handles_
     replacement = Keypad()
     window.rebind(SimpleNamespace(frames={}), replacement,
                   sim=SimpleNamespace(inserted=not inserted, operator_name='Test'))
+    window.menu_open, window.menu_group = True, 'phone'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() is None
     post(window, pg.MOUSEBUTTONUP, button=1, pos=pos)
+    window.menu_open, window.menu_group = True, 'phone'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() == ('insert_sim_requested' if inserted else 'eject_sim_requested')
     assert not old_keypad.pressed and not replacement.pressed
@@ -259,11 +263,13 @@ def test_reset_and_disabled_sim_are_host_actions_without_phone_keys(window):
     pg = window.pg
     window.rebind(frame_display(), Keypad(), sim=None)
     assert not window.sim_available and window.sim_label == 'SIM unavailable'
+    window.menu_open, window.menu_group = True, 'phone'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.toolbar_actions['sim'].center)
     assert window.take_action() is None
     post(window, pg.MOUSEBUTTONUP, button=1, pos=(0, 0))
     post(window, pg.KEYDOWN, key=pg.K_F9, unicode='')
     assert window.take_action() is None
+    window.menu_open, window.menu_group = True, 'phone'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.toolbar_actions['reset'].center)
     assert window.take_action() == 'reset_requested'
     assert not window.keypad.pressed
@@ -273,15 +279,19 @@ def test_reset_mouse_latch_survives_rebind_until_real_release(window):
     pg = window.pg
     post(window, pg.KEYDOWN, key=pg.K_1, unicode='1')
     pos = window.toolbar_actions['reset'].center
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.menu_tabs['phone'].center)
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=window.menu_tabs['phone'].center)
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() == 'reset_requested' and not window.keypad.pressed
     old = window.keypad
     replacement = Keypad()
     window.rebind(frame_display(), replacement, sim=window.sim)
     pos = window.toolbar_actions['reset'].center
+    window.menu_open, window.menu_group = True, 'phone'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() is None
     post(window, pg.MOUSEBUTTONUP, button=1, pos=pos)
+    window.menu_open, window.menu_group = True, 'phone'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() == 'reset_requested'
     assert not old.pressed and not replacement.pressed

@@ -11,8 +11,8 @@ from phoneemu.controls import numpad_digit
 from .input import KEY_LOGICAL_CODES
 
 
-KEY_ROWS = (("back", "up", "phone"), ("left", "select", "right"),
-            (None, "down", None), ("1", "2", "3"), ("4", "5", "6"),
+KEY_ROWS = ((None, "up", None), ("left", "select", "right"),
+            ("back", "down", "phone"), ("1", "2", "3"), ("4", "5", "6"),
             ("7", "8", "9"), ("*", "0", "#"))
 KEY_LABELS = {**{str(n): str(n) for n in range(10)}, "*": "*", "#": "#",
               "up": "Up", "down": "Down", "left": "Left", "right": "Right",
@@ -110,8 +110,9 @@ class _WindowDisplay:
 
 OT715_WINDOW = PhoneWindowSpec(
     title="Alcatel OT-715", keymap_factory=OT715HostKeyMap, rows=KEY_ROWS,
-    labels=KEY_LABELS, validate_scale=validate_scale, menu_names=("scale", "numpad"),
+    labels=KEY_LABELS, validate_scale=validate_scale, menu_names=("scale", "numpad", "allow_any"),
     toolbar_actions=("reset", "sim"), max_scale=12,
+    device_id='alcatel-ot715',
     help_text="Arrows: move | Enter: OK | Esc: C | F10: Phone | F9: SIM")
 
 

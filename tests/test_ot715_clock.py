@@ -124,8 +124,17 @@ def test_external_native_clock_application_preserves_only_mode_bit0100(initial, 
 
 @pytest.mark.parametrize('baseline,measured,accepted', [(60, 10, True), (60, 9, True),
                                                      (60, 11, True), (60, 8, False),
-                                                     (60, 12, False)])
+                                                     (60, 12, False),
+                                                     (0, 0, True), (0, 1, True),
+                                                     (0, 2, False), (3, 0, True),
+                                                     (3, 1, True), (3, 2, False),
+                                                     (0xFFFF, 10923, True),
+                                                     (0xFFFF, 10924, False)])
 def test_external_native_calibration_compares_actual_measurement_times_six(baseline, measured, accepted):
+    # Raw C1C1F2 uses an unsigned upper bound, C1C1F8 a signed lower
+    # bound. Tiny/zero quantized measurements can pass without establishing
+    # a physical timer/CPU rate; even the halfword baseline's upper bound
+    # is calculated as a word and must not wrap at FFFF.
     core = _firmware_core(0x0321C000, _firmware())
     core.memory.map(MemoryRegion(0x03080000, 0x1000, 'fixture baseline measurement', 'rw', 0))
     core.write(0x030808E4, baseline.to_bytes(2, 'little'))
@@ -142,3 +151,29 @@ def test_external_native_calibration_compares_actual_measurement_times_six(basel
     assert core.run(1, quantum=32) == 'native_comparison_finished'
     assert (core.cpu.reg(6) == 0) is accepted
     assert core.read(0x030808E4, 2) == baseline.to_bytes(2, 'little')
+
+
+def test_external_native_calibration_loop_runs_500_complete_iterations():
+    raw = _firmware()
+    original = raw[0x50D25C:0x50D26C]  # Copied60D4 through60E2's first load.
+    core = CoreMachine(native_hooks='python')
+    core.memory.map(MemoryRegion(0x6000, 0x1000, 'external calibration loop', 'rx'))
+    core.write(0x60D4, original)
+    core.cpu.set_reg(4, 0)  # Isolated loop entry, not a boot/calibration fixture.
+    observed = dict(instructions=0, iterations=0)
+
+    def count_original_loop(uc, address, size, data):
+        if address == 0x60E2:
+            core.pending = ('stop', 'native_calibration_loop_finished')
+            uc.emu_stop()
+            return
+        assert size == 2 and 0x60D4 <= address <= 0x60E0
+        observed['instructions'] += 1
+        observed['iterations'] += address == 0x60D4
+
+    core.uc.hook_add(UC_HOOK_CODE, count_original_loop, begin=0x60D4, end=0x60E2)
+    core.cpu.branch(0x60D5)
+    assert core.run(1, quantum=4000) == 'native_calibration_loop_finished'
+    assert observed == dict(instructions=3500, iterations=500)
+    assert core.cpu.reg(4) == 500 and core.cpu.reg(2) == 0
+    assert core.read(0x60D4, len(original)) == original

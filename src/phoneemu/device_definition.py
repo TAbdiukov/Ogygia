@@ -19,7 +19,7 @@ from typing import Mapping
 
 SCHEMA_VERSION = 1
 HOST_FIELDS = frozenset({'numpad_arrangement', 'rotation_controls', 'rotation',
-                         'save_state_directory', 'timing_mode', 'native_poll_cache'})
+                         'save_state_directory', 'timing_mode', 'native_poll_cache', 'allow_any_input'})
 CONFIDENCE = frozenset({'CONFIRMED', 'STRONG INFERENCE', 'TENTATIVE', 'UNKNOWN'})
 _ID = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z')
 _ENTRYPOINT = re.compile(r'[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*:[a-zA-Z_]\w*\Z')
@@ -90,6 +90,8 @@ def _validate_host_values(value):
         raise ValueError('Host timing_mode must be auto, realtime or deterministic')
     if type(value.get('native_poll_cache')) is not bool:
         raise ValueError('Host native_poll_cache must be a boolean')
+    if type(value.get('allow_any_input')) is not bool:
+        raise ValueError('Host allow_any_input must be a boolean')
     directory = value.get('save_state_directory')
     if not isinstance(directory, str) or not directory.strip() or '\x00' in directory:
         raise ValueError('Host save_state_directory must be a nonempty path')

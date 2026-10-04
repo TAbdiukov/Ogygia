@@ -554,6 +554,22 @@ class UnicornCPU:
                     last_event=self.last_compatibility_event)
 
     def run(self, count):
+        meter = getattr(self, 'work_meter', None)
+        if meter is None:
+            return self._execute(count)
+        if type(count) is not int or count <= 0:
+            raise ValueError('CPU instruction quantum must be a positive integer')
+        meter.begin(count)
+        error = None
+        try:
+            return self._execute(count)
+        except BaseException as exc:
+            error = exc
+            raise
+        finally:
+            meter.finish(error)
+
+    def _execute(self, count):
         if not isinstance(count, int) or count <= 0:
             raise ValueError("CPU instruction quantum must be a positive integer")
         self.last_stop_reason = None

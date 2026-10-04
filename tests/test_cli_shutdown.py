@@ -92,6 +92,25 @@ def test_cleanup_failure_is_an_error_even_after_window_close(shutdown_cli, capsy
     assert rig.events[-2:] == [('session_close', 'window_closed'), 'ui_close']
 
 
+@pytest.mark.parametrize('cleanup_error', [None, OSError('cannot save phone state')])
+def test_open_rom_launches_only_after_successful_old_phone_cleanup(shutdown_cli, monkeypatch, cleanup_error):
+    from phoneemu import host_actions
+    rig = shutdown_cli
+    rig.close_error = cleanup_error
+    original_ui = cli.PygameUI
+    class SelectingUI(original_ui):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.open_firmware_path = 'selected.dat'
+    monkeypatch.setattr(cli, 'PygameUI', SelectingUI)
+    monkeypatch.setattr(host_actions, 'launch_firmware', lambda path: rig.events.append(('launch', path)))
+    assert rig.invoke() == (1 if cleanup_error else 0)
+    if cleanup_error:
+        assert not any(isinstance(event, tuple) and event[0] == 'launch' for event in rig.events)
+    else:
+        assert rig.events[-3:] == [('session_close', 'window_closed'), 'ui_close', ('launch', 'selected.dat')]
+
+
 @pytest.mark.parametrize('result,exception,status', [
     ('budget_exhausted', None, 2),
     ('interrupted', KeyboardInterrupt(), 130),

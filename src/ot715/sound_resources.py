@@ -106,7 +106,9 @@ class SoundResourceGuard:
                 or m.read(0x0307EBE1, 1) != b'\x03'):
             raise Trap('OT715 sound resource1700 update requires its exact native1918 mode11 index-zero caller')
         stream = self._key_stream()
-        generation = stream.update_generation() if stream is not None and stream.starts else None
+        generation = (stream.update_generation() if stream is not None
+                      and (stream.starts or stream.prestart_cancel is not None
+                           or stream.prestart_released is not None) else None)
         self.update_candidate = dict(stack=sp + 8, packet=packet, reads=[], signed=False,
                                      generation=generation, token=None)
 
@@ -117,7 +119,7 @@ class SoundResourceGuard:
 
     def key_cancel(self, uc, address, size, data):
         stream = self._key_stream()
-        if stream is not None and stream.starts:
+        if stream is not None:
             observer = {0x03CD86AA: stream.cancel_started,
                         0x03CD85E4: stream.cancel_armed,
                         0x03CD86DE: stream.cancel_returned}[address]
@@ -167,6 +169,11 @@ class SoundResourceGuard:
         if pointer is not None:
             self.update_tokens[pointer]['returned'] = True
             self._finish_update(pointer)
+        elif candidate['generation'] is not None:
+            stream = self._key_stream()
+            if stream is None:
+                raise Trap('OT715 failed sound update lost its native key-tone generation')
+            stream.update_failed(candidate['generation'])
         self.update_candidate = None
         self.updates += 1
 

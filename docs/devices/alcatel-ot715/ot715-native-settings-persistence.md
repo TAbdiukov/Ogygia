@@ -136,6 +136,38 @@ has not been established by this Language experiment.
 
 ## Passive observations and restart proof
 
+The fresh automated validation on 2026-10-05 rechecked this route using the
+default CPU work allowance and isolated storage. Its helper waits for the
+original Language initializer's committed return and visible native frame,
+then uses physical Up/OK/C. OK callback `03D83C8A` changes only view byte
+`+0C`; byte `+0D` retains the previous choice until apply. In this change they
+were 1/3, which lets original `03D83C1E` detect the changed selection.
+
+Storage setters return zero after RAM queue admission, so that return alone
+is not durable. The passive helper follows each original metadata/data copy
+through `03C131A6`, its real `03C12026` filesystem writer, successful result
+at `03C12224` and committed queue retirement at `03C122C0`. Native task `1860`
+retired `622B=01`, `6205=04` and `541C="en"` at phases 11075/11076/11077;
+their NOR completion counts increased 4/4/7, with no pending operation or
+failure at 11078. An earlier tool stopped after only the first record and its
+cold reader correctly exposed the uncommitted package value. No fixed delay,
+completion-count target or host record replacement is used.
+
+The separate process started at PC/time/quantum zero with only the saved
+NOR delta file. Its original getter returned `622B=01`/`6205=04` at 10589;
+the original initializer returned at 10599, and native Languages frame 10688
+visibly showed English checked. Source, configuration, protected storage and
+the external image remained unchanged. Both processes exited zero. Captures
+are under the ignored
+`artifacts/devices/alcatel-ot715/milestones-visible-durable-language-final-20261005/`.
+The 36,920-byte preserved `input-phone.nv` has SHA-256
+`0e200113293bac9daa5335288cbf84a66269ad3343226fbb139a7586f1805a6f`;
+its loaded committed NOR array has SHA-256
+`af8f66624a8fb79492ad19c6ca83a615b864e8058f4737ae1c1fe1754d858927`.
+See [milestone validation](ot715-milestone-validation.md) for tool checks,
+readiness predicates and separately retained failed attempts. These diagnostic
+runs do not measure normal release speed.
+
 The original selector initializer offers cheap, address-specific return hooks:
 
 | Hook PC | Original evidence available before this instruction |

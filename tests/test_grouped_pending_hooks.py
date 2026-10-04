@@ -220,10 +220,10 @@ def test_grouped_cooperative_wait_preserves_original_load_and_successor(grouped_
 
 
 def test_grouped_frame_return_preserves_original_handler_boundary(grouped_constructor, firmware):
-    from test_ot715_frame_pacing import handler, test_original_handler_cannot_drain_the_next_frame_before_committed_return
+    from test_ot715_frame_pacing import handler, test_original_handler_drains_a_new_coalesced_frame_before_committed_return
     fixture = handler.__wrapped__(firmware, SimpleNamespace(param='native'))
     machine = next(fixture)
     try:
-        test_original_handler_cannot_drain_the_next_frame_before_committed_return(machine)
+        test_original_handler_drains_a_new_coalesced_frame_before_committed_return(machine)
     finally:
         with pytest.raises(StopIteration): next(fixture)

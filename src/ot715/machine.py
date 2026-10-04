@@ -36,12 +36,12 @@ class OT715Machine(CoreMachine):
     model_id = 'alcatel-ot715'
     def __init__(self, firmware, *, trace=None, stop_at=None, native_hooks='auto',
                  output_dir=None, profile=None, nvram=None, fresh_nvram=False,
-                 read_only_nvram=False, audio_config=None):
+                 read_only_nvram=False, audio_config=None, sparse_code_hooks=True):
         self.profile = profile or OT715Profile()
         super().__init__(CPUModel('TI925T'), reset_state=ResetState(cpsr=0xD3,
                          registers=(None,) * 15 + (0,)), trace=trace,
                          stop_at=stop_at, native_hooks=native_hooks,
-                         grouped_pending_hooks=True)
+                         grouped_pending_hooks=True, sparse_code_hooks=sparse_code_hooks)
         self.time = 0
         self.host_clock = None
         self.timing_mode = 'auto'
@@ -226,7 +226,8 @@ class OT715Machine(CoreMachine):
             self.factory_fallback = FactoryResourceFallback(self)
             from .flash_identity import configure_virtual_identity
             self.flash_identity = configure_virtual_identity(self)
-            self.virtual_clock = VirtualClock()
+            self.virtual_clock = VirtualClock(work_scale=self.profile.cpu_work_scale,
+                                              slice_divisor=self.profile.cpu_slice_divisor)
             self.dsp_mailbox = DspMailbox(self.frame_timer, trace=self.trace,
                 context=self.context, offline=True, guard=DspMailboxGuard(self))
             from .dsp_sleep import OfflineDspSleep
@@ -476,8 +477,9 @@ class OT715Machine(CoreMachine):
     def _advance_devices(self, ui):
         from .pacing import PHASE_HZ, bounded_board_ticks
         from phoneemu.timing import HostTickClock
-        work_ticks = (0 if self.pending and self.pending[0] == 'device_wait'
-                      else self.profile.ticks_per_quantum)
+        waiting = bool(self.pending and self.pending[0] == 'device_wait')
+        work_ticks = (self.virtual_clock.advance_slice(self.profile.ticks_per_quantum, waiting=waiting)
+                      if self.virtual_clock else 0 if waiting else self.profile.ticks_per_quantum)
         self.poll_reads.flush()
         realtime = self._uses_elapsed_pacing(ui)
         if realtime and (self.frame_timer.enabled or self.host_clock is not None and self.host_clock.armed):
@@ -529,7 +531,7 @@ class OT715Machine(CoreMachine):
             error = None
             try:
                 if self.power_idle is None or not self.power_idle.sleeping:
-                    instructions = (self.virtual_clock.instruction_budget(quantum, self.system.clock_control)
+                    instructions = (self.virtual_clock.next_budget(quantum, self.system.clock_control)
                                     if self.virtual_clock else quantum)
                     self._run_cpu(instructions)
             except UcError as exc:
@@ -605,6 +607,7 @@ class OT715Machine(CoreMachine):
                     virtual_clock=dict(enabled=self.virtual_clock is not None,
                         cpu_selector=self.system.clock_control & 0x70,
                         policy='provisional CPU work per device tick: selector0=1x, selector10=6x',
+                        work=(self.virtual_clock.snapshot() if self.virtual_clock else None),
                         limitation='quantum timing; physical frequency/selector encoding UNKNOWN'),
                     audio=self.audio.snapshot(), host_audio=self.host_audio.snapshot(),
                     comparators=self.comparators.snapshot(),

@@ -42,6 +42,7 @@ existing model preferences, host file, then repeated host overrides.
 | `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
 | `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
 | `native_poll_cache` | `true` | Boolean; enable OT's bounded native MMIO polling cache when the helper supports it |
+| `allow_any_input` | `false` | Boolean; opt in to direct typing through a model's evidenced character adapter |
 
 For sideways OT-715 game output:
 
@@ -53,6 +54,14 @@ Rotation applies to the displayed host image; it never changes firmware pixels,
 LCD bus writes or native frame captures. The arrangement and rotation controls
 are also available through **Emulation**. Changing a live option does not rewrite
 the preference file; edit the file to retain a startup preference.
+
+**Emulation → Allow any input** uses the same global opt-in policy. LG retains
+its guarded original semantic-character producer. OT currently has no verified
+direct-character adapter, so enabling this setting explains that limitation;
+physical keys continue working and arbitrary Unicode is never turned into
+invented matrix contacts. Other phones can supply their own character adapter.
+The setting is disabled by default for every bundled device. An explicit LG
+`input.allow_any` model setting is preserved unless a host preference overrides it.
 
 For OT, Auto selects elapsed host pacing in a window and deterministic pacing
 headlessly. Elapsed pacing begins only after native frame-timer initialization;

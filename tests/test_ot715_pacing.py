@@ -111,20 +111,62 @@ def test_disabled_frame_clock_keeps_armed_board_time_without_double_count(paced)
     assert machine.time == 1733 and machine._board_tick_debt == 0
 
 
-def test_consumed_frame_cause_still_waits_for_original_handler_return(paced):
+def test_acknowledged_active_handler_allows_one_new_latch_without_releasing_irq_gate(paced):
     machine, now = paced
     machine._advance_devices(None)
     now[0] = 1_000_000_000
     machine._advance_devices(None)
     machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2)
     machine._frame_service_depth = 1
-    machine._advance_devices(None)
-    assert machine.time == 15 and machine.frame_timer.frame_events == 1
-    machine._advance_devices(None)
-    assert machine.time == 15 and machine.frame_timer.frame_events == 1
-    machine._frame_handler_returned(None, 0x200, 4, None)
+    machine.irq.gate_depth = 1
     machine._advance_devices(None)
     assert machine.time == 16 and machine.frame_timer.frame_events == 2
+    machine._advance_devices(None)
+    assert machine.time == 23 and machine.frame_timer.frame_events == 2
+    machine._advance_devices(None)
+    assert machine.time == 23 and machine.frame_timer.frame_pending
+    assert machine.irq.gate_depth == machine._frame_service_depth == 1
+    machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2)
+    machine._advance_devices(None)
+    assert machine.time == 24 and machine.frame_timer.frame_events == 3
+
+
+def test_original_free_counter_delay_can_finish_inside_acknowledged_frame_handler(paced):
+    from phoneemu.memory import MemoryRegion
+
+    machine, now = paced
+    machine.memory.map(MemoryRegion(0x00100000, 0x1000, 'fixture native delay return', 'rx'))
+    machine.cpu.set_reg(13, 0x03070F00)
+    machine.cpu.set_reg(14, 0x00100001)
+    machine.cpu.set_reg(0, 64)
+    machine.cpu.set_reg(1, 0)
+    machine.cpu.branch(0x03CF107F)
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    machine._advance_devices(None)
+    assert machine.time == 15
+    machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2)
+    machine._frame_service_depth = machine.irq.gate_depth = 1
+    counter = machine.timers.counter
+    original = machine.read(0x03CF1048, 0x50)
+    observed = []
+
+    def returned(uc, address, size, data):
+        observed.append(machine.timers.counter)
+        machine.pending = ('stop', 'native_counter_delay_returned')
+        uc.emu_stop()
+
+    machine._code_hook(returned, 0x00100000)
+    # The real delay executes unchanged. Repeated observational reads cannot
+    # finish it until independent board time advances at an acknowledged edge.
+    machine.cpu.run(100)
+    assert not observed and machine.timers.counter == counter
+    machine._advance_devices(None)
+    assert machine.time == 16 and machine.timers.counter - counter > 2
+    assert machine.run(1, quantum=100) == 'native_counter_delay_returned'
+    assert observed and machine.irq.gate_depth == machine._frame_service_depth == 1
+    assert machine.read(0x03CF1048, 0x50) == original
 
 
 def test_masked_frame_cause_cannot_deadlock_a_committed_dsp_wait(paced):

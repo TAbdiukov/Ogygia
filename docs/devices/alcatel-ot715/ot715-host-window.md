@@ -1,8 +1,8 @@
 # OT-715 host window
 
 OT-715 and LG W5200 now use one [shared host window](../../shared/shared-host-window.md),
-based on W5200's existing interface. The LCD, clickable keypad, Reset/SIM
-controls, Emulation menu and “With 🩶 by Tim Abdiukov” footer use the same
+based on W5200's existing interface. The LCD, clickable keypad, top menu bar
+and “With 🩶 by Tim Abdiukov” footer use the same
 renderer. Each phone supplies its own key labels, input mapping and supported
 options. No LG firmware key codes or services are used by the OT adapter.
 
@@ -15,8 +15,10 @@ options. No LG firmware key codes or services are used by the OT adapter.
 | Phone or F10 | Contact `(0,4)`, logical15; inferred correspondence to the single colored phone-symbol key |
 | Up/Down/Left/Right or keyboard arrows | Existing OT joystick contact patterns |
 | Numbers, `*`, `#` | Corresponding physical contacts; PC numpad follows the Phone arrangement by default (Numpad7 sends 1), with Original available in Emulation |
-| Insert SIM / Eject SIM, or F9 | Change local card presence and restart the original firmware |
-| Reset | Restart with the current card and committed phone data retained |
+| Phone → Insert SIM / Eject SIM, or F9 | Change local card presence and restart the original firmware |
+| Phone → Reset | Restart with the current card and committed phone data retained |
+| Phone → Change language | Display [native language instructions](language-instructions.md); no guest change |
+| File → Open another ROM | Save/close this phone, then detect and open the selected external image |
 | Emulation → Scale | Auto, minus/plus, or a typed integer scale |
 | F2 / F3 / F4 | Save / cycle the five save-state slots / load |
 | Emulation → Rotation controls | Show host-only Rotate buttons below the screen; hidden by default |
@@ -27,7 +29,8 @@ and C has returned the SMS submenu to its carousel in a full boot. The Phone
 contact and native translation are confirmed; correspondence to the printed
 phone-symbol key is explicitly a **STRONG INFERENCE**. It remains a neutral
 Phone label, not separate invented Send/End/Power controls. The distinct
-logical24 path configures shortcuts and remains unnamed. See
+logical24 path configures shortcuts and remains unnamed. C and Phone appear
+at the same level as Down in the host keypad. See
 [special-key evidence](ot715-special-keys.md).
 
 Click and hold a phone key long enough for the firmware to scan it, then
@@ -40,8 +43,10 @@ another's held key.
 
 The SIM control is disabled when strict mode has no local card adapter.
 Insertion/ejection uses a reset because live card-detect behavior remains
-unresolved. The OT menu omits unsupported secondary-screen, direct typing,
-AT I/O and storage-erasure controls. Both phones expose numpad arrangement,
+unresolved. The OT menu omits unsupported secondary-screen, AT I/O and
+storage-erasure controls. The shared Allow any input setting is disabled by
+default. OT has no verified native character adapter yet: opting in explains
+that direct typing is unavailable and retains physical keypad input. Both phones expose numpad arrangement,
 save states and optional rotation. LG keeps its full
 existing controls and confirmation flow.
 

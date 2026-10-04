@@ -23,6 +23,8 @@ def ui(tmp_path, monkeypatch):
 
 
 def click(ui, rect):
+    if rect in ui.toolbar_actions.values() and (not ui.menu_open or ui.menu_group != "phone"):
+        click(ui, ui.menu_tabs["phone"])
     ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center))
     ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONUP, button=1, pos=rect.center))
     return ui.poll()

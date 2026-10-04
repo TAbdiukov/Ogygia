@@ -31,6 +31,14 @@ def test_metadata_indexes_the_actual_backend_and_single_memory_authority():
     lg = definitions.get_device_definition('lg-w5200').snapshot()
     assert lg['cpu']['backend'] == DEFAULT['cpu']['model']
     assert ot['cpu']['backend'] == 'TI925T'
+    # An execution backend and compatible instruction set identify neither
+    # the original handset ASIC nor its oscillator.
+    assert ot['cpu']['architecture'] == 'ARMv4T'
+    assert ot['cpu']['silicon'] is None
+    assert ot['cpu']['silicon_confidence'] == 'UNKNOWN'
+    assert ot['cpu']['silicon_hypothesis'] == 'ARM7TDMI'
+    assert ot['cpu']['silicon_hypothesis_confidence'] == 'TENTATIVE'
+    assert ot['cpu']['clock_hz'] is None
     assert lg['memory'][0]['settings_authority'].endswith(':DEFAULT.memory')
     assert ot['memory'][0]['symbol_authority'] == 'src/ot715/hardware.py'
     assert all('base' not in entry for entry in lg['memory'] + ot['memory'])
@@ -56,7 +64,7 @@ def test_common_host_defaults_use_phone_numpad_and_optional_rotation(device_id):
     settings = definitions.load_host_settings(device_id)
     assert settings == dict(numpad_arrangement='phone', rotation_controls=False,
                             rotation=0, save_state_directory='savestates',
-                            timing_mode='auto', native_poll_cache=True)
+                            timing_mode='auto', native_poll_cache=True, allow_any_input=False)
 
 
 @pytest.mark.parametrize('extension, text', [
@@ -71,14 +79,14 @@ def test_user_host_preferences_and_overrides_do_not_rewrite_contract(tmp_path, e
                                                ['rotation=270', 'save_state_directory=local states'])
     assert settings == dict(numpad_arrangement='original', rotation_controls=True,
                             rotation=270, save_state_directory='local states',
-                            timing_mode='auto', native_poll_cache=True)
+                            timing_mode='auto', native_poll_cache=True, allow_any_input=False)
     assert before == definitions.get_device_definition('alcatel-ot715').definition_path.read_bytes()
 
 
 @pytest.mark.parametrize('override', [
     'rotation=45', 'rotation=true', 'rotation_controls=1', 'numpad_arrangement=unknown',
     'save_state_directory=', 'cpu.backend=ARM926', 'entrypoints.cli=evil:run', 'rotation',
-    'timing_mode=turbo', 'timing_mode=true', 'native_poll_cache=1',
+    'timing_mode=turbo', 'timing_mode=true', 'native_poll_cache=1', 'allow_any_input=1',
 ])
 def test_invalid_or_hardware_host_overrides_are_rejected(override):
     with pytest.raises(ValueError):

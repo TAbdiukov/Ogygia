@@ -21,6 +21,8 @@ class PhoneWindowSpec:
     row_pitch: int = 43
     help_text: str = ""
     rotation_controls: bool = False
+    device_id: str | None = None
+    text_input_supported: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -44,20 +46,21 @@ class PhoneWindowSpec:
 class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
-    TOOLBAR_WIDTH = 112 + 58 + 128 + 116 + 3 * 8
+    TOOLBAR_WIDTH = 374
     MENU_NAMES = ("secondary", "scale", "allow_any", "at", "numpad")
     def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
         self.spec = spec
         self.MENU_NAMES = spec.menu_names + ("rotation", "save_state", "state_slot", "load_state")
-        self.TOOLBAR_WIDTH = (sum({'delete_nvram': 112, 'reset': 58, 'sim': 128}[name]
-                                  for name in spec.toolbar_actions) + 116 + 8 * len(spec.toolbar_actions))
+        self.TOOLBAR_WIDTH = 374
         self.pg = pygame
         self.display = display
         self.controls_config = dict(controls_config or {})
         host_settings = host_settings or {}
         if 'numpad_arrangement' in host_settings:
             self.controls_config['numpad_arrangement'] = host_settings['numpad_arrangement']
+        if 'allow_any_input' in host_settings:
+            self.controls_config['allow_any'] = host_settings['allow_any_input']
         self.keymap = spec.keymap_factory(self.controls_config)
         self.numpad_arrangement = self.controls_config.get("numpad_arrangement", "phone")
         self.state_slot = 1
@@ -85,10 +88,15 @@ class SharedPhoneWindow:
         self.scale_mode = display.config.get("scale", "auto")
         spec.validate_scale(self.scale_mode)
         self.show_secondary = bool(display.config.get("show_secondary", True)) and display.screen("secondary") is not None
-        self.allow_any = 'allow_any' in self.MENU_NAMES and bool((controls_config or {}).get("allow_any", False))
+        self.allow_any = 'allow_any' in self.MENU_NAMES and bool(self.controls_config.get("allow_any", False))
         self.at_enabled = 'at' in self.MENU_NAMES and bool((emulation_config or {}).get("at", {}).get("enabled", True))
         self.menu_open = False
+        self.menu_group = 'emulation'
         self.menu_focus = 0
+        self.language_help_open = False
+        from .host_actions import language_guide
+        self.language_steps = language_guide(spec.device_id)
+        self.open_firmware_path = None
         self.delete_confirmation = False
         self.delete_focus = 1
         self.restart_requested = None
@@ -98,6 +106,8 @@ class SharedPhoneWindow:
         self.scale_error = ""
         self.text_suppressed = False
         self.notice = ""
+        if self.allow_any and not spec.text_input_supported:
+            self.notice = 'Direct typing is not supported for this phone yet. Use its keypad.'
         self.status = ""
         pygame.display.init()
         pygame.font.init()
@@ -194,19 +204,11 @@ class SharedPhoneWindow:
                 rect = pg.Rect(x + cell_w * column, 48 + row_index * self.spec.row_pitch,
                                cell_w - 5, self.spec.row_height)
                 self.buttons.append((rect, key, self.labels.get(key, key)))
-        # The four controls fit the minimum 488px window without borrowing
-        # any LCD area. A compact title uses only the remaining header space.
-        toolbar_x = self.screen.get_width() - 20 - self.TOOLBAR_WIDTH
-        self.toolbar_actions = {}
-        for name in self.spec.toolbar_actions:
-            button_width = {'delete_nvram': 112, 'reset': 58, 'sim': 128}[name]
-            self.toolbar_actions[name] = pg.Rect(toolbar_x, 8, button_width, 30)
-            toolbar_x += button_width + 8
-        self.delete_button = self.toolbar_actions.get('delete_nvram')
-        self.reset_button = self.toolbar_actions.get('reset')
-        self.sim_button = self.toolbar_actions.get('sim')
-        self.menu_button = pg.Rect(toolbar_x, 8, 116, 30)
-        self.menu_rect = pg.Rect(self.screen.get_width() - 324, 43, 304,
+        self.menu_tabs = {'file': pg.Rect(12, 4, 58, 32),
+                          'emulation': pg.Rect(70, 4, 116, 32),
+                          'phone': pg.Rect(186, 4, 76, 32)}
+        self.menu_button = self.menu_tabs['emulation']
+        self.menu_rect = pg.Rect(70, 38, 304,
                                 len(self.MENU_NAMES) * 43 + 46)
         mx, my = self.menu_rect.topleft
         self.menu_rows = [pg.Rect(mx + 8, my + 10 + i * 43, 288, 36) for i in range(len(self.MENU_NAMES))]
@@ -222,6 +224,21 @@ class SharedPhoneWindow:
         self.confirm_rect = pg.Rect(mx, my, 304, 150)
         self.delete_confirm_rect = pg.Rect(mx + 16, my + 99, 128, 32)
         self.delete_cancel_rect = pg.Rect(mx + 160, my + 99, 128, 32)
+        self.file_menu_rect = pg.Rect(12, 38, 304, 100)
+        self.file_items = {'open_firmware': pg.Rect(20, 46, 288, 36),
+                           'close': pg.Rect(20, 87, 288, 36)}
+        self.phone_menu_rect = pg.Rect(186, 38, 304, (len(self.spec.toolbar_actions) + 1) * 43 + 20)
+        if self.phone_menu_rect.right > self.screen.get_width() - 12:
+            self.phone_menu_rect.right = self.screen.get_width() - 12
+        self.phone_items = {name: pg.Rect(self.phone_menu_rect.left + 8, 48 + index * 43, 288, 36)
+                            for index, name in enumerate((*self.spec.toolbar_actions, 'language'))}
+        self.toolbar_actions = {name: self.phone_items[name] for name in self.spec.toolbar_actions}
+        self.delete_button = self.toolbar_actions.get('delete_nvram')
+        self.reset_button = self.toolbar_actions.get('reset')
+        self.sim_button = self.toolbar_actions.get('sim')
+        help_width = min(560, self.screen.get_width() - 40)
+        self.language_help_rect = pg.Rect((self.screen.get_width() - help_width) // 2, 64, help_width, 220)
+        self.language_close_rect = pg.Rect(self.language_help_rect.right - 96, 0, 80, 30)
         self.footer_rect = pg.Rect(x, self.screen.get_height() - 32, self.spec.keypad_width, 24)
         self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
         self.help_rect = pg.Rect(20, self.screen.get_height() - 52, self.screen.get_width() - 40, 18)
@@ -269,11 +286,14 @@ class SharedPhoneWindow:
                                    rotation=self.rotation, rotation_controls=self.rotation_controls)
         self.controls_config = dict(emulation_config.get("input", self.controls_config))
         self.controls_config["numpad_arrangement"] = self.numpad_arrangement
+        self.controls_config['allow_any'] = self.allow_any
         self.keymap = self.spec.keymap_factory(self.controls_config)
         self.splash = self.spec.splash_factory(self.pg) if self.spec.splash_factory and display.config.get("startup_logo", True) else None
         self.sim_inserted, self.sim_operator_name = False, ""
         self.restart_requested = None
         self.notice = ""
+        if self.allow_any and not self.spec.text_input_supported:
+            self.notice = 'Direct typing is not supported for this phone yet. Use its keypad.'
         self.status = ""
         self.presented = None
         self._close_menu()
@@ -346,6 +366,9 @@ class SharedPhoneWindow:
             self.text_suppressed = False
         elif path == "input.allow_any":
             self.allow_any = bool(value)
+            self.controls_config['allow_any'] = self.allow_any
+            if self.allow_any and not self.spec.text_input_supported:
+                self.set_notice('Direct typing is not supported for this phone yet. Use its keypad.')
             self.text_suppressed = False
             self._sync_text_input()
         elif path == "at.enabled":
@@ -403,13 +426,13 @@ class SharedPhoneWindow:
         return events
 
     def _sync_text_input(self):
-        if self.scale_editing or (self.allow_any and not self.menu_open):
+        if self.scale_editing or (self.allow_any and not self.menu_open and self.spec.text_input_supported):
             self.pg.key.start_text_input()
         else:
             self.pg.key.stop_text_input()
 
     def _close_menu(self):
-        self.menu_open = self.scale_editing = self.delete_confirmation = False
+        self.menu_open = self.scale_editing = self.delete_confirmation = self.language_help_open = False
         self.scale_error = ""
         self.text_suppressed = False
         self._sync_text_input()
@@ -460,12 +483,24 @@ class SharedPhoneWindow:
         self._close_menu()
 
     def _menu_click(self, pos):
+        if self.language_help_open:
+            if self.language_close_rect.collidepoint(pos) or not self.language_help_rect.collidepoint(pos):
+                self._close_menu()
+            return
         if self.delete_confirmation:
             if self.delete_confirm_rect.collidepoint(pos):
                 self._request_restart("delete_nvram")
             elif self.delete_cancel_rect.collidepoint(pos) or not self.confirm_rect.collidepoint(pos):
                 self.delete_confirmation = False
             self.dirty = True
+            return
+        if self.menu_group != 'emulation':
+            items = self.file_items if self.menu_group == 'file' else self.phone_items
+            action = next((name for name, rect in items.items() if rect.collidepoint(pos)), None)
+            if action is None:
+                self._close_menu()
+            else:
+                self._activate_host_action(action)
             return
         if not self.menu_rect.collidepoint(pos):
             self._close_menu()
@@ -502,6 +537,10 @@ class SharedPhoneWindow:
         if event.type != pg.KEYDOWN or getattr(event, "repeat", False):
             return
         key = getattr(event, "key", None)
+        if self.language_help_open:
+            if key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER):
+                self._close_menu()
+            return
         if self.delete_confirmation:
             if key == pg.K_ESCAPE:
                 self.delete_confirmation = False
@@ -522,6 +561,11 @@ class SharedPhoneWindow:
                 self.dirty = True
             else:
                 self._close_menu()
+        elif key in (pg.K_LEFT, pg.K_RIGHT) and not self.scale_editing:
+            groups = tuple(self.menu_tabs)
+            self.menu_group = groups[(groups.index(self.menu_group) + (-1 if key == pg.K_LEFT else 1)) % len(groups)]
+            self.menu_focus = 0
+            self.dirty = True
         elif self.scale_editing:
             if key in (pg.K_RETURN, pg.K_KP_ENTER):
                 self._commit_scale()
@@ -530,10 +574,44 @@ class SharedPhoneWindow:
                 self.scale_replace = False
                 self.dirty = True
         elif key in (pg.K_UP, pg.K_DOWN, pg.K_TAB):
-            self.menu_focus = (self.menu_focus + (-1 if key == pg.K_UP else 1)) % len(self.MENU_NAMES)
+            names = self.MENU_NAMES if self.menu_group == 'emulation' else tuple(self.file_items if self.menu_group == 'file' else self.phone_items)
+            self.menu_focus = (self.menu_focus + (-1 if key == pg.K_UP else 1)) % len(names)
             self.dirty = True
         elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
-            self._activate_menu_row(self.menu_focus)
+            if self.menu_group == 'emulation':
+                self._activate_menu_row(self.menu_focus)
+            else:
+                self._activate_host_action(tuple(self.file_items if self.menu_group == 'file' else self.phone_items)[self.menu_focus])
+
+    def _activate_host_action(self, action):
+        if action == 'reset':
+            self._request_restart('reset')
+        elif action == 'delete_nvram':
+            self.delete_confirmation = True
+            self.delete_focus = 1
+        elif action == 'sim':
+            if self.sim_available and not self.sim_mouse_held:
+                self.sim_mouse_held = True
+                self.host_commands.append('sim_toggle')
+                self._close_menu()
+        elif action == 'language':
+            self.language_help_open = True
+        elif action == 'close':
+            self.closed = True
+        elif action == 'open_firmware':
+            from .host_actions import choose_firmware, firmware_command
+            try:
+                selected = choose_firmware()
+                if selected:
+                    firmware_command(selected)  # Validate before retiring this phone.
+                    self.open_firmware_path = selected
+                    self.closed = True
+            except Exception as error:
+                # Optional platform dialog errors must not stop the guest.
+                self.set_notice(f'Cannot open firmware: {error}')
+            self._close_menu()
+        self._sync_text_input()
+        self.dirty = True
 
     def poll(self):
         if self.closed:
@@ -569,11 +647,17 @@ class SharedPhoneWindow:
                         self.scale_error = ""
                         self.dirty = True
                 elif self.allow_any and not self.menu_open and not self.text_suppressed:
-                    self.host_commands.append(("text_input", event.text))
+                    if self.spec.text_input_supported:
+                        self.host_commands.append(("text_input", event.text))
+                    else:
+                        self.set_notice('Direct typing is not supported for this phone yet. Use its keypad.')
             elif event.type in (pg.KEYDOWN, pg.KEYUP):
                 scan = getattr(event, "scancode", None)
                 state_key = (self._state_key_by_scancode.get(scan) if scan is not None else
                              self._state_key_by_symbol.get(getattr(event, "key", None)))
+                if self.language_help_open:
+                    self._menu_key(event)
+                    continue
                 if state_key is not None:
                     self.text_suppressed = event.type == pg.KEYDOWN
                     if event.type == pg.KEYDOWN:
@@ -585,6 +669,8 @@ class SharedPhoneWindow:
                     continue
                 if self.menu_open:
                     self._menu_key(event)
+                    if self.closed:
+                        break
                     continue
                 scan = getattr(event, "scancode", None)
                 sim_key = scan == pg.KSCAN_F9 or getattr(event, 'key', None) == pg.K_F9
@@ -614,38 +700,24 @@ class SharedPhoneWindow:
                 if self.delete_confirmation:
                     self._menu_click(event.pos)
                     continue
-                action = next((name for name, rect in self.toolbar_actions.items()
-                               if rect.collidepoint(event.pos)), None)
-                if action is not None:
-                    if action == 'sim' and not self.sim_available:
-                        continue
-                    if action == "sim" and self.sim_mouse_held:
-                        continue
+                group = next((name for name, rect in self.menu_tabs.items() if rect.collidepoint(event.pos)), None)
+                if group is not None and not self.language_help_open:
                     events.extend(self._release_all())
-                    self._close_menu()
-                    if action == "sim":
-                        self.sim_mouse_held = True
-                        self.host_commands.append("sim_toggle")
-                    elif action == "reset":
-                        self._request_restart("reset")
-                    else:
-                        self.menu_open = self.delete_confirmation = True
-                        self.delete_focus = 1
-                        self._sync_text_input()
-                    self.dirty = True
-                    continue
-                if self.menu_button.collidepoint(event.pos):
-                    events.extend(self._release_all())
-                    if self.menu_open:
+                    if self.menu_open and self.menu_group == group:
                         self._close_menu()
                     else:
                         self.menu_open = True
+                        self.menu_group = group
                         self.menu_focus = 0
+                        self.scale_editing = False
+                        self.scale_error = ''
                         self._sync_text_input()
                     self.dirty = True
                     continue
                 if self.menu_open:
                     self._menu_click(event.pos)
+                    if self.closed:
+                        break
                     continue
                 rotation = next((name for name, rect in self.rotation_buttons.items()
                                  if rect.collidepoint(event.pos)), None)
@@ -684,23 +756,22 @@ class SharedPhoneWindow:
 
     def _draw_menu(self):
         pg = self.pg
-        for name, label in (("delete_nvram", "Delete NVRAM"), ("reset", "Reset"),
-                            ("sim", self.sim_label)):
-            if name not in self.toolbar_actions:
-                continue
-            rect = self.toolbar_actions[name]
-            color = (64, 129, 145) if name == "sim" and self.sim_mouse_held else (48, 59, 74)
-            pg.draw.rect(self.screen, color, rect, border_radius=5)
-            text_color = (142, 153, 169) if name == 'sim' and not self.sim_available else (242, 244, 248)
-            rendered = self.small.render(label, True, text_color)
-            self.screen.blit(rendered, rendered.get_rect(center=rect.center))
-        pg.draw.rect(self.screen, (68, 112, 132) if self.menu_open else (48, 59, 74),
-                     self.menu_button, border_radius=5)
-        label = self.small.render(f"Emulation {self.state_slot}/5", True, (242, 244, 248))
-        self.screen.blit(label, label.get_rect(center=self.menu_button.center))
+        pg.draw.rect(self.screen, (38, 48, 61), pg.Rect(0, 0, self.screen.get_width(), 38))
+        for name, rect in self.menu_tabs.items():
+            if self.menu_open and self.menu_group == name:
+                pg.draw.rect(self.screen, (68, 112, 132), rect)
+            label = self.small.render(name.capitalize(), True, (242, 244, 248))
+            self.screen.blit(label, label.get_rect(center=rect.center))
+        title = self.small.render(self.spec.title, True, (177, 187, 201))
+        if title.get_width() <= self.screen.get_width() - 282:
+            self.screen.blit(title, (self.screen.get_width() - title.get_width() - 16, 12))
         if not self.menu_open:
             return
-        panel = self.confirm_rect if self.delete_confirmation else self.menu_rect
+        if self.language_help_open:
+            self._draw_language_help()
+            return
+        panel = self.confirm_rect if self.delete_confirmation else (self.menu_rect if self.menu_group == 'emulation'
+                         else self.file_menu_rect if self.menu_group == 'file' else self.phone_menu_rect)
         pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
         pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
         if self.delete_confirmation:
@@ -714,6 +785,18 @@ class SharedPhoneWindow:
                     pg.draw.rect(self.screen, (204, 216, 230), rect, 2, border_radius=4)
                 rendered = self.small.render(label, True, (242, 244, 248))
                 self.screen.blit(rendered, rendered.get_rect(center=rect.center))
+            return
+        if self.menu_group != 'emulation':
+            labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
+                      'delete_nvram': 'Delete NVRAM…', 'reset': 'Reset phone',
+                      'sim': self.sim_label, 'language': 'Change language…'}
+            items = self.file_items if self.menu_group == 'file' else self.phone_items
+            for index, (name, rect) in enumerate(items.items()):
+                if index == self.menu_focus:
+                    pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+                color = (142, 153, 169) if name == 'sim' and not self.sim_available else (238, 242, 249)
+                text = self.small.render(labels[name], True, color)
+                self.screen.blit(text, (rect.left + 8, rect.centery - text.get_height() // 2))
             return
         menu_labels = {'secondary': ("Show secondary screen", self.show_secondary),
                        'scale': ("Scale", None), 'allow_any': ("Allow any input", self.allow_any),
@@ -752,6 +835,42 @@ class SharedPhoneWindow:
         hint = self.scale_error or ("Enter applies scale; Esc cancels." if self.scale_editing else self.notice or "Changes apply immediately.")
         rendered = self.small.render(hint, True, (255, 183, 143) if self.scale_error else (178, 192, 209))
         self.screen.blit(rendered, (self.menu_rect.left + 16, self.menu_rect.bottom - 26))
+
+    def _draw_language_help(self):
+        """An in-window, host-only guide; it sends no guest input or setting write."""
+        pg = self.pg
+        rect = self.language_help_rect
+        steps = self.language_steps or ('Language instructions are not available for this phone.',
+                                        'Use the phone\'s own Settings menu to change its language.')
+        lines = []
+        for index, step in enumerate(steps):
+            text = f'{index + 1}. {step}' if self.language_steps else step
+            line = ''
+            for word in text.split():
+                candidate = (line + ' ' + word).strip()
+                if line and self.small.size(candidate)[0] > rect.width - 32:
+                    lines.append(line)
+                    line = word
+                else:
+                    line = candidate
+            lines.append(line)
+            lines.append('')
+        rect.height = 76 + len(lines) * 19 + 38
+        rect.centery = self.screen.get_height() // 2
+        self.language_close_rect.top = rect.bottom - 44
+        shade = pg.Surface(self.screen.get_size(), pg.SRCALPHA)
+        shade.fill((0, 0, 0, 150))
+        self.screen.blit(shade, (0, 0))
+        pg.draw.rect(self.screen, (38, 48, 61), rect, border_radius=7)
+        self.screen.blit(self.font.render('Change language · ' + self.spec.title, True, (242, 244, 248)),
+                         (rect.left + 16, rect.top + 16))
+        self.screen.blit(self.small.render('Choose the language on the phone.', True, (177, 187, 201)),
+                         (rect.left + 16, rect.top + 42))
+        for index, line in enumerate(lines):
+            self.screen.blit(self.small.render(line, True, (238, 242, 249)), (rect.left + 16, rect.top + 70 + index * 19))
+        pg.draw.rect(self.screen, (65, 78, 94), self.language_close_rect, border_radius=4)
+        label = self.small.render('Close', True, (242, 244, 248))
+        self.screen.blit(label, label.get_rect(center=self.language_close_rect.center))
 
     def _draw_footer(self):
         """Render the exact attribution with a gray heart independent of fonts."""
@@ -815,12 +934,6 @@ class SharedPhoneWindow:
         self.dirty = False
         pg = self.pg
         self.screen.fill((26, 31, 39))
-        title = self.spec.title + (" | startup" if splash_index is not None else " | firmware LCD")
-        title_width = min([rect.left for rect in self.toolbar_actions.values()] + [self.menu_button.left]) - 32
-        if self.font.size(title)[0] > title_width:
-            title = self.spec.title
-        if self.font.size(title)[0] <= title_width:
-            self.screen.blit(self.font.render(title, True, (237, 241, 246)), (20, 18))
         for name, rect in (("main", self.main_rect), ("secondary", self.secondary_rect)):
             if rect is None:
                 continue

@@ -54,9 +54,12 @@ initialization, at an inferred `5200/3` board phases/second. Headless Auto mode
 remains deterministic. `--realtime`, `--deterministic`, and the `timing_mode`
 host setting select this policy. Unconsumed host time remains debt: advancement
 stops at DSP, serial/SIM, ADC, flash and mailbox deadlines, and at frame edges.
-The next frame waits for both consumption and return of original handler
-`61CC..61F8`; otherwise its native status-drain loop could discard a new frame
-without calling `6186`. CPU instructions, scheduling and IRQ dispatch remain native.
+That October 4 policy waited for both consumption and return of original handler
+`61CC..61F8`. The later [acknowledged-frame investigation](ot715-elapsed-frame-boundary.md)
+found that the return condition could deadlock a timer wait inside this handler;
+the current policy clips only an unconsumed frame cause. Original `61F2` may drain
+a fresh coalesced cause without calling `6186` again. CPU instructions,
+scheduling and IRQ dispatch remain native.
 An exact, pending DSP snapshot wait may cross one masked frame edge to its
 causal completion deadline. The frame cause remains a coalesced one-bit latch;
 freezing every board clock under IRQ masking would deadlock the native critical
@@ -430,3 +433,117 @@ again matched all guest state/events, but the batch median was slower
 (3.521 versus 3.109 seconds for 500 quanta). **The batch optimization was not
 adopted.** Its helper and reproduction results remain ignored artifacts, and
 the production cache continues using all three scalar checks.
+
+## Exact-address observer cost, 2026-10-05
+
+The current OT constructor registers 147 exact-address code observers in
+addition to the native pending group. Although their Python callbacks run only
+at matching PCs, Unicorn's code-hook list adds host cost to unrelated original
+instructions. A one-million-instruction ARM fixture, with identical guest CPU
+state and zero matching callbacks, took a median 0.017090 seconds without those
+registrations and 0.343718 seconds with them: 20.11 times as much host time.
+This measures that isolated hook-list cost, not whole-phone performance.
+
+An optional native sorted-PC dispatcher now keeps every guarded exact-address
+callback active while replacing the linear hook-list scan. The OT path opts in;
+LG, bare cores, older helpers and Python retain their separate-hook behavior.
+Live deletion/addition, userdata, errors and supported stop/order semantics
+remain explicit in the [shared contract](../../shared/native-hooks.md#explicit-exact-address-dispatch).
+No guest instruction, peripheral deadline or clock rate changes here.
+The final focused sparse/group/admission-meter selection passed 51 tests with 24
+intentional fallback skips; no native sparse or meter case was skipped.
+
+Four alternating 150-slice deterministic continuations from a genuine fresh
+native animation-end complete state matched every guest CPU bank, all mapped
+RAM/NOR bytes, complete state-graph/blob hashes, recent-block order and all
+66,918 trace events per continuation. IRQ/timer/MMIO/polling, task, flash and
+DSP histories are included. Complete-state reconstruction retained each
+explicit sparse/separate observer selection. These trace-enabled runs prove
+equivalence for that workload; their wall times are not release benchmarks.
+
+Fresh source-release measurements with writable isolated NOR and the same
+default work policy reached the native Home descriptor marker in 78.217 host
+seconds with separate exact-PC observers and 42.277 seconds with the dispatcher,
+approximately 1.85 times faster for these individual runs. These are not repeated statistical
+trials, and realtime IRQ/debt scheduling produced different quanta/guest times.
+An earlier legacy trial hit a SIM-present wake boundary and is retained as a
+failed trial, not folded into the successful comparison. These initial reports
+pre-date the stricter committed Home-handler return and visible-LCD criterion;
+the descriptor marker alone does not prove visible Home or input usability.
+The optimized marker still takes 24.231 modeled seconds and does not meet the
+real-phone 5–6-second target. Its native animation ended at 13.489 host seconds;
+most remaining delay was between that event and the descriptor marker.
+
+A separate 500-slice cProfile continuation from a fresh native animation-end
+checkpoint advanced 2,910 phases and completed 1,106 original NOR operations,
+with zero flash failures. It spent 7.610 instrumented host seconds: native
+execution 1.185 self seconds and Python callbacks 6.098 cumulative seconds.
+MMIO reads consumed 2.636 cumulative seconds, including 45,513 IRQ-controller
+reads; bus diagnostics and CPU-context collection consumed 1.416 and 0.846
+cumulative seconds. NOR successor restoration consumed 0.692 seconds with
+11,048 restores and 22,120 translation invalidations. LCD/GUI observation was
+absent from the leading costs. These overlapping attribution totals are not
+an unprofiled speed benchmark. The continued NOR work supports separately
+testing a real reset with firmware-prepared persistent storage; it does not
+justify dropping flash status transitions or guest initialization.
+
+Reproducers, staged native builds, the genuine animation-end checkpoint and
+profiles are retained under ignored
+`artifacts/devices/alcatel-ot715/host-throughput-20261005/`; fresh whole-boot
+measurement reports are under `timing-search-20261005/`.
+
+The earlier uncontended comparison repeats complete cold resets with identical
+natively saved NOR, source, work policy and SIM, and requires committed native
+Home return plus new LCD pixels. Both backends took 5.483 guest seconds;
+legacy wall median was 72.171 seconds (range 69.629–74.713), sparse 41.197
+(39.404–42.990), two repetitions each. Median CPU time fell 71.758→40.836 seconds;
+loading was 0.308–0.426 seconds separately. This establishes a whole-phone
+1.75× throughput improvement / 42.9% wall reduction for this route, with deeply
+equal reported CPU/device summaries, identical saved NOR deltas and startup PCM.
+Complete RAM/banked-register equivalence is tested separately above. It remains
+far short of real-time execution. See the full stage table, slice-resolution
+experiments and separate actual-window elapsed result in
+[startup measurement](ot715-boot-measurement.md#earlier-uncontended-whole-phone-result).
+
+After the final sound, UI and acknowledged-frame correction, four alternating
+PC-zero resets again preserved identical guest stages and reported CPU/device,
+NOR and startup PCM state. Another user emulator used approximately one CPU
+core throughout; it was not stopped. Sparse Home wall times were 51.797 and
+47.044 seconds, legacy 84.534 and 86.833. Their medians were 49.421 versus
+85.683 seconds, or 42.3% less wall time / 1.73× throughput; CPU medians were
+48.852 versus 85.188. These ambient-loaded final-source results must remain
+separate from the earlier uncontended set. The final actual-window run passed
+native boot without the counter trap at 40.644 host / 24.745 modeled seconds,
+but elapsed debt and wall audio/display agreement remain unresolved. Full
+stage/provenance tables are in
+[final-source measurement](ot715-boot-measurement.md#final-source-whole-phone-result-2026-10-05).
+
+## Crash recovery and remaining host leads
+
+The computer restart interrupted the original full-suite attempts; those logs
+do not establish passing tests. Surviving source/native hashes were checked,
+and nine corrupted generated debug support files were repaired from the verified
+staged package. Firmware and existing saves/captures remained unchanged. The
+full-suite retry uses an ignored per-test full-GC plugin and resource ledger;
+this test-harness policy is separate from production execution and speed trials.
+
+A bounded core-lifetime probe created twelve cores with 256 sparse registrations
+each. All weak references cleared after full GC, private memory returned from
+about 42 to 19–20 MB, and no uncollectable objects remained. Plain cores also
+retain callback cycles until GC. This excludes a permanent leak in that fixture;
+it does not establish what caused the full computer crash. The earlier cached
+MMIO test boundary passed separately (56 cases).
+
+A further ignored prototype deduplicated only identical executable-cache
+invalidation ranges in `AddressSpace.write_code`. Six alternating native
+150-slice continuations matched all CPU banks, RAM/NOR, full graphs/blobs,
+recent blocks and 66,918 events. Median wall time changed from 1.63910 to
+1.60149 seconds (about 2.35%), with overlapping variation and traces enabled.
+No whole-phone release improvement is proved, so the prototype was not adopted.
+
+Stateful IRQ gate reads cannot use the constant DSP-read cache: they change
+inhibit depth and interrupt eligibility. Removing those side effects or their
+live ownership checks is not a justified optimization. Current leading costs
+remain Python MMIO/context/diagnostic callbacks and NOR successor restoration;
+the display/window is not the dominant path in the late profile. Isolated
+benchmarks must remain separate from quiet, repeated reset-to-visible-Home runs.

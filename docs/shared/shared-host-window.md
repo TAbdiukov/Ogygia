@@ -2,7 +2,7 @@
 
 Both phone profiles use `phoneemu.window.SharedPhoneWindow`, extracted from
 the existing W5200 pygame interface. It owns the LCD layout, keypad buttons,
-toolbar, Emulation menu, integer scaling and the “With 🩶 by Tim Abdiukov”
+top menu bar, integer scaling and the “With 🩶 by Tim Abdiukov”
 footer. The heart is drawn as a small gray symbol so it does not depend on an
 installed emoji font. Phone menus and applications still render through
 original firmware; the host controls never enter LCD captures.
@@ -10,7 +10,7 @@ original firmware; the host controls never enter LCD captures.
 ## Per-phone definition
 
 An immutable `PhoneWindowSpec` supplies the title, keypad rows and printed
-labels, keymap factory, scale validation and supported toolbar/menu items.
+labels, keymap factory, scale validation and supported menu actions.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
@@ -21,9 +21,10 @@ The Delete NVRAM confirmation, Reset and SIM controls retain their session
 contracts. Neither LG firmware key codes nor the LG splash live in the shell.
 
 The OT-715 adapter supplies its single evolving LCD descriptor, configurable
-numpad arrangement and physical matrix contacts. Its menu exposes scale; its
-toolbar exposes Reset and SIM. Unsupported typing, AT I/O, secondary display
-and erase controls are omitted. The adapter preserves keyboard/mouse ownership
+numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
+and SIM. AT I/O, secondary display and erase actions are omitted. Direct typing
+has a global opt-in preference, but OT has no evidenced character bridge: it
+explains that limitation and retains physical keypad input. The adapter preserves keyboard/mouse ownership
 when two host inputs hold the same phone key, and translates restart requests
 to the OT session. The confirmed OK and C contacts retain their existing
 diagnostic names `select` and `back`; labels do not change firmware behavior.
@@ -38,6 +39,31 @@ F2 saves, F3 cycles slots 1–5 and F4 loads. The same actions and selected slot
 are available through the shared window. Phone/Call is F10; LG's right softkey
 is F11. Host shortcuts never emit phone contacts. See
 [host preferences](device-contracts.md) and [save states](save-states.md).
+
+## Menu bar
+
+- **File** opens another ROM or closes the emulator. The platform file chooser
+  starts no new phone until the current runtime has saved storage and completed
+  cleanup. Detection is fresh: the selected ROM does not inherit the old phone's
+  machine/profile/NOR arguments. Cancelling or a chooser failure retains the phone.
+  A stopped OT phone can also open a selected image after successful shutdown;
+  its old diagnostic is retained. Failed storage, snapshot or summary cleanup
+  prevents launch. The host handoff correction passed 117 focused cases with
+  two Windows symlink-privilege skips; complete regression is recorded separately.
+- **Emulation** contains scale, numpad arrangement, save-state actions, rotation
+  preferences and each phone's supported options.
+- **Phone** contains Reset, SIM insertion/ejection and LG's confirmed Delete
+  NVRAM action. **Change language** shows a concise in-window guide; it does not
+  change guest settings or inject input. Separate optional bundled files under
+  `devices/<machine-id>/language-guide.json` supply each phone's instructions.
+  A missing/malformed guide produces an unavailable message rather than stopping
+  the emulator.
+
+Mouse or keyboard navigation consumes host menu input and releases held phone
+contacts. Left/Right switches open menu groups; Up/Down selects an item and
+Enter activates it. Escape dismisses the menu or guide. The language guide also
+blocks save-state shortcuts until dismissed. The phone keypad remains clickable.
+OT's C and Phone contacts share the Down row; their firmware codes are unchanged.
 
 ## Adding or amending a phone
 
@@ -55,6 +81,28 @@ latches and queued release/close events explicitly.
 
 ## Validation
 
+The menu-bar update passed **320 focused checks**, with **five explicit skips**:
+two Windows symlink-privilege checks and three external-firmware smokes in the
+selection without firmware environment variables. This covers original keypad
+ownership, host-only guides, global opt-in typing, cancelled/failed ROM selection,
+storage/cleanup before launching another ROM, and stopping input after closing.
+Native firmware validation and package results are recorded separately in
+[current status](../../OT715_STATUS.md). Hidden SDL visual checks used an original
+OT home capture and an explicitly blank LG layout fixture; menu/guide text fits
+and the OT C/Phone contacts remain on the Down row. Captures are ignored under
+`artifacts/shared/menu-bar-20261005/`.
+
+The complete final-source suite subsequently passed **4,897 tests**, with 25
+explicit skips and no failures, with both external firmware paths available.
+Fresh debug/release packages match all 127 source modules and 197 support files,
+including both guides and the working packaged Tcl/Tk 9 runtime. Six bounded
+firmware package smokes and three runtime self-tests passed. Debug was installed;
+release used `-NoInstall` to retain the user's running session. See the separate
+[final validation and package evidence](../devices/alcatel-ot715/ot715-boot-measurement.md#final-source-validation)
+for exact scope, hashes, skipped checks and live-capture exceptions.
+
+The following records describe the previous extraction checkpoint.
+
 On 2026-09-27, **174 shared-window and LG host/display/session tests passed,
 without skips**, using the external LG firmware where required. The same
 native-frame LG screenshot is byte-for-byte identical before and after the
@@ -62,7 +110,7 @@ extraction (`artifacts/devices/lg-w5200/ot715-shared-ui-lg-before.png` and `-aft
 Generic capability tests also instantiate a separate fixture phone with
 opaque key identifiers, different geometry and a reduced menu.
 
-The current OT window/CLI/display/LCD/reset/SIM/native-keypad/startup-resource
+The earlier OT window/CLI/display/LCD/reset/SIM/native-keypad/startup-resource
 selection passed **282 tests**, with **two existing Windows symlink-privilege
 checks skipped**. Its tests cover the OK/C/Phone labels, original contact
 translation, independent key ownership, reset latches, pixel bounds, shared
@@ -70,7 +118,7 @@ menu/footer and display-failure cleanup. The full LG firmware regression was
 not repeated for each UI increment; the preceding full checkpoint remains
 documented in [status](../../OT715_STATUS.md).
 
-Debug and release packages from production commit `ca241cc` pass source
+The historical debug and release packages from production commit `ca241cc` pass source
 identity checks for all 106 embedded project modules, native helper ABI/export
 checks and staged/installed runtime self-tests. Each also opens the shared OT
 window under SDL's dummy driver and reaches the native Thumb bootstrap,

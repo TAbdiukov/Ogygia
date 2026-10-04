@@ -159,6 +159,25 @@ def test_ot_host_settings_apply_before_execution(lifecycle):
     assert lifecycle.host_settings['native_poll_cache'] is False
 
 
+@pytest.mark.parametrize('save_error', [None, OSError('cannot save phone state')])
+def test_ot_open_rom_waits_for_successful_storage_and_runtime_cleanup(lifecycle, monkeypatch, save_error):
+    from phoneemu import host_actions
+    lifecycle.save_error = save_error
+    original_window = cli.OT715Window
+    class SelectingWindow(original_window):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.open_firmware_path = 'selected.bif'
+    monkeypatch.setattr(cli, 'OT715Window', SelectingWindow)
+    monkeypatch.setattr(host_actions, 'launch_firmware', lambda path: lifecycle.events.append(('launch', path)))
+    assert lifecycle.invoke() == (1 if save_error else 0)
+    if save_error:
+        assert not any(isinstance(event, tuple) and event[0] == 'launch' for event in lifecycle.events)
+    else:
+        assert lifecycle.events[-1] == ('launch', 'selected.bif')
+        assert lifecycle.events.index('flash_save') < lifecycle.events.index('window_close') < lifecycle.events.index('trace_close')
+
+
 def test_ot_slot_actions_resume_and_reapply_current_host_policy(lifecycle, monkeypatch):
     import phoneemu.savestates
     import ot715.state
@@ -575,3 +594,107 @@ def test_trace_creation_error_is_reported_without_starting_the_machine(monkeypat
                         pytest.fail('Machine must not start without its trace'))
     assert cli.main(['external.dat', '--headless', '--output', str(tmp_path / 'output')]) == 1
     assert 'output is not writable' in capsys.readouterr().out
+
+
+def _select_rom_in_stopped_ot_window(lifecycle, monkeypatch, failure=None):
+    """Select a new ROM from the host pump after the original guest trapped."""
+    from phoneemu import host_actions
+    original_window = cli.OT715Window
+
+    def operation(label, action):
+        def wrapped():
+            action()
+            if failure == label:
+                raise OSError(f'{label} unavailable')
+        return wrapped
+
+    class SelectingWindow(original_window):
+        def set_savestates(self, store):
+            super().set_savestates(store)
+            machine = store.machine
+            machine.flash_bus.restore = operation('restore', machine.flash_bus.restore)
+            machine.flash.save = operation('save', machine.flash.save)
+            capture = machine.display.capture_if_dirty
+            def capture_with_failure(read):
+                capture(read)
+                if failure == 'capture':
+                    raise OSError('capture unavailable')
+            machine.display.capture_if_dirty = capture_with_failure
+            machine.host_audio = SimpleNamespace(close=operation(
+                'audio', lambda: lifecycle.events.append('audio_close')))
+            snapshot = machine.snapshot
+            def snapshot_with_failure():
+                value = snapshot()
+                if failure == 'snapshot':
+                    raise OSError('snapshot unavailable')
+                return value
+            machine.snapshot = snapshot_with_failure
+
+        def pump(self):
+            assert self.notice == 'unsupported guest peripheral'
+            assert len(lifecycle.run_calls) == 1
+            self.open_firmware_path = 'selected.bif'
+            return False
+
+        def close(self):
+            super().close()
+            if failure == 'window':
+                raise OSError('window unavailable')
+
+    if failure == 'summary':
+        write_text = Path.write_text
+        def refuse_summary(path, data, *args, **kwargs):
+            if path == lifecycle.output / 'summary.json':
+                raise OSError('summary unavailable')
+            return write_text(path, data, *args, **kwargs)
+        monkeypatch.setattr(Path, 'write_text', refuse_summary)
+    lifecycle.run_error = Trap('unsupported guest peripheral')
+    monkeypatch.setattr(cli, 'OT715Window', SelectingWindow)
+    monkeypatch.setattr(host_actions, 'launch_firmware',
+                        lambda path: lifecycle.events.append(('launch', path)))
+
+
+def test_stopped_ot_phone_opens_selected_rom_after_successful_shutdown(lifecycle, monkeypatch):
+    _select_rom_in_stopped_ot_window(lifecycle, monkeypatch)
+    assert lifecycle.invoke() == 1  # Preserve the old guest's diagnostic status.
+    assert lifecycle.summary()['result'] == 'unsupported guest peripheral'
+    assert lifecycle.summary()['exit_status'] == 1
+    assert len(lifecycle.run_calls) == 1
+    assert lifecycle.events[-1] == ('launch', 'selected.bif')
+    assert lifecycle.events.count(('launch', 'selected.bif')) == 1
+    assert (lifecycle.events.index('flash_save') < lifecycle.events.index('audio_close')
+            < lifecycle.events.index('window_close') < lifecycle.events.index('trace_close')
+            < lifecycle.events.index(('launch', 'selected.bif')))
+
+
+@pytest.mark.parametrize('failure', ['restore', 'save', 'capture', 'audio', 'window', 'snapshot', 'summary'])
+def test_stopped_ot_rom_handoff_refuses_shutdown_failures(lifecycle, monkeypatch, failure):
+    _select_rom_in_stopped_ot_window(lifecycle, monkeypatch, failure)
+    assert lifecycle.invoke() == 1
+    assert len(lifecycle.run_calls) == 1
+    assert not any(isinstance(event, tuple) and event[0] == 'launch' for event in lifecycle.events)
+    assert 'trace_close' in lifecycle.events
+    if failure != 'summary':
+        assert lifecycle.summary()['exit_status'] == 1
+        assert 'cleanup failed:' in lifecycle.summary()['result']
+    else:
+        assert not (lifecycle.output / 'summary.json').exists()
+
+
+@pytest.mark.parametrize('action', ['close', 'reset', 'headless'])
+def test_unselected_stopped_ot_phone_never_launches_rom(lifecycle, monkeypatch, action):
+    from phoneemu import host_actions
+    from ot715 import session
+    lifecycle.run_error = Trap('unsupported guest peripheral')
+    monkeypatch.setattr(host_actions, 'launch_firmware',
+                        lambda path: pytest.fail('No ROM was selected'))
+    if action == 'reset':
+        lifecycle.window_actions = ['reset_requested']
+        def restart(machine):
+            lifecycle.run_error = None
+            machine.profile = lifecycle.kwargs['profile']
+            return machine
+        monkeypatch.setattr(session, 'restart_phone', restart)
+    expected = 0 if action == 'reset' else 1
+    assert lifecycle.invoke(*(['--headless'] if action == 'headless' else [])) == expected
+    assert len(lifecycle.run_calls) == (2 if action == 'reset' else 1)

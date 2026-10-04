@@ -28,6 +28,28 @@ typedef struct pending_code_group {
     void *callbacks[32];
 } pending_code_group;
 
+/* Exact-address observers opt in to one sorted lookup. Stable linked nodes
+ * retain registration order while callbacks add or remove live consumers. */
+typedef struct sparse_code_node {
+    void *callback;
+    struct sparse_code_node *volatile next;
+    volatile u32 active;
+    u32 reserved;
+} sparse_code_node;
+typedef struct sparse_code_address { u64 address; sparse_code_node *head; } sparse_code_address;
+typedef struct sparse_code_state {
+    sparse_code_address *addresses;
+    u32 count;
+    volatile u32 stopped;
+    u32 meter_enabled;
+    u32 last_size;
+    u64 entries;
+    u64 last_address;
+    u64 last_seen_address;
+    u32 last_seen_size;
+    u32 last_seen_admitted;
+} sparse_code_state;
+
 typedef struct cached_mmio_state {
     void *read_callback;
     void *write_callback;
@@ -101,6 +123,47 @@ __declspec(dllexport) void phoneemu_pending_group_filter(
             ((code_callback)group->callbacks[index])(uc, address, size, (void *)0);
             if (group->stopped) return;
         }
+    }
+}
+
+__declspec(dllexport) u32 phoneemu_sparse_code_size(void) {
+    return (u32)sizeof(sparse_code_state);
+}
+
+__declspec(dllexport) void phoneemu_sparse_code_filter(
+    void *uc, u64 address, u32 size, void *context)
+{
+    sparse_code_state *state = (sparse_code_state *)context;
+    u32 low = 0, high = state->count, middle;
+    sparse_code_node *node;
+    state->stopped = 0;
+    if (state->meter_enabled) {
+        state->last_seen_address = address;
+        state->last_seen_size = size;
+        state->last_seen_admitted = 0;
+    }
+    while (low < high) {
+        middle = low + (high - low) / 2;
+        if (state->addresses[middle].address < address) low = middle + 1;
+        else high = middle;
+    }
+    if (low < state->count && state->addresses[low].address == address) {
+        node = state->addresses[low].head;
+        while (node) {
+            if (node->active) {
+                ((code_callback)node->callback)(uc, address, size, (void *)0);
+                if (state->stopped) return;
+            }
+            node = node->next;
+        }
+    }
+    /* These are admissions before the instruction, not committed work. Later
+     * memory callbacks or CPU corrections may still cancel the instruction. */
+    if (state->meter_enabled) {
+        state->entries++;
+        state->last_address = address;
+        state->last_size = size;
+        state->last_seen_admitted = 1;
     }
 }
 

@@ -77,7 +77,7 @@ def enter(machine):
     machine.cpu.branch(0x61CD)
 
 
-def test_original_handler_cannot_drain_the_next_frame_before_committed_return(handler):
+def test_original_handler_drains_a_new_coalesced_frame_before_committed_return(handler):
     timer = handler.frame_timer
     timer.advance(8)
     assert timer.frame_pending and timer.frame_events == 1
@@ -85,24 +85,27 @@ def test_original_handler_cannot_drain_the_next_frame_before_committed_return(ha
     step_until(handler, 0x61D6)  # Original initial status LDRH has consumed cause1.
     assert not timer.frame_pending and handler._frame_service_depth == 1
     allowed = bounded_board_ticks(handler, 100)
-    assert allowed == 7
+    assert allowed == 8
     timer.advance(allowed)
-    assert timer.ticks == 15 and bounded_board_ticks(handler, 100) == 0
+    assert timer.ticks == 16 and timer.frame_pending
+    assert timer.frame_events == 2 and bounded_board_ticks(handler, 100) == 7
     step_until(handler, 0x61F8)
-    assert handler.callbacks == [15]
+    # Original61F2 drains until8000 after its single6186 callback. Fresh
+    # causes coalesce here; there is no invented queue or second callback.
+    assert handler.callbacks == [16] and not timer.frame_pending
     handler.run(1, quantum=1)  # Commit original POP, pause before caller executes.
     assert handler.cpu.reg(15) == 0x00100000
     assert handler._frame_return_pending and handler._frame_service_depth == 1
-    assert bounded_board_ticks(handler, 100) == 0
+    assert bounded_board_ticks(handler, 100) == 8
     handler.run(1, quantum=1)  # The committed successor disarms the observer.
     assert not handler._frame_return_pending and handler._frame_service_depth == 0
-    assert bounded_board_ticks(handler, 100) == 1
-    timer.advance(1)
-    assert timer.frame_pending and timer.frame_events == 2
+    assert bounded_board_ticks(handler, 100) == 8
+    timer.advance(8)
+    assert timer.frame_pending and timer.frame_events == 3
     enter(handler)
     step_until(handler, 0x00100000)
     handler.run(1, quantum=1)
-    assert handler.callbacks == [15, 16]
+    assert handler.callbacks == [16, 24]
     assert not timer.frame_pending and handler._frame_service_depth == 0
 
 

@@ -8,6 +8,7 @@ import struct
 from phoneemu.errors import Trap
 from .key_sound_resources import PACKED_PARAMETERS
 from .key_sound_cleanup import KeySoundCleanupGuard
+from . import key_sound_prestart as prestart
 
 
 class KeySoundStream:
@@ -20,7 +21,7 @@ class KeySoundStream:
     CONTROL_SOURCES = (0x0309797E, 0x03097980)
     DATA_SOURCES = tuple(0x03097982 + 2 * index for index in range(9))
     RELEASE_SOURCES = tuple(0x03093FA4 + 2 * index for index in range(4))
-    CANCEL_RANGES = ((0x03CD8688, 0x03CD86EC), (0x03CD88F8, 0x03CD8938),
+    CANCEL_RANGES = ((0x03CD8624, 0x03CD86EC), (0x03CD88F8, 0x03CD8938),
                      (0x03CD85AA, 0x03CD861C), (0x03CB5146, 0x03CB518A))
 
     @staticmethod
@@ -47,6 +48,11 @@ class KeySoundStream:
         self.superseded = self.superseded_generation = 0
         self.cancelled = self.cancelled_generation = 0
         self.cancel_candidate = None
+        self.prestart_setup = self.prestart_cancel = None
+        self.prestart_released = None
+        self.prestart_cancellations = self.prestart_releases = 0
+        self.prestart_update = None
+        self.prestart_update_completions = 0
         self.cleanup = KeySoundCleanupGuard(self)
         self.code = [(start, machine.firmware.data[start - 0x03A00000:end - 0x03A00000])
                      for start, end in ((0x03C04B78, 0x03C04CFE),
@@ -58,6 +64,9 @@ class KeySoundStream:
         if self.inflight == packet:
             return True
         if self.is_start(packet):
+            return True
+        if (packet == self.RELEASE and self.prestart_cancel is not None
+                and not self.prestart_cancel['released']):
             return True
         if packet == self.CLEANUP and self.starts > self._terminal_count():
             return True
@@ -126,6 +135,8 @@ class KeySoundStream:
         m, mailbox = self.machine, self.machine.dsp_mailbox
         key = m.factory_fallback.key_sound_resources
         if (self.phase != 'idle' or self._terminal_count() != self.starts
+                or self.prestart_cancel is not None and not self.prestart_cancel['released']
+                or self.prestart_update is not None
                 or self.releases != self.starts or mailbox.sound_cleanup_completions != 1
                 or self.guard.sound_endpoint.acknowledgements != 1
                 or key.packed <= self.row_generation
@@ -176,6 +187,8 @@ class KeySoundStream:
         # Native key-tone service invokes this original cancellation callback
         # before terminal consumption. It has no message-ID argument;
         # bind its live request/allocation and original action6 arm/return.
+        if prestart.cancel_started(self, address):
+            return
         if self.phase != 'controlled':
             return
         m, cpu = self.machine, self.machine.cpu
@@ -201,6 +214,8 @@ class KeySoundStream:
                                      stopped=False, returned=False)
 
     def cancel_armed(self, uc, address, size, data):
+        if prestart.setup_armed(self, address) or prestart.cancel_armed(self, address):
+            return
         candidate = self.cancel_candidate
         m, cpu = self.machine, self.machine.cpu
         if candidate is None or cpu.reg(13) != candidate['stack'] - 8:
@@ -224,6 +239,8 @@ class KeySoundStream:
         candidate['deadline'] = cpu.reg(4)
 
     def cancel_returned(self, uc, address, size, data):
+        if prestart.cancel_returned(self, address):
+            return
         candidate = self.cancel_candidate
         if candidate is None:
             return
@@ -249,6 +266,9 @@ class KeySoundStream:
 
     def update_generation(self):
         """Bind original1918 to the acknowledged, stopped tone it supersedes."""
+        if ((self.prestart_cancel is not None or self.prestart_released is not None)
+                and self.phase == 'idle'):
+            return prestart.configuration_generation(self)
         if (self.phase not in ('stopped', 'released') or self.request_id is None
                 or self.starts != self.replies + self.cancelled
                 or self.starts != self.acknowledgements + self.cancelled
@@ -262,6 +282,9 @@ class KeySoundStream:
         return self.starts, self.request_id
 
     def update_completed(self, generation):
+        if len(generation) == 3 and generation[0] == 'prestart_configuration':
+            prestart.configuration_completed(self, generation)
+            return
         # Called only after this exact1918 producer returned and its copied
         # E100 queue token completed through the delayed mailbox. This records
         # an alternative terminal path, never a fabricated1919/E0E7 cleanup.
@@ -281,6 +304,11 @@ class KeySoundStream:
                            evidence='original1918 returned and copied0243,E100 completed',
                            **self.machine.context())
 
+    def update_failed(self, generation):
+        # A full native parameter queue grants no delayed completion token.
+        if generation is not None and len(generation) == 3 and generation[0] == 'prestart_configuration':
+            prestart.configuration_failed(self, generation)
+
     def validate(self, packet, sources):
         packet = tuple(packet)
         if any(type(word) is not int or not 0 <= word <= 0xFFFF for word in packet):
@@ -294,6 +322,9 @@ class KeySoundStream:
             if packet != self.terminal:
                 raise Trap('OT715 key sound stream reply lacks its terminal transaction')
             return True
+        if (packet == self.RELEASE and self.prestart_cancel is not None
+                and not self.prestart_cancel['released']):
+            return prestart.validate_release(self, sources)
         if self.is_start(packet):
             self._sources(packet, sources, self.START_SOURCES)
             self._start(packet)
@@ -388,6 +419,11 @@ class KeySoundStream:
             self.fifo = self._ring_bytes(self.allocation[2], self.start_cursor, self.start_retained) + PACKED_PARAMETERS
             self.request_id = packet[6] >> 8
             self.row_generation = self.machine.factory_fallback.key_sound_resources.packed
+            self.prestart_setup = None
+            self.prestart_released = None
+        elif (packet == self.RELEASE and self.prestart_cancel is not None
+              and not self.prestart_cancel['released']):
+            prestart.reserved(self)
         elif packet == self.CLEANUP:
             self.cleanup.reserve(sources[0][0])
         self.inflight = packet
@@ -426,8 +462,12 @@ class KeySoundStream:
             self.stops += 1
             self.phase = 'stopped'
         elif packet == self.RELEASE:
-            self.releases += 1
-            self.phase = 'idle' if self._terminal_count() == self.starts else 'released'
+            if (self.prestart_cancel is not None and self.prestart_cancel['reserved']
+                    and not self.prestart_cancel['released']):
+                prestart.received(self)
+            else:
+                self.releases += 1
+                self.phase = 'idle' if self._terminal_count() == self.starts else 'released'
         elif packet == self.CLEANUP:
             self.cleanup.complete()
             if self.releases == self.starts:
@@ -461,5 +501,11 @@ class KeySoundStream:
                     stops=self.stops, releases=self.releases, reply_pending=self.reply_pending,
                     superseded=self.superseded, superseded_generation=self.superseded_generation,
                     cancelled=self.cancelled, cancelled_generation=self.cancelled_generation,
+                    prestart_cancellations=self.prestart_cancellations,
+                    prestart_releases=self.prestart_releases,
+                    prestart_setup=self.prestart_setup, prestart_cancel=self.prestart_cancel,
+                    prestart_released=self.prestart_released,
+                    prestart_update=self.prestart_update,
+                    prestart_update_completions=self.prestart_update_completions,
                     cleanup=self.cleanup.snapshot(),
                     limitation='one original generated row-zero tone per native request; no rendered audio')

@@ -5,6 +5,7 @@ Original BIF firmware execution, both displays, native RTOS, input, storage and 
 ## Start here
 
 - [Display and host controls](controls.md).
+- [Change language through the original phone menu](language-instructions.md).
 - [Configuration reference](configuration.md).
 - [Validated emulator milestones](validation.md).
 - [Runtime discoveries](runtime-discoveries.md).

@@ -52,5 +52,6 @@ class PygameUI(SharedPhoneWindow):
         from .config import validate_scale
         from .splash import StartupSplash
         spec = PhoneWindowSpec("LG W5200", PhysicalKeyMap, tuple(VIRTUAL_ROWS),
-                               LABELS, validate_scale, splash_factory=StartupSplash)
+                               LABELS, validate_scale, splash_factory=StartupSplash,
+                               device_id='lg-w5200', text_input_supported=True)
         super().__init__(display, controls_config, emulation_config, spec=spec, host_settings=host_settings)

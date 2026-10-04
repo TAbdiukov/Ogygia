@@ -121,6 +121,7 @@ def test_sim_button_and_state_label_leave_phone_input_unchanged(startup_ui):
     ui, now = startup_ui
     pg = ui.pg
     before = lcd_pixels(ui)
+    ui.menu_open, ui.menu_group = True, "phone"
     for _ in range(2):
         pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center))
     assert ui.poll() == []
@@ -149,14 +150,15 @@ def test_actions_live_beside_emulation_and_labels_fit(tmp_path, monkeypatch, sca
         ui.present()
         assert set(ui.menu_items)=={"secondary","scale","allow_any","at","numpad",
                                    "rotation","save_state","state_slot","load_state"}
-        toolbar=[ui.delete_button,ui.reset_button,ui.sim_button,ui.menu_button]
-        for i,rect in enumerate(toolbar):
+        tabs = list(ui.menu_tabs.values())
+        for index, rect in enumerate(tabs):
             assert ui.screen.get_rect().contains(rect)
             assert not rect.colliderect(ui.main_rect)
-            if i: assert toolbar[i-1].right < rect.left
-        assert all(rect.top==ui.menu_button.top for rect in toolbar)
+            assert all(not rect.colliderect(other) for other in tabs[index + 1:])
+        assert all(rect.top == ui.menu_button.top for rect in tabs)
         assert ui.screen.get_rect().contains(ui.menu_rect)
         assert ui.sim_button.contains(ui.small.render(ui.sim_label, True, "white").get_rect(center=ui.sim_button.center))
+        assert set(ui.phone_items) == {'delete_nvram', 'reset', 'sim', 'language'}
         assert not ui.menu_open
         assert len(ui.buttons) == 28
     finally:

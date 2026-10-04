@@ -4,6 +4,7 @@ Only cheap host-side filters/ring writes move to C. ARM7 compatibility decoding,
 validation, traps, MMIO cancellation and exception propagation remain unchanged.
 Missing/incompatible native helpers retain the complete Python implementation.
 """
+import bisect
 import ctypes
 from pathlib import Path
 import sys
@@ -37,6 +38,23 @@ class _PendingGroupState(ctypes.Structure):
     _fields_ = [('active', ctypes.c_uint32), ('count', ctypes.c_uint32),
                 ('stopped', ctypes.c_uint32), ('reserved', ctypes.c_uint32),
                 ('callbacks', ctypes.c_void_p * 32)]
+
+
+class _SparseCodeNode(ctypes.Structure):
+    _fields_ = [('callback', ctypes.c_void_p), ('next', ctypes.c_void_p),
+                ('active', ctypes.c_uint32), ('reserved', ctypes.c_uint32)]
+
+
+class _SparseCodeAddress(ctypes.Structure):
+    _fields_ = [('address', ctypes.c_uint64), ('head', ctypes.c_void_p)]
+
+
+class _SparseCodeState(ctypes.Structure):
+    _fields_ = [('addresses', ctypes.c_void_p), ('count', ctypes.c_uint32),
+                ('stopped', ctypes.c_uint32), ('meter_enabled', ctypes.c_uint32),
+                ('last_size', ctypes.c_uint32), ('entries', ctypes.c_uint64),
+                ('last_address', ctypes.c_uint64), ('last_seen_address', ctypes.c_uint64),
+                ('last_seen_size', ctypes.c_uint32), ('last_seen_admitted', ctypes.c_uint32)]
 
 
 class _CachedMMIOState(ctypes.Structure):
@@ -108,6 +126,15 @@ def _load_library():
         library.phoneemu_pending_group_filter.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
             ctypes.c_uint32, ctypes.c_void_p]
         library.phoneemu_pending_group_filter.restype = None
+    if (hasattr(library, 'phoneemu_sparse_code_filter')
+            and hasattr(library, 'phoneemu_sparse_code_size')):
+        library.phoneemu_sparse_code_size.argtypes = []
+        library.phoneemu_sparse_code_size.restype = ctypes.c_uint32
+        if library.phoneemu_sparse_code_size() != ctypes.sizeof(_SparseCodeState):
+            raise ValueError('native sparse-code layout differs; rebuild the helper')
+        library.phoneemu_sparse_code_filter.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+            ctypes.c_uint32, ctypes.c_void_p]
+        library.phoneemu_sparse_code_filter.restype = None
     cached_exports = ('phoneemu_cached_mmio_size', 'phoneemu_cached_mmio_read',
                       'phoneemu_cached_mmio_write')
     if all(hasattr(library, name) for name in cached_exports):
@@ -207,6 +234,7 @@ class PendingCodeGroup:
         self._members = []
         self._callbacks = []
         self._dispatching = False
+        self._sparse_meter = None
         self.hook = None
 
     def add(self, callback):
@@ -236,6 +264,8 @@ class PendingCodeGroup:
             original_stop = engine.emu_stop
             def stopped():
                 self._state.stopped = 1
+                if self._sparse_meter is not None:
+                    self._sparse_meter.publish_stopped(address, size)
                 return original_stop()
             def reject_reentry(*args, **kwargs):
                 raise RuntimeError('Recursive emu_start during pending-group dispatch is unsupported')
@@ -246,6 +276,8 @@ class PendingCodeGroup:
                 callback(engine, address, size, None)
             except BaseException:
                 self._state.stopped = 1
+                if self._sparse_meter is not None:
+                    self._sparse_meter.publish_stopped(address, size)
                 raise
             finally:
                 # Do not overwrite a persistent method replacement installed
@@ -275,6 +307,173 @@ class PendingCodeGroup:
             self.uc.hook_del(self.hook)
             self.hook = None
             self._callbacks.clear()
+
+
+class SparseCodeHandle:
+    """Opaque exact-address registration; delete through its owning engine."""
+    def __init__(self, owner, node):
+        self.owner, self.node = owner, node
+
+    @property
+    def active(self):
+        return bool(self.node.active)
+
+    def close(self):
+        self.node.active = 0
+
+
+class SparseCodeHooks:
+    """Explicit exact-address observers before later ordinary code observers.
+
+    A sorted native address table replaces Unicorn's linear hook-list scan.
+    Stable nodes preserve live deletion and registration order at each PC.
+    Stops must use the supplied live emu_stop method, as in PendingCodeGroup;
+    cached/class/direct native stop bypasses are outside this opt-in contract.
+    Recursive emu_start and whole-dispatcher close during a callback are
+    rejected. Host instruction admission meters are optional and do not claim
+    committed instructions. No CPU instructions or device state are replaced.
+    """
+    ADDRESS_LIMIT = 1024
+    CALLBACK_LIMIT = 4096
+
+    def __init__(self, helper, uc):
+        self.helper, self.uc = helper, uc
+        self._table = (_SparseCodeAddress * self.ADDRESS_LIMIT)()
+        self._state = _SparseCodeState(addresses=ctypes.addressof(self._table))
+        self._pcs, self._nodes, self._callbacks = [], [], []
+        self._heads, self._tails = {}, {}
+        self._dispatching = False
+        self.hook = helper._register(uc, UC_HOOK_CODE,
+            helper.library.phoneemu_sparse_code_filter, ctypes.byref(self._state), (self,))
+        self._original_add, self._original_del = uc.hook_add, uc.hook_del
+        self._missing = object()
+        self._saved_add = uc.__dict__.get('hook_add', self._missing)
+        self._saved_del = uc.__dict__.get('hook_del', self._missing)
+
+        def added(htype, callback, user_data=None, begin=1, end=0, aux1=0, aux2=0):
+            # Match the public Unicorn signature, including argument errors;
+            # an exact-PC fast path must not discard unknown/duplicate args.
+            if (htype == UC_HOOK_CODE and type(begin) is int and type(end) is int
+                    and begin == end and 0 <= begin <= 0xFFFFFFFFFFFFFFFF):
+                return self.add(begin, callback, user_data)
+            return self._original_add(htype, callback, user_data, begin, end, aux1, aux2)
+
+        def deleted(handle):
+            if isinstance(handle, SparseCodeHandle):
+                if handle.owner is not self:
+                    raise ValueError('Sparse code handle belongs to another engine')
+                handle.close()
+                return
+            return self._original_del(handle)
+
+        self._added, self._deleted = added, deleted
+        uc.hook_add, uc.hook_del = added, deleted
+
+    def add(self, address, callback, user_data=None):
+        if self.hook is None:
+            raise RuntimeError('Cannot add to a closed sparse-code dispatcher')
+        if not callable(callback):
+            raise TypeError('Sparse code callback must be callable')
+        if type(address) is not int or not 0 <= address <= 0xFFFFFFFFFFFFFFFF:
+            raise ValueError('Sparse code address must fit u64')
+        if len(self._nodes) >= self.CALLBACK_LIMIT:
+            raise ValueError('Sparse dispatcher callback limit reached')
+        if address not in self._heads and len(self._pcs) >= self.ADDRESS_LIMIT:
+            raise ValueError('Sparse dispatcher address limit reached')
+        node = _SparseCodeNode(active=1)
+
+        @binding.uccallback(self.uc, binding.HOOK_CODE_CFUNC)
+        def guarded(engine, pc, size, unused):
+            if self._dispatching:
+                self._state.stopped = 1
+                self.publish_stopped(pc, size)
+                raise RuntimeError('Reentrant sparse-code dispatch is unsupported')
+            missing = object()
+            saved_stop = engine.__dict__.get('emu_stop', missing)
+            saved_start = engine.__dict__.get('emu_start', missing)
+            original_stop = engine.emu_stop
+            def stopped():
+                self._state.stopped = 1
+                self.publish_stopped(pc, size)
+                return original_stop()
+            def reject_reentry(*args, **kwargs):
+                raise RuntimeError('Recursive emu_start during sparse-code dispatch is unsupported')
+            engine.emu_stop, engine.emu_start = stopped, reject_reentry
+            self._dispatching = True
+            try:
+                callback(engine, pc, size, user_data)
+            except BaseException:
+                self._state.stopped = 1
+                self.publish_stopped(pc, size)
+                raise
+            finally:
+                for name, wrapper, saved in (
+                        ('emu_stop', stopped, saved_stop),
+                        ('emu_start', reject_reentry, saved_start)):
+                    if engine.__dict__.get(name) is wrapper:
+                        if saved is missing:
+                            delattr(engine, name)
+                        else:
+                            setattr(engine, name, saved)
+                self._dispatching = False
+
+        node.callback = ctypes.cast(guarded, ctypes.c_void_p)
+        if address in self._heads:
+            self._tails[address].next = ctypes.addressof(node)
+        else:
+            self._heads[address] = node
+            bisect.insort(self._pcs, address)
+            for index, pc in enumerate(self._pcs):
+                self._table[index] = _SparseCodeAddress(pc, ctypes.addressof(self._heads[pc]))
+            self._state.count = len(self._pcs)
+        self._tails[address] = node
+        self._nodes.append(node)
+        self._callbacks.append(guarded)
+        return SparseCodeHandle(self, node)
+
+    @property
+    def instruction_entries(self):
+        return self._state.entries
+
+    def reset_meter(self, *, enabled=True):
+        if type(enabled) is not bool:
+            raise ValueError('Sparse admission meter selection must be boolean')
+        self._state.meter_enabled = enabled
+        self._state.entries = self._state.last_address = self._state.last_size = 0
+        self._state.last_seen_address = self._state.last_seen_size = 0
+        self._state.last_seen_admitted = 0
+
+    def publish_stopped(self, address, size):
+        if self._state.meter_enabled:
+            self._state.last_seen_address, self._state.last_seen_size = address, size
+            self._state.last_seen_admitted = 0
+
+    def meter_snapshot(self):
+        state = self._state
+        return dict(enabled=bool(state.meter_enabled), entries=state.entries,
+            last_address=state.last_address, last_size=state.last_size,
+            last_seen_address=state.last_seen_address, last_seen_size=state.last_seen_size,
+            last_seen_admitted=bool(state.last_seen_admitted),
+            meaning='preinstruction admissions; later MMIO/CPU aborts require reconciliation')
+
+    def close(self):
+        if self._dispatching:
+            raise RuntimeError('Cannot close sparse-code dispatcher during dispatch')
+        if self.hook is None:
+            return
+        for node in self._nodes:
+            node.active = 0
+        self._original_del(self.hook)
+        self.hook = None
+        for name, wrapper, saved in (
+                ('hook_add', self._added, self._saved_add),
+                ('hook_del', self._deleted, self._saved_del)):
+            if self.uc.__dict__.get(name) is wrapper:
+                if saved is self._missing:
+                    delattr(self.uc, name)
+                else:
+                    setattr(self.uc, name, saved)
+        self._callbacks.clear()
 
 
 class FilteredMemoryReadHook:
@@ -444,6 +643,7 @@ class NativeHooks:
         self.alignment = "disabled"
         self.history = None
         self.pending_group = None
+        self.sparse_code = None
         if mode != "python":
             try:
                 self.library, self.path = _load_library()
@@ -515,6 +715,22 @@ class NativeHooks:
             self.library.phoneemu_pending_group_filter, ctypes.byref(group._state), (group,))
         self.pending_group = group
         return group
+
+    @property
+    def sparse_code_available(self):
+        return (self.available and hasattr(self.library, 'phoneemu_sparse_code_filter')
+                and hasattr(self.library, 'phoneemu_sparse_code_size'))
+
+    def enable_sparse_code_hooks(self, uc):
+        """Opt in before exact-PC registration; old helpers retain ordinary hooks."""
+        if self.sparse_code is not None:
+            raise RuntimeError('Sparse-code dispatcher is already installed')
+        if not self.sparse_code_available:
+            return None
+        self.sparse_code = SparseCodeHooks(self, uc)
+        if self.pending_group is not None:
+            self.pending_group._sparse_meter = self.sparse_code
+        return self.sparse_code
 
     def pending_code_hook(self, uc, callback):
         """Observe the next actual instruction after arm(), even in cached code.
@@ -646,6 +862,7 @@ class NativeHooks:
                   "block_history": "native" if self.history is not None else "python",
                   "pending_code": "native" if self.pending_code_available else "python",
                   "pending_code_group": 'native' if self.pending_group is not None else 'separate',
+                  "sparse_code": 'native' if self.sparse_code is not None else 'separate',
                   "cached_mmio": "native" if self.cached_mmio_available else "python",
                   "filtered_read": "native" if self.filtered_read_available else "python"}
         if self.path is not None:

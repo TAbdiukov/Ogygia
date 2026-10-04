@@ -1,0 +1,162 @@
+"""Host menus show device instructions and retire a phone before ROM launch."""
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from phoneemu import host_actions
+from ot715.input import Keypad
+from ot715.window import OT715Window
+
+
+def test_bundled_guides_keep_each_verified_phone_route_separate():
+    lg = host_actions.language_guide('lg-w5200')
+    ot = host_actions.language_guide('alcatel-ot715')
+    assert any('F1 (Menu) > phone 4 (Settings) > phone 3 (Phone settings) > phone 4 (Language)' in step for step in lg)
+    assert any('Tools' in step for step in ot)
+    assert any('Backspace (C)' in step and 'saves' in step for step in ot)
+    assert not any('Tools' in step for step in lg)
+    assert host_actions.language_guide('../alcatel-ot715') is None
+
+
+@pytest.mark.parametrize('content', [None, '{', '[]', '{"device_id": "future-phone", "steps": []}',
+                                     '{"device_id": "other", "steps": ["Wrong phone"]}'])
+def test_missing_or_malformed_optional_guides_are_unavailable(tmp_path, monkeypatch, content):
+    monkeypatch.setattr(host_actions, 'definition_directory', lambda: tmp_path)
+    folder = tmp_path / 'alcatel-ot715'
+    folder.mkdir()
+    if content is not None:
+        (folder / 'language-guide.json').write_text(content, encoding='utf8')
+    assert host_actions.language_guide('alcatel-ot715') is None
+
+
+def test_future_bundled_device_can_add_instructions_without_renderer_edits(tmp_path, monkeypatch):
+    from phoneemu import device_definition
+    monkeypatch.setattr(host_actions, 'definition_directory', lambda: tmp_path)
+    monkeypatch.setattr(device_definition, 'device_ids', lambda: ('future-phone',))
+    folder = tmp_path / 'future-phone'
+    folder.mkdir()
+    (folder / 'language-guide.json').write_text(json.dumps(dict(device_id='future-phone', steps=['Open Settings.'])))
+    assert host_actions.language_guide('future-phone') == ('Open Settings.',)
+
+
+def test_new_rom_launch_uses_detection_without_old_phone_specific_arguments(tmp_path, monkeypatch):
+    image = tmp_path / 'other phone.dat'
+    image.write_bytes(b'external fixture')
+    args = host_actions.firmware_command(image)
+    assert args == [host_actions.sys.executable, str(Path(host_actions.__file__).resolve().parents[2] / 'run.py'), str(image)]
+    monkeypatch.setattr(host_actions.sys, 'frozen', True, raising=False)
+    assert host_actions.firmware_command(image) == [host_actions.sys.executable, str(image)]
+    with pytest.raises(ValueError, match='existing firmware'):
+        host_actions.firmware_command(tmp_path / 'missing')
+
+
+@pytest.fixture
+def ui(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    window = OT715Window(SimpleNamespace(frames={}), Keypad(), scale=1)
+    window.pg.event.clear()
+    yield window
+    window.close()
+
+
+def click(ui, rect):
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONUP, button=1, pos=rect.center))
+    return ui.poll()
+
+
+def test_top_menu_has_no_visible_reset_sim_toolbar_and_closes_owned_contacts(ui):
+    pg = ui.pg
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
+    assert ui.poll()
+    assert click(ui, ui.menu_tabs['phone'])
+    assert ui.menu_group == 'phone' and ui.menu_open
+    assert not ui.keymap.pressed and not ui.host_commands
+    ui.present()
+    assert set(ui.menu_tabs) == {'file', 'emulation', 'phone'}
+
+
+def test_language_help_is_host_only_and_blocks_phone_and_state_shortcuts(ui):
+    click(ui, ui.menu_tabs['phone'])
+    assert click(ui, ui.phone_items['language']) == []
+    ui.present()
+    assert ui.language_help_open and ui.screen.get_rect().contains(ui.language_help_rect)
+    for key in (ui.pg.K_1, ui.pg.K_F2, ui.pg.K_F3, ui.pg.K_F4):
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=key))
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYUP, key=key))
+    assert ui.poll() == [] and not ui.host_commands and not ui.keymap.pressed
+    assert ui.state_slot == 1
+    click(ui, ui.language_close_rect)
+    assert not ui.language_help_open and not ui.menu_open
+
+
+def test_missing_language_help_is_still_a_usable_host_dialog(ui):
+    ui.language_steps = None
+    click(ui, ui.menu_tabs['phone'])
+    click(ui, ui.phone_items['language'])
+    ui.present()
+    assert ui.language_help_open and not ui.host_commands
+    click(ui, ui.language_close_rect)
+    assert not ui.menu_open
+
+
+def test_ot_c_and_phone_are_at_down_level(ui):
+    buttons = {key: rect for rect, key, _ in ui.buttons}
+    assert buttons['back'].top == buttons['down'].top == buttons['phone'].top
+    assert buttons['back'].top > buttons['up'].top
+
+
+def test_global_allow_any_is_opt_in_and_unsupported_ot_typing_explains_it(ui):
+    assert not ui.allow_any
+    click(ui, ui.menu_tabs['emulation'])
+    click(ui, ui.menu_items['allow_any'])
+    click(ui, ui.menu_tabs['emulation'])
+    assert ui.allow_any and 'not supported' in ui.notice
+    ui.host_commands.clear()
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.TEXTINPUT, text='Hello'))
+    assert ui.poll() == [] and not ui.host_commands and not ui.keypad.held_keys
+    ui.rebind(SimpleNamespace(frames={}), Keypad())
+    assert ui.allow_any
+    # A supported physical contact continues to work while the hack is enabled.
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_2))
+    ui.pump()
+    assert ui.keypad.held_keys == {'2'}
+
+
+def test_file_cancel_keeps_phone_and_failed_dialog_reports_notice(ui, monkeypatch):
+    monkeypatch.setattr(host_actions, 'choose_firmware', lambda: None)
+    click(ui, ui.menu_tabs['file'])
+    click(ui, ui.file_items['open_firmware'])
+    assert not ui.closed and ui.open_firmware_path is None
+    def fail():
+        raise OSError('dialog unavailable')
+    monkeypatch.setattr(host_actions, 'choose_firmware', fail)
+    click(ui, ui.menu_tabs['file'])
+    click(ui, ui.file_items['open_firmware'])
+    assert not ui.closed and 'dialog unavailable' in ui.notice
+
+
+def test_file_selection_retires_window_without_launching_before_phone_cleanup(ui, tmp_path, monkeypatch):
+    image = tmp_path / 'another.dat'
+    image.write_bytes(b'external fixture')
+    monkeypatch.setattr(host_actions, 'choose_firmware', lambda: str(image))
+    monkeypatch.setattr(host_actions, 'launch_firmware', lambda path: pytest.fail('The window must not launch before phone cleanup'))
+    click(ui, ui.menu_tabs['file'])
+    click(ui, ui.file_items['open_firmware'])
+    assert ui.closed and ui.open_firmware_path == str(image)
+
+
+@pytest.mark.parametrize('method', ['mouse', 'keyboard'])
+def test_close_from_file_menu_stops_later_phone_events_in_same_batch(ui, method):
+    pg = ui.pg
+    click(ui, ui.menu_tabs['file'])
+    if method == 'mouse':
+        pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=ui.file_items['close'].center))
+    else:
+        ui.menu_focus = 1
+        pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_2))
+    assert ui.poll() == []
+    assert ui.closed and not ui.keymap.pressed and not ui.host_commands

@@ -7,6 +7,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 ## Start here
 
 - [OT-715 host window](ot715-host-window.md).
+- [Change language through the original phone menu](language-instructions.md).
 - [Original OT-715 boot with a local SIM](ot715-interactive-boot.md).
 - [Original no-SIM startup and guarded DSP transaction order](ot715-no-sim-dsp-startup.md).
 - [OT-715 startup timing and performance](ot715-host-performance.md).
@@ -16,6 +17,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [OT-715 special keypad contacts](ot715-special-keys.md).
 - [OT-715 NOR, persistence and the missing resource tail](ot715-flash.md).
 - [Native settings persistence candidates and restart verification](ot715-native-settings-persistence.md).
+- [Repeatable native game and persistence validation](ot715-milestone-validation.md).
 
 Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to load. The phone contact previously bound to F2 is now **F10**; LG's right softkey/Back is **F11**. See [save states](../../shared/save-states.md) and [host preferences](../../shared/device-contracts.md). PC Numpad7 sends phone digit 1 by default; choose Original in Emulation to follow PC digit labels. Rotation controls are hidden by default; enable them in Emulation or use `--host-set rotation_controls=true` for sideways game output.
 
@@ -39,6 +41,9 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [W5200 regression evidence during OT-715 bring-up](ot715-bringup-regression.md).
 - [OT-715 calendar and capacity resource policies](ot715-calendar-storage-resources.md).
 - [OT-715 provisional clock resource data](ot715-clock-resources.md).
+- [Native clock calibration and physical frequency limits](ot715-clock-calibration-evidence.md).
+- [Startup measurement and bounded work-rate search](ot715-boot-measurement.md).
+- [Acknowledged frame pacing and repeated startup artwork](ot715-elapsed-frame-boundary.md).
 - [OT-715 disabled E2 comparator bank](ot715-comparators.md).
 - [OT-715 bounded detection thresholds](ot715-detection-resources.md).
 - [OT-715 display and input evidence](ot715-display-input.md).

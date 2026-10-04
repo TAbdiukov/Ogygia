@@ -4,7 +4,7 @@
   "id": "alcatel-ot715",
   "display_name": "Alcatel OT-715",
   "entrypoints": {"cli": "ot715.cli:main", "parser": "ot715.cli:build_parser", "machine": "ot715.machine:OT715Machine", "settings": "ot715.profile:load_profile", "detector": "ot715.hardware:matches_firmware", "state_adapter": "ot715.state:state_adapter"},
-  "cpu": {"architecture": "ARMv4T", "silicon": "ARM7TDMI", "backend": "TI925T", "clock_hz": null, "confidence": "STRONG INFERENCE", "implementation": "src/ot715/machine.py:OT715Machine", "evidence": ["docs/devices/alcatel-ot715/ot715-bringup.md", "docs/shared/architecture.md"]},
+  "cpu": {"architecture": "ARMv4T", "silicon": null, "silicon_confidence": "UNKNOWN", "silicon_hypothesis": "ARM7TDMI", "silicon_hypothesis_confidence": "TENTATIVE", "backend": "TI925T", "clock_hz": null, "confidence": "STRONG INFERENCE", "implementation": "src/ot715/machine.py:OT715Machine", "evidence": ["docs/devices/alcatel-ot715/ot715-bringup.md", "docs/devices/alcatel-ot715/ot715-clock-calibration-evidence.md", "docs/shared/architecture.md"]},
   "firmware": {"formats": ["raw OT-715 vector layout"], "bundled": false, "compatibility_sha256": "00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462", "confidence": "CONFIRMED", "implementation": "src/ot715/hardware.py:matches_firmware", "evidence": ["docs/devices/alcatel-ot715/ot715-bringup.md", "docs/devices/alcatel-ot715/ot715-detection-resources.md"]},
   "memory": [
     {"name": "raw image, physical NOR, code alias and reset remap", "confidence": "STRONG INFERENCE", "implementation": "src/ot715/machine.py:OT715Machine.__init__", "symbol_authority": "src/ot715/hardware.py", "evidence": ["docs/devices/alcatel-ot715/ot715-bringup.md", "docs/devices/alcatel-ot715/ot715-flash-bus.md"]}
@@ -21,7 +21,7 @@
     {"name": "offline DSP and local SIM", "confidence": "TENTATIVE", "implementation": "src/ot715/dsp_mailbox.py; src/ot715/aux_serial.py", "cellular_calls": false, "evidence": ["docs/devices/alcatel-ot715/ot715-dsp-mailbox.md", "docs/devices/alcatel-ot715/ot715-no-sim-dsp-startup.md", "docs/devices/alcatel-ot715/ot715-local-sim-controls.md"]},
     {"name": "original startup SEQ with empirical modal percussion", "confidence": "TENTATIVE", "implementation": "src/ot715/sequence.py; src/ot715/synthesis.py; src/ot715/sound_endpoint.py", "enabled_by_default": true, "disable_option": "--mute", "evidence": ["docs/devices/alcatel-ot715/ot715-startup-audio.md", "docs/devices/alcatel-ot715/ot715-sound-endpoint.md"]}
   ],
-  "host_defaults": {"numpad_arrangement": "phone", "rotation_controls": false, "rotation": 0, "save_state_directory": "savestates", "timing_mode": "auto", "native_poll_cache": true},
+  "host_defaults": {"numpad_arrangement": "phone", "rotation_controls": false, "rotation": 0, "save_state_directory": "savestates", "timing_mode": "auto", "native_poll_cache": true, "allow_any_input": false},
   "model_settings": {"example": "profiles/alcatel-ot715.json", "reference": "docs/devices/alcatel-ot715/ot715-bringup.md", "policy": "OT profile fields are validated by OT715Profile; speculative clock and flash policies remain model-specific."},
-  "documentation": {"index": "docs/devices/alcatel-ot715/README.md", "status": "OT715_STATUS.md", "shared": "docs/shared/README.md"}
+  "documentation": {"index": "docs/devices/alcatel-ot715/README.md", "status": "OT715_STATUS.md", "shared": "docs/shared/README.md", "language": "docs/devices/alcatel-ot715/language-instructions.md"}
 }

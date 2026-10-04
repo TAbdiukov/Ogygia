@@ -9,6 +9,9 @@ from phoneemu.sim_card import DEFAULT_OPERATOR_NAME
 class OT715Profile:
     machine: str = 'alcatel-ot715'
     quantum: int = 1000
+    # Experimental compatibility work/batching policies, not oscillator Hz.
+    cpu_work_scale: str | int = 1
+    cpu_slice_divisor: int = 1
     ticks_per_quantum: int = 1
     frame_interval: int = 32
     free_counter_ratio: str | int = '6144/325'
@@ -27,6 +30,8 @@ class OT715Profile:
 
     def __post_init__(self):
         from .timers import Timers
+        from .clock import VirtualClock
+        VirtualClock(work_scale=self.cpu_work_scale, slice_divisor=self.cpu_slice_divisor)
         # Reuse the device's rate validation; this does not advance guest time.
         Timers(free_counter_ratio=self.free_counter_ratio)
         if self.machine != 'alcatel-ot715':
