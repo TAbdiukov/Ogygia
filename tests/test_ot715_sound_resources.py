@@ -239,3 +239,140 @@ def test_original_queue_success_or_full_result_controls_one_packet_authorization
             assert sound.read(slot, 4) == bytes.fromhex('430200e1')
     finally:
         sound.uc.hook_del(hook)
+
+
+def native_update_parameters(machine, *, mode=11, index=0, task=0x19A0,
+                             event=0x1918, outer_return=None, stop=0x03C02EF4):
+    """Isolated native1918 caller/stack, not a replacement sound function."""
+    machine.memory.map(MemoryRegion(0, 0x60000, 'original copied queue code', 'rwx', 0))
+    machine.write(0, machine.firmware.data[0x507188:0x567188])
+    machine.w32(0x25D4, task)
+    stack, packet = 0x03090000, 0x03001000
+    machine.cpu.set_reg(13, stack)
+    machine.cpu.set_reg(4, 0x0307EB94)
+    machine.cpu.set_reg(5, 0x0307EB84)
+    machine.cpu.set_reg(6, 0)
+    machine.cpu.set_reg(7, 1)
+    machine.w32(stack + 0x10, packet)
+    machine.write(packet + 12, event.to_bytes(2, 'little'))
+    machine.write(0x0307EB98, bytes((mode,)))
+    machine.write(0x0307EB9B, b'\x08')
+    machine.write(0x0307EBA1, bytes((3, index)))
+    machine.write(0x0307EBE1, b'\x03')
+    machine.write(0x0307EBF8, b'\0\x83\0\0')
+
+    def reached(uc, address, size, data):
+        machine.pending = ('stop', 'original1918 sound update reached')
+        uc.emu_stop()
+
+    hook = machine._code_hook(reached, stop)
+    def altered_caller(uc, address, size, data):
+        machine.cpu.set_reg(14, outer_return)
+    caller_hook = (machine._code_hook(altered_caller, 0x03C02ED4)
+                   if outer_return is not None else None)
+    try:
+        machine.cpu.branch(0x03C045BD)
+        assert machine.run(1, quantum=2000) == 'original1918 sound update reached'
+    finally:
+        machine.uc.hook_del(hook)
+        if caller_hook is not None: machine.uc.hook_del(caller_hook)
+
+
+def test_original1918_caller_consumes_existing_mode11_signed_column_zero(sound):
+    native_update_parameters(sound)
+    guard = sound.factory_fallback.sound_resources
+    assert sound.cpu.reg(0) == 0  # The actual LDRSB result, not a supplied return.
+    assert sound.cpu.reg(1) == guard.fields[0][0] + 121
+    assert guard.update_candidate['reads'] == [0] and guard.update_reads == 1
+    assert guard.signed_requests == guard.signed_enqueued == 0
+    assert sound.read(0x03A00000, len(sound.firmware.data)) == sound.firmware.data
+
+
+@pytest.mark.parametrize('arguments', [dict(mode=10), dict(mode=12), dict(index=1),
+                                     dict(index=7), dict(task=0x19A1), dict(event=0x1919)])
+def test_other_updates_cannot_receive_mode11_zero_row(sound, arguments):
+    with pytest.raises(Trap, match='exact native1918 mode11 index-zero caller'):
+        native_update_parameters(sound, **arguments)
+    assert sound.factory_fallback.sound_resources.update_candidate is None
+    assert sound.factory_fallback.sound_resources.update_reads == 0
+
+
+@pytest.mark.parametrize('outer_return', [0x03C04EBD, 0x03C044F1, 0x00100001])
+def test_other_native_outer_callers_cannot_reuse1918_update_authorization(sound, outer_return):
+    with pytest.raises(Trap, match='exact native1918 mode11 index-zero caller'):
+        native_update_parameters(sound, outer_return=outer_return)
+    assert sound.factory_fallback.sound_resources.update_candidate is None
+
+
+@pytest.mark.parametrize('mutation', ['pointer', 'column', 'code', 'literal', 'caller'])
+def test_native1918_update_rejects_changed_row_or_original_contract(sound, mutation):
+    native_update_parameters(sound)
+    guard = sound.factory_fallback.sound_resources
+    if mutation in ('code', 'literal'):
+        address = 0x03C02F72 if mutation == 'code' else 0x03C03034
+        original = sound.read(address, 1)
+        sound.write(address, bytes((original[0] ^ 1,)))
+        try:
+            with pytest.raises(Trap, match='native update code changed'):
+                guard.validate()
+        finally:
+            sound.write(address, original)
+        return
+    sound.cpu.branch(0x03C02F73)
+    sound.cpu.set_reg(3, 10)
+    if mutation == 'pointer': sound.cpu.set_reg(1, guard.fields[0][0])
+    elif mutation == 'column': sound.cpu.set_reg(3, 9)
+    else: sound.cpu.set_reg(13, sound.cpu.reg(13) + 4)
+    with pytest.raises(Trap, match='unsupplied row or column|native caller continuation'):
+        guard.update_row_load(None, 0x03C02F72, 2, None)
+    assert guard.update_reads == 1
+
+
+@pytest.mark.parametrize('full', [False, True])
+def test_original1918_signed_producer_requires_successful_copied_queue_and_return(sound, full):
+    native_update_parameters(sound)
+    sound.memory.map(MemoryRegion(0x06002000, 0x1000, 'fixture IRQ gate', 'rw', 0))
+    slot = 0x0307EC98
+    sound.w32(0x0307EF98, slot)
+    sound.w32(0x0307EF94, slot + (10 if full else 32))
+    sound.w32(0x0307EF90, 0)
+    def returned(uc, address, size, data):
+        sound.pending = ('stop', 'original1918 update returned')
+        uc.emu_stop()
+    hook = sound._code_hook(returned, 0x03C045C6)
+    try:
+        assert sound.run(1, quantum=2000) == 'original1918 update returned'
+        guard = sound.factory_fallback.sound_resources
+        assert guard.update_reads == 2 and guard.updates == 1
+        assert guard.update_candidate is guard.signed_candidate is None
+        assert guard.signed_requests == 1
+        assert guard.signed_enqueued == (0 if full else 1)
+        assert guard.signed_queue == ([] if full else [slot + 6])
+        assert sound.read(slot, 6) == bytes.fromhex('5e0300830000')
+        if not full: assert sound.read(slot + 6, 4) == bytes.fromhex('430200e1')
+    finally:
+        sound.uc.hook_del(hook)
+
+
+def test_another_native_signed_producer_cannot_take_suspended_update_token(sound):
+    native_update_parameters(sound)
+    guard = sound.factory_fallback.sound_resources
+    candidate = guard.update_candidate
+    candidate['signed'] = True
+    candidate['token'] = 0x0307ECAC
+    guard.update_tokens[candidate['token']] = dict(generation=(1, 9), returned=False, completed=False)
+    # Isolate an independently recognized initialization producer's successful
+    # copied stack. Both ordinary callers are native-tested above; ownership
+    # must stay with the exact1918 producer stack while tasks are suspended.
+    other_stack, slot = candidate['stack'] + 0x100, 0x0307ECB0
+    guard.signed_candidate = (other_stack, False)
+    sound.cpu.set_reg(13, other_stack - 40)
+    sound.cpu.set_reg(4, slot)
+    sound.cpu.branch(0x57C7)
+    sound.w32(other_stack - 36, other_stack - 8)
+    sound.w32(other_stack - 32, 2)
+    sound.w32(other_stack - 12, 0x03C02A01)
+    sound.write(slot, bytes.fromhex('430200e1'))
+    guard.parameter_copied(None, 0x57C6, 2, None)
+    assert guard.signed_queue == [slot] and guard.signed_candidate == (other_stack, True)
+    assert candidate['token'] == 0x0307ECAC and slot not in guard.update_tokens

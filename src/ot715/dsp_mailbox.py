@@ -5,6 +5,7 @@ defined. Reply fields and timing are explicit virtual-DSP policy, not recovered
 DSP firmware. Unknown commands and unverified consumers remain blockers.
 """
 from phoneemu.errors import Trap
+from .dsp_boot_stream import WAKE_START, RADIO_AFTER_WAKE
 
 
 class DspMailbox:
@@ -145,7 +146,7 @@ class DspMailbox:
             return packet
         if packet not in ((self.QUERY, self.START, self.RESULT, self.RESOURCE_SETUP,
                            self.SELECTOR, self.SOUND_PARAMETER, self.SOUND_BATCH,
-                           self.ACTIVATION_BATCH, self.BOOT_STREAM_BATCH,
+                           self.ACTIVATION_BATCH, RADIO_AFTER_WAKE, self.BOOT_STREAM_BATCH, WAKE_START,
                            self.STREAM_CONTROL, self.STREAM_STOP,
                            self.STREAM_RELEASE, self.SOUND_CLEANUP_BATCH,
                            self.AUDIO_DISABLE) + self.AUDIO_SETUPS) and not self.is_stream_data(packet):
@@ -170,6 +171,11 @@ class DspMailbox:
             raise Trap('OT715 DSP activation before its completed native setup sequence')
         if packet == self.BOOT_STREAM_BATCH and self.activation_completions != 1:
             raise Trap('OT715 DSP boot stream transfer requires its completed initial activation')
+        if packet == WAKE_START and (self.activation_completions or self.boot_stream_completions):
+            raise Trap('OT715 DSP audio wake requires its first audio-only startup transfer')
+        if packet == RADIO_AFTER_WAKE and (self.boot_stream_batch != WAKE_START
+                or self.boot_stream_completions != 1 or self.activation_completions):
+            raise Trap('OT715 DSP radio activation requires its preceding audio-only wake')
         if packet == self.STREAM_CONTROL and self.boot_stream_completions != 1:
             raise Trap('OT715 DSP stream control requires its completed initial stream transfer')
         if self.is_stream_data(packet) and (self.stream_control_completions != 1 or self.stream_control != 3):
@@ -240,7 +246,9 @@ class DspMailbox:
             expected_strobe = {self.SOUND_BATCH: 0x0102,
                                self.SOUND_CLEANUP_BATCH: 0x0102,
                                self.ACTIVATION_BATCH: 0x0103,
-                               self.BOOT_STREAM_BATCH: 0x0102}.get(self.packet, 0x0101)
+                               RADIO_AFTER_WAKE: 0x0102,
+                               self.BOOT_STREAM_BATCH: 0x0102,
+                               WAKE_START: 0x0103}.get(self.packet, 0x0101)
             key_stream = self._key_stream(self.packet or ())
             if key_stream is not None and (key_stream.is_start(self.packet)
                                            or self.packet == key_stream.CLEANUP):
@@ -334,7 +342,7 @@ class DspMailbox:
                 self.audio_setup = packet[1:3]
                 self.sound_parameter = packet[4]
                 reply = None
-            elif packet == self.ACTIVATION_BATCH:
+            elif packet in (self.ACTIVATION_BATCH, RADIO_AFTER_WAKE):
                 # Exact observed013A + native invalid-factory defaults +0115.
                 # PROVISIONAL offline policy: retain this opaque transfer and
                 # finish after its deadline, without inventing a DSP RX result.
@@ -345,7 +353,7 @@ class DspMailbox:
                 reply = None
                 self._event('mailbox_offline_activation', packet=list(packet),
                             confidence='PROVISIONAL silent completion; physical effects and later RX unknown')
-            elif packet == self.BOOT_STREAM_BATCH:
+            elif packet in (self.BOOT_STREAM_BATCH, WAKE_START):
                 # Original CD8CD8 queues these exact writes and schedules
                 # action6 independently. Only transport completion is modeled.
                 # B5/B7 receive handlers exist; no stream result or later RX

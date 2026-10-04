@@ -37,6 +37,8 @@ CLASSES = tuple('ot715.' + item for item in (
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending'),
+            'OT715Display': ('_gui_pointer_dirty', '_gui_pointer_generation',
+                            '_gui_pointer_regions', '_gui_pointer_cached'),
             'FactoryResourceFallback': ('raw',)}
 
 
@@ -111,6 +113,7 @@ def after_load(machine):
         holder.append(machine._code_hook(returned, call['return_pc']))
     # Display observation hooks bind to live RAM pointers, never saved handles.
     machine.display._install_hook()
+    machine.display.invalidate_gui_pointer()
     if hasattr(machine.display, '_gui_code_dirty'):
         machine.display._gui_code_dirty = True
         machine.display._gui_code_valid = False
@@ -143,3 +146,5 @@ def dispose(machine):
     machine.flash_bus.close()
     if machine.factory_fallback is not None: machine.factory_fallback.close()
     if machine.power_idle is not None: machine.power_idle.close()
+    group = machine.cpu.native_hooks.pending_group
+    if group is not None: group.close()

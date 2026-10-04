@@ -211,6 +211,10 @@ class OT715Display(Display):
         self._gui_code_dirty = True
         self._gui_code_valid = False
         self._gui_code_hooks = []
+        self._gui_pointer_dirty = True
+        self._gui_pointer_generation = -1
+        self._gui_pointer_regions = ()
+        self._gui_pointer_cached = None
 
     def attach(self, core):
         """Observe mapped guest storage without copying or replacing stores."""
@@ -230,9 +234,19 @@ class OT715Display(Display):
                     for address in (start, start - 0xA00000):
                         self._gui_code_hooks.append(core.uc.hook_add(UC_HOOK_MEM_WRITE,
                             self._gui_code_changed, begin=address, end=address + end-start - 1))
+                # Ownership changes independently of pixel stores. Include
+                # preceding bytes so an overlapping ARM transfer invalidates
+                # the guard before any later observed store uses the cache.
+                for address, size in ((GUI_DESCRIPTOR, 0x54), (GUI_HANDLE, 2), (GUI_OWNER, 2)):
+                    self._gui_code_hooks.append(core.uc.hook_add(UC_HOOK_MEM_WRITE,
+                        self.invalidate_gui_pointer, begin=address - 7, end=address + size - 1))
 
     def _gui_code_changed(self, *args):
         self._gui_code_dirty = True
+
+    def invalidate_gui_pointer(self, *args):
+        """Discard only host observation data, never guest descriptor bytes."""
+        self._gui_pointer_dirty = True
 
     def _gui_code_matches(self):
         generation = self._core.memory.host_write_generation
@@ -247,6 +261,31 @@ class OT715Display(Display):
         """Accept only the original main GUI's active, owned RAM descriptor."""
         if not self._gui_supported:
             return None
+        core = self._core
+        try:
+            generation = core.memory.host_write_generation
+            regions = tuple(core.memory.descriptors)
+            if (self._gui_pointer_dirty or generation != self._gui_pointer_generation
+                    or len(regions) != len(self._gui_pointer_regions)
+                    or any(region is not previous for region, previous in
+                           zip(regions, self._gui_pointer_regions))):
+                # Equal immutable descriptors can still describe distinct
+                # backing storage after a remap. Retain the actual records
+                # and compare identity; their equality describes geometry.
+                self._gui_pointer_cached = self._read_gui_pointer()
+                self._gui_pointer_generation = generation
+                self._gui_pointer_regions = regions
+                self._gui_pointer_dirty = False
+            address = self._gui_pointer_cached
+            if address is not None and check_code and not self._gui_code_matches():
+                return None
+            return address
+        except (Trap, UcError):
+            self.invalidate_gui_pointer()
+            return None
+
+    def _read_gui_pointer(self):
+        """Read ownership after a guest/host write or mapped-region change."""
         core = self._core
         try:
             descriptor = core.read(GUI_DESCRIPTOR, 0x54)
@@ -264,8 +303,6 @@ class OT715Display(Display):
             if not any(region.base <= address and address + GUI_NATIVE_BYTES <= region.base + region.size
                        and 'r' in region.permissions and 'w' in region.permissions
                        for region in core.memory.descriptors):
-                return None
-            if check_code and not self._gui_code_matches():
                 return None
             return address
         except (Trap, UcError):

@@ -62,6 +62,33 @@ Python implementation. `native_hooks="python"` explicitly selects that path;
 it cannot be loaded. Runtime snapshots report the selected backend and any
 fallback reason. Architectural CPU snapshots remain unchanged.
 
+## Explicit pending-consumer groups
+
+`CoreMachine(grouped_pending_hooks=True)` optionally installs one native
+instruction observer before the memory bus and later code observers. Its
+independently armed consumers run in registration order; each checks the live
+mask, so an earlier consumer can arm or disarm a later consumer for the same
+instruction. The default is separate observers. The OT-715 opts in; LG W5200
+and bare cores retain their existing default. Older DLLs and the Python backend
+use separate observers even when a group is requested.
+
+This API has an explicit stop contract: **a consumer must call the live
+`uc.emu_stop` supplied during its callback**. Cached pre-dispatch or class-level
+methods, direct native stops, and a replacement method called before the
+callback returns bypass the group marker. Universal stop equivalence to
+separate hooks is not provided. The four OT consumers satisfy this contract.
+Callback errors suppress later consumers and retain Unicorn's original
+exception propagation. Recursive `emu_start` and nested grouped dispatch are
+rejected. Temporary method wrappers restore class or instance lookup exactly;
+a persistent replacement installed by the consumer is retained afterward.
+
+Groups permit 32 registrations for their lifetime. Closed slots are not reused,
+and callback storage remains retained until the whole group is closed. Member
+registration and whole-group close require execution to be paused. Native
+handles, active flags and callback storage are transient; complete save-state
+loading constructs fresh observers and rearms work from restored device state.
+No instruction, peripheral deadline, IRQ, or guest clock is advanced by grouping.
+
 ## Verification
 
 `tests/test_cpu.py` runs the existing 50 CPU regressions under each available

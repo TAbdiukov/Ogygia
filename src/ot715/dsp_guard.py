@@ -3,6 +3,8 @@ from phoneemu.errors import Trap
 from .dsp_mailbox import DspMailbox
 from .sound_endpoint import SoundEndpoint
 from .key_sound_stream import KeySoundStream
+from .dsp_boot_stream import (WAKE_START, WAKE_SOURCES, RADIO_AFTER_WAKE, validate_wake,
+                              validate_wake_code, validate_radio_after_wake, clock_valid)
 from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKET, PACKET_BYTES
 
 
@@ -34,7 +36,8 @@ class DspMailboxGuard:
     STREAM_CAPACITY = 0x01F8
     COMMANDS = ((0x012B,), (0x0437, 1, 0x3024, 1), (0x0336, 1, 0x3023),
                 RESOURCE_SETUP, SELECTOR, SOUND_PARAMETER, SOUND_BATCH, ACTIVATION_BATCH,
-                BOOT_STREAM_BATCH, STREAM_CONTROL, STREAM_STOP, STREAM_RELEASE,
+                RADIO_AFTER_WAKE,
+                BOOT_STREAM_BATCH, WAKE_START, STREAM_CONTROL, STREAM_STOP, STREAM_RELEASE,
                 SOUND_CLEANUP_BATCH, AUDIO_DISABLE) + AUDIO_SETUPS
     # Copied low code is derived from the original scatterload source, not
     # regenerated from the C representation. Include tables/literal pools.
@@ -222,9 +225,9 @@ class DspMailboxGuard:
                 raise Trap(f'OT715 DSP mailbox original code changed at {address:#010x}')
         if packet == self.AUDIO_DISABLE:
             return self._audio_disable(packet)
-        if packet == self.ACTIVATION_BATCH:
+        if packet in (self.ACTIVATION_BATCH, RADIO_AFTER_WAKE):
             return self._activation(packet)
-        if packet == self.BOOT_STREAM_BATCH:
+        if packet in (self.BOOT_STREAM_BATCH, WAKE_START):
             return self._boot_stream(packet)
         if packet == self.STREAM_CONTROL:
             return self._stream_control(packet)
@@ -331,13 +334,16 @@ class DspMailboxGuard:
                 raise Trap('OT715 DSP activation authorization reserved for a different transfer')
             return True
         cpu = self.machine.cpu
-        expected = dict(enumerate(zip(self.ACTIVATION_SOURCES, packet)))
+        sources = self.ACTIVATION_SOURCES[1:] if packet == RADIO_AFTER_WAKE else self.ACTIVATION_SOURCES
+        expected = dict(enumerate(zip(sources, packet)))
         # The native sender has already drained/reused its queue descriptors.
         # Bind what its original sparse-window stores actually transmitted,
         # not the current producer/consumer indices or guessed contiguous RAM.
         if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
                 or self.transmitted_words != expected):
             raise Trap('OT715 DSP activation lacks its exact native batch sources')
+        if packet == RADIO_AFTER_WAKE:
+            validate_radio_after_wake(self)
         if (block.completed <= self.activation_consumed or block.active or not block.invalid
                 or (block.checksum_offset, block.index_count, block.output_count) != (63, 16, 8)):
             raise Trap('OT715 DSP activation lacks an unused native factory-block completion')
@@ -396,13 +402,13 @@ class DspMailboxGuard:
                 raise Trap('OT715 DSP stream control authorization already reserved')
             self.stream_control_consumed = 1
             self.stream_control_inflight = tuple(packet)
-        if tuple(packet) == self.BOOT_STREAM_BATCH:
+        if tuple(packet) in (self.BOOT_STREAM_BATCH, WAKE_START):
             self(packet)
             if self.boot_stream_inflight is not None:
                 raise Trap('OT715 DSP boot stream authorization already reserved')
             self.boot_stream_consumed = 1
             self.boot_stream_inflight = tuple(packet)
-        if tuple(packet) == self.ACTIVATION_BATCH:
+        if tuple(packet) in (self.ACTIVATION_BATCH, RADIO_AFTER_WAKE):
             self(packet)
             if self.activation_inflight is not None:
                 raise Trap('OT715 DSP activation authorization already reserved')
@@ -447,15 +453,18 @@ class DspMailboxGuard:
             if self.stream_control_inflight != tuple(packet):
                 raise Trap('OT715 DSP stream control completion has no reserved authorization')
             self.stream_control_inflight = None
-        if tuple(packet) == self.BOOT_STREAM_BATCH:
+        if tuple(packet) in (self.BOOT_STREAM_BATCH, WAKE_START):
             if self.boot_stream_inflight != tuple(packet):
                 raise Trap('OT715 DSP boot stream completion has no reserved authorization')
             self.boot_stream_inflight = None
-        if tuple(packet) == self.ACTIVATION_BATCH:
+        if tuple(packet) in (self.ACTIVATION_BATCH, RADIO_AFTER_WAKE):
             if self.activation_inflight is None or self.activation_inflight[0] != tuple(packet):
                 raise Trap('OT715 DSP activation completion has no reserved authorization')
             self.activation_inflight = None
         if tuple(packet) in (self.SOUND_PARAMETER, self.SOUND_BATCH):
+            if self.parameter_inflight is None or self.parameter_inflight[0] != tuple(packet):
+                raise Trap('OT715 DSP signed sound parameter completion has no reserved authorization')
+            self.machine.factory_fallback.sound_resources.parameter_completed(self.parameter_inflight[1])
             self.parameter_inflight = None
         self.transmitted_words.clear()
 
@@ -463,6 +472,10 @@ class DspMailboxGuard:
         for address, expected in self.boot_stream_code:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 DSP boot stream original code changed at {address:#010x}')
+        if packet == WAKE_START:
+            # Code provenance is rechecked during delayed completion too.
+            # Mutable wake/clock flags are only checked before reservation.
+            validate_wake_code(self)
         # Sources and mutable native action/queue state can be reused after
         # publication. Retain one authorization across the device delay.
         if self.boot_stream_inflight is not None:
@@ -470,20 +483,21 @@ class DspMailboxGuard:
                 raise Trap('OT715 DSP boot stream authorization reserved for a different transfer')
             return True
         machine, cpu = self.machine, self.machine.cpu
-        expected = dict(enumerate(zip(self.BOOT_STREAM_SOURCES, packet)))
+        sources = WAKE_SOURCES if packet == WAKE_START else self.BOOT_STREAM_SOURCES
+        expected = dict(enumerate(zip(sources, packet)))
         if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
                 or self.transmitted_words != expected):
             raise Trap('OT715 DSP boot stream lacks its exact native batch sources')
         mailbox, sleep = machine.dsp_mailbox, machine.offline_dsp_sleep
-        if (self.boot_stream_consumed or mailbox is None or sleep is None
-                or mailbox.activation_completions != 1
-                or mailbox.activation_batch != self.ACTIVATION_BATCH
-                or mailbox.boot_stream_completions != 0
-                or (sleep.config_omissions, sleep.template_omissions) != (1, 1)):
+        if self.boot_stream_consumed or mailbox is None or mailbox.boot_stream_completions != 0:
             raise Trap('OT715 DSP boot stream requires its first post-activation offline continuation')
-        if (not machine.factory_fallback._clock_cache(2)
-                or machine.read(0x03094FA4, 2) != b'\1\1'
-                or machine.read(0x0307EB6C, 1) != b'\2'
+        if packet == WAKE_START:
+            validate_wake(self)
+        elif (sleep is None or mailbox.activation_completions != 1
+              or mailbox.activation_batch != self.ACTIVATION_BATCH
+              or (sleep.config_omissions, sleep.template_omissions) != (1, 1)):
+            raise Trap('OT715 DSP boot stream requires its first post-activation offline continuation')
+        if (not clock_valid(self, packet=packet)
                 or machine.read(0x03098714, 2) != b'\1\2'
                 or machine.read(0x0309872B, 10) != bytes.fromhex('0058140000ffff000001')
                 or machine.read(0x03093DA4, 1) != b'\1'
@@ -512,15 +526,13 @@ class DspMailboxGuard:
         mailbox = machine.dsp_mailbox
         if (self.stream_control_consumed or mailbox is None
                 or mailbox.boot_stream_completions != 1
-                or mailbox.boot_stream_batch != self.BOOT_STREAM_BATCH
+                or mailbox.boot_stream_batch not in (self.BOOT_STREAM_BATCH, WAKE_START)
                 or mailbox.stream_control_completions != 0):
             raise Trap('OT715 DSP stream control requires its first native stream continuation')
         frame = machine.u32(0x03093E50)
         index = machine.read(0x03093E49, 1)[0]
         interval = machine.read(0x03CDD80C + index, 1)[0]
-        if (not machine.factory_fallback._clock_cache(2)
-                or machine.read(0x03094FA4, 2) != b'\1\1'
-                or machine.read(0x0307EB6C, 1) != b'\2'
+        if (not clock_valid(self)
                 or machine.read(0x03098714, 2) != b'\1\3'
                 or machine.read(0x0309872B, 1) != b'\0'
                 or machine.read(0x03098738, 1) != b'\1'
@@ -557,9 +569,7 @@ class DspMailboxGuard:
                 or endpoint.acknowledgements != 1 or endpoint.reply_pending):
             raise Trap('OT715 DSP stream stop requires its first acknowledged startup completion')
         frame = machine.u32(0x03093E50)
-        if (not machine.factory_fallback._clock_cache(2)
-                or machine.read(0x03094FA4, 2) != b'\1\1'
-                or machine.read(0x0307EB6C, 1) != b'\2'
+        if (not clock_valid(self)
                 or machine.read(0x03098714, 2) != b'\1\10'
                 or machine.read(0x0309872B, 1) != b'\0'
                 or machine.read(0x03098738, 1) != b'\0'
@@ -600,9 +610,7 @@ class DspMailboxGuard:
                 or endpoint.acknowledgements != 1 or endpoint.reply_pending):
             raise Trap('OT715 DSP stream release requires its first acknowledged startup cleanup')
         frame = machine.u32(0x03093E50)
-        if (not machine.factory_fallback._clock_cache(2)
-                or machine.read(0x03094FA4, 2) != b'\0\1'
-                or machine.read(0x0307EB6C, 1) != b'\1'
+        if (not clock_valid(self, released=True)
                 or machine.read(0x0309870C, 8) != bytes(8)
                 or machine.read(0x03098714, 2) != b'\1\0'
                 or machine.read(0x0309872B, 1) != b'\0'
@@ -699,9 +707,7 @@ class DspMailboxGuard:
             raise Trap('OT715 DSP stream data differs from the original consumed ring bytes')
         frame = machine.u32(0x03093E50)
         interval = machine.read(0x03CDD80C + machine.read(0x03093E49, 1)[0], 1)[0]
-        if (not machine.factory_fallback._clock_cache(2)
-                or machine.read(0x03094FA4, 2) != b'\1\1'
-                or machine.read(0x0307EB6C, 1) != b'\2'
+        if (not clock_valid(self)
                 or machine.read(0x03098714, 2) != b'\1\3'
                 or machine.read(0x0309872B, 1) != b'\0'
                 or machine.read(0x03098738, 1) != b'\1'
@@ -713,7 +719,7 @@ class DspMailboxGuard:
         return True
 
     def stream_started(self, packet):
-        self.sound_endpoint.start(packet)
+        self.sound_endpoint.start(packet[1:] if packet == WAKE_START else packet)
 
     def stream_received(self, packet):
         return self.sound_endpoint.receive(packet)

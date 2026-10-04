@@ -53,7 +53,22 @@ def test_action_is_eighteen_bits_committed_by_high_write():
     assert timer.read(timer.ACTION_COUNT_LOW, 2) == 0xFFFE
 
 
-def test_expiry_combines_with_other_service_causes_and_survives_reprogramming():
+def test_rearm_preserves_unread_expiry_and_new_countdown():
+    timer, irq = enabled()
+    arm(timer, 0)
+    timer.advance(8)
+    arm(timer, 100)
+    assert timer.action_pending and timer.action_remaining == 100
+    assert timer.read(timer.TIMER_STATUS, 2) == 4
+    assert timer.action_remaining == 100 and timer.action_expirations == 1
+    timer.advance(100 * timer.frame_ticks)
+    assert not timer.action_pending and timer.action_remaining == 0
+    timer.advance(timer.frame_ticks)
+    assert timer.action_pending and timer.action_expirations == 2
+    assert timer.read(timer.TIMER_STATUS, 2) == 4
+
+
+def test_empty_action_disable_cancels_only_its_unread_service_cause():
     timer, irq = enabled()
     arm(timer, 0)
     timer.write(timer.COUNT_LOW, 2, 0)
@@ -65,13 +80,53 @@ def test_expiry_combines_with_other_service_causes_and_survives_reprogramming():
     timer.write(timer.ACTION_COUNT_LOW, 2, 0)
     timer.write(timer.ACTION_COUNT_HIGH, 2, 0x8000)
     assert timer.action_remaining is None
-    assert timer.action_pending and timer.timer_pending
+    assert not timer.action_pending and timer.timer_pending
     assert timer.read(timer.FRAME_STATUS, 2) == 1
     assert irq.pending == 1
-    assert timer.read(timer.TIMER_STATUS, 2) == 15
+    assert timer.read(timer.TIMER_STATUS, 2) == 11  # Command, response, software timer remain.
     assert not timer.action_pending and not timer.timer_pending
     assert irq.pending == 0
     assert timer.read(timer.TIMER_STATUS, 2) == 0x8000
+
+
+def test_frame_first_disable_cancels_stale_action_irq_only_on_high_commit():
+    timer, irq = enabled()
+    arm(timer, 0)
+    timer.advance(timer.frame_ticks)
+    assert irq.pending == 3 and timer.action_expirations == 1
+    assert timer.read(timer.FRAME_STATUS, 2) == 1
+    timer.write(timer.ACTION_COUNT_LOW, 2, 0)
+    assert timer.action_pending and irq.pending == 1
+    timer.write(timer.ACTION_COUNT_HIGH, 2, 0x8000)
+    assert not timer.action_pending and irq.pending == 0
+    assert timer.read(timer.TIMER_STATUS, 2) == 0x8000
+    timer.advance(100 * timer.frame_ticks)
+    assert timer.action_expirations == 1 and irq.pending == 2
+
+
+def test_disable_cannot_retract_an_action_status_already_delivered():
+    timer, irq = enabled()
+    arm(timer, 0)
+    timer.advance(timer.frame_ticks)
+    delivered = timer.read(timer.TIMER_STATUS, 2)
+    timer.write(timer.ACTION_COUNT_LOW, 2, 0)
+    timer.write(timer.ACTION_COUNT_HIGH, 2, 0x8000)
+    assert delivered == 4 and timer.action_expirations == 1
+    assert timer.read(timer.TIMER_STATUS, 2) == 0x8000
+    assert irq.pending == 2  # Independent frame was not consumed.
+
+
+@pytest.mark.parametrize('invalid', ['nonzero-low', 'high-bits', 'width'])
+def test_invalid_disable_preserves_unread_action_cause(invalid):
+    timer, irq = enabled()
+    arm(timer, 0)
+    timer.advance(timer.frame_ticks)
+    timer.write(timer.ACTION_COUNT_LOW, 2, int(invalid == 'nonzero-low'))
+    with pytest.raises(Trap):
+        timer.write(timer.ACTION_COUNT_HIGH, 4 if invalid == 'width' else 2,
+                    0x8001 if invalid == 'high-bits' else 0x8000)
+    assert timer.action_pending and irq.pending == 3
+    assert timer.read(timer.TIMER_STATUS, 2) == 4
 
 
 def test_counters_advance_independently_and_bulk_matches_split():

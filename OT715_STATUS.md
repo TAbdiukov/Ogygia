@@ -1,6 +1,6 @@
 # OT-715 status
 
-Updated 2026-10-04. Furthest verified milestone: **MILESTONE_PERSISTENCE**.
+Updated 2026-10-05. Furthest verified milestone: **MILESTONE_PERSISTENCE**.
 Original ARM/Thumb firmware runs the native UI and Killer Expo gameplay, and
 retains a language setting across a fresh process reset. Guarded compatibility
 HLE is enabled by default; use `--sim` for the local test card.
@@ -34,6 +34,26 @@ These last two milestones are **runtime evidence**, not automatic production
 milestone observers. Captures remain outside commits under
 `artifacts/devices/alcatel-ot715/{milestones-fresh-20261004,milestone-game-input-20261004,milestones-persistence-20261004}/`.
 
+## Current compatibility fixes
+
+Fresh no-SIM reset now accepts the exact native nine-word DSP wake/start
+transaction and its later twelve-word factory activation suffix. The guard
+retains original sources/code, delayed completion, one-use authorization and
+clock ownership tied to that transaction history. Original startup sound,
+missing-SIM/SOS UI and physical OK/C key-tone lifecycles complete without a
+trap. See [no-SIM DSP startup](docs/devices/alcatel-ot715/ot715-no-sim-dsp-startup.md).
+
+Rapid physical Down presses after OK opens the carousel now accept the exact
+native 1918 consumer of the existing mode11 resource1700 row. Supersession,
+callback STOP and retained ring bytes follow actual firmware transfers; no
+cleanup, B7 acknowledgement or callback return is invented. The original empty
+action-queue disable also cancels its unread timer expiry, preventing a later
+native fatal error. Replays consumed OK plus all 80 and then all 100 Down events.
+The final run exercised native ring wrap and settled with 101 stopped/released
+requests, an empty FIFO/mailbox and no retained ownership tokens. Firmware and
+protected NOR stayed unchanged. See [key-tone lifecycle](docs/devices/alcatel-ot715/ot715-key-sound-stream.md)
+and [action-timer evidence](docs/devices/alcatel-ot715/ot715-action-timer.md).
+
 ## Changes enabling this progress
 
 - Real startup playback lets the original action-7 dispatcher clear its flag
@@ -51,6 +71,12 @@ milestone observers. Captures remain outside commits under
   device time, warnings and blocker counts remain equivalent. The isolated
   cache benchmark improved 2.69×; whole-phone measurements showed no meaningful
   gain. Neither result establishes real-time handset speed.
+- OT caches verified GUI ownership until relevant writes, remaps or state loads.
+  Four native instruction observers now share one explicit OT-selected group;
+  generic/LG cores retain separate observers. Six paired home continuations
+  matched all guest state/events and used about 17% less host time. A complete
+  bounded startup showed no overall gain; the 5–6-second handset target remains
+  unmet. A register batch-read experiment was slower and was rejected.
 
 See [host performance and measurements](docs/devices/alcatel-ot715/ot715-host-performance.md)
 and [STOP lifecycle evidence](docs/devices/alcatel-ot715/ot715-dsp-stream-stop.md).
@@ -69,6 +95,9 @@ is 124.992 ms and score duration 3.051888 s. Modal percussion waveforms/envelope
 are empirical. The reference WAV is neither bundled nor played back. Other
 instruments and many DSP requests remain unsupported rather than universally
 successful. See [startup audio](docs/devices/alcatel-ot715/ot715-startup-audio.md).
+Generated navigation tones remain silent lifecycle HLE. Other sound modes,
+including the observed Mode submenu's resource170F consumer, are still outside
+the proven row-zero route.
 
 Shared UI provides numpad arrangement, optional host rotation and five save-state
 slots (F2 save, F3 next, F4 load). Complete states are separate from native NOR
@@ -77,19 +106,30 @@ persistence and physical hotplug behavior remain unverified.
 
 ## Validation and remaining work
 
-External-firmware validation collected 4,401 cases. The first full run had
-4,382 passes, five failures and two Windows symlink-privilege skips. Four
-failures were an incomplete synthetic IRQ fixture; one LG language test hit its
-wall-time budget under load. The fixture was corrected and that LG test passed
-unchanged. A final-source selection including new tests and all five failed
-cases passed 109/109. Coverage across those runs is 4,399 passes and two skips;
-this is not a single all-green full run. Logs are in `artifacts/shared/`.
+This compatibility pass used both external firmware images. Shared CPU/hooks
+and LG audio/callback checks passed **454 tests**, with **17 intentional fallback
+skips**; metadata/package checks passed **71**. A broad OT/complete-state selection
+passed 1,108 cases and exposed three obsolete no-SIM command fixtures. Their
+corrected cases and the affected DSP/sound selection passed **472**, zero skips.
+Final timer/IRQ checks passed 170, GUI/state checks 85, and nine additional
+callback-order/archive/negative cases passed separately. These are overlapping
+selections, not a single full-suite run. Logs are in
+`artifacts/shared/bugfix-build-20261004/` and the per-device capture folders.
+
+The earlier milestone pass covered 4,399 successful cases and two Windows
+symlink-privilege skips across runs, after correcting four IRQ fixtures and
+rerunning one unchanged LG wall-budget test. It was not a single all-green run.
 
 Debug and release executables were rebuilt and installed without deleting user
-files; all four staged/installed runtime self-tests passed. Build logs are
-`artifacts/shared/milestone-build-{debug,release}-20261004.log`. Package source
-audits and per-device smoke results are recorded separately under
-`artifacts/shared/milestone-package-final-20261004/`.
+files; all four staged/installed runtime self-tests passed. Build logs are in
+`artifacts/shared/bugfix-build-20261004/`. Final package validation records source,
+support-file and native-helper audits and per-device smoke results under
+`artifacts/shared/bugfix-package-final-20261004/`.
+Both packages matched all 122 source modules, 129 support files and the current
+native helper. Their SIM/no-SIM startup runs completed the same original SEQ
+playback and generated identical PCM. Both LG physical-key smoke runs matched
+the earlier LCD baseline. All 494 existing installed input/save/capture files
+were preserved byte-for-byte.
 
 There is no current blocker on the verified game and language routes. Broader
 application, game-save, audio and peripheral coverage remains incomplete.
@@ -97,6 +137,13 @@ Physical ARM frequency, electrical clock/IRQ details, calibration data and exact
 LCD palette are unresolved. A five-second real-device startup has not been
 achieved. Cellular calls/live radio remain outside scope.
 
-Next: profile whole-phone execution without diagnostic hooks, exercise native
-game completion and score persistence, then follow exact unsupported DSP/app
-boundaries. Keep firmware execution and strict device-local guards intact.
+GSM specifications establish radio/frame timing, not an ARM clock minimum; the
+physical ARM frequency remains unknown. Existing board phases and CPU work
+budgets are not measurements of committed instructions or MHz. See
+[clock evidence](docs/devices/alcatel-ot715/ot715-virtual-clock.md).
+
+Next: isolate animation graphics/MMIO and native observer cost, then exercise
+native game completion/score persistence and exact unsupported DSP/app routes.
+Keep firmware execution and strict device-local guards intact. Archives already
+taken after the old stale-timer failure do not repair the native panic; replay
+from a healthy earlier state or reset.

@@ -33,6 +33,12 @@ class _PendingCodeState(ctypes.Structure):
     _fields_ = [("callback", ctypes.c_void_p), ("active", ctypes.c_uint32)]
 
 
+class _PendingGroupState(ctypes.Structure):
+    _fields_ = [('active', ctypes.c_uint32), ('count', ctypes.c_uint32),
+                ('stopped', ctypes.c_uint32), ('reserved', ctypes.c_uint32),
+                ('callbacks', ctypes.c_void_p * 32)]
+
+
 class _CachedMMIOState(ctypes.Structure):
     _fields_ = [("read_callback", ctypes.c_void_p), ("write_callback", ctypes.c_void_p),
                 ("reg_read", ctypes.c_void_p), ("offset", ctypes.c_uint64),
@@ -93,6 +99,15 @@ def _load_library():
         library.phoneemu_pending_code_filter.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
             ctypes.c_uint32, ctypes.c_void_p]
         library.phoneemu_pending_code_filter.restype = None
+    if (hasattr(library, 'phoneemu_pending_group_filter')
+            and hasattr(library, 'phoneemu_pending_group_size')):
+        library.phoneemu_pending_group_size.argtypes = []
+        library.phoneemu_pending_group_size.restype = ctypes.c_uint32
+        if library.phoneemu_pending_group_size() != ctypes.sizeof(_PendingGroupState):
+            raise ValueError('native pending-group layout differs; rebuild the helper')
+        library.phoneemu_pending_group_filter.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+            ctypes.c_uint32, ctypes.c_void_p]
+        library.phoneemu_pending_group_filter.restype = None
     cached_exports = ('phoneemu_cached_mmio_size', 'phoneemu_cached_mmio_read',
                       'phoneemu_cached_mmio_write')
     if all(hasattr(library, name) for name in cached_exports):
@@ -131,18 +146,28 @@ class PendingCodeHook:
         self._state = _PendingCodeState()
         self.hook = None
         self.backend = 'python'
+        self._group = None
+        self._slot = None
 
     @property
     def active(self):
+        if self._group is not None:
+            return bool(self._group._state.active & (1 << self._slot))
         return bool(self._state.active)
 
     def arm(self):
         if self.hook is None:
             raise RuntimeError('Cannot arm a closed instruction-boundary hook')
-        self._state.active = 1
+        if self._group is not None:
+            self._group._state.active |= 1 << self._slot
+        else:
+            self._state.active = 1
 
     def disarm(self):
-        self._state.active = 0
+        if self._group is not None:
+            self._group._state.active &= ~(1 << self._slot)
+        else:
+            self._state.active = 0
 
     def _python(self, uc, address, size, data):
         if self.active:
@@ -151,8 +176,105 @@ class PendingCodeHook:
     def close(self):
         self.disarm()
         if self.hook is not None:
+            if self._group is None:
+                self.uc.hook_del(self.hook)
+            else:
+                self._group._state.callbacks[self._slot] = None
+            self.hook = None
+
+
+class PendingCodeGroup:
+    """Explicitly grouped consumers, preceding subsequent code observers.
+
+    Register before translation and before any observer whose ordering matters.
+    Members run in registration order, with live arm/disarm state. Stops through
+    the supplied live engine.emu_stop() and callback errors prevent later
+    consumers. This is an explicit contract, not universal equivalence to
+    separate Unicorn hooks. Recursive engine.emu_start() from a consumer
+    is rejected: Unicorn does not expose a nested dispatch stop context. Method
+    overrides installed by a consumer survive dispatch. Consumers must call
+    the live engine.emu_stop method supplied during dispatch; a previously
+    cached or class-level method, a direct native stop, or an override invoked before this
+    callback returns cannot publish the group's stop marker. This explicit
+    contract is required only by opted-in consumers. No phone
+    addresses, timing rules or guest behavior belong to this host observer.
+    """
+    LIMIT = 32
+
+    def __init__(self, uc):
+        self.uc = uc
+        self._state = _PendingGroupState()
+        self._members = []
+        self._callbacks = []
+        self._dispatching = False
+        self.hook = None
+
+    def add(self, callback):
+        if self.hook is None:
+            raise RuntimeError('Cannot add a member to a closed pending group')
+        if self._dispatching:
+            raise RuntimeError('Pending-group members must register outside dispatch')
+        if len(self._members) >= self.LIMIT:
+            raise ValueError('Pending group supports at most 32 registered members')
+        if not callable(callback):
+            raise TypeError('Pending-group callback must be callable')
+        gate = PendingCodeHook(self.uc, callback)
+        gate._group, gate._slot = self, len(self._members)
+        gate.hook, gate.backend = self.hook, 'native'
+
+        @binding.uccallback(self.uc, binding.HOOK_CODE_CFUNC)
+        def guarded(engine, address, size, unused):
+            if self._dispatching:
+                self._state.stopped = 1
+                raise RuntimeError('Reentrant pending-group dispatch is unsupported')
+            # The native group cannot inspect Unicorn's private stop_request.
+            # Mark a standard stop only during this active callback, preserving
+            # its method and exception handling outside the dispatch.
+            missing = object()
+            saved_stop = engine.__dict__.get('emu_stop', missing)
+            saved_start = engine.__dict__.get('emu_start', missing)
+            original_stop = engine.emu_stop
+            def stopped():
+                self._state.stopped = 1
+                return original_stop()
+            def reject_reentry(*args, **kwargs):
+                raise RuntimeError('Recursive emu_start during pending-group dispatch is unsupported')
+            engine.emu_stop = stopped
+            engine.emu_start = reject_reentry
+            self._dispatching = True
+            try:
+                callback(engine, address, size, None)
+            except BaseException:
+                self._state.stopped = 1
+                raise
+            finally:
+                # Do not overwrite a persistent method replacement installed
+                # by this callback, or leave a bound-method instance shadow.
+                for name, wrapper, saved in (
+                        ('emu_stop', stopped, saved_stop),
+                        ('emu_start', reject_reentry, saved_start)):
+                    if engine.__dict__.get(name) is wrapper:
+                        if saved is missing:
+                            delattr(engine, name)
+                        else:
+                            setattr(engine, name, saved)
+                self._dispatching = False
+        self._state.callbacks[gate._slot] = ctypes.cast(guarded, ctypes.c_void_p)
+        self._callbacks.append(guarded)
+        self._members.append(gate)
+        self._state.count = len(self._members)
+        return gate
+
+    def close(self):
+        if self._dispatching:
+            raise RuntimeError('Cannot close a pending group during dispatch')
+        if self.hook is not None:
+            self._state.active = 0
+            for gate in self._members:
+                gate.hook = None
             self.uc.hook_del(self.hook)
             self.hook = None
+            self._callbacks.clear()
 
 
 class FilteredMemoryReadHook:
@@ -321,6 +443,7 @@ class NativeHooks:
         self.reason = None
         self.alignment = "disabled"
         self.history = None
+        self.pending_group = None
         if mode != "python":
             try:
                 self.library, self.path = _load_library()
@@ -376,6 +499,23 @@ class NativeHooks:
         return (self.available and hasattr(self.library, 'phoneemu_pending_code_filter')
                 and hasattr(self.library, 'phoneemu_pending_code_size'))
 
+    @property
+    def pending_group_available(self):
+        return (self.available and hasattr(self.library, 'phoneemu_pending_group_filter')
+                and hasattr(self.library, 'phoneemu_pending_group_size'))
+
+    def enable_pending_code_group(self, uc):
+        """Opt in before other code observers; fallbacks retain separate hooks."""
+        if self.pending_group is not None:
+            raise RuntimeError('Pending instruction group is already installed')
+        if not self.pending_group_available:
+            return None
+        group = PendingCodeGroup(uc)
+        group.hook = self._register(uc, UC_HOOK_CODE,
+            self.library.phoneemu_pending_group_filter, ctypes.byref(group._state), (group,))
+        self.pending_group = group
+        return group
+
     def pending_code_hook(self, uc, callback):
         """Observe the next actual instruction after arm(), even in cached code.
 
@@ -385,6 +525,10 @@ class NativeHooks:
         """
         if not callable(callback):
             raise TypeError('Instruction-boundary callback must be callable')
+        if self.pending_group is not None:
+            if self.pending_group.uc is not uc:
+                raise ValueError('Pending group belongs to another engine')
+            return self.pending_group.add(callback)
         gate = PendingCodeHook(uc, callback)
         if not self.pending_code_available:
             gate.hook = uc.hook_add(UC_HOOK_CODE, gate._python)
@@ -501,6 +645,7 @@ class NativeHooks:
                   "alignment": self.alignment,
                   "block_history": "native" if self.history is not None else "python",
                   "pending_code": "native" if self.pending_code_available else "python",
+                  "pending_code_group": 'native' if self.pending_group is not None else 'separate',
                   "cached_mmio": "native" if self.cached_mmio_available else "python",
                   "filtered_read": "native" if self.filtered_read_available else "python"}
         if self.path is not None:

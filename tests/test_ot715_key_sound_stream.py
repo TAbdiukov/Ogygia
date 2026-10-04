@@ -140,7 +140,7 @@ def test_delayed_native_tone_transaction_retains_request_id_through_reply_cleanu
 
 
 @pytest.mark.parametrize('address,value,width', [
-    (0x03093DA4, 1, 1), (0x03093DA5, 1, 1),
+    (0x03093DA4, 1, 1), (0x03093DA5, 2, 1),
     (0x03093DA8, 7, 1), (0x03098715, 8, 1),
     (0x03093DAC, 0x297000, 4), (0x03093DAC, 0xFFFFFFFF, 4),
     (0x03093E50, 0x297000, 4), (0x03093E50, 0xFFFFFFFF, 4),
@@ -158,6 +158,95 @@ def test_release_rejects_pending_action_or_invalid_counter_without_reserving(
     source_words(machine, guard, model.RELEASE, model.RELEASE_SOURCES)
     with pytest.raises(Trap, match='native action or clock context changed'):
         guard.staged(model.RELEASE)
+    assert model.inflight is None and model.releases == 0
+
+
+@pytest.mark.parametrize('pending_feeder', [0, 1])
+def test_original_state8_release_queues_without_querying_or_clearing_action7(
+        guarded, pending_feeder):
+    machine, guard = guarded
+    model = controlled(machine, guard, request_id=9)
+    mailbox = machine.dsp_mailbox
+    exhausted(machine, model)
+    publish(machine, guard, model.DATA, model.DATA_SOURCES)
+    mailbox.advance(2)
+    machine.cpu.branch(0x03C39145)
+    for index in range(2): mailbox.read(mailbox.WINDOW + 4 * index, 2)
+    machine.cpu.branch(0x6293)
+    mailbox.write(mailbox.CONTROL, 2, 1)
+    action(machine, 8, 6, 3)
+    machine.write(0x03098738, b'\0')
+    publish(machine, guard, model.STOP, model.CONTROL_SOURCES)
+    mailbox.advance(2)
+    assert model.phase == 'stopped' and model.stops == 1
+
+    # Isolate clock-client/service notification; execute the original state8
+    # dispatcher, cleanup, template producer, copied queue and callback stores.
+    # No sound return, action flag or queued packet is replaced by the fixture.
+    action(machine, 0, 6, 0, released=True)
+    machine.write(0x03093DA4, bytes((0, pending_feeder)))
+    machine.write(0x03093E00, b'\1')
+    machine.write(0x0309813C, bytes(0x68))
+    machine.write(0x0309870C, b'\x11' * 8)
+    machine.write(0x03098714, b'\1\10')
+    machine.write(0x03098737, bytes(2))
+    machine.write(0x03093E78, b'\0')
+    machine.write(0x03093E7C, bytes(32))
+    execute_original(machine, 0x146E2, 0x1471A)
+    calls = []
+
+    def notify(uc, address, size, data):
+        calls.append(('notify', machine.cpu.reg(0)))
+        machine.cpu.return_call(0)
+
+    def clock_release(uc, address, size, data):
+        calls.append(('clock_release', machine.cpu.reg(0)))
+        machine.cpu.return_call(0)
+
+    hooks = [machine._code_hook(notify, 0x03CDBA4C),
+             machine._code_hook(clock_release, 0x03CC193C)]
+    try:
+        execute_original(machine, 0x03CD8CD8, 0x14676)
+    finally:
+        for hook in hooks: machine.uc.hook_del(hook)
+    assert calls == [('notify', 9), ('clock_release', 5)]
+    assert machine.read(0x03093DA4, 2) == bytes((0, pending_feeder))
+    assert machine.read(0x0309870C, 8) == bytes(8)
+    assert machine.read(0x03098714, 2) == b'\1\0'
+    assert machine.read(0x03093FA4, 8) == struct.pack('<4H', *model.RELEASE)
+    assert machine.read(0x0309813C, 2) == b'\1\4'
+    assert machine.u32(0x03098140) == 0x03093FA4
+    assert machine.read(0x03098144, 1) == b'\4'
+    assert machine.u32(0x03093E7C) == 0x03CD8CB5
+    # The copied queue legitimately precedes TX by two frames. The action7
+    # flag neither authorizes another phase nor replaces this original queue.
+    machine.w32(0x03093E50, 102)
+    before = machine.read(0x03000000, 0x200000)
+    publish(machine, guard, model.RELEASE, model.RELEASE_SOURCES)
+    mailbox.advance(2)
+    assert model.phase == 'released' and model.releases == 1
+    assert machine.read(0x03000000, 0x200000) == before
+
+
+@pytest.mark.parametrize('address', [0x14298, 0x03CD8E44, 0x03CD84FA,
+                                   0x03CD8FAE, 0x03CDD7D4])
+def test_pending_feeder_release_still_requires_original_producer_dispatcher_and_table(
+        guarded, address):
+    machine, guard = guarded
+    model = guard.key_sound_stream
+    start_request(machine, guard)
+    model.phase, model.request_id = 'stopped', 1
+    action(machine, 0, 6, 0, released=True)
+    machine.write(0x03093DA5, b'\1')
+    machine.write(0x0309870C, bytes(8))
+    source_words(machine, guard, model.RELEASE, model.RELEASE_SOURCES)
+    original = machine.read(address, 1)
+    machine.write(address, bytes((original[0] ^ 1,)))
+    try:
+        with pytest.raises(Trap, match='original code|native code'):
+            guard.staged(model.RELEASE)
+    finally:
+        machine.write(address, original)
     assert model.inflight is None and model.releases == 0
 
 

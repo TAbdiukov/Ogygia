@@ -282,6 +282,109 @@ def test_changed_descriptor_before_native_store_does_not_claim_gui_write(native_
     assert display.gui_writes == 0 and not core.milestones
 
 
+def test_gui_ownership_cache_avoids_repeated_reads_during_original_pixel_stores(native_gui):
+    core, display, surface, call = native_gui
+    context = 0x03040000
+    call(0x03C28B58, context, surface, 100, 152)
+    reads = []
+    original_read = core.read
+    def counted(address, size):
+        if address in (GUI_DESCRIPTOR, GUI_HANDLE, GUI_OWNER):
+            reads.append(address)
+        return original_read(address, size)
+    core.read = counted
+    # A host write invalidates ownership even when unrelated to the GUI.
+    core.write(context + 0x80, b'\x00')
+    for x in range(12):
+        call(0x03C3121E, context, x, 2, 3)
+    assert display.gui_writes == 12
+    assert reads == [GUI_DESCRIPTOR, GUI_OWNER, GUI_HANDLE]
+    assert display._gui_pointer() == surface
+    assert reads == [GUI_DESCRIPTOR, GUI_OWNER, GUI_HANDLE]
+
+
+@pytest.mark.parametrize('address,value', [
+    (GUI_OWNER, 0x57), (GUI_HANDLE + 1, 2),
+    (GUI_DESCRIPTOR + 8, 99), (GUI_DESCRIPTOR + 0x44, 0),
+])
+def test_native_ownership_write_invalidates_cache_before_next_pixel_store(native_gui, address, value):
+    core, display, surface, call = native_gui
+    context = 0x03040000
+    call(0x03C28B58, context, surface, 100, 152)
+    # Run a real Thumb store after populating the guard. Its write hook is
+    # independent of host generations and precedes any subsequent pixel.
+    core.memory.write_code(0x00100010, bytes.fromhex('01707047'))
+    assert display._gui_pointer() == surface
+    assert not display._gui_pointer_dirty
+    core.cpu.set_reg(0, address)
+    core.cpu.set_reg(1, value)
+    core.cpu.set_reg(14, 0x00100001)
+    core.cpu.branch(0x00100011)
+    assert core.run(1, quantum=10) == 'returned'
+    assert display._gui_pointer_dirty
+    call(0x03C3121E, context, 0, 2, 3)
+    assert core.read(surface, 2) == b'\x00\x0c'
+    assert display.gui_writes == 0 and not core.milestones
+
+
+def test_overlapping_native_word_store_invalidates_gui_owner_cache(native_gui):
+    core, display, surface, call = native_gui
+    core.memory.write_code(0x00100010, bytes.fromhex('001080e51eff2fe1'))
+    assert display._gui_pointer() == surface
+    generation = core.memory.host_write_generation
+    # This original-width STR begins before the two-byte owner field.
+    core.cpu.set_reg(0, GUI_OWNER - 2)
+    core.cpu.set_reg(1, 0x00570000)
+    core.cpu.set_reg(14, 0x00100001)
+    core.cpu.branch(0x00100010)
+    assert core.run(1, quantum=10) == 'returned'
+    assert core.memory.host_write_generation == generation
+    assert display._gui_pointer_dirty
+    assert core.read(GUI_OWNER, 2) == b'\x57\x00'
+    assert display._gui_pointer() is None
+
+
+def test_gui_ownership_cache_rechecks_replaced_read_only_ram_region(native_gui):
+    core, display, surface, call = native_gui
+    assert display._gui_pointer() == surface
+    initial = next(region for region in core.memory.descriptors if region.base == 0x03000000)
+    raw = core.read(initial.base, initial.size)
+    generation = core.memory.host_write_generation
+    core.memory.unmap(initial.base)
+    core.memory.map(MemoryRegion(initial.base, initial.size, 'replacement read-only RAM', 'r'))
+    # Retain bytes while isolating topology invalidation from the independent
+    # host-write-generation guard. The remapped RAM no longer permits stores.
+    core.uc.mem_write(initial.base, raw)
+    assert core.memory.host_write_generation == generation
+    assert not display._gui_pointer_dirty
+    assert display._gui_pointer() is None
+
+
+def test_gui_ownership_cache_rechecks_equal_valued_new_ram_with_erased_metadata(native_gui):
+    core, display, surface, call = native_gui
+    initial = next(region for region in core.memory.descriptors if region.base == 0x03000000)
+    # Remap and retain the bytes before populating the cache. This puts RAM
+    # last through the real API, so the later replacement keeps mapping order
+    # and can only be detected by object identity.
+    raw = core.read(initial.base, initial.size)
+    core.memory.unmap(initial.base)
+    core.memory.map(initial)
+    core.write(initial.base, raw)
+    assert display._gui_pointer() == surface
+    generation = core.memory.host_write_generation
+    previous = tuple(core.memory.descriptors)
+    core.memory.unmap(initial.base)
+    replacement = MemoryRegion(initial.base, initial.size, initial.name,
+        initial.permissions, initial.fill, initial.cache_policy)
+    assert replacement == initial and replacement is not initial
+    core.memory.map(replacement)
+    assert tuple(core.memory.descriptors) == previous
+    assert core.memory.host_write_generation == generation
+    assert not display._gui_pointer_dirty
+    assert core.read(GUI_DESCRIPTOR, 0x54) == bytes(0x54)
+    assert display._gui_pointer() is None
+
+
 @pytest.mark.parametrize('offset', [-2, GUI_NATIVE_BYTES - 2])
 def test_overlapping_word_store_outside_native_extent_is_not_a_gui_write(native_gui, offset):
     core, display, surface, call = native_gui

@@ -133,7 +133,61 @@ does not request this field. They retain only the shared resource mutex
 stand-ins, not a replacement sound function. Full-reset acceptance is checked
 separately; these fixtures do not establish UI boot.
 
-## Full-reset result
+## Native1918 update during rapid menu scrolling
+
+An October4 run reproduced the reported1700 blocker with original Home→OK,
+then two physical Down contacts. Each contact was held64 and released120
+board phases, about9.4 presses per emulated second under the existing virtual
+timebase. Host-time contacts can disappear between native scans when CPU
+work falls behind, so no UI shortcut or per-key capture delay was used for
+this reproduction. The checkpoint came from a previously verified cold reset
+with the local SIM inserted; no guest register, instruction or UI state was
+injected. Evidence is under ignored
+`artifacts/devices/alcatel-ot715/menu-sound-guard-20261004/carousel-fixed-burst-release-fixed`.
+
+**CONFIRMED:** native sound task19A0 consumes event1918 in `03C04574` while
+an earlier generated key tone is stopped but its release/cleanup has not
+finished. Its format3 branch calls `03C02ED4` at `03C045C2`, returning to
+`03C045C6`. The original wrapper at `03C02EE8` requests1700 with mode11,
+column0 and ROM kind3 (`03C46605[11]`). `03C02EF2` reads signed row byte0;
+the kind3/index0 path then reads signed byte10 at `03C02F72`. The earlier
+guard admitted only the initialization caller `03C0524D`, so it incorrectly
+stopped this separately established consumer of the same supplied row.
+
+The compatibility layer exposes the **existing provisional mode11 zero row**
+to this exact caller only. It checks the native wrapper/output pointer,
+supervisor Thumb context, current sound task, saved outer return, original
+1918 message, mode11/index0/kind3 and generated-format globals. Both signed
+loads require their actual row pointer, column and order. Other callers,
+modes and columns remain blockers; no new field or factory layout is added.
+Expected update instructions/literals are derived again from the external
+image during validation, so older compatible save-state code caches cannot
+omit the new guards.
+
+Original bit packing retains configuration `035E,8300,0000`, then the native
+producer `03C029E2` forms `0243,E100` and copies it into the normal queue.
+Its actual successful queue slot becomes the same one-use transport token
+used by initialization. A full queue receives no token. The observer also
+requires the original consumer return after both signed reads and the real
+enqueue result. No firmware function result, CPU register, queue entry or
+DSP reply is manufactured for this update.
+
+For an existing generated key tone, the copied slot also retains its actual
+request ID/generation. Only this producer's stack can attach the1918 token;
+an independently recognized initialization producer cannot take ownership
+while a task is suspended. After both native return and delayed E100 transfer,
+the prior generation is superseded without fabricating a1919 cleanup.
+The real release still completes independently. See the [key-tone lifecycle](ot715-key-sound-stream.md)
+for pre-DATA callback STOP, retained FIFO and complete-state restoration.
+
+Focused external-image regressions execute the original caller, getter,
+signed loads, configuration/parameter producers, copied queue and return.
+They cover mode/index/task/event rejection, altered code/literals,
+row/column/stack changes and successful/full queue outcomes. Full physical-key
+continuation is validated separately; unit fixture state alone is not a UI
+milestone.
+
+## Earlier full-reset result
 
 The latest run completes the five-word batch at tick7402 and reaches tick7427
 with409 native context switches. It has13 completed DSP transactions and four

@@ -96,7 +96,9 @@ OT's `--no-factory-resource-fallback` selects strict bring-up, and
 
 Normal resets retain phone storage. `--fresh-nvram` starts LG storage erased or
 restores OT storage to the supplied image baseline; `--read-only-nvram` prevents
-state-file changes. Choose separate state files for separate firmware images.
+state-file changes. On OT it also rejects guest flash program/erase operations,
+so fresh native filesystem initialization needs writable storage. Choose
+separate state files for separate firmware images.
 
 Windowed runs continue until closed unless given a budget or milestone.
 `--max-quanta 0` removes the limit; headless defaults remain model-specific.

@@ -40,8 +40,9 @@ abstract frames, consistent with the native predecrement. It uses the existing
 offline frame clock; its physical frequency and electrical timing remain
 unknown. Configuration, strict-mode checks, and IRQ delivery are shared with
 the [existing frame device](ot715-frame-timer.md). The new timer has separate
-pending state. Rearming or disabling it preserves an unread expiry, and status
-reads combine its bit with existing command, reply, and software-timer causes.
+pending state. Rearming preserves an unread expiry; the exact empty-queue
+disable cancels an unread action cause as described below. Status reads combine
+its bit with existing command, reply, and software-timer causes.
 
 An earlier hypothesis that status bits 4/5 were normal event queues was
 disproved. Those paths call copied `C5C0`, which invokes error reporting through
@@ -84,20 +85,59 @@ completed sound initialization, recognizable pixels, or an interactive menu.
 ## Regression coverage
 
 `tests/test_ot715_action_timer.py` uses the external original image on both
-Python and native hook backends. Eight cases execute unchanged `8716`, `87DE`
+Python and native hook backends. Ten cases execute unchanged `8716`, `87DE`
 and `8622` through the OT machine's actual MMIO routing. They verify:
 
 - normal and mode-one programming, including the native predecrement;
 - elapsed-time-dependent readback and reconstruction of both upper bits;
 - expiry status bit two without a host-written guest result;
 - native action-eight collection, record removal, and empty-queue disable;
+- empty-queue disable before an unread expiry, retaining the native error guard;
 - unchanged instruction bytes and NOR contents.
 
 The fixture supplies one explicit native queue record and retained register
 configuration. It has no patched callback, function return or guest opcode.
 It calls the native collector after observing hardware expiry; the full IRQ,
 frame dispatcher and DSP publication chain is separately demonstrated by the
-real-reset probe. The eight external cases passed with neither backend skipped.
+real-reset probe. The ten external cases passed with neither backend skipped.
 
 Device-only tests in `tests/test_ot715_action_countdown.py` cover independent
 causes, strict mode, programming errors, disable/rearm behavior, and timing.
+
+## Rapid navigation and empty-queue cancellation
+
+The October 4 rapid physical Down continuation exposed an incorrect unread
+expiry policy. Ignored evidence is in
+`artifacts/devices/alcatel-ot715/menu-sound-guard-20261004/carousel-native-panic/`.
+The first passive fatal-entry capture is at tick 62744, original
+`03C25118`, caller `03C38776`, task `1B20`. Later serial-transmit activity is
+panic reporting, not the initiating error.
+
+**CONFIRMED from raw bytes and the MMIO history:** source-one frame handler
+`61CC` first reads `06004010=1`. Its original action programmer then writes
+`06006014=0` at `877A` and `06006018=8000` at `877C`, disabling an empty queue.
+Only afterward does source-zero handler `63F8` read `0600400C=4`. Collector
+`8622` sees both dirty flags clear and queue head `03085040=FF`, count zero.
+The original `8644..8662` bounds check returns `10002003`, which the unchanged
+`630E -> C5C0` error path reports before entering the fatal handler. This is
+neither a corrupt action record nor an audio/serial command failure.
+
+**STRONG runtime inference:** the validated low-zero/high-`8000` action-disable
+transaction cancels its still-unread bit-two cause. The previous device left
+that cause pending after the native queue was emptied, requesting collection
+of a nonexistent head. Electrical acknowledgement details remain **UNKNOWN**.
+The OT-local device now clears only `action_pending` on that committed disable
+and synchronizes its existing IRQ line. A low write alone, an invalid disable,
+or a normal rearm does not cancel it. Command, DSP-response, software-timer
+and frame causes retain their separate pending state. A status already returned
+to the guest cannot be retracted; the collector's native error guard is intact.
+
+Narrow regressions exercise the actual original empty-queue programmer on both
+hook backends, an unread expiry followed by frame-first disable, mixed causes,
+normal rearming, delivered status and malformed writes. Their explicit queue
+fixture is separate from the physical-key runtime capture above.
+
+The final focused action/countdown, native action, frame-timer and IRQ-boundary
+selection passed **170 tests, zero skips** in 14.51 seconds with the external
+firmware. This verifies the local correction; the rapid navigation continuation
+is validated separately, without a whole-phone speed claim.

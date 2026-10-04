@@ -144,3 +144,34 @@ def test_external_original_expiry_collects_action8_and_disables_empty_queue(acti
     assert device.read(device.ACTION_COUNT_HIGH, 2) == 0x8000
     assert device.read(device.TIMER_STATUS, 2) == 0x8000
     assert_original(machine)
+
+
+def test_external_original_empty_queue_programmer_cancels_unread_action_expiry(action_machine):
+    machine, device = action_machine, action_machine.frame_timer
+    independent_pending = machine.irq.pending & ~3
+    seed_action(machine, 3)
+    machine.action_test_call(0x8716)
+    device.advance(3 * device.frame_ticks)
+    assert device.action_pending and machine.irq.pending == independent_pending | 3
+    assert device.read(device.FRAME_STATUS, 2) == 1
+    # Isolated native cancelled-queue fixture. No expiry, return, opcode or
+    # collector result is supplied by the host. The original no-head branch
+    # must write the exact disable before the deferred source-zero read.
+    machine.write(QUEUE + 4, b'\xff\x00')
+    machine.write(RECORD, b'\x00\xff\x01\x00' + bytes(8))
+    machine.write(DIRTY, b'\x01\x00')
+    machine.action_test_events.clear()
+    machine.action_test_call(0x8716)
+    stores = [(row['address'], row['width'], row['value'])
+              for row in machine.action_test_events
+              if row['operation'] == 'write' and row['address'] in
+              (device.ACTION_COUNT_LOW, device.ACTION_COUNT_HIGH)]
+    assert stores == [(device.ACTION_COUNT_LOW, 2, 0),
+                      (device.ACTION_COUNT_HIGH, 2, 0x8000)]
+    assert not device.action_pending and machine.irq.pending == independent_pending
+    assert device.read(device.TIMER_STATUS, 2) == 0x8000
+    assert machine.read(DIRTY, 2) == bytes(2)
+    # The native error guard remains real: explicitly collecting an empty
+    # queue still returns10002003. Hardware now avoids requesting that call.
+    assert machine.action_test_call(0x8622, OUTPUT, OUTPUT + 8) == 0x10002003
+    assert_original(machine)

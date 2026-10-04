@@ -40,7 +40,8 @@ class OT715Machine(CoreMachine):
         self.profile = profile or OT715Profile()
         super().__init__(CPUModel('TI925T'), reset_state=ResetState(cpsr=0xD3,
                          registers=(None,) * 15 + (0,)), trace=trace,
-                         stop_at=stop_at, native_hooks=native_hooks)
+                         stop_at=stop_at, native_hooks=native_hooks,
+                         grouped_pending_hooks=True)
         self.time = 0
         self.host_clock = None
         self.timing_mode = 'auto'

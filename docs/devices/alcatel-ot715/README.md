@@ -8,6 +8,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 
 - [OT-715 host window](ot715-host-window.md).
 - [Original OT-715 boot with a local SIM](ot715-interactive-boot.md).
+- [Original no-SIM startup and guarded DSP transaction order](ot715-no-sim-dsp-startup.md).
 - [OT-715 startup timing and performance](ot715-host-performance.md).
 - [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
 - [OT-715 local test SIM controls](ot715-local-sim-controls.md).

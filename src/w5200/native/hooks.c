@@ -18,6 +18,16 @@ typedef struct pending_code_state {
     volatile u32 active;
 } pending_code_state;
 
+/* Opt-in observer ordering: independently armed consumers run in registration
+ * order at one instruction boundary, before later code observers. */
+typedef struct pending_code_group {
+    volatile u32 active;
+    u32 count;
+    volatile u32 stopped;
+    u32 reserved;
+    void *callbacks[32];
+} pending_code_group;
+
 typedef struct cached_mmio_state {
     void *read_callback;
     void *write_callback;
@@ -71,6 +81,27 @@ __declspec(dllexport) void phoneemu_pending_code_filter(
     pending_code_state *state = (pending_code_state *)context;
     if (state->active)
         ((code_callback)state->callback)(uc, address, size, (void *)0);
+}
+
+__declspec(dllexport) u32 phoneemu_pending_group_size(void) {
+    return (u32)sizeof(pending_code_group);
+}
+
+__declspec(dllexport) void phoneemu_pending_group_filter(
+    void *uc, u64 address, u32 size, void *context)
+{
+    pending_code_group *group = (pending_code_group *)context;
+    u32 index;
+    if (!group->active) return;
+    group->stopped = 0;
+    for (index = 0; index < group->count; ++index) {
+        /* Read the live mask: an earlier consumer may arm or disarm a later
+         * consumer for this very boundary. Closed slots are never reused. */
+        if (group->active & ((u32)1 << index)) {
+            ((code_callback)group->callbacks[index])(uc, address, size, (void *)0);
+            if (group->stopped) return;
+        }
+    }
 }
 
 /* Optional ABI1 extension. The machine authorizes a stable register value,

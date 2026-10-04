@@ -2,6 +2,7 @@
 import pytest
 
 from ot715.dsp_guard import DspMailboxGuard
+from ot715.dsp_boot_stream import WAKE_START, RADIO_AFTER_WAKE
 from ot715.dsp_factory_block import OUTPUT, PACKET_BYTES
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
@@ -182,6 +183,12 @@ def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, pa
         activation_request(machine, guard)
     if packet == guard.BOOT_STREAM_BATCH:
         boot_stream_request(machine, guard)
+    if packet in (WAKE_START, RADIO_AFTER_WAKE):
+        # The no-SIM fixtures import this module's shared native-boundary
+        # helpers; defer this import until both test modules are initialized.
+        from test_ot715_dsp_audio_wake import wake_request, radio_after_wake_request
+        request = wake_request if packet == WAKE_START else radio_after_wake_request
+        request(machine, guard)
     if packet == guard.STREAM_CONTROL:
         stream_control_request(machine, guard)
     if packet == guard.STREAM_STOP:
@@ -518,7 +525,11 @@ def test_activation_retains_code_and_factory_data_guards_during_delayed_completi
 def test_activation_exception_does_not_accept_neighboring_packets(guarded, packet):
     machine, guard = guarded
     activation_request(machine, guard)
-    with pytest.raises(Trap, match='offline DSP command is not modeled'):
+    # The suffix is valid only after the distinct no-SIM audio wake and its
+    # own source layout. This SIM/radio fixture still stages the leading013A.
+    reason = ('exact native batch sources' if packet == RADIO_AFTER_WAKE
+              else 'offline DSP command is not modeled')
+    with pytest.raises(Trap, match=reason):
         guard(packet)
     assert guard.activation_consumed == 0
 

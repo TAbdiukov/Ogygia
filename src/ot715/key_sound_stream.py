@@ -20,6 +20,8 @@ class KeySoundStream:
     CONTROL_SOURCES = (0x0309797E, 0x03097980)
     DATA_SOURCES = tuple(0x03097982 + 2 * index for index in range(9))
     RELEASE_SOURCES = tuple(0x03093FA4 + 2 * index for index in range(4))
+    CANCEL_RANGES = ((0x03CD8688, 0x03CD86EC), (0x03CD88F8, 0x03CD8938),
+                     (0x03CD85AA, 0x03CD861C), (0x03CB5146, 0x03CB518A))
 
     @staticmethod
     def is_start(packet):
@@ -35,9 +37,16 @@ class KeySoundStream:
         self.reply_pending = False
         self.request_id = None
         self.allocation = None
+        self.start_cursor = 0
+        self.start_retained = 0
+        self.fifo = None  # Previous archives describe exactly one fresh eight-byte tone.
+        self.read_cursor = 0
         self.row_generation = 0
         self.starts = self.controls = self.data_frames = self.replies = 0
         self.acknowledgements = self.stops = self.releases = 0
+        self.superseded = self.superseded_generation = 0
+        self.cancelled = self.cancelled_generation = 0
+        self.cancel_candidate = None
         self.cleanup = KeySoundCleanupGuard(self)
         self.code = [(start, machine.firmware.data[start - 0x03A00000:end - 0x03A00000])
                      for start, end in ((0x03C04B78, 0x03C04CFE),
@@ -50,7 +59,7 @@ class KeySoundStream:
             return True
         if self.is_start(packet):
             return True
-        if packet == self.CLEANUP and self.starts > self.cleanup.completions:
+        if packet == self.CLEANUP and self.starts > self._terminal_count():
             return True
         return ((self.phase != 'idle' or self.inflight is not None or self.reply_pending)
                 and (packet in (self.CONTROL, self.STOP, self.RELEASE)
@@ -65,6 +74,10 @@ class KeySoundStream:
                                   + self.guard.stream_release_code):
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 key sound stream native code changed at {address:#010x}')
+        for start, end in self.CANCEL_RANGES:
+            expected = self.machine.firmware.data[start - 0x03A00000:end - 0x03A00000]
+            if self.machine.read(start, end - start) != expected:
+                raise Trap(f'OT715 key sound cancellation native code changed at {start:#010x}')
 
     def _sources(self, packet, sources, expected):
         cpu = self.machine.cpu
@@ -77,9 +90,13 @@ class KeySoundStream:
         frame = m.u32(0x03093E50)
         deadline = m.u32(0x03093DAC)
         # Release uses the same queued native producer as the startup stream.
-        # Completed action flags, rather than a stale deadline's equality to
-        # the later TX frame, establish that no sound action remains pending.
-        timing_invalid = (m.read(0x03093DA4, 2) != bytes(2) if released
+        # The state8 cleanup queues RELEASE after action6 completes. It does
+        # not query/clear action7: its original feeder can still be armed until
+        # a later callback, which returns without rearming in state0/8. The
+        # guarded producer, feeder/table, completed STOP and exact release
+        # sources establish this local ordering; action6 must remain clear.
+        flags = m.read(0x03093DA4, 2)
+        timing_invalid = (flags[0] != 0 or flags[1] not in (0, 1) if released
                           else deadline != (frame + delay) % 0x297000)
         if (not m.factory_fallback._clock_cache(2)
                 or m.read(0x03094FA4, 2) != (b'\0\1' if released else b'\1\1')
@@ -108,7 +125,7 @@ class KeySoundStream:
     def _start(self, packet):
         m, mailbox = self.machine, self.machine.dsp_mailbox
         key = m.factory_fallback.key_sound_resources
-        if (self.phase != 'idle' or self.cleanup.completions != self.starts
+        if (self.phase != 'idle' or self._terminal_count() != self.starts
                 or self.releases != self.starts or mailbox.sound_cleanup_completions != 1
                 or self.guard.sound_endpoint.acknowledgements != 1
                 or key.packed <= self.row_generation
@@ -121,9 +138,148 @@ class KeySoundStream:
             raise Trap('OT715 key sound stream lacks its newly packed original eight-byte producer')
         self._action(2, 6, 3)
         allocation, descriptor = self._allocation()
-        if descriptor[1:4] != (0, 0, 0):
+        retained = (self.superseded_generation == self.starts and self.starts > 0
+                    and allocation == self.allocation
+                    and descriptor[1:4] == (0, self.read_cursor, self.read_cursor))
+        remaining = self._pending_bytes()
+        cancelled_prefix = (self.cancelled_generation == self.superseded_generation == self.starts
+                            and self.starts > 0 and allocation == self.allocation
+                            and descriptor[1:4] == (len(remaining), self.read_cursor,
+                                                    (self.read_cursor + len(remaining)) % self.CAPACITY)
+                            and self._ring_bytes(allocation[2], self.read_cursor, len(remaining)) == remaining)
+        if descriptor[1:4] != (0, 0, 0) and not retained and not cancelled_prefix:
             raise Trap('OT715 key sound stream requires a new empty native ring')
         return allocation
+
+    def _terminal_count(self):
+        return self.cleanup.completions + self.superseded
+
+    def _pending_bytes(self):
+        return PACKED_PARAMETERS if self.fifo is None else self.fifo
+
+    def _ring_bytes(self, buffer, cursor, amount):
+        return b''.join(self.machine.read(buffer + (cursor + index) % self.CAPACITY, 1)
+                        for index in range(amount))
+
+    def _unconsumed_source(self):
+        allocation, descriptor = self._allocation()
+        cursor, pending = self.read_cursor, self._pending_bytes()
+        payload = self._ring_bytes(allocation[2], cursor, len(pending))
+        return (allocation == self.allocation
+                and 0 < len(pending) <= self.CAPACITY
+                and descriptor[1:4] == (len(pending), cursor, (cursor + len(pending)) % self.CAPACITY)
+                and payload == pending
+                and self.machine.read(self.SOURCE, 8) == PACKED_PARAMETERS
+                and self.machine.read(0x0307EBAC, 8) == struct.pack('<IHH', self.SOURCE, 8, 8))
+
+    def cancel_started(self, uc, address, size, data):
+        # Native key-tone service invokes this original cancellation callback
+        # before terminal consumption. It has no message-ID argument;
+        # bind its live request/allocation and original action6 arm/return.
+        if self.phase != 'controlled':
+            return
+        m, cpu = self.machine, self.machine.cpu
+        m.factory_fallback._context_guard(address)
+        self._code()
+        if (self.cancel_candidate is not None or self.inflight is not None or self.reply_pending
+                or self.starts != self.controls or self.starts != self.replies + self.cancelled + 1
+                or self.starts != self.acknowledgements + self.cancelled + 1
+                or self.stops != self.starts - 1 or self.releases != self.starts - 1
+                or cpu.cpsr & 0x3F != 0x33 or m.u32(0x25D4) != 0x1B20
+                or cpu.reg(14) != 0x03CB515B
+                or tuple(cpu.reg(index) for index in (0, 1, 4, 5)) != (3, 0x03098714, 0x03098734, 0)
+                or m.u32(cpu.reg(13) + 4) != 0x03093D6C
+                or m.u32(cpu.reg(13) + 12) != 0x03CB515B
+                or m.u32(0x03093D74) != 0x03CD8689
+                or m.read(0x03098714, 2) != b'\1\3'
+                or m.read(0x03098733, 1)[0] != self.request_id
+                or not self._unconsumed_source()):
+            raise Trap('OT715 key sound cancellation lacks its original unconsumed callback request')
+        self.cancel_candidate = dict(generation=self.starts, request=self.request_id,
+                                     stack=cpu.reg(13), allocation=self.allocation,
+                                     cursor=self.read_cursor, armed=False,
+                                     stopped=False, returned=False)
+
+    def cancel_armed(self, uc, address, size, data):
+        candidate = self.cancel_candidate
+        m, cpu = self.machine, self.machine.cpu
+        if candidate is None or cpu.reg(13) != candidate['stack'] - 8:
+            return
+        m.factory_fallback._context_guard(address)
+        self._code()
+        # The original timer enqueue has returned, but CDB0DC can suspend
+        # this callback before its final armed-flag store and outer return.
+        # An actual action6 expiry/STOP can therefore precede that return.
+        if (candidate.get('armed', False) or candidate.get('stopped', False)
+                or (candidate['generation'], candidate['request']) != (self.starts, self.request_id)
+                or cpu.cpsr & 0x3F != 0x33 or m.u32(0x25D4) != 0x1B20
+                or m.u32(cpu.reg(13) + 4) != 0x03CD86DF
+                or cpu.reg(4) != m.u32(0x03093DAC) or cpu.reg(4) >= 0x297000
+                or m.read(0x03093DA8, 1) != b'\6'
+                or m.read(0x03098714, 2) != b'\1\10'
+                or m.read(0x03098733, 1)[0] != self.request_id
+                or m.read(0x03098737, 1) != b'\1' or not self._unconsumed_source()):
+            raise Trap('OT715 key sound cancellation original action6 arm changed')
+        candidate['armed'] = True
+        candidate['deadline'] = cpu.reg(4)
+
+    def cancel_returned(self, uc, address, size, data):
+        candidate = self.cancel_candidate
+        if candidate is None:
+            return
+        m, cpu = self.machine, self.machine.cpu
+        if cpu.reg(13) != candidate['stack']:
+            return
+        m.factory_fallback._context_guard(address)
+        self._code()
+        stopped = candidate.get('stopped', False)
+        if (candidate['returned'] or cpu.cpsr & 0x3F != 0x33 or m.u32(0x25D4) != 0x1B20
+                or m.u32(cpu.reg(13) + 12) != 0x03CB515B
+                or (stopped and (not candidate.get('armed', False)
+                                 or candidate['generation'] != self.cancelled_generation))
+                or (not stopped and ((candidate['generation'], candidate['request'])
+                     != (self.starts, self.request_id)
+                     or m.read(0x03098714, 2) != b'\1\10'
+                     or m.read(0x03098733, 1)[0] != self.request_id
+                     or m.read(0x03098737, 1) != b'\1' or not self._unconsumed_source()))):
+            raise Trap('OT715 key sound cancellation original callback return changed')
+        candidate['returned'] = True
+        if stopped:
+            self.cancel_candidate = None
+
+    def update_generation(self):
+        """Bind original1918 to the acknowledged, stopped tone it supersedes."""
+        if (self.phase not in ('stopped', 'released') or self.request_id is None
+                or self.starts != self.replies + self.cancelled
+                or self.starts != self.acknowledgements + self.cancelled
+                or self.starts != self.stops or self.reply_pending
+                or self.releases not in (self.starts - 1, self.starts)
+                or self._terminal_count() != self.starts - 1
+                or self.cleanup.candidate is not None or self.cleanup.queued
+                or self.cleanup.inflight is not None or self.cleanup.generation >= self.starts
+                or self.machine.read(0x0307EBA7, 1)[0] != (self.request_id + 1) & 255):
+            raise Trap('OT715 key sound update lacks its superseded native1918 generation')
+        return self.starts, self.request_id
+
+    def update_completed(self, generation):
+        # Called only after this exact1918 producer returned and its copied
+        # E100 queue token completed through the delayed mailbox. This records
+        # an alternative terminal path, never a fabricated1919/E0E7 cleanup.
+        if (tuple(generation) != (self.starts, self.request_id)
+                or self.starts <= self.superseded_generation
+                or self.phase not in ('stopped', 'released')
+                or self._terminal_count() != self.starts - 1 or self.reply_pending
+                or self.cleanup.candidate is not None or self.cleanup.queued
+                or self.cleanup.inflight is not None or self.cleanup.generation >= self.starts):
+            raise Trap('OT715 key sound update completion has no matching superseded generation')
+        self.superseded += 1
+        self.superseded_generation = self.starts
+        if self.phase == 'released':
+            self.phase = 'idle'
+        self.machine.trace('hle', 'key_sound_generation_superseded',
+                           generation=self.starts, request_id=self.request_id,
+                           evidence='original1918 returned and copied0243,E100 completed',
+                           **self.machine.context())
 
     def validate(self, packet, sources):
         packet = tuple(packet)
@@ -149,9 +305,9 @@ class KeySoundStream:
             pointer = first[0] if first else None
             if (pointer is None or not cleanup.QUEUE_BASE <= pointer <= cleanup.QUEUE_END - 10
                     or cleanup.candidate is not None or cleanup.queued != [pointer]
-                    or cleanup.generation != self.starts or cleanup.completions >= self.starts
+                    or cleanup.generation != self.starts or self._terminal_count() >= self.starts
                     or self.phase not in ('stopped', 'released')
-                    or self.stops != self.starts or self.acknowledgements != self.starts):
+                    or self.stops != self.starts or self.acknowledgements + self.cancelled != self.starts):
                 raise Trap('OT715 key sound cleanup packet lacks its successful native producer')
             self._sources(packet, sources, tuple(pointer + 2 * index for index in range(5)))
             for address, expected in self.guard.audio_code + self.guard.parameter_code:
@@ -165,13 +321,20 @@ class KeySoundStream:
             self._sources(packet, sources, self.CONTROL_SOURCES)
             if self.phase != 'started':
                 raise Trap('OT715 key sound stream control requires its completed start')
-        elif packet == self.DATA:
+        elif len(packet) == 9 and packet[0] == 0x093C:
             self._sources(packet, sources, self.DATA_SOURCES)
             if self.phase != 'controlled':
                 raise Trap('OT715 key sound stream data requires its completed control')
             allocation, descriptor = self._allocation()
-            if (allocation != self.allocation or descriptor[1:4] != (0, 14, 14)
-                    or self.machine.read(allocation[2], 14) != PACKED_PARAMETERS + bytes(6)
+            pending = self._pending_bytes()
+            payload = pending[:14].ljust(14, b'\0')
+            remaining = max(0, len(pending) - 14)
+            end = (self.read_cursor + 14) % self.CAPACITY
+            write = (end + remaining) % self.CAPACITY
+            expected_packet = (0x093C, *struct.unpack('<7H', payload), 0x0400)
+            if (not pending or packet != expected_packet or allocation != self.allocation
+                    or descriptor[1:4] != (remaining, end, write)
+                    or self._ring_bytes(allocation[2], self.read_cursor, 14) != payload
                     or self.machine.read(0x0307EBAC, 8) != struct.pack('<IHH', self.SOURCE, 8, 8)
                     or self.machine.read(self.SOURCE, 8) != PACKED_PARAMETERS
                     or self.machine.read(0x0307EBE1, 1) != b'\3'
@@ -179,7 +342,14 @@ class KeySoundStream:
                 raise Trap('OT715 key sound stream lacks its native exhausted source and padded ring consumption')
         elif packet == self.STOP:
             self._sources(packet, sources, self.CONTROL_SOURCES)
-            if self.phase != 'acknowledged':
+            candidate = self.cancel_candidate
+            cancellation = (self.phase == 'controlled' and candidate is not None
+                            and (candidate['returned'] or candidate.get('armed', False))
+                            and not candidate.get('stopped', False)
+                            and (candidate['generation'], candidate['request'], candidate['allocation'], candidate['cursor'])
+                            == (self.starts, self.request_id, self.allocation, self.read_cursor)
+                            and not self.reply_pending and self._unconsumed_source())
+            if self.phase != 'acknowledged' and not cancellation:
                 raise Trap('OT715 key sound stream stop requires its acknowledged terminal frame')
             self._action(8, 6, 3)
             if (self.machine.read(0x03098738, 1) != b'\0'
@@ -212,6 +382,10 @@ class KeySoundStream:
             raise Trap('OT715 key sound stream authorization already reserved')
         if self.is_start(packet):
             self.allocation = self._start(packet)
+            descriptor = self._allocation()[1]
+            self.start_cursor, self.start_retained = descriptor[2], descriptor[1]
+            self.read_cursor = self.start_cursor
+            self.fifo = self._ring_bytes(self.allocation[2], self.start_cursor, self.start_retained) + PACKED_PARAMETERS
             self.request_id = packet[6] >> 8
             self.row_generation = self.machine.factory_fallback.key_sound_resources.packed
         elif packet == self.CLEANUP:
@@ -231,18 +405,29 @@ class KeySoundStream:
         elif packet == self.CONTROL:
             self.controls += 1
             self.phase = 'controlled'
-        elif packet == self.DATA:
+        elif len(packet) == 9 and packet[0] == 0x093C:
             self.data_frames += 1
+            self.fifo = self._pending_bytes()[14:]
+            self.read_cursor = (self.read_cursor + 14) % self.CAPACITY
+            if self.fifo:
+                self.phase = 'controlled'
+                return None
             self.replies += 1
             self.terminal, self.reply_pending = packet, True
             self.phase = 'reply'
             return (0x02B7, self.request_id)
         elif packet == self.STOP:
+            if self.phase == 'controlled':
+                self.cancelled += 1
+                self.cancelled_generation = self.starts
+                self.cancel_candidate['stopped'] = True
+                if self.cancel_candidate['returned']:
+                    self.cancel_candidate = None
             self.stops += 1
             self.phase = 'stopped'
         elif packet == self.RELEASE:
             self.releases += 1
-            self.phase = 'idle' if self.cleanup.completions == self.starts else 'released'
+            self.phase = 'idle' if self._terminal_count() == self.starts else 'released'
         elif packet == self.CLEANUP:
             self.cleanup.complete()
             if self.releases == self.starts:
@@ -267,9 +452,14 @@ class KeySoundStream:
     def snapshot(self):
         return dict(policy='PROVISIONAL silent original row-zero key tone', phase=self.phase,
                     request_id=self.request_id, allocation=self.allocation,
+                    start_cursor=self.start_cursor,
+                    start_retained=self.start_retained,
+                    pending_bytes=len(self._pending_bytes()), read_cursor=self.read_cursor,
                     source=self.SOURCE, source_bytes=8, transport_bytes=14,
                     starts=self.starts, controls=self.controls, data_frames=self.data_frames,
                     replies=self.replies, acknowledgements=self.acknowledgements,
                     stops=self.stops, releases=self.releases, reply_pending=self.reply_pending,
+                    superseded=self.superseded, superseded_generation=self.superseded_generation,
+                    cancelled=self.cancelled, cancelled_generation=self.cancelled_generation,
                     cleanup=self.cleanup.snapshot(),
                     limitation='one original generated row-zero tone per native request; no rendered audio')

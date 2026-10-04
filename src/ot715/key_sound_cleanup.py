@@ -16,7 +16,8 @@ class KeySoundCleanupGuard(SoundCleanupGuard):
         self._context(address)
         if (self.candidate is not None or self.queued or self.inflight is not None
                 or self.generation >= stream.starts or stream.request_id is None
-                or stream.starts != stream.data_frames or stream.starts != stream.acknowledgements
+                or stream.starts != stream.replies + stream.cancelled
+                or stream.starts != stream.acknowledgements + stream.cancelled
                 or stream.starts != stream.stops or stream.reply_pending
                 or stream.phase not in ('stopped', 'released')):
             raise Trap('OT715 key sound cleanup requires its newly acknowledged and stopped native request')
@@ -43,4 +44,4 @@ class KeySoundCleanupGuard(SoundCleanupGuard):
 
     def snapshot(self):
         return super().snapshot() | dict(generation=self.generation,
-            limitation='one matching1919 successful-copy token per acknowledged, stopped key-tone request')
+            limitation='one matching1919 successful-copy token per acknowledged or natively cancelled, stopped key-tone request')

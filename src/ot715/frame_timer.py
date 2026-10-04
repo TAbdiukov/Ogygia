@@ -177,7 +177,15 @@ class FrameTimer:
                 if value != 0x8000 or self.action_low_latch != 0:
                     raise Trap('OT715 action timer unsupported disabled countdown encoding')
                 self.action_remaining = self.action_low_latch = None
-                self._event('action_countdown_disabled')
+                # Native8716 can remove the last action while a frame IRQ
+                # precedes an unread bit2 expiry. Leaving that expiry latched
+                # makes original8622 reject the now-empty queue (10002003).
+                # STRONG runtime inference: this exact no-head disable cancels
+                # only the unread action cause; delivered status and other
+                # service causes are independent. Electrical semantics unknown.
+                cancelled_expiry, self.action_pending = self.action_pending, False
+                self._sync_irq()
+                self._event('action_countdown_disabled', cancelled_expiry=cancelled_expiry)
                 return
             if self.action_low_latch is None:
                 raise Trap('OT715 action timer high write requires a preceding low halfword')

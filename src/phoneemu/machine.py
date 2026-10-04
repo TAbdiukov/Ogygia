@@ -16,7 +16,10 @@ from .memory import AddressSpace, MemoryRegion, permissions, rounded
 
 class CoreMachine:
     def __init__(self, cpu_model=None, *, reset_state=None, trace=None,
-                 native_hooks='auto', arm7_unaligned=None, stop_at=None):
+                 native_hooks='auto', arm7_unaligned=None, stop_at=None,
+                 grouped_pending_hooks=False):
+        if type(grouped_pending_hooks) is not bool:
+            raise ValueError('grouped_pending_hooks must be boolean')
         self.trace = trace or (lambda *args, **kwargs: None)
         self.stop_at = stop_at
         self.pending = None
@@ -28,6 +31,10 @@ class CoreMachine:
                               trace=self.trace, native_hooks=native_hooks,
                               arm7_unaligned=arm7_unaligned)
         self.uc = self.cpu.uc
+        # A model explicitly chooses all pending consumers before subsequent
+        # code observers. Default cores retain individual registration order.
+        if grouped_pending_hooks:
+            self.cpu.native_hooks.enable_pending_code_group(self.uc)
         self.memory = AddressSpace(self.cpu, self.trace, padding_handler=self.padding_access)
         self.regions = self.memory.regions  # Historical snapshot/observer contract.
         self.recent_blocks = deque(maxlen=32)

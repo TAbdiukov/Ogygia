@@ -13,6 +13,11 @@ from phoneemu.errors import Trap
 SOUND_MODES = (10, 11)
 SOUND_FIELDS = MappingProxyType({0x00: bytes(132), 0x02: bytes(4), 0x06: b'\0'})
 LOAD_PC, CALL_RETURN = 0x03C04782, 0x03C04781
+UPDATE_RETURN, UPDATE_CALLER = 0x03C02EED, 0x03C045C7
+# Event1918's native generated-tone refresh shares the existing mode11 row.
+# Keep these derived from the external image on every validation: an older
+# compatible save state may retain the previous, narrower code-cache list.
+UPDATE_RANGES = ((0x03C02ED4, 0x03C02FA0), (0x03C03034, 0x03C03044))
 
 
 class SoundResourceGuard:
@@ -33,6 +38,10 @@ class SoundResourceGuard:
         self.signed_candidate = None
         self.signed_queue = []
         self.signed_enqueued = 0
+        self.update_candidate = None
+        self.update_reads = self.updates = 0
+        self.update_tokens = {}
+        self.update_completions = 0
         self.code = [(pc, fallback._original(pc, length)) for pc, length in (
             (0x03C0447C, 0x418), (0x03C21880, 0x12), (0x03C218EC, 4),
             (0x03C05188, 0x308), (0x03C465D2, 0x50),
@@ -44,7 +53,12 @@ class SoundResourceGuard:
             (self.row_index, 0x03C05250), (self.row_load, 0x03C0525A),
             (self.row_load, 0x03C05284), (self.row_load, 0x03C052C4),
             (self.signed_parameter, 0x03C029E2),
-            (self.parameter_copied, 0x57C6), (self.parameter_returned, 0x03C052CC))]
+            (self.parameter_copied, 0x57C6), (self.parameter_returned, 0x03C052CC),
+            (self.update_row_index, 0x03C02EF0), (self.update_row_load, 0x03C02EF2),
+            (self.update_row_load, 0x03C02F72), (self.parameter_returned, 0x03C02F9E),
+            (self.update_returned, 0x03C02F1C),
+            (self.key_cancel, 0x03CD86AA), (self.key_cancel, 0x03CD85E4),
+            (self.key_cancel, 0x03CD86DE))]
 
     def validate(self):
         for index, (pointer, length) in self.fields.items():
@@ -56,6 +70,9 @@ class SoundResourceGuard:
         for address, expected in self.code:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 sound resource1706 native code changed at {address:#010x}')
+        for start, end in UPDATE_RANGES:
+            if self.machine.read(start, end - start) != self.fallback._original(start, end - start):
+                raise Trap(f'OT715 sound resource1700 native update code changed at {start:#010x}')
 
     def field(self, index, *, length):
         self.validate()
@@ -63,12 +80,118 @@ class SoundResourceGuard:
             return
         cpu = self.machine.cpu
         callers = {0: 0x03C0524D, 2: 0x03C05225, 6: CALL_RETURN}
-        if (cpu.cpsr & 31 != 0x13 or cpu.reg(14) != 0x03C2188F
-                or cpu.reg(2) != cpu.reg(13)
-                or self.machine.u32(cpu.reg(13) + 4) != callers[index]
-                or (index in (0, 2) and cpu.reg(4) not in SOUND_MODES)):
+        wrapper = (cpu.cpsr & 0x3F == 0x33 and cpu.reg(14) == 0x03C2188F
+                   and cpu.reg(2) == cpu.reg(13))
+        caller = self.machine.u32(cpu.reg(13) + 4)
+        if wrapper and index == 0 and caller == UPDATE_RETURN:
+            self._update_field()
+        elif (not wrapper or caller != callers[index]
+              or (index in (0, 2) and cpu.reg(4) not in SOUND_MODES)):
             raise Trap(f'OT715 sound resource{0x1700 + index:04x} requires its exact native sound caller')
         self.active.add(index)
+
+    def _update_field(self):
+        m, cpu = self.machine, self.machine.cpu
+        sp = cpu.reg(13)
+        packet = m.u32(sp + 0x38)
+        if (self.update_candidate is not None or m.u32(0x25D4) != 0x19A0
+                or (cpu.reg(3), cpu.reg(4), cpu.reg(5), cpu.reg(6), cpu.reg(7)) != (3, 11, 0, 0, 1)
+                or tuple(m.u32(sp + offset) for offset in (8, 16, 20, 24, 28, 32, 36))
+                   != (0, 3, 0x0307EB94, 0x0307EB84, 0, 1, UPDATE_CALLER)
+                or packet & 3 or not 0x03000000 <= packet <= 0x031FFFE0
+                or m.read(packet + 12, 2) != b'\x18\x19'
+                or m.read(0x0307EB98, 1) != b'\x0b'
+                or m.read(0x0307EB9B, 1) != b'\x08'
+                or m.read(0x0307EBA1, 2) != b'\x03\0'
+                or m.read(0x0307EBE1, 1) != b'\x03'):
+            raise Trap('OT715 sound resource1700 update requires its exact native1918 mode11 index-zero caller')
+        stream = self._key_stream()
+        generation = stream.update_generation() if stream is not None and stream.starts else None
+        self.update_candidate = dict(stack=sp + 8, packet=packet, reads=[], signed=False,
+                                     generation=generation, token=None)
+
+    def _key_stream(self):
+        mailbox = getattr(self.machine, 'dsp_mailbox', None)
+        guard = getattr(mailbox, 'guard', None)
+        return getattr(guard, 'key_sound_stream', None)
+
+    def key_cancel(self, uc, address, size, data):
+        stream = self._key_stream()
+        if stream is not None and stream.starts:
+            observer = {0x03CD86AA: stream.cancel_started,
+                        0x03CD85E4: stream.cancel_armed,
+                        0x03CD86DE: stream.cancel_returned}[address]
+            observer(uc, address, size, data)
+
+    def _update_context(self, address):
+        self.fallback._context_guard(address)
+        self.validate()
+        candidate = self.update_candidate
+        cpu = self.machine.cpu
+        if candidate is None or cpu.cpsr & 0x3F != 0x33 or cpu.reg(13) != candidate['stack']:
+            raise Trap('OT715 sound resource1700 update lacks its native caller continuation')
+        return candidate
+
+    def update_row_index(self, uc, address, size, data):
+        if self.update_candidate is None:
+            return
+        self._update_context(address)
+        cpu = self.machine.cpu
+        if (cpu.reg(0), cpu.reg(1), cpu.reg(4), cpu.reg(5)) != (self.fields[0][0], 121, 11, 0):
+            raise Trap('OT715 sound resource1700 update references an unsupplied row or column')
+
+    def update_row_load(self, uc, address, size, data):
+        if self.update_candidate is None:
+            return
+        candidate = self._update_context(address)
+        cpu = self.machine.cpu
+        index = cpu.reg(5) if address == 0x03C02EF2 else cpu.reg(3)
+        prior = [] if address == 0x03C02EF2 else [0]
+        if (cpu.reg(1) != self.fields[0][0] + 121 or candidate['reads'] != prior
+                or index != (0 if not prior else 10)):
+            raise Trap('OT715 sound resource1700 update references an unsupplied row or column')
+        candidate['reads'].append(index)
+        self.update_reads += 1
+        self.machine.trace('hle', 'sound_mode_update_parameter', resource=0x1700,
+                           sound_mode=11, index=index, value=0,
+                           confidence='PROVISIONAL existing zero row, CONFIRMED native1918 consumer',
+                           **self.machine.context())
+
+    def update_returned(self, uc, address, size, data):
+        if self.update_candidate is None:
+            return
+        candidate = self._update_context(address)
+        if candidate['reads'] != [0, 10] or not candidate['signed'] or self.signed_candidate is not None:
+            raise Trap('OT715 sound resource1700 update lacks its original signed-parameter enqueue result')
+        pointer = candidate['token']
+        if pointer is not None:
+            self.update_tokens[pointer]['returned'] = True
+            self._finish_update(pointer)
+        self.update_candidate = None
+        self.updates += 1
+
+    def parameter_completed(self, pointer):
+        # Initialization uses the same native packet but supplies no1918 token.
+        token = self.update_tokens.get(pointer)
+        if token is None:
+            return
+        if token['completed']:
+            raise Trap('OT715 sound update parameter completion was replayed')
+        self.validate()
+        token['completed'] = True
+        self._finish_update(pointer)
+
+    def _finish_update(self, pointer):
+        token = self.update_tokens[pointer]
+        if not token['returned'] or not token['completed']:
+            return
+        if token['generation'] is not None:
+            stream = self._key_stream()
+            if stream is None:
+                raise Trap('OT715 sound update lost its native key-tone generation')
+            stream.update_completed(token['generation'])
+        del self.update_tokens[pointer]
+        self.update_completions += 1
 
     def load(self, uc, address, size, data):
         if 6 not in self.active:
@@ -87,13 +210,20 @@ class SoundResourceGuard:
         # Only this original caller authorizes the bounded DSP0243 write.
         # Other producers are left to the strict mailbox boundary.
         cpu = self.machine.cpu
-        if cpu.reg(14) != 0x03C052CD:
+        if cpu.reg(14) == 0x03C02F9F and self.update_candidate is not None:
+            candidate = self._update_context(address)
+            if (candidate['reads'] != [0, 10] or candidate['signed']
+                    or tuple(cpu.reg(index) for index in (0, 1, 4, 5, 6, 7)) != (1, 0, 1, 0xF8, 0, 1)):
+                raise Trap('OT715 sound update signed parameter requires its original zero-row continuation')
+            candidate['signed'] = True
+        elif cpu.reg(14) == 0x03C052CD:
+            self._mode_context(address)
+            if (not {0, 2}.issubset(self.active) or cpu.reg(4) != 11
+                    or cpu.reg(0) != 1 or cpu.reg(1) != 0
+                    or cpu.reg(6) != self.fields[0][0] + 121):
+                raise Trap('OT715 signed sound parameter requires its original mode-eleven zero row')
+        else:
             return
-        self._mode_context(address)
-        if (not {0, 2}.issubset(self.active) or cpu.reg(4) != 11
-                or cpu.reg(0) != 1 or cpu.reg(1) != 0
-                or cpu.reg(6) != self.fields[0][0] + 121):
-            raise Trap('OT715 signed sound parameter requires its original mode-eleven zero row')
         self.signed_requests += 1
         if self.signed_candidate is not None:
             raise Trap('OT715 signed sound producer overlaps an unfinished enqueue')
@@ -114,6 +244,14 @@ class SoundResourceGuard:
             raise Trap('OT715 signed sound parameter native enqueue changed')
         self.signed_queue.append(cpu.reg(4))
         self.signed_enqueued += 1
+        if (self.update_candidate is not None and self.update_candidate['signed']
+                and self.update_candidate['stack'] == stack):
+            pointer = cpu.reg(4)
+            if self.update_candidate['token'] is not None or pointer in self.update_tokens:
+                raise Trap('OT715 sound update overlaps an unfinished copied parameter slot')
+            self.update_candidate['token'] = pointer
+            self.update_tokens[pointer] = dict(generation=self.update_candidate['generation'],
+                                               returned=False, completed=False)
         self.signed_candidate = (stack, True)
 
     def parameter_returned(self, uc, address, size, data):
@@ -168,7 +306,9 @@ class SoundResourceGuard:
                     mask_loads=self.mask_loads, row_loads=self.row_loads,
                     signed_requests=self.signed_requests,
                     signed_enqueued=self.signed_enqueued, signed_queue=list(self.signed_queue),
-                    limitation='provisional channel-zero routing, mode10/11 zero mask/rows; other consumers unknown')
+                    update_reads=self.update_reads, updates=self.updates,
+                    update_completions=self.update_completions,
+                    limitation='provisional channel-zero routing, mode10/11 mask/rows, exact1918 mode11 column0 update; other consumers unknown')
 
     def close(self):
         for hook in self.hooks:

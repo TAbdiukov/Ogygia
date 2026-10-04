@@ -32,3 +32,30 @@ budget when no component is installed, and the original external firmware's
 clock-mode bit preservation and sixfold comparison. Full native calibration and
 boot validation belong to the machine integration; component tests alone do not
 establish successful boot.
+
+## GSM timebase and ARM frequency are separate
+
+ETSI [GSM 05.10, clauses 3 and 6](https://www.etsi.org/deliver/etsi_gts/05/0510/05.00.00_60/gsmts_0510v050000p.pdf)
+specifies radio counters, synchronization and frequency accuracy. Its 625
+quarter-bit periods per timeslot, eight timeslots per frame and `12/13` µs
+quarter-bit period imply `60/13` ms per frame, or `650/3` frames/second. This
+agrees with the original firmware's time-unit conversions and the modeled
+frame rate. It does not establish an ARM oscillator or instruction throughput.
+[GSM 04.13, clause 1](https://www.etsi.org/deliver/etsi_gts/04/0413/05.00.00_60/gsmts_0413v050000p.pdf)
+defines measurable whole-handset signaling performance. Neither specification
+provides a minimum ARM CPU clock to apply to this emulator.
+
+The configured instruction quantum is a work budget, not MHz. A default
+deterministic slice permits 1,000 original instructions, or 6,000 with selector
+`0010`; elapsed mode can advance several board phases or none at a slice
+boundary. Requested work, committed instructions, modeled time and host time
+must therefore be measured separately. Raising that budget can change native
+calibration and scheduling, and does not by itself remove host callback costs.
+Absolute ARM frequency remains **UNKNOWN** until device-specific evidence
+establishes it.
+
+The user's real-device startup reference is approximately two seconds before
+the first nonblank frame, three seconds of animation synchronized with the
+startup tune, then one second to the main screen. Performance validation should
+report those stages separately rather than treating the existing 3.051888-second
+sound score as evidence that the whole startup runs at normal speed.

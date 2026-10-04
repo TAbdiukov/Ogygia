@@ -1,5 +1,10 @@
 # OT-715 bounded DSP activation batch
 
+This page records the earlier thirteen-word activation route. The default
+no-SIM route can wake audio first and later transmit the twelve-word factory
+suffix without another wake. Both exact native orders are now supported;
+see [no-SIM DSP startup](ot715-no-sim-dsp-startup.md) for its evidence and limits.
+
 The initial full-reset activation-clock capture reached tick7427 and 409 native
 context installations after consuming the guarded invalid factory block1401
 and activation clock client8. It stopped at original mailbox header store

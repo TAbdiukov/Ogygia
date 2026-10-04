@@ -256,6 +256,12 @@ integration checkpoint; these focused results do not substitute for them.
 
 ## Deferred investigation: independent timebase and frame rates
 
+**Historical checkpoint:** the following investigation predates the current
+fractional free-counter compatibility ratio. That ratio is now implemented and
+validated separately in [the virtual-clock notes](ot715-virtual-clock.md).
+The one-count-per-phase description below records the earlier model, not the
+current default.
+
 The later startup profile identifies a second issue beyond callback overhead.
 This section records evidence only: **no timer cadence change is implemented**.
 The source still advances the free-running `0600D000/4/8` counter by one per
@@ -315,3 +321,112 @@ and an uninterrupted reset with native UI/card/timer activity. Keep this
 behavioral timing experiment separate from optimizations that preserve exact
 guest state and device ticks. Neither the ratio nor a poll-loop shortcut is
 part of the current performance changes.
+
+## Follow-up: remaining host cost, 2026-10-04
+
+The fresh unprofiled, writable-NOR startup experiment retains original reset,
+firmware instructions, all device deadlines and host elapsed pacing. It disables
+frame files and live audio, with inexpensive per-quantum timing and existing
+frame/audio events; these observations add some overhead. An earlier read-only
+NOR attempt was rejected as an invalid fresh-boot benchmark because it denies
+the firmware's legitimate filesystem writes. No physical ARM clock is inferred
+from requested instruction budgets or GSM radio timing.
+
+A 150-quanta original home continuation under cProfile spent 1.535 seconds in
+native execution and 1.901 seconds in Python callbacks. Ownership checks made
+21,015 host memory reads, including repeated descriptor, owner and handle reads
+before pixel stores. The OT display now caches that established metadata until
+guest overlapping writes, host writes, mapping changes or complete-state loading
+invalidate it. Descriptor/code/owner validity and framebuffer bounds remain
+checked. Derived metadata is excluded from save states. An isolated stable
+50,000-query ownership fixture improved 18.24 times; six alternating actual
+home continuations retained exactly equal CPU banks, RAM/NOR, complete device
+state and events, but did **not** demonstrate a whole-phone speed gain from
+this cache alone.
+
+A final review corrected the mapping guard to compare descriptor object
+identities rather than value equality: equal geometry can describe different
+RAM backing after a remap. The regression replaces RAM through the actual map
+API with an equal-valued distinct record and erased ownership metadata, without
+changing the host-write generation or mapping order. The final focused GUI
+and complete-state selection passed 85 tests with zero skips; the updated
+two-backend remap regression also passed separately. Transient cache fields
+and state exclusions are unchanged. The cache and grouped-hook timing
+measurements in this section precede that final safeguard and the rapid-key
+lifecycle fixes; they describe those measured workloads, not a new final-build
+startup benchmark.
+
+Four separately installed, inactive native instruction gates cost 3.285 times
+as much as no gates in an isolated original ARM loop. The OT path now optionally
+groups its frame-return, executable-alias flush, NOR restoration and cooperative
+poll-wait consumers into one native observer. Live per-consumer arm/disarm bits,
+registration order and original successor boundaries remain unchanged. Generic
+cores and LG retain separate observers by default; old DLLs and Python retain
+the full separate-hook fallback. See the explicit
+[callback and stop contract](../../shared/native-hooks.md#explicit-pending-consumer-groups).
+
+Six alternating complete original home continuations with the staged group DLL
+matched **all guest state and event history exactly**, including banked CPU
+registers, every mapped RAM/NOR byte, state-graph blobs, IRQ/timers, poll repeat
+diagnostics, task/device/DSP history and display state. Median 150-quanta time
+fell from **1.167607 to 0.967200 seconds**: 1.207 times faster, or about 17% less
+wall time for that workload. Four native role fixtures additionally exercise
+alias code invalidation, original NOR command/status completion, the committed
+DSP-load yield and the original frame handler's POP return. The focused
+selection passed **200 tests**, with **16 intentional Python/no-group skips**;
+no native role was skipped. Windows Unicorn emitted handled access-violation
+diagnostics during initial CPU construction, while pytest completed with exit 0;
+these results are not an assertion that the platform diagnostics are resolved.
+
+The fresh 5,000-quanta runs reached identical marker quanta/device ticks and
+final CPU state:
+
+| Existing event | Separate gates, host seconds | Grouped gates, host seconds |
+| --- | ---: | ---: |
+| First uniform white LCD | 6.006 | 4.769 |
+| First nonuniform LCD | 13.372 | 12.343 |
+| Original startup SEQ request | 19.870 | 16.961 |
+| Native playback start to completion | 8.374 | 8.815 |
+| Entire bounded run | 44.065 | 44.244 |
+
+The sequence remains 3.051888 seconds of generated PCM and 5,290 board phases
+of lifecycle wait. Its host completion and animation are still stretched by
+CPU throughput and bounded elapsed-clock debt. Total CPU time was essentially
+unchanged (42.8125 versus 42.7969 seconds); **an overall startup speedup is not
+established**. The first nonuniform frame is only a display marker, not proof
+of the animation start or home transition. This bounded run does not measure
+the final home transition or meet the user's roughly 5–6-second whole-startup
+target. No clock rates, IRQ/frame gates, guest instructions or scheduler work
+were skipped or accelerated to obtain these measurements.
+
+The current fractional timer ratio has already removed the old dominating
+`03C37A74/76` free-counter wait from this run (one late pre-frame 50-quanta
+window made only 42 MMIO reads). A generic two-PC poll shortcut is therefore
+not justified by the current evidence. Next profiling should isolate the
+animation's original graphics/IRQ work and remaining native memory observers,
+while separating instruction throughput from abstract board phases and host
+debt. Reproducers, staged DLL and JSON/CPU profiles are under ignored
+`artifacts/devices/alcatel-ot715/performance-followup-20261004/`.
+
+A further grouped 500-quanta cProfile continuation from the verified original
+home checkpoint took 3.420 seconds (3.328 CPU seconds), with 711,182 accounted
+MMIO reads. Native execution consumed 1.769 self seconds; Python callbacks
+consumed 1.451 cumulative seconds. The largest host paths were device reads
+(0.730 cumulative seconds), device writes (0.496), LCD transfer observation
+(0.346) and poll-accounting flushes (0.252); cached GUI write guards took only
+0.056. Executable-alias translation invalidation was absent from the leading
+costs. This is attribution under profiling, not a new physical speed claim.
+The repeated-read native filter still validates PC, CPSR and the original
+effective-address register for every load; weakening those checks would
+invalidate its exact-context contract. Optimizing that validation or LCD
+observation requires another bounded equivalence measurement.
+
+One such measurement tested Unicorn 2.1.4's documented public
+`uc_reg_read_batch(uc, ids, values, 3)` against the three scalar reads, retaining
+the same cache layout and every PC/CPSR/effective-register check. A temporary
+helper improved an isolated one-million-load fixture by only 1.041 times,
+within substantial run variation. Six alternating complete home continuations
+again matched all guest state/events, but the batch median was slower
+(3.521 versus 3.109 seconds for 500 quanta). **The batch optimization was not
+adopted.** Its helper and reproduction results remain ignored artifacts, and
+the production cache continues using all three scalar checks.

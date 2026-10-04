@@ -18,7 +18,7 @@
   ],
   "hle": [
     {"name": "hash-guarded factory board resources and virtual power-on", "confidence": "TENTATIVE", "implementation": "src/ot715/factory_resources.py; src/ot715/startup.py", "enabled_by_default": true, "disable_option": "--no-factory-resource-fallback", "evidence": ["docs/devices/alcatel-ot715/ot715-factory-resources.md", "docs/devices/alcatel-ot715/ot715-startup-power.md"]},
-    {"name": "offline DSP and local SIM", "confidence": "TENTATIVE", "implementation": "src/ot715/dsp_mailbox.py; src/ot715/aux_serial.py", "cellular_calls": false, "evidence": ["docs/devices/alcatel-ot715/ot715-dsp-mailbox.md", "docs/devices/alcatel-ot715/ot715-local-sim-controls.md"]},
+    {"name": "offline DSP and local SIM", "confidence": "TENTATIVE", "implementation": "src/ot715/dsp_mailbox.py; src/ot715/aux_serial.py", "cellular_calls": false, "evidence": ["docs/devices/alcatel-ot715/ot715-dsp-mailbox.md", "docs/devices/alcatel-ot715/ot715-no-sim-dsp-startup.md", "docs/devices/alcatel-ot715/ot715-local-sim-controls.md"]},
     {"name": "original startup SEQ with empirical modal percussion", "confidence": "TENTATIVE", "implementation": "src/ot715/sequence.py; src/ot715/synthesis.py; src/ot715/sound_endpoint.py", "enabled_by_default": true, "disable_option": "--mute", "evidence": ["docs/devices/alcatel-ot715/ot715-startup-audio.md", "docs/devices/alcatel-ot715/ot715-sound-endpoint.md"]}
   ],
   "host_defaults": {"numpad_arrangement": "phone", "rotation_controls": false, "rotation": 0, "save_state_directory": "savestates", "timing_mode": "auto", "native_poll_cache": true},
