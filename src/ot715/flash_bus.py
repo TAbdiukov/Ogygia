@@ -39,10 +39,13 @@ class FlashBus:
         self._pending = []
         self._hooks = []
         self._callback_depth = 0
+        self._read_gates = []
+        self._previous_bus_change = flash.on_bus_change
         self._previous_change = flash.on_change
         self._previous_memory_read = self.cpu.memory_read
         self._sync(flash.base, bytes(flash.data))
         flash.on_change = self._changed
+        flash.on_bus_change = self._refresh_read_gates
         # ARM7 unaligned-load correction uses an explicit host read after its
         # cancelled native transaction. It must still see the device's status.
         self.cpu.memory_read = self._corrected_read
@@ -54,12 +57,23 @@ class FlashBus:
         self._restore_gate = self.cpu.native_hooks.pending_code_hook(self.uc, self._before_next_instruction)
         self._hooks.append(self._restore_gate.hook)
         for mapping in self.mappings:
-            self._hooks.append(self.uc.hook_add(UC_HOOK_MEM_READ, self._read,
+            gate = self.cpu.native_hooks.filtered_read_hook(self.uc, self._read,
                 begin=mapping.guest_base, end=mapping.guest_base + mapping.size - 1,
-                user_data=mapping))
+                user_data=mapping, widths=(1, 2, 4))
+            self._read_gates.append(gate)
+            self._hooks.append(gate.hook)
             self._hooks.append(self.uc.hook_add(UC_HOOK_MEM_WRITE, self._write,
                 begin=mapping.guest_base, end=mapping.guest_base + mapping.size - 1,
                 user_data=mapping))
+        self._refresh_read_gates()
+
+    def _refresh_read_gates(self):
+        array = (self.flash.state == 'ARRAY' and self.flash.pending is None
+                 and not self._pending)
+        for gate in self._read_gates:
+            (gate.arm if array else gate.disarm)()
+        if self._previous_bus_change is not None:
+            self._previous_bus_change()
 
     def _translate(self, mapping, address, width):
         if width <= 0 or not mapping.guest_base <= address < address + width <= mapping.guest_base + mapping.size:
@@ -83,6 +97,7 @@ class FlashBus:
             # invalidates its native transaction too; defer cache maintenance.
             self._sync(address, data, invalidate=False)
             self._pending.append((address, len(data)))
+            self._refresh_read_gates()
             self._restore_gate.arm()
         else:
             self._sync(address, data)
@@ -94,6 +109,7 @@ class FlashBus:
         end = min(address + width, mapping.guest_base + mapping.size)
         if start < end:
             self._pending.append((mapping.physical_base + start - mapping.guest_base, end - start))
+            self._refresh_read_gates()
             self._restore_gate.arm()
 
     def _fail(self, error):
@@ -171,12 +187,19 @@ class FlashBus:
         for address, width in pending:
             offset = address - self.flash.base
             self._sync(address, bytes(self.flash.data[offset:offset + width]))
+        self._refresh_read_gates()
 
     def close(self):
         self.restore()
         self._restore_gate.close()
+        read_hooks = {gate.hook for gate in self._read_gates}
+        for gate in self._read_gates:
+            gate.close()
         for hook in self._hooks[1:]:
-            self.uc.hook_del(hook)
+            if hook not in read_hooks:
+                self.uc.hook_del(hook)
         self._hooks.clear()
+        self._read_gates.clear()
         self.flash.on_change = self._previous_change
+        self.flash.on_bus_change = self._previous_bus_change
         self.cpu.memory_read = self._previous_memory_read

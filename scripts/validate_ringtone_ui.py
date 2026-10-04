@@ -86,9 +86,9 @@ class CleanupObserver:
 def ringtone_steps():
     return [dict(name=name, key=key, code=code) for name, key, code in [
         ('menu', 'F1', 23), ('fun_7', 'KP1', 8), ('my_folder_1', 'KP7', 6),
-        ('ringtone_4', 'KP4', 7), ('back_to_fun', 'F3', 21),
+        ('ringtone_4', 'KP4', 7), ('back_to_fun', 'F11', 21),
         ('my_folder_reopen', 'KP7', 6), ('ringtone_reopen', 'KP4', 7),
-        ('back_to_fun_again', 'F3', 21)]]
+        ('back_to_fun_again', 'F11', 21)]]
 
 
 def main():

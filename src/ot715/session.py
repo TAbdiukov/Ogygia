@@ -46,7 +46,9 @@ def _restart(machine, inserted, *, sim_action):
     machine.trace('sim' if sim_action else 'host', 'phone_restarted', inserted=inserted,
                   operator_name=(replacement.sim_card.operator_name if replacement.sim_card else None),
                   policy='original reset; committed NOR and card files retained')
+    machine.poll_reads.close()
     machine.flash_bus.close()
+    machine._frame_return_gate.close()
     if machine.factory_fallback is not None:
         machine.factory_fallback.close()
     if machine.power_idle is not None:

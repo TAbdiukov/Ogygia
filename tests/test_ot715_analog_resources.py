@@ -33,10 +33,10 @@ def initialize_analog(machine):
 
 def test_external_analog_resource_widths_match_native_compiled_indices(analog):
     for index, expected in ANALOG_FIELDS.items():
-        if index in DETECTION_FIELDS:
-            # Context-bound detection thresholds are covered by the original
-            # classifier/width checks in test_ot715_detection_resources.py.
-            # An unrestricted ABI getter is deliberately rejected for them.
+        if index in DETECTION_FIELDS or index == 0x17:
+            # Context-bound thresholds and1117 are covered by original caller
+            # and width checks in detection_resources/analog_delay tests.
+            # Their unrestricted ABI getters are deliberately rejected.
             continue
         assert analog.call(0x03C215BC, 0, 0x1100 + index, 0x00100084) == 0
         pointer = analog.u32(0x00100084)

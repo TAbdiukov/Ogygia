@@ -2,6 +2,8 @@
 import pytest
 from w5200.sim import SimCard,bcd_digits
 from w5200.config import load_config
+from phoneemu.sim_card import DEFAULT_OPERATOR_NAME, SimCard as SharedSimCard
+from ot715.profile import OT715Profile
 
 
 def card(**overrides):
@@ -11,6 +13,18 @@ def card(**overrides):
 
 def select(c,fid):
     return c.command(bytes.fromhex('a0a4000002'),fid.to_bytes(2,'big'))
+
+
+def test_shared_lg_and_ot_operator_defaults_and_provider_file_are_consistent():
+    assert SimCard is SharedSimCard
+    assert load_config()['sim']['operator_name'] == DEFAULT_OPERATOR_NAME
+    assert OT715Profile().sim_operator_name == DEFAULT_OPERATOR_NAME
+    shared = SharedSimCard({'inserted': True})
+    configured = card()
+    expected = b'\x00' + DEFAULT_OPERATOR_NAME.encode('ascii').ljust(16, b'\xff')
+    for sim in (shared, configured):
+        assert sim.operator_name == DEFAULT_OPERATOR_NAME
+        assert sim.files[0x6F46] == expected
 
 
 def test_atr_only_after_inserted_reset_and_no_stale_bytes_on_remove():

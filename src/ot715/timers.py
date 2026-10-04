@@ -7,6 +7,7 @@ Clock division and electrical acknowledgement details remain provisional.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from fractions import Fraction
 
 from phoneemu.errors import Trap
 
@@ -26,10 +27,21 @@ class Timers:
     TIMEBASE = 0x0600D000
     COUNTER_MASK = (1 << 48) - 1
 
-    def __init__(self, irq=None, trace=None):
+    def __init__(self, irq=None, trace=None, *, free_counter_ratio=1):
+        if type(free_counter_ratio) not in (int, str):
+            raise ValueError('OT715 free-counter ratio must be a positive integer or rational string')
+        try:
+            ratio = Fraction(free_counter_ratio)
+        except (ValueError, ZeroDivisionError) as error:
+            raise ValueError('OT715 free-counter ratio must be positive') from error
+        if not 0 < ratio <= 65536:
+            raise ValueError('OT715 free-counter ratio must be positive and <= 65536')
+        self.free_counter_numerator, self.free_counter_denominator = ratio.numerator, ratio.denominator
+        self.free_counter_remainder = 0
         self.irq = irq
         self.trace = trace
         self.ticks = 0
+        self.compare_ticks = 0
         self.counter = 0
         self.channels = [TimerChannel() for _ in self.BASES]
         self.time_registers = {offset: 0 for offset in (0x0C, 0x10, 0x14, 0x18, 0x1C)}
@@ -118,12 +130,19 @@ class Timers:
         self._sync_irq(index)
         self._event("register_write", timer=index, address=address, width=width, value=value)
 
-    def advance(self, ticks: int):
+    def advance(self, ticks: int, *, compare_ticks=None):
         if not isinstance(ticks, int) or ticks < 0:
             raise ValueError("timer advance must be a nonnegative integer")
+        compare_ticks = ticks if compare_ticks is None else compare_ticks
+        if type(compare_ticks) is not int or compare_ticks < 0:
+            raise ValueError('compare timer advance must be a nonnegative integer')
         self.ticks += ticks
-        self.counter = (self.counter + ticks) & self.COUNTER_MASK
-        if not ticks:
+        self.compare_ticks += compare_ticks
+        counts, self.free_counter_remainder = divmod(
+            ticks * self.free_counter_numerator + self.free_counter_remainder,
+            self.free_counter_denominator)
+        self.counter = (self.counter + counts) & self.COUNTER_MASK
+        if not compare_ticks:
             return
         for index, channel in enumerate(self.channels):
             if not channel.control & 0x80:
@@ -132,7 +151,7 @@ class Timers:
             # current-delta by the original timer drivers. Prescaler is unknown.
             period = channel.reload + 1
             old = channel.counter % period
-            channel.counter = (old - ticks) % period
+            channel.counter = (old - compare_ticks) % period
             for compare, enable in enumerate((0x0800, 0x4000)):
                 if not channel.control & enable or channel.compare[compare] >= period:
                     continue
@@ -140,14 +159,16 @@ class Timers:
                 if distance == 0:
                     distance = period
                 bit = 2 << compare
-                if distance <= ticks and not channel.status & bit:
+                if distance <= compare_ticks and not channel.status & bit:
                     channel.status |= bit
                     self._event("compare_match", timer=index, compare=compare,
                                 source=self.SOURCES[index], value=channel.compare[compare])
             self._sync_irq(index)
 
     def snapshot(self) -> dict:
-        return dict(ticks=self.ticks, counter=self.counter,
+        return dict(ticks=self.ticks, compare_ticks=self.compare_ticks, counter=self.counter,
+                    free_counter_ratio=f'{self.free_counter_numerator}/{self.free_counter_denominator}',
+                    free_counter_remainder=self.free_counter_remainder,
                     channels=[dict(control=c.control, status=c.status, reload=c.reload,
                                    counter=c.counter, compare=c.compare[:]) for c in self.channels])
 

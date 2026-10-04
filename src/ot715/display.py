@@ -207,6 +207,10 @@ class OT715Display(Display):
         self._gui_hook = None
         self._gui_code = ()
         self._gui_supported = False
+        self._gui_code_generation = -1
+        self._gui_code_dirty = True
+        self._gui_code_valid = False
+        self._gui_code_hooks = []
 
     def attach(self, core):
         """Observe mapped guest storage without copying or replacing stores."""
@@ -222,6 +226,22 @@ class OT715Display(Display):
             if self._gui_supported:
                 self._gui_code = tuple((start, image[start - 0x03A00000:end - 0x03A00000])
                                        for start, end in GUI_CODE_RANGES)
+                for start, end in GUI_CODE_RANGES:
+                    for address in (start, start - 0xA00000):
+                        self._gui_code_hooks.append(core.uc.hook_add(UC_HOOK_MEM_WRITE,
+                            self._gui_code_changed, begin=address, end=address + end-start - 1))
+
+    def _gui_code_changed(self, *args):
+        self._gui_code_dirty = True
+
+    def _gui_code_matches(self):
+        generation = self._core.memory.host_write_generation
+        if self._gui_code_dirty or generation != self._gui_code_generation:
+            self._gui_code_valid = all(self._core.read(start, len(expected)) == expected
+                                      for start, expected in self._gui_code)
+            self._gui_code_dirty = False
+            self._gui_code_generation = generation
+        return self._gui_code_valid
 
     def _gui_pointer(self, *, check_code=True):
         """Accept only the original main GUI's active, owned RAM descriptor."""
@@ -245,8 +265,7 @@ class OT715Display(Display):
                        and 'r' in region.permissions and 'w' in region.permissions
                        for region in core.memory.descriptors):
                 return None
-            if check_code and any(core.read(start, len(expected)) != expected
-                                  for start, expected in self._gui_code):
+            if check_code and not self._gui_code_matches():
                 return None
             return address
         except (Trap, UcError):
@@ -482,6 +501,9 @@ class OT715Display(Display):
 
     def close(self):
         if self._core is not None:
+            for hook in self._gui_code_hooks:
+                self._core.uc.hook_del(hook)
+            self._gui_code_hooks.clear()
             for name in ('_hook', '_gui_hook'):
                 hook = getattr(self, name)
                 if hook is not None:

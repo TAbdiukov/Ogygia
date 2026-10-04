@@ -83,6 +83,9 @@ def lifecycle(monkeypatch, tmp_path):
             self.flash_bus = SimpleNamespace(restore=lambda: events.append('flash_restore'))
             self.flash = SimpleNamespace(save=self.save)
 
+        def configure_host(self, settings):
+            state.host_settings = dict(settings)
+
         def run(self, limit, **kwargs):
             state.run_args = (limit, kwargs)
             state.run_calls.append(state.run_args)
@@ -109,9 +112,13 @@ def lifecycle(monkeypatch, tmp_path):
             return {'machine': 'alcatel-ot715', 'milestones': {'MILESTONE_RESET_VECTOR': True}}
 
     class Window:
-        def __init__(self, display, keypad, *, scale, sim=None):
+        def __init__(self, display, keypad, *, scale, sim=None, host_settings=None):
             state.ui = self
             self.sim = sim
+
+        def set_savestates(self, store): self.savestates = store
+
+        def release_state_inputs(self): return []
 
         def rebind(self, display, keypad, *, sim=None):
             self.sim = sim
@@ -145,6 +152,39 @@ def lifecycle(monkeypatch, tmp_path):
     return state
 
 
+def test_ot_host_settings_apply_before_execution(lifecycle):
+    assert lifecycle.invoke('--headless', '--host-set', 'timing_mode="deterministic"',
+                            '--host-set', 'native_poll_cache=false') == 0
+    assert lifecycle.host_settings['timing_mode'] == 'deterministic'
+    assert lifecycle.host_settings['native_poll_cache'] is False
+
+
+def test_ot_slot_actions_resume_and_reapply_current_host_policy(lifecycle, monkeypatch):
+    import phoneemu.savestates
+    import ot715.state
+    actions = []
+    class Store:
+        def __init__(self, machine, directory, **kwargs):
+            self.machine, self.slot = machine, 1
+        def cycle_slot(self): self.slot = self.slot % 5 + 1
+        def save(self): actions.append(('save', self.slot))
+        def load(self):
+            actions.append(('load', self.slot))
+            self.machine = cli.OT715Machine('external.dat', **lifecycle.kwargs)
+            return self.machine
+    monkeypatch.setattr(phoneemu.savestates, 'SlotStore', Store)
+    monkeypatch.setattr(ot715.state, 'dispose', lambda machine: actions.append(('dispose', None)))
+    lifecycle.run_results = ['next_state_slot_requested', 'save_state_requested',
+                             'load_state_requested', 'window_closed']
+    assert lifecycle.invoke('--host-set', 'timing_mode="deterministic"',
+                            '--host-set', 'native_poll_cache=false') == 0
+    assert actions == [('save', 2), ('load', 2), ('dispose', None)]
+    assert lifecycle.ui.savestates.slot == 2
+    assert lifecycle.host_settings['timing_mode'] == 'deterministic'
+    assert lifecycle.host_settings['native_poll_cache'] is False
+    assert len(lifecycle.run_calls) == 4
+
+
 @pytest.mark.parametrize('arguments,expected', [
     ([], None), (['--factory-resource-fallback'], True),
     (['--no-factory-resource-fallback'], False),
@@ -171,9 +211,9 @@ def test_ot_sim_cli_and_profile_choose_reset_presence(lifecycle, tmp_path, confi
         config = tmp_path / 'sim-profile.json'
         config.write_text(json.dumps({'sim_inserted': configured, 'sim_operator_name': 'Local'}))
         config_args = ['--config', str(config)]
-    assert lifecycle.invoke('--headless', *config_args, *arguments, '--operator-name', 'NTS') == 0
+    assert lifecycle.invoke('--headless', *config_args, *arguments, '--operator-name', 'Test') == 0
     assert lifecycle.kwargs['profile'].sim_inserted is expected
-    assert lifecycle.kwargs['profile'].sim_operator_name == 'NTS'
+    assert lifecycle.kwargs['profile'].sim_operator_name == 'Test'
 
 
 def test_ot_inserted_sim_cannot_silently_enable_hle_in_strict_mode(lifecycle):

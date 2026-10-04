@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SUPPORT_DIRECTORIES = ('docs', 'examples', 'profiles')
+SUPPORT_DIRECTORIES = ('docs', 'examples', 'profiles', 'devices')
 AT_COMMANDS = ('AT', 'ATI', 'AT+CSQ', 'AT+COPS?', 'AT+THISCOMMANDDOESNOTEXIST')
 
 

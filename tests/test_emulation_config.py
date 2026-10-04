@@ -3,6 +3,7 @@ import json
 from types import SimpleNamespace
 from collections import deque
 import pytest
+from phoneemu.sim_card import DEFAULT_OPERATOR_NAME
 from w5200.config import load_config
 from w5200.machine import Machine
 
@@ -13,7 +14,7 @@ def test_new_defaults_and_integer_profile_compatibility(tmp_path):
     assert config['display']['show_secondary'] is True
     assert config['input']['allow_any'] is False
     assert config['at']['enabled'] is True
-    assert config['sim']['operator_name']=='NTS'
+    assert config['sim']['operator_name']==DEFAULT_OPERATOR_NAME
     profile=tmp_path/'old-profile.json'
     profile.write_text(json.dumps({'display':{'scale':4}}),encoding='utf8')
     assert load_config(profile)['display']['scale']==4

@@ -1,0 +1,92 @@
+"""W5200 state adapter, including suspended native callbacks and HLE queues."""
+import copy
+from pathlib import Path
+import uuid
+import sys
+
+MODEL, VERSION = 'lg-w5200', 1
+
+
+def state_adapter(): return sys.modules[__name__]
+
+
+CLASSES = tuple('w5200.' + item for item in (
+    'models.lg_w5200.machine.LGW5200Machine', 'devices.Devices', 'display.Display',
+    'flash.NorFlash', 'native_rtos.NativeRtosObserver', 'callbacks.NativeCallbacks',
+    'deferred.NativeAudioWorker', 'sim.NativeSimTransport', 'sound.W5200Audio',
+    'sound.W5200SoundAdapter', 'atconsole.NativeATConsole', 'network.NativeLocalNetwork',
+    'battery.NativeBatteryAdc', 'text_input.NativeTextInput', 'score_device.NativeScoreDevice',
+    'audio_policy.AudioStartPolicy', 'kernel.Kernel', 'kernel.Wait',
+    'objects.Task', 'objects.TaskState', 'objects.FIFOQueue', 'objects.Semaphore',
+    'objects.EventWait', 'objects.EventFlags', 'objects.FixedPool', 'objects.VariablePool',
+))
+EXCLUDED = {'W5200Audio': ('pressed',), 'NativeATConsole': ('records',),
+            'LGW5200Machine': ('savestates',), 'NorFlash': ('read_only',)}
+# This output is a guest RAM destination, unlike host capture/console outputs.
+INCLUDED = {'Wait': ('output',)}
+
+
+def configuration(machine):
+    config = copy.deepcopy(machine.config)
+    # Storage/host presentation paths are independent of the captured guest.
+    for field in ('path', 'fresh', 'read_only'): config['nvram'].pop(field, None)
+    config.pop('diagnostics', None)
+    for field in ('playback', 'volume', 'wav_dump'): config['audio'].pop(field, None)
+    config.pop('display', None)
+    config['input'].pop('bindings', None)
+    config['input'].pop('numpad_arrangement', None)
+    return config
+
+
+def before_save(machine):
+    if machine.device_transaction is not None:
+        raise ValueError('Save state requires a completed device transaction')
+    if any(getattr(machine.cpu, name) is not None for name in
+           ('_pending_unaligned', '_pending_thumb_bx_pc', '_pending_exception')):
+        raise ValueError('CPU compatibility transaction has not finished')
+    if machine.flash_restores:
+        machine.restore_image(machine.uc, machine.cpu.reg(15), 0, None)
+
+
+class _TraceDirectory:
+    def __init__(self, trace, directory):
+        self._trace, self.directory = trace, directory
+        directory.mkdir(parents=True, exist_ok=True)
+    def __call__(self, *args, **kwargs): return self._trace(*args, **kwargs)
+    def __getattr__(self, name): return getattr(self._trace, name)
+
+
+def construct(machine):
+    from .models.lg_w5200.machine import LGW5200Machine
+    config = copy.deepcopy(machine.config)
+    config['nvram']['fresh'] = True
+    trace = _TraceDirectory(machine.trace, Path(machine.trace.directory) / ('state-load-' + uuid.uuid4().hex[:12]))
+    return LGW5200Machine(machine.firmware.path, config, trace, machine.stop_at)
+
+
+def prepare_memory(machine, manifest): pass
+
+
+def new_object(cls, machine):
+    if cls.__name__ == 'Kernel': return cls(machine)
+    if cls.__module__ in ('w5200.objects', 'w5200.kernel', 'phoneemu.display', 'phoneemu.audio.smaf_score'):
+        return cls.__new__(cls)
+    raise ValueError(f'Saved W5200 object has no constructed counterpart: {cls.__name__}')
+
+
+def after_load(machine):
+    from unicorn import UC_HOOK_CODE
+    machine.flash.dirty = True
+    for address in machine.native.pending_returns:
+        machine.native.return_hooks[address] = machine.uc.hook_add(UC_HOOK_CODE,
+            machine.native._returned, begin=address, end=address)
+    # Absolute host timestamps must not add time spent outside this process.
+    machine.host_clock = None
+    machine.audio.pressed.clear()
+    for name in machine.display.screens:
+        machine.display.capture(machine.read, secondary=name == 'secondary')
+
+
+def dispose(machine):
+    machine.at.detach_stdin()
+    machine.audio.close()

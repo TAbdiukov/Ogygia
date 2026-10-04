@@ -1,0 +1,178 @@
+"""Versioned bundled device contracts and separately editable host preferences.
+
+Definitions index model-owned implementation and evidence; they do not create a
+new hardware decoder. User preferences can select only the documented host
+allowlist, never replace entrypoints, memory maps or compatibility fingerprints.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import copy
+import importlib
+import json
+from pathlib import Path
+import re
+import sys
+from types import MappingProxyType
+from typing import Mapping
+
+
+SCHEMA_VERSION = 1
+HOST_FIELDS = frozenset({'numpad_arrangement', 'rotation_controls', 'rotation',
+                         'save_state_directory', 'timing_mode', 'native_poll_cache'})
+CONFIDENCE = frozenset({'CONFIRMED', 'STRONG INFERENCE', 'TENTATIVE', 'UNKNOWN'})
+_ID = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z')
+_ENTRYPOINT = re.compile(r'[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*:[a-zA-Z_]\w*\Z')
+
+
+def definition_directory() -> Path:
+    """Find package data independently of the user's current directory."""
+    if getattr(sys, 'frozen', False):
+        return Path(sys._MEIPASS) / 'devices'
+    source = Path(__file__).resolve().parents[2] / 'devices'
+    if source.is_dir():
+        return source
+    return Path(sys.prefix) / 'share' / 'w5200emu' / 'devices'
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
+def _thaw(value):
+    if isinstance(value, Mapping):
+        return {key: _thaw(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw(item) for item in value]
+    return value
+
+
+@dataclass(frozen=True)
+class DeviceDefinition:
+    id: str
+    display_name: str
+    definition_path: Path
+    data: Mapping
+
+    @property
+    def entrypoints(self):
+        return self.data['entrypoints']
+
+    @property
+    def host_defaults(self):
+        return self.data['host_defaults']
+
+    def snapshot(self):
+        return _thaw(self.data)
+
+
+def device_ids() -> tuple[str, ...]:
+    """List installed implementations; a model needs code as well as a contract."""
+    return tuple(sorted(path.parent.name for path in
+                        definition_directory().glob('*/definition.json')
+                        if _ID.fullmatch(path.parent.name)))
+
+
+def _validate_host_values(value):
+    if not isinstance(value, dict) or set(value) - HOST_FIELDS:
+        raise ValueError('Host settings contain unknown fields; hardware settings belong to model profiles')
+    if value.get('numpad_arrangement') not in ('phone', 'original'):
+        raise ValueError('Host numpad_arrangement must be phone or original')
+    if type(value.get('rotation_controls')) is not bool:
+        raise ValueError('Host rotation_controls must be a boolean')
+    if type(value.get('rotation')) is not int or value['rotation'] not in (0, 90, 180, 270):
+        raise ValueError('Host rotation must be 0, 90, 180 or 270 degrees')
+    if value.get('timing_mode') not in ('auto', 'realtime', 'deterministic'):
+        raise ValueError('Host timing_mode must be auto, realtime or deterministic')
+    if type(value.get('native_poll_cache')) is not bool:
+        raise ValueError('Host native_poll_cache must be a boolean')
+    directory = value.get('save_state_directory')
+    if not isinstance(directory, str) or not directory.strip() or '\x00' in directory:
+        raise ValueError('Host save_state_directory must be a nonempty path')
+
+
+def get_device_definition(device_id: str) -> DeviceDefinition:
+    if not isinstance(device_id, str) or not _ID.fullmatch(device_id):
+        raise ValueError('Invalid device identifier')
+    path = definition_directory() / device_id / 'definition.json'
+    try:
+        data = json.loads(path.read_text(encoding='utf8'))
+    except FileNotFoundError as error:
+        raise ValueError(f'Unsupported device: {device_id}') from error
+    if (not isinstance(data, dict) or type(data.get('schema_version')) is not int or
+            data['schema_version'] != SCHEMA_VERSION):
+        raise ValueError('Unsupported device definition schema_version')
+    if (data.get('id') != device_id or not isinstance(data.get('display_name'), str)
+            or not data['display_name']):
+        raise ValueError('Device definition identity does not match its directory')
+    entrypoints = data.get('entrypoints')
+    if (not isinstance(entrypoints, dict) or not {'cli', 'parser', 'machine', 'settings'} <= entrypoints.keys() or
+            any(not isinstance(value, str) or not _ENTRYPOINT.fullmatch(value)
+                for value in entrypoints.values())):
+        raise ValueError('Device definition entrypoints must be module:attribute references')
+    _validate_host_values(data.get('host_defaults'))
+    for section in ('cpu', 'firmware', 'memory', 'peripherals', 'hle'):
+        records = data.get(section)
+        if section in ('cpu', 'firmware'):
+            if not isinstance(records, dict):
+                raise ValueError(f'Device definition {section} must be an object')
+            records = [records]
+        if not isinstance(records, list) or any(
+                not isinstance(record, dict) or not isinstance(record.get('confidence'), str)
+                or record['confidence'] not in CONFIDENCE
+                or not isinstance(record.get('implementation'), str) or not record['implementation']
+                or not isinstance(record.get('evidence'), list) or not record['evidence']
+                or any(not isinstance(item, str) or not item for item in record['evidence'])
+                for record in records):
+            raise ValueError(f'Device definition {section} needs implementation, confidence and evidence')
+    documentation = data.get('documentation')
+    if (not isinstance(documentation, dict) or not isinstance(documentation.get('index'), str)
+            or not documentation['index'] or any(not isinstance(item, str) or not item
+                                                 for item in documentation.values())):
+        raise ValueError('Device definition needs a documentation index')
+    return DeviceDefinition(device_id, data['display_name'], path, _freeze(data))
+
+
+def load_device_entrypoint(device_id: str, name: str = 'cli'):
+    """Resolve a trusted bundled implementation, never an editable user value."""
+    reference = get_device_definition(device_id).entrypoints.get(name)
+    if reference is None:
+        raise ValueError(f'Device {device_id} has no {name} entrypoint')
+    module, attribute = reference.split(':')
+    return getattr(importlib.import_module(module), attribute)
+
+
+def load_host_settings(device_id: str, path=None, overrides=(), *, base=None) -> dict:
+    """Load preferences; explicit host values override legacy model preferences."""
+    result = _thaw(get_device_definition(device_id).host_defaults)
+    if base is not None:
+        if not isinstance(base, dict) or set(base) - HOST_FIELDS:
+            raise ValueError('Host base preferences must contain only host setting fields')
+        result.update(copy.deepcopy(base))
+    if path is not None:
+        path = Path(path)
+        if path.suffix.lower() == '.toml':
+            import tomllib
+            custom = tomllib.loads(path.read_text(encoding='utf8'))
+        else:
+            custom = json.loads(path.read_text(encoding='utf8'))
+        if not isinstance(custom, dict) or set(custom) - HOST_FIELDS:
+            raise ValueError('Host settings contain unknown fields; hardware settings belong to model profiles')
+        result.update(copy.deepcopy(custom))
+    for assignment in overrides:
+        if not isinstance(assignment, str) or '=' not in assignment:
+            raise ValueError('Host overrides must be key=value')
+        key, encoded = assignment.split('=', 1)
+        if key not in HOST_FIELDS:
+            raise ValueError(f'Unknown host setting: {key}')
+        try:
+            value = json.loads(encoded)
+        except ValueError:
+            value = encoded
+        result[key] = value
+    _validate_host_values(result)
+    return result

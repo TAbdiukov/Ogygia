@@ -115,14 +115,24 @@ class SoundEndpoint:
 
     def validate_source(self):
         machine = self.machine
+        descriptor = machine.read(0x0307EBAC, 16)
+        staging, size, consumed, next_staging, next_size, next_consumed = struct.unpack('<IHHIHH', descriptor)
+        # These buffers are native heap allocations, not firmware constants.
+        # Startup timing/SIM scheduling can select the adjacent double buffer.
+        # Validate the live links and original bytes rather than captured RAM
+        # addresses; no buffer or source data is supplied by this endpoint.
+        if (staging & 3 or next_staging & 3 or
+                not 0x03000000 <= staging <= 0x03200000 - self.DATA_SIZE or
+                not 0x03000000 <= next_staging <= 0x03200000 - self.DATA_SIZE or
+                abs(staging-next_staging) < self.DATA_SIZE):
+            raise Trap('OT715 sound endpoint original staging allocations are invalid')
         if (machine.u32(0x0307EBC8) != self.DATA_SIZE or
                 machine.u32(0x0307EBCC) != self.DATA_SIZE or
                 machine.read(0x0307EBE1, 1) != b'\1' or
                 machine.read(0x0307EBE3, 1) != b'\0' or
                 machine.read(0x0307EBD8, 2) != b'\0\xff' or
-                machine.read(0x0307EBAC, 16) != struct.pack('<IHHIHH',
-                    self.STAGING, self.DATA_SIZE, self.DATA_SIZE, self.NEXT_STAGING, 0, 0) or
-                machine.read(self.STAGING, self.DATA_SIZE) != self.data):
+                (size, consumed, next_size, next_consumed) != (self.DATA_SIZE, self.DATA_SIZE, 0, 0) or
+                machine.read(staging, self.DATA_SIZE) != self.data):
             raise Trap('OT715 sound endpoint lacks the original exhausted .SEQ producer')
 
     def _validate_eof(self):

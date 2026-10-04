@@ -1,7 +1,7 @@
 """OT-715 interrupt registers; evidence and provisional choices are documented.
 
 The firmware, not this device, chooses a handler and manages nesting.  See
-``docs/ot715-interrupts.md`` before changing register semantics.
+``docs/devices/alcatel-ot715/ot715-interrupts.md`` before changing register semantics.
 """
 from __future__ import annotations
 

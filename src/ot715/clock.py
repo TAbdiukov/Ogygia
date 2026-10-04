@@ -12,6 +12,11 @@ from phoneemu.errors import Trap
 
 
 class VirtualClock:
+    # STRONG INFERENCE from original counter>>15 and software-timer unit
+    # conversions: 32768 counter counts per 650/3 frames, eight phases/frame.
+    # Compare counters and CPU calibration remain in their existing domain.
+    FREE_COUNTER_PER_PHASE = '6144/325'
+    FRAME_HZ = '650/3'
     CPU_SELECTOR_MASK = 0x0070
     UNKNOWN_SOURCE_MODE = 0x8000
     SELECTOR_MULTIPLIERS = MappingProxyType({0x0000: 1, 0x0010: 6})

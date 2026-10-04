@@ -543,7 +543,7 @@ class FactoryResourceFallback:
         if tag == 0x11 and index in ANALOG_CONTROL_FIELDS:
             self.analog_control.field(index, length=length)
         if tag == 0x11 and index in ANALOG_DELAY_FIELDS:
-            self.analog_delay.field(length=length)
+            self.analog_delay.field(index, length=length)
         if tag == 0x11 and index in DETECTION_FIELDS:
             self.detection_resources.field(index, length=length)
         if tag == 0x30:

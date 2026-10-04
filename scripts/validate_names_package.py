@@ -19,7 +19,8 @@ def main():
     output = (args.output or ROOT / 'artifacts' / ('names-package-' + args.mode)).resolve()
     output.mkdir(parents=True, exist_ok=True)
     executable = ROOT / 'dist' / ('w5200emu-' + args.mode) / ('w5200emu-' + args.mode + '.exe')
-    sequence = [(5000, 'F3'), (5300, 'Enter'), (5600, 'F3'), (5900, 'F3'), (6200, 'F3')]
+    # Keep original right-softkey semantics on F11; F3 now selects a state slot.
+    sequence = [(5000, 'F11'), (5300, 'Enter'), (5600, 'F11'), (5900, 'F11'), (6200, 'F11')]
     events = [dict(tick=tick + delay, physical=key, action=action)
               for tick, key in sequence for delay, action in ((0, 1), (10, 0))]
     script = output / 'names-input.json'

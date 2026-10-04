@@ -8,12 +8,15 @@ from .display import PygameUI
 from .input_script import InputScript
 
 def build_parser():
+    from phoneemu.device_definition import device_ids
     p=argparse.ArgumentParser(description='LG W5200 runtime ARM/Thumb firmware emulator')
-    p.add_argument('--machine',choices=['auto','lg-w5200','alcatel-ot715'],
+    p.add_argument('--machine',choices=['auto',*device_ids()],
                    help='Select the phone hardware model (default: detect OT-715, otherwise LG W5200)')
     p.add_argument('firmware')
     p.add_argument('--profile',choices=['lg-w5200'],default='lg-w5200')
     p.add_argument('--config')
+    p.add_argument('--host-config',help='Editable shared host settings JSON/TOML')
+    p.add_argument('--host-set',action='append',default=[],help='Shared host setting key=value')
     p.add_argument('--set',dest='overrides',action='append',default=[])
     p.add_argument('--headless',action='store_true')
     p.add_argument('--sim',action='store_true',help='Insert the configured local test SIM at startup')
@@ -40,24 +43,31 @@ def build_parser():
 
 
 def main(argv=None):
-    from ot715 import cli as ot715_cli
+    from phoneemu.device_definition import device_ids, load_device_entrypoint, get_device_definition
     from .machine_selection import select_machine
     p=build_parser()
     try:
-        machine,argv,detected=select_machine(argv,(p,ot715_cli.build_parser()))
+        model_parsers = [p] + [load_device_entrypoint(model, 'parser')()
+                              for model in device_ids() if model != 'lg-w5200']
+        machine,argv,detected=select_machine(argv,model_parsers)
     except (ValueError,OSError) as error:
         print('[emulator] '+str(error),flush=True)
         return 1
-    if machine=='alcatel-ot715':
+    if machine!='lg-w5200':
+        from phoneemu.device_definition import load_device_entrypoint
         if detected:
-            print('[emulator] Detected Alcatel OT-715 firmware; using its raw-image memory map.',flush=True)
-        return ot715_cli.main(argv)
+            name = get_device_definition(machine).display_name
+            print(f'[emulator] Detected {name} firmware; using its device memory map.',flush=True)
+        return load_device_entrypoint(machine,'cli')(argv)
     args=p.parse_args(argv)
     session=ui=None
     result='initialization failed'
     status=0
     try:
         config=load_config(args.config,args.overrides)
+        from phoneemu.device_definition import load_host_settings
+        host_settings=load_host_settings('lg-w5200',args.host_config,args.host_set,
+            base={'numpad_arrangement':config['input']['numpad_arrangement']})
         if args.at_console is not None: config['at']['enabled']=args.at_console
         if args.sim: config['sim']['inserted']=True
         if args.operator_name: config['sim']['operator_name']=args.operator_name
@@ -79,11 +89,23 @@ def main(argv=None):
             print('AT console enabled: type AT commands here and press Enter. :help for controls, :quit to close input. Toggle AT IO in the Emulation menu; --no-at-console disables it at startup.',flush=True)
         if args.at_script: session.machine.at.load_script(args.at_script)
         script=InputScript(args.input_script,config['input']) if args.input_script else None
-        if not args.headless: ui=PygameUI(session.machine.display,config['input'],emulation_config=config)
+        from phoneemu.savestates import SlotStore
+        session.savestates=SlotStore(session.machine,host_settings['save_state_directory'],
+                                   protected_inputs=(args.config,args.host_config))
+        if not args.headless:
+            ui=PygameUI(session.machine.display,config['input'],emulation_config=config,
+                        host_settings=host_settings)
+            ui.set_savestates(session.savestates)
         limit=0 if not args.headless and args.max_quanta is None else args.max_quanta
-        realtime=args.realtime or (not args.headless and not args.deterministic)
+        timing=('realtime' if args.realtime else 'deterministic' if args.deterministic
+                else host_settings['timing_mode'])
+        realtime=timing=='realtime' or (timing=='auto' and not args.headless)
         while True:
             result=session.machine.run(limit,ui=ui,input_script=script,realtime=realtime)
+            if result in ('save_state_requested','next_state_slot_requested','load_state_requested'):
+                if session.state_action(result,ui) and result=='load_state_requested':
+                    script=None
+                continue
             if result not in ('reset_requested','delete_nvram_requested'):
                 break
             if session.restart(result,ui):

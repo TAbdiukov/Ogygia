@@ -10,9 +10,13 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
+from phoneemu.sim_card import DEFAULT_OPERATOR_NAME
+
 SEARCH_TIMERS = (0x080FC6FC, 0x080FC708, 0x080FC714, 0x080FC720)
 
 
@@ -22,7 +26,7 @@ def main():
     parser.add_argument('--mode', choices=('debug', 'release'), default='release')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--nvram', type=Path)
-    parser.add_argument('--operator-name', default='NTS')
+    parser.add_argument('--operator-name', default=DEFAULT_OPERATOR_NAME)
     parser.add_argument('--max-quanta', type=int, default=6000)
     parser.add_argument('--timeout', type=float, default=150)
     args = parser.parse_args()

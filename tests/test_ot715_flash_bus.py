@@ -253,7 +253,7 @@ def test_device_exception_never_escapes_through_ctypes_callback():
 
 @pytest.mark.parametrize('view', [BASE, ALIAS])
 @pytest.mark.parametrize('opcode,width', [(0xE5D01000, 1), (0xE1D010B0, 2), (0xE5901000, 4)])
-def test_quiescent_array_native_loads_use_mapped_bytes_after_validation(monkeypatch, view, opcode, width):
+def test_quiescent_array_loads_use_statically_validated_mapped_bytes(monkeypatch, view, opcode, width):
     baseline = bytearray([0xFF]) * SIZE
     baseline[0x100:0x104] = b'\x12\x34\x56\x78'
     core, flash, bus = board(initial=bytes(baseline))
@@ -270,10 +270,75 @@ def test_quiescent_array_native_loads_use_mapped_bytes_after_validation(monkeypa
     try:
         instruction(core, bus, opcode, address=view + 0x100)
         assert core.cpu.reg(1) == int.from_bytes(baseline[0x100:0x100 + width], 'little')
-        assert validated == [(BASE + 0x100, width)]
+        # Native whole-span/width validation avoids the Python observer while
+        # old helpers retain the complete per-read validation path.
+        expected = [] if bus._read_gates[0].backend == 'native' else [(BASE + 0x100, width)]
+        assert validated == expected
         assert flash.state == 'ARRAY' and flash.pending is None
         assert not bus._pending and not bus._restore_gate.active
         assert bus._callback_depth == 0 and core.pending is None
+    finally:
+        bus.close()
+
+
+def test_read_gates_follow_direct_mode_and_pending_state_changes(monkeypatch):
+    core, flash, bus = board(query_words={0: 0x0051}, busy_reads=2)
+    calls = []
+    original_read = flash.read
+
+    def observed_read(address, width):
+        calls.append((address, width))
+        return original_read(address, width)
+
+    monkeypatch.setattr(flash, 'read', observed_read)
+    try:
+        assert all(gate.active for gate in bus._read_gates)
+        instruction(core, bus, 0xE1D010B0, address=ALIAS)
+        assert core.cpu.reg(1) == 0xFFFF and not calls
+        # State mutation by the device invalidates already translated loads;
+        # QUERY still reaches the original identification response.
+        flash.state = 'QUERY'
+        assert not any(gate.active for gate in bus._read_gates)
+        instruction(core, bus, 0xE1D010B0, address=ALIAS)
+        assert core.cpu.reg(1) == 0x0051 and calls == [(BASE, 2)]
+        flash.state = 'ARRAY'
+        assert all(gate.active for gate in bus._read_gates)
+        program(core, bus, BASE + 0x100, 0x1234)
+        assert flash.pending is not None and not any(gate.active for gate in bus._read_gates)
+        # A mode flag alone cannot authorize bypass while a transaction exists.
+        flash.state = 'ARRAY'
+        assert not any(gate.active for gate in bus._read_gates)
+        instruction(core, bus, 0xE1D010B0, address=ALIAS + 0x100)
+        assert flash.pending.reads_remaining == 1
+        assert core.cpu.reg(1) != 0x1234 and calls[-1] == (BASE + 0x100, 2)
+        flash.advance(2)
+        assert flash.state == 'ARRAY' and flash.pending is None
+        assert all(gate.active for gate in bus._read_gates)
+        previous = len(calls)
+        instruction(core, bus, 0xE1D010B0, address=ALIAS + 0x100)
+        assert core.cpu.reg(1) == 0x1234 and len(calls) == previous
+    finally:
+        bus.close()
+
+
+def test_array_reset_store_disarms_read_gates_until_overlay_restoration():
+    core, flash, bus = board()
+    try:
+        core.memory.write_code(CODE, words(0xE1C010B0))  # STRH r1,[r0].
+        core.cpu.set_reg(0, BASE)
+        core.cpu.set_reg(1, 0xF0)
+        core.cpu.branch(CODE)
+        core.run(1, quantum=1)
+        # The command keeps ARRAY mode but Unicorn still wrote the command to
+        # mapped RAM. Queued overlay state prevents any clean-array bypass.
+        assert flash.state == 'ARRAY' and flash.pending is None
+        assert bus._pending and not any(gate.active for gate in bus._read_gates)
+        assert core.read(BASE, 2) == b'\xf0\x00'
+        bus.restore()
+        assert not bus._pending and all(gate.active for gate in bus._read_gates)
+        assert core.read(BASE, 2) == core.read(ALIAS, 2) == b'\xff\xff'
+        instruction(core, bus, 0xE1D010B0, address=ALIAS)
+        assert core.cpu.reg(1) == 0xFFFF
     finally:
         bus.close()
 

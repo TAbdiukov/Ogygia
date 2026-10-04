@@ -167,6 +167,9 @@ class RuntimeSession:
             print('[emulator] Previous trace could not be closed cleanly: '+str(error), flush=True)
         self.retired.append((weakref.ref(old), weakref.ref(old.uc)))
         self.machine, self.trace, self.boot = replacement, replacement_trace, next_boot
+        if hasattr(self, 'savestates'):
+            self.savestates.machine = replacement
+            if ui is not None: ui.set_savestates(self.savestates)
         if ui is not None:
             ui.rebind_display(replacement.display, replacement.config)
         try:
@@ -191,3 +194,40 @@ class RuntimeSession:
             self.machine.at.detach_stdin()
             self.machine.audio.close()
             self.trace.close()
+
+    def state_action(self, action, ui=None):
+        """Handle host slots between guest instruction quanta."""
+        store = self.savestates
+        old = self.machine
+        try:
+            if action == 'next_state_slot_requested':
+                store.cycle_slot()
+            elif action == 'save_state_requested':
+                if ui is not None:
+                    for event in ui.release_state_inputs(): old.queue_key(*event)
+                store.save()
+            elif action == 'load_state_requested':
+                replacement = store.load()
+                replacement.at.output = old.at.output
+                replacement.at.adopt_stdin(old.at)
+                old.audio.close()
+                # Loading rewinds memory; it never flushes the retired future
+                # state into the separately configured NVRAM backing file.
+                self.retired.append((weakref.ref(old), weakref.ref(old.uc)))
+                self.machine, self.trace = replacement, replacement.trace
+                if ui is not None:
+                    ui.rebind_display(replacement.display, replacement.config)
+                gc.collect()
+            else:
+                raise ValueError('Unknown save-state action')
+        except (ValueError, OSError) as error:
+            message = f'Save state failed: {error}'
+            if ui is not None: ui.set_notice(message)
+            print('[emulator] '+message, flush=True)
+            return False
+        if ui is not None:
+            ui.set_savestates(store)
+            operation = {'save_state_requested':'Saved', 'load_state_requested':'Loaded',
+                         'next_state_slot_requested':'Selected'}[action]
+            ui.set_notice(f'{operation} state slot {store.slot}')
+        return True

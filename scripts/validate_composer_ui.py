@@ -101,9 +101,10 @@ def composer_steps(preview=False, listen_count=1, stop_first=False):
     if preview:
         steps.append(dict(name='note_preview', key='KP7', code=6, audio='preview'))
     if stop_first:
+        # Host F2/F3/F4 now belong to save states; LG Back retains guest code21.
         steps.extend([dict(name='options_stop', key='F1', code=23),
                       dict(name='listen_stop', key='KP7', code=6, audio='listen', interrupt=True),
-                      dict(name='stop_listen', key='F3', code=21, stop=True)])
+                      dict(name='stop_listen', key='F11', code=21, stop=True)])
     for index in range(listen_count):
         steps.append(dict(name=f'options_{index + 1}', key='F1', code=23))
         steps.append(dict(name=f'listen_{index + 1}', key='KP7', code=6, audio='listen'))

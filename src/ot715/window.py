@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
+from phoneemu.controls import numpad_digit
 from .input import KEY_LOGICAL_CODES
 
 
@@ -31,26 +32,34 @@ class _Binding:
 
 
 class OT715HostKeyMap:
-    """OT printed-digit keyboard policy; no LG code or numpad arrangement."""
+    """OT printed keys plus the shared physical phone/PC numpad policy."""
     def __init__(self, config=None):
         import pygame
         self.pg = pygame
+        arrangement = (config or {}).get('numpad_arrangement', 'phone')
         self.logical_keys = dict(KEY_LOGICAL_CODES)
         self._keys = {getattr(pygame, f"K_{n}"): str(n) for n in range(10)}
-        self._keys.update({getattr(pygame, f"K_KP{n}"): str(n) for n in range(10)})
+        self._keys.update({getattr(pygame, f"K_KP{n}"): str(numpad_digit(n, arrangement)) for n in range(10)})
         self._keys.update({pygame.K_KP_MULTIPLY: "*", pygame.K_UP: "up",
                            pygame.K_DOWN: "down", pygame.K_LEFT: "left",
                            pygame.K_RIGHT: "right", pygame.K_RETURN: "select",
                            pygame.K_KP_ENTER: "select", pygame.K_ESCAPE: "back",
-                           pygame.K_BACKSPACE: "back", pygame.K_F2: "phone"})
+                           pygame.K_BACKSPACE: "back", pygame.K_F10: "phone",
+                           pygame.K_KP_PERIOD: "#"})
+        self._scans = {getattr(pygame, f"KSCAN_KP{n}"): str(numpad_digit(n, arrangement)) for n in range(10)}
+        self._scans.update({pygame.KSCAN_KP_MULTIPLY: '*', pygame.KSCAN_KP_PERIOD: '#',
+                            pygame.KSCAN_KP_ENTER: 'select'})
         self.bindings = [self._binding(key, name) for key, name in self._keys.items()]
-        self.by_scancode = {}  # This model intentionally uses printed symbols.
+        self.by_scancode = dict(self._scans)
         self.pressed = {}
 
     def _binding(self, key, name):
         return _Binding(f"Key:{key}", name, self.logical_keys[name])
 
     def _name(self, event):
+        scan = getattr(event, 'scancode', None)
+        if scan in self._scans:
+            return self._scans[scan]
         symbol = getattr(event, "unicode", "")
         return symbol if symbol in ("*", "#") else self._keys.get(getattr(event, "key", None))
 
@@ -59,14 +68,16 @@ class OT715HostKeyMap:
 
     def transition_event(self, event):
         key = getattr(event, "key", None)
+        scan = getattr(event, 'scancode', None)
+        identity = ('scan', scan) if scan in self._scans else ('key', key)
         if event.type == self.pg.KEYDOWN:
             name = self._name(event)
-            if name is None or key in self.pressed or getattr(event, "repeat", False):
+            if name is None or identity in self.pressed or getattr(event, "repeat", False):
                 return None
-            binding = self.pressed[key] = self._binding(key, name)
+            binding = self.pressed[identity] = self._binding(identity, name)
             action = 1
         else:
-            binding = self.pressed.pop(key, None)
+            binding = self.pressed.pop(identity, None)
             if binding is None:
                 return None
             action = 0
@@ -99,14 +110,14 @@ class _WindowDisplay:
 
 OT715_WINDOW = PhoneWindowSpec(
     title="Alcatel OT-715", keymap_factory=OT715HostKeyMap, rows=KEY_ROWS,
-    labels=KEY_LABELS, validate_scale=validate_scale, menu_names=("scale",),
+    labels=KEY_LABELS, validate_scale=validate_scale, menu_names=("scale", "numpad"),
     toolbar_actions=("reset", "sim"), max_scale=12,
-    help_text="Arrows: move | Enter: OK | Esc: C | F2: Phone | F9: SIM")
+    help_text="Arrows: move | Enter: OK | Esc: C | F10: Phone | F9: SIM")
 
 
 class OT715Window(SharedPhoneWindow):
     """Shared chrome; OT matrix ownership and restart actions stay local."""
-    def __init__(self, display, keypad, *, scale=4, sim=None):
+    def __init__(self, display, keypad, *, scale=4, sim=None, controls_config=None, host_settings=None):
         validate_scale(scale)
         self.keypad, self.sim = keypad, sim
         self._owners = {}
@@ -116,7 +127,8 @@ class OT715Window(SharedPhoneWindow):
         self._initializing = True
         import pygame
         try:
-            super().__init__(_WindowDisplay(display, scale), spec=OT715_WINDOW)
+            super().__init__(_WindowDisplay(display, scale), controls_config,
+                             spec=OT715_WINDOW, host_settings=host_settings)
             self.set_sim_state(bool(sim and sim.inserted), sim.operator_name if sim else "",
                                available=sim is not None)
             super().set_status("Starting phone. Original firmware may take a while.")
@@ -160,15 +172,16 @@ class OT715Window(SharedPhoneWindow):
         if self.closed:
             return False
         self._apply_keys(super().poll())
-        while self.host_commands:
+        while self.host_commands and self._action is None:
             command = self.host_commands.popleft()
             action = command if isinstance(command, str) else command[0]
-            if self._action is not None:
-                continue
             if action == "sim_toggle" and self.sim is not None:
                 self._action = "eject_sim_requested" if self.sim.inserted else "insert_sim_requested"
             elif action == "reset":
                 self._action = "reset_requested"
+            elif action in ("save_state", "next_state_slot", "load_state"):
+                self._action = action + "_requested"
+                continue
             else:
                 continue  # Shared presentation options have already applied.
             self.set_notice("")
@@ -184,6 +197,11 @@ class OT715Window(SharedPhoneWindow):
         if action is not None:
             self.restart_requested = None
         return action
+
+    def release_state_inputs(self):
+        self._apply_keys(super().release_state_inputs())
+        self._release_contacts()
+        return []
 
     def rebind(self, display, keypad, *, sim=None):
         self._release_contacts()

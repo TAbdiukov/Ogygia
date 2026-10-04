@@ -121,7 +121,7 @@ Do not turn image-relative constants into absolute CPU mappings. Obvious suspect
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--handoff', type=Path, default=Path('handoff/LG-W5200-ARM7TDMI-Firmware-Emulator-Handoff'))
-    parser.add_argument('--output', type=Path, default=Path('docs'))
+    parser.add_argument('--output', type=Path, default=Path('docs/devices/lg-w5200'))
     parser.add_argument('--reference', type=Path, default=Path('C:/Projects/LG/reference_DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.c'))
     args = parser.parse_args()
     raise SystemExit(audit(args.handoff, args.output, args.reference))

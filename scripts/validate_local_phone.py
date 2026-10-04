@@ -4,6 +4,7 @@ from pathlib import Path
 os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
 os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from phoneemu.sim_card import DEFAULT_OPERATOR_NAME
 from w5200.config import load_config
 from w5200.machine import Machine
 from w5200.display import PygameUI
@@ -15,7 +16,7 @@ def main():
     parser.add_argument('firmware')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--nvram', type=Path)
-    parser.add_argument('--operator-name', default='NTS')
+    parser.add_argument('--operator-name', default=DEFAULT_OPERATOR_NAME)
     parser.add_argument('--seconds', type=float, default=45)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)

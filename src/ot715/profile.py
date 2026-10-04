@@ -2,6 +2,7 @@
 from dataclasses import dataclass, asdict, fields
 import json
 from pathlib import Path
+from phoneemu.sim_card import DEFAULT_OPERATOR_NAME
 
 
 @dataclass(frozen=True)
@@ -10,6 +11,7 @@ class OT715Profile:
     quantum: int = 1000
     ticks_per_quantum: int = 1
     frame_interval: int = 32
+    free_counter_ratio: str | int = '6144/325'
     reset_cause: int = 1
     cold_memory_flags: int = 0
     clock_control_reset: int = 0
@@ -21,9 +23,12 @@ class OT715Profile:
     factory_resource_fallback: bool = True
     auto_power_on: bool = True
     sim_inserted: bool = False
-    sim_operator_name: str = 'NTS'
+    sim_operator_name: str = DEFAULT_OPERATOR_NAME
 
     def __post_init__(self):
+        from .timers import Timers
+        # Reuse the device's rate validation; this does not advance guest time.
+        Timers(free_counter_ratio=self.free_counter_ratio)
         if self.machine != 'alcatel-ot715':
             raise ValueError('An OT715 profile must select alcatel-ot715')
         if type(self.factory_resource_fallback) is not bool:

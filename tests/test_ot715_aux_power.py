@@ -144,14 +144,25 @@ def test_external_original_auxiliary_helpers_delay_update_cache_and_return(firmw
         machine.dsp.write(DspControl.POWER_CONTROL, 2, 0x80)
         machine.dsp.advance(machine.dsp.power_ticks)
         for entry, command, expected in ((0x03C0B422, 0x20, 1), (0x03C0B3F6, 0x10, 0)):
-            start = machine.timers.ticks
+            start_counter = machine.timers.counter
             machine.cpu.set_reg(14, 0x00100001)
             machine.cpu.branch(entry | 1)
             assert machine.run(100, quantum=100) == 'native_auxiliary_power_helper_returned'
             assert machine.dsp.power_control == command
             assert machine.read(0x03080157, 1) == bytes((expected,))
             assert machine.cpu.reg(0) == 0 and machine.cpu.reg(13) == 0x03070F00
-            assert machine.irq.gate_depth == 0 and machine.timers.ticks - start >= 3
+            # Original64-unit delay becomes ceil(64/32)=2 free-counter counts,
+            # and03CF1048 waits until the counter is strictly beyond that sum.
+            # A phase now advances6144/325 counts, rather than one count.
+            assert machine.irq.gate_depth == 0 and machine.timers.counter - start_counter > 2
+            # The helper updates its native cache without polling status. Its
+            # counter delay need not exhaust the independent HLE domain delay;
+            # finish that genuine deadline before expecting the target bit.
+            if machine.dsp.aux_power_due is not None:
+                remaining = machine.dsp.aux_power_due - machine.dsp.ticks
+                assert 0 < remaining <= machine.dsp.aux_power_ticks
+                for _ in range(remaining):
+                    machine._advance_devices(None)
             assert machine.dsp.read(DspControl.POWER_STATUS, 2) == 1 | (expected << 1)
             assert machine.dsp.power_transitions == 1
             assert machine.power_idle.requests == machine.power_idle.wakes == 0

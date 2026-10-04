@@ -2,7 +2,7 @@
 
 This is payload[12:104] of native status event 0x2F01. It contains names only;
 registration, PLMN, SIM readiness and unsupported service outcomes are supplied
-by the separate local network policy. See docs/local-operator.md for evidence.
+by the separate local network policy. See docs/devices/lg-w5200/local-operator.md for evidence.
 """
 
 OPERATOR_BLOCK_SIZE = 92

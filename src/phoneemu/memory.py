@@ -61,6 +61,7 @@ class AddressSpace:
     def __init__(self, cpu, trace, *, padding_handler=None):
         self.cpu, self.uc, self.trace = cpu, cpu.uc, trace
         self.padding_handler = padding_handler
+        self.host_write_generation = 0
         self.regions = []
         self.descriptors = []
         self._shared = {}
@@ -214,18 +215,21 @@ class AddressSpace:
         self._refresh_alias_hooks()
         return region
 
-    def map_device(self, base, size, name, read, write):
+    def map_device(self, base, size, name, read, write, *, mapper=None):
         extent = self.check_extent(base, size)
         if extent != size:
             raise ValueError('Device extents must be page aligned; model padding explicitly')
-        self.uc.mmio_map(base, extent, read, None, write, None)
+        handle = (mapper(self.uc, base, extent, read, write) if mapper is not None
+                  else self.uc.mmio_map(base, extent, read, None, write, None))
         self.regions.append((base, extent, name))
+        return handle
 
     def read(self, address, size):
         return bytes(self.uc.mem_read(address, size))
 
     def write(self, address, data):
         self.uc.mem_write(address, bytes(data))
+        self.host_write_generation += 1
 
     def write_code(self, address, data):
         """Host debugger/code installation, with translated-code invalidation.

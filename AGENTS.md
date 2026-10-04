@@ -6,8 +6,9 @@ Commit and push completed, validated work here unless the user directs otherwise
 Preserve existing history; do not force-push or discard unrelated user changes.
 When a separate work branch is needed, use the `codex/` prefix.
 
-Read README.md for build/run instructions and docs/runtime-discoveries.md for
-runtime evidence and disproven assumptions. Validate emulator behavior with an
+Read README.md for build/run instructions and docs/README.md for structured
+device evidence. LG runtime findings are in docs/devices/lg-w5200/runtime-discoveries.md;
+OT findings are in docs/devices/alcatel-ot715/. Validate emulator behavior with an
 external firmware path; never embed the supplied BIF or compile the reference C.
 Keep firmware, handoff/reference inputs, NVRAM, runtime captures, build output,
 virtual environments and credentials outside commits. Keep the ignore rules

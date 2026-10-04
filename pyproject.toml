@@ -18,6 +18,11 @@ w5200emu = "w5200.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.data-files]
+"share/w5200emu/devices" = ["devices/schema.json"]
+"share/w5200emu/devices/lg-w5200" = ["devices/lg-w5200/definition.json"]
+"share/w5200emu/devices/alcatel-ot715" = ["devices/alcatel-ot715/definition.json"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

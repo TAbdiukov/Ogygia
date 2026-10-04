@@ -3,6 +3,7 @@
   "quantum": 1000,
   "ticks_per_quantum": 1,
   "frame_interval": 32,
+  "free_counter_ratio": "6144/325",
   "reset_cause": 1,
   "cold_memory_flags": 0,
   "clock_control_reset": 0,

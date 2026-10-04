@@ -218,13 +218,20 @@ def test_invalid_numpad_arrangement_is_rejected(value):
 
 def test_names_softkey_is_distinct_from_clear_and_keeps_repeat_suppression():
     mapping = PhysicalKeyMap()
-    names, clear = scancode_names()['F3'], scancode_names()['Backspace']
+    names, clear = scancode_names()['F11'], scancode_names()['Backspace']
     assert LOGICAL_KEYS['Soft2'] == 21 and LOGICAL_KEYS['Back'] == 15
-    assert mapping.transition(names, 1) == (21, 1, 'F3')
+    assert mapping.transition(names, 1) == (21, 1, 'F11')
     assert mapping.transition(names, 1) is None
     assert mapping.transition(clear, 1) == (15, 1, 'Backspace')
-    assert mapping.transition(names, 0) == (21, 0, 'F3')
+    assert mapping.transition(names, 0) == (21, 0, 'F11')
     assert mapping.transition(clear, 0) == (15, 0, 'Backspace')
+
+
+def test_save_state_function_keys_are_reserved_and_call_moves_to_f10():
+    mapping = PhysicalKeyMap()
+    for name in ('F2', 'F3', 'F4'):
+        assert mapping.transition(scancode_names()[name], 1) is None
+    assert mapping.transition(scancode_names()['F10'], 1) == (22, 1, 'F10')
 
 
 def test_top_right_virtual_names_and_separate_clear_send_distinct_keys(tmp_path, monkeypatch):

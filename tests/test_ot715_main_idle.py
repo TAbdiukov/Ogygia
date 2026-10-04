@@ -55,9 +55,13 @@ def test_external_main_idle_executes_original_store_delay_gate_release_and_succe
 
     machine._code_hook(first_successor, 0x03C0B212)
     machine._code_hook(released, 0x03C0B21A)
-    start = machine.timers.ticks
+    start_counter = machine.timers.counter
     assert machine.run(50, quantum=100) == 'native_main_idle_resumed'
-    assert observed == [(2, 0)] and machine.timers.ticks - start >= 3
+    assert observed == [(2, 0)]
+    # The original MOVS r0, #64 calls 03CF107E, which rounds to two
+    # free-counter counts. 03CF1048 returns strictly beyond that target.
+    # The rational counter now advances several counts per board phase.
+    assert machine.timers.counter - start_counter > 2
     assert machine.irq.gate_depth == 0 and machine.irq.pending == 1 << 19
     assert machine.dsp.power_control == 2
     assert machine.read(0x03080152, 1) == b'\x30'

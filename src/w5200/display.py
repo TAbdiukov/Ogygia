@@ -47,10 +47,10 @@ class Display(FramebufferDisplay):
 
 class PygameUI(SharedPhoneWindow):
     """W5200 presentation configuration for the shared host window."""
-    def __init__(self, display, controls_config=None, emulation_config=None):
+    def __init__(self, display, controls_config=None, emulation_config=None, *, host_settings=None):
         from .input import PhysicalKeyMap, VIRTUAL_ROWS, LABELS
         from .config import validate_scale
         from .splash import StartupSplash
         spec = PhoneWindowSpec("LG W5200", PhysicalKeyMap, tuple(VIRTUAL_ROWS),
                                LABELS, validate_scale, splash_factory=StartupSplash)
-        super().__init__(display, controls_config, emulation_config, spec=spec)
+        super().__init__(display, controls_config, emulation_config, spec=spec, host_settings=host_settings)

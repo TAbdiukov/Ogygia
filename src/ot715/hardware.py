@@ -1,4 +1,4 @@
-"""Evidence-scoped OT-715 mappings; see docs/ot715-bringup.md."""
+"""Evidence-scoped OT-715 mappings; see docs/devices/alcatel-ot715/ot715-bringup.md."""
 from pathlib import Path
 import struct
 

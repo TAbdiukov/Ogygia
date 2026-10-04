@@ -1,0 +1,50 @@
+"""OT-only interactive board pacing, distinct from CPU calibration counters.
+
+The firmware converts one time unit into 650/3 frames and reads a 32768-count
+free timer for that same unit. Eight DSP phases per frame imply 5200/3 phases
+per second as a host policy. Electrical clock sources remain unknown.
+
+Catch-up stops at device deadlines. An unconsumed frame cause prevents crossing
+another frame edge: the next slice must execute the real IRQ handler first.
+SIM TX/RX deadlines similarly require native consumption between bytes.
+"""
+
+PHASE_HZ = '5200/3'
+
+
+def bounded_board_ticks(machine, debt):
+    if type(debt) is not int or debt < 0:
+        raise ValueError('OT715 board tick debt must be a nonnegative integer')
+    timer = machine.frame_timer
+    distance = timer.frame_ticks - timer.ticks % timer.frame_ticks
+    servicing = bool(getattr(machine, '_frame_service_depth', 0))
+    limit = distance - int(timer.frame_pending or servicing) if timer.enabled else debt
+    wait = machine.pending if hasattr(machine, 'pending') else None
+    if (wait and wait[0] == 'device_wait' and wait[1].get('source') == 'dsp_snapshot'
+            and machine.dsp.frame_requested and machine.dsp.frame_due is not None
+            and wait[1].get('due') == machine.dsp.frame_due
+            and machine.dsp.frame_due > machine.dsp.ticks):
+        # A native critical section can await a snapshot at edge-1 while an
+        # earlier frame IRQ is masked. Its gate cannot release until the DSP
+        # completes. Permit only that causal deadline, retaining the real
+        # one-bit coalesced frame latch instead of freezing the whole board.
+        limit = max(limit, min(distance, machine.dsp.frame_due - machine.dsp.ticks))
+    # Deadline clocks are device-local; no inference about absolute CPU cycles.
+    deadlines = [(machine.dsp, name) for name in ('frame_due', 'power_due', 'aux_power_due')]
+    deadlines += [(machine.serial, 'due'), (machine.serial.endpoint, 'adc_due'),
+                  (machine.aux_serial, 'tx_due')]
+    # An overdue next-byte deadline is not runnable while the previous byte
+    # or TX cause awaits native consumption. Freezing all board clocks here
+    # deadlocks a DSP wait inside a masked handler that must return first.
+    if not machine.aux_serial.pending_events & 2 and not machine.aux_serial.rx:
+        deadlines.append((machine.aux_serial, 'rx_due'))
+    if machine.dsp_mailbox is not None:
+        deadlines += [(machine.dsp_mailbox, 'due'), (machine.dsp_mailbox, 'selftest_due')]
+    for device, name in deadlines:
+        due = getattr(device, name)
+        if due is not None:
+            limit = min(limit, max(0, due - device.ticks))
+    operation = machine.flash.pending
+    if operation is not None and not operation.finished:
+        limit = min(limit, max(0, operation.ready_at - machine.flash.time))
+    return min(debt, limit)

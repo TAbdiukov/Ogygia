@@ -35,7 +35,21 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./.venv/Scripts/python.exe -m compileall -q src
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
+                 "--collect-submodules","ot715","--collect-submodules","w5200",
+                 "--add-data",("{0};devices" -f (Join-Path $taskRoot "devices")),
                  "--distpath",$taskStageDist,"--workpath",$taskStageWork,"--specpath",$taskStageSpec)
+# Trusted device entrypoints are discovered at runtime. Declare their modules
+# to the freezer so a new bundled driver does not disappear from executables.
+$taskEntryModules = @()
+foreach ($taskDefinitionPath in Get-ChildItem -LiteralPath (Join-Path $taskRoot "devices") -Recurse -Filter "definition.json" -File) {
+    $taskDefinition = Get-Content -LiteralPath $taskDefinitionPath.FullName -Raw | ConvertFrom-Json
+    foreach ($taskEntry in $taskDefinition.entrypoints.PSObject.Properties) {
+        $taskEntryModules += ($taskEntry.Value -split ':')[0]
+    }
+}
+foreach ($taskEntryModule in $taskEntryModules | Sort-Object -Unique) {
+    $taskOptions += @("--hidden-import", $taskEntryModule)
+}
 $taskNativeLibrary = Join-Path $taskRoot "build/native/w5200_native.dll"
 $taskIncludeNative = Test-Path -LiteralPath $taskNativeLibrary
 if ($taskIncludeNative) {
@@ -56,7 +70,7 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 foreach ($taskFile in @("README.md","OT715_STATUS.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
     if (Test-Path -LiteralPath $taskFile) { Copy-Item -LiteralPath $taskFile -Destination $taskPackage -Force }
 }
-foreach ($taskDirectory in @("licenses","profiles","examples","docs")) {
+foreach ($taskDirectory in @("licenses","profiles","examples","docs","devices")) {
     if (Test-Path -LiteralPath $taskDirectory) { Copy-Item -LiteralPath $taskDirectory -Destination $taskPackage -Recurse -Force }
 }
 $taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"

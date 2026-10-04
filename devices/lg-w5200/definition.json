@@ -1,0 +1,25 @@
+{
+  "$schema": "../schema.json",
+  "schema_version": 1,
+  "id": "lg-w5200",
+  "display_name": "LG W5200",
+  "entrypoints": {"cli": "w5200.cli:main", "parser": "w5200.cli:build_parser", "machine": "w5200.models.lg_w5200.machine:LGW5200Machine", "settings": "w5200.config:load_config", "state_adapter": "w5200.state:state_adapter"},
+  "cpu": {"architecture": "ARMv4T", "silicon": "ARM7-compatible execution", "backend": "TI925T", "clock_hz": null, "confidence": "STRONG INFERENCE", "implementation": "src/w5200/models/lg_w5200/hardware.py:cpu_model", "evidence": ["docs/shared/architecture.md", "docs/devices/lg-w5200/runtime-discoveries.md"]},
+  "firmware": {"formats": ["BIF", "explicit raw"], "bundled": false, "confidence": "CONFIRMED", "implementation": "src/w5200/loader.py", "evidence": ["docs/devices/lg-w5200/bootstrap-blocker-analysis.md"]},
+  "memory": [
+    {"name": "image, SRAM, RAM, shared windows and HLE apertures", "confidence": "STRONG INFERENCE", "implementation": "src/w5200/models/lg_w5200/hardware.py:memory_regions", "settings_authority": "src/w5200/models/lg_w5200/profile.py:DEFAULT.memory", "evidence": ["docs/shared/architecture.md", "docs/devices/lg-w5200/runtime-discoveries.md"]}
+  ],
+  "peripherals": [
+    {"name": "model MMIO, GPIO, timer and IRQ delivery", "confidence": "STRONG INFERENCE", "implementation": "src/w5200/models/lg_w5200/machine.py", "evidence": ["docs/devices/lg-w5200/gpio-runtime.md", "docs/devices/lg-w5200/runtime-discoveries.md"]},
+    {"name": "planar main and secondary display", "confidence": "CONFIRMED", "implementation": "src/w5200/display.py", "evidence": ["docs/shared/display-core.md", "docs/devices/lg-w5200/controls.md"]},
+    {"name": "physical keypad and native key callbacks", "confidence": "CONFIRMED", "implementation": "src/w5200/input.py", "evidence": ["docs/devices/lg-w5200/controls.md", "docs/devices/lg-w5200/text-input.md"]},
+    {"name": "persistent NOR and command/status lifecycle", "confidence": "STRONG INFERENCE", "implementation": "src/w5200/flash.py", "evidence": ["docs/devices/lg-w5200/runtime-flash-evidence.md"]}
+  ],
+  "hle": [
+    {"name": "scoped DSP/RTC completions and unsupported services", "confidence": "TENTATIVE", "implementation": "src/w5200/devices.py", "evidence": ["docs/devices/lg-w5200/runtime-discoveries.md", "docs/devices/lg-w5200/hle-kernel.md"]},
+    {"name": "local SIM and local registration without cellular calls", "confidence": "TENTATIVE", "implementation": "src/w5200/sim.py; src/w5200/network.py", "evidence": ["docs/devices/lg-w5200/sim.md", "docs/devices/lg-w5200/local-network.md"]}
+  ],
+  "host_defaults": {"numpad_arrangement": "phone", "rotation_controls": false, "rotation": 0, "save_state_directory": "savestates", "timing_mode": "auto", "native_poll_cache": true},
+  "model_settings": {"example": "profiles/lg-w5200.json", "reference": "docs/devices/lg-w5200/configuration.md", "policy": "Model configuration validates hardware and compatibility overrides; host preferences cannot change these."},
+  "documentation": {"index": "docs/devices/lg-w5200/README.md", "runtime_evidence": "docs/devices/lg-w5200/runtime-discoveries.md", "shared": "docs/shared/README.md"}
+}

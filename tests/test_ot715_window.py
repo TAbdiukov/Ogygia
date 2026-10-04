@@ -25,7 +25,7 @@ def window(monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
     ui = OT715Window(frame_display(), Keypad(), scale=2,
-                     sim=SimpleNamespace(inserted=False, operator_name='NTS'))
+                     sim=SimpleNamespace(inserted=False, operator_name='Test'))
     ui.pg.event.clear()
     yield ui
     ui.close()
@@ -79,7 +79,7 @@ def test_shared_emulation_controls_keep_model_specific_capabilities_and_printed_
     assert labels['select'] == 'OK' and labels['back'] == 'C'
     assert labels['phone'] == 'Phone'
     assert set(window.toolbar_actions) == {'reset', 'sim'}
-    assert set(window.menu_items) == {'scale'}
+    assert set(window.menu_items) == {'scale', 'numpad', 'rotation', 'save_state', 'state_slot', 'load_state'}
     pg = window.pg
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.menu_button.center)
     post(window, pg.MOUSEBUTTONUP, button=1, pos=window.menu_button.center)
@@ -125,18 +125,85 @@ def test_escape_and_backspace_share_the_confirmed_back_contact(window):
     assert not window.keypad.pressed
 
 
-def test_f2_and_phone_button_share_matrix_ownership_without_host_call_action(window):
+def test_f10_and_phone_button_share_matrix_ownership_without_host_call_action(window):
     pg = window.pg
-    post(window, pg.KEYDOWN, key=pg.K_F2, unicode='')
+    post(window, pg.KEYDOWN, key=pg.K_F10, unicode='')
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, 'phone').center)
     assert window.keypad.pressed == set(KEY_CONTACTS['phone'])
     assert window.keypad.transitions == 1
     assert window.take_action() is None
-    post(window, pg.KEYUP, key=pg.K_F2)
+    post(window, pg.KEYUP, key=pg.K_F10)
     assert window.keypad.held_keys == {'phone'}
     post(window, pg.MOUSEBUTTONUP, button=1, pos=(-1, -1))
     assert not window.keypad.pressed and window.keypad.transitions == 2
     assert window.take_action() is None
+
+
+def test_shared_numpad_policy_uses_physical_contact_and_releases_on_live_change(window):
+    pg = window.pg
+    # Physical position wins over NumLock's translated symbol and typed text.
+    post(window, pg.KEYDOWN, key=pg.K_HOME, scancode=pg.KSCAN_KP7, unicode='7')
+    assert window.keypad.held_keys == {'1'}
+    window.set_option('input.numpad_arrangement', 'original')
+    window.pump()
+    assert not window.keypad.held_keys
+    post(window, pg.KEYUP, key=pg.K_KP7, scancode=pg.KSCAN_KP7)
+    post(window, pg.KEYDOWN, key=pg.K_HOME, scancode=pg.KSCAN_KP7, unicode='1')
+    assert window.keypad.held_keys == {'7'}
+    post(window, pg.KEYUP, key=pg.K_END, scancode=pg.KSCAN_KP7)
+    assert not window.keypad.held_keys
+
+
+def test_state_shortcuts_queue_actions_without_inserting_phone_keys(window):
+    pg = window.pg
+    for key in (pg.K_F3, pg.K_F2, pg.K_F4):
+        pg.event.post(pg.event.Event(pg.KEYDOWN, key=key, unicode=''))
+        pg.event.post(pg.event.Event(pg.KEYUP, key=key))
+    window.pump()
+    assert window.state_slot == 2 and not window.keypad.held_keys
+    assert window.take_action() == 'next_state_slot_requested'
+    window.pump()
+    assert window.take_action() == 'save_state_requested'
+    window.pump()
+    assert window.take_action() == 'load_state_requested'
+    assert not window.keypad.transitions
+
+
+def test_save_state_releases_window_contacts_and_preserves_other_key_sources(window):
+    window.keypad.press('3')
+    post(window, window.pg.KEYDOWN, key=window.pg.K_RETURN, unicode='')
+    assert window.keypad.held_keys == {'3', 'select'}
+    assert window.release_state_inputs() == []
+    assert window.keypad.held_keys == {'3'} and not window._owners
+
+
+def test_rotation_controls_default_off_and_opt_in_preserves_asymmetric_firmware_frame(window):
+    original = window.display.frames['main']
+    pixels, digest = original.image.tobytes(), original.digest
+    assert not window.rotation_controls and not window.rotation_buttons
+    window.set_option('display.rotation_controls', True, notify=False)
+    pg = window.pg
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.rotation_buttons['right'].center)
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=(-1, -1))
+    assert window.rotation == 90 and window.lcd_rect.size == (300, 200)
+    expected = original.image.transpose(Image.Transpose.ROTATE_270).resize((300, 200), Image.Resampling.NEAREST)
+    assert pg.image.tobytes(window.screen.subsurface(window.lcd_rect), 'RGB') == expected.tobytes()
+    assert original.image.tobytes() == pixels and original.digest == digest
+    assert window.take_action() is None and not window.keypad.transitions
+    window.rebind(frame_display(), Keypad(), sim=window.sim)
+    assert window.rotation == 90 and window.rotation_controls
+    assert window.display.config['rotation'] == 90
+
+
+def test_host_settings_supply_shared_keyboard_and_rotation_preferences(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    ui = OT715Window(frame_display(), Keypad(), scale=1,
+                     host_settings={'numpad_arrangement': 'original', 'rotation_controls': True, 'rotation': 270})
+    try:
+        assert ui.numpad_arrangement == 'original' and ui.rotation == 270
+        assert ui.lcd_rect.size == (150, 100) and ui.rotation_buttons
+    finally:
+        ui.close()
 
 
 def test_mouse_drag_off_and_window_leave_release_only_mouse_owner(window):
@@ -179,7 +246,7 @@ def test_sim_button_requests_restart_once_and_preserves_card_until_host_handles_
     old_keypad = window.keypad
     replacement = Keypad()
     window.rebind(SimpleNamespace(frames={}), replacement,
-                  sim=SimpleNamespace(inserted=not inserted, operator_name='NTS'))
+                  sim=SimpleNamespace(inserted=not inserted, operator_name='Test'))
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() is None
     post(window, pg.MOUSEBUTTONUP, button=1, pos=pos)

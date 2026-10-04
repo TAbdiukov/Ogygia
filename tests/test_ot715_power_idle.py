@@ -93,13 +93,17 @@ def test_external_native_restore_store_and_delay_do_not_fabricate_dsp_state(nati
         uc.emu_stop()
 
     native._code_hook(restored, 0x03C0B082)
+    start_counter = native.timers.counter
     assert native.run(20, quantum=100) == 'native_restore_delay_and_gate_release'
     assert native.power_idle.restores == 1
     assert native.power_idle.requests == native.power_idle.wakes == 0
     assert native.dsp.power_control == 4
     assert (native.dsp.power_running, native.dsp.power_due,
             native.dsp.power_target, native.dsp.power_transitions) == before
-    assert native.irq.gate_depth == 0 and native.timers.ticks >= 3
+    # Original B07A passes 64 to 03CF107E, which rounds to two counter
+    # counts. 03CF1048 waits strictly beyond that native counter target;
+    # board phases no longer correspond one-for-one with counter counts.
+    assert native.irq.gate_depth == 0 and native.timers.counter - start_counter > 2
 
 
 def test_external_idle_boundary_remains_correct_when_quantum_ends_on_power_store(native):

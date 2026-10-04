@@ -128,6 +128,7 @@ class NorFlash:
         self.trace = trace or (lambda *args, **kwargs: None)
         self.context = context or (lambda: {})
         self.on_change = on_change
+        self.on_bus_change = None
         self.time = 0
         self.state = "ARRAY"
         self.pending = None
@@ -143,6 +144,26 @@ class NorFlash:
                   writable_ranges=self.writable_ranges, read_only=self.read_only,
                   geometry_confidence="UNKNOWN; explicitly configured",
                   identity_confidence="UNKNOWN; explicit IDs required for identification")
+
+    @property
+    def state(self):
+        return self._state
+
+    @state.setter
+    def state(self, value):
+        self._state = value
+        if self.on_bus_change is not None:
+            self.on_bus_change()
+
+    @property
+    def pending(self):
+        return self._operation
+
+    @pending.setter
+    def pending(self, value):
+        self._operation = value
+        if self.on_bus_change is not None:
+            self.on_bus_change()
 
     def _log(self, event, **fields):
         # The machine context uses state/mode for ARM/Thumb and CPSR mode.

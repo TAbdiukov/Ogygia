@@ -1,0 +1,79 @@
+# Resumable save states
+
+Both phones use the same five-slot controls: **F2** saves the current slot,
+**F3** cycles slots 1 through 5 and wraps to 1, and **F4** loads the current
+slot. The shared Emulation menu provides the same actions and displays the
+selected slot. Phone/Call moved to F10; LG's right softkey/Back moved to F11.
+
+The default directory is
+`savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through `slot5.ppst`.
+Set `save_state_directory` in an editable host file or with
+`--host-set save_state_directory=PATH`. These controls follow the familiar
+five-slot convention; files are not interchangeable with PPSSPP save states.
+The original external firmware is still required when loading a state.
+
+## Captured guest state
+
+A version-1 ZIP container holds a safe JSON state graph and hashed binary
+memory blobs. The manifest records the UTC timestamp, selected slot, exact
+firmware identity, backend/version and configuration identity. It contains no
+pickled objects; JSON data is never imported or evaluated as host code. Memory
+blobs necessarily include the original guest ARM/Thumb instructions.
+
+State coverage includes mapped non-MMIO storage, CPU registers and all ARM
+banked registers/SPSRs, backend CP15 state, device queues, timers, NOR, SIM,
+active native callbacks and resident HLE kernel objects. The machine rebuilds
+its native hooks and device connections rather than serializing host pointers.
+Host trace streams, block-history buffers and output handles are excluded.
+Device counters and polling state remain captured where they affect assertions
+or runtime behavior.
+
+Host keyboard sources are released before saving so a held host key does not
+remain stuck after a later load. Loading releases/reconnects the current host
+audio and AT input handles. New captures go into a separate state-load output
+directory; previous captures are retained. Host-clock fraction and pending time
+are retained, while resumed elapsed timing anchors to the current host clock
+and excludes time spent away from the emulator.
+
+## Loading and phone storage
+
+The complete archive, hashes, model, firmware, backend and configuration are
+validated before replacing the active guest. Loading constructs a fresh machine
+and its hooks, applies the saved guest state, then commits the replacement.
+A corrupt file, unsupported format or identity mismatch leaves the active phone
+running and reports the failure.
+
+Persistent NVRAM is a separate file lifecycle. Loading does not write that file
+or replace its path/read-only permissions from the current profile. The guest
+NOR contents rewind to the saved point; a later normal writable flush can
+persist those rewound contents. Use separate NVRAM files for experiments where
+you want to retain the newer phone data.
+
+Reset boots the firmware again and retains phone storage; a save-state load
+resumes the captured CPU/device state. Diagnostic snapshots and framebuffer
+captures remain inspection artifacts and cannot be loaded as save states.
+
+## New models and validation
+
+Every new driver needs an explicit state adapter with a bounded class allowlist,
+hook reconstruction and format/version handling. Adding its device-definition
+JSON alone does not establish complete state coverage.
+
+The focused checks passed 26 cases with both external reference images,
+including a fresh-process load and suspended LG tick/key callbacks followed by
+matching CPU/RAM hashes after 40 quanta. Save/load reanchor the host clock;
+archive processing and time away do not catch up into guest timer delivery.
+The tests also restore a pending native OT frame-handler return observer.
+They also cover registered callable device histories and LG's guest waiter
+output address, while keeping host functions and output handles excluded.
+
+A fresh OT post-boot state preserves the original startup sound history and
+matches 500 continuation quanta with polling caching off/on, including CPU
+banks, RAM/NOR, IRQ/timers, factory guards, SIM, bus history and display. Loading
+that checkpoint and sending physical OK/Down/OK reaches the original SMS
+submenu with three completed key-tone lifecycles. F2/F3/F4 and host rotation
+were exercised on the running phone. These checks do not prove every possible
+application state can resume; new model/peripheral states still need coverage.
+
+See [host settings](device-contracts.md), [shared architecture](architecture.md)
+and [phone documentation](../README.md).

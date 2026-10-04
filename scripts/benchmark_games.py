@@ -3,7 +3,7 @@
 SDL dummy events use the production keypad mapping. Read-only hooks observe
 native game state, timer requests, updates, and LCD flushes. Firmware and guest
 state are never patched. --tick-hz is an explicit diagnostic clock override;
-the emulator's default remains unchanged. See docs/game-timing.md.
+the emulator's default remains unchanged. See docs/devices/lg-w5200/game-timing.md.
 """
 import argparse
 import cProfile

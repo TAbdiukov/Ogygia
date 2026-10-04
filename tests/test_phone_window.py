@@ -82,7 +82,8 @@ def test_spec_freezes_rows_labels_and_capability_lists():
 
 def test_one_shell_filters_controls_preserves_printed_labels_and_blank_positions(ui):
     assert set(ui.toolbar_actions) == {'reset', 'sim'} and ui.delete_button is None
-    assert ui.MENU_NAMES == ('scale',) and set(ui.menu_items) == {'scale'}
+    assert ui.MENU_NAMES == ('scale', 'rotation', 'save_state', 'state_slot', 'load_state')
+    assert set(ui.menu_items) == set(ui.MENU_NAMES)
     assert [(key, label) for _, key, label in ui.buttons] == [('accept', 'OK'), ('cancel', 'C')]
     accept, cancel = [rect for rect, _, _ in ui.buttons]
     assert accept.left > cancel.left
@@ -94,6 +95,70 @@ def test_one_shell_filters_controls_preserves_printed_labels_and_blank_positions
         with pytest.raises(ValueError, match='Unsupported live UI option'):
             ui.set_option(path, True)
     assert not ui.host_commands
+
+
+def test_save_state_shortcuts_are_host_actions_and_repeat_is_suppressed(ui):
+    pg = ui.pg
+    ui.menu_open = True
+    assert post(ui, pg.KEYDOWN, key=pg.K_F2, scancode=pg.KSCAN_F2) == []
+    assert post(ui, pg.KEYDOWN, key=pg.K_F2, scancode=pg.KSCAN_F2, repeat=True) == []
+    assert post(ui, pg.KEYDOWN, key=pg.K_F2, scancode=pg.KSCAN_F2) == []
+    assert post(ui, pg.KEYUP, key=pg.K_F2, scancode=pg.KSCAN_F2) == []
+    assert post(ui, pg.KEYDOWN, key=pg.K_F4, scancode=pg.KSCAN_F4) == []
+    assert list(ui.host_commands) == [('save_state', None), ('load_state', None)]
+    assert not ui.keymap.pressed
+    for _ in range(5):
+        post(ui, pg.KEYDOWN, key=pg.K_F3, scancode=pg.KSCAN_F3)
+        post(ui, pg.KEYUP, key=pg.K_F3, scancode=pg.KSCAN_F3)
+    assert ui.state_slot == 1
+    assert list(ui.host_commands)[2:] == [('next_state_slot', None)] * 5
+    ui.set_savestates(SimpleNamespace(slot=4))
+    assert ui.state_slot == 4
+    with pytest.raises(ValueError, match='slot'):
+        ui.set_state_slot(6)
+
+
+def test_save_state_releases_only_owned_host_keys_and_discards_pending_duplicate_events(ui):
+    pg = ui.pg
+    post(ui, pg.KEYDOWN, key=pg.K_a, unicode='a')
+    ui.pending_key_events.append(('first', 0, 'A'))
+    assert ui.release_state_inputs() == [('first', 0, 'A')]
+    assert not ui.pending_key_events and not ui.keymap.pressed
+    assert ui.release_state_inputs() == []
+
+
+@pytest.mark.parametrize('name, action', [('save_state', 'save_state'),
+                                        ('load_state', 'load_state'), ('state_slot', 'next_state_slot')])
+def test_save_state_menu_items_emit_the_same_boundary_actions(ui, name, action):
+    ui.menu_open = True
+    assert post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_items[name].center) == []
+    assert list(ui.host_commands) == [(action, None)]
+    assert not ui.menu_open and not ui.keymap.pressed
+
+
+def test_rotation_is_optional_and_changes_only_host_image(ui):
+    pg = ui.pg
+    frame = ui.display.frames['main']
+    frame.image.putdata([(x * 3, y * 2, (x + y) % 256)
+                         for y in range(frame.image.height) for x in range(frame.image.width)])
+    original = frame.image.tobytes(), frame.digest, ui.display.screen('main').size
+    assert not ui.rotation_controls and not ui.rotation_buttons and ui.rotation == 0
+    ui.set_option('display.rotation_controls', True, notify=False)
+    for turns in range(1, 5):
+        post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.rotation_buttons['right'].center)
+        post(ui, pg.MOUSEBUTTONUP, button=1, pos=(-1, -1))
+        ui.present()
+        assert ui.rotation == (turns * 90) % 360
+        expected = frame.image.rotate(-ui.rotation, expand=True).resize(ui.main_rect.size, Image.Resampling.NEAREST)
+        assert pg.image.tobytes(ui.screen.subsurface(ui.main_rect), 'RGB') == expected.tobytes()
+        native_size = (frame.image.height, frame.image.width) if turns % 2 else frame.image.size
+        assert ui.main_rect.size == tuple(value * ui.scale for value in native_size)
+        assert (frame.image.tobytes(), frame.digest, ui.display.screen('main').size) == original
+        for rect in ui.rotation_buttons.values():
+            assert ui.screen.get_rect().contains(rect)
+            assert not rect.colliderect(ui.main_rect.inflate(6, 6))
+            assert all(not rect.colliderect(button) for button, _, _ in ui.buttons)
+    assert not ui.host_commands and not ui.keymap.pressed
 
 
 def test_native_geometry_and_status_remain_outside_original_pixels(ui):

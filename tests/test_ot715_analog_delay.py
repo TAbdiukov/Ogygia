@@ -4,7 +4,7 @@ import json
 import pytest
 
 from ot715.analog_delay import (
-    CALL_RETURN, DELAY_LOAD, EVENT_ID, REQUEST_HELPER, TIMER_HANDLES, TIMER_SLOT,
+    CALL_RETURN, DELAY_LOAD, DELAY17_LOAD, EVENT_ID, REQUEST_HELPER, TIMER_HANDLES, TIMER_SLOT,
 )
 from phoneemu.errors import Trap
 from phoneemu.trace import Trace
@@ -141,7 +141,7 @@ def test_other_callers_of_shared_native_helper_are_not_blocked(delay):
     getter(delay)
     # Stop at the real allocator rather than fabricating an RTOS message.
     native_slice(delay, start=REQUEST_HELPER, stop=0x03C38BAE,
-                 registers={0: 8, 1: 7, 2: 0x160E, 14: CALL_RETURN + 0x2A})
+                 registers={0: 7, 1: 7, 2: 0x160C, 14: CALL_RETURN + 0x30})
     assert delay.factory_fallback.analog_delay.disabled_requests == 0
 
 
@@ -160,7 +160,7 @@ def test_unrelated_helper_on_another_stack_preserves_the_pending_observation(del
     context = delay.cpu.save()
     frame = delay.read(pending_sp - 24, 24)
     native_slice(delay, start=REQUEST_HELPER, stop=0x03C07118, stack=0x00100CF0,
-                 registers={0: 8, 1: 0, 2: 0x160E, 14: CALL_RETURN + 0x2A})
+                 registers={0: 7, 1: 0, 2: 0x160C, 14: CALL_RETURN + 0x30})
     assert guard._request_sp == pending_sp and guard.disabled_requests == 0
     assert delay.read(pending_sp - 24, 24) == frame
     delay.cpu.restore(context)
@@ -170,13 +170,64 @@ def test_unrelated_helper_on_another_stack_preserves_the_pending_observation(del
 
 @pytest.mark.parametrize('entry', [0x03C215BC, 0x03C21620])
 def test_neighboring_unknown_delay_still_stops(delay, entry):
-    with pytest.raises(Trap, match='no typed value.*1117'):
-        delay.call(entry, delay.analog_handle, 0x1117, 0x00100084)
+    with pytest.raises(Trap, match='no typed value.*1119'):
+        delay.call(entry, delay.analog_handle, 0x1119, 0x00100084)
 
 
 def test_close_removes_only_owned_observers_and_is_idempotent(delay):
     guard = delay.factory_fallback.analog_delay
-    assert len(guard.hooks) == 3
+    assert len(guard.hooks) == 4
     guard.close()
     guard.close()
     assert not guard.hooks
+
+
+def test_external_original_1117_has_single_byte_metadata_but_requires_exact_native_caller(delay):
+    assert delay.call(0x03C21620, delay.analog_handle, 0x1117, 0x00100088) == 0
+    assert delay.u32(0x00100088) == 1
+    with pytest.raises(Trap, match='1117 requires its exact native'):
+        getter(delay, 0x1117)
+
+
+def test_external_original_1117_zero_retains_native_no_allocation_branch(delay):
+    before = delay.read(TIMER_HANDLES, 20)
+    def forbidden(uc, address, size, data):
+        raise AssertionError('1117 zero must return before allocation or scheduling')
+    hooks = [delay._code_hook(forbidden, pc) for pc in (0x03C38BAE, 0x03C38DE4)]
+    try:
+        # Execute the original slot8 condition, wrapper, LDRB, call and zero branch.
+        native_slice(delay, start=0x03C07166, stop=0x03C07184,
+                     registers={6: 0xFFFF})
+    finally:
+        for hook in hooks:
+            delay.uc.hook_del(hook)
+    guard = delay.factory_fallback.analog_delay
+    assert guard.loads == guard.disabled_requests == 1
+    assert delay.cpu.reg(0) == 8 and delay.cpu.reg(1) == 0 and delay.cpu.reg(2) == 0x160E
+    assert guard._load_sp is guard._request_sp is None
+    assert delay.read(TIMER_HANDLES, 20) == before
+    assert delay.read(0x03A00000, len(delay.firmware.data)) == delay.firmware.data
+
+
+@pytest.mark.parametrize('mutation', ['load', 'caller', 'slot', 'magnitude', 'metadata'])
+def test_1117_altered_native_contract_or_value_is_rejected(delay, mutation):
+    if mutation == 'magnitude':
+        pointer, _ = delay.factory_fallback.analog_delay.fields[0x17]
+        delay.write(pointer, b'\1')
+    else:
+        address = {'load': DELAY17_LOAD, 'caller': 0x03C07174,
+                   'slot': 0x03C0717E, 'metadata': 0x03F0C020}[mutation]
+        delay.write(address, bytes((delay.read(address, 1)[0] ^ 1,)))
+    with pytest.raises(Trap, match='analog delay|runtime metadata'):
+        if mutation == 'caller':
+            # Diagnose the changed BL contract before deliberately executing
+            # its now unrelated destination in this diagnostic fixture.
+            delay.factory_fallback.analog_delay.validate()
+        native_slice(delay, start=0x03C07166, stop=0x03C07184, registers={6: 0xFFFF})
+
+
+def test_1117_already_active_slot_skips_its_resource_lookup(delay):
+    delay.write(TIMER_HANDLES + 16, b'\7\0')
+    native_slice(delay, start=0x03C07166, stop=0x03C07184, registers={6: 0xFFFF})
+    assert not delay.factory_fallback.analog_delay.active
+    assert delay.read(TIMER_HANDLES + 16, 2) == b'\7\0'

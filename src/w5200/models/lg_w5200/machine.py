@@ -337,7 +337,8 @@ class LGW5200Machine(CoreMachine):
                 while getattr(ui,"host_commands",None):
                     command=ui.host_commands.popleft()
                     if command=="sim_toggle": self.sim.set_inserted(not self.sim.card.inserted)
-                    elif isinstance(command,tuple) and command[0] in ('reset','delete_nvram'):
+                    elif isinstance(command,tuple) and command[0] in (
+                            'reset','delete_nvram','save_state','load_state','next_state_slot'):
                         return command[0]+'_requested'
                     elif isinstance(command,tuple) and command[0]=='set_option':
                         self.set_option(command[1],command[2])

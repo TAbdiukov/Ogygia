@@ -1,0 +1,26 @@
+{
+  "$schema": "../schema.json",
+  "schema_version": 1,
+  "id": "alcatel-ot715",
+  "display_name": "Alcatel OT-715",
+  "entrypoints": {"cli": "ot715.cli:main", "parser": "ot715.cli:build_parser", "machine": "ot715.machine:OT715Machine", "settings": "ot715.profile:load_profile", "detector": "ot715.hardware:matches_firmware", "state_adapter": "ot715.state:state_adapter"},
+  "cpu": {"architecture": "ARMv4T", "silicon": "ARM7TDMI", "backend": "TI925T", "clock_hz": null, "confidence": "STRONG INFERENCE", "implementation": "src/ot715/machine.py:OT715Machine", "evidence": ["docs/devices/alcatel-ot715/ot715-bringup.md", "docs/shared/architecture.md"]},
+  "firmware": {"formats": ["raw OT-715 vector layout"], "bundled": false, "compatibility_sha256": "00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462", "confidence": "CONFIRMED", "implementation": "src/ot715/hardware.py:matches_firmware", "evidence": ["docs/devices/alcatel-ot715/ot715-bringup.md", "docs/devices/alcatel-ot715/ot715-detection-resources.md"]},
+  "memory": [
+    {"name": "raw image, physical NOR, code alias and reset remap", "confidence": "STRONG INFERENCE", "implementation": "src/ot715/machine.py:OT715Machine.__init__", "symbol_authority": "src/ot715/hardware.py", "evidence": ["docs/devices/alcatel-ot715/ot715-bringup.md", "docs/devices/alcatel-ot715/ot715-flash-bus.md"]}
+  ],
+  "peripherals": [
+    {"name": "IRQ controller and native vector delivery", "confidence": "STRONG INFERENCE", "implementation": "src/ot715/interrupts.py; src/ot715/irq_boundary.py", "evidence": ["docs/devices/alcatel-ot715/ot715-interrupts.md"]},
+    {"name": "timers and offline frame timebase", "confidence": "STRONG INFERENCE", "implementation": "src/ot715/timers.py; src/ot715/frame_timer.py; src/ot715/clock.py", "free_counter_ratio": "6144/325", "absolute_cpu_frequency_known": false, "evidence": ["docs/devices/alcatel-ot715/ot715-virtual-clock.md", "docs/devices/alcatel-ot715/ot715-frame-timer.md", "docs/devices/alcatel-ot715/ot715-host-performance.md"]},
+    {"name": "native graphics surface and LCD write bus", "confidence": "CONFIRMED", "implementation": "src/ot715/display.py", "evidence": ["docs/devices/alcatel-ot715/ot715-display-input.md"]},
+    {"name": "physical keypad matrix and IRQ path", "confidence": "STRONG INFERENCE", "implementation": "src/ot715/input.py; src/ot715/ui_keys.py", "evidence": ["docs/devices/alcatel-ot715/ot715-special-keys.md", "docs/devices/alcatel-ot715/ot715-ui-keys.md"]},
+    {"name": "persistent NOR with protected code/resources", "confidence": "STRONG INFERENCE", "implementation": "src/ot715/flash.py; src/ot715/flash_bus.py", "evidence": ["docs/devices/alcatel-ot715/ot715-flash.md", "docs/devices/alcatel-ot715/ot715-flash-bus.md"]}
+  ],
+  "hle": [
+    {"name": "hash-guarded factory board resources and virtual power-on", "confidence": "TENTATIVE", "implementation": "src/ot715/factory_resources.py; src/ot715/startup.py", "enabled_by_default": true, "disable_option": "--no-factory-resource-fallback", "evidence": ["docs/devices/alcatel-ot715/ot715-factory-resources.md", "docs/devices/alcatel-ot715/ot715-startup-power.md"]},
+    {"name": "offline DSP, local SIM and silent audio lifecycle", "confidence": "TENTATIVE", "implementation": "src/ot715/dsp_mailbox.py; src/ot715/aux_serial.py; src/ot715/audio.py", "cellular_calls": false, "evidence": ["docs/devices/alcatel-ot715/ot715-dsp-mailbox.md", "docs/devices/alcatel-ot715/ot715-local-sim-controls.md", "docs/devices/alcatel-ot715/ot715-audio.md"]}
+  ],
+  "host_defaults": {"numpad_arrangement": "phone", "rotation_controls": false, "rotation": 0, "save_state_directory": "savestates", "timing_mode": "auto", "native_poll_cache": true},
+  "model_settings": {"example": "profiles/alcatel-ot715.json", "reference": "docs/devices/alcatel-ot715/ot715-bringup.md", "policy": "OT profile fields are validated by OT715Profile; speculative clock and flash policies remain model-specific."},
+  "documentation": {"index": "docs/devices/alcatel-ot715/README.md", "status": "OT715_STATUS.md", "shared": "docs/shared/README.md"}
+}

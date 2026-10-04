@@ -1,119 +1,111 @@
 # OT-715 status
 
-Updated 2026-09-27. **The original firmware boots to an interactive menu with
-the local NTS SIM and reaches the native Killer Expo Games launcher.** Actual
-gameplay and user settings/game persistence remain unproven. Compatibility
-HLE is enabled by default; launch with `--sim` for the local card.
+Updated 2026-10-04. Original ARM/Thumb firmware reaches native phone menus and
+has previously reached the Killer Expo Games launcher. Gameplay and native
+settings/game persistence remain unproven. Guarded compatibility HLE is enabled
+by default; use `--sim` for the local test card.
 
-Startup performance: profiling confirms heavy timer-poll diagnostic overhead.
-Live CPU-state reads, OT device routing, ordinary NOR reads and display
-bookkeeping are now cheaper; guest timing and polling assertions are unchanged.
-Focused validation passed 397 tests. A separate inferred free-counter/frame
-clock mismatch remains **deferred**, with raw evidence and proposed validation
-in [performance notes](docs/ot715-host-performance.md). Real-time startup is
-not yet achieved; no CPU frequency or five-second boot claim is made.
-Ten complete boot checkpoints through tick 14000 match the prior behavior.
-Fresh debug/release packages are in `dist/w5200emu-performance-20260927-*`;
-the running installed phone was preserved.
+## Boot and current validation
 
-## Host interface
+Confirmed execution includes reset/vector boot, ARM/Thumb bootstrap, scatter
+loading, RTOS initialization, native task creation/context switches, timer and
+keypad IRQs, original GUI rendering and the physical keypad path. The previous
+reset-origin interactive-menu and Games evidence is retained in the
+[device documentation](docs/devices/alcatel-ot715/README.md).
 
-LG W5200 and OT-715 now use one W5200-based host window, including its toolbar,
-Emulation menu and “With 🩶 by Tim Abdiukov” footer. Phone-specific definitions
-supply the title, keypad, supported options and input adapter. LG retains its
-existing features and native-frame appearance. No LG hardware or CPU behavior
-was changed by this extraction.
+The October 4 elapsed-clock reset reached the original home screen and 106 SIM
+APDUs. Its late complete save state preserves startup sound history and resumes
+for 500 deterministic quanta with matching CPU banks, RAM/NOR hashes, IRQ,
+timers, bus history, factory guards, SIM and display state with polling caching
+off/on. After load, physical OK → Down → OK opens the original SMS submenu at
+tick 62198. Three native silent key-tone lifecycles complete; protected NOR
+remains unchanged. F2/F3/F4 save/cycle/load and host rotation were exercised on
+that running checkpoint. Evidence is under
+`artifacts/ot715-complete-state-boot-20261004/`,
+`artifacts/ot715-late-complete-state-validation-20261004/` and
+`artifacts/ot715-restored-complete-menu-20261004/`.
 
-OT controls are **OK**, **C**, **Phone**, arrows and numeric keys, plus Reset
-and Insert/Eject SIM. Enter is OK; Escape/Backspace is C; F2 is Phone; F9
-changes the SIM and restarts. C's native back-navigation path is confirmed.
-Phone's contact/translation is confirmed, but its correspondence to the
-handset's combined phone-symbol key is a **STRONG INFERENCE**; call/end and
-power semantics remain unverified. See [key evidence](docs/ot715-special-keys.md).
+**MILESTONE_GAME_START and MILESTONE_PERSISTENCE are not claimed.** Phone
+settings/game saves across a process restart still need direct verification.
 
-Reset retains committed phone/card data. A firmware diagnostic keeps the
-last LCD visible with a notice and working Reset control. Phone actions still
-follow original instructions and physical contacts. See
-[OT controls](docs/ot715-host-window.md) and
-[shared window architecture](docs/shared-host-window.md).
+## Performance and host controls
 
-## Furthest verified milestone
+The OT compatibility profile corrects the inferred free-counter/frame ratio
+(`6144/325` counts/board phase). Windowed Auto mode uses bounded elapsed board
+time; headless Auto remains deterministic. Exact pending DSP polling can yield
+at the committed original load, and an optional native filter avoids redundant
+Python callbacks. NOR array observation and GUI code checks are also cheaper.
+A controlled original polling-loop sample improves median wall time 16.37x
+and process CPU time 14.83x while retaining identical state and diagnostics.
+This is a hotspot result: five-second whole-phone startup is **not achieved**.
+See [timing evidence](docs/devices/alcatel-ot715/ot715-host-performance.md).
 
-The original image executes reset/vector boot, ARM/Thumb bootstrap, scatter
-loading, RTOS initialization, task creation/scheduling, timer IRQs, keypad
-IRQs and original graphics. The native SIM driver exchanges ATR/APDU data
-with the local NTS card. Startup animation and recognizable UI are confirmed.
+Both devices share the W5200-based window and “With 🩶 by Tim Abdiukov” footer.
+The phone-style PC numpad arrangement defaults on and can be changed in
+Emulation. Optional rotation buttons below the LCD rotate only the host view;
+they default off. F2 saves, F3 cycles slots 1–5, and F4 loads. Phone/Call uses
+F10; LG Back uses F11. Save states live under
+`savestates/<machine-id>/<firmware-sha256>/slotN.ppst`; NVRAM remains separate.
+See [shared controls](docs/shared/shared-host-window.md) and
+[save states](docs/shared/save-states.md).
 
-An uninterrupted fresh reset in `artifacts/ot715-final-menu-reset` reaches
-**MILESTONE_INTERACTIVE_MENU**: OK opens the Phonebook carousel, Down selects
-SMS, and OK opens its submenu by tick 20691. It performs 107 card transactions,
-1414 context switches and three complete silent key-tone lifecycles, without
-a trap or protected-NOR change. See [boot evidence](docs/ot715-interactive-boot.md).
+Versioned read-only bundled `devices/<machine-id>/definition.json` files index
+model implementation, firmware detection, evidence, uncertainty and HLE.
+Editable JSON/TOML host settings select safe presentation/timing/storage
+preferences; model hardware profiles remain separate. New-device documentation
+belongs in `docs/devices/<machine-id>/`. Old flat documentation redirects have
+been removed. See [device contracts](docs/shared/device-contracts.md).
 
-A further reset-origin run in `artifacts/ot715-host-ui-milestones` confirms
-C returning to the carousel, then navigation through Notes, Personal Settings,
-Tools and Games. Mouse OK through the earlier `9aeed4c` host window reaches
-the original landscape **Killer Expo** launcher at tick 27389. All 34 saved
-checkpoints retain unchanged protected NOR; nine key-tone lifecycles complete.
-The updated shared-window renderer/input adapters have focused tests and
-pixel QA, rather than another complete boot run at this checkpoint.
+## Hardware, HLE and limitations
 
-**MILESTONE_GAME_START and MILESTONE_PERSISTENCE are not claimed.** The planned
-New game selection did not execute because an ignored diagnostic helper hit
-a Windows command-file sharing violation. Cleanup saved its last state; there
-was no firmware trap. That helper is separate from the production GUI. See
-[Games evidence and next input](docs/ot715-games-ui-progress.md).
+Implemented OT paths include the raw loader, aliases/remap, original ARMv4T
+execution, IRQ controller, compare/free/frame timers, countdown and idle/wake,
+keypad matrix, LCD/GRAM and firmware graphics surfaces, delayed NOR command/
+status behavior, board serial/ADC and the C300 local SIM transport.
 
-## Hardware and deliberate approximations
+HLE supplies guarded missing factory fields, virtual clock/panel configuration,
+battery/ID samples, silent DSP lifecycles and deterministic offline radio
+omissions. The new `0x1117` analog-delay fallback is an exact typed native no-delay
+branch, not a general resource success value. Unknown commands/fields still
+trap; strict mode keeps the erased-directory tag `0x10` blocker. Electrical clock
+sources, calibration and reset/IRQ polarity remain partly unknown.
 
-Implemented paths include the separate raw loader and aliases/remap, original
-ARMv4T execution, IRQ controller, compare/frame timers, countdown and idle/wake,
-physical keypad matrix, LCD command/GRAM capture, delayed NOR command/status,
-board serial/ADC and optional C300 local SIM transport.
+The shared synthetic local test SIM uses the original OT serial driver/IRQ8. SIM
+insertion restarts firmware because physical hotplug detection is unresolved.
+Calling/live GSM I/O are outside scope. CPU exceptions, RTOS scheduling,
+IRQ delivery, flash status and application graphics execute original code.
 
-Default HLE supplies guarded missing factory resources, virtual clock/panel
-configuration, battery/ID/input samples and silent DSP lifecycles. ADC6=1023
-and classification bounds=1024 are provisional board choices. Two one-use
-offline radio omissions avoid uninitialized enqueue tails. Unknown resource
-fields and peripheral commands still stop explicitly; strict mode retains
-the erased-directory tag-10 diagnostic.
+NOR writes are restricted to fifteen evidenced 64-KiB data sectors and persisted
+as separate deltas; code/resources remain protected. Reset retains committed
+phone/card bytes. SIM file persistence across process restarts is not provided
+except through complete save states. Audible OT sound remains unimplemented.
 
-The shared synthetic NTS card uses the original OT SIM driver/IRQ8; insertion
-restarts because physical hotplug detection is unresolved. Calling and GSM
-network I/O remain outside scope. No GUI, application, RTOS scheduler, CPU
-exception, IRQ or flash-status HLE is used. Physical clock rates, timing,
-calibration and electrical reset/IRQ polarity remain partly unknown.
+## Package validation
 
-NOR writes are restricted to fifteen evidenced 64-KiB data sectors, persisted
-as separate deltas; code/resources stay protected. Reset keeps committed
-in-memory bytes even with read-only storage. SIM files survive phone resets,
-but not emulator process restarts. Native user-settings/game-save persistence
-and audible game audio remain unverified.
+Final coverage is **4,290 passed and two existing Windows symlink-privilege
+checks skipped**, across 4,292 current cases. The full run initially passed
+4,275 cases; eleven stale fixtures failed and then passed in the 110-case final
+rerun, which also includes three added save-state regressions. A subsequent
+142-case SIM/config/CLI check validates the shared operator default and its new
+consistency test; the existing Windows privilege checks remain skipped. Corrections
+update physical Back shortcuts, rational-counter thresholds, context-bound
+resource coverage and the isolated IRQ fixture; no hardware guard was relaxed.
+Both external firmware images were supplied. Logs:
+`artifacts/full-suite-final-20261004.log` and
+`artifacts/final-corrected-regression-20261004.log`.
 
-## Validation and next work
+Debug/release executables are installed under `dist/w5200emu-debug/` and
+`dist/w5200emu-release/`. Both pass runtime self-tests, actual windowed OT
+Thumb-boot/default-HLE/SIM checks, strict OT checks and LG 400-quantum original
+display/key-callback checks. All 118 project modules in each actual executable
+match source; bundled contracts match too. LG LCD hashes agree between modes.
+All 64 pre-build phone/save/capture files remain unchanged. Package report:
+`artifacts/final-device-package-validation-20261004/report.json`.
 
-The shared-window/LG host/display/session selection passed **174 tests with
-no skips**. A native-frame LG screenshot is byte-for-byte identical before
-and after extraction. The OT window/CLI/display/LCD/reset/SIM/native-keypad/
-startup-resource selection passed **282 tests**, with **two existing Windows
-symlink-privilege checks skipped**. Original firmware remains external.
+## Next work
 
-The preceding full checkpoint executed all 3780 collected cases: 3774 initially
-passed, four stale OT test assumptions failed and then passed corrected focused
-reruns, and two Windows symlink checks skipped. No LG test failed. The full
-suite was not repeated for each UI increment.
-
-Debug and release executables now contain shared-window production checkpoint
-`ca241cc`. All 55 OT and 106 total project modules match source. Staged and
-installed runtime self-tests, native helper exports/ABI, actual windowed OT
-Thumb boot, strict OT checks and LG 400-quantum display/input checks pass in
-both packages. LG LCD hashes are unchanged. All 22 current installed
-firmware/save/capture files are preserved; clean packages contain no supplied
-inputs or runtime captures. Package report:
-`artifacts/unified-phone-ui-package-checkpoint.json`.
-
-Next: choose New game in the original Games launcher, prove an actual game
-screen and input response, then verify settings/game state across process
-restart. Keep unknown behavior local and evidence-driven. See
-[handoff](docs/ot715-resume.md), [SIM controls](docs/ot715-local-sim-controls.md)
-and [timing/performance](docs/ot715-host-performance.md).
+Measure remaining IRQ/MMIO and rendering costs using isolated late checkpoints;
+retain the diagnostic counters and unknown-access blockers. Verify actual New
+game execution and input, then native settings/game persistence across restart.
+Extend coverage from the precise next unsupported device/resource transaction.
+See [resume evidence](docs/devices/alcatel-ot715/ot715-resume.md).

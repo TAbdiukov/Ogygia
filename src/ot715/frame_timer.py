@@ -2,7 +2,7 @@
 
 This is an explicit OT-715 compatibility device, not a physical GSM clock.
 Native IRQ dispatch, countdown programming, task wakeup and callbacks execute
-unchanged. See docs/ot715-frame-timer.md for the observed register consumers.
+unchanged. See docs/devices/alcatel-ot715/ot715-frame-timer.md for the observed register consumers.
 """
 from phoneemu.errors import Trap
 

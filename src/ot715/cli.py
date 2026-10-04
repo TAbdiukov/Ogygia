@@ -29,11 +29,13 @@ def _capture_filename(name):
     return bool(match and int(match[1]) > 0 and match[1] == f'{int(match[1]):06d}')
 
 
-def _validate_paths(firmware, nvram, output, config=None):
+def _validate_paths(firmware, nvram, output, config=None, host_config=None):
     """Reject destructive aliases before opening any generated output file."""
     inputs = [('firmware input', Path(firmware))]
     if config is not None:
         inputs.append(('profile input', Path(config)))
+    if host_config is not None:
+        inputs.append(('host settings input', Path(host_config)))
     for label, path in inputs:
         if _same_path(path, nvram):
             raise ValueError(f'OT715 NVRAM state must not replace the {label}')
@@ -60,6 +62,11 @@ def build_parser():
     parser.add_argument('--output', default='artifacts/ot715-latest')
     parser.add_argument('--profile', choices=['alcatel-ot715'], default='alcatel-ot715')
     parser.add_argument('--config', help='OT715 JSON profile (see profiles/alcatel-ot715.json)')
+    parser.add_argument('--host-config', help='Editable shared host settings JSON/TOML')
+    parser.add_argument('--host-set', action='append', default=[], help='Shared host setting key=value')
+    timing = parser.add_mutually_exclusive_group()
+    timing.add_argument('--deterministic', action='store_true', help='Advance board time by CPU quanta')
+    timing.add_argument('--realtime', action='store_true', help='Use bounded elapsed host board pacing')
     parser.add_argument('--max-quanta', type=int, default=None,
                         help='Run budget; 0 is unlimited (default: window unlimited, headless 10000)')
     parser.add_argument('--quantum', type=int)
@@ -74,7 +81,7 @@ def build_parser():
                         help='Press the virtual startup key automatically (OT compatibility mode only)')
     parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
                         help='Insert the local test SIM before reset (default: absent; no radio service)')
-    parser.add_argument('--operator-name', help='Local SIM provider name (default: NTS)')
+    parser.add_argument('--operator-name', help='Override the local test SIM provider name')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
     return parser
 
@@ -99,7 +106,7 @@ def main(argv=None):
     output = Path(args.output)
     nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
     try:
-        _validate_paths(args.firmware, nvram, output, args.config)
+        _validate_paths(args.firmware, nvram, output, args.config, args.host_config)
         trace = Trace(output, args.trace)
     except (ValueError, OSError) as error:
         # There may be no safe diagnostics path, so leave files untouched and
@@ -114,6 +121,12 @@ def main(argv=None):
     closed_after_trap = False
     try:
         profile = load_profile(args.config)
+        from phoneemu.device_definition import load_host_settings
+        host_settings = load_host_settings('alcatel-ot715', args.host_config, args.host_set)
+        if args.realtime:
+            host_settings['timing_mode'] = 'realtime'
+        elif args.deterministic:
+            host_settings['timing_mode'] = 'deterministic'
         overrides = {}
         if args.factory_resource_fallback is not None:
             overrides['factory_resource_fallback'] = args.factory_resource_fallback
@@ -127,8 +140,14 @@ def main(argv=None):
         machine = OT715Machine(args.firmware, trace=trace, stop_at=args.stop_at, output_dir=output,
                               profile=profile, nvram=args.nvram or output / 'ot715.nv',
                               fresh_nvram=args.fresh_nvram, read_only_nvram=args.read_only_nvram)
+        machine.configure_host(host_settings)
+        from phoneemu.savestates import SlotStore
+        states = SlotStore(machine, host_settings['save_state_directory'],
+                           protected_inputs=(args.config, args.host_config))
         if not args.headless:
-            ui = OT715Window(machine.display, machine.keypad, scale=profile.scale, sim=machine.sim_card)
+            ui = OT715Window(machine.display, machine.keypad, scale=profile.scale,
+                             sim=machine.sim_card, host_settings=host_settings)
+            ui.set_savestates(states)
         # Reuse the same machine across bounded internal slices. A windowed
         # phone session ends on close or a requested milestone. A firmware
         # diagnostic keeps its last screen visible while waiting for Reset.
@@ -149,6 +168,32 @@ def main(argv=None):
                     ui.set_status('Emulation stopped — reset or close the window')
                     ui.set_notice(stopped_reason)
                     continue
+            if result in ('save_state_requested', 'next_state_slot_requested', 'load_state_requested'):
+                try:
+                    if result == 'next_state_slot_requested':
+                        states.cycle_slot()
+                    elif result == 'save_state_requested':
+                        if ui is not None: ui.release_state_inputs()
+                        states.save()
+                    else:
+                        replacement = states.load()
+                        from .state import dispose
+                        old, machine = machine, replacement
+                        machine.configure_host(host_settings)
+                        if ui is not None: ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
+                        dispose(old)
+                        stopped_reason = None
+                        gc.collect()
+                    if ui is not None:
+                        ui.set_savestates(states)
+                        operation = {'save_state_requested': 'Saved', 'load_state_requested': 'Loaded',
+                                     'next_state_slot_requested': 'Selected'}[result]
+                        ui.set_notice(f'{operation} state slot {states.slot}')
+                except (ValueError, OSError) as error:
+                    message = f'Save state failed: {error}'
+                    if ui is not None: ui.set_notice(message)
+                    print('[emulator] ' + message, flush=True)
+                continue
             if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested'):
                 from .session import restart_phone, restart_with_sim
                 reset = result == 'reset_requested'
@@ -166,6 +211,8 @@ def main(argv=None):
                     print('[emulator] ' + message, flush=True)
                     continue
                 machine = replacement
+                machine.configure_host(host_settings)
+                states.machine = machine
                 stopped_reason = None
                 profile = machine.profile
                 if reset:
@@ -175,6 +222,7 @@ def main(argv=None):
                 print('[emulator] Restarted OT-715; phone storage retained.', flush=True)
                 if ui:
                     ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
+                    ui.set_savestates(states)
                     # The retired CPU owns callback cycles and mapped storage.
                     # Release those after the old window drops its display.
                     gc.collect()

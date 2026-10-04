@@ -32,6 +32,8 @@ def test_phone_reset_preserves_committed_storage_and_card_without_volatile_state
             original.sim_card.pin_verified = True
         current = restart_phone(original)
         assert current is not original
+        assert original.poll_reads._wait_gate.hook is None
+        assert current.poll_reads._wait_gate.hook is not None
         assert current.time == 0 and current.cpu.reg(15) == 0
         assert current.read(0x1000, 16) == bytes(16)
         assert current.flash.data[0x200:0x208] == saved

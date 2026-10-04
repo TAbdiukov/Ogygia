@@ -7,12 +7,43 @@
 typedef unsigned __int64 u64;
 typedef __int64 i64;
 typedef unsigned int u32;
+typedef unsigned char u8;
 typedef void (*memory_callback)(void *, int, u64, int, i64, void *);
 typedef void (*code_callback)(void *, u64, u32, void *);
+typedef u64 (*mmio_read_callback)(void *, u64, u32, void *);
+typedef void (*mmio_write_callback)(void *, u64, u32, u64, void *);
+typedef int (*register_read)(void *, int, void *);
 typedef struct pending_code_state {
     void *callback;
     volatile u32 active;
 } pending_code_state;
+
+typedef struct cached_mmio_state {
+    void *read_callback;
+    void *write_callback;
+    void *reg_read;
+    u64 offset;
+    u64 value;
+    u64 skipped;
+    u64 remaining;
+    u32 width;
+    u32 pc;
+    u32 cpsr;
+    u32 pc_register;
+    u32 cpsr_register;
+    volatile u32 active;
+    u32 expected_address;
+    u32 address_register;
+    i64 address_addend;
+} cached_mmio_state;
+
+typedef struct filtered_memory_read_state {
+    void *callback;
+    u64 begin;
+    u64 end;
+    u32 width_mask;
+    volatile u8 active;
+} filtered_memory_read_state;
 
 typedef struct block_entry { u64 address; u32 size; } block_entry;
 typedef struct block_ring {
@@ -40,6 +71,62 @@ __declspec(dllexport) void phoneemu_pending_code_filter(
     pending_code_state *state = (pending_code_state *)context;
     if (state->active)
         ((code_callback)state->callback)(uc, address, size, (void *)0);
+}
+
+/* Optional ABI1 extension. The machine authorizes a stable register value,
+ * exact original load context and finite callback budget. Loads still execute;
+ * this filter suppresses only their unchanged host read callback. */
+__declspec(dllexport) u32 phoneemu_cached_mmio_size(void) {
+    return (u32)sizeof(cached_mmio_state);
+}
+
+__declspec(dllexport) u64 phoneemu_cached_mmio_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    cached_mmio_state *state = (cached_mmio_state *)context;
+    u32 pc = 0, cpsr = 0, operand = 0;
+    if (state->active && width == state->width && offset == state->offset
+            && width != 0 && offset % width == 0 && state->remaining != 0
+            && ((register_read)state->reg_read)(uc, (int)state->pc_register, &pc) == 0
+            && ((register_read)state->reg_read)(uc, (int)state->cpsr_register, &cpsr) == 0
+            && pc == state->pc && cpsr == state->cpsr
+            && ((register_read)state->reg_read)(uc, (int)state->address_register, &operand) == 0
+            && (u32)((u64)operand + (u64)state->address_addend) == state->expected_address) {
+        --state->remaining;
+        ++state->skipped;
+        return state->value;
+    }
+    state->active = 0;
+    return ((mmio_read_callback)state->read_callback)(uc, offset, width, (void *)0);
+}
+
+__declspec(dllexport) void phoneemu_cached_mmio_write(
+    void *uc, u64 offset, u32 width, u64 value, void *context)
+{
+    cached_mmio_state *state = (cached_mmio_state *)context;
+    state->active = 0;
+    ((mmio_write_callback)state->write_callback)(uc, offset, width, value, (void *)0);
+}
+
+/* Optional ABI1 extension. The board arms this observer only when mapped
+ * backing bytes are already the complete device read result. Every original
+ * load still executes, including independent alignment compatibility hooks.
+ * Width and whole-span checks preserve the original validation callback for
+ * page padding, boundary crossings and unestablished transaction widths. */
+__declspec(dllexport) u32 phoneemu_filtered_memory_read_size(void) {
+    return (u32)sizeof(filtered_memory_read_state);
+}
+
+__declspec(dllexport) void phoneemu_filtered_memory_read(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    filtered_memory_read_state *state = (filtered_memory_read_state *)context;
+    if (state->active && width > 0 && width < 32
+            && (state->width_mask & ((u32)1 << width)) != 0
+            && address >= state->begin && address <= state->end
+            && (u64)(width - 1) <= state->end - address)
+        return;
+    ((memory_callback)state->callback)(uc, access, address, width, value, (void *)0);
 }
 
 __declspec(dllexport) void w5200_alignment_filter(

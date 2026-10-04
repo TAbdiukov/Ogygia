@@ -1,0 +1,229 @@
+"""Elapsed board pacing must preserve native event-consumption boundaries."""
+import os
+from pathlib import Path
+
+import pytest
+
+from phoneemu.timing import HostTickClock
+from ot715.machine import OT715Machine
+from ot715.profile import OT715Profile
+from ot715.pacing import PHASE_HZ, bounded_board_ticks
+
+
+@pytest.fixture
+def paced(tmp_path):
+    path = os.environ.get('OT715_FIRMWARE')
+    if not path:
+        pytest.skip('Set OT715_FIRMWARE to the external original raw image')
+    machine = OT715Machine(Path(path), native_hooks='python', output_dir=tmp_path,
+                           profile=OT715Profile(sim_inserted=True))
+    now = [0]
+    machine.configure_host({'timing_mode': 'realtime'})
+    machine.host_clock = HostTickClock(PHASE_HZ, clock_ns=lambda: now[0])
+    machine.frame_timer.write(machine.frame_timer.CONTROL, 2, 1)
+    machine.frame_timer.write(machine.frame_timer.FRAME_CONFIG, 2, 0x60)
+    yield machine, now
+    machine.display.close()
+    machine.flash_bus.close()
+
+
+def test_host_clock_catchup_requires_native_consumption_between_frame_edges(paced):
+    machine, now = paced
+    machine._advance_devices(None)
+    assert machine.time == 0 and machine.timers.compare_ticks == 1
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    assert machine.time == 8 and machine.frame_timer.frame_events == 1
+    assert machine._board_tick_debt == 1733 - 8
+    machine._advance_devices(None)
+    assert machine.time == 15 and machine.frame_timer.frame_events == 1
+    machine._advance_devices(None)
+    assert machine.time == 15 and machine.frame_timer.frame_events == 1
+    assert machine.timers.compare_ticks == 4
+    assert machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2) == 1
+    machine._advance_devices(None)
+    assert machine.time == 16 and machine.frame_timer.frame_events == 2
+    assert machine.timers.counter == 16 * 6144 // 325
+
+
+def test_cpu_calibration_domain_is_independent_from_host_clock(paced):
+    machine, now = paced
+    channel = machine.timers.channels[1]
+    channel.control, channel.counter = 0x80, 0x1234
+    machine._advance_devices(None)
+    assert machine.timers.counter == 0 and channel.counter == 0x1233
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    assert machine.timers.counter == 8 * 6144 // 325
+    assert channel.counter == 0x1232
+    # A host-clock regression does not reverse or double-count board time.
+    now[0] = 500_000_000
+    machine._advance_devices(None)
+    assert machine.host_clock.clock_anomalies == 1
+    assert machine.time == 15 and channel.counter == 0x1231
+
+
+def test_dsp_request_deadline_bounds_elapsed_board_advance(paced):
+    machine, now = paced
+    machine.dsp.write(machine.dsp.FRAME_REQUEST, 2, 1)
+    assert bounded_board_ticks(machine, 100) == 1
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    assert machine.time == 1 and machine.dsp.frame_snapshots == 1
+    assert machine.dsp.read(machine.dsp.FRAME_STATUS, 2) & 0x8000
+    assert not machine.frame_timer.frame_pending
+
+
+def test_elapsed_catchup_does_not_overwrite_sim_completion(paced):
+    machine, now = paced
+    aux = machine.aux_serial
+    aux.reset_released = True
+    aux.tx.append(0)  # An original transmitted byte, not an invented response.
+    aux.tx_due = aux.byte_ticks
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    assert aux.tx_bytes == 1 and aux.pending_events & 2
+    machine._advance_devices(None)
+    assert aux.tx_bytes == 1 and aux.pending_events & 2
+
+
+def test_headless_auto_and_explicit_deterministic_remain_repeatable(paced):
+    machine, now = paced
+    for mode in ('auto', 'deterministic'):
+        machine.timing_mode = mode
+        before = machine.time
+        machine._advance_devices(None)
+        assert machine.time == before + 1
+    assert not machine.host_clock.armed
+
+
+def test_disabled_frame_clock_keeps_armed_board_time_without_double_count(paced):
+    machine, now = paced
+    machine._advance_devices(None)
+    machine.frame_timer.write(machine.frame_timer.FRAME_CONFIG, 2, 0)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    assert machine.time == 1733 and machine._board_tick_debt == 0
+    machine.frame_timer.write(machine.frame_timer.FRAME_CONFIG, 2, 0x60)
+    machine._advance_devices(None)
+    assert machine.time == 1733 and machine._board_tick_debt == 0
+
+
+def test_consumed_frame_cause_still_waits_for_original_handler_return(paced):
+    machine, now = paced
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2)
+    machine._frame_service_depth = 1
+    machine._advance_devices(None)
+    assert machine.time == 15 and machine.frame_timer.frame_events == 1
+    machine._advance_devices(None)
+    assert machine.time == 15 and machine.frame_timer.frame_events == 1
+    machine._frame_handler_returned(None, 0x200, 4, None)
+    machine._advance_devices(None)
+    assert machine.time == 16 and machine.frame_timer.frame_events == 2
+
+
+def test_masked_frame_cause_cannot_deadlock_a_committed_dsp_wait(paced):
+    machine, now = paced
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    machine._advance_devices(None)
+    assert machine.time == 15 and machine.frame_timer.frame_pending
+    machine.irq.gate_depth = 2
+    machine.dsp.write(machine.dsp.FRAME_REQUEST, 2, 1)
+    before_work = machine.timers.compare_ticks
+    machine.pending = ('device_wait', {'source': 'dsp_snapshot', 'due': machine.dsp.frame_due})
+    machine._advance_devices(None)
+    assert machine.time == 16 and machine.dsp.frame_word & 0x8000
+    assert machine.frame_timer.frame_pending and machine.frame_timer.frame_events == 2
+    assert machine.irq.gate_depth == 2  # Firmware alone releases its gate.
+    assert machine.timers.compare_ticks == before_work
+
+
+def test_blocked_sim_rx_deadline_does_not_freeze_other_board_devices(paced):
+    machine, now = paced
+    machine._advance_devices(None)
+    machine.aux_serial.rx.append(0x42)
+    machine.aux_serial.rx_due = 0
+    now[0] = 1_000_000_000
+    machine.dsp.write(machine.dsp.FRAME_REQUEST, 2, 1)
+    machine._advance_devices(None)
+    assert machine.time == 1 and machine.dsp.frame_word & 0x8000
+    assert list(machine.aux_serial.rx) == [0x42]
+
+
+@pytest.mark.parametrize('servicing', [False, True])
+def test_exact_dsp_deadline_crosses_only_one_masked_edge_and_coalesces_frame_latch(paced, servicing):
+    machine, now = paced
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    machine._advance_devices(None)
+    timer = machine.frame_timer
+    assert timer.ticks == 15 and timer.frame_pending and timer.frame_events == 1
+    machine.irq.gate_depth = 2
+    machine._frame_service_depth = int(servicing)
+    machine.dsp.write(machine.dsp.FRAME_REQUEST, 2, 1)
+    due = machine.dsp.frame_due
+    assert due == 16
+    before = machine.timers.compare_ticks
+    machine.pending = ('device_wait', {'source': 'dsp_snapshot', 'due': due})
+    assert bounded_board_ticks(machine, 1000) == 1
+    machine._advance_devices(None)
+    assert machine.time == timer.ticks == machine.dsp.ticks == due
+    assert machine.dsp.frame_snapshots == 1 and machine.dsp.frame_word & 0x8000
+    assert machine.irq.gate_depth == 2 and machine._frame_service_depth == int(servicing)
+    assert machine.timers.compare_ticks == before
+    assert timer.frame_events == 2 and timer.frame_pending
+    # The existing one-bit cause stays pending; it does not become a fabricated
+    # two-entry IRQ queue merely because the native critical section waited.
+    assert timer.read(timer.FRAME_STATUS, 2) == 1
+    assert timer.read(timer.FRAME_STATUS, 2) == 0x8000
+
+
+@pytest.mark.parametrize('wrong_proof', ['source', 'due', 'cancelled'])
+def test_unverified_wait_cannot_release_a_masked_frame_edge(paced, wrong_proof):
+    machine, now = paced
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    machine._advance_devices(None)
+    machine.dsp.write(machine.dsp.FRAME_REQUEST, 2, 1)
+    proof = {'source': 'dsp_snapshot', 'due': machine.dsp.frame_due}
+    if wrong_proof == 'source':
+        proof['source'] = 'unknown_device'
+    elif wrong_proof == 'due':
+        proof['due'] += 1
+    else:
+        machine.dsp.frame_requested = False
+    machine.pending = ('device_wait', proof)
+    assert machine.time == 15 and bounded_board_ticks(machine, 1000) == 0
+
+
+@pytest.mark.parametrize('blocked_by', ['unread-rx', 'unacknowledged-tx'])
+def test_overdue_next_sim_byte_waits_for_native_consumer_without_blocking_dsp(paced, blocked_by):
+    machine, now = paced
+    machine._advance_devices(None)
+    aux = machine.aux_serial
+    aux.reset_released = True
+    aux.card.rx.append(0x73)
+    aux.rx_due = 0
+    if blocked_by == 'unread-rx':
+        aux.rx.append(0x42)
+        aux.pending_events = 1
+    else:
+        aux.pending_events = 2
+    before_rx, before_card, before_events = list(aux.rx), list(aux.card.rx), aux.pending_events
+    machine.dsp.write(machine.dsp.FRAME_REQUEST, 2, 1)
+    assert bounded_board_ticks(machine, 1000) == 1
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    assert machine.time == 1 and machine.dsp.frame_snapshots == 1
+    assert list(aux.rx) == before_rx and list(aux.card.rx) == before_card
+    assert aux.pending_events == before_events and aux.rx_bytes == 0
+    assert aux.rx_due == 0  # Deadline remains pending; no early byte consumption.

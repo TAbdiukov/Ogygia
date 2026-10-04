@@ -1,0 +1,94 @@
+# Device contracts and editable settings
+
+`devices/<machine-id>/definition.json` is a versioned, bundled index of each
+implemented phone. It requires runtime entrypoints for CLI, parser, machine and
+settings; optional entries select the detector and supported state adapter. It names the CPU backend, loader,
+model-owned memory/device implementations, evidence, confidence and HLE
+boundaries. The launcher consumes this registry; definitions are also useful
+starting points for another phone port. They do not replace binary evidence or
+implement peripherals by themselves.
+The accompanying [JSON schema](../../devices/schema.json) describes version 1;
+runtime validation enforces its required identity, entrypoint, evidence and host
+preference fields without an additional JSON-schema dependency.
+
+Address maps have one implementation authority. The contract links that authority
+instead of maintaining another set of addresses that can drift from the runtime.
+Records classify their evidence as `CONFIRMED`, `STRONG INFERENCE`, `TENTATIVE`
+or `UNKNOWN`. Confidence describes the recorded behavior; a confirmed driver
+access does not make every aspect of a chip model confirmed. Absolute OT-715 CPU
+frequency remains unknown, even where clock-domain ratios can be inferred.
+
+The runtime reads these definitions, exposes immutable values and never writes
+them. Frozen executables use their internal bundled copy, independent of the
+current directory. A user preference file cannot redefine the registry,
+entrypoints, firmware identity or hardware maps.
+
+## Host preferences
+
+Use a separate editable JSON or TOML file with `--host-config PATH`; repeat
+`--host-set name=value` to override individual fields. These controls work for
+both phones and do not require recompilation. Start with
+[profiles/host.json](../../profiles/host.json).
+
+Existing LG model preferences for numpad arrangement are retained unless a host
+file or host override explicitly replaces them. Precedence is bundled defaults,
+existing model preferences, host file, then repeated host overrides.
+
+| Setting | Default | Accepted values |
+| --- | --- | --- |
+| `numpad_arrangement` | `"phone"` | `"phone"` maps PC Numpad7 to phone 1; `"original"` follows printed PC digits |
+| `rotation_controls` | `false` | Boolean; show the host screen-rotation buttons |
+| `rotation` | `0` | Clockwise degrees: `0`, `90`, `180`, `270` |
+| `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
+| `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
+| `native_poll_cache` | `true` | Boolean; enable OT's bounded native MMIO polling cache when the helper supports it |
+
+For sideways OT-715 game output:
+
+```powershell
+.\w5200emu-release.exe C:\firmware\ot715.dat --sim --host-set rotation_controls=true
+```
+
+Rotation applies to the displayed host image; it never changes firmware pixels,
+LCD bus writes or native frame captures. The arrangement and rotation controls
+are also available through **Emulation**. Changing a live option does not rewrite
+the preference file; edit the file to retain a startup preference.
+
+For OT, Auto selects elapsed host pacing in a window and deterministic pacing
+headlessly. Elapsed pacing begins only after native frame-timer initialization;
+compare counters used by CPU calibration retain their guest-work domain. Explicit
+`--realtime` / `--deterministic` take precedence over the host file. Headless
+deterministic runs remain the regression reference. `native_poll_cache=false`
+keeps the slower observer path available for diagnosis. LG routes the timing
+preference through its existing pacing policy; its default behavior is unchanged.
+The polling cache is used only by OT-715.
+
+The host allowlist rejects unknown fields and invalid types. Hardware and
+compatibility choices continue to use the existing model profile:
+LG accepts JSON/TOML `--config` and `--set section.field=value`; OT accepts its
+validated JSON profile through `--config`. See [LG settings](../devices/lg-w5200/configuration.md)
+and [OT bring-up](../devices/alcatel-ot715/ot715-bringup.md). These lower-level
+options can change device behavior and are intended for controlled experiments.
+For example, OT's `free_counter_ratio` may be set to `"1"` to reproduce legacy
+slow timing; its normal compatibility profile uses `"6144/325"`. This is a
+clock-domain policy, not a measured CPU frequency or host speed multiplier.
+Elapsed host pacing remains limited by the computer's ability to execute the
+original CPU, interrupt and rendering work. It cannot guarantee handset speed
+on a slower host and does not establish the physical ARM clock frequency.
+
+## Adding a device
+
+1. Implement a separate model using the [shared core interfaces](architecture.md).
+2. Add its version-1 definition and model-owned profile. Refer to implementation
+   symbols and documentation; label unknown hardware explicitly.
+3. Put its evidence and operating guide under `docs/devices/<machine-id>/` and
+   add the device to the documentation index.
+4. Supply the parser, loader/detection behavior, explicit state adapter and
+   focused tests. Keep
+   firmware inputs outside the repository and package.
+5. Include its modules and definition in source and frozen distributions. A JSON
+   entry alone cannot supply a missing runtime implementation.
+
+`phoneemu.device_definition` validates definitions and host settings without
+importing another phone's hardware. Entrypoints are resolved only from bundled
+contracts. Save-state formats remain versioned separately from these definitions.

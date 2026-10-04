@@ -170,6 +170,47 @@ def test_changed_original_format_code_declines_observation(native_gui):
     assert display.gui_surface is None and not core.milestones
 
 
+def test_gui_code_guard_caches_and_invalidates_after_host_write(native_gui):
+    core, display, surface, call = native_gui
+    reads = []
+    original_read = core.read
+    def counted(address, size):
+        if any(start == address for start, _ in GUI_CODE_RANGES):
+            reads.append(address)
+        return original_read(address, size)
+    core.read = counted
+    assert display._gui_code_matches()
+    assert display._gui_code_matches()
+    assert not reads
+    # Host changes anywhere invalidate the guard; each firmware range is
+    # checked once, then subsequent native pixel stores reuse the result.
+    core.write(surface, b'\x01\x00')
+    assert display._gui_code_matches()
+    assert len(reads) == len(GUI_CODE_RANGES)
+    assert display._gui_code_matches()
+    assert len(reads) == len(GUI_CODE_RANGES)
+    address = GUI_CODE_RANGES[0][0]
+    core.memory.write_code(address, bytes([original_read(address, 1)[0] ^ 1]))
+    assert not display._gui_code_matches()
+
+
+def test_gui_code_guest_store_invalidates_cached_guard(native_gui):
+    core, display, surface, call = native_gui
+    # The fixture's image is RX; this test explicitly allows a self-modifying
+    # guest store to exercise the narrow invalidation observer.
+    core.uc.mem_protect(0x03A00000, 0x600000, 7)
+    address = GUI_CODE_RANGES[0][0]
+    original = core.read(address, 1)[0]
+    core.memory.write_code(0x00100010, bytes.fromhex('01707047'))  # STRB r1,[r0]; BX lr
+    core.cpu.set_reg(0, address)
+    core.cpu.set_reg(1, original ^ 1)
+    core.cpu.set_reg(14, 0x00100001)
+    core.cpu.branch(0x00100011)
+    assert core.run(1, quantum=10) == 'returned'
+    assert display._gui_code_dirty
+    assert not display._gui_code_matches()
+
+
 def test_gui_priority_survives_game_binding_then_lcd_takes_precedence(native_gui):
     core, display, surface, call = native_gui
     game = 0x03050000

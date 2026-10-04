@@ -20,6 +20,7 @@ class PhoneWindowSpec:
     row_height: int = 37
     row_pitch: int = 43
     help_text: str = ""
+    rotation_controls: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -36,6 +37,8 @@ class PhoneWindowSpec:
             raise ValueError("Host keypad dimensions are too small")
         if type(self.max_scale) is not int or self.max_scale < 1:
             raise ValueError("Host maximum scale must be a positive integer")
+        if type(self.rotation_controls) is not bool:
+            raise ValueError("Host rotation controls must be a boolean")
 
 
 class SharedPhoneWindow:
@@ -43,17 +46,30 @@ class SharedPhoneWindow:
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 112 + 58 + 128 + 116 + 3 * 8
     MENU_NAMES = ("secondary", "scale", "allow_any", "at", "numpad")
-    def __init__(self, display, controls_config=None, emulation_config=None, *, spec):
+    def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
         self.spec = spec
-        self.MENU_NAMES = spec.menu_names
+        self.MENU_NAMES = spec.menu_names + ("rotation", "save_state", "state_slot", "load_state")
         self.TOOLBAR_WIDTH = (sum({'delete_nvram': 112, 'reset': 58, 'sim': 128}[name]
                                   for name in spec.toolbar_actions) + 116 + 8 * len(spec.toolbar_actions))
         self.pg = pygame
         self.display = display
         self.controls_config = dict(controls_config or {})
+        host_settings = host_settings or {}
+        if 'numpad_arrangement' in host_settings:
+            self.controls_config['numpad_arrangement'] = host_settings['numpad_arrangement']
         self.keymap = spec.keymap_factory(self.controls_config)
         self.numpad_arrangement = self.controls_config.get("numpad_arrangement", "phone")
+        self.state_slot = 1
+        self.savestates = None
+        self._state_keys_held = set()
+        self._state_key_by_scancode = {getattr(pygame, f"KSCAN_F{n}"): n for n in (2, 3, 4)}
+        self._state_key_by_symbol = {getattr(pygame, f"K_F{n}"): n for n in (2, 3, 4)}
+        self.rotation_controls = host_settings.get("rotation_controls", display.config.get("rotation_controls", spec.rotation_controls))
+        if type(self.rotation_controls) is not bool:
+            raise ValueError("Display rotation controls must be a boolean")
+        self.rotation = host_settings.get("rotation", display.config.get("rotation", 0))
+        self._validate_rotation(self.rotation)
         self.pending_key_events = deque()
         self.closed = False
         self.mouse_key = None
@@ -116,24 +132,28 @@ class SharedPhoneWindow:
     def layout_size(self, scale):
         """Natural size at an integer LCD zoom, including all host controls."""
         main, secondary = self.display.screen("main"), self.display.screen("secondary")
-        width = main.width * scale
-        bottom = 48 + main.height * scale
+        main_width, main_height = self._screen_size("main")
+        width = max(main_width * scale, 224 if self.rotation_controls else 0)
+        bottom = 48 + main_height * scale + (38 if self.rotation_controls else 0)
         if self.show_secondary and secondary is not None:
-            width = max(width, secondary.width * scale)
-            bottom += 38 + secondary.height * scale
+            secondary_width, secondary_height = self._screen_size("secondary")
+            width = max(width, secondary_width * scale)
+            bottom += 38 + secondary_height * scale
         extra = 40 if self.spec.help_text else 0
         return (max(width + self.spec.keypad_width + 60, self.TOOLBAR_WIDTH + 40),
                 max(bottom + (88 if extra else 24),
-                    48 + len(self.rows) * self.spec.row_pitch + 48 + extra))
+                    48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
+                    43 + len(self.MENU_NAMES) * 43 + 46 + 12))
 
     def fit_scale(self, size):
         """Floor the available LCD area; Auto is not capped by manual zoom."""
         main, secondary = self.display.screen("main"), self.display.screen("secondary")
-        width, height = main.size
-        chrome_height = 48 + (88 if self.spec.help_text else 24)
+        width, height = self._screen_size("main")
+        chrome_height = 48 + (88 if self.spec.help_text else 24) + (38 if self.rotation_controls else 0)
         if self.show_secondary and secondary is not None:
-            width = max(width, secondary.width)
-            height += secondary.height
+            secondary_width, secondary_height = self._screen_size("secondary")
+            width = max(width, secondary_width)
+            height += secondary_height
             chrome_height += 38
         keypad_height = 48 + len(self.rows) * self.spec.row_pitch + 48 + (40 if self.spec.help_text else 0)
         if size[1] < keypad_height or size[0] < self.TOOLBAR_WIDTH + 40:
@@ -144,12 +164,24 @@ class SharedPhoneWindow:
     def _layout(self):
         pg, scale = self.pg, self.scale
         main, secondary = self.display.screen("main"), self.display.screen("secondary")
-        self.main_rect = pg.Rect(20, 48, main.width * scale, main.height * scale)
+        main_width, main_height = self._screen_size("main")
+        self.main_rect = pg.Rect(20, 48, main_width * scale, main_height * scale)
         self.secondary_rect = None
         bottom, panel_width = self.main_rect.bottom, self.main_rect.width
+        self.rotation_buttons = {}
+        self.rotation_label_rect = None
+        if self.rotation_controls:
+            self.rotation_buttons = {
+                "left": pg.Rect(20, bottom + 8, 82, 26),
+                "right": pg.Rect(160, bottom + 8, 82, 26),
+            }
+            self.rotation_label_rect = pg.Rect(104, bottom + 8, 54, 26)
+            panel_width = max(panel_width, 224)
+            bottom += 38
         if self.show_secondary and secondary is not None:
+            secondary_width, secondary_height = self._screen_size("secondary")
             self.secondary_rect = pg.Rect(20, bottom + 38,
-                secondary.width * scale, secondary.height * scale)
+                secondary_width * scale, secondary_height * scale)
             bottom = self.secondary_rect.bottom
             panel_width = max(panel_width, self.secondary_rect.width)
         self.buttons = []
@@ -233,7 +265,8 @@ class SharedPhoneWindow:
             self.pg.event.clear([self.pg.KEYDOWN, self.pg.KEYUP, self.pg.TEXTINPUT,
                                  self.pg.TEXTEDITING, self.pg.MOUSEBUTTONDOWN, self.pg.MOUSEBUTTONUP])
         self.display = display
-        self.display.config.update(scale=self.scale_mode, show_secondary=self.show_secondary)
+        self.display.config.update(scale=self.scale_mode, show_secondary=self.show_secondary,
+                                   rotation=self.rotation, rotation_controls=self.rotation_controls)
         self.controls_config = dict(emulation_config.get("input", self.controls_config))
         self.controls_config["numpad_arrangement"] = self.numpad_arrangement
         self.keymap = self.spec.keymap_factory(self.controls_config)
@@ -247,11 +280,51 @@ class SharedPhoneWindow:
         self._layout()
         self.present()
 
+    @staticmethod
+    def _validate_rotation(value):
+        if type(value) is not int or value not in (0, 90, 180, 270):
+            raise ValueError("Display rotation must be 0, 90, 180 or 270 degrees")
+
+    def _screen_size(self, name):
+        descriptor = self.display.screen(name)
+        if descriptor is None:
+            return None
+        width, height = descriptor.size
+        return (height, width) if self.rotation in (90, 270) else (width, height)
+
+    def rotate_image(self, turns):
+        """Rotate host pixels only; never rewrite a framebuffer or descriptor."""
+        self.rotation = (self.rotation + 90 * turns) % 360
+        self.display.config["rotation"] = self.rotation
+        self._apply_zoom()
+
+    def set_state_slot(self, slot):
+        if type(slot) is not int or not 1 <= slot <= 5:
+            raise ValueError("Save-state slot must be between 1 and 5")
+        if self.state_slot != slot:
+            self.state_slot = slot
+            self.dirty = True
+
+    def set_savestates(self, store):
+        self.savestates = store
+        self.set_state_slot(store.slot)
+
+    def release_state_inputs(self):
+        """Publish real host releases before a resumable guest snapshot."""
+        events = self._release_all()
+        self.pending_key_events.clear()
+        return events
+
+    def _state_action(self, action):
+        if action == "next_state_slot":
+            self.set_state_slot(self.state_slot % 5 + 1)
+        self.host_commands.append((action, None))
+
     def set_option(self, path, value, *, notify=True):
         """Apply host presentation options immediately, then inform the machine."""
         option_names = {'display.scale': 'scale', 'display.show_secondary': 'secondary',
                         'input.numpad_arrangement': 'numpad', 'input.allow_any': 'allow_any',
-                        'at.enabled': 'at'}
+                        'at.enabled': 'at', 'display.rotation_controls': 'rotation'}
         if option_names.get(path) not in self.MENU_NAMES:
             raise ValueError(f"Unsupported live UI option: {path}")
         if path == "display.scale":
@@ -277,10 +350,18 @@ class SharedPhoneWindow:
             self._sync_text_input()
         elif path == "at.enabled":
             self.at_enabled = bool(value)
+        elif path == "display.rotation_controls":
+            if type(value) is not bool:
+                raise ValueError("Display rotation controls must be a boolean")
+            self.rotation_controls = value
+            self.display.config['rotation_controls'] = value
+            self._apply_zoom()
         else:
             raise ValueError(f"Unknown live UI option: {path}")
         self.dirty = True
-        if notify:
+        # Rotation is strictly host presentation and must not enter a phone's
+        # device configuration or guest-visible live-settings dispatcher.
+        if notify and path != 'display.rotation_controls':
             self.host_commands.append(("set_option", path, value))
 
     def set_at_io_enabled(self, enabled):
@@ -312,6 +393,7 @@ class SharedPhoneWindow:
 
     def _release_all(self):
         self.sim_key_held = self.sim_mouse_held = False
+        self._state_keys_held.clear()
         events = self.keymap.release_all()
         if self.mouse_key is not None:
             code, physical = self.mouse_key
@@ -366,6 +448,11 @@ class SharedPhoneWindow:
             self.set_option("at.enabled", not self.at_enabled)
         elif name == 'numpad':
             self.set_option("input.numpad_arrangement", "original" if self.numpad_arrangement == "phone" else "phone")
+        elif name == 'rotation':
+            self.set_option("display.rotation_controls", not self.rotation_controls)
+        elif name in ("save_state", "load_state", "state_slot"):
+            self._state_action("next_state_slot" if name == "state_slot" else name)
+            self._close_menu()
 
     def _request_restart(self, action):
         self.host_commands.append((action, None))
@@ -484,6 +571,18 @@ class SharedPhoneWindow:
                 elif self.allow_any and not self.menu_open and not self.text_suppressed:
                     self.host_commands.append(("text_input", event.text))
             elif event.type in (pg.KEYDOWN, pg.KEYUP):
+                scan = getattr(event, "scancode", None)
+                state_key = (self._state_key_by_scancode.get(scan) if scan is not None else
+                             self._state_key_by_symbol.get(getattr(event, "key", None)))
+                if state_key is not None:
+                    self.text_suppressed = event.type == pg.KEYDOWN
+                    if event.type == pg.KEYDOWN:
+                        if state_key not in self._state_keys_held and not getattr(event, "repeat", False):
+                            self._state_action({2: "save_state", 3: "next_state_slot", 4: "load_state"}[state_key])
+                        self._state_keys_held.add(state_key)
+                    else:
+                        self._state_keys_held.discard(state_key)
+                    continue
                 if self.menu_open:
                     self._menu_key(event)
                     continue
@@ -548,6 +647,11 @@ class SharedPhoneWindow:
                 if self.menu_open:
                     self._menu_click(event.pos)
                     continue
+                rotation = next((name for name, rect in self.rotation_buttons.items()
+                                 if rect.collidepoint(event.pos)), None)
+                if rotation is not None:
+                    self.rotate_image(-1 if rotation == "left" else 1)
+                    continue
                 for rect, key, _ in self.buttons:
                     if rect.collidepoint(event.pos) and self.mouse_key is None and not self.sim_mouse_held:
                         self.mouse_key = self.keymap.logical_keys[key], "Virtual:" + key
@@ -592,7 +696,7 @@ class SharedPhoneWindow:
             self.screen.blit(rendered, rendered.get_rect(center=rect.center))
         pg.draw.rect(self.screen, (68, 112, 132) if self.menu_open else (48, 59, 74),
                      self.menu_button, border_radius=5)
-        label = self.small.render("Emulation  " + ("-" if self.menu_open else "+"), True, (242, 244, 248))
+        label = self.small.render(f"Emulation {self.state_slot}/5", True, (242, 244, 248))
         self.screen.blit(label, label.get_rect(center=self.menu_button.center))
         if not self.menu_open:
             return
@@ -613,7 +717,11 @@ class SharedPhoneWindow:
             return
         menu_labels = {'secondary': ("Show secondary screen", self.show_secondary),
                        'scale': ("Scale", None), 'allow_any': ("Allow any input", self.allow_any),
-                       'at': ("AT input / output", self.at_enabled), 'numpad': ("Numpad", None)}
+                       'at': ("AT input / output", self.at_enabled), 'numpad': ("Numpad", None),
+                       'rotation': ("Show image rotation controls", self.rotation_controls),
+                       'save_state': ("Save state (F2)", None),
+                       'state_slot': (f"State slot: {self.state_slot} / 5 (F3)", None),
+                       'load_state': ("Load state (F4)", None)}
         for index, name in enumerate(self.MENU_NAMES):
             label, enabled = menu_labels[name]
             rect = self.menu_rows[index]
@@ -663,6 +771,15 @@ class SharedPhoneWindow:
         pg.draw.circle(self.screen, color, (x + 11, y - 3), 4)
         pg.draw.polygon(self.screen, color, [(x, y - 2), (x + 15, y - 2), (x + 8, y + 7)])
         self.screen.blit(after, (x + heart_width, y - after.get_height() // 2))
+
+    def _draw_rotation(self):
+        for name, rect in self.rotation_buttons.items():
+            self.pg.draw.rect(self.screen, (48, 59, 74), rect, border_radius=4)
+            text = self.small.render("Rotate " + ("<" if name == "left" else ">"), True, (242, 244, 248))
+            self.screen.blit(text, text.get_rect(center=rect.center))
+        if self.rotation_label_rect is not None:
+            text = self.small.render(f"{self.rotation} deg", True, (177, 187, 201))
+            self.screen.blit(text, text.get_rect(center=self.rotation_label_rect.center))
 
     def _display_geometry(self):
         return tuple((name, descriptor.size if descriptor is not None else None)
@@ -714,9 +831,14 @@ class SharedPhoneWindow:
             if frame is not None:
                 rgb = frame.image.convert("RGB")
                 surface = pg.image.frombytes(rgb.tobytes(), rgb.size, "RGB")
+                if self.rotation:
+                    surface = pg.transform.rotate(surface, -self.rotation)
                 self.screen.blit(pg.transform.scale(surface, rect.size), rect)
             elif name == "main" and splash_index is not None:
-                self.screen.blit(pg.transform.scale(self.splash.render(splash_index), rect.size), rect)
+                surface = self.splash.render(splash_index)
+                if self.rotation:
+                    surface = pg.transform.rotate(surface, -self.rotation)
+                self.screen.blit(pg.transform.scale(surface, rect.size), rect)
             else:
                 pg.draw.rect(self.screen, (10, 13, 18), rect)
                 lines = ["Waiting for firmware LCD flush"] if rect.width >= 240 else ["Waiting for", "firmware LCD flush"]
@@ -735,6 +857,7 @@ class SharedPhoneWindow:
             text = self.small.render(label, True, (242, 244, 248))
             self.screen.blit(text, text.get_rect(center=rect.center))
         self._draw_footer()
+        self._draw_rotation()
         self._draw_status()
         self._draw_menu()
         pg.display.flip()

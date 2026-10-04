@@ -147,7 +147,8 @@ def test_actions_live_beside_emulation_and_labels_fit(tmp_path, monkeypatch, sca
     try:
         ui.set_sim_state(True, "A long operator name that must fit within the host button")
         ui.present()
-        assert set(ui.menu_items)=={"secondary","scale","allow_any","at","numpad"}
+        assert set(ui.menu_items)=={"secondary","scale","allow_any","at","numpad",
+                                   "rotation","save_state","state_slot","load_state"}
         toolbar=[ui.delete_button,ui.reset_button,ui.sim_button,ui.menu_button]
         for i,rect in enumerate(toolbar):
             assert ui.screen.get_rect().contains(rect)

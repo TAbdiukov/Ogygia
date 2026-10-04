@@ -28,7 +28,11 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     CoreMachine.__init__(machine, reset_state=ResetState(cpsr=cpsr),
                          native_hooks="python",
                          trace=lambda category, event, **fields: events.append((category, event, fields)))
-    machine.profile = SimpleNamespace(quantum=1, ticks_per_quantum=1, frame_interval=32)
+    machine.profile = SimpleNamespace(quantum=1, ticks_per_quantum=1, frame_interval=32,
+                                      factory_resource_fallback=False)
+    machine.timing_mode, machine.host_clock = 'deterministic', None
+    machine.poll_reads = SimpleNamespace(flush=lambda: None,
+                                         begin_slice=lambda **kwargs: None)
     machine.time = 0
     machine.power_idle = None
     machine.virtual_clock = None

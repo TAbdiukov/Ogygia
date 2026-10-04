@@ -41,8 +41,10 @@ def shutdown_cli(monkeypatch, tmp_path):
             return state.summary
 
     class UI:
-        def __init__(self, display, inputs, *, emulation_config):
+        def __init__(self, display, inputs, *, emulation_config, host_settings=None):
             state.ui = self
+
+        def set_savestates(self, store): self.savestates = store
 
         def close(self):
             events.append('ui_close')

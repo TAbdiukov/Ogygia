@@ -1,0 +1,8 @@
+{
+  "numpad_arrangement": "phone",
+  "rotation_controls": false,
+  "rotation": 0,
+  "save_state_directory": "savestates",
+  "timing_mode": "auto",
+  "native_poll_cache": true
+}

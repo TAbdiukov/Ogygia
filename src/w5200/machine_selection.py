@@ -4,10 +4,11 @@ import json
 from pathlib import Path
 import sys
 
-from ot715.hardware import matches_firmware
+from phoneemu.device_definition import (device_ids, get_device_definition,
+                                       load_device_entrypoint)
 
 
-MACHINES = ('lg-w5200', 'alcatel-ot715')
+MACHINES = device_ids()
 
 
 def _discovery_parser(parsers):
@@ -73,5 +74,9 @@ def select_machine(argv, parsers):
             f'{source}={machine}' for source, machine in requested))
     if requested:
         return requested[0][1], forwarded, False
-    detected = matches_firmware(probe.firmware)
-    return ('alcatel-ot715' if detected else 'lg-w5200'), forwarded, detected
+    detected = [machine for machine in MACHINES
+                if 'detector' in get_device_definition(machine).entrypoints
+                and load_device_entrypoint(machine, 'detector')(probe.firmware)]
+    if len(detected) > 1:
+        raise ValueError('Ambiguous firmware layout; select --machine explicitly: ' + ', '.join(detected))
+    return (detected[0] if detected else 'lg-w5200'), forwarded, bool(detected)

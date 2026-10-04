@@ -57,10 +57,11 @@ def main():
     trace = InputTrace(args.output)
     machine = Machine(args.firmware, config, trace)
     ui = PygameUI(machine.display, config["input"], config)
+    # F11 is the physical LG right softkey; F3 cycles the host save-state slot.
     sequence = [("names_virtual", "Soft2"), ("search", "RETURN"),
-                ("back_search", "F3"), ("close_names", "Soft2"),
-                ("names_physical", "F3"), ("search_again", "RETURN"),
-                ("back_search_virtual", "Soft2"), ("close_names_physical", "F3"),
+                ("back_search", "F11"), ("close_names", "Soft2"),
+                ("names_physical", "F11"), ("search_again", "RETURN"),
+                ("back_search_virtual", "Soft2"), ("close_names_physical", "F11"),
                 ("reopen_virtual", "Soft2")]
     steps = []
     pending = release = ready = None

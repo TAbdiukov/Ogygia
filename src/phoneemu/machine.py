@@ -59,15 +59,17 @@ class CoreMachine:
         letters = ''.join(letter for letter, bit in [('r', 1), ('w', 2), ('x', 4)] if perms & bit)
         return self.memory.map(MemoryRegion(base, size, kind, letters, poison))
 
-    def map_device(self, base, size, device, name='MMIO'):
+    def map_device(self, base, size, device, name='MMIO', *, mapper=None):
         """Keep architectural STR width despite backend MMIO fragmentation."""
-        self.memory.map_device(base, size, name,
+        handle = self.memory.map_device(base, size, name,
             lambda uc, offset, width, data: self.device_read(device, base + offset, width),
-            lambda uc, offset, width, value, data: self.mapped_write(device, base + offset, width, value))
+            lambda uc, offset, width, value, data: self.mapped_write(device, base + offset, width, value),
+            mapper=mapper)
         self.uc.hook_add(UC_HOOK_MEM_WRITE,
             lambda uc, access, address, width, value, data:
                 self.bus_write(device, address, width, value) if base <= address < base + size else None,
             begin=base, end=base + size - 1)
+        return handle
 
     def context(self):
         return {'pc': self.cpu.reg(15)}

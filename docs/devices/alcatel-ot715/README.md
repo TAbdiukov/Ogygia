@@ -1,0 +1,87 @@
+# Alcatel OT-715
+
+Original raw ARMv4T firmware execution with a separate board model and explicitly guarded compatibility HLE.
+
+Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is enabled by default for the supported image; strict bring-up remains available with `--no-factory-resource-fallback`. Add `--sim` for the built-in local test card. Cellular calls and radio service are outside current coverage.
+
+## Start here
+
+- [OT-715 host window](ot715-host-window.md).
+- [Original OT-715 boot with a local SIM](ot715-interactive-boot.md).
+- [OT-715 startup timing and performance](ot715-host-performance.md).
+- [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
+- [OT-715 local test SIM controls](ot715-local-sim-controls.md).
+- [Alcatel OT-715 bring-up evidence](ot715-bringup.md).
+- [OT-715 special keypad contacts](ot715-special-keys.md).
+- [OT-715 NOR, persistence and the missing resource tail](ot715-flash.md).
+
+Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to load. The phone contact previously bound to F2 is now **F10**; LG's right softkey/Back is **F11**. See [save states](../../shared/save-states.md) and [host preferences](../../shared/device-contracts.md). PC Numpad7 sends phone digit 1 by default; choose Original in Emulation to follow PC digit labels. Rotation controls are hidden by default; enable them in Emulation or use `--host-set rotation_controls=true` for sideways game output.
+
+## Hardware and runtime evidence
+
+- [OT-715 native action countdown](ot715-action-timer.md).
+- [OT-715 bounded activation clock clients](ot715-activation-clock.md).
+- [OT-715 channel6 virtual input](ot715-adc-channel6.md).
+- [Paused next boundary: ADC channel6](ot715-adc6-resume.md).
+- [OT-715 state-one analog control resources](ot715-analog-control.md).
+- [Guarded analog delay resources 1117/1118](ot715-analog-delay.md).
+- [OT-715 synthetic analog resources](ot715-analog-resources.md).
+- [Analog startup flags (`1107`)](ot715-analog-startup-flags.md).
+- [OT-715 A800 byte-port initialization](ot715-async-serial.md).
+- [OT-715 silent audio/output configuration](ot715-audio.md).
+- [OT-715 C300 auxiliary serial configuration](ot715-aux-serial.md).
+- [OT-715 asynchronous board ADC completion](ot715-board-adc-events.md).
+- [OT-715 provisional output configuration flags](ot715-board-options.md).
+- [W5200 regression evidence during OT-715 bring-up](ot715-bringup-regression.md).
+- [OT-715 calendar and capacity resource policies](ot715-calendar-storage-resources.md).
+- [OT-715 provisional clock resource data](ot715-clock-resources.md).
+- [OT-715 disabled E2 comparator bank](ot715-comparators.md).
+- [OT-715 bounded detection thresholds](ot715-detection-resources.md).
+- [OT-715 display and input evidence](ot715-display-input.md).
+- [OT-715 bounded DSP activation batch](ot715-dsp-activation.md).
+- [Native DSP audio disable after SIM initialization](ot715-dsp-audio-disable.md).
+- [OT-715 missing factory block1401](ot715-dsp-factory-block.md).
+- [OT-715 bounded offline DSP mailbox](ot715-dsp-mailbox.md).
+- [OT-715 bounded DSP resource setup and selector](ot715-dsp-resource-setup.md).
+- [OT-715 startup stream stop and release](ot715-dsp-stream-stop.md).
+- [OT-715 first stream-control DSP transfer](ot715-dsp-stream.md).
+- [OT-715 offline DSP power and frame snapshots](ot715-dsp.md).
+- [Default guarded factory-resource compatibility](ot715-factory-resources.md).
+- [OT715 executable NOR bus integration](ot715-flash-bus.md).
+- [OT-715 frame interrupt and native software timers](ot715-frame-timer.md).
+- [OT-715 interrupt and timer evidence](ot715-interrupts.md).
+- [OT-715 key-tone parameter resource](ot715-key-sound-resources.md).
+- [OT-715 generated key-tone stream](ot715-key-sound-stream.md).
+- [OT-715 four-range configuration bank](ot715-memory-ranges.md).
+- [OT-715 configuration halfword 06000810](ot715-misc-control.md).
+- [OT-715 offline radio sleep boundary](ot715-offline-radio-sleep.md).
+- [Original tag31 directory reconnection](ot715-original-tag31.md).
+- [Bounded two-level output profile: 1303 and 1304](ot715-output-resources.md).
+- [Copied NOR helper's masked Thumb byte loads](ot715-packed-flash-bytes.md).
+- [OT-715 panel resource `1A00`](ot715-panel-resources.md).
+- [OT-715 power-idle request and hardware wake](ot715-power-idle.md).
+- [OT-715 131A/B/C controller selectors](ot715-range-resources.md).
+- [Native resource131D flags](ot715-resource-flags.md).
+- [Original resource 5102/5103 zero-clear probe](ot715-resource-probe.md).
+- [OT-715 work handoff](ot715-resume.md).
+- [OT-715 task and scheduler milestone evidence](ot715-scheduler-observation.md).
+- [OT-715 serial baud factory byte](ot715-serial-baud.md).
+- [OT-715 synchronous serial FIFO](ot715-serial.md).
+- [OT-715 SIM idle timer resources 1309 and 130A](ot715-sim-idle-resources.md).
+- [OT-715 local SIM serial boundary](ot715-sim-serial.md).
+- [OT-715 original SIM warning and input paths](ot715-sim-warning.md).
+- [OT-715 startup sound cleanup parameter](ot715-sound-cleanup.md).
+- [Evidence for a bounded silent sound endpoint](ot715-sound-endpoint.md).
+- [OT-715 bounded missing sound parameters](ot715-sound-resources.md).
+- [OT-715 startup key resource 130D](ot715-startup-key-resource.md).
+- [OT-715 virtual power-key startup](ot715-startup-power.md).
+- [OT-715 startup sound allocation follows native heap state](ot715-startup-stream-allocation.md).
+- [OT-715 stream-task startup resources](ot715-stream-resources.md).
+- [OT-715 system/reset and clock-control registers](ot715-system.md).
+- [Guarded task configuration resources](ot715-task-resources.md).
+- [Native UI key observation](ot715-ui-keys.md).
+- [OT-715 native startup animation timing](ot715-ui-startup-timing.md).
+- [OT-715 virtual CPU clock](ot715-virtual-clock.md).
+- [Optional analog watcher resources](ot715-watcher-resources.md).
+
+[All phones](../../README.md) · [Shared core](../../shared/README.md).

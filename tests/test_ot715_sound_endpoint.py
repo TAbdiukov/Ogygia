@@ -35,6 +35,28 @@ def prepare_eof(machine, endpoint):
     machine.write(endpoint.BUFFER, endpoint.expected)
 
 
+def test_source_follows_native_double_buffer_allocation(endpoint):
+    machine, model = endpoint
+    prepare_eof(machine, model)
+    staging, next_staging = model.NEXT_STAGING, model.NEXT_STAGING + 0x41C
+    machine.write(0x0307EBAC, struct.pack('<IHHIHH', staging, 100, 100, next_staging, 0, 0))
+    machine.write(staging, model.data)
+    model.validate_source()
+    machine.write(staging + 1, b'\xFF')
+    with pytest.raises(Trap, match='original exhausted'):
+        model.validate_source()
+
+
+@pytest.mark.parametrize('staging,next_staging', [(0x03AFB8A0,0x03015204),
+    (0x03015204,0x03015208),(0x03015205,0x03015620),(0x031FFFCC,0x03015204)])
+def test_source_rejects_bad_staging_links(endpoint, staging, next_staging):
+    machine, model = endpoint
+    prepare_eof(machine, model)
+    machine.write(0x0307EBAC, struct.pack('<IHHIHH', staging, 100, 100, next_staging, 0, 0))
+    with pytest.raises(Trap, match='allocations are invalid'):
+        model.validate_source()
+
+
 @pytest.fixture
 def endpoint(abi):
     model = SoundEndpoint(abi)

@@ -29,3 +29,6 @@ DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.c
 # Local Python tooling state.
 .pytest_cache/
 *.egg-info/
+/savestates/
+*.ppst
+*.ppst.*.tmp

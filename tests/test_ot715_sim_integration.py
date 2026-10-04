@@ -10,12 +10,13 @@ from ot715.input import Keypad
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from ot715.session import restart_with_sim
+from phoneemu.sim_card import DEFAULT_OPERATOR_NAME
 
 
 @pytest.mark.parametrize('fields', [
     {'sim_inserted': 1}, {'sim_inserted': 'yes'}, {'sim_operator_name': ''},
-    {'sim_operator_name': 'x' * 17}, {'sim_operator_name': 'NTS\n'},
-    {'sim_operator_name': 'NTS%'}, {'sim_operator_name': 'é'},
+    {'sim_operator_name': 'x' * 17}, {'sim_operator_name': 'Test\n'},
+    {'sim_operator_name': 'Test%'}, {'sim_operator_name': 'é'},
     {'sim_inserted': True, 'factory_resource_fallback': False},
 ])
 def test_sim_profile_rejects_invalid_or_unavailable_local_identity(fields):
@@ -46,7 +47,7 @@ def test_machine_owns_card_routes_only_source8_and_advances_original_reset(firmw
     try:
         assert machine.sim_card is machine.aux_serial.card
         assert machine.sim_card.inserted is inserted
-        assert machine.sim_card.operator_name == 'NTS'
+        assert machine.sim_card.operator_name == DEFAULT_OPERATOR_NAME
         assert machine.sim_card.transactions == machine.sim_card.resets == 0
         machine.aux_serial.irq(True)
         assert machine.irq.pending == 1 << 8
@@ -88,7 +89,7 @@ def test_sim_restart_preserves_committed_nor_card_files_and_capture_sequence(fir
         machine.flash.data[offset:offset + 8] = value
         machine.flash.dirty = True
         machine.display.counts['main'] = 7
-        machine.sim_card.files[0x6F46] = b'\x00NTS changed file'
+        machine.sim_card.files[0x6F46] = b'\x00Test changed file'
         machine.sim_card.pin_required = True
         machine.sim_card.pin_verified = True
         machine.write(0x1000, b'old volatile RAM')
@@ -100,7 +101,7 @@ def test_sim_restart_preserves_committed_nor_card_files_and_capture_sequence(fir
         assert current.read(current.flash.base + offset, 8) == value
         assert current.flash.read_only is read_only
         assert current.display.counts['main'] == 7
-        assert current.sim_card.files[0x6F46] == b'\x00NTS changed file'
+        assert current.sim_card.files[0x6F46] == b'\x00Test changed file'
         assert current.sim_card.files is not machine.sim_card.files
         assert not current.sim_card.pin_verified
         assert current.sim_card.transactions == current.sim_card.resets == 0
@@ -115,13 +116,13 @@ def test_sim_restart_preserves_committed_nor_card_files_and_capture_sequence(fir
 def test_f9_requests_visible_sim_restart_without_fabricating_key_or_card_event(tmp_path, monkeypatch, inserted):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
-    card = SimpleNamespace(inserted=inserted, operator_name='NTS')
+    card = SimpleNamespace(inserted=inserted, operator_name='Test')
     keypad = Keypad()
     window = OT715Window(OT715Display(tmp_path), keypad, scale=1, sim=card)
     try:
         pg = window.pg
         assert window.sim_label == ('Eject SIM (F9)' if inserted else 'Insert SIM (F9)')
-        assert window.sim_operator_name == 'NTS'
+        assert window.sim_operator_name == 'Test'
         assert 'Alcatel OT-715' in pg.display.get_caption()[0]
         for _ in range(2):
             pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_F9, unicode=''))
@@ -152,8 +153,8 @@ def test_f9_latch_and_event_queue_survive_phone_rebind(tmp_path, monkeypatch, qu
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
     old_keypad, new_keypad = Keypad(), Keypad()
-    old_card = SimpleNamespace(inserted=False, operator_name='NTS')
-    new_card = SimpleNamespace(inserted=True, operator_name='NTS')
+    old_card = SimpleNamespace(inserted=False, operator_name='Test')
+    new_card = SimpleNamespace(inserted=True, operator_name='Test')
     display = OT715Display(tmp_path)
     window = OT715Window(display, old_keypad, scale=1, sim=old_card)
     try:
