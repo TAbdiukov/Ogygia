@@ -22,7 +22,8 @@ contracts. Neither LG firmware key codes nor the LG splash live in the shell.
 
 The OT-715 adapter supplies its single evolving LCD descriptor, configurable
 numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
-and SIM. AT I/O, secondary display and erase actions are omitted. Direct typing
+and its separate SIM menu handles insertion/ejection. AT I/O, secondary display
+and erase actions are omitted. Direct typing
 has a global opt-in preference, but OT has no evidenced character bridge: it
 explains that limitation and retains physical keypad input. The adapter preserves keyboard/mouse ownership
 when two host inputs hold the same phone key, and translates restart requests
@@ -52,12 +53,19 @@ is F11. Host shortcuts never emit phone contacts. See
   two Windows symlink-privilege skips; complete regression is recorded separately.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
-- **Phone** contains Reset, SIM insertion/ejection and LG's confirmed Delete
+- **SIM** contains insertion/ejection with the existing F9 shortcut. Phones
+  without a SIM host action omit this menu; an unavailable local card interface
+  shows a disabled action. Changing the menu does not change either device's
+  card transition or restart behavior.
+- **Phone** contains Reset and LG's confirmed Delete
   NVRAM action. **Change language** shows a concise in-window guide; it does not
   change guest settings or inject input. Separate optional bundled files under
   `devices/<machine-id>/language-guide.json` supply each phone's instructions.
   A missing/malformed guide produces an unavailable message rather than stopping
-  the emulator.
+  the emulator. Both bundled guides use four short key-oriented lines. LG's
+  native shortcut is F1 → phone 4 → phone 3 → phone 4; OT uses Enter → Down
+  four times → Enter → phone 6 → phone 4 on the supplied SIM-present image.
+  See each device's language evidence for confirmation and configuration limits.
 
 Mouse or keyboard navigation consumes host menu input and releases held phone
 contacts. Left/Right switches open menu groups; Up/Down selects an item and
@@ -81,7 +89,20 @@ latches and queued release/close events explicitly.
 
 ## Validation
 
-The menu-bar update passed **320 focused checks**, with **five explicit skips**:
+The separate SIM menu and shorter language guides passed **116 focused UI
+checks**, with no skips or failures, in 5.04 seconds on 2026-10-05. This covers
+mouse and keyboard card actions, availability and capability gating, F9,
+restart/rebind latches, shared and LG input ownership, existing save-state
+shortcuts and missing-guide handling. Hidden SDL captures show the new SIM,
+Phone and language views at the minimum host layouts for both devices; text fits
+and the guides send no guest input. OT's digit 6/4 shortcut proof uses original
+restored menu checkpoints; see [OT language instructions](../devices/alcatel-ot715/language-instructions.md).
+Evidence is ignored under `artifacts/shared/menu-guides-20261005/`. These focused
+checks are separate from the final full-suite and packaged-device validation.
+An additional LG/shared display and typing selection passed 123 component checks
+with no skips in 1.89 seconds; it does not claim a new LG firmware boot.
+
+The earlier three-group menu-bar update passed **320 focused checks**, with **five explicit skips**:
 two Windows symlink-privilege checks and three external-firmware smokes in the
 selection without firmware environment variables. This covers original keypad
 ownership, host-only guides, global opt-in typing, cancelled/failed ROM selection,

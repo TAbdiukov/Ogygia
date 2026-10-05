@@ -1,5 +1,11 @@
 # Language confirmation and saved-preference compatibility
 
+The practical keyboard route from the main screen is **F1 → click phone 4 →
+phone 3 → phone 4**. From Russian, **Down once → Enter** selects English;
+**Backspace (C)** goes back. Wait for each screen to open and use clicked phone
+digits, since the default PC numpad follows phone geometry. Other languages use
+Up/Down then Enter. **Phone → Change language** only shows this guide.
+
 The normal firmware sequence Menu -> Settings (4) -> Phone settings (3) ->
 Language (4) -> English (second row, Down then OK) now completes. The original
 GUI uses English and restores that preference after reboot. Physical keypad

@@ -61,12 +61,15 @@ for each model; it does not change the phone setting.
 **Emulation** offers scale, numpad arrangement, save states and a toggle for
 rotation buttons below the screen. Rotation is disabled by default; enable it
 for sideways OT game output. It rotates only the host view. **Reset** retains
-phone data. **Phone** contains reset, SIM and device-specific storage actions.
+phone data. **SIM** has insertion/ejection; **Phone** contains reset and
+device-specific storage actions.
 LG's **Delete NVRAM** action erases its selected storage.
 Phone-specific options include secondary display, typing and AT I/O.
 
-OT: choose English through **Tools → Settings → Languages**. OK selects it;
-C commits when leaving the view. The supplied Killer Expo configuration uses
+OT with SIM: from Home, **Enter → Down ×4 → Enter → phone 6 → phone 4**
+opens Language. From Chinese S, **Up ×2 → Enter → Backspace** selects English
+and saves it. Click phone digits rather than following PC numpad labels.
+The supplied Killer Expo configuration uses
 phone digits **6/4/2/8/5** for directions/fire; see [native game controls](docs/devices/alcatel-ot715/ot715-games-ui-progress.md).
 
 Save states use `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through
@@ -83,11 +86,18 @@ Existing model configuration remains separate: LG accepts JSON/TOML `--config`
 and repeated `--set section.field=value`; OT accepts a validated JSON `--config`.
 OT's `timing_mode` host setting chooses Auto (elapsed time in a window,
 deterministic headlessly), Realtime or Deterministic. `native_poll_cache=false`
-disables its optional polling acceleration for diagnosis. These OT settings do
+disables its guarded DSP/IRQ read acceleration for diagnosis. These OT settings do
 not establish a physical ARM frequency; host CPU capacity can still limit pace.
 For repeatable stage timings and bounded CPU-work experiments, see
 [OT startup measurement](docs/devices/alcatel-ot715/ot715-boot-measurement.md).
 The default work allowance remains unchanged; experimental scales are not MHz.
+Timer0 uses independent board time by default on OT (`timer0_board_clock=true`).
+OT sound diagnostics also default on: the original startup tune remains enabled,
+while unsupported non-startup requests take original error paths and are logged
+to `sound-errors.jsonl` in the output folder. This temporarily suppresses those
+sounds. `--no-sound-diagnostics` selects the strict sound implementation;
+unproved callers and structural DSP errors can still stop. See
+[sound collection](docs/devices/alcatel-ot715/ot715-sound-diagnostics.md).
 `allow_any_input=true` enables the optional host typing preference globally;
 it is disabled by default. LG uses its guarded native text producer. OT currently
 shows an explanation because a native direct-character producer is not established;

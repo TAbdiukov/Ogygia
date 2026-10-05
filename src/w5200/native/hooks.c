@@ -13,6 +13,7 @@ typedef void (*code_callback)(void *, u64, u32, void *);
 typedef u64 (*mmio_read_callback)(void *, u64, u32, void *);
 typedef void (*mmio_write_callback)(void *, u64, u32, u64, void *);
 typedef int (*register_read)(void *, int, void *);
+typedef int (*memory_read)(void *, u64, void *, u64);
 typedef struct pending_code_state {
     void *callback;
     volatile u32 active;
@@ -68,6 +69,28 @@ typedef struct cached_mmio_state {
     u32 address_register;
     i64 address_addend;
 } cached_mmio_state;
+
+/* Device policy lives in the caller. These optional scalar operations are
+ * authorized only for a proved aligned LDRH and a bounded diagnostic batch. */
+typedef struct counter_rule {
+    u64 offset;
+    i64 addend;
+    u32 pc, cpsr, opcode, code_size, address_register, operation, poll_index, reserved;
+} counter_rule;
+typedef struct counter_poll { u64 offset; u32 pc, value, repeat, valid; } counter_poll;
+typedef struct counter_record { u64 offset; u32 pc, cpsr, value, repeat; } counter_record;
+typedef struct counter_mmio_state {
+    cached_mmio_state *cached;
+    void *mem_read;
+    volatile u32 value;
+    u32 maximum;
+    volatile u32 release_clear_mask;
+    volatile u32 active;
+    u32 base, rule_count, poll_count, record_count;
+    counter_rule rules[128];
+    counter_poll polls[128];
+    counter_record records[64];
+} counter_mmio_state;
 
 typedef struct filtered_memory_read_state {
     void *callback;
@@ -200,6 +223,86 @@ __declspec(dllexport) void phoneemu_cached_mmio_write(
     cached_mmio_state *state = (cached_mmio_state *)context;
     state->active = 0;
     ((mmio_write_callback)state->write_callback)(uc, offset, width, value, (void *)0);
+}
+
+__declspec(dllexport) u32 phoneemu_counter_mmio_size(void) {
+    return (u32)sizeof(counter_mmio_state);
+}
+
+/* Optional ABI1 extension: identical invalidation without crossing the Python
+ * boundary once per learned poll key. Preserve values/repeats and all counter,
+ * rule and buffered-history state. Never walk past the fixed array capacity. */
+__declspec(dllexport) void phoneemu_counter_mmio_clear_polls(void *context) {
+    counter_mmio_state *state = (counter_mmio_state *)context;
+    u32 index, count = state->poll_count < 128 ? state->poll_count : 128;
+    for (index = 0; index < count; ++index) state->polls[index].valid = 0;
+}
+
+__declspec(dllexport) u64 phoneemu_counter_mmio_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    counter_mmio_state *state = (counter_mmio_state *)context;
+    cached_mmio_state *cached = state->cached;
+    counter_rule *rule;
+    counter_poll *poll;
+    counter_record *record;
+    u32 pc = 0, cpsr = 0, operand = 0, opcode = 0, index, value, repeat;
+    if (state->active && width == 2 && !(offset & 1)
+            && state->record_count < 64 && cached->skipped == 0
+            && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+            && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0) {
+        for (index = 0; index < state->rule_count; ++index) {
+            rule = &state->rules[index];
+            if (rule->pc != pc || rule->cpsr != cpsr || rule->offset != offset) continue;
+            /* Validate live code and the original effective address before any
+             * side effect. Misaligned fragments, changed code, or canceled
+             * loads retain the complete Python transaction/replay route. */
+            if (((memory_read)state->mem_read)(uc, pc, &opcode, rule->code_size) != 0
+                    || opcode != rule->opcode
+                    || ((register_read)cached->reg_read)(uc, (int)rule->address_register, &operand) != 0
+                    || (u32)((u64)operand + (u64)rule->addend) != state->base + offset)
+                break;
+            value = state->value;
+            if (rule->operation == 1) {
+                if (value >= state->maximum) break;
+                ++value;
+            } else if (rule->operation == 2) {
+                /* A board-supplied clear-bit mask represents currently pending
+                 * interrupt eligibility; an outer release must replay natively
+                 * through its original callback before arbitration. */
+                if (value == 1 && (state->release_clear_mask & ~cpsr)) break;
+                if (value) --value;
+            } else if (rule->operation != 3) break;
+            poll = &state->polls[rule->poll_index];
+            repeat = poll->valid && poll->value == value ? poll->repeat + 1 : 1;
+            /* Keep warning/blocker instruction boundaries on the established
+             * diagnostic path, even when detailed MMIO trace is disabled. */
+            if (repeat == 4096 || repeat >= 65536) break;
+            cached->active = 0;
+            state->value = value;
+            poll->value = value;
+            poll->repeat = repeat;
+            poll->valid = 1;
+            record = &state->records[state->record_count++];
+            record->offset = offset;
+            record->pc = pc;
+            record->cpsr = cpsr;
+            record->value = value;
+            record->repeat = repeat;
+            return value;
+        }
+    }
+    /* A pending counter row cannot be overtaken by an old unchanged-value
+     * cache hit. Its guarded callback drains both histories in order. */
+    if (state->record_count) cached->active = 0;
+    return phoneemu_cached_mmio_read(uc, offset, width, cached);
+}
+
+__declspec(dllexport) void phoneemu_counter_mmio_write(
+    void *uc, u64 offset, u32 width, u64 value, void *context)
+{
+    counter_mmio_state *state = (counter_mmio_state *)context;
+    phoneemu_cached_mmio_write(uc, offset, width, value, state->cached);
 }
 
 /* Optional ABI1 extension. The board arms this observer only when mapped

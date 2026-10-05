@@ -65,6 +65,10 @@ def open_phone(ui):
     ui.menu_open, ui.menu_group, ui.menu_focus = True, "phone", 0
 
 
+def open_sim(ui):
+    ui.menu_open, ui.menu_group, ui.menu_focus = True, "sim", 0
+
+
 def post(ui, kind, **fields):
     ui.pg.event.post(ui.pg.event.Event(kind, **fields))
     return ui.poll()
@@ -99,6 +103,21 @@ def test_one_shell_filters_controls_preserves_printed_labels_and_blank_positions
         with pytest.raises(ValueError, match='Unsupported live UI option'):
             ui.set_option(path, True)
     assert not ui.host_commands
+
+
+def test_future_phone_without_sim_capability_omits_menu_and_f9_action(ui):
+    from dataclasses import replace
+    window = SharedPhoneWindow(fixture_display(), spec=replace(ui.spec, toolbar_actions=('reset',)))
+    try:
+        window.pg.event.clear()
+        assert set(window.menu_tabs) == {'file', 'emulation', 'phone'}
+        assert not window.sim_items and window.sim_button is None
+        assert set(window.phone_items) == {'reset', 'language'}
+        post(window, window.pg.KEYDOWN, key=window.pg.K_F9)
+        post(window, window.pg.KEYUP, key=window.pg.K_F9)
+        assert not window.host_commands and not window.keymap.pressed
+    finally:
+        window.close()
 
 
 def test_save_state_shortcuts_are_host_actions_and_repeat_is_suppressed(ui):
@@ -194,7 +213,7 @@ def test_explicit_unavailable_sim_ignores_mouse_and_f9(ui):
     pg = ui.pg
     post(ui, pg.KEYDOWN, key=pg.K_F9, unicode='')
     post(ui, pg.KEYUP, key=pg.K_F9)
-    open_phone(ui)
+    open_sim(ui)
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.sim_button.center)
     assert not ui.host_commands and ui.sim_label == 'SIM unavailable'
@@ -216,11 +235,11 @@ def test_pending_restart_still_consumes_physical_releases(ui):
 
 def test_rebind_retains_sim_mouse_latch_and_queued_release_when_requested(ui):
     pg = ui.pg
-    open_phone(ui)
+    open_sim(ui)
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center)
     assert list(ui.host_commands) == ['sim_toggle']
     ui.rebind_display(fixture_display(), {}, preserve_input_latches=True)
-    open_phone(ui)
+    open_sim(ui)
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center)
     assert not ui.host_commands
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.sim_button.center)

@@ -207,6 +207,8 @@ class SharedPhoneWindow:
         self.menu_tabs = {'file': pg.Rect(12, 4, 58, 32),
                           'emulation': pg.Rect(70, 4, 116, 32),
                           'phone': pg.Rect(186, 4, 76, 32)}
+        if 'sim' in self.spec.toolbar_actions:
+            self.menu_tabs['sim'] = pg.Rect(262, 4, 58, 32)
         self.menu_button = self.menu_tabs['emulation']
         self.menu_rect = pg.Rect(70, 38, 304,
                                 len(self.MENU_NAMES) * 43 + 46)
@@ -227,12 +229,19 @@ class SharedPhoneWindow:
         self.file_menu_rect = pg.Rect(12, 38, 304, 100)
         self.file_items = {'open_firmware': pg.Rect(20, 46, 288, 36),
                            'close': pg.Rect(20, 87, 288, 36)}
-        self.phone_menu_rect = pg.Rect(186, 38, 304, (len(self.spec.toolbar_actions) + 1) * 43 + 20)
+        phone_actions = tuple(name for name in self.spec.toolbar_actions if name != 'sim') + ('language',)
+        self.phone_menu_rect = pg.Rect(186, 38, 304, len(phone_actions) * 43 + 20)
         if self.phone_menu_rect.right > self.screen.get_width() - 12:
             self.phone_menu_rect.right = self.screen.get_width() - 12
         self.phone_items = {name: pg.Rect(self.phone_menu_rect.left + 8, 48 + index * 43, 288, 36)
-                            for index, name in enumerate((*self.spec.toolbar_actions, 'language'))}
-        self.toolbar_actions = {name: self.phone_items[name] for name in self.spec.toolbar_actions}
+                            for index, name in enumerate(phone_actions)}
+        self.sim_menu_rect = pg.Rect(262, 38, 304, 63)
+        if self.sim_menu_rect.right > self.screen.get_width() - 12:
+            self.sim_menu_rect.right = self.screen.get_width() - 12
+        self.sim_items = ({'sim': pg.Rect(self.sim_menu_rect.left + 8, 48, 288, 36)}
+                          if 'sim' in self.spec.toolbar_actions else {})
+        self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.phone_items)[name]
+                                for name in self.spec.toolbar_actions}
         self.delete_button = self.toolbar_actions.get('delete_nvram')
         self.reset_button = self.toolbar_actions.get('reset')
         self.sim_button = self.toolbar_actions.get('sim')
@@ -495,7 +504,7 @@ class SharedPhoneWindow:
             self.dirty = True
             return
         if self.menu_group != 'emulation':
-            items = self.file_items if self.menu_group == 'file' else self.phone_items
+            items = self._host_menu_items()
             action = next((name for name, rect in items.items() if rect.collidepoint(pos)), None)
             if action is None:
                 self._close_menu()
@@ -531,6 +540,9 @@ class SharedPhoneWindow:
                     self._sync_text_input()
                     break
         self.dirty = True
+
+    def _host_menu_items(self):
+        return {'file': self.file_items, 'phone': self.phone_items, 'sim': self.sim_items}[self.menu_group]
 
     def _menu_key(self, event):
         pg = self.pg
@@ -574,14 +586,14 @@ class SharedPhoneWindow:
                 self.scale_replace = False
                 self.dirty = True
         elif key in (pg.K_UP, pg.K_DOWN, pg.K_TAB):
-            names = self.MENU_NAMES if self.menu_group == 'emulation' else tuple(self.file_items if self.menu_group == 'file' else self.phone_items)
+            names = self.MENU_NAMES if self.menu_group == 'emulation' else tuple(self._host_menu_items())
             self.menu_focus = (self.menu_focus + (-1 if key == pg.K_UP else 1)) % len(names)
             self.dirty = True
         elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
             if self.menu_group == 'emulation':
                 self._activate_menu_row(self.menu_focus)
             else:
-                self._activate_host_action(tuple(self.file_items if self.menu_group == 'file' else self.phone_items)[self.menu_focus])
+                self._activate_host_action(tuple(self._host_menu_items())[self.menu_focus])
 
     def _activate_host_action(self, action):
         if action == 'reset':
@@ -760,10 +772,10 @@ class SharedPhoneWindow:
         for name, rect in self.menu_tabs.items():
             if self.menu_open and self.menu_group == name:
                 pg.draw.rect(self.screen, (68, 112, 132), rect)
-            label = self.small.render(name.capitalize(), True, (242, 244, 248))
+            label = self.small.render('SIM' if name == 'sim' else name.capitalize(), True, (242, 244, 248))
             self.screen.blit(label, label.get_rect(center=rect.center))
         title = self.small.render(self.spec.title, True, (177, 187, 201))
-        if title.get_width() <= self.screen.get_width() - 282:
+        if title.get_width() <= self.screen.get_width() - max(rect.right for rect in self.menu_tabs.values()) - 36:
             self.screen.blit(title, (self.screen.get_width() - title.get_width() - 16, 12))
         if not self.menu_open:
             return
@@ -771,7 +783,8 @@ class SharedPhoneWindow:
             self._draw_language_help()
             return
         panel = self.confirm_rect if self.delete_confirmation else (self.menu_rect if self.menu_group == 'emulation'
-                         else self.file_menu_rect if self.menu_group == 'file' else self.phone_menu_rect)
+                         else {'file': self.file_menu_rect, 'phone': self.phone_menu_rect,
+                               'sim': self.sim_menu_rect}[self.menu_group])
         pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
         pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
         if self.delete_confirmation:
@@ -790,7 +803,7 @@ class SharedPhoneWindow:
             labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
                       'delete_nvram': 'Delete NVRAM…', 'reset': 'Reset phone',
                       'sim': self.sim_label, 'language': 'Change language…'}
-            items = self.file_items if self.menu_group == 'file' else self.phone_items
+            items = self._host_menu_items()
             for index, (name, rect) in enumerate(items.items()):
                 if index == self.menu_focus:
                     pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)

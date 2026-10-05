@@ -224,6 +224,8 @@ class Run:
         output.mkdir(parents=True, exist_ok=False)
         self.trace = Trace(output, args.trace)
         profile = replace(load_profile(args.config), sim_inserted=True)
+        if args.sound_diagnostics is not None:
+            profile = replace(profile, sound_diagnostics=args.sound_diagnostics)
         if args.quantum is not None:
             profile = replace(profile, quantum=args.quantum)
         self.machine = machine or OT715Machine(args.firmware, profile=profile,
@@ -701,11 +703,16 @@ class Run:
                 and digest(frame.raw)!=returned['frame_sha256'])
 
     def choose_menu_entry(self, entry, label):
-        self.until(lambda: (view := native_menu(self.machine)) is not None
-                   and entry in view['entries'], label+'-filtered-list')
-        view = native_menu(self.machine)
-        target = view['entries'].index(entry)
-        while native_menu(self.machine)['selected'] != target:
+        while True:
+            # Native drawing can temporarily withdraw the menu header after a
+            # physical contact returns. Observe the requested filtered list
+            # again before reading selection; do not require a sound lifecycle
+            # to make this unrelated UI transition slow enough for the tool.
+            self.until(lambda: (view := native_menu(self.machine)) is not None
+                       and entry in view['entries'], label+'-filtered-list')
+            view = native_menu(self.machine)
+            if view['selected'] == view['entries'].index(entry):
+                break
             self.contact('down', label + '-down')
         self.contact('select', label)
 
@@ -905,6 +912,8 @@ def main(argv=None):
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--case', choices=('all','game','persistence'), default='all')
     parser.add_argument('--config', type=Path, help='Validated OT hardware profile')
+    parser.add_argument('--sound-diagnostics', action=argparse.BooleanOptionalAction, default=None,
+                        help='Diagnostic sound HLE; disable to test the strict native sound route')
     parser.add_argument('--host-config', type=Path)
     parser.add_argument('--host-set', action='append', default=[])
     parser.add_argument('--quantum', type=int, help='Diagnostic CPU work per slice; default profile value')
@@ -934,6 +943,8 @@ def main(argv=None):
                   source_sha256=source_hashes(),
                   config_sha256=digest(args.config.read_bytes()) if args.config else None,
                   host_config_sha256=digest(args.host_config.read_bytes()) if args.host_config else None,
+                  sound_diagnostics=(args.sound_diagnostics if args.sound_diagnostics is not None
+                                     else load_profile(args.config).sound_diagnostics),
                   policy='physical keypad only; fresh reset per worker; persistence reader loads NOR only')
     write_json(args.output/'origin.json', origin)
     phases = (['game'] if args.case=='game' else ['write','read'] if args.case=='persistence'
@@ -948,6 +959,8 @@ def main(argv=None):
         for flag,value in (('--config',args.config),('--host-config',args.host_config),('--quantum',args.quantum)):
             if value is not None: command.extend((flag,str(value)))
         for value in args.host_set: command.extend(('--host-set',value))
+        if args.sound_diagnostics is not None:
+            command.append('--sound-diagnostics' if args.sound_diagnostics else '--no-sound-diagnostics')
         started = time.monotonic()
         with (args.output/(phase+'.log')).open('w',encoding='utf8') as log:
             result = subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=False)

@@ -10,6 +10,7 @@ import pytest
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from ot715.state import dispose
+from ot715.key_sound_resources import PACKED_PARAMETERS
 
 from test_ot715_dsp_guard import guarded  # noqa: F401
 from test_ot715_dsp_stream_guard import execute_original
@@ -17,11 +18,28 @@ from test_ot715_factory_resources import firmware  # noqa: F401
 from test_ot715_key_sound_stream import start_request, publish, source_words
 
 
-def cancel_before_start(machine, guard, *, native_state=1, request_id=1):
+def cancel_before_start(machine, guard, *, native_state=1, request_id=1,
+                        retained_cursor=None, cancelled_prefix=False):
     machine._remap_low_ram()
     machine.write(0, machine.firmware.data[0x507188:0x567188])
     # The packed producer has not published its START or copied source bytes.
     start_request(machine, guard, request_id=request_id)
+    if retained_cursor is not None:
+        model = guard.key_sound_stream
+        model.starts = model.controls = model.stops = model.releases = 1
+        model.superseded = model.superseded_generation = 1
+        model.cancelled = model.cancelled_generation = int(cancelled_prefix)
+        model.row_generation = 1
+        model.read_cursor = retained_cursor
+        model.allocation, _ = model._allocation()
+        model.fifo = PACKED_PARAMETERS if cancelled_prefix else b''
+        machine.factory_fallback.key_sound_resources.packed += 1
+        _, ring, buffer = model.allocation
+        pending = model.fifo
+        machine.write(ring, struct.pack('<4HI', model.CAPACITY, len(pending),
+            retained_cursor, (retained_cursor + len(pending)) % model.CAPACITY, buffer))
+        for index, value in enumerate(pending):
+            machine.write(buffer + (retained_cursor + index) % model.CAPACITY, bytes((value,)))
     machine.write(0x03098734, bytes(6))
     machine.write(0x03098735, b'\1')
     machine.write(0x03098739, b'\1')
@@ -133,6 +151,44 @@ def test_original_state2_cancel_table_returns_without_arming_state8(guarded):
     assert model.prestart_cancel is None
 
 
+@pytest.mark.parametrize('cursor', [0, 14, 500])
+@pytest.mark.parametrize('prefix', [False, True])
+def test_original_prestart_setup_and_cancel_reuse_only_the_terminal_owned_ring(guarded, cursor, prefix):
+    machine, guard = guarded
+    model = cancel_before_start(machine, guard, retained_cursor=cursor, cancelled_prefix=prefix)
+    assert model.prestart_setup['allocation'] == model.allocation
+    assert model.prestart_cancel['armed'] and model.prestart_cancel['returned']
+    assert model.prestart_setup['generation'] == model.prestart_cancel['generation'] == 2
+    original_release(machine, guard)
+    source_words(machine, guard, model.RELEASE, model.RELEASE_SOURCES)
+    # RELEASE retires the new prestart request only. No B7 or extra STOP is
+    # fabricated for either the retained prefix or the unstarted replacement.
+    before = model.starts, model.stops, model.releases, model.replies, model.acknowledgements
+    publish(machine, guard, model.RELEASE, model.RELEASE_SOURCES)
+    machine.dsp_mailbox.advance(2)
+    assert model.prestart_cancellations == model.prestart_releases == 1
+    assert before == (model.starts, model.stops, model.releases, model.replies, model.acknowledgements)
+    assert model.prestart_setup is model.prestart_cancel is None
+
+
+@pytest.mark.parametrize('mutation', ['cancel_generation', 'terminal_generation', 'allocation',
+    'read_cursor', 'prefix', 'amount', 'write_cursor'])
+def test_retained_prestart_ring_rejects_unowned_or_changed_cancelled_prefix(guarded, mutation):
+    from ot715.key_sound_prestart import _source
+    machine, guard = guarded
+    model = cancel_before_start(machine, guard, retained_cursor=500, cancelled_prefix=True)
+    _, ring, buffer = model.allocation
+    if mutation == 'cancel_generation': model.cancelled_generation = 0
+    elif mutation == 'terminal_generation': model.superseded_generation = 0
+    elif mutation == 'allocation': model.allocation = (model.allocation[0] + 4, ring, buffer)
+    elif mutation == 'read_cursor': model.read_cursor = 498
+    elif mutation == 'prefix': machine.write(buffer + 500, b'\xff')
+    elif mutation == 'amount': machine.write(ring + 2, b'\x07\0')
+    elif mutation == 'write_cursor': machine.write(ring + 6, b'\x05\0')
+    with pytest.raises(Trap, match='owned ring origin'):
+        _source(model, 1)
+
+
 def test_prestart_observer_does_not_claim_startup_before_any_key_row(guarded):
     machine, guard = guarded
     model = guard.key_sound_stream
@@ -222,9 +278,13 @@ def test_prestart_release_rejects_missing_changed_or_replayed_provenance(guarded
 
 
 @pytest.mark.parametrize('reserved', [False, True])
-def test_prestart_original_witness_and_delayed_reservation_survive_complete_state(guarded, tmp_path, reserved):
+@pytest.mark.parametrize('retained_prefix', [False, True])
+def test_prestart_original_witness_and_delayed_reservation_survive_complete_state(
+        guarded, tmp_path, reserved, retained_prefix):
     machine, guard = guarded
-    model = cancel_before_start(machine, guard)
+    model = cancel_before_start(machine, guard, retained_cursor=500 if retained_prefix else None,
+                                cancelled_prefix=retained_prefix)
+    counters = model.starts, model.stops, model.releases, model.replies
     original_release(machine, guard)
     if reserved:
         publish(machine, guard, model.RELEASE, model.RELEASE_SOURCES)
@@ -234,6 +294,10 @@ def test_prestart_original_witness_and_delayed_reservation_survive_complete_stat
     clone = load_state(machine, path)
     try:
         restored = clone.dsp_mailbox.guard.key_sound_stream
+        restored_key = clone.factory_fallback.key_sound_resources
+        assert restored_key.pointers == machine.factory_fallback.key_sound_resources.pointers
+        assert restored_key.pointers[8] != restored_key.pointers[9]
+        restored_key.validate()
         assert restored.prestart_cancel == model.prestart_cancel
         assert restored.prestart_setup == model.prestart_setup
         if not reserved:
@@ -241,7 +305,7 @@ def test_prestart_original_witness_and_delayed_reservation_survive_complete_stat
         clone.dsp_mailbox.advance(1 if reserved else 2)
         assert restored.prestart_releases == restored.prestart_cancellations == 1
         assert restored.inflight is restored.prestart_cancel is restored.prestart_setup is None
-        assert restored.starts == restored.stops == restored.releases == restored.replies == 0
+        assert counters == (restored.starts, restored.stops, restored.releases, restored.replies)
         assert clone.dsp_mailbox.reply is None
     finally:
         dispose(clone)

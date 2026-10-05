@@ -11,6 +11,10 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [Original OT-715 boot with a local SIM](ot715-interactive-boot.md).
 - [Original no-SIM startup and guarded DSP transaction order](ot715-no-sim-dsp-startup.md).
 - [OT-715 startup timing and performance](ot715-host-performance.md).
+- [Fresh-reset service waits and startup clock artwork](ot715-startup-readiness.md).
+- [Early peripheral starts and later native validation audit](ot715-early-start-audit.md).
+- [Experimental guarded native IRQ-gate read filter](ot715-native-irq-gate-read-filter.md).
+- [Experimental elapsed CPU opportunities](ot715-elapsed-cpu-opportunities.md).
 - [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
 - [OT-715 local test SIM controls](ot715-local-sim-controls.md).
 - [Alcatel OT-715 bring-up evidence](ot715-bringup.md).
@@ -34,6 +38,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 A800 byte-port initialization](ot715-async-serial.md).
 - [OT-715 audio/output configuration](ot715-audio.md).
 - [OT-715 startup sequence synthesis and reference comparison](ot715-startup-audio.md).
+- [OT-715 diagnostic sound decline and durable request logs](ot715-sound-diagnostics.md).
 - [OT-715 original sequence fields and DSP tuning tables](ot715-sequence.md).
 - [OT-715 C300 auxiliary serial configuration](ot715-aux-serial.md).
 - [OT-715 asynchronous board ADC completion](ot715-board-adc-events.md).
@@ -49,6 +54,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 display and input evidence](ot715-display-input.md).
 - [OT-715 bounded DSP activation batch](ot715-dsp-activation.md).
 - [Native DSP audio disable after SIM initialization](ot715-dsp-audio-disable.md).
+- [Native held-C reset/unregister DSP transfer](ot715-dsp-radio-reset.md).
 - [OT-715 missing factory block1401](ot715-dsp-factory-block.md).
 - [OT-715 bounded offline DSP mailbox](ot715-dsp-mailbox.md).
 - [OT-715 bounded DSP resource setup and selector](ot715-dsp-resource-setup.md).

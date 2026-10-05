@@ -15,6 +15,10 @@ class OT715Profile:
     ticks_per_quantum: int = 1
     frame_interval: int = 32
     free_counter_ratio: str | int = '6144/325'
+    # Independent timer0 compatibility domain; physical source is still unknown.
+    timer0_board_clock: bool = True
+    # Diagnostic HLE declines unsupported sound before native DSP ownership.
+    sound_diagnostics: bool = True
     reset_cause: int = 1
     cold_memory_flags: int = 0
     clock_control_reset: int = 0
@@ -33,9 +37,12 @@ class OT715Profile:
         from .clock import VirtualClock
         VirtualClock(work_scale=self.cpu_work_scale, slice_divisor=self.cpu_slice_divisor)
         # Reuse the device's rate validation; this does not advance guest time.
-        Timers(free_counter_ratio=self.free_counter_ratio)
+        Timers(free_counter_ratio=self.free_counter_ratio,
+               timer0_board_clock=self.timer0_board_clock)
         if self.machine != 'alcatel-ot715':
             raise ValueError('An OT715 profile must select alcatel-ot715')
+        if type(self.sound_diagnostics) is not bool:
+            raise ValueError('OT715 sound_diagnostics must be a boolean')
         if type(self.factory_resource_fallback) is not bool:
             raise ValueError('OT715 factory_resource_fallback must be a boolean')
         if type(self.auto_power_on) is not bool:

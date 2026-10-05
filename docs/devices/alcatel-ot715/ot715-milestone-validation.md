@@ -16,6 +16,14 @@ validated OT hardware profile, including supported CPU work policies;
 is used when these options are omitted. `--timeout` and `--max-quanta` bound
 each worker. Historical capture times are not success conditions.
 
+`--sound-diagnostics` selects the default diagnostic sound HLE; it declines
+unsupported requests through native API failure blocks and records them before
+queue/DSP ownership. `--no-sound-diagnostics` exercises the strict native sound
+route. The setting is forwarded identically to every worker and recorded in
+the origin/report; UI/NOR success with diagnostic sound is separate from proving
+those missing tones or their native DSP lifecycle. The original startup score
+and its guarded action7/STOP/RELEASE remain enabled in both policies.
+
 The game worker begins at the real reset vector. It observes the original
 qualified animation-end branch, the Home handler's caller-owned POP and committed
 return, then requires new native LCD traffic and pixels after that return before input.
@@ -317,3 +325,64 @@ validation retroactively.
 Earlier manually confirmed milestones remain documented in
 [Games](ot715-games-ui-progress.md) and
 [native persistence](ot715-native-settings-persistence.md).
+
+## Current default-policy native results, October 5
+
+The final diagnostic-policy game run used fresh reset, physical keypad input,
+`timer0_board_clock=true` and `sound_diagnostics=true`. It **passed the complete
+game runner**: original state 40/initializer `03EEC6D8`, five update/render calls,
+changing native LCD output, original numeric actions 15/13/11/17/14 and each
+handler's committed return. Equal-origin key/no-input comparisons verified the
+four movement deltas and digit 5's original `03EE5110` projectile producer;
+four arrow comparisons retained disabled joystick movement. Its ignored report
+is `artifacts/devices/alcatel-ot715/diagnostic-default-milestones-20261005/game/`.
+See [game evidence](ot715-games-ui-progress.md) for exact control results.
+
+The first default-policy persistence writer succeeded, but its reader exposed
+a tool error: `choose_menu_entry` dereferenced a missing menu object during
+native redraw. The correction waits by passive reobservation, without guest
+state writes. **72 focused tool tests passed**; that result is separate from
+whole-phone validation and the full suite. The fresh writer/reader rerun then
+**passed `MILESTONE_PERSISTENCE`**, with original writes `622B=01`/`6205=04`, all
+targeted native filesystem copies/results/retirements and delayed NOR completion.
+The new process began at PC/time/quantum zero, loaded only saved NOR deltas and
+obtained 1/4 from original getters before rendering English checked. Source,
+configuration, protected NOR and external image guards remained intact.
+The pair exited 0 in 39.3615s/42.2057s; these are instrumented process durations,
+not finalist release performance. Reports are in
+`artifacts/devices/alcatel-ot715/diagnostic-default-persistence-recheck-20261005/`;
+the [persistence evidence](ot715-native-settings-persistence.md) records the
+initial NOR hashes and native sequence.
+
+These passes use deliberate diagnostic sound HLE. Unsupported originating
+requests fail through checked original error blocks before sound message or DSP
+ownership, while the original startup score remains enabled. They do not prove
+audible key/projectile effects or resolve the strict sound path's post-DATA
+action 6 ordering boundary. Earlier strict failures remain historical evidence;
+they are not retroactively marked successful by these diagnostic runs.
+
+## Complete repository and package validation
+
+The final complete run passed **5275 tests,27 skipped,0 failed** in1804.23s
+(30m04s), with both external firmware inputs configured. No source, tests or
+native helper changed during that single run. Its source tree SHA256 is
+`5a84c5cb68d76bf745be71c7843ab42284d121d6cd89f67415fff76c6d06f7c9`.
+The ignored harness performs full host GC after each completed test; this is
+not production timing or an emulator change. The27 skips comprise23
+unsupported optional-native backend variants and4 Windows symlink-privilege
+cases; hardlink/filename safeguards passed. Earlier interrupted or failing
+full attempts and focused reruns remain separate evidence.
+
+Debug/release were built and installed through `scripts/build.ps1`. The source
+runtime self-test and both staged/installed self-tests passed. Eight bounded
+installed-package smokes passed: OT SIM/no-SIM startup in each build, plus
+LG native display/key/audio and original AT routes in each build. All four OT
+captures retain the canonical startup WAV, eight packets and one native
+STOP/RELEASE/cleanup. This is bounded startup coverage, not a claim that all
+sound or shutdown paths work. Source/archive comparison verifies129 modules
+under optimization0/2 and203 support files in staged and installed packages.
+
+Full-run and publication evidence is under the ignored shared folder
+`artifacts/shared/held-c-publication-20261005/`; phone captures remain under
+their respective `artifacts/devices/<machine-id>/` folders. Firmware, reference
+audio, private dumps, saved NOR/states and packages are excluded from commits.

@@ -181,3 +181,75 @@ def test_route_cache_is_bounded_and_does_not_retain_unmapped_or_crossing_accesse
     assert device._route_cache == expected
     # Saturation affects only performance; uncached mapped accesses still work.
     assert device._device(UNKNOWN + count - 1, 1) is peripheral
+
+
+@pytest.mark.parametrize('trace_mmio', [False, True])
+def test_compact_history_preserves_original_context_without_per_access_dicts(trace_mmio):
+    events = []
+    position = [0x03C01234, 0x33]
+    machine = SimpleNamespace(cpu=SimpleNamespace(execution_position=lambda: tuple(position)),
+        time=42, host_clock=None,
+        context=lambda: pytest.fail('compact recording must not allocate a context dict'),
+        trace=lambda category, event, **fields: events.append((category, event, fields)))
+    device = Devices(machine, trace_mmio=trace_mmio)
+    device.route(UNKNOWN, UNKNOWN + 2,
+                 SimpleNamespace(read=lambda address, size: 0x1234))
+    for _ in range(8):
+        assert device.read(UNKNOWN, 2) == 0x1234
+    expected = dict(operation='read', address=UNKNOWN, width=2, value=0x1234,
+        repeat=8, known=True, pc=position[0], state='Thumb', mode=0x13,
+        emulated_time=42, time_unit='deterministic device ticks')
+    # Captures retain the context of each transaction rather than using the
+    # time/state at which the diagnostic ring is subsequently requested.
+    position[:] = [0x03C05678, 0xD2]
+    machine.time, machine.host_clock = 100, object()
+    assert device.last_access == expected
+    assert device.snapshot()['recent'][-1] == expected
+    assert all(isinstance(record, tuple) for record in device._recent)
+    assert [row[2]['repeat'] for row in events] == ([1, 2, 3, 4, 8] if trace_mmio else [])
+    device.read(UNKNOWN, 2)
+    assert device.last_access == dict(expected, pc=position[0], state='ARM',
+        mode=0x12, repeat=1, emulated_time=100, time_unit='board phase ticks')
+
+
+def test_disabled_known_mmio_trace_keeps_polling_warning_and_blocker(bus):
+    device, events = bus
+    device.trace_mmio = False
+    device.route(UNKNOWN, UNKNOWN + 2, SimpleNamespace(read=lambda address, size: 0x20))
+    key = (0x03C01234, UNKNOWN, 2)
+    device.polls[key] = (0x20, 4095)
+    assert device.read(UNKNOWN, 2) == 0x20
+    assert events[-1][0:2] == ('poll', 'repeated_read')
+    assert events[-1][2]['repeat'] == 4096
+    device.polls[key] = (0x20, 65535)
+    with pytest.raises(Trap, match='polling blocker.*0x03c01234'):
+        device.read(UNKNOWN, 2)
+    assert device.last_access['repeat'] == 65536
+
+
+def test_unknown_transactions_remain_observed_when_known_mmio_trace_is_disabled(bus):
+    device, events = bus
+    device.trace_mmio = False
+    device.write(UNKNOWN, 2, 0x3456)
+    assert device.read(UNKNOWN, 2) == 0x3456
+    with pytest.raises(Trap, match='Unknown OT715 MMIO read'):
+        device.read(UNKNOWN + 2, 2)
+    assert [(event[2]['operation'], event[2]['value']) for event in events] == [
+        ('write', 0x3456), ('read', 0x3456), ('read', None)]
+
+
+def test_cached_history_appends_keep_the_same_bounded_ring(bus):
+    device, _ = bus
+    device.write(UNKNOWN, 2, 0x20)
+    device.read(UNKNOWN, 2)
+    row = device.last_access
+    for count in range(2, 100):
+        device.record_cached(dict(row, repeat=count))
+    assert len(device.recent) == 64
+    assert [entry['repeat'] for entry in device.recent] == list(range(36, 100))
+
+
+@pytest.mark.parametrize('selection', [None, 0, 1, 'false'])
+def test_mmio_trace_selection_requires_a_boolean(bus, selection):
+    with pytest.raises(ValueError, match='must be boolean'):
+        Devices(bus[0].machine, trace_mmio=selection)

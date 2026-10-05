@@ -4,7 +4,9 @@ from pathlib import Path
 import uuid
 import sys
 
-MODEL, VERSION = 'alcatel-ot715', 1
+# Resource1709 changes absolute addresses in the synthetic tag17 directory;
+# older CPU/RAM archives retain the preceding native handles/pointers.
+MODEL, VERSION = 'alcatel-ot715', 2
 
 
 def state_adapter(): return sys.modules[__name__]
@@ -36,7 +38,11 @@ CLASSES = tuple('ot715.' + item for item in (
 ))
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
-            'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending'),
+            'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
+                             'irq_gate_reads', '_input_trace', 'sound_diagnostics'),
+            'Devices': ('_gate_reads', 'trace_mmio', '_position_supported'),
+            'InterruptController': ('_gate_counter',),
+            'FrameTimer': ('command_ready',),
             'OT715Display': ('_gui_pointer_dirty', '_gui_pointer_generation',
                             '_gui_pointer_regions', '_gui_pointer_cached'),
             'FactoryResourceFallback': ('raw',)}
@@ -44,18 +50,41 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
 
 def configuration(machine):
     value = asdict(machine.profile)
-    # Default-only profiles retain the existing archive configuration identity.
-    # Experimental rates/resolutions remain explicit and must match on load.
+    # Default work rates/resolutions retain their archive configuration identity.
+    # Timer0's independent domain is explicit, including with the new default:
+    # older work-domain archives require an explicitly matching false profile.
     from fractions import Fraction
     if Fraction(value['cpu_work_scale']) == 1:
         value.pop('cpu_work_scale')
     if value['cpu_slice_divisor'] == 1:
         value.pop('cpu_slice_divisor')
+    if type(value['timer0_board_clock']) is not bool:
+        raise ValueError('OT715 timer0 board clock selection must be boolean')
+    if not value['timer0_board_clock']:
+        value.pop('timer0_board_clock')
+    if type(value['sound_diagnostics']) is not bool:
+        raise ValueError('OT715 diagnostic sound selection must be boolean')
+    # Historical archives used the strict native sound path. Its policy remains
+    # compatible only with an explicitly matching false profile.
+    if not value['sound_diagnostics']:
+        value.pop('sound_diagnostics')
+    if type(machine.elapsed_work_pacing) is not bool:
+        raise ValueError('OT715 elapsed CPU work pacing selection must be boolean')
+    if machine.elapsed_work_pacing:
+        value['elapsed_work_pacing'] = True
+    if type(machine.native_irq_gate) is not bool:
+        raise ValueError('OT715 native IRQ gate selection must be boolean')
+    # Constructor defaults may improve between releases. Preserve an explicit
+    # slow/debug selection as well as the supported native backend selection.
+    value['native_irq_gate'] = machine.native_irq_gate
+    if type(machine.native_poll_cache_enabled) is not bool:
+        raise ValueError('OT715 native poll cache selection must be boolean')
     return value
 
 
 def before_save(machine):
     if hasattr(machine, 'before_save_state'): machine.before_save_state()
+    if machine.irq_gate_reads is not None: machine.irq_gate_reads.flush()
     if hasattr(machine, 'poll_reads'): machine.poll_reads.flush()
     if machine.device_transaction is not None or machine.irq_boundary.running or machine.irq_boundary.replaying:
         raise ValueError('Save state requires a completed instruction/device boundary')
@@ -68,11 +97,14 @@ def before_save(machine):
 def construct(machine):
     from .machine import OT715Machine
     directory = machine.display.output_dir / ('state-load-' + uuid.uuid4().hex[:12])
-    return OT715Machine(machine.firmware.path, trace=machine.trace,
+    return OT715Machine(machine.firmware.path, trace=machine._input_trace,
         stop_at=machine.stop_at, native_hooks=machine.cpu.native_hooks.mode,
         output_dir=directory, profile=machine.profile, nvram=machine.flash.path,
         fresh_nvram=True, read_only_nvram=machine.flash.read_only,
         audio_config=dict(machine.host_audio.config),
+        elapsed_work_pacing=machine.elapsed_work_pacing,
+        native_irq_gate=machine.native_irq_gate,
+        native_poll_cache_enabled=machine.native_poll_cache_enabled,
         sparse_code_hooks=machine.cpu.native_hooks.sparse_code is not None)
 
 
@@ -92,6 +124,32 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
+    if type(machine.profile.sound_diagnostics) is not bool:
+        raise ValueError('Saved OT715 diagnostic sound selection must be boolean')
+    if (machine.sound_diagnostics is not None) != (machine.profile.sound_diagnostics
+                                                  and machine.profile.factory_resource_fallback):
+        raise ValueError('Saved OT715 diagnostic sound policy differs from its constructed backend')
+    if machine.sound_diagnostics is not None:
+        machine.sound_diagnostics.validate()
+    if type(machine.timers.timer0_board_clock) is not bool:
+        raise ValueError('Saved OT715 timer0 board clock selection must be boolean')
+    if machine.timers.timer0_board_clock != machine.profile.timer0_board_clock:
+        raise ValueError('Saved OT715 timer0 clock selection differs from its constructed profile')
+    if type(machine.elapsed_work_pacing) is not bool:
+        raise ValueError('Saved OT715 elapsed CPU work pacing selection must be boolean')
+    if type(machine.native_irq_gate) is not bool:
+        raise ValueError('Saved OT715 native IRQ gate selection must be boolean')
+    if machine.native_irq_gate != (machine.irq_gate_reads is not None):
+        raise ValueError('Saved OT715 native IRQ gate selection differs from its constructed backend')
+    if type(machine.native_poll_cache_enabled) is not bool:
+        raise ValueError('Saved OT715 native poll cache selection must be boolean')
+    # The graph restores the integer mirror directly. Seed it into the fresh
+    # native scalar before changing bindings: detaching the constructor's zero
+    # scalar first would overwrite a saved nonzero IRQ nesting depth.
+    if machine.irq_gate_reads is not None:
+        machine.irq_gate_reads.rebind(enabled=machine.native_poll_cache_enabled)
+    machine.poll_reads.enabled = (machine.poll_reads.supported
+                                 and machine.native_poll_cache_enabled)
     # Restored data must be flushed eventually even if the saved image was clean.
     # Loading itself does not write the independently configured NVRAM file.
     machine.flash.dirty = True
@@ -133,6 +191,7 @@ def after_load(machine):
         machine.display.dirty = True
         machine.display.capture_if_dirty(machine.read)
     if machine.dsp_mailbox is not None:
+        machine.frame_timer.bind_command_ready(machine.dsp_mailbox.command_ready)
         guard = machine.dsp_mailbox.guard
         # Complete older archives include these derived code caches. Keep
         # native state and one-use tokens, but use this runtime's full original
@@ -151,6 +210,8 @@ def after_load(machine):
 
 def dispose(machine):
     machine.host_audio.close()
+    if machine.sound_diagnostics is not None: machine.sound_diagnostics.close()
+    if machine.irq_gate_reads is not None: machine.irq_gate_reads.close()
     machine.poll_reads.close()
     machine._frame_return_gate.close()
     machine.flash_bus.close()

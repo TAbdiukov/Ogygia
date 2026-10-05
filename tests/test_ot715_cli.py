@@ -11,6 +11,22 @@ from ot715 import cli
 from phoneemu.errors import Trap
 from w5200 import cli as lg_cli
 from w5200.config import load_config
+from ot715.profile import OT715Profile
+
+
+@pytest.mark.parametrize('value', [0, 1, None, 'true', 1.5])
+def test_sound_diagnostics_profile_requires_boolean(value):
+    with pytest.raises(ValueError, match='sound_diagnostics must be a boolean'):
+        OT715Profile(sound_diagnostics=value)
+
+
+def test_ot715_diagnostic_defaults_and_cli_optout_are_explicit():
+    assert OT715Profile().timer0_board_clock is True
+    assert OT715Profile().sound_diagnostics is True
+    parser = cli.build_parser()
+    assert parser.parse_args(['external.dat']).sound_diagnostics is None
+    assert parser.parse_args(['external.dat', '--sound-diagnostics']).sound_diagnostics is True
+    assert parser.parse_args(['external.dat', '--no-sound-diagnostics']).sound_diagnostics is False
 
 
 @pytest.mark.parametrize('selection', [[], ['--machine', 'lg-w5200']],
@@ -494,7 +510,10 @@ def test_external_firmware_cannot_be_used_as_nvram_output(tmp_path, capsys):
 @pytest.mark.parametrize('role', ['firmware', 'nvram', 'config'])
 @pytest.mark.parametrize('name', ['trace.jsonl', 'summary.json', 'main-latest.png',
                                  'main-latest.raw', 'main-000001.png',
-                                 'main-999999.raw', 'main-1000000.json'])
+                                 'main-999999.raw', 'main-1000000.json',
+                                 'sound-errors.jsonl', 'sound-errors.jsonl.1',
+                                 'sound-errors.jsonl.2', 'sound-errors.jsonl.3',
+                                 'sound-errors.jsonl.4'])
 def test_generated_outputs_cannot_replace_input_or_nvram_files(
         monkeypatch, tmp_path, capsys, role, name):
     output = tmp_path / 'output'
@@ -519,7 +538,8 @@ def test_generated_outputs_cannot_replace_input_or_nvram_files(
 
 
 @pytest.mark.parametrize('alias_kind', ['hardlink', 'symlink'])
-@pytest.mark.parametrize('name', ['trace.jsonl', 'main-000123.raw'])
+@pytest.mark.parametrize('name', ['trace.jsonl', 'main-000123.raw',
+                                 'sound-errors.jsonl', 'sound-errors.jsonl.4'])
 def test_existing_generated_alias_to_external_input_is_rejected(
         monkeypatch, tmp_path, capsys, alias_kind, name):
     output = tmp_path / 'output'

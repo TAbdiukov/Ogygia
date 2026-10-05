@@ -31,6 +31,7 @@ class DspMailbox:
     STREAM_CONTROL = (0x0225, 3)
     STREAM_STOP = (0x0225, 2)
     STREAM_RELEASE = (0x0437, 1, 0x1CBA, 1)
+    RADIO_RESET = (0x0134,)
 
     @staticmethod
     def is_stream_data(packet):
@@ -80,6 +81,7 @@ class DspMailbox:
         self.stream_release_completions = 0
         self.sound_cleanup_batch = None
         self.sound_cleanup_completions = 0
+        self.radio_reset_completions = 0
 
     def _event(self, event, **fields):
         if self.trace:
@@ -110,6 +112,14 @@ class DspMailbox:
         """A playback deadline must not overwrite an unfinished native TX/RX."""
         return (self.active is None and self.reply is None and self.packet is None
                 and not self.staged)
+
+    def command_ready(self):
+        """Native command-service IRQ may admit TX only to an unowned window."""
+        return self.sound_publishable
+
+    def _refresh_command_ready(self):
+        if self.frame_timer is not None:
+            self.frame_timer.refresh_command_ready()
 
     def _publish_reply(self, reply, packet, completed_at):
         if not self.sound_publishable:
@@ -149,7 +159,7 @@ class DspMailbox:
                            self.ACTIVATION_BATCH, RADIO_AFTER_WAKE, self.BOOT_STREAM_BATCH, WAKE_START,
                            self.STREAM_CONTROL, self.STREAM_STOP,
                            self.STREAM_RELEASE, self.SOUND_CLEANUP_BATCH,
-                           self.AUDIO_DISABLE) + self.AUDIO_SETUPS) and not self.is_stream_data(packet):
+                           self.AUDIO_DISABLE, self.RADIO_RESET) + self.AUDIO_SETUPS) and not self.is_stream_data(packet):
             raise Trap(f'OT715 DSP mailbox unknown command packet: {packet!r}')
         if packet == self.RESULT and not self.selftest_started:
             raise Trap('OT715 DSP diagnostic read without its preceding start transaction')
@@ -190,6 +200,11 @@ class DspMailbox:
         if packet == self.SOUND_CLEANUP_BATCH and (self.stream_release_completions != 1
                 or self.stream_release != self.STREAM_RELEASE or self.sound_cleanup_completions):
             raise Trap('OT715 DSP sound cleanup requires its completed startup release')
+        if packet == self.RADIO_RESET and (
+                self.resource_setup != self.RESOURCE_SETUP[1:] or self.selector != 6
+                or self.sound_cleanup_completions != 1
+                or getattr(self, 'radio_reset_completions', 0)):
+            raise Trap('OT715 DSP radio reset requires its first native post-startup reset')
         self._guard(packet)
         return packet
 
@@ -235,6 +250,7 @@ class DspMailbox:
             self.reply = self.reply_header = self.reply_request = None
             self.reply_reads.clear()
             self.acknowledgements += 1
+            self._refresh_command_ready()
             self._event('mailbox_reply_acknowledged', value=value)
             return
         if self.active is not None or self.reply is not None:
@@ -262,6 +278,7 @@ class DspMailbox:
             self.sequence = (self.sequence + 1) & 0xFF
             self.due = self.ticks + self.reply_ticks
             self.published += 1
+            self._refresh_command_ready()
             self._event('mailbox_transaction', packet=list(self.active), header=self.header,
                         due=self.due, confidence='native TX; explicit offline DSP commands')
             return
@@ -273,13 +290,17 @@ class DspMailbox:
             if hasattr(self.guard, 'staged'):
                 self.guard.staged(packet)
             self.header, self.packet = value, packet
+            self._refresh_command_ready()
             return
         self._context((0x03C39136,))
         if self.packet is not None:
             raise Trap('OT715 DSP mailbox staged payload changed after its header')
         if hasattr(self.guard, 'word_staged'):
             self.guard.word_staged(address, value)
+        newly_owned = not self.staged
         self.staged[(address - self.WINDOW) // 4] = value
+        if newly_owned:
+            self._refresh_command_ready()
 
     def advance(self, ticks):
         if type(ticks) is not int or ticks < 0:
@@ -400,6 +421,15 @@ class DspMailbox:
                 reply = None
                 self._event('mailbox_offline_sound_cleanup', packet=list(packet),
                             confidence='PROVISIONAL silent transport; original service cleanup remains native')
+            elif packet == self.RADIO_RESET:
+                # CB9646 -> CDB41C -> low13A06 queues template23, then
+                # CC1970 unregisters native DSP channels. Model this exact
+                # transport only: no radio response, reset-success flag or
+                # guest callback is fabricated. Native frame work continues.
+                self.radio_reset_completions = getattr(self, 'radio_reset_completions', 0) + 1
+                reply = None
+                self._event('mailbox_offline_radio_reset', packet=list(packet),
+                            confidence='PROVISIONAL silent transport; physical reset effects and later RX unknown')
             elif self.is_stream_data(packet):
                 # Native CD8B10 has already consumed fourteen ring bytes.
                 # Transport EOF is distinct from decoded musical playback EOF.
@@ -438,6 +468,7 @@ class DspMailbox:
             self._event('mailbox_transaction_complete', packet=list(packet), completed_at=completed_at)
             if hasattr(self.guard, 'completed'):
                 self.guard.completed(packet)
+            self._refresh_command_ready()
         if self.selftest_due is not None and self.selftest_due <= target:
             self._guard(self.START)
             self.selftest_due = None
@@ -483,6 +514,7 @@ class DspMailbox:
                     stream_release_completions=self.stream_release_completions,
                     sound_cleanup_batch=self.sound_cleanup_batch,
                     sound_cleanup_completions=self.sound_cleanup_completions,
+                    radio_reset_completions=getattr(self, 'radio_reset_completions', 0),
                     sound_endpoint=self.guard.sound_endpoint.snapshot()
                     if hasattr(self.guard, 'sound_endpoint') else None,
                     key_sound_stream=self.guard.key_sound_stream.snapshot()

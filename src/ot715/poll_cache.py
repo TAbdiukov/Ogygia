@@ -62,8 +62,8 @@ class PollReadCache:
             devices.reads += count
             devices.polls[key] = previous, repeat + count
             # Earlier rows would be evicted from the fixed-size ring anyway.
-            for n in range(max(1, count - devices.recent.maxlen + 1), count + 1):
-                devices.recent.append(dict(row, repeat=repeat + n))
+            for n in range(max(1, count - devices._recent.maxlen + 1), count + 1):
+                devices.record_cached(dict(row, repeat=repeat + n))
         if disarm or not self.cache.active:
             self.row = None
 
@@ -74,7 +74,7 @@ class PollReadCache:
                 or not dsp.frame_requested or dsp.frame_due is None
                 or dsp.frame_due <= dsp.ticks or dsp.frame_word != value):
             return
-        row = machine.devices.recent[-1]
+        row = machine.devices.last_access
         if (row['pc'] != self.PC or row['state'] != 'Thumb'
                 or machine.cpu.reg(3) + 8 != address
                 or machine.read(self.PC, len(self.CODE)) != self.CODE):

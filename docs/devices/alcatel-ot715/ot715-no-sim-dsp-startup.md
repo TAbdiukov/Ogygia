@@ -1,4 +1,4 @@
-# Original no-SIM DSP startup
+# Original audio-before-radio DSP startup
 
 The default OT-715 path with no card now executes the original reset, startup
 sequence and missing-SIM/SOS screen. The supported image is the external raw
@@ -57,15 +57,95 @@ no-SIM stream transfer, flags `03094FA4..5=01 00` and reference count
 
 `dsp_boot_stream.py` binds those expectations to the two recognized startup
 transactions and the reserved/completed activation suffix. It does not permit
-arbitrary one/two-reference combinations based on a live flag alone. Existing
-SIM startup retains its thirteen-word activation followed by the eight-word
-stream request and its original clock expectations.
+arbitrary one/two-reference combinations based on a live flag alone.
+The previously captured SIM startup retains its thirteen-word activation
+followed by the eight-word stream request and its original clock expectations.
+
+## Card presence does not determine native transaction order
+
+The original no-card capture established one ordering, not a requirement that
+the card must be absent. A later independent timer-domain investigation also
+reached the identical audio-before-radio transaction with a card inserted.
+The previous guard rejected this legitimate firmware request because it tested
+the host profile/card booleans in addition to the native transaction state.
+Those two host-presence predicates are removed. A local card backend remains
+required; neither its inserted state nor its profile preference substitutes for
+native DSP state.
+
+The raw image supplies a second original producer: `CB14..CB2C` consumes the
+queued client into `03093DA6`; `CB2E` loads literal `CDD4=03094F9A` and tests
+whether the DSP is already awake. When clear, `CB36..CB3A` extracts the client's
+low byte, `CB3C` calls the ARM interworking bridge `2F408`, and original
+`03CC862C` classifies that client using DSP mode `03093996`. Result1 reaches
+`CB44 → 14122`, with return address `CB49`. The classifier and caller contain
+no SIM-presence test. In mode0 clients1/8 skip this wake; in mode2 its separate
+client exclusions apply. This is **CONFIRMED original instruction behaviour**,
+not a translation of the decompiled constant bodies.
+
+Authorization additionally compares the live queue-consumer, literal, bridge
+and classifier bytes against the external image. The native awake flag
+`03094F9A=1`, written by `1420A`, is required alongside the existing zero
+activation/mode flags for initial audio wake. The delayed factory suffix still
+requires the completed one-use audio wake, original mode1, native clock owners,
+unused native factory generation and exact sparse-window source words. The
+packet, template, action, original-code, playback, acknowledgement, STOP and
+RELEASE guards retain their previous meaning. No guest memory, branch,
+completion flag, receive packet or DSP timing is changed by this correction.
+
+Focused tests execute the original queue-consumer/classifier into `14122`
+with either card state, observe its actual `CB49` return address and queue
+consumption, and verify exempt-client/already-awake paths skip the wake.
+Separate authorization tests cover both card states, changed producer and
+classifier bytes, native flags/clock/source mismatches and one-use reservation.
+Full fresh-reset timing and audio validation remain separate from these
+isolated native-boundary tests.
+With the external supported image, the focused wake selection passes **85
+tests** (26.93 seconds, no skips). A separate guard/control/action7 STOP/RELEASE
+selection passes **285 tests** (96.89 seconds, no skips). These are targeted
+runs rather than an all-green full-suite claim or a physical-clock result.
 
 The packet order, source words, queue behavior and native clock updates are
 **CONFIRMED** for this image. Naming the second clock owner as radio is a
 **STRONG INFERENCE** from its activation producer. DSP transport completion is
 still **PROVISIONAL HLE**: each batch retains the existing two-device-tick
 delay and produces no invented receive packet or ready interrupt.
+
+## Factory activation can precede the next audio action
+
+An inserted-card elapsed-mode fresh reset with the independent timer0 domain
+reproduced another legitimate ordering. The ignored capture is
+`artifacts/devices/alcatel-ot715/started-row-generation-diagnostic-20261005/write/`.
+Before any keys, the twelve-word factory suffix reached original header store
+`6022` at board tick4440 (2.561538 guest seconds, 5.005 host seconds). The exact
+audio wake had completed once and the startup endpoint was started with
+request0, but stream CONTROL/data completion counts were still zero. Native
+flags were `93996=1`, `94F9A=1`, `94F9E=0`, clock owners `94FA4..5=01 01`
+and reference count2. The sole rejected predicate was `03098714=01 02`;
+the previous suffix guard required `01 03`.
+
+The binary establishes both states: `03CD8D22..28` writes state2 while
+preparing startup, and a later action6 dispatcher invocation executes
+`03CD8D60..66`, writing state3 before queuing CONTROL. The radio factory
+producer does not require that later audio invocation to have run. The native
+action record can already be reused for radio action1, so its current contents
+cannot serve as a requirement that audio action6 is still queued.
+
+The suffix guard retains its existing state3 ordering and additionally accepts
+state2 only before any CONTROL/data reservation, consumption or completion,
+with an empty startup endpoint and the exact original startup parameters and
+source templates. It compares the original boot producer/dispatcher bytes and
+the later six-byte state3 transition against the external image. Completed
+wake history, request identity, native mode/awake flags, clock owners, unused
+factory generation, exact sparse-window source words and one-use activation
+authorization remain required. It neither schedules action6 nor writes state3,
+and does not change mailbox delay, IRQs, STOP/RELEASE, score speed or DSP replies.
+
+Focused tests execute both original state-store intervals and verify that
+authorization itself leaves CPU/RAM unchanged, then retain the reserved
+transfer while native state progresses. Negative cases cover contradictory
+CONTROL/data history, other stream states, parameters, templates and changed
+original transition/producer bytes. These are bounded native-boundary tests;
+fresh-reset runtime validation is recorded separately.
 
 Only after the exact nine-word transfer completes does the sound endpoint
 receive its unchanged eight-word startup suffix. Original `.SEQ` bytes still

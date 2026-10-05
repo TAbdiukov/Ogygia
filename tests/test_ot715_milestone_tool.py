@@ -52,6 +52,33 @@ def home_view():
     return view
 
 
+def test_menu_navigation_reobserves_native_list_after_physical_contact(monkeypatch):
+    current = {'selected': 0, 'entries': [1, 24]}
+    contacts = []
+    observations = []
+    run = SimpleNamespace(machine=object())
+    monkeypatch.setattr(tool, 'native_menu', lambda machine: current)
+
+    def until(predicate, label):
+        nonlocal current
+        observations.append(label)
+        if current is None:
+            assert not predicate()
+            current = {'selected': 1, 'entries': [1, 24]}
+        assert predicate()
+
+    def contact(key, label):
+        nonlocal current
+        contacts.append((key, label))
+        if key == 'down':
+            current = None  # Original menu transition, not a sound blocker.
+
+    run.until, run.contact = until, contact
+    tool.Run.choose_menu_entry(run, 24, 'settings')
+    assert contacts == [('down', 'settings-down'), ('select', 'settings')]
+    assert observations == ['settings-filtered-list', 'settings-filtered-list']
+
+
 def test_observation_retains_transaction_state_at_the_recorded_boundary():
     view = home_view()
     view.seed32(tool.GAME_STATE, 60)

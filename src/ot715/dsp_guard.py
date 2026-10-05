@@ -25,6 +25,8 @@ class DspMailboxGuard:
     STREAM_CONTROL = (0x0225, 3)
     STREAM_STOP = (0x0225, 2)
     STREAM_RELEASE = (0x0437, 1, 0x1CBA, 1)
+    RADIO_RESET = (0x0134,)
+    RADIO_RESET_SOURCE = 0x03097760
     STREAM_RELEASE_SOURCES = tuple(0x03093FA4 + 2 * index for index in range(4))
     STREAM_CONTROL_SOURCES = (0x0309797E, 0x03097980)
     STREAM_DATA_SOURCES = tuple(0x03097982 + 2 * index for index in range(9))
@@ -38,7 +40,7 @@ class DspMailboxGuard:
                 RESOURCE_SETUP, SELECTOR, SOUND_PARAMETER, SOUND_BATCH, ACTIVATION_BATCH,
                 RADIO_AFTER_WAKE,
                 BOOT_STREAM_BATCH, WAKE_START, STREAM_CONTROL, STREAM_STOP, STREAM_RELEASE,
-                SOUND_CLEANUP_BATCH, AUDIO_DISABLE) + AUDIO_SETUPS
+                SOUND_CLEANUP_BATCH, AUDIO_DISABLE, RADIO_RESET) + AUDIO_SETUPS
     # Copied low code is derived from the original scatterload source, not
     # regenerated from the C representation. Include tables/literal pools.
     RANGES = ((0x5808, 0x64A4, 0x507188),
@@ -153,6 +155,18 @@ class DspMailboxGuard:
         (0x03CD8CB4, 0x03CD8CD8, -0x03A00000),
         (0x03CDBA4C, 0x03CDBA5C, -0x03A00000),
     )
+    RADIO_RESET_RANGES = (
+        (0x131BC, 0x132C6, 0x507188), (0x1343C, 0x13450, 0x507188),
+        (0x13A06, 0x13A1A, 0x507188), (0x13CF8, 0x13CFC, 0x507188),
+        (0x142EA, 0x14348, 0x507188), (0x145F8, 0x145FC, 0x507188),
+        (0x2F848, 0x2F858, 0x507188),
+        (0x03CB9646, 0x03CB9706, -0x03A00000),
+        (0x03CB99A8, 0x03CB99F0, -0x03A00000),
+        (0x03CDB41C, 0x03CDB42C, -0x03A00000),
+        (0x03CC193C, 0x03CC199C, -0x03A00000),
+        (0x03CC1A70, 0x03CC1A88, -0x03A00000),
+        (0x03C39130, 0x03C39150, -0x03A00000),
+    )
 
     def __init__(self, machine):
         if machine.factory_fallback is None:
@@ -196,6 +210,8 @@ class DspMailboxGuard:
         self.stream_release_consumed = 0
         self.sound_cleanup_inflight = None
         self.sound_cleanup_consumed = 0
+        self.radio_reset_inflight = None
+        self.radio_reset_consumed = 0
         self.sound_endpoint = SoundEndpoint(machine)
         self.key_sound_stream = KeySoundStream(machine, self)
         self.transmitted_words = {}
@@ -225,6 +241,8 @@ class DspMailboxGuard:
                 raise Trap(f'OT715 DSP mailbox original code changed at {address:#010x}')
         if packet == self.AUDIO_DISABLE:
             return self._audio_disable(packet)
+        if packet == self.RADIO_RESET:
+            return self._radio_reset(packet)
         if packet in (self.ACTIVATION_BATCH, RADIO_AFTER_WAKE):
             return self._activation(packet)
         if packet in (self.BOOT_STREAM_BATCH, WAKE_START):
@@ -292,6 +310,34 @@ class DspMailboxGuard:
             return True
         if packet != (0x012B,) and self.machine.read(0x030808E6, 1) != b'\1':
             raise Trap('OT715 offline DSP memory operation requires the original self-test context')
+        return True
+
+    def _radio_reset(self, packet):
+        # Derive provenance from the external image so a restored state cannot
+        # carry stale expected code. These checks also survive queue reuse.
+        for start, end, delta in self.RADIO_RESET_RANGES:
+            if self.machine.read(start, end - start) != self.machine.firmware.data[start + delta:end + delta]:
+                raise Trap(f'OT715 DSP radio reset original code changed at {start:#010x}')
+        inflight = getattr(self, 'radio_reset_inflight', None)
+        if inflight is not None:
+            if inflight != packet:
+                raise Trap('OT715 DSP radio reset reserved for a different transfer')
+            return True
+        machine, cpu = self.machine, self.machine.cpu
+        if getattr(self, 'radio_reset_consumed', 0):
+            raise Trap('OT715 DSP radio reset supports its first native post-startup reset')
+        if (cpu.reg(15) != 0x6022 or cpu.cpsr & 31 != 0x13 or not cpu.cpsr & 0x20
+                or self.transmitted_words != {0: (self.RADIO_RESET_SOURCE, 0x0134)}
+                or machine.read(self.RADIO_RESET_SOURCE, 2) != b'\x34\1'):
+            raise Trap('OT715 DSP radio reset lacks its exact original template source')
+        # Original CB9646 clears both flags, calls the one-word producer and
+        # installs CB9481 as the next native callback. low13A06 sets98624.
+        # No general radio operation is inferred from the command value alone.
+        if (machine.read(0x03093996, 1) != b'\0'
+                or machine.read(0x03093998, 1) != b'\0'
+                or machine.u32(0x03093968) != 0x03CB9481
+                or machine.read(0x03098624, 1) != b'\1'):
+            raise Trap('OT715 DSP radio reset lacks its original reset callback and flags')
         return True
 
     def _audio_disable(self, packet):
@@ -363,6 +409,12 @@ class DspMailboxGuard:
         if self.key_sound_stream.handles(packet):
             self.key_sound_stream.submitted(packet, self.transmitted_words)
             return
+        if tuple(packet) == self.RADIO_RESET:
+            self(packet)
+            if getattr(self, 'radio_reset_inflight', None) is not None:
+                raise Trap('OT715 DSP radio reset authorization already reserved')
+            self.radio_reset_consumed = 1
+            self.radio_reset_inflight = tuple(packet)
         if tuple(packet) == self.AUDIO_DISABLE:
             self(packet)
             if self.audio_disable_inflight is not None:
@@ -428,6 +480,10 @@ class DspMailboxGuard:
             self.key_sound_stream.completed(packet)
             self.transmitted_words.clear()
             return
+        if tuple(packet) == self.RADIO_RESET:
+            if getattr(self, 'radio_reset_inflight', None) != tuple(packet):
+                raise Trap('OT715 DSP radio reset completion has no reserved authorization')
+            self.radio_reset_inflight = None
         if tuple(packet) == self.AUDIO_DISABLE:
             if self.audio_disable_inflight != tuple(packet):
                 raise Trap('OT715 DSP audio disable completion has no reserved authorization')

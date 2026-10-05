@@ -14,6 +14,21 @@ the external six-MiB image with SHA-256
 The C representation locates related functions, but omits their storage
 arguments; original Thumb instructions establish the ABI and values here.
 
+## Default IRQ-filter revalidation, October 5
+
+A new fresh writer followed the physical Tools/Settings/Language route,
+selected English with OK and left with C. Original delayed durable commits
+were `622B=01` at phase11075, `6205=04` at11076 and `541C="en"` at11077;
+all jobs retired by11078. A separate process started at PC/time/quanta zero,
+loaded only the saved NOR deltas and returned1/4 through original getters.
+Native English selection1 was checked at10589 and visibly rendered by10688.
+Both workers returned0, with unchanged source, image/configuration hashes and
+all protected NOR checks. Complete save states were not used by the reader.
+
+The default guarded IRQ filter and helper `120d6b81…9889` were active. Reports
+are ignored under `artifacts/devices/alcatel-ot715/held-c-final-20261005/persistence/`.
+These concurrent behavioral proofs are separate from quiet boot-speed trials.
+
 ## Confirmed native storage boundary
 
 | Original entry | Arguments and behavior |
@@ -202,3 +217,40 @@ Saving arbitrary host-written bytes, restoring RAM, observing a setter entry,
 or merely retaining the NVRAM filename does not establish this milestone.
 Unsupported transactions should expose the precise next boundary; no blanket
 storage success or replacement GUI is justified by this investigation.
+
+## Current default diagnostic-policy restart proof, October 5
+
+A new isolated writer/cold-reader pair passed with `timer0_board_clock=true`
+and `sound_diagnostics=true`. Physical Tools → Settings → Languages navigation,
+English selection, OK and C executed the original UI and apply code. The writer
+observed original `622B=01` and `6205=04` writes at phase 18128, followed by
+`541C="en"` at 18160. Native filesystem task `1860` retired all three copied
+packets at 18960/18968/18970; by 18976 NOR was in array state with no pending
+transaction or failure. Queue admission alone was not accepted as durability.
+
+The separate reader started at PC/time/quantum zero and loaded only the writer's
+NOR deltas. Original getters returned `622B=01` and `6205=04`; the initialized
+language view retained selection 1/1 and rendered English checked. The preserved
+input delta SHA-256 is
+`c61208b94cf927fb6fc756af85dba4daa26e564883b6efe69853aa14db59c4c7`;
+its loaded NOR array SHA-256 is
+`63528031dba0dea646883df89ad177742171f91bc6ba4c849fbb09d2199f4fe4`.
+Source, configuration and external firmware hashes remained unchanged, and
+every saved checkpoint retained protected NOR. Both processes exited 0;
+diagnostic process durations were 39.3615s and 42.2057s, including loading and
+observation overhead rather than measuring ordinary release boot speed.
+
+The immediately preceding default-policy writer also passed, but its reader
+stopped in the validation tool while a native menu redraw temporarily supplied
+no menu object. The helper now passively reobserves that transition instead of
+dereferencing `None`; it does not alter the phone or force a menu. All 72 focused
+tool checks passed before the complete fresh pair above was rerun. Reports,
+source guards, `input-phone.nv` and visible frames are retained under the ignored
+`artifacts/devices/alcatel-ot715/diagnostic-default-persistence-recheck-20261005/`.
+
+This establishes native user-setting persistence under the diagnostic sound
+policy, not recovery of key/game sound hardware. Unsupported sound requests
+take documented original API error paths before queue/DSP ownership. The strict
+post-DATA action 6 boundary remains unresolved; see
+[sound diagnostics](ot715-sound-diagnostics.md) and
+[frame-timer evidence](ot715-frame-timer.md). No game-save persistence is claimed.

@@ -1,4 +1,6 @@
-"""Native no-SIM wake/start sources; transport is separate from sound completion."""
+"""Native audio-before-radio sources; transport and musical EOF are separate."""
+from dataclasses import replace
+
 import pytest
 
 from ot715.dsp_boot_stream import WAKE_START, WAKE_SOURCES, WAKE_RANGES, RADIO_AFTER_WAKE
@@ -25,12 +27,14 @@ def wake_request(machine, guard):
     machine.offline_dsp_sleep.template_omissions = 0
     machine.write(0x03093965, b'\0')
     machine.write(0x03093996, b'\0')
+    machine.write(0x03094F9A, b'\1')
     machine.write(0x03094F9E, b'\0')
     machine.write(0x03094FA4, b'\1\0')
     machine.write(0x0307EB6C, b'\1')
     machine.write(0x03097922, b'\x3a\x01')
     for start, end in WAKE_RANGES:
-        machine.write(start, machine.firmware.data[start + 0x507188:end + 0x507188])
+        if start < 0x03000000:
+            machine.write(start, machine.firmware.data[start + 0x507188:end + 0x507188])
     for index, (source, word) in enumerate(zip(WAKE_SOURCES, WAKE_START)):
         machine.cpu.set_reg(1, source + 2)
         guard.word_staged(0x06003804 + 4 * index, word)
@@ -89,6 +93,65 @@ def test_exact_audio_wake_guard_reserves_once_and_only_starts_sequence_after_tra
         guard(WAKE_START)
 
 
+@pytest.mark.parametrize('inserted', [False, True])
+@pytest.mark.parametrize('packet', [WAKE_START, RADIO_AFTER_WAKE])
+def test_native_transaction_order_not_host_card_presence_authorizes_wake(guarded, inserted, packet):
+    machine, guard = guarded
+    request = wake_request if packet == WAKE_START else radio_after_wake_request
+    request(machine, guard)
+    machine.profile = replace(machine.profile, sim_inserted=inserted)
+    machine.sim_card.inserted = inserted
+    before = machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)
+    assert guard(packet)
+    assert before == (machine.cpu.snapshot(), machine.read(0x03000000, 0x200000))
+    guard.staged(packet)
+    # Changes to mutable native state cannot turn a reserved transfer into a
+    # second authorization or alter its existing delayed transport semantics.
+    with pytest.raises(Trap, match='already reserved'):
+        guard.staged(packet)
+
+
+@pytest.mark.parametrize('inserted', [False, True])
+def test_original_queued_client_calls_audio_wake_with_card_either_present_or_absent(guarded, inserted):
+    machine, guard = guarded
+    wake_request(machine, guard)
+    machine.profile = replace(machine.profile, sim_inserted=inserted)
+    machine.sim_card.inserted = inserted
+    machine.write(0x03094F9A, b'\0')
+    queue, cursor, client = 0x03093DE0, 0x03000080, 0x03093DA6
+    machine.w32(queue, cursor)
+    machine.write(cursor, b'\6')  # Native DSP-mode0 client requiring a wake.
+    machine.cpu.set_reg(1, 0xFF)
+    machine.cpu.set_reg(2, queue)
+    machine.cpu.set_reg(4, client)
+    execute_original(machine, 0xCB14, 0x14122)
+    assert machine.cpu.reg(14) == 0xCB49
+    assert machine.cpu.reg(0) == 1  # Original03CC862C classification result.
+    assert machine.read(client, 2) == b'\6\0'
+    assert machine.read(cursor, 1) == b'\xff'
+    assert machine.u32(queue) == cursor + 1
+    assert machine.read(0x03094F9A, 1) == b'\0'  # Before native14122 runs.
+
+
+@pytest.mark.parametrize('mode,client,awake', [(0, 1, 0), (0, 8, 0), (2, 6, 0),
+                                             (0, 6, 1)])
+def test_original_queue_classifier_skips_wake_for_exempt_client_or_awake_dsp(guarded, mode, client, awake):
+    machine, guard = guarded
+    wake_request(machine, guard)
+    machine.write(0x03093996, bytes((mode,)))
+    machine.write(0x03094F9A, bytes((awake,)))
+    machine.write(0x03093DA6, client.to_bytes(2, 'little'))
+    machine.cpu.set_reg(4, 0x03093DA6)
+    calls = []
+    hook = machine._code_hook(lambda uc, address, size, data: calls.append(address), 0x14122)
+    try:
+        execute_original(machine, 0xCB2E, 0xCB48)
+    finally:
+        machine.uc.hook_del(hook)
+    assert not calls
+    assert machine.read(0x03094F9A, 1) == bytes((awake,))
+
+
 @pytest.mark.parametrize('index', range(9))
 @pytest.mark.parametrize('mutation', ['source', 'value', 'missing'])
 def test_audio_wake_requires_every_original_source_word(guarded, index, mutation):
@@ -106,7 +169,8 @@ def test_audio_wake_requires_every_original_source_word(guarded, index, mutation
 
 
 @pytest.mark.parametrize('kind', ['activation', 'factory', 'omission', 'card', 'state',
-                                 'wake_flag', 'radio_flag', 'clock_flag', 'refcount', 'template'])
+                                 'wake_flag', 'awake_flag', 'radio_flag', 'clock_flag',
+                                 'refcount', 'template'])
 def test_audio_wake_rejects_other_native_paths_and_stale_context(guarded, kind):
     machine, guard = guarded
     wake_request(machine, guard)
@@ -117,27 +181,29 @@ def test_audio_wake_rejects_other_native_paths_and_stale_context(guarded, kind):
     elif kind == 'omission':
         machine.offline_dsp_sleep.config_omissions = 1
     elif kind == 'card':
-        machine.sim_card.inserted = True
+        machine.sim_card = None
     else:
         address, value = {'state': (0x03093965, b'\2'),
                           'wake_flag': (0x03094F9E, b'\1'),
+                          'awake_flag': (0x03094F9A, b'\0'),
                           'radio_flag': (0x03094FA5, b'\1'),
                           'clock_flag': (0x03094FA4, b'\0'),
                           'refcount': (0x0307EB6C, b'\2'),
                           'template': (0x03097922, b'\x3b\x01')}[kind]
         machine.write(address, value)
-    with pytest.raises(Trap, match='no-SIM continuation|clock or action context'):
+    with pytest.raises(Trap, match='audio-before-radio continuation|clock or action context'):
         guard(WAKE_START)
     assert guard.boot_stream_consumed == 0
 
 
 @pytest.mark.parametrize('reserved', [False, True])
-def test_audio_wake_checks_native_producer_code_through_delayed_completion(guarded, reserved):
+@pytest.mark.parametrize('address', [0xCD42, 0xCB2E, 0xCB44, 0xCDD4, 0x2F410,
+                                   0x03CC862C, 0x03CC8670])
+def test_audio_wake_checks_native_producer_code_through_delayed_completion(guarded, reserved, address):
     machine, guard = guarded
     wake_request(machine, guard)
     if reserved:
         guard.staged(WAKE_START)
-    address = 0xCD42
     original = machine.read(address, 1)
     try:
         machine.write(address, bytes((original[0] ^ 1,)))
@@ -182,14 +248,111 @@ def radio_after_wake_request(machine, guard):
     guard.sound_endpoint.started = True
     guard.sound_endpoint.request_id = 0
     machine.write(0x03093996, b'\1')
+    machine.write(0x03094F9A, b'\1')
     machine.write(0x03094F9E, b'\0')
     machine.write(0x03094FA4, b'\1\1')
     machine.write(0x0307EB6C, b'\2')
     machine.write(0x03098714, b'\1\3')
+    for start, end in WAKE_RANGES:
+        if start < 0x03000000:
+            machine.write(start, machine.firmware.data[start + 0x507188:end + 0x507188])
     for index, (source, word) in enumerate(zip(guard.ACTIVATION_SOURCES[1:], RADIO_AFTER_WAKE)):
         machine.cpu.set_reg(1, source + 2)
         guard.word_staged(0x06003804 + index * 4, word)
     machine.cpu.branch(0x6023)
+
+
+def pending_radio_after_wake_request(machine, guard):
+    """Captured factory suffix before the next original action6 invocation."""
+    radio_after_wake_request(machine, guard)
+    machine.write(0x03098714, b'\1\2')
+    machine.write(0x0309872B, bytes.fromhex('0058140000ffff000001'))
+    machine.write(0x03093FA4, bytes.fromhex('37040100ba1c0000'))
+    machine.write(0x030979EE, bytes.fromhex('f50458140000ff00'))
+
+
+def test_factory_suffix_can_follow_completed_wake_before_native_control_dispatch(guarded):
+    machine, guard = guarded
+    pending_radio_after_wake_request(machine, guard)
+    # Execute the unchanged state2 store, then the later state3 store, at the
+    # exact dispatcher intervals. No replacement return or forced branch.
+    machine.write(0x03098715, b'\1')
+    execute_original(machine, 0x03CD8D22, 0x03CD8D28)
+    assert machine.read(0x03098714, 2) == b'\1\2'
+    machine.cpu.branch(0x6023)
+    before = machine.cpu.snapshot(), machine.read(0x03000000, 0x200000)
+    assert guard(RADIO_AFTER_WAKE)
+    assert before == (machine.cpu.snapshot(), machine.read(0x03000000, 0x200000))
+    guard.staged(RADIO_AFTER_WAKE)
+    assert guard.activation_consumed == 1
+    machine.cpu.set_reg(1, 3)
+    execute_original(machine, 0x03CD8D60, 0x03CD8D66)
+    assert machine.read(0x03098714, 2) == b'\1\3'
+    assert guard(RADIO_AFTER_WAKE)  # Reserved transfer survives native progress.
+    guard.completed(RADIO_AFTER_WAKE)
+    assert guard.activation_inflight is None
+
+
+@pytest.mark.parametrize('inserted', [False, True])
+def test_pending_factory_suffix_uses_native_history_with_either_card_state(guarded, inserted):
+    machine, guard = guarded
+    pending_radio_after_wake_request(machine, guard)
+    machine.profile = replace(machine.profile, sim_inserted=inserted)
+    machine.sim_card.inserted = inserted
+    assert guard(RADIO_AFTER_WAKE)
+
+
+@pytest.mark.parametrize('mutation', ['control-value', 'control-completed', 'control-consumed',
+                                     'control-inflight', 'data-completed', 'data-consumed',
+                                     'data-inflight', 'endpoint-packet', 'endpoint-payload',
+                                     'endpoint-completed', 'state0', 'state1', 'state4',
+                                     'state8', 'parameters', 'start-template', 'rate-template'])
+def test_pending_factory_suffix_rejects_contradictory_stream_history_or_configuration(guarded, mutation):
+    machine, guard = guarded
+    pending_radio_after_wake_request(machine, guard)
+    mailbox, endpoint = machine.dsp_mailbox, guard.sound_endpoint
+    if mutation == 'control-value':
+        mailbox.stream_control = 3
+    elif mutation == 'control-completed':
+        mailbox.stream_control_completions = 1
+    elif mutation == 'control-consumed':
+        guard.stream_control_consumed = 1
+    elif mutation == 'control-inflight':
+        guard.stream_control_inflight = guard.STREAM_CONTROL
+    elif mutation == 'data-completed':
+        mailbox.stream_data_completions = 1
+    elif mutation == 'data-consumed':
+        guard.stream_data_consumed = 1
+    elif mutation == 'data-inflight':
+        guard.stream_data_inflight = ((0x093C,), 0)
+    elif mutation == 'endpoint-packet':
+        endpoint.packets = 1
+    elif mutation == 'endpoint-payload':
+        endpoint.payload = b'\0'
+    elif mutation == 'endpoint-completed':
+        endpoint.completions = 1
+    elif mutation.startswith('state'):
+        machine.write(0x03098715, bytes((int(mutation[-1]),)))
+    else:
+        address = {'parameters': 0x0309872C, 'start-template': 0x03093FA4,
+                   'rate-template': 0x030979EE}[mutation]
+        machine.write(address, bytes((machine.read(address, 1)[0] ^ 1,)))
+    with pytest.raises(Trap, match='completed original audio wake'):
+        guard(RADIO_AFTER_WAKE)
+    assert guard.activation_consumed == 0 and guard.activation_inflight is None
+
+
+@pytest.mark.parametrize('address', [0x03CD8D24, 0x03CD8D64, 0x03CD8EA0, 0x14298])
+def test_pending_factory_suffix_rechecks_original_startup_dispatcher_and_producer(guarded, address):
+    machine, guard = guarded
+    pending_radio_after_wake_request(machine, guard)
+    original = machine.read(address, 1)
+    try:
+        machine.write(address, bytes((original[0] ^ 1,)))
+        with pytest.raises(Trap, match='boot stream original code changed'):
+            guard(RADIO_AFTER_WAKE)
+    finally:
+        machine.write(address, original)
 
 
 def test_factory_activation_can_follow_audio_wake_without_another_wake_or_receive():
@@ -230,7 +393,8 @@ def test_native_factory_suffix_consumes_one_unused_factory_generation(guarded):
         guard(RADIO_AFTER_WAKE)
 
 
-@pytest.mark.parametrize('kind', ['startup', 'source', 'factory', 'state', 'clock', 'request'])
+@pytest.mark.parametrize('kind', ['startup', 'source', 'factory', 'state', 'clock',
+                                 'request', 'card', 'awake_flag'])
 def test_factory_suffix_cannot_overtake_wake_or_accept_stale_native_context(guarded, kind):
     machine, guard = guarded
     radio_after_wake_request(machine, guard)
@@ -243,6 +407,10 @@ def test_factory_suffix_cannot_overtake_wake_or_accept_stale_native_context(guar
         machine.factory_fallback.dsp_factory_block.completed = 0
     elif kind == 'request':
         guard.sound_endpoint.request_id = 1
+    elif kind == 'card':
+        machine.sim_card = None
+    elif kind == 'awake_flag':
+        machine.write(0x03094F9A, b'\0')
     else:
         machine.write(0x03093996 if kind == 'state' else 0x0307EB6C, b'\0')
     with pytest.raises(Trap, match='completed original audio wake|exact native batch sources|unused native factory'):

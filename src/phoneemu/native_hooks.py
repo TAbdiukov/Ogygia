@@ -68,6 +68,36 @@ class _CachedMMIOState(ctypes.Structure):
                 ("address_register", ctypes.c_uint32), ("address_addend", ctypes.c_int64)]
 
 
+class _CounterRule(ctypes.Structure):
+    _fields_ = [('offset', ctypes.c_uint64), ('addend', ctypes.c_int64),
+                ('pc', ctypes.c_uint32), ('cpsr', ctypes.c_uint32),
+                ('opcode', ctypes.c_uint32), ('code_size', ctypes.c_uint32),
+                ('address_register', ctypes.c_uint32), ('operation', ctypes.c_uint32),
+                ('poll_index', ctypes.c_uint32), ('reserved', ctypes.c_uint32)]
+
+
+class _CounterPoll(ctypes.Structure):
+    _fields_ = [('offset', ctypes.c_uint64), ('pc', ctypes.c_uint32),
+                ('value', ctypes.c_uint32), ('repeat', ctypes.c_uint32),
+                ('valid', ctypes.c_uint32)]
+
+
+class _CounterRecord(ctypes.Structure):
+    _fields_ = [('offset', ctypes.c_uint64), ('pc', ctypes.c_uint32),
+                ('cpsr', ctypes.c_uint32), ('value', ctypes.c_uint32),
+                ('repeat', ctypes.c_uint32)]
+
+
+class _CounterMMIOState(ctypes.Structure):
+    _fields_ = [('cached', ctypes.c_void_p), ('mem_read', ctypes.c_void_p),
+                ('value', ctypes.c_uint32), ('maximum', ctypes.c_uint32),
+                ('release_clear_mask', ctypes.c_uint32), ('active', ctypes.c_uint32),
+                ('base', ctypes.c_uint32), ('rule_count', ctypes.c_uint32),
+                ('poll_count', ctypes.c_uint32), ('record_count', ctypes.c_uint32),
+                ('rules', _CounterRule * 128), ('polls', _CounterPoll * 128),
+                ('records', _CounterRecord * 64)]
+
+
 class _FilteredMemoryReadState(ctypes.Structure):
     _fields_ = [("callback", ctypes.c_void_p), ("begin", ctypes.c_uint64),
                 ("end", ctypes.c_uint64), ("width_mask", ctypes.c_uint32),
@@ -148,6 +178,22 @@ def _load_library():
         library.phoneemu_cached_mmio_write.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
             ctypes.c_uint32, ctypes.c_uint64, ctypes.c_void_p]
         library.phoneemu_cached_mmio_write.restype = None
+    counter_exports = ('phoneemu_counter_mmio_size', 'phoneemu_counter_mmio_read',
+                       'phoneemu_counter_mmio_write')
+    if all(hasattr(library, name) for name in counter_exports):
+        library.phoneemu_counter_mmio_size.argtypes = []
+        library.phoneemu_counter_mmio_size.restype = ctypes.c_uint32
+        if library.phoneemu_counter_mmio_size() != ctypes.sizeof(_CounterMMIOState):
+            raise ValueError('native counter-MMIO layout differs; rebuild the helper')
+        library.phoneemu_counter_mmio_read.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+                                                      ctypes.c_uint32, ctypes.c_void_p]
+        library.phoneemu_counter_mmio_read.restype = ctypes.c_uint64
+        library.phoneemu_counter_mmio_write.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+            ctypes.c_uint32, ctypes.c_uint64, ctypes.c_void_p]
+        library.phoneemu_counter_mmio_write.restype = None
+        if hasattr(library, 'phoneemu_counter_mmio_clear_polls'):
+            library.phoneemu_counter_mmio_clear_polls.argtypes = [ctypes.c_void_p]
+            library.phoneemu_counter_mmio_clear_polls.restype = None
     if (hasattr(library, 'phoneemu_filtered_memory_read_size')
             and hasattr(library, 'phoneemu_filtered_memory_read')):
         library.phoneemu_filtered_memory_read_size.argtypes = []
@@ -632,6 +678,120 @@ class CachedMMIORead:
         self.closed = True
 
 
+class CounterMMIORead(CachedMMIORead):
+    """Opt-in, bounded counter transactions at proved single-load contexts.
+
+    The board supplies register policy, original instruction evidence and the
+    diagnostic drain. This generic helper only implements increment, peek and
+    saturating decrement of a live unsigned scalar. Every other transaction
+    uses the existing guarded callback. No clock or phone address is implied.
+    """
+    INCREMENT, DECREMENT, PEEK = 1, 2, 3
+
+    def __init__(self, uc, base, size, read_callback, write_callback):
+        super().__init__(uc, base, size, read_callback, write_callback)
+        self.counter = _CounterMMIOState(cached=ctypes.addressof(self._state),
+            mem_read=ctypes.cast(binding.uclib.uc_mem_read, ctypes.c_void_p),
+            base=base, maximum=0xFFFF)
+        self.before_slow = None
+        self._native_clear_polls = None
+
+    @property
+    def pending_reads(self):
+        return self.counter.record_count
+
+    def begin_counter(self):
+        if self.closed:
+            raise RuntimeError('Cannot arm a closed MMIO counter')
+        self.counter.active = int(self.backend == 'native')
+
+    def end_counter(self):
+        self.counter.active = 0
+
+    def clear_counter_polls(self):
+        if self._native_clear_polls is not None:
+            self._native_clear_polls(ctypes.byref(self.counter))
+            return
+        for index in range(min(self.counter.poll_count, len(self.counter.polls))):
+            self.counter.polls[index].valid = 0
+
+    def learn_counter(self, *, offset, pc, cpsr, code, address_register,
+                      address_addend, operation, value, repeat):
+        """Publish a board-proved load after its ordinary callback succeeded."""
+        if (type(offset) is not int or offset < 0 or offset + 2 > self.size or offset % 2
+                or type(pc) is not int or not 0 <= pc <= 0xFFFFFFFF
+                or type(cpsr) is not int or not 0 <= cpsr <= 0xFFFFFFFF
+                or not isinstance(code, bytes) or len(code) != (2 if cpsr & 32 else 4)
+                or pc % len(code)
+                or address_register not in _ARM_ADDRESS_REGISTERS
+                or address_register == UC_ARM_REG_PC
+                or type(address_addend) is not int or not -(1 << 31) <= address_addend < 1 << 31
+                or operation not in (self.INCREMENT, self.DECREMENT, self.PEEK)
+                or type(value) is not int or not 0 <= value <= self.counter.maximum
+                or type(repeat) is not int or not 1 <= repeat <= 0xFFFFFFFF):
+            raise ValueError('Counter MMIO requires an aligned, bounded proved load context')
+        # Independently constrain the opcode; an arbitrary supplied instruction
+        # cannot turn a fragmented or multiple load into a scalar transaction.
+        opcode = int.from_bytes(code, 'little')
+        if cpsr & 32:
+            valid = opcode & 0xF800 == 0x8800
+            rn, rd = (opcode >> 3) & 7, opcode & 7
+            displacement = ((opcode >> 6) & 31) * 2
+        else:
+            valid = opcode & 0xFFF00FFF == 0xE1D000B0
+            rn, rd = (opcode >> 16) & 15, (opcode >> 12) & 15
+            valid = valid and rn != 15 and rd != 15
+            displacement = 0
+        register = ([getattr(arm_const, f'UC_ARM_REG_R{n}') for n in range(13)]
+                    + [arm_const.UC_ARM_REG_SP, arm_const.UC_ARM_REG_LR, UC_ARM_REG_PC])[rn]
+        if not valid or register != address_register or displacement != address_addend:
+            raise ValueError('Counter MMIO instruction does not prove its address operand')
+        state = self.counter
+        poll_index = next((i for i in range(state.poll_count)
+            if state.polls[i].pc == pc and state.polls[i].offset == offset), None)
+        if poll_index is None:
+            if state.poll_count == len(state.polls):
+                return False
+            poll_index = state.poll_count
+            state.poll_count += 1
+        state.polls[poll_index] = _CounterPoll(offset, pc, value, repeat, 1)
+        rule_index = next((i for i in range(state.rule_count)
+            if state.rules[i].pc == pc and state.rules[i].cpsr == cpsr
+                and state.rules[i].offset == offset), None)
+        if rule_index is None:
+            if state.rule_count == len(state.rules):
+                return False
+            rule_index = state.rule_count
+            state.rule_count += 1
+        state.rules[rule_index] = _CounterRule(offset, address_addend, pc, cpsr,
+            opcode, len(code), address_register, operation, poll_index, 0)
+        return True
+
+    def drain_counter(self):
+        state = self.counter
+        rows = [(entry.offset, entry.pc, entry.cpsr, entry.value, entry.repeat)
+                for entry in state.records[:state.record_count]]
+        state.record_count = 0
+        return rows
+
+    def _read_slow(self, uc, offset, width):
+        try:
+            if self.before_slow is not None:
+                self.before_slow()
+        except BaseException as error:
+            if uc._hook_exception is None:
+                uc._hook_exception = error
+            uc.emu_stop()
+            return 0
+        return super()._read_slow(uc, offset, width)
+
+    def close(self):
+        self.end_counter()
+        if self.before_slow is not None:
+            self.before_slow()
+        super().close()
+
+
 class NativeHooks:
     def __init__(self, mode="auto"):
         if mode not in {"auto", "python", "native"}:
@@ -810,6 +970,55 @@ class NativeHooks:
         return cache
 
     cached_mmio_read = map_mmio
+
+    @property
+    def counter_mmio_available(self):
+        return self.cached_mmio_available and all(hasattr(self.library, name) for name in (
+            'phoneemu_counter_mmio_size', 'phoneemu_counter_mmio_read',
+            'phoneemu_counter_mmio_write'))
+
+    def map_counter_mmio(self, uc, base, size, read_callback, write_callback):
+        """Explicit opt-in mapper; ordinary map_mmio and other devices are unchanged."""
+        if not self.counter_mmio_available and self.mode != 'python':
+            # Optional extension absence must not discard an older helper's
+            # established unchanged-value DSP cache on a normal phone launch.
+            return self.map_mmio(uc, base, size, read_callback, write_callback)
+        if not callable(read_callback) or not callable(write_callback):
+            raise TypeError('MMIO read and write callbacks must be callable')
+        if uc._arch != UC_ARCH_ARM:
+            raise ValueError('Counter MMIO register guards require an ARM engine')
+        if (type(base) is not int or type(size) is not int or base < 0 or size <= 0
+                or base % 0x1000 or size % 0x1000 or base + size > 0x100000000):
+            raise ValueError('MMIO mapping must be a valid ARM page-aligned extent')
+        cache = CounterMMIORead(uc, base, size, read_callback, write_callback)
+        if not self.counter_mmio_available:
+            uc.mmio_map(base, size, cache._python_read, None, cache._python_write, None)
+            return cache
+        cache._native_clear_polls = getattr(self.library, 'phoneemu_counter_mmio_clear_polls', None)
+
+        @binding.uccallback(uc, binding.MMIO_READ_CFUNC)
+        def guarded_read(engine, offset, width, data):
+            return cache._read_slow(engine, offset, width)
+
+        @binding.uccallback(uc, binding.MMIO_WRITE_CFUNC)
+        def guarded_write(engine, offset, width, value, data):
+            if cache.before_slow is not None:
+                cache.before_slow()
+            cache.disarm()
+            cache.clear_counter_polls()
+            write_callback(engine, offset, width, value, None)
+
+        cache._state.read_callback = ctypes.cast(guarded_read, ctypes.c_void_p)
+        cache._state.write_callback = ctypes.cast(guarded_write, ctypes.c_void_p)
+        cache._state.reg_read = ctypes.cast(binding.uclib.uc_reg_read, ctypes.c_void_p)
+        error = binding.uclib.uc_mmio_map(uc._uch, base, size,
+            self.library.phoneemu_counter_mmio_read, ctypes.byref(cache.counter),
+            self.library.phoneemu_counter_mmio_write, ctypes.byref(cache.counter))
+        if error:
+            raise UcError(error)
+        uc._mmio_callbacks[(base, base + size)] = (guarded_read, guarded_write, cache, self)
+        cache.backend = 'native'
+        return cache
 
     @property
     def filtered_read_available(self):

@@ -54,6 +54,22 @@ def test_reset_origin_and_read_observation_do_not_advance_device_time():
     assert len(machine.deleted) == 5 and 'write' not in vars(machine.system)
 
 
+@pytest.mark.parametrize('pointer,descriptor', [(0x0309DB20, '08000604'), (0xFFFFFFFF, None)])
+def test_terminal_view_snapshot_observes_ram_without_claiming_sim_home(pointer, descriptor):
+    machine = Machine()
+    machine.data.update({0x030989B0: pointer.to_bytes(4, 'little'),
+        0x030989EE: b'\x02', 0x030989E4: bytes.fromhex('0102'),
+        0x0309DB20: bytes.fromhex('08000604')})
+    observer = BootMeasurement(machine)
+    observer.activate()
+    before = dict(machine.data)
+    view = observer.snapshot()['terminal_native_view']
+    assert view == dict(depth='02', stack='0102', descriptor_pointer=pointer, descriptor=descriptor)
+    assert not home_fields(machine) and 'home_visible' not in observer.events
+    assert machine.time == machine.quanta == 0 and machine.data == before
+    observer.close()
+
+
 def test_uniform_white_is_not_first_genuinely_nonblank_display():
     machine = Machine()
     observer = BootMeasurement(machine)

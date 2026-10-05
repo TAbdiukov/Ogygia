@@ -1,5 +1,111 @@
 # OT-715 instruction observer throughput
 
+## October 5 original IRQ-load batching
+
+The guarded filter now avoids host Python calls for proved original IRQ-gate
+loads. Two quiet uninterrupted fresh SIM boots reached Home at **31.561/31.276
+host seconds**, median31.418, versus **51.084/54.387** for compact history alone
+(40.4% less). All runs reached phase9536/5.501538 modeled seconds. Complete
+private CPU banks, mapped-memory/NOR hashes, bus history and startup PCM match
+the four reference/current runs below. Each filter run served782,362 original
+reads, with115 full-CPSR rules and82 distinct polling sites. No source changed
+during either trial. These are whole-phone results, not microbenchmark gains.
+
+The first prototype was substantially slower. It repeatedly recomputed live
+IRQ/FIQ routing while flushing an empty batch, and cleared82 polling-site flags
+in Python several times per architectural write. The final filter drains only
+actual pending history and uses an optional bounded generic C flag-clear loop.
+It preserves the live nesting scalar, threshold callbacks, original eligible
+outer-release replay, full diagnostics and all unproved access paths. The
+helper ABI/layout is unchanged; older helpers retain the original mapper/cache.
+OT addresses, load proofs and interrupt policy remain in its device adapter.
+
+An unchanged-source normal-window trial reached Home at **28.744 host /24.392
+modeled seconds**, first nonblank4.957/3.551, audio begin6.859/5.517 and native
+completion10.420/8.568. Animation ended10.441/8.585. These elapsed stages remain
+far from the real-phone target; the clock artwork/service wait is not repaired
+by a host optimization. No CPU work allowance, score timing or peripheral
+deadline was changed. The [elapsed opportunity experiment](ot715-elapsed-cpu-opportunities.md)
+remains non-default.
+
+A default-path confirmation before the context-only bus fallback repair reached Home at
+**29.320 host /24.158 modeled seconds**, with 28.766 process CPU seconds at
+visible Home. It used the actual window/audio backend, fresh baseline NOR,
+SIM inserted, no work meter/profile/trace/frame dumps and unchanged work budgets.
+Image loading was excluded. This confirmation is separate from the controlled
+repeated deterministic comparison above; its report records source tree
+`7219fa39670dcbd700b6346d73e985b3b30230856530529d54487f26c87428b2`
+and helper `120d6b81cfc0dc2db9093110058993d484b5561b0986e30becfa281770539889`,
+with no source change during execution.
+
+| Final default window stage | Host seconds | Modeled seconds |
+| --- | ---: | ---: |
+| First nonblank | 4.732 | 3.443 |
+| Startup audio begins | 6.881 | 5.480 |
+| Native audio completion | 10.508 | 8.532 |
+| Animation ends | 10.524 | 8.543 |
+| Home visibly rendered | 29.320 | 24.158 |
+
+After restoring the constructor's context-only diagnostic fallback, two quiet
+final-source resets reached Home in **32.858 and31.522 host seconds**, median
+**32.190**, range1.336s. Both still reached phase9536/5.501538 modeled seconds;
+full guest identity and bus histories match the preceding optimized trials,
+and startup PCM retains the SHA above. The corresponding normal-window
+confirmation reached **29.082 host /24.433 modeled seconds**. No source changed
+during these trials; their source tree is
+`53b3309a5f82731a09f00d315da1e04a8ff40387445b7a92ef6ca4cd96fcbcc8`,
+with the same helper. The median is about39.0% less than the compact-history
+Python gate path and44.1% less than the original recorder comparison. These
+final trials are separate from the preceding pair and the failed prototype.
+
+| Repaired default window stage | Host seconds | Modeled seconds |
+| --- | ---: | ---: |
+| First nonblank | 5.372 | 3.599 |
+| Startup audio begins | 6.994 | 5.558 |
+| Native audio completion | 10.726 | 8.610 |
+| Animation ends | 10.934 | 8.718 |
+| Home visibly rendered | 29.082 | 24.433 |
+
+The fallback repair affects only context-only bus users without a CPU object;
+normal emulation retains the native execution-position path. The final quiet
+reports are `final-repaired-default-*` under the same ignored evidence folder.
+
+The filter is enabled for the supported OT path after these semantic and
+whole-phone checks. `native_poll_cache=false` disables both OT read filters
+for diagnosis. Detailed MMIO/IRQ tracing and missing optional helper support
+retain the complete original callback path. See
+[load proof and restoration](ot715-native-irq-gate-read-filter.md).
+
+## October 5 bounded MMIO history
+
+Known OT transactions now retain immutable PC/CPSR/time/width/value records;
+full context dictionaries are built when requested, traced or warned. Unknown
+hardware and original polling thresholds remain strict. LG's bus is unchanged.
+
+Four sequential fresh, deterministic SIM boots compared only the observational
+recorder against `751e4a2`, alternating reference/current. Reference Home wall
+times were **57.418/57.709 s**; current **51.084/54.387 s**, median **57.564 →
+52.736 s** (8.4% less). All reached phase9536, **5.501538 modeled seconds**.
+Complete private CPU banks, mapped-memory/NOR hashes, bus histories, IRQ/timer
+state, DSP lifecycle and PCM matched. Startup WAV SHA256 remained
+`a14834207fa1621a44ca337e6d0acbc5b731e2c82a3d50a82066632c018204cd`.
+No source changed within a run. The current spread is 3.3 seconds; this modest
+gain does not establish a five-to-six-second host boot or improved early-stage
+latency. First nonblank modeled time remained1.458462 s and audio begin1.621154 s.
+
+These are whole-phone measurements on the existing i5-8250U Windows host with
+Python3.14.7 `-O`, exact-PC observers, diagnostics/frame dumping off and fresh
+isolated NOR. They are separate from the earlier contended and elapsed trials.
+The reference recorder was loaded from the committed Git object with a small
+host-only API adaptor; device/core/CPU behavior stayed current in both cases.
+Reports and comparison source are under
+`artifacts/devices/alcatel-ot715/startup-readiness-20261005/quiet-history-*` and
+`compare_history.py`; external captures are not committed.
+
+The first native IRQ-gate prototype result (85.643 s) was excluded from the
+final speed comparison; its redundant host work was subsequently repaired as
+described above. Component equivalence alone was not used to promote it.
+
 ## October 4 quiet interrupt-controller queries
 
 OT's pending-line properties now return zero before scanning all 28 source
@@ -547,3 +653,17 @@ live ownership checks is not a justified optimization. Current leading costs
 remain Python MMIO/context/diagnostic callbacks and NOR successor restoration;
 the display/window is not the dominant path in the late profile. Isolated
 benchmarks must remain separate from quiet, repeated reset-to-visible-Home runs.
+
+The final requested diagnostic profile's repeated measurements are recorded in
+[startup readiness](ot715-startup-readiness.md#final-diagnostic-configuration-october5).
+Actual-window Home ranges15.219–24.250 host seconds at7.493–7.722 compatibility
+seconds. Deterministic Home takes35.600/39.472 host seconds at5.501538 guest
+seconds with identical complete guest identity between repeats. Detailed
+tracing, cProfile, frame dumps and the instruction meter were disabled; image
+loading is outside guest reset. Host CPU times closely track wall time, so
+remaining deterministic slowness is chiefly execution/callback throughput,
+not a deliberate wall sleep. Elapsed mode additionally retains independent
+peripheral scheduling/batching sensitivity. This does not establish an ARM
+frequency, prove the real-device target or provide strict/diagnostic whole-state
+equivalence. The quiet profile and attributed historical runs must not be
+aggregated into a single speed claim.

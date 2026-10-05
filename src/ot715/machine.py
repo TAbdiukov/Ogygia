@@ -36,7 +36,21 @@ class OT715Machine(CoreMachine):
     model_id = 'alcatel-ot715'
     def __init__(self, firmware, *, trace=None, stop_at=None, native_hooks='auto',
                  output_dir=None, profile=None, nvram=None, fresh_nvram=False,
-                 read_only_nvram=False, audio_config=None, sparse_code_hooks=True):
+                 read_only_nvram=False, audio_config=None, sparse_code_hooks=True,
+                 elapsed_work_pacing=False, native_irq_gate=True,
+                 native_poll_cache_enabled=True):
+        if type(elapsed_work_pacing) is not bool:
+            raise ValueError('OT715 elapsed CPU-work pacing selection must be boolean')
+        # Experimental board/CPU opportunity coupling; defaults deliberately
+        # retain the established elapsed policy until native A/B validation.
+        self.elapsed_work_pacing = elapsed_work_pacing
+        if type(native_irq_gate) is not bool:
+            raise ValueError('OT715 native IRQ-gate selection must be boolean')
+        if type(native_poll_cache_enabled) is not bool:
+            raise ValueError('OT715 native poll cache selection must be boolean')
+        self.native_irq_gate = native_irq_gate
+        self.native_poll_cache_enabled = native_poll_cache_enabled
+        self._input_trace = trace
         self.profile = profile or OT715Profile()
         super().__init__(CPUModel('TI925T'), reset_state=ResetState(cpsr=0xD3,
                          registers=(None,) * 15 + (0,)), trace=trace,
@@ -103,7 +117,8 @@ class OT715Machine(CoreMachine):
         self.flash_bus = FlashBus(self, self.flash, mappings=[
             (0x03A00000, len(data), 0x03A00000),
             (IMAGE_BASE+VECTOR_OFFSET, len(data)-VECTOR_OFFSET, CODE_ALIAS)])
-        self.devices = Devices(self)
+        self.devices = Devices(self, trace_mmio=trace is not None and (
+            getattr(trace, 'categories', None) is None or 'mmio' in trace.categories))
         self.devices.reset_values[0x0600080C] = (self.profile.cold_memory_flags, 4)
         self.system = SystemControl(reset_cause=self.profile.reset_cause, trace=self.trace,
                                     clock_control_reset=self.profile.clock_control_reset,
@@ -121,7 +136,8 @@ class OT715Machine(CoreMachine):
         self.irq = InterruptController(trace=self.trace)
         self.irq_boundary = IRQBoundary(self)
         self.timers = Timers(irq=self.irq, trace=self.trace,
-            free_counter_ratio=self.profile.free_counter_ratio if self.profile.factory_resource_fallback else 1)
+            free_counter_ratio=self.profile.free_counter_ratio if self.profile.factory_resource_fallback else 1,
+            timer0_board_clock=self.profile.timer0_board_clock)
         self.board_events = BoardEvents(irq=self.irq, trace=self.trace, context=self.context,
                                         enabled=self.profile.factory_resource_fallback)
         adc_samples = None
@@ -181,9 +197,18 @@ class OT715Machine(CoreMachine):
         self.devices.route(0x06000824, 0x06000826, self.keypad)
         self.devices.route(0x06004014, 0x06004016, self.keypad)
         from .poll_cache import PollReadCache
+        mapper = (self.cpu.native_hooks.map_counter_mmio if native_irq_gate
+                  else self.cpu.native_hooks.map_mmio)
         cached_bus = self.map_device(0x06000000, 0x10000, self.devices, 'OT715 peripheral bus',
-                                    mapper=self.cpu.native_hooks.map_mmio)
+                                    mapper=mapper)
         self.poll_reads = PollReadCache(self, cached_bus)
+        self.poll_reads.enabled = self.poll_reads.supported and native_poll_cache_enabled
+        from .irq_gate_reads import IRQGateReads
+        self.irq_gate_reads = (IRQGateReads(self, cached_bus,
+            trace_irq=trace is not None and (getattr(trace, 'categories', None) is None
+                                            or 'irq' in trace.categories),
+            enabled=native_poll_cache_enabled) if native_irq_gate else None)
+        self.devices._gate_reads = self.irq_gate_reads
         self.lcd_bus = LCDWriteBus(trace=self.trace, context=self.context)
         for port in (LCD_COMMAND_PORT, LCD_DATA_PORT):
             self.map_device(port, LCD_PORT_PAGE_SIZE, self.lcd_bus, 'OT715 LCD write port')
@@ -216,6 +241,7 @@ class OT715Machine(CoreMachine):
         self.virtual_clock = None
         self.dsp_mailbox = None
         self.offline_dsp_sleep = None
+        self.sound_diagnostics = None
         if self.profile.factory_resource_fallback:
             from .factory_resources import FactoryResourceFallback
             from .packed_flash import PackedFlashByteLoads
@@ -230,6 +256,7 @@ class OT715Machine(CoreMachine):
                                               slice_divisor=self.profile.cpu_slice_divisor)
             self.dsp_mailbox = DspMailbox(self.frame_timer, trace=self.trace,
                 context=self.context, offline=True, guard=DspMailboxGuard(self))
+            self.frame_timer.bind_command_ready(self.dsp_mailbox.command_ready)
             from .dsp_sleep import OfflineDspSleep
             self.offline_dsp_sleep = OfflineDspSleep(self)
             for start, end in self.dsp_mailbox.MMIO_RANGES:
@@ -239,6 +266,9 @@ class OT715Machine(CoreMachine):
             self.resource_write_probe = ResourceWriteProbe(self)
             from .ui_keys import UIKeyObserver
             self.ui_key_observer = UIKeyObserver(self)
+            if self.profile.sound_diagnostics:
+                from .sound_diagnostics import SoundDiagnostics
+                self.sound_diagnostics = SoundDiagnostics(self)
             self.power_idle = PowerIdle(self)
             self.dsp.idle_request = self.power_idle.request
             self.dsp.idle_restore = self.power_idle.resume_control
@@ -415,6 +445,9 @@ class OT715Machine(CoreMachine):
         return taken
 
     def device_read(self, device, address, size):
+        gate_reads = getattr(self, 'irq_gate_reads', None)
+        if gate_reads is not None:
+            gate_reads.flush()
         poll_reads = getattr(self, 'poll_reads', None)
         if poll_reads is not None:
             poll_reads.flush()
@@ -432,9 +465,13 @@ class OT715Machine(CoreMachine):
         value = super().device_read(device, address, size)
         if poll_reads is not None and device is self.devices and self.pending is None:
             poll_reads.observe(address, size, value)
+        if gate_reads is not None and device is self.devices and self.pending is None:
+            gate_reads.observe(address, size, value)
         return value
 
     def device_write(self, device, address, size, value):
+        if (gate_reads := getattr(self, 'irq_gate_reads', None)) is not None:
+            gate_reads.before_write()
         poll_reads = getattr(self, 'poll_reads', None)
         if poll_reads is not None:
             poll_reads.flush()
@@ -444,9 +481,14 @@ class OT715Machine(CoreMachine):
         boundary = getattr(self, 'irq_boundary', None)
         if boundary is not None:
             boundary.running = True
+        gate_reads = getattr(self, 'irq_gate_reads', None)
         try:
+            if gate_reads is not None:
+                gate_reads.begin_slice()
             self.cpu.run(instructions)
         finally:
+            if gate_reads is not None:
+                gate_reads.end_slice()
             if (poll_reads := getattr(self, 'poll_reads', None)) is not None:
                 poll_reads.flush()
             if boundary is not None:
@@ -454,8 +496,15 @@ class OT715Machine(CoreMachine):
 
     def configure_host(self, settings):
         """Apply host policies without changing model-owned hardware settings."""
+        enabled = settings.get('native_poll_cache', True)
+        if type(enabled) is not bool:
+            raise ValueError('OT715 native poll cache selection must be boolean')
         self.timing_mode = settings.get('timing_mode', 'auto')
-        self.poll_reads.enabled = self.poll_reads.supported and settings.get('native_poll_cache', True)
+        self.native_poll_cache_enabled = enabled
+        self.poll_reads.flush()
+        self.poll_reads.enabled = self.poll_reads.supported and enabled
+        if self.irq_gate_reads is not None:
+            self.irq_gate_reads.set_enabled(enabled)
 
     def _frame_handler_enter(self, uc, address, size, data):
         if self.read(0x61CC, 2) == b'\xb0\xb5' and self.read(0x61F8, 2) == b'\xb0\xbd':
@@ -478,21 +527,35 @@ class OT715Machine(CoreMachine):
         from .pacing import PHASE_HZ, bounded_board_ticks
         from phoneemu.timing import HostTickClock
         waiting = bool(self.pending and self.pending[0] == 'device_wait')
-        work_ticks = (self.virtual_clock.advance_slice(self.profile.ticks_per_quantum, waiting=waiting)
-                      if self.virtual_clock else 0 if waiting else self.profile.ticks_per_quantum)
+        sleeping = bool(self.power_idle is not None and self.power_idle.sleeping)
+        no_cpu_opportunity = waiting or self.elapsed_work_pacing and sleeping
+        work_ticks = (self.virtual_clock.advance_slice(self.profile.ticks_per_quantum,
+                                                      waiting=no_cpu_opportunity)
+                      if self.virtual_clock else 0 if no_cpu_opportunity else self.profile.ticks_per_quantum)
         self.poll_reads.flush()
+        if (gate_reads := getattr(self, 'irq_gate_reads', None)) is not None:
+            gate_reads.flush()
         realtime = self._uses_elapsed_pacing(ui)
         if realtime and (self.frame_timer.enabled or self.host_clock is not None and self.host_clock.armed):
             if self.host_clock is None:
                 self.host_clock = HostTickClock(PHASE_HZ)
             self._board_tick_debt += self.host_clock.advance(True)
-            board_ticks = bounded_board_ticks(self, self._board_tick_debt)
+            # Default elapsed pacing may advance several phases for one CPU
+            # batch. This non-default experiment bounds normal catch-up by
+            # the same fractional work-phase accounting as deterministic
+            # execution. Independent devices may progress during real waits;
+            # no retrospective instruction burst is credited after wake-up.
+            opportunity = (work_ticks if self.elapsed_work_pacing
+                           and not waiting and not sleeping else None)
+            board_ticks = bounded_board_ticks(self, self._board_tick_debt,
+                                              work_ticks=opportunity)
             self._board_tick_debt -= board_ticks
         else:
             board_ticks = work_ticks
         self.time += board_ticks
-        # 0910c is the native CPU calibration reference. Feeding host callback
-        # latency into it breaks the original baseline/new*6 comparison.
+        # Timer1/0910c retains CPU-work calibration time. Independent timer0 board
+        # pacing changes only its domain, keeping the existing count policy,
+        # native SIM continuation/IRQ path and the other comparators separate.
         self.timers.advance(board_ticks, compare_ticks=work_ticks)
         self.flash.advance(board_ticks)
         self.serial.advance(board_ticks)
@@ -572,6 +635,8 @@ class OT715Machine(CoreMachine):
 
     def snapshot(self):
         self.poll_reads.flush()
+        if (gate_reads := getattr(self, 'irq_gate_reads', None)) is not None:
+            gate_reads.flush()
         return dict(machine='alcatel-ot715', firmware_sha256=self.firmware.sha256,
                     profile=self.profile.snapshot(),
                     resource_directory=self.resource_directory,
@@ -583,8 +648,15 @@ class OT715Machine(CoreMachine):
                                           if self.resource_write_probe else {'enabled': False}),
                     cpu=self.cpu.snapshot(), quanta=self.quanta, time=self.time,
                     host_pacing=dict(mode=self.timing_mode, pending_board_ticks=self._board_tick_debt,
-                                     clock=self.host_clock.snapshot() if self.host_clock else None),
+                                     clock=self.host_clock.snapshot() if self.host_clock else None,
+                                     elapsed_work_pacing=self.elapsed_work_pacing,
+                                     work_policy=('experimental board catch-up bounded by CPU phase allowance; '
+                                                  'wait/sleep advance independent devices without work credit'
+                                                  if self.elapsed_work_pacing else
+                                                  'established elapsed board catch-up independent of CPU batches')),
                     polling_cache=self.poll_reads.snapshot(),
+                    irq_gate_reads=(self.irq_gate_reads.snapshot() if self.irq_gate_reads is not None
+                                    else {'enabled': False}),
                     milestones=self.milestones, remaps=self.remaps,
                     tasks=self.tasks, context_switches=self.context_switches,
                     display=self.display.snapshot(), lcd_bus=self.lcd_bus.snapshot(),
@@ -610,6 +682,8 @@ class OT715Machine(CoreMachine):
                         work=(self.virtual_clock.snapshot() if self.virtual_clock else None),
                         limitation='quantum timing; physical frequency/selector encoding UNKNOWN'),
                     audio=self.audio.snapshot(), host_audio=self.host_audio.snapshot(),
+                    sound_diagnostics=(self.sound_diagnostics.snapshot() if self.sound_diagnostics
+                                       else {'enabled': False}),
                     comparators=self.comparators.snapshot(),
                     memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot(),
                     sim=self.sim_card.snapshot() if self.sim_card is not None else {'enabled': False},

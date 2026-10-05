@@ -40,6 +40,7 @@ class FrameTimer:
         self.action_arms = self.action_expirations = 0
         self.frame_pending = self.timer_pending = False
         self.command_service = self.command_pending = False
+        self.command_ready = None  # Derived host wiring; never saved as guest data.
         self.response_pending = False
         self.command_events = 0
         self.frame_events = self.expirations = self.arms = 0
@@ -83,8 +84,26 @@ class FrameTimer:
         if self.irq:
             self.irq.set_line(self.FRAME_SOURCE, self.frame_pending)
             self.irq.set_line(self.TIMER_SOURCE,
-                              self.timer_pending or self.command_pending or self.response_pending
+                              self.timer_pending or self.command_eligible or self.response_pending
                               or self.action_pending)
+
+    @property
+    def command_eligible(self):
+        # Native status.bit0 admits TX work without a per-word busy poll.
+        # Preserve its unread cause while the wired mailbox owns TX/RX;
+        # unrelated countdown/action/frame/response causes stay eligible.
+        return (self.command_pending
+                and (self.command_ready is None or self.command_ready()))
+
+    def bind_command_ready(self, callback):
+        if callback is not None and not callable(callback):
+            raise ValueError('OT715 command readiness must be a callable or None')
+        self.command_ready = callback
+        self.refresh_command_ready()
+
+    def refresh_command_ready(self):
+        """Recompute only IRQ eligibility after real mailbox ownership changes."""
+        self._sync_irq()
 
     def raise_response(self):
         """Called only when a modeled mailbox transaction has a real reply."""
@@ -106,8 +125,9 @@ class FrameTimer:
             # bit15 says empty. Source0 combines independent command/countdown
             # causes; neither may overwrite the other before consumption.
             frame = address == self.FRAME_STATUS
+            command = self.command_eligible
             value = (int(self.frame_pending) if frame else
-                     (8 * int(self.timer_pending)) | int(self.command_pending) |
+                     (8 * int(self.timer_pending)) | int(command) |
                      (2 * int(self.response_pending)) | (4 * int(self.action_pending)))
             pending = bool(value)
             value = value if pending else 0x8000
@@ -115,7 +135,8 @@ class FrameTimer:
                 self.frame_pending = False
             else:
                 self.timer_pending = False
-                self.command_pending = False
+                if command:
+                    self.command_pending = False
                 self.response_pending = False
                 self.action_pending = False
             self._sync_irq()
@@ -271,6 +292,7 @@ class FrameTimer:
                     action_arms=self.action_arms, action_expirations=self.action_expirations,
                     frame_pending=self.frame_pending, timer_pending=self.timer_pending,
                     command_service=self.command_service, command_pending=self.command_pending,
+                    command_eligible=self.command_eligible,
                     response_pending=self.response_pending,
                     command_events=self.command_events,
                     frame_events=self.frame_events, expirations=self.expirations, arms=self.arms,

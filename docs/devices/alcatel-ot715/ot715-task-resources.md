@@ -57,7 +57,7 @@ All numeric values are decimal unless prefixed by `0x`.
 | `301F` | 4 | Minimum valid capacity: `03C8B842` always initializes four three-byte entries and four ordering bytes. Zero/one are not valid substitutes. |
 | `3020`, `3021` | u16 1 each | Positive timer magnitudes used by `03C85382` with native unit selector three. |
 | `3022` | 0 | Explicit selector-zero branch; raw code also distinguishes one and two. |
-| `3024` | 0 | Clears optional encoded capability-group bits 0–4, e.g. `03CE4E64`. |
+| `3024` | 0 | Clears encoded capability-group bits 0–4, e.g. `03CE4E64`. RF band configuration is a strong inference; actual board mask remains unknown. |
 | `3025` | 1 | `03F1FCA4` forms unit-three interval `10*value`. |
 | `3026` | 1 | Selects compiled u16 table entry one at `03CB2DE0`; selector zero would instead produce 704. |
 | `3027` | 1 | Chooses existing class-one six-byte table row; native copy and bit packing remain unchanged. See below. |
@@ -77,6 +77,16 @@ GPRS multislot class one in
 This is a **STRONG INFERENCE** about the selector, with confirmed native bounds
 and packing. The emulator neither asserts network registration nor transmits RF.
 The all-zero row zero was not treated as a proved offline-disable profile.
+
+The current zero `3024` policy also reaches native RF initialization through
+`CF6B2C -> message3619+20 -> CAEE42 -> 030B2F34 -> message2626+10`.
+Its low nibble selects an original early return before tag20/21/22 resource
+opens. Home long-C shutdown subsequently releases their zero cached handles
+and reaches native error20/B420. This is a limitation of the tentative profile,
+not a missing initialization event. Band/capability consumers and exact
+provenance are recorded in [the reset evidence](ot715-dsp-radio-reset.md).
+No nonzero band mask or missing tuning payload is inferred merely to force
+those opens; native ownership remains unresolved.
 
 ## Guards and native validation
 

@@ -190,6 +190,27 @@ through execution, not just its configuration byte. Its separate successful
 capture is `milestones-source-final-joystick-20261005`, and does not erase the
 projectile-audio failure in the complete game-control report.
 
+## Default IRQ-filter revalidation, October 5
+
+A new uninterrupted fresh reset with the default guarded IRQ read filter
+reached state40 and original initializer `03EEC6D8` at phase11016. Five native
+update/render pairs and changing LCD output completed by11772. Physical
+6/4/2/8 reached actions15/13/11/17 and moved by `(0,-2)`, `(0,+2)`, `(-2,0)`,
+`(+2,0)` against equal-work no-key branches retaining `(16,96)`.
+
+Digit5 reached action14 at `03EE519A` and native projectile `03EE5110`, then
+stopped at unknown factory sound170C. The complete runner correctly failed;
+this is not a claim of complete game/audio support. A separate joystick-only
+continuation from that fresh healthy VERSION2 archive compared eight phones
+with identical initial CPU/RAM/NOR/IRQ/timer/time state. All four physical
+arrows reached original actions4/3/5/2 and returned to `03EE52A6`; each
+22-quantum key/no-key pair retained `(16,96)`, confirming disabled movement.
+
+These are behavioral validations under concurrent test load, not performance
+measurements. Source, external image, configuration, checkpoint and protected
+NOR checks remained unchanged. Ignored reports are under
+`artifacts/devices/alcatel-ot715/held-c-final-20261005/game/` and `joystick/`.
+
 ## Earlier capture evidence and limits
 
 Ignored captures and summaries are in
@@ -207,3 +228,40 @@ Key-tone HLE remains silent; no claim is made about audible game sound,
 gameplay, saved scores or settings persistence. This run neither sends SMS
 nor initiates calls or real network traffic. No additional LG regression or
 production behavior change was needed for this exploration.
+
+## Default diagnostic-policy revalidation, October 5
+
+The fresh-reset game runner now **passes `MILESTONE_GAME_START` and all five
+numeric controls** with the current `timer0_board_clock=true` and
+`sound_diagnostics=true` defaults. It used physical contacts from reset through
+Home, Games, Killer Expo, New game and the introduction. Original initializer
+`03EEC6D8` reached state `40` at phase 16808; five native update/render pairs
+and changed LCD pixels were present by phase 17920. This is firmware gameplay,
+with unsupported sound requests declined separately by the
+[diagnostic sound policy](ot715-sound-diagnostics.md).
+
+Independent key/no-input comparisons began with identical CPU, RAM, NOR, IRQ,
+timer and keypad state. Each no-input branch ran its paired input branch's exact
+21–23 quanta and retained `(16,96)`:
+
+| Physical digit | Original action | Position difference from no input |
+| --- | --- | --- |
+| 6 | 15 | `(0,-2)` |
+| 4 | 13 | `(0,+2)` |
+| 2 | 11 | `(-2,0)` |
+| 8 | 17 | `(+2,0)` |
+| 5 | 14 | `(0,0)`; original projectile producer `03EE5110` executed |
+
+All five original `03EE519A` handlers returned. Digit 5's native fire flag became
+9; its formerly blocking sound request was declined before sound ownership,
+not replaced by a fabricated `170C` byte. Four further arrow/no-input pairs
+consumed actions 4/3/5/2 and returned with unchanged coordinates, preserving the
+disabled joystick fallback. Protected NOR, external image and recorded source
+guards passed. The ignored reports and branch captures are in
+`artifacts/devices/alcatel-ot715/diagnostic-default-milestones-20261005/game/`.
+
+This supersedes the earlier digit 5 failure for the **diagnostic policy only**.
+Audible projectile/key effects and their strict DSP lifecycle remain unproved;
+the strict post-DATA action 6 ordering boundary described in
+[frame-timer evidence](ot715-frame-timer.md) is still unresolved. These heavily
+observed milestone runs are not normal release-speed measurements.

@@ -12,9 +12,19 @@ SIM TX/RX deadlines similarly require native consumption between bytes.
 PHASE_HZ = '5200/3'
 
 
-def bounded_board_ticks(machine, debt):
+def bounded_board_ticks(machine, debt, *, work_ticks=None):
+    """Clip elapsed catch-up at real pending events and optional CPU opportunity.
+
+    ``work_ticks`` is an experimental compatibility allowance, not committed
+    instructions or oscillator cycles. A normal CPU batch can fund only that
+    many board phases. A proved device wait or native sleep passes None:
+    independent devices must still complete while the CPU cannot do work.
+    No unused CPU allowance is banked across those waits.
+    """
     if type(debt) is not int or debt < 0:
         raise ValueError('OT715 board tick debt must be a nonnegative integer')
+    if work_ticks is not None and (type(work_ticks) is not int or work_ticks < 0):
+        raise ValueError('OT715 CPU opportunity ticks must be a nonnegative integer or None')
     timer = machine.frame_timer
     distance = timer.frame_ticks - timer.ticks % timer.frame_ticks
     # Acknowledgement, rather than ISR return, releases the next frame edge.
@@ -45,6 +55,11 @@ def bounded_board_ticks(machine, debt):
         deadlines += [(machine.dsp_mailbox, 'due'), (machine.dsp_mailbox, 'selftest_due')]
         if machine.dsp_mailbox.sound_publishable:
             deadlines.append((machine.dsp_mailbox, 'sound_due'))
+    compare_timers = getattr(machine, 'timers', None)
+    if compare_timers is not None:
+        timer0_due = compare_timers.timer0_deadline()
+        if timer0_due is not None:
+            limit = min(limit, timer0_due)
     for device, name in deadlines:
         due = getattr(device, name)
         if due is not None:
@@ -52,4 +67,4 @@ def bounded_board_ticks(machine, debt):
     operation = machine.flash.pending
     if operation is not None and not operation.finished:
         limit = min(limit, max(0, operation.ready_at - machine.flash.time))
-    return min(debt, limit)
+    return min(debt, limit) if work_ticks is None else min(debt, limit, work_ticks)

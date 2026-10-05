@@ -176,9 +176,20 @@ class BootMeasurement:
                 self.mark('home_visible', criterion='committed native Home return, native view, LCD writes/pixels changed from live GRAM at Home entry; physical input validated separately')
 
     def snapshot(self):
+        # RAM-only terminal observation distinguishes a native no-SIM view from
+        # a stalled SIM-present Home predicate without promoting a milestone.
+        # Do not read MMIO or change the original completion/return criteria.
+        machine = self.machine
+        pointer = machine.u32(0x030989B0)
+        view = dict(depth=machine.read(0x030989EE, 1).hex(),
+                    stack=machine.read(0x030989E4, 2).hex(),
+                    descriptor_pointer=pointer,
+                    descriptor=(machine.read(pointer, 4).hex()
+                                if 0x03000000 <= pointer <= 0x031FFFFC else None))
         return dict(origin='first PC0 execution after image load/constructor',
                     events=self.events, selector_history=self.selectors,
                     native_calibration=self.calibrations,
+                    terminal_native_view=view,
                     guest_time_conversion='compatibility phases * 3/5200; electrical time sources unverified',
                     last=self._stamp())
 

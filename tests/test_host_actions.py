@@ -13,9 +13,12 @@ from ot715.window import OT715Window
 def test_bundled_guides_keep_each_verified_phone_route_separate():
     lg = host_actions.language_guide('lg-w5200')
     ot = host_actions.language_guide('alcatel-ot715')
-    assert any('F1 (Menu) > phone 4 (Settings) > phone 3 (Phone settings) > phone 4 (Language)' in step for step in lg)
+    assert any('F1 > click phone 4 > phone 3 > phone 4 (Language)' in step for step in lg)
     assert any('Tools' in step for step in ot)
-    assert any('Backspace (C)' in step and 'saves' in step for step in ot)
+    assert any('phone 6 (Settings), then phone 4 (Language)' in step for step in ot)
+    assert any('Up x2 > Enter > Backspace (C) to save' in step for step in ot)
+    assert any('Down once > Enter (OK)' in step for step in lg)
+    assert len(lg) <= 4 and len(ot) <= 4
     assert not any('Tools' in step for step in lg)
     assert host_actions.language_guide('../alcatel-ot715') is None
 
@@ -67,7 +70,7 @@ def click(ui, rect):
     return ui.poll()
 
 
-def test_top_menu_has_no_visible_reset_sim_toolbar_and_closes_owned_contacts(ui):
+def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui):
     pg = ui.pg
     pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
     assert ui.poll()
@@ -75,7 +78,37 @@ def test_top_menu_has_no_visible_reset_sim_toolbar_and_closes_owned_contacts(ui)
     assert ui.menu_group == 'phone' and ui.menu_open
     assert not ui.keymap.pressed and not ui.host_commands
     ui.present()
-    assert set(ui.menu_tabs) == {'file', 'emulation', 'phone'}
+    assert set(ui.menu_tabs) == {'file', 'emulation', 'phone', 'sim'}
+    assert set(ui.phone_items) == {'reset', 'language'}
+    assert set(ui.sim_items) == {'sim'}
+
+
+@pytest.mark.parametrize('inserted', [False, True])
+@pytest.mark.parametrize('method', ['mouse', 'keyboard'])
+def test_sim_menu_toggles_only_host_card_action(ui, inserted, method):
+    ui.set_sim_state(inserted, available=True)
+    click(ui, ui.menu_tabs['sim'])
+    assert ui.menu_group == 'sim' and ui.menu_open
+    assert ui.sim_label == ('Eject SIM (F9)' if inserted else 'Insert SIM (F9)')
+    if method == 'mouse':
+        click(ui, ui.sim_items['sim'])
+    else:
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RETURN))
+        assert ui.poll() == []
+    assert list(ui.host_commands) == ['sim_toggle']
+    assert ui.sim_inserted == inserted and not ui.keymap.pressed and not ui.menu_open
+
+
+def test_sim_group_keyboard_navigation_and_unavailable_state(ui):
+    ui.set_sim_state(False, available=False)
+    click(ui, ui.menu_tabs['phone'])
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
+    assert ui.poll() == [] and ui.menu_group == 'sim'
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RETURN))
+    assert ui.poll() == [] and not ui.host_commands and ui.sim_label == 'SIM unavailable'
+    assert ui.menu_open
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
+    assert ui.poll() == [] and ui.menu_group == 'file'
 
 
 def test_language_help_is_host_only_and_blocks_phone_and_state_shortcuts(ui):

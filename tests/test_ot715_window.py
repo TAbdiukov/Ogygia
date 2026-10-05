@@ -238,10 +238,10 @@ def test_focus_loss_releases_window_keys_and_ignores_os_repeats(window):
 @pytest.mark.parametrize('inserted', [False, True])
 def test_sim_button_requests_restart_once_and_preserves_card_until_host_handles_it(window, inserted):
     window.sim.inserted = inserted
-    window.menu_open, window.menu_group = True, 'phone'
+    window.menu_open, window.menu_group = True, 'sim'
     pg, pos = window.pg, window.toolbar_actions['sim'].center
     for _ in range(2):
-        window.menu_open, window.menu_group = True, 'phone'
+        window.menu_open, window.menu_group = True, 'sim'
         post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() == ('eject_sim_requested' if inserted else 'insert_sim_requested')
     assert window.sim.inserted == inserted and not window.keypad.pressed
@@ -249,11 +249,11 @@ def test_sim_button_requests_restart_once_and_preserves_card_until_host_handles_
     replacement = Keypad()
     window.rebind(SimpleNamespace(frames={}), replacement,
                   sim=SimpleNamespace(inserted=not inserted, operator_name='Test'))
-    window.menu_open, window.menu_group = True, 'phone'
+    window.menu_open, window.menu_group = True, 'sim'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() is None
     post(window, pg.MOUSEBUTTONUP, button=1, pos=pos)
-    window.menu_open, window.menu_group = True, 'phone'
+    window.menu_open, window.menu_group = True, 'sim'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=pos)
     assert window.take_action() == ('insert_sim_requested' if inserted else 'eject_sim_requested')
     assert not old_keypad.pressed and not replacement.pressed
@@ -263,7 +263,7 @@ def test_reset_and_disabled_sim_are_host_actions_without_phone_keys(window):
     pg = window.pg
     window.rebind(frame_display(), Keypad(), sim=None)
     assert not window.sim_available and window.sim_label == 'SIM unavailable'
-    window.menu_open, window.menu_group = True, 'phone'
+    window.menu_open, window.menu_group = True, 'sim'
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.toolbar_actions['sim'].center)
     assert window.take_action() is None
     post(window, pg.MOUSEBUTTONUP, button=1, pos=(0, 0))

@@ -26,7 +26,8 @@ def guarded(firmware, tmp_path):
               + DspMailboxGuard.PARAMETER_RANGES + DspMailboxGuard.ACTIVATION_RANGES
               + DspMailboxGuard.BOOT_STREAM_RANGES + DspMailboxGuard.STREAM_CONTROL_RANGES
               + DspMailboxGuard.STREAM_DATA_RANGES + DspMailboxGuard.STREAM_STOP_RANGES
-              + DspMailboxGuard.STREAM_RELEASE_RANGES + DspMailboxGuard.AUDIO_DISABLE_RANGES)
+              + DspMailboxGuard.STREAM_RELEASE_RANGES + DspMailboxGuard.AUDIO_DISABLE_RANGES
+              + DspMailboxGuard.RADIO_RESET_RANGES)
     ranges += tuple((start, end, delta) for start, end, delta in SoundEndpoint.RANGES
                     if start < 0x03000000)
     ranges += SoundCleanupGuard.RANGES
@@ -209,6 +210,16 @@ def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, pa
         machine.write(0x0307ECEE, b'\x5e\x03\0\0\0\0')
         guard.transmitted_words = {index: (0x0307ECEE + index * 2, value)
                                    for index, value in enumerate(packet)}
+        machine.cpu.branch(0x6023)
+    if packet == guard.RADIO_RESET:
+        # Isolated captured post-producer flags; original template/producer
+        # execution and delayed transport are tested in the reset suite.
+        machine.write(guard.RADIO_RESET_SOURCE, b'\x34\1')
+        machine.write(0x03093996, b'\0')
+        machine.write(0x03093998, b'\0')
+        machine.w32(0x03093968, 0x03CB9481)
+        machine.write(0x03098624, b'\1')
+        guard.transmitted_words = {0: (guard.RADIO_RESET_SOURCE, 0x0134)}
         machine.cpu.branch(0x6023)
     if packet in (guard.SOUND_PARAMETER, guard.SOUND_BATCH):
         sound = machine.factory_fallback.sound_resources

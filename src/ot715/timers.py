@@ -27,7 +27,10 @@ class Timers:
     TIMEBASE = 0x0600D000
     COUNTER_MASK = (1 << 48) - 1
 
-    def __init__(self, irq=None, trace=None, *, free_counter_ratio=1):
+    def __init__(self, irq=None, trace=None, *, free_counter_ratio=1,
+                 timer0_board_clock=False):
+        if type(timer0_board_clock) is not bool:
+            raise ValueError('OT715 timer0 board clock selection must be boolean')
         if type(free_counter_ratio) not in (int, str):
             raise ValueError('OT715 free-counter ratio must be a positive integer or rational string')
         try:
@@ -40,6 +43,10 @@ class Timers:
         self.free_counter_remainder = 0
         self.irq = irq
         self.trace = trace
+        # Optional compatibility timing domain, not an established prescaler.
+        # Timer1's native CPU calibration remains on CPU-work time; timer0's
+        # SIM continuation/timeout can instead follow independent board time.
+        self.timer0_board_clock = timer0_board_clock
         self.ticks = 0
         self.compare_ticks = 0
         self.counter = 0
@@ -142,16 +149,17 @@ class Timers:
             ticks * self.free_counter_numerator + self.free_counter_remainder,
             self.free_counter_denominator)
         self.counter = (self.counter + counts) & self.COUNTER_MASK
-        if not compare_ticks:
-            return
         for index, channel in enumerate(self.channels):
+            channel_ticks = ticks if index == 0 and self.timer0_board_clock else compare_ticks
+            if not channel_ticks:
+                continue
             if not channel.control & 0x80:
                 continue
             # Counter counts down. Compare targets are explicitly programmed as
             # current-delta by the original timer drivers. Prescaler is unknown.
             period = channel.reload + 1
             old = channel.counter % period
-            channel.counter = (old - compare_ticks) % period
+            channel.counter = (old - channel_ticks) % period
             for compare, enable in enumerate((0x0800, 0x4000)):
                 if not channel.control & enable or channel.compare[compare] >= period:
                     continue
@@ -159,14 +167,37 @@ class Timers:
                 if distance == 0:
                     distance = period
                 bit = 2 << compare
-                if distance <= compare_ticks and not channel.status & bit:
+                if distance <= channel_ticks and not channel.status & bit:
                     channel.status |= bit
                     self._event("compare_match", timer=index, compare=compare,
                                 source=self.SOURCES[index], value=channel.compare[compare])
             self._sync_irq(index)
 
+    def timer0_deadline(self):
+        """Board-phase distance to its next new enabled comparator cause.
+
+        A latched cause must not freeze independent devices while firmware
+        masks or services that IRQ. Its normal status/disable acknowledgement
+        still controls rearming. Equal counter/target means the next wrap,
+        consistently with advance(); reads never consume time.
+        """
+        if not self.timer0_board_clock:
+            return None
+        channel = self.channels[0]
+        if not channel.control & 0x80:
+            return None
+        period = channel.reload + 1
+        distances = [((channel.counter - channel.compare[index]) % period or period)
+                     for index, enable in enumerate((0x0800, 0x4000))
+                     if channel.control & enable and not channel.status & (2 << index)
+                     and channel.compare[index] < period]
+        return min(distances, default=None)
+
     def snapshot(self) -> dict:
         return dict(ticks=self.ticks, compare_ticks=self.compare_ticks, counter=self.counter,
+                    timer0_board_clock=self.timer0_board_clock,
+                    timer0_clock_domain='board' if self.timer0_board_clock else 'cpu_work',
+                    timer0_clock_ticks=self.ticks if self.timer0_board_clock else self.compare_ticks,
                     free_counter_ratio=f'{self.free_counter_numerator}/{self.free_counter_denominator}',
                     free_counter_remainder=self.free_counter_remainder,
                     channels=[dict(control=c.control, status=c.status, reload=c.reload,

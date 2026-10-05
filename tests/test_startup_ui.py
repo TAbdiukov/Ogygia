@@ -121,7 +121,7 @@ def test_sim_button_and_state_label_leave_phone_input_unchanged(startup_ui):
     ui, now = startup_ui
     pg = ui.pg
     before = lcd_pixels(ui)
-    ui.menu_open, ui.menu_group = True, "phone"
+    ui.menu_open, ui.menu_group = True, "sim"
     for _ in range(2):
         pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=ui.sim_button.center))
     assert ui.poll() == []
@@ -158,7 +158,8 @@ def test_actions_live_beside_emulation_and_labels_fit(tmp_path, monkeypatch, sca
         assert all(rect.top == ui.menu_button.top for rect in tabs)
         assert ui.screen.get_rect().contains(ui.menu_rect)
         assert ui.sim_button.contains(ui.small.render(ui.sim_label, True, "white").get_rect(center=ui.sim_button.center))
-        assert set(ui.phone_items) == {'delete_nvram', 'reset', 'sim', 'language'}
+        assert set(ui.phone_items) == {'delete_nvram', 'reset', 'language'}
+        assert set(ui.sim_items) == {'sim'}
         assert not ui.menu_open
         assert len(ui.buttons) == 28
     finally:

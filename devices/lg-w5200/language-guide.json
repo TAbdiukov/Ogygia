@@ -1,12 +1,10 @@
 {
   "device_id": "lg-w5200",
   "steps": [
-    "Start from the phone's main screen. Wait for each menu to finish opening.",
-    "F1 (Menu) > phone 4 (Settings) > phone 3 (Phone settings) > phone 4 (Language).",
-    "Use Up/Down to select the language, then Enter (OK) to confirm.",
-    "For English from Russian: Down once, then Enter.",
-    "Backspace (C) returns to the previous screen. The phone saves the choice.",
-    "Numbers above are phone keypad digits; click them or use the matching PC numpad positions."
+    "Main screen: F1 > click phone 4 > phone 3 > phone 4 (Language).",
+    "English from Russian: Down once > Enter (OK).",
+    "Other languages: Up/Down > Enter. Backspace (C) goes back.",
+    "Click the phone digits above; wait for each screen."
   ],
   "evidence": "docs/devices/lg-w5200/language-settings.md"
 }

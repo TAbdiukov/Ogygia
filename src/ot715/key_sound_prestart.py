@@ -32,9 +32,9 @@ def _source(stream, request):
              and m.u32(0x0307EBD0) == 5000
              and m.read(0x0309872C, 8) == struct.pack('<IHH', 5000, 0xFFFF, request << 8)
              and m.read(0x03098738, 1) == b'\0'
-             and descriptor[1:4] == (0, 0, 0))
+             and stream._new_ring_origin(allocation, descriptor))
     if not valid:
-        raise Trap('OT715 prestart cancellation lacks its untouched generated source and empty ring')
+        raise Trap('OT715 prestart cancellation lacks its untouched generated source and owned ring origin')
     return allocation
 
 
@@ -47,10 +47,13 @@ def setup_armed(stream, address):
             or m.u32(cpu.reg(13) + 4) != 0x03CD8687):
         return False
     m, cpu = _context(stream, address)
+    if (stream.phase == 'started' and stream.inflight == stream.CONTROL
+            or stream.phase == 'controlled' and stream.inflight is None):
+        return _replacement_setup_armed(stream, cpu)
     candidate = stream.prestart_cancel
     deadline, request = cpu.reg(4), m.read(0x03098733, 1)[0]
     if (stream.phase != 'idle' or stream.inflight is not None or stream.reply_pending
-            or stream._terminal_count() != stream.starts or stream.releases != stream.starts
+            or stream._terminal_count() != stream.starts or stream.releases != stream._serviced_count()
             or stream.prestart_cancellations != stream.prestart_releases
             or stream.prestart_update is not None
             or stream.prestart_setup is not None
@@ -75,6 +78,96 @@ def setup_armed(stream, address):
     return True
 
 
+def _replacement_setup_armed(stream, cpu):
+    """Original state2 cancellation can replace setup before any DATA."""
+    m = stream.machine
+    allocation, descriptor = stream._allocation()
+    request = m.read(0x03098733, 1)[0]
+    # CONTROL may complete before or after the same original setup arm. Both
+    # orders retain the owned, unconsumed FIFO and precede the first DATA.
+    control_owned = (stream.phase == 'started' and stream.inflight == stream.CONTROL
+        and not stream.delivered and m.dsp_mailbox.active == stream.CONTROL
+        and stream.controls == stream.starts - 1
+        or stream.phase == 'controlled' and stream.inflight is None
+        and stream.delivered and m.dsp_mailbox.active is None and stream.controls == stream.starts)
+    if (stream.replacement_setup is not None or stream.reply_pending
+            or not control_owned
+            or stream._terminal_count() != stream.starts - 1
+            or stream.stops != stream._serviced_count() - 1
+            or stream.releases != stream._serviced_count() - 1
+            or stream.started_configured != ('started_configuration', stream.starts, stream.request_id)
+            or request != (stream.request_id + 1) & 255
+            or m.factory_fallback.key_sound_resources.packed != stream.row_generation + 1
+            or stream.started_update is not None or stream.prestart_update is not None
+            or stream.prestart_setup is not None or stream.prestart_cancel is not None
+            or m.u32(cpu.reg(13) + 12) != CALLER or cpu.reg(5) != 0x03093D6C
+            or m.read(0x03094FA4, 2) != b'\1\1' or m.read(0x0307EB6C, 1) != b'\2'
+            or m.read(0x03093DA4, 2) != bytes(2) or m.read(0x03093DA8, 1) != b'\6'
+            or cpu.reg(4) != m.u32(0x03093DAC) or cpu.reg(4) >= 0x297000
+            or not stream._unconsumed_source()):
+        raise Trap('OT715 replacement setup lacks its original pre-DATA CONTROL transaction')
+    stream.replacement_setup = dict(old_generation=stream.starts, old_request=stream.request_id,
+        generation=m.factory_fallback.key_sound_resources.packed, request=request,
+        stack=cpu.reg(13), allocation=allocation, ring=tuple(descriptor[1:4]),
+        fifo=stream._pending_bytes())
+    return True
+
+
+def replacement_start(stream, packet):
+    witness, m = stream.replacement_setup, stream.machine
+    if witness is None:
+        return False
+    allocation, descriptor = stream._allocation()
+    if (stream.phase != 'controlled' or stream.inflight is not None or stream.reply_pending
+            or stream.controls != stream.starts
+            or (witness['old_generation'], witness['old_request']) != (stream.starts, stream.request_id)
+            or packet[6] >> 8 != witness['request']
+            or m.factory_fallback.key_sound_resources.packed != witness['generation']
+            or stream._terminal_count() != stream.starts - 1
+            or allocation != tuple(witness['allocation'])
+            or descriptor[1:4] != tuple(witness['ring'])
+            or stream._pending_bytes() != witness['fifo']
+            or not stream._unconsumed_source()):
+        raise Trap('OT715 replacement START lacks its completed CONTROL and owned untouched prefix')
+    return True
+
+
+def replacement_cancel_started(stream, address):
+    """Bind state1 cancellation to the still active preceding DSP request.
+
+    Original setup can overwrite the native driver request before its START;
+    the subsequent state1 callback still stops the preceding CONTROL stream.
+    Neither request has sent DATA, and the owned FIFO is unchanged.
+    """
+    witness, m = stream.replacement_setup, stream.machine
+    if witness is None or m.read(0x03098714, 2) != b'\1\1':
+        return False
+    m, cpu = _context(stream, address)
+    if (stream.phase != 'controlled' or stream.inflight is not None or stream.reply_pending
+            or stream.cancel_candidate is not None or stream.controls != stream.starts
+            or stream._terminal_count() != stream.starts - 1
+            or stream.stops != stream._serviced_count() - 1
+            or stream.releases != stream._serviced_count() - 1
+            or (witness['old_generation'], witness['old_request']) != (stream.starts, stream.request_id)
+            or m.factory_fallback.key_sound_resources.packed != witness['generation'] + 1
+            or cpu.reg(14) != CALLER or cpu.reg(13) != witness['stack']
+            or tuple(cpu.reg(i) for i in (0, 1, 4, 5)) != (1, 0x03098714, 0x03098734, 0)
+            or m.u32(cpu.reg(13) + 4) != 0x03093D6C
+            or m.u32(cpu.reg(13) + 12) != CALLER or m.u32(0x03093D74) != 0x03CD8689
+            or m.read(0x03098733, 1)[0] != witness['request']
+            or m.read(0x03094FA4, 2) != b'\1\1' or m.read(0x0307EB6C, 1) != b'\2'
+            or m.read(0x03093DA4, 2) != b'\1\0'
+            or stream._allocation()[0] != tuple(witness['allocation'])
+            or stream._allocation()[1][1:4] != tuple(witness['ring'])
+            or stream._pending_bytes() != witness['fifo'] or not stream._unconsumed_source()):
+        raise Trap('OT715 replacement cancellation lacks its original state1 callback and preceding CONTROL')
+    stream.cancel_candidate = dict(generation=stream.starts, request=stream.request_id,
+        driver_request=witness['request'], stack=cpu.reg(13), allocation=stream.allocation,
+        cursor=stream.read_cursor, armed=False, stopped=False, returned=False)
+    stream.replacement_setup = None
+    return True
+
+
 def cancel_started(stream, address):
     m, cpu = stream.machine, stream.machine.cpu
     if stream.phase != 'idle' or m.read(0x03098714, 2) != b'\1\1':
@@ -87,7 +180,7 @@ def cancel_started(stream, address):
     if (setup is None or stream.prestart_cancel is not None
             or stream.inflight is not None or stream.reply_pending
             or stream.cancel_candidate is not None
-            or stream._terminal_count() != stream.starts or stream.releases != stream.starts
+            or stream._terminal_count() != stream.starts or stream.releases != stream._serviced_count()
             or stream.prestart_cancellations != stream.prestart_releases
             or cpu.reg(14) != CALLER or cpu.reg(13) != setup['stack']
             or tuple(cpu.reg(i) for i in (0, 1, 4, 5)) != (1, 0x03098714, 0x03098734, 0)
@@ -226,9 +319,9 @@ def configuration_generation(stream):
             or not candidate['reserved'] or not owns_release
             or stream.phase != 'idle' or stream.reply_pending
             or stream._terminal_count() != stream.starts
-            or stream.starts != stream.stops or stream.starts != stream.releases
-            or stream.starts != stream.replies + stream.cancelled
-            or stream.starts != stream.acknowledgements + stream.cancelled
+            or stream._serviced_count() != stream.stops or stream._serviced_count() != stream.releases
+            or stream._serviced_count() != stream.replies + stream.cancelled
+            or stream._serviced_count() != stream.acknowledgements + stream.cancelled
             or stream.cleanup.candidate is not None or stream.cleanup.queued
             or stream.cleanup.inflight is not None
             or stream.row_generation != candidate['generation']

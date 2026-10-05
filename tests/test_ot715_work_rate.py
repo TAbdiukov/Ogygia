@@ -77,12 +77,18 @@ def test_subinstruction_slices_are_rejected_without_losing_fractional_credit():
     assert clock.work_remainder == 0
 
 
-def test_default_settings_keep_old_state_configuration_identity():
-    default = state.configuration(SimpleNamespace(profile=OT715Profile()))
+def test_default_requested_work_keeps_state_configuration_identity():
+    def configuration(profile):
+        return state.configuration(SimpleNamespace(profile=profile,
+            elapsed_work_pacing=False, native_irq_gate=True,
+            native_poll_cache_enabled=True))
+
+    default = configuration(OT715Profile())
     assert 'cpu_work_scale' not in default and 'cpu_slice_divisor' not in default
-    explicit = state.configuration(SimpleNamespace(profile=OT715Profile(cpu_work_scale='1/1')))
+    assert default['native_irq_gate'] is True
+    explicit = configuration(OT715Profile(cpu_work_scale='1/1'))
     assert explicit == default
-    experiment = state.configuration(SimpleNamespace(profile=OT715Profile(cpu_work_scale='3/2', cpu_slice_divisor=4)))
+    experiment = configuration(OT715Profile(cpu_work_scale='3/2', cpu_slice_divisor=4))
     assert experiment['cpu_work_scale'] == '3/2' and experiment['cpu_slice_divisor'] == 4
 
 

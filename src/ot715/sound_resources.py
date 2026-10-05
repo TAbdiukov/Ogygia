@@ -108,7 +108,8 @@ class SoundResourceGuard:
         stream = self._key_stream()
         generation = (stream.update_generation() if stream is not None
                       and (stream.starts or stream.prestart_cancel is not None
-                           or stream.prestart_released is not None) else None)
+                           or stream.prestart_released is not None
+                           or stream.inflight is not None and stream.is_start(stream.inflight)) else None)
         self.update_candidate = dict(stack=sp + 8, packet=packet, reads=[], signed=False,
                                      generation=generation, token=None)
 

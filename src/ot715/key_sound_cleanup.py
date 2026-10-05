@@ -16,12 +16,12 @@ class KeySoundCleanupGuard(SoundCleanupGuard):
         self._context(address)
         if (self.candidate is not None or self.queued or self.inflight is not None
                 or self.generation >= stream.starts or stream.request_id is None
-                or stream.starts != stream.replies + stream.cancelled
-                or stream.starts != stream.acknowledgements + stream.cancelled
-                or stream.starts != stream.stops or stream.reply_pending
+                or stream._serviced_count() != stream.replies + stream.cancelled
+                or stream._serviced_count() != stream.acknowledgements + stream.cancelled
+                or stream._serviced_count() != stream.stops or stream.reply_pending
                 or stream.phase not in ('stopped', 'released')):
             raise Trap('OT715 key sound cleanup requires its newly acknowledged and stopped native request')
-        stack = self._matching_context(stream.request_id)
+        stack = self._matching_context(stream._native_request())
         self.requests += 1
         self.generation = stream.starts
         self.candidate = (stack, False)

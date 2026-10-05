@@ -33,6 +33,17 @@ fields are experimental, not physical MHz, and both defaults are unchanged.
 Default-only save-state configuration identities retain older compatibility;
 non-default timing profiles must match the archive on load.
 
+`timer0_board_clock` (boolean, defaulttrue) is a separate compatibility
+peripheral-domain selection. Timer0 follows existing board
+phases and its comparator deadlines bound elapsed catch-up; timer1's native
+CPU calibration and timer2 remain on CPU-work time. The physical timer0
+source, prescaler and absolute delay units remain unknown. Neither this
+selection nor timer reads scale the ARM budget. The measurement tool exposes
+`--no-timer0-board-clock` for the earlier CPU-work-domain comparison; normal
+runs can set the field in an OT profile. Save states retain the selected
+domain explicitly; earlier work-domain states require a matching false profile.
+See [original SIM timer route and diagnostic provenance](ot715-startup-readiness.md#timer0-domain-and-native-wake-ordering).
+
 `SystemControl.CLOCK_MODE`, halfword `06000004`, retains exact guest writes.
 Its initial value is unknown by default; the compatibility machine may supply
 explicit reset zero. The native clock-table application preserves existing bit

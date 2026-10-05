@@ -21,6 +21,7 @@ class InterruptController:
         self.mask = self.SOURCE_MASK
         self.config = [0] * self.SOURCE_COUNT
         self.source_qualifier = 0
+        self._gate_counter = None
         self.gate_depth = 0
         self.shadow: dict[int, int] = {}
 
@@ -29,6 +30,34 @@ class InterruptController:
         return cls.BASE <= address < cls.BASE + 0x100
 
     handles = contains
+
+    @property
+    def gate_depth(self):
+        counter = self._gate_counter
+        return counter.value if counter is not None else self.__dict__['gate_depth']
+
+    @gate_depth.setter
+    def gate_depth(self, value):
+        self.__dict__['gate_depth'] = value
+        counter = getattr(self, '_gate_counter', None)
+        if counter is not None:
+            counter.value = value
+
+    def bind_gate_counter(self, counter):
+        """Bind an optional host scalar; no serialized ctypes pointer is retained."""
+        depth = self.gate_depth
+        self._gate_counter = counter
+        self.gate_depth = depth
+        self.sync_gate_counter()
+
+    def sync_gate_counter(self):
+        counter = self._gate_counter
+        if counter is not None:
+            self.__dict__['gate_depth'] = counter.value
+            # The generic primitive knows only an opaque clear-bit condition.
+            # OT IRQ/FIQ routing and the CPU's I/F eligibility stay local here.
+            counter.release_clear_mask = ((0x80 if self.irq_pending else 0)
+                                          | (0x40 if self.fiq_pending else 0))
 
     @staticmethod
     def _access(address: int, width: int) -> tuple[int, int]:
@@ -49,12 +78,14 @@ class InterruptController:
         bit = self._source(source)
         if not self.pending & bit:
             self.pending |= bit
+            self.sync_gate_counter()
             self._event("pending_set", source=source)
 
     def clear_irq(self, source: int):
         bit = self._source(source)
         if self.pending & bit:
             self.pending &= ~bit
+            self.sync_gate_counter()
             self._event("pending_clear", source=source)
 
     def set_line(self, source: int, asserted: bool):
@@ -153,6 +184,7 @@ class InterruptController:
         else:
             # Unknown writes are retained, never treated as acknowledgement.
             self._event("shadow_write", address=address, width=width, value=value)
+        self.sync_gate_counter()
 
     def snapshot(self) -> dict:
         return dict(pending=self.pending, mask=self.mask, config=self.config[:],

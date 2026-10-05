@@ -103,9 +103,10 @@ required. Exact delay, repeated-event timing and physical mask polarity are
 **TENTATIVE**.
 
 Command service and countdown expiry share source zero but retain independent
-pending state. Reading `400C` returns their combined cause bits, acknowledges
-both represented causes, and returns `8000` on another read without elapsed
-time. Reads of `4010`, counter programming and control writes cannot discard
+pending state. Reading `400C` returns their combined eligible cause bits,
+acknowledges represented causes, and returns `8000` on another read without
+elapsed time. A busy mailbox defers command eligibility and retains its latch,
+as described below. Reads of `4010`, counter programming and control writes cannot discard
 either pending source-zero cause. The original IRQ controller still applies
 its masks and gate. Trace events `command_service_requested` and
 `command_service_pending` and snapshot fields expose this behavior.
@@ -167,3 +168,64 @@ including 13/26/51/1326 boundaries and the last representable T1 frame. A real
 reset integration test observes `03C25346` and stops at `03C253B8`, proving the
 original callback path and unchanged executable NOR bytes. Those native tests
 skip when `OT715_FIRMWARE` is absent; no external firmware is embedded.
+
+## Command-service readiness and owned mailbox transport, 2026-10-05
+
+The earlier periodic bit0 policy could admit a second native TX while the
+strict mailbox still owned its preceding delayed transaction. Fresh realtime
+physical menu/settings runs reached original `03C39136` one phase before
+CONTROL or RELEASE transport completion, with no unread RX. Changing the
+transport delay or permitting arbitrary overlap would obscure that cause.
+
+**CONFIRMED raw instruction relationships:** copied `5AC0..5AD2` clears
+`06004008.bit0` after queue publication and sets software flag
+`0308090C.bit2`. Source-zero handler `63F8..6408` reads `0600400C`, stores it
+at `03080906`, and calls `61FA` for a nonempty cause. Its `62AA..62B0` and
+`633C..633E` branches test that saved bit0; with queued software bit2,
+`6364` calls `5E50`, which stages payload through the original `03C39136`
+sender. `63B0` calls `5FBC`, then `6022` writes the header and `63C2` strobes
+the command count. That admitted TX route has no per-word mailbox-busy poll.
+Bit0 as a TX opportunity is therefore a **STRONG INFERENCE**; its electrical
+generation, exact latency and relation to real DSP processing remain unknown.
+
+The OT compatibility wiring now defers only command eligibility while the
+mailbox owns partial TX/header, an active transfer or unread RX. The unread
+`command_pending` cause remains latched even if the original handler polls
+status while busy. Frame counts, action/software countdowns and response
+causes remain independent; mask registers and elapsed time are unchanged.
+Real delayed completion and full native RX acknowledgement refresh eligibility,
+so deferred work is admitted without waiting for an invented extra frame.
+All mailbox overlap, source, packet, completion and lifecycle guards remain
+strict, with the same transport delays. This coupling is a **PROVISIONAL
+device-local compatibility model**, not a measured physical latency.
+
+The readiness callback is host wiring: complete save states omit it and bind
+the restored phone's own mailbox after loading. The original pending cause,
+mailbox reservation, deadline and IRQ mask are saved. No callback object or
+live host pointer is restored from an archive; published archive-version
+policy is unchanged.
+
+Focused validation passed **167 tests, zero skips, in51.29 seconds** across
+command readiness, frame timers, action countdowns, mailbox, key-sound state
+and pending START configuration. The17 new cases cover partial/header/active/RX
+ownership, independent causes, masked pending state, timer reads without time
+advancement, split/bulk completion, unchanged overlap rejection and save/load.
+One executes unchanged `63F2..6412` handler bytes: busy admission remains empty
+and preserves the command latch; genuine completion then dispatches original
+status1. Only its tracing callee and downstream dispatcher body are isolated.
+These checks are separate from fresh native UI/game/persistence validation and
+do not themselves establish a whole-phone timing improvement.
+
+A subsequent isolated fresh-reset realtime settings writer explicitly disabled
+sound diagnostics and retained strict native key-sound guards. Its source hashes
+were unchanged during the run. It reached the native language list through
+15 select/down presses, eight START/CONTROL/DATA/RX/acknowledgement lifecycles
+and seven STOP/RELEASE lifecycles. No active-mailbox overlap occurred before its
+new boundary at phase17648/quanta4856: original `03CD85E4` returned from an
+action6 enqueue while the preceding key endpoint was already acknowledged;
+the prestart guard rejected this unmodeled ordering. The mailbox was empty,
+with95 published/completed transfers, and original1918 configuration for
+request14 had completed. No settings write/restart success is claimed for
+this strict run, and no NOR-only reader was run after its failure. This leaves
+post-DATA replacement/arm provenance for later investigation; default sound
+diagnostics avoids allocating those provisional key-tone requests.

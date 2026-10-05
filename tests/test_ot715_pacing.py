@@ -131,7 +131,8 @@ def test_acknowledged_active_handler_allows_one_new_latch_without_releasing_irq_
     assert machine.time == 24 and machine.frame_timer.frame_events == 3
 
 
-def test_original_free_counter_delay_can_finish_inside_acknowledged_frame_handler(paced):
+@pytest.mark.parametrize('elapsed_work_pacing', [False, True])
+def test_original_free_counter_delay_can_finish_inside_acknowledged_frame_handler(paced, elapsed_work_pacing):
     from phoneemu.memory import MemoryRegion
 
     machine, now = paced
@@ -148,6 +149,9 @@ def test_original_free_counter_delay_can_finish_inside_acknowledged_frame_handle
     assert machine.time == 15
     machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2)
     machine._frame_service_depth = machine.irq.gate_depth = 1
+    # A paused native state may be resumed under either diagnostic policy.
+    # Bounding CPU opportunity must retain this independent delay producer.
+    machine.elapsed_work_pacing = elapsed_work_pacing
     counter = machine.timers.counter
     original = machine.read(0x03CF1048, 0x50)
     observed = []

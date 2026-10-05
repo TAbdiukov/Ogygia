@@ -43,7 +43,10 @@ def _validate_paths(firmware, nvram, output, config=None, host_config=None):
             raise ValueError(f'OT715 NVRAM state must not replace the {label}')
     protected = [*inputs, ('NVRAM state', nvram)]
     generated = [output / name for name in ('trace.jsonl', 'summary.json',
-                                           'main-latest.png', 'main-latest.raw', 'audio.wav')]
+                                           'main-latest.png', 'main-latest.raw', 'audio.wav',
+                                           'sound-errors.jsonl', 'sound-errors.jsonl.1',
+                                           'sound-errors.jsonl.2', 'sound-errors.jsonl.3',
+                                           'sound-errors.jsonl.4')]
     # Capture counters restart at one each run. Include existing generated
     # names so symlinks/hard links to inputs outside the output directory are
     # rejected too; retain ordinary firmware/NVRAM files in that directory.
@@ -86,6 +89,8 @@ def build_parser():
     parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
                         help='Insert the local test SIM before reset (default: absent; no radio service)')
     parser.add_argument('--operator-name', help='Override the local test SIM provider name')
+    parser.add_argument('--sound-diagnostics', action=argparse.BooleanOptionalAction, default=None,
+                        help='Log and decline unsupported sound requests before DSP ownership (default: enabled)')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
     return parser
 
@@ -143,6 +148,8 @@ def main(argv=None):
             overrides['sim_inserted'] = args.sim
         if args.operator_name is not None:
             overrides['sim_operator_name'] = args.operator_name
+        if args.sound_diagnostics is not None:
+            overrides['sound_diagnostics'] = args.sound_diagnostics
         profile = replace(profile, **overrides)
         machine = OT715Machine(args.firmware, trace=trace, stop_at=args.stop_at, output_dir=output,
                               profile=profile, nvram=args.nvram or output / 'ot715.nv',

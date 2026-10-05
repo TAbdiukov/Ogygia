@@ -64,7 +64,7 @@ class PollFixture(OT715Machine):
         self.devices.reads = count
         self.devices.polls[(PollReadCache.PC, PollReadCache.ADDRESS, 2)] = (0, count)
         for n in range(max(1, count - 63), count + 1):
-            self.devices.recent.append(dict(row, repeat=n))
+            self.devices.record_cached(dict(row, repeat=n))
 
 
 @pytest.fixture(params=['python', 'native'])

@@ -50,9 +50,17 @@ def parser():
     result.add_argument('--quantum', type=int, default=1000)
     result.add_argument('--timing', choices=('realtime', 'deterministic'), default='realtime')
     result.add_argument('--sim', action=argparse.BooleanOptionalAction, default=True)
+    result.add_argument('--timer0-board-clock', action=argparse.BooleanOptionalAction, default=True,
+                        help='Independent OT timer0 domain (default on); not a physical rate or MHz')
+    result.add_argument('--sound-diagnostics', action=argparse.BooleanOptionalAction, default=True,
+                        help='Diagnostic sound request HLE; disable for strict native sound lifecycle trials')
     result.add_argument('--window', action='store_true')
     result.add_argument('--meter', action='store_true', help='Instrumented committed work; separate from release wall benchmarks')
     result.add_argument('--legacy-observers', action='store_true')
+    result.add_argument('--elapsed-work-pacing', action='store_true',
+                        help='Non-default CPU phase-opportunity experiment; not a host-speed or MHz setting')
+    result.add_argument('--native-irq-gate', action=argparse.BooleanOptionalAction, default=True,
+                        help='Original IRQ-gate callback batching (default on; disable for reference measurements)')
     result.add_argument('--max-wall', type=float, default=120)
     result.add_argument('--max-quanta', type=int, default=200000)
     result.add_argument('--profile-stage', choices=('all', 'after_animation'), help='Expensive attribution run, excluded from speed benchmarks')
@@ -79,7 +87,9 @@ def main(argv=None):
     from ot715.boot_measurement import BootMeasurement
     from phoneemu.work_meter import WorkMeter
     profile = OT715Profile(sim_inserted=args.sim, quantum=args.quantum,
-                           cpu_work_scale=args.work_scale, cpu_slice_divisor=args.slice_divisor)
+                           cpu_work_scale=args.work_scale, cpu_slice_divisor=args.slice_divisor,
+                           timer0_board_clock=args.timer0_board_clock,
+                           sound_diagnostics=args.sound_diagnostics)
     initial_nor_sha256 = None
     if args.initial_nor:
         initial_nor = Path(args.initial_nor).resolve(strict=True)
@@ -93,7 +103,8 @@ def main(argv=None):
     try:
         machine = OT715Machine(args.firmware, output_dir=output, profile=profile,
             nvram=output / 'isolated.nv', fresh_nvram=not bool(args.initial_nor),
-            audio_config={'playback': args.window}, sparse_code_hooks=not args.legacy_observers)
+            audio_config={'playback': args.window}, sparse_code_hooks=not args.legacy_observers,
+            elapsed_work_pacing=args.elapsed_work_pacing, native_irq_gate=args.native_irq_gate)
         loaded_native_path = machine.cpu.native_hooks.path
         loaded_native = dict(features=machine.cpu.native_hooks.snapshot(),
             path=None if loaded_native_path is None else str(loaded_native_path),
@@ -155,6 +166,16 @@ def main(argv=None):
         if machine is not None and result == 'native_boot_complete':
             machine.flash_bus.restore()
             machine.flash.save()
+        guest_identity = None
+        if machine is not None:
+            # Private CPU banks and plain mapped memory only: do not read MMIO
+            # or invent firmware state for a performance comparison.
+            from phoneemu.savestates import export_context
+            guest_identity = dict(cpu=export_context(machine.cpu.save()),
+                memory_sha256={str(region.base): hashlib.sha256(
+                    machine.read(region.base, region.size)).hexdigest()
+                    for region in machine.memory.descriptors},
+                nor_sha256=hashlib.sha256(machine.flash.data).hexdigest())
         source_after = source_identity()
         report = dict(schema_version=2, **source_before,
             source_changed_during_run=source_before != source_after, source_after_run=source_after,
@@ -163,6 +184,8 @@ def main(argv=None):
                       processor=platform.processor(), optimized=bool(sys.flags.optimize)),
             configuration=dict(profile=profile.snapshot(), timing_mode=args.timing,
                 window=args.window, legacy_observers=args.legacy_observers, meter=args.meter,
+                elapsed_work_pacing=args.elapsed_work_pacing,
+                native_irq_gate=args.native_irq_gate,
                 profile_stage=args.profile_stage,
                 trace=False, dump_frames=False, fresh_nor=not bool(args.initial_nor),
                 initial_nor_sha256=initial_nor_sha256, input_sequence=[]),
@@ -171,6 +194,7 @@ def main(argv=None):
             stages=None if measure is None or not measure.active else measure.snapshot(),
             selector_work=locals().get('selector_work'),
             committed_work=None if meter is None else meter.snapshot(),
+            guest_identity=guest_identity,
             final_state=None if machine is None else machine.snapshot())
         (output / 'measurement.json').write_text(json.dumps(report, indent=2), encoding='utf8')
         if measure is not None: measure.close()
