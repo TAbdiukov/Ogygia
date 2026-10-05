@@ -46,7 +46,7 @@ def routes(monkeypatch):
         def __init__(self, firmware, config, output, categories, stop_at):
             calls.append(('lg-w5200', firmware, config))
             self.machine = SimpleNamespace(
-                at=SimpleNamespace(enabled=False, start_stdin=lambda: None),
+                model_id='lg-w5200', at=SimpleNamespace(),
                 run=lambda *args, **kwargs: 'budget_exhausted')
 
         def close(self, result):
@@ -115,7 +115,7 @@ def test_non_ot715_input_preserves_default_lg_configuration(tmp_path, routes, su
     path = tmp_path / ('legacy' + suffix)
     # A valid synthetic BIF header remains LG even when renamed to .dat.
     path.write_bytes(struct.pack('<II', 0x01000000, 0x01000004) + b'\x00' * 4)
-    assert lg_cli.main([str(path), '--headless', '--no-at-console']) == 2
+    assert lg_cli.main([str(path), '--headless']) == 2
     assert len(routes) == 1 and routes[0][0:2] == ('lg-w5200', str(path))
     assert routes[0][2]['boot']['image_base'] is None
     assert routes[0][2]['boot']['format'] == 'auto'
@@ -141,7 +141,7 @@ def test_explicit_ot715_hints_work_on_either_side_of_firmware(routes, selector, 
 
 @pytest.mark.parametrize('hint', ['machine', 'profile'])
 def test_explicit_lg_selection_takes_precedence_over_ot715_detection(ot_layout, routes, hint):
-    arguments = [f'--{hint}', 'lg-w5200', str(ot_layout), '--headless', '--no-at-console']
+    arguments = [f'--{hint}', 'lg-w5200', str(ot_layout), '--headless']
     assert lg_cli.main(arguments) == 2
     assert routes[0][0:2] == ('lg-w5200', str(ot_layout))
     assert select(arguments)[2] is False

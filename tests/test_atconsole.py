@@ -1,6 +1,5 @@
 """AT host boundaries and preserved native message injection contracts."""
 from types import SimpleNamespace
-from io import StringIO
 import json
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR
@@ -33,56 +32,48 @@ def test_invalid_host_lines_do_not_enter_guest(console,line):
     assert not a.commands and not a.active and m.cpu.snapshot()==before
 
 
-def test_host_controls_are_labeled_and_unknown_is_not_ok(console):
+def test_colon_lines_are_guest_input_not_emulator_controls(console):
     a,m,_=console
     a.submit(':help');a.submit(':anything');a.submit('AT');a.submit(':quit')
-    assert a.closed and not a.commands
-    assert all(row['origin']=='emulator' for row in a.records if row['direction']!='queued')
-    assert a.records[1]['direction']=='error' and 'OK' not in a.records[1]['text']
+    assert [item['command'] for item in a.commands] == [':help', ':anything', 'AT', ':quit']
+    assert all(row['origin']=='host' for row in a.records)
     assert m.cpu.reg(15)==0x01001000
 
 
-def test_stdin_thread_only_queues_until_main_thread_poll(console):
+def test_receive_only_stages_bytes_until_native_safe_context(console):
     a,m,_=console;before=m.cpu.snapshot()
-    a.start_stdin(StringIO('AT\nATI\n'))
-    a._stdin_thread.join(timeout=1)
-    assert not a.commands and m.cpu.snapshot()==before
-    a.poll_stdin();assert [x['command'] for x in a.commands]==['AT','ATI']
+    assert a.receive(b'AT\r\n\x00\xff') == 6
+    assert a._host_rx == b'AT\r\n\x00\xff'
+    assert not a.commands and not a.active and m.cpu.snapshot()==before
+    m.callbacks.active = object()
+    assert not a.maybe_start()
+    assert a._host_rx == b'AT\r\n\x00\xff' and m.cpu.snapshot()==before
 
 
-
-def test_live_toggle_discards_pending_and_disabled_terminal_lines(console):
+def test_raw_host_staging_is_bounded_and_clear_drops_only_host_bytes(console):
     a,m,_=console
-    a._queue_stdin('AT+OLD\n')
-    assert a.set_io_enabled(False)
-    a._queue_stdin('AT+DISABLED\n')
-    assert a.set_io_enabled(True)
-    a._queue_stdin('AT\n')
-    a.poll_stdin()
-    assert [x['command'] for x in a.commands]==['AT']
-    assert a.enabled and a.snapshot()['enabled'] and m.config['at']['enabled']
-    assert not a.set_io_enabled(True)
-    with pytest.raises(ValueError,match='boolean'):a.set_io_enabled(1)
+    assert a.receive(b'x' * (a.HOST_BUFFER + 20)) == a.HOST_BUFFER
+    assert a.receive(b'next') == 0
+    assert len(a._host_rx) == a.HOST_BUFFER
+    a.clear_host_input()
+    assert not a.has_pending_input
+    assert a.receive(b'new') == 3 and a._host_rx == b'new'
 
 
-def test_initially_disabled_reader_does_not_replay_input(console):
+@pytest.mark.parametrize('value', ['AT', None, [65]])
+def test_receive_rejects_nonbytes(console,value):
     a,m,_=console
-    m.config.setdefault('at', {})['enabled']=False
-    disabled=NativeATConsole(m)
-    assert not disabled.enabled
-    disabled.start_stdin(StringIO('AT\nATI\n'))
-    disabled._stdin_thread.join(timeout=1)
-    disabled.set_io_enabled(True);disabled.poll_stdin()
-    assert not disabled.commands
+    with pytest.raises(ValueError,match='requires bytes'):a.receive(value)
+    assert not a.has_pending_input
 
 
-def test_live_toggle_preserves_script_work_and_transcript(console,tmp_path):
-    a,m,_=console;printed=[];a.output=printed.append
+def test_host_buffer_reset_preserves_native_script_work_and_transcript(console,tmp_path):
+    a,m,_=console
     script=tmp_path/'queued-at.txt';script.write_text('AT\nATI\n',encoding='utf-8')
     a.load_script(script);a.session_open=True
     assert a.maybe_start()
     active=a.active;saved=a._saved_context;waiting=a.waiting
-    printed.clear();a.set_io_enabled(False)
+    a.reset_host_buffers()
     assert a.active is active and a._saved_context is saved and a.waiting is waiting
     assert [x['command'] for x in a.commands]==['ATI']
     before=m.cpu.snapshot()
@@ -90,34 +81,10 @@ def test_live_toggle_preserves_script_work_and_transcript(console,tmp_path):
     assert m.cpu.snapshot()==before
     transmit(a,m,b'\r\nOK\r\n')
     assert a.completed==1 and a.waiting is None and a.active is active
-    assert a.records[-1]['origin']=='firmware' and not printed
+    assert a.records[-1]['origin']=='firmware'
     rows=[json.loads(line) for line in a.transcript_path.read_text(encoding='utf-8').splitlines()]
     assert rows[-1]['text']=='\r\nOK\r\n'
-    a.set_io_enabled(True)
-    a.submit(':help')
-    assert len(printed)==1 and printed[0]['direction']=='control'
-
-
-def test_menu_can_reopen_quit_console_using_the_same_stdin_thread(console):
-    import threading
-    from queue import Queue
-    a,m,_=console;lines=Queue();received=threading.Event()
-    original=a._queue_stdin
-    def queue_and_signal(line):
-        original(line);received.set()
-    a._queue_stdin=queue_and_signal
-    a.start_stdin(iter(lines.get,None));thread=a._stdin_thread
-    try:
-        lines.put(':quit\n');assert received.wait(1);received.clear();a.poll_stdin()
-        assert a.closed and not a.enabled
-        lines.put('AT+DISABLED\n');assert received.wait(1);received.clear()
-        a.set_io_enabled(True);a.start_stdin(StringIO('AT+WRONGREADER\n'))
-        assert not a.closed and a._stdin_thread is thread
-        lines.put('AT\n');assert received.wait(1);a.poll_stdin()
-        assert [x['command'] for x in a.commands]==['AT']
-    finally:
-        lines.put(None);thread.join(timeout=1)
-    assert not thread.is_alive()
+    assert a.drain_tx(65536)==b'\r\nOK\r\n'
 
 
 def test_script_shapes_and_line_filtering(console,tmp_path):
@@ -189,8 +156,7 @@ def test_unanswered_command_has_explicit_host_timeout(console):
     assert a.waiting is None and a.records[-1]['origin']=='emulator'
     assert a.records[-1]['direction']=='timeout' and a.completed==0
 
-@pytest.mark.parametrize('io_enabled',[True,False])
-def test_original_firmware_at_responses_and_unknown_error(tmp_path,io_enabled):
+def test_original_firmware_at_responses_and_unknown_error(tmp_path):
     """External runtime oracle; neither source nor firmware bytes are embedded."""
     import os
     from w5200.machine import Machine
@@ -201,7 +167,6 @@ def test_original_firmware_at_responses_and_unknown_error(tmp_path,io_enabled):
     config=load_config();config['nvram'].update(path=None,fresh=True,read_only=False)
     trace=Trace(tmp_path,'at,assertion')
     machine=Machine(firmware,config,trace)
-    printed=[];machine.at.output=printed.append;machine.at.set_io_enabled(io_enabled)
     try:
         commands=['AT','ATI','AT+CSQ','AT+COPS?','AT+THISCOMMANDDOESNOTEXIST']
         for command in commands:machine.at.submit(command)
@@ -219,29 +184,94 @@ def test_original_firmware_at_responses_and_unknown_error(tmp_path,io_enabled):
         assert '+CSQ:' in replies[3] and '+COPS:' in replies[4]
         assert '\r\nERROR\r\n' in replies[5]
         assert not any(row['origin']=='emulator' and row['direction']=='tx' for row in machine.at.records)
-        assert bool(printed)==io_enabled
-        assert machine.at.snapshot()['enabled']==io_enabled
     finally:trace.close()
 
-def test_stdin_adoption_routes_one_reader_to_only_the_replacement(console):
-    import threading
-    from queue import Queue
-    a,m,_=console;lines=Queue();received=threading.Event()
-    original=a._queue_stdin
-    def queue_old(line):original(line);received.set()
-    a._queue_stdin=queue_old
-    a.start_stdin(iter(lines.get,None));thread=a._stdin_thread
-    replacement=NativeATConsole(m)
-    target=replacement._queue_stdin
-    def queue_new(line):target(line);received.set()
-    replacement._queue_stdin=queue_new
+
+def test_raw_fragments_and_terminators_use_original_messages_unchanged(console):
+    a,m,_=console;a.session_open=True;m.write(a.TERMINATOR,b'\n')
+    data = b'AT\r\n\x00\xff' + bytes(range(256)) + b'AT\n'
+    for fragment in (data[:1], data[1:9], data[9:]):
+        assert a.receive(fragment)==len(fragment)
+    before=m.cpu.snapshot();collected=bytearray()
+    while a.has_pending_input:
+        assert a.maybe_start() and a.active['kind']=='stream'
+        assert a.waiting is None
+        message=finish_allocation(a,m)
+        length=m.read(message+12,1)[0]
+        collected.extend(m.read(message+13,length))
+        m.cpu.branch(a.sentinel|1);assert a.on_return()
+        assert m.cpu.snapshot()==before
+    assert collected==data
+    assert a.completed==0 and a.waiting is None
+
+
+def test_raw_and_script_input_have_one_owner(console):
+    a,m,_=console;a.submit('AT')
+    assert a.receive(b'ATI\r')==0 and not a._host_rx
+    a.commands.clear();assert a.receive(b'AT\r')==3
+    with pytest.raises(ValueError,match='cannot share'):a.submit('ATI')
+
+
+def test_reset_buffers_keeps_started_native_work_and_discards_pending_fragments(console):
+    a,m,_=console;a.session_open=True
+    a.receive(b'A' * 300);assert a.maybe_start()
+    active=a.active;saved=a._saved_context
+    assert len(a._host_rx)==45
+    a.reset_host_buffers()
+    assert a.active is active and a._saved_context is saved and not a._host_rx
+    message=finish_allocation(a,m)
+    assert m.read(message+12,256)==b'\xff'+b'A'*255
+    m.cpu.branch(a.sentinel|1);assert a.on_return()
+
+
+def test_unsolicited_native_tx_is_exact_and_not_interpreted(console):
+    a,m,_=console;a.session_open=True
+    data=b'\x00\xff\r\n+UNSOLICITED: 7\r\n'
+    transmit(a,m,data[:4]);transmit(a,m,data[4:])
+    assert a.drain_tx(3)+a.drain_tx(65536)==data
+    assert a.completed==0 and a.waiting is None
+    assert a.drain_tx(0)==b''
+
+
+def test_native_output_overflow_is_explicit_and_resettable(console):
+    a,m,_=console;a.session_open=True;a.HOST_BUFFER=8
+    transmit(a,m,b'123456789')
+    assert len(a._host_tx)==8 and a._host_tx_overflow and m.pending is None
+    with pytest.raises(ValueError,match='host buffer'):a.drain_tx(8)
+    a.reset_host_buffers();transmit(a,m,b'next')
+    assert a.drain_tx(8)==b'next'
+    assert any(row['direction']=='overflow' for row in a.records)
+
+
+@pytest.mark.parametrize('value', [-1, True, None, '8'])
+def test_native_drain_budget_is_validated(console,value):
+    a,m,_=console
+    with pytest.raises(ValueError,match='nonnegative'):a.drain_tx(value)
+
+
+def test_original_firmware_raw_stream_handles_fragmented_changed_s3(tmp_path):
+    import os
+    from w5200.machine import Machine
+    from w5200.trace import Trace
+    firmware=os.environ.get('W5200_FIRMWARE')
+    if not firmware:
+        pytest.skip('Set W5200_FIRMWARE to the external original image')
+    config=load_config();config['nvram'].update(path=None,fresh=True,read_only=False)
+    trace=Trace(tmp_path,'at,assertion');machine=Machine(firmware,config,trace)
     try:
-        lines.put('AT+OLD\n');assert received.wait(1);received.clear()
-        replacement.adopt_stdin(a)
-        assert replacement._stdin_thread is thread and a._stdin_thread is None
-        a.poll_stdin();assert not a.commands
-        lines.put('AT\n');assert received.wait(1);replacement.poll_stdin()
-        assert [x['command'] for x in replacement.commands]==['AT']
-        assert not a.commands
+        def exchange(fragments, expected):
+            for fragment in fragments:assert machine.at.receive(fragment)==len(fragment)
+            response=bytearray()
+            for _ in range(30):
+                machine.run(20);response.extend(machine.at.drain_tx(65536))
+                if expected in response and not machine.at.active:return bytes(response)
+            pytest.fail(f'Native raw response absent: {response!r}')
+        assert b'\r\nOK\r\n' in exchange([b'A',b'T\r'],b'\r\nOK\r\n')
+        assert b'LG Electronics' in exchange([b'AT',b'I\r'],b'Revision:')
+        exchange([b'ATS3=10\r'],b'OK')
+        assert machine.read(machine.at.TERMINATOR,1)==b'\n'
+        assert b'OK' in exchange([b'AT',b'\n'],b'OK')
+        assert machine.at.completed==0 and machine.at.waiting is None
+        assert all(row['origin']=='firmware' for row in machine.at.records if row['direction']=='tx')
     finally:
-        lines.put(None);thread.join(timeout=1)
+        machine.audio.close();trace.close()

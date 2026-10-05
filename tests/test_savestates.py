@@ -207,6 +207,80 @@ def test_invalid_state_cannot_mutate_active_guest(toy_adapter, tmp_path, damage)
     assert (original.cpu.snapshot(), original.read(0x1000, 0x1000)) == before
 
 
+@pytest.mark.parametrize('damage', [None, 'firmware', 'cpu', 'guest-config'])
+def test_adapter_configuration_variants_preserve_other_identity_guards(toy_adapter, tmp_path, damage):
+    original = _toy(tmp_path)
+    legacy = {'quantum': 8, 'at': {'enabled': True}}
+    toy_adapter.configuration_variants = lambda machine: (legacy,)
+    path = tmp_path / 'historical.ppst'
+    states.save_state(original, path)
+
+    def edit(manifest, entries):
+        configuration = dict(legacy)
+        if damage == 'guest-config':
+            configuration['quantum'] = 9
+        manifest['identity']['configuration_sha256'] = sha256(states._json(configuration)).hexdigest()
+        if damage in ('firmware', 'cpu'):
+            manifest['identity']['firmware_sha256' if damage == 'firmware' else 'cpu'] = 'different'
+
+    _modify(path, edit)
+    before = original.cpu.snapshot(), original.read(0x1000, 0x1000)
+    if damage is None:
+        clone = states.load_state(original, path)
+        assert clone.cpu.snapshot() == original.cpu.snapshot()
+    else:
+        with pytest.raises(ValueError, match='different device, firmware, CPU/backend version or configuration'):
+            states.load_state(original, path)
+    assert (original.cpu.snapshot(), original.read(0x1000, 0x1000)) == before
+
+
+@pytest.mark.parametrize('enabled', [True, False])
+def test_historical_lg_terminal_metadata_loads_with_new_endpoints_off(tmp_path, enabled):
+    import struct
+    from w5200.config import load_config
+    from w5200.trace import Trace
+    from w5200.models.lg_w5200.machine import LGW5200Machine
+    from w5200 import state as adapter
+    from phoneemu.at_interfaces import ATInterfaceManager
+
+    firmware = tmp_path / 'independent.raw'
+    data = bytearray(0x5000)
+    struct.pack_into('<I', data, 0, 0x01000000)
+    firmware.write_bytes(data)
+    config = load_config()
+    config['boot']['assertions'] = False
+    config['audio'].update(playback=False, wav_dump=False)
+    config['nvram'].update(path=None, fresh=True, read_only=True)
+    original = LGW5200Machine(firmware, config, Trace(tmp_path / 'original', 'none'))
+    restored = None
+    try:
+        original.at.submit('AT+STALE')
+        path = tmp_path / 'historical-lg.ppst'
+        states.save_state(original, path)
+        legacy = dict(adapter.configuration(original), at={'enabled': enabled})
+
+        def edit(manifest, entries):
+            manifest['identity']['configuration_sha256'] = sha256(states._json(legacy)).hexdigest()
+            node = next(node for node in manifest['graph']['nodes']
+                        if node.get('cls') == 'w5200.atconsole.NativeATConsole')
+            node['attrs'].update(_io_enabled=enabled, closed=not enabled)
+
+        _modify(path, edit)
+        restored = states.load_state(original, path)
+        interfaces = ATInterfaceManager(restored)
+        assert interfaces.state('native')['endpoint'] == 'off'
+        assert restored.at_interfaces is interfaces
+        assert not restored.at.commands and not restored.at._host_rx and not restored.at._host_tx
+        assert not hasattr(restored.at, '_io_enabled') and not hasattr(restored.at, 'closed')
+        assert 'at' not in restored.config
+        assert states.export_context(restored.cpu.save()) == states.export_context(original.cpu.save())
+    finally:
+        if restored is not None:
+            adapter.dispose(restored)
+        adapter.dispose(original)
+        original.trace.close()
+
+
 def test_five_slots_cycle_and_atomic_save_protects_inputs(toy_adapter, tmp_path):
     machine = _toy(tmp_path)
     store = states.SlotStore(machine, tmp_path/'states')

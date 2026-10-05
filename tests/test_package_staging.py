@@ -172,6 +172,48 @@ def test_bad_completed_build_manifest_never_silently_uses_legacy_tocs(
         verifier.verify('release', [reference], False)
 
 
+@pytest.mark.parametrize('channels', ['absent', 'empty', 'declared'])
+def test_frozen_device_modules_include_dynamic_at_adapters(tmp_path, channels):
+    powershell = shutil.which('powershell') or shutil.which('pwsh')
+    if powershell is None:
+        pytest.skip('PowerShell is required to exercise the Windows builder discovery helper')
+    definitions = tmp_path / 'devices'
+    definitions.mkdir()
+    contract = {'entrypoints': {'machine': 'third_party.driver:Machine',
+                               'cli': 'third_party.driver:main'}}
+    if channels != 'absent':
+        contract['at_channels'] = [] if channels == 'empty' else [
+            {'adapter': 'external_at.transport:Port'},
+            {'adapter': 'external_at.transport:SecondPort'},
+            {'adapter': 'third_party.driver:NativePort'},
+        ]
+    for name in ('first', 'nested/second'):
+        directory = definitions / name
+        directory.mkdir(parents=True)
+        (directory / 'definition.json').write_text(json.dumps(contract), encoding='utf8')
+    # Load only the discovery helper's AST; never execute the build, import
+    # synthetic drivers or launch PyInstaller.
+    command = r'''
+$tokens=$null; $errors=$null
+$ast=[System.Management.Automation.Language.Parser]::ParseFile($env:TEST_BUILD_SCRIPT,[ref]$tokens,[ref]$errors)
+if ($errors.Count) { throw ($errors | Out-String) }
+$helper=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-BundledDeviceModules'},$true)
+if ($null -eq $helper) { throw 'Missing bundled-device discovery helper' }
+. ([scriptblock]::Create($helper.Extent.Text))
+@(Get-BundledDeviceModules -Directory $env:TEST_DEFINITIONS) | ConvertTo-Json -Compress
+'''
+    result = subprocess.run([powershell, '-NoProfile', '-NonInteractive', '-Command', command],
+                            capture_output=True, text=True, env={**os.environ,
+                                'TEST_BUILD_SCRIPT': str(SCRIPT.with_name('build.ps1')),
+                                'TEST_DEFINITIONS': str(definitions)})
+    assert result.returncode == 0, result.stdout + result.stderr
+    modules = json.loads(result.stdout)
+    # Windows PowerShell unwraps a one-element pipeline passed to ConvertTo-Json.
+    modules = [modules] if isinstance(modules, str) else modules
+    expected = ['external_at.transport', 'third_party.driver'] if channels == 'declared' else ['third_party.driver']
+    assert modules == expected
+
+
 @pytest.mark.parametrize('new_native', [False, True])
 @pytest.mark.parametrize('old_native', [False, True])
 def test_only_obsolete_generated_native_dll_is_moved_to_backup(tmp_path, new_native, old_native):

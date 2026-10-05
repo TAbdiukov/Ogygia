@@ -94,6 +94,7 @@ class LGW5200Machine(CoreMachine):
         self.sim=NativeSimTransport(self,SimCard(config["sim"],trace))
         self.devices.sim=self.sim
         self.at=NativeATConsole(self,transcript_path=trace.directory/"at-transcript.jsonl")
+        self.at_interfaces=None
         self.network=NativeLocalNetwork(self)
         self.battery=NativeBatteryAdc(self)
         self.text_input=NativeTextInput(self)
@@ -305,15 +306,12 @@ class LGW5200Machine(CoreMachine):
             validate_scale(value)
         elif path == 'input.numpad_arrangement':
             validate_numpad_arrangement(value)
-        elif path in ('display.show_secondary','input.allow_any','at.enabled'):
+        elif path in ('display.show_secondary','input.allow_any'):
             if type(value) is not bool: raise ValueError(f'{path} must be a boolean')
         else:
             raise ValueError(f'Unsupported live setting: {path}')
         section,field=path.split('.')
-        if path == 'at.enabled':
-            self.at.set_io_enabled(value)
-        else:
-            self.config[section][field]=value
+        self.config[section][field]=value
         if section == 'display': self.display.config[field]=value
         if path == 'input.allow_any' and not value: self.text_input.cancel_pending()
         self.trace('host','setting_changed',path=path,value=value)
@@ -348,8 +346,8 @@ class LGW5200Machine(CoreMachine):
                             ui.set_notice(result['rejected'][0]['reason'])
                 ui.set_sim_state(self.sim.card.inserted,self.sim.card.operator_name)
                 if ui.closed: return "window_closed"
-            self.at.poll_stdin()
-            if ui and hasattr(ui,"set_at_io_enabled"): ui.set_at_io_enabled(self.at.enabled)
+            if getattr(self,'at_interfaces',None) is not None:
+                self.at_interfaces.poll()
             if input_script: input_script.deliver(self)
             timer=self.config["timer"]
             delta=0
@@ -378,7 +376,7 @@ class LGW5200Machine(CoreMachine):
                         if not started and not self.at.active and not self.network.active:
                             started=self.callbacks.maybe_start()
                         busy=(self.callbacks.active or self.sim.active or self.at.active or self.network.active or self.text_input.active or self.audio.score_device.active)
-                        waiting=(self.audio.score_device.pending_completion or self.callbacks.queue or self.at.commands or self.network.pending or self.text_input.pending or self.sim.pending_presence is not None)
+                        waiting=(self.audio.score_device.pending_completion or self.callbacks.queue or self.at.has_pending_input or self.network.pending or self.text_input.pending or self.sim.pending_presence is not None)
                         if waiting and not started and not busy:
                             self.safe_point_misses+=1
                             if self.safe_point_misses>=32:

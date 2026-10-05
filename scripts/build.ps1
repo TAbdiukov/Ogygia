@@ -1,6 +1,21 @@
 param([ValidateSet("debug","release")][string]$Mode="debug", [switch]$NoInstall)
 $ErrorActionPreference = "Stop"
 
+function Get-BundledDeviceModules {
+    param([string]$Directory)
+    $taskModules = @()
+    foreach ($taskDefinitionPath in Get-ChildItem -LiteralPath $Directory -Recurse -Filter "definition.json" -File) {
+        $taskDefinition = Get-Content -LiteralPath $taskDefinitionPath.FullName -Raw | ConvertFrom-Json
+        foreach ($taskEntry in $taskDefinition.entrypoints.PSObject.Properties) {
+            $taskModules += ($taskEntry.Value -split ':')[0]
+        }
+        foreach ($taskChannel in $taskDefinition.at_channels) {
+            $taskModules += ($taskChannel.adapter -split ':')[0]
+        }
+    }
+    $taskModules | Sort-Object -Unique
+}
+
 function Move-ObsoleteNativeHook {
     param([string]$Package, [string]$Installed, [string]$Backup)
     $taskNativeRelative = "_internal/w5200/native/w5200_native.dll"
@@ -39,16 +54,9 @@ $taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Joi
                  "--collect-submodules","phoneemu",
                  "--add-data",("{0};devices" -f (Join-Path $taskRoot "devices")),
                  "--distpath",$taskStageDist,"--workpath",$taskStageWork,"--specpath",$taskStageSpec)
-# Trusted device entrypoints are discovered at runtime. Declare their modules
-# to the freezer so a new bundled driver does not disappear from executables.
-$taskEntryModules = @()
-foreach ($taskDefinitionPath in Get-ChildItem -LiteralPath (Join-Path $taskRoot "devices") -Recurse -Filter "definition.json" -File) {
-    $taskDefinition = Get-Content -LiteralPath $taskDefinitionPath.FullName -Raw | ConvertFrom-Json
-    foreach ($taskEntry in $taskDefinition.entrypoints.PSObject.Properties) {
-        $taskEntryModules += ($taskEntry.Value -split ':')[0]
-    }
-}
-foreach ($taskEntryModule in $taskEntryModules | Sort-Object -Unique) {
+# Trusted device entrypoints and AT adapters are discovered at runtime. Declare
+# their modules to the freezer so a new bundled driver remains available.
+foreach ($taskEntryModule in Get-BundledDeviceModules -Directory (Join-Path $taskRoot "devices")) {
     $taskOptions += @("--hidden-import", $taskEntryModule)
 }
 $taskNativeLibrary = Join-Path $taskRoot "build/native/w5200_native.dll"

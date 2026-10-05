@@ -1,11 +1,11 @@
-"""Byte-only terminal for the OT-715 native serial interface.
+"""Byte-only TCP client for any emulator AT channel.
 
-Start the emulator with --serial-tcp 7150, then run:
-    python examples/ot715-at-client.py 7150
+Start the emulator with --at-socket wired=127.0.0.1:7150, then run:
+    python examples/at-client.py 7150
 
 Type a line such as AT and press Enter. Lines are sent with one carriage return;
 received bytes are written verbatim. Ctrl+C exits. After emulator reset/load or
-a disconnect, rerun this client to reconnect. This client does not interpret AT
+a disconnect, reopen the emulator endpoint, then rerun this client. This client does not interpret AT
 commands or manufacture phone responses.
 """
 import argparse

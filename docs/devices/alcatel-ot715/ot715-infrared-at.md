@@ -5,8 +5,8 @@
 Start the phone with its external image and an explicit virtual wired cable:
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\ot715.dat --sim --serial-tcp 7150
-python examples/ot715-at-client.py 7150
+.\w5200emu-release.exe C:\firmware\ot715.dat --sim --at-socket wired=127.0.0.1:7150
+python examples/at-client.py 7150
 ```
 
 The endpoint is **127.0.0.1:7150**, raw TCP, one client. Enter sends a CR-terminated
@@ -20,15 +20,23 @@ initialization discards early input; if an early command gets no reply, send
 `AT` again after boot. Repeated identical configuration writes now preserve
 incoming UART data and cannot trigger the preceding initialization trap.
 
-`--serial-tcp 0` selects and prints a free port. The listener survives reset/load,
-but the client disconnects; reconnect after either action. This option supplies
+`--at-socket wired=127.0.0.1:0` selects and prints a free port. Reset/load closes
+the listener and client; reopen the endpoint afterward. This option supplies
 an explicit boot-time virtual cable. It does not model cable hotplug. The
 validated OT profile field `serial_cable` defaults to false; the CLI enables it
 when requesting the endpoint. It requires factory-resource compatibility.
 
 Infrared need not be enabled for wired AT. Original firmware rejects Infrared
 activation while its wired transport is attached. Test the Infrared menu in a
-separate run without `--serial-tcp`.
+separate run without a wired endpoint request.
+
+The shared dedicated terminal uses `--at-console wired`. In the GUI, choose
+**Interfaces → Wired AT → Attach cable and reset…** before opening an endpoint.
+Console and socket are exclusive owners. Both use the same native UART adapter;
+there is no host stdin console. The only advertised OT AT channel is `wired`.
+Decoded UART1/SIR bytes belong to the IrDA/IrCOMM stack, whose host negotiation
+is not implemented; raw AT is not advertised for Infrared. See
+[shared AT interfaces](../../shared/at-interfaces.md).
 
 ## Why this boundary
 
@@ -81,7 +89,7 @@ python -O scripts/validate_ot715_serial.py C:\firmware\ot715.dat --no-cable --ou
 
 Read-only native code probes require RX, line assembly, parser and TX calls for
 each complete AT reply, together with actual UART byte counts. Complete state
-restoration is followed by another native `AT` exchange with a new TCP client.
+restoration is followed by another native `AT` exchange after explicitly reopening its endpoint and connecting a new TCP client.
 Protected code/resources and external image hashes are checked. Captures,
 states, NOR and raw firmware remain outside commits.
 
@@ -142,3 +150,25 @@ loopback, break, physical UART oscillator accuracy, auto-baud edge hardware and
 cable hotplug are unsupported. Unknown register accesses remain diagnostic
 blockers. Save states from the preceding idle-only UART policy are incompatible;
 native persistent NOR remains usable.
+
+## Shared endpoint validation, 2026-10-06
+
+`tests/test_at_firmware_endpoints.py` used the supported external image and
+boot-time cable to perform `AT` and `AT+CGMI` through the shared loopback socket,
+then through the dedicated SDL terminal. Both returned the original `OK` and
+`ALCATEL`. Read-only probes observed original RX, line assembly, parser and TX
+calls for every reply; UART consumption matched each exact CR-terminated input.
+Closing the terminal left the channel Off, and the external image hash was
+unchanged. The OT case passed with a real SDL terminal window; the final
+two-device selection passed both cases using SDL's dummy display. Protocol and
+lifecycle checks do not substitute for screenshot inspection of the host UI.
+
+The migrated `scripts/validate_ot715_serial.py` also passed a fresh SIM-absent
+run using the shared manager and socket. All five existing queries retained
+their original replies and RX/line/parser/TX evidence. After full save/load,
+the manager closed the old endpoint and a newly opened socket completed another
+native `AT`; protected NOR and external image hashes remained identical. The
+private report is under
+`artifacts/devices/alcatel-ot715/unified-at-native-proof/serial-report.json`.
+This wired validation did not run new Infrared expiry cycles. UART1/SIR remains
+an IrDA/IrCOMM protocol path without a supported host AT endpoint.

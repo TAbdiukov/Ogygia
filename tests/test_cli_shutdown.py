@@ -16,9 +16,8 @@ def shutdown_cli(monkeypatch, tmp_path):
 
     class Session:
         def __init__(self, firmware, config, output, categories, stop_at):
-            self.at = SimpleNamespace(enabled=config['at']['enabled'],
-                                      start_stdin=lambda: events.append('stdin_started'))
-            self.machine = SimpleNamespace(at=self.at, display=object(), run=self.run)
+            self.at = SimpleNamespace()
+            self.machine = SimpleNamespace(model_id='lg-w5200', at=self.at, display=object(), run=self.run)
             self.output = output
             state.session = self
 
@@ -46,13 +45,15 @@ def shutdown_cli(monkeypatch, tmp_path):
 
         def set_savestates(self, store): self.savestates = store
 
+        def set_at_interfaces(self, manager): self.at_interfaces = manager
+
         def close(self):
             events.append('ui_close')
 
     monkeypatch.setattr(cli, 'RuntimeSession', Session)
     monkeypatch.setattr(cli, 'PygameUI', UI)
     state.events = events
-    state.invoke = lambda: cli.main(['external.bif', '--no-at-console',
+    state.invoke = lambda: cli.main(['external.bif',
                                      '--output', str(tmp_path / 'captures')])
     return state
 
@@ -64,7 +65,7 @@ def test_window_close_is_success_with_concise_output_and_cleanup(shutdown_cli, c
     assert output.out == f'[emulator] Emulator closed. Session files: {rig.summary["output_directory"]}\n'
     assert output.err == ''
     assert 'milestone_status' not in output.out
-    assert rig.events == ['stdin_started', 'run', ('session_close', 'window_closed'), 'ui_close']
+    assert rig.events == ['run', ('session_close', 'window_closed'), 'ui_close']
     assert not rig.traces
 
 

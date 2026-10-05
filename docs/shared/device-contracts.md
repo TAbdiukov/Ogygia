@@ -42,6 +42,8 @@ existing model preferences, host file, then repeated host overrides.
 | `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
 | `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
 | `native_poll_cache` | `true` | Boolean; enable OT's bounded native MMIO polling cache when the helper supports it |
+| `at_socket_host` | `"127.0.0.1"` | Numeric IPv4/IPv6 address; other addresses require explicit selection |
+| `at_socket_port` | `0` | Integer 0–65535; 0 allocates a free port |
 | `allow_any_input` | `false` | Boolean; opt in to direct typing through a model's evidenced character adapter |
 
 For sideways OT-715 game output:
@@ -101,3 +103,6 @@ on a slower host and does not establish the physical ARM clock frequency.
 `phoneemu.device_definition` validates definitions and host settings without
 importing another phone's hardware. Entrypoints are resolved only from bundled
 contracts. Save-state formats remain versioned separately from these definitions.
+
+AT channel declarations, endpoint ownership and adapter extension are documented
+in [host AT interfaces](at-interfaces.md). Socket preferences never start a listener.

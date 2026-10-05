@@ -16,14 +16,15 @@ let a phone adjust its presentation without copying the renderer.
 
 The W5200 wrapper supplies its existing scancode bindings, accessories,
 two-screen descriptors and LG startup animation. Its Emulation menu retains
-secondary-screen visibility, scale, direct typing, AT I/O and numpad layout.
+secondary-screen visibility, scale, direct typing and numpad layout.
 The Delete NVRAM confirmation, Reset and SIM controls retain their session
 contracts. Neither LG firmware key codes nor the LG splash live in the shell.
 
 The OT-715 adapter supplies its single evolving LCD descriptor, configurable
 numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
-and its separate SIM menu handles insertion/ejection. AT I/O, secondary display
-and erase actions are omitted. Direct typing
+and its separate SIM menu handles insertion/ejection. Secondary display
+and erase actions are omitted. Both phones use the shared Interfaces menu for
+their declared AT channels. Direct typing
 has a global opt-in preference, but OT has no evidenced character bridge: it
 explains that limitation and retains physical keypad input. The adapter preserves keyboard/mouse ownership
 when two host inputs hold the same phone key, and translates restart requests
@@ -53,6 +54,9 @@ is F11. Host shortcuts never emit phone contacts. See
   two Windows symlink-privilege skips; complete regression is recorded separately.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
+- **Interfaces** exposes only the selected device's declared AT channels. Off,
+  Console and TCP socket select one owner; settings and unavailable reasons
+  follow the running manager. See [AT interfaces](at-interfaces.md).
 - **SIM** contains insertion/ejection with the existing F9 shortcut. Phones
   without a SIM host action omit this menu; an unavailable local card interface
   shows a disabled action. Changing the menu does not change either device's

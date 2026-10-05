@@ -44,7 +44,7 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
                              'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait',
-                             'host_serial'),
+                             'at_interfaces'),
             'Devices': ('_gate_reads', 'trace_mmio', '_position_supported'),
             'InterruptController': ('_gate_counter',),
             'FrameTimer': ('command_ready',),
@@ -279,9 +279,9 @@ def after_load(machine):
 
 
 def dispose(machine):
-    if machine.host_serial is not None:
-        machine.host_serial.close()
-        machine.host_serial = None
+    interfaces = getattr(machine, 'at_interfaces', None)
+    if interfaces is not None:
+        interfaces.close()
     machine.host_audio.close()
     if machine.virtual_battery is not None: machine.virtual_battery.close()
     if machine.sound_diagnostics is not None: machine.sound_diagnostics.close()

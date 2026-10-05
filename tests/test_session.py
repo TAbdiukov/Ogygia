@@ -59,11 +59,32 @@ def test_refused_delete_keeps_machine_and_resumes_the_same_ui(tmp_path):
     assert machine.flash.path.read_bytes()==b'N'*16
 
 
+def test_at_shutdown_failure_still_closes_guest_audio_and_trace(monkeypatch):
+    from w5200 import session as module
+    events=[]
+    runtime=RuntimeSession.__new__(RuntimeSession)
+    runtime.closed=False
+    runtime.machine=SimpleNamespace(audio=SimpleNamespace(close=lambda:events.append('audio')))
+    runtime.trace=SimpleNamespace(close=lambda:events.append('trace'))
+    runtime.boot=1
+    runtime._capture=lambda *args:{'result':'test complete'}
+    runtime._manifest=lambda:None
+    monkeypatch.setattr(module,'save_nvram',lambda machine:None)
+
+    def fail():
+        events.append('interfaces')
+        raise OSError('AT close failed')
+
+    runtime.at_interfaces=SimpleNamespace(close=fail)
+    with pytest.raises(OSError,match='AT close failed'):
+        runtime.close('test complete')
+    assert runtime.closed and events==['interfaces','audio','trace']
+
+
 
 def test_original_firmware_reset_and_delete_keep_window_and_release_old_cpus(tmp_path,monkeypatch):
     """Three independent real bootstrap runs; only a temporary NVRAM is erased."""
-    import threading
-    from queue import Queue
+    from phoneemu.at_interfaces import ATInterfaceManager
     from w5200.display import PygameUI
     firmware=os.environ.get('W5200_FIRMWARE')
     if not firmware:pytest.skip('Set W5200_FIRMWARE to the external original image')
@@ -76,8 +97,9 @@ def test_original_firmware_reset_and_delete_keep_window_and_release_old_cpus(tmp
     session=RuntimeSession(firmware,config,tmp_path/'runtime',categories='assertion,at,key')
     ui=PygameUI(session.machine.display,config['input'],emulation_config=config)
     ui.pg.event.clear()
-    lines=Queue()
-    session.machine.at.start_stdin(iter(lines.get,None));reader=session.machine.at._stdin_thread
+    interfaces=ATInterfaceManager(session.machine)
+    session.at_interfaces=interfaces
+    ui.set_at_interfaces(interfaces)
     original_window=ui.screen
     try:
         session.machine.sim.set_inserted(True)
@@ -88,8 +110,9 @@ def test_original_firmware_reset_and_delete_keep_window_and_release_old_cpus(tmp
         saved=bytes(session.machine.flash.data)
         assert saved!=b'\xff'*len(saved)
         session.machine.set_option('input.allow_any',True)
-        session.machine.set_option('at.enabled',False)
-        session.machine.at.submit('AT+SHOULDNOTREPLAY')
+        interfaces.enable_socket('native',port=0)
+        session.machine.at.receive(b'AT+SHOULDNOTREPLAY\r')
+        assert session.machine.at._host_rx
         retired=weakref.ref(session.machine);old_engine=weakref.ref(session.machine.uc)
         ui.host_commands.append(('reset',None))
         assert session.machine.run(1,ui=ui)=='reset_requested'
@@ -99,14 +122,14 @@ def test_original_firmware_reset_and_delete_keep_window_and_release_old_cpus(tmp
         assert session.machine.sim.card.inserted is True
         assert session.machine.config['display']['scale']==2
         assert session.machine.config['input']['allow_any'] is True
-        assert not session.machine.at.enabled
-        assert session.machine.at._stdin_thread is reader
+        assert interfaces.state('native')['endpoint']=='off'
+        assert session.machine.at_interfaces is interfaces
+        assert not session.machine.at._host_rx
         assert not session.machine.at.commands
         assert bytes(session.machine.flash.data)==saved
         assert Path(config['nvram']['path']).read_bytes()==saved
         assert session.machine.config['nvram']['fresh'] is False
         assert not session.machine.milestones
-        session.machine.set_option('at.enabled',True)
         session.machine.at.submit('ATI')
         session.machine.run(400,ui=ui)
         assert session.machine.at.completed==1
@@ -116,7 +139,8 @@ def test_original_firmware_reset_and_delete_keep_window_and_release_old_cpus(tmp
         assert session.machine.run(1,ui=ui)=='delete_nvram_requested'
         assert session.restart('delete_nvram_requested',ui)
         assert retired() is None and old_engine() is None
-        assert ui.screen is original_window and session.machine.at._stdin_thread is reader
+        assert ui.screen is original_window
+        assert interfaces.state('native')['endpoint']=='off'
         assert not Path(config['nvram']['path']).exists()
         assert bytes(session.machine.flash.data)==b'\xff'*session.machine.flash.size
         assert session.machine.config['nvram']['fresh'] is True
@@ -127,9 +151,7 @@ def test_original_firmware_reset_and_delete_keep_window_and_release_old_cpus(tmp
         assert len(session.retired)==2
         assert all(machine() is None and cpu() is None for machine,cpu in session.retired)
     finally:
-        lines.put(None);reader.join(timeout=1)
         session.close('lifecycle_test_complete');ui.close()
-    assert not reader.is_alive()
     assert Path(config['nvram']['path']).stat().st_size==config['nvram']['size']
     assert (tmp_path/'runtime'/'summary-boot-0001.json').exists()
     assert (tmp_path/'runtime'/'boot-0002'/'summary.json').exists()

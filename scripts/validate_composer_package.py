@@ -33,7 +33,7 @@ def main():
     script.write_text(json.dumps(events, indent=2) + '\n', encoding='utf-8')
     command = [str(executable), str(args.firmware.resolve()), '--deterministic',
                '--set', 'timer.quanta_per_tick=1', '--set', 'audio.keyclick_fallback=false',
-               '--set', 'audio.playback=false', '--no-at-console', '--sim', '--fresh-nvram',
+               '--set', 'audio.playback=false', '--sim', '--fresh-nvram',
                '--nvram', str(output / 'phone.nv'), '--input-script', str(script),
                '--max-quanta', str(args.max_quanta), '--output', str(output)]
     report = dict(mode=args.mode, command=command, checks={}, errors=[], passed=False)

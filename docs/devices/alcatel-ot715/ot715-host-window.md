@@ -43,10 +43,12 @@ another's held key.
 
 The SIM control is disabled when strict mode has no local card adapter.
 Insertion/ejection uses a reset because live card-detect behavior remains
-unresolved. The OT menu omits unsupported secondary-screen, AT I/O and
+unresolved. The OT menu omits unsupported secondary-screen and
 storage-erasure controls. The shared Allow any input setting is disabled by
 default. OT has no verified native character adapter yet: opting in explains
-that direct typing is unavailable and retains physical keypad input. Both phones expose numpad arrangement,
+that direct typing is unavailable and retains physical keypad input. Both phones expose their implemented channels in **Interfaces**, with shared
+dedicated Console and TCP endpoints. OT cable attachment requires a guarded
+reset. See [AT interfaces](../../shared/at-interfaces.md). Both phones expose numpad arrangement,
 save states and optional rotation. LG keeps its full
 existing controls and confirmation flow.
 

@@ -1,4 +1,5 @@
 """Device-local UART clocks, IRQ wiring and live serial state restoration."""
+from contextlib import nullcontext
 import json
 import socket
 import zipfile
@@ -11,6 +12,7 @@ from ot715.profile import OT715Profile
 from ot715.session import restart_phone
 from ot715.state import configuration, dispose
 from phoneemu.savestates import load_state, save_state
+from phoneemu.at_interfaces import ATInterfaceManager
 from test_ot715_sim_integration import firmware  # noqa: F401
 
 
@@ -93,17 +95,21 @@ def test_serial_inflight_state_roundtrip_retains_guest_not_socket(firmware, tmp_
         configure(original.async_serial, 0x7B)
         original.wired_serial.write(original.wired_serial.DATA, 1, ord('X'))
         assert original.wired_serial.receive(b'AT\r') == 3
-        address = original.open_host_serial(0)
-        with socket.create_connection(address) as client:
-            original.host_serial.poll(original.wired_serial)
-            assert original.host_serial.connected
+        interfaces = ATInterfaceManager(original)
+        address = interfaces.enable_socket('wired', port=0) if cable else None
+        connection = socket.create_connection(address) if cable else nullcontext()
+        with connection:
+            if cable:
+                interfaces.poll()
+                assert interfaces.state('wired')['connected']
             path = tmp_path / 'uart.ppst'
             save_state(original, path)
             with zipfile.ZipFile(path) as archive:
                 manifest = json.loads(archive.read('manifest.json'))
-                assert 'HostSerialBridge' not in json.dumps(manifest)
+                assert 'ATInterfaceManager' not in json.dumps(manifest)
+                assert 'ATSocket' not in json.dumps(manifest)
             restored = load_state(original, path)
-            assert restored.host_serial is None
+            assert restored.at_interfaces is None
             assert_cable_state(restored, cable)
             assert restored.wired_serial.snapshot() == original.wired_serial.snapshot()
             assert restored.async_serial.snapshot() == original.async_serial.snapshot()
@@ -111,9 +117,11 @@ def test_serial_inflight_state_roundtrip_retains_guest_not_socket(firmware, tmp_
             if cable:
                 assert restored.serial_accessory_pins.snapshot() == original.serial_accessory_pins.snapshot()
                 assert restored.factory_fallback.serial_accessory.snapshot() == original.factory_fallback.serial_accessory.snapshot()
-            restored.adopt_host_serial(original)
-            assert original.host_serial is None
-            assert restored.host_serial.address == address and not restored.host_serial.connected
+            interfaces.rebind(restored)
+            assert original.at_interfaces is None
+            assert restored.at_interfaces is interfaces
+            assert interfaces.state('wired')['endpoint'] == 'off'
+            assert not interfaces.state('wired')['connected']
             for port_name in ('wired_serial', 'async_serial'):
                 a, b = getattr(original, port_name), getattr(restored, port_name)
                 a.advance(20); b.advance(20)
@@ -127,20 +135,28 @@ def test_serial_inflight_state_roundtrip_retains_guest_not_socket(firmware, tmp_
 
 
 @pytest.mark.parametrize('cable', [False, True], ids=['no-cable', 'virtual-cable'])
-def test_reset_retains_listener_but_starts_fresh_uart_and_client(firmware, tmp_path, cable):
+def test_reset_closes_endpoint_and_starts_fresh_uart_and_client(firmware, tmp_path, cable):
     original = OT715Machine(firmware, output_dir=tmp_path, native_hooks='python',
                            profile=OT715Profile(serial_cable=cable))
     current = original
     try:
         configure(original.wired_serial)
         original.wired_serial.receive(b'old')
-        address = original.open_host_serial(0)
-        with socket.create_connection(address):
-            original.host_serial.poll(original.wired_serial)
+        interfaces = ATInterfaceManager(original)
+        address = interfaces.enable_socket('wired', port=0) if cable else None
+        connection = socket.create_connection(address) if cable else nullcontext()
+        with connection:
+            if cable:
+                interfaces.poll()
+                assert interfaces.state('wired')['connected']
             current = restart_phone(original)
-            assert original.host_serial is None
-            assert current.host_serial.address == address
-            assert not current.host_serial.connected
+            assert original.at_interfaces is None
+            assert current.at_interfaces is interfaces
+            assert interfaces.state('wired')['endpoint'] == 'off'
+            assert not interfaces.state('wired')['connected']
+            if cable:
+                with pytest.raises(OSError):
+                    socket.create_connection(address, timeout=0.2)
             assert current.wired_serial.ticks == 0
             assert current.wired_serial.read(current.wired_serial.FLAGS, 1) == 0x90 | (3 if cable else 0)
             assert current.time == 0 and current.cpu.reg(15) == 0

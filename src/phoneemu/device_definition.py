@@ -19,7 +19,8 @@ from typing import Mapping
 
 SCHEMA_VERSION = 1
 HOST_FIELDS = frozenset({'numpad_arrangement', 'rotation_controls', 'rotation',
-                         'save_state_directory', 'timing_mode', 'native_poll_cache', 'allow_any_input'})
+                         'save_state_directory', 'timing_mode', 'native_poll_cache', 'allow_any_input',
+                         'at_socket_host', 'at_socket_port'})
 CONFIDENCE = frozenset({'CONFIRMED', 'STRONG INFERENCE', 'TENTATIVE', 'UNKNOWN'})
 _ID = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z')
 _ENTRYPOINT = re.compile(r'[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*:[a-zA-Z_]\w*\Z')
@@ -66,6 +67,10 @@ class DeviceDefinition:
     def host_defaults(self):
         return self.data['host_defaults']
 
+    @property
+    def at_channels(self):
+        return self.data.get('at_channels', ())
+
     def snapshot(self):
         return _thaw(self.data)
 
@@ -92,6 +97,9 @@ def _validate_host_values(value):
         raise ValueError('Host native_poll_cache must be a boolean')
     if type(value.get('allow_any_input')) is not bool:
         raise ValueError('Host allow_any_input must be a boolean')
+    # These are saved preferences only; loading them never starts an endpoint.
+    from .at_interfaces import socket_settings
+    socket_settings(value.get('at_socket_host', '127.0.0.1'), value.get('at_socket_port', 0))
     directory = value.get('save_state_directory')
     if not isinstance(directory, str) or not directory.strip() or '\x00' in directory:
         raise ValueError('Host save_state_directory must be a nonempty path')
@@ -117,6 +125,25 @@ def get_device_definition(device_id: str) -> DeviceDefinition:
                 for value in entrypoints.values())):
         raise ValueError('Device definition entrypoints must be module:attribute references')
     _validate_host_values(data.get('host_defaults'))
+    channels = data.get('at_channels', [])
+    if not isinstance(channels, list):
+        raise ValueError('Device at_channels must be an array')
+    seen = set()
+    for channel in channels:
+        if (not isinstance(channel, dict) or set(channel) - {'id', 'label', 'endpoints', 'adapter',
+                'exclusive_group', 'activation_label'} or
+                not isinstance(channel.get('id'), str) or not _ID.fullmatch(channel['id']) or
+                channel['id'] in seen or not isinstance(channel.get('label'), str) or not channel['label'] or
+                not isinstance(channel.get('adapter'), str) or not _ENTRYPOINT.fullmatch(channel['adapter']) or
+                not isinstance(channel.get('endpoints'), list) or not channel['endpoints'] or
+                any(endpoint not in ('console', 'socket') for endpoint in channel['endpoints']) or
+                len(set(channel['endpoints'])) != len(channel['endpoints']) or
+                channel.get('exclusive_group') is not None and
+                    (not isinstance(channel['exclusive_group'], str) or not _ID.fullmatch(channel['exclusive_group'])) or
+                channel.get('activation_label') is not None and
+                    (not isinstance(channel['activation_label'], str) or not channel['activation_label'])):
+            raise ValueError('Device AT channels need unique stable IDs, labels, adapters and supported endpoints')
+        seen.add(channel['id'])
     for section in ('cpu', 'firmware', 'memory', 'peripherals', 'hle'):
         records = data.get(section)
         if section in ('cpu', 'firmware'):
@@ -151,6 +178,8 @@ def load_device_entrypoint(device_id: str, name: str = 'cli'):
 def load_host_settings(device_id: str, path=None, overrides=(), *, base=None) -> dict:
     """Load preferences; explicit host values override legacy model preferences."""
     result = _thaw(get_device_definition(device_id).host_defaults)
+    result.setdefault('at_socket_host', '127.0.0.1')
+    result.setdefault('at_socket_port', 0)
     if base is not None:
         if not isinstance(base, dict) or set(base) - HOST_FIELDS:
             raise ValueError('Host base preferences must contain only host setting fields')

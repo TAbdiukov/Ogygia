@@ -74,7 +74,7 @@ def select_machine(argv, parsers):
             f'{source}={machine}' for source, machine in requested))
     if requested:
         return requested[0][1], forwarded, False
-    detected = [machine for machine in MACHINES
+    detected = [machine for machine in MACHINES if probe.firmware is not None
                 if 'detector' in get_device_definition(machine).entrypoints
                 and load_device_entrypoint(machine, 'detector')(probe.firmware)]
     if len(detected) > 1:

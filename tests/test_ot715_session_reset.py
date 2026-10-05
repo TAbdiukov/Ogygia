@@ -3,7 +3,7 @@ import pytest
 
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
-from ot715.session import restart_phone
+from ot715.session import restart_phone, restart_with_serial_cable
 from test_ot715_sim_integration import close, firmware  # noqa: F401
 
 
@@ -99,3 +99,34 @@ def test_read_only_fresh_reset_uses_current_committed_bytes_not_stale_state(
         assert current.cpu.reg(15) == 0x03C005B0
     finally:
         close(current)
+
+
+def test_attach_serial_cable_restarts_native_guest_and_preserves_storage(firmware, tmp_path):
+    from phoneemu.at_interfaces import ATInterfaceManager
+    original = OT715Machine(firmware, output_dir=tmp_path, native_hooks='python',
+        nvram=tmp_path / 'phone.nv', fresh_nvram=True,
+        profile=OT715Profile(sim_inserted=True, auto_power_on=False))
+    current = original
+    interfaces = ATInterfaceManager(original)
+    try:
+        assert interfaces.preparation_action('wired') == 'attach_at_cable_requested'
+        saved = bytes(value & 0x55 for value in original.flash.data[0x200:0x208])
+        original.flash.data[0x200:0x208] = saved
+        original.flash.dirty = True
+        original.sim_card.files[0x6F46] = b'\0Saved operator'
+        current = restart_with_serial_cable(original)
+        assert current.profile.serial_cable and current.profile.factory_resource_fallback
+        assert current.profile.sim_inserted and current.flash.data[0x200:0x208] == saved
+        assert current.sim_card.files[0x6F46] == b'\0Saved operator'
+        assert current.serial_accessory_pins is not None
+        assert current.factory_fallback.serial_accessory is not None
+        assert current.time == 0 and current.cpu.reg(15) == 0
+        assert interfaces.machine is current and original.at_interfaces is None
+        assert interfaces.preparation_action('wired') is None
+        assert interfaces.availability('wired') is None
+        assert interfaces.state('wired')['endpoint'] == 'off'
+        assert current.run(1, quantum=1) == 'budget_exhausted'
+        assert current.cpu.reg(15) == 0x03C005B0
+    finally:
+        from ot715.state import dispose
+        dispose(current)

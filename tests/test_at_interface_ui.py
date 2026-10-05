@@ -1,0 +1,320 @@
+"""The shared phone shell drives the same manager as CLI endpoint requests."""
+from dataclasses import replace
+from types import SimpleNamespace
+import socket
+
+import pytest
+
+from phoneemu.at_interfaces import ATChannel, ATInterfaceManager
+from phoneemu.at_terminal import ATTerminal
+from phoneemu.window import SharedPhoneWindow, PhoneWindowSpec
+from test_phone_window import FixtureKeys, fixture_display, validate_scale
+
+
+class BytePort:
+    def __init__(self, reason=None, preparation=None):
+        self.reason, self.preparation = reason, preparation
+        self.received = bytearray()
+        self.tx = bytearray()
+        self.accept_limit = 4096
+
+    def unavailable_reason(self):
+        return self.reason
+
+    def preparation_action(self):
+        return self.preparation
+
+    def receive(self, data):
+        accepted = min(len(data), self.accept_limit)
+        self.received.extend(data[:accepted])
+        return accepted
+
+    def drain_tx(self, limit):
+        data = bytes(self.tx[:limit])
+        del self.tx[:limit]
+        return data
+
+    def reset_host_buffers(self):
+        self.tx.clear()
+
+
+def channel(name='first', **kwargs):
+    return ATChannel(name, f'Fixture {name} AT', ('console', 'socket'), 'unused:Adapter', **kwargs)
+
+
+@pytest.fixture
+def ui(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    spec = PhoneWindowSpec('Fixture phone', FixtureKeys, (('accept', 'cancel'),),
+                          {'accept': 'OK', 'cancel': 'C'}, validate_scale,
+                          menu_names=('scale',), toolbar_actions=('reset',), keypad_width=180)
+    window = SharedPhoneWindow(fixture_display(), spec=spec)
+    window.pg.event.clear()
+    yield window
+    window.close()
+
+
+def attach(ui, channels, ports=None):
+    ports = ports or {entry.id: BytePort() for entry in channels}
+    manager = ATInterfaceManager(SimpleNamespace(model_id='fixture'), channels=channels, adapters=ports)
+    ui.set_at_interfaces(manager)
+    ui.pg.event.clear()
+    return manager, ports
+
+
+def click(ui, rect):
+    pg = ui.pg
+    pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=rect.center))
+    pg.event.post(pg.event.Event(pg.MOUSEBUTTONUP, button=1, pos=rect.center))
+    return ui.poll()
+
+
+def open_interfaces(ui):
+    assert click(ui, ui.menu_tabs['interfaces']) == []
+    ui.present()
+
+
+def console_event(ui, terminal, kind, **fields):
+    ui.pg.event.post(ui.pg.event.Event(kind, window=terminal.window, **fields))
+    return ui.poll()
+
+
+def test_no_channels_omits_interfaces_and_console_only_omits_socket_settings(ui):
+    attach(ui, ())
+    assert 'interfaces' not in ui.menu_tabs and not ui.interface_items
+    one = replace(channel(), endpoints=('console',))
+    attach(ui, (one,))
+    assert set(ui.interface_items) == {('first', 'off'), ('first', 'console')}
+    assert 'interfaces' in ui.menu_tabs
+
+
+def test_capability_rows_allow_independent_channels_and_fit_minimum_window(ui):
+    manager, _ = attach(ui, (channel(), channel('second')))
+    open_interfaces(ui)
+    assert ui.screen.get_rect().contains(ui.interface_menu_rect)
+    assert all(ui.screen.get_rect().contains(rect) for rect in ui.interface_items.values())
+    assert click(ui, ui.interface_items['first', 'socket']) == []
+    assert click(ui, ui.interface_items['second', 'socket']) == []
+    assert all(manager.state(name)['endpoint'] == 'socket' for name in ('first', 'second'))
+    assert not ui.host_commands and not ui.keymap.pressed
+    manager.disable('first')
+    ui.present()
+    assert manager.state('second')['endpoint'] == 'socket'
+
+
+def test_unavailable_channel_is_disabled_and_generic_preparation_is_host_only(ui):
+    one = channel(activation_label='Prepare fixture and reset…')
+    port = BytePort('Fixture hardware is detached', 'attach_at_cable_requested')
+    manager, _ = attach(ui, (one,), {'first': port})
+    open_interfaces(ui)
+    click(ui, ui.interface_items['first', 'console'])
+    assert manager.state('first')['endpoint'] == 'off'
+    assert ui.interface_error == 'Fixture hardware is detached'
+    assert not ui.host_commands
+    click(ui, ui.interface_items['first', 'prepare'])
+    assert list(ui.host_commands) == ['attach_at_cable_requested']
+    assert not ui.menu_open and not ui.keymap.pressed
+
+
+def test_cli_started_socket_runtime_state_conflict_error_and_external_close_reflect(ui):
+    manager, _ = attach(ui, (channel(),))
+    manager.start_requests([('first', 'socket', '127.0.0.1', 0)])
+    open_interfaces(ui)
+    original = manager.state('first')['address']
+    assert original[0] == '127.0.0.1' and original[1] > 0
+    click(ui, ui.interface_items['first', 'console'])
+    assert 'select Off' in ui.interface_error
+    assert manager.state('first')['address'] == original
+    signature = ui._at_signature
+    manager.disable('first')
+    ui.present()
+    assert ui._at_signature != signature and manager.state('first')['endpoint'] == 'off'
+    assert not ui.host_commands
+
+
+def test_socket_port_conflict_reports_error_and_retains_off_state(ui):
+    manager, _ = attach(ui, (channel(),))
+    occupied = socket.socket()
+    occupied.bind(('127.0.0.1', 0))
+    occupied.listen(1)
+    try:
+        manager.set_socket_settings('first', '127.0.0.1', occupied.getsockname()[1])
+        open_interfaces(ui)
+        click(ui, ui.interface_items['first', 'socket'])
+        assert manager.state('first')['endpoint'] == 'off'
+        assert ui.interface_error and manager.state('first')['last_error']
+        ui.present()
+    finally:
+        occupied.close()
+
+
+def test_socket_settings_editor_keeps_host_preferences_separate_from_live_state(ui):
+    manager, _ = attach(ui, (channel(),))
+    open_interfaces(ui)
+    click(ui, ui.interface_items['first', 'settings'])
+    assert ui.socket_editing == 'first'
+    pg = ui.pg
+    pg.event.post(pg.event.Event(pg.TEXTINPUT, text='0.0.0.0'))
+    assert ui.poll() == []
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_TAB))
+    pg.event.post(pg.event.Event(pg.TEXTINPUT, text='7150'))
+    assert ui.poll() == []
+    # Host save-state shortcuts cannot escape this host-only editor.
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_F2, scancode=pg.KSCAN_F2))
+    assert ui.poll() == [] and not ui.host_commands
+    click(ui, ui.socket_save_rect)
+    assert manager.socket_settings('first') == ('0.0.0.0', 7150)
+    assert manager.host_settings == {'at_socket_host': '0.0.0.0', 'at_socket_port': 7150}
+    assert manager.state('first')['endpoint'] == 'off' and ui.socket_editing is None
+    assert not ui.keymap.pressed
+
+
+def test_invalid_socket_settings_stay_in_editor_until_corrected_or_cancelled(ui):
+    manager, _ = attach(ui, (channel(),))
+    open_interfaces(ui)
+    click(ui, ui.interface_items['first', 'settings'])
+    ui.socket_host = 'localhost'
+    click(ui, ui.socket_save_rect)
+    assert ui.socket_editing == 'first' and 'numeric' in ui.socket_error
+    assert manager.socket_settings('first') == ('127.0.0.1', 0)
+    ui.present()
+    click(ui, ui.socket_cancel_rect)
+    assert ui.socket_editing is None
+
+
+def test_keyboard_menu_navigation_uses_capability_rows_and_releases_guest_key(ui):
+    manager, _ = attach(ui, (channel(),))
+    pg = ui.pg
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_a, unicode='a'))
+    assert ui.poll() == [('first', 1, 'A')]
+    assert click(ui, ui.menu_tabs['interfaces']) == [('first', 0, 'A')]
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_DOWN))
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_DOWN))
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN))
+    assert ui.poll() == []
+    assert manager.state('first')['endpoint'] == 'socket'
+    assert not ui.keymap.pressed and not ui.host_commands
+
+
+def test_console_is_single_window_focusable_interactive_and_closes_only_its_channel(ui):
+    manager, ports = attach(ui, (channel(), channel('second')))
+    manager.enable_socket('second')
+    manager.enable_console('first')
+    terminal = manager._endpoints['first'][1]
+    identifier = terminal.window_id
+    manager.enable_console('first')
+    assert manager._endpoints['first'][1] is terminal and terminal.window_id == identifier
+    ui.pg.event.clear()
+    console_event(ui, terminal, ui.pg.TEXTINPUT, text='AT+TEST')
+    console_event(ui, terminal, ui.pg.KEYDOWN, key=ui.pg.K_RETURN)
+    ports['first'].accept_limit = 2
+    for _ in range(4):
+        manager.poll()
+    assert ports['first'].received == b'AT+TEST\r'
+    assert not ui.host_commands and not ui.keymap.pressed
+    ports['first'].tx.extend(b'\r\nOK\r\n\r\n+UNSOLICITED: 1\r\n\x00')
+    manager.poll()
+    assert terminal.output == b'\r\nOK\r\n\r\n+UNSOLICITED: 1\r\n\x00'
+    assert terminal._lines() == '\nOK\n\n+UNSOLICITED: 1\n\\x00'
+    console_event(ui, terminal, ui.pg.WINDOWCLOSE)
+    assert not terminal.connected and not ui.closed
+    assert manager.state('first')['endpoint'] == 'off'
+    assert manager.state('second')['endpoint'] == 'socket'
+    manager.enable_console('first')
+    assert manager._endpoints['first'][1].window_id != identifier
+
+
+def test_console_keyboard_and_resize_events_do_not_resize_or_press_phone(ui):
+    manager, _ = attach(ui, (channel(),))
+    manager.enable_console('first')
+    terminal = manager._endpoints['first'][1]
+    ui.pg.event.clear()
+    size = ui.screen.get_size()
+    pg = ui.pg
+    console_event(ui, terminal, pg.KEYDOWN, key=pg.K_F2, scancode=pg.KSCAN_F2)
+    console_event(ui, terminal, pg.KEYDOWN, key=pg.K_a, unicode='a')
+    console_event(ui, terminal, pg.WINDOWRESIZED, x=900, y=700)
+    assert not ui.host_commands and not ui.keymap.pressed and ui.screen.get_size() == size
+
+
+def test_closing_host_menu_keeps_sdl_text_input_active_for_focused_console(ui, monkeypatch):
+    manager, _ = attach(ui, (channel(),))
+    manager.enable_console('first')
+    terminal = manager._endpoints['first'][1]
+    monkeypatch.setattr(ATTerminal, 'focused', property(lambda self: self.connected))
+    calls = []
+    monkeypatch.setattr(ui.pg.key, 'start_text_input', lambda: calls.append('start'))
+    monkeypatch.setattr(ui.pg.key, 'stop_text_input', lambda: calls.append('stop'))
+    ui.menu_open = True
+    ui._close_menu()
+    assert manager.console_focused and calls == ['start']
+    calls.clear()
+    manager.enable_console('first')
+    ui._close_menu()
+    assert calls == ['start', 'start']
+    manager.disable('first')
+    ui._sync_text_input()
+    assert calls[-1] == 'stop' and not manager.console_focused
+
+
+def test_late_events_from_closed_console_do_not_reach_an_independent_console_or_phone(ui):
+    manager, _ = attach(ui, (channel(), channel('second')))
+    manager.enable_console('first')
+    manager.enable_console('second')
+    terminal = manager._endpoints['first'][1]
+    other = manager._endpoints['second'][1]
+    pg = ui.pg
+    pg.event.clear()
+    pg.event.post(pg.event.Event(pg.WINDOWCLOSE, window=terminal.window))
+    pg.event.post(pg.event.Event(pg.TEXTINPUT, window=terminal.window, text='STALE'))
+    pg.event.post(pg.event.Event(pg.KEYDOWN, window=terminal.window, key=pg.K_F2, scancode=pg.KSCAN_F2))
+    assert ui.poll() == []
+    assert manager.state('first')['endpoint'] == 'off' and other.line == ''
+    assert manager.state('second')['endpoint'] == 'console' and not ui.closed
+    assert not ui.host_commands and not ui.keymap.pressed
+
+
+def test_retired_sdl_window_reports_error_releases_owner_and_can_reopen(ui):
+    manager, _ = attach(ui, (channel(),))
+    manager.enable_console('first')
+    terminal = manager._endpoints['first'][1]
+    terminal.window.destroy()
+    terminal.dirty = True
+    assert not terminal.focused
+    manager.poll()
+    assert manager.state('first')['endpoint'] == 'off'
+    assert 'display failed' in manager.state('first')['last_error']
+    assert not terminal.connected
+    manager.enable_console('first')
+    assert manager.state('first')['endpoint'] == 'console' and manager.state('first')['last_error'] is None
+
+
+def test_console_editor_history_byte_limits_and_shutdown_discard_pending_input(ui):
+    manager, ports = attach(ui, (channel(),))
+    manager.enable_console('first')
+    terminal = manager._endpoints['first'][1]
+    pg = ui.pg
+    ui.pg.event.clear()
+    console_event(ui, terminal, pg.TEXTINPUT, text='Aé')
+    console_event(ui, terminal, pg.KEYDOWN, key=pg.K_LEFT)
+    console_event(ui, terminal, pg.TEXTINPUT, text='T')
+    console_event(ui, terminal, pg.KEYDOWN, key=pg.K_RETURN)
+    assert terminal.pending == b'AT\xe9\r'
+    console_event(ui, terminal, pg.KEYDOWN, key=pg.K_UP)
+    assert terminal.line == 'ATé'
+    console_event(ui, terminal, pg.TEXTINPUT, text='😀')
+    assert terminal.last_error and terminal.line == 'ATé'
+    terminal.pending = bytearray(b'x' * terminal.INPUT_LIMIT)
+    console_event(ui, terminal, pg.KEYDOWN, key=pg.K_RETURN)
+    assert len(terminal.pending) == terminal.INPUT_LIMIT and 'queue is full' in terminal.last_error
+    ui.close()
+    assert manager.state('first')['endpoint'] == 'off' and not terminal.pending
+    assert not ports['first'].received
+
+
+def test_console_reports_missing_display_instead_of_starting_python_console():
+    import pygame
+    pygame.display.quit()
+    with pytest.raises(ValueError, match='graphical phone window'):
+        ATTerminal(channel(), lambda: None)

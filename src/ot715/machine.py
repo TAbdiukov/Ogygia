@@ -58,10 +58,8 @@ class OT715Machine(CoreMachine):
                          grouped_pending_hooks=True, sparse_code_hooks=sparse_code_hooks)
         self.time = 0
         self.host_clock = None
-        # Host transport owns sockets; the two guest UARTs own all byte/timing
-        # state. A reset/load adopts the listener only after the new phone is
-        # successfully constructed, disconnecting the previous host client.
-        self.host_serial = None
+        # Shared host endpoints remain outside the two guest UARTs and states.
+        self.at_interfaces = None
         self.timing_mode = 'auto'
         self._board_tick_debt = 0
         self._frame_service_depth = 0
@@ -548,26 +546,6 @@ class OT715Machine(CoreMachine):
         if self.irq_gate_reads is not None:
             self.irq_gate_reads.set_enabled(enabled)
 
-    def open_host_serial(self, port):
-        """Attach opt-in loopback TCP to native wired UART0, without AT HLE."""
-        from .host_serial import HostSerialBridge
-        replacement = HostSerialBridge(port)
-        if self.host_serial is not None:
-            self.host_serial.close()
-        self.host_serial = replacement
-        self.trace('async_serial', 'host_listener', address=replacement.address,
-                   port=0, policy='raw bytes; original UART driver and AT interpreter')
-        return replacement.address
-
-    def adopt_host_serial(self, previous):
-        """Retain listener on successful reset/load; require a fresh client."""
-        if self.host_serial is not None:
-            raise ValueError('Replacement OT715 phone already owns a serial listener')
-        bridge = previous.host_serial
-        if bridge is not None:
-            bridge.close_client()
-        previous.host_serial, self.host_serial = None, bridge
-
     def _frame_handler_enter(self, uc, address, size, data):
         if self.read(0x61CC, 2) == b'\xb0\xb5' and self.read(0x61F8, 2) == b'\xb0\xbd':
             self._frame_service_depth += 1
@@ -663,8 +641,8 @@ class OT715Machine(CoreMachine):
                 action = ui.take_action()
                 if action is not None:
                     return action
-            if self.host_serial is not None:
-                self.host_serial.poll(self.wired_serial)
+            if getattr(self, 'at_interfaces', None) is not None:
+                self.at_interfaces.poll()
             self.pending = None
             self.nor_poll_wait.begin_slice(cooperative=self.profile.nor_deadline_clock)
             self.poll_reads.begin_slice(cooperative=self._uses_elapsed_pacing(ui)
@@ -772,4 +750,4 @@ class OT715Machine(CoreMachine):
                     wired_serial=self.wired_serial.snapshot(),
                     serial_accessory_pins=(self.serial_accessory_pins.snapshot()
                                            if self.serial_accessory_pins else None),
-                    host_serial=(self.host_serial.snapshot() if self.host_serial else None))
+                    at_interfaces=(self.at_interfaces.snapshot() if self.at_interfaces else None))

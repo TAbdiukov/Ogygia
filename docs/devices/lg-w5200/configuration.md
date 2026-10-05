@@ -4,7 +4,7 @@ The emulator always loads a firmware path supplied at runtime. Configuration sel
 
 ## Loading and precedence
 
-Settings apply in this order: built-in defaults, one `--config` file, each `--set section.field=value` from left to right, then the dedicated `--nvram`, `--fresh-nvram`, `--read-only-nvram` and `--tick-hz` flags. `--at-console`/`--no-at-console` override `at.enabled`; without either flag the configured value is retained. `--profile lg-w5200` names the only supported built-in profile; it does not automatically load the JSON file.
+Settings apply in this order: built-in defaults, one `--config` file, each `--set section.field=value` from left to right, then the dedicated `--nvram`, `--fresh-nvram`, `--read-only-nvram` and `--tick-hz` flags. AT endpoint options use the shared host interface manager. `--profile lg-w5200` names the only supported built-in profile; it does not automatically load the JSON file.
 
 From a packaged executable directory:
 
@@ -100,7 +100,7 @@ Windowed runs continue until closed by default. Use an explicit --max-quanta bud
 - sim.operator_name (--operator-name) overrides the built-in local test provider name in EF-SPN and the local operator, using 1–16 printable ASCII characters without `%` in local mode. sim.imsi, sim.iccid, sim.pin and sim.pin_required configure the synthetic local card. Card-file updates remain in memory for this process; phone NOR settings still use the separate NVRAM file. The default PIN is1234 and starts disabled.
 - sim.service_quantum bounds native UART service slices; default1000 instructions. SIM initialization can take substantially more host quanta than absent-card startup.
 - audio.enabled (--mute disables it), audio.volume (--volume,0–1), audio.playback and audio.keyclick_fallback control output. Headless mode captures audio without opening a playback device. audio.wav_dump enables audio.wav in the run's output folder. Original sampled waves, composer scores and fallback key clicks remain separately identified in snapshots. `audio.smaf_scores` (default `true`) enables bounded composer score synthesis with approximate voices while retaining the original sequence lifecycle; see [composer audio](composer-audio.md).
-- The AT console reads terminal lines by default and announces this at startup. --no-at-console disables it; --at-console explicitly enables it; --at-script accepts command lines or a JSON string array. Responses come from the original parser. See at-console.md for local console controls and limits.
+- `--at-console native` opens a dedicated terminal; `--at-socket native=127.0.0.1:PORT` opens raw TCP. Endpoints default Off. `--at-script` retains diagnostic scripts. See [AT channels](../../shared/at-interfaces.md).
 
 
 `network.local_registration=true` enables the [local mobility endpoint](local-network.md)
@@ -111,7 +111,7 @@ false to disable that policy independently. CLI summaries and snapshots identify
 the policies and their observed native state.
 
 The **Emulation** dropdown includes secondary display visibility, Auto/fixed
-scale, numpad arrangement, Allow any input and AT IO. Delete NVRAM, Reset and
+scale, numpad arrangement and Allow any input. AT endpoints use **Interfaces**. Delete NVRAM, Reset and
 SIM insertion/removal are adjacent toolbar controls. Menu changes last for this run;
 use `--set` or save a profile to choose startup settings. Hiding the secondary
 LCD affects presentation only; the firmware still owns and flushes both buffers.
@@ -129,9 +129,8 @@ enabled, host text uses the original firmware character-input path; the current
 widget and installed fonts determine what can be entered. Non-text controls
 retain their evidenced handset mappings. See [controls](controls.md) for limits.
 
-`at.enabled=true` enables terminal IO. The menu can disable and re-enable it,
-including after `:quit`. Disabled or stale queued terminal lines are discarded;
-active native work and explicit AT scripts complete and retain their transcripts.
+Socket defaults are shared host preferences `at_socket_host` and `at_socket_port`.
+They never enable a listener automatically.
 
 
 `input.numpad_arrangement=phone` is the current ergonomic mapping (physical
