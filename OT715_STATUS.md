@@ -1,6 +1,6 @@
 # OT-715 status
 
-Updated 2026-10-05 after the asynchronous producer/consumer audit. Original
+Updated 2026-10-06 with the V3 virtual battery notification boundary. Original
 ARM/Thumb firmware executes reset, RTOS, menus, graphics, Killer Expo and
 native persistent settings. Firmware is external and unchanged; cellular calls
 and live radio remain outside scope.
@@ -27,14 +27,25 @@ stop. The original publication and delayed transport remain unchanged.
 The default virtual battery now supplies ADC800, the existing4200mV/full gauge
 endpoint. Guarded reporting supplies100 and connected classification1 at the
 original stores in the shared battery service. Native UI handling and the
-original AT battery query consume that service. The UI receives100 and briefly
-selects its full graphic, but a later native failure clears the connected flag
-and starts the empty/flashing indicator. Its exact upstream fault remains
-unresolved; the error path is retained.
+original AT battery query consume that service. V1/V2 still flashed because
+native analog activation rejected missing factory validity and queued5517,
+which cleared the connected flag. V3 retains that error and queued packet,
+then uses a one-use, provenance-checked5505 report only at its original typed
+battery consumer. Final-source native Home samples retain flags0A/state0,
+percentage100/full indicator3 and blink mode0 across four modeled seconds;
+the actual100x150 LCD battery crop remains identical.
 The missing factory calibration remains invalid; analog
 cache, charging/RF state and delayed ADC/IRQ acquisition are unchanged. This is
 explicit virtual input/reporting HLE, not recovered hardware calibration. See
 [battery policy](docs/devices/alcatel-ot715/ot715-virtual-battery.md).
+
+Physical `#` also reaches a previously missing display-timer resource130C.
+Compatibility supplies a guarded provisional byte1; original LDRB, unit3
+conversion, timer allocation/countdown and event delivery still execute.
+The fresh native carousel/dial/held-key route completes108 original requests
+without a trap or active lookup, and a saved checkpoint continues20 quanta.
+The key mapping and timer lifecycle are not bypassed. See
+[display timer evidence](docs/devices/alcatel-ot715/ot715-display-timer-resource.md).
 
 `nor_deadline_clock=true` is a **non-default experiment**. It completes NOR only
 on board time and provides guarded waits after 19 original busy loads commit.
@@ -52,7 +63,7 @@ with the original audio/STOP/RELEASE intact.
 Before this change, an elapsed trial stalled in startup through 120.463 host
 seconds; the separate trace demonstrates a lost timer cause.
 
-Final-source windowed repeats reach Home at **36.211/36.741 host seconds**
+Historical V2-source windowed repeats reach Home at **36.211/36.741 host seconds**
 and **8.160/8.178 modeled seconds**. Headless deterministic repeats reach Home
 at **5.501538 modeled seconds** but take **73.433/71.535 host seconds**
 (72.156/70.406 CPU seconds). A separate causal/meter run commits 54,508,690
@@ -63,7 +74,7 @@ these runs establish neither a new throughput speedup nor a battery speed benefi
 Startup PCM remains 67,294 frames/**3.051888 seconds**, with 124.992 ms note spacing.
 It is synthesized from original data and was not accelerated. The real handset's
 roughly 5–6 host-second target and wall audio/display synchronization remain
-unmet. A separate actual-window capture reached Home with no loading-clock art
+unmet. A separate V2 actual-window capture reached Home with no loading-clock art
 in its sampled startup frames; full battery reporting persisted for two modeled
 seconds after Home, with the percentage100 but the icon still flashing.
 This bounded observation is not proof for every timing/input
@@ -113,11 +124,11 @@ Allow any input defaults off; OT native direct typing remains unestablished.
 
 ## Validation and next work
 
-Focused checks passed 274 cases (one full boot deferred) for profiles/NOR/waits/
+Historical audit/V2 checks passed 274 cases (one full boot deferred) for profiles/NOR/waits/
 pacing/archive policy and 143 cases for causal observation, source-zero state,
 radio-first activation, clock and stage measurements. The connected/full battery
 suite passed 67 cases with zero skips. Fresh native game and
-cross-process persistence passed separately. One final complete run passed
+cross-process persistence passed separately. One V2 complete run passed
 **5535 tests,27 skipped,0 failed** in2049.30s with both external firmware inputs.
 Source/tests/native helper were unchanged. Skips are23 unavailable optional
 native variants and4 Windows symlink-privilege cases. Debug and Release were
@@ -127,6 +138,21 @@ startup in both builds, and LG display/key/audio and original AT routes in both
 builds. All OT captures retain the canonical tune and native STOP/RELEASE/cleanup.
 The bounded package runs finish at their expected budgets; complete native
 Home/game/persistence coverage is provided by the separate fresh-reset checks.
+
+Those complete-suite/package results belong to the earlier V2 source.
+Current battery/130C source passes a targeted **906 tests,0 skipped,0 failed**
+selection in356.39s with unchanged source, plus the fresh native Home/LCD,
+physical/held-key and archive-continuation checks above. This is not a new
+complete repository suite or throughput result. Final-source native Killer
+Expo controls/archive and cross-process English/NOR persistence also pass with
+unchanged source, firmware and configuration. Current Debug/Release builds
+are installed at the usual `dist/w5200emu-debug` and `dist/w5200emu-release`
+locations. Source, staged and installed runtime self-tests pass. Four fresh
+OT package checks (SIM/no-SIM in both builds) retain the canonical startup
+tune, full virtual-battery reports and native STOP/RELEASE/cleanup. Four LG
+package checks cover display/key/audio and original AT routes. These bounded
+package checks end at their expected budgets; the separate native runs above
+establish Home/game/persistence and physical-key behavior.
 
 Next: observe original sound initialization timer 1922/selector/event-set 1005 in
 the experimental elapsed route; recover native NOR metadata/physical latency;

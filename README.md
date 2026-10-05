@@ -14,8 +14,10 @@ OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;
 cellular calls and live radio service are outside scope.
 OT compatibility reports a [full virtual battery](docs/devices/alcatel-ot715/ot715-virtual-battery.md)
-through guarded native service paths; its indicator still flashes and factory
-calibration remains unknown.
+through guarded native service paths. A scoped V3 report handles the proved
+missing-calibration notification; reviewed native Home captures retain a full
+icon across four modeled seconds. Guarded factory data also lets physical `#`
+complete its native display-timer path. Factory calibration remains unknown.
 OT's native Killer Expo gameplay and language settings across process restart
 are verified; complete game and peripheral coverage remains unproven.
 

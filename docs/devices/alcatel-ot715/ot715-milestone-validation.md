@@ -424,7 +424,7 @@ pass. Reports are retained separately under
 durations include diagnostic observers and host variability; they are not
 quiet startup benchmarks.
 
-The final connected/full battery policy, source tree
+The historical V2 connected/full battery policy, source tree
 `66532a3a30188913782c85ec9c01940549de94a7f350d691c0a23786924d58b8`,
 passed a separate fresh `--case all` run. Game/writer/reader exited0 in
 123.800/91.386/84.464s. Original state40/03EEC6D8, update/render,
@@ -441,7 +441,7 @@ and its inert lifecycle; fixing those fixtures yielded4 targeted passes.
 That targeted rerun is not an all-green complete-suite result. The subsequent
 final complete run and package checks are recorded separately below.
 
-The single final connected/full-source complete run passed **5535 tests,
+The single final V2 connected/full-source complete run passed **5535 tests,
 27 skipped,0 failed** in2049.30s (34m09s), with both external images configured.
 Source fingerprint66532a3a... and test fingerprint6f73bcab... remain unchanged
 before/after, as does the native helper120d6b81.... The ignored host harness
@@ -457,7 +457,7 @@ test file. Its compiled code is byte-identical before/after this formatting
 change; the separate causal rerun passes10 tests in0.65s. Production source,
 test behavior and packaged executable code did not change.
 
-## Final asynchronous-audit packages
+## Historical V2 asynchronous-audit packages
 
 Debug and Release were rebuilt from the final source66532a3a... and installed
 through `scripts/build.ps1`, without changing production source or the native
@@ -488,3 +488,49 @@ pre-build protected files:1 in Debug and41877 in Release, with no missing or
 changed file. All10 external firmware/handoff/audio-reference inputs retain
 their pre-build hashes. These checks and manifests are under the same ignored
 shared publication folder; personal data is not committed.
+
+## Current battery and display-timer corrections (October 6, 2026)
+
+Current production/source/scripts/resources fingerprint
+`2f3adb02f07894e095a2cedde496af5180a7115fb9cee8d359c55b3df21c33f2`
+passes a selected **906 tests, 0 skipped, 0 failed** in356.39s. This is a
+targeted suite, separate from the historical V2 complete-suite run above.
+The fresh native [battery/key check](ot715-virtual-battery.md#native-home-and-physical-key-validation)
+verifies original Home LCD samples through four modeled seconds, full steady
+battery reporting, physical/held `#` events,108 original130C loads/timer
+requests and save/load continuation. No CPU, peripheral deadline or Timer0
+start changes are part of these corrections.
+
+A separate uninterrupted fresh `--case all` native milestone run passes
+Killer Expo initialization, original update/render execution, physical digit6
+at03EE519A/action15 and controlled movement against no-key input, preserving
+6/4/2/8/5 controls and disabled joystick fallback. Native English selection,
+confirmation/C,622B=01 and6205=04 delayed NOR writes pass. A separate process
+starts at PC/time zero with only saved NOR deltas and obtains the selected
+language through original getters/menu code. Firmware, protected resources,
+source and configuration remain unchanged throughout the run. Evidence is
+ignored under `battery-hash-20261006/native-milestones-final/`; game/write/read
+phases take94.55/64.74/54.24 host seconds and are correctness measurements.
+
+Debug and Release are rebuilt and installed at the usual filesystem locations.
+Source and staged/installed runtime self-tests pass. Four fresh OT SIM/no-SIM
+package runs and four LG display/key/audio/AT package runs pass with expected
+bounded budget exits. Each OT capture retains the canonical startup WAV,
+eight DATA packets and one ACK/STOP/RELEASE/cleanup, plus one native virtual
+presence/percentage/calibration report and no pending reporting ownership.
+The original no-SIM warning screen has a different status-bar palette from Home.
+
+Current EXE SHA256 values are
+Debug `497ae54fbd0f6f6cf2406f9e270ccd642cf3e9608c38f9b6e2e64d732eb20958`
+and Release `804b62c8ba109f610566c53790858d5b5a1ef32340863fe783970ad285ab0ea6`.
+The native helper remains `120d6b81...`. A final source/package audit matches
+all133 embedded modules and205 support files in both staged and installed
+packages. Generated-only installation preserves1 Debug and43758 Release
+protected user files and all10 external firmware/handoff/reference input
+hashes. Current logs/manifests are ignored under
+`artifacts/shared/battery-hash-publication-20261006/`.
+
+Earlier OT archives are rejected because the factory pointer layout and battery
+policy changed; persistent NOR data remains compatible. The130C byte is a
+provisional positive virtual delay, not recovered factory data. These fixes
+neither establish physical clock rates nor claim a host-throughput improvement.

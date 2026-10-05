@@ -49,7 +49,16 @@ dispatch snapshot policy. Older OT states without these policies are rejected;
 their in-flight flash/interrupt timing cannot be silently converted. Persistent
 NOR delta files remain usable. OT compatibility states also identify the
 [full virtual battery](../devices/alcatel-ot715/ot715-virtual-battery.md) input
-and reporting policy; loading retains an ADC conversion already in flight.
+and V3 reporting policy (`connected-full-native-report-v3`, input800,
+connected classification1). Its one-use missing-calibration producer and
+packet authorization survive an in-flight save; loading neither duplicates
+the queued native packet nor grants another report. Older battery-policy
+archives reject. Loading also retains an ADC conversion already in flight.
+The separate `display-timer-130c-v1` factory-layout identity rejects preceding
+archives whose later tag13 pointers predate130C and its alignment padding.
+Pending130C producer/lookup state and native timers are retained; runtime hooks
+are rebuilt for the clone. These compatibility checks do not invalidate
+independently stored user NOR deltas.
 Strict OT states have no battery provider. New states preserve a pending flash deadline,
 remaining status-read budget where applicable, and
 an open dispatch snapshot, including causes arriving before its final drain.

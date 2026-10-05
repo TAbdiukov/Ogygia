@@ -174,8 +174,8 @@ def test_added_baud_byte_consumes_padding_without_moving_other_records(abi, monk
     node, size = record['node'], record['size']
     start = node - resources.SYNTHETIC_BASE
     current = abi.read(resources.SYNTHETIC_BASE, len(previous))
-    # The typed 1309/130A fields enlarge the current tag13 baseline to 116;
-    # adding only 131E must still consume padding without moving any record.
+    # Typed130C and its hidden130B alignment byte consume existing padding;
+    # tag13 remains116. Adding131E also keeps subsequent record nodes fixed.
     assert size == 116
     assert previous[:start] == current[:start]
     assert previous[start + size:] == current[start + size:]

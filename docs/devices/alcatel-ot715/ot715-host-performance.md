@@ -750,9 +750,9 @@ batching sensitivity reinforce the need for separate semantic verification
 and repeated throughput measurements; these results do not meet the handset's
 5–6-second host target or identify physical clock rates.
 
-## Current connected/full V2 source: host variability
+## Historical connected/full V2 source: host variability
 
-The [V2 startup batch](ot715-early-start-audit.md#current-connectedfull-v2-battery-measurements)
+The [V2 startup batch](ot715-early-start-audit.md#historical-v2-default-policy-fresh-reset-measurements)
 retains the original producer points, source-zero completion-cause correction,
 default bounded NOR fallback and work policy. Six fresh resets in ignored
 `early-start-20261005/battery-connected-measurements.json` use frozen source
@@ -801,8 +801,20 @@ not a Home result. A separate 14-image passive actual-window diagnostic shows
 phone artwork rather than a waiting-clock image, but the battery glyph still
 blinks despite full/connected reporting. It is not a performance benchmark.
 Final fresh native game and cross-process language persistence checks passed.
-One complete final-source suite passed5535 tests,27 skipped,0 failed in2049.30s.
+One complete V2-source suite passed5535 tests,27 skipped,0 failed in2049.30s.
 Debug and Release builds/installations, runtime self-tests and eight bounded
 OT/LG package checks passed; see [validation](ot715-milestone-validation.md).
 These results do not meet the handset's 5–6-second host target or identify
 physical clock rates.
+
+Current [V3 battery reporting](ot715-virtual-battery.md#v3-proved-missing-calibration-notification-boundary)
+preserves the proved missing-calibration5517 packet and adapts only its
+authorized typed consumer. The final-source battery/key diagnostic now reaches
+Home and verifies full LCD-icon samples through four modeled seconds, physical/
+held-key events,108 original130C requests and archive continuation. It reaches
+Home at5.501538 guest/42.832 host seconds with canonical startup audio; its
+instrumentation and variable host cost make it unsuitable for a speedup claim.
+Current906-case targeted tests and native game/persistence reruns also pass.
+Debug/Release builds/installations, runtime self-tests and eight bounded OT/LG
+package checks pass on this source. The V2 measurements above remain historical;
+there is no new complete-suite run or claimed host-throughput improvement.

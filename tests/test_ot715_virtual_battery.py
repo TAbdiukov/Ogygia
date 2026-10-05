@@ -339,7 +339,7 @@ def test_adc_in_flight_roundtrip_preserves_sample_deadline_mask_and_clone_hook(f
         assert clone.virtual_battery is not machine.virtual_battery
         assert clone.virtual_battery.machine is clone
         assert clone.virtual_battery.hook != machine.virtual_battery.hook or clone.uc is not machine.uc
-        assert len(clone.virtual_battery.hooks) == 2
+        assert len(clone.virtual_battery.hooks) == 5
         assert clone.virtual_battery.presence_reports == machine.virtual_battery.presence_reports == 0
         clone.serial.endpoint.advance(1)
         assert clone.serial.endpoint.adc_ready and clone.serial.endpoint.adc_due is None

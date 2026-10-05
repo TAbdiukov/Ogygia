@@ -36,6 +36,7 @@ CLASSES = tuple('ot715.' + item for item in (
     'serial_baud.SerialBaudGuard', 'detection_resources.DetectionResourceGuard',
     'key_sound_resources.KeySoundResourceGuard', 'sim_idle_resources.SimIdleResourceGuard',
     'key_sound_stream.KeySoundStream', 'sound_endpoint.SoundEndpoint',
+    'display_timer_resources.DisplayTimerResourceGuard',
 ))
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
@@ -88,6 +89,9 @@ def configuration(machine):
     if machine.profile.factory_resource_fallback:
         from .battery import POLICY
         value['virtual_battery'] = dict(policy=POLICY, sample=800, connected_classification=1)
+        # New130C plus inaccessible alignment padding moves later synthetic
+        # addresses. Old CPU/RAM archives cannot silently reuse those pointers.
+        value['factory_resource_layout'] = 'display-timer-130c-v1'
     if type(machine.native_poll_cache_enabled) is not bool:
         raise ValueError('OT715 native poll cache selection must be boolean')
     return value

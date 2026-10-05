@@ -5,6 +5,19 @@ as requested by the user. This is explicit emulator input/reporting policy,
 not recovered handset calibration. Strict mode without factory-resource
 fallback retains the original unsupported input/reporting boundaries.
 
+Current policy is `connected-full-native-report-v3`. In addition to the original
+presence and percentage stores, it handles only the proved missing-calibration
+notification at the typed battery service consumer. The original analog error,
+queued5517 packet and device lifecycle remain active. The bounded early native
+probe below retains percentage100 and full indicator3 without blink mode4.
+A reviewed native Home run also retains the full100x150 LCD icon across four
+modeled seconds and exercises physical/held `#` plus archive continuation.
+The final source targeted suite passes906 checks; the fresh native battery/key
+rerun and native game/persistence reruns also pass. Debug/Release builds,
+runtime self-tests and current OT/LG package checks also pass. Earlier complete-suite/package results belong
+to V2 and are not a full V3 suite result.
+The V1/V2 observations below describe those earlier policies.
+
 ## Original input and reporting paths
 
 The existing virtual anchors1100/1101 are800/600. The final115F gauge point
@@ -39,9 +52,9 @@ typed initialization context. The original store, return and component
 branches execute, producing flags0A. It keeps global analog state9,
 calibration validity0, voltage status4 and cached percentageFF unchanged.
 Flag0 remains clear; immediately after this native initialization, flags0A
-would give the original AT consumer status0. A later native failure clears
-flag2 before UI initialization, so this is not a claim of a sustained connected
-status. Flag8's physical meaning is unresolved;
+would give the original AT consumer status0. Under V2 a later native failure
+cleared flag2 before UI initialization; the V3 notification boundary below
+addresses its now-proved cause. Flag8's physical meaning is unresolved;
 it is produced by the original classification1 branch, not independently
 set or advertised as recovered charger behavior. This is an explicit virtual
 presence report, not permission to start or complete analog hardware early.
@@ -98,7 +111,7 @@ unaltered PNGs. That artwork capture alone does not identify the fault producer;
 the subsequent native-query probe below establishes the blink mode and consumer.
 The visible glyph has an empty outline: its interior matches the status-bar
 background and the region is identical to the V1 visible glyph. The connected/full
-policy supplies the shared service input; it does not
+V2 policy supplies the shared service input; these historical captures do not
 establish a steady icon or a reduction in flashing/firmware overhead.
 
 The subsequent bounded native-query probe closes the percentage/cache question.
@@ -110,32 +123,110 @@ full indicator3. The original timer worker replaces it withFF at4528, then
 alternatesFF/0. This proves percentage delivery and the separate native blink
 lifecycle; there is no delayed UI query or missing percentage-cache update.
 
-A bounded upstream review confirms that the report-enable status4 suffix at
+The raw UI initializer `03DAD416` consumes flags query84 at `03DAD456`
+and state query88 at `03DAD462`. `03DAD468..76` arms `03DD7EEA(4)`
+only when connected bit1 is clear and state88 equals2. That routine stores
+mode4 at `030AABAE` and starts the original timer. `03DD7F30..96`
+consumes percentage query82 and selects the threshold bucket at `030E25F1`;
+the separate mode4 callback `03DD7FBA` toggles it0/FF. Thus V2's full
+percentage reached the native bucket but was subsequently replaced by the
+fault-driven indicator lifecycle.
+
+A bounded upstream review confirmed that the report-enable status4 suffix at
 `03D42BCE` does not clear the connected flag. A separate analog threshold-failure
 path `03C090EA -> 03C09124/26` queues command17 at `030008D0` and calls
 `03C38C24` at `03C0912C`. The original request builder creates internal header
 FFFE/message1382, not5517. Raw `03C374E0` does not consume the event-enum argument
 suggested by its decompiler prototype. The only literal158D at `03C7B6F8` belongs
 to an AT/object descriptor table; it is not proof of a producer. `03D0F078` forwards
-5517 but does not establish its original cause. The exact missing boundary is
-the native caller/enqueue that creates5517 and its input/prerequisite or the
-1382/command17 notification translation. These partial paths do not justify
-changing calibration validity, substituting another status or suppressing the
-native fault. The connected policy currently affects initial reporting only.
+5517 but does not establish its original cause. That review left the caller/enqueue
+unresolved. The subsequent direct producer capture below closes that boundary:
+5517 comes from the separate missing-calibration error, not command17/1382.
 
 That later field transition uniquely matches the original event5517 path:
 `03D42850` dispatches to `03D42954`, which sets component+0x11 at42956 and
 calls `03D426E4` at4295A. The latter clears flag2 at426EE, sets query88's
 bit1 at426F8 and publishes notification80/value1 at42716. Its event delivery
-and upstream producer were not directly observed, so attributing the transition
-to5517 is a strong inference rather than a captured request. The exact fault
-producer/semantics remain unresolved; suppressing that notification, changing
-UI cache/pixels/timer, or fabricating valid factory calibration is not justified.
+and upstream producer were not directly observed in this V2 UI probe, so its
+attribution to5517 was initially an inference. The later direct capture proves
+that delivery and producer without changing UI cache/pixels/timer or fabricating
+valid factory calibration.
 The original report-enable suffix's status4 branch preserves flag2, so replacing
 that getter with status1 would not explain or fix this later transition.
 Evidence is `connected-native-battery-ui-probe/passive-frames/native-battery-ui-timeline.json`;
 53 records are retained without truncation, with unchanged source/native boot
 and two modeled seconds after Home. This diagnostic is not a throughput trial.
+
+## V3: proved missing-calibration notification boundary
+
+Original analog activation starts at `03C0897C`. It calls the factory-validity
+getter at `03C089D2 -> 03C1C3BA`; that getter returns1 only when `030808E7`
+is1. The supplied erased factory data leaves it0. `03C089D6/03C089D8`
+therefore branches to `03C08A2C`, which selects error1, and `03C08A2E`
+calls `03C07D88(1)`. The raw function boundary and arguments are authoritative;
+the C export omits this activation function and hides later notification arguments.
+
+The error routine still executes. It sets analog state9, records error1,
+performs its original error/shutdown bookkeeping and emits5506 first. At
+`03C07E08..10` it then synthesizes5517 (`158D`) and loads subscriber51
+from `0307FF76`. Original `03C06F1C` allocates the16-byte request;
+`03C06F42` stores5517 at+0xC and `03C38B54` publishes it. The observed
+packet has headerFFFF/source51. Native dispatch through `03D0F078`
+reaches battery handler `03D42850`; its original load at `03D42856`
+reads that event. Under V2, `03D42954 -> 03D426E4` then sets the fault
+latch, clears connected flag2 and sets the state consumed by UI query88.
+This producer, unchanged packet and delivery were directly captured; status4
+and ADC voltage are not this fault's producer.
+
+V3 records a one-use authorization at `03C07E10` only for error1, the original
+activation return `03C08A33`, invalid factory byte0, original error state and
+subscriber51. Original emitter-enable `0307FFB5` must also be1: otherwise
+`03C06F24..28` returns without allocating/publishing, so V3 records no token
+for a nonexistent packet. The authorization retains the producer's stack.
+If allocation yields and another task publishes from another stack, that
+publisher executes unchanged and cannot consume the pending authorization.
+At `03C06F42` it associates that authorization with the original
+RAM packet after checking both native return frames, size and header. Neither
+its event field nor its queue publication is rewritten. After the original
+load has committed, `03D42858` substitutes only CPU registerR1 with5505
+for this authorized packet and the exact original typed battery consumer.
+The unchanged dispatcher selects `03D42882/03D428A8..B2`: set8/2,
+clear80 and publish notification85. The packet remains5517 for its ordinary
+native ownership/lifetime. The authorization is consumed once.
+
+5505 is an original operational/connected report, independently emitted after
+successful native analog initialization. For example `03C09C44` selects
+state1, reads hardware status through `03C06C64`, compares it with the expected
+42, and reaches `03C09C74/76 -> 03C06F50(5505)`. State2 and state6
+initialization also emit it. This supports the report's native consumer
+semantics; it does not assert that the emulator's invalid physical analog
+calibration has become valid. V3 is explicit virtual battery service policy,
+not an early hardware start or a general analog-success substitute.
+
+The exact consumer also requires original Thumb/SVC code and LR `03D0F1F9`,
+type6/method table `03D4F86C`, the report-enabled state2 record used by the
+earlier percentage store, percentage100/enabled1 and exactly one presence and
+percentage report. Its fault latch and query88 state must still be0. Flags
+must contain connected2 and may contain the original8/80 transitions from
+queued5506. The original5517 packet, source51, size16 and message flags80
+must match. Changed supported contexts trap. Unproved callers, producers,
+packets and other error reasons retain the native fault branch; an already
+faulted component is not rehabilitated.
+
+Analog state9, cacheFF/status4, factory validity0, original error bookkeeping,
+ADC completion/interrupts and other subscribers remain native. V3 does not
+make charging, RF or recovered calibration claims; flag8's physical meaning
+remains unknown. No renderer, UI cache, pixels or blink timer is patched.
+
+The ignored fresh `battery-hash-20261006/producer-v3b/` diagnostic reaches
+2500 compatibility ticks without a trap. Its native-query timeline observes
+flags0A at1121, query88 state0 at1122, and percentage100/full indicator3
+with blink mode0 at1150, retained through its bounded endpoint. This is early
+producer/consumer evidence, not a completed Home/post-Home artwork check or a
+startup/performance measurement. Final native/full-suite/package results were
+pending at this early probe. The later reviewed Home check below provides
+bounded display/input evidence; the final-source battery/key rerun now passes
+as recorded below. The historical V1/V2 results below are not V3 validation.
 
 ## Original AT battery consumer
 
@@ -194,17 +285,22 @@ its later initialization is not a prerequisite for an earlier presence report.
 Changed supported contexts fail before the store; other callers keep the
 original classification.
 
-Archive configuration records `connected-full-native-report-v2`, input800
+Archive configuration records `connected-full-native-report-v3`, input800
 and `connected_classification=1`, so older
 battery-policy archives reject before clone construction. The provider's
-two counters and CPU context serialize; both runtime hooks rebuild for the clone.
+presence, percentage and calibration-report counters, CPU context, pending
+producer authorization and packet associations serialize. All five runtime
+hooks rebuild for the clone. A save between producer capture, original packet
+store/publication and consumption retains the one-use association; loading
+does not emit another packet or grant a second authorization.
 A conversion in flight retains its captured sample, deadline, masking and
 pending state. Loading or resetting does not synthesize a conversion, change
 its result or alter independently stored user NOR. Strict archives have no
 provider policy or object.
 
-Focused validation is in `tests/test_ot715_virtual_battery.py`, plus original
-gauge/conversion and ADC channel tests. These tests require external firmware
+Focused validation is in `tests/test_ot715_virtual_battery.py` and
+`tests/test_ot715_battery_notifications.py`, plus original gauge/conversion
+and ADC channel tests. These tests require external firmware
 and skip when it is absent. The earlier selected batch verified94 checks with
 zero skips across two runs after correcting a fixture instruction budget;
 it covered29 initial battery cases and65 existing ADC/gauge/state checks.
@@ -231,7 +327,7 @@ UI flashing or startup
 overhead. Final native phone/game/persistence validation and package builds
 are recorded separately for the final source.
 
-The expanded connected/full suite passed67 checks with zero skips in17.77s.
+The historical V2 connected/full suite passed67 checks with zero skips in17.77s.
 It executes original `03D42B5E` presence initialization, `03D42BCE` reporting
 and82/84/85 query construction, yielding100/flags0A/100 with no charging
 bit0. The isolated system command queue and RTOS publication have checked
@@ -243,3 +339,92 @@ presence caller receives original3. Clean archives immediately before either
 original store rebuild both clone-owned hooks; in-flight ADC/reset cases
 retain their lifecycle and counters. These are component proofs, not a
 measurement of the connected policy's blink behavior or startup overhead.
+
+The V3 notification tests exercise the original emitter, packet store/publish
+and battery dispatcher, with isolated allocation/RTOS publication fixtures.
+They assert unchanged5517 packet bytes, native5505 notification85 and full
+service state, including the possible queued5506 flag transitions. Other
+reason/caller cases take the original fault path. Mutated packet, source,
+size, fault latch/state, percentage, identity, enable, flags, validity, code
+or input must fail rather than repair another error. Archive checks save before
+the emitter call, packet store and consumer load, preserve the original packet,
+CPU/IRQ and native fault state, and verify clone-owned hooks consume once; a
+second consumption takes the native fault path. Disabled emitters leave no
+stale token, and another publisher's stack does not acquire its authorization.
+
+The final source targeted selection passed **906 tests,0 skipped,0 failed** in
+356.39s. It includes battery notifications/archives, display130C/resources/state,
+factory/serial/analog/ADC, keypad/timer/IRQ and audio coverage. It is not the
+complete repository suite. Ignored evidence is
+`artifacts/shared/battery-hash-publication-20261006/focused-suite.json` and
+`focused-suite/result.json`; each records unchanged before/after source.
+The runner's source/resources/scripts fingerprint is
+`2f3adb02f07894e095a2cedde496af5180a7115fb9cee8d359c55b3df21c33f2`.
+The separate pytest metadata inventory's fingerprint is
+`8b270ad83064d9e74cd2d5d143f7ab2474dd8b2d1a8dda4ad24a9683946b4090`;
+these are different documented inventories, not contradictory source identities.
+
+## Native Home and physical-key validation
+
+`scripts/validate_ot715_battery_key.py` begins at the original reset vector with
+fresh isolated phone storage. It requires the original committed Home return,
+view and later LCD writes. It verifies percentage100, flags0A, fault state0,
+indicator3 and blink mode0 with factory validity0/analog state9, then checks the
+actual `lcd_gram` source and100x150 image dimensions. The battery crop
+(0,138)-(17,150) must remain byte-identical at Home and at each one-second sample
+through four modeled seconds. This checks those sampled frames; it does not
+claim continuous observation or a startup/firmware-overhead speedup.
+
+The reviewed run in ignored `battery-hash-20261006/native-final-reviewed/`
+passed these checks and retained108 original130C loads/timer requests with no
+active resource lookup left. It also consumed original physical press/release
+events for normal and held `#`, carousel and dial-entry/return contacts. A saved
+native checkpoint reconstructed the battery/display owners and continued20
+quanta with the full service state. This reviewed run preceded only the final
+disabled-emitter guard. The final-source fresh rerun below also passes. The input path
+and provisional timer byte are detailed in
+[display130C evidence](ot715-display-timer-resource.md).
+
+From the repository root, use the supported external image and a new output
+directory:
+
+```powershell
+.\.venv\Scripts\python.exe -O -X utf8 scripts/validate_ot715_battery_key.py C:\firmware\ot715.dat --output artifacts/devices/alcatel-ot715/battery-key-check --timeout 600
+```
+
+The final-source fresh run in
+`battery-hash-20261006/native-final-published/report.json` passes the same
+Home/LCD, physical/held-key and archive-continuation checks. Its source
+fingerprint is the same `2f3adb02...` as the906-case runner above, with native
+helper `120d6b81cfc0dc2db9093110058993d484b5561b0986e30becfa281770539889`.
+All five Home samples retain100/flags0A/state0/bucket3/mode0; the100x150 LCD
+crop remains identical through four modeled seconds. It again completes108
+native130C loads/timer requests without an active owned lookup. Each virtual
+report executes once, and no producer/message authorization remains pending.
+The restored native checkpoint continues20 quanta with the same full service
+state and clone-owned battery/display hooks.
+
+This instrumented diagnostic reaches visible Home at5.501538 modeled guest
+seconds and42.832 host seconds. It retains the canonical startup WAV
+`a14834207fa1621a44ca337e6d0acbc5b731e2c82a3d50a82066632c018204cd`,
+eight DATA packets and one native ACK/STOP/RELEASE/cleanup. Capture and observer
+costs, and host variability, exclude a speedup claim.
+
+Final-source `native-milestones-final/summary.json` also passes native Killer
+Expo controls/archive and English settings persistence. Game input uses the
+original physical6/4/2/8/5 contacts; persistence commits native622B=01 and
+6205=04 writes through NOR, then checks a separate process beginning at
+PC/time0 with only saved NOR deltas. The summary records unchanged source,
+firmware and configuration. Diagnostic game/write/read phases take
+94.55/64.74/54.24 host seconds; these are correctness runs, not quiet startup
+benchmarks.
+
+Debug and Release are rebuilt and installed at their usual locations. Source,
+staged and installed runtime self-tests pass. Four uninterrupted fresh-reset
+OT package checks (SIM/no-SIM in both builds) finish at their expected bounded
+budgets, with one presence, percentage and calibration-report adaptation each,
+no pending report ownership, and the canonical startup WAV with native
+STOP/RELEASE/cleanup. The no-SIM capture shows the original SIM-warning screen;
+its status-bar palette differs from SIM Home. Four LG package checks also pass
+for display, physical keys, audio and original AT routes. These bounded package
+checks supplement the complete native Home/key/game/persistence runs above.

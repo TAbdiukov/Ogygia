@@ -36,6 +36,17 @@ classification below states that boundary. Abstract board phases are not
 measured silicon rates; the handset's approximately 5–6-second startup is an
 external sanity check only.
 
+The later [V3 virtual battery policy](ot715-virtual-battery.md#v3-proved-missing-calibration-notification-boundary)
+addresses a separate proved native missing-calibration notification. It preserves
+the original analog failure and queued5517 packet, and substitutes one authorized
+5505 report at the typed battery consumer. This is explicit virtual input/reporting
+policy, not an additional early start. The later guarded display130C byte also
+preserves its original producer/load/timer lifecycle. Final-source906 targeted
+checks and fresh native Home/LCD, physical/held-key, game, persistence and archive
+continuation pass; current Debug/Release builds, runtime self-tests and eight
+bounded OT/LG package checks also pass. The V1/V2
+timing/full-suite/package measurements below remain historical.
+
 ## Timers and independent counter domains
 
 ### Timer0: original early enable, corrected time domain
@@ -874,7 +885,7 @@ startup WAV SHA256
 acknowledgment, STOP, RELEASE and cleanup. These are historical startup
 measurements, before the connected-presence V2 report.
 
-### Final default-policy fresh-reset measurements
+### Historical V2 default-policy fresh-reset measurements
 
 The six fresh-reset V2 trials in ignored
 `early-start-20261005/battery-connected-measurements.json` and their individual
@@ -960,11 +971,15 @@ from performance comparisons. Final native game and cross-process language
 persistence checks passed. A subsequent passive native-query probe proves that UI query82 receives
 100 and selects full indicator3; flags84/state88 become08/2 first, enabling
 mode4, whose original timer overwrites that full indicator. The field changes
-uniquely match the event5517 handler, with its upstream producer not yet observed.
+uniquely match the event5517 handler. A later direct capture proves its producer:
+`C089D2 -> C1C3BA` rejects factory validity0, `C08A2C/2E -> C07D88(1)`
+selects the error and `C07E10 -> C06F1C` queues5517. This closes the earlier
+missing boundary; V3's guarded reporting change and completed validation are
+documented separately from these V2 measurements.
 See [battery evidence](ot715-virtual-battery.md). The tables above are startup
 measurements.
 
-One complete final-source suite passed5535 tests,27 skipped,0 failed in2049.30s;
+One complete V2-source suite passed5535 tests,27 skipped,0 failed in2049.30s;
 source/tests/native helper were unchanged. Debug and Release were built and
 installed through the established workflow, with source and staged/installed
 runtime self-tests passing. Eight bounded package checks passed: OT SIM/no-SIM
@@ -973,6 +988,37 @@ OT captures retain the canonical tune, eight DATA packets and one native
 ACK/STOP/RELEASE/cleanup. Budget exits are expected and do not replace the
 separate fresh-reset Home/game/persistence proofs. See
 [validation](ot715-milestone-validation.md).
+
+### Current battery/display corrections: native diagnostic evidence
+
+The later final-source `battery-hash-20261006/native-final-published/report.json`
+passes on source/resources/scripts fingerprint
+`2f3adb02f07894e095a2cedde496af5180a7115fb9cee8d359c55b3df21c33f2`.
+The native Home battery service remains100/flags0A/state0 and original
+bucket3/mode0 at the one-second samples through four modeled seconds; its
+100x150 LCD crop is identical. Original physical/held `#` events complete108
+130C loads/timer requests, and the native archive clone continues20 quanta.
+Neither correction moves a physical start or changes an asynchronous deadline.
+
+| Original stage | Modeled guest seconds | Diagnostic host seconds |
+| --- | ---: | ---: |
+| First nonblank LCD | 1.403077 | 7.640 |
+| Startup audio begins | 1.579615 | 9.564 |
+| Animation completes | 4.417500 | 29.826 |
+| Startup audio completes | 4.631538 | 32.770 |
+| Visible Home | 5.501538 | 42.832 |
+
+This is an instrumented correctness run, not a quiet speed comparison; its
+committed-work fields are unmeasured. The canonical tune and native
+eight DATA/one ACK/STOP/RELEASE/cleanup remain intact. The final-source906
+targeted checks and separate fresh native game/cross-process English settings
+checks pass with unchanged source. The historical5535-test complete run
+above belongs to V2; no new full-suite result is inferred by combining counts.
+Current Debug/Release builds and installations, source/staged/installed runtime
+self-tests and eight bounded OT/LG package checks pass. Their code/source audit
+matches all133 embedded modules and205 support files; the native helper remains
+unchanged. Generated-only installation preserves the pre-build protected user
+files and all10 external firmware/handoff/audio-reference hashes.
 
 These results do not meet the real handset's~5–6 host seconds, prove removal
 of all native clock artwork, or establish physical ARM/DSP clock rates. The
