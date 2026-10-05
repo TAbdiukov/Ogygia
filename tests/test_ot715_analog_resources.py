@@ -89,7 +89,7 @@ def test_external_inverse_calibration_uses_distinct_native_resource_anchors(anal
 def test_external_native_gauge_interpolates_bounded_rows_without_hle_return(analog, battery_type):
     initialize_analog(analog)
     analog.write(ANALOG_TYPE_GLOBAL, bytes((battery_type,)))
-    for sample, percent in ((0, 0), (ANALOG_BATTERY_SAMPLE, 71), (800, 100)):
+    for sample, percent in ((0, 0), (763, 71), (ANALOG_BATTERY_SAMPLE, 100)):
         assert analog.call(0x03C07FB2, sample) == percent
     assert analog.factory_fallback.analog_type_lookups >= 3
 

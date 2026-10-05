@@ -67,6 +67,60 @@ def test_time_completion_and_other_addresses_do_not_consume_poll_latency():
     assert flash.last_change == (BASE, b"\xf0\x00")
 
 
+@pytest.mark.parametrize("operation", ["program", "erase"])
+def test_device_time_only_polls_do_not_complete_before_exact_deadline(operation):
+    changes = []
+    baseline = bytes([0xff if operation == "program" else 0]) * SIZE
+    flash = device(initial=baseline, busy_ticks=3, busy_reads=None,
+                   on_change=lambda address, data: changes.append((address, data)))
+    target = BASE + 0x2340
+    if operation == "program":
+        program(flash, target, 0x1200)
+    else:
+        erase(flash, target)
+    pending = flash.pending
+    assert pending.ready_at == 3 and pending.reads_remaining is None
+    polls = [flash.read(target, 2) for _ in range(100)]
+    assert all((a ^ b) & 0x40 for a, b in zip(polls, polls[1:]))
+    assert all(not value & 0x20 for value in polls)
+    assert flash.time == 0 and flash.pending is pending and not pending.finished
+    assert bytes(flash.data) == baseline and not changes
+    flash.advance(2)
+    for _ in range(100):
+        flash.read(target, 2)
+    assert flash.time == 2 and flash.pending is pending and not pending.finished
+    assert bytes(flash.data) == baseline and not changes
+    # Completion and committed array changes happen without a consuming read.
+    flash.advance(1)
+    assert flash.pending is None and flash.completed == 1 and flash.failed == 0
+    assert len(changes) == 1
+    if operation == "program":
+        assert changes == [(target, bytes.fromhex("0012"))]
+        assert flash.array_read(target, 2) == 0x1200
+    else:
+        assert changes == [(BASE + 0x2000, bytes([0xff]) * 0x2000)]
+        assert flash.data[:0x2000] == bytes(0x2000)
+        assert flash.data[0x2000:] == bytes([0xff]) * 0x2000
+
+
+def test_device_time_only_protection_failure_keeps_busy_then_sticky_dq5():
+    flash = device(busy_reads=None, read_only=True)
+    program(flash, BASE, 0)
+    for _ in range(100):
+        assert not flash.read(BASE, 2) & 0x20
+    assert flash.pending.reads_remaining is None and not flash.pending.finished
+    assert flash.failed == 0 and flash.array_read(BASE, 2) == 0xffff
+    flash.advance(1)
+    assert not flash.read(BASE, 2) & 0x20
+    flash.advance(1)
+    assert flash.read(BASE, 2) & 0x20
+    assert flash.failed == 1 and flash.completed == 0 and flash.state == "FAILED"
+    assert flash.pending.finished and flash.array_read(BASE, 2) == 0xffff
+    flash.write(BASE, 2, 0xf0)
+    assert flash.pending is None and flash.state == "ARRAY"
+    assert flash.read(BASE, 2) == 0xffff
+
+
 def test_sector_erase_bounds_unlock_sequence_and_failures():
     flash = device(initial=bytes(SIZE), locked_sectors=[1])
     target = BASE + 0x2340
@@ -474,6 +528,45 @@ def test_external_original_failure_status_is_not_fabricated_success(entry, opera
     assert core.cpu.reg(0) == 0x81
     assert flash.failed == 1 and flash.completed == 0
     assert flash.data == bytes([0xff]) * SIZE
+
+
+@pytest.mark.parametrize("operation", ["program", "erase"])
+@pytest.mark.parametrize("read_only", [False, True])
+def test_external_original_nor_waits_for_device_time_without_poll_completion(operation, read_only):
+    baseline = bytes([0xff if operation == "program" else 0]) * SIZE
+    flash = device(initial=baseline, busy_reads=None, read_only=read_only)
+    core = _firmware_core(flash)
+    if operation == "program":
+        core.w32(0x03000018, BASE + 0x1004)
+        core.w32(0x0300001c, 0x00100200)
+        core.write(0x00100200, bytes.fromhex("3412"))
+        core.cpu.set_reg(0, 1)
+        core.cpu.branch(0x035fd0af)
+    else:
+        core.cpu.set_reg(0, BASE + 0x2340)
+        core.cpu.branch(0x035fd025)
+    # This isolated CPU has no board clock. Original status-loop work alone
+    # must not consume NOR latency, even after hundreds of native loads.
+    assert core.run(1, quantum=2000) == "budget_exhausted"
+    assert flash.pending is not None and flash.pending.reads_remaining is None
+    assert flash.time == 0 and flash.completed == flash.failed == 0
+    assert bytes(flash.data) == baseline
+    flash.advance(1)
+    assert core.run(1, quantum=1000) == "budget_exhausted"
+    assert flash.pending is not None and not flash.pending.finished
+    assert bytes(flash.data) == baseline
+    flash.advance(1)
+    assert core.run(1, quantum=1000) == "original_nor_return"
+    assert core.cpu.reg(0) == (0x81 if read_only else 0x80)
+    assert flash.pending is None and flash.state == "ARRAY"
+    assert flash.failed == int(read_only) and flash.completed == int(not read_only)
+    if read_only:
+        assert bytes(flash.data) == baseline
+    elif operation == "program":
+        assert flash.data[0x1004:0x1006] == bytes.fromhex("3412")
+    else:
+        assert flash.data[:0x2000] == bytes(0x2000)
+        assert flash.data[0x2000:] == bytes([0xff]) * 0x2000
 
 
 def test_flash_trace_preserves_cpu_context_and_device_state():

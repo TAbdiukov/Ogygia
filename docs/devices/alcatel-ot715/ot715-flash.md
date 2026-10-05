@@ -104,15 +104,82 @@ commands, bounded delayed completion and successful status polling.
   With an already-empty model lock set, unlock leaves that set unchanged and
   needs no sector extent. The trace records this explicitly, including unknown
   geometry and a null sector identifier where no geometry was configured.
-- **TENTATIVE:** bounded operation latency measured by explicit `advance()`
-  ticks or status-read count; the exact physical program/erase durations are
-  unknown. DQ6 toggles, DQ7 complements expected data and DQ5 remains clear
-  until an operation finishes in error. Errors remain visible until reset.
+- **TENTATIVE:** bounded operation latency selected in device-time ticks;
+  exact physical program/erase durations remain unknown. DQ6 toggles, DQ7
+  complements expected data and DQ5 remains clear until completion in error.
+  Errors remain visible until reset. The default OT machine retains a bounded
+  status-read fallback pending calibrated latency and native startup validation;
+  `nor_deadline_clock=true` is a non-default deadline-only experiment.
 - **Engineering policy:** program/erase bytes commit at completion, not when
   their commands are issued. Reset during an unfinished transaction discards
   uncommitted work. Only committed bytes are eligible for persistence.
 - **UNKNOWN:** chip identity, writable partitions beyond the evidenced filesystem, historical sector
   geometry, additional command sets and physical status timing.
+
+### Autonomous completion and original post-load waits
+
+The original final program-data store or erase `30` starts the operation.
+Unlock/setup stores lack the complete request; a later poll/HLE does not
+create it. The explicit `nor_deadline_clock=true` profile experiment constructs
+`NorFlash(busy_reads=None)`, so status
+traffic cannot spend device time, commit array bytes or make persistence
+eligible. Independent `advance(board_ticks)` completes the staged operation
+at its retained deadline. The previous positive read budget could complete
+work before that deadline solely because firmware polled frequently. Existing
+device-time latency is unchanged and remains provisional.
+
+The positive `busy_reads` fallback is not physical NOR timing. The OT default
+retains its existing value `4` (`nor_deadline_clock=false`), because the unchanged
+two-phase deadline failed native startup-audio validation. Physical duration,
+subphase timing and CPU-work accounting remain unresolved. Full-phone states
+retain staged bytes, deadline and remaining read budget; archive configuration
+binds `nor_completion_clock=board-time` or `status-polls-or-board-time` and
+rejects mismatched device/in-flight policies. Committed-byte NVRAM persistence
+remains separate from those full-phone states.
+
+In the deadline experiment, `NorPollWait` observes only original supported-image
+busy loads. It verifies
+the original poll bytes, Thumb mode, operation/address and base/register
+predicates, then permits the actual load to commit its busy value before
+yielding at the unchanged successor PC. A second guard checks all resulting
+registers/flags and the same still-pending deadline. The native status branch,
+DQ6 pair comparison, DQ5 recheck and retry still execute; no return value or
+successful completion is substituted.
+
+| Original poll | Canonical/physical site | Copied site |
+| --- | --- | --- |
+| Direct program pair | `035FD14E` / `03FFD14E` | — |
+| Direct erase | `035FD070` / `03FFD070` | — |
+| Main program first/recheck | `035FC402/512` / `03FFC402/512` | `041E1A/041F2A` |
+| Main erase first/recheck | `035FC3A6/4B2` / `03FFC3A6/4B2` | `041DBE/041ECA` |
+| Main program after pending IRQ | `035FC680` / `03FFC680` | `042098` |
+
+The copied main helper is a separate raw routine: its program-data store
+`041CFE` maps to raw `5FC2E6` / physical `03FFC2E6`, not direct-driver
+`035FD12A`. These are nineteen address forms across direct, physical and copied
+instructions. The final program pair `5FC67E/680` is a normal busy path after
+the helper observes eligible pending IRQ bits at `060028A8/AC`; it is not
+confined to recovery. Its observer requires mode `r6=1`, DQ6 mask `r7=40`,
+the complete original branch/poll region and its IRQ, memory-timing and gate
+literals, as well as an unchanged original physical source. Program mode two
+and unsupported consumers retain native polling and strict command guards.
+At a proved pending-operation wait, deterministic pacing advances a
+bounded board event step; elapsed pacing spends actual board-time debt clipped
+to the nearest deadline. CPU/calibration work and their fractional remainders
+receive no credit. A retained frame cannot freeze this exact NOR deadline;
+its cause still coalesces and firmware alone acknowledges/unmasks it. This is
+not a general frame-barrier change or a physical clock-rate claim.
+The accounting consequence of pausing modeled CPU-work timers during these
+waits is also experimental: isolated register/deadline tests do not establish
+full-phone timing fidelity, and the default profile does not enable this path.
+
+Erase-suspend `B0` at raw `5FC586` / copied `041F9E` and resume `30` at
+raw `5FC332` / copied `041D4A` still require unrecovered access, remaining-time
+and reset semantics; unsupported forms trap. The observed block-unlock routine
+has no status poll. Empty-lock-set changes perform no array operation; physical
+latency for nonempty unlocking remains unknown.
+
+### Geometry and identification boundaries
 
 Uniform, nonuniform or partial erase geometry is configurable. If no geometry is
 provided it stays `None`, and erase commands give an explicit diagnostic.
@@ -289,7 +356,7 @@ fails validation. Saving uses a same-directory temporary file,
 flush/fsync and atomic replacement; failed replacement retains the previous
 state. State files are external runtime artifacts and must not enter commits.
 
-## Validation
+## Initial validation (historical)
 
 All 40 checks in `tests/test_ot715_flash.py` passed with `OT715_FIRMWARE` pointing
 to the supplied external raw image. Five checks execute the original
@@ -326,5 +393,5 @@ bus with explicit-empty writable ranges, strict defaults, and read-only mode.
 Each reaches native return `0x81`, records one failed protected transaction,
 and leaves all image bytes intact. Strict mode also retains unknown geometry;
 read-only mode writes no state file. These checks use a bounded isolated caller
-and retained interrupt-clock configuration rather than booting unrelated strict
+and retained external-memory timing configuration rather than booting unrelated strict
 resource paths.

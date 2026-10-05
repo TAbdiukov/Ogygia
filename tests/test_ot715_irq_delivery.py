@@ -29,11 +29,13 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
                          native_hooks="python",
                          trace=lambda category, event, **fields: events.append((category, event, fields)))
     machine.profile = SimpleNamespace(quantum=1, ticks_per_quantum=1, frame_interval=32,
-                                      factory_resource_fallback=False)
+                                      factory_resource_fallback=False, nor_deadline_clock=False)
     machine.timing_mode, machine.host_clock = 'deterministic', None
     machine.elapsed_work_pacing = False
     machine.poll_reads = SimpleNamespace(flush=lambda: None,
                                          begin_slice=lambda **kwargs: None)
+    machine.nor_poll_wait = SimpleNamespace(begin_slice=lambda **kwargs: None,
+                                            flush=lambda: None)
     machine.time = 0
     machine._audio_resume_pending = False
     machine.power_idle = None
@@ -42,7 +44,7 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     machine.irq = InterruptController()
     machine.timers = Timers(irq=machine.irq)
     machine.flash_bus = SimpleNamespace(restore=lambda: None)
-    machine.flash = SimpleNamespace(advance=lambda ticks: None)
+    machine.flash = SimpleNamespace(advance=lambda ticks: None, pending=None)
     machine.serial = SimpleNamespace(advance=lambda ticks: None)
     machine.aux_serial = SimpleNamespace(advance=lambda ticks: None)
     machine.dsp = DspControl()

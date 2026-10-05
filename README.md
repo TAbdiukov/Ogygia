@@ -13,6 +13,9 @@ original AT console.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;
 cellular calls and live radio service are outside scope.
+OT compatibility reports a [full virtual battery](docs/devices/alcatel-ot715/ot715-virtual-battery.md)
+through guarded native service paths; its indicator still flashes and factory
+calibration remains unknown.
 OT's native Killer Expo gameplay and language settings across process restart
 are verified; complete game and peripheral coverage remains unproven.
 
@@ -92,6 +95,10 @@ For repeatable stage timings and bounded CPU-work experiments, see
 [OT startup measurement](docs/devices/alcatel-ot715/ot715-boot-measurement.md).
 The default work allowance remains unchanged; experimental scales are not MHz.
 Timer0 uses independent board time by default on OT (`timer0_board_clock=true`).
+The [asynchronous audit](docs/devices/alcatel-ot715/ot715-early-start-audit.md)
+records original starts, waits and remaining timing uncertainties. OT's
+`nor_deadline_clock=true` is an optional diagnostic experiment; its provisional
+latency does not yet preserve startup audio in elapsed runs, so it stays off.
 OT sound diagnostics also default on: the original startup tune remains enabled,
 while unsupported non-startup requests take original error paths and are logged
 to `sound-errors.jsonl` in the output folder. This temporarily suppresses those

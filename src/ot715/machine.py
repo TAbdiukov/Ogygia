@@ -113,10 +113,16 @@ class OT715Machine(CoreMachine):
                               sector_size=self.profile.flash_sector_size,
                               sector_regions=sector_regions, writable_ranges=writable_ranges,
                               path=nvram, fresh=fresh_nvram, read_only=read_only_nvram,
+                              # Native data/30 writes start work in either policy.
+                              # The uncalibrated device deadline is opt-in until
+                              # full native boot/audio regressions establish it.
+                              busy_reads=None if self.profile.nor_deadline_clock else 4,
                               trace=self.trace, context=self.context)
         self.flash_bus = FlashBus(self, self.flash, mappings=[
             (0x03A00000, len(data), 0x03A00000),
             (IMAGE_BASE+VECTOR_OFFSET, len(data)-VECTOR_OFFSET, CODE_ALIAS)])
+        from .nor_wait import NorPollWait
+        self.nor_poll_wait = NorPollWait(self)
         self.devices = Devices(self, trace_mmio=trace is not None and (
             getattr(trace, 'categories', None) is None or 'mmio' in trace.categories))
         self.devices.reset_values[0x0600080C] = (self.profile.cold_memory_flags, 4)
@@ -153,7 +159,8 @@ class OT715Machine(CoreMachine):
         self.dsp = DspControl(trace=self.trace, context=self.context,
                               offline=self.profile.factory_resource_fallback)
         self.frame_timer = FrameTimer(self.irq, trace=self.trace, context=self.context,
-                                      offline=self.profile.factory_resource_fallback, clock=self.dsp)
+                                     code_reader=self.read,
+                                     offline=self.profile.factory_resource_fallback, clock=self.dsp)
         self.audio = AudioControl(trace=self.trace, context=self.context,
                                   silent=self.profile.factory_resource_fallback)
         self.comparators = ComparatorBank(trace=self.trace, context=self.context)
@@ -242,6 +249,7 @@ class OT715Machine(CoreMachine):
         self.dsp_mailbox = None
         self.offline_dsp_sleep = None
         self.sound_diagnostics = None
+        self.virtual_battery = None
         if self.profile.factory_resource_fallback:
             from .factory_resources import FactoryResourceFallback
             from .packed_flash import PackedFlashByteLoads
@@ -250,6 +258,8 @@ class OT715Machine(CoreMachine):
             from .dsp_mailbox import DspMailbox
             from .dsp_guard import DspMailboxGuard
             self.factory_fallback = FactoryResourceFallback(self)
+            from .battery import VirtualBattery
+            self.virtual_battery = VirtualBattery(self)
             from .flash_identity import configure_virtual_identity
             self.flash_identity = configure_virtual_identity(self)
             self.virtual_clock = VirtualClock(work_scale=self.profile.cpu_work_scale,
@@ -491,6 +501,8 @@ class OT715Machine(CoreMachine):
                 gate_reads.end_slice()
             if (poll_reads := getattr(self, 'poll_reads', None)) is not None:
                 poll_reads.flush()
+            if (nor_wait := getattr(self, 'nor_poll_wait', None)) is not None:
+                nor_wait.flush()
             if boundary is not None:
                 boundary.running = False
 
@@ -551,7 +563,17 @@ class OT715Machine(CoreMachine):
                                               work_ticks=opportunity)
             self._board_tick_debt -= board_ticks
         else:
-            board_ticks = work_ticks
+            nor = self.flash.pending
+            nor_wait = (self.profile.nor_deadline_clock and waiting
+                        and self.pending[1].get('source') == 'nor'
+                        and nor is not None and not nor.finished
+                        and self.pending[1].get('due') == nor.ready_at
+                        and nor.ready_at > self.flash.time)
+            # A proved native busy load can yield CPU work while its independent
+            # NOR deadline progresses. No CPU/calibration allowance is banked;
+            # deterministic event steps still stop at intervening board causes.
+            board_ticks = (bounded_board_ticks(self, self.profile.ticks_per_quantum)
+                           if nor_wait else work_ticks)
         self.time += board_ticks
         # Timer1/0910c retains CPU-work calibration time. Independent timer0 board
         # pacing changes only its domain, keeping the existing count policy,
@@ -589,6 +611,7 @@ class OT715Machine(CoreMachine):
                 if action is not None:
                     return action
             self.pending = None
+            self.nor_poll_wait.begin_slice(cooperative=self.profile.nor_deadline_clock)
             self.poll_reads.begin_slice(cooperative=self._uses_elapsed_pacing(ui)
                 and (self.frame_timer.enabled or self.host_clock is not None and self.host_clock.armed))
             error = None
@@ -642,6 +665,8 @@ class OT715Machine(CoreMachine):
                     resource_directory=self.resource_directory,
                     factory_resources=(self.factory_fallback.snapshot() if self.factory_fallback
                                        else {'active': False}),
+                    virtual_battery=(self.virtual_battery.snapshot() if self.virtual_battery
+                                     else {'enabled': False}),
                     packed_flash_bytes=(self.packed_flash_bytes.snapshot() if self.packed_flash_bytes
                                         else {'enabled': False}),
                     resource_write_probe=(self.resource_write_probe.snapshot()
@@ -661,6 +686,7 @@ class OT715Machine(CoreMachine):
                     tasks=self.tasks, context_switches=self.context_switches,
                     display=self.display.snapshot(), lcd_bus=self.lcd_bus.snapshot(),
                     flash=self.flash.snapshot(),
+                    nor_poll_wait=self.nor_poll_wait.snapshot(),
                     flash_identity=dict(self.flash_identity),
                     recent_blocks=list(self.recent_blocks), devices=self.devices.snapshot(),
                     irq=self.irq.snapshot(), timers=self.timers.snapshot(),

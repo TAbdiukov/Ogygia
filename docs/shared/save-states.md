@@ -43,6 +43,18 @@ and its hooks, applies the saved guest state, then commits the replacement.
 A corrupt file, unsupported format or identity mismatch leaves the active phone
 running and reports the failure.
 
+OT archives identify the selected NOR policy (the default bounded status-read
+fallback or experimental deadline-only completion) and the native source-zero
+dispatch snapshot policy. Older OT states without these policies are rejected;
+their in-flight flash/interrupt timing cannot be silently converted. Persistent
+NOR delta files remain usable. OT compatibility states also identify the
+[full virtual battery](../devices/alcatel-ot715/ot715-virtual-battery.md) input
+and reporting policy; loading retains an ADC conversion already in flight.
+Strict OT states have no battery provider. New states preserve a pending flash deadline,
+remaining status-read budget where applicable, and
+an open dispatch snapshot, including causes arriving before its final drain.
+LG's adapter and archive policy are unchanged.
+
 Saved object identity takes precedence over constructor aliases. Distinct
 saved data records remain distinct even when a fresh model initially shares
 their objects; references to the same saved node remain shared. This preserves

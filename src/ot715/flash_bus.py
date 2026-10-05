@@ -153,6 +153,9 @@ class FlashBus:
                 self.flash._extent(physical, width)
                 return
             value = self.flash.read(physical, width)
+            wait = getattr(self.machine, 'nor_poll_wait', None)
+            if wait is not None:
+                wait.observe(address, physical, width, value)
             committed = self.flash.array_read(physical, width)
             if value != committed:
                 self._queue_restore(mapping, address, width)

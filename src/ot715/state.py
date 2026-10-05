@@ -26,6 +26,7 @@ CLASSES = tuple('ot715.' + item for item in (
     'dsp_sleep.OfflineDspSleep', 'packed_flash.PackedFlashByteLoads',
     'resource_probe.ResourceWriteProbe', 'ui_keys.UIKeyObserver',
     'power_idle.PowerIdle', 'startup.StartupPowerKey',
+    'battery.VirtualBattery',
     'task_resources.TaskResourceGuard', 'watcher_resources.AnalogWatcherGuard',
     'analog_requests.AnalogRequestGuard', 'analog_flags.AnalogFlagsGuard',
     'analog_control.AnalogControlGuard', 'analog_delay.AnalogDelayGuard',
@@ -39,7 +40,7 @@ CLASSES = tuple('ot715.' + item for item in (
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
-                             'irq_gate_reads', '_input_trace', 'sound_diagnostics'),
+                             'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait'),
             'Devices': ('_gate_reads', 'trace_mmio', '_position_supported'),
             'InterruptController': ('_gate_counter',),
             'FrameTimer': ('command_ready',),
@@ -77,6 +78,16 @@ def configuration(machine):
     # Constructor defaults may improve between releases. Preserve an explicit
     # slow/debug selection as well as the supported native backend selection.
     value['native_irq_gate'] = machine.native_irq_gate
+    if type(value['nor_deadline_clock']) is not bool:
+        raise ValueError('OT715 NOR deadline clock selection must be boolean')
+    # The experimental deadline and default read fallback cannot silently
+    # retime each other's in-flight transactions at state installation.
+    value['nor_completion_clock'] = ('board-time' if value['nor_deadline_clock']
+                                     else 'status-polls-or-board-time')
+    value['service_status_policy'] = 'native-dispatch-snapshot'
+    if machine.profile.factory_resource_fallback:
+        from .battery import POLICY
+        value['virtual_battery'] = dict(policy=POLICY, sample=800, connected_classification=1)
     if type(machine.native_poll_cache_enabled) is not bool:
         raise ValueError('OT715 native poll cache selection must be boolean')
     return value
@@ -86,6 +97,7 @@ def before_save(machine):
     if hasattr(machine, 'before_save_state'): machine.before_save_state()
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.flush()
     if hasattr(machine, 'poll_reads'): machine.poll_reads.flush()
+    machine.nor_poll_wait.flush()
     if machine.device_transaction is not None or machine.irq_boundary.running or machine.irq_boundary.replaying:
         raise ValueError('Save state requires a completed instruction/device boundary')
     if any(getattr(machine.cpu, name) is not None for name in
@@ -124,6 +136,25 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
+    if (machine.virtual_battery is not None) != machine.profile.factory_resource_fallback:
+        raise ValueError('Saved OT715 virtual battery differs from its constructed backend')
+    if machine.virtual_battery is not None:
+        if machine.virtual_battery.machine is not machine:
+            raise ValueError('Saved OT715 virtual battery is not bound to its constructed phone')
+        machine.virtual_battery.validate()
+    if type(machine.frame_timer.service_snapshot_open) is not bool:
+        raise ValueError('Saved OT715 service snapshot state must be boolean')
+    if type(machine.profile.nor_deadline_clock) is not bool:
+        raise ValueError('Saved OT715 NOR deadline clock selection must be boolean')
+    deadline = machine.profile.nor_deadline_clock
+    policy = 'board-time' if deadline else 'status-polls-or-board-time'
+    if (machine.flash.busy_reads is not None if deadline else
+            type(machine.flash.busy_reads) is not int or machine.flash.busy_reads != 4):
+        raise ValueError(f'Saved OT715 NOR completion policy differs from {policy} backend')
+    if machine.flash.pending is not None:
+        reads = machine.flash.pending.reads_remaining
+        if (reads is not None if deadline else type(reads) is not int or not 0 <= reads <= 4):
+            raise ValueError(f'Saved OT715 NOR operation differs from {policy} completion policy')
     if type(machine.profile.sound_diagnostics) is not bool:
         raise ValueError('Saved OT715 diagnostic sound selection must be boolean')
     if (machine.sound_diagnostics is not None) != (machine.profile.sound_diagnostics
@@ -210,9 +241,11 @@ def after_load(machine):
 
 def dispose(machine):
     machine.host_audio.close()
+    if machine.virtual_battery is not None: machine.virtual_battery.close()
     if machine.sound_diagnostics is not None: machine.sound_diagnostics.close()
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.close()
     machine.poll_reads.close()
+    machine.nor_poll_wait.close()
     machine._frame_return_gate.close()
     machine.flash_bus.close()
     if machine.factory_fallback is not None: machine.factory_fallback.close()

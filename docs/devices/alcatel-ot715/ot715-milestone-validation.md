@@ -361,7 +361,7 @@ audible key/projectile effects or resolve the strict sound path's post-DATA
 action 6 ordering boundary. Earlier strict failures remain historical evidence;
 they are not retroactively marked successful by these diagnostic runs.
 
-## Complete repository and package validation
+## Earlier complete repository and package validation
 
 The final complete run passed **5275 tests,27 skipped,0 failed** in1804.23s
 (30m04s), with both external firmware inputs configured. No source, tests or
@@ -386,3 +386,105 @@ Full-run and publication evidence is under the ignored shared folder
 `artifacts/shared/held-c-publication-20261005/`; phone captures remain under
 their respective `artifacts/devices/<machine-id>/` folders. Firmware, reference
 audio, private dumps, saved NOR/states and packages are excluded from commits.
+
+## Asynchronous-audit native validation
+
+The initial asynchronous-audit source tree, before full-battery reporting,
+`d2dfbff9b3b18dc106fe734c5db98fba7814d977a80c72cbaeee9b95c18e1f84`
+passed a new sequential `--case all` run of this tool, with no configuration,
+source or external-image changes. Timer0 board time/sound diagnostics are on;
+experimental NOR deadline-only is off. All workers start freshly; game controls
+use a genuine checkpoint from this run only for equal-origin input comparisons.
+
+The game worker exited0 in99.945s and reaches original state40/03EEC6D8,
+update/render and03EE519A. Physical6 is action15;6/4/2/8 movement and5's native
+projectile are compared with identical-work no-key branches. Joystick fallback
+remains disabled. The writer/read workers exited0 in61.701/56.494s. Physical
+Tools → Settings → Languages, English/OK/C writes622B=01/6205=04 and commits
+through native delayed NOR. A separate PC/time-zero reader loads only the saved
+NOR deltas, checks original getters and displays checked English. Both protect
+code/resources and the external image. These observer-enabled process times
+are correctness evidence, not quiet release benchmarks.
+
+Reports are ignored under
+`artifacts/devices/alcatel-ot715/early-start-20261005/native-milestones/`.
+Repeated quiet boot/audio stages and source/native hashes are in the
+[asynchronous audit](ot715-early-start-audit.md#final-default-policy-fresh-reset-measurements).
+Final complete-suite and package results are recorded there separately from
+the historical validation above.
+
+The subsequent full-battery source
+`89724d4fddfe008c2bf2a9ba97ff330c2f913865f28981b1c97095194c0a4d77`
+also passed uninterrupted fresh game/writer/reader workers, with no source,
+configuration or image changes. Their exits are0 in135.083/114.708/65.409s.
+The same native state40, physical controls, equal-work movement/projectile,
+English writes, delayed NOR and separate PC/time-zero NOR-only restart checks
+pass. Reports are retained separately under
+`early-start-20261005/native-milestones-final-battery/`. These correctness
+durations include diagnostic observers and host variability; they are not
+quiet startup benchmarks.
+
+The final connected/full battery policy, source tree
+`66532a3a30188913782c85ec9c01940549de94a7f350d691c0a23786924d58b8`,
+passed a separate fresh `--case all` run. Game/writer/reader exited0 in
+123.800/91.386/84.464s. Original state40/03EEC6D8, update/render,
+digit6→03EE519A/action15, 6/4/2/8/5 controls and equal-work comparisons pass.
+English selection/OK/C, 622B=01/6205=04, delayed NOR and the separate
+PC/time-zero NOR-only reader pass; protected resources and the external
+image remain unchanged. Source/configuration did not change during the run.
+Reports are under `early-start-20261005/native-milestones-final-connected/`.
+
+The initial complete asynchronous-audit suite, before battery reporting,
+finished with5464 passed,27 skipped and4 failed in2064.90s. The four failures
+were bare-machine IRQ fixtures missing the newly constructed NOR wait object
+and its inert lifecycle; fixing those fixtures yielded4 targeted passes.
+That targeted rerun is not an all-green complete-suite result. The subsequent
+final complete run and package checks are recorded separately below.
+
+The single final connected/full-source complete run passed **5535 tests,
+27 skipped,0 failed** in2049.30s (34m09s), with both external images configured.
+Source fingerprint66532a3a... and test fingerprint6f73bcab... remain unchanged
+before/after, as does the native helper120d6b81.... The ignored host harness
+collects unreachable host cycles between tests; it does not change production
+or test behavior. Skips comprise23 unsupported optional-native variants and4
+Windows symlink-privilege cases. Full logs, resource records and per-test
+outcomes are under `artifacts/shared/early-start-publication-20261005/` in
+`full-suite-final.txt/json` and `full-suite-final/`. Earlier failed full runs
+and focused reruns are separate from this complete result.
+
+After the complete run, one trailing blank line was removed from the new causal
+test file. Its compiled code is byte-identical before/after this formatting
+change; the separate causal rerun passes10 tests in0.65s. Production source,
+test behavior and packaged executable code did not change.
+
+## Final asynchronous-audit packages
+
+Debug and Release were rebuilt from the final source66532a3a... and installed
+through `scripts/build.ps1`, without changing production source or the native
+helper after the complete suite. Source, staged and installed runtime self-tests
+passed. Eight bounded installed-package checks passed: OT SIM/no-SIM startup
+in both builds, plus LG display/key/audio and original AT commands in both builds.
+LG uses its established400-quantum checks. OT uses fresh NOR and a12000-quantum
+deterministic budget; all four finish with expected `budget_exhausted`/exit2,
+native bootstrap/task/timer/display milestones and no trap. These bounded
+checks do not establish Home; the uninterrupted Home and game/persistence
+checks above are separate evidence.
+
+All four OT package captures produce the canonical startup WAV SHA256
+`a14834207fa1621a44ca337e6d0acbc5b731e2c82a3d50a82066632c018204cd`,
+eight DATA packets and one each of ACK, STOP, RELEASE and cleanup. Debug EXE
+SHA256 is792b0978bad92235db676fbd69f7d78ea24b7da2da8d76ce016d8ed4de454f06;
+Release is37987e1259a7e2393a918f67215efbb661c7af118a0a4b65ee7e485256213d3c.
+Build/self-test logs and package results are ignored under
+`artifacts/shared/early-start-publication-20261005/`; OT captures are under
+`artifacts/devices/alcatel-ot715/early-start-final-packages-20261005/`.
+
+The final package audit compares all132 source modules with their embedded
+optimization0/2 code objects and all204 support files in both clean staged and
+installed packages. Bundled contracts, native helper/source and executable
+hashes match. Clean stages contain no external firmware, reference input,
+saved NOR/state or runtime capture. Generated-only installation preserved the
+pre-build protected files:1 in Debug and41877 in Release, with no missing or
+changed file. All10 external firmware/handoff/audio-reference inputs retain
+their pre-build hashes. These checks and manifests are under the same ignored
+shared publication folder; personal data is not committed.

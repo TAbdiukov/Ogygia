@@ -80,7 +80,7 @@ class DspMailboxGuard:
         (0x163C2, 0x163EC, 0x507188), (0x1643C, 0x16444, 0x507188),
         (0x16C72, 0x16C80, 0x507188), (0x16CE8, 0x16D14, 0x507188),
         (0x2F808, 0x2F818, 0x507188), (0x2F958, 0x2F968, 0x507188),
-        (0x2F998, 0x2F9C8, 0x507188), (0xCCBA, 0xCD32, 0x507188),
+        (0x2F998, 0x2F9C8, 0x507188), (0xCCBA, 0xCD3C, 0x507188),
         (0x03C02482, 0x03C02548, -0x03A00000),
         (0x03C0B422, 0x03C0B44A, -0x03A00000),
         (0x03C39130, 0x03C39150, -0x03A00000),
@@ -367,6 +367,36 @@ class DspMailboxGuard:
                 or machine.read(source, 6) != b'\x5e\x03\0\0\0\0'):
             raise Trap('OT715 DSP audio disable lacks its original native queue sources')
         return True
+
+    def unconfigured_activation(self):
+        """Prove the observed radio-first request before any audio configuration.
+
+        Original CCBA mode1 reaches CD28/14122 and CD34/1379C using radio
+        flags; it does not await035E/0243. Independent device timing exposed
+        this original order. Exact audio state and radio-only clock ownership
+        bound this addition; partially configured or later requests still stop.
+        """
+        m, mailbox = self.machine, self.machine.dsp_mailbox
+        for address, expected in self.audio_code:
+            if m.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 DSP unconfigured activation original audio code changed at {address:#010x}')
+        start, end = 0xCCBA, 0xCD3C
+        if m.read(start, end-start) != m.firmware.data[0x507188+start:0x507188+end]:
+            raise Trap('OT715 DSP unconfigured activation original radio branch changed')
+        return (mailbox.audio_setup is None and mailbox.sound_parameter is None
+                and not mailbox.activation_completions and mailbox.activation_batch is None
+                and not self.activation_consumed and self.activation_inflight is None
+                and not mailbox.boot_stream_completions and mailbox.boot_stream_batch is None
+                and not mailbox.stream_control_completions and mailbox.stream_control is None
+                and not mailbox.stream_data_completions and mailbox.stream_data is None
+                and not self.sound_endpoint.started
+                and m.read(0x0307EB97, 2) == b'\x04\x1a'
+                and m.read(0x0307EBF8, 4) == bytes(4)
+                and m.read(0x03094FA4, 2) == b'\0\1'
+                and m.read(0x0307EB6C, 1) == b'\1'
+                and m.read(0x03094F9A, 1) == b'\1'
+                and m.read(0x03093996, 1) == b'\1'
+                and m.read(0x03098714, 2) == bytes(2))
 
     def _activation(self, packet):
         for address, expected in self.activation_code:

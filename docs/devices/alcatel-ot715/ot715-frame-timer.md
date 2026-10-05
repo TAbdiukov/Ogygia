@@ -33,8 +33,12 @@ these copied functions and is not authoritative for their branches or values.
    `03C25346` stores one at `03084DEC`, releasing the real `253B2` loop.
    The software interrupt used by the event wakeup is independently modeled
    in the IRQ controller; this device does not select or run a task.
-5. Both hardware handlers reread their status register until bit 15 is one.
-   A consumed-cause/empty-status interface is therefore a **STRONG INFERENCE**.
+5. Both handlers reread status until bit 15 is one, but source zero dispatches
+   only its initial `63F8` value: `63FC` caches it at `03080906`, and `6408`
+   calls `61FA`. Its final `640C..10` reads do not dispatch newly returned
+   causes. The supported source-zero handler therefore uses the guarded
+   snapshot/drain boundary described below. Source one retains ordinary
+   consume-on-read. The exact physical FIFO/ack circuit is **UNKNOWN**.
 
 An initial interpretation of `4008.bit0` as a frame enable was disproved by
 execution. Native `5AC8` clears that bit while publishing a command-ring entry
@@ -70,14 +74,49 @@ of N expires after N+1 abstract frames, consistent with the native programmer's
 subtraction. High bit 15 disables the counter only in the observed low-zero,
 high-`8000` form. Unrecognized upper bits and incomplete programming stop.
 Expiry asserts source zero; each frame asserts source one. Pending causes
-coalesce while unread. A status read consumes its register's causes: `400C`
-returns eight for the software countdown, four for the action countdown,
+coalesce while unread. The initial source-zero status read consumes its
+represented causes; standalone/component and other-PC reads retain ordinary
+consume-on-read. `400C` returns eight for software countdown, four for action,
 one for command service, two for a completed mailbox response, or their bitwise combination; `4010`
 returns one for its frame cause. An empty register returns the native marker
 `8000`. Reads never create elapsed time. Reprogramming or disabling the counter
 does not erase an unread expiry; a subsequent frame can assert a fresh cause
 after an earlier read. Coalescing and exact electrical acknowledgement timing
-are **TENTATIVE** and deliberately local to this model.
+are deliberately local to this model. The native source-zero snapshot boundary
+below is a **STRONG runtime inference**; other electrical acknowledgment and
+coalescing details remain **TENTATIVE**.
+
+## Native source-zero snapshot and final drain
+
+An original countdown can expire while source-zero's worker is running. A
+consume-on-every-read model then lets the final `640C` read discard its sole
+timer-task wakeup: no `61FA -> BA4A` runs for that new value. The causal audit
+observed exactly this producer/expiry/final-drain relationship while the
+original countdown and unrelated device work continued. A retained software
+request is not permission to restart its hardware countdown or force a
+callback. See the [expanded early-start audit](ot715-early-start-audit.md).
+
+Machine-wired `63F8` opens a snapshot and consumes the eligible causes
+represented by its returned value. Original `640C` closes that snapshot and
+returns `8000` for its completed drain, leaving later timer/action/command/
+response causes latched for the next native dispatch. Normal masking and
+mailbox eligibility still control IRQ delivery. The device
+continues advancing while the worker runs; neither masks nor frame/counter
+time are frozen. Source-one `4010` behavior is unchanged. Empty initial
+snapshots also require their original final drain.
+
+This boundary requires original Thumb execution in SVC mode and exact
+`63F2..6414` handler bytes plus literal pointers at `6480/6494`. Changed
+instructions, wrong state/mode, snapshot reentry or a final drain without an
+initial snapshot stop. Unwired components and other consumer PCs retain
+their existing status-read behavior. This is a **STRONG runtime inference**
+about the native delivery boundary, not a recovered silicon FIFO design or a
+new start epoch.
+
+`service_snapshot_open` is saved alongside pending causes and in-flight
+countdowns; the code reader is constructor-bound host wiring. Complete-phone
+archives bind `service_status_policy=native-dispatch-snapshot`, preventing
+silent reinterpretation of states using the previous acknowledgment policy.
 
 ## Native command service
 
@@ -103,9 +142,11 @@ required. Exact delay, repeated-event timing and physical mask polarity are
 **TENTATIVE**.
 
 Command service and countdown expiry share source zero but retain independent
-pending state. Reading `400C` returns their combined eligible cause bits,
-acknowledges represented causes, and returns `8000` on another read without
-elapsed time. A busy mailbox defers command eligibility and retains its latch,
+pending state. Initial `400C` returns their combined eligible cause bits and
+acknowledges only represented causes. The supported native final drain returns
+`8000` for that snapshot while fresh causes remain pending, even if device
+time advanced during the handler. Ordinary component reads still consume
+eligible causes. A busy mailbox defers command eligibility and retains its latch,
 as described below. Reads of `4010`, counter programming and control writes cannot discard
 either pending source-zero cause. The original IRQ controller still applies
 its masks and gate. Trace events `command_service_requested` and
@@ -116,8 +157,9 @@ to run. It does not itself create a DSP response or place a packet in guest RAM.
 The separate [bounded DSP mailbox](ot715-dsp-mailbox.md) calls `raise_response()`
 only after a real modeled transaction has completed and its reply is available.
 That latches independent status bit one, which combines with command and
-countdown causes without overwriting either. Reading source-zero status consumes
-all represented causes; mailbox payload remains available until native copying
+countdown causes without overwriting either. The initial source-zero snapshot
+consumes all represented causes; a later cause survives its final drain.
+Mailbox payload remains available until native copying
 and the distinct mailbox acknowledgement finish.
 `tests/test_ot715_command_service.py` verifies delay, cold configuration,
 strict mode, repeated service, combined countdown causes, acknowledgement,
@@ -202,8 +244,9 @@ device-local compatibility model**, not a measured physical latency.
 The readiness callback is host wiring: complete save states omit it and bind
 the restored phone's own mailbox after loading. The original pending cause,
 mailbox reservation, deadline and IRQ mask are saved. No callback object or
-live host pointer is restored from an archive; published archive-version
-policy is unchanged.
+live host pointer is restored from an archive. The newer source-zero
+acknowledgment contract is independently bound in the archive configuration
+as described above.
 
 Focused validation passed **167 tests, zero skips, in51.29 seconds** across
 command readiness, frame timers, action countdowns, mailbox, key-sound state

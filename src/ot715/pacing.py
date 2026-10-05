@@ -42,6 +42,17 @@ def bounded_board_ticks(machine, debt, *, work_ticks=None):
         # completes. Permit only that causal deadline, retaining the real
         # one-bit coalesced frame latch instead of freezing the whole board.
         limit = max(limit, min(distance, machine.dsp.frame_due - machine.dsp.ticks))
+    operation = machine.flash.pending
+    if (wait and wait[0] == 'device_wait' and wait[1].get('source') == 'nor'
+            and machine.flash.busy_reads is None
+            and operation is not None and not operation.finished
+            and wait[1].get('due') == operation.ready_at
+            and operation.ready_at > machine.flash.time):
+        # Original NOR polling can hold the native IRQ gate across a frame
+        # edge. The unread frame latch cannot stop autonomous flash work.
+        # Only the proved pending operation releases this causal deadline;
+        # frame causes still coalesce and firmware alone unmasks/acknowledges.
+        limit = max(limit, min(distance, operation.ready_at - machine.flash.time))
     # Deadline clocks are device-local; no inference about absolute CPU cycles.
     deadlines = [(machine.dsp, name) for name in ('frame_due', 'power_due', 'aux_power_due')]
     deadlines += [(machine.serial, 'due'), (machine.serial.endpoint, 'adc_due'),
@@ -64,7 +75,6 @@ def bounded_board_ticks(machine, debt, *, work_ticks=None):
         due = getattr(device, name)
         if due is not None:
             limit = min(limit, max(0, due - device.ticks))
-    operation = machine.flash.pending
     if operation is not None and not operation.finished:
         limit = min(limit, max(0, operation.ready_at - machine.flash.time))
     return min(debt, limit) if work_ticks is None else min(debt, limit, work_ticks)

@@ -7,6 +7,7 @@
   "frame_interval": 32,
   "free_counter_ratio": "6144/325",
   "timer0_board_clock": true,
+  "nor_deadline_clock": false,
   "sound_diagnostics": true,
   "reset_cause": 1,
   "cold_memory_flags": 0,

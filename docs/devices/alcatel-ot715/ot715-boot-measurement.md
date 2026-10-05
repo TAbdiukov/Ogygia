@@ -1,8 +1,12 @@
 # OT-715 startup measurement and work-rate search
 
+Current fresh-reset measurements and the separate elapsed liveness correction
+are in the [asynchronous audit](ot715-early-start-audit.md). The prepared-NOR
+performance results below describe the preceding published source.
+
 The approximately 50-second startup is substantially a host-throughput problem.
 Repeated unthrottled resets with native saved NOR reached visible Home after
-5.483 modeled seconds with either observer backend. Final-source trials with
+5.483 modeled seconds with either observer backend. Earlier published trials with
 another phone process using one CPU core reduced median host time from 85.683
 to 49.421 seconds (42.3% less, 1.73 times throughput). The earlier uncontended
 comparison measured 72.171 → 41.197 seconds. Those conditions remain separate;
@@ -21,6 +25,19 @@ tree is unsuitable for a final performance comparison. `--meter` separately
 enables native instruction admissions and reconciles completed/aborted attempts.
 Requested instructions, committed instructions and CPU cycles are distinct.
 
+`--causal` additionally records a sampled `causal.jsonl` timeline, complete
+counts of emitted device/IRQ callbacks, and slice/wait observations. Use it with `--meter`
+in a separate deterministic attribution run. It supplies no guest reads,
+writes, time or interrupts, but its host overhead makes elapsed results
+unsuitable for quiet performance comparisons. Noisy polls are sampled to
+bound capture size; aggregate callback counts remain complete. Native filtered
+gate reads do not emit individual trace callbacks, and sampled status values
+or bundled IRQ deliveries cannot reconstruct every source's complete ordering.
+Use unsampled producer/deadline edges and per-source pending counts for causal
+claims. See the per-domain
+[asynchronous audit](ot715-early-start-audit.md) for producer/consumer evidence
+and current measurements.
+
 ```powershell
 $env:OT715_FIRMWARE='C:\firmware\ot715.dat'
 .\.venv\Scripts\python.exe -X utf8 -O scripts/measure_ot715_boot.py --output artifacts/devices/alcatel-ot715/boot-trial --timing deterministic
@@ -34,6 +51,8 @@ firmware's original NOR baseline, which performs substantial first-use storage
 work. Keep SIM policy, source, input sequence and initial NOR hash identical
 within comparisons. `--legacy-observers` selects the previous hook implementation;
 `--slice-divisor` subdivides CPU work without multiplying peripheral time.
+`--nor-deadline-clock` selects the non-default NOR timing experiment; it must
+not be mixed with default-policy performance measurements.
 `--profile-stage after_animation` is an expensive attribution run, separate from
 unprofiled release measurements. Captures, NOR and external inputs stay ignored.
 
@@ -46,7 +65,7 @@ cannot prove a visible, usable screen. Physical OK/navigation is checked by the
 Events may overlap. Instruction totals stamped inside a CPU call reflect the
 previous completed call; run-boundary totals are the authoritative work counts.
 
-## Final-source whole-phone result, 2026-10-05
+## Earlier prepared-NOR whole-phone result, 2026-10-05
 
 Four uninterrupted PC-zero resets alternated sparse/legacy/sparse/legacy after
 the final sound guard, frame-boundary correction, shared UI and native milestone
@@ -290,7 +309,7 @@ unknown. No MHz profile or later-phone ASIC/memory transplant is justified.
 Next work should measure live kernel/IRQ and NOR phases with independent timing
 anchors, then optimize an evidenced host path with full-state equivalence.
 
-## Final source validation
+## Earlier published-source validation (before the asynchronous audit)
 
 One complete final-source suite collected 4,922 tests: **4,897 passed, 25 skipped,
 zero failed**, in 1,448.89 seconds. Both external OT-715 and W5200 firmware paths

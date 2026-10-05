@@ -17,10 +17,16 @@ LG W5200 does not instantiate this adapter and gains no such observer.
 
 The machine also calls `restore()` in its run-loop `finally` block. This handles
 a command or status load that ends exactly at a quantum boundary, as well as
-rejected commands and stopped runs. NOR completion during a data-read callback
-updates backing bytes immediately but defers translated-code invalidation until
-the instruction boundary; invalidating within the native memory transaction can
-interfere with the value being loaded.
+rejected commands and stopped runs. In a standalone poll-budget harness, NOR
+completion during a data-read callback updates backing bytes but defers
+translated-code invalidation until the instruction boundary; invalidating
+within the memory transaction can interfere with the loaded value. The actual
+OT machine retains its bounded-read fallback by default until physical latency
+and native startup audio are established. The explicit `nor_deadline_clock=true`
+profile experiment selects deadline-only completion. Its guarded observer
+yields only after a proved original busy load commits,
+letting independent board time advance the pending operation. The full
+start/wait/state contract is in [NOR lifecycle](ot715-flash.md#autonomous-completion-and-original-post-load-waits).
 
 Synthetic original-instruction regressions cover halfword commands through both
 aliases, status poll count and widths, completion visibility, rejected stores,

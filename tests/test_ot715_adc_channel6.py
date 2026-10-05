@@ -131,7 +131,7 @@ def test_machine_sample_policy_is_limited_to_ot_factory_profile(firmware, tmp_pa
         profile=OT715Profile(factory_resource_fallback=compatible, auto_power_on=False))
     try:
         endpoint = machine.serial.endpoint
-        assert endpoint.adc_samples == ({0: 763, 2: 128, 6: 1023} if compatible else None)
+        assert endpoint.adc_samples == ({0: 800, 2: 128, 6: 1023} if compatible else None)
         if compatible:
             with pytest.raises(Trap, match='channel 7 has no configured sample'):
                 endpoint.exchange(b'\xce\x37')

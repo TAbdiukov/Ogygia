@@ -23,7 +23,7 @@ class _Operation:
     end: int
     expected: int
     ready_at: int
-    reads_remaining: int
+    reads_remaining: int | None
     staged: bytes | None
     error: str | None = None
     finished: bool = False
@@ -41,8 +41,11 @@ class NorFlash:
     ``sector_regions`` optionally supplies (start, exclusive_end, sector_size)
     for only the established regions; unlisted extents remain unknown. Full
     ``sector_size``/``sector_sizes`` geometry is an alternative, not an overlay.
-    ``advance`` or bounded status polls complete an operation. Until then array
-    bytes and persistence stay unchanged. DQ5 failures are sticky until reset.
+    ``advance`` completes an operation at its device-time deadline. Standalone
+    callers can additionally select bounded status-poll completion with a
+    positive ``busy_reads``; the OT deadline experiment uses ``None`` so reads
+    cannot spend device time or complete an operation. Until completion array bytes and
+    persistence stay unchanged. DQ5 failures are sticky until reset.
     """
     FILE_FORMAT = "ot715-nor-delta-v1"
 
@@ -76,9 +79,10 @@ class NorFlash:
                     or (start - base) % stride or (end - start) % stride):
                 raise ValueError("Sector regions must be ordered, disjoint, aligned extents within NOR")
             previous_end = end
-        for name, value in (("busy_ticks", busy_ticks), ("busy_reads", busy_reads)):
-            if type(value) is not int or value <= 0:
-                raise ValueError(f"{name} must be positive; completion cannot be unconditional")
+        if type(busy_ticks) is not int or busy_ticks <= 0:
+            raise ValueError("busy_ticks must be positive; completion cannot be unconditional")
+        if busy_reads is not None and (type(busy_reads) is not int or busy_reads <= 0):
+            raise ValueError("busy_reads must be positive or None for device-time-only completion")
         for name, value in (("manufacturer_id", manufacturer_id), ("device_id", device_id)):
             if value is not None and (type(value) is not int or not 0 <= value <= 0xffff):
                 raise ValueError(f"{name} must be a halfword or None")

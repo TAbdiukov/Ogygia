@@ -22,14 +22,23 @@ class FrameTimer:
     FRAME_SOURCE, TIMER_SOURCE = 1, 0
     COUNT_MASK = 0x1FFFFFF
     ACTION_COUNT_MASK = 0x3FFFF
+    SERVICE_READ = 0x63F8
+    SERVICE_DRAIN = 0x640C
+    SERVICE_SIGNATURES = (
+        (0x63F2, bytes.fromhex(
+            'b0b5224c203ca089264d288028f023fd2888c00b01d1fff7f7fea0890004fcd5b0bd')),
+        (0x6480, bytes.fromhex('20400006')),
+        (0x6494, bytes.fromhex('06090803')),
+    )
 
     def __init__(self, irq=None, trace=None, context=None, *, offline=False, frame_ticks=8,
-                 clock=None):
+                 clock=None, code_reader=None):
         if type(offline) is not bool:
             raise ValueError('OT715 frame timer offline selection must be boolean')
         if type(frame_ticks) is not int or frame_ticks <= 0:
             raise ValueError('OT715 frame timer period must be a positive integer')
         self.irq, self.trace, self.context = irq, trace, context
+        self.code_reader = code_reader
         self.offline, self._frame_ticks, self.clock = offline, frame_ticks, clock
         self.ticks = 0
         self.control = self.configuration = None
@@ -42,6 +51,7 @@ class FrameTimer:
         self.command_service = self.command_pending = False
         self.command_ready = None  # Derived host wiring; never saved as guest data.
         self.response_pending = False
+        self.service_snapshot_open = False
         self.command_events = 0
         self.frame_events = self.expirations = self.arms = 0
 
@@ -112,6 +122,33 @@ class FrameTimer:
         self._sync_irq()
         self._event('mailbox_response_pending', source=self.TIMER_SOURCE)
 
+    def _native_service_read(self):
+        # Original63F8 caches and dispatches one snapshot. Its640C tail only
+        # drains that snapshot; it cannot dispatch a cause arriving during the
+        # worker. Preserve such fresh causes for the next native entry instead
+        # of losing a sole software-timer wakeup. This acknowledgement boundary
+        # is a STRONG runtime inference, not a recovered chip FIFO protocol.
+        # Unwired component/debugger reads retain ordinary consume-on-read.
+        if self.context is None or self.code_reader is None:
+            return None
+        context = self.context()
+        pc = context.get('pc')
+        if pc not in (self.SERVICE_READ, self.SERVICE_DRAIN):
+            return None
+        if (context.get('state') != 'Thumb' or context.get('mode') != 0x13
+                or any(self.code_reader(address, len(expected)) != expected
+                       for address, expected in self.SERVICE_SIGNATURES)):
+            raise Trap('OT715 service snapshot requires the original Thumb source-zero handler')
+        if pc == self.SERVICE_READ:
+            if self.service_snapshot_open:
+                raise Trap('OT715 source-zero snapshot reentry before native drain')
+            self.service_snapshot_open = True
+            return 'initial'
+        if not self.service_snapshot_open:
+            raise Trap('OT715 source-zero drain requires an initial native snapshot')
+        self.service_snapshot_open = False
+        return 'drain'
+
     def read(self, address, width):
         self._check(address, width)
         if address in (self.CONTROL, self.FRAME_CONFIG):
@@ -125,6 +162,13 @@ class FrameTimer:
             # bit15 says empty. Source0 combines independent command/countdown
             # causes; neither may overwrite the other before consumption.
             frame = address == self.FRAME_STATUS
+            if not frame and self._native_service_read() == 'drain':
+                deferred = ((8 * int(self.timer_pending)) | int(self.command_eligible)
+                            | (2 * int(self.response_pending)) | (4 * int(self.action_pending)))
+                if deferred:
+                    self._event('service_status_deferred', value=deferred,
+                                confidence='STRONG runtime inference native snapshot/drain boundary')
+                return 0x8000
             command = self.command_eligible
             value = (int(self.frame_pending) if frame else
                      (8 * int(self.timer_pending)) | int(command) |
@@ -294,6 +338,7 @@ class FrameTimer:
                     command_service=self.command_service, command_pending=self.command_pending,
                     command_eligible=self.command_eligible,
                     response_pending=self.response_pending,
+                    service_snapshot_open=self.service_snapshot_open,
                     command_events=self.command_events,
                     frame_events=self.frame_events, expirations=self.expirations, arms=self.arms,
                     limitation='abstract frame clock, coalesced pending causes; other status bits UNKNOWN')

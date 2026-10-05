@@ -54,8 +54,11 @@ def parser():
                         help='Independent OT timer0 domain (default on); not a physical rate or MHz')
     result.add_argument('--sound-diagnostics', action=argparse.BooleanOptionalAction, default=True,
                         help='Diagnostic sound request HLE; disable for strict native sound lifecycle trials')
+    result.add_argument('--nor-deadline-clock', action=argparse.BooleanOptionalAction, default=False,
+                        help='Experimental deadline-only NOR with provisional two-phase latency; not the release default')
     result.add_argument('--window', action='store_true')
     result.add_argument('--meter', action='store_true', help='Instrumented committed work; separate from release wall benchmarks')
+    result.add_argument('--causal', action='store_true', help='Passive sampled device timeline and complete event/wait counts; use deterministic mode for repeatable attribution')
     result.add_argument('--legacy-observers', action='store_true')
     result.add_argument('--elapsed-work-pacing', action='store_true',
                         help='Non-default CPU phase-opportunity experiment; not a host-speed or MHz setting')
@@ -89,6 +92,7 @@ def main(argv=None):
     profile = OT715Profile(sim_inserted=args.sim, quantum=args.quantum,
                            cpu_work_scale=args.work_scale, cpu_slice_divisor=args.slice_divisor,
                            timer0_board_clock=args.timer0_board_clock,
+                           nor_deadline_clock=args.nor_deadline_clock,
                            sound_diagnostics=args.sound_diagnostics)
     initial_nor_sha256 = None
     if args.initial_nor:
@@ -97,11 +101,15 @@ def main(argv=None):
             raise ValueError('Initial NOR deltas must be separate from the firmware')
         initial_nor_sha256 = hashlib.sha256(initial_nor.read_bytes()).hexdigest()
         shutil.copyfile(initial_nor, output / 'isolated.nv')
-    machine = ui = measure = meter = profiler = None
+    machine = ui = measure = meter = profiler = audit = None
     result, failure = 'not_started', None
     loading_started = time.perf_counter()
     try:
+        if args.causal:
+            from ot715.causal_audit import CausalAudit
+            audit = CausalAudit(output / 'causal.jsonl')
         machine = OT715Machine(args.firmware, output_dir=output, profile=profile,
+            trace=audit,
             nvram=output / 'isolated.nv', fresh_nvram=not bool(args.initial_nor),
             audio_config={'playback': args.window}, sparse_code_hooks=not args.legacy_observers,
             elapsed_work_pacing=args.elapsed_work_pacing, native_irq_gate=args.native_irq_gate)
@@ -110,6 +118,8 @@ def main(argv=None):
             path=None if loaded_native_path is None else str(loaded_native_path),
             sha256=None if loaded_native_path is None else hashlib.sha256(Path(loaded_native_path).read_bytes()).hexdigest())
         loading_seconds = time.perf_counter() - loading_started
+        if audit is not None:
+            audit.bind(machine)
         machine.display.dump_frames = False
         machine.configure_host({'timing_mode': args.timing, 'native_poll_cache': True})
         if args.window:
@@ -187,18 +197,20 @@ def main(argv=None):
                 elapsed_work_pacing=args.elapsed_work_pacing,
                 native_irq_gate=args.native_irq_gate,
                 profile_stage=args.profile_stage,
-                trace=False, dump_frames=False, fresh_nor=not bool(args.initial_nor),
+                trace=args.causal, dump_frames=False, fresh_nor=not bool(args.initial_nor),
                 initial_nor_sha256=initial_nor_sha256, input_sequence=[]),
             result=result, failure=failure, loading_seconds=locals().get('loading_seconds'),
             loaded_native_helper=locals().get('loaded_native'),
             stages=None if measure is None or not measure.active else measure.snapshot(),
             selector_work=locals().get('selector_work'),
             committed_work=None if meter is None else meter.snapshot(),
+            causal=None if audit is None else audit.snapshot(),
             guest_identity=guest_identity,
             final_state=None if machine is None else machine.snapshot())
         (output / 'measurement.json').write_text(json.dumps(report, indent=2), encoding='utf8')
         if measure is not None: measure.close()
         if meter is not None: meter.close()
+        if audit is not None: audit.close()
         if failure is not None and machine is not None:
             (output / 'failure-low-ram.bin').write_bytes(machine.read(0, 0x60000))
             (output / 'failure-initialized-ram.bin').write_bytes(machine.read(0x03000000, 0x200000))

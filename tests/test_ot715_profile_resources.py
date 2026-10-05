@@ -14,6 +14,7 @@ def test_supplied_profile_matches_defaults():
     assert load_profile(profile).flash_writable_ranges is None
     assert load_profile(profile).flash_sector_size is None
     assert load_profile(profile).factory_resource_fallback is True
+    assert load_profile(profile).nor_deadline_clock is False
 
 
 @pytest.mark.parametrize('enabled', [False, True])
@@ -22,6 +23,19 @@ def test_profile_honors_explicit_factory_resource_setting(tmp_path, enabled):
     path.write_text(json.dumps({'machine': 'alcatel-ot715',
                                'factory_resource_fallback': enabled}), encoding='utf8')
     assert load_profile(path).factory_resource_fallback is enabled
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+def test_profile_nor_deadline_clock_is_an_explicit_experiment(tmp_path, enabled):
+    path = tmp_path / 'profile.json'
+    path.write_text(json.dumps({'nor_deadline_clock': enabled}), encoding='utf8')
+    assert load_profile(path).nor_deadline_clock is enabled
+
+
+@pytest.mark.parametrize('value', [None, 0, 1, 'true', 'false'])
+def test_profile_rejects_nonboolean_nor_deadline_selection(value):
+    with pytest.raises(ValueError, match='nor_deadline_clock.*boolean'):
+        OT715Profile(nor_deadline_clock=value)
 
 
 @pytest.mark.parametrize('ranges,expected', [(None, None), ([], ()),

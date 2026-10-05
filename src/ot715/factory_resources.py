@@ -93,7 +93,8 @@ RANGE_INIT_PC, RANGE_RESET_PC, RANGE_APPLY_PC = 0x03C1A108, 0x03C1A190, 0x03CEFA
 # names and electrical meaning are unknown; these are selectors, not units.
 RANGE_CONTROL_FIELDS = MappingProxyType({0x1A: b'\0', 0x1B: b'\1', 0x1C: b'\0'})
 ANALOG_ANCHORS = (800, 600)
-ANALOG_BATTERY_SAMPLE = 763
+# The user-selected full virtual battery is the existing4200mV gauge anchor.
+ANALOG_BATTERY_SAMPLE = ANALOG_ANCHORS[0]
 ANALOG_ID_SAMPLE = 128
 ANALOG_INIT_PC, ANALOG_READY_PC, ANALOG_INVERSE_PC = 0x03C077EA, 0x03C07AAE, 0x03C07274
 ANALOG_CACHE_BASE, ANALOG_TYPE_GLOBAL = 0x03000686, 0x0307FFA4
@@ -957,7 +958,7 @@ class FactoryResourceFallback:
                     analog=dict(profile='PROVISIONAL virtual battery; four identical types',
                                 anchors=list(ANALOG_ANCHORS), battery_sample=ANALOG_BATTERY_SAMPLE,
                                 battery_id_sample=ANALOG_ID_SAMPLE,
-                                nominal_millivolts=4000, types=4, gauge_points=7,
+                                nominal_millivolts=4200, types=4, gauge_points=7,
                                 ready=self.analog_ready, initializations=self.analog_initializations,
                                 inverse_conversions=self.analog_conversions,
                                 type_lookups=self.analog_type_lookups),

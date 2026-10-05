@@ -34,10 +34,14 @@ percentage interpolation, and protection paths; the physical ADC transfer
 characteristic is unknown.
 
 The profile chooses anchors 800 and 600, giving a positive nonzero span of 200.
-Its nominal 4000 mV input is ADC 763. Integer inverse conversion yields 1298,
-approximately 3996 mV through the native formatter. This small quantization is
-preserved. No native division, clamping, result register or return value is
-replaced.
+The user-selected full virtual battery supplies ADC800, the existing4200mV
+anchor and final gauge point. Its inverse conversion is exactly1364. The
+previous nominal4000mV input763 remains a lower-input arithmetic regression:
+its integer inverse is1298, approximately3996mV through the native formatter.
+Native conversion, division and clamping execute unchanged. The separate
+[virtual battery report](ot715-virtual-battery.md) supplies the requested
+percentage at one guarded original reporting ABI while retaining the native
+uncalibrated caches and factory-validity flag.
 
 ## Provisional threshold policy
 
@@ -71,14 +75,15 @@ averaging code still runs. These are explicit policy choices.
 3300, 3500, 3650, 3800, 3950, 4100, 4200 mV. They remain strictly increasing after
 native ADC conversion. `1154` supplies the corresponding seven percentage
 bytes: 0, 10, 25, 45, 65, 85, 100. Original `03C07FB2` selects a battery row,
-interpolates within it, and clamps at the endpoints. ADC 763 produces 71 percent.
-Host code does not write the firmware's gauge value.
+interpolates within it, and clamps at the endpoints. ADC763 produces71 percent
+and the configured ADC800 produces100 in all four original rows. Host code
+does not write the firmware's analog gauge cache.
 
 ## Deterministic battery ID
 
 The original descriptor table `03C46BAC` maps logical battery samples 0/1 to
 hardware ADC channel 0 and logical ID sample 5 to channel 2. The machine may
-couple this profile to explicit serial-device samples `{0:763, 2:128}`.
+couple this profile to explicit serial-device samples `{0:800, 2:128}`.
 Other channels remain unknown. The serial ADC still requires the original
 start transaction, elapsed conversion time, ready polling and result read;
 these resource records do not generate a hardware completion.

@@ -131,6 +131,32 @@ def test_original_status_loads_consume_one_poll_per_transaction_and_do_not_persi
     assert values[2] == 0x1234 and flash.completed == 1
 
 
+def test_device_time_only_status_loads_keep_aliases_uncommitted_until_deadline():
+    core, flash, bus = board(busy_reads=None)
+    program(core, bus, BASE + 0x100, 0x1234)
+    values = []
+    try:
+        for n in range(12):
+            address = (ALIAS if n & 1 else BASE) + 0x100
+            instruction(core, bus, 0xE1D010B0, address=address)
+            values.append(core.cpu.reg(1))
+            assert flash.completed == 0 and flash.pending.reads_remaining is None
+            assert core.read(BASE + 0x100, 2) == core.read(ALIAS + 0x100, 2) == b'\xff\xff'
+        assert all((a ^ b) & 0x40 for a, b in zip(values, values[1:]))
+        flash.advance(1)
+        instruction(core, bus, 0xE1D010B0, address=ALIAS + 0x100)
+        assert flash.pending is not None and flash.completed == 0
+        flash.advance(1)
+        # Autonomous completion updates both executable bus views before the
+        # first result consumption, without retaining any status overlay.
+        assert flash.pending is None and flash.completed == 1
+        assert core.read(BASE + 0x100, 2) == core.read(ALIAS + 0x100, 2) == b'\x34\x12'
+        instruction(core, bus, 0xE1D010B0, address=ALIAS + 0x100)
+        assert core.cpu.reg(1) == 0x1234 and not bus._pending
+    finally:
+        bus.close()
+
+
 def test_command_store_repairs_before_branching_to_uncached_rom_instruction():
     baseline = bytearray([0xFF]) * SIZE
     baseline[:4] = words(0xE3A0702A)  # MOV r7,#42.

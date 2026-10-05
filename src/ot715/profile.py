@@ -17,6 +17,8 @@ class OT715Profile:
     free_counter_ratio: str | int = '6144/325'
     # Independent timer0 compatibility domain; physical source is still unknown.
     timer0_board_clock: bool = True
+    # Experimental NOR lifecycle; its physical latency remains uncalibrated.
+    nor_deadline_clock: bool = False
     # Diagnostic HLE declines unsupported sound before native DSP ownership.
     sound_diagnostics: bool = True
     reset_cause: int = 1
@@ -43,6 +45,8 @@ class OT715Profile:
             raise ValueError('An OT715 profile must select alcatel-ot715')
         if type(self.sound_diagnostics) is not bool:
             raise ValueError('OT715 sound_diagnostics must be a boolean')
+        if type(self.nor_deadline_clock) is not bool:
+            raise ValueError('OT715 nor_deadline_clock must be a boolean')
         if type(self.factory_resource_fallback) is not bool:
             raise ValueError('OT715 factory_resource_fallback must be a boolean')
         if type(self.auto_power_on) is not bool:

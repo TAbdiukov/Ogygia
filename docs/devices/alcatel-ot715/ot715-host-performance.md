@@ -667,3 +667,142 @@ peripheral scheduling/batching sensitivity. This does not establish an ARM
 frequency, prove the real-device target or provide strict/diagnostic whole-state
 equivalence. The quiet profile and attributed historical runs must not be
 aggregated into a single speed claim.
+
+## Prior asynchronous audit source, before full-battery reporting
+
+The expanded [producer/consumer audit](ot715-early-start-audit.md#prior-audit-source-before-full-battery-reporting)
+found a source-zero cause lost in the native handler's final drain and a false
+audio-before-radio dependency. Those are OT lifecycle/ordering corrections;
+this change introduces no generic-core or host-throughput optimization. Quiet
+fresh windowed repeats on source `d2dfbff...` complete audio and visible Home in19.758–20.384
+host seconds (7.600–7.957 modeled seconds). The prechange elapsed trial stalled
+in startup artwork through120.463 host seconds; a separate causal trace shows
+the lost timer. That liveness improvement is not an exclusive50-second timer
+delay or a newly measured native execution speedup.
+
+Unthrottled deterministic repeats take43.800/45.095 host seconds for exactly
+5.501538 modeled seconds, with42.250/43.906 process CPU seconds. Their complete
+CPU-bank/RAM/NOR identities also equal the prechange deterministic boot.
+That source's causal/meter run commits54,508,689 original instructions; its47.656
+CPU seconds include observation overhead and are not a quiet benchmark.
+The late animation-end→Home interval takes14.291/14.405 quiet host seconds
+while only0.875 guest seconds pass. It includes native NOR/IRQ work rather
+than an independent peripheral merely sleeping for that wall interval.
+
+The earlier deterministic84.669-host-second baseline ran under heavy system
+paging/ambient variation (about66MB/s page input at one captured instant).
+It cannot support a paired throughput claim against the later44s runs. Nor
+does that observation establish antivirus as the cause. Current repeat CPU
+times close to wall time still identify execution/callback work as the main
+deterministic limitation. Existing profiles point to MMIO/context callbacks
+and NOR mapping restoration; optimizing those requires a separately bounded
+semantic-equivalence and whole-phone measurement. The real5–6 host-second
+target and precise wall audio/display synchronization remain unmet. No MHz,
+blanket multiplier, CPU-cycle rewrite or startup-score speedup was selected.
+
+## Prior percentage-only V1 source: host variability
+
+The [V1 startup batch](ot715-early-start-audit.md#prior-percentage-only-v1-battery-measurements)
+retains the original producer points, source-zero completion-cause correction,
+default bounded NOR fallback and work policy. All six reports in ignored
+`early-start-20261005/battery-verified-measurements.json` have frozen source
+`89724d4fddfe008c2bf2a9ba97ff330c2f913865f28981b1c97095194c0a4d77`
+and native helper
+`120d6b81cfc0dc2db9093110058993d484b5561b0986e30becfa281770539889`.
+They use parent revision `e66ba165819dc16a448785d03f7f34b49af23cf2` plus
+these changes. Loading takes 0.461–0.712 seconds outside guest reset. Quiet
+runs have no trace, meter, profiler or frame dumps and use Python `-O`.
+
+| V1 visible Home trial | Guest seconds | Host wall seconds | Process CPU seconds |
+| --- | ---: | ---: | ---: |
+| Actual window, elapsed1 | 7.654615 | 20.636 | 19.953 |
+| Actual window, elapsed2 | 8.759423 | 57.212 | 47.641 |
+| Headless deterministic1 | 5.501538 | 86.307 | 69.812 |
+| Headless deterministic2 | 5.501538 | 48.405 | 46.875 |
+
+All four complete native boot without a trap. Host wall spread is 36.576
+seconds elapsed and 37.902 seconds deterministic. Deterministic work and
+complete CPU-bank/RAM/NOR identities match between V1 repeats and the
+V1 causal run. The V1 virtual battery changes native component/ADC
+fields, so the earlier pre-battery full-RAM match remains historical. Its
+report provider runs once per boot; these trials do not measure battery
+overhead or establish a speedup. Deterministic wall-minus-CPU gaps of 16.495
+and 1.530 seconds also prevent assigning the variation to one hardware wait.
+The animation-end→Home interval lasts the same 0.875385 guest seconds and takes 30.492/12.682
+quiet host seconds.
+
+The separate V1 deterministic causal/meter run commits 54,508,689 original
+instructions from 55,737,206 requested and 54,508,896 admitted, with 207 aborted
+attempts and 9,743 CPU calls. It reaches the same 9536 phases and full guest
+identity, with no blocked-board slices or cooperative NOR yields. Its
+54.962 host/53.891 CPU seconds include observation overhead. Its 30,869 records
+occupy9,912,134 bytes; complete emitted-callback counts do not include filtered
+native gate loads or reconstruct every sampled IRQ/status ordering. Those
+measurements identify work, rather than an exclusive peripheral sleep.
+
+All six V1 trials retain the canonical startup WAV hash
+`a14834207fa1621a44ca337e6d0acbc5b731e2c82a3d50a82066632c018204cd`
+and 67,294 frames, with eight DATA packets and one ACK/STOP/RELEASE/cleanup.
+The no-SIM trial ends at its 24,000-quantum budget without a trap, on native
+warning 08000604; it is not a Home result. This historical percentage-only
+batch precedes the connected/full V2 report. Its host variability and elapsed
+batching sensitivity reinforce the need for separate semantic verification
+and repeated throughput measurements; these results do not meet the handset's
+5–6-second host target or identify physical clock rates.
+
+## Current connected/full V2 source: host variability
+
+The [V2 startup batch](ot715-early-start-audit.md#current-connectedfull-v2-battery-measurements)
+retains the original producer points, source-zero completion-cause correction,
+default bounded NOR fallback and work policy. Six fresh resets in ignored
+`early-start-20261005/battery-connected-measurements.json` use frozen source
+`66532a3a30188913782c85ec9c01940549de94a7f350d691c0a23786924d58b8`,
+parent revision `e66ba165819dc16a448785d03f7f34b49af23cf2` and native helper
+`120d6b81cfc0dc2db9093110058993d484b5561b0986e30becfa281770539889`.
+All reports record unchanged source during execution. The connected-presence
+and full-percentage providers each execute once per boot; the native percentage
+is 100 and component flags0A have the charging bit clear. This does not measure
+provider overhead. Loading takes 0.515–0.711 seconds outside guest reset. Quiet
+runs have no trace, meter, profiler or frame dumps and use Python `-O`.
+
+| V2 visible Home trial | Guest seconds | Host wall seconds | Process CPU seconds |
+| --- | ---: | ---: | ---: |
+| Actual window, elapsed1 | 8.160000 | 36.210945 | 34.812500 |
+| Actual window, elapsed2 | 8.178462 | 36.740530 | 35.765625 |
+| Headless deterministic1 | 5.501538 | 73.433179 | 72.156250 |
+| Headless deterministic2 | 5.501538 | 71.535124 | 70.406250 |
+
+All four complete native boot without a trap. Wall spread is 0.529585 seconds
+elapsed and 1.898055 seconds deterministic; CPU time closely tracks wall time.
+Deterministic wall-minus-CPU gaps are 1.276929/1.128874 seconds. The identical
+guest-stage timing with varying host time in this and the historical V1 batch
+does not establish a new peripheral wait, battery overhead or speedup. No host
+throughput correction was introduced. The deterministic animation-end→Home
+interval remains 0.875385 guest seconds and takes 19.306940/21.122248 quiet host
+seconds; native callback/NOR work remains the previously profiled lead.
+
+The V2 deterministic repeats and separate V2 causal/meter run match complete
+CPU-bank/RAM/NOR identities at 9536 phases/5.501538 guest seconds. This is a
+same-source comparison, not complete RAM equality with the pre-battery or V1
+source. The causal run commits 54,508,690 original instructions from 55,737,206
+requested and 54,508,897 admitted, with 207 aborted attempts and 9743 CPU calls.
+It has no blocked-board slices or cooperative NOR yields under the default
+policy. Causal Home takes 64.707530 host/63.312500 CPU seconds; 30,871 records
+occupy 9,912,952 bytes. Instrumentation excludes it from quiet comparisons;
+emitted-callback counts do not include filtered native gate loads or establish
+every sampled IRQ/status ordering, cycles or MHz.
+
+All six V2 trials retain the canonical startup WAV hash
+`a14834207fa1621a44ca337e6d0acbc5b731e2c82a3d50a82066632c018204cd`
+and 67,294 frames at 22,050 Hz, with eight DATA packets and one
+ACK/STOP/RELEASE/cleanup. The no-SIM window ends at 24,000 quanta without a
+trap on native warning08000604, with declared `budget_exhausted`/exit1; it is
+not a Home result. A separate 14-image passive actual-window diagnostic shows
+phone artwork rather than a waiting-clock image, but the battery glyph still
+blinks despite full/connected reporting. It is not a performance benchmark.
+Final fresh native game and cross-process language persistence checks passed.
+One complete final-source suite passed5535 tests,27 skipped,0 failed in2049.30s.
+Debug and Release builds/installations, runtime self-tests and eight bounded
+OT/LG package checks passed; see [validation](ot715-milestone-validation.md).
+These results do not meet the handset's 5–6-second host target or identify
+physical clock rates.

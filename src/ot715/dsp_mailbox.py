@@ -175,10 +175,20 @@ class DspMailbox:
             raise Trap('OT715 DSP audio disable before its completed native 8000 configuration')
         if packet == self.SOUND_PARAMETER and self.audio_setup != (0x8300, 0):
             raise Trap('OT715 DSP sound parameter before its completed native audio configuration')
-        if packet == self.ACTIVATION_BATCH and (
-                self.resource_setup != self.RESOURCE_SETUP[1:] or self.selector != 6
-                or self.audio_setup != (0x8300, 0) or self.sound_parameter != 0xE100):
-            raise Trap('OT715 DSP activation before its completed native setup sequence')
+        if packet == self.ACTIVATION_BATCH:
+            setup_complete = (self.resource_setup == self.RESOURCE_SETUP[1:] and self.selector == 6)
+            sound_complete = self.audio_setup == (0x8300, 0) and self.sound_parameter == 0xE100
+            # Native radio activation can win the race with the independent
+            # audio task. Retain the historical configured order, and admit
+            # only the separately proved, wholly unconfigured audio state.
+            # The image guard owns its original code/clock/state provenance;
+            # a component's generic command guard cannot authorize this path.
+            unconfigured = getattr(self.guard, 'unconfigured_activation', None)
+            native_unconfigured = (setup_complete and self.audio_setup is None
+                                   and self.sound_parameter is None
+                                   and unconfigured is not None and unconfigured() is True)
+            if not setup_complete or not (sound_complete or native_unconfigured):
+                raise Trap('OT715 DSP activation before its completed native setup sequence')
         if packet == self.BOOT_STREAM_BATCH and self.activation_completions != 1:
             raise Trap('OT715 DSP boot stream transfer requires its completed initial activation')
         if packet == WAKE_START and (self.activation_completions or self.boot_stream_completions):
