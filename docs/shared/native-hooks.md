@@ -19,6 +19,23 @@ Callback exceptions still stop the CPU and propagate from `emu_start`. The DLL,
 callback and ring storage stay alive until Unicorn removes the associated hook.
 Neither observer reads or mutates guest registers, memory, firmware, or devices.
 
+## Optional host audio arithmetic
+
+The same ABI1 library may provide `phoneemu_audio_mix_segment` and
+`phoneemu_audio_quantize`. `phoneemu.audio.additive` supplies bounded oscillator
+records, recomputes phase/envelope origins every 2,048 samples and at each
+transition, mixes in double precision, and saturates signed16 with ties-to-even
+rounding. This is generic host computation: no device defaults, guest memory,
+clock, IRQ or completion response enters the helper. The original observer
+exports and ABI remain unchanged; an older/missing DLL uses the complete Python
+renderer. Device-level instruments and resource authorization remain in OT code.
+
+All24 original OT SEQ scores are compared against their Python renderer within
+one signed16 unit. Selected full scores are byte-identical. Short program8 and
+startup rendering continue through their original implementation. Pure synthesis
+benchmarks and whole-phone measurements are reported separately in
+[OT host audio evidence](../devices/alcatel-ot715/ot715-melody-host-output.md).
+
 ## Building
 
 From the project directory:

@@ -18,6 +18,7 @@ from .analog_control import ANALOG_CONTROL_FIELDS, AnalogControlGuard
 from .analog_delay import ANALOG_DELAY_FIELDS, AnalogDelayGuard
 from .output_resources import OUTPUT_FIELDS, OutputResourceGuard
 from .sound_resources import SOUND_FIELDS, SoundResourceGuard
+from .tone_resources import TONE_FIELDS, ToneResources
 from .sound_feature import SOUND_FEATURE_FIELDS, SoundFeatureGuard
 from .sound_cleanup import SoundCleanupGuard
 from .dsp_factory_block import DSP_FACTORY_FIELDS, DspFactoryBlockGuard
@@ -159,7 +160,8 @@ PANEL_PROFILE = bytes(8) + bytes((PANEL_LEVEL_COUNT,)) + bytes(10) + bytes((PANE
 # the explicit virtual cable's guarded native fixed-baud setup.
 # Likewise, hidden1701 padding aligns the native1702 word after the bounded
 # sound table. Field1701 remains unknown and cannot expose its padding bytes.
-SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 2, (0x13, 0x0B): 1, (0x17, 0x01): 2}
+SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 2, (0x13, 0x0B): 1, (0x17, 0x01): 2,
+                           (0x17, 0x05): 1}  # Untyped padding aligns native1707 LDRH.
 
 # 100F/1010 are provisional peripheral configuration halfwords. The 120x
 # zero masks skip optional controller updates; 120B=0 remains explicitly
@@ -195,7 +197,7 @@ ALLOWED_FIELDS = MappingProxyType({
         # Original 027D6 reads these as booleans. Zero selects the native
         # 06008034=3 path and leaves optional 06000004 bit0100 untouched.
         # Their physical functions remain unknown; neither supplies status.
-        0x17: {**BOARD_OPTION_FIELDS, **SOUND_FIELDS, **KEY_SOUND_FIELDS},
+        0x17: {**BOARD_OPTION_FIELDS, **SOUND_FIELDS, **KEY_SOUND_FIELDS, **TONE_FIELDS},
         0x1A: {0: PANEL_PROFILE}, 0x14: {**DSP_FACTORY_FIELDS, 0x17: b'\0'},
         # Two 22-byte rows keep 1901 naturally word-aligned. Original code
         # requests class1 for the CPU/middle domain and class0 for the third.
@@ -431,6 +433,7 @@ class FactoryResourceFallback:
         self.analog_delay = AnalogDelayGuard(self)
         self.output_resources = OutputResourceGuard(self)
         self.sound_resources = SoundResourceGuard(self)
+        self.tone_resources = ToneResources(self)
         self.sound_feature = SoundFeatureGuard(self)
         self.sound_cleanup = SoundCleanupGuard(self)
         self.dsp_factory_block = DspFactoryBlockGuard(self)
@@ -582,6 +585,8 @@ class FactoryResourceFallback:
             self.output_resources.field(index, length=length)
         if tag == 0x17 and index in SOUND_FIELDS:
             self.sound_resources.field(index, length=length)
+        if tag == 0x17 and index in TONE_FIELDS:
+            self.tone_resources.field(index, length=length)
         if tag == 0x17 and index in KEY_SOUND_FIELDS:
             self.key_sound_resources.field(index, length=length)
         if tag == 0x10 and index in SOUND_FEATURE_FIELDS:
@@ -1008,6 +1013,7 @@ class FactoryResourceFallback:
                     analog_delay=self.analog_delay.snapshot(),
                     output_resources=self.output_resources.snapshot(),
                     sound_resources=self.sound_resources.snapshot(),
+                    tone_resources=self.tone_resources.snapshot(),
                     sound_feature=self.sound_feature.snapshot(),
                     sound_cleanup=self.sound_cleanup.snapshot(),
                     dsp_factory_block=self.dsp_factory_block.snapshot(),
@@ -1035,6 +1041,7 @@ class FactoryResourceFallback:
         self.dsp_factory_block.close()
         self.sound_feature.close()
         self.sound_resources.close()
+        self.tone_resources.close()
         self.output_resources.close()
         self.analog_delay.close()
         self.analog_control.close()

@@ -184,6 +184,9 @@ class SoundDiagnostics:
                          'melody_stream', None)
         if kind == 1 and format_id == 1 and melody is not None and melody.admits(descriptor):
             return  # Original file/event/producer path owns the supported SEQ.
+        tone = getattr(self.machine, 'ial_tone', None)
+        if kind == 1 and format_id == 0 and tone is not None and tone.admits(descriptor):
+            return  # Original ARM IAL interpreter owns oscillator progression.
         metadata = dict(pointer=pointer, descriptor_hex=descriptor.hex(), source=source,
                         source_kind=kind, format_id=format_id,
                         source_evidence=self._source(source, kind))

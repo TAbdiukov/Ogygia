@@ -38,20 +38,23 @@ CLASSES = tuple('ot715.' + item for item in (
     'serial_baud.SerialBaudGuard', 'detection_resources.DetectionResourceGuard',
     'key_sound_resources.KeySoundResourceGuard', 'sim_idle_resources.SimIdleResourceGuard',
     'key_sound_stream.KeySoundStream', 'sound_endpoint.SoundEndpoint', 'melody_stream.MelodyStream',
+    'tone.IALTone', 'tone_resources.ToneResources',
     'display_timer_resources.DisplayTimerResourceGuard',
 ))
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
                              'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait',
-                             'host_serial'),
+                             'host_serial', 'host_sound_cancel'),
             'Devices': ('_gate_reads', 'trace_mmio', '_position_supported'),
             'InterruptController': ('_gate_counter',),
             'FrameTimer': ('command_ready',),
             'OT715Display': ('_gui_pointer_dirty', '_gui_pointer_generation',
                             '_gui_pointer_regions', '_gui_pointer_cached'),
             'FactoryResourceFallback': ('raw',),
-            'MelodyStream': ('_resources', '_plans', 'hooks')}
+            'MelodyStream': ('_resources', '_plans', 'hooks'),
+            'IALTone': ('_resources', '_plans', 'hooks'),
+            'ToneResources': ('hooks',)}
 
 
 def configuration(machine):
@@ -106,6 +109,9 @@ def configuration(machine):
         # New130C plus inaccessible alignment padding moves later synthetic
         # addresses. Old CPU/RAM archives cannot silently reuse those pointers.
         value['factory_resource_layout'] = 'display-timer-130c-v1'
+        # Expanded1700 and the new1707 source relocate synthetic board pointers.
+        # Older archives retain the preceding CPU/RAM layout and must be rejected.
+        value['factory_sound_layout'] = 'native-ial-tone-v1'
     if type(machine.native_poll_cache_enabled) is not bool:
         raise ValueError('OT715 native poll cache selection must be boolean')
     return value
@@ -200,6 +206,13 @@ def after_load(machine):
         raise ValueError('Saved OT715 diagnostic sound policy differs from its constructed backend')
     if machine.sound_diagnostics is not None:
         machine.sound_diagnostics.validate()
+    if machine.factory_fallback is not None:
+        # Reject malformed candidates before retiring the currently playing
+        # phone. Rebuilding SDL playback remains deferred until installation.
+        if machine.ial_tone.machine is not machine:
+            raise ValueError('Saved OT715 IAL oscillator belongs to another machine')
+        machine.ial_tone.validate()
+        machine.factory_fallback.tone_resources.validate()
     if type(machine.timers.timer0_board_clock) is not bool:
         raise ValueError('Saved OT715 timer0 board clock selection must be boolean')
     if machine.timers.timer0_board_clock != machine.profile.timer0_board_clock:
@@ -273,9 +286,11 @@ def after_load(machine):
             # the previous mixer owner; failed loads leave that owner intact.
             machine._audio_resume_pending = (machine.dsp_mailbox.sound_due is not None
                                               and (endpoint.reply_pending or guard.melody_stream.reply_pending))
+            machine._audio_resume_pending |= machine.ial_tone.active
         else:
             endpoint.resume_audio()
             guard.melody_stream.resume_audio()
+            machine.ial_tone.resume_audio()
 
 
 def dispose(machine):
@@ -283,6 +298,8 @@ def dispose(machine):
         machine.host_serial.close()
         machine.host_serial = None
     machine.host_audio.close()
+    machine.ial_tone.close()
+    if machine.host_sound_cancel is not None: machine.host_sound_cancel.close()
     if machine.virtual_battery is not None: machine.virtual_battery.close()
     if machine.sound_diagnostics is not None: machine.sound_diagnostics.close()
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.close()

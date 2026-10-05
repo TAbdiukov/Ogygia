@@ -8,8 +8,8 @@ runtime and is never bundled or compiled from reference C.
 Both phones support a clickable keypad, local test SIM, reset, persistent phone
 storage, five save-state slots and optional host screen rotation. Both play
 firmware sound through the shared host mixer; OT coverage currently includes
-its startup sequence and native SEQ ringtone previews with explicitly approximate
-instruments. IAL/recorded-voice previews remain unsupported. W5200 also has its secondary display, direct typing and
+its startup sequence and native SEQ/IAL ringtone previews with explicitly approximate
+instruments. Recorded-voice previews remain unsupported. W5200 also has its secondary display, direct typing and
 original AT console.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;
@@ -87,6 +87,8 @@ Save states use `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through
 `slot5.ppst`. Loading requires matching firmware and compatible runtime/settings.
 These resumable states are separate from persistent NVRAM and diagnostic dumps.
 See [save states](docs/shared/save-states.md) and [host preferences](docs/shared/device-contracts.md).
+The expanded OT sound factory layout requires new OT save states; existing
+persistent NOR/settings remain usable.
 
 ## Power-user settings
 
@@ -107,7 +109,7 @@ The [asynchronous audit](docs/devices/alcatel-ot715/ot715-early-start-audit.md)
 records original starts, waits and remaining timing uncertainties. OT's
 `nor_deadline_clock=true` is an optional diagnostic experiment; its provisional
 latency does not yet preserve startup audio in elapsed runs, so it stays off.
-OT sound diagnostics also default on: startup and bounded original SEQ previews
+OT sound diagnostics also default on: startup and bounded original SEQ/IAL previews
 remain enabled. Unsupported formats take original error paths and are logged
 to `sound-errors.jsonl` in the output folder. This temporarily suppresses those
 sounds. See [ringtone coverage and evidence](docs/devices/alcatel-ot715/ot715-ringtone-previews.md).

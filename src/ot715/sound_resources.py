@@ -1,4 +1,4 @@
-"""Provisional sound parameters for observed channel-zero and mode10/11 consumers.
+"""Provisional sound parameters for channel-zero, mode10/11 and native IAL.
 
 The original factory calibration is absent. Zero retains the original table
 selection path; it is not an audio completion or a recovered hardware value.
@@ -7,11 +7,13 @@ from types import MappingProxyType
 
 from phoneemu.errors import Trap
 
-# Only rows10/11 (eleven bytes each) are supplied in1700. Their preceding zero
+# Only rows10/11 and the guarded IAL mode25 volume7 are supplied in1700. Other
 # storage is inaccessible through the guarded original consumer, not a model
 # of any other mode's calibration. Only bits10/11 of1702 are consumed here.
 SOUND_MODES = (10, 11)
-SOUND_FIELDS = MappingProxyType({0x00: bytes(132), 0x02: bytes(4), 0x06: b'\0'})
+_MODE_ROWS = bytearray(288)  # Two inaccessible trailing bytes align native1702 word loads.
+_MODE_ROWS[25*11+7] = 63  # PROVISIONAL original six-bit gain maximum, not factory data.
+SOUND_FIELDS = MappingProxyType({0x00: bytes(_MODE_ROWS), 0x02: bytes(4), 0x06: b'\0'})
 LOAD_PC, CALL_RETURN = 0x03C04782, 0x03C04781
 UPDATE_RETURN, UPDATE_CALLER = 0x03C02EED, 0x03C045C7
 # Event1918's native generated-tone refresh shares the existing mode11 row.
@@ -84,7 +86,10 @@ class SoundResourceGuard:
                    and cpu.reg(2) == cpu.reg(13))
         caller = self.machine.u32(cpu.reg(13) + 4)
         if wrapper and index == 0 and caller == UPDATE_RETURN:
-            self._update_field()
+            if cpu.reg(4) == 25:
+                self.fallback.tone_resources.mode_field()
+            else:
+                self._update_field()
         elif (not wrapper or caller != callers[index]
               or (index in (0, 2) and cpu.reg(4) not in SOUND_MODES)):
             raise Trap(f'OT715 sound resource{0x1700 + index:04x} requires its exact native sound caller')
@@ -140,6 +145,11 @@ class SoundResourceGuard:
         return candidate
 
     def update_row_index(self, uc, address, size, data):
+        tone = getattr(self.fallback, 'tone_resources', None)
+        if (tone is not None and tone.mode_candidate is not None
+                and self.machine.cpu.reg(13) == tone.mode_candidate['stack']):
+            tone.row_index(uc, address, size, data)
+            return
         if self.update_candidate is None:
             return
         self._update_context(address)
@@ -148,6 +158,11 @@ class SoundResourceGuard:
             raise Trap('OT715 sound resource1700 update references an unsupplied row or column')
 
     def update_row_load(self, uc, address, size, data):
+        tone = getattr(self.fallback, 'tone_resources', None)
+        if (tone is not None and tone.mode_candidate is not None
+                and self.machine.cpu.reg(13) == tone.mode_candidate['stack']):
+            tone.row_load(uc, address, size, data)
+            return
         if self.update_candidate is None:
             return
         candidate = self._update_context(address)

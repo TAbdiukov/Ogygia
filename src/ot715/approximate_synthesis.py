@@ -145,6 +145,34 @@ def render_approximate_sequence(score: SequenceScore, sample_rate: int = 22050,
             raise ValueError('OT715 approximate render exceeds bounded oscillator work')
         plans.append((note, start, duration, release, first_index, last_index, partials))
 
+    # Optional generic host arithmetic; firmware work/deadlines are unchanged.
+    # The short startup branch above deliberately keeps its established bytes.
+    from phoneemu.audio.additive import Partial, Voice, render_additive
+    voices = []
+    for note, start, duration, release, first_index, last_index, partials in plans:
+        level = 12000 * (note.volume / 127) * (note.velocity / 63)
+        if note.program == 8:
+            model = STARTUP_PERCUSSION
+            first = partials[0][0]
+            attack = 1 / (4 * first)
+            components = [Partial(first, 1.0, duration * model.main_decay_fraction)]
+            if len(partials) > 1:
+                components.append(Partial(partials[1][0], model.upper_mode_level,
+                    duration * model.upper_decay_fraction * (REFERENCE_MODE_HZ / first) ** 2,
+                    duration * model.upper_hold_fraction))
+        else:
+            model = _INSTRUMENTS[note.program]
+            attack = min(model.attack_seconds, duration / 8)
+            components = []
+            for frequency, amplitude in partials:
+                loss = 1 + .35 * (frequency / partials[0][0] - 1) if not model.sustain else 1
+                components.append(Partial(frequency, amplitude,
+                    duration * model.decay_fraction / loss, sustain=model.sustain))
+        voices.append(Voice(start, duration, attack, release, level, tuple(components)))
+    native = render_additive(voices, sample_rate, score.duration_us)
+    if native is not None:
+        return native
+
     mixed = [0.0] * count
     for note, start, duration, release, first_index, last_index, partials in plans:
         level = 12000 * (note.volume / 127) * (note.velocity / 63)

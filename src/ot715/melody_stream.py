@@ -90,6 +90,7 @@ class MelodyStream:
             raise Trap('OT715 melody descriptor lacks its original copy consumer')
         if self.pending_descriptor is not None:
             raise Trap('OT715 melody has an unconsumed native descriptor')
+        self.machine.host_audio.stop_finished()
         self.pending_descriptor = descriptor
 
     @staticmethod
@@ -289,6 +290,7 @@ class MelodyStream:
                 self._render()
                 return (0x02B7, self.request_id)
         elif packet == self.STOP:
+            natural_completion = self.phase == 'acknowledged'
             if self.phase in ('controlled', 'reply'):
                 self.cancelled += 1
                 box = self.machine.dsp_mailbox
@@ -299,7 +301,13 @@ class MelodyStream:
                     self.reply_pending = False
             self.phase = 'stopped'
             self.stops += 1
-            self.machine.host_audio.stop(self.CHANNEL)
+            # The matched native B7/ACK has finished synthesis. Preserve the
+            # guest STOP exactly, but drain PCM already queued to SDL if guest
+            # elapsed-time catch-up ran ahead of its wall-clock channel.
+            if natural_completion:
+                self.machine.host_audio.finish(self.CHANNEL)
+            else:
+                self.machine.host_audio.stop(self.CHANNEL)
         elif packet == self.RELEASE:
             self.releases += 1
             self.phase = 'idle' if self.cleanup.completions == self.starts else 'released'

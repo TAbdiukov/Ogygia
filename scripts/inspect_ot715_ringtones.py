@@ -248,8 +248,10 @@ def inventory(raw: bytes, *, verify_image: bool = True) -> dict:
             item['ial'] = decode_ial(data).metadata()
             item['data_decode'] = dict(supported=True,
                                       evidence='Original 03C48C36 binary-to-iMelody exporter')
-            item['playback_decode'] = dict(supported=False,
-                                          reason='IAL oscillator/style/DSP lifecycle not implemented')
+            item['playback_decode'] = dict(supported=True,
+                rendering='APPROXIMATE filtered triangle; original ARM interpreter/register timing',
+                policy='Guarded two-pass native file preview; provisional factory tuning/gain',
+                implementation='src/ot715/tone.py')
         elif signature == '.VOX':
             item['vox'] = inspect_vox(data)
             item['playback_decode'] = dict(supported=False,

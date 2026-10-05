@@ -1,6 +1,6 @@
 # OT-715 status
 
-Updated 2026-10-06 with native SEQ ringtone previews and sound evidence. Original
+Updated 2026-10-06 with native SEQ/IAL ringtone previews and sound evidence. Original
 ARM/Thumb firmware executes reset, RTOS, menus, graphics, Killer Expo and
 native persistent settings. Firmware is external and unchanged; cellular calls
 and live radio remain outside scope.
@@ -17,19 +17,36 @@ pass; partial-transfer and pending-playback archives preserve guest state.
 All24 original SEQ resources have bounded approximate synthesis plans. Original
 DSP timbres/default instruments and launch/prebuffer semantics remain unknown;
 output is explicitly approximate with the existing provisional EOF epoch.
-Ten IAL melodies decode against the original native exporter, but their missing
-1707 tone table/oscillator path is not implemented. Twelve VOX payloads are
+Ten IAL melodies use the original ARM note interpreter and tone-register path,
+with guarded provisional1707 tuning/mode25 gain and an explicitly approximate
+filtered-triangle waveform. The firmware's13MHz tone-divider literal does not
+identify its ARM clock. Active-note save/load retains oscillator phase. Twelve VOX payloads are
 framed, with codec/rate unresolved. Startup PCM remains unchanged; reference
 recordings are never replayed. See [preview evidence and validation](docs/devices/alcatel-ot715/ot715-ringtone-previews.md)
 and [resource coverage](docs/devices/alcatel-ot715/ot715-ringtone-assets.md).
 
-Final sound checks:339 affected tests pass without skips; the earlier complete
-suite passes6,015 with27 documented skips and precedes the last narrow DATA
-cancellation correction. Final-source fresh native game, save/load and cold NOR
-persistence pass, followed by Debug/Release runtime self-tests and eight bounded
-OT/LG package smokes. Both executable builds are installed in their usual
-folders; the startup recording hash is unchanged. See the preview evidence for
-the exact validation scopes and retained audio limitations.
+Optional generic native oscillator arithmetic reduces long-score host rendering
+cost while retaining the Python fallback and original guest deadlines. Natural
+SEQ completion drains queued host PCM; explicit cancellation, replacement and
+reset still stop it. A fresh Windows live-output control verifies draining audio
+and physical C retirement after native completion. This addresses host clipping during elapsed-time catch-up,
+not the broader guest/UI clock mismatch. See [IAL evidence](docs/devices/alcatel-ot715/ot715-ial-tone.md)
+and [host output measurements](docs/devices/alcatel-ot715/ot715-melody-host-output.md).
+The expanded synthetic factory layout requires newly created OT save states;
+older complete archives are explicitly rejected. Persistent NOR is unchanged.
+
+All ten IAL assets have native preview/cancellation evidence; two also have
+complete two-pass playback and active-note save/load coverage. The focused
+tone/factory selection passes128 tests, and the corrected generic renderer
+passes34 checks. Final corrected-source fresh native game, save/load and cold
+NOR persistence pass, followed by Debug/Release runtime self-tests and eight
+bounded OT/LG package smokes. Both executable builds are installed in their
+usual folders; the startup recording hash is unchanged. Historical SEQ-only
+suite results and exact current validation scopes are retained in the
+[preview evidence](docs/devices/alcatel-ot715/ot715-ringtone-previews.md).
+The complete corrected-source suite records6,155 passes,27 skips and one LG
+Composer wall-budget failure. That exact case passes unchanged on isolated
+rerun; the full-run failure and rerun remain separate results.
 
 Both OT UART byte banks now have independent FIFOs/shifters, board-time
 deadlines, receive timeout, modem inputs and original split IRQ routing.
@@ -196,7 +213,7 @@ recordings are neither bundled nor directly played back.
 Diagnostic sound defaults on: unsupported non-startup requests take checked
 original error paths before allocation/DSP ownership and are recorded in
 rotating `sound-errors.jsonl`. `--no-sound-diagnostics` selects the strict route,
-which still exposes unproved generated-tone/VOX and scalar170C/170F boundaries. Structural
+which still exposes unsupported tone modes, VOX and scalar170C/170F boundaries. Structural
 and unproved requests remain strict. Home long-C shutdown liveness is unproven.
 
 The shared menu supports firmware opening, per-device language guidance,
@@ -204,9 +221,9 @@ separate SIM insertion/ejection, reset, numpad arrangement, optional host rotati
 and five save-state slots (F2 save/F3 next/F4 load). OT C/Phone sit beside Down.
 Allow any input defaults off; OT native direct typing remains unestablished.
 
-## Validation and next work
+## Earlier validation
 
-Current ringtone validation passes339 final-source affected cases with zero
+The preceding SEQ-only version passes339 affected cases with zero
 skips, including the correction for native cancellation while its own DATA
 transfer is still pending. The original transfer completes before queued STOP;
 no transaction is discarded. Separate Circus/Zouk mid-transfer cancellation
@@ -216,8 +233,9 @@ it predates that final narrow guard correction, and is not a final-source
 full-suite claim. Optional native exports account for23 skips and Windows
 symlink privilege for4. Shared PCM/LG/core source was unchanged by the final
 correction. Final native/package outcomes are in the preview evidence.
-Long-score synchronous synthesis can still pause the host UI (measured Circus
-7.10s/Schubert16.58s, plus sink cost); no new performance gain is claimed.
+Its scalar long-score synthesis paused the host UI (Circus7.10s/Schubert16.58s,
+plus sink cost). The optional native arithmetic above replaces that bottleneck;
+those earlier durations are not measurements of the current renderer.
 
 
 Historical audit/V2 checks passed 274 cases (one full boot deferred) for profiles/NOR/waits/
@@ -250,10 +268,12 @@ package checks cover display/key/audio and original AT routes. These bounded
 package checks end at their expected budgets; the separate native runs above
 establish Home/game/persistence and physical-key behavior.
 
-Next: observe original sound initialization timer 1922/selector/event-set 1005 in
-the experimental elapsed route; recover native NOR metadata/physical latency;
-resolve SIM FIFO/combined-cause and melody launch/underflow contracts; reduce
-host MMIO/context/NOR restoration cost through measured equivalent changes.
+Next: identify VOX decoding/rate and its mode12 factory policy; recover original
+DSP instruments and melody launch/prebuffer/underflow contracts; refine live
+audio/guest pacing without changing hardware deadlines. Startup sound timer
+1922/selector/event-set1005 is now observed in both elapsed and deterministic
+routes. Native NOR metadata/physical latency, SIM combined-cause behaviour and
+host MMIO/context/NOR restoration cost remain separate open work.
 Detailed evidence: [audit](docs/devices/alcatel-ot715/ot715-early-start-audit.md),
 [host performance](docs/devices/alcatel-ot715/ot715-host-performance.md),
 [sound collection](docs/devices/alcatel-ot715/ot715-sound-diagnostics.md),

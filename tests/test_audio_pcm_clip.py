@@ -169,6 +169,47 @@ def test_closed_sink_does_not_restart_long_clip(sink):
     assert sink.counts == {'muted': 1} and not sink.channels
 
 
+def test_native_completion_drains_but_retains_ownership_for_explicit_stop(sink, monkeypatch):
+    mixer = Mixer()
+    monkeypatch.setitem(sys.modules, 'pygame', SimpleNamespace(mixer=mixer))
+    sink.config['playback'] = True
+    assert sink.firmware_pcm_clip(bytes(8000 * 2 * 6), 8000, channel='score')
+    sink.finish('score')
+    assert mixer.channels[0].stop_count == 0 and 'score' in sink.channels
+    assert sink.finishing == {'score'}
+    sink.stop('score')
+    assert mixer.channels[0].stop_count == 1 and not sink.finishing
+
+
+def test_new_firmware_sound_retires_draining_clip_even_on_another_channel(sink, monkeypatch):
+    mixer = Mixer()
+    monkeypatch.setitem(sys.modules, 'pygame', SimpleNamespace(mixer=mixer))
+    sink.config['playback'] = True
+    sink.firmware_pcm_clip(bytes(16000), 8000, channel='score')
+    sink.finish('score')
+    sink.firmware_pcm_clip(bytes(16000), 8000, channel='tone')
+    assert mixer.channels[0].stop_count == 1 and mixer.channels[1].stop_count == 0
+    assert set(sink.channels) == {'tone'} and not sink.finishing
+    sink.finish('tone')
+    sink.close()
+    assert mixer.channels[1].stop_count == 1
+
+
+def test_actual_sdl_native_completion_does_not_abort_queued_clip(sink, monkeypatch):
+    import pygame
+    pygame.mixer.quit()
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    sink.config['playback'] = True
+    sink.firmware_pcm_clip(bytes(8000 * 2 * 6), 8000, channel='score')
+    playing, _ = sink.channels['score']
+    sink.finish('score')
+    assert playing.get_busy() and sink.finishing == {'score'}
+    sink.stop('score')
+    assert not playing.get_busy()
+    sink.close()
+    assert pygame.mixer.get_init() is None
+
+
 def test_actual_sdl_plays_complete_long_clip_as_one_sound(sink, monkeypatch):
     import pygame
     pygame.mixer.quit()

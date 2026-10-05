@@ -54,7 +54,7 @@ missing channel0 instrument, and no such default is supplied.
 | Stored format | Resources | Current independent decoder | Current output boundary |
 | --- | ---: | --- | --- |
 | SEQ | 24 | 16 with explicit channel state; 8 structurally inspectable with unknown instrument state; RTB note-gate scaling covered | Startup modal model plus explicitly approximate instrument renderer; native admission is separate |
-| IAL | 10 | All event streams decoded and compared against original ARM binary-to-iMelody conversion | No recovered IAL oscillator or style-gating implementation |
+| IAL | 10 | All event streams decoded and compared against original ARM binary-to-iMelody conversion | Original ARM note/countdown/register path with provisional tuning/gain and an explicitly approximate waveform |
 | VOX | 12 | Exact frame boundaries and flags decoded; encoded-audio codec not established | No VOX audio decoding/playback |
 
 Fully decoded SEQs are Chimeshigh, Chimeslow, Notify, Drum, Fanfar, Chordhigh,
@@ -180,6 +180,24 @@ order before expanding playback. The inventory performs no MMIO/HLE request,
 does not start DSP work and does not change the firmware-visible sound policy.
 
 ## Reproduction and validation
+
+The separate [native IAL implementation](ot715-ial-tone.md) now admits the ten
+original notation files for the checked two-pass, non-ramping native preview.
+The ARM interpreter writes the real tone register, advances its original
+frame countdown and reports completion. Host output uses an explicit filtered
+triangle substitute. Missing1707 tuning and mode25 gain are narrowly guarded
+provisional factory values; neither is a recovered physical calibration.
+
+VOX remains a different boundary: original03C034C0..D0 selects stream1,
+03CD8F32 recognizes framed90/8F words, and03CD8AB4..EA changes0990 to093C while
+retaining the high-word count and0200/4200 flags. Those producer paths establish
+transport, not samples per frame, rate, bit order or the DSP decoder. No SEQ
+completion/rate policy is borrowed to make VOX audible.
+
+The optional generic native additive renderer changes host arithmetic only.
+All24 original SEQ scores are compared with Python output within one signed16
+unit; selected complete scores are byte-identical. [Host output evidence](ot715-melody-host-output.md)
+separates synthesis cost from whole-phone timing and playback lifetime.
 
 Run `.venv/Scripts/python.exe scripts/inspect_ot715_ringtones.py <external.dat>
 --output artifacts/devices/alcatel-ot715/<run>/catalogue.json`. Optional

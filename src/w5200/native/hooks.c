@@ -8,6 +8,9 @@ typedef unsigned __int64 u64;
 typedef __int64 i64;
 typedef unsigned int u32;
 typedef unsigned char u8;
+/* MSVC/Clang emit this marker for SSE floating arithmetic. There are no CRT
+ * calls or startup initialization requirements in the optional audio loops. */
+int _fltused = 0;
 typedef void (*memory_callback)(void *, int, u64, int, i64, void *);
 typedef void (*code_callback)(void *, u64, u32, void *);
 typedef u64 (*mmio_read_callback)(void *, u64, u32, void *);
@@ -342,4 +345,65 @@ __declspec(dllexport) void w5200_block_history(
     ring->next = (ring->next + 1) & 31;
     if (ring->count < 32) ++ring->count;
     ++ring->total;
+}
+
+/* Optional generic host audio arithmetic. No guest memory, timing, hardware
+ * defaults or firmware data enters this API. The caller supplies bounded
+ * oscillator segments and resets their recurrence at absolute sample times.
+ * Keeping segments short bounds drift; no CRT or transcendental calls are
+ * required in the sample loop. Existing observer ABI/functions are unchanged. */
+typedef struct audio_oscillator {
+    double sine, cosine, sine_step, cosine_step;
+    double decay, decay_step, sustain, amplitude;
+} audio_oscillator;
+
+__declspec(dllexport) u32 phoneemu_audio_oscillator_size(void) {
+    return (u32)sizeof(audio_oscillator);
+}
+
+__declspec(dllexport) int phoneemu_audio_mix_segment(
+    double *output, u32 frames, audio_oscillator *oscillators, u32 count,
+    double gain, double envelope, double envelope_step,
+    double release, double release_step)
+{
+    u32 i, n;
+    if (!output || !oscillators || !frames || frames > 2048 || !count || count > 16)
+        return 1;
+    for (n = 0; n < frames; ++n) {
+        double value = 0;
+        double attack = envelope < 1 ? envelope : 1;
+        for (i = 0; i < count; ++i) {
+            audio_oscillator *p = oscillators + i;
+            double sine = p->sine;
+            value += p->amplitude * (p->sustain + (1 - p->sustain) * p->decay) * sine;
+            p->sine = sine * p->cosine_step + p->cosine * p->sine_step;
+            p->cosine = p->cosine * p->cosine_step - sine * p->sine_step;
+            p->decay *= p->decay_step;
+        }
+        output[n] += gain * value * attack * release;
+        envelope += envelope_step;
+        release *= release_step;
+    }
+    return 0;
+}
+
+__declspec(dllexport) int phoneemu_audio_quantize(const double *input, short *output, u32 frames) {
+    u32 n;
+    if (!input || !output || frames > 5760000) return 1;
+    for (n = 0; n < frames; ++n) {
+        double value = input[n];
+        int integer;
+        double fraction;
+        /* Saturation also bounds the cast; NaN is an explicit error. */
+        if (value != value) return 2;
+        if (value >= 32767) { output[n] = 32767; continue; }
+        if (value <= -32768) { output[n] = -32768; continue; }
+        integer = (int)value;
+        fraction = value - integer;
+        /* Match Python's ties-to-even rounding rather than lround's rule. */
+        if (fraction > .5 || (fraction == .5 && (integer & 1))) ++integer;
+        if (fraction < -.5 || (fraction == -.5 && (integer & 1))) --integer;
+        output[n] = (short)integer;
+    }
+    return 0;
 }

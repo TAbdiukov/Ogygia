@@ -818,3 +818,8 @@ Current906-case targeted tests and native game/persistence reruns also pass.
 Debug/Release builds/installations, runtime self-tests and eight bounded OT/LG
 package checks pass on this source. The V2 measurements above remain historical;
 there is no new complete-suite run or claimed host-throughput improvement.
+
+The later [melody host-output investigation](ot715-melody-host-output.md) records
+native elapsed SEQ previews, optional oscillator arithmetic and the distinct
+host PCM lifetime problem during guest-time catch-up. Its measurements do not
+establish faster startup or a physical CPU frequency.

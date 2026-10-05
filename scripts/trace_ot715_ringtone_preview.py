@@ -221,6 +221,8 @@ def main():
     parser.add_argument('--timeout', type=float, default=600)
     parser.add_argument('--max-quanta', type=int, default=100000)
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,audio')
+    parser.add_argument('--timing-mode', choices=('deterministic', 'realtime'), default='deterministic',
+                        help='Use deterministic device time or the production elapsed board policy')
     args = parser.parse_args()
     if args.timeout <= 0 or args.max_quanta <= 0 or args.dwell_phases <= 0:
         parser.error('Budgets must be positive')
@@ -239,7 +241,7 @@ def main():
     catalogue = inventory(args.firmware.read_bytes())
     args.nvram = args.output / 'phone.nv'
     args.sound_diagnostics, args.quantum, args.host_config = None, None, None
-    args.host_set = ['timing_mode=deterministic',
+    args.host_set = ['timing_mode=' + args.timing_mode,
                      'native_poll_cache=' + ('false' if args.no_poll_cache else 'true')]
     profile = replace(load_profile(args.config), sim_inserted=True,
                       sound_diagnostics=not args.strict_sound)
@@ -323,18 +325,24 @@ def main():
                     melody = run.machine.dsp_mailbox.guard.melody_stream
                     state_stage = ('playback' if melody.reply_pending else
                                    'streaming' if melody.phase == 'controlled' and melody.data_frames >= 3 else None)
+                    tone = run.machine.ial_tone
+                    if tone.active and tone.note_due is not None and tone.last_control & 0x8000:
+                        state_stage = 'ial-note'
                     done = evidence.setdefault('state_roundtrips', {})
                     if args.roundtrip_states and state_stage is not None and state_stage not in done:
-                        state_path = args.output / f'melody-{state_stage}.ppst'
+                        state_path = args.output / (f'{state_stage}.ppst' if state_stage == 'ial-note'
+                                                   else f'melody-{state_stage}.ppst')
                         save_state(run.machine, state_path)
-                        before = guest_identity(run.machine), run.machine.dsp_mailbox.snapshot()
+                        before = (guest_identity(run.machine), run.machine.dsp_mailbox.snapshot(),
+                                  tone.snapshot(), run.machine.factory_fallback.tone_resources.snapshot())
                         restored = load_state(run.machine, state_path)
                         try:
-                            after = guest_identity(restored), restored.dsp_mailbox.snapshot()
+                            after = (guest_identity(restored), restored.dsp_mailbox.snapshot(),
+                                     restored.ial_tone.snapshot(), restored.factory_fallback.tone_resources.snapshot())
                             if before != after:
                                 raise RuntimeError('Melody complete-state roundtrip changed guest state')
                             done[state_stage] = dict(path=str(state_path), time=run.machine.time,
-                                guest_unchanged=True, melody=melody.snapshot())
+                                guest_unchanged=True, melody=melody.snapshot(), ial_tone=tone.snapshot())
                         finally:
                             dispose(restored)
                 run.capture(f'ringtone-{index+1}-dwell')

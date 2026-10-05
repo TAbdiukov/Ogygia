@@ -88,7 +88,7 @@ def test_pointer_change_between_getter_and_native_load_stops(sound):
     assert sound.factory_fallback.sound_resources.loads == 0
 
 
-@pytest.mark.parametrize('identifier', [0x1705, 0x1707])
+@pytest.mark.parametrize('identifier', [0x1705])
 def test_neighboring_unknown_fields_still_trap(sound, identifier):
     with pytest.raises(Trap, match='no typed value'):
         sound.call(0x03C215BC, sound.sound_handle, identifier, 0x00100084)
@@ -126,7 +126,7 @@ def test_original_word_mask_and_supplied_row_reads_are_bounded_and_aligned(sound
     assert sound.cpu.reg(0) == 0
     assert sound.cpu.reg(6) == guard.fields[0][0] + 11 * mode
     assert sound.read(0x0307EBFA, 2) == b'\0\0'  # Original bitfield packing.
-    for field, length in ((0x1700, 132), (0x1702, 4)):
+    for field, length in ((0x1700, 288), (0x1702, 4)):
         assert sound.call(0x03C21620, sound.sound_handle, field, 0x00100088) == 0
         assert sound.u32(0x00100088) == length
     assert sound.read(0x03A00000, len(sound.firmware.data)) == sound.firmware.data

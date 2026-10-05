@@ -279,6 +279,9 @@ class OT715Machine(CoreMachine):
         self.dsp_mailbox = None
         self.offline_dsp_sleep = None
         self.sound_diagnostics = None
+        self.host_sound_cancel = None
+        from .tone import IALTone
+        self.ial_tone = IALTone(self)
         self.virtual_battery = None
         if self.profile.factory_resource_fallback:
             from .factory_resources import FactoryResourceFallback
@@ -297,6 +300,8 @@ class OT715Machine(CoreMachine):
             self.dsp_mailbox = DspMailbox(self.frame_timer, trace=self.trace,
                 context=self.context, offline=True, guard=DspMailboxGuard(self))
             self.frame_timer.bind_command_ready(self.dsp_mailbox.command_ready)
+            from .host_sound_cancel import NativeSoundCancelObserver
+            self.host_sound_cancel = NativeSoundCancelObserver(self)
             from .dsp_sleep import OfflineDspSleep
             self.offline_dsp_sleep = OfflineDspSleep(self)
             for start, end in self.dsp_mailbox.MMIO_RANGES:
@@ -656,6 +661,7 @@ class OT715Machine(CoreMachine):
             if self.dsp_mailbox is not None:
                 self.dsp_mailbox.guard.sound_endpoint.resume_audio()
                 self.dsp_mailbox.guard.melody_stream.resume_audio()
+            self.ial_tone.resume_audio()
         for _ in range(max_quanta):
             if ui and not ui.pump():
                 return 'window_closed'
@@ -763,7 +769,10 @@ class OT715Machine(CoreMachine):
                         work=(self.virtual_clock.snapshot() if self.virtual_clock else None),
                         limitation='quantum timing; physical frequency/selector encoding UNKNOWN'),
                     audio=self.audio.snapshot(), host_audio=self.host_audio.snapshot(),
+                    ial_tone=self.ial_tone.snapshot(),
                     sound_diagnostics=(self.sound_diagnostics.snapshot() if self.sound_diagnostics
+                                       else {'enabled': False}),
+                    host_sound_cancel=(self.host_sound_cancel.snapshot() if self.host_sound_cancel
                                        else {'enabled': False}),
                     comparators=self.comparators.snapshot(),
                     memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot(),

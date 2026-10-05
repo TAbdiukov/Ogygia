@@ -9,7 +9,9 @@ guest file, allocating RAM, starting DSP work or supplying a completion.
 Strict admission requires explicit program8 and channel volume. Approximate
 admission is a separate policy: other evidenced program IDs and missing
 channel initial state are reported explicitly, never written into guest data.
-IAL/VOX codecs and unknown SEQ commands remain unsupported under either policy.
+This planner admits SEQ only. The shared catalogue also supplies IAL files to
+the separate native tone-register path. VOX codecs and unknown SEQ commands
+remain unsupported under either policy.
 """
 from __future__ import annotations
 
@@ -203,7 +205,7 @@ class MelodyResources:
         source = int.from_bytes(descriptor[:4], 'little')
         kind, format_id, repeats, multiplier = descriptor[4], descriptor[5], descriptor[7], descriptor[10]
         if kind != 1 or format_id != 1:
-            raise ValueError('OT715 melody admission supports encoded-file SEQ only; IAL/VOX remain unsupported')
+            raise ValueError('OT715 melody stream admission supports encoded-file SEQ only; IAL/VOX use separate or unimplemented paths')
         if not repeats or not multiplier:
             raise ValueError('OT715 melody repeat count and time multiplier must be positive')
         resource = self.resolve(source)

@@ -9,16 +9,19 @@ missing file-ready flag nor host mute explained these controlled trials.
 The corrected OT-local endpoint accepts checked native SEQ streams and produces
 polyphonic PCM. **Instrument timbres and playback launch are approximate**:
 this does not execute recovered DSP firmware or establish original prebuffer,
-underflow, restart or optical/audio electrical behavior. IAL and VOX still take
-the logged native error path. The three-second startup recording is not a
+underflow, restart or optical/audio electrical behavior. IAL now uses the
+separate [original ARM tone-register path](ot715-ial-tone.md), with provisional
+factory tuning/gain and an approximate waveform. VOX still takes the logged
+native error path. The three-second startup recording is not a
 ringtone reference and is never used as a playback asset.
 
 ## Configuration and reproduction
 
 Evidence uses external KK188451 SHA256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`,
-starting revision `d1b52fe` plus this implementation. Reports retain hashes of
-all source modules and both diagnostic scripts. Defaults: guarded factory HLE,
+Initial SEQ evidence starts at revision `d1b52fe`; the IAL/host-output extension
+starts at `031b791`. Reports retain hashes of all executing source modules and
+both diagnostic scripts. Defaults: guarded factory HLE,
 local SIM, Timer0 board clock, diagnostic sound on, deterministic board time,
 1,000/6,000 work allowance, native polling cache on; no absolute CPU MHz claim.
 Host output is mono signed16 little-endian at22050Hz, gain0.25, no host key clicks.
@@ -40,8 +43,9 @@ sounds` permits post-initialization iteration; `--selection-steps -1` selects
 Circus, while0 continues an existing preview. These states do not establish
 cold sound initialization. `--no-probes` is the passive-observer control;
 `--no-poll-cache` and `--strict-sound` select separate diagnostic trials.
-Elapsed mode is a different experiment; the prior sparse elapsed probe's missing
-kick cannot be generalized to this deterministic fresh boot.
+`--timing-mode realtime` selects the separate elapsed experiment. Later fresh
+elapsed trials also observe the native initialization kick and streaming; the
+prior sparse probe's absence is not a universal initialization failure.
 
 ## Native causal path
 
@@ -94,8 +98,8 @@ RAM03007F30, then0300AD28. Cached byte0307EBA0 is not a pointer.
 | Stage | Verified evidence / current behavior | Confidence | Boundary |
 | --- | --- | --- | --- |
 | Request/dwell | Focus arms217-unit timer; expiry requests original selected source | CONFIRMED | Works in controlled deterministic route |
-| Initialization | Kick,1922,selector callback1916 and1005 observed fresh | CONFIRMED | Not this preview blocker; elapsed-route ambiguity remains |
-| Default policy | Previously redirected later03C05934 to03C05952/status10003C00 | CONFIRMED | Fixed for bounded original SEQ plans |
+| Initialization | Kick,1922,selector callback1916 and1005 observed fresh | CONFIRMED | Observed in deterministic and later fresh elapsed routes; not the reproduced preview blocker |
+| Default policy | Previously redirected later03C05934 to03C05952/status10003C00 | CONFIRMED | Fixed for admitted original SEQ and IAL requests |
 | Preview volume | Native event190F(0,6,3) caches property; format1 ramp flag is0 | CONFIRMED | Exact caller allowed; other170F ramp contracts remain unknown |
 | File data | Native opens/parser/read counts and original payload hashes agree | CONFIRMED | Works; A3 handles are not physical pointers |
 | DSP setup | Later tag changes word6 high byte; startup-only guard rejected it | CONFIRMED | Separate guarded melody endpoint implemented |
@@ -103,7 +107,7 @@ RAM03007F30, then0300AD28. Cached byte0307EBA0 is not a pointer.
 | Note timing | Opcode1B is relative note timebase and scales gates, not waits | STRONG INFERENCE | Corrected using primary MSEQ definition and raw gate/wait relationships |
 | Instruments | Sequence selections present; eight tracks lack initial channel instruments | CONFIRMED data / APPROXIMATE output | Explicit decoder-only substitutes, never guest writes |
 | Playback epoch | Existing adapter schedules duration after complete EOF transfer | PROVISIONAL HLE | Unverified launch/prebuffer/underflow; retained, not claimed hardware proof |
-| IAL | All ten native exports match decoder; playback uses03C26020/03C25F9E and missing1707 tone table | CONFIRMED path / UNKNOWN oscillator | Immediate unsupported playback boundary |
+| IAL | Original ARM interpreter,1707 pitch consumption, mode25 gain and tone-register writes | CONFIRMED control / PROVISIONAL factory tuning and host waveform | Implemented separately; see [IAL evidence](ot715-ial-tone.md) |
 | VOX |0990 +14 opaque bytes+0200,4200 every12th frame | CONFIRMED framing / UNKNOWN codec | No decoded PCM or native playback; fourteen bytes alone do not establish GSM-HR |
 
 Preview volume getter60B4 supplies6. Its property does not require an invented
@@ -135,19 +139,19 @@ unknowns, without assuming that a filename is a playable asset.
 | Fanfar.SEQ | A309 | 03AFB936 | 80 | 6 notes, 46 payload bytes; programs 0 |
 | Chordhigh.SEQ | A30A | 03AFB986 | 60 | 4 notes, 26 payload bytes; programs 0 |
 | Chordlow.SEQ | A30B | 03AFB9C2 | 60 | 4 notes, 26 payload bytes; programs 0 |
-| Rendez-vous.IAL | A30C | 03AFB9FE | 31 | 11 decoded events; tone1707/oscillator unresolved |
+| Rendez-vous.IAL | A30C | 03AFB9FE | 31 | 11 decoded events; original ARM tone path, approximate waveform |
 | Gameover.SEQ | A30D | 03AFBA1D | 210 | 28 notes, 176 payload bytes; programs 80 |
-| Suspens.IAL | A30E | 03AFBAEF | 24 | 9 decoded events; tone1707/oscillator unresolved |
-| Cucaracha.IAL | A30F | 03AFBB07 | 41 | 20 decoded events; tone1707/oscillator unresolved |
-| Danse.IAL | A310 | 03AFBB30 | 23 | 6 decoded events; tone1707/oscillator unresolved |
-| Bip bip.IAL | A311 | 03AFBB47 | 16 | 3 decoded events; tone1707/oscillator unresolved |
-| Ring.IAL | A312 | 03AFBB57 | 41 | 20 decoded events; tone1707/oscillator unresolved |
-| Ring2.IAL | A313 | 03AFBB80 | 27 | 8 decoded events; tone1707/oscillator unresolved |
-| Ring3.IAL | A314 | 03AFBB9B | 29 | 9 decoded events; tone1707/oscillator unresolved |
+| Suspens.IAL | A30E | 03AFBAEF | 24 | 9 decoded events; original ARM tone path, approximate waveform |
+| Cucaracha.IAL | A30F | 03AFBB07 | 41 | 20 decoded events; original ARM tone path, approximate waveform |
+| Danse.IAL | A310 | 03AFBB30 | 23 | 6 decoded events; original ARM tone path, approximate waveform |
+| Bip bip.IAL | A311 | 03AFBB47 | 16 | 3 decoded events; original ARM tone path, approximate waveform |
+| Ring.IAL | A312 | 03AFBB57 | 41 | 20 decoded events; original ARM tone path, approximate waveform |
+| Ring2.IAL | A313 | 03AFBB80 | 27 | 8 decoded events; original ARM tone path, approximate waveform |
+| Ring3.IAL | A314 | 03AFBB9B | 29 | 9 decoded events; original ARM tone path, approximate waveform |
 | Alert.SEQ | A315 | 03AFBBB8 | 162 | 20 notes, 128 payload bytes; programs 80 |
-| Film.IAL | A316 | 03AFBC5A | 171 | 100 decoded events; tone1707/oscillator unresolved |
+| Film.IAL | A316 | 03AFBC5A | 171 | 100 decoded events; original ARM tone path, approximate waveform |
 | Space.SEQ | A317 | 03AFBD05 | 344 | 50 notes, 310 payload bytes; programs 80 |
-| Mozart.IAL | A318 | 03AFBE5D | 139 | 77 decoded events; tone1707/oscillator unresolved |
+| Mozart.IAL | A318 | 03AFBE5D | 139 | 77 decoded events; original ARM tone path, approximate waveform |
 | Vivaldi.SEQ | A319 | 03AFBEE8 | 330 | 48 notes, 296 payload bytes; programs 80 |
 | Circus.SEQ | A31A | 03AFC032 | 742 | 139 notes, 708 payload bytes; programs 8 |
 | Escape.SEQ | A31B | 03AFC318 | 710 | 141 notes, 676 payload bytes; programs 0,8 |
@@ -177,8 +181,8 @@ stored tracks at the tested scalar/repeat policy. Sixteen establish all channel
 state; eight require reported decoder-only initial program/volume assumptions.
 The renderer implements the evidenced program identifiers0/8/32/56/80, but its
 harmonic weights/envelopes are substitutes. No DSP ISA, original patch algorithms
-or internal ROM has been recovered. IAL data is sufficient for notation/timing
-extraction; faithful oscillator/style behavior remains unestablished. VOX data
+or internal ROM has been recovered. IAL data is sufficient for native note/control playback through the separate
+tone-register model; original analogue waveform and factory gain remain unestablished. VOX data
 is present and framed, but neither codec nor frame rate is established. Therefore
 the image is **not yet demonstrated sufficient for faithful playback of all46**.
 
@@ -255,7 +259,7 @@ saved guest time without advancing any device clock.
 
 ## Remaining host synthesis latency
 
-A separate rendering measurement found Circus repeat2 takes7.104 host seconds
+Before the optional native arithmetic helper, a separate rendering measurement found Circus repeat2 takes7.104 host seconds
 (7.094 process CPU seconds), plus0.403s for the same-rate PCM sink; Schubert
 repeat2 takes16.580 wall/16.453 CPU seconds plus0.814s in the sink. Rendering
 currently runs synchronously at terminal DATA, so long previews can pause the
@@ -263,21 +267,25 @@ host UI before playback. This is a host cost, not evidence for a physical DSP
 clock or permission to accelerate guest timers. No whole-phone speed improvement
 is claimed. An exact fractional-onset waveform-cache trial found278/278 unique
 Circus and244/244 Schubert voices, so it did not justify that optimization.
-A verified faster renderer remains useful; arbitrary asynchronous launch or
-changed completion deadlines were not introduced to conceal this limitation.
+The subsequent [host output investigation](ot715-melody-host-output.md) implements
+a bounded native arithmetic helper and natural host-buffer draining, preserving
+guest deadlines and the original STOP. It distinguishes pure rendering gains,
+whole-route measurements and remaining elapsed-time clock divergence.
 
 ## Remaining discriminating experiments
 
-For IAL, trace `03C26020→03C25F9E` and its `03C26000`/1707 consumer through
-actual tone register writes; obtain the12 halfword calibration table or an
-independent tone-clock/divider relationship before providing hardware defaults.
+The IAL investigation recovered the original tone-divider literal13,000,000,
+prescalers and register writes; its native two-frame countdown and completion now
+run unchanged. Physical1707 calibration, gain and waveform remain unknown; the
+explicit compatibility values are documented separately, not claimed recovered.
 For VOX, follow0990 DSP dispatch and4200 cadence to its decoder/rate selection;
 a verified speech decoder or handset transaction establishes more than14-byte
 framing alone. For launch, correlate B5 requests, accepted DATA and native action7
 with a full handset capture, or decode the DSP handler; compare START/first DATA/
 prebuffer possibilities without manufacturing readiness/completion events.
-The earlier missed initialization in elapsed mode still needs a fresh complete
-causal trial. Approximate instruments do not authorize bypassing that prerequisite.
+Fresh elapsed trials observed the original kick,1922 timer and distinct1916
+callback, followed by native resource reads and DATA; the earlier sparse absence
+does not establish a universal initialization failure. No prerequisite is forced.
 
 ## Final native phone regression
 
@@ -361,3 +369,82 @@ Matched routes have identical Debug/Release framebuffer hashes. Results are in
 `ringtone-lg-package-20261006.txt`. The executable hashes recorded in both device
 reports agree. External firmware, private captures, NOR deltas and reference
 audio are excluded from source commits and clean distributable packages.
+
+## Native IAL and queued-output extension
+
+The follow-up adds the original ARM IAL interpreter's tone-register output,
+guarded missing factory1707 tuning and the observed mode25/volume7 gain path.
+All ten IAL assets have native preview evidence; Rendez-vous and Suspens also
+complete both original repetitions and an active-note state roundtrip. The
+remaining eight have bounded playback and native cancellation evidence. See
+[IAL trials and limitations](ot715-ial-tone.md). Twelve VOX assets remain on
+their logged original error path; the [bounded decoder investigation](ot715-vox-boundary.md)
+establishes stream1/mode12 transport without identifying a decoder or rate.
+
+Long SEQ synthesis now uses optional generic segmented native arithmetic with
+the complete Python fallback. All24 original SEQ results differ from scalar
+arithmetic by at most one signed16 unit; the measured Latinos/Zouk clips and
+startup are byte-identical. The independent review found an empty clip-end
+extent could otherwise create a one-past-end segment. Skipping empty extents
+before native pointer construction fixes that boundary; four duration/onset
+regressions and the complete arithmetic selection pass **34 tests**. The
+optimized-Python selection has the expected pytest assertion-mode warning;
+the normal-Python full run is recorded separately.
+
+Natural guest completion now drains the queued host clip instead of truncating
+it during elapsed catch-up. Original Sounds-page cancellation retires only
+the matching completed host channel; active cancellation still follows native
+STOP/RELEASE. This changes presentation ownership, not IRQ eligibility,
+guest timers or a guessed ARM clock. Detailed measurements and the live-test
+scope are in [host output evidence](ot715-melody-host-output.md).
+
+The final corrected source passes another uninterrupted fresh-reset game,
+native language writer and separate cold NOR reader. Their initial PC/time are
+zero, all19/37/31 protected checkpoints remain unchanged, and source, firmware
+and configuration hashes are stable. Killer Expo initializer/state40,
+digit6/action15, controlled movement, save/load and original6/4/2/8/5 controls
+pass. English produces622B=01/6205=04 through delayed NOR and is retrieved
+through original getters after process restart. Wall159.125/94.938/72.260s
+include instrumentation and concurrent load, not performance measurements.
+Evidence: `native-milestones-ial-corrected-final/summary.json` beneath the
+private ringtone-preview directory.
+
+Corrected Debug and Release builds pass staged and installed runtime self-tests
+and eight package smokes. Four fresh OT routes (SIM present/absent in each mode)
+generate the unchanged67,294-frame startup WAV. LG interactive routes generate
+6,488 captured frames including host key clicks; AT routes generate5,496
+firmware frames. Each mode agrees, with no output errors. The clean-package
+verifier passes runtime, AT/input/audio feature and external-input checks.
+Private build/smoke/audit reports are beneath
+`artifacts/shared/ringtone-ial-publication-20261006/`; OT routes are beneath
+`artifacts/devices/alcatel-ot715/ringtone-ial-corrected-packages-20261006/`.
+
+One complete normal-Python corrected-source run with both external firmware
+images records **6,155 passed,27 skipped,one failed** in2,089.94s. The failure
+is LG's Composer native preview/stop/repeat test: the validator reports
+`Wall budget expired waiting for firmware/menu readiness`, with no audio error
+or rejected score contract. The exact test passes unchanged on an isolated
+rerun (**one passed,53.67s**), including all four playback endings, native
+cleanup, loop audition and preserved source NVRAM. Concurrent host load is a
+plausible contributor; a stable whole-suite all-green result is not claimed.
+Skips are17 unavailable optional pending-group exports,6 unavailable sparse-code
+exports and4 Windows symlink-privilege cases. Private logs are
+`artifacts/shared/ringtone-ial-full-corrected-final-20261006.txt` and
+`ringtone-ial-composer-rerun-20261006.txt`.
+
+The earlier IAL focused selection exposed four stale test expectations
+(factory read-counter count and resource-error wording); all were corrected
+and the eleven affected cases pass separately. Another partial broad run was
+stopped when the independent review found the empty-extent bug. Neither is
+counted as a complete pass or combined with the final run's result.
+
+A final fresh minimal-observer Windows/WASAPI control verifies actual busy
+host drain and physical C cancellation after native completion. Its corrected
+test guard checks the original user view stack rather than transient interrupt
+dispatch globals. At guest52913/wall41.964s, the original ACK/STOP/RELEASE/cleanup
+is idle while SDL is still busy. Physical C then reaches the exact native
+`03D5B4C2` observer at guest52976/wall42.069s and retires that owned host channel;
+SDL becomes idle, with no additional DSP STOP, native cancellation or audio
+error. Source hashes stay unchanged. The preceding harness-predicate exit1 is
+retained as a distinct diagnostic result. See the detailed
+[host output control](ot715-melody-host-output.md).

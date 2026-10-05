@@ -35,6 +35,7 @@ class HostAudio:
         self.errors = deque(maxlen=16)
         self.recent = deque(maxlen=32)
         self.channels = {}
+        self.finishing = set()
         self.closed = False
         self.backend = 'unopened' if self.config['playback'] else 'headless'
         self.driver = None
@@ -90,6 +91,8 @@ class HostAudio:
             return False
         if not pcm:
             return False
+        if source != 'host_keyclick':
+            self.stop_finished()
         row = dict(source=source, channel=channel, frames=len(pcm) // 2,
                    sample_rate=self.sample_rate, wav_start_frame=self.frames_written, **details)
         self.recent.append(row)
@@ -210,6 +213,7 @@ class HostAudio:
             return False
 
     def stop(self, channel):
+        self.finishing.discard(channel)
         previous = self.channels.pop(channel, None)
         if previous:
             try:
@@ -217,6 +221,22 @@ class HostAudio:
             except Exception as error:
                 self._error('stop', error)
         self.trace('audio', 'stop', channel=channel)
+
+    def finish(self, channel):
+        """Drain already queued PCM after native synthesis completes.
+
+        Guest completion can precede SDL's wall-clock playback when a device
+        catches up overdue guest time. This retains the channel for explicit
+        cancellation, replacement and close; it never changes a guest deadline.
+        """
+        if channel in self.channels:
+            self.finishing.add(channel)
+        self.trace('audio', 'finish', channel=channel, policy='drain queued host PCM')
+
+    def stop_finished(self):
+        """A new firmware sound supersedes any completed, draining sound."""
+        for channel in tuple(self.finishing):
+            self.stop(channel)
 
     def firmware_smaf(self, data, *, channel=0, level=1.0):
         pcm, rate, metadata = decode_smaf_wave(data)
@@ -231,6 +251,7 @@ class HostAudio:
                     pressed=sorted(self.pressed), sample_rate=self.sample_rate,
                     wav_path=str(self.wav_path) if self.frames_written else None,
                     frames_written=self.frames_written, recent=list(self.recent), errors=list(self.errors),
+                    finishing_channels=sorted(self.finishing, key=str),
                     firmware_decoder='device-decoded PCM/tones; SMAF waves and HPS score helper')
 
     def close(self):

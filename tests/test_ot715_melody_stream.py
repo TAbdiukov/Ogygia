@@ -124,6 +124,21 @@ def stop_release(machine, model):
     assert transaction(model, model.RELEASE, model.RELEASE_SOURCES) is None
 
 
+def test_matched_native_ack_drains_host_pcm_without_changing_guest_completion(stream, monkeypatch):
+    machine, model, _ = stream
+    packet = terminal(machine, model)
+    model.ack(packet)
+    calls = []
+    monkeypatch.setattr(machine.host_audio, 'finish', lambda channel: calls.append(('finish', channel)))
+    monkeypatch.setattr(machine.host_audio, 'stop', lambda channel: calls.append(('stop', channel)))
+    deadline = model.playback_ticks
+    before_time = machine.time
+    stop_release(machine, model)
+    assert calls == [('finish', model.CHANNEL)]
+    assert model.playback_ticks == deadline and machine.time == before_time
+    assert model.acknowledgements == 1 and model.cancelled == 0
+
+
 def queue_cleanup(machine, model):
     """Isolate an already observed successful matching1919 queue copy."""
     slot = 0x0307ECDE
