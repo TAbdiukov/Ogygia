@@ -103,6 +103,51 @@ def test_external_foreign_ram_mmio_and_nor_are_not_byte_extraction_operands(pack
     assert packed.packed_bytes.loads == 0
 
 
+@pytest.mark.parametrize('source_base', [0x220C, 0x03070020])
+@pytest.mark.parametrize('parity', [0, 1])
+@pytest.mark.parametrize('odd_destination', [False, True])
+def test_external_native_byte_sequences_accept_both_established_ram_banks(
+        packed, source_base, parity, odd_destination):
+    if source_base < 0x60000:
+        packed.memory.map(MemoryRegion(0x2000, 0x1000, 'fixture internal RAM', 'rw', 0))
+    stack = 0x2198 if source_base < 0x60000 else STACK
+    packed.cpu.set_reg(13, stack)
+    source = source_base + parity
+    packed.write(source - 1, b'\x3a\xc7\xe5\x92')
+    packed.w32(stack + 0x24, source)
+    before = packed.read(source - 1, 4)
+    if odd_destination:
+        run_to(packed, 0x41C54, 0x41C6C)
+        assert packed.cpu.reg(0) == 0xC7FF
+    else:
+        run_to(packed, 0x41C94, 0x41CA8)
+        assert packed.cpu.reg(0) == 0xE5C7
+    assert packed.packed_bytes.loads == 1
+    assert packed.read(source - 1, 4) == before
+
+
+@pytest.mark.parametrize('operand', [0x00000001, 0x00000FFF, 0x0005FFFF, 0x00060001])
+def test_external_vector_page_and_internal_ram_boundaries_remain_unsupported(packed, operand):
+    packed.w32(STACK + 0x24, operand - 1)
+    packed.cpu.set_reg(0, operand)
+    packed.cpu.branch(0x41C99)
+    with pytest.raises(Trap, match='outside established RAM'):
+        packed.run(1, quantum=100)
+    assert packed.packed_bytes.loads == 0
+
+
+@pytest.mark.parametrize('permissions', [None, 'r', 'rx', 'w'])
+def test_external_internal_operand_requires_live_readable_writable_ram(packed, permissions):
+    if permissions is not None:
+        packed.memory.map(MemoryRegion(0x2000, 0x1000, 'fixture nonwritable/nonreadable bank', permissions))
+    packed.w32(STACK + 0x24, 0x220C)
+    packed.cpu.set_reg(0, 0x220D)
+    packed.cpu.branch(0x41C99)
+    with pytest.raises(Trap, match='not ordinary writable RAM'):
+        packed.run(1, quantum=100)
+    assert packed.packed_bytes.loads == 0
+
+
 @pytest.mark.parametrize('fault', ['mode', 'source'])
 def test_external_changed_native_mode_or_stack_operand_stops(packed, fault):
     packed.w32(STACK + 0x24, SOURCE + (2 if fault == 'source' else 0))
@@ -115,22 +160,25 @@ def test_external_changed_native_mode_or_stack_operand_stops(packed, fault):
     assert packed.packed_bytes.loads == 0
 
 
-def test_external_exact_byte_read_honors_cpu_resource_reader_guards(packed):
+@pytest.mark.parametrize('source', [0x220C, SOURCE])
+def test_external_exact_byte_read_honors_cpu_resource_reader_guards(packed, source):
+    if source < 0x60000:
+        packed.memory.map(MemoryRegion(0x2000, 0x1000, 'fixture internal RAM', 'rw', 0))
     observed = []
     def denied(address, size):
         observed.append((address, size))
         raise Trap('fixture opaque source is unavailable')
     previous = packed.cpu.memory_read
     packed.cpu.memory_read = denied
-    packed.w32(STACK + 0x24, SOURCE)
-    packed.cpu.set_reg(0, SOURCE + 1)
+    packed.w32(STACK + 0x24, source)
+    packed.cpu.set_reg(0, source + 1)
     packed.cpu.branch(0x41C99)
     try:
         with pytest.raises(Trap, match='fixture opaque source'):
             packed.run(1, quantum=100)
     finally:
         packed.cpu.memory_read = previous
-    assert observed == [(SOURCE + 1, 1)]
+    assert observed == [(source + 1, 1)]
     assert packed.packed_bytes.loads == 0
 
 

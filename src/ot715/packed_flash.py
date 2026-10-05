@@ -13,6 +13,10 @@ from phoneemu.errors import Trap
 SUPPORTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 CODE_START, CODE_END, RAW_DELTA = 0x00041C02, 0x00041CC8, 0x005BA5E8
 RAM_START, RAM_END = 0x03000000, 0x03200000
+# The original programmer also consumes caller-owned internal stack buffers
+# (observed source220C/SP2198). This bank is mapped independently of the boot
+# vector alias; the unsupported low vector page is deliberately excluded.
+RAM_SOURCE_RANGES = ((0x00001000, 0x00060000), (RAM_START, RAM_END))
 # PC: destination register, address register, immediate offset, source offset.
 BYTE_LOAD_SITES = MappingProxyType({
     0x00041C56: (0, 0, 0, 0),
@@ -50,7 +54,8 @@ class PackedFlashByteLoads:
         source = self.machine.u32(cpu.reg(13) + 0x24)
         if operand != source + source_offset:
             raise Trap('OT715 packed flash byte operand differs from the native stack source')
-        if not RAM_START <= operand < operand + 2 <= RAM_END:
+        if not any(start <= operand < operand + 2 <= end
+                   for start, end in RAM_SOURCE_RANGES):
             raise Trap(f'OT715 packed flash byte operand is outside established RAM: {operand:#010x}')
         if not any(region.base <= operand and operand + 2 <= region.base + region.size
                    and 'r' in region.permissions and 'w' in region.permissions

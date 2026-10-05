@@ -47,6 +47,21 @@ without a trap or active lookup, and a saved checkpoint continues20 quanta.
 The key mapping and timer lifecycle are not bypassed. See
 [display timer evidence](docs/devices/alcatel-ot715/ot715-display-timer-resource.md).
 
+A boot with existing saved NOR also exposed a valid internal-RAM source in the
+copied programmer's odd Thumb halfword-load path. The guarded consumed-byte
+observer now admits the established1000..60000 bank as well as main RAM,
+requiring a live read/write mapping and the same original code/mode/stack/CPU
+reader checks; the vector page remains excluded. The targeted356-case selection
+passes with zero skips. The saved-NOR native run now reaches full-battery Home
+and consumes physical OK/Down; an archive at the original internal-source
+save point also resumes the helper in its clone. The user's stored NOR and
+protected firmware remain unchanged. Refreshed builds/package validation for
+this correction are rebuilt and installed. Runtime self-tests and eight
+bounded package checks pass: OT with saved NOR/SIM and fresh no-SIM in each
+build, plus LG display/key/audio/AT checks. Source and package audits match;
+the user's original NOR and external inputs remain unchanged. See
+[packed NOR bytes](docs/devices/alcatel-ot715/ot715-packed-flash-bytes.md).
+
 `nor_deadline_clock=true` is a **non-default experiment**. It completes NOR only
 on board time and provides guarded waits after 19 original busy loads commit.
 Its provisional latency is not calibrated; elapsed native boots reached Home
@@ -140,12 +155,12 @@ The bounded package runs finish at their expected budgets; complete native
 Home/game/persistence coverage is provided by the separate fresh-reset checks.
 
 Those complete-suite/package results belong to the earlier V2 source.
-Current battery/130C source passes a targeted **906 tests,0 skipped,0 failed**
+The preceding `b38016e` battery/130C version passed a targeted **906 tests,0 skipped,0 failed**
 selection in356.39s with unchanged source, plus the fresh native Home/LCD,
 physical/held-key and archive-continuation checks above. This is not a new
 complete repository suite or throughput result. Final-source native Killer
 Expo controls/archive and cross-process English/NOR persistence also pass with
-unchanged source, firmware and configuration. Current Debug/Release builds
+unchanged source, firmware and configuration. Its Debug/Release builds
 are installed at the usual `dist/w5200emu-debug` and `dist/w5200emu-release`
 locations. Source, staged and installed runtime self-tests pass. Four fresh
 OT package checks (SIM/no-SIM in both builds) retain the canonical startup
