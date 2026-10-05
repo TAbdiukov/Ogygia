@@ -58,6 +58,10 @@ class OT715Machine(CoreMachine):
                          grouped_pending_hooks=True, sparse_code_hooks=sparse_code_hooks)
         self.time = 0
         self.host_clock = None
+        # Host transport owns sockets; the two guest UARTs own all byte/timing
+        # state. A reset/load adopts the listener only after the new phone is
+        # successfully constructed, disconnecting the previous host client.
+        self.host_serial = None
         self.timing_mode = 'auto'
         self._board_tick_debt = 0
         self._frame_service_depth = 0
@@ -153,8 +157,11 @@ class OT715Machine(CoreMachine):
             # held at full scale. Its physical identity and idle polarity are
             # UNKNOWN; native acquisition and classification still execute.
             adc_samples = {0: ANALOG_BATTERY_SAMPLE, 2: ANALOG_ID_SAMPLE, 6: 1023}
+            if self.profile.serial_cable:
+                adc_samples[7] = 1023
         self.serial = SerialFIFO(trace=self.trace, context=self.context, adc_samples=adc_samples,
-                                  board_status0=0 if self.profile.factory_resource_fallback else None,
+                                  board_status0=(0x40 if self.profile.serial_cable else 0)
+                                    if self.profile.factory_resource_fallback else None,
                                   adc_irq=self.board_events.set_adc_line)
         self.dsp = DspControl(trace=self.trace, context=self.context,
                               offline=self.profile.factory_resource_fallback)
@@ -176,7 +183,25 @@ class OT715Machine(CoreMachine):
                                        card=self.sim_card,
                                        irq=lambda asserted: self.irq.set_line(8, asserted))
         self.async_serial = AsyncSerialPort(trace=self.trace, context=self.context,
-                                           offline=self.profile.factory_resource_fallback)
+                                           offline=self.profile.factory_resource_fallback,
+                                           code_reader=self.read,
+                                           irq_tx=lambda asserted: self.irq.set_line(27, asserted),
+                                           irq_rx=lambda asserted: self.irq.set_line(26, asserted))
+        self.wired_serial = AsyncSerialPort(trace=self.trace, context=self.context,
+                                           offline=self.profile.factory_resource_fallback,
+                                           code_reader=self.read,
+                                           base=0x0600A000,
+                                           irq_tx=lambda asserted: self.irq.set_line(25, asserted),
+                                           irq_rx=lambda asserted: self.irq.set_line(24, asserted))
+        self.serial_accessory_pins = None
+        if self.profile.serial_cable:
+            from .serial_accessory import SerialAccessoryPins
+            self.serial_accessory_pins = SerialAccessoryPins(trace=self.trace, context=self.context,
+                                                            enabled=True)
+            # Original low7F12 consumes inverted UARTFR CTS/DSR. Native
+            # C647E6 requires DSR before registering the AT receive callback;
+            # the explicit virtual wired peer asserts CTS and DSR, not DCD.
+            self.wired_serial.set_modem_inputs(3)
         self.keypad = Keypad(trace=self.trace,
                             irq=self.irq.set_line,
                             context=self.context)
@@ -198,6 +223,11 @@ class OT715Machine(CoreMachine):
             self.devices.route(start, end, self.aux_serial)
         for start, end in self.async_serial.MMIO_RANGES:
             self.devices.route(start, end, self.async_serial)
+        for start, end in self.wired_serial.MMIO_RANGES:
+            self.devices.route(start, end, self.wired_serial)
+        if self.serial_accessory_pins is not None:
+            for start, end in self.serial_accessory_pins.MMIO_RANGES:
+                self.devices.route(start, end, self.serial_accessory_pins)
         for base in self.timers.BASES:
             self.devices.route(base, base + 0x18, self.timers)
         self.devices.route(0x06000820, 0x06000822, self.keypad)
@@ -518,6 +548,26 @@ class OT715Machine(CoreMachine):
         if self.irq_gate_reads is not None:
             self.irq_gate_reads.set_enabled(enabled)
 
+    def open_host_serial(self, port):
+        """Attach opt-in loopback TCP to native wired UART0, without AT HLE."""
+        from .host_serial import HostSerialBridge
+        replacement = HostSerialBridge(port)
+        if self.host_serial is not None:
+            self.host_serial.close()
+        self.host_serial = replacement
+        self.trace('async_serial', 'host_listener', address=replacement.address,
+                   port=0, policy='raw bytes; original UART driver and AT interpreter')
+        return replacement.address
+
+    def adopt_host_serial(self, previous):
+        """Retain listener on successful reset/load; require a fresh client."""
+        if self.host_serial is not None:
+            raise ValueError('Replacement OT715 phone already owns a serial listener')
+        bridge = previous.host_serial
+        if bridge is not None:
+            bridge.close_client()
+        previous.host_serial, self.host_serial = None, bridge
+
     def _frame_handler_enter(self, uc, address, size, data):
         if self.read(0x61CC, 2) == b'\xb0\xb5' and self.read(0x61F8, 2) == b'\xb0\xbd':
             self._frame_service_depth += 1
@@ -582,6 +632,8 @@ class OT715Machine(CoreMachine):
         self.flash.advance(board_ticks)
         self.serial.advance(board_ticks)
         self.aux_serial.advance(board_ticks)
+        self.async_serial.advance(board_ticks)
+        self.wired_serial.advance(board_ticks)
         self.dsp.advance(board_ticks)
         if self.dsp_mailbox is not None:
             self.dsp_mailbox.advance(board_ticks)
@@ -610,6 +662,8 @@ class OT715Machine(CoreMachine):
                 action = ui.take_action()
                 if action is not None:
                     return action
+            if self.host_serial is not None:
+                self.host_serial.poll(self.wired_serial)
             self.pending = None
             self.nor_poll_wait.begin_slice(cooperative=self.profile.nor_deadline_clock)
             self.poll_reads.begin_slice(cooperative=self._uses_elapsed_pacing(ui)
@@ -713,4 +767,8 @@ class OT715Machine(CoreMachine):
                     comparators=self.comparators.snapshot(),
                     memory_ranges=self.memory_ranges.snapshot(), aux_serial=self.aux_serial.snapshot(),
                     sim=self.sim_card.snapshot() if self.sim_card is not None else {'enabled': False},
-                    async_serial=self.async_serial.snapshot())
+                    async_serial=self.async_serial.snapshot(),
+                    wired_serial=self.wired_serial.snapshot(),
+                    serial_accessory_pins=(self.serial_accessory_pins.snapshot()
+                                           if self.serial_accessory_pins else None),
+                    host_serial=(self.host_serial.snapshot() if self.host_serial else None))

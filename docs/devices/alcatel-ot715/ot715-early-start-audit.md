@@ -433,26 +433,42 @@ pre-reset response, guessed UART cadence or universal success is introduced.
 
 ### A000/A800 asynchronous UART
 
-**Plausible but unsupported implicit TX-empty IRQ; configured idle boot has
-no operation to start earlier.** Low 766C selects A000/A800, retaining base
-at `03081F50+10DC*channel`. `7700` waits FLAGS+18.bit 3 busy before
-control-bit 0 disable770E. `7524` writes divisor low+10 at 75AA/high+0C at 75B2
-and line+08 at 75F2. `77EA` writes CONTROL79; selector 7/resource 131E retains
-divisor 0029/nominal 19200. `77AE -> EFA60(3)` sets a shared mask beforehand.
-After enable, `2EF58 -> C1F114/C1F0F4` monitor/cache work is channel0-only;
-channel1 returns from that branch.
+**Starts at original DATA/enable transitions; no additional boot prestart
+justified.** The serial investigation on2026-10-06 resolves the preceding
+idle-only boundary. Original registration03F0DB16 supplies TX/RX IRQ25/24 for
+UART0 and27/26 forUART1. Both banks now have timed shifters/FIFOs, RX timeout,
+modem change latches and original interrupt masking/acknowledgment.
 
-TX 790C waits FLAGS.bit 5 then writes DATA at 792A. RX 7B34 checks emptybit4,
-reads DATA/RSR and drains128-byte native ring;7C76/7C7E read/clearIIR+1C.
-Event1982 opens channel1; external accessory input later recognizes ASCII A
-or times out. The model retains configuration, exposes offline emptyflags 90,
-and trapsDATA/IIR/error/special modes. Historical final boot has3 flag reads/
-9 writes withoutDATA/IIR: busy exits idle rather than awaiting lazy transfer.
-The matching [ARM PL010 interface](https://documentation-service.arm.com/static/5e8e246dfd977155116a54be?token=)
-supports possible TX-empty IRQ onCONTROL.bit 5 and independent UARTCLK/PCLK,
-but not actual Alcatel chip identity, IRQ mapping, gate/reset relation or rate.
-Those prerequisites are missing; configuration cannot fabricate completion
-or an external byte.
+Low766C selects the banks;7700 waits FLAGS+18.bit3 before disable770E.
+The native configuration stages divisor and commits it on LCRH, then enables
+CR79. DATA write792A starts TX shifting immediately; decoded host arrival
+progresses while ARM executes unrelated work, then RX/timeout IRQ schedules
+the original7B34 ISR. Later reads consume data rather than initiate a transfer.
+The nominal19200/divisor29 anchor remains provisional; CPU work never sets
+baud. No external byte is created by boot initialization alone.
+
+Tools109 performs native UART1 open03C1F208, ILPR6 and SIREN at03C1F264.
+Original IrDA/IrCOMM remains separate from wired AT. The explicit virtual cable
+begins at original PMIC E0 input→logicalADC9/hardwareADC7, not a later AT HLE:
+completed1988→factory classifier→native accessory notification→UART0 open.
+Completed ADC provenance survives another conversion starting before reply
+consumption. This preserves the original asynchronous producer/consumer
+overlap without prestarting either operation.
+
+The native AT callback registration deliberately discards earlier received
+bytes, so UARTEN is not interpreter readiness. Read-only observation03C64888
+establishes completed callback/fixed-baud setup. No-SIM commands sent before it
+were consumed/discarded by native initialization; later commands reach the
+original parser. This is a legitimate sequencing constraint, not a reason to
+fabricate a received command or cache a response.
+
+Infrared activation arms settings60E1/event3E timer separately from the serial
+open. The original timer service later dispatches03DB0F76→03DF1944 and closes
+the port. Tests may shorten that specific armed timer while preserving other
+deadlines, but production never starts it late or substitutes an expiry event.
+See [UART](ot715-async-serial.md), [accessory](ot715-serial-accessory.md) and
+[native AT/Infrared validation](ot715-infrared-at.md). Electrical gates, absolute
+UART clock, physical IrDA and hotplug remain unresolved.
 
 ## NOR, display and input
 

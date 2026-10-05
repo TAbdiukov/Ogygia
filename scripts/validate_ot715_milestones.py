@@ -219,11 +219,11 @@ def guest_identity(machine):
 
 
 class Run:
-    def __init__(self, args, output, *, fresh=True, machine=None):
+    def __init__(self, args, output, *, fresh=True, machine=None, profile=None):
         self.args, self.output = args, output
         output.mkdir(parents=True, exist_ok=False)
         self.trace = Trace(output, args.trace)
-        profile = replace(load_profile(args.config), sim_inserted=True)
+        profile = profile or replace(load_profile(args.config), sim_inserted=True)
         if args.sound_diagnostics is not None:
             profile = replace(profile, sound_diagnostics=args.sound_diagnostics)
         if args.quantum is not None:

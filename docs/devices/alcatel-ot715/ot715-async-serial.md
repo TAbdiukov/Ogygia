@@ -1,82 +1,72 @@
-# OT-715 A800 byte-port initialization
+# OT-715 asynchronous UART and Infrared
 
-The offline OT-715 profile supplies a narrowly scoped idle/configuration model
-for `0x0600A800`. The observed blocker was a byte read at original PC `0x7700`,
-tick `7536`, with no preceding writes to this block. The same driver selects
-`0x0600A000` for its other channel, but that block is not handled by this model.
+The OT-only AsyncSerialPort now models both native byte-register banks:
+UART0 at `0600A000` for the wired accessory, and UART1 at `0600A800` for
+Infrared/accessory traffic. It replaces the preceding A800 idle-only model.
+The controller is PL010-compatible on the exercised paths; that does not
+identify the handset's physical ASIC.
 
-## Evidence
+## Original register and interrupt evidence
 
-**CONFIRMED from raw firmware:** copied routine `0x766C` selects channel zero or
-one from literals `0x7A48=0x0600A000` and `0x7A4C=0x0600A800`. At `0x7700`
-it waits for bit three of byte offset `+0x18` to clear. Then `0x7708..0x770E`
-reads control `+0x14` and clears bit zero. Configuration routine `0x7524`
-writes bytes to `+0x10` at `0x75AA`, `+0x0C` at `0x75B2`, and `+0x08` at
-`0x75F2`; `0x77C6..0x77EA` subsequently sets control bits zero, three, four,
-five, and six. The observed initialization wrote divisor `0x29`, format `0x70`
-(including the FIFO-enable bit), and control `0x79`.
+Copied original routine `766C` selects the two bases. Native byte accesses use
+DATA `+00`, RSR `+04`, LCRH `+08`, divisor high/low `+0C/+10`, CR `+14`, FR
+`+18`, IIR/ICR `+1C` and ILPR `+20`. The raw transmit/receive helpers are
+`790C` and `7B34`. Original registration at `03F0DB16` establishes separate
+TX/RX controller sources: **25/24** for UART0 and **27/26** for UART1.
 
-The transmit helper `0x790C` waits while flags bit five is set (`0x791C`) and
-writes a byte to offset zero (`0x792A`). Receive code `0x7B34` tests flags bit
-four, reads data at zero and receive-error status at four, and checks interrupt
-bit zero at `+0x1C` (`0x7C76`), clearing it with a zero write (`0x7C7E`).
+The flags, FIFO and interrupt semantics follow the
+[ARM PL010 manual, DDI0139B](https://documentation-service.arm.com/static/5e8e246dfd977155116a54be):
+16-byte FIFOs when FEN is set, RX/TX level interrupts, a 32-bit-period receive
+timeout and separately latched modem changes. Controller masking and pending
+state remain independent. Native DATA reads consume received bytes; register
+reads never advance guest time. Divisor bytes stage until the LCRH strobe.
 
-**STRONG INFERENCE:** this register layout and flag interpretation match the
-[ARM PL010 Technical Reference Manual, DDI 0139B](https://documentation-service.arm.com/static/5e8e246dfd977155116a54be),
-sections 3.2 and 3.3.6–3.3.8. Its empty transmit/receive flags are bits seven/four;
-busy and full flags clear at reset. Its control resets to zero, and control bit
-five enables transmit interrupts. This supports a PL010-style interface, not
-a confirmed physical chip identity. The three low flag bits describe external
-modem inputs; their absence here is **PROVISIONAL offline policy**.
+## The reported Infrared trap
 
-The upper native caller opens channel one with two 128-byte buffers while
-handling event `0x1982`. Its later receive path recognizes ASCII `A` and has a
-native timeout/close path. Accessory or external-serial purpose is tentative;
-no SIM or network identity is assigned.
+Original `03C1F208` opens channel1 and writes ILPR=6, then changes CR to
+`(old & F9) | 02` at `03C1F264`. This sets **SIREN**, while clearing the
+low-power SIR bit. `0600A814` is UART1 CR. The normal native open yields CR=7B.
+Close at `03C1F26E` clears the SIR bits and invokes the original UART close.
 
-All raw-code claims use image SHA-256
-`00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`,
-with copied-code offset `0x00507188 + PC`. The C representation agrees on the
-poll and configuration sequence; original byte instructions determine widths.
+Decoded-byte SIR mode is supported. Optical pulses, IrLAP, TinyTP and IrCOMM
+are not supplied by the host bridge. The firmware contains its own IrDA stack;
+sending plain AT text to UART1 would bypass the protocol that stack expects.
+See [native AT transport and validation](ot715-infrared-at.md).
 
-## Implemented boundary and remaining IRQ question
+One additional native initialization issue was proved: `03C1F304` reads empty
+DATA before checking RXFE, then immediately overwrites the discarded value
+with FR. An exact original-code/Thumb-PC guard permits the retained bus latch
+for that discarded read only. It neither queues a byte nor reports reception.
+Other empty DATA reads remain explicit blockers.
 
-`AsyncSerialPort` exposes offline flags `0x90` only while it has accepted no
-data transactions, describing empty TX/RX buffers and provisionally absent
-external pins. It retains guest configuration writes, initializes only the
-needed control register to zero, and rejects reads of other unwritten controls.
-Only the observed byte widths/register addresses are accepted. Data transfers,
-receive errors, interrupt identification/clear, IrDA, loopback, and break remain
-explicit blockers. There are no received bytes, successful transmissions,
-completion events, host serial traffic, or generated IRQs.
+The wired opener `03E25CA6` and later factory130B selector7 setter both strobe
+LCRH70/divisor29. Bytes arriving during initialization used to trigger an
+artificial buffered-data exception at copied `75F2`, despite the second strobe
+changing no framing or baud. Identical active line/divisor commits now preserve
+RX/TX FIFOs, in-flight phases, receive timeout and IRQs. Actual configuration
+changes with buffered TX/RX or an active character still stop; mid-transfer
+reconfiguration semantics are not silently invented.
 
-Retaining control `0x79` **does not mean its interrupt behavior is implemented**.
-In particular, transmit-empty interrupt generation after enabling bit five is
-unresolved. The bounded native TX path did not reveal a control-bit-five clear:
-it changes separate control-register and queue state on exhaustion.
-Native channel-one initialization passes `3` through
-`0x77AE -> 0x2EF48 -> 0x03CEFA60`, whose original shift/store sets bit three
-at `0x06000010`. That is outside the confirmed interrupt-controller block at
-`0x06002800` and is currently generic shadow storage; a peripheral-clock gate
-is one possible interpretation. This write does not establish a UART IRQ
-identity. No speculative interrupt source mapping or `IIR=4` is supplied.
+## Timing, strictness and save states
 
-This is a diagnostic initialization boundary, not complete UART support.
-Snapshots and trace events state the interrupt limitation. The next actual
-data/IIR access must establish the corresponding transaction before expansion.
+TX shifting, RX arrival and receive timeout progress on board time with
+fractional deadlines; elapsed catch-up respects those boundaries. CPU work
+scaling does not change baud. The existing nominal19200/BAUDDIV29 compatibility
+anchor sets the UART timing relation. It is **not an independently measured
+UART oscillator**, and IR baud accuracy remains uncertain.
 
-The retained-guest continuation executed the original initialization at tick
-`7536`, recording two configuration reads, five writes, one flag read, and no
-blocked device access. Its next blocker was missing typed resource `0x131E`,
-the native baud-selector field. This confirms the local initialization boundary,
-not complete serial operation or a fresh-reset boot.
+Only established byte-register extents are routed. Unknown cold controls,
+wide accesses, loopback, break and low-power SIR still stop explicitly. Absent
+external modem pins are an offline policy; the explicit virtual wired cable
+asserts CTS/DSR at reset. Unsupported electrical behavior is not accepted.
 
-Validation: 25 focused serial and machine tests passed with the external image
-in 10.53 seconds, no skips. They
-cover local cold policy, stateful byte configuration, unknown/strict reads,
-rejected transactions/special modes, width and address isolation, trace context,
-and execution of unchanged original `0x7700..0x770E` polling/RMW instructions.
-Machine-routing tests check both default and strict profiles, A800
-byte extents, rejected wide/cross-lane accesses, unhandled A000 reads, and the
-separate C300 route. Existing reset/vector, alias, scatterload, and Thumb
-bootstrap machine tests also passed.
+Complete states include registers, staged/active divisor, FIFOs, shifter,
+fractional deadlines, RX latch, modem lines and IRQ state. Host sockets are
+excluded. Successful reset/load retains the listener and disconnects its
+client, requiring a fresh connection. Old idle-only UART archives are rejected
+with a configuration mismatch; persistent NOR files are unaffected.
+
+Raw-code evidence uses image SHA256
+`00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`;
+copied code comes from file offset `00507188 + PC`. The external image and
+protected code/resources are not patched.

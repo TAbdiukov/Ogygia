@@ -22,6 +22,9 @@ icon across four modeled seconds. Guarded factory data also lets physical `#`
 complete its native display-timer path. Factory calibration remains unknown.
 OT's native Killer Expo gameplay and language settings across process restart
 are verified; complete game and peripheral coverage remains unproven.
+OT also exposes its [native AT interpreter](docs/devices/alcatel-ot715/ot715-infrared-at.md)
+over an optional localhost wired-serial bridge. Its Infrared menu initializes
+the original UART/SIR path; optical IrDA communication remains unsupported.
 
 ## Run
 
@@ -125,6 +128,10 @@ its physical keypad remains available.
 `--operator-name Test` overrides the built-in local card/provider identity.
 Both phones accept `--mute` and `--volume 0.5`; headless runs capture decoded
 sound as `audio.wav`. LG also accepts `--no-at-console`; terminal `:help` lists AT controls.
+OT accepts `--serial-tcp 7150`; connect with
+`python examples/ot715-at-client.py 7150`, then enter `AT`. Responses come from
+original firmware. Reset/load disconnects the client; reconnect afterward.
+The virtual wired cable and Infrared are mutually exclusive in the native firmware.
 OT's `--no-factory-resource-fallback` selects strict bring-up, and
 `--no-auto-power-on` disables its guarded virtual power-key action.
 

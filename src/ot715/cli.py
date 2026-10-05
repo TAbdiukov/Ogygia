@@ -89,6 +89,8 @@ def build_parser():
     parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
                         help='Insert the local test SIM before reset (default: absent; no radio service)')
     parser.add_argument('--operator-name', help='Override the local test SIM provider name')
+    parser.add_argument('--serial-tcp', type=int, metavar='PORT',
+                        help='Expose native wired UART0 on 127.0.0.1:PORT (no AT response HLE)')
     parser.add_argument('--sound-diagnostics', action=argparse.BooleanOptionalAction, default=None,
                         help='Log and decline unsupported sound requests before DSP ownership (default: enabled)')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
@@ -113,6 +115,8 @@ def main(argv=None):
         parser.error('--max-quanta must be nonnegative; use 0 for an unlimited run')
     if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
         parser.error('--volume must be a finite number from 0 through 1')
+    if args.serial_tcp is not None and not 0 <= args.serial_tcp <= 65535:
+        parser.error('--serial-tcp must be from 0 through 65535; 0 selects a free port')
     budget = args.max_quanta if args.max_quanta is not None else (10000 if args.headless else 0)
     output = Path(args.output)
     nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
@@ -150,6 +154,8 @@ def main(argv=None):
             overrides['sim_operator_name'] = args.operator_name
         if args.sound_diagnostics is not None:
             overrides['sound_diagnostics'] = args.sound_diagnostics
+        if args.serial_tcp is not None:
+            overrides['serial_cable'] = True
         profile = replace(profile, **overrides)
         machine = OT715Machine(args.firmware, trace=trace, stop_at=args.stop_at, output_dir=output,
                               profile=profile, nvram=args.nvram or output / 'ot715.nv',
@@ -157,6 +163,9 @@ def main(argv=None):
                               audio_config={'enabled': not args.mute, 'playback': not args.headless,
                                             **({'volume': args.volume} if args.volume is not None else {})})
         machine.configure_host(host_settings)
+        if args.serial_tcp is not None:
+            address = machine.open_host_serial(args.serial_tcp)
+            print(f'[emulator] Native OT-715 wired serial: {address[0]}:{address[1]}', flush=True)
         from phoneemu.savestates import SlotStore
         states = SlotStore(machine, host_settings['save_state_directory'],
                            protected_inputs=(args.config, args.host_config))
@@ -195,6 +204,7 @@ def main(argv=None):
                         replacement = states.load()
                         from .state import dispose
                         old, machine = machine, replacement
+                        machine.adopt_host_serial(old)
                         machine.configure_host(host_settings)
                         if ui is not None: ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                         dispose(old)
@@ -255,6 +265,8 @@ def main(argv=None):
         errors = []
         cleanup = []
         if machine:
+            if machine.host_serial is not None:
+                cleanup.append(('close serial transport', machine.host_serial.close))
             cleanup.extend((('restore flash bus', machine.flash_bus.restore),
                             ('save NOR state', machine.flash.save),
                             ('capture display', lambda: machine.display.capture_if_dirty(machine.read))))

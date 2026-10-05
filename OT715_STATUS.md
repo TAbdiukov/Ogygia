@@ -1,11 +1,37 @@
 # OT-715 status
 
-Updated 2026-10-06 with corrected packed virtual factory identity. Original
+Updated 2026-10-06 with native Infrared initialization and wired AT access. Original
 ARM/Thumb firmware executes reset, RTOS, menus, graphics, Killer Expo and
 native persistent settings. Firmware is external and unchanged; cellular calls
 and live radio remain outside scope.
 
 ## Default policies and implemented corrections
+
+Both OT UART byte banks now have independent FIFOs/shifters, board-time
+deadlines, receive timeout, modem inputs and original split IRQ routing.
+Tools → Infrared executes the original SIREN/ILPR setup and reaches its native
+activation notice. Optical IrDA/IrCOMM host communication remains unsupported.
+Three native activation/already-active/deactivation cycles and active-state
+restoration exercise the phone's own timeout, close and visible notices. A
+test-only helper shortens the armed RTOS timer while preserving other deadlines;
+normal timeout settings are unchanged and their absolute time remains uncertain.
+An opt-in `--serial-tcp PORT` instead connects to the original wired UART0 AT
+route. Native AT, manufacturer/model/version/IMEI queries and another AT after
+complete save/load pass with and without SIM. The host supplies bytes only.
+Virtual cable inputs, missing factory bounds and fixed baud are guarded
+provisional board policy, disabled by default. Original firmware requires DSR
+and flushes early input before registering its callback; commands must follow
+that initialization. Old idle-only UART and preceding experimental cable
+archives are incompatible; native NOR storage is unaffected. See
+[connection and evidence](docs/devices/alcatel-ot715/ot715-infrared-at.md).
+Final serial checks passed 86 UART/host/state tests and 197 shared regressions,
+fresh SIM/no-SIM native AT, three Infrared expiry/reactivation cycles plus
+restored expiry, and native game/settings-persistence milestones. Rebuilt
+Debug/Release pass runtime self-tests and native OT/LG package smokes; all 135
+bundled source modules match the checkout. The initial broad OT run exposed
+stale mock interfaces, corrected and verified in 191 targeted tests. The final
+broad run was stopped at the user's request and remains incomplete; its
+partial progress is not a full-suite pass. Windows symlink cases remain skipped.
 
 The original `*#06#` getter reads eight packed identity bytes through native
 NOR query transactions. Its preceding ASCII virtual OTP began with terminator
@@ -19,7 +45,7 @@ Save states bind the corrected board policy and validate restored query data;
 preceding ASCII-board archives are incompatible. NOR deltas are not rewritten
 with a fabricated identifier. See [IMEI source and validation](docs/devices/alcatel-ot715/ot715-imei.md).
 All sixteen controlled native IMEI requests and OT game/persistence milestones
-pass. Debug/Release are rebuilt and installed. The final full suite records
+pass. The preceding IMEI publication rebuilt Debug/Release. That historical full suite recorded
 5,658 passes, 27 skips and three LG wall-budget failures; two pass unchanged
 on sequential rerun, while Composer remains unresolved. LG and generic source
 are unchanged; the evidence page records this limitation separately.

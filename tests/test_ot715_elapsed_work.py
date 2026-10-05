@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from ot715.clock import VirtualClock
+from ot715.async_serial import AsyncSerialPort
 from ot715.machine import OT715Machine
 from ot715.pacing import PHASE_HZ, bounded_board_ticks
 from ot715.profile import OT715Profile
@@ -31,6 +32,7 @@ def make_board(*, experimental=True, divisor=1, scale=1):
     machine.timing_mode = 'realtime'
     machine.time, machine._board_tick_debt = 0, 0
     machine.pending = None
+    machine.host_serial = None
     machine.poll_reads = SimpleNamespace(flush=lambda: None)
     machine.power_idle = DeviceClock(sleeping=False)
     machine.frame_timer = FrameTimer(offline=True)
@@ -40,6 +42,8 @@ def make_board(*, experimental=True, divisor=1, scale=1):
     machine.flash = DeviceClock(pending=None)
     machine.serial = DeviceClock(due=None, endpoint=DeviceClock(adc_due=None))
     machine.aux_serial = DeviceClock(tx_due=None, rx_due=None, pending_events=0, rx=[])
+    machine.async_serial = AsyncSerialPort(offline=True)
+    machine.wired_serial = AsyncSerialPort(offline=True, base=0x0600A000)
     machine.dsp = DeviceClock(frame_due=None, power_due=None, aux_power_due=None,
                               frame_requested=False)
     machine.dsp_mailbox = None
@@ -67,6 +71,7 @@ def test_normal_work_opportunity_bounds_only_experimental_elapsed_catchup(enable
     before = machine.timers.compare_ticks
     machine._advance_devices(None)
     assert machine.time == machine.frame_timer.ticks == phases
+    assert machine.async_serial.ticks == machine.wired_serial.ticks == phases
     assert machine.timers.compare_ticks == before + 1
     assert machine._board_tick_debt == 1733 - phases
     assert machine.timers.counter == phases * 6144 // 325

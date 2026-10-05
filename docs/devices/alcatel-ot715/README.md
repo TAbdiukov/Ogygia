@@ -37,7 +37,9 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 full virtual battery and guarded native fault reporting](ot715-virtual-battery.md).
 - [Deferred display timer130C and physical hash-key validation](ot715-display-timer-resource.md).
 - [Analog startup flags (`1107`)](ot715-analog-startup-flags.md).
-- [OT-715 A800 byte-port initialization](ot715-async-serial.md).
+- [OT-715 UART banks and Infrared initialization](ot715-async-serial.md).
+- [Native AT access through a localhost wired-serial bridge](ot715-infrared-at.md).
+- [Native wired accessory, guarded virtual cable and AT attachment](ot715-serial-accessory.md).
 - [OT-715 audio/output configuration](ot715-audio.md).
 - [OT-715 startup sequence synthesis and reference comparison](ot715-startup-audio.md).
 - [OT-715 diagnostic sound decline and durable request logs](ot715-sound-diagnostics.md).

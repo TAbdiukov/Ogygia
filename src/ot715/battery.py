@@ -70,8 +70,12 @@ class VirtualBattery:
             if machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 virtual battery original code changed at {address:#010x}')
         endpoint = machine.serial.endpoint
-        if (ANALOG_BATTERY_SAMPLE != 800 or endpoint.adc_samples !=
-                {0: ANALOG_BATTERY_SAMPLE, 2: ANALOG_ID_SAMPLE, 6: 1023}):
+        expected_samples = {0: ANALOG_BATTERY_SAMPLE, 2: ANALOG_ID_SAMPLE, 6: 1023}
+        if getattr(getattr(machine, 'profile', None), 'serial_cable', False):
+            # The separate optional cable detector owns ADC7. Its presence
+            # does not change the battery or ID inputs or permit other pins.
+            expected_samples[7] = 1023
+        if ANALOG_BATTERY_SAMPLE != 800 or endpoint.adc_samples != expected_samples:
             raise Trap('OT715 virtual battery requires its full virtual ADC input policy')
         # A restored conversion must keep its captured sample and deadline;
         # never resample or restart it when installing a reporting provider.

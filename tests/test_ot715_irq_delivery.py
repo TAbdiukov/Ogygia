@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from ot715.interrupts import InterruptController
+from ot715.async_serial import AsyncSerialPort
 from ot715.machine import OT715Machine
 from ot715.timers import Timers
 from ot715.dsp import DspControl
@@ -31,6 +32,7 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     machine.profile = SimpleNamespace(quantum=1, ticks_per_quantum=1, frame_interval=32,
                                       factory_resource_fallback=False, nor_deadline_clock=False)
     machine.timing_mode, machine.host_clock = 'deterministic', None
+    machine.host_serial = None
     machine.elapsed_work_pacing = False
     machine.poll_reads = SimpleNamespace(flush=lambda: None,
                                          begin_slice=lambda **kwargs: None)
@@ -47,6 +49,8 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     machine.flash = SimpleNamespace(advance=lambda ticks: None, pending=None)
     machine.serial = SimpleNamespace(advance=lambda ticks: None)
     machine.aux_serial = SimpleNamespace(advance=lambda ticks: None)
+    machine.async_serial = AsyncSerialPort(offline=True)
+    machine.wired_serial = AsyncSerialPort(offline=True, base=0x0600A000)
     machine.dsp = DspControl()
     machine.frame_timer = FrameTimer()
     machine.display = SimpleNamespace(refresh_surface=lambda: None)
@@ -62,6 +66,7 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
 
     assert machine.run(1) == "budget_exhausted"
     assert machine.dsp.ticks == 1
+    assert machine.async_serial.ticks == machine.wired_serial.ticks == 1
     assert machine.cpu.reg(15) == vector
     delivered = [fields for category, event, fields in events
                  if category == "irq" and event == "delivered"]

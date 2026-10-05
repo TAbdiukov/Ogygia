@@ -26,6 +26,8 @@ from .detection_resources import DETECTION_FIELDS, DetectionResourceGuard
 from .key_sound_resources import KEY_SOUND_FIELDS, KeySoundResourceGuard
 from .sim_idle_resources import SIM_IDLE_FIELDS, SimIdleResourceGuard
 from .display_timer_resources import DISPLAY_TIMER_FIELDS, DisplayTimerResourceGuard
+from .serial_accessory import (CABLE_FIELDS, CABLE_BAUD_FIELDS,
+                               SerialAccessoryGuard, SerialCableBaudGuard)
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
@@ -153,7 +155,8 @@ PANEL_PROFILE = bytes(8) + bytes((PANEL_LEVEL_COUNT,)) + bytes(10) + bytes((PANE
 # after1308's byte and keeps later1310..1314 halfwords aligned after the
 # six-byte1303 profile,1304 count, and new1309/130A delay/unit pair.
 # Hidden130B padding keeps the halfword stream fields aligned after130C.
-# This is not typed data: 1305/130B remain rejected by getter/length guards.
+# This is not typed data:1305 remains rejected;130B is exposed only for
+# the explicit virtual cable's guarded native fixed-baud setup.
 # Likewise, hidden1701 padding aligns the native1702 word after the bounded
 # sound table. Field1701 remains unknown and cannot expose its padding bytes.
 SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 2, (0x13, 0x0B): 1, (0x17, 0x01): 2}
@@ -205,6 +208,11 @@ class FactoryResourceFallback:
     """Install a read-only data extension for one known erased resource tail."""
     def __init__(self, machine):
         self.machine = machine
+        self._allowed_fields = {tag: dict(values) for tag, values in ALLOWED_FIELDS.items()}
+        if getattr(getattr(machine, 'profile', None), 'serial_cable', False):
+            self._allowed_fields[0x11].update(CABLE_FIELDS)
+            self._allowed_fields[0x13].update(CABLE_BAUD_FIELDS)
+        self._analog_values = self._allowed_fields[0x11]
         self.raw = machine.firmware.data
         self.active = False
         self.redirects = self.reads = self.length_reads = 0
@@ -388,7 +396,7 @@ class FactoryResourceFallback:
         analog_record = next(record for record in self.records if record['tag'] == 0x11)
         self.analog_fields = MappingProxyType({index: (analog_record['node'] + 4 + self._indices[0x11][index],
                                                       len(value))
-                                              for index, value in ANALOG_FIELDS.items()})
+                                              for index, value in self._analog_values.items()})
         self._analog_cache_bytes = self._expected_analog_cache()
         self._hooks = [machine._code_hook(self._redirect, REDIRECT_PC),
                        machine._code_hook(self._getter, GETTER_PC),
@@ -428,6 +436,12 @@ class FactoryResourceFallback:
         self.dsp_factory_block = DspFactoryBlockGuard(self)
         self.serial_baud = SerialBaudGuard(self)
         self.detection_resources = DetectionResourceGuard(self)
+        self.serial_accessory = (SerialAccessoryGuard(self)
+                                 if getattr(getattr(machine, 'profile', None), 'serial_cable', False)
+                                 else None)
+        self.serial_cable_baud = (SerialCableBaudGuard(self)
+                                  if getattr(getattr(machine, 'profile', None), 'serial_cable', False)
+                                  else None)
         self.key_sound_resources = KeySoundResourceGuard(self)
         self.sim_idle_resources = SimIdleResourceGuard(self)
         self.display_timer_resources = DisplayTimerResourceGuard(self)
@@ -451,7 +465,14 @@ class FactoryResourceFallback:
 
     def _build_records(self):
         parts, records, cursor = [], [], SYNTHETIC_BASE
-        for tag, fields in ALLOWED_FIELDS.items():
+        # Keep the baseline record builder's table source explicit. Tests use
+        # it to compare an earlier typed directory without modifying live RAM.
+        # Optional cable fields occupy existing compiled-metadata extents.
+        rows = {tag: dict(values) for tag, values in ALLOWED_FIELDS.items()}
+        if getattr(getattr(self.machine, 'profile', None), 'serial_cable', False):
+            rows[0x11].update(CABLE_FIELDS)
+            rows[0x13].update(CABLE_BAUD_FIELDS)
+        for tag, fields in rows.items():
             metadata = COMPILED_METADATA.get(tag)
             if metadata:
                 index_address, count = metadata
@@ -534,7 +555,7 @@ class FactoryResourceFallback:
                 raise Trap(f'OT715 factory resource fallback runtime metadata changed for tag {tag:#x}; '
                            'original lookup stopped')
         index = identifier & 255
-        if identifier != (tag << 8) | index or index not in ALLOWED_FIELDS[tag]:
+        if identifier != (tag << 8) | index or index not in self._allowed_fields[tag]:
             self.machine.trace('hle', 'factory_resource_unknown_field', tag=tag,
                                identifier=identifier, handle=handle, **self.machine.context())
             raise Trap(f'OT715 factory resource fallback has no typed value for resource {identifier:#06x} '
@@ -551,6 +572,10 @@ class FactoryResourceFallback:
             self.analog_delay.field(index, length=length)
         if tag == 0x11 and index in DETECTION_FIELDS:
             self.detection_resources.field(index, length=length)
+        if tag == 0x11 and index in CABLE_FIELDS:
+            if self.serial_accessory is None:
+                raise Trap('OT715 virtual cable thresholds require the explicit cable profile')
+            self.serial_accessory.field(index, length=length)
         if tag == 0x30:
             self.task_resources.field(identifier, length=length)
         if tag == 0x13 and index in OUTPUT_FIELDS:
@@ -565,6 +590,10 @@ class FactoryResourceFallback:
             self.dsp_factory_block.field(index, length=length)
         if tag == 0x13 and index in SERIAL_BAUD_FIELDS:
             self.serial_baud.field(length=length)
+        if tag == 0x13 and index in CABLE_BAUD_FIELDS:
+            if self.serial_cable_baud is None:
+                raise Trap('OT715 fixed-baud130B requires the explicit cable profile')
+            self.serial_cable_baud.field(length=length)
         if tag == 0x13 and index in SIM_IDLE_FIELDS:
             self.sim_idle_resources.field(index, length=length)
         if tag == 0x13 and index in DISPLAY_TIMER_FIELDS:
@@ -609,7 +638,7 @@ class FactoryResourceFallback:
             self.read_ids[key] = self.read_ids.get(key, 0) + 1
         self.machine.trace('hle', 'factory_resource_length' if length else 'factory_resource_read',
                            tag=tag, identifier=identifier, handle=handle,
-                           value=ALLOWED_FIELDS[tag][index].hex(), **self.machine.context())
+                           value=self._allowed_fields[tag][index].hex(), **self.machine.context())
 
     def _getter(self, uc, address, size, data):
         self._check_field(GETTER_PC, length=False)
@@ -877,7 +906,7 @@ class FactoryResourceFallback:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 synthetic analog runtime native-code guard failed at {address:#010x}')
         for index, (pointer, length) in self.analog_fields.items():
-            if self.machine.read(pointer, length) != ANALOG_FIELDS[index]:
+            if self.machine.read(pointer, length) != self._analog_values[index]:
                 raise Trap(f'OT715 synthetic analog field 0x{0x1100 + index:04x} changed from its bounded profile')
 
     @staticmethod
@@ -984,6 +1013,10 @@ class FactoryResourceFallback:
                     dsp_factory_block=self.dsp_factory_block.snapshot(),
                     serial_baud=self.serial_baud.snapshot(),
                     detection_resources=self.detection_resources.snapshot(),
+                    serial_accessory=(None if self.serial_accessory is None
+                                      else self.serial_accessory.snapshot()),
+                    serial_cable_baud=(None if self.serial_cable_baud is None
+                                       else self.serial_cable_baud.snapshot()),
                     key_sound_resources=self.key_sound_resources.snapshot(),
                     sim_idle_resources=self.sim_idle_resources.snapshot(),
                     display_timer_resources=self.display_timer_resources.snapshot(),
@@ -991,6 +1024,8 @@ class FactoryResourceFallback:
                     original_firmware_modified=False)
 
     def close(self):
+        if self.serial_cable_baud is not None: self.serial_cable_baud.close()
+        if self.serial_accessory is not None: self.serial_accessory.close()
         self.display_timer_resources.close()
         self.sim_idle_resources.close()
         self.key_sound_resources.close()

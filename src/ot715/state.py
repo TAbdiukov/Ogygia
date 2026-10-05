@@ -20,6 +20,8 @@ CLASSES = tuple('ot715.' + item for item in (
     'frame_timer.FrameTimer', 'audio.AudioControl', 'comparators.ComparatorBank',
     'memory_ranges.MemoryRangeControl', 'aux_serial.AuxSerialPort',
     'async_serial.AsyncSerialPort', 'input.Keypad', 'display.LCDWriteBus',
+    'serial_accessory.SerialAccessoryGuard', 'serial_accessory.SerialAccessoryPins',
+    'serial_accessory.SerialCableBaudGuard',
     'display.OT715Display', 'flash.NorFlash', 'flash._Operation',
     'flash_bus.FlashBus', 'flash_bus.FlashMapping', 'factory_resources.FactoryResourceFallback',
     'clock.VirtualClock', 'dsp_mailbox.DspMailbox', 'dsp_guard.DspMailboxGuard',
@@ -41,7 +43,8 @@ CLASSES = tuple('ot715.' + item for item in (
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
-                             'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait'),
+                             'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait',
+                             'host_serial'),
             'Devices': ('_gate_reads', 'trace_mmio', '_position_supported'),
             'InterruptController': ('_gate_counter',),
             'FrameTimer': ('command_ready',),
@@ -52,6 +55,11 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
 
 def configuration(machine):
     value = asdict(machine.profile)
+    # Historical idle/config-only archives lack UART FIFOs, live IRQ lines,
+    # and UART0 entirely. Reject them explicitly instead of inferring state.
+    value['asynchronous_serial_model'] = 'dual-pl010-byte-v1'
+    if machine.profile.serial_cable:
+        value['virtual_serial_cable'] = 'adc7-fullscale-fixed19200-cts-dsr-v1'
     # Default work rates/resolutions retain their archive configuration identity.
     # Timer0's independent domain is explicit, including with the new default:
     # older work-domain archives require an explicitly matching false profile.
@@ -147,6 +155,24 @@ def new_object(cls, machine):
 def after_load(machine):
     from .flash_identity import validate_restored_identity
     validate_restored_identity(machine)
+    if (machine.serial_accessory_pins is not None) != machine.profile.serial_cable:
+        raise ValueError('Saved OT715 virtual serial cable differs from the constructed profile')
+    if machine.serial_accessory_pins is not None:
+        machine.serial_accessory_pins.validate_state()
+        machine.factory_fallback.serial_accessory.validate()
+        baud = machine.factory_fallback.serial_cable_baud
+        baud.validate()
+        # Reset archives legitimately precede the native scatterload. Once
+        # this consumer has run, also bind its copied low driver instructions.
+        if baud._phase is not None or baud.loads or baud.applications:
+            baud.validate(copied=True)
+    for port, base, tx, rx in ((machine.wired_serial, 0x0600A000, 25, 24),
+                              (machine.async_serial, 0x0600A800, 27, 26)):
+        if port.BASE != base or port.offline != machine.profile.factory_resource_fallback:
+            raise ValueError('Saved OT715 UART differs from its constructed port/profile')
+        port.validate_state()
+        port.rebind_irq(irq_tx=lambda asserted, source=tx: machine.irq.set_line(source, asserted),
+                        irq_rx=lambda asserted, source=rx: machine.irq.set_line(source, asserted))
     if (machine.virtual_battery is not None) != machine.profile.factory_resource_fallback:
         raise ValueError('Saved OT715 virtual battery differs from its constructed backend')
     if machine.virtual_battery is not None:
@@ -251,6 +277,9 @@ def after_load(machine):
 
 
 def dispose(machine):
+    if machine.host_serial is not None:
+        machine.host_serial.close()
+        machine.host_serial = None
     machine.host_audio.close()
     if machine.virtual_battery is not None: machine.virtual_battery.close()
     if machine.sound_diagnostics is not None: machine.sound_diagnostics.close()

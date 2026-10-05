@@ -33,6 +33,8 @@ class OT715Profile:
     auto_power_on: bool = True
     sim_inserted: bool = False
     sim_operator_name: str = DEFAULT_OPERATOR_NAME
+    # Optional virtual wired accessory; original detector, UART and AT run.
+    serial_cable: bool = False
 
     def __post_init__(self):
         from .timers import Timers
@@ -53,6 +55,10 @@ class OT715Profile:
             raise ValueError('OT715 auto_power_on must be a boolean')
         if type(self.sim_inserted) is not bool:
             raise ValueError('OT715 sim_inserted must be a boolean')
+        if type(self.serial_cable) is not bool:
+            raise ValueError('OT715 serial_cable must be a boolean')
+        if self.serial_cable and not self.factory_resource_fallback:
+            raise ValueError('The OT715 virtual serial cable requires factory-resource HLE')
         if (not isinstance(self.sim_operator_name, str) or
                 not 1 <= len(self.sim_operator_name) <= 16 or
                 any(not 32 <= ord(char) <= 126 or char == '%' for char in self.sim_operator_name)):

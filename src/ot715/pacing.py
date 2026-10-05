@@ -62,6 +62,13 @@ def bounded_board_ticks(machine, debt, *, work_ticks=None):
     # deadlocks a DSP wait inside a masked handler that must return first.
     if not machine.aux_serial.pending_events & 2 and not machine.aux_serial.rx:
         deadlines.append((machine.aux_serial, 'rx_due'))
+    # UART wire progress belongs to the board clock. Stop elapsed catch-up at
+    # character/receive-timeout boundaries so the original ISR can consume its
+    # FIFO before another large host batch arrives. Reads do not advance it.
+    for name in ('async_serial', 'wired_serial'):
+        port = getattr(machine, name, None)
+        if port is not None:
+            deadlines += [(port, event) for event in ('tx_due', 'rx_due', 'rx_timeout_due')]
     if machine.dsp_mailbox is not None:
         deadlines += [(machine.dsp_mailbox, 'due'), (machine.dsp_mailbox, 'selftest_due')]
         if machine.dsp_mailbox.sound_publishable:

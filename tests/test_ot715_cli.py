@@ -73,7 +73,8 @@ def lifecycle(monkeypatch, tmp_path):
     state = SimpleNamespace(result='window_closed', run_error=None, init_error=None,
                             capture_error=None, save_error=None, traces=[], kwargs=None,
                             run_args=None, run_results=[], run_calls=[], ui=None, events=events,
-                            window_actions=[])
+                            window_actions=[], machines=[], serial_ports=[], serial_bridge=None,
+                            serial_open_error=None, serial_close_error=None, on_run=None)
     output = tmp_path / 'output'
 
     class Trace:
@@ -87,11 +88,33 @@ def lifecycle(monkeypatch, tmp_path):
         def close(self):
             events.append('trace_close')
 
+    class SerialBridge:
+        def __init__(self, port):
+            self.address = ('127.0.0.1', port or 49152)
+            self.connected = False
+            self.staging = bytearray()
+            self.close_calls = self.close_client_calls = 0
+
+        def close_client(self):
+            self.connected = False
+            self.staging.clear()
+            self.close_client_calls += 1
+            events.append('serial_client_close')
+
+        def close(self):
+            self.close_calls += 1
+            events.append('serial_close')
+            if state.serial_close_error is not None:
+                raise state.serial_close_error
+
     class Machine:
         def __init__(self, firmware, **kwargs):
             state.kwargs = kwargs
             if state.init_error is not None:
                 raise state.init_error
+            state.machines.append(self)
+            self.profile = kwargs['profile']
+            self.host_serial = None
             self.display = SimpleNamespace(capture_if_dirty=self.capture)
             self.keypad = object()
             self.sim_card = SimpleNamespace(inserted=kwargs['profile'].sim_inserted,
@@ -102,10 +125,27 @@ def lifecycle(monkeypatch, tmp_path):
         def configure_host(self, settings):
             state.host_settings = dict(settings)
 
+        def open_host_serial(self, port):
+            state.serial_ports.append(port)
+            if state.serial_open_error is not None:
+                raise state.serial_open_error
+            self.host_serial = state.serial_bridge = SerialBridge(port)
+            events.append('serial_open')
+            return self.host_serial.address
+
+        def adopt_host_serial(self, previous):
+            assert self.host_serial is None
+            if previous.host_serial is not None:
+                previous.host_serial.close_client()
+                self.host_serial, previous.host_serial = previous.host_serial, None
+                events.append('serial_adopt')
+
         def run(self, limit, **kwargs):
             state.run_args = (limit, kwargs)
             state.run_calls.append(state.run_args)
             events.append('run')
+            if state.on_run is not None:
+                state.on_run(self)
             if state.run_error is not None:
                 raise state.run_error
             return state.run_results.pop(0) if state.run_results else state.result
@@ -173,6 +213,160 @@ def test_ot_host_settings_apply_before_execution(lifecycle):
                             '--host-set', 'native_poll_cache=false') == 0
     assert lifecycle.host_settings['timing_mode'] == 'deterministic'
     assert lifecycle.host_settings['native_poll_cache'] is False
+
+
+def test_serial_tcp_is_opt_in_and_does_not_attach_an_accessory_by_default(lifecycle):
+    assert cli.build_parser().parse_args(['external.dat']).serial_tcp is None
+    assert lifecycle.invoke('--headless') == 0
+    assert lifecycle.kwargs['profile'].serial_cable is False
+    assert lifecycle.machines[0].host_serial is None
+    assert lifecycle.serial_ports == []
+
+
+@pytest.mark.parametrize('port', [0, 8765, 65535])
+def test_serial_tcp_enables_explicit_cable_and_closes_listener(lifecycle, capsys, port):
+    assert lifecycle.invoke('--headless', '--serial-tcp', str(port)) == 0
+    assert lifecycle.kwargs['profile'].serial_cable is True
+    assert lifecycle.serial_ports == [port]
+    assert lifecycle.serial_bridge.close_calls == 1
+    address = lifecycle.serial_bridge.address
+    assert f'Native OT-715 wired serial: {address[0]}:{address[1]}' in capsys.readouterr().out
+    assert lifecycle.events == ['serial_open', 'run', 'serial_close', 'flash_restore',
+                                'flash_save', 'display_capture', 'snapshot', 'trace_close']
+
+
+@pytest.mark.parametrize('port', [-1, 65536])
+def test_serial_tcp_rejects_out_of_range_ports_before_outputs(lifecycle, capsys, port):
+    with pytest.raises(SystemExit) as error:
+        lifecycle.invoke('--serial-tcp', str(port))
+    assert error.value.code == 2
+    assert '--serial-tcp must be from 0 through 65535' in capsys.readouterr().err
+    assert lifecycle.events == []
+    assert lifecycle.kwargs is None
+    assert not lifecycle.output.exists()
+
+
+def test_serial_tcp_does_not_silently_enable_factory_hle_in_strict_mode(lifecycle):
+    assert lifecycle.invoke('--headless', '--serial-tcp', '0',
+                            '--no-factory-resource-fallback') == 1
+    assert lifecycle.kwargs is None
+    assert lifecycle.serial_ports == []
+    assert 'virtual serial cable requires factory-resource HLE' in lifecycle.summary()['result']
+    assert lifecycle.events == ['trace_close']
+
+
+def test_serial_listener_failure_preserves_storage_and_closes_trace(lifecycle):
+    lifecycle.serial_open_error = OSError('endpoint already in use')
+    assert lifecycle.invoke('--serial-tcp', '8765') == 1
+    assert lifecycle.serial_ports == [8765]
+    assert lifecycle.serial_bridge is None
+    assert lifecycle.run_calls == []
+    assert lifecycle.ui is None
+    assert lifecycle.events == ['flash_restore', 'flash_save', 'display_capture',
+                                'snapshot', 'trace_close']
+    assert lifecycle.summary()['result'] == 'endpoint already in use'
+
+
+def test_serial_close_failure_does_not_skip_other_shutdown_work(lifecycle):
+    lifecycle.serial_close_error = OSError('serial close unavailable')
+    assert lifecycle.invoke('--serial-tcp', '0') == 1
+    assert lifecycle.serial_bridge.close_calls == 1
+    assert lifecycle.events == ['serial_open', 'run', 'serial_close', 'flash_restore',
+                                'flash_save', 'display_capture', 'window_close',
+                                'snapshot', 'trace_close']
+    assert 'close serial transport: serial close unavailable' in lifecycle.summary()['result']
+
+
+def test_serial_listener_moves_to_loaded_machine_and_discards_only_host_staging(
+        lifecycle, monkeypatch):
+    import phoneemu.savestates
+    import ot715.state
+
+    class Store:
+        def __init__(self, machine, directory, **kwargs):
+            self.machine, self.slot = machine, 1
+
+        def load(self):
+            replacement = cli.OT715Machine('external.dat', **lifecycle.kwargs)
+            assert replacement.host_serial is None
+            self.machine = replacement
+            return replacement
+
+    def dispose(machine):
+        assert machine is lifecycle.machines[0]
+        assert machine.host_serial is None
+        assert lifecycle.serial_bridge.close_calls == 0
+        lifecycle.events.append('dispose')
+
+    def on_run(machine):
+        bridge = lifecycle.serial_bridge
+        if len(lifecycle.run_calls) == 1:
+            assert machine.host_serial is bridge
+            bridge.connected = True
+            bridge.staging.extend(b'old host command')
+        else:
+            assert machine is lifecycle.machines[1]
+            assert machine.host_serial is bridge
+            assert not bridge.connected and bridge.staging == bytearray()
+            assert bridge.close_client_calls == 1 and bridge.close_calls == 0
+
+    monkeypatch.setattr(phoneemu.savestates, 'SlotStore', Store)
+    monkeypatch.setattr(ot715.state, 'dispose', dispose)
+    lifecycle.on_run = on_run
+    lifecycle.run_results = ['load_state_requested', 'window_closed']
+    assert lifecycle.invoke('--serial-tcp', '0', '--host-set',
+                            'timing_mode="deterministic"') == 0
+    assert lifecycle.serial_ports == [0]
+    assert lifecycle.serial_bridge.close_calls == 1
+    assert lifecycle.host_settings['timing_mode'] == 'deterministic'
+    assert lifecycle.ui.savestates.machine is lifecycle.machines[1]
+    assert lifecycle.events.index('serial_adopt') < lifecycle.events.index('window_rebind')
+    assert lifecycle.events.index('dispose') < lifecycle.events.index('serial_close')
+
+
+def test_failed_state_load_keeps_current_serial_connection_and_machine(lifecycle, monkeypatch):
+    import phoneemu.savestates
+    import ot715.state
+
+    class Store:
+        def __init__(self, machine, directory, **kwargs):
+            self.machine, self.slot = machine, 1
+
+        def load(self):
+            raise ValueError('invalid UART state')
+
+    def on_run(machine):
+        bridge = lifecycle.serial_bridge
+        assert machine is lifecycle.machines[0] and machine.host_serial is bridge
+        if len(lifecycle.run_calls) == 1:
+            bridge.connected = True
+            bridge.staging.extend(b'pending host input')
+        else:
+            assert bridge.connected and bridge.staging == b'pending host input'
+            assert bridge.close_calls == bridge.close_client_calls == 0
+
+    monkeypatch.setattr(phoneemu.savestates, 'SlotStore', Store)
+    monkeypatch.setattr(ot715.state, 'dispose', lambda machine: pytest.fail(
+        'Failed state validation must not dispose the running machine'))
+    lifecycle.on_run = on_run
+    lifecycle.run_results = ['load_state_requested', 'window_closed']
+    assert lifecycle.invoke('--serial-tcp', '0') == 0
+    assert lifecycle.ui.notice == 'Save state failed: invalid UART state'
+    assert len(lifecycle.machines) == 1
+    assert lifecycle.serial_bridge.close_calls == 1
+    assert lifecycle.serial_bridge.close_client_calls == 0
+    assert 'serial_adopt' not in lifecycle.events and 'window_rebind' not in lifecycle.events
+
+
+@pytest.mark.parametrize('selection', [[], ['--machine', 'lg-w5200']])
+def test_lg_loader_rejects_ot715_serial_tcp_option(monkeypatch, selection):
+    monkeypatch.setattr(lg_cli, 'RuntimeSession', lambda *args, **kwargs:
+                        pytest.fail('OT-only serial flag must not start an LG session'))
+    monkeypatch.setattr(cli, 'main', lambda argv:
+                        pytest.fail('Serial flag must not change the selected device'))
+    with pytest.raises(SystemExit) as error:
+        lg_cli.main([*selection, 'external.bif', '--headless', '--serial-tcp', '0'])
+    assert error.value.code == 2
 
 
 @pytest.mark.parametrize('save_error', [None, OSError('cannot save phone state')])
