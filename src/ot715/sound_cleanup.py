@@ -32,13 +32,19 @@ class SoundCleanupGuard:
         self.delegates_key_cleanup = install_hooks
         self.hooks = [self.machine._code_hook(observer, pc) for observer, pc in (
             (self.parameter, self.ENTRY), (self.copied, self.COPIED),
-            (self.returned, self.RETURN))] if install_hooks else []
+            (self.returned, self.RETURN), (self.returned, 0x03C0461E))] if install_hooks else []
 
     def _key_cleanup(self):
         if not self.delegates_key_cleanup:
             return None
         mailbox = getattr(self.machine, 'dsp_mailbox', None)
-        stream = getattr(getattr(mailbox, 'guard', None), 'key_sound_stream', None)
+        guard = getattr(mailbox, 'guard', None)
+        melody = getattr(guard, 'melody_stream', None)
+        if melody is not None and melody.starts and (melody.phase != 'idle'
+                or melody.cleanup.candidate is not None or melody.cleanup.queued
+                or melody.cleanup.inflight is not None):
+            return melody.cleanup
+        stream = getattr(guard, 'key_sound_stream', None)
         return stream.cleanup if stream is not None and stream.starts else None
 
     def validate(self):

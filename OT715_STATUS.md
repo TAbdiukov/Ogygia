@@ -1,11 +1,35 @@
 # OT-715 status
 
-Updated 2026-10-06 with native Infrared initialization and wired AT access. Original
+Updated 2026-10-06 with native SEQ ringtone previews and sound evidence. Original
 ARM/Thumb firmware executes reset, RTOS, menus, graphics, Killer Expo and
 native persistent settings. Firmware is external and unchanged; cellular calls
 and live radio remain outside scope.
 
 ## Default policies and implemented corrections
+
+Native Sounds previews now reach original resource reads, DSP transport and
+polyphonic host PCM for checked SEQ files. The preceding diagnostic policy
+rejected all later streams; strict mode then rejected later04F5/tagged setup.
+A separate OT-only descriptor/ring/generation endpoint fixes those boundaries
+and preserves native dwell, volume property, cancellation, B7, STOP, RELEASE
+and queue cleanup. Circus natural completion and Latinos→Zouk→C cancellation
+pass; partial-transfer and pending-playback archives preserve guest state.
+All24 original SEQ resources have bounded approximate synthesis plans. Original
+DSP timbres/default instruments and launch/prebuffer semantics remain unknown;
+output is explicitly approximate with the existing provisional EOF epoch.
+Ten IAL melodies decode against the original native exporter, but their missing
+1707 tone table/oscillator path is not implemented. Twelve VOX payloads are
+framed, with codec/rate unresolved. Startup PCM remains unchanged; reference
+recordings are never replayed. See [preview evidence and validation](docs/devices/alcatel-ot715/ot715-ringtone-previews.md)
+and [resource coverage](docs/devices/alcatel-ot715/ot715-ringtone-assets.md).
+
+Final sound checks:339 affected tests pass without skips; the earlier complete
+suite passes6,015 with27 documented skips and precedes the last narrow DATA
+cancellation correction. Final-source fresh native game, save/load and cold NOR
+persistence pass, followed by Debug/Release runtime self-tests and eight bounded
+OT/LG package smokes. Both executable builds are installed in their usual
+folders; the startup recording hash is unchanged. See the preview evidence for
+the exact validation scopes and retained audio limitations.
 
 Both OT UART byte banks now have independent FIFOs/shifters, board-time
 deadlines, receive timeout, modem inputs and original split IRQ routing.
@@ -172,7 +196,7 @@ recordings are neither bundled nor directly played back.
 Diagnostic sound defaults on: unsupported non-startup requests take checked
 original error paths before allocation/DSP ownership and are recorded in
 rotating `sound-errors.jsonl`. `--no-sound-diagnostics` selects the strict route,
-which still exposes post-DATA action 6 and scalar 170C/170F boundaries. Structural
+which still exposes unproved generated-tone/VOX and scalar170C/170F boundaries. Structural
 and unproved requests remain strict. Home long-C shutdown liveness is unproven.
 
 The shared menu supports firmware opening, per-device language guidance,
@@ -181,6 +205,20 @@ and five save-state slots (F2 save/F3 next/F4 load). OT C/Phone sit beside Down.
 Allow any input defaults off; OT native direct typing remains unestablished.
 
 ## Validation and next work
+
+Current ringtone validation passes339 final-source affected cases with zero
+skips, including the correction for native cancellation while its own DATA
+transfer is still pending. The original transfer completes before queued STOP;
+no transaction is discarded. Separate Circus/Zouk mid-transfer cancellation
+passes and ends idle, alongside natural EOF and restored native continuation.
+The broad repository run passes6015 cases,27 skipped,zero failed in1813.06s;
+it predates that final narrow guard correction, and is not a final-source
+full-suite claim. Optional native exports account for23 skips and Windows
+symlink privilege for4. Shared PCM/LG/core source was unchanged by the final
+correction. Final native/package outcomes are in the preview evidence.
+Long-score synchronous synthesis can still pause the host UI (measured Circus
+7.10s/Schubert16.58s, plus sink cost); no new performance gain is claimed.
+
 
 Historical audit/V2 checks passed 274 cases (one full boot deferred) for profiles/NOR/waits/
 pacing/archive policy and 143 cases for causal observation, source-zero state,

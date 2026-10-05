@@ -655,6 +655,7 @@ class OT715Machine(CoreMachine):
             self._audio_resume_pending = False
             if self.dsp_mailbox is not None:
                 self.dsp_mailbox.guard.sound_endpoint.resume_audio()
+                self.dsp_mailbox.guard.melody_stream.resume_audio()
         for _ in range(max_quanta):
             if ui and not ui.pump():
                 return 'window_closed'

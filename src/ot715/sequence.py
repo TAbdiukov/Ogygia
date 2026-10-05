@@ -7,6 +7,10 @@ bits 5..8 select a channel, bits 9..15 pitch; parameter bits 6..15 are note
 duration, bits 0..5 velocity; opcode 16hex waits;
 opcode 3 selects an instrument and opcode 4 its channel volume. These agree with
 Alcatel's contemporary SEQ description (US6525256B2) and the supplied recording.
+The primary Alcatel MSEQ_FORMAT submission SP-000690, sections3.4.2/4.1.3,
+identifies opcode1B as an eleven-bit positive relative time base (RTB).
+PlayNote gates are operand * RTB * absolute timebase; Delay16 uses only the
+absolute timebase. Original Chimes/Escape data independently fit those rules.
 
 The 24-bit timebase propagated by the ARM parser into packet 04F5 is interpreted
 as microseconds per sequence tick. In the startup resource, 24 * 5208 = 124992
@@ -56,7 +60,7 @@ class SequenceNote:
     volume: int
     velocity: int
     start_tick: int
-    duration_ticks: int
+    duration_ticks: int  # Absolute-timebase ticks: native gate operand * active RTB.
 
     @property
     def family(self):
@@ -100,6 +104,10 @@ def decode_sequence(data: bytes, *, tick_microseconds: int) -> SequenceScore:
     The caller supplies the original native 04F5 timebase. Consecutive PlayNote
     commands share a start time, including different pitches on the same
     channel; a channel is an instrument selection, not a monophonic voice.
+    The active relative timebase defaults to1 and changes globally for following
+    notes at opcode1B. It never changes the absolute Delay16 timeline or notes
+    already sounding. The normalized duration_ticks field is in absolute ticks,
+    so callers must not multiply it by RTB a second time.
     Instrument and volume must be supplied before a channel's first note;
     otherwise their reset values have not been established by this subset.
     """
@@ -111,6 +119,7 @@ def decode_sequence(data: bytes, *, tick_microseconds: int) -> SequenceScore:
     instruments, volumes = {}, {}
     notes, controls = [], []
     tick = position = 0
+    relative_time_base = 1
     ended = False
     while position < len(words):
         word = words[position]
@@ -130,7 +139,8 @@ def decode_sequence(data: bytes, *, tick_microseconds: int) -> SequenceScore:
             parameter = words[position]
             position += 1
             notes.append(SequenceNote(channel, value, instruments[channel], volumes[channel],
-                                      parameter & 63, tick, parameter >> 6))
+                                      parameter & 63, tick,
+                                      (parameter >> 6) * relative_time_base))
             if len(notes) > MAX_NOTES:
                 raise ValueError('SEQ note count exceeds the bounded decoder')
         elif opcode == 3:
@@ -146,10 +156,13 @@ def decode_sequence(data: bytes, *, tick_microseconds: int) -> SequenceScore:
             if tick * tick_microseconds > MAX_DURATION_US:
                 raise ValueError('SEQ duration exceeds the bounded decoder')
         elif opcode == 0x1B:
-            # Startup 003B is retained for the renderer's model guard. Its DSP
-            # resource/allocation semantics are not needed to decode notes.
+            # MSEQ_FORMAT Fig18: the positive eleven-bit argument is the new
+            # RTB value directly, not a divisor, exponent or channel selector.
+            # The supported dump's Chimes11*2=22/Escape1*23=23 gates precede
+            # unchanged absolute waits24, corroborating the primary format.
             if not argument:
-                raise ValueError('SEQ zero system control is outside the verified subset')
+                raise ValueError('SEQ zero relative time base is forbidden by the original format')
+            relative_time_base = argument
             controls.append(SequenceControl(opcode, argument, tick))
         else:
             raise ValueError(f'Unsupported OT-715 SEQ opcode {opcode:#04x} at word {position - 1}')

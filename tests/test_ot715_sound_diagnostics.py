@@ -183,6 +183,107 @@ def test_native_volume_error_precedes_request_allocation(diagnostic):
     assert json.loads(manager.log_path.read_text())['request'] == dict(index=4, first_level=5, second_level=6)
 
 
+def test_preview_volume_uses_original_event190f_packet_and_native_idle_cache(diagnostic):
+    machine, manager = diagnostic
+    packet = 0x03000400
+    allocated, published = [], []
+    machine.write(0x0307EC14, (0x1234).to_bytes(2, 'little'))
+    machine.write(0x0307EC18, (0x5678).to_bytes(2, 'little'))
+    protected = machine.read(0x03A00000, len(machine.firmware.data))
+
+    def allocate(uc, address, size, data):
+        # Only the fixture's uninitialised RTOS allocator boundary is supplied.
+        # Firmware writes every packet field and makes the original post call.
+        allocated.append(tuple(machine.cpu.reg(index) for index in (0, 1, 2)))
+        machine.write(machine.cpu.reg(3), packet.to_bytes(4, 'little'))
+        machine.cpu.return_call(0)
+
+    def publish(uc, address, size, data):
+        published.append((machine.cpu.reg(0), machine.read(packet, 19)))
+        machine.cpu.return_call(0)
+
+    hooks = [machine._code_hook(allocate, 0x03C38BAE),
+             machine._code_hook(publish, 0x03C38B54)]
+    try:
+        assert invoke(machine, 0x03C05A0A, manager.VOLUME_CALLER, 0, 6, 3) == 0
+    finally:
+        for hook in hooks:
+            machine.uc.hook_del(hook)
+    assert allocated == [(0x03C46744, 19, 0)]
+    assert len(published) == 1 and published[0][0] == packet
+    assert published[0][1][8:12] == bytes.fromhex('34127856')
+    assert published[0][1][16:19] == bytes((0, 6, 3))
+    assert manager.declined == 0 and not manager.log_path.exists()
+
+    # The real event consumer maps index0 to context0 and retains both levels
+    # while idle. No synth gain, completion, ramp timer or source is supplied.
+    def request(uc, address, size, data):
+        machine.write(machine.cpu.reg(1), packet.to_bytes(4, 'little'))
+        machine.cpu.return_call(0)
+
+    def state(uc, address, size, data):
+        machine.write(machine.cpu.reg(1), b'\0')
+        machine.cpu.return_call(0)
+
+    def boundary(uc, address, size, data):
+        machine.cpu.return_call(0)
+
+    hooks = [machine._code_hook(request, 0x03C383FC),
+             machine._code_hook(state, 0x03C383D8),
+             machine._code_hook(boundary, 0x03C38BC0),
+             machine._code_hook(boundary, 0x03C02EBE)]
+    before = machine.read(0x0307EB84, 0x90)
+    try:
+        assert invoke(machine, 0x03C04D42, 0x00100005) == 0
+    finally:
+        for hook in hooks:
+            machine.uc.hook_del(hook)
+    expected = before[:0x80] + bytes((6, 3)) + before[0x82:]
+    assert machine.read(0x0307EB84, 0x90) == expected
+    assert machine.read(0x03A00000, len(machine.firmware.data)) == protected
+
+
+@pytest.mark.parametrize('values', [(0, 5, 3), (0, 6, 2), (1, 6, 3), (8, 0, 0)])
+def test_other_valid_volume_requests_retain_diagnostic_decline(diagnostic, values):
+    machine, manager = diagnostic
+    assert invoke(machine, 0x03C05A0A, manager.VOLUME_CALLER, *values) == 0x10004402
+    assert manager.declined == 1
+
+
+@pytest.mark.parametrize('values,status', [((9, 6, 3), 0x10004402),
+                                         ((0, 7, 3), 0x10004409),
+                                         ((0, 6, 7), 0x10004409)])
+def test_invalid_volume_uses_original_argument_errors(diagnostic, values, status):
+    machine, manager = diagnostic
+    assert invoke(machine, 0x03C05A0A, manager.VOLUME_CALLER, *values) == status
+    assert manager.declined == 0 and not manager.log_path.exists()
+
+
+def test_preview_volume_rejects_changed_native_prologue_values(diagnostic):
+    machine, manager = diagnostic
+    machine.cpu.branch(manager.VOLUME_PC | 1)
+    machine.cpu.set_reg(13, 0x03001EE8)
+    machine.cpu.set_reg(14, manager.VOLUME_CALLER)
+    for index, value in ((0, 0), (1, 6), (2, 3), (5, 0), (6, 5), (7, 3)):
+        machine.cpu.set_reg(index, value)
+    machine.write(0x03001EFC, manager.VOLUME_CALLER.to_bytes(4, 'little'))
+    before = machine.cpu.snapshot()
+    with pytest.raises(Trap, match='preview volume prologue'):
+        manager.volume(None, manager.VOLUME_PC, 2, None)
+    assert machine.cpu.snapshot() == before
+    assert manager.declined == 0 and not manager.log_path.exists()
+
+
+@pytest.mark.parametrize('address', [0x03C05B14, 0x03C46744, 0x03C46574, 0x03C04D42])
+def test_preview_volume_rejects_changed_native_post_or_consumer_contract(diagnostic, address):
+    machine, manager = diagnostic
+    original = machine.read(address, 1)
+    machine.write(address, bytes((original[0] ^ 1,)))
+    with pytest.raises(Trap, match='preview volume contract'):
+        invoke(machine, 0x03C05A0A, manager.VOLUME_CALLER, 0, 6, 3)
+    assert manager.declined == 0 and not manager.log_path.exists()
+
+
 def test_repeated_request_is_durable_even_without_sound_trace_and_rotates(diagnostic):
     machine, manager = diagnostic
     manager.MAX_LOG_BYTES = 1

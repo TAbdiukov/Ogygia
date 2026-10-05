@@ -143,12 +143,29 @@ class HostAudio:
 
     def firmware_pcm(self, pcm, sample_rate, *, channel=0, level=1.0):
         """Render decoded mono signed-16-bit little-endian guest PCM."""
+        return self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
+                                  max_seconds=5)
+
+    def firmware_pcm_clip(self, pcm, sample_rate, *, channel=0, level=1.0):
+        """Submit one complete decoded clip, bounded to sixty seconds.
+
+        A complete score is one asynchronous mixer Sound. Splitting it into
+        immediate calls to firmware_pcm would replace its channel repeatedly
+        and leave only the last chunk audible. Devices retain ownership of
+        start, stop, completion and save-state phase; this host-only sink never
+        derives an emulated deadline or hardware response from playback.
+        """
+        return self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
+                                  max_seconds=60)
+
+    def _firmware_pcm(self, pcm, sample_rate, *, channel, level, max_seconds):
         if not isinstance(pcm, (bytes, bytearray)) or len(pcm) % 2:
             raise ValueError('Firmware PCM must contain complete signed-16-bit little-endian samples')
         if not isinstance(sample_rate, int) or not 8000 <= sample_rate <= 96000:
             raise ValueError('Firmware sample rate must be from 8000 through 96000')
-        if len(pcm) > sample_rate * 2 * 5:
-            raise ValueError('Submit firmware PCM in chunks of at most five seconds')
+        if len(pcm) > sample_rate * 2 * max_seconds:
+            limit = 'five' if max_seconds == 5 else 'sixty'
+            raise ValueError(f'Submit firmware PCM in chunks of at most {limit} seconds')
         if not math.isfinite(level) or not 0 <= level <= 1:
             raise ValueError('Firmware PCM level must be between zero and one')
         source = array('h')

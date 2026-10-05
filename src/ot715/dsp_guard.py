@@ -3,6 +3,7 @@ from phoneemu.errors import Trap
 from .dsp_mailbox import DspMailbox
 from .sound_endpoint import SoundEndpoint
 from .key_sound_stream import KeySoundStream
+from .melody_stream import MelodyStream
 from .dsp_boot_stream import (WAKE_START, WAKE_SOURCES, RADIO_AFTER_WAKE, validate_wake,
                               validate_wake_code, validate_radio_after_wake, clock_valid)
 from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKET, PACKET_BYTES
@@ -214,6 +215,7 @@ class DspMailboxGuard:
         self.radio_reset_consumed = 0
         self.sound_endpoint = SoundEndpoint(machine)
         self.key_sound_stream = KeySoundStream(machine, self)
+        self.melody_stream = MelodyStream(machine, self)
         self.transmitted_words = {}
 
     def refresh_stream_lifecycle_code(self):
@@ -232,6 +234,8 @@ class DspMailboxGuard:
 
     def __call__(self, packet):
         packet = tuple(packet)
+        if self.melody_stream.handles(packet):
+            return self.melody_stream.validate(packet, self.transmitted_words)
         if self.key_sound_stream.handles(packet):
             return self.key_sound_stream.validate(packet, self.transmitted_words)
         if packet not in self.COMMANDS and not DspMailbox.is_stream_data(packet):
@@ -436,6 +440,9 @@ class DspMailboxGuard:
         return True
 
     def staged(self, packet):
+        if self.melody_stream.handles(packet):
+            self.melody_stream.submitted(packet, self.transmitted_words)
+            return
         if self.key_sound_stream.handles(packet):
             self.key_sound_stream.submitted(packet, self.transmitted_words)
             return
@@ -506,6 +513,10 @@ class DspMailboxGuard:
             self.parameter_inflight = (tuple(packet), pointer)
 
     def completed(self, packet):
+        if self.melody_stream.handles(packet):
+            self.melody_stream.completed(packet)
+            self.transmitted_words.clear()
+            return
         if self.key_sound_stream.handles(packet):
             self.key_sound_stream.completed(packet)
             self.transmitted_words.clear()
@@ -811,6 +822,9 @@ class DspMailboxGuard:
         return self.sound_endpoint.receive(packet)
 
     def reply_acknowledged(self, packet):
+        if self.melody_stream.reply_pending and tuple(packet) == self.melody_stream.terminal:
+            self.melody_stream.ack(packet)
+            return
         if self.key_sound_stream.reply_pending:
             self.key_sound_stream.ack(packet)
             return

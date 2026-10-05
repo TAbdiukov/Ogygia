@@ -42,6 +42,8 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [Native wired accessory, guarded virtual cable and AT attachment](ot715-serial-accessory.md).
 - [OT-715 audio/output configuration](ot715-audio.md).
 - [OT-715 startup sequence synthesis and reference comparison](ot715-startup-audio.md).
+- [Native ringtone preview path, fixes and remaining sound boundaries](ot715-ringtone-previews.md).
+- [Ringtone resource inventory, IAL decoder and approximate instruments](ot715-ringtone-assets.md).
 - [OT-715 diagnostic sound decline and durable request logs](ot715-sound-diagnostics.md).
 - [OT-715 original sequence fields and DSP tuning tables](ot715-sequence.md).
 - [OT-715 C300 auxiliary serial configuration](ot715-aux-serial.md).

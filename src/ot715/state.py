@@ -34,10 +34,10 @@ CLASSES = tuple('ot715.' + item for item in (
     'analog_control.AnalogControlGuard', 'analog_delay.AnalogDelayGuard',
     'output_resources.OutputResourceGuard', 'sound_resources.SoundResourceGuard',
     'sound_feature.SoundFeatureGuard', 'sound_cleanup.SoundCleanupGuard',
-    'key_sound_cleanup.KeySoundCleanupGuard', 'dsp_factory_block.DspFactoryBlockGuard',
+    'key_sound_cleanup.KeySoundCleanupGuard', 'melody_cleanup.MelodyCleanupGuard', 'dsp_factory_block.DspFactoryBlockGuard',
     'serial_baud.SerialBaudGuard', 'detection_resources.DetectionResourceGuard',
     'key_sound_resources.KeySoundResourceGuard', 'sim_idle_resources.SimIdleResourceGuard',
-    'key_sound_stream.KeySoundStream', 'sound_endpoint.SoundEndpoint',
+    'key_sound_stream.KeySoundStream', 'sound_endpoint.SoundEndpoint', 'melody_stream.MelodyStream',
     'display_timer_resources.DisplayTimerResourceGuard',
 ))
 EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
@@ -50,7 +50,8 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FrameTimer': ('command_ready',),
             'OT715Display': ('_gui_pointer_dirty', '_gui_pointer_generation',
                             '_gui_pointer_regions', '_gui_pointer_cached'),
-            'FactoryResourceFallback': ('raw',)}
+            'FactoryResourceFallback': ('raw',),
+            'MelodyStream': ('_resources', '_plans', 'hooks')}
 
 
 def configuration(machine):
@@ -271,9 +272,10 @@ def after_load(machine):
             # until its first run, after a successful installation retires
             # the previous mixer owner; failed loads leave that owner intact.
             machine._audio_resume_pending = (machine.dsp_mailbox.sound_due is not None
-                                              and endpoint.reply_pending)
+                                              and (endpoint.reply_pending or guard.melody_stream.reply_pending))
         else:
             endpoint.resume_audio()
+            guard.melody_stream.resume_audio()
 
 
 def dispose(machine):

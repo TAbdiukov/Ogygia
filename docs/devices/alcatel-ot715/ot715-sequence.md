@@ -49,6 +49,30 @@ matching the supplied raw recording's onset spacing. The full score is
 3.051888 seconds, including its final silent wait. This scalar does not establish
 the ARM CPU, kernel or DSP sample frequency.
 
+**CONFIRMED primary-format definition; STRONG INFERENCE for the stored OT
+tracks:** Alcatel's [MSEQ submission](https://www.3gpp.org/ftp/TSG_SA/TSG_SA/TSGS_10/Docs/PDF/SP-000690.pdf)
+section3.4.2/Figure18 identifies opcode1B's eleven-bit argument as a positive
+relative timebase, default1. Section4.1.3 distinguishes note gates
+`duration_operand * RTB * ATB` from opcode16 delays in ATB alone. Changing RTB
+affects following notes across channels, rather than already sounding notes.
+
+The raw catalogue supplies discriminating examples: Chimeshigh/low use
+RTB2 with gate operand11 before absolute wait24; Escape uses RTB23 with operand1
+before wait24. Ding uses RTB320 and operand1; Claps and the four-note Chord
+resources use RTB5 and operand1. Multiplication preserves these intended
+gate/wait relationships; division, exponent interpretation or globally changing
+the tick scalar would not. All 24 resources use one positive RTB command,
+with values1,2,5,23,320. The original ARM parameter packer emits RTB1 for keys.
+
+`SequenceNote.duration_ticks` is normalized into absolute ticks once by the
+decoder. The renderer and stream deadline code must not apply RTB again.
+Diagnostic inventory also retains `duration_operand` and `relative_time_base`
+beside the normalized gate. Zero remains forbidden, and unrelated unsupported
+opcodes remain errors. Total end ticks of the stored scores are unchanged
+because their final waits outlast the gates; this correction restores note
+articulation and overlap rather than accelerating a melody's tempo. The startup
+resource uses RTB1, preserving its 3.051888-second score and existing PCM.
+
 **CONFIRMED numeric identity:** raw `5EA72A..5EA741` contains twelve unsigned
 little-endian halfwords equal to C4..B4 frequencies rounded in Q16kilohertz.
 Multiplication by 1000/65536 yields 261.627197 Hz for C4 and 440.002441 Hz for A4.
@@ -73,3 +97,5 @@ read its actual tuning table and execute the original native parameter packer
 with a nonzero synthetic factory row. These are decoder tests, not a claim of
 electrical DSP fidelity or recovered patches. Instrument and volume must be
 established before a note; unsupported opcodes and malformed endings stop.
+Additional tests cover future-only/global RTB changes, the full positive
+eleven-bit value, bounds after gate scaling, and original Chimes/Escape bytes.

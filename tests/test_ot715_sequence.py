@@ -96,7 +96,7 @@ def test_ending_in_note_parameter_is_not_a_command_boundary():
     (section(0x01FE, 0), 5000, 'follows'),
     (section(0x003B), 5000, 'lacks'),
     (section(0x16, 0x01FE), 5000, 'zero wait'),
-    (section(0x1B, 0x01FE), 5000, 'zero system'),
+    (section(0x1B, 0x01FE), 5000, 'zero relative'),
     (section((2000 << 5) | 0x16, 0x01FE), 60000, 'duration'),
     (section(instrument(0, 8), volume(0, 73), *note(0, 58, 1000, 55), 0x01FE),
      60001, 'release'),
@@ -104,6 +104,51 @@ def test_ending_in_note_parameter_is_not_a_command_boundary():
 def test_unverified_or_unbounded_sequence_inputs_stop_explicitly(data, clock, reason):
     with pytest.raises(ValueError, match=reason):
         decode_sequence(data, tick_microseconds=clock)
+
+
+def test_relative_time_base_scales_only_future_note_gates_across_channels():
+    score = decode_sequence(section(instrument(0, 8), volume(0, 60),
+        instrument(1, 32), volume(1, 60), (2 << 5) | 0x1B,
+        *note(0, 60, 3, 50), (4 << 5) | 0x16, (3 << 5) | 0x1B,
+        *note(0, 62, 3, 50), *note(1, 48, 2, 50), 0x01FE), tick_microseconds=1000)
+    assert [(n.channel, n.start_tick, n.duration_ticks) for n in score.notes] == [
+        (0, 0, 6), (0, 4, 9), (1, 4, 6)]
+    assert [(c.argument, c.time_tick) for c in score.controls if c.opcode == 0x1B] == [(2, 0), (3, 4)]
+    assert score.duration_us == 13000 and score.polyphony == 3
+
+
+def test_relative_time_base_default_and_full_eleven_bit_positive_value():
+    initial = decode_sequence(section(instrument(0, 8), volume(0, 60),
+        *note(0, 60, 3, 50), 0x01FE), tick_microseconds=1)
+    assert initial.notes[0].duration_ticks == 3
+    maximum = decode_sequence(section(instrument(0, 8), volume(0, 60),
+        (2047 << 5) | 0x1B, *note(0, 60, 1023, 50), 0x01FE), tick_microseconds=1)
+    assert maximum.duration_ticks == 2047 * 1023
+    with pytest.raises(ValueError, match='release'):
+        decode_sequence(section(instrument(0, 8), volume(0, 60),
+            (2047 << 5) | 0x1B, *note(0, 60, 1023, 50), 0x01FE), tick_microseconds=100)
+
+
+@pytest.mark.parametrize('offset,size,rtb,operand,expected', [
+    (0xFB770, 32, 2, 11, 22),  # Original Chimeshigh, absolute wait24.
+    (0xFC338, 676, 23, 1, 23),  # Original Escape, absolute wait24.
+])
+def test_external_original_relative_gates_fill_their_unchanged_absolute_waits(offset, size,
+                                                                           rtb, operand, expected):
+    filename = os.environ.get('OT715_FIRMWARE')
+    if not filename:
+        pytest.skip('Set OT715_FIRMWARE to the external original OT-715 raw image')
+    raw = Path(filename).read_bytes()
+    assert int.from_bytes(raw[offset - 5:offset - 2], 'little') * 2 - 8 == size
+    data = raw[offset:offset + size]
+    words = struct.unpack(f'<{len(data) // 2}H', data)
+    assert words[0] == (rtb << 5) | 0x1B
+    index = next(i for i, word in enumerate(words) if word & 31 == 2)
+    assert words[index + 1] >> 6 == operand
+    assert (24 << 5) | 0x16 in words
+    score = decode_sequence(data, tick_microseconds=5208)
+    assert score.notes[0].duration_ticks == expected
+    assert score.notes[1].start_tick == 24
 
 
 def test_external_original_startup_score_has_two_simultaneous_notes_and_native_timing():

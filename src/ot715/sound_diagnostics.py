@@ -2,7 +2,8 @@
 
 The original driver error blocks perform returns and owned-buffer cleanup.
 No mailbox response, completion, resource byte or DSP ownership is fabricated.
-Only the original startup score remains enabled in this diagnostic policy.
+The original startup and image-bound SEQ requests retain their native route;
+unproved formats still take the logged original error path.
 """
 from collections import OrderedDict
 from hashlib import sha256
@@ -179,11 +180,15 @@ class SoundDiagnostics:
                 and endpoint is not None and not endpoint.started and endpoint.request_id is None):
             self.startup_allowed += 1
             return
+        melody = getattr(getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None),
+                         'melody_stream', None)
+        if kind == 1 and format_id == 1 and melody is not None and melody.admits(descriptor):
+            return  # Original file/event/producer path owns the supported SEQ.
         metadata = dict(pointer=pointer, descriptor_hex=descriptor.hex(), source=source,
                         source_kind=kind, format_id=format_id,
                         source_evidence=self._source(source, kind))
         self._decline('stream', task, metadata,
-            'Only original startup .SEQ is supported; decline before event1905 allocation',
+            'This stream format is unsupported; decline before event1905 allocation',
             0x10003C00, self.STREAM_ERROR)
 
     def _source(self, source, kind):
@@ -234,6 +239,23 @@ class SoundDiagnostics:
         cpu = self.machine.cpu
         values = dict(index=cpu.reg(0), first_level=cpu.reg(1), second_level=cpu.reg(2))
         if values['index'] >= 9 or values['first_level'] > 6 or values['second_level'] > 6:
+            return
+        # The observed Sounds preview submits event190F(0,6,3). This API
+        # only queues a property: C04D42 stores the two levels at EB84+80.
+        # The subsequent format1 descriptor has ramp flag zero, so C03B74
+        # consumes primary+1 directly instead of using the unknown170F
+        # ramp timer. Retain the native allocation, write and consumer; do
+        # not turn the levels into guessed DSP gain or force an API result.
+        if (values['index'], values['first_level'], values['second_level']) == (0, 6, 3):
+            if tuple(cpu.reg(index) for index in (5, 6, 7)) != (0, 6, 3):
+                raise Trap('OT715 native preview volume prologue values changed')
+            for start, end in ((0x03C05B14, 0x03C05B18),
+                               (0x03C46744, 0x03C46754),
+                               (0x03C46574, 0x03C4657D),
+                               (0x03C04D42, 0x03C04E08)):
+                expected = self.machine.factory_fallback._original(start, end - start)
+                if self.machine.read(start, end - start) != expected:
+                    raise Trap(f'OT715 native preview volume contract changed at {start:#010x}')
             return
         self._decline('volume_ramp', task, values,
             'Volume-ramp factory timing170F is unknown; decline before event190F allocation',

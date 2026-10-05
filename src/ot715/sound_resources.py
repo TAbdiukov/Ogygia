@@ -119,6 +119,10 @@ class SoundResourceGuard:
         return getattr(guard, 'key_sound_stream', None)
 
     def key_cancel(self, uc, address, size, data):
+        guard = getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None)
+        melody = getattr(guard, 'melody_stream', None)
+        if melody is not None and address == 0x03CD86AA:
+            melody.cancel_started(uc, address, size, data)
         stream = self._key_stream()
         if stream is not None:
             observer = {0x03CD86AA: stream.cancel_started,

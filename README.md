@@ -8,7 +8,8 @@ runtime and is never bundled or compiled from reference C.
 Both phones support a clickable keypad, local test SIM, reset, persistent phone
 storage, five save-state slots and optional host screen rotation. Both play
 firmware sound through the shared host mixer; OT coverage currently includes
-its startup sequence. W5200 also has its secondary display, direct typing and
+its startup sequence and native SEQ ringtone previews with explicitly approximate
+instruments. IAL/recorded-voice previews remain unsupported. W5200 also has its secondary display, direct typing and
 original AT console.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;
@@ -106,10 +107,11 @@ The [asynchronous audit](docs/devices/alcatel-ot715/ot715-early-start-audit.md)
 records original starts, waits and remaining timing uncertainties. OT's
 `nor_deadline_clock=true` is an optional diagnostic experiment; its provisional
 latency does not yet preserve startup audio in elapsed runs, so it stays off.
-OT sound diagnostics also default on: the original startup tune remains enabled,
-while unsupported non-startup requests take original error paths and are logged
+OT sound diagnostics also default on: startup and bounded original SEQ previews
+remain enabled. Unsupported formats take original error paths and are logged
 to `sound-errors.jsonl` in the output folder. This temporarily suppresses those
-sounds. `--no-sound-diagnostics` selects the strict sound implementation;
+sounds. See [ringtone coverage and evidence](docs/devices/alcatel-ot715/ot715-ringtone-previews.md).
+`--no-sound-diagnostics` selects the strict sound implementation;
 unproved callers and structural DSP errors can still stop. See
 [sound collection](docs/devices/alcatel-ot715/ot715-sound-diagnostics.md).
 `allow_any_input=true` enables the optional host typing preference globally;

@@ -103,7 +103,10 @@ class DspMailbox:
         if self.guard is None or self.guard(packet) is not True:
             raise Trap('OT715 DSP mailbox request lacks a verified original consumer')
 
-    def _key_stream(self, packet):
+    def _stream_endpoint(self, packet):
+        melody = getattr(self.guard, 'melody_stream', None)
+        if melody is not None and melody.handles(packet):
+            return melody
         endpoint = getattr(self.guard, 'key_sound_stream', None)
         return endpoint if endpoint is not None and endpoint.handles(packet) else None
 
@@ -149,8 +152,8 @@ class DspMailbox:
         if set(self.staged) != set(range(count)):
             raise Trap('OT715 DSP mailbox header does not match staged halfwords')
         packet = tuple(self.staged[n] for n in range(count))
-        if self._key_stream(packet) is not None:
-            # This endpoint owns the later native tone's bounded lifecycle.
+        if self._stream_endpoint(packet) is not None:
+            # Later native tones/melodies own separate bounded lifecycles.
             # Startup counters remain the history of the separate boot sound.
             self._guard(packet)
             return packet
@@ -275,9 +278,9 @@ class DspMailbox:
                                RADIO_AFTER_WAKE: 0x0102,
                                self.BOOT_STREAM_BATCH: 0x0102,
                                WAKE_START: 0x0103}.get(self.packet, 0x0101)
-            key_stream = self._key_stream(self.packet or ())
+            key_stream = self._stream_endpoint(self.packet or ())
             if key_stream is not None and (key_stream.is_start(self.packet)
-                                           or self.packet == key_stream.CLEANUP):
+                                           or self.packet == getattr(key_stream, 'CLEANUP', None)):
                 expected_strobe = 0x0102
             if value != expected_strobe or self.packet is None:
                 raise Trap('OT715 DSP mailbox unsupported publish strobe or missing packet')
@@ -322,14 +325,21 @@ class DspMailbox:
             if self.selftest_due is not None and self.selftest_due <= completed_at:
                 self.selftest_complete = True
                 self.selftest_due = None
-            key_stream = self._key_stream(packet)
+            key_stream = self._stream_endpoint(packet)
             if key_stream is not None:
                 reply = key_stream.receive(packet)
-                if packet == key_stream.CLEANUP:
+                if packet == getattr(key_stream, 'CLEANUP', None):
                     self.sound_parameter, self.audio_setup = packet[1], packet[3:]
-                self._event('mailbox_offline_key_sound', packet=list(packet),
+                if reply is not None and key_stream is getattr(self.guard, 'melody_stream', None):
+                    if self.sound_due is not None:
+                        raise Trap('OT715 melody completion overlaps pending playback')
+                    self.sound_due = completed_at + key_stream.playback_ticks
+                    self.sound_reply, self.sound_request = tuple(reply), packet
+                    reply = None
+                self._event('mailbox_offline_melody' if key_stream is getattr(self.guard, 'melody_stream', None)
+                            else 'mailbox_offline_key_sound', packet=list(packet),
                             phase=key_stream.phase, request_id=key_stream.request_id,
-                            confidence='PROVISIONAL native generated tone consumed silently')
+                            confidence='native sound transport; endpoint-specific provisional rendering')
             elif packet == self.START:
                 self.selftest_started = True
                 self.selftest_complete = False
@@ -527,6 +537,8 @@ class DspMailbox:
                     radio_reset_completions=getattr(self, 'radio_reset_completions', 0),
                     sound_endpoint=self.guard.sound_endpoint.snapshot()
                     if hasattr(self.guard, 'sound_endpoint') else None,
+                    melody_stream=self.guard.melody_stream.snapshot()
+                    if hasattr(self.guard, 'melody_stream') else None,
                     key_sound_stream=self.guard.key_sound_stream.snapshot()
                     if hasattr(self.guard, 'key_sound_stream') else None,
                     limitation='virtual DSP identity, timed self-test, exact setup/selector/audio/activation/stream transfers; no DSP execution')

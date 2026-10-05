@@ -3,9 +3,11 @@
 `sound_diagnostics=true` is the explicit, OT-only diagnostic HLE policy enabled
 for the requested sound-collection builds. The original startup tune still
 runs through the native filesystem, parser, DSP START/data/STOP/RELEASE route
-and existing synthesis endpoint. Other originating sound requests take original
+and existing synthesis endpoint. Bounded, image-checked native SEQ ringtone
+requests now remain enabled with explicitly approximate instruments; see
+[preview implementation and evidence](ot715-ringtone-previews.md). Other originating sound requests take original
 driver failure paths before allocating or publishing their sound messages.
-This is a deliberate temporary loss of non-startup audio, not a recovered
+This is a deliberate temporary loss of unsupported audio, not a recovered
 hardware implementation or a successful DSP response.
 
 Use `--no-sound-diagnostics` (or profile `sound_diagnostics=false`) to exercise
@@ -27,7 +29,7 @@ Unproved callers keep the original strict route.
 | Generated tone, public `03C0580E` | `03C05816` | `03C0581C`, `10004405` | event `1907` |
 | Generated tone array, public `03C05896` | `03C058AC` | `03C058AE`, `10004404` | data copy and event `1909` |
 | General stream, public `03C0592E` | `03C05934` | `03C05952`, `10003C00` | event `1905` |
-| Volume ramp, public `03C05A0A` | `03C05A12` | `03C05A16`, `10004402` | event `190F` |
+| Volume property/ramp, public `03C05A0A` | `03C05A12` | `03C05A16`, `10004402` | event `190F` |
 
 These native statuses originally describe invalid or unsupported arguments;
 diagnostic HLE deliberately applies them to unsupported emulated audio too.
@@ -38,23 +40,32 @@ failure and leaves its playback-owner fields unchanged. No native stop,
 initialization completion or asynchronous event is suppressed: in particular,
 event `1916` from `03C02E78` is initialization completion, not a playback API.
 
-## Exact startup allowance
+The exact native preview property `(0,6,3)` is allowed through event190F and its
+original cached-level consumer. Format1's ramp flag is zero; this path does not
+require the unknown170F ramp delay. Other unproved properties still decline.
+
+## Startup and later SEQ allowance
 
 The public request contains encoded file ID `90A3A307`, source-kind1, format1,
 not a physical ROM pointer. Original A0 catalogue record `03B3DF68` contains
-ID `A307`, length `86`, and `Drum.SEQ`. Original A3 bank `03AFB644`, index7,
+ID `A307`, length `86` hex (134 bytes), and `Drum.SEQ`. Original A3 bank `03AFB644`, index7,
 has offset `23C`, locating the startup `.SEQ` at `03AFB880`. The catalogue,
 bank/index, original startup bytes, API code and callers remain checked against
-the exact external image. A replay after the startup endpoint has started is
-declined; this does not make a general music player supported. The existing
-DSP guards still validate the accepted startup bytes and full lifecycle.
+the exact external image. Later SEQ requests, including Drum replays, use a
+separate descriptor-bound melody endpoint after startup acknowledgement.
+IAL/VOX and unproved forms remain declined. Both endpoints check original
+producer bytes and preserve native full lifecycle; approximate timbres and the
+provisional EOF playback epoch are documented separately.
 
 ## Missing resources remain unknown
 
 **CONFIRMED:** `170C` is not another seven-byte key-tone row. Native
 `03C04196..03C041A2` reads one byte after obtaining a `.VOX` descriptor,
-extracts bits4/5 and stores a transport-mode value. Supplying seven zero bytes
-would silently choose an unproved mode.
+extracts bits4/5 into0307EBA5. Separately, the SEQ branch03C040CA..DA
+caches the low nibble;03C05272 tests its bit3 for alternate maximum-volume
+calibration. The VOX two-bit value cannot supply bit3. Neither extraction
+establishes the VOX codec or a transport mode.
+Supplying seven zero bytes would silently choose unproved behavior.
 
 **CONFIRMED:** consumers `03C04E5E` and `03C054F4` read the `170F` byte as a
 volume-ramp delay for native event `1925`, timer unit3. It is not note/sample
@@ -100,7 +111,7 @@ the fresh physical-key game runner passed original Killer Expo initialization,
 update/render execution and all digits 6/4/2/8/5, including the native projectile
 producer and committed input return. Disabled joystick movement also remained
 unchanged in paired native comparisons. The diagnostic decline lets digit 5
-return without fabricating the unknown `170C` transport-mode byte; it does not make
+return without fabricating the unknown `170C` calibration byte; it does not make
 the projectile sound supported. Captures are under
 `artifacts/devices/alcatel-ot715/diagnostic-default-milestones-20261005/game/`.
 
