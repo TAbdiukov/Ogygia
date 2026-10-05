@@ -73,6 +73,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 configuration halfword 06000810](ot715-misc-control.md).
 - [OT-715 offline radio sleep boundary](ot715-offline-radio-sleep.md).
 - [Original tag31 directory reconnection](ot715-original-tag31.md).
+- [Native IMEI source, packed factory identity and stability](ot715-imei.md).
 - [Bounded two-level output profile: 1303 and 1304](ot715-output-resources.md).
 - [Copied NOR helper's masked Thumb byte loads](ot715-packed-flash-bytes.md).
 - [OT-715 panel resource `1A00`](ot715-panel-resources.md).

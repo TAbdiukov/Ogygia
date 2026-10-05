@@ -1,11 +1,28 @@
 # OT-715 status
 
-Updated 2026-10-06 with the V3 virtual battery notification boundary. Original
+Updated 2026-10-06 with corrected packed virtual factory identity. Original
 ARM/Thumb firmware executes reset, RTOS, menus, graphics, Killer Expo and
 native persistent settings. Firmware is external and unchanged; cellular calls
 and live radio remain outside scope.
 
 ## Default policies and implemented corrections
+
+The original `*#06#` getter reads eight packed identity bytes through native
+NOR query transactions. Its preceding ASCII virtual OTP began with terminator
+nibble F: native conversion returned zero, but the caller copied stale stack
+bytes into the display. The OT-only query response now supplies the synthetic
+numeric identity `990715000000013` in its original packed format; the native
+checksum, conversion and UI formatting remain unchanged. SIM data does not
+participate. The actual phone displays `99071500000001-3` and its original version
+footer. Physical OTP is absent from the array dump and remains unknown.
+Save states bind the corrected board policy and validate restored query data;
+preceding ASCII-board archives are incompatible. NOR deltas are not rewritten
+with a fabricated identifier. See [IMEI source and validation](docs/devices/alcatel-ot715/ot715-imei.md).
+All sixteen controlled native IMEI requests and OT game/persistence milestones
+pass. Debug/Release are rebuilt and installed. The final full suite records
+5,658 passes, 27 skips and three LG wall-budget failures; two pass unchanged
+on sequential rerun, while Composer remains unresolved. LG and generic source
+are unchanged; the evidence page records this limitation separately.
 
 Timer0 board time and diagnostic sound HLE remain **on**. The original Timer0
 initializer already enables its counter early; the preceding correction changed

@@ -89,6 +89,11 @@ def configuration(machine):
     if machine.profile.factory_resource_fallback:
         from .battery import POLICY
         value['virtual_battery'] = dict(policy=POLICY, sample=800, connected_classification=1)
+        from .flash_identity import POLICY as IDENTITY_POLICY, VIRTUAL_IDENTITY
+        # Old archives contain ASCII query words and native caches derived from
+        # them. A new constructor cannot repair saved RAM by replacing the bus.
+        value['virtual_flash_identity'] = dict(policy=IDENTITY_POLICY,
+                                               identity=VIRTUAL_IDENTITY.hex())
         # New130C plus inaccessible alignment padding moves later synthetic
         # addresses. Old CPU/RAM archives cannot silently reuse those pointers.
         value['factory_resource_layout'] = 'display-timer-130c-v1'
@@ -140,6 +145,8 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
+    from .flash_identity import validate_restored_identity
+    validate_restored_identity(machine)
     if (machine.virtual_battery is not None) != machine.profile.factory_resource_fallback:
         raise ValueError('Saved OT715 virtual battery differs from its constructed backend')
     if machine.virtual_battery is not None:

@@ -3,7 +3,8 @@
 import pytest
 
 from ot715.flash import NorFlash
-from ot715.flash_identity import QUERY_WORDS, VIRTUAL_IDENTITY
+from ot715.flash_identity import (POLICY, QUERY_WORDS, VIRTUAL_IDENTITY,
+                                 validate_restored_identity)
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from phoneemu.errors import Trap
@@ -98,9 +99,9 @@ def assert_original_query_transaction(machine):
 
 def test_external_original_query_emits_exact_virtual_bytes_and_repeats(identity_machine):
     machine = identity_machine
-    assert VIRTUAL_IDENTITY == b'OT715EMU00000001'
-    assert QUERY_WORDS == {0: 0x20, 2: 0xA0, 0x10A: 0x4F54, 0x10C: 0x3731,
-                           0x10E: 0x3545, 0x110: 0x4D55, 0x112: 0x3030,
+    assert VIRTUAL_IDENTITY == bytes.fromhex('9a09170500000031') + b'00000001'
+    assert QUERY_WORDS == {0: 0x20, 2: 0xA0, 0x10A: 0x9A09, 0x10C: 0x1705,
+                           0x10E: 0, 0x110: 0x0031, 0x112: 0x3030,
                            0x114: 0x3030, 0x116: 0x3030, 0x118: 0x3031}
     for _ in range(2):
         call_identity(machine, 0x800C)
@@ -132,6 +133,22 @@ def test_external_virtual_query_keeps_unknown_offsets_and_widths_strict(firmware
         assert machine.flash.completed == machine.flash.failed == 0
     finally:
         machine.flash_bus.close()
+
+
+@pytest.mark.parametrize('damage', ['words', 'policy', 'metadata'])
+def test_external_restored_factory_identity_rejects_inconsistent_board_data(
+        identity_machine, damage):
+    machine = identity_machine
+    validate_restored_identity(machine)
+    assert machine.flash_identity['policy'] == POLICY
+    if damage == 'words':
+        machine.flash.query_words[0x10A] = 0x4F54
+    elif damage == 'policy':
+        machine.flash_identity['policy'] = 'obsolete-ascii'
+    else:
+        machine.flash_identity['identity'] = b'OT715EMU00000001'.hex()
+    with pytest.raises(ValueError, match='virtual factory identity'):
+        validate_restored_identity(machine)
 
 
 def test_external_strict_machine_and_standalone_nor_keep_unknown_identity(firmware, tmp_path):

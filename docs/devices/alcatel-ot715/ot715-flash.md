@@ -214,21 +214,25 @@ byte into a sixteen-byte output. These addresses, widths and branches are
 **CONFIRMED** by original instructions.
 
 Only the exact-image OT compatibility board configures query offsets `0=20`,
-`2=A0` and those eight identity words. The resulting opaque value is the stable
-ASCII string `OT715EMU00000001`, deliberately recognizable as synthetic. The
-native caller `03CF3F20` prefixes length eight and copies the first eight bytes;
-later firmware calculations still execute. No checksum, comparison, return,
-instruction or security outcome is replaced.
+`2=A0` and those eight identity words. Investigation of physical `*#06#` proves
+that the first eight bytes are packed equipment identity. The preceding ASCII
+`OT715EMU` encoding made the original converter stop before writing scratch,
+which its native caller then displayed. The corrected synthetic query bytes
+are `9A09170500000031` followed by the unchanged opaque suffix `00000001`.
+Native conversion/checksum produces `990715000000013`. No checksum, comparison,
+return, instruction or security outcome is replaced. See the
+[complete source path and lifecycle](ot715-imei.md).
 
 This is **PROVISIONAL** virtual hardware data. The actual chip model and OTP
 identity are **UNKNOWN**. The chosen query pair supplies a supported command
 personality; it does not establish physical chip geometry. It changes no array
-bytes, sector permissions, program/erase timing, status bits, persistence or
+bytes, sector permissions, program/erase timing, status bits, storage format or
 locking. Other query offsets/widths remain explicit diagnostics, and the
 separate `AUTOSELECT` identity remains unconfigured. The snapshot and `hle`
-trace identify the synthetic policy.
+trace identify the synthetic policy. Save states bind the corrected encoding;
+archives with the preceding ASCII factory cache are rejected.
 
-`test_ot715_flash_identity.py` passes six external-image checks. Both backends
+`test_ot715_flash_identity.py` passes twelve external-image checks. Both backends
 execute the original copied probe repeatedly and the original interworking
 caller/memcpy. They verify the ten halfword reads, four command/reset stores,
 exact sixteen-byte and length-prefixed eight-byte results, restored clocks and
