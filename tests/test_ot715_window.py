@@ -45,6 +45,14 @@ def test_display_compatibility_import_is_shared_shell_ot_adapter():
     assert issubclass(OT715Window, SharedPhoneWindow)
 
 
+def test_personal_control_spans_the_three_column_keypad(window):
+    personal = key_rect(window, 'personal')
+    first, third = key_rect(window, '1'), key_rect(window, '3')
+    assert personal.left == first.left and personal.right == third.right
+    assert personal.height == first.height
+    assert next(label for _, name, label in window.buttons if name == 'personal') == 'Personal'
+
+
 @pytest.mark.parametrize('size', [(380, 440), (640, 480), (800, 600), (1280, 720)])
 @pytest.mark.parametrize('native', [(100, 150), (160, 104)])
 def test_small_and_large_layouts_keep_controls_and_integer_lcd_visible(window, size, native):
@@ -102,12 +110,13 @@ def test_clickable_phone_keys_use_original_contacts_and_release_outside(window, 
 
 
 @pytest.mark.parametrize('direction', ['up', 'down'])
-def test_volume_button_alias_retains_native_navigation_contact_ownership(window, direction):
+def test_regular_navigation_keeps_keyboard_mouse_ownership_without_volume_aliases(window, direction):
     pg = window.pg
-    alias = 'volume_' + direction
+    assert not {'volume_up', 'volume_down'} & window.keymap.logical_keys.keys()
+    assert not any(name.startswith('volume_') for _, name, _ in window.buttons)
     keyboard = pg.K_UP if direction == 'up' else pg.K_DOWN
     post(window, pg.KEYDOWN, key=keyboard, unicode='')
-    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, alias).center)
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, direction).center)
     assert window.keypad.held_keys == {direction}
     assert window.keypad.pressed == set(KEY_CONTACTS[direction])
     assert window.keypad.transitions == 1
@@ -117,30 +126,21 @@ def test_volume_button_alias_retains_native_navigation_contact_ownership(window,
     assert not window.keypad.held_keys and window.keypad.transitions == 2
 
 
-@pytest.mark.parametrize('arrangement,operation,direction', [
-    ('original', 'PLUS', 'up'), ('original', 'MINUS', 'down'),
-    ('phone', 'PLUS', 'down'), ('phone', 'MINUS', 'up'),
+@pytest.mark.parametrize('arrangement', ['original', 'phone'])
+@pytest.mark.parametrize('key_name,scan_name', [
+    ('KP_PLUS', 'KP_PLUS'), ('KP_MINUS', 'KP_MINUS'),
+    ('PAGEUP', 'PAGEUP'), ('PAGEDOWN', 'PAGEDOWN'),
 ])
-def test_numpad_volume_uses_physical_keys_and_releases_across_layout_change(window, arrangement, operation, direction):
+def test_ot_does_not_turn_volume_shortcuts_into_navigation(window, arrangement, key_name, scan_name):
     pg = window.pg
     window.set_option('input.numpad_arrangement', arrangement)
     window.pump()
-    scan = getattr(pg, 'KSCAN_KP_' + operation)
-    # Contradictory key symbol/text must not override the physical numpad key.
-    post(window, pg.KEYDOWN, key=pg.K_F1, scancode=scan, unicode='#')
-    post(window, pg.KEYDOWN, key=pg.K_F1, scancode=scan, unicode='#', repeat=True)
-    assert window.keypad.held_keys == {direction}
-    assert window.keypad.transitions == 1
-    changed = 'original' if arrangement == 'phone' else 'phone'
-    window.set_option('input.numpad_arrangement', changed)
-    window.pump()
-    assert not window.keypad.held_keys
-    post(window, pg.KEYUP, key=getattr(pg, 'K_KP_' + operation), scancode=scan)
-    assert not window.keypad.held_keys
-    post(window, pg.KEYDOWN, key=pg.K_F1, scancode=scan, unicode='')
-    assert window.keypad.held_keys == {'down' if direction == 'up' else 'up'}
-    post(window, pg.KEYUP, key=pg.K_F1, scancode=scan)
-    assert not window.keypad.held_keys
+    key, scan = getattr(pg, 'K_' + key_name), getattr(pg, 'KSCAN_' + scan_name)
+    symbol = '+' if key_name == 'KP_PLUS' else '-' if key_name == 'KP_MINUS' else ''
+    post(window, pg.KEYDOWN, key=key, scancode=scan, unicode=symbol)
+    post(window, pg.KEYUP, key=key, scancode=scan)
+    assert not window.keypad.held_keys and not window.keypad.pressed
+    assert window.keypad.transitions == 0
 
 
 def test_keyboard_and_mouse_keep_independent_ownership_of_select(window):

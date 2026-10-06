@@ -113,6 +113,9 @@ Native `03DC2076` resolves its original callback tables as follows:
 poor basis for a guessed Send/End key. It is now exposed as **Personal key**,
 following the Alcatel user manual's configurable short/long shortcut label;
 the original `(3,4)` contact and setting consumers are unchanged.
+The host label is now **Personal**, in a button spanning all three keypad columns.
+The user reports no separate Personal button on their handset; correspondence
+to a physical control or handset variant remains unresolved.
 October 6 validation from a current-version Home checkpoint reached logical24,
 UI15, original short callback `03D80C2E`, consumer `03D808CC` and selector
 `03D806D4` with action13. Original release completed without a trap and

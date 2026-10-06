@@ -9,7 +9,7 @@ original firmware; the host controls never enter LCD captures.
 
 The complete keypad block is vertically centered between the menu strip and
 the status/footer area. Its minimum window height accommodates every row,
-including LG accessory controls and OT's additional volume/Personal row.
+including LG accessory controls and OT's additional Personal key row.
 Resizing, zoom and rotation recompute this placement without changing guest
 pixels or key codes.
 
@@ -43,15 +43,26 @@ phone; the menu or editable host settings can enable them. Rotation turns only
 the displayed host image and retains the firmware framebuffer, dimensions,
 pixels and native captures. Host settings express clockwise degrees 0/90/180/270.
 
-Numpad +/− sends Volume Up/Down in Original layout. Phone layout reverses
+LG's Numpad +/− sends Volume Up/Down in Original layout. Phone layout reverses
 these so the upper minus key sends Up and the lower plus key sends Down.
-PageUp/PageDown retain Up/Down in either arrangement. The shared policy chooses
-a direction; each model supplies its native key code. LG uses its established
-dedicated volume keys, while OT uses navigation contacts as described in its
+PageUp/PageDown retain Volume Up/Down in either arrangement. The shared policy
+chooses a direction and LG supplies its established dedicated volume key code.
+OT's volume adjustment uses its native navigation contacts, so its redundant
+Volume buttons and PageUp/PageDown/Numpad +/− aliases have been removed; regular
+Up/Down remain available as described in its
 [device controls](../devices/alcatel-ot715/ot715-host-window.md). Live layout
 changes release old held mappings before accepting another press.
 
-October 6 validation: 390 focused UI/configuration/input tests passed with both
+The removal and full-width Personal control passed 216 focused host UI/input
+tests, including checks that OT's former volume shortcuts produce no matrix
+transitions and LG's dedicated volume mappings remain intact.
+Debug and Release were rebuilt and installed; staged/installed runtime self-tests
+and four bounded package UI runs (both phones in both builds) passed. Private
+evidence is under `artifacts/shared/ot-volume-cleanup-20261006/`; this is a
+focused host-control check, not another complete native boot/game regression.
+
+The earlier October 6 volume/Personal-key addition passed 390 focused
+UI/configuration/input tests with both
 external firmware images available, including original OT scanner/translation
 and LG input firmware tests. Minimum and large layouts were visually reviewed;
 labels fit, keypad margins are equal, and controls stay clear of the LCD/status

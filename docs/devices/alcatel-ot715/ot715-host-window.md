@@ -14,9 +14,7 @@ options. No LG firmware key codes or services are used by the OT adapter.
 | C, Escape or Backspace | Existing `back` contact, logical16; original firmware decides the action for the current screen |
 | Phone or F10 | Contact `(0,4)`, logical15; inferred correspondence to the single colored phone-symbol key |
 | Up/Down/Left/Right or keyboard arrows | Existing OT joystick contact patterns |
-| Volume + / Volume -, or PageUp / PageDown | Aliases for native Up / Down; the current view decides their effect |
-| Numpad + / - in Original; - / + in Phone layout | The same native Up / Down volume aliases |
-| Personal key | Contact `(3,4)`, logical24/UI15; original configured short/long shortcut |
+| Personal, full-width button | Contact `(3,4)`, logical24/UI15; original configured short/long shortcut |
 | Numbers, `*`, `#` | Corresponding physical contacts; PC numpad follows the Phone arrangement by default (Numpad7 sends 1), with Original available in Emulation |
 | SIM → Insert SIM / Eject SIM, or F9 | Change local card presence and restart the original firmware |
 | Phone → Reset | Restart with the current card and committed phone data retained |
@@ -38,12 +36,22 @@ pages 11 and 49. C and Phone appear
 at the same level as Down in the host keypad. See
 [special-key evidence](ot715-special-keys.md).
 
+Personal is a host control for the proved configurable shortcut path and spans
+the three-column keypad width. The user reports no separate Personal button
+on their handset; correspondence to a physical key or handset variant remains
+unresolved. Its native contact, translation and setting consumers are established.
+The full-width bottom row keeps the number pad contiguous and presents this as
+an additional shortcut without implying a physical position beside the joystick.
+It retains the other buttons' height for a consistent click target.
+
 The same manual, pages 12 and 20, assigns volume adjustment to the navigation
-key. Volume buttons are host aliases, not invented dedicated OT matrix keys or
-host mixer controls. They still scroll in views that interpret Up/Down as
-navigation. Keyboard and mouse aliases share the canonical contact ownership,
-so releasing one does not release another held input. Runtime Power remains
-unestablished and is not exposed as a guessed matrix key.
+key. The original Volume buttons sent the same native contacts as Up/Down;
+their navigation behavior was intended by that mapping. The redundant Volume
+buttons and PageUp/PageDown/Numpad +/− aliases have therefore been removed.
+Use regular Up/Down for navigation or native volume adjustment according to
+the current phone screen. Keyboard and mouse inputs share canonical contact
+ownership, so releasing one does not release another held input. Runtime Power
+remains unestablished and is not exposed as a guessed matrix key.
 
 Click and hold a phone key long enough for the firmware to scan it, then
 release. The host sends contact transitions, not fabricated UI events. C may

@@ -47,7 +47,8 @@ KEY_CONTACTS["back"] = frozenset(((2, 4),))
 KEY_CONTACTS["phone"] = frozenset(((0, 4),))
 # CONFIRMED ordinary table contact/logical24/UI15; the original consumer
 # chooses the user's short/long shortcut settings6260/6261. The manufacturer
-# calls this the Personal key. It is separate from the startup power contact.
+# calls its configurable shortcut the Personal key; correspondence to the
+# user's physical handset is unresolved. This is separate from startup power.
 KEY_CONTACTS["personal"] = frozenset(((3, 4),))
 KEY_CONTACTS.update({
     key: frozenset(((3, row),)) | frozenset((1, bit) for bit in range(5) if mask & (1 << bit))
