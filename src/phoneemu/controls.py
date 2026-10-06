@@ -10,3 +10,13 @@ def numpad_digit(number, arrangement="phone"):
     if arrangement not in ("phone", "original"):
         raise ValueError("Numpad arrangement must be phone or original")
     return PHONE_NUMPAD_DIGITS[number] if arrangement == "phone" else number
+
+
+def numpad_volume(operation, arrangement="phone"):
+    """Volume direction for the PC numpad's upper minus/lower plus keys."""
+    if arrangement not in ("phone", "original"):
+        raise ValueError("Numpad arrangement must be phone or original")
+    if operation not in ("+", "-"):
+        raise ValueError("Numpad volume operation must be + or -")
+    up = (operation == "+") == (arrangement == "original")
+    return "up" if up else "down"

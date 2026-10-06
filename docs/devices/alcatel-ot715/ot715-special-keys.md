@@ -110,8 +110,16 @@ Native `03DC2076` resolves its original callback tables as follows:
 | logical24 | 25 | `03D80C36` → `03D808F0`; reads setting `6261` hex, then calls `03D806D4` |
 
 `03D806D4` selects among twenty shortcut actions. This makes logical24 a
-poor basis for a guessed Send/End key; it remains available only through
-explicit matrix coordinates. Views119/116 initialize through `03D58F98` and
+poor basis for a guessed Send/End key. It is now exposed as **Personal key**,
+following the Alcatel user manual's configurable short/long shortcut label;
+the original `(3,4)` contact and setting consumers are unchanged.
+October 6 validation from a current-version Home checkpoint reached logical24,
+UI15, original short callback `03D80C2E`, consumer `03D808CC` and selector
+`03D806D4` with action13. Original release completed without a trap and
+protected NOR was unchanged. This verifies native shortcut consumption, not
+completion of its destination application. Private evidence is under
+`artifacts/devices/alcatel-ot715/volume-controls-20261006/native/personal/`.
+Views119/116 initialize through `03D58F98` and
 `03D58422`. They build record-selection/list interfaces using classes10/11,
 `03DCF526`, `03DCF754`, and `03DC6894`; `03DCF754` reads the retained-selection
 settings `6259`/`625B` hex. Their exact displayed titles and call/hangup

@@ -113,6 +113,25 @@ def test_every_default_non_digit_binding_has_physical_adjacency():
         assert binding.host_position is not None or binding.host_adjacency
 
 
+@pytest.mark.parametrize('arrangement,physical,phone_key', [
+    ('original', 'NumpadAdd', 'VolumeUp'),
+    ('original', 'NumpadSubtract', 'VolumeDown'),
+    ('phone', 'NumpadAdd', 'VolumeDown'),
+    ('phone', 'NumpadSubtract', 'VolumeUp'),
+])
+def test_numpad_volume_uses_layout_and_preserves_repeat_release(arrangement, physical, phone_key):
+    mapping = PhysicalKeyMap({'numpad_arrangement': arrangement})
+    scan = scancode_names()[physical]
+    code = LOGICAL_KEYS[phone_key]
+    assert mapping.transition(scan, 1) == (code, 1, physical)
+    assert mapping.transition(scan, 1) is None
+    assert mapping.transition(scan, 0) == (code, 0, physical)
+    assert mapping.transition(scan, 0) is None
+    # The established editing-cluster keys retain their direction in either layout.
+    assert mapping.by_scancode[scancode_names()['PageUp']].phone_key == 'VolumeUp'
+    assert mapping.by_scancode[scancode_names()['PageDown']].phone_key == 'VolumeDown'
+
+
 def test_key_wire_format_uses_real_pool_identity_and_four_byte_payload():
     message = build_key_message(6, 1, pool_class=2, ownership=1, source=9)
     assert message[0:3] == bytes([2, 1, 1])

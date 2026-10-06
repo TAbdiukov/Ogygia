@@ -14,8 +14,11 @@ options. No LG firmware key codes or services are used by the OT adapter.
 | C, Escape or Backspace | Existing `back` contact, logical16; original firmware decides the action for the current screen |
 | Phone or F10 | Contact `(0,4)`, logical15; inferred correspondence to the single colored phone-symbol key |
 | Up/Down/Left/Right or keyboard arrows | Existing OT joystick contact patterns |
+| Volume + / Volume -, or PageUp / PageDown | Aliases for native Up / Down; the current view decides their effect |
+| Numpad + / - in Original; - / + in Phone layout | The same native Up / Down volume aliases |
+| Personal key | Contact `(3,4)`, logical24/UI15; original configured short/long shortcut |
 | Numbers, `*`, `#` | Corresponding physical contacts; PC numpad follows the Phone arrangement by default (Numpad7 sends 1), with Original available in Emulation |
-| Phone → Insert SIM / Eject SIM, or F9 | Change local card presence and restart the original firmware |
+| SIM → Insert SIM / Eject SIM, or F9 | Change local card presence and restart the original firmware |
 | Phone → Reset | Restart with the current card and committed phone data retained |
 | Phone → Change language | Display [native language instructions](language-instructions.md); no guest change |
 | File → Open another ROM | Save/close this phone, then detect and open the selected external image |
@@ -29,9 +32,18 @@ and C has returned the SMS submenu to its carousel in a full boot. The Phone
 contact and native translation are confirmed; correspondence to the printed
 phone-symbol key is explicitly a **STRONG INFERENCE**. It remains a neutral
 Phone label, not separate invented Send/End/Power controls. The distinct
-logical24 path configures shortcuts and remains unnamed. C and Phone appear
+logical24 path configures shortcuts and is exposed as Personal key following
+the [Alcatel user manual](https://manualzz.com/doc/6934644/alcatel-lucent-ot-715-owner-manual),
+pages 11 and 49. C and Phone appear
 at the same level as Down in the host keypad. See
 [special-key evidence](ot715-special-keys.md).
+
+The same manual, pages 12 and 20, assigns volume adjustment to the navigation
+key. Volume buttons are host aliases, not invented dedicated OT matrix keys or
+host mixer controls. They still scroll in views that interpret Up/Down as
+navigation. Keyboard and mouse aliases share the canonical contact ownership,
+so releasing one does not release another held input. Runtime Power remains
+unestablished and is not exposed as a guessed matrix key.
 
 Click and hold a phone key long enough for the firmware to scan it, then
 release. The host sends contact transitions, not fabricated UI events. C may
@@ -46,7 +58,7 @@ Insertion/ejection uses a reset because live card-detect behavior remains
 unresolved. The OT menu omits unsupported secondary-screen and
 storage-erasure controls. The shared Allow any input setting is disabled by
 default. OT has no verified native character adapter yet: opting in explains
-that direct typing is unavailable and retains physical keypad input. Both phones expose their implemented channels in **Interfaces**, with shared
+that direct typing is unavailable and retains physical keypad input. Both phones expose their implemented channels in **Interface**, with shared
 dedicated Console and TCP endpoints. OT cable attachment requires a guarded
 reset. See [AT interfaces](../../shared/at-interfaces.md). Both phones expose numpad arrangement,
 save states and optional rotation. LG keeps its full

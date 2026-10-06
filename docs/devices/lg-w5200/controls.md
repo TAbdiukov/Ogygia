@@ -17,12 +17,10 @@ firmware buffer continues to update.
 
 ## Emulation menu and Auto scale
 
-The top toolbar places **Delete NVRAM**, **Reset**, and **Insert SIM (F9)**
-immediately to the left of **Emulation**, in that order. The SIM label changes
-to **Eject SIM (F9)** when inserted. Delete NVRAM keeps its confirmation, with
-Cancel selected initially; Reset and SIM controls act directly. These controls
-remain visible while the configuration dropdown is closed. At narrow widths,
-the inline title is shortened or hidden so the actions remain accessible.
+The top menu bar places storage deletion and reset under **Phone**, and card
+insertion/ejection under **SIM**. The SIM label changes to **Eject SIM (F9)**
+when inserted. Delete NVRAM keeps its confirmation, with Cancel selected
+initially; Reset and SIM controls act directly.
 
 Open **Emulation** to change these live options:
 
@@ -119,6 +117,8 @@ binding trace. The clickable keypad exposes every implemented logical key.
 | F11 | Right softkey / Back (code 21; opens Names from idle) |
 | Editing cluster upper right / PageUp | Volume up |
 | Editing cluster below PageUp / PageDown | Volume down |
+| Numpad + / - in Original layout | Volume up / down (native codes 5 / 10) |
+| Numpad - / + in Phone layout | Volume up / down (native codes 5 / 10) |
 | Function positions F5 and F6 | Flip open and closed |
 | Function positions F7 and F8 | Hook off and on |
 

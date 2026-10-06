@@ -57,12 +57,16 @@ python -m venv .venv
 | F10 | Phone contact: LG Call, OT Phone |
 | Backspace | LG clear; OT C |
 | Escape | LG End/Power; OT C/back |
+| PageUp / PageDown | Volume Up / Down; OT uses native navigation contacts |
+| Numpad + / - | Volume Up / Down in Original layout; reversed in Phone layout |
 | F9 | Insert/eject local SIM; OT restarts firmware and retains phone storage |
 | F2 / F3 / F4 | Save current slot / cycle slots 1–5 / load current slot |
 
 The default **Phone** numpad arrangement maps PC Numpad7 to phone digit 1.
 Choose **Original** in Emulation to follow PC digit labels. Phone F2/F3 bindings
 have moved to F10/F11 so save-state shortcuts are consistent across devices.
+OT's Volume buttons also use its native Up/Down contacts: their effect follows
+the current phone screen. Its **Personal key** button runs the configured shortcut.
 
 The shared menu bar offers **File → Open firmware** and **Close**. Opening
 another image saves the current phone's storage before launching its selected

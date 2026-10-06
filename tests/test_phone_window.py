@@ -200,6 +200,46 @@ def test_native_geometry_and_status_remain_outside_original_pixels(ui):
     assert ui.FOOTER_TEXT == 'With 🩶 by Tim Abdiukov'
 
 
+@pytest.mark.parametrize('device', ['lg-w5200', 'alcatel-ot715'])
+@pytest.mark.parametrize('size,scale,rotation', [((100, 100), 1, 0),
+                                               ((1280, 720), 2, 90),
+                                               ((1280, 1024), 4, 270)])
+def test_device_keypads_stay_centered_and_clickable_across_resize_and_rotation(
+        tmp_path, monkeypatch, device, size, scale, rotation):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    if device == 'lg-w5200':
+        from w5200.display import Display, PygameUI
+        display = Display({'scale': scale, 'dump_frames': False, 'startup_logo': False}, tmp_path)
+        window = PygameUI(display)
+    else:
+        from ot715.input import Keypad
+        from ot715.window import OT715Window
+        window = OT715Window(SimpleNamespace(frames={}), Keypad(), scale=scale)
+    try:
+        window.set_option('display.rotation_controls', True, notify=False)
+        window.rotate_image(rotation // 90)
+        window.resize(size)
+        rects = [rect for rect, _, _ in window.buttons]
+        top, bottom = min(rect.top for rect in rects), max(rect.bottom for rect in rects)
+        # Equal free space above and below the phone controls, with the host
+        # menus and bottom status area still accessible at the minimum size.
+        assert top >= 48 and bottom < window.status_rect.top
+        assert abs((top - 48) - (window.status_rect.top - bottom)) <= 1
+        assert all(window.screen.get_rect().contains(rect) for rect in rects)
+        assert all(not rect.colliderect(window.main_rect) for rect in rects)
+        if window.secondary_rect:
+            assert all(not rect.colliderect(window.secondary_rect) for rect in rects)
+        rect, key, _ = window.buttons[0]
+        window.pg.event.clear()
+        assert post(window, window.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center) == [
+            (window.keymap.logical_keys[key], 1, f'Virtual:{key}')]
+        assert post(window, window.pg.MOUSEBUTTONUP, button=1, pos=(-1, -1)) == [
+            (window.keymap.logical_keys[key], 0, f'Virtual:{key}')]
+    finally:
+        window.close()
+
+
 def test_event_adapter_receives_symbols_without_changing_scancode_contract(ui):
     pg = ui.pg
     # Only this model-supplied adapter interprets Unicode; the shell uses the

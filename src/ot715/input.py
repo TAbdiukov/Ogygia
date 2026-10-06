@@ -45,6 +45,10 @@ KEY_CONTACTS["back"] = frozenset(((2, 4),))
 # logical24's configurable shortcut. Native firmware decides its action;
 # this name provides no call, hangup, power or networking implementation.
 KEY_CONTACTS["phone"] = frozenset(((0, 4),))
+# CONFIRMED ordinary table contact/logical24/UI15; the original consumer
+# chooses the user's short/long shortcut settings6260/6261. The manufacturer
+# calls this the Personal key. It is separate from the startup power contact.
+KEY_CONTACTS["personal"] = frozenset(((3, 4),))
 KEY_CONTACTS.update({
     key: frozenset(((3, row),)) | frozenset((1, bit) for bit in range(5) if mask & (1 << bit))
     for key, (row, mask, code) in JOYSTICK_SCANS.items()
@@ -55,6 +59,7 @@ KEY_LOGICAL_CODES.update({key: code for key, (_, _, code) in JOYSTICK_SCANS.item
 KEY_LOGICAL_CODES["select"] = 18
 KEY_LOGICAL_CODES["back"] = 16
 KEY_LOGICAL_CODES["phone"] = 15
+KEY_LOGICAL_CODES["personal"] = 24
 
 
 class Keypad:

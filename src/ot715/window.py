@@ -7,16 +7,19 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
-from phoneemu.controls import numpad_digit
+from phoneemu.controls import numpad_digit, numpad_volume
 from .input import KEY_LOGICAL_CODES
 
 
 KEY_ROWS = ((None, "up", None), ("left", "select", "right"),
             ("back", "down", "phone"), ("1", "2", "3"), ("4", "5", "6"),
-            ("7", "8", "9"), ("*", "0", "#"))
+            ("7", "8", "9"), ("*", "0", "#"),
+            ("volume_down", "personal", "volume_up"))
 KEY_LABELS = {**{str(n): str(n) for n in range(10)}, "*": "*", "#": "#",
               "up": "Up", "down": "Down", "left": "Left", "right": "Right",
-              "select": "OK", "back": "C", "phone": "Phone"}
+              "select": "OK", "back": "C", "phone": "Phone",
+              "volume_up": "Volume +", "volume_down": "Volume -",
+              "personal": "Personal key"}
 
 
 def validate_scale(value):
@@ -38,6 +41,11 @@ class OT715HostKeyMap:
         self.pg = pygame
         arrangement = (config or {}).get('numpad_arrangement', 'phone')
         self.logical_keys = dict(KEY_LOGICAL_CODES)
+        # OT uses the navigation key to adjust volume in native views. These
+        # host buttons alias its existing contacts; they introduce no new key
+        # code, volume HLE or host mixer adjustment.
+        self.logical_keys.update(volume_up=KEY_LOGICAL_CODES['up'],
+                                 volume_down=KEY_LOGICAL_CODES['down'])
         self._keys = {getattr(pygame, f"K_{n}"): str(n) for n in range(10)}
         self._keys.update({getattr(pygame, f"K_KP{n}"): str(numpad_digit(n, arrangement)) for n in range(10)})
         self._keys.update({pygame.K_KP_MULTIPLY: "*", pygame.K_UP: "up",
@@ -45,10 +53,15 @@ class OT715HostKeyMap:
                            pygame.K_RIGHT: "right", pygame.K_RETURN: "select",
                            pygame.K_KP_ENTER: "select", pygame.K_ESCAPE: "back",
                            pygame.K_BACKSPACE: "back", pygame.K_F10: "phone",
-                           pygame.K_KP_PERIOD: "#"})
+                           pygame.K_KP_PERIOD: "#",
+                           pygame.K_PAGEUP: "up", pygame.K_PAGEDOWN: "down",
+                           pygame.K_KP_PLUS: numpad_volume('+', arrangement),
+                           pygame.K_KP_MINUS: numpad_volume('-', arrangement)})
         self._scans = {getattr(pygame, f"KSCAN_KP{n}"): str(numpad_digit(n, arrangement)) for n in range(10)}
         self._scans.update({pygame.KSCAN_KP_MULTIPLY: '*', pygame.KSCAN_KP_PERIOD: '#',
-                            pygame.KSCAN_KP_ENTER: 'select'})
+                            pygame.KSCAN_KP_ENTER: 'select',
+                            pygame.KSCAN_KP_PLUS: numpad_volume('+', arrangement),
+                            pygame.KSCAN_KP_MINUS: numpad_volume('-', arrangement)})
         self.bindings = [self._binding(key, name) for key, name in self._keys.items()]
         self.by_scancode = dict(self._scans)
         self.pressed = {}
@@ -150,7 +163,9 @@ class OT715Window(SharedPhoneWindow):
         return self.sim_key_held
 
     def _apply_keys(self, events):
-        names = {code: key for key, code in self.keymap.logical_keys.items()}
+        # Resolve host aliases back to their canonical matrix keys, preserving
+        # independent mouse/keyboard owners on the same physical contact.
+        names = {code: key for key, code in KEY_LOGICAL_CODES.items()}
         for code, pressed, owner in events:
             name = names[code]
             owners = self._owners.setdefault(name, set())

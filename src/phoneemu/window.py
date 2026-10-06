@@ -171,7 +171,12 @@ class SharedPhoneWindow:
                     self._menu_bar_min_width()),
                 max(bottom + (88 if extra else 24),
                     48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
+                    48 + self._keypad_height() + 80,
                     43 + len(self.MENU_NAMES) * 43 + 46 + 12, interface_height))
+
+    def _keypad_height(self):
+        return ((len(self.rows) - 1) * self.spec.row_pitch + self.spec.row_height
+                if self.rows else 0)
 
     def fit_scale(self, size):
         """Floor the available LCD area; Auto is not capped by manual zoom."""
@@ -183,7 +188,9 @@ class SharedPhoneWindow:
             width = max(width, secondary_width)
             height += secondary_height
             chrome_height += 38
-        keypad_height = 48 + len(self.rows) * self.spec.row_pitch + 48 + (40 if self.spec.help_text else 0)
+        keypad_height = max(48 + len(self.rows) * self.spec.row_pitch + 48
+                            + (40 if self.spec.help_text else 0),
+                            48 + self._keypad_height() + 80)
         if size[1] < keypad_height or size[0] < max(self.TOOLBAR_WIDTH + 40, self._menu_bar_min_width()):
             return 1
         return max(1, min((int(size[0]) - self.spec.keypad_width - 60) // width,
@@ -219,12 +226,15 @@ class SharedPhoneWindow:
             panel_width = max(panel_width, self.secondary_rect.width)
         self.buttons = []
         x = panel_width + 44
+        # Reserve the menu strip and the status/help/footer area, then center
+        # the full keypad row span within the remaining window height.
+        keypad_top = 48 + (self.screen.get_height() - 72 - 48 - self._keypad_height()) // 2
         for row_index, row in enumerate(self.rows):
             cell_w = self.spec.keypad_width // len(row)
             for column, key in enumerate(row):
                 if key is None:
                     continue
-                rect = pg.Rect(x + cell_w * column, 48 + row_index * self.spec.row_pitch,
+                rect = pg.Rect(x + cell_w * column, keypad_top + row_index * self.spec.row_pitch,
                                cell_w - 5, self.spec.row_height)
                 self.buttons.append((rect, key, self.labels.get(key, key)))
         self.menu_tabs = {'file': pg.Rect(12, 4, 58, 32),

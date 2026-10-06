@@ -92,13 +92,55 @@ def test_shared_emulation_controls_keep_model_specific_capabilities_and_printed_
     assert window.scale_mode == 3 and not window.keypad.pressed
 
 
-@pytest.mark.parametrize('key', ['0', '1', '*', '#', 'up', 'down', 'left', 'right', 'select', 'back', 'phone'])
+@pytest.mark.parametrize('key', ['0', '1', '*', '#', 'up', 'down', 'left', 'right', 'select', 'back', 'phone', 'personal'])
 def test_clickable_phone_keys_use_original_contacts_and_release_outside(window, key):
     pg = window.pg
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, key).center)
     assert window.keypad.pressed == set(KEY_CONTACTS[key])
     post(window, pg.MOUSEBUTTONUP, button=1, pos=(-20, -20))
     assert not window.keypad.pressed
+
+
+@pytest.mark.parametrize('direction', ['up', 'down'])
+def test_volume_button_alias_retains_native_navigation_contact_ownership(window, direction):
+    pg = window.pg
+    alias = 'volume_' + direction
+    keyboard = pg.K_UP if direction == 'up' else pg.K_DOWN
+    post(window, pg.KEYDOWN, key=keyboard, unicode='')
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, alias).center)
+    assert window.keypad.held_keys == {direction}
+    assert window.keypad.pressed == set(KEY_CONTACTS[direction])
+    assert window.keypad.transitions == 1
+    post(window, pg.KEYUP, key=keyboard)
+    assert window.keypad.held_keys == {direction}
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=(-1, -1))
+    assert not window.keypad.held_keys and window.keypad.transitions == 2
+
+
+@pytest.mark.parametrize('arrangement,operation,direction', [
+    ('original', 'PLUS', 'up'), ('original', 'MINUS', 'down'),
+    ('phone', 'PLUS', 'down'), ('phone', 'MINUS', 'up'),
+])
+def test_numpad_volume_uses_physical_keys_and_releases_across_layout_change(window, arrangement, operation, direction):
+    pg = window.pg
+    window.set_option('input.numpad_arrangement', arrangement)
+    window.pump()
+    scan = getattr(pg, 'KSCAN_KP_' + operation)
+    # Contradictory key symbol/text must not override the physical numpad key.
+    post(window, pg.KEYDOWN, key=pg.K_F1, scancode=scan, unicode='#')
+    post(window, pg.KEYDOWN, key=pg.K_F1, scancode=scan, unicode='#', repeat=True)
+    assert window.keypad.held_keys == {direction}
+    assert window.keypad.transitions == 1
+    changed = 'original' if arrangement == 'phone' else 'phone'
+    window.set_option('input.numpad_arrangement', changed)
+    window.pump()
+    assert not window.keypad.held_keys
+    post(window, pg.KEYUP, key=getattr(pg, 'K_KP_' + operation), scancode=scan)
+    assert not window.keypad.held_keys
+    post(window, pg.KEYDOWN, key=pg.K_F1, scancode=scan, unicode='')
+    assert window.keypad.held_keys == {'down' if direction == 'up' else 'up'}
+    post(window, pg.KEYUP, key=pg.K_F1, scancode=scan)
+    assert not window.keypad.held_keys
 
 
 def test_keyboard_and_mouse_keep_independent_ownership_of_select(window):

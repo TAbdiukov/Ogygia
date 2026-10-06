@@ -12,7 +12,7 @@ from .device_definition import definition_directory
 
 HELP_LINKS = MappingProxyType({
     'wiki': ('Legacy Computing Wiki', 'https://lpcwiki.miraheze.org/wiki/Main_Page'),
-    'support': ('ROMphonix Club Discord server!', 'https://discord.gg/83qJNqt48c'),
+    'support': ('ROMphonix Club Discord server', 'https://discord.gg/83qJNqt48c'),
 })
 
 

@@ -7,6 +7,12 @@ footer. The heart is drawn as a small gray symbol so it does not depend on an
 installed emoji font. Phone menus and applications still render through
 original firmware; the host controls never enter LCD captures.
 
+The complete keypad block is vertically centered between the menu strip and
+the status/footer area. Its minimum window height accommodates every row,
+including LG accessory controls and OT's additional volume/Personal row.
+Resizing, zoom and rotation recompute this placement without changing guest
+pixels or key codes.
+
 ## Per-phone definition
 
 An immutable `PhoneWindowSpec` supplies the title, keypad rows and printed
@@ -36,6 +42,24 @@ Emulation. Rotation buttons below the LCD are hidden by default for every
 phone; the menu or editable host settings can enable them. Rotation turns only
 the displayed host image and retains the firmware framebuffer, dimensions,
 pixels and native captures. Host settings express clockwise degrees 0/90/180/270.
+
+Numpad +/− sends Volume Up/Down in Original layout. Phone layout reverses
+these so the upper minus key sends Up and the lower plus key sends Down.
+PageUp/PageDown retain Up/Down in either arrangement. The shared policy chooses
+a direction; each model supplies its native key code. LG uses its established
+dedicated volume keys, while OT uses navigation contacts as described in its
+[device controls](../devices/alcatel-ot715/ot715-host-window.md). Live layout
+changes release old held mappings before accepting another press.
+
+October 6 validation: 390 focused UI/configuration/input tests passed with both
+external firmware images available, including original OT scanner/translation
+and LG input firmware tests. Minimum and large layouts were visually reviewed;
+labels fit, keypad margins are equal, and controls stay clear of the LCD/status
+area. The Help support link label is **ROMphonix Club Discord server**.
+Debug and Release were rebuilt and installed through the preserving merge
+workflow; both staged and installed runtime self-tests passed. Current native
+Personal-key consumption is recorded with the
+[OT key evidence](../devices/alcatel-ot715/ot715-special-keys.md).
 
 F2 saves, F3 cycles slots 1–5 and F4 loads. The same actions and selected slot
 are available through the shared window. Phone/Call is F10; LG's right softkey

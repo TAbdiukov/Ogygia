@@ -6,7 +6,7 @@ No binding uses event.key, text, Unicode, NumLock, or a keyboard layout symbol.
 """
 from dataclasses import dataclass
 import struct
-from phoneemu.controls import numpad_digit
+from phoneemu.controls import numpad_digit, numpad_volume
 
 LOGICAL_KEYS = {
     "EndPower": 0, "VolumeUp": 5, "Digit1": 6, "Digit4": 7,
@@ -68,6 +68,10 @@ def default_bindings(arrangement="phone"):
         ("NumpadDecimal", "Hash", "right of Numpad0"),
         ("NumpadMultiply", "Star", "above numpad digit grid, middle operation key"),
         ("NumpadEnter", "Confirm", "right of numpad digit grid, lower tall key"),
+        ("NumpadAdd", "Volume" + numpad_volume("+", arrangement).title(),
+         "right of numpad digit grid, lower operation key"),
+        ("NumpadSubtract", "Volume" + numpad_volume("-", arrangement).title(),
+         "right of numpad digit grid, upper operation key"),
         ("ArrowUp", "Up", "navigation cluster, upper key"),
         ("ArrowDown", "Down", "navigation cluster, lower middle key"),
         ("ArrowLeft", "Left", "navigation cluster, lower left key"),

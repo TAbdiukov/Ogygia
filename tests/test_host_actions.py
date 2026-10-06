@@ -133,6 +133,10 @@ def test_community_links_open_only_on_explicit_host_action(ui, monkeypatch, acti
     assert len(opened) == 1
 
 
+def test_shared_support_link_uses_the_requested_menu_label(ui):
+    assert ui.help_links['support'][0] == 'ROMphonix Club Discord server'
+
+
 @pytest.mark.parametrize('failure', [False, OSError('browser unavailable')])
 def test_unavailable_browser_keeps_phone_running_with_notice(ui, monkeypatch, failure):
     def unavailable(action):
