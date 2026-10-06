@@ -128,9 +128,10 @@ prove no direct guest writes, not identical elapsed scheduling.
 
 Other original03C02ED4 callers, mode25 volume refresh, ramping170F and
 same-mode SEQ return03C03C33 remain separately guarded: derived control flow
-alone does not authorize an unobserved runtime form. VOX codec/rate and original
-DSP instruments/launch timing remain unresolved as recorded in the
-[preview evidence](ot715-ringtone-previews.md).
+alone does not authorize an unobserved runtime form. Supported VOX now has an
+independently established [GSM-HR decoder and separate native ownership](ot715-vox-playback.md).
+Original DSP instruments, physical output calibration and melody launch timing
+remain unresolved as recorded in the [preview evidence](ot715-ringtone-previews.md).
 
 ## Validation
 

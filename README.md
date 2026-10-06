@@ -9,7 +9,8 @@ Both phones support a clickable keypad, local test SIM, reset, persistent phone
 storage, five save-state slots and optional host screen rotation. Both play
 firmware sound through the shared host mixer; OT coverage currently includes
 its startup sequence and native SEQ/IAL ringtone previews with explicitly approximate
-instruments. Recorded-voice previews remain unsupported. Both phones offer
+instruments. Supported original OT VOX and Games resources use the independent
+GSM-HR decoder described in [VOX playback](docs/devices/alcatel-ot715/ot715-vox-playback.md). Both phones offer
 optional direct typing through their original text routines. W5200 also has its
 secondary display and a native AT channel in the shared Interface menu.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
@@ -24,9 +25,9 @@ icon across four modeled seconds. Guarded factory data also lets physical `#`
 complete its native display-timer path. Factory calibration remains unknown.
 OT's native Killer Expo gameplay and language settings across process restart
 are verified; complete game and peripheral coverage remains unproven.
-Native Games use a separate encoded VOX sound bank; game audio remains
-unsupported. See [game audio investigation](docs/devices/alcatel-ot715/ot715-game-audio-investigation.md)
-for reproduced requests, available assets and the remaining routing/codec boundaries.
+Native Games use a separate encoded VOX sound bank and retain the original
+request, streaming, stop and cleanup paths. See [VOX playback](docs/devices/alcatel-ot715/ot715-vox-playback.md)
+for supported resources, validation and remaining physical hardware limits.
 OT also exposes its [native AT interpreter](docs/devices/alcatel-ot715/ot715-infrared-at.md)
 over an optional localhost wired-serial bridge. Its Infrared menu initializes
 the original UART/SIR path; optical IrDA communication remains unsupported.
@@ -49,8 +50,13 @@ Source setup requires 64-bit Python 3.11+:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe scripts/build_ot715_vox_codec.py --zig C:\tools\zig.exe
 .\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --sim
 ```
+
+OT VOX playback requires its independent native decoder. Use an existing Zig
+compiler with the command above, or `--cc` with an existing GCC/Clang style
+compiler. Packaged builds include it; the builder downloads nothing.
 
 ## Controls
 
@@ -111,7 +117,7 @@ Save states use `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through
 `slot5.ppst`. Loading requires matching firmware and compatible runtime/settings.
 These resumable states are separate from persistent NVRAM and diagnostic dumps.
 See [save states](docs/shared/save-states.md) and [host preferences](docs/shared/device-contracts.md).
-The OT sound factory layout, including offline voice calibration, requires new
+The OT sound factory layout and VOX clock/transport policies require new
 OT save states after reset; existing persistent NOR/settings remain usable.
 
 ## Power-user settings

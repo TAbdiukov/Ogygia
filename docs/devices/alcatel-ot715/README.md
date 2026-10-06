@@ -20,7 +20,11 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [Run Run Run input starvation and held-C correction](ot715-game-responsiveness.md).
 - [Film/Mozart tone lifetime, work allowance and host pacing](ot715-ringtone-pacing.md).
 - [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
-- [Native Games audio paths, VOX resources and remaining codec boundaries](ot715-game-audio-investigation.md).
+- [Native VOX and Games playback, save states and validation](ot715-vox-playback.md).
+- [Original VOX codec identification and independent decoder comparison](ot715-vox-codec.md).
+- [Guarded original VOX resources and virtual-board parameters](ot715-vox-resources.md).
+- [Native VOX active/cancelled state and PCM replay validation](ot715-vox-validation.md).
+- [Earlier native Games audio investigation](ot715-game-audio-investigation.md).
 - [OT-715 local test SIM controls](ot715-local-sim-controls.md).
 - [Alcatel OT-715 bring-up evidence](ot715-bringup.md).
 - [OT-715 special keypad contacts](ot715-special-keys.md).
@@ -55,7 +59,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [Ringtone boundary transients and host edge smoothing](ot715-audio-edges.md).
 - [Remaining live fade staircases and sample-level transitions](ot715-sample-transitions.md).
 - [Ringtone host rendering, elapsed timing and queued output](ot715-melody-host-output.md).
-- [Recorded VOX transport and unresolved decoder boundary](ot715-vox-boundary.md).
+- [Earlier recorded VOX transport and decoder-boundary investigation](ot715-vox-boundary.md).
 - [OT-715 diagnostic sound decline and durable request logs](ot715-sound-diagnostics.md).
 - [OT-715 original sequence fields and DSP tuning tables](ot715-sequence.md).
 - [OT-715 C300 auxiliary serial configuration](ot715-aux-serial.md).

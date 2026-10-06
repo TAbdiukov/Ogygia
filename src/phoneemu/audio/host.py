@@ -47,6 +47,7 @@ class HostAudio:
         self.finishing = set()
         self._channel_transitions = {}
         self._fading_channels = []
+        self._pcm_streams = {}  # Host presentation only; device owns saved PCM/time.
         self.closed = False
         self.backend = 'unopened' if self.config['playback'] else 'headless'
         self.driver = None
@@ -81,10 +82,10 @@ class HostAudio:
 
     def _retire(self, previous, transition_ms, *, immediate=False):
         playing, sound = previous
+        if not playing.get_busy() or playing.get_sound() is not sound:
+            return
         if not transition_ms:
             playing.stop()
-            return
-        if not playing.get_busy() or playing.get_sound() is not sound:
             return
         # SDL_mixer cannot schedule fadeout at zero channel volume. Stop that
         # inaudible owner immediately, or it could later resume its fade-in.
@@ -174,7 +175,7 @@ class HostAudio:
         try:
             self._open_mixer()
             self._prune_fading()
-            previous = self.channels.pop(channel, None)
+            previous = self._detach_pcm_channel(channel)
             previous_transition = self._channel_transitions.pop(channel, 0)
             if previous:
                 self._retire(previous, previous_transition)
@@ -206,7 +207,7 @@ class HostAudio:
             self.backend = 'unavailable'
             self._error('playback', error)
 
-    def _emit(self, pcm, *, source, channel, transition_ms=0, play=True, **details):
+    def _emit(self, pcm, *, source, channel, transition_ms=0, play=True, append=False, **details):
         if self.closed or not self.config['enabled'] or self.config['volume'] == 0:
             self.counts['muted'] += 1
             return False
@@ -235,7 +236,9 @@ class HostAudio:
                 self._dump_failed = True
                 self._error('wav_dump', error)
         if play:
-            if transition_ms:
+            if append:
+                self._append_pcm(pcm, channel, transition_ms)
+            elif transition_ms:
                 self._play(pcm, channel, transition_ms=transition_ms)
             else:
                 self._play(pcm, channel)
@@ -296,8 +299,81 @@ class HostAudio:
         return self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
                                   max_seconds=60, transition_ms=transition_ms)
 
+    def firmware_pcm_append(self, pcm, sample_rate, *, channel=0, level=1.0, transition_ms=0):
+        """Append validated device PCM without replacing earlier stream frames.
+
+        SDL permits one queued Sound per channel. Keep later chunks in a bounded
+        host FIFO and merge its backlog when that queue becomes free. Playback,
+        underruns and output failure never determine device time or completion.
+        """
+        if type(transition_ms) is not int or not 0 <= transition_ms <= 1000:
+            raise ValueError('PCM transition_ms must be an integer from zero through 1000')
+        return self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
+                                  max_seconds=5, transition_ms=transition_ms, append=True)
+
+    def _append_pcm(self, pcm, channel, transition_ms):
+        if not self.config['playback'] or self.backend == 'unavailable':
+            return
+        try:
+            self._open_mixer()
+            state = self._pcm_streams.get(channel)
+            if state is None:
+                self.stop(channel)
+                state = dict(pending=deque(), bytes=0, playing=None, current=None,
+                             queued=None, transition_ms=transition_ms)
+                self._pcm_streams[channel] = state
+            if state['bytes'] + len(pcm) > 60 * self.sample_rate * 2:
+                raise ValueError('Host PCM stream backlog exceeds sixty seconds')
+            state['pending'].append(bytes(pcm))
+            state['bytes'] += len(pcm)
+            self._pump_pcm_stream(channel, state)
+        except Exception as error:
+            self.stop(channel)
+            self.backend = 'unavailable'
+            self._error('pcm_stream', error)
+
+    def _pump_pcm_stream(self, channel, state):
+        playing = state['playing']
+        busy = playing is not None and playing.get_busy()
+        if busy:
+            current = playing.get_sound()
+            if current is state['queued']:
+                state['current'], state['queued'] = current, None
+                self.channels[channel] = (playing, current)
+            elif current is not state['current']:
+                # SDL slots can be reused by another owner between host polls.
+                self._pcm_streams.pop(channel, None)
+                self.channels.pop(channel, None)
+                self.finishing.discard(channel)
+                self.counts['pcm_stream_owner_lost'] += 1
+                return
+            if playing.get_queue() is not None:
+                return
+        if not state['pending']:
+            if not busy and channel in self.finishing:
+                self._pcm_streams.pop(channel, None)
+                self.channels.pop(channel, None)
+                self.finishing.discard(channel)
+            return
+        pcm = b''.join(state['pending'])
+        sound = self._mixer.Sound(file=io.BytesIO(_wav_bytes(pcm, self.sample_rate)))
+        if busy:
+            playing.queue(sound)
+            state['queued'] = sound
+        else:
+            playing = self._start_sound(sound, state['transition_ms'])
+            if playing is None:
+                self.counts['device_busy'] += 1
+                return
+            state['playing'], state['current'], state['queued'] = playing, sound, None
+            state['transition_ms'] = 0
+            self.channels[channel] = (playing, sound)
+        state['pending'].clear()
+        state['bytes'] = 0
+        self.counts['played'] += 1
+
     def _firmware_pcm(self, pcm, sample_rate, *, channel, level, max_seconds, transition_ms=0,
-                      play=True, host_playback=None):
+                      play=True, host_playback=None, append=False):
         if not isinstance(pcm, (bytes, bytearray)) or len(pcm) % 2:
             raise ValueError('Firmware PCM must contain complete signed-16-bit little-endian samples')
         if not isinstance(sample_rate, int) or not 8000 <= sample_rate <= 96000:
@@ -328,6 +404,8 @@ class HostAudio:
                 fraction = position - left
                 values.append(round((source[left] * (1 - fraction) + source[right] * fraction) * gain))
         details = {'host_playback': host_playback} if host_playback is not None else {}
+        if append:
+            details['append'] = True
         if not play:
             details['play'] = False
         return self._emit(_pcm_bytes(values), source='firmware_pcm', channel=channel,
@@ -422,7 +500,7 @@ class HostAudio:
                     self._play(_pcm_bytes(values), channel, transition_ms=transition_ms)
                 return accepted
             self._prune_fading()
-            previous = self.channels.pop(channel, None)
+            previous = self._detach_pcm_channel(channel)
             prior_transition = self._channel_transitions.pop(channel, 0)
             if previous:
                 self._retire(previous, prior_transition)
@@ -482,9 +560,23 @@ class HostAudio:
             self._error('score_output', error)
             return False
 
-    def stop(self, channel):
+    def _detach_pcm_channel(self, channel):
+        """Retain ownership when SDL promotes a queued chunk between polls."""
+        stream = self._pcm_streams.pop(channel, None)
         self.finishing.discard(channel)
         previous = self.channels.pop(channel, None)
+        if stream is not None and stream['playing'] is not None:
+            playing = stream['playing']
+            try:
+                current = playing.get_sound()
+            except Exception:
+                return previous
+            if current is stream['current'] or current is stream['queued']:
+                previous = (playing, current)
+        return previous
+
+    def stop(self, channel):
+        previous = self._detach_pcm_channel(channel)
         transition_ms = self._channel_transitions.pop(channel, 0)
         if previous:
             try:
@@ -501,7 +593,7 @@ class HostAudio:
         catches up overdue guest time. This retains the channel for explicit
         cancellation, replacement and close; it never changes a guest deadline.
         """
-        if channel in self.channels:
+        if channel in self.channels or channel in self._pcm_streams:
             self.finishing.add(channel)
         self.trace('audio', 'finish', channel=channel, policy='drain queued host PCM')
 
@@ -516,6 +608,13 @@ class HostAudio:
         Native effects cannot halt SDL channels while its audio lock is held.
         They reach silence independently; this poll only releases owned slots.
         """
+        for channel, state in tuple(self._pcm_streams.items()):
+            try:
+                self._pump_pcm_stream(channel, state)
+            except Exception as error:
+                self.stop(channel)
+                self.backend = 'unavailable'
+                self._error('pcm_stream', error)
         if self._sample_transitions is not None or self._oscillators is not None:
             try:
                 self._prune_fading()
@@ -545,6 +644,7 @@ class HostAudio:
         self.closed = True
         for channel in list(self.channels):
             self.stop(channel)
+        self._pcm_streams.clear()
         for playing, sound in self._fading_channels:
             try:
                 if playing.get_sound() is sound:

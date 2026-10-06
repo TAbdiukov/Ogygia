@@ -105,6 +105,9 @@ class DspMailbox:
             raise Trap('OT715 DSP mailbox request lacks a verified original consumer')
 
     def _stream_endpoint(self, packet):
+        vox = getattr(self.guard, 'vox_stream', None)
+        if vox is not None and vox.handles(packet):
+            return vox
         melody = getattr(self.guard, 'melody_stream', None)
         if melody is not None and melody.handles(packet):
             return melody
@@ -280,7 +283,7 @@ class DspMailbox:
                                self.BOOT_STREAM_BATCH: 0x0102,
                                WAKE_START: 0x0103}.get(self.packet, 0x0101)
             key_stream = self._stream_endpoint(self.packet or ())
-            if key_stream is not None and (key_stream.is_start(self.packet)
+            if key_stream is not None and ((key_stream.is_start(self.packet) and len(self.packet) == 8)
                                            or self.packet == getattr(key_stream, 'CLEANUP', None)):
                 expected_strobe = 0x0102
             if value != expected_strobe or self.packet is None:
@@ -337,10 +340,12 @@ class DspMailbox:
                     self.sound_due = completed_at + key_stream.playback_ticks
                     self.sound_reply, self.sound_request = tuple(reply), packet
                     reply = None
-                self._event('mailbox_offline_melody' if key_stream is getattr(self.guard, 'melody_stream', None)
-                            else 'mailbox_offline_key_sound', packet=list(packet),
+                event = ('mailbox_offline_vox' if key_stream is getattr(self.guard, 'vox_stream', None)
+                         else 'mailbox_offline_melody' if key_stream is getattr(self.guard, 'melody_stream', None)
+                         else 'mailbox_offline_key_sound')
+                self._event(event, packet=list(packet),
                             phase=key_stream.phase, request_id=key_stream.request_id,
-                            confidence='native sound transport; endpoint-specific provisional rendering')
+                            confidence='native sound transport; endpoint-specific decoding policy')
             elif packet == self.START:
                 self.selftest_started = True
                 self.selftest_complete = False
@@ -548,6 +553,8 @@ class DspMailbox:
                     if hasattr(self.guard, 'sound_endpoint') else None,
                     melody_stream=self.guard.melody_stream.snapshot()
                     if hasattr(self.guard, 'melody_stream') else None,
+                    vox_stream=self.guard.vox_stream.snapshot()
+                    if hasattr(self.guard, 'vox_stream') else None,
                     key_sound_stream=self.guard.key_sound_stream.snapshot()
                     if hasattr(self.guard, 'key_sound_stream') else None,
                     limitation='virtual DSP identity, timed self-test, exact setup/selector/audio/activation/stream transfers; no DSP execution')

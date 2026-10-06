@@ -13,6 +13,36 @@
       "sha256": "dc60641dba229a3aef09f764f562c38d908b930c92615af2e626af31d6ff19b5"
     },
     {
+      "file": "gsm-codec-lib/HR-codec-library.txt",
+      "source": "vendored Themyscira GSM codec libraries r5; see gsm-codec-lib/PROVENANCE.json",
+      "bytes": 21875,
+      "sha256": "e342359de1a23276265f7c33759255e94e9cfec714bc40d02497eaafdcb8f6b6"
+    },
+    {
+      "file": "gsm-codec-lib/HR-codec-limits.txt",
+      "source": "vendored Themyscira GSM codec libraries r5; see gsm-codec-lib/PROVENANCE.json",
+      "bytes": 1611,
+      "sha256": "efd3ace0dde186800988ca0191337f4fdd53d243c3aed7ea90e768cbbe910cd8"
+    },
+    {
+      "file": "gsm-codec-lib/PROVENANCE.json",
+      "source": "vendored Themyscira GSM codec libraries r5; see gsm-codec-lib/PROVENANCE.json",
+      "bytes": 3215,
+      "sha256": "aabfbc5fc595b35649d2c5663a572df294b1a8e54e904a330d0a3ab1953631a2"
+    },
+    {
+      "file": "gsm-codec-lib/UPSTREAM-LICENSE",
+      "source": "vendored Themyscira GSM codec libraries r5; see gsm-codec-lib/PROVENANCE.json",
+      "bytes": 915,
+      "sha256": "53c36c0fb408c0dbf58d55d3154d0d2997e3601f624e1790e5d5d464443543f8"
+    },
+    {
+      "file": "gsm-codec-lib/UPSTREAM-README",
+      "source": "vendored Themyscira GSM codec libraries r5; see gsm-codec-lib/PROVENANCE.json",
+      "bytes": 3475,
+      "sha256": "921f14e4d2d52f8568d95473e1b3187af4c541a14d0c315bd00604cb71a35166"
+    },
+    {
       "file": "packaging/METADATA.txt",
       "source": "installed distribution metadata: packaging 26.3",
       "bytes": 3544,

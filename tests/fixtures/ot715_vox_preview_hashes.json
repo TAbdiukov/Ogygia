@@ -1,0 +1,195 @@
+{
+  "classification": "VERIFIED original PC Suite preview comparison, metadata only; no encoded or PCM assets",
+  "firmware_sha256": "00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462",
+  "original_converter_sha256": "3b063016c22523b79f28749f6d4d242773f4e8979802c2fadfee76e0fa26299a",
+  "original_converter_source": "https://archive.org/details/alcatel-ot-715-pc-suite",
+  "sample_rate": 8000,
+  "samples_per_frame": 160,
+  "clips": [
+    {
+      "filename": "bonus_1.vox",
+      "frames": 4,
+      "pcm_sha256": "e784305c50ab17ede457e5136a69658d31861c16f5bf72a12ac80021653cae38"
+    },
+    {
+      "filename": "botexplov0_1.vox",
+      "frames": 94,
+      "pcm_sha256": "08e5106a41af5820d05aa90e7ec26c7ffb55adec5c32e22e535ef4d2b25005f2"
+    },
+    {
+      "filename": "botshot1v0_1.vox",
+      "frames": 31,
+      "pcm_sha256": "a935f343b5884ab58cdc3a3ef691fb73f4c68c5d457af44a1208e2f253977a55"
+    },
+    {
+      "filename": "checkpoint_1.vox",
+      "frames": 48,
+      "pcm_sha256": "0180f45c20183e7902324c3c66053beb890a7417e549aef99eca0564e2f25cbe"
+    },
+    {
+      "filename": "died_1.vox",
+      "frames": 53,
+      "pcm_sha256": "d3a04c1637fd81e65619c72fd9330c6dd468f0dcbfe570041f568050a2b1df27"
+    },
+    {
+      "filename": "effort_1.vox",
+      "frames": 14,
+      "pcm_sha256": "6d2f027b1254ecfa11bc331cbf1c3ee9e5cf35cc3beac9f307ad46815819ce6f"
+    },
+    {
+      "filename": "electro_minev0_1.vox",
+      "frames": 35,
+      "pcm_sha256": "f8ef15e9e9755efdf249be29c110ecc2760e79efe014f9840e11b4b6330bce5a"
+    },
+    {
+      "filename": "explode_1.vox",
+      "frames": 26,
+      "pcm_sha256": "67a605ef209281e575326c751d421611b612238af25c00beb8df845f3b401a7d"
+    },
+    {
+      "filename": "explode_2.vox",
+      "frames": 48,
+      "pcm_sha256": "c9dfc328da86d524e59eb3331fe128bc94a388941db62ed280fab0d4ad03f25b"
+    },
+    {
+      "filename": "lift1v0_1.vox",
+      "frames": 79,
+      "pcm_sha256": "f6bd48ae349e59c6c380ac34724d5be7ce22e5cabb24d06a78ff44e0be87e3a7"
+    },
+    {
+      "filename": "lift2v0_1.vox",
+      "frames": 52,
+      "pcm_sha256": "7a9be2750bfee66bbd4da15701bf29ba960d1e2d5c29bf20cc720409886afe15"
+    },
+    {
+      "filename": "pawn_1.vox",
+      "frames": 9,
+      "pcm_sha256": "96223980b4b46bceaa416d9c0c15430369342798019fecda3bb8d0a97a8c18be"
+    },
+    {
+      "filename": "pawn_2.vox",
+      "frames": 9,
+      "pcm_sha256": "a794ad935936f2ae458bec1a085d6ba16a219ebb2cccb3bcab0c39ded8122218"
+    },
+    {
+      "filename": "scanner_1.vox",
+      "frames": 39,
+      "pcm_sha256": "34c9a6d3e8cddddd60d96802a5239c80c79d4a261d3a82db2128c8580fd60614"
+    },
+    {
+      "filename": "shoot_1.vox",
+      "frames": 57,
+      "pcm_sha256": "e7b23520d85c5bec2e9e401f2294ded3651f104df6f9b90e265ef1ac97c0a735"
+    },
+    {
+      "filename": "shoot_2.vox",
+      "frames": 52,
+      "pcm_sha256": "4e1009604fcd0c793504cc4dcc6a21c359c5da55616ecc77951d201b0541c529"
+    },
+    {
+      "filename": "shoot_3.vox",
+      "frames": 13,
+      "pcm_sha256": "6e5ae3ce9cab3336dd93b9d03b41957792a742502101bb2c4a0dd0808a73e3ab"
+    },
+    {
+      "filename": "turn_1.vox",
+      "frames": 15,
+      "pcm_sha256": "cf7a4b2cc47232ccd41872d8871a527ddb5eacd301c25e2f99121a511deb787a"
+    },
+    {
+      "filename": "Bird.VOX",
+      "frames": 222,
+      "pcm_sha256": "bed12ae2a52aa23cab1a0b4d7838e43159927513a0b0d4c91805e4dd88abf078"
+    },
+    {
+      "filename": "Door bell.VOX",
+      "frames": 161,
+      "pcm_sha256": "7434bf609e624a1c01914118099837820d3d61f85d4aadc5212d3b1501a8f15f"
+    },
+    {
+      "filename": "Cow.VOX",
+      "frames": 63,
+      "pcm_sha256": "6927a9e5db0069520d5f53406970853bc657e29fe24398b87648e5776c95af7f"
+    },
+    {
+      "filename": "Cuckoo.VOX",
+      "frames": 378,
+      "pcm_sha256": "eb965159d3cd89c48dedaffd228316a997cf0a98c72ad5edcd0369571728bc57"
+    },
+    {
+      "filename": "Foghorn.VOX",
+      "frames": 173,
+      "pcm_sha256": "cf6b0e78de41f9538a80708bcf8218d94d7798fc3f17178adcf0ca12f6ed8398"
+    },
+    {
+      "filename": "Froglaughter.VOX",
+      "frames": 42,
+      "pcm_sha256": "54631cdf41659afd78b63422798694b1a35f37f35174da2101dd28e566305fce"
+    },
+    {
+      "filename": "Monkey.VOX",
+      "frames": 245,
+      "pcm_sha256": "c6d0e32599b2e9dbbb5b4f1b8c4957d74a4e5370a43d803818cb7f6ebdb5db9f"
+    },
+    {
+      "filename": "Police.VOX",
+      "frames": 415,
+      "pcm_sha256": "2da78396a85465e41fb0455a701e29bdfd9e54aef339d2fba075296609fe3a26"
+    },
+    {
+      "filename": "Manga attack.VOX",
+      "frames": 186,
+      "pcm_sha256": "2dafaaccc72632df30e5ec6f79f9df8c72e3a79230d4f2321f47e6f841bb92be"
+    },
+    {
+      "filename": "Whistle.VOX",
+      "frames": 64,
+      "pcm_sha256": "51bca25d60c6e1ebdf0fe13f4967b8368494e30cf0223a5ab3ac49f710067800"
+    },
+    {
+      "filename": "Witch.VOX",
+      "frames": 310,
+      "pcm_sha256": "8e55e1a0e993c7269704c28be1790704196cce639643715cdb901ec80df3b976"
+    },
+    {
+      "filename": "Yeah.VOX",
+      "frames": 70,
+      "pcm_sha256": "3a8f1c89760249d828f6cd592ab73d0849abda82ad15df8ec113d9264ad6e178"
+    }
+  ],
+  "original_cd": {
+    "bytes": 383752192,
+    "sha1": "8b04027769c4f9d05b515421b1b4845c2e11e5d4",
+    "sha256": "d3c08ef1176bccd9d352928a1e6a5070b8ea26d651c1853d5a0127102012e305",
+    "ranges": [
+      {
+        "file": "data1.cab",
+        "offset": 104224768,
+        "bytes": 1476103,
+        "sha256": "adfabd2117ef5feaa26a0c985bcee6e0419cc09341fcffbcf4de2c5d5ea74e3f",
+        "partial_identical": true
+      },
+      {
+        "file": "data1.hdr",
+        "offset": 105701376,
+        "bytes": 288153,
+        "sha256": "bc7c6cd516f81307ed0d363a0b7aa00ccf45a3c0fe311d5c3c7b6b7926446895",
+        "partial_identical": true
+      },
+      {
+        "file": "data2.cab",
+        "offset": 105990144,
+        "bytes": 25615739,
+        "sha256": "a9ece3b1ee41b465f30ad865391692365189b2a509c19c4b3fad47076e2ecaf5",
+        "partial_identical": true
+      },
+      {
+        "file": "Setup.ini",
+        "offset": 132433920,
+        "bytes": 298,
+        "sha256": "1c5b2f6903ed2e6537aeca116397d74fc6af57ea47b9a9465a75e94a4aba5d9b",
+        "partial_identical": true
+      }
+    ]
+  }
+}

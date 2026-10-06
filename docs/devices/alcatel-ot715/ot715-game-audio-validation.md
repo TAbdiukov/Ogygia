@@ -1,4 +1,10 @@
-# Games audio investigation: current baseline validation
+# Games audio investigation: pre-implementation baseline validation
+
+**Update, 7 October 2026:** this report validates the recorded pre-implementation
+baseline; its test counts and unresolved VOX statements remain historical evidence.
+The subsequent [VOX implementation](ot715-vox-playback.md) and [retained-state
+validation](ot715-vox-validation.md) record supported decoding/playback and later
+checks separately.
 
 This report revalidates existing startup, SEQ, DSP, host-output and save-state
 contracts for the Games investigation. These are **VERIFIED OBSERVATIONS** of

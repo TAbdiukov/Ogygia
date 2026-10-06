@@ -4,6 +4,7 @@ from .dsp_mailbox import DspMailbox
 from .sound_endpoint import SoundEndpoint
 from .key_sound_stream import KeySoundStream
 from .melody_stream import MelodyStream
+from .vox_stream import VoxStream
 from .dsp_boot_stream import (WAKE_START, WAKE_SOURCES, RADIO_AFTER_WAKE, validate_wake,
                               validate_wake_code, validate_radio_after_wake, clock_valid)
 from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKET, PACKET_BYTES
@@ -217,6 +218,7 @@ class DspMailboxGuard:
         self.sound_endpoint = SoundEndpoint(machine)
         self.key_sound_stream = KeySoundStream(machine, self)
         self.melody_stream = MelodyStream(machine, self)
+        self.vox_stream = VoxStream(machine, self)
         self.transmitted_words = {}
         self.voice_selector_inflight = None
         self.voice_selector_complete = False
@@ -235,8 +237,28 @@ class DspMailboxGuard:
         self.stream_release_code = [(start, image[start + delta:end + delta])
                                     for start, end, delta in self.STREAM_RELEASE_RANGES]
 
+    def refresh_vox_code_provenance(self):
+        """Replace saved expected-byte caches with this runtime's originals.
+
+        A saved graph owns native transfers and memory, not the proof used to
+        accept that memory. Rebuild each shared code cache consumed by VOX from
+        immutable range definitions and the separately verified external image.
+        """
+        image = self.machine.firmware.data
+        for field, ranges in (('code', self.RANGES),
+                              ('boot_stream_code', self.BOOT_STREAM_RANGES),
+                              ('stream_data_code', self.STREAM_DATA_RANGES)):
+            setattr(self, field, [(start, image[start + delta:end + delta])
+                                 for start, end, delta in ranges])
+        self.refresh_stream_lifecycle_code()
+        for endpoint in (self.sound_endpoint, self.vox_stream.cleanup):
+            endpoint.code = [(start, image[start + delta:end + delta])
+                             for start, end, delta in endpoint.RANGES]
+
     def __call__(self, packet):
         packet = tuple(packet)
+        if self.vox_stream.handles(packet):
+            return self.vox_stream.validate(packet, self.transmitted_words)
         if self.melody_stream.handles(packet):
             return self.melody_stream.validate(packet, self.transmitted_words)
         if self.key_sound_stream.handles(packet):
@@ -524,6 +546,9 @@ class DspMailboxGuard:
                 raise Trap('OT715 voice selector authorization already reserved')
             self.voice_selector_inflight = tuple(packet)
             self.voice_selector_complete = False
+        if self.vox_stream.handles(packet):
+            self.vox_stream.submitted(packet, self.transmitted_words)
+            return
         if self.melody_stream.handles(packet):
             self.melody_stream.submitted(packet, self.transmitted_words)
             return
@@ -602,6 +627,10 @@ class DspMailboxGuard:
                 raise Trap('OT715 voice selector completion has no reserved authorization')
             # Native reads and acknowledgement still need this permission.
             self.voice_selector_complete = True
+        if self.vox_stream.handles(packet):
+            self.vox_stream.completed(packet)
+            self.transmitted_words.clear()
+            return
         if self.melody_stream.handles(packet):
             self.melody_stream.completed(packet)
             self.transmitted_words.clear()

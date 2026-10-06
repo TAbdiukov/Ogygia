@@ -24,8 +24,9 @@ from the external image; the reference C is not compiled.
 * At level7, the original `03C05272..76` tests bit3; clear selects the
   existing maximum-volume row column10, set selects column8. The separate
   native volume-refresh path retains its existing guarded behavior.
-* The VOX path `03C04194..A2` instead extracts bits4/5. Its codec remains
-  unknown and that170C caller is still rejected.
+* The VOX path `03C04194..A2` instead extracts bits4/5. The SEQ guard cannot
+  authorize it; supported VOX now has a separate [native170C/mode12 guard](ot715-vox-resources.md)
+  and independently established [GSM-HR decoder](ot715-vox-codec.md).
 
 The supplied catalogue contains two SEQ headers requesting this factory
 fallback: `Ding.SEQ` (A304, index2,48 bytes, header byte21=00) and `Fanfar.SEQ`

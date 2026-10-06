@@ -44,12 +44,25 @@ CLOCK_ROW_STRIDE, CLOCK_ROW_COUNT = 22, 2
 # Sparse, provisional board mapping. The zero storage between known clients
 # is inaccessible through the native consumer guards; it is not class-zero
 # policy for unsupplied clients. Clients6/8 require native activation indices5/6.
-CLOCK_CLIENT_CLASSES = MappingProxyType({0: 1, 6: 1, 8: 1})
+# VOX client5 is the original stream1 activation index4, narrowly guarded
+# below. Class1 extends the existing virtual active-stream policy; the missing
+# physical1902 class and its electrical clock values remain unknown.
+CLOCK_CLIENT_CLASSES = MappingProxyType({0: 1, 5: 1, 6: 1, 8: 1})
 CLOCK_CLIENT_COUNT = len(CLOCK_CLIENT_CLASSES)
 CLOCK_CLIENT_DATA = bytes(CLOCK_CLIENT_CLASSES.get(index, 0)
                           for index in range(max(CLOCK_CLIENT_CLASSES) + 1))
-CLOCK_ACTIVATION_INDICES = MappingProxyType({6: 5, 8: 6})
+CLOCK_ACTIVATION_INDICES = MappingProxyType({5: 4, 6: 5, 8: 6})
+CLOCK_VOX_CLIENT_POLICY = 'ot715-vox-stream1-activation4-client5-class1-v1'
 CLOCK_ACTIVATION_FLAGS = 0x03094F9F
+ACTIVATION_CLOCK_RANGES = (
+    (0x03CC193C, 0x03CC1A84, -0x03A00000),
+    (0x03CDB66C, 0x03CDB69C, -0x03A00000),
+    (0x16CE8, 0x16D0C, 0x507188),
+    (0x2F998, 0x2F9B8, 0x507188),
+    # Original initialized activation-index map and clear lists.
+    (0x030E33A2, 0x030E33AF, 0x53DF72 - 0x030E33A2),
+    (0x030E334A, 0x030E335C, 0x53DF1A - 0x030E334A),
+)
 # Virtual board: preserve the observed reset memory timings and board value13.
 # Selector10 is deliberately assigned a sixfold CPU rate by the OT clock
 # model. Its physical encoding/frequency are unknown, not recovered data.
@@ -254,17 +267,10 @@ class FactoryResourceFallback:
         ]
         self._runtime_guards.extend(self._clock_code_guards)
         # These original activation wrappers are copied during reset. Verify
-        # them when client6/8 is consumed, after scatterload, not at construction.
+        # them when client5/6/8 is consumed, after scatterload, not at construction.
         self._activation_clock_guards = [
-            (start, self.raw[start + delta:end + delta]) for start, end, delta in (
-                (0x03CC193C, 0x03CC1A84, -0x03A00000),
-                (0x03CDB66C, 0x03CDB69C, -0x03A00000),
-                (0x16CE8, 0x16D0C, 0x507188),
-                (0x2F998, 0x2F9B8, 0x507188),
-                # Native activation-index to clock-client map and clear lists.
-                (0x030E33A2, 0x030E33AF, 0x53DF72 - 0x030E33A2),
-                (0x030E334A, 0x030E335C, 0x53DF1A - 0x030E334A),
-            )]
+            (start, self.raw[start + delta:end + delta])
+            for start, end, delta in ACTIVATION_CLOCK_RANGES]
         self._resource_131d_code_guards = [
             (0x03C345AE, self._original(0x03C345AE, 14)),
             (0x03C34690, self._original(0x03C34690, 8)),
@@ -757,7 +763,7 @@ class FactoryResourceFallback:
         client = self.machine.cpu.reg(0)
         if client not in CLOCK_CLIENT_CLASSES:
             raise Trap(f'OT715 synthetic clock client index {client} is unsupported; '
-                       'only clients0,6,8 have typed mappings')
+                       'only clients0,5,6,8 have typed mappings')
         if client in CLOCK_ACTIVATION_INDICES:
             index = CLOCK_ACTIVATION_INDICES[client]
             for pc, expected in self._activation_clock_guards:
@@ -775,10 +781,44 @@ class FactoryResourceFallback:
                                      or cpu.reg(6) != CLOCK_ACTIVATION_FLAGS))
                     or (release and cpu.reg(1) != 0x030E33A2)):
                 raise Trap(f'OT715 activation clock client{client} requires its exact native request/release')
+            if client == 5:
+                self._vox_clock_client(request)
         self.clock_client_lookups += 1
         self.machine.trace('hle', 'factory_clock_client', client=client,
                            clock_class=CLOCK_CLIENT_CLASSES[client],
                            **self.machine.context())
+
+    def _vox_clock_client(self, request):
+        m, cpu = self.machine, self.machine.cpu
+        stream = getattr(getattr(getattr(m, 'dsp_mailbox', None), 'guard', None), 'vox_stream', None)
+        if stream is None:
+            raise Trap('OT715 VOX clock client5 requires its exact native stream1 activation4 ownership')
+        resources = self.sound_resources
+        resources.validate()
+        resources._vox_plan(consumed=True)
+        sp = cpu.reg(13)
+        # Native request runs under the driver task. Its same guarded release
+        # chain can run under timer-service task17E0 at file EOF or task16E0
+        # after the original active-preview cancellation callback.
+        task = m.u32(0x25D4)
+        if (task not in ((0x1A20,) if request else (0x1A20, 0x17E0, 0x16E0))
+                or m.read(0x03098714, 2) != bytes((1, 1 if request else 0))
+                or m.read(0x0309872B, 1) != b'\1'
+                or m.read(0x0307EBA5, 1) != b'\0'
+                or not {0, 2, 0x0C}.issubset(resources.active)
+                or m.u32(sp + (28 if request else 12)) != (0x03CD8D23 if request else 0x03CD8E7D)
+                or request and (stream.pending_descriptor is None or stream.phase != 'idle')
+                or not request and (stream.descriptor is None or stream.phase not in ('stopped', 'released')
+                                    or stream.starts != stream.stops)
+                or not request and task == 0x16E0 and (
+                    stream.starts <= 0 or stream.cancelled <= 0
+                    or stream.cancel_candidate != (stream.starts, stream.request_id)
+                    or type(stream.request_id) is not int
+                    or m.read(0x03098733, 1)[0] != stream.request_id)):
+            raise Trap('OT715 VOX clock client5 requires its exact native stream1 activation4 ownership')
+        for start, end in ((0x03CD8CD8, 0x03CD8ED0),):
+            if m.read(start, end-start) != self._original(start, end-start):
+                raise Trap('OT715 VOX clock client5 original driver activation code changed')
 
     def _clock_choose(self, uc, address, size, data):
         if not self._clock_cache(3):

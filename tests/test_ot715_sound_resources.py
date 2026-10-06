@@ -134,7 +134,7 @@ def test_original_word_mask_and_supplied_row_reads_are_bounded_and_aligned(sound
 
 @pytest.mark.parametrize('mode', [9, 12, 25])
 def test_other_sound_modes_cannot_read_provisional_mask_or_zero_storage_prefix(sound, mode):
-    with pytest.raises(Trap, match='exact native sound caller'):
+    with pytest.raises(Trap, match='exact native sound caller|exact native admitted descriptor'):
         native_mode_parameters(sound, mode)
     assert sound.factory_fallback.sound_resources.mask_loads == 0
 

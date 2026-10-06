@@ -1,5 +1,11 @@
 # Native Games audio investigation, 2026-10-07
 
+**Update, 7 October 2026:** this is the pre-implementation investigation at the
+revision recorded below. Its diagnostic declines, strict traps and missing codec
+proof are historical observations. Subsequent [codec proof](ot715-vox-codec.md)
+and [native VOX playback](ot715-vox-playback.md) establish supported Games/A3
+decoding, original transport/EOF/cancellation and retained-state replay.
+
 **VERIFIED OBSERVATION:** the two native games, **Killer Expo** and **Run Run
 Run**, request effects from a separate bank of eighteen `.VOX` files. The
 tested effects do not use the startup SEQ instrument. The current default

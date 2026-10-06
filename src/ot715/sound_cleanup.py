@@ -39,6 +39,11 @@ class SoundCleanupGuard:
             return None
         mailbox = getattr(self.machine, 'dsp_mailbox', None)
         guard = getattr(mailbox, 'guard', None)
+        vox = getattr(guard, 'vox_stream', None)
+        if vox is not None and vox.starts and (vox.phase != 'idle'
+                or vox.cleanup.candidate is not None or vox.cleanup.queued
+                or vox.cleanup.inflight is not None):
+            return vox.cleanup
         melody = getattr(guard, 'melody_stream', None)
         if melody is not None and melody.starts and (melody.phase != 'idle'
                 or melody.cleanup.candidate is not None or melody.cleanup.queued
@@ -89,7 +94,7 @@ class SoundCleanupGuard:
         self.requests += 1
         self.candidate = (stack, False)
 
-    def _matching_context(self, request_id):
+    def _matching_context(self, request_id, *, mode=11):
         machine, cpu = self.machine, self.machine.cpu
         stack, payload = cpu.reg(13), cpu.reg(4)
         if (stack & 3 or not 0x03000028 <= stack <= 0x031FFFE0
@@ -101,7 +106,7 @@ class SoundCleanupGuard:
                 or machine.read(payload - 4, 2) != b'\x19\x19'
                 or machine.read(payload, 1)[0] != request_id
                 or machine.read(0x0307EBA7, 1)[0] != ((request_id + 1) & 255)
-                or machine.read(0x0307EB98, 1) != b'\x0b'):
+                or machine.read(0x0307EB98, 1) != bytes((mode,))):
             raise Trap('OT715 sound cleanup requires its exact native matching1919 caller')
         return stack
 

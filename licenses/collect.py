@@ -111,6 +111,13 @@ with ThreadPoolExecutor(max_workers=6) as executor:
         except Exception as error:
             errors.append({'file': name, 'error': str(error)})
 versions['python'] = {'version': sys.version.split()[0], 'license': 'PSF and incorporated-software licenses; see copied local LICENSE.txt'}
+# This independent source dependency is vendored, not installed as a wheel.
+# Preserve its reviewed notices and provenance when regenerating the manifest.
+for source in sorted((OUT / 'gsm-codec-lib').glob('*')):
+    if source.is_file():
+        relative = source.relative_to(OUT).as_posix()
+        records.append({'file': relative, 'source': 'vendored Themyscira GSM codec libraries r5; see gsm-codec-lib/PROVENANCE.json',
+                        'bytes': source.stat().st_size, 'sha256': hashlib.sha256(source.read_bytes()).hexdigest()})
 (OUT/'installed-components.json').write_text(json.dumps(versions, indent=2)+'\n', encoding='utf8')
 (OUT/'manifest.json').write_text(json.dumps({'files': sorted(records, key=lambda r:r['file']), 'errors': errors}, indent=2)+'\n', encoding='utf8')
 print(json.dumps({'retained_files': len(records), 'errors': errors}, indent=2))

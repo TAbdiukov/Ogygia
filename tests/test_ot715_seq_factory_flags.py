@@ -97,11 +97,11 @@ def test_unproved_seq_fallback_context_traps_before_pointer_or_cache(seq_flags, 
     assert machine.read(0x0307EBA5, 1) == b'K'
 
 
-def test_vox_factory_caller_stays_rejected(seq_flags):
+def test_vox_factory_caller_cannot_borrow_seq_authorization(seq_flags):
     machine = seq_flags
     machine.cpu.set_reg(14, 0x03C0419B)
     machine.cpu.branch(0x03C21881)
     machine.cpu.set_reg(0, 0x170C)
-    with pytest.raises(Trap, match='exact native SEQ header caller'):
+    with pytest.raises(Trap, match='exact native admitted descriptor'):
         assert machine.run(1, quantum=1000) == 'returned'
     assert 0x0C not in machine.factory_fallback.sound_resources.active

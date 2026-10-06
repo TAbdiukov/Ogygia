@@ -1,0 +1,42 @@
+{
+  "project": "Themyscira GSM codec libraries",
+  "release": "r5",
+  "source_url": "https://www.freecalypso.org/pub/GSM/codecs/gsm-codec-lib-r5.tar.bz2",
+  "archive_sha256": "e69282c361ba2a1398adf268d801e8b12cbf71667eb093d55e49a856324a2ee6",
+  "upstream_files_sha256": {
+    "dec_func.c": "6a50be26e73b10b120d8aaba1f3f98aa9624d9dac7a66fb39e80471e5df7e189",
+    "dec_state.c": "b5fbe57f4809be26d9948934381e76d94226c4374c7e72a491b73b25f26437b0",
+    "dhf_params.c": "e43ff6fe73e0973e8c0cb0f72569b70f33d27bccee5f77fdf1e7f54d97334c89",
+    "dtx_dec.c": "5b376f4b2cead57f661ad989fd63cceae174daf75e94eaffd2e4894e8aaf804d",
+    "dtx_rxfe.c": "6f18192b987704a2edddc6b7eebe70b0fb076b5e84006b87321470d35e55c71f",
+    "err_conc.c": "a05821a28e6e770db62e0cc3909130b298df69916ce8dd363abb7ebf6190187c",
+    "mathdp31.c": "c2bd569398192f2ff88add4d643fa3daeb370dd3dac14bd08cd8a7a17d693f02",
+    "mathhalf.c": "0636e66348c567f92b9c33ddfda5f1db99459b312ed96c929fc70dc9cb7c2af0",
+    "paramval_common.c": "ac1cd9d9858e35850a376bb2d6cc714552853c63b50ea223645c162c6734675e",
+    "paramval_dec.c": "344f6bdc0642202ccf9de9d694dda0767428bd1184279e597ab993b8b4afcf8b",
+    "rxfe.c": "acdd6dd7b6fb795e57c38b93e8af3c5034f096d6d1a69ccc5d3f04f6c39de51f",
+    "rxfe_create.c": "36e6c488e1ceaf0fb7f290823b56e48bf8287948a6ec472f723f50702ac21e22",
+    "sid_cw_params.c": "378834d5fdcb18649247ae542440bae705bf14f44ed2a45eb35214dcad18c9bc",
+    "sid_reset.c": "cb1157cee28902c95f757c0da8dbb7820e75ecbb7fc86f362165be593029ce40",
+    "sp_dec.c": "90dcff553ee623329a10f29a27fc044641333a4fb4575960f0e3791074cb93ef",
+    "sp_rom.c": "39893d9ffc3d9e1eb62d2b24d685df1ab577651a997f10eb235201860ab00ba7",
+    "dec_func.h": "78f0fea2645b6d279da8ad2ee095226a3adf72039f8e574244980e6f35fe22a1",
+    "dec_state.h": "b7eb12d9d4a37ccbf73d8a20efaf07579b78c599a63f033d1ad6a636789dc18f",
+    "dtx_const.h": "04bae61bdc96a619ff1a8cc290b0bd828e724539c8357be0545360056ec1b075",
+    "dtx_dec.h": "cc954947316d99372325c366114986781a5df9c501a3b9238052d412f460433a",
+    "dtx_rxfe.h": "f2c458c87c229bc4a77e79d68f45085f48c125496f899fe2f0325baeb38f1110",
+    "err_conc.h": "760c5386a6eac020d99c2e9eb71eab27e43c73364303cdb1218197f86ab099af",
+    "mathdp31.h": "242204dba015ab4526e8edececaa3d5bb688c40fa0cb5e8d451c97dbc4e8e0b8",
+    "mathhalf.h": "f0dbbfae6372cd5ee83131b204987f5c2898e981a8961fef50b1bbf26c82722e",
+    "namespace.h": "41110b2f6c7f5c9d25f49bcef831c874280ac80de2443db0dffd330646bb8516",
+    "rxfe.h": "5da2f2e5a0e595e08e34a9237251837c48e519dabd4a32e6eef43817e7c2cb49",
+    "sp_rom.h": "05d84454139fc072a6ac15f135cbb739d1529494446bd2ffcccf76937c05d6de",
+    "tw_gsmhr.h": "57695170a6371acea190a6a8aff4f2e7ea2acb6b7613bfa2cb9bcfa991f9aaad",
+    "typedefs.h": "7b77d5e797f4ac576103da3072de99195a2dc66d1fa855d3a8c9b021686adfe4"
+  },
+  "modifications": {
+    "sp_dec.c": "Separate full16 VOX precision entrypoint, preserving public13bit standard API; explicit mathdp31.h prototype.",
+    "namespace.h": "Generated mechanically from upstream namespace.list using the upstream namespace.awk definition format.",
+    "dec_func.c": "Explicit mathdp31.h fixed-width prototypes for modern C99 compilers; arithmetic unchanged."
+  }
+}

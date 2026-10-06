@@ -85,10 +85,11 @@ class Mixer:
         with wave.open(file, 'rb') as output:
             data = output.readframes(output.getnframes())
         sound = SimpleNamespace(data=data, play_count=0)
-        channel = SimpleNamespace(stop_count=0)
+        channel = SimpleNamespace(stop_count=0, current=sound)
 
         def stop():
             channel.stop_count += 1
+            channel.current = None
 
         def play():
             sound.play_count += 1
@@ -96,6 +97,8 @@ class Mixer:
             return channel
 
         channel.stop = stop
+        channel.get_busy = lambda: channel.current is not None
+        channel.get_sound = lambda: channel.current
         sound.play = play
         self.sounds.append(sound)
         return sound

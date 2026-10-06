@@ -1,12 +1,26 @@
 # OT-715 status
 
-The [October 7 Games audio audit](docs/devices/alcatel-ot715/ot715-game-audio-investigation.md)
-reached both native games and followed their effects into eighteen recoverable
-VOX resources. Default sound diagnostics decline format2 before ownership;
-strict execution reads the original header then stops at unknown VOX-specific
-factory170C flags. A later Runner explosion is blocked by the native admission
-flag after the first decline. The codec/DSP decode and game PCM remain
-unimplemented; no playback behavior changed during this investigation.
+Updated 2026-10-07: original Games and recorded VOX sounds now use a guarded
+stream1 endpoint and an independent GSM-HR decoder. All thirty recovered sounds,
+3,007 frames, match the original PC Suite preview sample for sample. Fresh native
+Killer Expo, Run Run Run and Cow preview runs produce PCM through original
+STOP/RELEASE/cleanup; native replacement, Back cancellation and active/cancelled
+save-state continuation are verified. Startup PCM remains unchanged. See
+[VOX playback and validation](docs/devices/alcatel-ot715/ot715-vox-playback.md).
+The [earlier Games audit](docs/devices/alcatel-ot715/ot715-game-audio-investigation.md)
+records the investigation before this implementation. Physical DSP timing,
+amplifier calibration and handset sample identity remain unverified.
+
+The VOX clock/transport policies require fresh OT save states after reset;
+persistent NOR/settings remain usable. Source users must build the independent
+decoder with an existing compiler; Debug and Release packages include it.
+
+The no-SIM Right → SOS → OK → OK → Hands-free trap is also fixed. Original
+speaker mode2 reads1705's second byte and skips1704; scoped virtual calibration
+now admits that exact1921 continuation. Native activation/deactivation returns
+to the call screen with the same offline behavior. The typed1705 extent/pointer
+change requires `native-voice-mode0-handsfree2-v3` save states after reset.
+See [Hands-free evidence](docs/devices/alcatel-ot715/ot715-emergency-audio.md).
 
 Updated 2026-10-07: both no-SIM emergency actions (Right → SOS → OK and
 physical112 → 📞) now pass the original mode0 sound configuration. Guarded
@@ -90,8 +104,8 @@ see [launch measurements](docs/devices/alcatel-ot715/ot715-launch-preflight.md).
 Ding and Fanfar request missing factory field170C through their original SEQ
 headers. A guarded **PROVISIONAL zero option nibble** now admits only that
 proved parser path; native resource reads, streaming and STOP/RELEASE produce
-nonzero PCM. Original DSP timbres and physical calibration remain unknown;
-the VOX caller remains rejected. OT archive version3 requires new save states
+nonzero PCM. Original SEQ DSP timbres and physical calibration remain unknown;
+the later guarded VOX caller is documented separately above. OT archive version3 requires new save states
 because synthetic factory pointers move; persistent NOR/settings are unchanged.
 See [SEQ factory flags](docs/devices/alcatel-ot715/ot715-seq-factory-flags.md).
 
@@ -133,8 +147,8 @@ output is explicitly approximate with the existing provisional EOF epoch.
 Ten IAL melodies use the original ARM note interpreter and tone-register path,
 with guarded provisional1707 tuning/mode25 gain and an explicitly approximate
 filtered-triangle waveform. The firmware's13MHz tone-divider literal does not
-identify its ARM clock. Active-note save/load retains oscillator phase. Twelve VOX payloads are
-framed, with codec/rate unresolved. Startup PCM remains unchanged; reference
+identify its ARM clock. Active-note save/load retains oscillator phase. Twelve VOX payloads now
+have a verified GSM-HR/8kHz preview decoder and guarded native transport. Startup PCM remains unchanged; reference
 recordings are never replayed. See [preview evidence and validation](docs/devices/alcatel-ot715/ot715-ringtone-previews.md)
 and [resource coverage](docs/devices/alcatel-ot715/ot715-ringtone-assets.md).
 
@@ -307,7 +321,8 @@ Fresh-reset native Killer Expo passes state 40, initializer 03EEC6D8, update/ren
 physical 6/4/2/8/5 controls and equal-work no-key movement comparisons. Digit 6
 reaches 03EE519A as action 15; digit 5 executes the native projectile. Joystick
 fallback remains disabled. The diagnostic profile logs/declines unsupported
-effects; game sound and saved scores are not established.
+requests; the later VOX validation establishes shoot effects and Runner's native
+explosion replacement. Complete game-event coverage and saved scores remain unproven.
 
 Native English persistence passes physical Tools → Settings → Languages,
 selection/OK/C, original 622B=01/6205=04 writes and delayed NOR completion. A
@@ -326,7 +341,8 @@ recordings are neither bundled nor directly played back.
 Diagnostic sound defaults on: unsupported non-startup requests take checked
 original error paths before allocation/DSP ownership and are recorded in
 rotating `sound-errors.jsonl`. `--no-sound-diagnostics` selects the strict route,
-which still exposes unsupported tone modes, VOX170C and scalar170F boundaries. Structural
+which still exposes unsupported tone modes and scalar170F boundaries. The observed
+VOX170C consumers now have scoped admission; structural
 and unproved requests remain strict. Home long-C shutdown liveness is unproven.
 
 The shared menu supports firmware opening, per-device language guidance,
@@ -382,8 +398,8 @@ package checks cover display/key/audio and original AT routes. These bounded
 package checks end at their expected budgets; the separate native runs above
 establish Home/game/persistence and physical-key behavior.
 
-Next: identify VOX decoding/rate and its mode12 factory policy; recover original
-DSP instruments and melody launch/prebuffer/underflow contracts; refine live
+Next: recover physical DSP output calibration, original SEQ instruments and
+melody launch/prebuffer/underflow contracts; refine live
 audio/guest pacing without changing hardware deadlines. Startup sound timer
 1922/selector/event-set1005 is now observed in both elapsed and deterministic
 routes. Native NOR metadata/physical latency, SIM combined-cause behaviour and

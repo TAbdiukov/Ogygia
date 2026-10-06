@@ -1,6 +1,12 @@
 # Native Games sound resources
 
-This audit uses current revision `c777d5893ca9f3b6760eea411bba70f754b69c0e`
+**Update, 7 October 2026:** this static audit preserves the inventory and native
+references before playback implementation. Its unknown-codec fields and remaining
+experiments describe that audit's scope. Subsequent [codec proof](ot715-vox-codec.md)
+and [guarded native playback](ot715-vox-playback.md) establish the supported
+GSM-HR decoding and transport boundary without changing these original resources.
+
+This audit uses revision `c777d5893ca9f3b6760eea411bba70f754b69c0e`
 and the external KK188451 image with SHA256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
 Physical addresses map to raw offsets by subtracting `03A00000`. The offline

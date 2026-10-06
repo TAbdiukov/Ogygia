@@ -18,6 +18,12 @@ def windows_cfg_enabled():
 
 
 def runtime_self_test():
+    # Source self-tests run before launch() adds src. Frozen imports use the
+    # collected package; do not depend on the caller's cwd or PYTHONPATH.
+    if not getattr(sys, 'frozen', False):
+        source = str(Path(__file__).resolve().parent / 'src')
+        if source not in sys.path:
+            sys.path.insert(0, source)
     import json
     import struct
     import unicorn
@@ -38,9 +44,17 @@ def runtime_self_test():
         engine.emu_start(engine.reg_read(UC_ARM_REG_PC),0,count=100000)
     if bytes(engine.mem_read(0x8000000,len(expected))) != expected:
         raise RuntimeError('Native runtime copy self-test failed')
+    from ot715.vox_codec import decode, ENGINE_POLICY, PACKING
+    # One valid no-DTX good-speech HR frame exercises the generated library,
+    # ABI, original packing and PCM extent without a phone or firmware image.
+    vox = decode((bytes(14),), (0x0200,))
+    if (vox.sample_rate != 8000 or vox.sample_count != 160 or len(vox.pcm) != 320
+            or vox.engine_policy != ENGINE_POLICY or vox.packing != PACKING):
+        raise RuntimeError('Native VOX decoder self-test failed')
     print(json.dumps(dict(runtime_self_test='passed',frozen=bool(getattr(sys,'frozen',False)),
                           python=sys.version.split()[0],unicorn=unicorn.__version__,windows_cfg=windows_cfg_enabled(),
-                          quanta=12,instructions=1200000,copied_bytes=len(expected))))
+                          quanta=12,instructions=1200000,copied_bytes=len(expected),
+                          vox_decoder=vox.metadata())))
     return 0
 
 

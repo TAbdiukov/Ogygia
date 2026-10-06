@@ -55,7 +55,7 @@ missing channel0 instrument, and no such default is supplied.
 | --- | ---: | --- | --- |
 | SEQ | 24 | 16 with explicit channel state; 8 structurally inspectable with unknown instrument state; RTB note-gate scaling covered | Startup modal model plus explicitly approximate instrument renderer; native admission is separate |
 | IAL | 10 | All event streams decoded and compared against original ARM binary-to-iMelody conversion | Original ARM note/countdown/register path with provisional tuning/gain and an explicitly approximate waveform |
-| VOX | 12 | Exact frame boundaries and flags decoded; encoded-audio codec not established | No VOX audio decoding/playback |
+| VOX | 12 | Separate independent GSM-HR decoder: 8kHz, 160 samples per frame, exact original PC Suite preview comparison | Guarded original stream1 playback; [codec and native playback evidence](ot715-vox-playback.md) |
 
 Fully decoded SEQs are Chimeshigh, Chimeslow, Notify, Drum, Fanfar, Chordhigh,
 Chordlow, Gameover, Alert, Space, Vivaldi, Circus, Escape, Ragtime, Hummel and
@@ -98,6 +98,11 @@ No instrument default, noise or waveform is assigned by this decoder.
 
 ## VOX framing evidence
 
+**Update, 7 October 2026:** the framing evidence below preceded independent codec
+identification. The original [PC Suite comparison](ot715-vox-codec.md) now
+establishes GSM-HR packing and decoded PCM for all twelve A3 resources and the
+separate eighteen Games resources. Framing alone was not used as codec proof.
+
 **CONFIRMED:** every VOX has four header bytes followed by complete eighteen-byte
 frames. Each frame contains leading halfword `0990`, fourteen opaque encoded
 bytes, and terminal halfword `0200`; bit14 is added (`4200`) on frame indices
@@ -106,10 +111,12 @@ bytes, and terminal halfword `0200`; bit14 is added (`4200`) on frame indices
 searching for marker bytes alone would split the stream incorrectly.
 
 The inventory validates alignment and flag cadence, and hashes the opaque
-bytes separately. The fourteen-byte width suggests a compressed DSP speech
-payload; a specific GSM half-rate codec or frame duration remains an unverified
-hypothesis. Neither the `.VOX` name nor its framing establishes PCM, sample
-rate, codec, channel count or audio duration. The tool reports those as unknown.
+bytes separately. In this framing-only inventory, the fourteen-byte width
+suggested a compressed DSP speech payload; it did not establish GSM-HR or a
+frame duration. Neither the `.VOX` name nor its framing alone establishes PCM,
+sample rate, codec, channel count or audio duration. This structural tool still
+reports those as unknown; the separate [codec proof](ot715-vox-codec.md) supplies
+the independently established decoder and media properties.
 
 ## Two longer payloads
 

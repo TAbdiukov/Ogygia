@@ -53,9 +53,11 @@ has offset `23C`, locating the startup `.SEQ` at `03AFB880`. The catalogue,
 bank/index, original startup bytes, API code and callers remain checked against
 the exact external image. Later SEQ requests, including Drum replays, use a
 separate descriptor-bound melody endpoint after startup acknowledgement.
-IAL/VOX and unproved forms remain declined. Both endpoints check original
-producer bytes and preserve native full lifecycle; approximate timbres and the
-provisional EOF playback epoch are documented separately.
+Supported IAL requests use the separate [original tone-register path](ot715-ial-tone.md),
+and supported original VOX/Games requests use their [guarded stream1 endpoint](ot715-vox-playback.md).
+Unproved forms remain declined. Each endpoint checks its original producers and
+ownership; SEQ approximate timbres and its provisional EOF playback epoch remain
+separate from VOX decoding and native file EOF.
 
 ## Missing resources remain unknown
 

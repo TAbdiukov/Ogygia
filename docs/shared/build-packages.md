@@ -33,3 +33,11 @@ content, build-input, documentation or executable-identity checks.
 Staging regression tests exercise real PowerShell merge/backup operations,
 matching and invalid manifests, and deliberate prohibited-file fixtures.
 Firmware, runtime data and compiled packages remain outside Git.
+
+Both Windows packages build and include the independent OT VOX decoder and
+its identity metadata. Pass `-Zig C:\tools\zig.exe` for an existing compiler
+when no verified cached decoder is present. The decoder builder downloads
+nothing. The package includes exact source under `src/ot715/native`, its builder
+under `scripts`, and upstream notices under `licenses/gsm-codec-lib`.
+The runtime self-test also decodes a synthetic GSM-HR frame without firmware.
+See [VOX playback](../devices/alcatel-ot715/ot715-vox-playback.md) for scope.

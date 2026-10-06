@@ -1,5 +1,12 @@
 # Native ringtone preview: evidence and implementation
 
+**Update, 7 October 2026:** this page preserves the earlier SEQ/IAL preview trials.
+Its VOX rejection tables and unresolved codec/rate statements describe that
+recorded baseline. Subsequent [VOX playback](ot715-vox-playback.md) establishes
+independent GSM-HR decoding and guarded original Games/A3 transport, EOF,
+cancellation and save/load. Original DSP timbres and physical calibration remain
+unresolved.
+
 The default Sounds menu was silent because diagnostic HLE declined every later
 stream before native event `1905`. Disabling diagnostics exposed a second
 boundary: the DSP adapter only admitted the first startup descriptor and rejected
@@ -11,8 +18,8 @@ polyphonic PCM. **Instrument timbres and playback launch are approximate**:
 this does not execute recovered DSP firmware or establish original prebuffer,
 underflow, restart or optical/audio electrical behavior. IAL now uses the
 separate [original ARM tone-register path](ot715-ial-tone.md), with provisional
-factory tuning/gain and an approximate waveform. VOX still takes the logged
-native error path. The three-second startup recording is not a
+factory tuning/gain and an approximate waveform. VOX took the logged
+native error path in these earlier trials. The three-second startup recording is not a
 ringtone reference and is never used as a playback asset.
 
 The later [native volume-refresh correction](ot715-sound-volume-update.md)
@@ -24,7 +31,8 @@ its remaining silence is recorded separately from the working controlled routes.
 The [guarded SEQ factory-option fallback](ot715-seq-factory-flags.md) also handles
 Ding/Fanfar headers that request170C instead of carrying inline flags. Its zero
 option nibble is provisional and limited to the original admitted SEQ caller;
-the distinct VOX interpretation remains unsupported.
+the distinct VOX interpretation was outside that SEQ-only change and now has
+its own [guarded continuation](ot715-vox-resources.md).
 
 ## Configuration and reproduction
 
@@ -106,7 +114,7 @@ RAM03007F30, then0300AD28. Cached byte0307EBA0 is not a pointer.
 
 ## Blockers and confidence
 
-| Stage | Verified evidence / current behavior | Confidence | Boundary |
+| Stage | Verified evidence / behavior at the recorded baseline | Confidence | Boundary |
 | --- | --- | --- | --- |
 | Request/dwell | Focus arms217-unit timer; expiry requests original selected source | CONFIRMED | Works in controlled deterministic route |
 | Initialization | Kick,1922,selector callback1916 and1005 observed fresh | CONFIRMED | Observed in deterministic and later fresh elapsed routes; not the reproduced preview blocker |
@@ -388,9 +396,12 @@ guarded missing factory1707 tuning and the observed mode25/volume7 gain path.
 All ten IAL assets have native preview evidence; Rendez-vous and Suspens also
 complete both original repetitions and an active-note state roundtrip. The
 remaining eight have bounded playback and native cancellation evidence. See
-[IAL trials and limitations](ot715-ial-tone.md). Twelve VOX assets remain on
-their logged original error path; the [bounded decoder investigation](ot715-vox-boundary.md)
-establishes stream1/mode12 transport without identifying a decoder or rate.
+[IAL trials and limitations](ot715-ial-tone.md). At this recorded baseline the
+twelve VOX assets took their logged original error path, and the [bounded
+investigation](ot715-vox-boundary.md) established stream1/mode12 transport only.
+Subsequent [VOX playback](ot715-vox-playback.md) adds independently verified
+GSM-HR decoding and its own native lifecycle, without changing these SEQ/IAL
+trial results.
 
 Long SEQ synthesis now uses optional generic segmented native arithmetic with
 the complete Python fallback. All24 original SEQ results differ from scalar

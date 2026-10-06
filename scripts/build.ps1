@@ -1,4 +1,4 @@
-param([ValidateSet("debug","release")][string]$Mode="debug", [switch]$NoInstall,
+param([ValidateSet("debug","release")][string]$Mode="debug", [switch]$NoInstall, [string]$Zig,
       [switch]$SkipRuntimeSelfTest)
 $ErrorActionPreference = "Stop"
 
@@ -48,6 +48,10 @@ New-Item -ItemType Directory -Path $taskStageRoot | Out-Null
 New-Item -ItemType Directory -Path $taskStageDist,$taskStageWork,$taskStageSpec | Out-Null
 & ./.venv/Scripts/python.exe scripts/build_native_hooks.py --optional
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$taskVoxArguments = @("scripts/build_ot715_vox_codec.py")
+if ($Zig) { $taskVoxArguments += @("--zig", $Zig) }
+& ./.venv/Scripts/python.exe @taskVoxArguments
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./.venv/Scripts/python.exe -m compileall -q src
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
@@ -65,12 +69,21 @@ $taskIncludeNative = Test-Path -LiteralPath $taskNativeLibrary
 if ($taskIncludeNative) {
     $taskOptions += @("--add-binary","$taskNativeLibrary;w5200/native")
 }
+$taskVoxLibrary = Join-Path $taskRoot "build/ot715-vox/ot715_vox.dll"
+$taskVoxMetadata = Join-Path $taskRoot "build/ot715-vox/build.json"
+$taskOptions += @("--add-binary", "$taskVoxLibrary;ot715/native",
+                  "--add-data", "$taskVoxMetadata;ot715/native")
 if ($Mode -eq "release") { $taskOptions += @("--optimize","2") }
 & ./.venv/Scripts/python.exe -m PyInstaller @taskOptions (Join-Path $taskRoot "run.py")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskPackage = Join-Path $taskStageDist "w5200emu-$Mode"
 if ($taskIncludeNative -and -not (Test-Path -LiteralPath (Join-Path $taskPackage "_internal/w5200/native/w5200_native.dll"))) {
     throw "Generated package is missing the selected native hook library"
+}
+foreach ($taskVoxFile in @("ot715_vox.dll", "build.json")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $taskPackage "_internal/ot715/native/$taskVoxFile"))) {
+        throw "Generated package is missing the VOX decoder or its provenance: $taskVoxFile"
+    }
 }
 & ./.venv/Scripts/python.exe scripts/configure_windows_launcher.py $Mode --package-dir $taskPackage
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -87,6 +100,13 @@ foreach ($taskFile in @("README.md","OT715_STATUS.md","LICENSE","THIRD_PARTY_NOT
 foreach ($taskDirectory in @("licenses","profiles","examples","docs","devices")) {
     if (Test-Path -LiteralPath $taskDirectory) { Copy-Item -LiteralPath $taskDirectory -Destination $taskPackage -Recurse -Force }
 }
+# The independently licensed decoder ships with its exact buildable source.
+# Original PC Suite binaries, firmware and encoded sound resources are not inputs.
+$taskVoxSource = Join-Path $taskPackage "src/ot715"
+$taskSourceScripts = Join-Path $taskPackage "scripts"
+New-Item -ItemType Directory -Path $taskVoxSource,$taskSourceScripts -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $taskRoot "src/ot715/native") -Destination $taskVoxSource -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $taskRoot "scripts/build_ot715_vox_codec.py") -Destination $taskSourceScripts -Force
 $taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"
 if ($NoInstall) {
     # Keep a running installed phone and its saves untouched. The staged

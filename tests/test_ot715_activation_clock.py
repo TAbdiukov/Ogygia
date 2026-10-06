@@ -122,14 +122,14 @@ def test_activation_rejects_changed_native_request_context(activation, mutation,
 
 def test_sparse_client_storage_and_cached_pointer_remain_guarded(activation):
     pointer, length = activation.factory_fallback.clock_fields[2]
-    assert length == 9 and activation.read(pointer, length) == b'\1' + bytes(5) + b'\1\0\1'
+    assert length == 9 and activation.read(pointer, length) == b'\1' + bytes(4) + b'\1\1\0\1'
     activation.write(pointer + 8, b'\0')
     with pytest.raises(Trap, match='cached field 0x1902 differs'):
         activation.call(0x03CC199C, 6)
     assert activation.read(0x0307EB6C, 1) == b'\0'
 
 
-@pytest.mark.parametrize('client', [1, 2, 3, 4, 5, 7, 9])
+@pytest.mark.parametrize('client', [1, 2, 3, 4, 7, 9])
 def test_sparse_clock_client_holes_remain_unsupported(activation, client):
     before = activation.read(0x0307EB64, 14)
     with pytest.raises(Trap, match=f'client index {client} is unsupported'):

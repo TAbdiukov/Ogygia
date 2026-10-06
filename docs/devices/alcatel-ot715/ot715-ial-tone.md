@@ -137,5 +137,7 @@ also have complete two-pass playback and active-note save/load evidence; the
 other eight have bounded playback and cancellation evidence. Complete
 end-to-end playback of every catalogue melody is not claimed.
 
-IAL support does not identify or decode VOX compressed audio. VOX payloads,
-its `0990` DSP transport and frame mode remain separate unanswered questions.
+IAL support remains separate from VOX compressed audio. Supported original
+VOX/Games resources now use their own [independent GSM-HR decoder and guarded
+stream1 transport](ot715-vox-playback.md); neither path establishes the other's
+physical output calibration or the original DSP ISA.

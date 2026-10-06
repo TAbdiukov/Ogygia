@@ -51,7 +51,7 @@ def test_original_word_bit_test_returns_with_cached_feature_inactive(feature):
 
 @pytest.mark.parametrize('mode', [0, 12])
 def test_other_mode_cannot_consume_the_placeholder_mask(feature, mode):
-    with pytest.raises(Trap, match='inactive mode-eleven consumer'):
+    with pytest.raises(Trap, match='inactive mode-eleven consumer|exact native admitted descriptor'):
         native_feature(feature, mode=mode)
     assert feature.factory_fallback.sound_feature.loads == 0
 

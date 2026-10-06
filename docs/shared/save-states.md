@@ -97,6 +97,14 @@ output starts with resumed execution after retiring the previous mixer owner;
 a failed load leaves the original session playing. Muting does not change the
 saved guest deadline or acknowledgement.
 
+OT VOX states retain the validated native stream1 request, accepted encoded
+frames, ring/cleanup ownership and board-time playback epoch. Loading rebuilds
+the independent GSM-HR history and emits only the accepted unplayed PCM tail;
+cancelled requests cannot restart. SDL queues and decoder pointers are excluded.
+The explicit VOX transport/codec and virtual clock policies reject preceding
+OT archives; persistent NOR remains usable. See
+[VOX replay validation](../devices/alcatel-ot715/ot715-vox-validation.md).
+
 ## New models and validation
 
 Every new driver needs an explicit state adapter with a bounded class allowlist,

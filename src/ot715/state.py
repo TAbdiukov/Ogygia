@@ -38,6 +38,8 @@ CLASSES = tuple('ot715.' + item for item in (
     'serial_baud.SerialBaudGuard', 'detection_resources.DetectionResourceGuard',
     'key_sound_resources.KeySoundResourceGuard', 'sim_idle_resources.SimIdleResourceGuard',
     'key_sound_stream.KeySoundStream', 'sound_endpoint.SoundEndpoint', 'melody_stream.MelodyStream',
+    'vox_stream.VoxStream',
+    'vox_cleanup.VoxCleanupGuard',
     'tone.IALTone', 'tone_resources.ToneResources',
     'display_timer_resources.DisplayTimerResourceGuard',
 ))
@@ -56,6 +58,7 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
                             '_gui_capture_packed'),
             'FactoryResourceFallback': ('raw',),
             'MelodyStream': ('_resources', '_plans', 'hooks'),
+            'VoxStream': ('_resources', '_plans', 'hooks'),
             'IALTone': ('_resources', '_plans', 'hooks'),
             'ToneResources': ('hooks',)}
 
@@ -115,9 +118,17 @@ def configuration(machine):
         # New130C plus inaccessible alignment padding moves later synthetic
         # addresses. Old CPU/RAM archives cannot silently reuse those pointers.
         value['factory_resource_layout'] = 'display-timer-130c-v1'
-        # Mode0 calibration and its alignment relocate synthetic board pointers.
-        # Older archives retain the preceding CPU/RAM layout and must be rejected.
-        value['factory_sound_layout'] = 'native-voice-mode0-v2'
+        # Hands-free mode2 adds the original1705 second byte. Earlier archives
+        # retain narrower field extents and cached synthetic factory pointers.
+        value['factory_sound_layout'] = 'native-voice-mode0-handsfree2-v3'
+        # Pre-VOX graphs lack stream1 retained ownership. Never infer an idle
+        # endpoint when loading a graph created under the preceding policy.
+        from .vox_stream import AUDIO_POLICY
+        value['vox_audio_policy'] = AUDIO_POLICY
+        # Client5's original stream1 activation now retains virtual clock
+        # class1. Archives with the preceding class0 byte retain its caches.
+        from .factory_resources import CLOCK_VOX_CLIENT_POLICY
+        value['factory_vox_clock_policy'] = CLOCK_VOX_CLIENT_POLICY
     if type(machine.native_poll_cache_enabled) is not bool:
         raise ValueError('OT715 native poll cache selection must be boolean')
     return value
@@ -221,12 +232,19 @@ def after_load(machine):
     if machine.factory_fallback is not None:
         # Reject malformed candidates before retiring the currently playing
         # phone. Rebuilding SDL playback remains deferred until installation.
+        machine.dsp_mailbox.guard.refresh_vox_code_provenance()
+        from .factory_resources import ACTIVATION_CLOCK_RANGES
+        image = machine.firmware.data
+        machine.factory_fallback._activation_clock_guards = [
+            (start, image[start + delta:end + delta])
+            for start, end, delta in ACTIVATION_CLOCK_RANGES]
         if machine.ial_tone.machine is not machine:
             raise ValueError('Saved OT715 IAL oscillator belongs to another machine')
         machine.ial_tone.validate()
         machine.factory_fallback.sound_resources.validate_state()
         machine.factory_fallback.tone_resources.validate()
         machine.dsp_mailbox.guard.validate_voice_state()
+        machine.dsp_mailbox.guard.vox_stream.validate_state()
     if type(machine.timers.timer0_board_clock) is not bool:
         raise ValueError('Saved OT715 timer0 board clock selection must be boolean')
     if machine.timers.timer0_board_clock != machine.profile.timer0_board_clock:
@@ -304,10 +322,12 @@ def after_load(machine):
             # the previous mixer owner; failed loads leave that owner intact.
             machine._audio_resume_pending = (machine.dsp_mailbox.sound_due is not None
                                               and (endpoint.reply_pending or guard.melody_stream.reply_pending))
+            machine._audio_resume_pending |= guard.vox_stream.audio_pending
             machine._audio_resume_pending |= machine.ial_tone.active
         else:
             endpoint.resume_audio()
             guard.melody_stream.resume_audio()
+            guard.vox_stream.resume_audio()
             machine.ial_tone.resume_audio()
 
 
@@ -316,6 +336,11 @@ def dispose(machine):
     interfaces = getattr(machine, 'at_interfaces', None)
     if interfaces is not None:
         interfaces.close()
+    box = machine.dsp_mailbox
+    if box is not None:
+        vox = getattr(box.guard, 'vox_stream', None)
+        if vox is not None:
+            vox.close()
     machine.host_audio.close()
     machine.ial_tone.close()
     if machine.host_sound_cancel is not None: machine.host_sound_cancel.close()

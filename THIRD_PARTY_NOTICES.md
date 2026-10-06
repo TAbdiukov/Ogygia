@@ -33,6 +33,7 @@ the source and SHA-256 of each retained file.
 | packaging | 26.3 | [License choice](licenses/packaging/licenses/LICENSE), [Apache-2.0](licenses/packaging/licenses/LICENSE.APACHE), [BSD-2-Clause](licenses/packaging/licenses/LICENSE.BSD). Build/runtime inclusion depends on the frozen dependency graph. |
 | pyinstaller-hooks-contrib | 2026.7 | [Installed LICENSE](licenses/pyinstaller-hooks-contrib/licenses/LICENSE). Build hooks have their own terms as stated in that file. |
 | pefile | 2024.8.26 | [MIT license](licenses/pefile/LICENSE). Build dependency. |
+| Themyscira libgsmhr1 | GSM codec libraries r5 | Independent GSM-HR decoder sources are retained in `src/ot715/native/gsmhr`. The upstream project declares its work public domain in [its unchanged notice](licenses/gsm-codec-lib/UPSTREAM-LICENSE), and identifies the HR engine's ETSI GSM 06.06 derivation in [its library documentation](licenses/gsm-codec-lib/HR-codec-library.txt). [Provenance](licenses/gsm-codec-lib/PROVENANCE.json) records the exact source archive, original file hashes and our modifications. This separate dependency is not relicensed by the project MIT grant. |
 | pywin32-ctypes | 0.2.3 | [BSD-3-Clause license](licenses/pywin32-ctypes/LICENSE.txt). Build dependency. |
 
 This software uses SDL and the FreeType project. The included dependency texts
@@ -64,3 +65,11 @@ The notice collector is `licenses/collect.py`; run it with the build environment
 Python after dependency changes, review the resulting versions/manifest, and
 update this document. It copies license metadata and downloads versioned upstream
 texts; it does not modify the dependency implementations.
+
+The OT-715 VOX adapter adds a separate full 16-bit precision entrypoint to libgsmhr1
+while preserving the standard 13-bit entrypoint, and supplies explicit prototypes
+for modern C compilers. It compiles the selected independent decoder sources
+with `scripts/build_ot715_vox_codec.py`. It does not compile supplied firmware,
+handoff or decompiler C, or redistribute the original Alcatel PC Suite converter
+used as external comparison evidence. The generated library and build identity
+are recreated locally; no original audio recordings are bundled.

@@ -1,5 +1,11 @@
 # Recorded VOX playback boundary
 
+**Update, 7 October 2026:** this page preserves the earlier transport investigation.
+Subsequent original PC Suite evidence established GSM-HR packing and an independent
+decoder. Supported original Games/A3 streams now use guarded native playback;
+see [codec proof](ot715-vox-codec.md) and [current playback](ot715-vox-playback.md).
+The missing-proof statements below describe the evidence at this earlier boundary.
+
 This bounded follow-up uses the supported KK188451 raw image (SHA256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`).
 It establishes additional original transport/control details, without adding a

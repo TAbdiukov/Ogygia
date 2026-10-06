@@ -47,6 +47,10 @@ PROBES = {
     0x03C03FAC: 'file_header_read_result', 0x03C040F4: 'file_section_read_result',
     0x03C041A4: 'resource_parser_result', 0x03C041E6: 'sound_consumer',
     0x03CD8D0C: 'dsp_stream_setup', 0x03CD8B10: 'dsp_action7',
+    0x03CD8D60: 'dsp_stream_setup_packed',
+    0x03CD89BC: 'dsp_stream_control', 0x03CD8AD6: 'vox_frame_copy',
+    0x03CD8AEA: 'vox_frame_published', 0x03CD9048: 'vox_native_eof',
+    0x03CD8E26: 'dsp_stream_release',
     0x03CD8BA2: 'dsp_b5', 0x03CD8C28: 'dsp_b7',
     0x03C043B2: 'sound_completion',
 }
@@ -59,6 +63,20 @@ def game_sound_state(machine):
                 availability_byte=machine.read(0x030DA110, 1)[0],
                 runner_player_hex=machine.read(0x030E48FC, 32).hex(),
                 slots=[machine.u32(0x030DA2A0 + 4 * i) for i in range(18)])
+
+
+def native_stream_state(machine):
+    """Bounded RAM observations of the original producer and its ring."""
+    control = machine.u32(0x03098718)
+    ring = machine.u32(control + 12) if 0x03000000 <= control <= 0x031FFFF0 else None
+    return dict(driver_hex=machine.read(0x0309870C, 48).hex(),
+                sound_hex=machine.read(0x0307EB84, 108).hex(),
+                action_hex=machine.read(0x03093DA4, 16).hex(),
+                action_frame=machine.u32(0x03093E50),
+                control=control, ring=ring,
+                ring_hex=(machine.read(ring, 12).hex()
+                          if ring is not None and 0x03000000 <= ring <= 0x031FFFF4 else None),
+                outgoing_hex=machine.read(0x0309797E, 32).hex())
 
 
 class GameAudioProbe(PreviewProbe):
@@ -80,7 +98,8 @@ class GameAudioProbe(PreviewProbe):
                              **machine.context(),
                              quanta=machine.quanta, registers=[cpu.reg(i) for i in range(16)],
                              task=machine.u32(0x25D4), game=game_sound_state(machine),
-                             sound=sound_state(machine), host_audio=machine.host_audio.snapshot())
+                             sound=sound_state(machine), native_stream=native_stream_state(machine),
+                             host_audio=machine.host_audio.snapshot())
                 if name in ('game_sound_resolve', 'file_name_resolve'):
                     pointer = cpu.reg(0)
                     if 0x03A00000 <= pointer < 0x03FFFF00:
@@ -118,6 +137,8 @@ def main(argv=None):
     parser.add_argument('--host-set', action='append', default=['timing_mode=deterministic'])
     parser.add_argument('--sound-diagnostics', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--probe', action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument('--audio-mode', choices=('capture', 'muted', 'failed-device'),
+                        default='capture', help='Host presentation only; guest routing is unchanged')
     parser.add_argument('--quantum', type=int)
     parser.add_argument('--max-quanta', type=int, default=150000)
     parser.add_argument('--timeout', type=float, default=600)
@@ -151,6 +172,13 @@ def main(argv=None):
         if clone.sound_diagnostics is not None:
             clone.sound_diagnostics.log_path = args.output/'sound-errors.jsonl'
     run = Run(args, args.output, machine=clone)
+    if args.audio_mode == 'muted':
+        run.machine.host_audio.config['enabled'] = False
+    elif args.audio_mode == 'failed-device':
+        # Exercise a real SDL-open failure in this validation process, never a
+        # device protocol response. This intentionally invalid driver is local.
+        os.environ['SDL_AUDIODRIVER'] = 'ot715-validation-unavailable'
+        run.machine.host_audio.config['playback'] = True
     run.machine._input_trace = run.trace
     for obj in vars(run.machine).values():
         if hasattr(obj, 'trace'):
@@ -159,6 +187,7 @@ def main(argv=None):
     origin = dict(firmware=str(args.firmware.resolve()), firmware_sha256=IMAGE_SHA256,
                   revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
                   source_hashes=source_hashes(), probe_sha256=digest(Path(__file__).read_bytes()),
+                  audio_mode=args.audio_mode,
                   physical_game_keys=keys, dwell_ticks=args.dwell_ticks,
                   profile=run.machine.profile.snapshot(), host_settings=run.settings,
                   host_audio=run.machine.host_audio.snapshot(), python_execution='source',

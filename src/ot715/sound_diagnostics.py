@@ -184,6 +184,10 @@ class SoundDiagnostics:
                          'melody_stream', None)
         if kind == 1 and format_id == 1 and melody is not None and melody.admits(descriptor):
             return  # Original file/event/producer path owns the supported SEQ.
+        vox = getattr(getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None),
+                      'vox_stream', None)
+        if kind == 1 and format_id == 2 and vox is not None and vox.admits(descriptor):
+            return  # Original framed producer owns the evidenced GSM-HR file.
         tone = getattr(self.machine, 'ial_tone', None)
         if kind == 1 and format_id == 0 and tone is not None and tone.admits(descriptor):
             return  # Original ARM IAL interpreter owns oscillator progression.
