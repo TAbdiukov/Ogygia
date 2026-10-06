@@ -63,6 +63,14 @@ ACTIVATION_CLOCK_RANGES = (
     (0x030E33A2, 0x030E33AF, 0x53DF72 - 0x030E33A2),
     (0x030E334A, 0x030E335C, 0x53DF1A - 0x030E334A),
 )
+VOX_ACTION_CALLBACK_RANGES = (
+    (0x61FA, 0x6332, 0x507188),
+    (0x63F2, 0x6410, 0x507188),
+    (0x6480, 0x6484, 0x507188),
+    (0x6494, 0x6498, 0x507188),
+    (0xCA2C, 0xCB80, 0x507188),
+    (0x03CD84C4, 0x03CD861C, -0x03A00000),
+)
 # Virtual board: preserve the observed reset memory timings and board value13.
 # Selector10 is deliberately assigned a sixfold CPU rate by the OT clock
 # model. Its physical encoding/frequency are unknown, not recovered data.
@@ -797,11 +805,12 @@ class FactoryResourceFallback:
         resources.validate()
         resources._vox_plan(consumed=True)
         sp = cpu.reg(13)
-        # Native request runs under the driver task. Its same guarded release
-        # chain can run under timer-service task17E0 at file EOF or task16E0
-        # after the original active-preview cancellation callback.
+        # Source-zero action6 dispatch runs on the native service stack while
+        # retaining the interrupted task in25D4. That task does not own this
+        # callback. Preserve the separately proved direct/cancel contexts too.
         task = m.u32(0x25D4)
-        if (task not in ((0x1A20,) if request else (0x1A20, 0x17E0, 0x16E0))
+        callback = self._vox_action_callback(request)
+        if (not callback and task not in ((0x1A20,) if request else (0x1A20, 0x17E0, 0x16E0))
                 or m.read(0x03098714, 2) != bytes((1, 1 if request else 0))
                 or m.read(0x0309872B, 1) != b'\1'
                 or m.read(0x0307EBA5, 1) != b'\0'
@@ -810,7 +819,7 @@ class FactoryResourceFallback:
                 or request and (stream.pending_descriptor is None or stream.phase != 'idle')
                 or not request and (stream.descriptor is None or stream.phase not in ('stopped', 'released')
                                     or stream.starts != stream.stops)
-                or not request and task == 0x16E0 and (
+                or not request and not callback and task == 0x16E0 and (
                     stream.starts <= 0 or stream.cancelled <= 0
                     or stream.cancel_candidate != (stream.starts, stream.request_id)
                     or type(stream.request_id) is not int
@@ -819,6 +828,34 @@ class FactoryResourceFallback:
         for start, end in ((0x03CD8CD8, 0x03CD8ED0),):
             if m.read(start, end-start) != self._original(start, end-start):
                 raise Trap('OT715 VOX clock client5 original driver activation code changed')
+
+    def _vox_action_callback(self, request):
+        m, sp = self.machine, self.machine.cpu.reg(13)
+        timer = getattr(m, 'frame_timer', None)
+        # CC199C/CC193C and CD8CD8 retain the same CD84C4 -> CA2C ->
+        # source-zero service chain at different stack offsets. Bind all four
+        # native returns instead of borrowing the interrupted task's identity.
+        offset = 64 if request else 48
+        writable = not sp & 3 and any(
+            'w' in region.permissions and region.base <= sp
+            and sp + offset + 80 <= region.base + region.size
+            for region in m.memory.descriptors)
+        expected = (0x03CD84F9, 0xCB7F, 0x632B, 0x640D)
+        returns = (tuple(m.u32(sp + offset + relative) for relative in (-12, -4, 44, 76))
+                   if writable else ())
+        snapshot = timer is not None and timer.service_snapshot_open
+        if not snapshot and not any(actual == original for actual, original in zip(returns, expected)):
+            return False
+        # A damaged service callback cannot fall back to a coincidentally
+        # admitted interrupted task. Direct callers have neither marker.
+        if (not snapshot or returns != expected
+                or not int.from_bytes(m.read(0x03080906, 2), 'little') & 4
+                or m.read(0x03093DA4, 1) != b'\0' or m.read(0x03093DA8, 1) != b'\6'):
+            raise Trap('OT715 VOX clock client5 requires its exact native action callback ownership')
+        for start, end, delta in VOX_ACTION_CALLBACK_RANGES:
+            if m.read(start, end-start) != self.raw[start+delta:end+delta]:
+                raise Trap('OT715 VOX clock client5 original action callback code changed')
+        return True
 
     def _clock_choose(self, uc, address, size, data):
         if not self._clock_cache(3):

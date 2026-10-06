@@ -205,6 +205,33 @@ from tick17850 to18343 with identical CPU, low memory, RAM, NOR, timers, IRQ,
 keypad and final VOX state, zero future PCM frames and no host output errors.
 `cow-v3-final-summary.json` records both captures and source-hash checks.
 
+## EOF and queued1918 cleanup
+
+**VERIFIED OBSERVATION:** a broader mixed-contact Killer replay reached a
+queued1918 cleanup after all57 frames of `shoot_1.vox` had already reached
+EOF and the natural STOP had completed. The existing cancellation observer
+correctly retained no cancellation token after EOF. At the original signed
+producer `03C029E2`, task19A0 and return `03C0461F` still belonged to the
+native1918 handler; the full accepted payload and1026-byte body counters
+remained intact. The descriptor's repeat byte was0, the retired driver state
+was00, request ID1 and stream selector1 remained, and the native EOF/feeder
+flags had been cleared. The observed mode cache was26, event state8 and
+incremented request ID2. This cached mode does not authorize factory row26.
+
+The cleanup guard now accepts this exact retired-EOF context alongside its
+existing owned-cancellation context. It binds the retained full payload,
+original resource/code, body counters, descriptor, native request and retired
+driver flags. The original1918 producer increments the ID and copies the
+signed parameter into its native queue. EOF remains true and the cancellation
+count remains unchanged; no replacement cancellation token or DSP response
+is supplied. Other1918 callers, partial payloads without an owned cancellation,
+changed requests/resources and altered terminal state remain rejected.
+
+Evidence is under `killer-clock-20261007/realtime-mixed-original/` and the
+subsequent `mixed-cleanup-fixed/` replay. The latter passed this boundary and
+then exposed a separate clock-activation boundary, so this cleanup evidence
+alone is not a claim that the complete mixed-contact scenario passed.
+
 ## Focused validation
 
 The external-firmware resource/factory regression group passed **153 tests,
@@ -231,3 +258,10 @@ attempted clock requests from either release-only task.
 These tests establish resource and parameter admission. Fresh end-to-end
 Games transport, PCM, native EOF, cancellation and restored in-flight state
 are separate validation requirements recorded by the implementation report.
+
+After the queued1918/EOF fix, the external-firmware VOX cleanup, stream and
+startup-cleanup selection passed **144 tests, zero skips**. Tests execute the
+original7-to8 transition, ID increment and signed queue copy, including full
+and wrapping queues; check both cleanup/release orders; preserve the existing
+non-EOF owned-cancellation route; and reject unrelated task/event, source,
+pointer, descriptor, body-counter, payload and native-state changes.

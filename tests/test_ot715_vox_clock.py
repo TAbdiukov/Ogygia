@@ -1,8 +1,10 @@
 """Original stream1 activation4 owns bounded virtual-clock client5 holds."""
+from types import SimpleNamespace
+
 import pytest
 
 from phoneemu.errors import Trap
-from ot715.factory_resources import CLOCK_CLIENT_PCS
+from ot715.factory_resources import CLOCK_CLIENT_PCS, VOX_ACTION_CALLBACK_RANGES
 from test_ot715_factory_resources import abi, clock_abi, firmware, open_tag  # noqa: F401
 from test_ot715_activation_clock import activation  # noqa: F401
 from test_ot715_sound_resources import native_mode_parameters
@@ -24,6 +26,9 @@ def vox_clock(activation):
     return machine
 
 
+DRIVER_SP = 0x00100F00
+
+
 def driver_call(machine, request):
     stop = 0x03CD8D22 if request else 0x03CD8E7C
     def reached(uc, address, size, data):
@@ -31,7 +36,7 @@ def driver_call(machine, request):
         uc.emu_stop()
     hook = machine._code_hook(reached, stop)
     try:
-        machine.cpu.set_reg(13, 0x00100FC0)
+        machine.cpu.set_reg(13, DRIVER_SP)
         machine.cpu.branch((0x03CD8D1C if request else 0x03CD8E76) | 1)
         assert machine.run(1, quantum=2000) == 'original VOX clock driver returned'
     finally:
@@ -43,6 +48,103 @@ def released_context(machine):
     stream.descriptor, stream.pending_descriptor = stream.pending_descriptor, None
     stream.phase, stream.starts, stream.stops = 'stopped', 1, 1
     machine.write(0x03098715, b'\0')
+
+
+def action_callback_context(machine, task):
+    """Retain the observed source-zero stack around the unchanged driver call.
+
+    This isolated clock fixture supplies the surrounding callback frame, not
+    a playback completion. Real-reset/contact captures execute that dispatcher.
+    """
+    raw = machine.firmware.data
+    for start, end, delta in VOX_ACTION_CALLBACK_RANGES:
+        machine.write(start, raw[start+delta:end+delta])
+    machine.frame_timer = SimpleNamespace(service_snapshot_open=True)
+    machine.write(0x03080906, b'\4\0')
+    machine.write(0x03093DA4, b'\0')
+    machine.write(0x03093DA8, b'\6')
+    machine.w32(0x25D4, task)
+    for offset, value in ((20, 0x03CD84F9), (28, 0xCB7F),
+                          (76, 0x632B), (108, 0x640D)):
+        machine.w32(DRIVER_SP+offset, value)
+
+
+@pytest.mark.parametrize('interrupted_task', [0x1A20, 0x17E0, 0x16E0, 0x1B20])
+def test_original_action6_vox_clock_owns_request_and_release_independent_of_interrupted_task(
+        vox_clock, interrupted_task):
+    machine = vox_clock
+    before = machine.read(0x0307EB64, 14)
+    action_callback_context(machine, interrupted_task)
+    driver_call(machine, True)
+    assert machine.read(0x03094FA3, 1) == b'\1'
+    assert machine.read(0x0307EB6C, 1) == b'\1'
+    released_context(machine)
+    # Interrupted task16E0 is not the separately guarded direct1918 route:
+    # this retained source-zero callback has no cancellation token.
+    driver_call(machine, False)
+    assert machine.read(0x03094FA3, 1) == b'\0'
+    assert machine.read(0x0307EB64, 14) == before
+    assert machine.factory_fallback.clock_client_lookups == 2
+    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+
+
+@pytest.mark.parametrize('is_request', [True, False])
+@pytest.mark.parametrize('interrupted_task', [0x1A20, 0x17E0, 0x16E0, 0x1B20])
+@pytest.mark.parametrize('change', ['snapshot', 'status', 'pending-action6', 'action',
+                                   'driver-return', 'dispatcher-return', 'worker-return', 'handler-return',
+                                   'source-zero-code', 'dispatcher-code', 'callback-code'])
+def test_vox_clock_rejects_unowned_action_callback_before_native_reference_change(
+        vox_clock, is_request, interrupted_task, change):
+    machine = vox_clock
+    if not is_request:
+        driver_call(machine, True)
+        released_context(machine)
+    action_callback_context(machine, interrupted_task)
+    if not is_request and interrupted_task == 0x16E0:
+        # Even a valid direct1918 cancellation owner cannot replace this
+        # malformed source-zero callback's independently retained provenance.
+        stream = machine.dsp_mailbox.guard.vox_stream
+        stream.request_id, stream.cancelled = 7, 1
+        stream.cancel_candidate = (stream.starts, stream.request_id)
+        machine.write(0x03098733, b'\7')
+    if change == 'snapshot':
+        machine.frame_timer.service_snapshot_open = False
+    elif change == 'status':
+        machine.write(0x03080906, b'\1\0')
+    else:
+        address = {'pending-action6': 0x03093DA4, 'action': 0x03093DA8,
+                   'driver-return': DRIVER_SP+20, 'dispatcher-return': DRIVER_SP+28,
+                   'worker-return': DRIVER_SP+76, 'handler-return': DRIVER_SP+108,
+                   'source-zero-code': 0x6326, 'dispatcher-code': 0xCB7A,
+                   'callback-code': 0x03CD84F4}[change]
+        machine.write(address, bytes((machine.read(address, 1)[0] ^ 1,)))
+    before = machine.read(0x0307EB64, 14)
+    lookups = machine.factory_fallback.clock_client_lookups
+    with pytest.raises(Trap, match='VOX clock client5'):
+        driver_call(machine, is_request)
+    assert machine.factory_fallback.clock_client_lookups == lookups
+    assert machine.read(0x0307EB64, 14) == before
+
+
+def test_two_native_callback_clock_cycles_balance_references_across_interrupted_tasks(vox_clock):
+    machine = vox_clock
+    stream = machine.dsp_mailbox.guard.vox_stream
+    descriptor = stream.pending_descriptor
+    before = machine.read(0x0307EB64, 14)
+    for generation, task in enumerate((0x1A20, 0x17E0), 1):
+        # Supply the endpoint's already-retired/fresh-descriptor boundary;
+        # original activation and release instructions own the actual holds.
+        stream.phase, stream.pending_descriptor = 'idle', descriptor
+        machine.write(0x03098715, b'\1')
+        action_callback_context(machine, task)
+        driver_call(machine, True)
+        assert machine.read(0x0307EB6C, 1) == b'\1'
+        released_context(machine)
+        stream.starts = stream.stops = generation
+        action_callback_context(machine, 0x1B20)
+        driver_call(machine, False)
+        assert machine.read(0x0307EB64, 14) == before
+    assert machine.factory_fallback.clock_client_lookups == 4
 
 
 @pytest.mark.parametrize('release_task', [0x1A20, 0x17E0, 0x16E0])

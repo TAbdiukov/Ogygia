@@ -22,7 +22,8 @@ class VoxCleanupGuard(KeySoundCleanupGuard):
                 raise Trap('OT715 VOX END cleanup lacks its original file EOF')
             stack = self._matching_context(stream.request_id, mode=12)
         else:
-            if (stream.cancel_candidate != (stream.starts, stream.request_id)
+            if (not (stream.cancel_candidate == (stream.starts, stream.request_id)
+                     or self._ended_before_cancel())
                     or m.u32(0x25D4) != 0x19A0
                     or tuple(cpu.reg(i) for i in (0, 1, 4, 5, 6, 7))
                        != (0, 0xFFFFFFE7, 0x0307EB94, 0x0307EB84, 0, 1)
@@ -45,6 +46,37 @@ class VoxCleanupGuard(KeySoundCleanupGuard):
         self.generation = stream.starts
         self.candidate = (stack, False)
 
+    def _ended_before_cancel(self):
+        """Original1918 can retire a request whose last DATA already reached EOF.
+
+        The driver cancellation observer deliberately records no cancel token
+        after EOF. A queued replacement may still enter the original1918
+        handler, which clears the native driver before its signed cleanup.
+        Retain the completed stream's provenance; do not turn natural STOP
+        into a cancellation or supply another completion response.
+        """
+        m, stream = self.machine, self.stream
+        if not stream.eof or stream.cancel_candidate is not None or stream.descriptor is None:
+            return False
+        plan = stream.plan()
+        terminal_descriptor = stream.descriptor[:7] + b'\0' + stream.descriptor[8:]
+        if (stream.payload != plan.transport_data
+                or stream.controls != stream.starts
+                or stream.inflight not in (None, stream.RELEASE)
+                or m.read(0x0307EBDC, 12) != terminal_descriptor
+                or m.u32(0x0307EBC8) != len(plan.source_body)
+                or m.u32(0x0307EBCC) != len(plan.source_body)
+                or m.read(0x0307EB98, 1) != b'\x1a'
+                or m.read(0x03098714, 2) != b'\0\0'
+                or m.read(0x0309872B, 1) != b'\1'
+                or m.read(0x03098733, 1)[0] != stream.request_id
+                or m.read(0x03098736, 1) != b'\0'
+                or m.read(0x03098738, 1) != b'\0'
+                or m.read(plan.resource_address, len(plan.resource_data)) != plan.resource_data):
+            return False
+        stream._code()
+        return True
+
     def snapshot(self):
         return super().snapshot() | dict(limitation=
-            'matching native1919 stream1 EOF or1918 owned cancellation; successful signed queue copy')
+            'matching native1919 EOF or1918 owned cancellation/retired EOF; successful signed queue copy')

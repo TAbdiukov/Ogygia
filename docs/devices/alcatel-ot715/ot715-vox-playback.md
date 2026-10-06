@@ -208,6 +208,11 @@ Release is
 
 ## Evidence sufficiency and remaining limits
 
+Later repeated firing and right-gate reports exposed a source-zero callback
+ownership check and a queued1918 after natural EOF. Their narrow corrections,
+native collision evidence and focused validation are recorded in
+[Killer shooting and clock callbacks](ot715-vox-clock-callbacks.md).
+
 | Question | Current evidence and limit |
 | --- | --- |
 | Original Games content present? | **VERIFIED OBSERVATION:** all18 recovered A6 effects are complete; all12 A3 recorded sounds also decode exactly. Per-event coverage is bounded by the native cases above. |
