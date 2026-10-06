@@ -71,6 +71,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 display and input evidence](ot715-display-input.md).
 - [OT-715 bounded DSP activation batch](ot715-dsp-activation.md).
 - [Native DSP audio disable after SIM initialization](ot715-dsp-audio-disable.md).
+- [No-SIM SOS/112 voice calibration and offline selector failure](ot715-emergency-audio.md).
 - [Native held-C reset/unregister DSP transfer](ot715-dsp-radio-reset.md).
 - [OT-715 missing factory block1401](ot715-dsp-factory-block.md).
 - [OT-715 bounded offline DSP mailbox](ot715-dsp-mailbox.md).

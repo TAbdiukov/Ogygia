@@ -1364,6 +1364,10 @@ class SharedPhoneWindow:
                 text += '...'
             self.screen.blit(self.small.render(text, True, color), rect)
 
+    def _render_key_label(self, key, label):
+        """Adapters may draw a printed symbol without changing key identity."""
+        return self.small.render(label, True, (242, 244, 248))
+
     def present(self):
         if self.closed:
             return
@@ -1419,6 +1423,7 @@ class SharedPhoneWindow:
                     self.screen.blit(self.small.render(text, True, (180, 189, 203)),
                                      (rect.left + 8, rect.top + 12 + line * 18))
                 self.screen.set_clip(clip)
+
         held = {b.firmware_code for b in self.keymap.pressed.values()
                 if b.host_physical not in self._direction_owners}
         held.update(code for code, active in self._direction_owners.values() if active)
@@ -1427,7 +1432,7 @@ class SharedPhoneWindow:
         for rect, key, label in self.buttons:
             color = (64, 129, 145) if self._screen_key_code(key) in held else (58, 67, 80)
             pg.draw.rect(self.screen, color, rect, border_radius=5)
-            text = self.small.render(label, True, (242, 244, 248))
+            text = self._render_key_label(key, label)
             self.screen.blit(text, text.get_rect(center=rect.center))
         self._draw_footer()
         self._draw_rotation()

@@ -261,3 +261,137 @@ def test_unreadable_native_metadata_is_passive(view):
     memory, _ = view
     memory.read = lambda *args: (_ for _ in ()).throw(ValueError('unreadable'))
     assert targets.focused_text_target(memory) is None
+
+
+@pytest.fixture
+def wap_view():
+    memory = NativeViewMemory()
+    values = SimpleNamespace(state=0x03010000, root=0x03010100,
+                             heap=0x030BF470, heap_size=0x12030,
+                             id=0x100, buffer_handle=0x101)
+    values.widget = values.heap + 0x800 + 8
+    values.buffer = values.heap + 0x900 + 8
+    memory.put(targets.CURRENT_CONTROLLER, 1, 1)
+    memory.put(targets.CONTROLLERS + 24 + 4, values.state)
+    memory.put(targets.CONTROLLERS + 24 + 16, values.root)
+    memory.put(targets.BOUND_ROOT, values.root)
+    memory.put(values.state, 1, 2)
+    memory.put(targets.WAP_INITIALIZED, 1)
+    memory.put(targets.WAP_VIEW + 0x24, 1)
+    memory.put(targets.WAP_VIEW + 0x48, targets.WAP_TOOLKIT_MARKER)
+    memory.put(targets.WAP_VIEW + 0xB8, 1, 2)
+    memory.put(targets.WAP_VIEW + 0xBA, 0, 2)
+    memory.put(targets.WAP_VIEW + 0xC4, values.id, 2)
+    memory.put(targets.WAP_VIEW + 0xC6, 2, 2)
+    memory.put(targets.WAP_HEAP, values.heap)
+    memory.put(targets.WAP_HEAP_SIZE, values.heap_size)
+    for handle, body, capacity in ((values.id, values.widget, 0x88),
+                                   (values.buffer_handle, values.buffer, 32)):
+        node = body - 8
+        memory.put(values.heap + handle * 4, (node-values.heap) // 4, 2)
+        memory.put(node, 2, 2)
+        memory.put(node + 2, (capacity+11) & ~3, 2)
+        memory.put(node + 4, handle, 2)
+        memory.put(node + 6, capacity, 2)
+    memory.put(values.widget, values.buffer_handle, 2)
+    for offset, value, size in ((2, 7, 2), (4, 7, 2), (8, 1, 4),
+                              (20, 1, 4), (52, 32, 2), (54, 100, 2),
+                              (64, targets.WAP_TEXT_CLASS, 4), (72, 1, 4)):
+        memory.put(values.widget + offset, value, size)
+    memory.put(values.buffer, int.from_bytes(b'http://\0', 'little'), 8)
+    return memory, values
+
+
+def test_wap_toolkit_owner_resolves_utf8_without_changing_guest_memory(wap_view):
+    memory, values = wap_view
+    before = bytes(memory.ram)
+    found = targets.focused_text_target(memory)
+    assert found['kind'] == 'wap_address'
+    assert (found['id'], found['widget'], found['buffer'], found['buffer_handle']) == (
+        values.id, values.widget, values.buffer, values.buffer_handle)
+    assert found['count'] == found['cursor'] == found['characters'] == 7
+    assert found['capacity'] == 32 and found['max_characters'] == 100
+    assert not found['encoding_is_numeric']
+    assert bytes(memory.ram) == before
+    assert all(address < 0x04000000 for address, _ in memory.reads)
+
+
+def test_wap_identity_survives_native_heap_growth_and_utf8_cursor(wap_view):
+    memory, values = wap_view
+    before = targets.focused_text_target(memory)
+    node = values.heap + 0xA00
+    memory.put(values.heap + values.buffer_handle * 4, 0xA00 // 4, 2)
+    for offset, value in ((0, 2), (2, 104), (4, values.buffer_handle), (6, 96)):
+        memory.put(node + offset, value, 2)
+    raw = 'http://é'.encode('utf-8') + b'\0'
+    memory.put(node + 8, int.from_bytes(raw, 'little'), len(raw))
+    memory.put(values.widget + 52, 95, 2)
+    memory.put(values.widget + 2, 9, 2)
+    memory.put(values.widget + 4, 8, 2)
+    after = targets.focused_text_target(memory)
+    assert after['identity'] == before['identity']
+    assert after['buffer'] != before['buffer'] and after['capacity'] == 95
+    assert after['count'] == after['cursor'] == 9 and after['characters'] == 8
+    memory.put(targets.WAP_VIEW + 0xA0, 5, 2)
+    assert targets.focused_text_target(memory)['identity'] != before['identity']
+
+
+def test_wap_original_lock_bits_are_mutable_and_do_not_replace_the_owner(wap_view):
+    memory, values = wap_view
+    before = targets.focused_text_target(memory)
+    for depth in (6, 7, 0):
+        memory.put(values.widget - 8, (depth << 4) | 2, 1)
+        found = targets.focused_text_target(memory)
+        assert found['lock_depth'] == depth and found['identity'] == before['identity']
+
+
+@pytest.mark.parametrize('fault', [
+    'generic_overlay', 'background_view', 'background_root', 'not_initialized',
+    'inactive', 'other_toolkit', 'empty', 'too_many', 'negative_focus', 'wrong_kind',
+    'heap_mmio', 'heap_overflow', 'missing_handle', 'bad_offset', 'wrong_owner',
+    'free_allocation', 'small_record', 'bad_total', 'disabled', 'read_only',
+    'other_class', 'other_mode', 'bad_capacity', 'zero_maximum', 'wrong_char_count',
+    'cursor_overflow', 'utf8_cursor', 'invalid_utf8', 'missing_terminator',
+])
+def test_wap_discovery_rejects_stale_owner_and_malformed_utf8_heap(wap_view, fault):
+    memory, v = wap_view
+    faults = {
+        'generic_overlay': (targets.CURRENT_CONTROLLER, 4, 1),
+        'background_view': (v.state, 2, 2),
+        'background_root': (targets.BOUND_ROOT, v.root + 4, 4),
+        'not_initialized': (targets.WAP_INITIALIZED, 0, 4),
+        'inactive': (targets.WAP_VIEW + 0x24, 0, 4),
+        'other_toolkit': (targets.WAP_VIEW + 0x48, targets.WAP_TOOLKIT_MARKER + 4, 4),
+        'empty': (targets.WAP_VIEW + 0xB8, 0, 2),
+        'too_many': (targets.WAP_VIEW + 0xB8, 11, 2),
+        'negative_focus': (targets.WAP_VIEW + 0xBA, 0xFFFF, 2),
+        'wrong_kind': (targets.WAP_VIEW + 0xC6, 1, 2),
+        'heap_mmio': (targets.WAP_HEAP, 0x06000000, 4),
+        'heap_overflow': (targets.WAP_HEAP_SIZE, 0x200000, 4),
+        'missing_handle': (targets.WAP_VIEW + 0xC4, 0, 2),
+        'bad_offset': (v.heap + v.id * 4, 0xFFFF, 2),
+        'wrong_owner': (v.widget - 4, v.id + 1, 2),
+        'free_allocation': (v.widget - 8, 1, 1),
+        'small_record': (v.widget - 2, 0x80, 2),
+        'bad_total': (v.widget - 6, 0x87, 2),
+        'disabled': (v.widget + 8, 0, 4),
+        'read_only': (v.widget + 28, 1, 4),
+        'other_class': (v.widget + 64, targets.WAP_TEXT_CLASS + 4, 4),
+        'other_mode': (v.widget + 68, 1, 2),
+        'bad_capacity': (v.widget + 52, 33, 2),
+        'zero_maximum': (v.widget + 54, 0, 2),
+        'wrong_char_count': (v.widget + 4, 8, 2),
+        'cursor_overflow': (v.widget + 2, 8, 2),
+        'invalid_utf8': (v.buffer, 0xFF, 1),
+    }
+    if fault == 'utf8_cursor':
+        raw = 'http://é'.encode('utf-8') + b'\0'
+        memory.put(v.buffer, int.from_bytes(raw, 'little'), len(raw))
+        memory.put(v.widget + 4, 8, 2)
+        memory.put(v.widget + 2, 8, 2)  # Splits the two-byte character.
+    elif fault == 'missing_terminator':
+        memory.put(v.buffer, int.from_bytes(b'x'*32, 'little'), 32)
+    else:
+        memory.put(*faults[fault])
+    assert targets.focused_text_target(memory) is None
+    assert all(address < 0x04000000 for address, _ in memory.reads)

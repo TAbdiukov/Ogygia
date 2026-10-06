@@ -55,7 +55,7 @@ python -m venv .venv
 | --- | --- |
 | Arrows / Enter | Navigate / OK |
 | F1 / F11 | LG left / right softkey (Back/Names) |
-| F10 | Phone contact: LG Call, OT Phone |
+| F10 | Call contact: LG Call, OT 📞 |
 | Backspace | LG clear; OT C |
 | Escape | LG End/Power; OT C/back |
 | PageUp / PageDown | LG Volume Up / Down |
@@ -108,8 +108,8 @@ Save states use `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through
 `slot5.ppst`. Loading requires matching firmware and compatible runtime/settings.
 These resumable states are separate from persistent NVRAM and diagnostic dumps.
 See [save states](docs/shared/save-states.md) and [host preferences](docs/shared/device-contracts.md).
-The expanded OT sound factory layout (OT archive version3) requires new OT save states; existing
-persistent NOR/settings remain usable.
+The OT sound factory layout, including offline voice calibration, requires new
+OT save states after reset; existing persistent NOR/settings remain usable.
 
 ## Power-user settings
 

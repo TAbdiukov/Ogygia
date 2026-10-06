@@ -12,6 +12,7 @@ from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKE
 class DspMailboxGuard:
     RESOURCE_SETUP = (0x045D, 4, 0x03FE, 0xA000)
     SELECTOR = (0x027C, 0xFF06)
+    VOICE_SELECTOR = DspMailbox.VOICE_SELECTOR
     AUDIO_SETUP = (0x035E, 0x8000, 0)
     AUDIO_DISABLE = (0x035E, 0, 0)
     AUDIO_SETUPS = (AUDIO_SETUP, (0x035E, 0x8300, 0), (0x035E, 0x8304, 0))
@@ -38,7 +39,7 @@ class DspMailboxGuard:
     STREAM_BUFFER = 0x030134D0
     STREAM_CAPACITY = 0x01F8
     COMMANDS = ((0x012B,), (0x0437, 1, 0x3024, 1), (0x0336, 1, 0x3023),
-                RESOURCE_SETUP, SELECTOR, SOUND_PARAMETER, SOUND_BATCH, ACTIVATION_BATCH,
+                RESOURCE_SETUP, SELECTOR, VOICE_SELECTOR, SOUND_PARAMETER, SOUND_BATCH, ACTIVATION_BATCH,
                 RADIO_AFTER_WAKE,
                 BOOT_STREAM_BATCH, WAKE_START, STREAM_CONTROL, STREAM_STOP, STREAM_RELEASE,
                 SOUND_CLEANUP_BATCH, AUDIO_DISABLE, RADIO_RESET) + AUDIO_SETUPS
@@ -217,6 +218,8 @@ class DspMailboxGuard:
         self.key_sound_stream = KeySoundStream(machine, self)
         self.melody_stream = MelodyStream(machine, self)
         self.transmitted_words = {}
+        self.voice_selector_inflight = None
+        self.voice_selector_complete = False
 
     def refresh_stream_lifecycle_code(self):
         """Rebuild derived provenance from this runtime and the external image.
@@ -243,6 +246,8 @@ class DspMailboxGuard:
         for address, expected in self.code:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 DSP mailbox original code changed at {address:#010x}')
+        if packet == self.VOICE_SELECTOR:
+            return self._voice_selector(packet)
         if packet == self.AUDIO_DISABLE:
             return self._audio_disable(packet)
         if packet == self.RADIO_RESET:
@@ -315,6 +320,79 @@ class DspMailboxGuard:
         if packet != (0x012B,) and self.machine.read(0x030808E6, 1) != b'\1':
             raise Trap('OT715 offline DSP memory operation requires the original self-test context')
         return True
+
+    def _voice_selector(self, packet):
+        """Admit only the observed mode0 voice request, returning unavailable.
+
+        SOS confirmation and physical112 share native1921 configuration,
+        timer1922 and the resource-selector request. This is a DSP selection
+        failure response, never a successful offline call or arbitrary selector.
+        """
+        for address, expected in self.setup_code + self.selector_code + self.parameter_code:
+            if self.machine.read(address, len(expected)) != expected:
+                raise Trap(f'OT715 voice selector original code changed at {address:#010x}')
+        sound = self.machine.factory_fallback.sound_resources
+        sound.validate()
+        if self.voice_selector_inflight is not None:
+            if self.voice_selector_inflight != packet:
+                raise Trap('OT715 voice selector reserved for a different transfer')
+            return True
+        m, cpu = self.machine, self.machine.cpu
+        first = self.transmitted_words.get(0)
+        source = first[0] if first else None
+        if (cpu.reg(15) != 0x6022 or cpu.cpsr & 0x3F != 0x33
+                or m.dsp_mailbox.selector != 6
+                or m.dsp_mailbox.resource_setup != self.RESOURCE_SETUP[1:]
+                or source is None or source & 1 or not 0x0307EC98 <= source <= 0x0307EF90 - 4
+                or self.transmitted_words != {i: (source + 2*i, word) for i, word in enumerate(packet)}
+                or m.read(source, 4) != bytes.fromhex('7c0207ff')
+                or m.read(0x030806E2, 2) != b'\7\0'
+                or m.u32(0x030806D8) != 0x03C1E0FB
+                or m.read(0x0308159C, 1) != b'\1' or m.read(0x0308159E, 1) != b'\1'
+                or m.read(0x0307EB97, 2) != b'\1\0'
+                or not {0, 2, 3, 4, 5}.issubset(sound.active) or sound.voice_calibration_loads < 3):
+            raise Trap('OT715 voice selector lacks its exact native mode0 request and queue sources')
+        return True
+
+    def validate_voice_state(self):
+        box = self.machine.dsp_mailbox
+        request, complete = self.voice_selector_inflight, self.voice_selector_complete
+        if type(complete) is not bool:
+            raise ValueError('Saved OT715 voice selector completion is malformed')
+        if request is None:
+            if complete or self.VOICE_SELECTOR in (box.packet, box.active, box.reply_request):
+                raise ValueError('Saved OT715 voice selector lost its authorization')
+        elif (request != self.VOICE_SELECTOR or type(request) is not tuple
+                or (box.reply_request != request if complete else request not in (box.packet, box.active))):
+            raise ValueError('Saved OT715 voice selector ownership is malformed')
+        else:
+            def malformed():
+                raise ValueError('Saved OT715 voice selector lifecycle is malformed')
+            sound = self.machine.factory_fallback.sound_resources
+            if (box.selector != 6 or box.resource_setup != self.RESOURCE_SETUP[1:]
+                    or not {0, 2, 3, 4, 5}.issubset(sound.active) or sound.voice_calibration_loads < 3
+                    or type(box.reply_reads) is not set
+                    or type(box.ticks) is not int or box.ticks < 0
+                    or type(box.sequence) is not int or not 0 <= box.sequence <= 255):
+                malformed()
+            if complete:
+                if (box.packet is not None or box.active is not None or box.due is not None
+                        or box.reply != (0x02A8, 0x0107) or type(box.reply) is not tuple
+                        or box.control != 0x0201 or box.staged
+                        or box.reply_header != 0x200 | ((box.sequence - 1) & 255)
+                        or any(type(i) is not int or i not in (0, 1) for i in box.reply_reads)):
+                    malformed()
+            elif (box.reply is not None or box.reply_request is not None
+                    or box.reply_reads or box.staged != {0: 0x027C, 1: 0xFF07}):
+                malformed()
+            elif box.packet == request:
+                if (box.active is not None or box.due is not None
+                        or box.header != 0x200 | box.sequence):
+                    malformed()
+            elif (box.packet is not None or box.control != 0x0101
+                    or type(box.due) is not int or box.due < box.ticks
+                    or box.header != 0x200 | ((box.sequence - 1) & 255)):
+                malformed()
 
     def _radio_reset(self, packet):
         # Derive provenance from the external image so a restored state cannot
@@ -440,6 +518,12 @@ class DspMailboxGuard:
         return True
 
     def staged(self, packet):
+        if tuple(packet) == self.VOICE_SELECTOR:
+            self(packet)
+            if self.voice_selector_inflight is not None:
+                raise Trap('OT715 voice selector authorization already reserved')
+            self.voice_selector_inflight = tuple(packet)
+            self.voice_selector_complete = False
         if self.melody_stream.handles(packet):
             self.melody_stream.submitted(packet, self.transmitted_words)
             return
@@ -513,6 +597,11 @@ class DspMailboxGuard:
             self.parameter_inflight = (tuple(packet), pointer)
 
     def completed(self, packet):
+        if tuple(packet) == self.VOICE_SELECTOR:
+            if self.voice_selector_inflight != tuple(packet) or self.voice_selector_complete:
+                raise Trap('OT715 voice selector completion has no reserved authorization')
+            # Native reads and acknowledgement still need this permission.
+            self.voice_selector_complete = True
         if self.melody_stream.handles(packet):
             self.melody_stream.completed(packet)
             self.transmitted_words.clear()
@@ -822,6 +911,12 @@ class DspMailboxGuard:
         return self.sound_endpoint.receive(packet)
 
     def reply_acknowledged(self, packet):
+        if tuple(packet) == self.VOICE_SELECTOR:
+            if self.voice_selector_inflight != tuple(packet) or not self.voice_selector_complete:
+                raise Trap('OT715 voice selector acknowledgement lacks its completed request')
+            self.voice_selector_inflight = None
+            self.voice_selector_complete = False
+            return
         if self.melody_stream.reply_pending and tuple(packet) == self.melody_stream.terminal:
             self.melody_stream.ack(packet)
             return

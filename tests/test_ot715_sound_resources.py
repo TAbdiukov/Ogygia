@@ -88,7 +88,7 @@ def test_pointer_change_between_getter_and_native_load_stops(sound):
     assert sound.factory_fallback.sound_resources.loads == 0
 
 
-@pytest.mark.parametrize('identifier', [0x1705])
+@pytest.mark.parametrize('identifier', [0x170A])
 def test_neighboring_unknown_fields_still_trap(sound, identifier):
     with pytest.raises(Trap, match='no typed value'):
         sound.call(0x03C215BC, sound.sound_handle, identifier, 0x00100084)
@@ -132,7 +132,7 @@ def test_original_word_mask_and_supplied_row_reads_are_bounded_and_aligned(sound
     assert sound.read(0x03A00000, len(sound.firmware.data)) == sound.firmware.data
 
 
-@pytest.mark.parametrize('mode', [0, 9, 12, 25])
+@pytest.mark.parametrize('mode', [9, 12, 25])
 def test_other_sound_modes_cannot_read_provisional_mask_or_zero_storage_prefix(sound, mode):
     with pytest.raises(Trap, match='exact native sound caller'):
         native_mode_parameters(sound, mode)

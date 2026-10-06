@@ -160,8 +160,7 @@ PANEL_PROFILE = bytes(8) + bytes((PANEL_LEVEL_COUNT,)) + bytes(10) + bytes((PANE
 # the explicit virtual cable's guarded native fixed-baud setup.
 # Likewise, hidden1701 padding aligns the native1702 word after the bounded
 # sound table. Field1701 remains unknown and cannot expose its padding bytes.
-SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 2, (0x13, 0x0B): 1, (0x17, 0x01): 2,
-                           (0x17, 0x05): 1}  # Untyped padding aligns native1707 LDRH.
+SYNTHETIC_FIELD_PADDING = {(0x13, 0x05): 2, (0x13, 0x0B): 1, (0x17, 0x01): 2}
 
 # 100F/1010 are provisional peripheral configuration halfwords. The 120x
 # zero masks skip optional controller updates; 120B=0 remains explicitly

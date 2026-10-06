@@ -182,6 +182,9 @@ def test_exact_supported_packet_authorization_changes_no_guest_state(guarded, pa
     machine.write(SELF_TEST, b'\1')
     if packet == guard.ACTIVATION_BATCH:
         activation_request(machine, guard)
+    if packet == guard.VOICE_SELECTOR:
+        from test_ot715_voice_selector import voice_request
+        voice_request(machine, guard)
     if packet == guard.BOOT_STREAM_BATCH:
         boot_stream_request(machine, guard)
     if packet in (WAKE_START, RADIO_AFTER_WAKE):

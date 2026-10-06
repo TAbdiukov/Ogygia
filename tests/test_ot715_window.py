@@ -53,6 +53,22 @@ def test_personal_control_spans_the_three_column_keypad(window):
     assert next(label for _, name, label in window.buttons if name == 'personal') == 'Personal'
 
 
+def test_receiver_label_is_gray_smooth_and_keeps_the_original_contact(window):
+    label = next(label for _, name, label in window.buttons if name == 'phone')
+    image = window._render_key_label('phone', label)
+    assert label == '📞' and image.get_size() == (22, 22)
+    raw = window.pg.image.tobytes(image, 'RGBA')
+    visible = [tuple(raw[i:i+4]) for i in range(0, len(raw), 4) if raw[i+3]]
+    assert visible and all(r == g == b for r, g, b, _ in visible)
+    assert any(0 < alpha < 255 for _, _, _, alpha in visible)
+    image.fill('red')
+    assert window._render_key_label('phone', label).get_at((0, 0)).a == 0
+    post(window, window.pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, 'phone').center)
+    assert window.keypad.held_keys == {'phone'}
+    post(window, window.pg.MOUSEBUTTONUP, button=1, pos=key_rect(window, 'phone').center)
+    assert not window.keypad.pressed
+
+
 def test_ot_direct_typing_is_opt_in_and_routes_committed_text(window):
     pg = window.pg
     post(window, pg.TEXTINPUT, text='ignored')
@@ -131,7 +147,7 @@ def test_small_and_large_layouts_keep_controls_and_integer_lcd_visible(window, s
 def test_shared_emulation_controls_keep_model_specific_capabilities_and_printed_labels(window):
     labels = {key: label for _, key, label in window.buttons}
     assert labels['select'] == 'OK' and labels['back'] == 'C'
-    assert labels['phone'] == 'Phone'
+    assert labels['phone'] == '📞'
     assert set(window.toolbar_actions) == {'reset', 'sim'}
     assert set(window.menu_items) == {'scale', 'numpad', 'allow_any', 'rotation', 'save_state', 'state_slot', 'load_state'}
     pg = window.pg

@@ -18,7 +18,7 @@ KEY_ROWS = ((None, "up", None), ("left", "select", "right"),
             ("personal",))
 KEY_LABELS = {**{str(n): str(n) for n in range(10)}, "*": "*", "#": "#",
               "up": "Up", "down": "Down", "left": "Left", "right": "Right",
-              "select": "OK", "back": "C", "phone": "Phone",
+              "select": "OK", "back": "C", "phone": "📞",
               "personal": "Personal"}
 
 
@@ -123,7 +123,7 @@ OT715_WINDOW = PhoneWindowSpec(
     toolbar_actions=("reset", "sim"), max_scale=12,
     device_id='alcatel-ot715', text_input_supported=True,
     direction_keys=('up', 'right', 'down', 'left'),
-    help_text="Arrows: move | Enter: OK | Esc: C | F10: Phone | F9: SIM")
+    help_text="Arrows: move | Enter: OK | Esc: C | F10: Call | F9: SIM")
 
 
 class OT715Window(SharedPhoneWindow):
@@ -174,6 +174,27 @@ class OT715Window(SharedPhoneWindow):
                 self.keypad.set_key(name, bool(owners))
             if not owners:
                 self._owners.pop(name, None)
+
+    def _render_key_label(self, key, label):
+        if key != 'phone':
+            return super()._render_key_label(key, label)
+        # The bundled SDL font has no usable non-BMP receiver glyph. Draw the
+        # printed 📞 as a monochrome host symbol, independently of OS emoji
+        # fonts; supersampling matches the surrounding host text. This never
+        # touches the original phone LCD or its stable "phone" matrix name.
+        if not hasattr(self, '_receiver_label'):
+            size, supersample = 22, 4
+            symbol = self.pg.Surface((size * supersample, size * supersample), self.pg.SRCALPHA)
+            points = ((3, 1), (7, 1), (10, 6), (8, 9), (10, 12), (13, 15),
+                      (16, 17), (19, 15), (23, 18), (23, 22), (21, 24),
+                      (17, 23), (12, 20), (7, 15), (3, 10), (1, 5), (1, 3))
+            # Normalize this handset outline into a square with transparent
+            # margins. Gray is explicit rather than a color-font paint choice.
+            scaled = [(round(x * size * supersample / 26),
+                       round(y * size * supersample / 26)) for x, y in points]
+            self.pg.draw.polygon(symbol, (190, 190, 190), scaled)
+            self._receiver_label = self.pg.transform.smoothscale(symbol, (size, size))
+        return self._receiver_label.copy()
 
     def _release_contacts(self):
         for name in self._owners:

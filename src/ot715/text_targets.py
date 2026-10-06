@@ -17,6 +17,10 @@ WIDGET_OFFSETS, WIDGET_TYPES = 0x03DF623C, 0x03DF6404
 VISIBILITY, STYLE_OFFSETS = 0x03DF6504, 0x03DF7180
 INPUT_MODES, INPUT_MODE_COUNT = 0x03DFF9A4, 29
 NUMERIC_ALPHABET = frozenset(b'0123456789+P.*#')
+WAP_VIEW = 0x030D2F10
+WAP_HEAP, WAP_HEAP_SIZE = 0x030D233C, 0x030D2340
+WAP_INITIALIZED = 0x030D28F8
+WAP_TOOLKIT_MARKER, WAP_TEXT_CLASS = 0x03EC9F2C, 0x03ED5CA4
 
 # CONFIRMED in the supplied firmware's original 03DC1E16/03DC21F4 and
 # 03E0EBCC instructions, rather than Hex-Rays' lost base-pointer additions.
@@ -68,7 +72,7 @@ def _numeric_characters(integer, read, input_mode):
     return ''.join(chr(character) for character in sorted(characters))
 
 
-def focused_text_target(machine):
+def _generic_text_target(machine):
     """Return a bound, visible, uniquely focused native text target, or None.
 
     This never writes guest memory or reads MMIO. The caller must separately
@@ -182,3 +186,99 @@ def focused_text_target(machine):
         return targets[0] if len(targets) == 1 else None
     except (UcError, Trap, ValueError, OverflowError, IndexError):
         return None
+
+
+def _wap_address_target(machine):
+    """Resolve the original browser EnterAddress toolkit's own focus/heap.
+
+    Its generic controller remains Home underneath. Original EA7BF6 uses
+    the signed focus index at WAP_VIEW+BA and eight-byte records at +C4;
+    EACA22 dispatches type2 to the native text class. E7F72A resolves a
+    handle through the heap's quarterword offset table, not a raw pointer.
+    """
+    def read(address, size):
+        value = machine.read(address, size)
+        if len(value) != size:
+            raise ValueError('short native WAP metadata read')
+        return value
+
+    def integer(address, size):
+        return int.from_bytes(read(address, size), 'little')
+
+    try:
+        # Do not expose the toolkit field through an overlaid generic editor
+        # or menu. These are the actual background binding on this route.
+        controller = integer(CURRENT_CONTROLLER, 1)
+        record = CONTROLLERS + 24 * controller
+        state = integer(record + 4, 4)
+        if (controller != 1 or not _ram(state, 12, 4) or integer(state, 2) != 1
+                or integer(BOUND_ROOT, 4) != integer(record + 16, 4)
+                or integer(WAP_INITIALIZED, 4) != 1
+                or integer(WAP_VIEW + 0x24, 4) != 1
+                or integer(WAP_VIEW + 0x48, 4) != WAP_TOOLKIT_MARKER):
+            return None
+        count = integer(WAP_VIEW + 0xB8, 2)
+        index = integer(WAP_VIEW + 0xBA, 2)
+        if not 1 <= count <= 10 or index >= count:
+            return None
+        focus = WAP_VIEW + 0xC4 + index * 8
+        handle, kind = integer(focus, 2), integer(focus + 2, 2)
+        if kind != 2:
+            return None
+        heap, heap_size = integer(WAP_HEAP, 4), integer(WAP_HEAP_SIZE, 4)
+        if not _ram(heap, heap_size, 4):
+            return None
+
+        def allocation(value, minimum):
+            slot = heap + value * 4
+            if not value or not heap <= slot < slot + 4 <= heap + heap_size:
+                raise ValueError('invalid native WAP handle')
+            offset = integer(slot, 2)
+            node = heap + offset * 4
+            if not offset or not heap + 64 <= node < node + 8 <= heap + heap_size:
+                raise ValueError('invalid native WAP allocation')
+            total, owner, capacity = (integer(node + o, 2) for o in (2, 4, 6))
+            if (integer(node, 1) & 15 != 2 or owner != value or total & 3
+                    or capacity < minimum or total < capacity + 8
+                    or node + total > heap + heap_size):
+                raise ValueError('invalid native WAP allocation header')
+            return node + 8, capacity
+
+        widget, _ = allocation(handle, 0x88)
+        buffer_handle = integer(widget, 2)
+        buffer, allocated = allocation(buffer_handle, 1)
+        capacity = integer(widget + 52, 2)
+        maximum = integer(widget + 54, 2)
+        cursor, characters = integer(widget + 2, 2), integer(widget + 4, 2)
+        if (integer(widget + 8, 4) != 1 or integer(widget + 20, 4) != 1
+                or integer(widget + 28, 4) != 0
+                or integer(widget + 64, 4) != WAP_TEXT_CLASS
+                or integer(widget + 68, 2) != 0
+                or integer(widget + 72, 4) not in (0, 1)
+                or capacity not in (allocated, allocated - 1)
+                or not 1 <= capacity <= 0x7FBF or not 1 <= maximum <= 0x7FFF):
+            return None
+        raw = read(buffer, allocated)
+        end = raw.index(0)
+        text = raw[:end].decode('utf-8')
+        if end > capacity or characters != len(text) or cursor > end:
+            return None
+        raw[:cursor].decode('utf-8')  # Native cursor is a UTF-8 byte boundary.
+        # Native compaction/growth may relocate these allocations. Logical
+        # handles, the view owner and class remain the API's identities.
+        identity = ('wap_address', controller, state, heap, heap_size,
+                    integer(WAP_VIEW + 0xA0, 2), count, index, handle,
+                    buffer_handle, WAP_TOOLKIT_MARKER, WAP_TEXT_CLASS, maximum)
+        return dict(kind='wap_address', id=handle, widget=widget, buffer=buffer,
+                    buffer_handle=buffer_handle, count=end, characters=characters,
+                    capacity=capacity, max_characters=maximum, cursor=cursor,
+                    lock_depth=(integer(widget - 8, 1) >> 4) & 7,
+                    encoding_is_numeric=False, native_numeric_characters='',
+                    identity=identity)
+    except (UcError, Trap, ValueError, OverflowError, IndexError, UnicodeError):
+        return None
+
+
+def focused_text_target(machine):
+    """Discover a generic editor, then the distinct native WAP address box."""
+    return _generic_text_target(machine) or _wap_address_target(machine)

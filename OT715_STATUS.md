@@ -1,5 +1,21 @@
 # OT-715 status
 
+Updated 2026-10-07: both no-SIM emergency actions (Right → SOS → OK and
+physical112 → 📞) now pass the original mode0 sound configuration. Guarded
+provisional factory calibration lets the native request reach a delayed DSP
+voice-unavailable response; original failure handling and C return remain
+native. Cellular calls remain unsupported. See
+[emergency sound evidence](docs/devices/alcatel-ot715/ot715-emergency-audio.md).
+The host call key now shows an antialiased gray handset without changing its
+physical contact or F10 binding. The changed synthetic sound layout requires
+new OT save states after reset; native persisted NOR/settings remain usable.
+
+Direct typing now recognizes WAP's separate EnterAddress toolkit instead of
+requiring the ordinary phone editor. Original UTF-8 validation, insertion,
+cursor/layout routines and a bounded native worker wake render the URL;
+the host does not write the field or framebuffer. See
+[typing evidence](docs/devices/alcatel-ot715/ot715-direct-typing.md).
+
 Film/Mozart's short notes followed by long silences were caused by host CPU
 throughput and finite host clips ending before the original tone register was
 disabled. Native divider values and countdowns were correct. Live IAL output

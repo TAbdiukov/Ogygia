@@ -56,6 +56,68 @@ instructions rather than the decompiler's lost pointer/base additions.
   This visual/editing style is observed but excluded from logical target
   identity. View, input-mode and allocation changes still reject stale typing.
 
+## Browser EnterAddress toolkit
+
+The browser's Right context menu **EnterAddress** uses a separate UTF-8 toolkit.
+The generic Home controller remains bound underneath it, so the original generic
+widget tables cannot discover this actual address box. The basic Internet menu's
+EnterAddress editor is a different, already-supported generic view. Discovery
+now recognizes the browser field through its own original focus and heap APIs,
+without relaxing the generic editor guards.
+
+- Original `03EA7BF6` reads the focused toolkit record from `030D2F10+C4`
+  using the signed index at `+BA` and count at `+B8`; the records are eight
+  bytes. Type2 dispatch in `03EACA22` reaches text class `03ED5CA4`.
+  Discovery also retains the observed toolkit ROM marker at `+48` (`03EC9F2C`,
+  the browser version string); this marker alone is not the dialog owner.
+- Original `03E7F72A` resolves a u16 handle through the heap base/size at
+  `030D233C/40`: the slot's u16 quarterword offset locates an eight-byte
+  allocation header. Discovery checks bounds, allocated type, owning handle,
+  header/data sizes, focused class, enabled/insert/read-only state, maximum
+  characters, terminated UTF-8 and cursor boundaries. Generic overlays and
+  inactive, unfocused, read-only or incompatible toolkit records are excluded.
+- The text record holds its buffer handle at `+0`, UTF-8 byte cursor at `+2`,
+  character count at `+4`, capacity at `+52` and maximum characters at `+54`.
+  Native allocation growth can relocate the buffer while keeping its logical
+  handle. Target identity therefore follows those handles and the toolkit/focus
+  owner, while rediscovering the current allocation before each call.
+- `03E7FE7E/03E7FF94` increment/decrement allocation lock bits `[6:4]` while
+  preserving the other header bits. Both return zero unconditionally, including
+  an unresolved handle; that return is not a success flag. The adapter validates
+  the allocation before calling them and verifies its owner on return. Because
+  those bits wrap modulo8, a preexisting depth7 waits without consuming the
+  queued character; the host never turns a saturated pinned allocation into an
+  unpinned one. Depth6 can acquire depth7 and then release it normally.
+- Original `03EABC10` validates a committed character event whose word contains
+  packed big-endian UTF-8 bytes. `03EAD7B6` inserts the terminated UTF-8 string
+  at the original cursor, grows storage and updates the native character count;
+  its fifth stack argument is the field's native insert mode. `03EAD6A2` then
+  advances the cursor by one Unicode character. Directly invoking the higher
+  `03EAE09C` event callback would reopen this image's Chinese composition UI;
+  the host committed-text adapter uses the lower original insertion API.
+- `03E7A916(3,0,0)` marks the browser for redraw. The adapter calls original
+  timer API `03EA37B8` once per drained batch with delay1 and original
+  no-argument layout callback `03EA82FD`. This preserves the original bounded
+  timer list and wakes the native WAP worker, which recalculates layout, draws
+  and submits the LCD on its own stack. Both layout's font measurements and
+  full browser drawing are too deep for the interrupted DSP worker's stack;
+  the adapter schedules them on the original 7,000-byte WAP worker stack.
+- The original timer list at `030D2DDC` has fifteen slots; `03EA37B8` returns
+  zero when full. A full list waits before consuming a queued character.
+  Redraw is published only after a nonzero native timer ID. An unexpected zero
+  restores the CPU/frame and retries only refresh, without repeating inserted
+  text. That continuation survives disabling typing, blocks save until finished
+  and is discarded on native owner replacement. Three retries bound unexpected
+  booking failures; exhausted retries report `refresh_failed` and native
+  result3 rather than fabricating successful layout.
+
+This remains opt-in host compatibility input. Only the eight-byte call argument
+frame is written by the host; UTF-8 text, allocation metadata, cursor, layout,
+timers and rendering are produced by original firmware routines. The toolkit
+path requires a conservative 512-byte downward stack reserve. It retains the
+native field's character limit and the shared queue/cancellation and complete
+CPU/task/gate/frame restoration contracts.
+
 ## Compatibility boundary and lifecycle
 
 This is an explicit, opt-in **host input compatibility adapter**, not a
@@ -71,7 +133,9 @@ power-command2 is not used. A low SVC-stack poll can be inside an interrupt;
 it is deliberately excluded. A conservative downward stack reserve protects
 native calls; it is a host guard, not a claim about hardware stack sizes.
 
-Four ordinary CPU calls execute commit, insertion, commit and view redraw.
+For generic editors, four ordinary CPU calls execute commit, insertion, commit
+and view redraw. The browser toolkit uses the separate original API sequence
+described above.
 The bridge supplies an eight-byte argument frame below SP, validates original
 code, editor/allocation identity, return SP/TCB and controller-gate balance,
 then restores that frame and the complete interrupted CPU context. Normal
@@ -80,7 +144,8 @@ flags, fabricated wake messages, firmware branches or clock multipliers change.
 
 Typing is bounded to256 queued characters. Native capacity rejection is
 reported separately from completion of the callback. Changing view, input mode
-or allocation discards stale queued characters. Switching the option releases
+or allocation owner discards stale queued characters. Native toolkit buffer
+growth retains its logical owner. Switching the option releases
 held keyboard contacts; reset/load clears host typing. A save discards queued
 host keystrokes and refuses an active native callback until it finishes.
 Completed native text is ordinary saved RAM. The host bridge and hook handles
@@ -142,3 +207,25 @@ firmware paths configured and no skips. It covered both phones' host input,
 OT target/callback guards, shared save states, reset/SIM lifecycle, protected
 OT code restoration and LG's original SMS SDL/Unicode route. This was a focused
 selection, not the complete repository suite.
+
+WAP validation on 2026-10-07 used the same external image and current native
+resource layout. Private `wap-typing-20261006/final-fresh-2` reached the browser
+address field from a real reset with a SIM using Home OK, Up, Internet, Homepage,
+Right, three Down contacts and EnterAddress. After finalizing the host guards,
+`final-resumed-5` resumed that empty native editor and passed UTF-8 insertion of
+`http://Example.org/LongPath?A=2&b=é`, visible wrapped native rendering, original
+buffer growth from32 to95 capacity with unchanged logical handles, physical Left
+across the two-byte `é`, and host insertion at that original cursor. The mixed
+result was `http://Example.org/LongPath?A=2&b=Xé`; save/load retained it and new
+typing produced `http://Example.org/LongPath?A=2&b=XZé` without replaying keys.
+
+All29 original-run characters and the new restored character preserved the
+complete CPU banks, current task, IRQ gate and argument frame. Every borrowed
+phase stayed within the observed DSP allocation: minimum SP `03071104`, base
+`03070F98`. Layout ran on original WAP task `17A0`; its measured font-layout
+minimum SP was `0307BBFC`, above that task's `0307A418` base. Native drawing
+followed the layout return and submitted LCD writes. Protected NOR and the
+external firmware remained unchanged. The focused target/bridge selection passed
+**126 tests**; the full regression suite was intentionally not run for this
+follow-up. These checks establish local editing and rendering, not a WAP network
+connection or completion of the browser's unrelated connection prompts.

@@ -132,7 +132,7 @@ def restoration_observer(machine):
 
     def returned():
         work = bridge.active
-        if work is None or work['phase'] != 3:
+        if work is None or work['phase'] != work['last_phase']:
             return original()
         expected = native.export_context(bridge.saved)
         origin = deepcopy(work)

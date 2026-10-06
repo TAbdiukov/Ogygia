@@ -12,7 +12,7 @@ options. No LG firmware key codes or services are used by the OT adapter.
 | --- | --- |
 | OK or Enter/numpad Enter | Existing joystick center contact, internal name `select`, logical18 |
 | C, Escape or Backspace | Existing `back` contact, logical16; original firmware decides the action for the current screen |
-| Phone or F10 | Contact `(0,4)`, logical15; inferred correspondence to the single colored phone-symbol key |
+| 📞 (gray handset) or F10 | Contact `(0,4)`, logical15; inferred correspondence to the single printed phone-symbol key |
 | Up/Down/Left/Right or keyboard arrows | Existing OT joystick contact patterns |
 | Personal, full-width button | Contact `(3,4)`, logical24/UI15; original configured short/long shortcut |
 | Numbers, `*`, `#` | Corresponding physical contacts; PC numpad follows the Phone arrangement by default (Numpad7 sends 1), with Original available in Emulation |
@@ -29,8 +29,10 @@ The handset labels **OK** and **C** come from the user's physical-phone
 observation. The original binary confirms their native key translations,
 and C has returned the SMS submenu to its carousel in a full boot. The Phone
 contact and native translation are confirmed; correspondence to the printed
-phone-symbol key is explicitly a **STRONG INFERENCE**. It remains a neutral
-Phone label, not separate invented Send/End/Power controls. The distinct
+phone-symbol key is explicitly a **STRONG INFERENCE**. The host draws a gray,
+antialiased handset independently of platform emoji fonts; its logical `phone`
+contact and F10 binding are unchanged. It is one control, without invented
+separate Send/End/Power contacts. The distinct
 logical24 path configures shortcuts and is exposed as Personal key following
 the [Alcatel user manual](https://manualzz.com/doc/6934644/alcatel-lucent-ot-715-owner-manual),
 pages 11 and 49. C and Phone appear

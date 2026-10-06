@@ -4,7 +4,7 @@ from pathlib import Path
 import uuid
 import sys
 
-# Resource170C changes absolute addresses in the synthetic tag17 directory;
+# Voice-mode calibration changes addresses in the synthetic tag17 directory;
 # older CPU/RAM archives retain the preceding native handles/pointers.
 MODEL, VERSION = 'alcatel-ot715', 3
 
@@ -115,9 +115,9 @@ def configuration(machine):
         # New130C plus inaccessible alignment padding moves later synthetic
         # addresses. Old CPU/RAM archives cannot silently reuse those pointers.
         value['factory_resource_layout'] = 'display-timer-130c-v1'
-        # Expanded1700 and the new1707 source relocate synthetic board pointers.
+        # Mode0 calibration and its alignment relocate synthetic board pointers.
         # Older archives retain the preceding CPU/RAM layout and must be rejected.
-        value['factory_sound_layout'] = 'native-ial-tone-v1'
+        value['factory_sound_layout'] = 'native-voice-mode0-v2'
     if type(machine.native_poll_cache_enabled) is not bool:
         raise ValueError('OT715 native poll cache selection must be boolean')
     return value
@@ -226,6 +226,7 @@ def after_load(machine):
         machine.ial_tone.validate()
         machine.factory_fallback.sound_resources.validate_state()
         machine.factory_fallback.tone_resources.validate()
+        machine.dsp_mailbox.guard.validate_voice_state()
     if type(machine.timers.timer0_board_clock) is not bool:
         raise ValueError('Saved OT715 timer0 board clock selection must be boolean')
     if machine.timers.timer0_board_clock != machine.profile.timer0_board_clock:

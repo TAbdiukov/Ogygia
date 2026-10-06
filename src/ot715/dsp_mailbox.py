@@ -19,6 +19,7 @@ class DspMailbox:
     RESULT = (0x0336, 1, 0x3023)
     RESOURCE_SETUP = (0x045D, 4, 0x03FE, 0xA000)
     SELECTOR = (0x027C, 0xFF06)
+    VOICE_SELECTOR = (0x027C, 0xFF07)
     AUDIO_SETUP = (0x035E, 0x8000, 0)
     AUDIO_DISABLE = (0x035E, 0, 0)
     # Distinct rows of the original C464D8..C46504 configuration table.
@@ -158,7 +159,7 @@ class DspMailbox:
             self._guard(packet)
             return packet
         if packet not in ((self.QUERY, self.START, self.RESULT, self.RESOURCE_SETUP,
-                           self.SELECTOR, self.SOUND_PARAMETER, self.SOUND_BATCH,
+                           self.SELECTOR, self.VOICE_SELECTOR, self.SOUND_PARAMETER, self.SOUND_BATCH,
                            self.ACTIVATION_BATCH, RADIO_AFTER_WAKE, self.BOOT_STREAM_BATCH, WAKE_START,
                            self.STREAM_CONTROL, self.STREAM_STOP,
                            self.STREAM_RELEASE, self.SOUND_CLEANUP_BATCH,
@@ -170,7 +171,7 @@ class DspMailbox:
             raise Trap('OT715 DSP diagnostic start while its operation is pending')
         if packet == self.RESOURCE_SETUP and not self.selftest_complete:
             raise Trap('OT715 DSP resource setup before the native diagnostic completes')
-        if packet == self.SELECTOR and self.resource_setup != self.RESOURCE_SETUP[1:]:
+        if packet in (self.SELECTOR, self.VOICE_SELECTOR) and self.resource_setup != self.RESOURCE_SETUP[1:]:
             raise Trap('OT715 DSP selector before its completed resource setup')
         if packet in self.AUDIO_SETUPS + (self.SOUND_BATCH,) and self.selector != 6:
             raise Trap('OT715 DSP audio setup before its completed selector transaction')
@@ -363,6 +364,14 @@ class DspMailbox:
                 # RX routing, busy release and callbacks all execute natively.
                 self.selector = 6
                 reply = (0x02A8, self.selector)
+            elif packet == self.VOICE_SELECTOR:
+                # Explicit offline boundary: the original C1A0C8 parser
+                # recognizes a nonzero high-byte result as failure. Our
+                # unavailable policy runs that callback. Retain selector6; no voice
+                # channel, speech synthesis or GSM call has been activated.
+                reply = (0x02A8, 0x0107)
+                self._event('mailbox_offline_voice_unavailable', selector=7,
+                            confidence='HLE unavailable voice domain; native failure consumer')
             elif packet in self.AUDIO_SETUPS + (self.AUDIO_DISABLE,):
                 # C02A94 copies two native configuration halfwords. Its
                 # caller C02FB0 schedules a real RTOS timer at C03086; that
