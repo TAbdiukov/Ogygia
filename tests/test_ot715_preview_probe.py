@@ -35,6 +35,10 @@ class Phone:
         self.word(0x03007F38, 0x0300AD28)
         self.word(0x030989AC, 0x03080000)
         self.word(0x030989A8, 0x03080200)
+        self.put(0x030989EE, b'\x01')
+        self.put(0x030989E4, b'\x04')
+        self.word(0x03098888+24*4+0x14, 0x03080200)
+        self.word(0x03098888+24*4+0x0c, 0x03080000)
 
     def put(self, address, value):
         data, offset = (self.ram, address-0x03000000) if address < 0x03200000 else (self.rom, address-0x03A00000)
@@ -153,6 +157,67 @@ def test_native_sounds_indices_are_linked_to_catalogue_rows(tool):
     phone.put(header+0x36, (47).to_bytes(2, 'little'))
     with pytest.raises(RuntimeError, match='count differs'):
         tool.selected_ringtone(phone, catalogue)
+
+
+def test_sounds_selection_uses_retained_user_view_during_other_controller_dispatch(tool):
+    phone = Phone()
+    header = 0x03080200
+    phone.word(header+0x1c, 0x03D5B4C9)
+    phone.put(header+0x2c, (27).to_bytes(2, 'little'))
+    phone.put(header+0x36, (46).to_bytes(2, 'little'))
+    catalogue = dict(resources=[dict(filename=str(i), encoded_source_id=0x90A3A302+i,
+                                    address=0x03AF0000+i, bytes=42) for i in range(46)])
+    phone.word(0x030989A8, 0x03090000)
+    phone.word(0x030989AC, 0x03090200)
+    before = identity(phone)
+    result = tool.selected_ringtone(phone, catalogue)
+    assert result['index'] == 27 and result['header'] == header
+    assert result['context'] == 0x03080000 and result['controller'] == 4
+    assert result['view_stack'] == [4]
+    assert identity(phone) == before
+
+
+@pytest.mark.parametrize('depth,controller,message', [
+    (0, 4, 'stack depth'), (11, 4, 'stack depth'), (1, 10, 'controller')])
+def test_sounds_selection_rejects_missing_or_invalid_user_view(tool, depth, controller, message):
+    phone = Phone()
+    phone.put(0x030989EE, bytes([depth]))
+    phone.put(0x030989E4, bytes([controller]))
+    before = identity(phone)
+    with pytest.raises(RuntimeError, match=message):
+        tool.sounds_view(phone)
+    assert identity(phone) == before
+
+
+@pytest.mark.parametrize('pc,mode,column,flags', [
+    (0x03C04DF2, 11, 7, 0x8a), (0x03C03C2E, 11, 7, 0),
+    (0x03C045C2, 11, 0, 0), (0x03C02ED4, 11, 7, 0x8a),
+    (0x03C02EF2, 11, 7, 0x8a), (0x03C02F6C, 11, 8, 0x8a),
+    (0x03C02F72, 11, 10, 0)])
+def test_mode_refresh_diagnostics_capture_native_row_and_packet_without_changing_guest(tool, pc, mode, column, flags):
+    phone = Phone()
+    phone.registers[0:2] = [mode, column]
+    phone.registers[4:6] = [mode, column]
+    if pc in (0x03C02F6C, 0x03C02F72):
+        phone.registers[3] = column
+    phone.registers[13:16] = [0x03003000, 0x03C04DF7, pc]
+    phone.put(0x0307EB98, bytes([mode]))
+    phone.put(0x0307EBA2, b'\x07')
+    phone.put(0x0307EBE1, b'\x01')
+    phone.put(0x0307EBA5, bytes([flags]))
+    packet = bytes.fromhex('10b0000300801300510014000f1900000006030000007a04f0ae000300001400')
+    phone.put(0x0300AD28, packet)
+    probe = tool.PreviewProbe(phone)
+    before = identity(phone)
+    phone.invoke(pc)
+    event = probe.events[-1]
+    expected_mode = None if pc in (0x03C02F6C, 0x03C02F72) else mode
+    assert event['mode_refresh'] == dict(mode=expected_mode, column=column,
+        saved_mode=mode, saved_level=7, cached_format=1, parameter_flags=flags,
+        component_packet_hex=packet.hex())
+    assert event['registers'][14] == 0x03C04DF7
+    assert event['stack_hex'] == bytes(64).hex()
+    assert identity(phone) == before
 
 
 def test_no_probe_control_installs_no_extra_hooks_or_mutates_guest(tool):

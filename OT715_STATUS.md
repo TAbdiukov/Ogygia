@@ -5,6 +5,18 @@ ARM/Thumb firmware executes reset, RTOS, menus, graphics, Killer Expo and
 native persistent settings. Firmware is external and unchanged; cellular calls
 and live radio remain outside scope.
 
+The native190F volume refresh in Sounds now has its own exact resource1700
+caller/packet/ownership guard. It was incorrectly treated as1918 key-tone
+cancellation; original column7 and the flags-selected column8/10 reads now
+execute with unchanged provisional data and delayed DSP enqueue semantics.
+Complete-state restoration validates retained sound authorization before mixer
+replacement. The reproduced copied-NOR elapsed run passes the trap, while its
+separate queued-but-unconsumed preview boundary remains unresolved; see
+[volume refresh evidence](docs/devices/alcatel-ot715/ot715-sound-volume-update.md).
+This correction passes the final full suite:6248 passed,27 skipped,0 failed.
+Native game, cold-process settings persistence and both Debug/Release package
+checks pass; installed executables preserve existing firmware and user data.
+
 ## Default policies and implemented corrections
 
 Native Sounds previews now reach original resource reads, DSP transport and

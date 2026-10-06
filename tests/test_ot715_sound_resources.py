@@ -377,3 +377,101 @@ def test_another_native_signed_producer_cannot_take_suspended_update_token(sound
     guard.parameter_copied(None, 0x57C6, 2, None)
     assert guard.signed_queue == [slot] and guard.signed_candidate == (other_stack, True)
     assert candidate['token'] == 0x0307ECAC and slot not in guard.update_tokens
+
+
+def native_volume_update(machine, *, flag=8, mutate=None, stop=0x03C02EF4):
+    """Execute the original190F primary+1 calculation and signed-row path.
+
+    Only an already-dispatched component and its outer stack are isolated;
+    the producer's arithmetic, getter, loads, packer and queue stay native.
+    """
+    machine.memory.map(MemoryRegion(0, 0x60000, 'original copied queue code', 'rwx', 0))
+    machine.write(0, machine.firmware.data[0x507188:0x567188])
+    machine.w32(0x25D4, 0x19A0)
+    stack, packet, entity = 0x03090000, 0x03001000, 0x03C45844
+    control = machine.u32(entity + 8)
+    machine.write(0x0307EC1C, b'\1')
+    machine.w32(0x030E2244, entity)
+    machine.write(control + 4, b'\3')
+    machine.w32(control + 8, packet)
+    machine.write(packet + 12, b'\x0f\x19')
+    machine.write(packet + 16, b'\0\6\3')
+    machine.w32(stack + 4, 3)
+    machine.w32(stack + 8, packet)
+    machine.w32(stack + 16, entity)
+    machine.write(0x0307EB89, b'\0\0\3')
+    machine.write(0x0307EB98, b'\x0b')
+    machine.write(0x0307EB9B, b'\x08')
+    machine.write(0x0307EB9E, b'\xff\xff')
+    machine.write(0x0307EBA1, b'\3\7')
+    machine.write(0x0307EBA5, bytes((flag,)))
+    machine.write(0x0307EBE1, b'\1')
+    machine.write(0x0307EBF8, b'\0\x83\0\0')
+    machine.write(0x0307EC04, b'\6\3')
+    machine.cpu.set_reg(13, stack)
+    for reg, value in {1: 1, 4: 0x0307EB94, 5: 0x0307EB84,
+                       6: 0x0307EC04, 7: 0x0307EB84}.items():
+        machine.cpu.set_reg(reg, value)
+
+    def reached(uc, address, size, data):
+        machine.pending = ('stop', 'original190F update reached')
+        uc.emu_stop()
+    hook = machine._code_hook(reached, stop)
+    def altered_context(uc, address, size, data):
+        mutate(machine, stack, packet, control)
+    mutation_hook = machine._code_hook(altered_context, 0x03C02ED4) if mutate else None
+    try:
+        machine.cpu.branch(0x03C04DB1)
+        assert machine.run(1, quantum=2000) == 'original190F update reached'
+    finally:
+        machine.uc.hook_del(hook)
+        if mutation_hook is not None:
+            machine.uc.hook_del(mutation_hook)
+
+
+@pytest.mark.parametrize('flag,second', [(0, 10), (0x8A, 8)])
+def test_native190F_update_reuses_existing_row_and_both_original_maximum_branches(sound, flag, second):
+    protected = sound.read(0x03A00000, len(sound.firmware.data))
+    native_volume_update(sound, flag=flag)
+    guard = sound.factory_fallback.sound_resources
+    assert sound.cpu.reg(5) == 7 and sound.cpu.reg(0) == 0
+    assert guard.update_candidate['reads'] == [7]
+    assert guard.update_candidate['generation'] is None
+    assert guard.update_candidate['second'] == second
+    sound.memory.map(MemoryRegion(0x06002000, 0x1000, 'fixture IRQ gate', 'rw', 0))
+    slot = 0x0307EC98
+    sound.w32(0x0307EF98, slot)
+    sound.w32(0x0307EF94, slot + 32)
+    sound.w32(0x0307EF90, 0)
+    def returned(uc, address, size, data):
+        sound.pending = ('stop', 'native190F update returned')
+        uc.emu_stop()
+    hook = sound._code_hook(returned, 0x03C04DF6)
+    try:
+        assert sound.run(1, quantum=2000) == 'native190F update returned'
+    finally:
+        sound.uc.hook_del(hook)
+    assert guard.update_reads == 2 and guard.updates == 1
+    assert guard.update_candidate is guard.signed_candidate is None
+    assert sound.read(slot + 6, 4) == bytes.fromhex('430200e1')
+    assert guard.update_tokens[slot + 6] == dict(generation=None, returned=True, completed=False)
+    guard.parameter_completed(slot + 6)
+    assert not guard.update_tokens and guard.update_completions == 1
+    assert sound.read(0x03A00000, len(sound.firmware.data)) == protected
+
+
+@pytest.mark.parametrize('address,value', [
+    (0x25D4, (0x19A1).to_bytes(4, 'little')),
+    (0x0300100C, b'\x18\x19'), (0x03001010, b'\0\5\3'),
+    (0x0307EB89, b'\1'), (0x0307EB8A, b'\1'), (0x0307EB8B, b'\2'),
+    (0x0307EB98, b'\x0c'), (0x0307EB9B, b'\7'), (0x0307EB9E, b'\0\0'),
+    (0x0307EBA1, b'\0'), (0x0307EBA2, b'\0'), (0x0307EBE1, b'\3'),
+    (0x03007F34, b'\2'), (0x03007F38, (0x03001020).to_bytes(4, 'little')),
+    (0x03090004, b'\2\0\0\0'),
+])
+def test_native_volume_update_rejects_unowned_or_unsupported_context(sound, address, value):
+    def mutate(machine, stack, packet, control):
+        machine.write(address, value)
+    with pytest.raises(Trap, match='native190F mode11 column-seven caller'):
+        native_volume_update(sound, mutate=mutate)
+    assert sound.factory_fallback.sound_resources.update_candidate is None

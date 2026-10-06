@@ -43,6 +43,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 audio/output configuration](ot715-audio.md).
 - [OT-715 startup sequence synthesis and reference comparison](ot715-startup-audio.md).
 - [Native ringtone preview path, fixes and remaining sound boundaries](ot715-ringtone-previews.md).
+- [Native volume refresh, resource1700 caller correction and state validation](ot715-sound-volume-update.md).
 - [Ringtone resource inventory, IAL decoder and approximate instruments](ot715-ringtone-assets.md).
 - [Native IAL tone-register playback and guarded factory compatibility](ot715-ial-tone.md).
 - [Ringtone host rendering, elapsed timing and queued output](ot715-melody-host-output.md).

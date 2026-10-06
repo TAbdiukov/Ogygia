@@ -212,6 +212,7 @@ def after_load(machine):
         if machine.ial_tone.machine is not machine:
             raise ValueError('Saved OT715 IAL oscillator belongs to another machine')
         machine.ial_tone.validate()
+        machine.factory_fallback.sound_resources.validate_state()
         machine.factory_fallback.tone_resources.validate()
     if type(machine.timers.timer0_board_clock) is not bool:
         raise ValueError('Saved OT715 timer0 board clock selection must be boolean')

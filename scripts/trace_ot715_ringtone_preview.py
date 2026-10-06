@@ -53,6 +53,10 @@ PROBES = {
     0x03C043A2: 'restore_sound_event_set',
     0x03C029E2: 'signed_parameter_producer', 0x03C046A8: 'cleanup_parameter_return',
     0x03C04574: 'native_stream_cancel', 0x03C045DE: 'native_seq_cancel',
+    0x03C04DF2: 'volume_mode_refresh', 0x03C03C2E: 'stream_mode_refresh',
+    0x03C045C2: 'cancel_mode_refresh', 0x03C02ED4: 'mode_refresh_entry',
+    0x03C02EF2: 'mode_refresh_row', 0x03C02F6C: 'mode_refresh_limit',
+    0x03C02F72: 'mode_refresh_limit',
 }
 
 
@@ -109,6 +113,23 @@ class PreviewProbe:
                     event['descriptor_hex'] = ram_bytes(machine, cpu.reg(0), 12)
                 if name == 'stream_api_return':
                     event['status'] = cpu.reg(0)
+                if name in ('volume_mode_refresh', 'stream_mode_refresh', 'cancel_mode_refresh',
+                            'mode_refresh_entry', 'mode_refresh_row', 'mode_refresh_limit'):
+                    if name in ('mode_refresh_row', 'mode_refresh_limit'):
+                        # Later code reuses r4 for parameter routing. Only the
+                        # first row load still retains the requested mode in r4;
+                        # correlate the later limit with mode_refresh_entry.
+                        mode = cpu.reg(4) if name == 'mode_refresh_row' else None
+                        column = cpu.reg(5) if name == 'mode_refresh_row' else cpu.reg(3)
+                        event['row_pointer'] = cpu.reg(1)
+                    else:
+                        mode, column = cpu.reg(0), cpu.reg(1)
+                    event['mode_refresh'] = dict(mode=mode, column=column,
+                        saved_mode=machine.read(0x0307EB98, 1)[0],
+                        saved_level=machine.read(0x0307EBA2, 1)[0],
+                        cached_format=machine.read(0x0307EBE1, 1)[0],
+                        parameter_flags=machine.read(0x0307EBA5, 1)[0],
+                        component_packet_hex=ram_bytes(machine, event['sound_state']['component'], 32))
                 if name in ('sound_request_dispatch', 'request_arbitration0', 'request_arbitration1'):
                     event['request_hex'] = ram_bytes(machine, cpu.reg(0), 192)
                 if name.startswith('file_'):
@@ -188,10 +209,32 @@ def route_capture(audio, output):
         audio.wav_path = output / 'audio.wav'
 
 
-def selected_ringtone(machine, catalogue):
-    header = machine.u32(0x030989A8)
+def sounds_view(machine):
+    """Read the original user view, even while a different controller dispatches.
+
+    Original C1E16 uses 03098888+24*controller: +14 header,+C context,+8 state.
+    C2510 temporarily changes 030989A8/AC while dispatching controller events.
+    The user stack at 030989E4/depth030989EE retains the visible Sounds view.
+    This is observation only; it supplies no menu, source or sound state.
+    """
+    depth = machine.read(0x030989EE, 1)[0]
+    if not 1 <= depth <= 10:
+        raise RuntimeError('Original user view stack depth differs')
+    controllers = list(machine.read(0x030989E4, depth))
+    controller = controllers[-1]
+    if controller >= 10:
+        raise RuntimeError('Original user view controller differs')
+    record = 0x03098888 + 24 * controller
+    header, context = machine.u32(record+0x14), machine.u32(record+0x0c)
     if ram_bytes(machine, header, 0x3c) is None or machine.u32(header+0x1c) != 0x03D5B4C9:
         raise RuntimeError('Original Sounds list is not active')
+    return dict(header=header, context=context, controller=controller,
+                controller_record=record, view_stack=controllers)
+
+
+def selected_ringtone(machine, catalogue):
+    view = sounds_view(machine)
+    header = view['header']
     selected = int.from_bytes(machine.read(header+0x2c, 2), 'little')
     count = int.from_bytes(machine.read(header+0x36, 2), 'little')
     if count != len(catalogue['resources']) or selected >= count:
@@ -199,7 +242,7 @@ def selected_ringtone(machine, catalogue):
     resource = catalogue['resources'][selected]
     return dict(index=selected, filename=resource['filename'],
                 encoded_source_id=resource['encoded_source_id'],
-                resource_address=resource['address'], resource_bytes=resource['bytes'])
+                resource_address=resource['address'], resource_bytes=resource['bytes'], **view)
 
 
 def main():

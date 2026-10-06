@@ -15,6 +15,12 @@ factory tuning/gain and an approximate waveform. VOX still takes the logged
 native error path. The three-second startup recording is not a
 ringtone reference and is never used as a playback asset.
 
+The later [native volume-refresh correction](ot715-sound-volume-update.md)
+handles the proved190F/mode11 column7 caller and both maximum-column branches
+separately from1918 key-tone cancellation. The copied-NOR elapsed reproduction
+passes this trap but still queues previews without reaching their consumer;
+its remaining silence is recorded separately from the working controlled routes.
+
 ## Configuration and reproduction
 
 Evidence uses external KK188451 SHA256
