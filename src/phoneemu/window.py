@@ -102,7 +102,10 @@ class SharedPhoneWindow:
         self.menu_group = 'emulation'
         self.menu_focus = 0
         self.language_help_open = False
-        from .host_actions import language_guide
+        self.about_open = False
+        self.info_scroll = self.info_scroll_limit = 0
+        from .host_actions import HELP_LINKS, language_guide
+        self.help_links = HELP_LINKS
         self.language_steps = language_guide(spec.device_id)
         self.open_firmware_path = None
         self.delete_confirmation = False
@@ -163,7 +166,8 @@ class SharedPhoneWindow:
             interface_height = 98 + sum(40 + 29 * (1 + len(channel.endpoints)
                 + ('socket' in channel.endpoints) + bool(getattr(channel, 'activation_label', None)))
                 for channel in self.at_interfaces.channels)
-        return (max(width + self.spec.keypad_width + 60, self.TOOLBAR_WIDTH + 40),
+        return (max(width + self.spec.keypad_width + 60, self.TOOLBAR_WIDTH + 40,
+                    self._menu_bar_min_width()),
                 max(bottom + (88 if extra else 24),
                     48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
                     43 + len(self.MENU_NAMES) * 43 + 46 + 12, interface_height))
@@ -179,10 +183,15 @@ class SharedPhoneWindow:
             height += secondary_height
             chrome_height += 38
         keypad_height = 48 + len(self.rows) * self.spec.row_pitch + 48 + (40 if self.spec.help_text else 0)
-        if size[1] < keypad_height or size[0] < self.TOOLBAR_WIDTH + 40:
+        if size[1] < keypad_height or size[0] < max(self.TOOLBAR_WIDTH + 40, self._menu_bar_min_width()):
             return 1
         return max(1, min((int(size[0]) - self.spec.keypad_width - 60) // width,
                           (int(size[1]) - chrome_height) // height))
+
+    def _menu_bar_min_width(self):
+        return (262 + (58 if 'sim' in self.spec.toolbar_actions else 0)
+                + (104 if self.at_interfaces is not None and self.at_interfaces.channels else 0)
+                + 64 + 12)  # Help tab and right margin.
 
     def _layout(self):
         pg, scale = self.pg, self.scale
@@ -225,6 +234,12 @@ class SharedPhoneWindow:
         if self.at_interfaces is not None and self.at_interfaces.channels:
             right = max(rect.right for rect in self.menu_tabs.values())
             self.menu_tabs['interfaces'] = pg.Rect(right, 4, 104, 32)
+        right = max(rect.right for rect in self.menu_tabs.values())
+        self.menu_tabs['help'] = pg.Rect(right, 4, 64, 32)
+        self.help_menu_rect = pg.Rect(0, 38, 304, 149)
+        self.help_menu_rect.left = min(right, self.screen.get_width() - 316)
+        self.help_items = {name: pg.Rect(self.help_menu_rect.left + 8, 48 + index * 43, 288, 36)
+                           for index, name in enumerate((*self.help_links, 'about'))}
         self.menu_button = self.menu_tabs['emulation']
         self.menu_rect = pg.Rect(70, 38, 304,
                                 len(self.MENU_NAMES) * 43 + 46)
@@ -265,6 +280,8 @@ class SharedPhoneWindow:
         help_width = min(560, self.screen.get_width() - 40)
         self.language_help_rect = pg.Rect((self.screen.get_width() - help_width) // 2, 64, help_width, 220)
         self.language_close_rect = pg.Rect(self.language_help_rect.right - 96, 0, 80, 30)
+        self.about_rect = self.language_help_rect.copy()
+        self.about_close_rect = self.language_close_rect.copy()
         self.footer_rect = pg.Rect(x, self.screen.get_height() - 32, self.spec.keypad_width, 24)
         self.status_rect = pg.Rect(20, self.screen.get_height() - 72, self.screen.get_width() - 40, 18)
         self.help_rect = pg.Rect(20, self.screen.get_height() - 52, self.screen.get_width() - 40, 18)
@@ -547,6 +564,8 @@ class SharedPhoneWindow:
 
     def _close_menu(self):
         self.menu_open = self.scale_editing = self.delete_confirmation = self.language_help_open = False
+        self.about_open = False
+        self.info_scroll = self.info_scroll_limit = 0
         self.socket_editing = None
         self.scale_error = ""
         self.text_suppressed = False
@@ -608,8 +627,10 @@ class SharedPhoneWindow:
                         self.socket_focus, self.socket_replace = index, True
             self.dirty = True
             return
-        if self.language_help_open:
-            if self.language_close_rect.collidepoint(pos) or not self.language_help_rect.collidepoint(pos):
+        if self.language_help_open or self.about_open:
+            rect, close = ((self.language_help_rect, self.language_close_rect) if self.language_help_open
+                           else (self.about_rect, self.about_close_rect))
+            if close.collidepoint(pos) or not rect.collidepoint(pos):
                 self._close_menu()
             return
         if self.delete_confirmation:
@@ -665,7 +686,12 @@ class SharedPhoneWindow:
         self.dirty = True
 
     def _host_menu_items(self):
-        return {'file': self.file_items, 'phone': self.phone_items, 'sim': self.sim_items}[self.menu_group]
+        return {'file': self.file_items, 'phone': self.phone_items, 'sim': self.sim_items,
+                'help': self.help_items}[self.menu_group]
+
+    def _scroll_info(self, amount):
+        self.info_scroll = max(0, min(self.info_scroll_limit, self.info_scroll + amount))
+        self.dirty = True
 
     def _menu_key(self, event):
         pg = self.pg
@@ -692,9 +718,11 @@ class SharedPhoneWindow:
                 self.socket_replace = False
             self.dirty = True
             return
-        if self.language_help_open:
+        if self.language_help_open or self.about_open:
             if key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER):
                 self._close_menu()
+            elif key in (pg.K_UP, pg.K_DOWN, pg.K_PAGEUP, pg.K_PAGEDOWN):
+                self._scroll_info({pg.K_UP: -1, pg.K_DOWN: 1, pg.K_PAGEUP: -5, pg.K_PAGEDOWN: 5}[key])
             return
         if self.delete_confirmation:
             if key == pg.K_ESCAPE:
@@ -756,6 +784,20 @@ class SharedPhoneWindow:
                 self._close_menu()
         elif action == 'language':
             self.language_help_open = True
+            self.info_scroll = self.info_scroll_limit = 0
+        elif action == 'about':
+            from .host_actions import about_details
+            self.about_version, self.about_devices = about_details()
+            self.about_open = True
+            self.info_scroll = self.info_scroll_limit = 0
+        elif action in self.help_links:
+            from .host_actions import open_help_link
+            self._close_menu()
+            try:
+                if not open_help_link(action):
+                    self.set_notice('Cannot open the browser: ' + self.help_links[action][1])
+            except Exception as error:
+                self.set_notice(f'Cannot open the browser: {error}')
         elif action == 'close':
             self.closed = True
         elif action == 'open_firmware':
@@ -801,6 +843,8 @@ class SharedPhoneWindow:
                 self._sync_text_input()
             elif event.type == pg.WINDOWEXPOSED:
                 self.dirty = True
+            elif event.type == pg.MOUSEWHEEL and (self.language_help_open or self.about_open):
+                self._scroll_info(-event.y * 3)
             elif event.type == pg.VIDEORESIZE:
                 if tuple(event.size) != self._window_size:
                     self.resize(event.size)
@@ -834,7 +878,7 @@ class SharedPhoneWindow:
                 scan = getattr(event, "scancode", None)
                 state_key = (self._state_key_by_scancode.get(scan) if scan is not None else
                              self._state_key_by_symbol.get(getattr(event, "key", None)))
-                if self.language_help_open or self.socket_editing:
+                if self.language_help_open or self.about_open or self.socket_editing:
                     self._menu_key(event)
                     continue
                 if state_key is not None:
@@ -880,7 +924,7 @@ class SharedPhoneWindow:
                     self._menu_click(event.pos)
                     continue
                 group = next((name for name, rect in self.menu_tabs.items() if rect.collidepoint(event.pos)), None)
-                if group is not None and not self.language_help_open and not self.socket_editing:
+                if group is not None and not self.language_help_open and not self.about_open and not self.socket_editing:
                     events.extend(self._release_all())
                     if self.menu_open and self.menu_group == group:
                         self._close_menu()
@@ -952,9 +996,13 @@ class SharedPhoneWindow:
         if self.language_help_open:
             self._draw_language_help()
             return
+        if self.about_open:
+            self._draw_about()
+            return
         panel = self.confirm_rect if self.delete_confirmation else (self.menu_rect if self.menu_group == 'emulation'
                          else {'file': self.file_menu_rect, 'phone': self.phone_menu_rect,
-                               'sim': self.sim_menu_rect, 'interfaces': self.interface_menu_rect}[self.menu_group])
+                               'sim': self.sim_menu_rect, 'interfaces': self.interface_menu_rect,
+                               'help': self.help_menu_rect}[self.menu_group])
         pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
         pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
         if self.delete_confirmation:
@@ -976,6 +1024,8 @@ class SharedPhoneWindow:
             labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
                       'delete_nvram': 'Delete NVRAM…', 'reset': 'Reset phone',
                       'sim': self.sim_label, 'language': 'Change language…'}
+            labels.update({name: item[0] for name, item in self.help_links.items()})
+            labels['about'] = 'About…'
             items = self._host_menu_items()
             for index, (name, rect) in enumerate(items.items()):
                 if index == self.menu_focus:
@@ -1107,15 +1157,32 @@ class SharedPhoneWindow:
 
     def _draw_language_help(self):
         """An in-window, host-only guide; it sends no guest input or setting write."""
-        pg = self.pg
-        rect = self.language_help_rect
         steps = self.language_steps or ('Language instructions are not available for this phone.',
                                         'Use the phone\'s own Settings menu to change its language.')
+        paragraphs = tuple(f'{index + 1}. {step}' if self.language_steps else step
+                           for index, step in enumerate(steps))
+        self._draw_info_dialog('Change language · ' + self.spec.title,
+                               'Choose the language on the phone.', paragraphs,
+                               self.language_help_rect, self.language_close_rect)
+
+    def _draw_about(self):
+        devices = ', '.join(self.about_devices) or 'Device list unavailable'
+        self._draw_info_dialog('About the emulator', f'Version {self.about_version} · MIT license',
+                               ('Original-firmware phone emulator.',
+                                'Supported devices: ' + devices + '.',
+                                'Current phone: ' + self.spec.title + '.',
+                                'Supply your own firmware. Cellular service is outside scope.'),
+                               self.about_rect, self.about_close_rect, attribution=True)
+
+    def _draw_info_dialog(self, title, subtitle, paragraphs, rect, close, *, attribution=False):
+        """Shared, bounded host popup; long per-device guidance can scroll."""
+        pg = self.pg
         lines = []
-        for index, step in enumerate(steps):
-            text = f'{index + 1}. {step}' if self.language_steps else step
+        for paragraph in paragraphs:
+            if lines:
+                lines.append('')
             line = ''
-            for word in text.split():
+            for word in paragraph.split():
                 candidate = (line + ' ' + word).strip()
                 if line and self.small.size(candidate)[0] > rect.width - 32:
                     lines.append(line)
@@ -1123,33 +1190,49 @@ class SharedPhoneWindow:
                 else:
                     line = candidate
             lines.append(line)
-            lines.append('')
-        rect.height = 76 + len(lines) * 19 + 38
+        extra = 32 if attribution else 0
+        rect.height = min(114 + len(lines) * 19 + extra, self.screen.get_height() - 32)
         rect.centery = self.screen.get_height() // 2
-        self.language_close_rect.top = rect.bottom - 44
+        close.top = rect.bottom - 44
+        body = pg.Rect(rect.left + 16, rect.top + 70, rect.width - 32, rect.height - 114 - extra)
+        visible = max(1, body.height // 19)
+        self.info_scroll_limit = max(0, len(lines) - visible)
+        self.info_scroll = min(self.info_scroll, self.info_scroll_limit)
         shade = pg.Surface(self.screen.get_size(), pg.SRCALPHA)
         shade.fill((0, 0, 0, 150))
         self.screen.blit(shade, (0, 0))
         pg.draw.rect(self.screen, (38, 48, 61), rect, border_radius=7)
-        self.screen.blit(self.font.render('Change language · ' + self.spec.title, True, (242, 244, 248)),
+        self.screen.blit(self.font.render(title, True, (242, 244, 248)),
                          (rect.left + 16, rect.top + 16))
-        self.screen.blit(self.small.render('Choose the language on the phone.', True, (177, 187, 201)),
+        self.screen.blit(self._fit_text(subtitle, rect.width - 32, (177, 187, 201)),
                          (rect.left + 16, rect.top + 42))
-        for index, line in enumerate(lines):
-            self.screen.blit(self.small.render(line, True, (238, 242, 249)), (rect.left + 16, rect.top + 70 + index * 19))
-        pg.draw.rect(self.screen, (65, 78, 94), self.language_close_rect, border_radius=4)
+        clip = self.screen.get_clip()
+        self.screen.set_clip(body)
+        for index, line in enumerate(lines[self.info_scroll:self.info_scroll + visible]):
+            self.screen.blit(self.small.render(line, True, (238, 242, 249)),
+                             (body.left, body.top + index * 19))
+        self.screen.set_clip(clip)
+        if attribution:
+            self._draw_attribution(pg.Rect(rect.left + 16, rect.bottom - 76, rect.width - 32, 24))
+        if self.info_scroll_limit:
+            self.screen.blit(self._fit_text('Scroll: wheel / Up / Down', rect.width - 128, (177, 187, 201)),
+                             (rect.left + 16, rect.bottom - 36))
+        pg.draw.rect(self.screen, (65, 78, 94), close, border_radius=4)
         label = self.small.render('Close', True, (242, 244, 248))
-        self.screen.blit(label, label.get_rect(center=self.language_close_rect.center))
+        self.screen.blit(label, label.get_rect(center=close.center))
 
     def _draw_footer(self):
+        self._draw_attribution(self.footer_rect)
+
+    def _draw_attribution(self, rect):
         """Render the exact attribution with a gray heart independent of fonts."""
         pg = self.pg
         before = self.small.render("With ", True, (177, 187, 201))
         after = self.small.render(" by Tim Abdiukov", True, (177, 187, 201))
         heart_width = 16
         width = before.get_width() + heart_width + after.get_width()
-        x = self.footer_rect.centerx - width // 2
-        y = self.footer_rect.centery
+        x = rect.centerx - width // 2
+        y = rect.centery
         self.screen.blit(before, (x, y - before.get_height() // 2))
         x += before.get_width()
         # U+1FA76 is absent from many SDL default fonts. Drawing the symbol

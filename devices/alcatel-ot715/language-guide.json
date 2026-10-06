@@ -4,7 +4,8 @@
     "Main screen: Enter > Down x4 > Enter (Tools).",
     "Click phone 6 (Settings), then phone 4 (Language).",
     "English from Chinese S: Up x2 > Enter > Backspace (C) to save.",
+    "Strongly recommended: set Tools > Settings > Input mode to Latin.",
     "Wait for each screen. These shortcuts use the supplied image with SIM inserted."
   ],
-  "evidence": "docs/devices/alcatel-ot715/ot715-native-settings-persistence.md"
+  "evidence": "docs/devices/alcatel-ot715/language-instructions.md"
 }

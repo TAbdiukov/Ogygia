@@ -110,7 +110,7 @@ def test_future_phone_without_sim_capability_omits_menu_and_f9_action(ui):
     window = SharedPhoneWindow(fixture_display(), spec=replace(ui.spec, toolbar_actions=('reset',)))
     try:
         window.pg.event.clear()
-        assert set(window.menu_tabs) == {'file', 'emulation', 'phone'}
+        assert set(window.menu_tabs) == {'file', 'emulation', 'phone', 'help'}
         assert not window.sim_items and window.sim_button is None
         assert set(window.phone_items) == {'reset', 'language'}
         post(window, window.pg.KEYDOWN, key=window.pg.K_F9)

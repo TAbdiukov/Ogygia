@@ -1,12 +1,41 @@
-"""Host-only file selection, ROM launch and per-device operating instructions."""
+"""Host-only launch, community links and per-device operating instructions."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 import subprocess
 import sys
+from types import MappingProxyType
 
 from .device_definition import definition_directory
+
+
+HELP_LINKS = MappingProxyType({
+    'wiki': ('Legacy Computing Wiki', 'https://lpcwiki.miraheze.org/wiki/Main_Page'),
+    'support': ('ROMphonix Club Discord server!', 'https://discord.gg/83qJNqt48c'),
+})
+
+
+def open_help_link(action):
+    """Open only the bundled community links, following an explicit menu click."""
+    import webbrowser
+    if action not in HELP_LINKS:
+        raise ValueError('Unknown help link')
+    return webbrowser.open(HELP_LINKS[action][1], new=2)
+
+
+def about_details():
+    """Use the bundled version and device registry, also in frozen packages."""
+    from . import __version__
+    from .device_definition import device_ids, get_device_definition
+    names = []
+    for device_id in device_ids():
+        try:
+            names.append(get_device_definition(device_id).display_name)
+        except (OSError, ValueError, TypeError):
+            # Optional host information cannot stop the running phone.
+            continue
+    return __version__, tuple(names)
 
 
 def language_guide(device_id):

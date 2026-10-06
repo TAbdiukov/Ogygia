@@ -6,6 +6,9 @@ From the phone's main screen:
 2. Click phone **6 → 4** to open Settings → Language. No extra Enter is needed.
 3. For English from Chinese S: **Up twice → Enter → Backspace (C)** to save.
 
+**Strongly recommended:** also set **Tools → Settings → Input mode** to
+**Latin**. Changing the display language is a separate choice from text input.
+
 Use the clicked phone digits, since the default PC numpad follows phone geometry.
 Wait for each screen to finish opening. Other languages can be selected with
 Up/Down and Enter; C leaves Language and commits the checked choice.
@@ -26,6 +29,16 @@ established Up twice → English → OK → C and saved NOR completion separatel
 Ignored captures and machine-readable evidence are under
 `artifacts/shared/menu-guides-20261005/shortcut-probe.json`; these continuation
 trials establish shortcuts, not a new fresh-reset persistence result.
+
+The Input mode route was checked against the original image on 2026-10-06.
+The native Settings cycle includes entry85 (parent24), title resource0255,
+action2E, following Dictionary. In the captured SIM-present list above it is
+the sixth visible item. Executing the unchanged native English text decoder
+`03E53458` with external tag74 data returns `Input mode` for0255 and `Latin`
+for0236. The original action switch maps2E to its native group5D. This verifies
+the menu name and available wording; no additional numeric shortcut or Input
+mode persistence result is claimed. The private decoder evidence is under
+`artifacts/devices/alcatel-ot715/language-guide-20261006/input-mode-native-text.json`.
 
 **Phone → Change language** displays these instructions inside the emulator;
 it sends no keys or settings to the phone. The bundled guide is kept separately

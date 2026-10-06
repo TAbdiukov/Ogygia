@@ -66,16 +66,39 @@ is F11. Host shortcuts never emit phone contacts. See
   change guest settings or inject input. Separate optional bundled files under
   `devices/<machine-id>/language-guide.json` supply each phone's instructions.
   A missing/malformed guide produces an unavailable message rather than stopping
-  the emulator. Both bundled guides use four short key-oriented lines. LG's
+  the emulator. Bundled guides use short key-oriented lines; OT additionally
+  recommends **Tools → Settings → Input mode → Latin**. LG's
   native shortcut is F1 → phone 4 → phone 3 → phone 4; OT uses Enter → Down
   four times → Enter → phone 6 → phone 4 on the supplied SIM-present image.
   See each device's language evidence for confirmation and configuration limits.
+- **Help** opens [Legacy Computing Wiki](https://lpcwiki.miraheze.org/wiki/Main_Page)
+  or the [ROMphonix Club support Discord](https://discord.gg/83qJNqt48c) in the
+  default browser, only after selecting the corresponding action. A browser
+  failure leaves the phone running and displays a notice. **About** uses the
+  same in-window popup as Change language, with the current phone, version,
+  supported device names, MIT license and “With 🩶 by Tim Abdiukov”. Version
+  comes from `phoneemu.__version__`, also used by package metadata; device names
+  come from bundled definitions, so another supported phone needs no UI edit.
 
 Mouse or keyboard navigation consumes host menu input and releases held phone
 contacts. Left/Right switches open menu groups; Up/Down selects an item and
 Enter activates it. Escape dismisses the menu or guide. The language guide also
-blocks save-state shortcuts until dismissed. The phone keypad remains clickable.
+blocks save-state shortcuts until dismissed, as does About. Long help text stays
+inside the window and can scroll with the wheel or Up/Down/Page Up/Page Down.
+The phone keypad remains clickable after dismissing the popup.
 OT's C and Phone contacts share the Down row; their firmware codes are unchanged.
+
+The Help/Latin update passes191 focused host-window, device-registry and AT-menu
+checks with no skips. These cover explicit browser actions and failures,
+About input isolation, future-device discovery, menu bounds and scrolling.
+Package metadata resolves the same version as About. Scale1 captures of both
+phone wrappers were visually inspected; private screenshots are under each
+device's `artifacts/devices/<machine-id>/help-menu-20261006/`, with shared test
+logs and the rendering helper in `artifacts/shared/help-menu-20261006/`.
+This is host UI validation, not a fresh firmware boot or a full-suite result.
+Debug and Release rebuilds pass staged/installed runtime self-tests. Final
+package audits match147 compiled source modules and218 bundled support files;
+existing user firmware/storage/state hashes remain unchanged.
 
 ## Adding or amending a phone
 

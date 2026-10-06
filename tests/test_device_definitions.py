@@ -44,7 +44,7 @@ def test_metadata_indexes_the_actual_backend_and_single_memory_authority():
     assert all('base' not in entry for entry in lg['memory'] + ot['memory'])
 
 
-@pytest.mark.parametrize('device_id,version', [('lg-w5200', 1), ('alcatel-ot715', 2)])
+@pytest.mark.parametrize('device_id,version', [('lg-w5200', 1), ('alcatel-ot715', 3)])
 def test_state_adapter_is_selected_by_the_bundled_contract(device_id, version):
     adapter = definitions.load_device_entrypoint(device_id, 'state_adapter')()
     assert adapter.MODEL == device_id

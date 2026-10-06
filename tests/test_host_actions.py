@@ -18,7 +18,8 @@ def test_bundled_guides_keep_each_verified_phone_route_separate():
     assert any('phone 6 (Settings), then phone 4 (Language)' in step for step in ot)
     assert any('Up x2 > Enter > Backspace (C) to save' in step for step in ot)
     assert any('Down once > Enter (OK)' in step for step in lg)
-    assert len(lg) <= 4 and len(ot) <= 4
+    assert len(lg) <= 4 and len(ot) <= 5
+    assert any('Latin' in step and 'Input mode' in step for step in ot)
     assert not any('Tools' in step for step in lg)
     assert host_actions.language_guide('../alcatel-ot715') is None
 
@@ -78,7 +79,7 @@ def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui):
     assert ui.menu_group == 'phone' and ui.menu_open
     assert not ui.keymap.pressed and not ui.host_commands
     ui.present()
-    assert set(ui.menu_tabs) == {'file', 'emulation', 'phone', 'sim'}
+    assert set(ui.menu_tabs) == {'file', 'emulation', 'phone', 'sim', 'help'}
     assert set(ui.phone_items) == {'reset', 'language'}
     assert set(ui.sim_items) == {'sim'}
 
@@ -108,7 +109,109 @@ def test_sim_group_keyboard_navigation_and_unavailable_state(ui):
     assert ui.poll() == [] and not ui.host_commands and ui.sim_label == 'SIM unavailable'
     assert ui.menu_open
     ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
+    assert ui.poll() == [] and ui.menu_group == 'help'
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RIGHT))
     assert ui.poll() == [] and ui.menu_group == 'file'
+
+
+@pytest.mark.parametrize('action,url', [
+    ('wiki', 'https://lpcwiki.miraheze.org/wiki/Main_Page'),
+    ('support', 'https://discord.gg/83qJNqt48c'),
+])
+def test_community_links_open_only_on_explicit_host_action(ui, monkeypatch, action, url):
+    import webbrowser
+    opened = []
+    monkeypatch.setattr(webbrowser, 'open', lambda address, *, new: opened.append((address, new)) or True)
+    click(ui, ui.menu_tabs['help'])
+    ui.present()
+    assert opened == [] and ui.screen.get_rect().contains(ui.help_menu_rect)
+    assert click(ui, ui.help_items[action]) == []
+    assert opened == [(url, 2)] and not ui.menu_open
+    assert not ui.host_commands and not ui.keymap.pressed
+    with pytest.raises(ValueError, match='Unknown help link'):
+        host_actions.open_help_link('arbitrary-url')
+    assert len(opened) == 1
+
+
+@pytest.mark.parametrize('failure', [False, OSError('browser unavailable')])
+def test_unavailable_browser_keeps_phone_running_with_notice(ui, monkeypatch, failure):
+    def unavailable(action):
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+    monkeypatch.setattr(host_actions, 'open_help_link', unavailable)
+    click(ui, ui.menu_tabs['help'])
+    click(ui, ui.help_items['wiki'])
+    assert not ui.closed and not ui.menu_open and 'Cannot open the browser' in ui.notice
+    assert not ui.host_commands and not ui.keymap.pressed
+
+
+@pytest.mark.parametrize('method', ['mouse', 'keyboard'])
+def test_about_uses_shared_version_registry_attribution_and_blocks_guest_input(ui, method):
+    from phoneemu import __version__
+    ui.set_option('input.allow_any', True)
+    ui.host_commands.clear()
+    click(ui, ui.menu_tabs['help'])
+    if method == 'mouse':
+        click(ui, ui.help_items['about'])
+    else:
+        for _ in range(2):
+            ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_DOWN))
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_RETURN))
+        assert ui.poll() == []
+    ui.present()
+    assert ui.about_open and ui.about_version == __version__
+    assert {'Alcatel OT-715', 'LG W5200'} <= set(ui.about_devices)
+    assert ui.screen.get_rect().contains(ui.about_rect)
+    assert ui.about_rect.contains(ui.about_close_rect)
+    pixels = ui.pg.image.tobytes(ui.screen.subsurface(ui.about_rect), 'RGB')
+    assert bytes((166, 172, 181)) in pixels  # Same font-independent gray heart.
+    for key in (ui.pg.K_1, ui.pg.K_F2, ui.pg.K_F3, ui.pg.K_F4, ui.pg.K_F9):
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=key))
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYUP, key=key))
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.TEXTINPUT, text='No phone input'))
+    assert ui.poll() == [] and not ui.host_commands and not ui.keymap.pressed
+    assert ui.state_slot == 1
+    if method == 'mouse':
+        click(ui, ui.about_close_rect)
+    else:
+        ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_ESCAPE))
+        assert ui.poll() == []
+    assert not ui.about_open and not ui.menu_open
+
+
+def test_about_device_list_follows_new_bundled_devices_without_ui_edits(monkeypatch):
+    from phoneemu import __version__, device_definition
+    monkeypatch.setattr(device_definition, 'device_ids', lambda: ('future-phone',))
+    monkeypatch.setattr(device_definition, 'get_device_definition',
+                        lambda identity: SimpleNamespace(display_name='Future Phone'))
+    assert host_actions.about_details() == (__version__, ('Future Phone',))
+
+
+@pytest.mark.parametrize('dialog', ['about', 'language'])
+def test_long_host_information_stays_on_canvas_and_scrolls_without_guest_events(ui, monkeypatch, dialog):
+    long_names = tuple('Another supported phone ' + str(index) for index in range(35))
+    if dialog == 'about':
+        monkeypatch.setattr(host_actions, 'about_details', lambda: ('test', long_names))
+        click(ui, ui.menu_tabs['help'])
+        click(ui, ui.help_items['about'])
+    else:
+        ui.language_steps = long_names
+        click(ui, ui.menu_tabs['phone'])
+        click(ui, ui.phone_items['language'])
+    ui.resize((100, 100))
+    ui.present()
+    rect = ui.about_rect if dialog == 'about' else ui.language_help_rect
+    close = ui.about_close_rect if dialog == 'about' else ui.language_close_rect
+    assert ui.screen.get_rect().contains(rect) and rect.contains(close)
+    assert ui.info_scroll == 0 and ui.info_scroll_limit > 0
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEWHEEL, y=-1))
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_PAGEDOWN))
+    assert ui.poll() == [] and 0 < ui.info_scroll <= ui.info_scroll_limit
+    ui.present()
+    assert not ui.host_commands and not ui.keymap.pressed
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.WINDOWFOCUSLOST))
+    assert ui.poll() == [] and not ui.menu_open and not ui.about_open and not ui.language_help_open
 
 
 def test_language_help_is_host_only_and_blocks_phone_and_state_shortcuts(ui):

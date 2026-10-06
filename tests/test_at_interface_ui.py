@@ -92,6 +92,7 @@ def test_no_channels_omits_interfaces_and_console_only_omits_socket_settings(ui)
 def test_capability_rows_allow_independent_channels_and_fit_minimum_window(ui):
     manager, _ = attach(ui, (channel(), channel('second')))
     open_interfaces(ui)
+    assert all(ui.screen.get_rect().contains(rect) for rect in ui.menu_tabs.values())
     assert ui.screen.get_rect().contains(ui.interface_menu_rect)
     assert all(ui.screen.get_rect().contains(rect) for rect in ui.interface_items.values())
     assert click(ui, ui.interface_items['first', 'socket']) == []

@@ -2,6 +2,11 @@
 
 ## Connect
 
+Infrared activation currently has no host AT endpoint. This is an intentional
+coverage boundary: the native IrDA/IrCOMM link still needs host negotiation.
+For native AT, use the separate wired channel below, or **Interfaces → Wired AT
+→ Attach cable and reset…**, wait for boot, then select **Console** and send `AT`.
+
 Start the phone with its external image and an explicit virtual wired cable:
 
 ```powershell

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "w5200emu"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Evidence-driven LG W5200 firmware emulator with Alcatel OT-715 bring-up"
 requires-python = ">=3.11"
 dependencies = ["unicorn==2.1.4", "pillow==12.3.0", "pygame-ce==2.5.8"]
@@ -17,6 +17,9 @@ w5200emu = "w5200.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = {attr = "phoneemu.__version__"}
 
 [tool.setuptools.data-files]
 "share/w5200emu/devices" = ["devices/schema.json"]

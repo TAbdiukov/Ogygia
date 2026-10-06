@@ -68,6 +68,8 @@ The shared menu bar offers **File → Open firmware** and **Close**. Opening
 another image saves the current phone's storage before launching its selected
 device. **Phone → Change language** shows concise instructions stored separately
 for each model; it does not change the phone setting.
+**Help** opens Legacy Computing Wiki, the ROMphonix Club support Discord and
+**About**, with version, supported phones and attribution.
 
 **Emulation** offers scale, numpad arrangement, save states and a toggle for
 rotation buttons below the screen. Rotation is disabled by default; enable it
@@ -82,6 +84,7 @@ see [shared AT interfaces](docs/shared/at-interfaces.md).
 OT with SIM: from Home, **Enter → Down ×4 → Enter → phone 6 → phone 4**
 opens Language. From Chinese S, **Up ×2 → Enter → Backspace** selects English
 and saves it. Click phone digits rather than following PC numpad labels.
+For OT, strongly recommended: **Tools → Settings → Input mode → Latin**.
 The supplied Killer Expo configuration uses
 phone digits **6/4/2/8/5** for directions/fire; see [native game controls](docs/devices/alcatel-ot715/ot715-games-ui-progress.md).
 
