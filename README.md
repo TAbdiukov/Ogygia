@@ -90,7 +90,7 @@ again. Storage, restart and stopped-emulation errors remain visible.
 
 **Emulation** offers scale, numpad arrangement, save states and a toggle for
 **Screen and D-pad rotation**, with rotation buttons below the screen. These
-buttons are hidden by default; enable them for sideways game output. Rotating
+buttons are visible by default on OT-715 and hidden by default on LG W5200. Rotating
 the view also remaps keyboard arrows and the on-screen D-pad so directions stay
 relative to the visible screen on every supported phone. Digits and other phone
 keys retain their meanings; native pixels and captures are unchanged. **Reset** retains

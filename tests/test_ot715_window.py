@@ -291,11 +291,10 @@ def test_save_state_releases_window_contacts_and_preserves_other_key_sources(win
     assert window.keypad.held_keys == {'3'} and not window._owners
 
 
-def test_rotation_controls_default_off_and_opt_in_preserves_asymmetric_firmware_frame(window):
+def test_rotation_controls_default_on_and_preserve_asymmetric_firmware_frame(window):
     original = window.display.frames['main']
     pixels, digest = original.image.tobytes(), original.digest
-    assert not window.rotation_controls and not window.rotation_buttons
-    window.set_option('display.rotation_controls', True, notify=False)
+    assert window.rotation_controls and window.rotation_buttons and window.rotation == 0
     pg = window.pg
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.rotation_buttons['right'].center)
     post(window, pg.MOUSEBUTTONUP, button=1, pos=(-1, -1))
@@ -312,10 +311,10 @@ def test_rotation_controls_default_off_and_opt_in_preserves_asymmetric_firmware_
 def test_host_settings_supply_shared_keyboard_and_rotation_preferences(monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     ui = OT715Window(frame_display(), Keypad(), scale=1,
-                     host_settings={'numpad_arrangement': 'original', 'rotation_controls': True, 'rotation': 270})
+                     host_settings={'numpad_arrangement': 'original', 'rotation_controls': False, 'rotation': 270})
     try:
         assert ui.numpad_arrangement == 'original' and ui.rotation == 270
-        assert ui.lcd_rect.size == (150, 100) and ui.rotation_buttons
+        assert ui.lcd_rect.size == (150, 100) and not ui.rotation_controls and not ui.rotation_buttons
     finally:
         ui.close()
 

@@ -37,7 +37,7 @@ existing model preferences, host file, then repeated host overrides.
 | Setting | Default | Accepted values |
 | --- | --- | --- |
 | `numpad_arrangement` | `"phone"` | `"phone"` maps PC Numpad7 to phone 1; `"original"` follows printed PC digits |
-| `rotation_controls` | `false` | Boolean; show Screen and D-pad rotation buttons |
+| `rotation_controls` | `true` on OT-715; `false` on LG W5200 | Boolean; show Screen and D-pad rotation buttons |
 | `rotation` | `0` | Clockwise degrees: `0`, `90`, `180`, `270`; host D-pad directions follow the screen |
 | `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
 | `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
@@ -46,10 +46,11 @@ existing model preferences, host file, then repeated host overrides.
 | `at_socket_port` | `0` | Integer 0–65535; 0 allocates a free port |
 | `allow_any_input` | `false` | Boolean; opt in to direct typing through a model's evidenced character adapter |
 
-For sideways OT-715 game output:
+OT-715 shows the rotation buttons by default, starting at 0°. Use the buttons
+for sideways game output, or choose a startup angle:
 
 ```powershell
-.\w5200emu-release.exe C:\firmware\ot715.dat --sim --host-set rotation_controls=true
+.\w5200emu-release.exe C:\firmware\ot715.dat --sim --host-set rotation=90
 ```
 
 Rotation applies to the displayed host image and directional host controls; it

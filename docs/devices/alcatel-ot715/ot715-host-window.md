@@ -88,8 +88,11 @@ control panel are host-only and never enter captures. The shared layout keeps
 keypad, footer and status outside the LCD; its minimum size follows the phone's
 screen and keypad. Original Games screens may be landscape content within the
 portrait LCD; no orientation guessing changes those firmware pixels.
-Enable **Screen and D-pad rotation** in Emulation or with
-`--host-set rotation_controls=true` to turn the host view manually. Keyboard
+**Screen and D-pad rotation** is enabled by default for OT-715 in both the
+bundled host settings and the standalone window adapter. Its buttons appear
+below the screen, with an initial angle of 0°. An explicit host preference or
+`--host-set rotation_controls=false` overrides that default; the Emulation
+toggle remains available. LG keeps its existing default. Keyboard
 arrows and the on-screen D-pad follow the rotated screen; physical digits retain
 their original game actions. Native LCD captures remain unchanged. Save-state
 controls use F2/F3/F4 consistently across phones, so the Phone contact uses F10.
@@ -115,6 +118,13 @@ shell's transitions to OT matrix contacts and translates host restart requests
 to the OT session. Firmware drawing, CPU and hardware behavior are unchanged.
 
 ## Runtime evidence and verification
+
+The OT-only rotation-default change passed 17 focused host UI checks, with
+zero skips: per-device defaults, explicit JSON/TOML preferences, original
+pixel preservation across rotation/rebind, four native D-pad mappings,
+shared optional controls and keypad placement after resize. These checks use
+host-only display/input fixtures and do not claim firmware execution. The
+starting angle remains 0°; the generic host profile keeps its explicit value.
 
 The earlier `9aeed4c` host window was attached to an original-firmware run with
 CPU/banked-register/RAM/NOR invariance checks. Mouse OK reached the native

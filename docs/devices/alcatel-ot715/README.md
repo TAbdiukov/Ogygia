@@ -33,7 +33,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [Native settings persistence candidates and restart verification](ot715-native-settings-persistence.md).
 - [Repeatable native game and persistence validation](ot715-milestone-validation.md).
 
-Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to load. The phone contact previously bound to F2 is now **F10**; LG's right softkey/Back is **F11**. See [save states](../../shared/save-states.md) and [host preferences](../../shared/device-contracts.md). PC Numpad7 sends phone digit 1 by default; choose Original in Emulation to follow PC digit labels. Rotation controls are hidden by default; enable them in Emulation or use `--host-set rotation_controls=true` for sideways game output.
+Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to load. The phone contact previously bound to F2 is now **F10**; LG's right softkey/Back is **F11**. See [save states](../../shared/save-states.md) and [host preferences](../../shared/device-contracts.md). PC Numpad7 sends phone digit 1 by default; choose Original in Emulation to follow PC digit labels. **Screen and D-pad rotation** is enabled by default for OT-715, with rotation buttons below the screen and an initial angle of 0°. You can disable it in Emulation or with `--host-set rotation_controls=false`.
 
 ## Hardware and runtime evidence
 

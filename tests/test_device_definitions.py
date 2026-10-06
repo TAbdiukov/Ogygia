@@ -59,18 +59,18 @@ def test_unknown_or_path_like_model_cannot_select_arbitrary_files(device_id):
         definitions.get_device_definition(device_id)
 
 
-@pytest.mark.parametrize('device_id', ['lg-w5200', 'alcatel-ot715'])
-def test_common_host_defaults_use_phone_numpad_and_optional_rotation(device_id):
+@pytest.mark.parametrize('device_id,rotation_controls', [('lg-w5200', False), ('alcatel-ot715', True)])
+def test_host_defaults_use_phone_numpad_and_device_rotation_preference(device_id, rotation_controls):
     settings = definitions.load_host_settings(device_id)
-    assert settings == dict(numpad_arrangement='phone', rotation_controls=False,
+    assert settings == dict(numpad_arrangement='phone', rotation_controls=rotation_controls,
                             rotation=0, save_state_directory='savestates',
                             timing_mode='auto', native_poll_cache=True, allow_any_input=False,
                             at_socket_host='127.0.0.1', at_socket_port=0)
 
 
 @pytest.mark.parametrize('extension, text', [
-    ('.json', '{"rotation_controls": true, "rotation": 90, "numpad_arrangement": "original"}'),
-    ('.toml', 'rotation_controls = true\nrotation = 90\nnumpad_arrangement = "original"\n'),
+    ('.json', '{"rotation_controls": false, "rotation": 90, "numpad_arrangement": "original"}'),
+    ('.toml', 'rotation_controls = false\nrotation = 90\nnumpad_arrangement = "original"\n'),
 ])
 def test_user_host_preferences_and_overrides_do_not_rewrite_contract(tmp_path, extension, text):
     path = tmp_path / ('host' + extension)
@@ -78,7 +78,7 @@ def test_user_host_preferences_and_overrides_do_not_rewrite_contract(tmp_path, e
     before = definitions.get_device_definition('alcatel-ot715').definition_path.read_bytes()
     settings = definitions.load_host_settings('alcatel-ot715', path,
                                                ['rotation=270', 'save_state_directory=local states'])
-    assert settings == dict(numpad_arrangement='original', rotation_controls=True,
+    assert settings == dict(numpad_arrangement='original', rotation_controls=False,
                             rotation=270, save_state_directory='local states',
                             timing_mode='auto', native_poll_cache=True, allow_any_input=False,
                             at_socket_host='127.0.0.1', at_socket_port=0)
