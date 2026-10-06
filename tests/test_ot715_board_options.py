@@ -102,5 +102,5 @@ def test_external_board_option_guards_reject_changed_record_or_consumers(board, 
 
 
 def test_external_unprovided_tag17_fields_still_trap(board):
-    with pytest.raises(Trap, match='no typed value for resource 0x170c'):
-        board.call(0x03C215BC, 0, 0x170C, 0x00100084)
+    with pytest.raises(Trap, match='no typed value for resource 0x170b'):
+        board.call(0x03C215BC, 0, 0x170B, 0x00100084)

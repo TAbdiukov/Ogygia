@@ -13,7 +13,12 @@ from phoneemu.errors import Trap
 SOUND_MODES = (10, 11)
 _MODE_ROWS = bytearray(288)  # Two inaccessible trailing bytes align native1702 word loads.
 _MODE_ROWS[25*11+7] = 63  # PROVISIONAL original six-bit gain maximum, not factory data.
-SOUND_FIELDS = MappingProxyType({0x00: bytes(_MODE_ROWS), 0x02: bytes(4), 0x06: b'\0'})
+#170C is a PROVISIONAL zero SEQ option nibble, not recovered calibration.
+# Only an admitted original SEQ whose header requests the factory fallback
+# may read it. Bit3 stays clear, selecting the native maximum column10.
+# The distinct VOX bits4/5 caller remains unsupported.
+SOUND_FIELDS = MappingProxyType({0x00: bytes(_MODE_ROWS), 0x02: bytes(4),
+                                0x06: b'\0', 0x0C: b'\0'})
 LOAD_PC, CALL_RETURN = 0x03C04782, 0x03C04781
 UPDATE_RETURN, UPDATE_CALLER = 0x03C02EED, 0x03C045C7
 VOLUME_CALLER = 0x03C04DF7
@@ -23,6 +28,8 @@ VOLUME_CALLER = 0x03C04DF7
 UPDATE_RANGES = ((0x03C02ED4, 0x03C02FA0), (0x03C03034, 0x03C03044),
                  (0x03C04D42, 0x03C04E08), (0x03C04F7C, 0x03C04F80),
                  (0x03C46574, 0x03C4657D), (0x03C46610, 0x03C46611))
+SEQ_FLAGS_RANGES = ((0x03C03F70, 0x03C04290), (0x03C21880, 0x03C21892),
+                    (0x03C04440, 0x03C04470))
 
 
 class SoundResourceGuard:
@@ -65,6 +72,8 @@ class SoundResourceGuard:
             (self.update_returned, 0x03C02F1C),
             (self.key_cancel, 0x03CD86AA), (self.key_cancel, 0x03CD85E4),
             (self.key_cancel, 0x03CD86DE))]
+        self.hooks.extend(self.machine._code_hook(callback, pc) for callback, pc in (
+            (self.seq_flags_load, 0x03C040D0), (self.seq_flags_cached, 0x03C040DC)))
 
     def validate(self):
         for index, (pointer, length) in self.fields.items():
@@ -76,13 +85,17 @@ class SoundResourceGuard:
         for address, expected in self.code:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 sound resource1706 native code changed at {address:#010x}')
-        for start, end in UPDATE_RANGES:
+        for start, end in UPDATE_RANGES + SEQ_FLAGS_RANGES:
             if self.machine.read(start, end - start) != self.fallback._original(start, end - start):
                 raise Trap(f'OT715 sound resource1700 native update code changed at {start:#010x}')
 
     def field(self, index, *, length):
         self.validate()
         if length:
+            return
+        if index == 0x0C:
+            self._seq_flags_context(wrapped=True)
+            self.active.add(index)
             return
         cpu = self.machine.cpu
         callers = {0: 0x03C0524D, 2: 0x03C05225, 6: CALL_RETURN}
@@ -98,6 +111,71 @@ class SoundResourceGuard:
               or (index in (0, 2) and cpu.reg(4) not in SOUND_MODES)):
             raise Trap(f'OT715 sound resource{0x1700 + index:04x} requires its exact native sound caller')
         self.active.add(index)
+
+    def _seq_flags_context(self, *, wrapped=False):
+        """Bind170C to the original header requesting a SEQ factory nibble.
+
+        The descriptor-copy observer has already admitted the exact original
+        resource. The unchanged parser read its24-byte header into this stack;
+        only(maskF4)!=80 reaches the factory getter. No VOX parser is admitted.
+        """
+        m, cpu = self.machine, self.machine.cpu
+        sp = cpu.reg(13)
+        if (cpu.cpsr & 0x3F != 0x33 or sp & 3
+                or not any('w' in region.permissions and region.base <= sp
+                           and sp + 120 <= region.base + region.size
+                           for region in m.memory.descriptors)):
+            raise Trap('OT715 sound resource170C requires its exact native SEQ header caller')
+        if wrapped:
+            if (cpu.reg(14) != 0x03C2188F or cpu.reg(2) != sp
+                    or m.u32(sp + 4) != 0x03C040D1):
+                raise Trap('OT715 sound resource170C requires its exact native SEQ header caller')
+            sp += 8
+        stream = getattr(getattr(getattr(m, 'dsp_mailbox', None), 'guard', None),
+                         'melody_stream', None)
+        descriptor = getattr(stream, 'pending_descriptor', None)
+        if descriptor is None or descriptor != m.read(0x0307EBDC, 12):
+            raise Trap('OT715 sound resource170C requires its exact native admitted SEQ descriptor')
+        plan = stream.plan(descriptor)
+        header = plan.resource_data[:24]
+        if (plan.source_kind != 1 or plan.format_id != 1 or len(header) != 24
+                or header[21] & 0xF4 == 0x80
+                or m.read(plan.resource_address, len(plan.resource_data)) != plan.resource_data
+                or m.read(sp + 0x20, 24) != header
+                or tuple(m.u32(sp + offset) for offset in (0x3C, 0x40, 0x44, 0x48,
+                                                          0x5C, 0x6C))
+                   != (1, 1, plan.source, 0x0307EBA4, 0x03C041C7, 0x03C0425D)
+                or tuple(cpu.reg(i) for i in (4, 6, 7))
+                   != (0x0307EB84, 0x0307EBD4, 0x0307EB84)):
+            raise Trap('OT715 sound resource170C requires its exact native SEQ factory-header continuation')
+        return plan
+
+    def seq_flags_load(self, uc, address, size, data):
+        self.validate()
+        self._seq_flags_context()
+        if self.machine.cpu.reg(0) != self.fields[0x0C][0] or 0x0C not in self.active:
+            raise Trap('OT715 sound resource170C lost its guarded native SEQ pointer')
+
+    def seq_flags_cached(self, uc, address, size, data):
+        # Inline SEQ flags also reach this instruction. Only the zero factory
+        # fallback is observed here; header bytes determine which path ran.
+        stream = getattr(getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None),
+                         'melody_stream', None)
+        descriptor = getattr(stream, 'pending_descriptor', None)
+        if descriptor is None:
+            return
+        plan = stream.plan(descriptor)
+        if plan.resource_data[21] & 0xF4 == 0x80:
+            return
+        self.validate()
+        self._seq_flags_context()
+        if (self.machine.cpu.reg(0) != 0 or self.machine.cpu.reg(1) != 0x0307EBA4
+                or self.machine.read(0x0307EBA5, 1) != b'\0' or 0x0C not in self.active):
+            raise Trap('OT715 sound resource170C changed its original SEQ nibble extraction/cache')
+        self.machine.trace('hle', 'seq_factory_flags', resource=0x170C, flags=0,
+                           source=plan.source, filename=plan.filename, maximum_column=10,
+                           confidence='PROVISIONAL zero SEQ option nibble; calibration unknown',
+                           **self.machine.context())
 
     def validate_state(self):
         """Validate resumable authorization before replacing the host mixer.
@@ -468,7 +546,9 @@ class SoundResourceGuard:
                     signed_enqueued=self.signed_enqueued, signed_queue=list(self.signed_queue),
                     update_reads=self.update_reads, updates=self.updates,
                     update_completions=self.update_completions,
-                    limitation='provisional channel-zero routing, mode10/11 mask/rows, exact1918 column0 and native190F column7 mode11 updates; other consumers unknown')
+                    seq_factory_flags=dict(resource=0x170C, value=0, maximum_column=10,
+                                           policy='PROVISIONAL; admitted original SEQ header fallback only'),
+                    limitation='provisional channel-zero routing, mode10/11 mask/rows, exact1918 column0 and native190F column7 mode11 updates, exact SEQ170C nibble fallback; other consumers unknown')
 
     def close(self):
         for hook in self.hooks:

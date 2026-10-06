@@ -146,7 +146,7 @@ def test_previous_ascii_cache_archive_rejects_before_construction_or_guest_mutat
     with pytest.raises(ValueError, match='different device, firmware, CPU/backend version or configuration'):
         load_state(phone, path)
     assert guest_identity(phone) == before
-    assert state.VERSION == 2
+    assert state.VERSION == 3
     from phoneemu import savestates
     from w5200 import state as lg_state
     assert savestates.VERSION == 1

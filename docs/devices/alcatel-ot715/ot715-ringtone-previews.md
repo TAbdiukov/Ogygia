@@ -21,6 +21,11 @@ separately from1918 key-tone cancellation. The copied-NOR elapsed reproduction
 passes this trap but still queues previews without reaching their consumer;
 its remaining silence is recorded separately from the working controlled routes.
 
+The [guarded SEQ factory-option fallback](ot715-seq-factory-flags.md) also handles
+Ding/Fanfar headers that request170C instead of carrying inline flags. Its zero
+option nibble is provisional and limited to the original admitted SEQ caller;
+the distinct VOX interpretation remains unsupported.
+
 ## Configuration and reproduction
 
 Evidence uses external KK188451 SHA256

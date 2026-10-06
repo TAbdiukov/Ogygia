@@ -4,9 +4,9 @@ from pathlib import Path
 import uuid
 import sys
 
-# Resource1709 changes absolute addresses in the synthetic tag17 directory;
+# Resource170C changes absolute addresses in the synthetic tag17 directory;
 # older CPU/RAM archives retain the preceding native handles/pointers.
-MODEL, VERSION = 'alcatel-ot715', 2
+MODEL, VERSION = 'alcatel-ot715', 3
 
 
 def state_adapter(): return sys.modules[__name__]

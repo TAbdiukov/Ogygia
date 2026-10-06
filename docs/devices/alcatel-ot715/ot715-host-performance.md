@@ -1,5 +1,9 @@
 # OT-715 instruction observer throughput
 
+The separate [launch preflight correction](ot715-launch-preflight.md) removes
+repeated Windows path resolution before guest reset. It does not change the
+instruction observer or firmware-visible clock model described below.
+
 ## October 5 original IRQ-load batching
 
 The guarded filter now avoids host Python calls for proved original IRQ-gate

@@ -81,6 +81,29 @@ and copied driver instructions, byte load and original configuration arguments.
 The original selector branch and UART writes execute, including line control70
 and control79; no auto-baud success flag or guest branch is fabricated.
 
+### Configuration access widths
+
+**CONFIRMED from original bytes and an isolated native reproduction:** the
+fixed-baud setter can legitimately enter `03C41430` with registers
+`(0,00010001,60000029,3)`. The earlier guard incorrectly required the whole
+R2 word to equal `29`. Its high halfword comes from the two bytes at `03081F70..71`,
+adjacent to the divisor, and does not change the baud in this native path.
+
+`03C05DEA..DEC` writes divisor `29` with `STRH` at port+1E. It leaves port+20/+21
+untouched. `03C05E24` copies the twelve-byte configuration to stack+4;
+`03C05E2A` loads three complete words into R1/R2/R3. The `03C41430` veneer enters
+copied `75F8`. Its `7612/7638` `LDRH` instructions use only the saved divisor's low
+halfword for buffer thresholds; hardware setter `7524` likewise uses `LDRH`
+at `7536/753E` before the byte-wide divisor stores `75AA/75B2`. R3 remains 3 and
+controls the line format; it is not the varying argument in the reported trap.
+
+The guard now validates R2's consumed halfword and binds all three complete
+register words to the original stack copy and port record. Exact caller,
+phase, code, selector, other arguments and native return checks remain.
+Those unused adjacent bytes are preserved rather than zeroed or interpreted
+as a new baud selector. No firmware, UART timing, factory layout, save-state
+format or other-device behavior changes.
+
 Observe readiness after original `03C64888`, rather than the UART enable write.
 Registering the RX callback deliberately drains preceding input at
 `03E280F0..03E28100`. Sending a command during initialization can therefore
@@ -141,3 +164,21 @@ accessory/baud/detection/battery run passed **161 tests, no skips**. Test-only
 expiry list and guard tests passed **14 tests**. Whole-phone serial evidence
 and final package/milestone results belong to the accompanying serial
 validation report; component tests alone do not establish native UI boot.
+
+The configuration-width correction's final accessory/baud/UART-state run
+passed **91 tests, no skips**. Original-code cases reproduce the exact reported
+`60000029` word and preserve nonzero `6000/A5A5/FFFF` adjacent bytes on Python
+and native hook paths, all retaining divisor `29`, line `70` and control `79`.
+Negative cases reject changed consumed arguments, unbound padding and
+disagreements between the registers, stack copy and native port record.
+
+A fresh deterministic reset with the virtual cable and SIM present completed
+native attachment and all five identification/query commands listed above.
+The original fixed-baud call at `03C05E2E` was observed with
+`(0,00010001,00000029,3)` in that clean-state run; the component reproduction
+separately covers the reported nonzero padding. Original RX, line reader,
+parser and TX ran for every reply. A complete save/load and a reconnected
+host client returned native `AT` → `OK` again. Protected NOR and external
+firmware hashes were unchanged. Private evidence is under
+`artifacts/devices/alcatel-ot715/serial-baud-padding-20261006/`; this focused
+validation does not claim a broad multi-device or Infrared-expiry rerun.

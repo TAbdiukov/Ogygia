@@ -170,7 +170,7 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
                 assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
                 assert abi.u32(0x00100088) == len(expected)
                 continue
-            if identifier in (0x100E, 0x1117, 0x1161, 0x1163, 0x1169, 0x1309, 0x130A, 0x130C, 0x131E, 0x1401, 0x1700, 0x1702, 0x1706, 0x1708, 0x1709):
+            if identifier in (0x100E, 0x1117, 0x1161, 0x1163, 0x1169, 0x1309, 0x130A, 0x130C, 0x131E, 0x1401, 0x1700, 0x1702, 0x1706, 0x1708, 0x1709, 0x170C):
                 with pytest.raises(Trap, match='exact native'):
                     abi.call(0x03C215BC, handle, identifier, 0x00100084)
                 assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
@@ -200,7 +200,7 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
                 assert pointer % 4 == 0
     assert len(set(handles)) == len(handles)
     assert abi.factory_fallback.redirects == len(ALLOWED_FIELDS)
-    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 17 - len(STREAM_OPAQUE_CALLERS)
+    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 18 - len(STREAM_OPAQUE_CALLERS)
     assert abi.factory_fallback.length_reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
     assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
 

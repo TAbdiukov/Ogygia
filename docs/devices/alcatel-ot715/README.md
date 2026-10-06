@@ -11,6 +11,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [Original OT-715 boot with a local SIM](ot715-interactive-boot.md).
 - [Original no-SIM startup and guarded DSP transaction order](ot715-no-sim-dsp-startup.md).
 - [OT-715 startup timing and performance](ot715-host-performance.md).
+- [Host launch preflight and accumulated capture files](ot715-launch-preflight.md).
 - [Fresh-reset service waits and startup clock artwork](ot715-startup-readiness.md).
 - [Early peripheral starts and later native validation audit](ot715-early-start-audit.md).
 - [Experimental guarded native IRQ-gate read filter](ot715-native-irq-gate-read-filter.md).
@@ -43,6 +44,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 audio/output configuration](ot715-audio.md).
 - [OT-715 startup sequence synthesis and reference comparison](ot715-startup-audio.md).
 - [Native ringtone preview path, fixes and remaining sound boundaries](ot715-ringtone-previews.md).
+- [Ding/Fanfar SEQ factory option fallback and state compatibility](ot715-seq-factory-flags.md).
 - [Native volume refresh, resource1700 caller correction and state validation](ot715-sound-volume-update.md).
 - [Ringtone resource inventory, IAL decoder and approximate instruments](ot715-ringtone-assets.md).
 - [Native IAL tone-register playback and guarded factory compatibility](ot715-ial-tone.md).

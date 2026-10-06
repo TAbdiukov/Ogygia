@@ -179,7 +179,7 @@ def test_default_independent_timer0_state_identity_is_explicit_and_work_domain_i
     assert configuration(OT715Profile(timer0_board_clock=True)) == default
     assert configuration(OT715Profile(timer0_board_clock=False)) == {
         key: value for key, value in default.items() if key != 'timer0_board_clock'}
-    assert state.VERSION == 2
+    assert state.VERSION == 3
 
 
 def test_timer0_state_identity_rejects_nonboolean_instead_of_normalizing_truthiness():

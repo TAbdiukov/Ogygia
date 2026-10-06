@@ -3,7 +3,9 @@ import argparse
 import gc
 import json
 import math
+import os
 import re
+import stat
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -15,13 +17,13 @@ from .display import OT715Window
 from .profile import load_profile
 
 
-def _same_path(left, right):
-    if left.resolve() == right.resolve():
-        return True
+def _file_identity(path):
+    """Follow aliases once, retaining the same identity used by samefile()."""
     try:
-        return left.samefile(right)  # Existing hard links need identity checks.
+        info = path.stat()
     except FileNotFoundError:
-        return False
+        return None
+    return info.st_dev, info.st_ino
 
 
 def _capture_filename(name):
@@ -38,26 +40,64 @@ def _validate_paths(firmware, nvram, output, config=None, host_config=None):
         inputs.append(('profile input', Path(config)))
     if host_config is not None:
         inputs.append(('host settings input', Path(host_config)))
+    nvram_resolved, nvram_identity = nvram.resolve(), _file_identity(nvram)
+    protected_paths = {}
+    protected_ids = {}
     for label, path in inputs:
-        if _same_path(path, nvram):
+        resolved, identity = path.resolve(), _file_identity(path)
+        if (resolved == nvram_resolved
+                or identity is not None and identity == nvram_identity):
             raise ValueError(f'OT715 NVRAM state must not replace the {label}')
-    protected = [*inputs, ('NVRAM state', nvram)]
-    generated = [output / name for name in ('trace.jsonl', 'summary.json',
-                                           'main-latest.png', 'main-latest.raw', 'audio.wav',
-                                           'sound-errors.jsonl', 'sound-errors.jsonl.1',
-                                           'sound-errors.jsonl.2', 'sound-errors.jsonl.3',
-                                           'sound-errors.jsonl.4')]
+        protected_paths.setdefault(resolved, (label, path))
+        if identity is not None:
+            protected_ids.setdefault(identity, (label, path))
+    protected_paths.setdefault(nvram_resolved, ('NVRAM state', nvram))
+    if nvram_identity is not None:
+        protected_ids.setdefault(nvram_identity, ('NVRAM state', nvram))
+    output_resolved = output.resolve()
+    for resolved, (label, path) in protected_paths.items():
+        if resolved.parent == output_resolved and _capture_filename(resolved.name):
+            raise ValueError(f'OT715 {label} conflicts with generated display output: {path}')
+
+    def reject_alias(resolved, identity):
+        protected = protected_paths.get(resolved)
+        if protected is None and identity is not None:
+            protected = protected_ids.get(identity)
+        if protected is not None:
+            label, path = protected
+            raise ValueError(f'OT715 {label} conflicts with generated output: {path}')
+
+    for name in ('trace.jsonl', 'summary.json', 'main-latest.png', 'main-latest.raw',
+                 'audio.wav', 'sound-errors.jsonl', 'sound-errors.jsonl.1',
+                 'sound-errors.jsonl.2', 'sound-errors.jsonl.3', 'sound-errors.jsonl.4'):
+        target = output / name
+        reject_alias(target.resolve(), _file_identity(target))
     # Capture counters restart at one each run. Include existing generated
     # names so symlinks/hard links to inputs outside the output directory are
     # rejected too; retain ordinary firmware/NVRAM files in that directory.
-    if output.exists():
-        generated.extend(path for path in output.iterdir() if _capture_filename(path.name))
-    for label, path in protected:
-        resolved = path.resolve()
-        if resolved.parent == output.resolve() and _capture_filename(resolved.name):
-            raise ValueError(f'OT715 {label} conflicts with generated display output: {path}')
-        if any(_same_path(path, target) for target in generated):
-            raise ValueError(f'OT715 {label} conflicts with generated output: {path}')
+    if not output.exists():
+        return
+    with os.scandir(output) as entries:
+        for entry in entries:
+            if not _capture_filename(entry.name):
+                continue
+            try:
+                info = entry.stat(follow_symlinks=False)
+            except FileNotFoundError:
+                # A removed historical capture cannot overwrite an input.
+                continue
+            # Ordinary siblings already have the resolved output parent.
+            # Windows reparse points (including junctions) and POSIX symlinks
+            # still need canonical comparison, even when their target is absent.
+            alias = (entry.is_symlink()
+                     or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+            target = Path(entry.path)
+            resolved = target.resolve() if alias else output_resolved / entry.name
+            # Windows DirEntry.stat() can report zero file IDs from cached
+            # directory metadata. Use a real stat for its hard-link check.
+            identity = (_file_identity(target) if alias or os.name == 'nt'
+                        else (info.st_dev, info.st_ino))
+            reject_alias(resolved, identity)
 
 
 def build_parser():

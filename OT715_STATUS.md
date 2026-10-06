@@ -1,9 +1,35 @@
 # OT-715 status
 
-Updated 2026-10-06 with native SEQ/IAL ringtone previews and sound evidence. Original
+Updated 2026-10-06 with Ding/Fanfar preview, wired-cable and launch fixes. Original
 ARM/Thumb firmware executes reset, RTOS, menus, graphics, Killer Expo and
 native persistent settings. Firmware is external and unchanged; cellular calls
 and live radio remain outside scope.
+
+The launch pause after firmware detection was host filesystem work before guest
+reset: repeated path resolution across 27,746 accumulated capture entries.
+OT preflight now resolves protected paths once while retaining hard-link,
+symlink and generated-output safeguards. Release detection-to-bootstrap drops
+from34.192 seconds to2.164–2.489 in the same isolated capture fixture. No CPU or peripheral timing changes;
+see [launch measurements](docs/devices/alcatel-ot715/ot715-launch-preflight.md).
+
+Ding and Fanfar request missing factory field170C through their original SEQ
+headers. A guarded **PROVISIONAL zero option nibble** now admits only that
+proved parser path; native resource reads, streaming and STOP/RELEASE produce
+nonzero PCM. Original DSP timbres and physical calibration remain unknown;
+the VOX caller remains rejected. OT archive version3 requires new save states
+because synthetic factory pointers move; persistent NOR/settings are unchanged.
+See [SEQ factory flags](docs/devices/alcatel-ot715/ot715-seq-factory-flags.md).
+
+The virtual-cable baud guard now checks the divisor as the original halfword
+consumer does. R2's unused upper padding may vary, but its complete copied
+configuration must still match native stack and port buffers. Native AT queries
+and reconnection after complete-state restoration pass; see
+[cable access-width evidence](docs/devices/alcatel-ot715/ot715-serial-accessory.md).
+Focused runs pass55 launch checks (6 Windows symlink cases skipped),101 sound
+checks,32 separate archive/identity checks and91 serial checks. Native previews
+and AT/save-load reproductions pass. Debug/Release are rebuilt and installed;
+staged/installed runtime self-tests and native OS-bootstrap package smokes pass.
+No new full-suite or LG firmware run is claimed; LG and shared code are unchanged.
 
 The native190F volume refresh in Sounds now has its own exact resource1700
 caller/packet/ownership guard. It was incorrectly treated as1918 key-tone
@@ -13,7 +39,7 @@ Complete-state restoration validates retained sound authorization before mixer
 replacement. The reproduced copied-NOR elapsed run passes the trap, while its
 separate queued-but-unconsumed preview boundary remains unresolved; see
 [volume refresh evidence](docs/devices/alcatel-ot715/ot715-sound-volume-update.md).
-This correction passes the final full suite:6248 passed,27 skipped,0 failed.
+The preceding revision2f182c7 passed its full suite:6248 passed,27 skipped,0 failed.
 Native game, cold-process settings persistence and both Debug/Release package
 checks pass; installed executables preserve existing firmware and user data.
 
@@ -225,7 +251,7 @@ recordings are neither bundled nor directly played back.
 Diagnostic sound defaults on: unsupported non-startup requests take checked
 original error paths before allocation/DSP ownership and are recorded in
 rotating `sound-errors.jsonl`. `--no-sound-diagnostics` selects the strict route,
-which still exposes unsupported tone modes, VOX and scalar170C/170F boundaries. Structural
+which still exposes unsupported tone modes, VOX170C and scalar170F boundaries. Structural
 and unproved requests remain strict. Home long-C shutdown liveness is unproven.
 
 The shared menu supports firmware opening, per-device language guidance,

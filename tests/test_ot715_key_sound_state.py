@@ -1,4 +1,4 @@
-"""Synthetic1709 changes absolute resource pointers; older OT states reject."""
+"""Synthetic170C changes absolute resource pointers; older OT states reject."""
 from hashlib import sha256
 
 import pytest
@@ -9,19 +9,21 @@ from test_ot715_dsp_guard import guarded  # noqa: F401
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
+@pytest.mark.parametrize('previous_version', [1, 2])
 def test_previous_ot_resource_layout_rejects_before_constructing_or_mutating_phone(
-        guarded, tmp_path, monkeypatch):
+        guarded, tmp_path, monkeypatch, previous_version):
     machine, _ = guarded
-    assert state.VERSION == 2
+    assert state.VERSION == 3
     path = tmp_path / 'older-resource-layout.ppst'
     # Isolate the preceding archive identity. Private historical images and
     # saved state are not test inputs and no address translation is attempted.
     with monkeypatch.context() as older:
-        older.setattr(state, 'VERSION', 1)
+        older.setattr(state, 'VERSION', previous_version)
         save_state(machine, path)
     before = (export_context(machine.cpu.save(), machine.cpu), machine.time,
               sha256(machine.read(0x03000000, 0x200000)).hexdigest(),
-              sha256(machine.flash.data).hexdigest())
+              sha256(machine.flash.data).hexdigest(),
+              machine.host_audio, machine.host_audio.snapshot())
     def must_not_construct(_):
         pytest.fail('An incompatible OT resource layout must reject before construction')
     monkeypatch.setattr(state, 'construct', must_not_construct)
@@ -29,12 +31,13 @@ def test_previous_ot_resource_layout_rejects_before_constructing_or_mutating_pho
         load_state(machine, path)
     assert before == (export_context(machine.cpu.save(), machine.cpu), machine.time,
                       sha256(machine.read(0x03000000, 0x200000)).hexdigest(),
-                      sha256(machine.flash.data).hexdigest())
+                      sha256(machine.flash.data).hexdigest(),
+                      machine.host_audio, machine.host_audio.snapshot())
 
 
 def test_key_resource_layout_version_is_device_local():
     from w5200 import state as lg_state
-    assert state.VERSION == 2
+    assert state.VERSION == 3
     assert lg_state.VERSION == 1
 
 
@@ -334,7 +337,7 @@ def test_loading_state_keeps_current_host_trace_and_position_support(
         live = OT715Machine(firmware, trace=trace if current_trace else None,
                             output_dir=tmp_path / 'live', **options)
         clone = load_state(live, path)
-        assert state.VERSION == 2
+        assert state.VERSION == 3
         assert clone._input_trace is live._input_trace
         assert clone.devices.trace_mmio is current_trace
         assert clone.devices._position_supported is True

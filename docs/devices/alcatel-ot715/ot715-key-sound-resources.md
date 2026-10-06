@@ -206,9 +206,10 @@ rerun (15.44s), rather than a claim of one combined all-green full suite.
 
 ## Save-state boundary
 
-OT save-state adapter version2 constructs the coherent1708/1709 directory and
-preserves the new one-use lifecycle witnesses and compact MMIO history. Old
-OT version1 archives embed native pointers to the preceding synthetic layout;
+The1708/1709 correction originally used OT adapter version2. The current
+[170C extension](ot715-seq-factory-flags.md) uses version3 and preserves these
+one-use lifecycle witnesses and compact MMIO history. Old OT version1/2
+archives embed native pointers to preceding synthetic layouts;
 they reject before a candidate phone is constructed or live CPU/RAM/NOR is
 changed. Start from reset rather than translating those pointers. Persistent
 NOR settings/deltas are unchanged. LG and shared archive versions remain1.
