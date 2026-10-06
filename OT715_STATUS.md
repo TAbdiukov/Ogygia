@@ -1,5 +1,13 @@
 # OT-715 status
 
+The [October 7 Games audio audit](docs/devices/alcatel-ot715/ot715-game-audio-investigation.md)
+reached both native games and followed their effects into eighteen recoverable
+VOX resources. Default sound diagnostics decline format2 before ownership;
+strict execution reads the original header then stops at unknown VOX-specific
+factory170C flags. A later Runner explosion is blocked by the native admission
+flag after the first decline. The codec/DSP decode and game PCM remain
+unimplemented; no playback behavior changed during this investigation.
+
 Updated 2026-10-07: both no-SIM emergency actions (Right → SOS → OK and
 physical112 → 📞) now pass the original mode0 sound configuration. Guarded
 provisional factory calibration lets the native request reach a delayed DSP

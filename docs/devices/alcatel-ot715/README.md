@@ -20,6 +20,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [Run Run Run input starvation and held-C correction](ot715-game-responsiveness.md).
 - [Film/Mozart tone lifetime, work allowance and host pacing](ot715-ringtone-pacing.md).
 - [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
+- [Native Games audio paths, VOX resources and remaining codec boundaries](ot715-game-audio-investigation.md).
 - [OT-715 local test SIM controls](ot715-local-sim-controls.md).
 - [Alcatel OT-715 bring-up evidence](ot715-bringup.md).
 - [OT-715 special keypad contacts](ot715-special-keys.md).

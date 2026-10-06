@@ -24,6 +24,9 @@ icon across four modeled seconds. Guarded factory data also lets physical `#`
 complete its native display-timer path. Factory calibration remains unknown.
 OT's native Killer Expo gameplay and language settings across process restart
 are verified; complete game and peripheral coverage remains unproven.
+Native Games use a separate encoded VOX sound bank; game audio remains
+unsupported. See [game audio investigation](docs/devices/alcatel-ot715/ot715-game-audio-investigation.md)
+for reproduced requests, available assets and the remaining routing/codec boundaries.
 OT also exposes its [native AT interpreter](docs/devices/alcatel-ot715/ot715-infrared-at.md)
 over an optional localhost wired-serial bridge. Its Infrared menu initializes
 the original UART/SIR path; optical IrDA communication remains unsupported.
