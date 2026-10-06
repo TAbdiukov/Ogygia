@@ -175,3 +175,53 @@ def test_external_original_empty_queue_programmer_cancels_unread_action_expiry(a
     # queue still returns10002003. Hardware now avoids requesting that call.
     assert machine.action_test_call(0x8622, OUTPUT, OUTPUT + 8) == 0x10002003
     assert_original(machine)
+
+
+def test_external_original_cancel_and_rearm_does_not_collect_new_action_early(action_machine):
+    machine, device = action_machine, action_machine.frame_timer
+    raw = machine.firmware.data
+    # The original enqueue's critical-section veneers enter ARM low344/360.
+    # Bootstrap copies this low segment from file200000, separately from the
+    # action code's507188 scatter region. Supply its real bytes and an explicit
+    # isolated caller's scheduling-deferral word, without initializing an RTOS.
+    machine.write(0x344, raw[0x200344:0x2003B8])
+    machine.write(0x25D8, bytes((1, 0, 0, 0)))
+    # Exact inactive record layout from original879A. Remaining test state is
+    # the same explicit queue fixture as the existing action8 programmer test.
+    machine.write(0x03084E00, (bytes((0, 255, 1, 0)) + bytes(8)) * 48)
+    seed_action(machine, 3)
+    machine.write(QUEUE + 12, (142).to_bytes(4, 'little'))
+    machine.action_test_call(0x8716)
+    assert device.action_remaining == 2
+    device.advance(3 * device.frame_ticks)
+    assert device.action_pending and device.action_remaining is None
+    # The current native frame is explicit fixture data; device reads do not
+    # produce it or advance time. No source-zero status has been consumed.
+    machine.write(QUEUE + 12, (145).to_bytes(4, 'little'))
+    assert machine.action_test_call(0x8596) == 0  # Original cancel-all.
+    assert machine.read(QUEUE + 4, 2) == bytes((255, 0))
+    assert device.action_pending  # Cancellation alone has not programmed HW.
+    assert machine.action_test_call(0x81FC, 0, 148, 0) == 0
+    assert machine.read(QUEUE + 4, 2) == bytes((0, 1))
+    assert machine.u32(0x03084E08) == 3
+    machine.action_test_call(0x8716)  # Original dirty-queue hardware commit.
+    assert device.action_remaining == 2 and not device.action_pending
+    assert device.read(device.TIMER_STATUS, 2) == 0x8000
+    # An old bit2 here makes original8622 force the replacement head's delay
+    # to zero and remove it prematurely. Retain it until its own third frame.
+    device.advance(2 * device.frame_ticks)
+    assert device.action_remaining == 0
+    assert device.read(device.TIMER_STATUS, 2) == 0x8000
+    assert machine.read(QUEUE + 4, 2) == bytes((0, 1))
+    assert machine.u32(0x03084E08) == 2
+    device.advance(device.frame_ticks)
+    assert device.read(device.TIMER_STATUS, 2) == 4
+    assert machine.action_test_call(0x8622, OUTPUT, OUTPUT + 8) == 0
+    assert machine.read(OUTPUT, 2) == bytes((0, 255))
+    assert machine.read(QUEUE + 4, 2) == bytes((255, 0))
+    assert device.action_remaining is None and not device.action_pending
+    assert device.action_arms == device.action_expirations == 2
+    for start, end in ((0x81FC, 0x8396), (0x8596, 0x85FC)):
+        assert machine.read(start, end - start) == raw[COPY_OFFSET + start:COPY_OFFSET + end]
+    assert machine.read(0x344, 0x74) == raw[0x200344:0x2003B8]
+    assert_original(machine)

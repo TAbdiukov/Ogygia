@@ -200,3 +200,35 @@ def test_archive_restores_open_snapshot_and_inflight_countdown(guarded, tmp_path
         assert not restored.timer_pending
     finally:
         dispose(clone)
+
+
+def test_archive_restores_unread_action_and_partial_replacement_commit(guarded, tmp_path):
+    machine, _ = guarded
+    timer = machine.frame_timer
+    enable(timer)
+    timer.write(timer.ACTION_COUNT_LOW, 2, 0)
+    timer.write(timer.ACTION_COUNT_HIGH, 2, 0)
+    timer.advance(timer.frame_ticks)
+    timer.raise_response()
+    timer.write(timer.ACTION_COUNT_LOW, 2, 2)
+    assert timer.action_pending and timer.action_low_latch == 2
+    original_mask = machine.irq.mask
+    path = tmp_path / 'partial-action-replacement.ppst'
+    save_state(machine, path)
+    clone = load_state(machine, path)
+    try:
+        restored = clone.frame_timer
+        assert restored.action_pending and restored.action_low_latch == 2
+        assert restored.action_remaining is None and restored.response_pending
+        restored.write(restored.ACTION_COUNT_HIGH, 2, 0)
+        assert not restored.action_pending and restored.action_remaining == 2
+        assert clone.irq.mask == original_mask and restored.frame_pending
+        assert restored.read(restored.TIMER_STATUS, 2) == 2
+        restored.advance(2 * restored.frame_ticks)
+        assert restored.read(restored.TIMER_STATUS, 2) == 0x8000
+        restored.advance(restored.frame_ticks)
+        assert restored.read(restored.TIMER_STATUS, 2) == 4
+        # Loading the replacement never acknowledged the playing source.
+        assert timer.action_pending and timer.action_low_latch == 2
+    finally:
+        dispose(clone)

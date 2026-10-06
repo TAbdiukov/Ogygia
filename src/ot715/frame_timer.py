@@ -257,8 +257,20 @@ class FrameTimer:
             self.action_remaining = (value << 16) | self.action_low_latch
             self.action_low_latch = None
             self.action_arms += 1
+            # Original8716 commits the current queue head and clears its dirty
+            # flags. If an older, cancelled head's unread expiry survives this
+            # commit, original8622 treats it as this new head's expiry, forces
+            # its remaining delay to zero and dispatches it prematurely. Cold
+            # boot traces prove action0 running two frames before its target,
+            # losing the native action1/6 sound restart. Like the exact disable
+            # above, reprogramming replaces only the unread action cause;
+            # a status already returned to the native handler is unaffected.
+            # STRONG runtime inference; electrical acknowledgement is unknown.
+            cancelled_expiry, self.action_pending = self.action_pending, False
+            self._sync_irq()
             self._event('action_countdown_armed', remaining=self.action_remaining,
                         frames=self.action_remaining + 1,
+                        cancelled_expiry=cancelled_expiry,
                         confidence='CONFIRMED native fields; abstract frame latency TENTATIVE')
             return
         if address == self.COUNT_LOW:

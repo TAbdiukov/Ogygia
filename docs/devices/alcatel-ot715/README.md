@@ -102,6 +102,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 original SIM warning and input paths](ot715-sim-warning.md).
 - [OT-715 startup sound cleanup parameter](ot715-sound-cleanup.md).
 - [Evidence for the bounded startup sound endpoint](ot715-sound-endpoint.md).
+- [Intermittent startup sound: stale action expiry and native callback registration](ot715-startup-sound-initialization.md).
 - [OT-715 bounded missing sound parameters](ot715-sound-resources.md).
 - [OT-715 startup key resource 130D](ot715-startup-key-resource.md).
 - [OT-715 virtual power-key startup](ot715-startup-power.md).

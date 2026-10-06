@@ -53,19 +53,65 @@ def test_action_is_eighteen_bits_committed_by_high_write():
     assert timer.read(timer.ACTION_COUNT_LOW, 2) == 0xFFFE
 
 
-def test_rearm_preserves_unread_expiry_and_new_countdown():
+def test_rearm_replaces_unread_expiry_and_preserves_new_countdown():
     timer, irq = enabled()
     arm(timer, 0)
     timer.advance(8)
     arm(timer, 100)
-    assert timer.action_pending and timer.action_remaining == 100
-    assert timer.read(timer.TIMER_STATUS, 2) == 4
+    assert not timer.action_pending and timer.action_remaining == 100
+    assert timer.read(timer.TIMER_STATUS, 2) == 0x8000
     assert timer.action_remaining == 100 and timer.action_expirations == 1
     timer.advance(100 * timer.frame_ticks)
     assert not timer.action_pending and timer.action_remaining == 0
     timer.advance(timer.frame_ticks)
     assert timer.action_pending and timer.action_expirations == 2
     assert timer.read(timer.TIMER_STATUS, 2) == 4
+
+
+def test_rearm_commits_on_high_and_preserves_independent_masked_causes():
+    timer, irq = enabled()
+    arm(timer, 0)
+    timer.write(timer.COUNT_LOW, 2, 0)
+    timer.write(timer.COUNT_HIGH, 2, 0)
+    timer.write(timer.CONTROL, 2, 0)
+    timer.advance(timer.frame_ticks)
+    timer.raise_response()
+    assert timer.read(timer.FRAME_STATUS, 2) == 1
+    assert irq.pending == 1 and irq.mask == irq.SOURCE_MASK
+    timer.write(timer.ACTION_COUNT_LOW, 2, 2)
+    assert timer.action_pending and timer.read(timer.ACTION_COUNT_LOW, 2) == 0
+    timer.write(timer.ACTION_COUNT_HIGH, 2, 0)
+    assert not timer.action_pending and irq.pending == 1
+    assert timer.read(timer.TIMER_STATUS, 2) == 11
+    assert irq.pending == 0 and irq.mask == irq.SOURCE_MASK
+    timer.write(timer.CONTROL, 2, 1)  # Original empty-command acknowledgement.
+    timer.advance(2 * timer.frame_ticks)
+    assert timer.read(timer.TIMER_STATUS, 2) == 0x8000
+    timer.advance(timer.frame_ticks)
+    assert timer.read(timer.TIMER_STATUS, 2) == 4
+
+
+def test_rearm_cannot_retract_an_action_status_already_delivered():
+    timer, irq = enabled()
+    arm(timer, 0)
+    timer.advance(timer.frame_ticks)
+    delivered = timer.read(timer.TIMER_STATUS, 2)
+    arm(timer, 2)
+    assert delivered == 4 and timer.action_expirations == 1
+    assert timer.read(timer.TIMER_STATUS, 2) == 0x8000
+    assert irq.pending == 2
+
+
+@pytest.mark.parametrize('width,value', [(4, 0), (2, 4), (2, 0xFFFF)])
+def test_invalid_rearm_cannot_clear_the_old_expiry(width, value):
+    timer, irq = enabled()
+    arm(timer, 0)
+    timer.advance(timer.frame_ticks)
+    timer.write(timer.ACTION_COUNT_LOW, 2, 2)
+    with pytest.raises(Trap):
+        timer.write(timer.ACTION_COUNT_HIGH, width, value)
+    assert timer.action_pending and timer.action_low_latch == 2
+    assert irq.pending == 3 and timer.action_arms == 1
 
 
 def test_empty_action_disable_cancels_only_its_unread_service_cause():
@@ -76,7 +122,7 @@ def test_empty_action_disable_cancels_only_its_unread_service_cause():
     timer.write(timer.CONTROL, 2, 0)
     timer.advance(8)
     timer.raise_response()
-    arm(timer, 100)
+    assert timer.action_pending and timer.timer_pending
     timer.write(timer.ACTION_COUNT_LOW, 2, 0)
     timer.write(timer.ACTION_COUNT_HIGH, 2, 0x8000)
     assert timer.action_remaining is None

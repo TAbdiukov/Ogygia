@@ -1,5 +1,16 @@
 # OT-715 status
 
+Intermittent silent startup was traced to an unread action-timer expiry surviving
+the original queue replacement. It dispatched the new action0 two frames early,
+before its native callback was registered, leaving the sound driver at state2.
+The OT-only action countdown now clears the old unread cause on a valid high-write
+commit. Firmware queues, callback registration, DSP guards and audio timing remain
+native; see [initialization evidence](docs/devices/alcatel-ot715/ot715-startup-sound-initialization.md).
+Ten quiet cold starts with/without SIM and fresh/copied NOR now produce unchanged
+startup PCM through WASAPI. Targeted timer/audio/save-state checks pass; Debug
+and Release are rebuilt. Validation scopes and remaining uncertainty are recorded
+in that evidence note.
+
 Updated 2026-10-06 with Ding/Fanfar preview, wired-cable and launch fixes. Original
 ARM/Thumb firmware executes reset, RTOS, menus, graphics, Killer Expo and
 native persistent settings. Firmware is external and unchanged; cellular calls

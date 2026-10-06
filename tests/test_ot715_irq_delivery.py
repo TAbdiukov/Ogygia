@@ -40,6 +40,9 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
                                             flush=lambda: None)
     machine.time = 0
     machine._audio_resume_pending = False
+    # This isolated phone has no sounds or host mixer to service. Keep that
+    # unrelated endpoint inert while exercising native interrupt arbitration.
+    machine.host_audio = SimpleNamespace(service=lambda: None)
     machine.power_idle = None
     machine.virtual_clock = None
     machine.dsp_mailbox = None

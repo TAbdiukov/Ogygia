@@ -79,9 +79,14 @@ represented causes; standalone/component and other-PC reads retain ordinary
 consume-on-read. `400C` returns eight for software countdown, four for action,
 one for command service, two for a completed mailbox response, or their bitwise combination; `4010`
 returns one for its frame cause. An empty register returns the native marker
-`8000`. Reads never create elapsed time. Reprogramming or disabling the counter
-does not erase an unread expiry; a subsequent frame can assert a fresh cause
-after an earlier read. Coalescing and exact electrical acknowledgement timing
+`8000`. Reads never create elapsed time. Reprogramming or disabling the software
+countdown does not erase its unread expiry. The separate action countdown's
+valid high-halfword commit replaces its unread old cause, for both disable and
+rearm; a cause already returned to the native handler cannot be retracted.
+This prevents an old head's expiry from prematurely dispatching its replacement,
+as established by [startup sound traces](ot715-startup-sound-initialization.md).
+A subsequent frame can assert a fresh cause after an earlier read.
+Coalescing and exact electrical acknowledgement timing
 are deliberately local to this model. The native source-zero snapshot boundary
 below is a **STRONG runtime inference**; other electrical acknowledgment and
 coalescing details remain **TENTATIVE**.

@@ -127,8 +127,11 @@ transaction cancels its still-unread bit-two cause. The previous device left
 that cause pending after the native queue was emptied, requesting collection
 of a nonexistent head. Electrical acknowledgement details remain **UNKNOWN**.
 The OT-local device now clears only `action_pending` on that committed disable
-and synchronizes its existing IRQ line. A low write alone, an invalid disable,
-or a normal rearm does not cancel it. Command, DSP-response, software-timer
+and synchronizes its existing IRQ line. A low write alone or an invalid disable
+does not cancel it. The later startup investigation also establishes that a
+valid replacement countdown's high-halfword commit cancels its unread old
+action cause; see [intermittent startup sound](ot715-startup-sound-initialization.md).
+Command, DSP-response, software-timer
 and frame causes retain their separate pending state. A status already returned
 to the guest cannot be retracted; the collector's native error guard is intact.
 
