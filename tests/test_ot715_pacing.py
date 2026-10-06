@@ -15,7 +15,10 @@ def paced(tmp_path):
     path = os.environ.get('OT715_FIRMWARE')
     if not path:
         pytest.skip('Set OT715_FIRMWARE to the external original raw image')
+    # These historical large-debt boundary fixtures explicitly retain the
+    # diagnostic legacy policy; default opportunity bounds are tested separately.
     machine = OT715Machine(Path(path), native_hooks='python', output_dir=tmp_path,
+                           elapsed_work_pacing=False,
                            profile=OT715Profile(sim_inserted=True))
     now = [0]
     machine.configure_host({'timing_mode': 'realtime'})
@@ -97,6 +100,81 @@ def test_headless_auto_and_explicit_deterministic_remain_repeatable(paced):
         machine._advance_devices(None)
         assert machine.time == before + 1
     assert not machine.host_clock.armed
+
+
+@pytest.mark.parametrize('mode', ['auto', 'deterministic'])
+def test_default_headless_native_sleep_wakes_on_original_pending_frame_cause(paced, mode):
+    machine, _ = paced
+    machine.elapsed_work_pacing = True
+    machine.timing_mode = mode
+    machine.cpu.set_reg(4, 0x060028C0)
+    machine.cpu.set_reg(5, 0x30)
+    machine.cpu.set_reg(6, 3)
+    machine.cpu.set_reg(7, 1)
+    machine.cpu.set_reg(13, 0x03070F00)
+    machine.write(0x03080152, b'\x30')
+    machine.irq.mask &= ~(1 << machine.frame_timer.FRAME_SOURCE)
+    machine.cpu.branch(0x03C0B209)  # Original gate/read and command2 store.
+    assert machine.run(1, quantum=100) == 'budget_exhausted'
+    idle = machine.power_idle
+    assert idle.sleeping and idle.requests == 1 and idle.wakes == 0
+    assert machine.irq.gate_depth == 1 and machine.time == 1
+    context = machine.cpu.snapshot()
+    before_work = machine.timers.compare_ticks
+    for phase in range(2, 9):
+        assert machine.run(1, quantum=100) == 'budget_exhausted'
+        assert machine.time == phase
+        assert machine.cpu.snapshot() == context
+        assert machine.timers.compare_ticks == before_work
+    assert idle.wakes == 1 and not idle.sleeping
+    assert machine.frame_timer.frame_pending and machine.frame_timer.frame_events == 1
+    assert machine.irq.irq_pending == 1 << machine.frame_timer.FRAME_SOURCE
+    assert machine.irq.gate_depth == 1  # Native successor still owns its release.
+    assert machine.virtual_clock.phase_remainder == 0 and machine._board_tick_debt == 0
+
+
+@pytest.mark.parametrize('mode', ['auto', 'deterministic', 'realtime'])
+def test_original_command2_sleep_allows_timer0_wake_past_masked_pending_frame_edge(paced, mode):
+    machine, now = paced
+    machine._advance_devices(None)
+    now[0] = 1_000_000_000
+    machine._advance_devices(None)
+    machine._advance_devices(None)
+    assert machine.time == 15 and machine.frame_timer.frame_pending
+    machine.elapsed_work_pacing = True
+    machine.timing_mode = mode
+    # Timer0 starts on its normal original register boundary and expires one
+    # independent phase later. FRAME remains masked and unread throughout.
+    timer0_source = machine.timers.SOURCES[0]
+    machine.irq.mask &= ~(1 << timer0_source)
+    machine.timers.write(machine.timers.BASES[0] + 0x10, 2, 0xFFFF)
+    machine.timers.write(machine.timers.BASES[0], 2, 0x880)
+    assert machine.timers.timer0_deadline() == 1
+    machine.cpu.set_reg(4, 0x060028C0)
+    machine.cpu.set_reg(5, 0x30)
+    machine.cpu.set_reg(6, 3)
+    machine.cpu.set_reg(7, 1)
+    machine.cpu.set_reg(13, 0x03070F00)
+    machine.write(0x03080152, b'\x30')
+    machine.cpu.branch(0x03C0B209)
+    machine._run_cpu(100)  # Observe the real committed sleep before board advancement.
+    idle = machine.power_idle
+    assert idle.sleeping and idle.requests == 1 and idle.wakes == 0
+    assert machine.irq.gate_depth == 1 and machine.irq.irq_pending == 0
+    assert machine.time == 15
+    context = machine.cpu.snapshot()
+    before_work = machine.timers.compare_ticks
+    assert bounded_board_ticks(machine, 1000) == 1
+    machine._advance_devices(None)
+    assert machine.time == machine.frame_timer.ticks == machine.dsp.ticks == 16
+    assert idle.wakes == 1 and not idle.sleeping
+    assert machine.cpu.snapshot() == context and machine.irq.gate_depth == 1
+    assert machine.timers.compare_ticks == before_work
+    assert machine.timers.channels[0].status == 2
+    assert machine.irq.irq_pending == 1 << timer0_source
+    assert machine.frame_timer.frame_events == 2 and machine.frame_timer.frame_pending
+    assert machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2) == 1
+    assert machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2) == 0x8000
 
 
 def test_disabled_frame_clock_keeps_armed_board_time_without_double_count(paced):

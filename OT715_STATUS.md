@@ -1,5 +1,13 @@
 # OT-715 status
 
+Run Run Run's continuing animation with dead digits/C was reproduced in elapsed
+mode: frame catch-up starved the native main loop, leaving its five-contact
+input quota stuck. Normal elapsed advancement now uses the existing CPU-phase
+opportunity bound by default; native waits/sleep keep independent devices alive.
+No firmware input checks, game logic, physical clock claims or LG code change.
+See [input starvation evidence](docs/devices/alcatel-ot715/ot715-game-responsiveness.md).
+New default OT save states require a reset; persistent NOR/settings are unchanged.
+
 Intermittent silent startup was traced to an unread action-timer expiry surviving
 the original queue replacement. It dispatched the new action0 two frames early,
 before its native callback was registered, leaving the sound driver at state2.

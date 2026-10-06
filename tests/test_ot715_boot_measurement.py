@@ -160,3 +160,15 @@ def test_restored_or_already_running_phone_cannot_claim_fresh_boot_origin(field,
     setattr(machine, field, value)
     with pytest.raises(ValueError, match='fresh reset'):
         BootMeasurement(machine).activate()
+
+
+def test_measurement_defaults_to_the_release_work_bound_with_explicit_legacy_opt_out():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / 'scripts' / 'measure_ot715_boot.py'
+    spec = importlib.util.spec_from_file_location('measure_ot715_boot_test', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.parser().parse_args(['--output', 'unused']).elapsed_work_pacing is True
+    assert module.parser().parse_args(['--output', 'unused', '--no-elapsed-work-pacing']).elapsed_work_pacing is False

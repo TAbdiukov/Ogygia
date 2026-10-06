@@ -169,8 +169,20 @@ def real_mixer(monkeypatch):
     monkeypatch.setenv('SDL_AUDIODRIVER','dummy')
     import pygame
     pygame.mixer.quit()
-    yield pygame
+    # SDL retains reservations across quit/init. Clear earlier test ownership
+    # on an empty dummy device, then let each test open its required format.
+    def clear_reservations():
+        if pygame.mixer.get_init() is None:
+            pygame.mixer.init(frequency=22050,size=-16,channels=1,buffer=256,allowedchanges=0)
+        pygame.mixer.set_reserved(0)
+
+    clear_reservations()
     pygame.mixer.quit()
+    try:
+        yield pygame
+    finally:
+        clear_reservations()
+        pygame.mixer.quit()
 
 
 @pytest.mark.parametrize('buffer_frames',[256,1024])

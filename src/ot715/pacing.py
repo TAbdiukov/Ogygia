@@ -15,7 +15,7 @@ PHASE_HZ = '5200/3'
 def bounded_board_ticks(machine, debt, *, work_ticks=None):
     """Clip elapsed catch-up at real pending events and optional CPU opportunity.
 
-    ``work_ticks`` is an experimental compatibility allowance, not committed
+    ``work_ticks`` is a compatibility allowance, not committed
     instructions or oscillator cycles. A normal CPU batch can fund only that
     many board phases. A proved device wait or native sleep passes None:
     independent devices must still complete while the CPU cannot do work.
@@ -31,7 +31,14 @@ def bounded_board_ticks(machine, debt, *, work_ticks=None):
     # Original61F2 drains a fresh coalesced cause while the handler is active.
     # Freezing that edge after acknowledgement deadlocks its C0B488 -> CF1048
     # free-counter delay. IRQ masks/gates still control CPU delivery normally.
-    limit = distance - int(timer.frame_pending) if timer.enabled else debt
+    sleeping = bool(getattr(machine, 'power_idle', None) is not None
+                    and machine.power_idle.sleeping)
+    # The original validated command2 stops CPU work, not peripheral clocks.
+    # An unread masked FRAME cause cannot prevent a different eligible source
+    # from reaching its wake deadline. Cross at most the next edge/deadline,
+    # preserving the one-bit frame latch and all native mask/gate semantics.
+    limit = (distance - int(timer.frame_pending and not sleeping)
+             if timer.enabled else debt)
     wait = machine.pending if hasattr(machine, 'pending') else None
     if (wait and wait[0] == 'device_wait' and wait[1].get('source') == 'dsp_snapshot'
             and machine.dsp.frame_requested and machine.dsp.frame_due is not None

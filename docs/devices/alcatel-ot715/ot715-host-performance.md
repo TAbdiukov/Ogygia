@@ -29,8 +29,9 @@ modeled seconds**, first nonblank4.957/3.551, audio begin6.859/5.517 and native
 completion10.420/8.568. Animation ended10.441/8.585. These elapsed stages remain
 far from the real-phone target; the clock artwork/service wait is not repaired
 by a host optimization. No CPU work allowance, score timing or peripheral
-deadline was changed. The [elapsed opportunity experiment](ot715-elapsed-cpu-opportunities.md)
-remains non-default.
+deadline was changed in that historical trial. The later
+[elapsed opportunity correction](ot715-game-responsiveness.md) is now the default
+to prevent game/input starvation; it is distinct from these host optimizations.
 
 A default-path confirmation before the context-only bus fallback repair reached Home at
 **29.320 host /24.158 modeled seconds**, with 28.766 process CPU seconds at

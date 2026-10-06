@@ -41,24 +41,64 @@ def test_key_resource_layout_version_is_device_local():
     assert lg_state.VERSION == 1
 
 
-def test_nondefault_elapsed_work_pacing_has_separate_archive_identity_and_roundtrips(guarded, tmp_path):
+def test_default_elapsed_work_pacing_has_separate_archive_identity_from_legacy_and_roundtrips(guarded, tmp_path):
     machine, _ = guarded
     default = state.configuration(machine)
-    assert 'elapsed_work_pacing' not in default
-    machine.elapsed_work_pacing = True
-    enabled = state.configuration(machine)
-    assert enabled == {**default, 'elapsed_work_pacing': True}
-    path = tmp_path / 'experimental-elapsed-work.ppst'
+    assert machine.elapsed_work_pacing is True
+    assert default['elapsed_work_pacing'] is True
+    path = tmp_path / 'default-elapsed-work.ppst'
     save_state(machine, path)
     clone = load_state(machine, path)
     try:
         assert clone.elapsed_work_pacing is True
-        assert state.configuration(clone) == enabled
+        assert state.configuration(clone) == default
     finally:
         state.dispose(clone)
     machine.elapsed_work_pacing = False
+    legacy = state.configuration(machine)
+    assert legacy == {key: value for key, value in default.items()
+                      if key != 'elapsed_work_pacing'}
     with pytest.raises(ValueError, match='different device, firmware, CPU/backend version or configuration'):
         load_state(machine, path)
+    legacy_path = tmp_path / 'legacy-elapsed-work.ppst'
+    save_state(machine, legacy_path)
+    clone = load_state(machine, legacy_path)
+    try:
+        assert clone.elapsed_work_pacing is False
+        assert state.configuration(clone) == legacy
+    finally:
+        state.dispose(clone)
+    machine.elapsed_work_pacing = True
+    with pytest.raises(ValueError, match='different device, firmware, CPU/backend version or configuration'):
+        load_state(machine, legacy_path)
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+def test_elapsed_policy_fractional_cpu_accounting_and_unspent_host_debt_roundtrip(guarded, tmp_path, enabled):
+    from dataclasses import replace
+    from ot715.clock import VirtualClock
+
+    machine, _ = guarded
+    machine.elapsed_work_pacing = enabled
+    machine.profile = replace(machine.profile, cpu_slice_divisor=3, cpu_work_scale='4/3')
+    machine.virtual_clock = VirtualClock(work_scale='4/3', slice_divisor=3)
+    assert machine.virtual_clock.next_budget(1000, 0x10) == 2666
+    assert machine.virtual_clock.advance_slice(1) == 0
+    machine._board_tick_debt = 137
+    before = machine.virtual_clock.snapshot()
+    assert before['work_remainder'] == 6 and before['phase_remainder'] == 1
+    path = tmp_path / 'fractional-work.ppst'
+    save_state(machine, path)
+    clone = load_state(machine, path)
+    try:
+        assert clone.elapsed_work_pacing is enabled
+        assert clone.virtual_clock.snapshot() == before
+        assert clone._board_tick_debt == 137
+        assert clone.virtual_clock.next_budget(1000, 0x10) == machine.virtual_clock.next_budget(1000, 0x10)
+        assert clone.virtual_clock.advance_slice(2) == machine.virtual_clock.advance_slice(2) == 1
+        assert clone.virtual_clock.snapshot() == machine.virtual_clock.snapshot()
+    finally:
+        state.dispose(clone)
 
 
 @pytest.mark.parametrize('value', [0, 1, None, 'true'])

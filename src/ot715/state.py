@@ -84,6 +84,9 @@ def configuration(machine):
         value.pop('sound_diagnostics')
     if type(machine.elapsed_work_pacing) is not bool:
         raise ValueError('OT715 elapsed CPU work pacing selection must be boolean')
+    # Retain the pre-fix identity for explicitly selected legacy diagnostics.
+    # An old unbounded archive must not silently change its in-flight timing
+    # policy when loaded by the now-bounded default constructor.
     if machine.elapsed_work_pacing:
         value['elapsed_work_pacing'] = True
     if type(machine.native_irq_gate) is not bool:

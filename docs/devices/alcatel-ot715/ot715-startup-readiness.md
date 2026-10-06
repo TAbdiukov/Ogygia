@@ -83,13 +83,20 @@ transactions remain strict. Whole-phone comparison results belong in
 [host performance](ot715-host-performance.md), separately from microbenchmarks.
 
 In elapsed mode a slow host can advance several peripheral phases for one
-CPU-work quantum. A non-default `--elapsed-work-pacing` diagnostic bounds
+CPU-work quantum. The now-default `--elapsed-work-pacing` policy bounds
 ordinary catch-up by existing fractional CPU opportunities while allowing
 independent devices to progress during genuine waits/sleep. One fresh trial
 reached Home at **5.461 modeled / 72.032 host seconds**. Audio began at
 1.621 modeled / 14.076 host seconds and completed at 4.673 / 56.866.
-This improves the modeled timeline while making wall presentation worse;
-it is not promoted and does not solve host throughput.
+That historical trial improves the modeled timeline while making the real-time
+display/audio experience slower; it did not independently justify promotion or
+solve host throughput. Modeled seconds are time inside the phone; host seconds
+are actual waiting time measured by the computer. A 5.461 / 72.032 result means
+the phone's modeled 5.461-second boot took about 72 real seconds. Bounding
+catch-up restores CPU/peripheral balance and responsive keys; it does not make
+host instruction execution faster and can stretch animation on a slow host.
+The later [game starvation reproduction](ot715-game-responsiveness.md)
+establishes the correctness reason for promoting the bound.
 
 Guarded original-load host batching is now enabled on the supported OT path
 after whole-phone equivalence/speed checks; `--no-native-irq-gate` disables it

@@ -1,0 +1,134 @@
+# OT-715 game input starvation
+
+Run Run Run could continue animating while ignoring both physical digits and C.
+The failure is in the OT elapsed-time scheduling policy, before game-specific
+input. Direct typing is disabled in these reproductions.
+
+## Original producer and rejected consumer
+
+The native main loop at `03C255D0..03C255D6` increments halfword `03084DF0`.
+Its preceding `03C419D0(28)` refreshes a RAM timeout; it is not a scheduler wait.
+Key producer `03C0A8CA` compares that epoch with halfword `030800A0` and resets
+byte `030800A2` only when the epoch changes. Five contacts are admitted within
+one epoch. Later contacts reach the original rejection store at `03C0A8EC`.
+This is genuine firmware behavior and applies to C as well as game digits.
+
+An actual SDL mouse run in elapsed mode advanced 504 board phases after 64 CPU
+batches, then approximately eight phases per batch. Eligible frame interrupts
+kept the higher-priority firmware work runnable; sampled PCs repeatedly ended
+at IRQ vector18. The main-loop epoch stopped advancing. No power-idle request
+occurred during the stuck gameplay, so this was not a missing wake producer.
+
+The same complete gameplay checkpoint, original code and unpaced contacts pass
+in deterministic mode. Clearing all initial host debt also reproduces the
+elapsed failure, excluding a historical checkpoint backlog as its sole cause.
+
+| Instrumented raw-contact trial | Epoch progress | Admitted / attempted | Outcome |
+| --- | --- | --- | --- |
+| Previous elapsed policy, restored debt | 11 increments, then stuck | 6 / 13 | Digits and held C rejected |
+| Previous elapsed policy, initial debt zero | 45 increments, then stuck | 6 / 13 | Same rejection |
+| CPU-opportunity bound, restored debt | 2,244 increments | 13 / 13 | Native input remains admitted |
+
+These are attribution runs, not release-speed benchmarks. Their capture paths
+are under ignored `artifacts/devices/alcatel-ot715/runrunrun-controls-20261006/`.
+Firmware SHA256 is
+`00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
+The baseline revision is `a7f4978`.
+
+## Correction and boundaries
+
+`OT715Machine` now defaults to `elapsed_work_pacing=True`. Normal elapsed
+catch-up is limited by the existing fractional CPU-phase opportunity, just as
+in deterministic execution. Pending frame causes and earlier device deadlines
+still take precedence. Proved device waits and native command2 sleep allow
+independent devices to progress without crediting CPU work. Headless sleep
+also advances its wake-producing peripherals rather than freezing them.
+During proved CPU sleep, a masked unread frame cause remains coalesced while
+independent time crosses the next edge/deadline. It cannot freeze a different
+eligible Timer0/UART wake. Normal runnable-CPU clipping remains unchanged.
+
+No keypad quota, guest branch, task priority, IRQ acknowledgement, firmware
+timer period, CPU selector ratio or instruction allowance is changed. No new
+physical ARM frequency is claimed. A slow host can still stretch guest
+progression and audio/display presentation; this correction prevents that
+throughput shortage from making input permanently unusable.
+
+The explicit false constructor selection and measurement-tool
+`--no-elapsed-work-pacing` retain the previous policy for diagnosis. Complete
+states record and require matching timing policies; new default OT save states
+must be made after a reset. Persistent NOR/settings are unchanged. LG machine,
+generic CPU and shared host input code are untouched.
+
+## Reproduction and focused validation
+
+`scripts/validate_ot715_game_responsiveness.py` accepts an external current
+game checkpoint or `--home-checkpoint` and navigates the original Games menu.
+The launcher Down/Up action selects Run Run Run/Killer Expo using byte
+`030DA064`; framework state40 alone cannot identify the selected game.
+Use `--checkpoint-work legacy` for a pre-correction archive or `bounded` for
+a new default archive. `--compare-legacy --clear-host-debt` distinguishes the
+previous policy without altering guest RAM. The default trial uses both timing
+modes and 12 unpaced contacts split between mouse and numpad, with Direct
+typing off. Setup navigation may wait for admission; tested contacts never do.
+
+For example, with an external pre-correction running-game checkpoint:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/validate_ot715_game_responsiveness.py `
+  --firmware C:\firmware\ot715.dat --checkpoint C:\checkpoints\runrun.ppst `
+  --checkpoint-work legacy --compare-legacy --clear-host-debt `
+  --output artifacts/devices/alcatel-ot715/game-input-trial
+```
+
+Final-source Run Run Run trials in both modes admit all 13 contacts including C,
+reject none, complete all 12 game-handler returns and continue rendering.
+Original `03EEE620` changes player `030E48FC+8` to 1 for physical 6 and 0 for 4;
+the caller commits at `03EEC704`. Long C reaches the original Home view even
+though the now-inactive framework state byte may still contain40. Source and
+external firmware hashes match before/after; protected NOR remains unchanged.
+This proves C exits gameplay. Full native power-off is a separate existing
+boundary: terminal DSP power command0001 remains unsupported; this change
+does not turn that guard into unconditional shutdown success.
+
+The final three-file timing/archive/native-delay run passes 79 tests with the
+external firmware and no skips. The separate SDL input-mapping tool run passes
+11 tests. Masked-frame/Timer0 tests execute the original command2 store, keep
+CPU/gate state intact, and wake at the register-driven Timer0 deadline. The
+initial broader run was interrupted for that last correction; it is not an
+all-green full run. It also exposed an existing SDL reservation leak in a test
+fixture. Only that fixture cleanup changed; the corrected ordered audio group
+passes 103 checks, with production audio untouched.
+
+Both Debug and Release build/install and staged/installed runtime self-tests
+pass. Their frozen OT machine, pacing and state modules compare equal to the
+final source compiled at the corresponding optimization level. Both installed
+executables pass OT OS-bootstrap and LG GUI-entry smokes using external images.
+
+The final-source fresh-reset milestone validator also passes native Killer
+Expo initialization, update/render and the controlled physical-digit movement
+comparison. Physical Tools → Settings → Languages navigation writes English
+through the original NOR path (`622B=01`, `6205=04`). A separate process starts
+at PC/time zero, loads only saved NOR deltas and retrieves the setting through
+the original getters and menu. Source, configuration and external image hashes
+remain unchanged. The private report is `native-milestones-final/summary.json`
+under the capture directory above.
+
+The complete 6,891-item run with both external firmware paths finished with
+**6,856 passed, 6 failed and 29 skipped** in 2,332.98 seconds. This is not an
+all-green full run. Five failures used stale fixtures collected before their
+correction: the shared unsupported-typing case assumed OT had no text adapter,
+and four isolated IRQ cases omitted the now-required adapter. The remaining
+LG native SMS test exhausted its 50-second host budget before reaching idle,
+with no emulator exception and no text input yet requested. No LG production
+code or timeout was changed. A separate final rerun of all three affected files
+passes **37 tests in 40.69 seconds**, including original LG SDL/Unicode editor
+entry. The full-run result and passing rerun remain separate evidence.
+
+Logs and final frozen-module/package checks are under ignored
+`artifacts/shared/game-input-final-review/`. Quiet paired boot-speed measurements
+were not repeated here: the demonstrated improvement is admission of physical
+input and native C exit, not a faster host boot or a physical CPU-clock result.
+
+See [elapsed accounting](ot715-elapsed-cpu-opportunities.md),
+[original game controls](ot715-games-ui-progress.md) and
+[native milestone validation](ot715-milestone-validation.md).

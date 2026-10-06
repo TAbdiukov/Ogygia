@@ -116,6 +116,10 @@ OT's `timing_mode` host setting chooses Auto (elapsed time in a window,
 deterministic headlessly), Realtime or Deterministic. `native_poll_cache=false`
 disables its guarded DSP/IRQ read acceleration for diagnosis. These OT settings do
 not establish a physical ARM frequency; host CPU capacity can still limit pace.
+OT elapsed catch-up now preserves CPU work opportunities so frame work cannot
+starve game keys or held C; see [input timing](docs/devices/alcatel-ot715/ot715-game-responsiveness.md).
+Create new OT save states after reset for this timing policy; persistent phone
+settings remain usable.
 For repeatable stage timings and bounded CPU-work experiments, see
 [OT startup measurement](docs/devices/alcatel-ot715/ot715-boot-measurement.md).
 The default work allowance remains unchanged; experimental scales are not MHz.

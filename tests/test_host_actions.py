@@ -1,5 +1,6 @@
 """Host menus show device instructions and retire a phone before ROM launch."""
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -248,7 +249,10 @@ def test_ot_c_and_phone_are_at_down_level(ui):
     assert buttons['back'].top > buttons['up'].top
 
 
-def test_global_allow_any_is_opt_in_and_unsupported_ot_typing_explains_it(ui):
+def test_global_allow_any_is_opt_in_and_unsupported_device_typing_explains_it(ui):
+    # OT now has a native text adapter. Exercise the shared unsupported-device
+    # route explicitly instead of assuming every OT window lacks that adapter.
+    ui.spec = replace(ui.spec, text_input_supported=False)
     assert not ui.allow_any
     click(ui, ui.menu_tabs['emulation'])
     click(ui, ui.menu_items['allow_any'])
@@ -260,7 +264,9 @@ def test_global_allow_any_is_opt_in_and_unsupported_ot_typing_explains_it(ui):
     ui.rebind(SimpleNamespace(frames={}), Keypad())
     assert ui.allow_any
     # A supported physical contact continues to work while the hack is enabled.
-    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_2))
+    # Numpad remains the physical phone keypad even with Direct typing on.
+    ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, key=ui.pg.K_KP8,
+                                     scancode=ui.pg.KSCAN_KP8))
     ui.pump()
     assert ui.keypad.held_keys == {'2'}
 

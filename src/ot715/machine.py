@@ -37,12 +37,14 @@ class OT715Machine(CoreMachine):
     def __init__(self, firmware, *, trace=None, stop_at=None, native_hooks='auto',
                  output_dir=None, profile=None, nvram=None, fresh_nvram=False,
                  read_only_nvram=False, audio_config=None, sparse_code_hooks=True,
-                 elapsed_work_pacing=False, native_irq_gate=True,
+                 elapsed_work_pacing=True, native_irq_gate=True,
                  native_poll_cache_enabled=True):
         if type(elapsed_work_pacing) is not bool:
             raise ValueError('OT715 elapsed CPU-work pacing selection must be boolean')
-        # Experimental board/CPU opportunity coupling; defaults deliberately
-        # retain the established elapsed policy until native A/B validation.
+        # Keep normal elapsed catch-up within the configured CPU opportunity.
+        # Otherwise slow hosts repeatedly run frame/UI work before the native
+        # main loop can advance its input epoch, permanently rejecting keys.
+        # False retains the preceding policy for explicit diagnostic A/B runs.
         self.elapsed_work_pacing = elapsed_work_pacing
         if type(native_irq_gate) is not bool:
             raise ValueError('OT715 native IRQ-gate selection must be boolean')
@@ -591,11 +593,11 @@ class OT715Machine(CoreMachine):
             if self.host_clock is None:
                 self.host_clock = HostTickClock(PHASE_HZ)
             self._board_tick_debt += self.host_clock.advance(True)
-            # Default elapsed pacing may advance several phases for one CPU
-            # batch. This non-default experiment bounds normal catch-up by
-            # the same fractional work-phase accounting as deterministic
-            # execution. Independent devices may progress during real waits;
-            # no retrospective instruction burst is credited after wake-up.
+            # Bound normal catch-up by the same fractional work-phase
+            # accounting as deterministic execution. Host time cannot create
+            # eight phases of foreground/IRQ work for one phase of CPU work.
+            # Independent devices progress during real waits/sleep; no unused
+            # CPU allowance is banked into a burst after wake-up.
             opportunity = (work_ticks if self.elapsed_work_pacing
                            and not waiting and not sleeping else None)
             board_ticks = bounded_board_ticks(self, self._board_tick_debt,
@@ -611,8 +613,10 @@ class OT715Machine(CoreMachine):
             # A proved native busy load can yield CPU work while its independent
             # NOR deadline progresses. No CPU/calibration allowance is banked;
             # deterministic event steps still stop at intervening board causes.
+            # Native command2 sleep also leaves peripherals running headlessly.
+            # Giving a sleeping CPU zero work must not freeze its wake producer.
             board_ticks = (bounded_board_ticks(self, self.profile.ticks_per_quantum)
-                           if nor_wait else work_ticks)
+                           if nor_wait or self.elapsed_work_pacing and sleeping else work_ticks)
         self.time += board_ticks
         # Timer1/0910c retains CPU-work calibration time. Independent timer0 board
         # pacing changes only its domain, keeping the existing count policy,
@@ -729,10 +733,10 @@ class OT715Machine(CoreMachine):
                     host_pacing=dict(mode=self.timing_mode, pending_board_ticks=self._board_tick_debt,
                                      clock=self.host_clock.snapshot() if self.host_clock else None,
                                      elapsed_work_pacing=self.elapsed_work_pacing,
-                                     work_policy=('experimental board catch-up bounded by CPU phase allowance; '
+                                     work_policy=('board catch-up bounded by CPU phase allowance; '
                                                   'wait/sleep advance independent devices without work credit'
                                                   if self.elapsed_work_pacing else
-                                                  'established elapsed board catch-up independent of CPU batches')),
+                                                  'legacy diagnostic elapsed catch-up independent of CPU batches')),
                     polling_cache=self.poll_reads.snapshot(),
                     irq_gate_reads=(self.irq_gate_reads.snapshot() if self.irq_gate_reads is not None
                                     else {'enabled': False}),

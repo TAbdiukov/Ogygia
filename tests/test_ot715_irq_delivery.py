@@ -34,6 +34,9 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     machine.timing_mode, machine.host_clock = 'deterministic', None
     machine.at_interfaces = None
     machine.elapsed_work_pacing = False
+    # This isolated arbitration fixture has no firmware/editor. The normal
+    # machine now owns a text adapter, disabled here without guest injection.
+    machine.text_input = SimpleNamespace(maybe_start=lambda: None, active=False)
     machine.poll_reads = SimpleNamespace(flush=lambda: None,
                                          begin_slice=lambda **kwargs: None)
     machine.nor_poll_wait = SimpleNamespace(begin_slice=lambda **kwargs: None,

@@ -1,4 +1,4 @@
-"""Experimental CPU opportunity bounds preserve independent event deadlines."""
+"""CPU opportunity bounds preserve foreground work and independent deadlines."""
 from types import SimpleNamespace
 
 import pytest
@@ -54,19 +54,19 @@ def make_board(*, experimental=True, divisor=1, scale=1):
     return machine, now
 
 
-def test_experiment_is_not_the_machine_constructor_default():
+def test_cpu_opportunity_pacing_is_the_ot_machine_constructor_default():
     import inspect
-    assert inspect.signature(OT715Machine).parameters['elapsed_work_pacing'].default is False
+    assert inspect.signature(OT715Machine).parameters['elapsed_work_pacing'].default is True
 
 
 @pytest.mark.parametrize('value', [0, 1, None, 'true', 1.5])
-def test_experimental_selection_requires_a_boolean_before_loading_image(value):
+def test_cpu_opportunity_selection_requires_a_boolean_before_loading_image(value):
     with pytest.raises(ValueError, match='selection must be boolean'):
         OT715Machine(None, elapsed_work_pacing=value)
 
 
 @pytest.mark.parametrize('enabled,phases', [(False, 8), (True, 1)])
-def test_normal_work_opportunity_bounds_only_experimental_elapsed_catchup(enabled, phases):
+def test_normal_work_opportunity_bounds_default_elapsed_catchup_and_preserves_legacy(enabled, phases):
     machine, _ = make_board(experimental=enabled)
     before = machine.timers.compare_ticks
     machine._advance_devices(None)
@@ -75,6 +75,24 @@ def test_normal_work_opportunity_bounds_only_experimental_elapsed_catchup(enable
     assert machine.timers.compare_ticks == before + 1
     assert machine._board_tick_debt == 1733 - phases
     assert machine.timers.counter == phases * 6144 // 325
+
+
+def test_repeated_frame_acknowledgements_cannot_spend_host_debt_as_extra_cpu_opportunities():
+    machine, _ = make_board()
+    before_work = machine.timers.compare_ticks
+    for step in range(1, 65):
+        if machine.frame_timer.frame_pending:
+            assert machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2) == 1
+        previous = machine.time
+        # The existing selector relationship and requested work stay unchanged.
+        assert machine.virtual_clock.next_budget(1000, 0x10) == 6000
+        machine._advance_devices(None)
+        assert machine.time - previous == 1
+        assert machine.timers.compare_ticks == before_work + step
+        assert machine.time == machine.frame_timer.ticks == step
+        assert machine._board_tick_debt == 1733 - step
+    assert machine.frame_timer.frame_events == 8
+    assert machine.frame_timer.frame_pending
 
 
 def test_split_work_preserves_fractional_phase_rate_and_selector_ratio():
@@ -152,6 +170,42 @@ def test_deterministic_mode_does_not_use_elapsed_opportunity_limit():
     machine.timing_mode = 'deterministic'
     machine._advance_devices(None)
     assert machine.time == 1 and machine._board_tick_debt == 0
+
+
+@pytest.mark.parametrize('mode', ['auto', 'deterministic'])
+def test_headless_native_sleep_keeps_independent_devices_progressing_without_cpu_work(mode):
+    machine, _ = make_board()
+    machine.timing_mode = mode
+    machine.power_idle.sleeping = True
+    before_work = machine.timers.compare_ticks
+    machine.dsp.frame_requested, machine.dsp.frame_due = True, 1
+    machine._advance_devices(None)
+    assert machine.time == machine.frame_timer.ticks == machine.dsp.ticks == 1
+    assert machine.timers.compare_ticks == before_work
+    assert machine.virtual_clock.phase_remainder == 0
+    assert machine._board_tick_debt == 0
+
+
+@pytest.mark.parametrize('mode', ['auto', 'deterministic', 'realtime'])
+def test_native_sleep_does_not_freeze_timer0_behind_an_unconsumed_frame_cause(mode):
+    machine, _ = make_board()
+    for _ in range(15):
+        machine._advance_devices(None)
+    assert machine.time == 15 and machine.frame_timer.frame_pending
+    machine.timing_mode = mode
+    machine.power_idle.sleeping = True
+    machine.timers.timer0_board_clock = True
+    timer0 = machine.timers.channels[0]
+    timer0.control, timer0.counter, timer0.compare[0] = 0x880, 1, 0
+    assert machine.timers.timer0_deadline() == 1
+    before_work = machine.timers.compare_ticks
+    machine._advance_devices(None)
+    assert machine.time == machine.frame_timer.ticks == machine.dsp.ticks == 16
+    assert timer0.status == 2 and machine.timers.timer0_deadline() is None
+    assert machine.timers.compare_ticks == before_work
+    assert machine.frame_timer.frame_events == 2 and machine.frame_timer.frame_pending
+    assert machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2) == 1
+    assert machine.frame_timer.read(machine.frame_timer.FRAME_STATUS, 2) == 0x8000
 
 
 @pytest.mark.parametrize('ticks', [-1, True, False, '1', 1.5])

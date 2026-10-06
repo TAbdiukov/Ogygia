@@ -16,7 +16,8 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [Fresh-reset service waits and startup clock artwork](ot715-startup-readiness.md).
 - [Early peripheral starts and later native validation audit](ot715-early-start-audit.md).
 - [Experimental guarded native IRQ-gate read filter](ot715-native-irq-gate-read-filter.md).
-- [Experimental elapsed CPU opportunities](ot715-elapsed-cpu-opportunities.md).
+- [Elapsed CPU opportunities](ot715-elapsed-cpu-opportunities.md).
+- [Run Run Run input starvation and held-C correction](ot715-game-responsiveness.md).
 - [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
 - [OT-715 local test SIM controls](ot715-local-sim-controls.md).
 - [Alcatel OT-715 bring-up evidence](ot715-bringup.md).

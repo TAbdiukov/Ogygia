@@ -60,8 +60,8 @@ def parser():
     result.add_argument('--meter', action='store_true', help='Instrumented committed work; separate from release wall benchmarks')
     result.add_argument('--causal', action='store_true', help='Passive sampled device timeline and complete event/wait counts; use deterministic mode for repeatable attribution')
     result.add_argument('--legacy-observers', action='store_true')
-    result.add_argument('--elapsed-work-pacing', action='store_true',
-                        help='Non-default CPU phase-opportunity experiment; not a host-speed or MHz setting')
+    result.add_argument('--elapsed-work-pacing', action=argparse.BooleanOptionalAction, default=True,
+                        help='Bound normal elapsed advancement by CPU phase opportunities (default on); disable only for legacy A/B diagnosis')
     result.add_argument('--native-irq-gate', action=argparse.BooleanOptionalAction, default=True,
                         help='Original IRQ-gate callback batching (default on; disable for reference measurements)')
     result.add_argument('--max-wall', type=float, default=120)

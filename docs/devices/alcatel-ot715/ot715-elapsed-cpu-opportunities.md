@@ -1,4 +1,9 @@
-# OT-715 elapsed CPU opportunity experiment
+# OT-715 elapsed CPU opportunities
+
+As of October6, the bounded policy is the OT default following a reproducible
+native game-input starvation failure. See [causal evidence and validation](ot715-game-responsiveness.md).
+The earlier experiment below remains useful history; its unbounded reference
+is now an explicit diagnostic selection, not the release default.
 
 The established interactive pacer can advance several board phases after one
 CPU work batch. A passive October 5 cold reset reached 42,016 phases in 7,403
@@ -14,11 +19,11 @@ or 6,000 at selector `0010`. It does not establish electrical ARM frequency or p
 this difference causes every slow startup stage. Fresh NOR formatting and host
 MMIO cost are separate contributors that require isolated measurement.
 
-## Non-default experiment
+## CPU opportunity bound
 
 `OT715Machine(..., elapsed_work_pacing=True)` bounds **normal** elapsed board
 catch-up by the phase allowance already computed by `VirtualClock.advance_slice`.
-The default remains `False`. With default batching, one normal CPU allowance may
+The default is now `True`. With default batching, one normal CPU allowance may
 advance at most one board phase; split batches retain the existing fractional
 phase remainder. Work scaling and the provisional selector 6:1 relationship are
 applied once, exclusively to CPU instruction allowances.
@@ -35,18 +40,19 @@ This is a **maximum board-advance bound**, not a cycle model or a guaranteed
 committed instruction rate. The CPU can still execute between host tick arrivals.
 It may expose host under-throughput as slow guest progression and audio/display
 misalignment instead of allowing independent peripherals to outrun CPU work.
-It does not make a slow host execute faster. Promotion requires uninterrupted
-fresh-reset A/B measurements, native calibration/service/audio/IRQ validation,
-and host audio alignment; component tests alone are insufficient.
+It does not make a slow host execute faster. Native boot, input, audio lifecycle
+and save-state validation remain necessary; component tests alone are
+insufficient. Host audio/display alignment is a separate unresolved limitation
+when guest progression cannot keep up with wall time.
 
-The machine snapshot records the experimental selection and work policy.
-Save-state configuration identity must distinguish the non-default selection,
+The machine snapshot records the selection and work policy.
+Save-state configuration identity distinguishes bounded and legacy selections,
 and restoration retains the existing integer/fractional clock state.
 See [virtual-clock policy](ot715-virtual-clock.md),
 [elapsed event boundaries](ot715-elapsed-frame-boundary.md), and
 [host performance](ot715-host-performance.md).
 
-## Focused validation
+## Earlier experiment validation
 
 The 19 standalone accounting tests cover the default/experimental distinction,
 fractional batching, selector transitions, requested versus abbreviated work,
@@ -61,7 +67,7 @@ The uninterrupted experimental fresh reset reached native Home in 5.461 guest
 seconds but 72.032 host seconds. Startup audio began at 1.621 guest/14.076 host
 seconds and ended at 4.673 guest/56.866 host seconds. Thus its score retained
 the established guest duration while host audio/display delivery lagged. This
-trial does not justify promotion: bounding guest advancement exposes host
-throughput limits and does not itself accelerate execution. The selection stays
-non-default; these elapsed results are distinct from subsequent unthrottled
-host-performance trials.
+trial alone did not justify promotion: bounding guest advancement exposes host
+throughput limits and does not itself accelerate execution. The later native
+input failure establishes a separate correctness reason for using the bound.
+These elapsed results remain distinct from unthrottled host-performance trials.
