@@ -1,5 +1,37 @@
 # OT-715 status
 
+Film/Mozart's short notes followed by long silences were caused by host CPU
+throughput and finite host clips ending before the original tone register was
+disabled. Native divider values and countdowns were correct. Live IAL output
+now follows original register ownership; notes are not preplayed or sped up.
+The OT compatibility instruction allowance is now half the former value,
+retaining the sixfold selector relation and bounded elapsed input policy.
+Physical ARM MHz remains unknown, and host execution can still run below real
+time. Create new OT save states after reset under these defaults, or explicitly
+select scale1 for matching older states. Persistent NOR is unchanged.
+See [pacing diagnosis and validation](docs/devices/alcatel-ot715/ot715-ringtone-pacing.md).
+Pre-LCD quiet Home measurements improve from64.9 host seconds at the former allowance
+to29.0–41.2 with the selected half allowance and guarded repeated-store filter.
+Selected-half guest Home is6.306 seconds; live Film/Mozart preview spans roughly halve,
+and enabled tones remain audible past predicted finite-clip EOF. Native game,
+physical100-key/held-C, cold-process English persistence and startup STOP/RELEASE
+pass. Pre-LCD Debug/Release packages and both-device boot smokes pass. Host throughput
+and startup audio/display wall synchronization remain incomplete.
+
+OT display observation now avoids dirty captures for identical LCD pixels and
+reuses normalization of unchanged, still-owned native GUI buffers. Firmware
+stores, LCD masks/cursor/history and guest timing remain intact; host caches
+are rebuilt after save/load. See [display evidence](docs/devices/alcatel-ot715/ot715-display-input.md).
+Four actual Windows/WASAPI boot trials preserve guest and pixel state: median
+Home23.780 seconds before versus23.935 after, so no whole-boot improvement is
+established. Optimized trials span21.614–26.255 host seconds. The isolated
+duplicate-observation workload is4.24 times faster; the phone as a whole is not.
+Final-source native game/input/persistence, Debug/Release runtime tests and
+both-device package smokes pass. The final partitioned full suite reports
+6,965 passed,29 skipped and two LG host-deadline failures under load; both
+unchanged LG cases pass separately when rerun quietly. Detailed scopes and
+remaining host timing limitations are recorded in the pacing evidence above.
+
 Run Run Run's continuing animation with dead digits/C was reproduced in elapsed
 mode: frame catch-up starved the native main loop, leaving its five-contact
 input quota stuck. Normal elapsed advancement now uses the existing CPU-phase
@@ -151,7 +183,7 @@ are unchanged; the evidence page records this limitation separately.
 Timer0 board time and diagnostic sound HLE remain **on**. The original Timer0
 initializer already enables its counter early; the preceding correction changed
 its time domain, not its start. Timer1 calibration and Timer2 retain separate
-work-domain policies. CPU allowance remains 1,000/6,000 requested instructions
+work-domain policies. The selected CPU allowance is500/3,000 requested instructions
 per phase with the provisional sixfold selector relation; this is not MHz.
 
 The new source-zero acknowledgment policy preserves causes arriving after the
@@ -276,7 +308,8 @@ and unproved requests remain strict. Home long-C shutdown liveness is unproven.
 The shared menu supports firmware opening, per-device language guidance,
 separate SIM insertion/ejection, reset, numpad arrangement, optional host rotation
 and five save-state slots (F2 save/F3 next/F4 load). OT C/Phone sit beside Down.
-Allow any input defaults off; OT native direct typing remains unestablished.
+Direct typing defaults off; OT uses guarded original text-widget insertion,
+cursor commit and rendering. See [native typing](docs/devices/alcatel-ot715/ot715-direct-typing.md).
 
 ## Earlier validation
 

@@ -54,6 +54,8 @@ class HostAudio:
         self._owns_mixer = False
         self._sample_transitions = None
         self._sample_transitions_checked = False
+        self._oscillators = None
+        self._oscillators_checked = False
         self._writer = None
         self._dump_failed = False
         self.wav_path = self.output / 'audio.wav'
@@ -70,6 +72,8 @@ class HostAudio:
     def _prune_fading(self):
         if self._sample_transitions is not None:
             self._sample_transitions.reap()
+        if self._oscillators is not None:
+            self._oscillators.reap()
         # SDL channel indices are recyclable. A retained wrapper must never
         # stop a newer sound that has since acquired the same mixer slot.
         self._fading_channels[:] = [(playing, sound) for playing, sound in self._fading_channels
@@ -88,8 +92,10 @@ class HostAudio:
             playing.stop()
             return
         try:
-            if not (self._sample_transitions is not None
-                    and self._sample_transitions.release(playing, sound, transition_ms)):
+            if not ((self._oscillators is not None
+                    and self._oscillators.release(playing, sound, transition_ms))
+                    or (self._sample_transitions is not None
+                    and self._sample_transitions.release(playing, sound, transition_ms))):
                 playing.fadeout(transition_ms)
         except Exception:
             playing.stop()
@@ -150,20 +156,23 @@ class HostAudio:
         playing.play(sound, fade_ms=transition_ms)
         return playing
 
+    def _open_mixer(self):
+        if self._mixer is None:
+            import pygame
+            self._mixer = pygame.mixer
+            if self._mixer.get_init() is None:
+                self._mixer.init(frequency=self.sample_rate, size=-16, channels=1,
+                                 buffer=self.config.get('buffer_frames', 512), allowedchanges=0)
+                self._owns_mixer = True
+            self.driver = self._mixer.get_driver()
+            self.backend = 'pygame.mixer'
+            self.trace('audio', 'device_open', driver=self.driver, format=self._mixer.get_init())
+
     def _play(self, pcm, channel, *, transition_ms=0):
         if not self.config['playback'] or self.backend == 'unavailable':
             return
         try:
-            if self._mixer is None:
-                import pygame
-                self._mixer = pygame.mixer
-                if self._mixer.get_init() is None:
-                    self._mixer.init(frequency=self.sample_rate, size=-16, channels=1,
-                                     buffer=self.config.get('buffer_frames', 512), allowedchanges=0)
-                    self._owns_mixer = True
-                self.driver = self._mixer.get_driver()
-                self.backend = 'pygame.mixer'
-                self.trace('audio', 'device_open', driver=self.driver, format=self._mixer.get_init())
+            self._open_mixer()
             self._prune_fading()
             previous = self.channels.pop(channel, None)
             previous_transition = self._channel_transitions.pop(channel, 0)
@@ -197,7 +206,7 @@ class HostAudio:
             self.backend = 'unavailable'
             self._error('playback', error)
 
-    def _emit(self, pcm, *, source, channel, transition_ms=0, **details):
+    def _emit(self, pcm, *, source, channel, transition_ms=0, play=True, **details):
         if self.closed or not self.config['enabled'] or self.config['volume'] == 0:
             self.counts['muted'] += 1
             return False
@@ -225,10 +234,11 @@ class HostAudio:
             except (OSError, wave.Error) as error:
                 self._dump_failed = True
                 self._error('wav_dump', error)
-        if transition_ms:
-            self._play(pcm, channel, transition_ms=transition_ms)
-        else:
-            self._play(pcm, channel)
+        if play:
+            if transition_ms:
+                self._play(pcm, channel, transition_ms=transition_ms)
+            else:
+                self._play(pcm, channel)
         return True
 
     def key(self, code, action):
@@ -286,7 +296,8 @@ class HostAudio:
         return self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
                                   max_seconds=60, transition_ms=transition_ms)
 
-    def _firmware_pcm(self, pcm, sample_rate, *, channel, level, max_seconds, transition_ms=0):
+    def _firmware_pcm(self, pcm, sample_rate, *, channel, level, max_seconds, transition_ms=0,
+                      play=True, host_playback=None):
         if not isinstance(pcm, (bytes, bytearray)) or len(pcm) % 2:
             raise ValueError('Firmware PCM must contain complete signed-16-bit little-endian samples')
         if not isinstance(sample_rate, int) or not 8000 <= sample_rate <= 96000:
@@ -302,17 +313,151 @@ class HostAudio:
             source.byteswap()
         if not source:
             return False
-        length = max(1, round(len(source) * self.sample_rate / sample_rate))
         gain = self.config['volume'] * level
-        values = []
-        for index in range(length):
-            position = index * sample_rate / self.sample_rate
-            left = min(int(position), len(source) - 1)
-            right = min(left + 1, len(source) - 1)
-            fraction = position - left
-            values.append(round((source[left] * (1 - fraction) + source[right] * fraction) * gain))
+        if sample_rate == self.sample_rate:
+            # No interpolation is needed at the mixer's own rate. Preserve
+            # signed sample gain and Python's existing tie-to-even rounding.
+            values = [round(value * gain) for value in source]
+        else:
+            length = max(1, round(len(source) * self.sample_rate / sample_rate))
+            values = []
+            for index in range(length):
+                position = index * sample_rate / self.sample_rate
+                left = min(int(position), len(source) - 1)
+                right = min(left + 1, len(source) - 1)
+                fraction = position - left
+                values.append(round((source[left] * (1 - fraction) + source[right] * fraction) * gain))
+        details = {'host_playback': host_playback} if host_playback is not None else {}
+        if not play:
+            details['play'] = False
         return self._emit(_pcm_bytes(values), source='firmware_pcm', channel=channel,
-                          input_sample_rate=sample_rate, level=level, transition_ms=transition_ms)
+                          input_sample_rate=sample_rate, level=level, transition_ms=transition_ms,
+                          **details)
+
+    def firmware_oscillator(self, pcm, sample_rate, *, frequency, table_pcm=b'',
+                            start_frame=0, channel=0, level=1.0,
+                            transition_ms=SHORT_TRANSITION_MS):
+        """Capture a finite native note; present enabled hardware until stopped.
+
+        The supplied PCM retains deterministic capture/save suffix semantics.
+        Only realtime SDL output uses a held oscillator. Its lifetime belongs
+        to original device enable/rest/disable writes, never predicted PCM EOF.
+        Frequency None is an original rest. Missing native support is explicit
+        and retains finite playback without altering device state.
+        """
+        if type(transition_ms) is not int or not 1 <= transition_ms <= 1000:
+            raise ValueError('Oscillator transition_ms must be from one through 1000')
+        if type(start_frame) is not int or start_frame < 0:
+            raise ValueError('Oscillator start_frame must be a nonnegative integer')
+        if frequency is not None:
+            if not math.isfinite(frequency) or not 0 < frequency < sample_rate/2:
+                raise ValueError('Oscillator frequency exceeds the host Nyquist contract')
+            if (not isinstance(table_pcm, bytes) or len(table_pcm) % 2
+                    or not 64 <= len(table_pcm)//2 <= 8192):
+                raise ValueError('Oscillator cycle table must contain 64 through 8192 signed16 samples')
+        accepted = self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
+                                      max_seconds=60, transition_ms=transition_ms, play=False,
+                                      host_playback=('original_rest' if frequency is None else
+                                          'headless_capture' if not self.config['playback'] else
+                                          'unavailable' if self.backend == 'unavailable' else
+                                          'pending_held_oscillator'))
+        # An enabled oscillator can outlive its predicted interval after load.
+        # There may then be no remaining capture samples, but hardware is on.
+        if frequency is None:
+            self.stop(channel)
+            return accepted
+        if self.closed or not self.config['enabled'] or self.config['volume'] == 0:
+            self.stop(channel)
+            return False
+        if not self.config['playback'] or self.backend == 'unavailable':
+            return accepted
+        try:
+            self._open_mixer()
+            downsampled = self._mixer.get_init()[0] < sample_rate
+            if downsampled:
+                # Its cycle's harmonics were limited at the source rate. The
+                # ordinary SDL PCM converter can downsample safely; blindly
+                # replaying this table at a lower rate would alias harmonics.
+                self.counts['oscillator_rate_fallbacks'] += 1
+                self.trace('audio', 'held_oscillators_unavailable',
+                           reason='cycle-table bandlimit exceeds the foreign mixer rate',
+                           source_rate=sample_rate, mixer_rate=self._mixer.get_init()[0],
+                           fallback='finite resampled PCM; no guest lifecycle change')
+            elif not self._oscillators_checked:
+                from .oscillator import create, TransitionUnavailable
+                self._oscillators_checked = True
+                try:
+                    self._oscillators = create(self._mixer)
+                    self.trace('audio', 'held_oscillators_enabled', format=self._mixer.get_init(),
+                               policy='original device enable/rest/disable lifecycle')
+                except TransitionUnavailable as error:
+                    self.counts['oscillator_fallbacks'] += 1
+                    self.trace('audio', 'held_oscillators_unavailable', reason=str(error),
+                               fallback='finite PCM; no guest lifecycle change')
+            manager = None if downsampled else self._oscillators
+            if manager is None:
+                if accepted:
+                    self.recent[-1]['host_playback'] = 'finite_helper_fallback'
+                if pcm:
+                    # Scaling and capture already happened; fallback playback
+                    # uses the same gain without duplicating WAV/history rows.
+                    source = array('h')
+                    source.frombytes(pcm)
+                    if sys.byteorder != 'little':
+                        source.byteswap()
+                    gain = self.config['volume'] * level
+                    if sample_rate != self.sample_rate:
+                        # The ordinary PCM converter also resamples; no held
+                        # callback is available to reinterpret this rate.
+                        length = max(1, round(len(source)*self.sample_rate/sample_rate))
+                        values = []
+                        for index in range(length):
+                            position = index*sample_rate/self.sample_rate
+                            left = min(int(position), len(source)-1)
+                            right = min(left+1, len(source)-1)
+                            fraction = position-left
+                            values.append(round((source[left]*(1-fraction)+source[right]*fraction)*gain))
+                    else:
+                        values = [round(value*gain) for value in source]
+                    self._play(_pcm_bytes(values), channel, transition_ms=transition_ms)
+                return accepted
+            self._prune_fading()
+            previous = self.channels.pop(channel, None)
+            prior_transition = self._channel_transitions.pop(channel, 0)
+            if previous:
+                self._retire(previous, prior_transition)
+            playing = manager.start(table_pcm, frequency, transition_ms,
+                level=self.config['volume']*level,
+                phase_cycles=frequency*start_frame/sample_rate)
+            if playing is None and self._fading_channels:
+                self._prune_fading()
+                if self._fading_channels:
+                    old = self._fading_channels.pop(0)
+                    if old[0].get_sound() is old[1]:
+                        old[0].stop()
+                        self.counts['transition_capacity_cuts'] += 1
+                    playing = manager.start(table_pcm, frequency, transition_ms,
+                        level=self.config['volume']*level,
+                        phase_cycles=frequency*start_frame/sample_rate)
+            if playing is None:
+                self.counts['device_busy'] += 1
+                self.trace('audio', 'device_busy', channel=channel)
+                return accepted
+            self.channels[channel] = playing
+            self._channel_transitions[channel] = transition_ms
+            self.counts['played'] += 1
+            self.counts['held_oscillators'] += 1
+            if accepted:
+                self.recent[-1]['host_playback'] = 'held_oscillator'
+            self.trace('audio', 'held_oscillator', channel=channel, frequency_hz=frequency,
+                       start_frame=start_frame, level=level,
+                       lifetime='until original rest/disable/replacement/cancel')
+            return True
+        except Exception as error:
+            if accepted:
+                self.recent[-1]['host_playback'] = 'unavailable'
+            self._error('oscillator_playback', error)
+            return accepted
 
     def firmware_score(self, score, *, channel=0, level=1.0):
         """Render the original decoded note timeline with approximate voices.
@@ -371,7 +516,7 @@ class HostAudio:
         Native effects cannot halt SDL channels while its audio lock is held.
         They reach silence independently; this poll only releases owned slots.
         """
-        if self._sample_transitions is not None:
+        if self._sample_transitions is not None or self._oscillators is not None:
             try:
                 self._prune_fading()
             except Exception as error:
@@ -413,6 +558,11 @@ class HostAudio:
                 self._sample_transitions.close()
             except Exception as error:
                 self._error('transition_close', error)
+        if self._oscillators is not None:
+            try:
+                self._oscillators.close()
+            except Exception as error:
+                self._error('oscillator_close', error)
         if self._writer is not None:
             try:
                 self._writer.close()

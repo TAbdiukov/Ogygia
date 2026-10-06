@@ -65,19 +65,23 @@ approximate filtered triangle. Electrical PWM shape, analogue filtering,
 speaker response, physical gain and phase behaviour at register retuning
 remain unknown. The host master volume remains a host setting.
 
-The [host edge correction](ot715-audio-edges.md) adds a short window inside each
-original note interval to remove the substitute oscillator's hard cut to/from
-silence. Pitch, note length and native completion remain unchanged; the window
-is host presentation rather than an established analogue envelope. Restoring
-uses the original absolute sample extent and retains its exact waveform suffix.
+The [host edge correction](ot715-audio-edges.md) smooths the substitute
+oscillator's transitions. Pitch, native countdown and completion remain
+unchanged; the window is host presentation rather than an established analogue
+envelope. Live output follows the enabled register until an original rest,
+retune or disable, including when slow ARM execution exceeds the predicted
+finite capture extent. Finite captures retain their original sample extent and
+waveform suffix. See [host-throughput evidence](ot715-ringtone-pacing.md).
 
 ## State and validation
 
 The native source pointer, interpreter state and countdown are ordinary guest
 RAM. The device model retains request ownership, last register value and the
-current note's guest origin/deadline. Restoring reconstructs only the remaining
-host samples and their phase offset after the state is installed. Host mixer
-handles and decoded admission caches are excluded. The expanded synthetic
+current note's guest origin/deadline. Restoring reconstructs the remaining
+finite capture and resumes an enabled live oscillator even after its predicted
+deadline; the original firmware owns its stop. Phase derives from the saved
+guest origin. Host mixer handles and decoded admission caches are excluded.
+The expanded synthetic
 factory layout has a distinct archive identity so older cached native pointers
 cannot silently reference moved records.
 

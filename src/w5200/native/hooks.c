@@ -95,6 +95,26 @@ typedef struct counter_mmio_state {
     counter_record records[64];
 } counter_mmio_state;
 
+/* Optional wrapper: caller-proved no-effect stores share the existing ordered
+ * transaction ring. A zero repeat marks a write; counter reads always have a
+ * positive repeat. The original counter mapper/layout remains unchanged. */
+typedef struct repeated_write_rule {
+    u64 offset;
+    i64 addend;
+    u64 value;
+    u32 pc, cpsr, opcode, code_size, address_register, source_register, enabled, reserved;
+} repeated_write_rule;
+typedef struct repeated_counter_state {
+    counter_mmio_state *counter;
+    void *write_observer;
+    volatile u32 active;
+    u32 rule_count;
+    u64 staged_offset, staged_value;
+    u32 staged_pc, staged_cpsr;
+    volatile u32 staged, fragment_error;
+    repeated_write_rule rules[16];
+} repeated_counter_state;
+
 typedef struct filtered_memory_read_state {
     void *callback;
     u64 begin;
@@ -308,6 +328,109 @@ __declspec(dllexport) void phoneemu_counter_mmio_write(
     phoneemu_cached_mmio_write(uc, offset, width, value, state->cached);
 }
 
+__declspec(dllexport) u32 phoneemu_repeated_counter_size(void) {
+    return (u32)sizeof(repeated_counter_state);
+}
+
+__declspec(dllexport) u64 phoneemu_repeated_counter_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    repeated_counter_state *state = (repeated_counter_state *)context;
+    return phoneemu_counter_mmio_read(uc, offset, width, state->counter);
+}
+
+/* The architectural memory-write observer precedes backend MMIO fragments.
+ * An accepted aligned store skips the redundant bus callback and stages its
+ * one expected fragment. No record is published before that fragment arrives.
+ * Ordinary writes retain the full architectural-width callback and its guards. */
+__declspec(dllexport) void phoneemu_repeated_store_filter(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    repeated_counter_state *state = (repeated_counter_state *)context;
+    counter_mmio_state *counter = state->counter;
+    cached_mmio_state *cached = counter->cached;
+    repeated_write_rule *rule;
+    u64 offset = address - counter->base;
+    u32 pc = 0, cpsr = 0, operand = 0, source = 0, opcode = 0, index, candidate = 0;
+    u32 count = state->rule_count < 16 ? state->rule_count : 16;
+    if (state->staged) {
+        state->fragment_error = 1;
+        ((memory_callback)state->write_observer)(uc, access, address, width, value, (void *)0);
+        return;
+    }
+    if (state->active && counter->active && width == 2 && !(offset & 1)
+            && counter->record_count < 64 && cached->skipped == 0) {
+        /* Obvious noncandidate transactions keep the ordinary route without
+         * reading CPU state; matching stores still undergo every live guard. */
+        for (index = 0; index < count; ++index) {
+            rule = &state->rules[index];
+            if (rule->enabled && rule->offset == offset && rule->value == (u64)value) {
+                candidate = 1;
+                break;
+            }
+        }
+    }
+    if (candidate && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+            && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0) {
+        for (index = 0; index < count; ++index) {
+            rule = &state->rules[index];
+            if (!rule->enabled || rule->pc != pc || rule->cpsr != cpsr
+                    || rule->offset != offset || rule->value != (u64)value) continue;
+            if (((memory_read)counter->mem_read)(uc, pc, &opcode, rule->code_size) != 0
+                    || opcode != rule->opcode
+                    || ((register_read)cached->reg_read)(uc, (int)rule->address_register, &operand) != 0
+                    || (u32)((u64)operand + (u64)rule->addend) != counter->base + offset
+                    || ((register_read)cached->reg_read)(uc, (int)rule->source_register, &source) != 0
+                    || source != (u64)value) break;
+            state->staged_offset = offset;
+            state->staged_value = (u64)value;
+            state->staged_pc = pc;
+            state->staged_cpsr = cpsr;
+            state->staged = 1;
+            return;
+        }
+    }
+    /* Any overlapping unfiltered write invalidates its previous-value proof
+     * before the ordinary callback. Unrelated registers keep their proofs. */
+    for (index = 0; index < count; ++index) {
+        rule = &state->rules[index];
+        if (width > 0 && offset < rule->offset + 2 && rule->offset < offset + (u64)width)
+            rule->enabled = 0;
+    }
+    ((memory_callback)state->write_observer)(uc, access, address, width, value, (void *)0);
+}
+
+__declspec(dllexport) void phoneemu_repeated_counter_write(
+    void *uc, u64 offset, u32 width, u64 value, void *context)
+{
+    repeated_counter_state *state = (repeated_counter_state *)context;
+    counter_mmio_state *counter = state->counter;
+    cached_mmio_state *cached = counter->cached;
+    counter_record *record;
+    u32 pc = 0, cpsr = 0;
+    if (state->staged) {
+        state->staged = 0;
+        if (!state->fragment_error && offset == state->staged_offset
+                && width == 2 && value == state->staged_value
+                && counter->record_count < 64
+                && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+                && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0
+                && pc == state->staged_pc && cpsr == state->staged_cpsr) {
+            cached->active = 0;
+            phoneemu_counter_mmio_clear_polls(counter);
+            record = &counter->records[counter->record_count++];
+            record->offset = offset;
+            record->pc = pc;
+            record->cpsr = cpsr;
+            record->value = (u32)value;
+            record->repeat = 0;
+            return;
+        }
+        state->fragment_error = 1;
+    }
+    phoneemu_counter_mmio_write(uc, offset, width, value, counter);
+}
+
 /* Optional ABI1 extension. The board arms this observer only when mapped
  * backing bytes are already the complete device read result. Every original
  * load still executes, including independent alignment compatibility hooks.
@@ -482,4 +605,53 @@ __declspec(dllexport) void phoneemu_audio_ramp_effect(
         state->gain = gain;
         if (state->position != 0xffffffffU) ++state->position;
     }
+}
+
+/* Optional held oscillator on the same owned-channel/ramp contract. A bounded
+ * table represents one cycle; a fractional phase preserves the requested
+ * frequency across arbitrary SDL blocks and silent backing-chunk loops.
+ * This state is host presentation only, never a guest timer or completion. */
+typedef struct audio_held {
+    audio_ramp ramp;
+    const short *table;
+    u32 table_frames;
+    double phase, step, level;
+} audio_held;
+
+__declspec(dllexport) u32 phoneemu_audio_held_size(void) {
+    return (u32)sizeof(audio_held);
+}
+
+__declspec(dllexport) void phoneemu_audio_held_effect(
+    int channel, void *stream, int length, void *userdata)
+{
+    audio_held *state = (audio_held *)userdata;
+    short *samples = (short *)stream;
+    u32 frames, frame, component;
+    if (!state || !stream || length <= 0 || state->ramp.complete
+            || !state->ramp.channels || state->ramp.channels > 8
+            || length % (2 * state->ramp.channels)
+            || !state->table || state->table_frames < 64 || state->table_frames > 8192
+            || !(state->phase >= 0 && state->phase < state->table_frames)
+            || !(state->step > 0 && state->step < state->table_frames / 2.0)
+            || !(state->level >= 0 && state->level <= 1)) return;
+    if (state->ramp.get_chunk
+            && state->ramp.get_chunk(channel) != state->ramp.expected_chunk) return;
+    frames = (u32)length / (2 * state->ramp.channels);
+    for (frame = 0; frame < frames; ++frame) {
+        u32 left = (u32)state->phase;
+        u32 right = left + 1 == state->table_frames ? 0 : left + 1;
+        double fraction = state->phase - left;
+        double value = (state->table[left] * (1 - fraction)
+                        + state->table[right] * fraction) * state->level;
+        int integer = (int)value;
+        double part = value - integer;
+        if (part > .5 || (part == .5 && (integer & 1))) ++integer;
+        if (part < -.5 || (part == -.5 && (integer & 1))) --integer;
+        for (component = 0; component < state->ramp.channels; ++component)
+            samples[frame * state->ramp.channels + component] = (short)integer;
+        state->phase += state->step;
+        if (state->phase >= state->table_frames) state->phase -= state->table_frames;
+    }
+    phoneemu_audio_ramp_effect(channel, stream, length, &state->ramp);
 }

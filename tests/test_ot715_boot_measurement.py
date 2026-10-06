@@ -6,6 +6,21 @@ from ot715.boot_measurement import BootMeasurement, home_fields
 from ot715.display import GUI_IMAGE_SHA256
 
 
+def test_measurement_defaults_match_release_work_and_store_policies():
+    import importlib.util
+    from pathlib import Path
+    from ot715.profile import OT715Profile
+    path = Path(__file__).resolve().parents[1] / 'scripts/measure_ot715_boot.py'
+    spec = importlib.util.spec_from_file_location('boot_measurement_cli', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    args = module.parser().parse_args(['--output', 'unused'])
+    assert args.work_scale == str(OT715Profile().cpu_work_scale) == '1/2'
+    assert args.native_repeat_writes is True
+    assert module.parser().parse_args(['--output', 'unused',
+        '--no-native-repeat-writes']).native_repeat_writes is False
+
+
 class System:
     CLOCK_CONTROL = 0x06000000
     def __init__(self):

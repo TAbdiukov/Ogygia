@@ -61,7 +61,9 @@ def test_external_reset_action_irq_runs_setup_callback_and_receives_selector_rep
 
     hook = machine._code_hook(original_command_ring, 0x03C1A1C4)
     try:
-        assert machine.run(1400) == 'native selector response reached command ring'
+        # Default work rate may change phase count; the original reply, not a
+        # historical tick budget, is the condition this fresh-reset test proves.
+        assert machine.run(3000) == 'native selector response reached command ring'
         assert received == [b'\xa8\x02\x06\0']
         assert machine.frame_timer.action_arms == machine.frame_timer.action_expirations == 1
         mailbox = machine.dsp_mailbox

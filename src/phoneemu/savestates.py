@@ -181,7 +181,8 @@ class StateGraph:
         return (field in HOST_FIELDS or field in self.adapter.EXCLUDED.get(type(owner).__name__, ())
                 or (field == 'config' and type(owner).__name__ != 'InterruptController')
                 or (field in ('channels', '_channel_transitions', '_fading_channels',
-                              '_sample_transitions', '_sample_transitions_checked')
+                              '_sample_transitions', '_sample_transitions_checked',
+                              '_oscillators', '_oscillators_checked')
                     and type(owner).__name__ in ('W5200Audio', 'HostAudio'))
                 # Registered callable devices own guest state too. Plain host
                 # functions/methods remain fresh constructor resources.

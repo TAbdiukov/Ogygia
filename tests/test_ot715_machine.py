@@ -37,6 +37,8 @@ def test_external_reset_executes_vector_then_original_arm_handler(machine):
     expected = machine.firmware.data[VECTOR_OFFSET:VECTOR_OFFSET + 64]
     assert machine.read(0, 64) == expected
     assert struct.unpack('<8I', machine.read(0x20, 32)) == VECTOR_TARGETS
+    # Strict mode has no compatibility clock; its quantum remains one native
+    # instruction even when the normal phone profile uses a half work rate.
     machine.run(1, quantum=1)
     assert machine.cpu.reg(15) == 0x03C005B0
     assert machine.milestones['MILESTONE_RESET_VECTOR']

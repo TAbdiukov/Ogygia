@@ -77,19 +77,39 @@ def test_subinstruction_slices_are_rejected_without_losing_fractional_credit():
     assert clock.work_remainder == 0
 
 
-def test_default_requested_work_keeps_state_configuration_identity():
+def test_historical_requested_work_keeps_explicit_state_configuration_identity():
     def configuration(profile):
         return state.configuration(SimpleNamespace(profile=profile,
             elapsed_work_pacing=False, native_irq_gate=True,
             native_poll_cache_enabled=True))
 
-    default = configuration(OT715Profile())
-    assert 'cpu_work_scale' not in default and 'cpu_slice_divisor' not in default
-    assert default['native_irq_gate'] is True
+    historical = configuration(OT715Profile(cpu_work_scale=1))
+    assert 'cpu_work_scale' not in historical and 'cpu_slice_divisor' not in historical
+    assert historical['native_irq_gate'] is True
     explicit = configuration(OT715Profile(cpu_work_scale='1/1'))
-    assert explicit == default
+    assert explicit == historical
+    default = configuration(OT715Profile())
+    assert default['cpu_work_scale'] == '1/2' and default != historical
     experiment = configuration(OT715Profile(cpu_work_scale='3/2', cpu_slice_divisor=4))
     assert experiment['cpu_work_scale'] == '3/2' and experiment['cpu_slice_divisor'] == 4
+
+
+def test_default_half_work_retains_sixfold_selector_and_independent_timer_time():
+    from ot715.timers import Timers
+    profile = OT715Profile()
+    clock = VirtualClock(work_scale=profile.cpu_work_scale,
+                         slice_divisor=profile.cpu_slice_divisor)
+    timers = Timers()
+    assert clock.next_budget(profile.quantum, 0) == 500
+    assert clock.next_budget(profile.quantum, 0x10) == 3000
+    before = timers.ticks
+    # Reads must not consume either a CPU allowance or a peripheral tick.
+    for _ in range(3):
+        timers.read(Timers.TIMEBASE, 2)
+    assert timers.ticks == before
+    assert clock.advance_slice(profile.ticks_per_quantum) == 1
+    timers.advance(1)
+    assert timers.ticks == before + 1
 
 
 def test_external_fresh_state_resumes_fractional_work_and_device_time(tmp_path):
@@ -120,3 +140,34 @@ def test_external_fresh_state_resumes_fractional_work_and_device_time(tmp_path):
         if clone is not None:
             state.dispose(clone)
         state.dispose(machine)
+
+
+def test_external_default_does_not_retime_a_saved_legacy_work_policy(tmp_path):
+    import os
+    from ot715.machine import OT715Machine
+    from phoneemu.savestates import load_state, save_state
+    firmware = os.environ.get('OT715_FIRMWARE')
+    if not firmware:
+        pytest.skip('OT715_FIRMWARE is not set')
+    audio = dict(playback=False, wav_dump=False)
+    legacy = OT715Machine(firmware, output_dir=tmp_path/'legacy',
+                         profile=OT715Profile(cpu_work_scale=1), audio_config=audio)
+    default = restored = None
+    try:
+        assert legacy.run(8) == 'budget_exhausted'
+        path = tmp_path/'legacy.ppst'
+        save_state(legacy, path)
+        default = OT715Machine(firmware, output_dir=tmp_path/'default', audio_config=audio)
+        with pytest.raises(ValueError, match='configuration'):
+            load_state(default, path)
+        assert default.time == default.quanta == default.cpu.reg(15) == 0
+        restored = load_state(legacy, path)
+        assert restored.virtual_clock.snapshot() == legacy.virtual_clock.snapshot()
+        assert restored.time == legacy.time
+        assert restored.run(8) == legacy.run(8) == 'budget_exhausted'
+        assert restored.time == legacy.time
+        assert restored.read(0x03000000, 0x200000) == legacy.read(0x03000000, 0x200000)
+    finally:
+        for machine in (restored, default, legacy):
+            if machine is not None:
+                state.dispose(machine)

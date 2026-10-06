@@ -1,4 +1,6 @@
 """Exact first post-activation batch authorization; no claim of DSP/RF behavior."""
+from fractions import Fraction
+
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
@@ -21,7 +23,12 @@ def execute_original(machine, entry, stop=0x142BC):
 
     hook = machine._code_hook(reached, stop)
     try:
-        assert machine.run(1, quantum=512) == 'original stream producer finished'
+        # Isolated copied-code calls retain their original work allowance in
+        # one device phase, regardless of the full-phone compatibility rate.
+        # Preserve the real selector multiplier and unchanged native endpoint.
+        quantum = Fraction(512) / Fraction(machine.profile.cpu_work_scale)
+        assert quantum.denominator == 1 and machine.profile.cpu_slice_divisor == 1
+        assert machine.run(1, quantum=quantum.numerator) == 'original stream producer finished'
     finally:
         machine.uc.hook_del(hook)
 

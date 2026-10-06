@@ -15,11 +15,13 @@ class Devices:
         # Optional native read batching is runtime-only. The adapter drains
         # before slow transactions and public diagnostic history is inspected.
         self._gate_reads = None
+        self._repeat_writes = None
         self.trace_mmio = trace_mmio
         self._position_supported = callable(getattr(getattr(machine, 'cpu', None),
                                                     'execution_position', None))
         self._polls = {}
-        self._reads = self.writes = 0
+        self._reads = 0
+        self.__dict__['writes'] = 0
         # TENTATIVE cold-reset cause: neither retained-RAM bit (1/2) is set.
         # Original 03c40d20 then performs its real data copy.
         self.reset_values = {0x0600080C: (0, 4)}
@@ -29,22 +31,27 @@ class Devices:
     def route(self, start, end, device):
         self.routes.append((start, end, device))
         self._route_cache.clear()
+        if self._repeat_writes is not None:
+            self._repeat_writes.rebind()
 
     def _device(self, address, size):
         key = (address, size)
-        cached = self._route_cache.get(key)
-        if cached is not None:
-            return cached
+        if key in self._route_cache:
+            return self._route_cache[key]
         for start, end, device in self.routes:
             if start <= address and address + size <= end:
-                # Cache only exact, successfully routed transactions. Retain
+                # Cache only exact, successfully resolved transactions. Retain
                 # ordered overlap/crossing checks on every new address/width;
-                # never cache unknown/shadow traffic or a failed lookup.
-                if device is not None and len(self._route_cache) < self.ROUTE_CACHE_LIMIT:
+                # None denotes an unrouted transaction, never a read value.
+                # Failed boundary checks remain uncached; route() invalidates
+                # both ownership and no-device results when routes change.
+                if len(self._route_cache) < self.ROUTE_CACHE_LIMIT:
                     self._route_cache[key] = device
                 return device
             if address < end and start < address + size:
                 raise Trap(f'OT715 MMIO access crosses device boundary: {address:#010x}/{size}')
+        if len(self._route_cache) < self.ROUTE_CACHE_LIMIT:
+            self._route_cache[key] = None
         return None
 
     @staticmethod
@@ -85,6 +92,18 @@ class Devices:
     def reads(self, value):
         self.flush_reads()
         self._reads = value
+
+    @property
+    def writes(self):
+        self.flush_reads()
+        return self.__dict__['writes']
+
+    @writes.setter
+    def writes(self, value):
+        # Keep the original serialized field name. Archive restoration writes
+        # this dictionary directly, while observers publish buffered stores.
+        self.flush_reads()
+        self.__dict__['writes'] = value
 
     @property
     def polls(self):
@@ -168,7 +187,9 @@ class Devices:
     def write(self, address, size, value):
         if self._gate_reads is not None:
             self._gate_reads.before_write()
-        self.writes += 1
+        if self._repeat_writes is not None:
+            self._repeat_writes.before_write(address, size)
+        self.__dict__['writes'] += 1
         try:
             device = self._device(address, size)
             if device is not None:
@@ -181,6 +202,8 @@ class Devices:
             raise Trap(f'{error}; PC={self.machine.cpu.reg(15):#010x}') from error
         self._polls.clear()
         self._record('write', address, size, value, device is not None)
+        if self._repeat_writes is not None:
+            self._repeat_writes.observe(address, size, value)
 
     def snapshot(self):
         return dict(reads=self.reads, writes=self.writes, recent=list(self.recent),

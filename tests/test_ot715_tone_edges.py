@@ -82,3 +82,46 @@ def test_host_transitions_apply_to_all_register_notes_and_rests(value):
     assert options == dict(channel='ot715-ial-tone', transition_ms=SHORT_TRANSITION_MS)
     assert pcm[:2] == pcm[-2:] == bytes(2)
     assert len(pcm) == 2 * round(Fraction(80 * rate * 3, 5200))
+
+
+@pytest.mark.parametrize('after_due', [0, 1, 800])
+def test_enabled_native_note_restores_held_output_even_past_predicted_deadline(after_due):
+    calls=[]
+    output = SimpleNamespace(sample_rate=22050,firmware_oscillator=lambda *a,**k:calls.append((a,k)))
+    tone=object.__new__(IALTone)
+    tone.machine=SimpleNamespace(host_audio=output,time=432+after_due)
+    tone.active,tone.note_origin,tone.note_due,tone.last_control=True,0,432,VALUE
+    validations=[]
+    tone.validate=lambda:validations.append(True)
+    before=(tone.active,tone.note_origin,tone.note_due,tone.last_control)
+    tone.resume_audio()
+    assert validations == [True] and len(calls)==1
+    args,options=calls[0]
+    assert args==(b'',22050)
+    assert options['frequency']==register_frequency(VALUE)
+    assert options['start_frame']==round(Fraction((432+after_due)*22050*3,5200))
+    assert options['channel']=='ot715-ial-tone' and options['transition_ms']==SHORT_TRANSITION_MS
+    assert (tone.active,tone.note_origin,tone.note_due,tone.last_control)==before
+    assert tone.output_error is None
+
+
+def test_disabled_native_rest_does_not_restore_an_expired_oscillator():
+    output=SimpleNamespace(sample_rate=22050,
+        firmware_oscillator=lambda *a,**k:pytest.fail('Disabled register resumed sound'))
+    tone=object.__new__(IALTone)
+    tone.machine=SimpleNamespace(host_audio=output,time=500)
+    tone.active,tone.note_origin,tone.note_due,tone.last_control=True,0,432,VALUE&0x7FFF
+    tone.validate=lambda:None
+    tone.resume_audio()
+
+
+def test_headless_native_note_keeps_original_finite_pcm_route():
+    clips=[]
+    output=SimpleNamespace(sample_rate=22050,config={'playback':False},
+        firmware_oscillator=lambda *a,**k:pytest.fail('Headless note requested held host output'),
+        firmware_pcm_clip=lambda pcm,rate,**k:clips.append(pcm))
+    tone=object.__new__(IALTone)
+    tone.machine=SimpleNamespace(host_audio=output)
+    tone._emit(VALUE,432)
+    assert clips==[render_register_tone(VALUE,round(Fraction(432*22050*3,5200)),22050)]
+    assert tone.output_error is None

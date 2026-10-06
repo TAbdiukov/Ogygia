@@ -9,7 +9,7 @@ import ctypes
 from pathlib import Path
 import sys
 
-from unicorn import UcError, UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ
+from unicorn import UcError, UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.unicorn_py3 import unicorn as binding
 from unicorn import arm_const
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_CPSR
@@ -96,6 +96,24 @@ class _CounterMMIOState(ctypes.Structure):
                 ('poll_count', ctypes.c_uint32), ('record_count', ctypes.c_uint32),
                 ('rules', _CounterRule * 128), ('polls', _CounterPoll * 128),
                 ('records', _CounterRecord * 64)]
+
+
+class _RepeatedWriteRule(ctypes.Structure):
+    _fields_ = [('offset', ctypes.c_uint64), ('addend', ctypes.c_int64),
+                ('value', ctypes.c_uint64), ('pc', ctypes.c_uint32),
+                ('cpsr', ctypes.c_uint32), ('opcode', ctypes.c_uint32),
+                ('code_size', ctypes.c_uint32), ('address_register', ctypes.c_uint32),
+                ('source_register', ctypes.c_uint32), ('enabled', ctypes.c_uint32),
+                ('reserved', ctypes.c_uint32)]
+
+
+class _RepeatedCounterState(ctypes.Structure):
+    _fields_ = [('counter', ctypes.c_void_p), ('write_observer', ctypes.c_void_p),
+                ('active', ctypes.c_uint32), ('rule_count', ctypes.c_uint32),
+                ('staged_offset', ctypes.c_uint64), ('staged_value', ctypes.c_uint64),
+                ('staged_pc', ctypes.c_uint32), ('staged_cpsr', ctypes.c_uint32),
+                ('staged', ctypes.c_uint32), ('fragment_error', ctypes.c_uint32),
+                ('rules', _RepeatedWriteRule * 16)]
 
 
 class _FilteredMemoryReadState(ctypes.Structure):
@@ -194,6 +212,22 @@ def _load_library():
         if hasattr(library, 'phoneemu_counter_mmio_clear_polls'):
             library.phoneemu_counter_mmio_clear_polls.argtypes = [ctypes.c_void_p]
             library.phoneemu_counter_mmio_clear_polls.restype = None
+    repeated_exports = ('phoneemu_repeated_counter_size', 'phoneemu_repeated_counter_read',
+                        'phoneemu_repeated_counter_write', 'phoneemu_repeated_store_filter')
+    if all(hasattr(library, name) for name in repeated_exports):
+        library.phoneemu_repeated_counter_size.argtypes = []
+        library.phoneemu_repeated_counter_size.restype = ctypes.c_uint32
+        if library.phoneemu_repeated_counter_size() != ctypes.sizeof(_RepeatedCounterState):
+            raise ValueError('native repeated-write layout differs; rebuild the helper')
+        library.phoneemu_repeated_counter_read.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+                                                         ctypes.c_uint32, ctypes.c_void_p]
+        library.phoneemu_repeated_counter_read.restype = ctypes.c_uint64
+        library.phoneemu_repeated_counter_write.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+            ctypes.c_uint32, ctypes.c_uint64, ctypes.c_void_p]
+        library.phoneemu_repeated_counter_write.restype = None
+        library.phoneemu_repeated_store_filter.argtypes = [ctypes.c_void_p, ctypes.c_int,
+            ctypes.c_uint64, ctypes.c_int, ctypes.c_int64, ctypes.c_void_p]
+        library.phoneemu_repeated_store_filter.restype = None
     if (hasattr(library, 'phoneemu_filtered_memory_read_size')
             and hasattr(library, 'phoneemu_filtered_memory_read')):
         library.phoneemu_filtered_memory_read_size.argtypes = []
@@ -700,6 +734,10 @@ class CounterMMIORead(CachedMMIORead):
     def pending_reads(self):
         return self.counter.record_count
 
+    @property
+    def pending_transactions(self):
+        return self.counter.record_count
+
     def begin_counter(self):
         if self.closed:
             raise RuntimeError('Cannot arm a closed MMIO counter')
@@ -768,6 +806,9 @@ class CounterMMIORead(CachedMMIORead):
         return True
 
     def drain_counter(self):
+        # Ordinary counter mappers publish reads only. The separately opted-in
+        # repeated-store wrapper marks no-effect writes with repeat=0 in this
+        # same ordered ring, preserving read/write chronology at each drain.
         state = self.counter
         rows = [(entry.offset, entry.pc, entry.cpsr, entry.value, entry.repeat)
                 for entry in state.records[:state.record_count]]
@@ -790,6 +831,134 @@ class CounterMMIORead(CachedMMIORead):
         if self.before_slow is not None:
             self.before_slow()
         super().close()
+
+
+class RepeatedCounterMMIO(CounterMMIORead):
+    """Optional caller-proved no-effect STRH filtering; no register policy.
+
+    Rules must follow a successful ordinary write. The owning device verifies
+    its retained value, revokes proofs on direct/overlapping mutations, and
+    drains write rows alongside counter reads before observations and saves.
+    Every original store executes; this helper only avoids redundant callbacks.
+    """
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.repeated = _RepeatedCounterState(counter=ctypes.addressof(self.counter))
+        self.repeated_enabled = False
+        self._store_hook = None
+        self._store_callback = None
+        self._helper = None
+
+    def _check_fragment_error(self):
+        if self.repeated.fragment_error:
+            self.repeated.fragment_error = 0
+            self.repeated.staged = 0
+            raise RuntimeError('Repeated MMIO store has an unmatched architectural transaction')
+
+    def install_write_hook(self, callback, *, begin, end):
+        """Pair architectural-width observation with one exact MMIO fragment.
+
+        A generic bus opts in explicitly instead of installing its ordinary
+        UC_HOOK_MEM_WRITE callback. Misses use that callback unchanged; accepted
+        stores stage their sole aligned fragment without a Python transaction.
+        """
+        if self._store_hook is not None or self._helper is None:
+            raise RuntimeError('Repeated MMIO store observer requires one native mapper')
+
+        @binding.uccallback(self.uc, binding.HOOK_MEM_ACCESS_CFUNC)
+        def guarded(engine, access, address, width, value, unused):
+            self._check_fragment_error()
+            callback(engine, access, address, width, value, None)
+        self._store_callback = guarded
+        self.repeated.write_observer = ctypes.cast(guarded, ctypes.c_void_p)
+        self._store_hook = self._helper._register(self.uc, UC_HOOK_MEM_WRITE,
+            self._helper.library.phoneemu_repeated_store_filter,
+            ctypes.byref(self.repeated), (self, guarded), begin=begin, end=end)
+        return self._store_hook
+
+    @property
+    def pending_reads(self):
+        return sum(bool(row.repeat) for row in self.counter.records[:self.counter.record_count])
+
+    def begin_counter(self):
+        super().begin_counter()
+        self.repeated.active = int(self.counter.active and self.repeated_enabled
+                                   and self._store_hook is not None)
+
+    def end_counter(self):
+        self.repeated.active = 0
+        super().end_counter()
+        if self.repeated.staged:
+            raise RuntimeError('Repeated MMIO store did not consume its architectural transaction')
+
+    def clear_repeated_writes(self, *, offset=None, width=None):
+        if offset is None and width is None:
+            if self.repeated.staged:
+                self.repeated.fragment_error = 1
+            self.repeated.active = 0
+            self.repeated.rule_count = 0
+            return
+        if (type(offset) is not int or type(width) is not int or offset < 0
+                or width <= 0 or offset + width > self.size):
+            raise ValueError('Repeated-write invalidation requires a mapped span')
+        if (self.repeated.staged and offset < self.repeated.staged_offset + 2
+                and self.repeated.staged_offset < offset + width):
+            self.repeated.fragment_error = 1
+        for rule in self.repeated.rules[:self.repeated.rule_count]:
+            if offset < rule.offset + 2 and rule.offset < offset + width:
+                rule.enabled = 0
+
+    def learn_repeated_write(self, *, offset, pc, cpsr, code, address_register,
+                             address_addend, source_register, value):
+        if (type(offset) is not int or offset < 0 or offset + 2 > self.size or offset % 2
+                or type(pc) is not int or not 0 <= pc <= 0xFFFFFFFF
+                or type(cpsr) is not int or not 0 <= cpsr <= 0xFFFFFFFF
+                or not isinstance(code, bytes) or len(code) != (2 if cpsr & 32 else 4)
+                or pc % len(code)
+                or address_register not in _ARM_ADDRESS_REGISTERS
+                or source_register not in _ARM_ADDRESS_REGISTERS
+                or address_register == UC_ARM_REG_PC or source_register == UC_ARM_REG_PC
+                or type(address_addend) is not int or not 0 <= address_addend <= 62
+                or type(value) is not int or not 0 <= value <= 0xFFFF):
+            raise ValueError('Repeated MMIO requires a bounded proved halfword store')
+        opcode = int.from_bytes(code, 'little')
+        if cpsr & 32:
+            valid = opcode & 0xF800 == 0x8000
+            rn, rd = (opcode >> 3) & 7, opcode & 7
+            displacement = ((opcode >> 6) & 31) * 2
+        else:
+            valid = opcode & 0xFFF00FFF == 0xE1C000B0
+            rn, rd = (opcode >> 16) & 15, (opcode >> 12) & 15
+            valid = valid and rn != 15 and rd != 15
+            displacement = 0
+        registers = ([getattr(arm_const, f'UC_ARM_REG_R{n}') for n in range(13)]
+                     + [arm_const.UC_ARM_REG_SP, arm_const.UC_ARM_REG_LR, UC_ARM_REG_PC])
+        if (not valid or registers[rn] != address_register
+                or registers[rd] != source_register or displacement != address_addend):
+            raise ValueError('Repeated MMIO instruction does not prove its store operands')
+        state = self.repeated
+        index = next((i for i in range(state.rule_count) if state.rules[i].offset == offset
+                      and state.rules[i].pc == pc and state.rules[i].cpsr == cpsr), None)
+        if index is None:
+            # Revoked contexts carry no live proof. Reuse their bounded slots
+            # only after the new store's opcode/operands passed validation.
+            index = next((i for i in range(state.rule_count) if not state.rules[i].enabled), None)
+        if index is None:
+            if state.rule_count == len(state.rules):
+                return False
+            index = state.rule_count
+            state.rule_count += 1
+        state.rules[index] = _RepeatedWriteRule(offset, address_addend, value, pc, cpsr,
+            opcode, len(code), address_register, source_register, 1, 0)
+        return True
+
+    def close(self):
+        super().close()
+        if self._store_hook is not None:
+            self.uc.hook_del(self._store_hook)
+            self._store_hook = None
+            self._store_callback = None
 
 
 class NativeHooks:
@@ -977,7 +1146,18 @@ class NativeHooks:
             'phoneemu_counter_mmio_size', 'phoneemu_counter_mmio_read',
             'phoneemu_counter_mmio_write'))
 
-    def map_counter_mmio(self, uc, base, size, read_callback, write_callback):
+    @property
+    def repeated_counter_available(self):
+        return self.counter_mmio_available and all(hasattr(self.library, name) for name in (
+            'phoneemu_repeated_counter_size', 'phoneemu_repeated_counter_read',
+            'phoneemu_repeated_counter_write', 'phoneemu_repeated_store_filter'))
+
+    def map_repeated_counter_mmio(self, uc, base, size, read_callback, write_callback):
+        """Separate opt-in mapper; an older DLL retains the ordinary counter path."""
+        return self.map_counter_mmio(uc, base, size, read_callback, write_callback,
+                                     _repeat_writes=self.repeated_counter_available)
+
+    def map_counter_mmio(self, uc, base, size, read_callback, write_callback, *, _repeat_writes=False):
         """Explicit opt-in mapper; ordinary map_mmio and other devices are unchanged."""
         if not self.counter_mmio_available and self.mode != 'python':
             # Optional extension absence must not discard an older helper's
@@ -990,7 +1170,8 @@ class NativeHooks:
         if (type(base) is not int or type(size) is not int or base < 0 or size <= 0
                 or base % 0x1000 or size % 0x1000 or base + size > 0x100000000):
             raise ValueError('MMIO mapping must be a valid ARM page-aligned extent')
-        cache = CounterMMIORead(uc, base, size, read_callback, write_callback)
+        cache_class = RepeatedCounterMMIO if _repeat_writes else CounterMMIORead
+        cache = cache_class(uc, base, size, read_callback, write_callback)
         if not self.counter_mmio_available:
             uc.mmio_map(base, size, cache._python_read, None, cache._python_write, None)
             return cache
@@ -1002,6 +1183,8 @@ class NativeHooks:
 
         @binding.uccallback(uc, binding.MMIO_WRITE_CFUNC)
         def guarded_write(engine, offset, width, value, data):
+            if _repeat_writes:
+                cache._check_fragment_error()
             if cache.before_slow is not None:
                 cache.before_slow()
             cache.disarm()
@@ -1011,13 +1194,19 @@ class NativeHooks:
         cache._state.read_callback = ctypes.cast(guarded_read, ctypes.c_void_p)
         cache._state.write_callback = ctypes.cast(guarded_write, ctypes.c_void_p)
         cache._state.reg_read = ctypes.cast(binding.uclib.uc_reg_read, ctypes.c_void_p)
+        read_function, write_function, context = (
+            (self.library.phoneemu_repeated_counter_read,
+             self.library.phoneemu_repeated_counter_write, ctypes.byref(cache.repeated))
+            if _repeat_writes else (self.library.phoneemu_counter_mmio_read,
+                                   self.library.phoneemu_counter_mmio_write, ctypes.byref(cache.counter)))
         error = binding.uclib.uc_mmio_map(uc._uch, base, size,
-            self.library.phoneemu_counter_mmio_read, ctypes.byref(cache.counter),
-            self.library.phoneemu_counter_mmio_write, ctypes.byref(cache.counter))
+                                        read_function, context, write_function, context)
         if error:
             raise UcError(error)
         uc._mmio_callbacks[(base, base + size)] = (guarded_read, guarded_write, cache, self)
         cache.backend = 'native'
+        if _repeat_writes:
+            cache._helper = self
         return cache
 
     @property

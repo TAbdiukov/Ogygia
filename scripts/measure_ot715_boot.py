@@ -41,11 +41,12 @@ def source_identity():
 
 
 def parser():
+    from ot715.profile import OT715Profile
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument('--firmware', default=os.environ.get('OT715_FIRMWARE'))
     result.add_argument('--output', required=True)
     result.add_argument('--initial-nor', help='Copy native saved NOR deltas into an isolated cold reset; no checkpoint restoration')
-    result.add_argument('--work-scale', default='1')
+    result.add_argument('--work-scale', default=str(OT715Profile().cpu_work_scale))
     result.add_argument('--slice-divisor', type=int, default=1)
     result.add_argument('--quantum', type=int, default=1000)
     result.add_argument('--timing', choices=('realtime', 'deterministic'), default='realtime')
@@ -64,6 +65,8 @@ def parser():
                         help='Bound normal elapsed advancement by CPU phase opportunities (default on); disable only for legacy A/B diagnosis')
     result.add_argument('--native-irq-gate', action=argparse.BooleanOptionalAction, default=True,
                         help='Original IRQ-gate callback batching (default on; disable for reference measurements)')
+    result.add_argument('--native-repeat-writes', action=argparse.BooleanOptionalAction, default=True,
+                        help='Proved no-effect store batching (default on); disable for reference measurements')
     result.add_argument('--max-wall', type=float, default=120)
     result.add_argument('--max-quanta', type=int, default=200000)
     result.add_argument('--profile-stage', choices=('all', 'after_animation'), help='Expensive attribution run, excluded from speed benchmarks')
@@ -112,7 +115,8 @@ def main(argv=None):
             trace=audit,
             nvram=output / 'isolated.nv', fresh_nvram=not bool(args.initial_nor),
             audio_config={'playback': args.window}, sparse_code_hooks=not args.legacy_observers,
-            elapsed_work_pacing=args.elapsed_work_pacing, native_irq_gate=args.native_irq_gate)
+            elapsed_work_pacing=args.elapsed_work_pacing, native_irq_gate=args.native_irq_gate,
+            native_repeat_writes=args.native_repeat_writes)
         loaded_native_path = machine.cpu.native_hooks.path
         loaded_native = dict(features=machine.cpu.native_hooks.snapshot(),
             path=None if loaded_native_path is None else str(loaded_native_path),
@@ -196,6 +200,7 @@ def main(argv=None):
                 window=args.window, legacy_observers=args.legacy_observers, meter=args.meter,
                 elapsed_work_pacing=args.elapsed_work_pacing,
                 native_irq_gate=args.native_irq_gate,
+                native_repeat_writes=args.native_repeat_writes,
                 profile_stage=args.profile_stage,
                 trace=args.causal, dump_frames=False, fresh_nor=not bool(args.initial_nor),
                 initial_nor_sha256=initial_nor_sha256, input_sequence=[]),

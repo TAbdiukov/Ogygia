@@ -114,7 +114,7 @@ Existing model configuration remains separate: LG accepts JSON/TOML `--config`
 and repeated `--set section.field=value`; OT accepts a validated JSON `--config`.
 OT's `timing_mode` host setting chooses Auto (elapsed time in a window,
 deterministic headlessly), Realtime or Deterministic. `native_poll_cache=false`
-disables its guarded DSP/IRQ read acceleration for diagnosis. These OT settings do
+disables its guarded DSP/IRQ read and repeated-store acceleration for diagnosis. These OT settings do
 not establish a physical ARM frequency; host CPU capacity can still limit pace.
 OT elapsed catch-up now preserves CPU work opportunities so frame work cannot
 starve game keys or held C; see [input timing](docs/devices/alcatel-ot715/ot715-game-responsiveness.md).
@@ -122,7 +122,16 @@ Create new OT save states after reset for this timing policy; persistent phone
 settings remain usable.
 For repeatable stage timings and bounded CPU-work experiments, see
 [OT startup measurement](docs/devices/alcatel-ot715/ot715-boot-measurement.md).
-The default work allowance remains unchanged; experimental scales are not MHz.
+OT now uses `cpu_work_scale="1/2"`: 500/3,000 requested instructions per
+low/high board phase. This compatibility allowance preserves the sixfold
+selector relation and native input; it is not MHz. Larger allowances can make
+live animation and note dispatch fall behind host audio. Smaller tested values
+can starve game controls. See [ringtone pacing](docs/devices/alcatel-ot715/ot715-ringtone-pacing.md).
+OT live IAL tones follow the original register's enable/stop lifetime; the
+host does not end a still-enabled tone merely because its predicted clip ran out.
+The emulator can still run below real time on slower hosts.
+Create new OT save states for this allowance, or use an explicit
+`--config` with `{"cpu_work_scale":1}` to load a matching older work-rate state.
 Timer0 uses independent board time by default on OT (`timer0_board_clock=true`).
 The [asynchronous audit](docs/devices/alcatel-ot715/ot715-early-start-audit.md)
 records original starts, waits and remaining timing uncertainties. OT's

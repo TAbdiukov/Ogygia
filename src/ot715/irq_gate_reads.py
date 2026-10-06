@@ -75,6 +75,8 @@ class IRQGateReads:
 
     def begin_slice(self):
         self.flush()
+        if (writes := getattr(self.machine, 'repeat_writes', None)) is not None:
+            writes.before_slice()
         self.running = self.enabled and not self.machine.irq_boundary.replaying
         if not self.enabled:
             return
@@ -99,18 +101,28 @@ class IRQGateReads:
         method. All rows in a CPU slice have the same board time, as on the
         ordinary callback path; they do not advance the clock.
         """
-        if not self.enabled or not self.cache.pending_reads:
+        if not self.enabled or not self.cache.pending_transactions:
             return
         rows = self.cache.drain_counter()
         if rows:
             devices = self.machine.devices
-            devices._reads += len(rows)
             for offset, pc, cpsr, value, repeat in rows:
                 address = self.BASE + offset
-                devices._polls[(pc, address, 2)] = (value, repeat)
-                devices._recent.append(('read', address, 2, value, repeat, True,
-                                        pc, cpsr, self._time, self._elapsed))
-            self.fast_reads += len(rows)
+                if repeat:
+                    devices._reads += 1
+                    devices._polls[(pc, address, 2)] = (value, repeat)
+                    devices._recent.append(('read', address, 2, value, repeat, True,
+                                            pc, cpsr, self._time, self._elapsed))
+                    self.fast_reads += 1
+                else:
+                    writes = getattr(self.machine, 'repeat_writes', None)
+                    if writes is None:
+                        raise RuntimeError('OT715 counter history has an unauthorized store')
+                    known = writes.record(offset, pc, cpsr, value)
+                    devices.__dict__['writes'] += 1
+                    devices._polls.clear()
+                    devices._recent.append(('write', address, 2, value, 1, known,
+                                            pc, cpsr, self._time, self._elapsed))
         # Pending/mask/config mutations and begin_slice already refresh IRQ
         # eligibility. Publishing history only needs the serialized mirror;
         # recomputing all source routes on every empty flush adds host work.

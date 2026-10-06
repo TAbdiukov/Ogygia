@@ -20,7 +20,7 @@ electrical clock functions are not established. Changing selectors takes
 effect when the machine next chooses an instruction budget, so this remains
 quantum-based timing. Timer reads themselves never advance time.
 
-The optional profile fields `cpu_work_scale` (exact integer/rational, default1)
+The profile fields `cpu_work_scale` (exact integer/rational, default`"1/2"`)
 and `cpu_slice_divisor` (integer1..64, default1) support bounded experiments.
 Requested work per phase is `quantum * work_scale * selector_multiplier`;
 the divisor splits that same allowance into smaller CPU batches. Integer
@@ -29,9 +29,12 @@ and save/load. Peripherals still consume integer phases at their existing
 deadlines; elapsed host pacing remains independently bounded by device events.
 An early native IRQ/polling yield can commit fewer instructions than its
 allowance, so this is not a promise of committed instructions/second. These
-fields are experimental, not physical MHz, and both defaults are unchanged.
-Default-only save-state configuration identities retain older compatibility;
-non-default timing profiles must match the archive on load.
+fields describe compatibility work, not physical MHz. The half allowance is
+supported by repeated native boot stages and sustained game input; see
+[ringtone pacing](ot715-ringtone-pacing.md). Bare `VirtualClock()` retains the
+unit scale for component experiments; the phone profile chooses half explicitly.
+Archives must match the work rate. Earlier scale1 states require an explicit
+scale1 profile; loading must not retime their in-flight hardware or calibration.
 
 `timer0_board_clock` (boolean, defaulttrue) is a separate compatibility
 peripheral-domain selection. Timer0 follows existing board
@@ -70,7 +73,7 @@ defines measurable whole-handset signaling performance. Neither specification
 provides a minimum ARM CPU clock to apply to this emulator.
 
 The configured instruction quantum is a work budget, not MHz. A default
-deterministic slice permits 1,000 original instructions, or 6,000 with selector
+deterministic slice permits 500 original instructions, or 3,000 with selector
 `0010`; elapsed mode can advance several board phases or none at a slice
 boundary. Requested work, committed instructions, modeled time and host time
 must therefore be measured separately. Raising that budget can change native

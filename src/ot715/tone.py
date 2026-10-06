@@ -5,6 +5,7 @@ Only the missing factory tuning and host waveform are provisional. This model
 never advances a guest timer, creates a completion, or writes guest memory.
 """
 from fractions import Fraction
+from functools import lru_cache
 import math
 import struct
 
@@ -59,6 +60,25 @@ def render_register_tone(value, frames, sample_rate, *, start_frame=0, total_fra
     # straight to silence. De-click within the original native note interval;
     # this is host presentation, not recovered electrical envelope behavior.
     return fade_pcm_edges(pcm, sample_rate, start_frame=start_frame, total_frames=total_frames)
+
+
+@lru_cache(maxsize=64)
+def register_cycle(value, sample_rate):
+    """One bounded unfaded cycle for the same provisional filtered triangle.
+
+    Fractional native host phase determines pitch; the table's 2048 samples
+    are interpolation resolution, never a rounded audio-period clock.
+    """
+    frequency = register_frequency(value)
+    if type(sample_rate) is not int or not 8000 <= sample_rate <= 96000:
+        raise ValueError('OT715 tone sample rate is outside the host PCM contract')
+    if not value & 0x8000 or frequency >= sample_rate/2:
+        raise ValueError('OT715 held tone requires an enabled frequency below Nyquist')
+    harmonics = tuple(n for n in range(1, 16, 2) if n*frequency < sample_rate/2)
+    scale = 0.8 / sum(1/(n*n) for n in harmonics)
+    values = [round(32767*scale*sum((-1)**((n-1)//2)
+        *math.sin(n*2*math.pi*index/2048)/(n*n) for n in harmonics)) for index in range(2048)]
+    return struct.pack('<'+'h'*len(values), *values)
 
 
 class IALTone:
@@ -213,8 +233,15 @@ class IALTone:
             # the latter can differ by one frame after restoring fractional time.
             pcm = render_register_tone(value, total-offset, output.sample_rate,
                                        start_frame=offset, total_frames=total)
-            output.firmware_pcm_clip(pcm, output.sample_rate, channel=CHANNEL,
-                                     transition_ms=SHORT_TRANSITION_MS)
+            if (hasattr(output, 'firmware_oscillator')
+                    and getattr(output, 'config', {}).get('playback', True)):
+                output.firmware_oscillator(pcm, output.sample_rate,
+                    frequency=register_frequency(value) if value & 0x8000 else None,
+                    table_pcm=register_cycle(value, output.sample_rate) if value & 0x8000 else b'',
+                    start_frame=offset, channel=CHANNEL, transition_ms=SHORT_TRANSITION_MS)
+            else:
+                output.firmware_pcm_clip(pcm, output.sample_rate, channel=CHANNEL,
+                                         transition_ms=SHORT_TRANSITION_MS)
             self.output_error = None
         except Exception as error:
             self.output_error = str(error)
@@ -302,6 +329,23 @@ class IALTone:
         if self.active and self.note_due is not None and self.note_due > self.machine.time:
             self._emit(self.last_control, self.note_due-self.machine.time,
                        elapsed_ticks=self.machine.time-self.note_origin)
+        elif self.last_control & 0x8000:
+            # Its duration is software's expected two-frame countdown, not a
+            # hardware automatic-off register. A restored enabled oscillator
+            # remains on until the original interpreter commits rest/disable.
+            output = getattr(self.machine, 'host_audio', None)
+            if output is not None and hasattr(output, 'firmware_oscillator'):
+                offset = round(Fraction((self.machine.time-self.note_origin)*output.sample_rate*3, 5200))
+                try:
+                    output.firmware_oscillator(b'', output.sample_rate,
+                        frequency=register_frequency(self.last_control),
+                        table_pcm=register_cycle(self.last_control, output.sample_rate),
+                        start_frame=offset, channel=CHANNEL, transition_ms=SHORT_TRANSITION_MS)
+                    self.output_error = None
+                except Exception as error:
+                    self.output_error = str(error)
+                    self.machine.trace('audio', 'ot715_ial_output_unavailable', reason=str(error),
+                                       **self.machine.context())
 
     def snapshot(self):
         return dict(active=self.active, starts=self.starts, completions=self.completions,
@@ -310,7 +354,8 @@ class IALTone:
                     output_error=self.output_error,
                     descriptor_hex=self.descriptor.hex() if self.descriptor is not None else None,
                     tone_clock_hz=TONE_CLOCK_HZ, timing='original two-frame native countdown',
-                    rendering='PROVISIONAL filtered triangle; original register-driven pitch/lifecycle')
+                    rendering='PROVISIONAL filtered triangle; original register-driven pitch/lifecycle',
+                    host_lifetime='held while enabled; deterministic capture retains finite note plan')
 
     def close(self):
         for hook in self.hooks:

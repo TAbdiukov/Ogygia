@@ -128,6 +128,31 @@ out-of-bounds stores, source priority, rebinding, and hook cleanup. Without
 still runs. A pre-drawing runtime capture at tick 7293 contained 3,800 zero bytes,
 so it is evidence of allocation, not a recognizable frame.
 
+## Host capture optimization
+
+Equal LCD pixels no longer mark the host display dirty. The original firmware
+store still reaches `LCDWriteBus`: command/data history, GRAM, masks, cursor
+advancement, write counters and observed-pixel coverage remain intact. The
+first visible write still selects the LCD source and captures it, even if its
+value is zero. Subsequent identical pixels do not request another capture;
+changed pixels dirty only their affected rows. This is an observer optimization,
+not a skipped guest transaction or a new hardware behavior.
+
+For direct main-GUI capture, ownership, live code, geometry and mapped RAM
+are validated as before. Exact native bytes, the owned descriptor and the host
+screen descriptor identify a cached normalization. An identical validated
+buffer reuses its row-major bytes while preserving shared capture counters,
+metadata and trace records. Pointer, owner, palette, source and mapping changes
+invalidate or change the cache key. Save states exclude these host caches and
+rebuild them from restored guest memory.
+
+The focused regression module `test_ot715_display_capture_cache.py` checks
+equal stores, single-bit masks, cursor/history preservation, first-zero source
+selection, changed rows, ownership release, remapping and complete save/load.
+LG and shared display decoding are unchanged. Performance results belong to
+the [timing investigation](ot715-ringtone-pacing.md); removing this overhead
+does not establish LCD work as the main cause of slow host execution.
+
 ## LCD command/data bus
 
 `LCDWriteBus` accepts original writes at command port `0x02800000` and data

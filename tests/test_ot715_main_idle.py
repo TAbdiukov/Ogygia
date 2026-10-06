@@ -12,7 +12,7 @@ from test_ot715_factory_resources import firmware  # noqa: F401
 @pytest.fixture
 def main_idle(firmware, tmp_path):
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
-                          profile=OT715Profile(auto_power_on=False))
+                          profile=OT715Profile(auto_power_on=False, cpu_work_scale='1'))
     machine.cpu.set_reg(4, 0x060028C0)
     machine.cpu.set_reg(5, 0x30)
     machine.cpu.set_reg(6, 3)

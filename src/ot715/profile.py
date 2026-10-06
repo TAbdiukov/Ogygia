@@ -9,8 +9,10 @@ from phoneemu.sim_card import DEFAULT_OPERATOR_NAME
 class OT715Profile:
     machine: str = 'alcatel-ot715'
     quantum: int = 1000
-    # Experimental compatibility work/batching policies, not oscillator Hz.
-    cpu_work_scale: str | int = 1
+    # Compatibility instruction allowance, not oscillator Hz. Half the former
+    # allowance matches the observed boot stages while retaining native input
+    # admission; smaller tested rates can starve the main-loop key epoch.
+    cpu_work_scale: str | int = '1/2'
     cpu_slice_divisor: int = 1
     ticks_per_quantum: int = 1
     frame_interval: int = 32

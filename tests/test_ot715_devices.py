@@ -5,6 +5,7 @@ import pytest
 
 from ot715.devices import Devices
 from phoneemu.errors import Trap
+from phoneemu.savestates import StateGraph
 
 
 UNKNOWN = 0x0600F000
@@ -151,7 +152,7 @@ def test_route_added_after_shadow_access_takes_ownership_without_stale_miss(bus)
     device, _ = bus
     device.write(UNKNOWN, 2, 0xABCD)
     assert device.read(UNKNOWN, 2) == 0xABCD
-    assert not device._route_cache
+    assert device._route_cache == {(UNKNOWN, 2): None}
     first = SimpleNamespace(read=lambda address, size: 7)
     device.route(UNKNOWN, UNKNOWN + 2, first)
     assert device.read(UNKNOWN, 2) == 7
@@ -164,7 +165,7 @@ def test_route_added_after_shadow_access_takes_ownership_without_stale_miss(bus)
     assert device.shadow == {UNKNOWN: 0xCD, UNKNOWN + 1: 0xAB}
 
 
-def test_route_cache_is_bounded_and_does_not_retain_unmapped_or_crossing_accesses(bus):
+def test_route_cache_is_bounded_and_does_not_retain_crossing_accesses(bus):
     device, _ = bus
     peripheral = object()
     count = device.ROUTE_CACHE_LIMIT + 20
@@ -181,6 +182,52 @@ def test_route_cache_is_bounded_and_does_not_retain_unmapped_or_crossing_accesse
     assert device._route_cache == expected
     # Saturation affects only performance; uncached mapped accesses still work.
     assert device._device(UNKNOWN + count - 1, 1) is peripheral
+
+
+def test_cached_no_device_result_keeps_unknown_guards_shadow_and_width_semantics(bus):
+    device, events = bus
+    device.routes = CountedRoutes()
+    for _ in range(3):
+        with pytest.raises(Trap, match='Unknown OT715 MMIO read'):
+            device.read(UNKNOWN, 2)
+    assert device.routes.lookups == 1
+    assert device._route_cache == {(UNKNOWN, 2): None}
+    device.write(UNKNOWN, 2, 0xABCD)
+    assert device.read(UNKNOWN, 2) == 0xABCD
+    device.write(UNKNOWN + 1, 1, 0x12)
+    assert device.read(UNKNOWN, 2) == 0x12CD
+    # The ownership cache cannot supply bytes outside the retained write span.
+    with pytest.raises(Trap, match='Unknown OT715 MMIO read'):
+        device.read(UNKNOWN, 4)
+    assert device._route_cache[(UNKNOWN, 4)] is None
+    assert device.routes.lookups == 3
+    assert device.shadow == {UNKNOWN: 0xCD, UNKNOWN + 1: 0x12}
+    assert all(not row['known'] for _, _, row in events)
+    assert device.writes == 2 and device.reads == 6
+    device.route(UNKNOWN + 2, UNKNOWN + 4, object())
+    assert not device._route_cache
+    for _ in range(2):
+        with pytest.raises(Trap, match='crosses device boundary'):
+            device.read(UNKNOWN, 4)
+    assert (UNKNOWN, 4) not in device._route_cache
+    assert device.routes.lookups == 5
+
+
+def test_flushing_write_counter_retains_original_archive_field(bus):
+    device, _ = bus
+    device.write(UNKNOWN, 2, 0xABCD)
+    device.writes = 123
+    adapter = SimpleNamespace(CLASSES=('ot715.devices.Devices',),
+        EXCLUDED={'Devices': ('machine', '_gate_reads', '_repeat_writes')})
+    graph = StateGraph(adapter)
+    saved = dict(root=graph.encode(device), nodes=graph.nodes)
+    node = saved['nodes'][0]
+    assert node['attrs']['writes'] == 123 and '_writes' not in node['attrs']
+    restored = Devices(device.machine)
+    StateGraph(adapter).restore(restored, saved, graph.blobs)
+    assert vars(restored)['writes'] == restored.writes == 123
+    restored.write(UNKNOWN, 2, 0x1234)
+    assert restored.writes == 124 and restored.read(UNKNOWN, 2) == 0x1234
 
 
 @pytest.mark.parametrize('trace_mmio', [False, True])

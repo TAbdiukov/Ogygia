@@ -49,7 +49,7 @@ def test_phone_reset_preserves_committed_storage_and_card_without_volatile_state
             assert current.sim_card.files is not original.sim_card.files
             assert not current.sim_card.pin_verified
             assert current.sim_card.transactions == current.sim_card.resets == 0
-        assert current.run(1, quantum=1) == 'budget_exhausted'
+        assert current.run(1, quantum=1 if mode == 'strict' else 2) == 'budget_exhausted'
         assert current.cpu.reg(15) == 0x03C005B0
     finally:
         close(current)
@@ -95,7 +95,7 @@ def test_read_only_fresh_reset_uses_current_committed_bytes_not_stale_state(
         assert current.read(current.flash.base + 0x200, 8) == saved
         assert state.read_bytes() == stale_state
         assert current.time == 0 and current.cpu.reg(15) == 0
-        assert current.run(1, quantum=1) == 'budget_exhausted'
+        assert current.run(1, quantum=2) == 'budget_exhausted'
         assert current.cpu.reg(15) == 0x03C005B0
     finally:
         close(current)
@@ -125,7 +125,7 @@ def test_attach_serial_cable_restarts_native_guest_and_preserves_storage(firmwar
         assert interfaces.preparation_action('wired') == 'detach_at_cable_requested'
         assert interfaces.availability('wired') is None
         assert interfaces.state('wired')['endpoint'] == 'off'
-        assert current.run(1, quantum=1) == 'budget_exhausted'
+        assert current.run(1, quantum=2) == 'budget_exhausted'
         assert current.cpu.reg(15) == 0x03C005B0
     finally:
         from ot715.state import dispose
@@ -170,7 +170,7 @@ def test_serial_cable_attach_detach_cycles_reset_native_guest_and_close_endpoint
             assert current.flash.read_only is read_only
             assert current.sim_card.files[0x6F46] == b'\0Saved operator'
             assert current.sim_card.files is not old.sim_card.files
-            assert current.run(1, quantum=1) == 'budget_exhausted'
+            assert current.run(1, quantum=2) == 'budget_exhausted'
             assert current.cpu.reg(15) == 0x03C005B0
     finally:
         dispose(current)

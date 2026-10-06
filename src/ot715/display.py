@@ -215,6 +215,10 @@ class OT715Display(Display):
         self._gui_pointer_generation = -1
         self._gui_pointer_regions = ()
         self._gui_pointer_cached = None
+        self._gui_pointer_owner = None
+        self._gui_capture_descriptor = None
+        self._gui_capture_native = None
+        self._gui_capture_packed = None
 
     def attach(self, core):
         """Observe mapped guest storage without copying or replacing stores."""
@@ -247,6 +251,13 @@ class OT715Display(Display):
     def invalidate_gui_pointer(self, *args):
         """Discard only host observation data, never guest descriptor bytes."""
         self._gui_pointer_dirty = True
+        self._invalidate_gui_capture()
+
+    def _invalidate_gui_capture(self):
+        """Discard host-only normalization results; never change guest storage."""
+        self._gui_capture_descriptor = None
+        self._gui_capture_native = None
+        self._gui_capture_packed = None
 
     def _gui_code_matches(self):
         generation = self._core.memory.host_write_generation
@@ -272,6 +283,10 @@ class OT715Display(Display):
                 # Equal immutable descriptors can still describe distinct
                 # backing storage after a remap. Retain the actual records
                 # and compare identity; their equality describes geometry.
+                if (len(regions) != len(self._gui_pointer_regions) or
+                        any(region is not previous for region, previous in
+                            zip(regions, self._gui_pointer_regions))):
+                    self._invalidate_gui_capture()
                 self._gui_pointer_cached = self._read_gui_pointer()
                 self._gui_pointer_generation = generation
                 self._gui_pointer_regions = regions
@@ -287,10 +302,12 @@ class OT715Display(Display):
     def _read_gui_pointer(self):
         """Read ownership after a guest/host write or mapped-region change."""
         core = self._core
+        self._gui_pointer_owner = None
         try:
             descriptor = core.read(GUI_DESCRIPTOR, 0x54)
             owner = core.read(GUI_OWNER, 2)
-            if (core.read(GUI_HANDLE, 2) != b'\x00\x01' or
+            handle = core.read(GUI_HANDLE, 2)
+            if (handle != b'\x00\x01' or
                     descriptor[8:14] != bytes((100, 150, 0, 1, 0, 0)) or
                     descriptor[0x40:0x42] != owner or owner == b'\xff\xff' or
                     descriptor[0x43:0x45] != b'\x01\x01' or descriptor[0x51] != 0):
@@ -304,6 +321,7 @@ class OT715Display(Display):
                        and 'r' in region.permissions and 'w' in region.permissions
                        for region in core.memory.descriptors):
                 return None
+            self._gui_pointer_owner = (bytes(descriptor), bytes(handle), bytes(owner))
             return address
         except (Trap, UcError):
             return None
@@ -314,6 +332,7 @@ class OT715Display(Display):
         previous = self.gui_surface.framebuffer if self.gui_surface is not None else None
         if address == previous:
             return False
+        self._invalidate_gui_capture()
         if self._gui_hook is not None:
             self._core.uc.hook_del(self._gui_hook)
             self._gui_hook = None
@@ -412,6 +431,7 @@ class OT715Display(Display):
         current = self.ram_surface
         if address == current.framebuffer:
             return False
+        self._invalidate_gui_capture()
         self.ram_surface = replace(current, framebuffer=address)
         if self.source == 'ram_surface':
             self.screens["main"] = self.ram_surface
@@ -464,6 +484,7 @@ class OT715Display(Display):
         x = 99 - (address >> 5)
         first_y = (18 - (address & 31)) * 8 - 2
         rows = set()
+        visible = False
         for index in range(8):
             y = first_y + index
             shift = 2 * (7 - index)
@@ -471,16 +492,21 @@ class OT715Display(Display):
                 continue
             if not 0 <= x < LCD_WIDTH:
                 raise Trap('OT715 LCD observed pixel outside evidenced geometry')
+            visible = True
             pixel = value >> shift & 3
             offset = y * LCD_ROW_STRIDE + x // 4
             packed_shift = 6 - (x % 4) * 2
-            self.lcd_raw[offset] = (self.lcd_raw[offset] & ~(3 << packed_shift)) | pixel << packed_shift
+            old = self.lcd_raw[offset]
+            updated = (old & ~(3 << packed_shift)) | pixel << packed_shift
+            if updated != old:
+                self.lcd_raw[offset] = updated
+                rows.add(y)
             self.lcd_written_pixels.add(y * LCD_WIDTH + x)
-            rows.add(y)
         self.lcd_writes += 1
-        if not rows:
+        if not visible:
             return
         if self.source != 'lcd_gram':
+            self._invalidate_gui_capture()
             self.source = 'lcd_gram'
             self.screens['main'] = ScreenDescriptor('main', LCD_DATA_PORT, LCD_WIDTH, LCD_HEIGHT,
                 PixelFormat(layout='packed', bpp=2, bit_order='msb',
@@ -488,10 +514,15 @@ class OT715Display(Display):
                 'CONFIRMED native 100x150 coordinates; STRONG INFERENCE GRAM cursor/mask; '
                 'UNKNOWN optical palette; address denotes write port, not readable framebuffer')
             self.dirty_rows.clear()
+            self.dirty = True
+            rows.update(first_y + index for index in range(8)
+                        if written_mask & (3 << (2 * (7 - index)))
+                        and 0 <= first_y + index < LCD_HEIGHT)
             self.trace('framebuffer', 'source_selected', source=self.source,
                        width=LCD_WIDTH, height=LCD_HEIGHT)
-        self.dirty = True
-        self.dirty_rows.update(rows)
+        if rows:
+            self.dirty = True
+            self.dirty_rows.update(rows)
         if self._core is not None:
             self._core.mark('MILESTONE_FIRST_FRAMEBUFFER_WRITE', address=LCD_DATA_PORT,
                             framebuffer=LCD_DATA_PORT, source='lcd_gram')
@@ -505,8 +536,16 @@ class OT715Display(Display):
             self.refresh_gui_surface()
             if self.source != 'gui_surface':
                 return None
-            return super().capture(lambda address, size:
-                decode_gui_surface(bytes(memory_read(address, GUI_NATIVE_BYTES))), screen)
+            descriptor = self.screen(screen)
+            native = bytes(memory_read(descriptor.framebuffer, GUI_NATIVE_BYTES))
+            owned = (descriptor, self._gui_pointer_owner)
+            if (self._gui_capture_descriptor != owned or
+                    self._gui_capture_native != native):
+                packed = decode_gui_surface(native)
+                self._gui_capture_descriptor = owned
+                self._gui_capture_native = native
+                self._gui_capture_packed = packed
+            return super().capture(lambda address, size: self._gui_capture_packed, screen)
         return super().capture(memory_read, screen)
 
     def capture_if_dirty(self, memory_read):
@@ -537,6 +576,7 @@ class OT715Display(Display):
                     lcd_unwritten_pixel_policy='diagnostic zero; never guest-readable')
 
     def close(self):
+        self._invalidate_gui_capture()
         if self._core is not None:
             for hook in self._gui_code_hooks:
                 self._core.uc.hook_del(hook)

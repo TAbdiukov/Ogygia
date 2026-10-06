@@ -76,10 +76,16 @@ class CoreMachine:
             lambda uc, offset, width, data: self.device_read(device, base + offset, width),
             lambda uc, offset, width, value, data: self.mapped_write(device, base + offset, width, value),
             mapper=mapper)
-        self.uc.hook_add(UC_HOOK_MEM_WRITE,
-            lambda uc, access, address, width, value, data:
-                self.bus_write(device, address, width, value) if base <= address < base + size else None,
-            begin=base, end=base + size - 1)
+        writer = lambda uc, access, address, width, value, data: (
+            self.bus_write(device, address, width, value) if base <= address < base + size else None)
+        # An explicitly selected mapper may pair a native architectural-store
+        # observer with its mapped fragment callback. Ordinary devices retain
+        # the original width-preserving Python observer without this protocol.
+        install = getattr(handle, 'install_write_hook', None)
+        if callable(install):
+            install(writer, begin=base, end=base + size - 1)
+        else:
+            self.uc.hook_add(UC_HOOK_MEM_WRITE, writer, begin=base, end=base + size - 1)
         return handle
 
     def context(self):

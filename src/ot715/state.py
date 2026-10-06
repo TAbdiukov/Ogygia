@@ -45,12 +45,15 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
                              'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait',
-                             'at_interfaces', 'host_sound_cancel', 'text_input'),
-            'Devices': ('_gate_reads', 'trace_mmio', '_position_supported'),
+                             'at_interfaces', 'host_sound_cancel', 'text_input',
+                             'repeat_writes', 'native_repeat_writes'),
+            'Devices': ('_gate_reads', '_repeat_writes', 'trace_mmio', '_position_supported'),
             'InterruptController': ('_gate_counter',),
             'FrameTimer': ('command_ready',),
             'OT715Display': ('_gui_pointer_dirty', '_gui_pointer_generation',
-                            '_gui_pointer_regions', '_gui_pointer_cached'),
+                            '_gui_pointer_regions', '_gui_pointer_cached', '_gui_pointer_owner',
+                            '_gui_capture_descriptor', '_gui_capture_native',
+                            '_gui_capture_packed'),
             'FactoryResourceFallback': ('raw',),
             'MelodyStream': ('_resources', '_plans', 'hooks'),
             'IALTone': ('_resources', '_plans', 'hooks'),
@@ -126,6 +129,10 @@ def before_save(machine):
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.flush()
     if hasattr(machine, 'poll_reads'): machine.poll_reads.flush()
     machine.nor_poll_wait.flush()
+    repeated = getattr(machine, 'repeat_writes', None)
+    if (repeated is not None and repeated.supported
+            and repeated.cache.repeated.staged):
+        raise ValueError('Save state requires a completed native MMIO write boundary')
     if machine.device_transaction is not None or machine.irq_boundary.running or machine.irq_boundary.replaying:
         raise ValueError('Save state requires a completed instruction/device boundary')
     if any(getattr(machine.cpu, name) is not None for name in
@@ -144,6 +151,7 @@ def construct(machine):
         audio_config=dict(machine.host_audio.config),
         elapsed_work_pacing=machine.elapsed_work_pacing,
         native_irq_gate=machine.native_irq_gate,
+        native_repeat_writes=getattr(machine, 'native_repeat_writes', False),
         native_poll_cache_enabled=machine.native_poll_cache_enabled,
         sparse_code_hooks=machine.cpu.native_hooks.sparse_code is not None)
 
@@ -237,6 +245,10 @@ def after_load(machine):
         machine.irq_gate_reads.rebind(enabled=machine.native_poll_cache_enabled)
     machine.poll_reads.enabled = (machine.poll_reads.supported
                                  and machine.native_poll_cache_enabled)
+    # Write proofs and native callback pointers are host-only. A restored
+    # retained value must be proved again by an original committed store.
+    if getattr(machine, 'repeat_writes', None) is not None:
+        machine.repeat_writes.rebind()
     # Restored data must be flushed eventually even if the saved image was clean.
     # Loading itself does not write the independently configured NVRAM file.
     machine.flash.dirty = True
@@ -308,6 +320,7 @@ def dispose(machine):
     if machine.host_sound_cancel is not None: machine.host_sound_cancel.close()
     if machine.virtual_battery is not None: machine.virtual_battery.close()
     if machine.sound_diagnostics is not None: machine.sound_diagnostics.close()
+    if getattr(machine, 'repeat_writes', None) is not None: machine.repeat_writes.close()
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.close()
     machine.poll_reads.close()
     machine.nor_poll_wait.close()

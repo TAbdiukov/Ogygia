@@ -38,7 +38,7 @@ class OT715Machine(CoreMachine):
                  output_dir=None, profile=None, nvram=None, fresh_nvram=False,
                  read_only_nvram=False, audio_config=None, sparse_code_hooks=True,
                  elapsed_work_pacing=True, native_irq_gate=True,
-                 native_poll_cache_enabled=True):
+                 native_poll_cache_enabled=True, native_repeat_writes=True):
         if type(elapsed_work_pacing) is not bool:
             raise ValueError('OT715 elapsed CPU-work pacing selection must be boolean')
         # Keep normal elapsed catch-up within the configured CPU opportunity.
@@ -50,8 +50,11 @@ class OT715Machine(CoreMachine):
             raise ValueError('OT715 native IRQ-gate selection must be boolean')
         if type(native_poll_cache_enabled) is not bool:
             raise ValueError('OT715 native poll cache selection must be boolean')
+        if type(native_repeat_writes) is not bool:
+            raise ValueError('OT715 native repeated-write selection must be boolean')
         self.native_irq_gate = native_irq_gate
         self.native_poll_cache_enabled = native_poll_cache_enabled
+        self.native_repeat_writes = native_repeat_writes
         self._input_trace = trace
         self.profile = profile or OT715Profile()
         super().__init__(CPUModel('TI925T'), reset_state=ResetState(cpsr=0xD3,
@@ -234,7 +237,8 @@ class OT715Machine(CoreMachine):
         self.devices.route(0x06000824, 0x06000826, self.keypad)
         self.devices.route(0x06004014, 0x06004016, self.keypad)
         from .poll_cache import PollReadCache
-        mapper = (self.cpu.native_hooks.map_counter_mmio if native_irq_gate
+        mapper = (self.cpu.native_hooks.map_repeated_counter_mmio if native_irq_gate and native_repeat_writes
+                  else self.cpu.native_hooks.map_counter_mmio if native_irq_gate
                   else self.cpu.native_hooks.map_mmio)
         cached_bus = self.map_device(0x06000000, 0x10000, self.devices, 'OT715 peripheral bus',
                                     mapper=mapper)
@@ -246,6 +250,9 @@ class OT715Machine(CoreMachine):
                                             or 'irq' in trace.categories),
             enabled=native_poll_cache_enabled) if native_irq_gate else None)
         self.devices._gate_reads = self.irq_gate_reads
+        from .repeated_writes import RepeatedWrites
+        self.repeat_writes = RepeatedWrites(self, cached_bus) if native_repeat_writes else None
+        self.devices._repeat_writes = self.repeat_writes
         self.lcd_bus = LCDWriteBus(trace=self.trace, context=self.context)
         for port in (LCD_COMMAND_PORT, LCD_DATA_PORT):
             self.map_device(port, LCD_PORT_PAGE_SIZE, self.lcd_bus, 'OT715 LCD write port')
@@ -521,7 +528,13 @@ class OT715Machine(CoreMachine):
 
     def device_write(self, device, address, size, value):
         if (gate_reads := getattr(self, 'irq_gate_reads', None)) is not None:
-            gate_reads.before_write()
+            if device is self.devices:
+                # Publish earlier counter reads before the DSP poll history.
+                # Devices.write invalidates the counter once, immediately
+                # before its actual mutation, including direct bus writes.
+                gate_reads.flush()
+            else:
+                gate_reads.before_write()
         poll_reads = getattr(self, 'poll_reads', None)
         if poll_reads is not None:
             poll_reads.flush()
@@ -557,6 +570,8 @@ class OT715Machine(CoreMachine):
         self.poll_reads.enabled = self.poll_reads.supported and enabled
         if self.irq_gate_reads is not None:
             self.irq_gate_reads.set_enabled(enabled)
+        if self.repeat_writes is not None:
+            self.repeat_writes.rebind()
         self.text_input.set_enabled(settings.get('allow_any_input', False))
 
     def _frame_handler_enter(self, uc, address, size, data):

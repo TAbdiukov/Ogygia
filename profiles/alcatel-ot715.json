@@ -1,7 +1,7 @@
 {
   "machine": "alcatel-ot715",
   "quantum": 1000,
-  "cpu_work_scale": 1,
+  "cpu_work_scale": "1/2",
   "cpu_slice_divisor": 1,
   "ticks_per_quantum": 1,
   "frame_interval": 32,

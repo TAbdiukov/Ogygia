@@ -17,7 +17,7 @@ def native(firmware, tmp_path):
     # This fixture isolates an explicit interrupt source; an automatic startup
     # key would add an unrelated real IRQ2 cause before the tested idle entry.
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
-                          profile=OT715Profile(auto_power_on=False))
+                          profile=OT715Profile(auto_power_on=False, cpu_work_scale='1'))
     machine.cpu.set_reg(4, GATE)
     machine.cpu.set_reg(5, 1)
     machine.cpu.set_reg(13, 0x03070F00)

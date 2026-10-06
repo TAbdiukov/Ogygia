@@ -1,5 +1,10 @@
 # OT-715 instruction observer throughput
 
+The current bounded elapsed policy, compatibility work allowance and live-tone
+fix are measured in [ringtone pacing](ot715-ringtone-pacing.md). The October5
+figures below describe an earlier policy and must not be treated as current
+default timings.
+
 The separate [launch preflight correction](ot715-launch-preflight.md) removes
 repeated Windows path resolution before guest reset. It does not change the
 instruction observer or firmware-visible clock model described below.
@@ -504,7 +509,7 @@ final CPU state:
 | Entire bounded run | 44.065 | 44.244 |
 
 The sequence remains 3.051888 seconds of generated PCM and 5,290 board phases
-of lifecycle wait. Its host completion and animation are still stretched by
+of lifecycle wait. Its native lifecycle marker at host time and animation are still stretched by
 CPU throughput and bounded elapsed-clock debt. Total CPU time was essentially
 unchanged (42.8125 versus 42.7969 seconds); **an overall startup speedup is not
 established**. The first nonuniform frame is only a display marker, not proof

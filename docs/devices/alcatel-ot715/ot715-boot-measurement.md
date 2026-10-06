@@ -1,5 +1,10 @@
 # OT-715 startup measurement and work-rate search
 
+The later [Film/Mozart pacing investigation](ot715-ringtone-pacing.md) separates
+native note timing from host clip starvation and selects the half work allowance.
+The prepared-NOR results below retain their original scale1 configuration and
+are historical measurements, not timings for the new default.
+
 Current fresh-reset measurements and the separate elapsed liveness correction
 are in the [asynchronous audit](ot715-early-start-audit.md). The prepared-NOR
 performance results below describe the preceding published source.

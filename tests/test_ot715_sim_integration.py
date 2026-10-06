@@ -53,7 +53,7 @@ def test_machine_owns_card_routes_only_source8_and_advances_original_reset(firmw
         assert machine.irq.pending == 1 << 8
         machine.aux_serial.irq(False)
         assert machine.irq.pending == 0
-        assert machine.run(1, quantum=1) == 'budget_exhausted'
+        assert machine.run(1, quantum=2) == 'budget_exhausted'
         assert machine.cpu.reg(15) == 0x03C005B0
         assert machine.aux_serial.ticks == machine.time == 1
         assert machine.sim_card.resets == 0  # Insertion alone does not fabricate ATR.
@@ -106,7 +106,7 @@ def test_sim_restart_preserves_committed_nor_card_files_and_capture_sequence(fir
         assert not current.sim_card.pin_verified
         assert current.sim_card.transactions == current.sim_card.resets == 0
         assert state.exists() is not read_only
-        assert current.run(1, quantum=1) == 'budget_exhausted'
+        assert current.run(1, quantum=2) == 'budget_exhausted'
         assert current.cpu.reg(15) == 0x03C005B0
     finally:
         close(current)
