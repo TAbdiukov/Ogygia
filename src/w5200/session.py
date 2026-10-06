@@ -141,7 +141,7 @@ class RuntimeSession:
             old_trace('host', 'restart_refused', action=action, reason=str(error))
             if ui is not None:
                 ui.restart_requested = None
-                ui.set_notice(message)
+                ui.set_notice(message, timeout=None)
             print('[emulator] '+message, flush=True)
             return False
         # No later cleanup path may write the retired, pre-erasure NOR contents.
@@ -229,7 +229,7 @@ class RuntimeSession:
                 raise ValueError('Unknown save-state action')
         except (ValueError, OSError) as error:
             message = f'Save state failed: {error}'
-            if ui is not None: ui.set_notice(message)
+            if ui is not None: ui.set_notice(message, timeout=None)
             print('[emulator] '+message, flush=True)
             return False
         if ui is not None:

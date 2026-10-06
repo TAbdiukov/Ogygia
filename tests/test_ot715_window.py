@@ -304,6 +304,48 @@ def test_host_settings_supply_shared_keyboard_and_rotation_preferences(monkeypat
         ui.close()
 
 
+@pytest.mark.parametrize('rotation,target', [(0, 'up'), (90, 'left'), (180, 'down'), (270, 'right')])
+def test_rotated_dpad_has_independent_original_matrix_owners(window, rotation, target):
+    pg = window.pg
+    window.rotate_image(rotation // 90)
+    window.pump()
+    post(window, pg.KEYDOWN, key=pg.K_UP)
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, 'up').center)
+    assert window.keypad.held_keys == {target}
+    assert window.keypad.pressed == set(KEY_CONTACTS[target])
+    assert window.keypad.transitions == 1
+    post(window, pg.KEYUP, key=pg.K_UP)
+    assert window.keypad.held_keys == {target}
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=(-1, -1))
+    assert not window.keypad.pressed and window.keypad.transitions == 2
+
+
+def test_rotating_held_ot_direction_preserves_other_matrix_sources_and_rebind_latches(window):
+    pg = window.pg
+    window.keypad.press('3')
+    post(window, pg.KEYDOWN, key=pg.K_UP)
+    post(window, pg.KEYDOWN, key=pg.K_BACKSPACE)
+    window.rotate_image(1)
+    window.pump()
+    assert window.keypad.held_keys == {'3', 'back'}
+    assert not window._direction_owners[next(iter(window._direction_owners))][1]
+    post(window, pg.KEYDOWN, key=pg.K_UP, repeat=True)
+    assert window.keypad.held_keys == {'3', 'back'}
+    # A queued physical release survives reset/rebind, and no old contact is
+    # delivered to the replacement phone. Rotation remains a host preference.
+    pg.event.post(pg.event.Event(pg.KEYUP, key=pg.K_UP))
+    old = window.keypad
+    replacement = Keypad()
+    window.rebind(frame_display(), replacement, sim=window.sim)
+    window.pump()
+    assert old.held_keys == {'3'} and not replacement.held_keys
+    assert not window._direction_owners and window.rotation == 90
+    post(window, pg.KEYDOWN, key=pg.K_UP)
+    assert replacement.held_keys == {'left'}
+    window.release_state_inputs()
+    assert not replacement.pressed and not window._direction_owners
+
+
 def test_mouse_drag_off_and_window_leave_release_only_mouse_owner(window):
     pg = window.pg
     post(window, pg.KEYDOWN, key=pg.K_UP, unicode='')

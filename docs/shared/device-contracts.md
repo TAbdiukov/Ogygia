@@ -37,8 +37,8 @@ existing model preferences, host file, then repeated host overrides.
 | Setting | Default | Accepted values |
 | --- | --- | --- |
 | `numpad_arrangement` | `"phone"` | `"phone"` maps PC Numpad7 to phone 1; `"original"` follows printed PC digits |
-| `rotation_controls` | `false` | Boolean; show the host screen-rotation buttons |
-| `rotation` | `0` | Clockwise degrees: `0`, `90`, `180`, `270` |
+| `rotation_controls` | `false` | Boolean; show Screen and D-pad rotation buttons |
+| `rotation` | `0` | Clockwise degrees: `0`, `90`, `180`, `270`; host D-pad directions follow the screen |
 | `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
 | `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
 | `native_poll_cache` | `true` | Boolean; enable OT's bounded native MMIO polling cache when the helper supports it |
@@ -52,10 +52,17 @@ For sideways OT-715 game output:
 .\w5200emu-release.exe C:\firmware\ot715.dat --sim --host-set rotation_controls=true
 ```
 
-Rotation applies to the displayed host image; it never changes firmware pixels,
-LCD bus writes or native frame captures. The arrangement and rotation controls
-are also available through **Emulation**. Changing a live option does not rewrite
-the preference file; edit the file to retain a startup preference.
+Rotation applies to the displayed host image and directional host controls; it
+never changes firmware pixels, LCD bus writes or native frame captures. For
+example, with clockwise 90° rotation, keyboard Up and the clickable Up position
+deliver the phone's native Left contact. Digits, OK, C and volume keep their
+original meaning. This applies to all phone adapters with a D-pad. Rotation
+releases held directions; press them again to use the new orientation.
+The arrangement and **Screen and D-pad rotation** controls are also available
+through **Emulation**. Hiding the buttons retains the chosen rotation and input
+mapping. Changing a live option does not rewrite the preference file; edit the
+file to retain a startup preference. The existing `rotation_controls` and
+`rotation` setting names remain unchanged.
 
 **Emulation → Direct typing** uses the same global opt-in policy. LG retains
 its guarded original semantic-character producer. OT runs original text insertion,

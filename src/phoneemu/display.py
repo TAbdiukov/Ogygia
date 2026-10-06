@@ -183,10 +183,14 @@ class Display:
         raw = bytes(memory_read(descriptor.framebuffer, descriptor.byte_size))
         if len(raw) != descriptor.byte_size:
             raise ValueError(f"Expected {descriptor.byte_size} framebuffer bytes, received {len(raw)}")
-        digest = sha256(raw).hexdigest()
-        self.counts[screen] += 1
         old = self.frames.get(screen)
-        different = old is None or old.digest != digest or self._captured_screens.get(screen) != descriptor
+        # Keep the real memory read and flush accounting, but compare the exact
+        # immutable bytes before hashing or decoding them again. A descriptor
+        # change still needs a new image even when the underlying bytes match.
+        same_raw = old is not None and old.raw == raw
+        digest = old.digest if same_raw else sha256(raw).hexdigest()
+        self.counts[screen] += 1
+        different = not same_raw or self._captured_screens.get(screen) != descriptor
         if different:
             image = decode_pixels(raw, descriptor.width, descriptor.height, descriptor.format)
             frame = Frame(image, raw, digest, self.counts[screen], screen == "secondary", screen)

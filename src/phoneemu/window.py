@@ -1,6 +1,8 @@
 """Shared pygame phone window; model adapters own input and firmware behavior."""
 from collections import deque
 from dataclasses import dataclass
+from math import isfinite
+from time import monotonic
 from types import MappingProxyType
 from typing import Callable, Mapping
 
@@ -23,12 +25,19 @@ class PhoneWindowSpec:
     rotation_controls: bool = False
     device_id: str | None = None
     text_input_supported: bool = False
+    # Native logical names in clockwise order. A phone without a D-pad can
+    # leave this empty; firmware key numbers belong to its own keymap.
+    direction_keys: tuple[str, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
         object.__setattr__(self, "labels", MappingProxyType(dict(self.labels)))
         object.__setattr__(self, "menu_names", tuple(self.menu_names))
         object.__setattr__(self, "toolbar_actions", tuple(self.toolbar_actions))
+        object.__setattr__(self, "direction_keys", tuple(self.direction_keys))
+        if self.direction_keys and (len(self.direction_keys) != 4
+                                    or len(set(self.direction_keys)) != 4):
+            raise ValueError("Host directions require four distinct logical keys")
         if (not self.menu_names or len(set(self.menu_names)) != len(self.menu_names)
                 or not set(self.menu_names) <= {"secondary", "scale", "allow_any", "numpad"}):
             raise ValueError("Unsupported or duplicate host menu items")
@@ -62,6 +71,8 @@ class SharedPhoneWindow:
         if 'allow_any_input' in host_settings:
             self.controls_config['allow_any'] = host_settings['allow_any_input']
         self.keymap = spec.keymap_factory(self.controls_config)
+        self._validate_direction_keys()
+        self._direction_owners = {}
         self.numpad_arrangement = self.controls_config.get("numpad_arrangement", "phone")
         self.state_slot = 1
         self.savestates = None
@@ -117,9 +128,11 @@ class SharedPhoneWindow:
         self.scale_error = ""
         self.text_suppressed = False
         self.notice = ""
+        self._notice_deadline = None
         if self.allow_any and not spec.text_input_supported:
-            self.notice = 'Direct typing is not supported for this phone yet. Use its keypad.'
-        self.status = ""
+            self.set_notice('Direct typing is not supported for this phone yet. Use its keypad.')
+        self.status = "Waiting for original firmware display"
+        self._automatic_host_status = True
         pygame.display.init()
         pygame.font.init()
         from .host_font import HostFont
@@ -169,7 +182,7 @@ class SharedPhoneWindow:
                 for channel in self.at_interfaces.channels)
         return (max(width + self.spec.keypad_width + 60, self.TOOLBAR_WIDTH + 40,
                     self._menu_bar_min_width()),
-                max(bottom + (88 if extra else 24),
+                max(bottom + 88,
                     48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
                     48 + self._keypad_height() + 80,
                     43 + len(self.MENU_NAMES) * 43 + 46 + 12, interface_height))
@@ -182,7 +195,7 @@ class SharedPhoneWindow:
         """Floor the available LCD area; Auto is not capped by manual zoom."""
         main, secondary = self.display.screen("main"), self.display.screen("secondary")
         width, height = self._screen_size("main")
-        chrome_height = 48 + (88 if self.spec.help_text else 24) + (38 if self.rotation_controls else 0)
+        chrome_height = 48 + 88 + (38 if self.rotation_controls else 0)
         if self.show_secondary and secondary is not None:
             secondary_width, secondary_height = self._screen_size("secondary")
             width = max(width, secondary_width)
@@ -342,13 +355,15 @@ class SharedPhoneWindow:
         self.controls_config["numpad_arrangement"] = self.numpad_arrangement
         self.controls_config['allow_any'] = self.allow_any
         self.keymap = self.spec.keymap_factory(self.controls_config)
+        self._validate_direction_keys()
         self.splash = self.spec.splash_factory(self.pg) if self.spec.splash_factory and display.config.get("startup_logo", True) else None
         self.sim_inserted, self.sim_operator_name = False, ""
         self.restart_requested = None
-        self.notice = ""
+        self.set_notice("")
         if self.allow_any and not self.spec.text_input_supported:
-            self.notice = 'Direct typing is not supported for this phone yet. Use its keypad.'
-        self.status = ""
+            self.set_notice('Direct typing is not supported for this phone yet. Use its keypad.')
+        self.status = "Waiting for original firmware display"
+        self._automatic_host_status = True
         self.presented = None
         self._close_menu()
         self._layout()
@@ -367,10 +382,56 @@ class SharedPhoneWindow:
         return (height, width) if self.rotation in (90, 270) else (width, height)
 
     def rotate_image(self, turns):
-        """Rotate host pixels only; never rewrite a framebuffer or descriptor."""
-        self.rotation = (self.rotation + 90 * turns) % 360
+        """Rotate host pixels and D-pad intent, preserving native phone data."""
+        rotation = (self.rotation + 90 * turns) % 360
+        if rotation == self.rotation:
+            return
+        # Release the old native direction before remapping. Keep keyboard
+        # physical latches until KEYUP so an OS repeat cannot press a new
+        # direction halfway through the same hold. Other contacts stay held.
+        for owner, (code, active) in tuple(self._direction_owners.items()):
+            if active:
+                self.pending_key_events.append((code, 0, owner))
+                self._direction_owners[owner] = (code, False)
+        if self.mouse_key and self.mouse_key[1].removeprefix('Virtual:') in self.spec.direction_keys:
+            self.pending_key_events.append((self.mouse_key[0], 0, self.mouse_key[1]))
+            self.mouse_key = None
+        self.rotation = rotation
         self.display.config["rotation"] = self.rotation
         self._apply_zoom()
+
+    def _validate_direction_keys(self):
+        if any(key not in self.keymap.logical_keys for key in self.spec.direction_keys):
+            raise ValueError("Host direction references an unknown logical key")
+        if len(set(self._direction_codes())) != len(self.spec.direction_keys):
+            raise ValueError("Host directions require distinct native key codes")
+
+    def _direction_codes(self):
+        return tuple(self.keymap.logical_keys[key] for key in self.spec.direction_keys)
+
+    def _screen_key_code(self, key):
+        """Inverse rotation: screen Up at clockwise 90 means native Left."""
+        directions = self.spec.direction_keys
+        if key in directions:
+            key = directions[(directions.index(key) - self.rotation // 90) % 4]
+        return self.keymap.logical_keys[key]
+
+    def _keyboard_transition(self, result):
+        if result is None:
+            return None
+        code, action, owner = result
+        if action:
+            binding = next((binding for binding in self.keymap.pressed.values()
+                            if binding.host_physical == owner), None)
+            if binding is not None and binding.phone_key in self.spec.direction_keys:
+                if self.rotation:
+                    code = self._screen_key_code(binding.phone_key)
+                self._direction_owners[owner] = code, True
+        elif owner in self._direction_owners:
+            code, active = self._direction_owners.pop(owner)
+            if not active:
+                return None  # Rotation already published this exact release.
+        return code, action, owner
 
     def set_state_slot(self, slot):
         if type(slot) is not int or not 1 <= slot <= 5:
@@ -385,9 +446,12 @@ class SharedPhoneWindow:
 
     def release_state_inputs(self):
         """Publish real host releases before a resumable guest snapshot."""
-        events = self._release_all()
+        # A rotation/live remap may already have unlatched a contact and
+        # queued its release without a poll yet. Preserve that release too.
+        events = [event for event in self.pending_key_events if event[1] == 0]
+        events.extend(self._release_all())
         self.pending_key_events.clear()
-        return events
+        return list(dict.fromkeys(events))
 
     def _state_action(self, action):
         if action == "next_state_slot":
@@ -417,6 +481,7 @@ class SharedPhoneWindow:
             self.numpad_arrangement = value
             self.controls_config["numpad_arrangement"] = value
             self.keymap = self.spec.keymap_factory(self.controls_config)
+            self._validate_direction_keys()
             self.text_suppressed = False
         elif path == "input.allow_any":
             self.allow_any = bool(value)
@@ -434,8 +499,8 @@ class SharedPhoneWindow:
         else:
             raise ValueError(f"Unknown live UI option: {path}")
         self.dirty = True
-        # Rotation is strictly host presentation and must not enter a phone's
-        # device configuration or guest-visible live-settings dispatcher.
+        # Rotation and directional remapping remain host presentation; they
+        # must not enter the phone's guest-visible live-settings dispatcher.
         if notify and path != 'display.rotation_controls':
             self.host_commands.append(("set_option", path, value))
 
@@ -534,12 +599,25 @@ class SharedPhoneWindow:
             self._sync_text_input()
         self.dirty = True
 
-    def set_notice(self, message):
-        if self.notice != str(message):
-            self.notice = str(message)
+    def set_notice(self, message, *, timeout=7.0):
+        """Routine host feedback expires; actionable failures pass timeout=None."""
+        if timeout is not None and (type(timeout) not in (int, float)
+                                    or not isfinite(timeout) or timeout <= 0):
+            raise ValueError("Notice timeout must be positive finite seconds or None")
+        text = str(message)
+        # A repeated notice starts a fresh interval even when its pixels did
+        # not change. No guest clock/timer or frame counter is involved.
+        self._notice_deadline = monotonic() + timeout if text and timeout is not None else None
+        if self.notice != text:
+            self.notice = text
             self.dirty = True
 
+    def _expire_notice(self):
+        if self._notice_deadline is not None and monotonic() >= self._notice_deadline:
+            self.set_notice("")
+
     def set_status(self, text):
+        self._automatic_host_status = False
         if self.status != str(text):
             self.status = str(text)
             self.dirty = True
@@ -560,7 +638,9 @@ class SharedPhoneWindow:
     def _release_all(self):
         self.sim_key_held = self.sim_mouse_held = False
         self._state_keys_held.clear()
-        events = self.keymap.release_all()
+        events = [mapped for result in self.keymap.release_all()
+                  if (mapped := self._keyboard_transition(result)) is not None]
+        self._direction_owners.clear()
         if self.mouse_key is not None:
             code, physical = self.mouse_key
             events.append((code, 0, physical))
@@ -808,9 +888,9 @@ class SharedPhoneWindow:
             self._close_menu()
             try:
                 if not open_help_link(action):
-                    self.set_notice('Cannot open the browser: ' + self.help_links[action][1])
+                    self.set_notice('Cannot open the browser: ' + self.help_links[action][1], timeout=None)
             except Exception as error:
-                self.set_notice(f'Cannot open the browser: {error}')
+                self.set_notice(f'Cannot open the browser: {error}', timeout=None)
         elif action == 'close':
             self.closed = True
         elif action == 'open_firmware':
@@ -823,7 +903,7 @@ class SharedPhoneWindow:
                     self.closed = True
             except Exception as error:
                 # Optional platform dialog errors must not stop the guest.
-                self.set_notice(f'Cannot open firmware: {error}')
+                self.set_notice(f'Cannot open firmware: {error}', timeout=None)
             self._close_menu()
         self._sync_text_input()
         self.dirty = True
@@ -926,6 +1006,7 @@ class SharedPhoneWindow:
                 transition_event = getattr(self.keymap, 'transition_event', None)
                 result = (transition_event(event) if transition_event else
                           self.keymap.transition(scan, 1 if event.type == pg.KEYDOWN else 0))
+                result = self._keyboard_transition(result)
                 if result is not None:
                     events.append(result)
                     self.dirty = True
@@ -959,10 +1040,12 @@ class SharedPhoneWindow:
                                  if rect.collidepoint(event.pos)), None)
                 if rotation is not None:
                     self.rotate_image(-1 if rotation == "left" else 1)
+                    events.extend(self.pending_key_events)
+                    self.pending_key_events.clear()
                     continue
                 for rect, key, _ in self.buttons:
                     if rect.collidepoint(event.pos) and self.mouse_key is None and not self.sim_mouse_held:
-                        self.mouse_key = self.keymap.logical_keys[key], "Virtual:" + key
+                        self.mouse_key = self._screen_key_code(key), "Virtual:" + key
                         events.append((self.mouse_key[0], 1, self.mouse_key[1]))
                         self.dirty = True
                         break
@@ -1051,7 +1134,7 @@ class SharedPhoneWindow:
         menu_labels = {'secondary': ("Show secondary screen", self.show_secondary),
                        'scale': ("Scale", None), 'allow_any': ("Direct typing", self.allow_any),
                        'numpad': ("Numpad", None),
-                       'rotation': ("Show image rotation controls", self.rotation_controls),
+                       'rotation': ("Screen and D-pad rotation", self.rotation_controls),
                        'save_state': ("Save state (F2)", None),
                        'state_slot': (f"State slot: {self.state_slot} / 5 (F3)", None),
                        'load_state': ("Load state (F4)", None)}
@@ -1272,8 +1355,6 @@ class SharedPhoneWindow:
                      for descriptor in (self.display.screen(name),))
 
     def _draw_status(self):
-        if not self.spec.help_text:
-            return
         for rect, text, color in (
                 (self.status_rect, self.notice or self.status, (255, 183, 143) if self.notice else (177, 187, 201)),
                 (self.help_rect, self.spec.help_text, (177, 187, 201))):
@@ -1286,6 +1367,9 @@ class SharedPhoneWindow:
     def present(self):
         if self.closed:
             return
+        self._expire_notice()
+        if self._automatic_host_status and 'main' in self.display.frames:
+            self.set_status("Running original firmware")
         if self.at_interfaces is not None:
             signature = tuple((channel.id, repr(self.at_interfaces.state(channel.id)),
                                self.at_interfaces.availability(channel.id),
@@ -1335,11 +1419,13 @@ class SharedPhoneWindow:
                     self.screen.blit(self.small.render(text, True, (180, 189, 203)),
                                      (rect.left + 8, rect.top + 12 + line * 18))
                 self.screen.set_clip(clip)
-        held = {b.firmware_code for b in self.keymap.pressed.values()}
+        held = {b.firmware_code for b in self.keymap.pressed.values()
+                if b.host_physical not in self._direction_owners}
+        held.update(code for code, active in self._direction_owners.values() if active)
         if self.mouse_key:
             held.add(self.mouse_key[0])
         for rect, key, label in self.buttons:
-            color = (64, 129, 145) if self.keymap.logical_keys[key] in held else (58, 67, 80)
+            color = (64, 129, 145) if self._screen_key_code(key) in held else (58, 67, 80)
             pg.draw.rect(self.screen, color, rect, border_radius=5)
             text = self.small.render(label, True, (242, 244, 248))
             self.screen.blit(text, text.get_rect(center=rect.center))
@@ -1350,6 +1436,7 @@ class SharedPhoneWindow:
         pg.display.flip()
 
     def close(self):
+        self._notice_deadline = None
         if self.closed and not self.pg.display.get_init():
             return
         self._release_all()

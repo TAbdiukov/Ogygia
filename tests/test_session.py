@@ -52,7 +52,10 @@ def test_refused_delete_keeps_machine_and_resumes_the_same_ui(tmp_path):
     session=RuntimeSession.__new__(RuntimeSession)
     session.machine=machine;session.trace=lambda *a,**kw:None
     notices=[]
-    ui=SimpleNamespace(restart_requested='delete_nvram',set_notice=notices.append)
+    def notice(message, *, timeout=7.0):
+        assert timeout is None  # Storage/restart failures remain visible.
+        notices.append(message)
+    ui=SimpleNamespace(restart_requested='delete_nvram', set_notice=notice)
     assert not session.restart('delete_nvram_requested',ui)
     assert session.machine is machine and ui.restart_requested is None
     assert 'read-only' in notices[-1]
@@ -172,7 +175,10 @@ def test_failed_replacement_constructor_does_not_delete_saved_nvram(tmp_path,mon
     def fail(*args):raise ValueError('replacement initialization failed')
     monkeypatch.setattr(module,'Machine',fail)
     notices=[]
-    ui=SimpleNamespace(restart_requested='delete_nvram',set_notice=notices.append)
+    def notice(message, *, timeout=7.0):
+        assert timeout is None
+        notices.append(message)
+    ui=SimpleNamespace(restart_requested='delete_nvram', set_notice=notice)
     assert not runtime.restart('delete_nvram_requested',ui)
     assert runtime.machine is machine and machine.flash.path.read_bytes()==b'N'*16
     assert ui.restart_requested is None and 'initialization failed' in notices[-1]

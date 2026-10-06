@@ -122,6 +122,7 @@ OT715_WINDOW = PhoneWindowSpec(
     labels=KEY_LABELS, validate_scale=validate_scale, menu_names=("scale", "numpad", "allow_any"),
     toolbar_actions=("reset", "sim"), max_scale=12,
     device_id='alcatel-ot715', text_input_supported=True,
+    direction_keys=('up', 'right', 'down', 'left'),
     help_text="Arrows: move | Enter: OK | Esc: C | F10: Phone | F9: SIM")
 
 

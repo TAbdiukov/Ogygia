@@ -231,11 +231,15 @@ def test_device_keypads_stay_centered_and_clickable_across_resize_and_rotation(
         if window.secondary_rect:
             assert all(not rect.colliderect(window.secondary_rect) for rect in rects)
         rect, key, _ = window.buttons[0]
+        # The visual D-pad stays screen-relative after turning the LCD.
+        direction_names = window.spec.direction_keys
+        target = (direction_names[(direction_names.index(key) - rotation // 90) % 4]
+                  if key in direction_names else key)
         window.pg.event.clear()
         assert post(window, window.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center) == [
-            (window.keymap.logical_keys[key], 1, f'Virtual:{key}')]
+            (window.keymap.logical_keys[target], 1, f'Virtual:{key}')]
         assert post(window, window.pg.MOUSEBUTTONUP, button=1, pos=(-1, -1)) == [
-            (window.keymap.logical_keys[key], 0, f'Virtual:{key}')]
+            (window.keymap.logical_keys[target], 0, f'Virtual:{key}')]
     finally:
         window.close()
 

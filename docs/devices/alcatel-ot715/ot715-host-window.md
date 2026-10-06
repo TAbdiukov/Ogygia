@@ -86,8 +86,10 @@ control panel are host-only and never enter captures. The shared layout keeps
 keypad, footer and status outside the LCD; its minimum size follows the phone's
 screen and keypad. Original Games screens may be landscape content within the
 portrait LCD; no orientation guessing changes those firmware pixels.
-Enable rotation in Emulation or with `--host-set rotation_controls=true` to
-turn the host view manually. Native LCD captures remain unchanged. Save-state
+Enable **Screen and D-pad rotation** in Emulation or with
+`--host-set rotation_controls=true` to turn the host view manually. Keyboard
+arrows and the on-screen D-pad follow the rotated screen; physical digits retain
+their original game actions. Native LCD captures remain unchanged. Save-state
 controls use F2/F3/F4 consistently across phones, so the Phone contact uses F10.
 See [host settings](../../shared/device-contracts.md) and
 [save states](../../shared/save-states.md).

@@ -251,7 +251,7 @@ def _main(argv=None):
                     stopped_reason = str(error)
                     trace('cpu', 'trap', reason=stopped_reason)
                     ui.set_status('Emulation stopped — reset or close the window')
-                    ui.set_notice(stopped_reason)
+                    ui.set_notice(stopped_reason, timeout=None)
                     continue
             if result in ('save_state_requested', 'next_state_slot_requested', 'load_state_requested'):
                 try:
@@ -277,7 +277,7 @@ def _main(argv=None):
                         ui.set_notice(f'{operation} state slot {states.slot}')
                 except (ValueError, OSError) as error:
                     message = f'Save state failed: {error}'
-                    if ui is not None: ui.set_notice(message)
+                    if ui is not None: ui.set_notice(message, timeout=None)
                     print('[emulator] ' + message, flush=True)
                 continue
             if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
@@ -299,7 +299,7 @@ def _main(argv=None):
                         raise
                     message = f'Restart failed: {error}'
                     trace('host', 'restart_refused', action=result, reason=str(error))
-                    ui.set_notice(message)
+                    ui.set_notice(message, timeout=None)
                     print('[emulator] ' + message, flush=True)
                     continue
                 machine = replacement

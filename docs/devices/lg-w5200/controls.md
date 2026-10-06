@@ -5,7 +5,9 @@ pixels use `x * (height / 8) + (y >> 3)` within each contiguous bitplane; the
 second plane begins at byte 2048 for the default 128 x 128 display. The secondary
 screen is 96 x 64 with one 768-byte plane. Dumps retain the unmodified RAM bytes
 and a PNG plus JSON decoder metadata. Repeated identical flushes are logged but
-only changed frames are written. `main-latest.png` and `main-latest.raw` identify
+only changed frames are decoded and written. Identical framebuffer bytes also
+reuse their hash through the shared capture path; each original flush still reads
+RAM and retains its counter and trace. `main-latest.png` and `main-latest.raw` identify
 the latest captured main screen.
 
 The default least-significant-bit-at-top interpretation and white-to-black
@@ -37,9 +39,12 @@ Open **Emulation** to change these live options:
   **Original** (PC Numpad7 is phone 7, matching the PC key labels). Held phone
   keys are released before the mapping changes. Explicit custom bindings retain
   precedence.
-- **Rotation controls** shows Rotate buttons below the LCD. It is disabled by
-  default. Rotation applies only to the host view; firmware buffers and native
-  frame captures retain their original orientation.
+- **Screen and D-pad rotation** shows Rotate buttons below the LCD. It is
+  disabled by default. Rotation remaps keyboard arrows and the on-screen D-pad
+  to visible-screen directions: after a clockwise quarter-turn, screen Up sends
+  native Left. Rotating releases a held direction; release and press again to
+  use its new mapping. Digits, OK, softkeys and volume are unchanged. Firmware
+  buffers and native frame captures retain their original orientation.
 - **Save state**, **Next slot** and **Load state** correspond to F2, F3 and F4.
   F3 cycles slots 1–5; the window displays the selected slot. These slots are
   separate from phone NVRAM. See [save states](../../shared/save-states.md).

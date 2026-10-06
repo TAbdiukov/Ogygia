@@ -167,8 +167,9 @@ def lifecycle(monkeypatch, tmp_path):
             self.sim = sim
             events.append('window_rebind')
 
-        def set_notice(self, message):
+        def set_notice(self, message, *, timeout=7.0):
             self.notice = message
+            self.notice_timeout = timeout
             events.append('window_notice')
 
         def set_status(self, message):
@@ -383,6 +384,7 @@ def test_failed_state_load_keeps_current_at_connection_and_machine(lifecycle, mo
     lifecycle.run_results = ['load_state_requested', 'window_closed']
     assert lifecycle.invoke('--at-socket', 'wired=127.0.0.1:0') == 0
     assert lifecycle.ui.notice == 'Save state failed: invalid UART state'
+    assert lifecycle.ui.notice_timeout is None
     assert len(lifecycle.machines) == 1
     assert lifecycle.serial_bridge.close_calls == 1
     assert lifecycle.serial_bridge.close_client_calls == 1
@@ -674,6 +676,7 @@ def test_failed_toolbar_restart_keeps_phone_and_reports_visible_notice(lifecycle
     lifecycle.run_results = [action, 'window_closed']
     assert lifecycle.invoke() == 0
     assert lifecycle.ui.notice == 'Restart failed: state cannot be saved'
+    assert lifecycle.ui.notice_timeout is None
     assert 'window_rebind' not in lifecycle.events
     assert lifecycle.events.count('run') == 2
     assert lifecycle.events.count('window_close') == 1
@@ -691,6 +694,7 @@ def test_trap_keeps_window_visible_and_resumes_only_after_explicit_reset(lifecyc
 
     def restart(machine):
         assert lifecycle.ui.notice == 'unimplemented phone peripheral'
+        assert lifecycle.ui.notice_timeout is None
         assert lifecycle.ui.status.startswith('Emulation stopped')
         assert len(lifecycle.run_calls) == 1  # Pumping a stopped UI executes no guest work.
         resets.append(machine)

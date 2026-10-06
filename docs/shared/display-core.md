@@ -36,8 +36,18 @@ Geometry, source byte count, plane ordering, palette, artifact names and the
 32-bit guest address extent are validated before capture. A frame is limited to
 16 million pixels (16 × 1024 × 1024). Short or oversized memory reads fail before
 changing capture counters or writing artifacts. Screens deduplicate separately;
-changing an existing descriptor's geometry or pixel interpretation requires a
-new decode even when its source bytes have the same hash.
+changing an existing descriptor's geometry, source address or pixel interpretation
+requires a new decode even when its source bytes are identical.
+
+Every capture still reads the declared guest buffer, validates its full length,
+increments the flush counter and emits its normal trace. Exact byte equality
+with the previous immutable frame reuses the SHA256 and decoded image before
+doing further pixel work. Changed bytes are hashed and decoded normally. This
+applies to all shared formats and separately to each screen, including W5200's
+main and secondary LCDs and OT-715's normalized surfaces. There is no new
+serialized cache: complete state loading rebuilds frames from restored RAM.
+The OT-specific LCD mask/cursor and native-layout observer remain in `ot715`;
+other phones do not inherit those hardware assumptions.
 
 `w5200.display` retains the historical `Display(config, ...)`, `Frame`,
 `decode_framebuffer(...)` and `PygameUI` entry points. The thin adapter translates
@@ -59,3 +69,25 @@ secondary screens, bounds, deduplication, metadata and adapter/UI behavior.
 Existing display/input, startup, host-window and emulation-menu tests retain
 the original W5200 behavior. Runtime firmware validation belongs to the model
 integration checks and uses an external image path.
+
+## Shared unchanged-frame optimization (2026-10-06)
+
+Three alternating before/after trials of 50,000 unchanged W5200 captures
+measured median main-screen cost **1.312 → 0.607 seconds**, and secondary-screen
+cost **0.831 → 0.608 seconds**. These are isolated host capture costs with frame
+dumps disabled, not whole-phone speedups. The baseline was the shared capture
+method from `2a9ecab`; both variants used the current W5200 descriptor adapter.
+
+Four fresh native 400-quantum W5200 runs, alternating the original and new
+capture method, retained exactly the same CPU endpoint, 39 timer ticks,
+eight main / fourteen secondary flushes, four / two changed frames, two original
+key callbacks, milestones, raw hashes and decoded pixel hashes. Host times
+ranged **10.154–10.983 seconds before** and **10.663–10.728 seconds after**;
+this does not establish a whole-phone speed gain. Private inputs and comparisons
+remain ignored under `artifacts/shared/display-rotation-20261006/`.
+
+The final affected display/state/native selection passed **303 tests with no
+skips**. It includes original OT LCD drawing/masks and GUI ownership/cache tests,
+external LG keypad/frame causality, and complete save/load plus native
+continuation in both devices and fresh processes. Window/input validation and
+packaged checks are recorded separately in [shared host window](shared-host-window.md).

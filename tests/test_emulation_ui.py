@@ -47,10 +47,21 @@ def assert_visible(ui):
     assert canvas.contains(ui.main_rect.inflate(6, 6))
     if ui.secondary_rect:
         assert canvas.contains(ui.secondary_rect.inflate(6, 6))
+        assert ui.secondary_rect.bottom < ui.status_rect.top
+    assert canvas.contains(ui.status_rect)
+    assert ui.main_rect.bottom < ui.status_rect.top
     assert canvas.contains(ui.sim_button)
     assert all(canvas.contains(rect) for rect, _, _ in ui.buttons)
     assert max(rect.bottom for rect, _, _ in ui.buttons) < canvas.height - 48
     assert len(ui.buttons) == 28
+
+
+def assert_largest_auto_fit(ui, bounds):
+    """Room for status/footer is part of Auto's usable LCD area."""
+    assert ui.scale == ui.fit_scale(bounds)
+    assert all(natural <= available for natural, available in zip(ui.layout_size(ui.scale), bounds))
+    assert any(natural > available for natural, available in zip(ui.layout_size(ui.scale + 1), bounds))
+    assert_visible(ui)
 
 
 @pytest.mark.parametrize("size,scale", [((640, 720), 2), ((1000, 1000), 4),
@@ -237,6 +248,7 @@ def test_auto_uses_desktop_bounds_across_secondary_toggles_and_manual_zoom(tmp_p
     try:
         bounds = (1840, 980)
         assert ui.available_bounds == bounds and ui.scale == 4
+        assert_largest_auto_fit(ui, bounds)
         def echoes():
             size = ui.screen.get_size()
             pygame.event.post(pygame.event.Event(pygame.WINDOWSIZECHANGED, x=size[0], y=size[1]))
@@ -246,15 +258,18 @@ def test_auto_uses_desktop_bounds_across_secondary_toggles_and_manual_zoom(tmp_p
             assert ui.available_bounds == bounds
         for _ in range(3):
             ui.set_option("display.show_secondary", False)
-            assert ui.scale == 7
+            assert ui.scale == 6
+            assert_largest_auto_fit(ui, bounds)
             echoes()
             ui.set_option("display.show_secondary", True)
             assert ui.scale == 4
+            assert_largest_auto_fit(ui, bounds)
             echoes()
         ui.set_option("display.scale", 1)
         echoes()
         ui.set_option("display.scale", "auto")
         assert ui.scale == 4
+        assert_largest_auto_fit(ui, bounds)
         echoes()
     finally:
         ui.close()
@@ -262,15 +277,19 @@ def test_auto_uses_desktop_bounds_across_secondary_toggles_and_manual_zoom(tmp_p
 
 def test_user_resize_establishes_new_auto_bounds_not_natural_window(ui):
     ui.resize((1200, 700))
-    assert ui.available_bounds == (1200, 700) and ui.scale == 3
+    assert ui.available_bounds == (1200, 700) and ui.scale == 2
+    assert_largest_auto_fit(ui, ui.available_bounds)
     ui.set_option("display.show_secondary", False)
     assert ui.scale == 4
     assert ui.available_bounds == (1200, 700)
+    assert_largest_auto_fit(ui, ui.available_bounds)
     ui.set_option("display.scale", 1)
     ui.set_option("display.scale", "auto")
     assert ui.scale == 4
+    assert_largest_auto_fit(ui, ui.available_bounds)
     ui.set_option("display.show_secondary", True)
-    assert ui.scale == 3
+    assert ui.scale == 2
+    assert_largest_auto_fit(ui, ui.available_bounds)
 
 
 def test_numpad_arrangement_releases_old_mapping_before_accepting_new_press(ui):
@@ -341,13 +360,13 @@ def test_footer_is_exact_attribution_and_has_gray_heart(ui):
 
 
 def test_auto_floor_has_no_manual_zoom_cap_on_8k_canvas(ui):
-    assert ui.fit_scale((7680, 4320)) == 21
-    assert all(a <= b for a, b in zip(ui.layout_size(21), (7680, 4320)))
-    assert any(a > b for a, b in zip(ui.layout_size(22), (7680, 4320)))
-    ui.show_secondary = False
-    assert ui.fit_scale((7680, 4320)) == 33
-    assert all(a <= b for a, b in zip(ui.layout_size(33), (7680, 4320)))
-    assert any(a > b for a, b in zip(ui.layout_size(34), (7680, 4320)))
+    bounds = (7680, 4320)
+    ui.resize(bounds)
+    assert ui.scale == 21
+    assert_largest_auto_fit(ui, bounds)
+    ui.set_option('display.show_secondary', False)
+    assert ui.scale == 32
+    assert_largest_auto_fit(ui, bounds)
 
 
 def test_auto_floor_respects_custom_lcd_geometry_and_keypad_height(ui):

@@ -14,7 +14,7 @@ Original BIF firmware execution, both displays, native RTOS, input, storage and 
 - [Local test SIM](sim.md).
 - [Audio output and firmware bridge](audio.md).
 
-Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to load. The phone contact previously bound to F2 is now **F10**; LG's right softkey/Back is **F11**. See [save states](../../shared/save-states.md) and [host preferences](../../shared/device-contracts.md). PC Numpad7 sends phone digit 1 by default; choose Original in Emulation to follow PC digit labels. Rotation controls are hidden by default; enable them in Emulation or use `--host-set rotation_controls=true` for sideways game output.
+Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to load. The phone contact previously bound to F2 is now **F10**; LG's right softkey/Back is **F11**. See [save states](../../shared/save-states.md) and [host preferences](../../shared/device-contracts.md). PC Numpad7 sends phone digit 1 by default; choose Original in Emulation to follow PC digit labels. **Screen and D-pad rotation** is hidden by default; enable it in Emulation or use `--host-set rotation_controls=true` for sideways game output. Keyboard arrows and the on-screen D-pad follow the rotated view; digits keep their native meanings.
 
 ## Hardware and runtime evidence
 

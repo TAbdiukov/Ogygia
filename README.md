@@ -76,9 +76,15 @@ for each model; it does not change the phone setting.
 **Help** opens Legacy Computing Wiki, the ROMphonix Club support Discord and
 **About**, with version, supported phones and attribution.
 
+Routine orange notices clear after seven seconds and reveal the normal status
+again. Storage, restart and stopped-emulation errors remain visible.
+
 **Emulation** offers scale, numpad arrangement, save states and a toggle for
-rotation buttons below the screen. Rotation is disabled by default; enable it
-for sideways OT game output. It rotates only the host view. **Reset** retains
+**Screen and D-pad rotation**, with rotation buttons below the screen. These
+buttons are hidden by default; enable them for sideways game output. Rotating
+the view also remaps keyboard arrows and the on-screen D-pad so directions stay
+relative to the visible screen on every supported phone. Digits and other phone
+keys retain their meanings; native pixels and captures are unchanged. **Reset** retains
 phone data. **SIM** has insertion/ejection; **Phone** contains reset and
 device-specific storage actions.
 LG's **Delete NVRAM** action erases its selected storage.

@@ -11,12 +11,42 @@ The complete keypad block is vertically centered between the menu strip and
 the status/footer area. Its minimum window height accommodates every row,
 including LG accessory controls and OT's additional Personal key row.
 Resizing, zoom and rotation recompute this placement without changing guest
-pixels or key codes.
+pixels. **Emulation → Screen and D-pad rotation** shows the optional rotation
+buttons below the screen. A rotated screen also remaps the host arrows and the
+four clickable D-pad positions to screen-relative directions: after a clockwise
+90° turn, the visible **Up** button and keyboard Up deliver the original phone's
+Left contact. The phone's key codes and framebuffer remain original. Digits,
+OK, C, softkeys, volume and other contacts keep their existing actions; a game
+using digit controls still uses those same digits.
+
+Changing rotation releases any held directional contacts at their old native
+codes. A held keyboard direction cannot start its newly mapped action through
+an OS repeat: release and press it again. Other held contacts are unaffected.
+Releases for focus loss, snapshots and reset use the contact actually delivered,
+so turning the screen cannot strand an old direction. The highlighted host
+button follows screen-relative intent. Host menus themselves always use the
+ordinary screen directions.
+
+The shared status row remains visible for every phone. Routine orange notices,
+such as saving/loading a slot or typing outside a supported text field, clear
+after **seven host seconds** and reveal the retained idle/progress status. A
+new notice restarts that interval, including repeated identical text. Expiry
+does not depend on guest timers, new LCD frames or emulation speed, and causes
+only one redraw. Actionable failures—stopped emulation, unsuccessful save/load
+or restart, browser/file-dialog errors—remain visible until replaced, cleared
+or the phone is rebound. Callers use `set_notice(message, timeout=None)` for
+those persistent errors; the ordinary default is seven seconds.
+The LCD layout reserves the status/footer area even when a phone supplies no
+help line, preventing notices from overlapping LG's secondary display.
 
 ## Per-phone definition
 
 An immutable `PhoneWindowSpec` supplies the title, keypad rows and printed
-labels, keymap factory, scale validation and supported menu actions.
+labels, keymap factory, scale validation and supported menu actions. Its optional
+`direction_keys` lists the phone's logical Up/Right/Down/Left names in clockwise
+order; the shared shell resolves their original keymap codes. This is a model
+adapter contract, not a list of hard-coded OT or LG key numbers. Phones without
+a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
@@ -44,9 +74,10 @@ diagnostic names `select` and `back`; labels do not change firmware behavior.
 
 Both phones default to the Phone numpad arrangement and offer Original in
 Emulation. Rotation buttons below the LCD are hidden by default for every
-phone; the menu or editable host settings can enable them. Rotation turns only
-the displayed host image and retains the firmware framebuffer, dimensions,
-pixels and native captures. Host settings express clockwise degrees 0/90/180/270.
+phone; the menu or editable host settings can enable them. Rotation turns the
+displayed host image and remaps D-pad input to follow it, while retaining the
+firmware framebuffer, dimensions, pixels and native captures. Host settings
+express clockwise degrees 0/90/180/270.
 
 LG's Numpad +/− sends Volume Up/Down in Original layout. Phone layout reverses
 these so the upper minus key sends Up and the lower plus key sends Down.
@@ -196,6 +227,49 @@ adapters whose resets preserve the host session can retain physical-input
 latches and queued release/close events explicitly.
 
 ## Validation
+
+The final notice/rotation/window/action/font/startup-host/session/package selection
+passes **604 tests, with four Windows symlink-privilege skips and no failures**
+in 56.77 seconds. Both external firmware paths were available. This is one
+affected-source run, not a full repository suite. Notice tests use injected host-monotonic
+timestamps rather than real sleeps and cover deadline replacement, persistent
+faults, unchanged-frame expiry, single repaint, retained status, reset/disposal,
+guest-input ownership and notice bounds for both phones. This is still host
+contract validation rather than a fresh
+complete native boot/game run. Private logs are under
+`artifacts/shared/display-rotation-20261006/final-host-complete.log`; native and
+package results are separate.
+
+Debug and Release were rebuilt and installed on 2026-10-06 through
+`scripts/build.ps1`; all four staged/installed runtime self-tests passed.
+Archive inspection matches all **154 project Python modules** to the final
+source, with Debug/Release optimization accounted for, and matches **224 support
+files** plus the unchanged native helper. All five pre-existing installed
+firmware/save files retain their hashes. The clean packages contain no supplied
+firmware, phone saves or reference recordings; their six bundled pygame demo
+WAVs match the installed dependency assets. Package evidence is ignored under
+`artifacts/shared/display-rotation-20261006/`.
+
+All four installed-package firmware window smokes passed with deterministic
+timing, SDL dummy output, a clockwise 90-degree host rotation and fresh isolated
+phone storage. LG Debug/Release each completed exactly 400 quanta with native
+first/nonblank-frame, key-received and frame-after-key evidence; the intentional
+budget exit was 2. OT Debug/Release each reached its original first framebuffer
+write after 3,644 quanta and exited 0 at the requested milestone. Actual host
+window construction appears in every trace, with no traps or failed assertions;
+both external firmware hashes remain unchanged. These are bounded package
+smokes, not new complete boot/game/persistence or audible-audio runs.
+
+The shared rotation update passes **299 focused host-window, input and device
+contract tests, with no skips**, including all four quarter-turns for both
+bundled phones. These prove the delivered native direction, button highlight,
+keyboard/mouse ownership, releases during rotation, focus and snapshots,
+pending release across OT rebind, non-direction contacts and host-menu
+navigation. A future-phone fixture uses opaque names/codes, and an LG custom
+binding distinguishes logical direction from an aliased numeric code. Private
+logs are under `artifacts/shared/display-rotation-20261006/`. These are host
+input/presentation checks; native firmware and package runs are reported
+separately.
 
 The separate SIM menu and shorter language guides passed **116 focused UI
 checks**, with no skips or failures, in 5.04 seconds on 2026-10-05. This covers

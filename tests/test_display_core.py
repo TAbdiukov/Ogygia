@@ -80,6 +80,76 @@ def test_multiple_screen_formats_capture_and_deduplicate_independently(tmp_path)
     assert metadata['layout'] == 'row-major packed RGB565' and metadata['byte_order'] == 'little'
 
 
+@pytest.mark.parametrize('fmt,width,height', [
+    (PixelFormat(bpp=2), 128, 128),
+    (PixelFormat(), 96, 64),
+    (PixelFormat(layout='packed', bpp=2), 100, 150),
+    (PixelFormat(layout='rgb565', bpp=16), 3, 2),
+])
+def test_identical_bytes_reuse_hash_and_pixels_but_keep_read_and_flush_trace(
+        tmp_path, monkeypatch, fmt, width, height):
+    import phoneemu.display as shared
+    screen = ScreenDescriptor('main', 0x1000, width, height, fmt)
+    traces, reads = [], []
+    display = Display([screen], tmp_path, lambda *a, **k: traces.append((a, k)))
+    raw = bytearray(screen.byte_size)
+    raw[0] = 1
+    def read(address, length):
+        reads.append((address, length))
+        return raw
+    digest = display.capture(read)
+    frame = display.frames['main']
+    files = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    def forbidden(*args):
+        pytest.fail('An identical frame must not be hashed or decoded again')
+    monkeypatch.setattr(shared, 'sha256', forbidden)
+    monkeypatch.setattr(shared, 'decode_pixels', forbidden)
+    assert display.capture(read) == digest
+    assert reads == [(screen.framebuffer, screen.byte_size)] * 2
+    assert display.frames['main'] is frame
+    assert display.counts == {'main': 2} and display.changed == {'main': 1}
+    assert traces[-1] == (('lcd', 'frame'), dict(display='main', number=2,
+        changed=False, digest=digest, width=width, height=height,
+        framebuffer=screen.framebuffer, bytes=screen.byte_size))
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == files
+
+
+def test_equal_bytes_at_new_framebuffer_address_still_refresh_descriptor(tmp_path, monkeypatch):
+    import phoneemu.display as shared
+    screen = ScreenDescriptor('main', 0x1000, 4, 8, PixelFormat())
+    display = Display([screen], tmp_path, dump_frames=False)
+    raw = b'\x01\x02\x03\x04'
+    reads = []
+    def read(address, length):
+        reads.append((address, length))
+        return raw
+    digest = display.capture(read)
+    old_frame = display.frames['main']
+    display.screens['main'] = replace(screen, framebuffer=0x2000)
+    def forbidden(*args):
+        pytest.fail('Identical bytes have the same hash even at a new address')
+    monkeypatch.setattr(shared, 'sha256', forbidden)
+    assert display.capture(read) == digest
+    assert reads == [(0x1000, 4), (0x2000, 4)]
+    assert display.frames['main'] is not old_frame
+    assert display.frames['main'].number == 2
+    assert display._captured_screens['main'].framebuffer == 0x2000
+    assert display.changed == {'main': 2}
+
+
+def test_mutable_source_is_snapshotted_and_changes_are_not_hidden(tmp_path):
+    screen = ScreenDescriptor('main', 0x1000, 4, 8, PixelFormat())
+    display = Display([screen], tmp_path, dump_frames=False)
+    raw = bytearray(screen.byte_size)
+    first = display.capture(lambda *args: raw)
+    old_frame = display.frames['main']
+    raw[0] = 1
+    assert old_frame.raw == bytes(screen.byte_size)
+    assert display.capture(lambda *args: raw) != first
+    assert display.frames['main'].image.getpixel((0, 0)) == 0
+    assert display.changed == {'main': 2}
+
+
 def test_single_screen_never_reads_or_invents_an_optional_secondary(tmp_path):
     display = Display([ScreenDescriptor('main', 0x1000, 4, 8, PixelFormat())], tmp_path)
     assert display.screen('secondary') is None
