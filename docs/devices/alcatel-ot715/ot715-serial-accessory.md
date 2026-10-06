@@ -53,6 +53,15 @@ detector and original pin-mux read/modify/write consumer `03CF06EC`; access
 widths, unsupported modes and other readers still fail. An unwritten pin-mux
 mode zero is local provisional initialization, not a global GPIO reset claim.
 Boot connection is modeled; hotplug GPIO interrupts are not implemented.
+
+The host **Interface** menu therefore changes cable presence through a complete
+reset. Its first row is **Attach cable and reset…** when absent, and **Detach cable
+and reset…** when present. Both retain committed NOR and card data; a successful
+replacement closes host endpoints and leaves them Off. Detach changes only the
+next machine's `serial_cable` profile input, without forcing UART status or
+accessory results. Initial CLI endpoint requests are applied once, so detach is
+not undone by a repeated automatic attachment. Removing an attached cable does
+not require factory-resource compatibility; enabling that route retains its guards.
 PMIC EA.bit5 dispatches callback1 in the raw firmware, but the cable adapter
 does not invent an event or a universal PMIC completion flag.
 

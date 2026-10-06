@@ -3,7 +3,7 @@ import pytest
 
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
-from ot715.session import restart_phone, restart_with_serial_cable
+from ot715.session import restart_phone, restart_with_serial_cable, restart_without_serial_cable
 from test_ot715_sim_integration import close, firmware  # noqa: F401
 
 
@@ -122,7 +122,7 @@ def test_attach_serial_cable_restarts_native_guest_and_preserves_storage(firmwar
         assert current.factory_fallback.serial_accessory is not None
         assert current.time == 0 and current.cpu.reg(15) == 0
         assert interfaces.machine is current and original.at_interfaces is None
-        assert interfaces.preparation_action('wired') is None
+        assert interfaces.preparation_action('wired') == 'detach_at_cable_requested'
         assert interfaces.availability('wired') is None
         assert interfaces.state('wired')['endpoint'] == 'off'
         assert current.run(1, quantum=1) == 'budget_exhausted'
@@ -130,3 +130,90 @@ def test_attach_serial_cable_restarts_native_guest_and_preserves_storage(firmwar
     finally:
         from ot715.state import dispose
         dispose(current)
+
+
+@pytest.mark.parametrize('read_only', [False, True])
+def test_serial_cable_attach_detach_cycles_reset_native_guest_and_close_endpoints(
+        firmware, tmp_path, read_only):
+    from phoneemu.at_interfaces import ATInterfaceManager
+    from ot715.state import dispose
+    current = OT715Machine(firmware, output_dir=tmp_path, native_hooks='python',
+        nvram=tmp_path / 'phone.nv', fresh_nvram=True, read_only_nvram=read_only,
+        profile=OT715Profile(sim_inserted=True, auto_power_on=False))
+    interfaces = ATInterfaceManager(current)
+    saved = bytes(value & 0x55 for value in current.flash.data[0x200:0x208])
+    current.flash.data[0x200:0x208] = saved
+    current.flash.dirty = True
+    current.sim_card.files[0x6F46] = b'\0Saved operator'
+    try:
+        for _ in range(2):
+            old = current
+            old_profile = old.profile
+            current = restart_with_serial_cable(old)
+            assert old.profile is old_profile and not old.profile.serial_cable
+            assert current.profile.serial_cable
+            address = interfaces.enable_socket('wired', host='127.0.0.1', port=0)
+            endpoint = interfaces._endpoints['wired'][1]
+            assert address[1] and not endpoint.closed
+            current.wired_serial.rx_wire.extend(b'old input')
+            old = current
+            old_profile = old.profile
+            current = restart_without_serial_cable(old)
+            assert old.profile is old_profile and old.profile.serial_cable
+            assert not current.profile.serial_cable
+            assert endpoint.closed and interfaces.state('wired')['endpoint'] == 'off'
+            assert interfaces.machine is current and old.at_interfaces is None
+            assert interfaces.preparation_action('wired') == 'attach_at_cable_requested'
+            assert current.time == 0 and current.cpu.reg(15) == 0
+            assert not current.wired_serial.rx_wire and not current.wired_serial.rx
+            assert current.flash.data[0x200:0x208] == saved
+            assert current.flash.read_only is read_only
+            assert current.sim_card.files[0x6F46] == b'\0Saved operator'
+            assert current.sim_card.files is not old.sim_card.files
+            assert current.run(1, quantum=1) == 'budget_exhausted'
+            assert current.cpu.reg(15) == 0x03C005B0
+    finally:
+        dispose(current)
+
+
+@pytest.mark.parametrize('failure', ['save', 'construct'])
+def test_cable_detach_failure_preserves_attached_guest_and_active_endpoint(
+        firmware, tmp_path, monkeypatch, failure):
+    from ot715 import session
+    from phoneemu.at_interfaces import ATInterfaceManager
+    machine = OT715Machine(firmware, output_dir=tmp_path, native_hooks='python',
+        profile=OT715Profile(serial_cable=True, auto_power_on=False))
+    interfaces = ATInterfaceManager(machine)
+    try:
+        interfaces.enable_socket('wired', host='127.0.0.1', port=0)
+        endpoint = interfaces._endpoints['wired'][1]
+        before, profile = machine.cpu.snapshot(), machine.profile
+
+        def refuse(*args, **kwargs):
+            raise OSError('cannot save or reconstruct phone')
+
+        if failure == 'save':
+            monkeypatch.setattr(machine.flash, 'save', refuse)
+        else:
+            monkeypatch.setattr(session, 'OT715Machine', refuse)
+        with pytest.raises(OSError, match='cannot save or reconstruct'):
+            restart_without_serial_cable(machine)
+        assert machine.profile is profile and profile.serial_cable
+        assert machine.cpu.snapshot() == before
+        assert interfaces.machine is machine and machine.at_interfaces is interfaces
+        assert interfaces.state('wired')['endpoint'] == 'socket' and not endpoint.closed
+    finally:
+        from ot715.state import dispose
+        dispose(machine)
+
+
+def test_detach_session_does_not_require_factory_compatibility(monkeypatch):
+    from types import SimpleNamespace
+    from ot715 import session
+    calls = []
+    machine = SimpleNamespace(profile=SimpleNamespace(factory_resource_fallback=False,
+                                                     serial_cable=True), sim_card=None)
+    monkeypatch.setattr(session, '_restart', lambda *args, **kwargs:
+                        calls.append((args, kwargs)) or 'replacement')
+    assert restart_without_serial_cable(machine) == 'replacement'
+    assert calls == [((machine, False), {'sim_action': False, 'serial_cable': False})]

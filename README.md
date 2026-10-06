@@ -10,7 +10,7 @@ storage, five save-state slots and optional host screen rotation. Both play
 firmware sound through the shared host mixer; OT coverage currently includes
 its startup sequence and native SEQ/IAL ringtone previews with explicitly approximate
 instruments. Recorded-voice previews remain unsupported. W5200 also has its secondary display, direct typing and
-a native AT channel in the shared Interfaces menu.
+a native AT channel in the shared Interface menu.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;
 cellular calls and live radio service are outside scope.
@@ -77,8 +77,8 @@ for sideways OT game output. It rotates only the host view. **Reset** retains
 phone data. **SIM** has insertion/ejection; **Phone** contains reset and
 device-specific storage actions.
 LG's **Delete NVRAM** action erases its selected storage.
-Phone-specific options include secondary display and typing. **Interfaces** offers
-dedicated AT consoles and TCP sockets for the device's implemented channels;
+Phone-specific options include secondary display and typing. **Interface** offers
+dedicated AT consoles, command-line input/output and TCP sockets for the device's implemented channels;
 see [shared AT interfaces](docs/shared/at-interfaces.md).
 
 OT with SIM: from Home, **Enter → Down ×4 → Enter → phone 6 → phone 4**
@@ -143,17 +143,23 @@ sound as `audio.wav`. AT endpoints start Off unless explicitly requested:
 .\w5200emu-release.exe --machine alcatel-ot715 --at-list-channels
 .\w5200emu-release.exe C:\firmware\phone.bif --at-console native
 .\w5200emu-release.exe C:\firmware\ot715.dat --at-console wired
+.\w5200emu-release.exe C:\firmware\ot715.dat --sim --at-stdio wired
+.\w5200emu-release.exe C:\firmware\phone.bif --at-stdio native
 .\w5200emu-release.exe C:\firmware\phone.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
 .\w5200emu-release.exe C:\firmware\ot715.dat --headless --max-quanta 0 --at-socket wired=127.0.0.1:7150
 ```
 
-Console and TCP are exclusive owners of each channel. TCP defaults to loopback;
+Console, command line and TCP are exclusive owners of each channel. `--at-stdio`
+uses the launching cmd/PowerShell/Python terminal: wait for boot, type `AT`, and
+press Enter. Native replies go to stdout; emulator diagnostics go to stderr.
+TCP defaults to loopback;
 port 0 prints a free port. Reset/load closes endpoints; open them again afterward.
-OT socket/console requests attach its boot-time virtual wired cable, which is
-exclusive with the phone's Infrared function. In the GUI, **Interfaces → Wired
+OT endpoint requests attach its boot-time virtual wired cable, which is
+exclusive with the phone's Infrared function. In the GUI, **Interface → Wired
 AT → Attach cable and reset…** enables that native boot path before selecting an
-endpoint. The SIR/IrDA stack has no host AT endpoint. Native replies are never
-replaced by host-generated success. No Python stdin AT reader runs.
+endpoint. When attached, the same top row becomes **Detach cable and reset…**;
+both resets preserve phone storage and leave endpoints Off. The SIR/IrDA stack
+has no host AT endpoint. Native replies are never replaced by host-generated success.
 OT's `--no-factory-resource-fallback` selects strict bring-up, and
 `--no-auto-power-on` disables its guarded virtual power-key action.
 

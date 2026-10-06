@@ -110,6 +110,37 @@ def test_automatic_routing_uses_sys_argv_when_main_has_no_argument(ot_layout, ro
     assert routes == [('alcatel-ot715', arguments)]
 
 
+@pytest.mark.parametrize('ordering', ['firmware-first', 'options-first', 'equals-options'])
+def test_stdio_channel_argument_is_not_mistaken_for_firmware(ot_layout, routes, ordering):
+    options = ['--at-stdio', 'wired', '--headless']
+    if ordering == 'firmware-first':
+        arguments = [str(ot_layout), *options]
+    elif ordering == 'options-first':
+        arguments = [*options, str(ot_layout)]
+    else:
+        arguments = ['--at-stdio=wired', '--headless', str(ot_layout)]
+    assert select(arguments) == ('alcatel-ot715', arguments, True)
+    assert lg_cli.main(arguments) == 17
+    assert routes == [('alcatel-ot715', arguments)]
+
+
+@pytest.mark.parametrize('hint', ['--machine=alcatel-ot715', '--profile=alcatel-ot715'])
+def test_explicit_model_retains_stdio_argument_before_unknown_firmware(routes, hint):
+    arguments = ['--at-stdio', 'wired', hint, '--headless', 'external-phone.raw']
+    forwarded = [argument for argument in arguments if not argument.startswith('--machine=')]
+    assert select(arguments) == ('alcatel-ot715', forwarded, False)
+    assert lg_cli.main(arguments) == 17
+    assert routes == [('alcatel-ot715', forwarded)]
+
+
+def test_auto_stdio_detection_banner_does_not_enter_native_stdout(ot_layout, routes, capsys):
+    assert lg_cli.main(['--at-stdio', 'wired', '--headless', str(ot_layout)]) == 17
+    output = capsys.readouterr()
+    assert output.out == ''
+    assert '[emulator] Detected Alcatel OT-715 firmware' in output.err
+    assert routes == [('alcatel-ot715', ['--at-stdio', 'wired', '--headless', str(ot_layout)])]
+
+
 @pytest.mark.parametrize('suffix', ['.bif', '.dat', '.bin'])
 def test_non_ot715_input_preserves_default_lg_configuration(tmp_path, routes, suffix):
     path = tmp_path / ('legacy' + suffix)
@@ -195,6 +226,19 @@ def test_dash_prefixed_firmware_after_separator_is_not_a_machine_option(tmp_path
     arguments = ['--headless', '--', '--machine']
     assert select(arguments) == ('alcatel-ot715', arguments, True)
     assert lg_cli.main(arguments) == 17
+    assert routes == [('alcatel-ot715', arguments)]
+
+
+def test_dash_prefixed_stdio_firmware_after_separator_keeps_normal_diagnostics(
+        tmp_path, monkeypatch, routes, capsys):
+    monkeypatch.chdir(tmp_path)
+    write_ot_layout(tmp_path / '--at-stdio')
+    arguments = ['--headless', '--', '--at-stdio']
+    assert select(arguments) == ('alcatel-ot715', arguments, True)
+    assert lg_cli.main(arguments) == 17
+    output = capsys.readouterr()
+    assert '[emulator] Detected Alcatel OT-715 firmware' in output.out
+    assert output.err == ''
     assert routes == [('alcatel-ot715', arguments)]
 
 

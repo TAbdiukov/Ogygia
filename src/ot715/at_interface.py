@@ -22,11 +22,17 @@ class WiredATPort:
         return None
 
     def preparation_action(self):
+        if self.machine.profile.serial_cable:
+            return 'detach_at_cable_requested'
         if (self.machine.profile.factory_resource_fallback and
                 not self.machine.profile.serial_cable and
                 self.machine.factory_fallback is not None and self.machine.factory_fallback.active):
             return 'attach_at_cable_requested'
         return None
+
+    def preparation_label(self):
+        return ('Detach cable and reset…' if self.machine.profile.serial_cable else
+                'Attach cable and reset…')
 
     def receive(self, data):
         if self.unavailable_reason() is not None:

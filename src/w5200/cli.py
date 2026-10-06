@@ -44,6 +44,12 @@ def build_parser():
 
 
 def main(argv=None):
+    from phoneemu.at_stdio import stdio_output
+    with stdio_output(argv):
+        return _main(argv)
+
+
+def _main(argv=None):
     from phoneemu.device_definition import device_ids, load_device_entrypoint, get_device_definition
     from .machine_selection import select_machine
     p=build_parser()

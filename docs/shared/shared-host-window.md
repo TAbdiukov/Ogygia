@@ -23,7 +23,7 @@ contracts. Neither LG firmware key codes nor the LG splash live in the shell.
 The OT-715 adapter supplies its single evolving LCD descriptor, configurable
 numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
 and its separate SIM menu handles insertion/ejection. Secondary display
-and erase actions are omitted. Both phones use the shared Interfaces menu for
+and erase actions are omitted. Both phones use the shared Interface menu for
 their declared AT channels. Direct typing
 has a global opt-in preference, but OT has no evidenced character bridge: it
 explains that limitation and retains physical keypad input. The adapter preserves keyboard/mouse ownership
@@ -54,8 +54,9 @@ is F11. Host shortcuts never emit phone contacts. See
   two Windows symlink-privilege skips; complete regression is recorded separately.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
-- **Interfaces** exposes only the selected device's declared AT channels. Off,
-  Console and TCP socket select one owner; settings and unavailable reasons
+- **Interface** exposes only the selected device's declared AT channels. OT's
+  Attach/Detach cable and reset action precedes endpoint choices. Off, Console,
+  Command line (stdin/stdout) and TCP socket select one owner; settings and unavailable reasons
   follow the running manager. See [AT interfaces](at-interfaces.md).
 - **SIM** contains insertion/ejection with the existing F9 shortcut. Phones
   without a SIM host action omit this menu; an unavailable local card interface

@@ -1,6 +1,8 @@
 """Shared discovery, ownership and real nonblocking TCP lifecycle coverage."""
 from collections import deque
 from types import SimpleNamespace
+import argparse
+import io
 import socket
 import struct
 import sys
@@ -8,7 +10,7 @@ import time
 
 import pytest
 
-from phoneemu.at_interfaces import (ATChannel, ATInterfaceManager, ATSocket,
+from phoneemu.at_interfaces import (ATChannel, ATInterfaceManager, ATSocket, add_at_arguments,
                                     at_requests, channels_for, list_channels,
                                     socket_settings, validate_requests)
 
@@ -61,7 +63,7 @@ class Console:
         return False
 
 
-def channel(name, endpoints=('console', 'socket'), group=None):
+def channel(name, endpoints=('console', 'stdio', 'socket'), group=None):
     return ATChannel(name, name.title(), endpoints, 'fixture:Port', group)
 
 
@@ -84,7 +86,7 @@ def spin(instance, predicate):
 def test_real_contract_discovery_does_not_create_endpoints():
     assert [item.id for item in channels_for('lg-w5200')] == ['native']
     assert [item.id for item in channels_for('alcatel-ot715')] == ['wired']
-    assert 'console, socket' in list_channels('lg-w5200')
+    assert 'console, stdio, socket' in list_channels('lg-w5200')
     assert 'Attach cable and reset' in list_channels('alcatel-ot715')
     assert 'infrared' not in list_channels('alcatel-ot715').lower()
 
@@ -479,3 +481,207 @@ def test_successful_console_refocus_clears_rejected_socket_ownership_error():
         assert instance.state('one')['last_error'] is None
     finally:
         instance.close()
+
+
+@pytest.fixture
+def stdio_io(monkeypatch):
+    from phoneemu import at_stdio
+    assert at_stdio.ATStdio._owner is None
+    host = SimpleNamespace(inputs=deque(), output=bytearray(), closes=0, line_editor=False)
+
+    def read(limit):
+        if not host.inputs:
+            return None
+        data = host.inputs.popleft()
+        host.inputs.appendleft(data[limit:]) if len(data) > limit else None
+        return data[:limit]
+
+    def write(data):
+        host.output.extend(data)
+        return len(data)
+
+    def close():
+        host.closes += 1
+
+    host.read, host.write, host.close = read, write, close
+    monkeypatch.setattr(at_stdio, 'open_stdio', lambda: host)
+    yield host
+    if at_stdio.ATStdio._owner is not None:
+        at_stdio.ATStdio._owner.close()
+    assert at_stdio.ATStdio.owner_reason() is None
+
+
+def test_cli_stdio_is_repeatable_headless_and_old_namespace_compatible():
+    parser = argparse.ArgumentParser()
+    add_at_arguments(parser)
+    args = parser.parse_args(['--at-stdio', 'native'])
+    assert at_requests(args, 'lg-w5200', headless=True) == [('native', 'stdio', None, None)]
+    assert parser.parse_args(['--at-st', 'one', '--at-std=two']).at_stdio == ['one', 'two']
+    assert at_requests(SimpleNamespace(), 'lg-w5200') == []
+    with pytest.raises(ValueError, match='Duplicate'):
+        at_requests(parser.parse_args(['--at-stdio', 'native', '--at-stdio', 'native']), 'lg-w5200')
+    with pytest.raises(ValueError, match='Duplicate'):
+        at_requests(parser.parse_args(['--at-stdio', 'native', '--at-socket', 'native']), 'lg-w5200')
+    with pytest.raises(ValueError, match='owns'):
+        at_requests(SimpleNamespace(at_stdio=['native'], at_script='commands'), 'lg-w5200')
+
+
+def test_static_stdio_validation_enforces_one_stdin_owner_and_no_socket_address():
+    capabilities = (channel('one'), channel('two'))
+    requests = [('one', 'stdio', None, None)]
+    assert validate_requests(capabilities, requests, headless=True) is requests
+    with pytest.raises(ValueError, match='Only one'):
+        validate_requests(capabilities, requests + [('two', 'stdio', None, None)])
+    with pytest.raises(ValueError, match='socket address'):
+        validate_requests(capabilities, [('one', 'stdio', '127.0.0.1', None)])
+    with pytest.raises(ValueError, match='does not support'):
+        validate_requests((channel('one', ('console', 'socket')),), requests)
+
+
+def test_stdio_manager_routes_original_adapter_bytes_and_off_releases_stdin(stdio_io):
+    from phoneemu.at_stdio import ATStdio
+    instance, ports = manager()
+    try:
+        instance.enable_stdio('one')
+        assert instance.state('one')['endpoint'] == 'stdio'
+        assert instance.state('one')['connected'] and ports['one'].resets == 1
+        stdio_io.inputs.extend([b'AT\n', b''])
+        ports['one'].tx.extend(b'\r\nOK\r\n\x00\xff')
+        instance.poll()
+        instance.poll()
+        assert ports['one'].rx == b'AT\r' and stdio_io.output == b'\r\nOK\r\n\x00\xff'
+        assert instance.state('one')['connected']  # Pipe EOF permits late native replies.
+        assert not instance.console_focused
+        instance.disable('one')
+        assert stdio_io.closes == 1 and ports['one'].resets == 2
+        assert instance.state('one')['endpoint'] == 'off' and ATStdio.owner_reason() is None
+        instance.enable_stdio('two')
+    finally:
+        instance.close()
+    assert stdio_io.closes == 2
+
+
+def test_global_stdio_conflict_preserves_first_owner_and_both_guest_buffers(stdio_io):
+    first, first_ports = manager((channel('one'),))
+    second, second_ports = manager((channel('two'),))
+    try:
+        first.enable_stdio('one')
+        first_ports['one'].rx.extend(b'FIRST')
+        second_ports['two'].rx.extend(b'SECOND')
+        owner = first._endpoints['one'][1]
+        with pytest.raises(ValueError, match='already owns stdin'):
+            second.enable_stdio('two')
+        assert first._endpoints['one'][1] is owner and not owner.closed
+        assert first_ports['one'].rx == b'FIRST' and second_ports['two'].rx == b'SECOND'
+        assert first_ports['one'].resets == 1 and second_ports['two'].resets == 0
+        assert second.state('two')['endpoint'] == 'off' and stdio_io.closes == 0
+    finally:
+        first.close()
+        second.close()
+
+
+@pytest.mark.parametrize('existing', ['console', 'socket', 'stdio'])
+def test_stdio_conflict_cannot_replace_existing_channel_owner(stdio_io, existing):
+    instance, ports = manager((channel('one'),))
+    try:
+        getattr(instance, 'enable_' + existing)('one')
+        owner = instance._endpoints['one'][1]
+        before = ports['one'].resets
+        with pytest.raises(ValueError, match='already has an endpoint'):
+            instance.enable_stdio('one')
+        assert instance._endpoints['one'][1] is owner and not owner.closed
+        assert ports['one'].resets == before
+    finally:
+        instance.close()
+
+
+def test_stdio_exclusive_hardware_conflict_does_not_open_stdin(stdio_io):
+    instance, ports = manager((channel('one', group='uart'), channel('two', group='uart')))
+    try:
+        instance.enable_console('one')
+        with pytest.raises(ValueError, match='Shares hardware'):
+            instance.enable_stdio('two')
+        assert instance.state('one')['endpoint'] == 'console'
+        assert ports['one'].resets == 1 and ports['two'].resets == 0
+        assert stdio_io.closes == 0
+    finally:
+        instance.close()
+
+
+def test_missing_stdio_does_not_mutate_guest_or_stdout(monkeypatch):
+    from phoneemu import at_stdio
+    output = io.StringIO()
+    monkeypatch.setattr(sys, 'stdout', output)
+    monkeypatch.setattr(at_stdio, 'open_stdio', lambda: (_ for _ in ()).throw(ValueError('available stdin required')))
+    instance, ports = manager((channel('one'),))
+    with pytest.raises(ValueError, match='available stdin'):
+        instance.enable_stdio('one')
+    assert instance.state('one')['endpoint'] == 'off' and ports['one'].resets == 0
+    assert sys.stdout is output and at_stdio.ATStdio.owner_reason() is None
+
+
+def test_failed_stdio_guest_buffer_preparation_closes_backend_and_reservation(stdio_io, monkeypatch):
+    from phoneemu import at_stdio
+    output = io.StringIO()
+    monkeypatch.setattr(sys, 'stdout', output)
+    instance, ports = manager((channel('one'),))
+    ports['one'].reset_host_buffers = lambda: (_ for _ in ()).throw(ValueError('prepare failed'))
+    with pytest.raises(ValueError, match='prepare failed'):
+        instance.enable_stdio('one')
+    assert stdio_io.closes == 1 and instance.state('one')['endpoint'] == 'off'
+    assert sys.stdout is output and at_stdio.ATStdio.owner_reason() is None
+
+
+def test_stdio_startup_rollback_releases_original_stdin_on_later_socket_failure(stdio_io):
+    from phoneemu.at_stdio import ATStdio
+    instance, ports = manager()
+    blocker = ATSocket(0)
+    try:
+        with pytest.raises(OSError):
+            instance.start_requests([('one', 'stdio', None, None), ('two', 'socket', *blocker.address)])
+        assert all(row['endpoint'] == 'off' for row in instance.snapshot().values())
+        assert stdio_io.closes == 1 and ports['one'].resets == 2
+        assert ATStdio.owner_reason() is None
+    finally:
+        blocker.close()
+        instance.close()
+
+
+def test_stdio_rebind_closes_old_host_handles_and_discards_pending_editor_line(stdio_io, monkeypatch):
+    stdio_io.line_editor = True
+    stdio_io.inputs.append(b'UNSENT')
+    instance, ports = manager((channel('one'),))
+    old = instance.machine
+    replacement = SimpleNamespace(model_id='fixture')
+    replacement_ports = {'one': Port()}
+    monkeypatch.setattr(instance, '_make_adapters', lambda machine: replacement_ports)
+    instance.enable_stdio('one')
+    instance.poll()
+    endpoint = instance._endpoints['one'][1]
+    assert endpoint.snapshot()['line_bytes'] == 6 and not ports['one'].rx
+    instance.rebind(replacement)
+    assert stdio_io.closes == 1 and endpoint.closed
+    assert endpoint.snapshot()['discarded_rx_bytes'] == 6
+    assert instance.state('one')['endpoint'] == 'off'
+    assert old.at_interfaces is None and replacement.at_interfaces is instance
+    assert not replacement_ports['one'].rx and replacement_ports['one'].resets == 1
+
+
+def test_stdio_poll_failure_closes_backend_and_records_clear_error(stdio_io):
+    instance, ports = manager((channel('one'),))
+    instance.enable_stdio('one')
+    stdio_io.read = lambda limit: (_ for _ in ()).throw(OSError('stdin pipe failed'))
+    instance.poll()
+    assert stdio_io.closes == 1 and ports['one'].resets == 2
+    assert instance.state('one') == dict(endpoint='off', address=None, connected=False,
+                                       last_error='stdin pipe failed')
+
+
+def test_adapter_preparation_label_can_follow_live_guest_state():
+    capability = ATChannel('one', 'One', ('stdio',), 'fixture:Port', activation_label='Attach cable')
+    instance, ports = manager((capability,))
+    assert instance.preparation_label('one') == 'Attach cable'
+    ports['one'].preparation_label = lambda: 'Detach cable'
+    assert instance.preparation_label('one') == 'Detach cable'
+    ports['one'].preparation_label = lambda: None
+    assert instance.preparation_label('one') == 'Attach cable'

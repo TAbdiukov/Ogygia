@@ -150,6 +150,12 @@ def _wait_for_host_action(ui):
 
 
 def main(argv=None):
+    from phoneemu.at_stdio import stdio_output
+    with stdio_output(argv):
+        return _main(argv)
+
+
+def _main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
@@ -275,13 +281,16 @@ def main(argv=None):
                     print('[emulator] ' + message, flush=True)
                 continue
             if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
-                          'attach_at_cable_requested'):
-                from .session import restart_phone, restart_with_sim, restart_with_serial_cable
+                          'attach_at_cable_requested', 'detach_at_cable_requested'):
+                from .session import (restart_phone, restart_with_sim, restart_with_serial_cable,
+                                      restart_without_serial_cable)
                 reset = result == 'reset_requested'
                 attach_cable = result == 'attach_at_cable_requested'
+                detach_cable = result == 'detach_at_cable_requested'
                 inserted = result == 'insert_sim_requested'
                 try:
                     replacement = (restart_with_serial_cable(machine) if attach_cable else
+                                   restart_without_serial_cable(machine) if detach_cable else
                                    restart_phone(machine) if reset else restart_with_sim(machine, inserted))
                 except (Trap, ValueError, OSError) as error:
                     # Keep the current phone usable if saving or constructing
@@ -300,7 +309,7 @@ def main(argv=None):
                 states.machine = machine
                 stopped_reason = None
                 profile = machine.profile
-                if reset or attach_cable:
+                if reset or attach_cable or detach_cable:
                     phone_restarts += 1
                 else:
                     sim_restarts += 1

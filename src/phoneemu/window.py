@@ -454,11 +454,10 @@ class SharedPhoneWindow:
         for channel in self.at_interfaces.channels if self.at_interfaces is not None else ():
             self.interface_rows.append((channel.id, 'heading', pg.Rect(left + 8, y, width - 16, 34)))
             y += 36
-            actions = ['off'] + [endpoint for endpoint in ('console', 'socket') if endpoint in channel.endpoints]
+            actions = ['prepare'] if getattr(channel, 'activation_label', None) else []
+            actions += ['off'] + [endpoint for endpoint in ('console', 'stdio', 'socket') if endpoint in channel.endpoints]
             if 'socket' in channel.endpoints:
                 actions.append('settings')
-            if getattr(channel, 'activation_label', None):
-                actions.append('prepare')
             for action in actions:
                 rect = pg.Rect(left + 8, y, width - 16, 28)
                 self.interface_rows.append((channel.id, action, rect))
@@ -480,7 +479,7 @@ class SharedPhoneWindow:
         manager = self.at_interfaces
         self.menu_focus = tuple(self.interface_items).index(item)
         self.interface_error = ""
-        if action in ('console', 'socket') and manager.availability(channel_id):
+        if action in ('console', 'stdio', 'socket') and manager.availability(channel_id):
             self.interface_error = manager.availability(channel_id)
             self.dirty = True
             return
@@ -489,6 +488,9 @@ class SharedPhoneWindow:
                 manager.disable(channel_id)
             elif action == 'console':
                 manager.enable_console(channel_id)
+                self._close_menu()
+            elif action == 'stdio':
+                manager.enable_stdio(channel_id)
                 self._close_menu()
             elif action == 'socket':
                 if manager.state(channel_id)['endpoint'] != 'socket':
@@ -983,7 +985,8 @@ class SharedPhoneWindow:
         for name, rect in self.menu_tabs.items():
             if self.menu_open and self.menu_group == name:
                 pg.draw.rect(self.screen, (68, 112, 132), rect)
-            label = self.small.render('SIM' if name == 'sim' else name.capitalize(), True, (242, 244, 248))
+            label = self.small.render({'sim': 'SIM', 'interfaces': 'Interface'}.get(name, name.capitalize()),
+                                     True, (242, 244, 248))
             self.screen.blit(label, label.get_rect(center=rect.center))
         title = self.small.render(self.spec.title, True, (177, 187, 201))
         if title.get_width() <= self.screen.get_width() - max(rect.right for rect in self.menu_tabs.values()) - 36:
@@ -1099,20 +1102,20 @@ class SharedPhoneWindow:
                         status = f"TCP {address[0]}:{address[1]}" if address else 'TCP socket'
                         status += ' · connected' if state.get('connected') else ' · listening'
                     else:
-                        status = 'Console open' if endpoint == 'console' else 'Off'
+                        status = {'console': 'Console open', 'stdio': 'Command line connected'}.get(endpoint, 'Off')
                 self.screen.blit(self._fit_text(status, rect.width - 16,
                     (255, 183, 143) if reason or state.get('last_error') else (177, 187, 201)),
                     (rect.left + 8, rect.top + 16))
                 continue
             item = channel_id, action
             selected = state['endpoint'] == action
-            disabled = bool(reason) if action in ('console', 'socket') else (
+            disabled = bool(reason) if action in ('console', 'stdio', 'socket') else (
                 action == 'prepare' and manager.preparation_action(channel_id) is None)
             if names.index(item) == self.menu_focus:
                 pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
-            label = {'off': 'Off', 'console': 'Console', 'socket': 'TCP socket',
-                     'settings': 'Socket settings…', 'prepare': getattr(channel, 'activation_label', '')}[action]
-            if action in ('off', 'console', 'socket'):
+            label = {'off': 'Off', 'console': 'Console', 'stdio': 'Command line (stdin/stdout)', 'socket': 'TCP socket',
+                     'settings': 'Socket settings…', 'prepare': manager.preparation_label(channel_id)}[action]
+            if action in ('off', 'console', 'stdio', 'socket'):
                 circle = (rect.left + 17, rect.centery)
                 pg.draw.circle(self.screen, (102, 203, 191) if selected else (116, 131, 150), circle, 6, 0 if selected else 1)
             text = self._fit_text(label, rect.width - 44,

@@ -1,5 +1,6 @@
 """Normal host closure has concise output; failures retain diagnostics and exit codes."""
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -53,8 +54,8 @@ def shutdown_cli(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, 'RuntimeSession', Session)
     monkeypatch.setattr(cli, 'PygameUI', UI)
     state.events = events
-    state.invoke = lambda: cli.main(['external.bif',
-                                     '--output', str(tmp_path / 'captures')])
+    state.invoke = lambda extra=(): cli.main(['external.bif',
+                                     '--output', str(tmp_path / 'captures'), *extra])
     return state
 
 
@@ -126,3 +127,105 @@ def test_other_completion_statuses_keep_json(shutdown_cli, capsys, result, excep
     assert json.loads(output) == rig.summary
     assert rig.summary['result'] == result
     assert rig.events[-2:] == [('session_close', result), 'ui_close']
+
+
+@pytest.fixture
+def stdio_shutdown_cli(shutdown_cli, monkeypatch, capsys):
+    """Exercise real manager routing with a bounded I/O and guest-byte fixture."""
+    from phoneemu import at_stdio
+    rig = shutdown_cli
+    rig.received = bytearray()
+    rig.transmit = bytearray()
+    rig.io_closed = False
+
+    class IO:
+        line_editor = False
+        pending = b'AT\n'
+
+        def __init__(self):
+            self.output = at_stdio.stdio_streams()[1]
+            assert self.output is not sys.stdout
+
+        def read(self, limit):
+            if self.pending:
+                data, self.pending = self.pending[:limit], self.pending[limit:]
+                return data
+            return None
+
+        def write(self, data):
+            # Emulate the retained real stdout descriptor, independent of the
+            # current diagnostic redirect. These bytes are a guest fixture.
+            self.output.write(data.decode('latin1'))
+            self.output.flush()
+            return len(data)
+
+        def close(self):
+            rig.io_closed = True
+
+    monkeypatch.setattr(at_stdio, 'open_stdio', lambda *args, **kwargs: IO())
+    original_session = cli.RuntimeSession
+
+    class Session(original_session):
+        def __init__(self, *args, **kwargs):
+            print('[bootstrap] initializing guest')
+            super().__init__(*args, **kwargs)
+            self.machine.kernel = None
+            self.at.script_busy = False
+            self.at.reset_host_buffers = lambda: None
+            self.at.receive = self.receive
+            self.at.drain_tx = self.drain_tx
+
+        def receive(self, data):
+            rig.received.extend(data)
+            if bytes(rig.received) == b'AT\r':
+                rig.transmit.extend(b'\r\nOK\r\n')
+            return len(data)
+
+        def drain_tx(self, limit):
+            data = bytes(rig.transmit[:limit])
+            del rig.transmit[:limit]
+            return data
+
+        def run(self, *args, **kwargs):
+            print('[assertion] guest running')
+            self.at_interfaces.poll()
+            return super().run(*args, **kwargs)
+
+        def close(self, result):
+            try:
+                print('[host] closing guest')
+                return super().close(result)
+            finally:
+                self.at_interfaces.close()
+
+    monkeypatch.setattr(cli, 'RuntimeSession', Session)
+    return rig
+
+
+@pytest.mark.parametrize('result,run_error,close_error,status', [
+    ('window_closed', None, None, 0),
+    ('budget_exhausted', None, None, 2),
+    ('window_closed', Trap('fixture CPU trap'), None, 1),
+    ('window_closed', KeyboardInterrupt(), None, 130),
+    ('window_closed', None, OSError('cannot save fixture state'), 1),
+])
+def test_stdio_keeps_native_bytes_on_stdout_and_all_diagnostics_on_stderr(
+        stdio_shutdown_cli, capsys, result, run_error, close_error, status):
+    rig = stdio_shutdown_cli
+    rig.result, rig.run_error, rig.close_error = result, run_error, close_error
+    original_output = sys.stdout
+    assert rig.invoke(['--at-stdio', 'native']) == status
+    assert sys.stdout is original_output
+    output = capsys.readouterr()
+    assert output.out == '\r\nOK\r\n'
+    assert rig.received == b'AT\r' and not rig.transmit
+    assert '[bootstrap] initializing guest' in output.err
+    assert '[assertion] guest running' in output.err
+    assert '[host] closing guest' in output.err
+    if close_error:
+        assert '[emulator] Runtime cleanup failed: cannot save fixture state' in output.err
+    elif result == 'window_closed' and not run_error:
+        assert '[emulator] Emulator closed. Session files:' in output.err
+    else:
+        assert '"milestone_status"' in output.err
+    assert rig.io_closed

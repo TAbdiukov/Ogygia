@@ -19,7 +19,7 @@
     {"name": "scoped DSP/RTC completions and unsupported services", "confidence": "TENTATIVE", "implementation": "src/w5200/devices.py", "evidence": ["docs/devices/lg-w5200/runtime-discoveries.md", "docs/devices/lg-w5200/hle-kernel.md"]},
     {"name": "local SIM and local registration without cellular calls", "confidence": "TENTATIVE", "implementation": "src/w5200/sim.py; src/w5200/network.py", "evidence": ["docs/devices/lg-w5200/sim.md", "docs/devices/lg-w5200/local-network.md"]}
   ],
-  "at_channels": [{"id": "native", "label": "Native AT", "endpoints": ["console", "socket"], "adapter": "w5200.at_interface:NativeATPort", "exclusive_group": null}],
+  "at_channels": [{"id": "native", "label": "Native AT", "endpoints": ["console", "stdio", "socket"], "adapter": "w5200.at_interface:NativeATPort", "exclusive_group": null}],
   "host_defaults": {"numpad_arrangement": "phone", "rotation_controls": false, "rotation": 0, "save_state_directory": "savestates", "timing_mode": "auto", "native_poll_cache": true, "allow_any_input": false, "at_socket_host": "127.0.0.1", "at_socket_port": 0},
   "model_settings": {"example": "profiles/lg-w5200.json", "reference": "docs/devices/lg-w5200/configuration.md", "policy": "Model configuration validates hardware and compatibility overrides; host preferences cannot change these."},
   "documentation": {"index": "docs/devices/lg-w5200/README.md", "runtime_evidence": "docs/devices/lg-w5200/runtime-discoveries.md", "shared": "docs/shared/README.md", "language": "docs/devices/lg-w5200/language-instructions.md"}

@@ -136,7 +136,7 @@ def get_device_definition(device_id: str) -> DeviceDefinition:
                 channel['id'] in seen or not isinstance(channel.get('label'), str) or not channel['label'] or
                 not isinstance(channel.get('adapter'), str) or not _ENTRYPOINT.fullmatch(channel['adapter']) or
                 not isinstance(channel.get('endpoints'), list) or not channel['endpoints'] or
-                any(endpoint not in ('console', 'socket') for endpoint in channel['endpoints']) or
+                any(endpoint not in ('console', 'stdio', 'socket') for endpoint in channel['endpoints']) or
                 len(set(channel['endpoints'])) != len(channel['endpoints']) or
                 channel.get('exclusive_group') is not None and
                     (not isinstance(channel['exclusive_group'], str) or not _ID.fullmatch(channel['exclusive_group'])) or

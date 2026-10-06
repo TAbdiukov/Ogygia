@@ -12,6 +12,7 @@ import ipaddress
 import socket
 
 from .device_definition import get_device_definition
+from .at_stdio import ATStdio
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,8 @@ def add_at_arguments(parser):
                         help='List this device\'s AT channel IDs and endpoints, then exit')
     parser.add_argument('--at-console', action='append', default=[], metavar='CHANNEL',
                         help='Open a dedicated AT terminal for CHANNEL (requires a display)')
+    parser.add_argument('--at-stdio', action='append', default=[], metavar='CHANNEL',
+                        help='Use terminal stdin/stdout for CHANNEL (one owner; diagnostics go to stderr)')
     parser.add_argument('--at-socket', action='append', default=[], metavar='CHANNEL[=HOST:PORT]',
                         help='Expose CHANNEL as raw TCP; omitted settings use shared host preferences (loopback/port 0 by default)')
 
@@ -64,7 +67,7 @@ def list_channels(device_id):
 
 def validate_requests(channels, requests, *, headless=False):
     known = {channel.id: channel for channel in channels}
-    seen, groups = set(), set()
+    seen, groups, stdin_owner = set(), set(), False
     for channel_id, endpoint, host, port in requests:
         channel = known.get(channel_id)
         if channel is None:
@@ -72,13 +75,19 @@ def validate_requests(channels, requests, *, headless=False):
         if endpoint not in channel.endpoints:
             raise ValueError(f'{channel_id} does not support {endpoint}; supported endpoints: {", ".join(channel.endpoints)}')
         if channel_id in seen:
-            raise ValueError(f'Duplicate or conflicting endpoint requests for AT channel {channel_id}; choose one Console or TCP socket')
+            raise ValueError(f'Duplicate or conflicting endpoint requests for AT channel {channel_id}; choose one endpoint')
         if channel.exclusive_group and channel.exclusive_group in groups:
             raise ValueError(f'AT channel {channel_id} shares exclusive hardware group {channel.exclusive_group}')
         if endpoint == 'console' and headless:
             raise ValueError('AT Console requires a graphical display; use --at-socket for headless access')
         if endpoint == 'socket':
             socket_settings('127.0.0.1' if host is None else host, 0 if port is None else port)
+        if endpoint == 'stdio':
+            if stdin_owner:
+                raise ValueError('Only one AT Command line channel can own stdin')
+            if host is not None or port is not None:
+                raise ValueError('AT Command line does not take a socket address')
+            stdin_owner = True
         seen.add(channel_id)
         if channel.exclusive_group:
             groups.add(channel.exclusive_group)
@@ -86,8 +95,9 @@ def validate_requests(channels, requests, *, headless=False):
 
 
 def at_requests(args, device_id, *, headless=False):
-    requests = [(name, 'console', None, None) for name in args.at_console]
-    for value in args.at_socket:
+    requests = [(name, 'console', None, None) for name in getattr(args, 'at_console', ())]
+    requests.extend((name, 'stdio', None, None) for name in getattr(args, 'at_stdio', ()))
+    for value in getattr(args, 'at_socket', ()):
         if '=' not in value:
             requests.append((value, 'socket', None, None))
             continue
@@ -312,6 +322,11 @@ class ATInterfaceManager:
         prepare = getattr(self._adapters[channel_id], 'preparation_action', None)
         return prepare() if prepare else None
 
+    def preparation_label(self, channel_id):
+        channel = self._channel(channel_id)
+        label = getattr(self._adapters[channel_id], 'preparation_label', None)
+        return (label() if label else None) or channel.activation_label
+
     def state(self, channel_id):
         self._channel(channel_id)
         value = self._endpoints.get(channel_id)
@@ -389,6 +404,27 @@ class ATInterfaceManager:
             self._errors[channel_id] = str(error)
             raise
 
+    def enable_stdio(self, channel_id):
+        endpoint = None
+        try:
+            self._check_open(channel_id, 'stdio')
+            reason = ATStdio.owner_reason()
+            if reason:
+                raise ValueError(reason)
+            endpoint = ATStdio()
+            self._reset_buffers(channel_id)
+            self._endpoints[channel_id] = ('stdio', endpoint)
+            self._errors.pop(channel_id, None)
+        except (ValueError, OSError) as error:
+            if endpoint is not None:
+                try:
+                    endpoint.close()
+                except (ValueError, OSError) as cleanup_error:
+                    self._errors[channel_id] = f'{error}; endpoint cleanup failed: {cleanup_error}'
+                    raise error from cleanup_error
+            self._errors[channel_id] = str(error)
+            raise
+
     def disable(self, channel_id):
         self._channel(channel_id)
         value = self._endpoints.pop(channel_id, None)
@@ -413,6 +449,8 @@ class ATInterfaceManager:
             for channel_id, kind, host, port in requests:
                 if kind == 'console':
                     self.enable_console(channel_id)
+                elif kind == 'stdio':
+                    self.enable_stdio(channel_id)
                 else:
                     self.enable_socket(channel_id, host, port)
                 started.append(channel_id)

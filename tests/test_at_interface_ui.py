@@ -24,6 +24,10 @@ class BytePort:
     def preparation_action(self):
         return self.preparation
 
+    def preparation_label(self):
+        return ('Detach cable and reset…' if self.preparation == 'detach_at_cable_requested'
+                else 'Attach cable and reset…')
+
     def receive(self, data):
         accepted = min(len(data), self.accept_limit)
         self.received.extend(data[:accepted])
@@ -89,6 +93,19 @@ def test_no_channels_omits_interfaces_and_console_only_omits_socket_settings(ui)
     assert 'interfaces' in ui.menu_tabs
 
 
+def test_visible_menu_label_is_singular_interface(ui):
+    attach(ui, (channel(),))
+    rendered = []
+    font = ui.small
+    class RecordingFont:
+        def render(self, text, *args):
+            rendered.append(text)
+            return font.render(text, *args)
+    ui.small = RecordingFont()
+    ui._draw_menu()
+    assert 'Interface' in rendered and 'Interfaces' not in rendered
+
+
 def test_capability_rows_allow_independent_channels_and_fit_minimum_window(ui):
     manager, _ = attach(ui, (channel(), channel('second')))
     open_interfaces(ui)
@@ -109,6 +126,8 @@ def test_unavailable_channel_is_disabled_and_generic_preparation_is_host_only(ui
     port = BytePort('Fixture hardware is detached', 'attach_at_cable_requested')
     manager, _ = attach(ui, (one,), {'first': port})
     open_interfaces(ui)
+    assert tuple(ui.interface_items)[0] == ('first', 'prepare')
+    assert ui.interface_items['first', 'prepare'].bottom < ui.interface_items['first', 'off'].top
     click(ui, ui.interface_items['first', 'console'])
     assert manager.state('first')['endpoint'] == 'off'
     assert ui.interface_error == 'Fixture hardware is detached'
@@ -116,6 +135,44 @@ def test_unavailable_channel_is_disabled_and_generic_preparation_is_host_only(ui
     click(ui, ui.interface_items['first', 'prepare'])
     assert list(ui.host_commands) == ['attach_at_cable_requested']
     assert not ui.menu_open and not ui.keymap.pressed
+
+
+def test_attached_cable_action_changes_to_detach_above_endpoints_even_when_unavailable(ui):
+    one = replace(channel(activation_label='Attach cable and reset…'),
+                  endpoints=('console', 'stdio', 'socket'))
+    port = BytePort('Factory guard unavailable', 'detach_at_cable_requested')
+    manager, _ = attach(ui, (one,), {'first': port})
+    open_interfaces(ui)
+    assert manager.preparation_label('first') == 'Detach cable and reset…'
+    assert tuple(action for name, action in ui.interface_items) == (
+        'prepare', 'off', 'console', 'stdio', 'socket', 'settings')
+    assert ui.screen.get_rect().contains(ui.interface_menu_rect)
+    click(ui, ui.interface_items['first', 'prepare'])
+    assert list(ui.host_commands) == ['detach_at_cable_requested']
+    assert not port.received and manager.state('first')['endpoint'] == 'off'
+
+
+def test_command_line_menu_dispatch_is_separate_from_graphical_console(ui, monkeypatch):
+    one = replace(channel(), endpoints=('console', 'stdio', 'socket'))
+    manager, ports = attach(ui, (one,))
+    calls = []
+    monkeypatch.setattr(manager, 'enable_stdio', lambda name: calls.append(name))
+    monkeypatch.setattr(manager, 'enable_console', lambda name: pytest.fail('Opened graphical Console'))
+    open_interfaces(ui)
+    click(ui, ui.interface_items['first', 'stdio'])
+    assert calls == ['first'] and not ui.menu_open
+    assert not ports['first'].received and not ui.host_commands and not ui.keymap.pressed
+
+
+def test_command_line_unavailable_terminal_error_stays_in_host_menu(ui, monkeypatch):
+    manager, _ = attach(ui, (replace(channel(), endpoints=('stdio',)),))
+    def unavailable(name):
+        raise ValueError('No terminal. Launch from cmd or PowerShell.')
+    monkeypatch.setattr(manager, 'enable_stdio', unavailable)
+    open_interfaces(ui)
+    click(ui, ui.interface_items['first', 'stdio'])
+    assert ui.menu_open and 'Launch from cmd' in ui.interface_error
+    assert manager.state('first')['endpoint'] == 'off' and not ui.host_commands
 
 
 def test_cli_started_socket_runtime_state_conflict_error_and_external_close_reflect(ui):

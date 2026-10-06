@@ -3,11 +3,12 @@
 The console sends input to the loaded firmware's original AT parser on task 29. Its replies come from original transmit messages to task 28. The emulator does not implement substitute `AT`, `ATI`, `+CSQ` or `+COPS` handlers and never supplies a blanket `OK` for unknown commands.
 
 The implemented channel ID is `native`, labeled **Native AT**. Its dedicated
-interactive terminal and single-client TCP socket share the same firmware byte
-adapter, with one endpoint owner. Endpoints start Off. Use **Interfaces** or:
+interactive terminal, command-line stdin/stdout and single-client TCP socket share
+the same firmware byte adapter, with one endpoint owner. Endpoints start Off. Use **Interface** or:
 
 ```powershell
 .\w5200emu-release.exe C:\firmware\phone.bif --at-console native
+.\w5200emu-release.exe C:\firmware\phone.bif --at-stdio native
 .\w5200emu-release.exe C:\firmware\phone.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
 ```
 

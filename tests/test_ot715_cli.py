@@ -191,22 +191,25 @@ def lifecycle(monkeypatch, tmp_path):
             self.machine = machine
             machine.at_interfaces = self
             self.endpoint = None
+            self.endpoint_kind = None
             self.closed = False
             state.interfaces = self
 
         def start_requests(self, requests):
             for channel, endpoint, host, port in requests:
-                assert channel == 'wired' and endpoint == 'socket'
+                assert channel == 'wired' and endpoint in ('socket', 'stdio')
                 assert self.machine.profile.serial_cable
-                state.serial_ports.append(port)
+                if endpoint == 'socket':
+                    state.serial_ports.append(port)
                 if state.serial_open_error is not None:
                     raise state.serial_open_error
                 self.endpoint = state.serial_bridge = SerialBridge(port)
+                self.endpoint_kind = endpoint
                 events.append('serial_open')
 
         def state(self, channel):
-            return {'endpoint': 'socket' if self.endpoint else 'off',
-                    'address': self.endpoint.address if self.endpoint else None}
+            return {'endpoint': self.endpoint_kind if self.endpoint else 'off',
+                    'address': self.endpoint.address if self.endpoint and self.endpoint_kind == 'socket' else None}
 
         def close(self):
             if self.closed:
@@ -401,7 +404,7 @@ def test_lg_rejects_an_ot_channel_before_guest_initialization(monkeypatch, selec
 def test_channel_discovery_does_not_construct_guest_or_open_outputs(lifecycle, capsys):
     assert cli.main(['--at-list-channels', '--output', str(lifecycle.output)]) == 0
     text = capsys.readouterr().out
-    assert 'wired:' in text and 'Wired AT' in text and 'console, socket' in text
+    assert 'wired:' in text and 'Wired AT' in text and 'console, stdio, socket' in text
     assert 'infrared:' not in text
     assert lifecycle.machines == [] and lifecycle.events == []
     assert not lifecycle.output.exists()
@@ -471,6 +474,74 @@ def test_strict_cable_attachment_does_not_enable_factory_hle(lifecycle):
     assert lifecycle.machines[0].profile.serial_cable is False
     assert 'requires factory-resource HLE' in lifecycle.ui.notice
     assert lifecycle.interfaces.state('wired')['endpoint'] == 'off'
+
+
+@pytest.mark.parametrize('initial_endpoint', [None, 'socket', 'stdio'])
+def test_gui_repeated_cable_changes_do_not_reapply_initial_cli_endpoint(
+        lifecycle, monkeypatch, initial_endpoint):
+    from dataclasses import replace
+    from ot715 import session
+    observed = []
+
+    def change(machine, attached):
+        kwargs = dict(lifecycle.kwargs, profile=replace(machine.profile, serial_cable=attached))
+        return cli.OT715Machine('external.dat', **kwargs)
+
+    monkeypatch.setattr(session, 'restart_with_serial_cable', lambda machine: change(machine, True))
+    monkeypatch.setattr(session, 'restart_without_serial_cable', lambda machine: change(machine, False))
+    lifecycle.on_run = lambda machine: observed.append(
+        (machine.profile.serial_cable, lifecycle.interfaces.state('wired')['endpoint']))
+    lifecycle.run_results = (['detach_at_cable_requested', 'attach_at_cable_requested',
+                              'detach_at_cable_requested', 'window_closed'] if initial_endpoint else
+                             ['attach_at_cable_requested', 'detach_at_cable_requested',
+                              'attach_at_cable_requested', 'detach_at_cable_requested', 'window_closed'])
+    arguments = (['--at-socket', 'wired=127.0.0.1:0'] if initial_endpoint == 'socket' else
+                 ['--at-stdio', 'wired'] if initial_endpoint == 'stdio' else [])
+    assert lifecycle.invoke(*arguments) == 0
+    assert observed == ([(True, initial_endpoint), (False, 'off'), (True, 'off'), (False, 'off')]
+                        if initial_endpoint else [(False, 'off'), (True, 'off'), (False, 'off'),
+                                                  (True, 'off'), (False, 'off')])
+    assert lifecycle.machines[0].profile.serial_cable is bool(initial_endpoint)
+    assert not lifecycle.machines[-1].profile.serial_cable
+    assert lifecycle.serial_ports == ([0] if initial_endpoint == 'socket' else [])
+    assert lifecycle.summary()['phone_restarts'] == (3 if initial_endpoint else 4)
+    if initial_endpoint:
+        assert lifecycle.serial_bridge.close_calls == 1
+
+
+def test_direct_ot_stdio_entry_redirects_diagnostics_and_preserves_native_stream(monkeypatch, capsys):
+    from phoneemu.at_stdio import stdio_streams
+    args = ['external.dat', '--at-stdio', 'wired', '--headless']
+
+    def run(arguments):
+        assert arguments is args
+        print('[emulator] diagnostics remain separate')
+        stdio_streams()[1].write('AT\r\r\nOK\r\n')
+        return 19
+
+    monkeypatch.setattr(cli, '_main', run)
+    assert cli.main(args) == 19
+    output = capsys.readouterr()
+    assert output.out == 'AT\r\r\nOK\r\n'
+    assert output.err == '[emulator] diagnostics remain separate\n'
+
+
+def test_gui_failed_cable_detach_retains_attached_profile_and_endpoint(lifecycle, monkeypatch):
+    from ot715 import session
+    observed = []
+
+    def refuse(machine):
+        raise OSError('cannot save phone storage before detaching')
+
+    monkeypatch.setattr(session, 'restart_without_serial_cable', refuse)
+    lifecycle.on_run = lambda machine: observed.append(
+        (machine.profile.serial_cable, lifecycle.interfaces.state('wired')['endpoint']))
+    lifecycle.run_results = ['detach_at_cable_requested', 'window_closed']
+    assert lifecycle.invoke('--at-socket', 'wired=127.0.0.1:0') == 0
+    assert observed == [(True, 'socket'), (True, 'socket')]
+    assert len(lifecycle.machines) == 1 and lifecycle.machines[0].profile.serial_cable
+    assert 'cannot save phone storage before detaching' in lifecycle.ui.notice
+    assert 'phone_restarts' not in lifecycle.summary()
 
 
 @pytest.mark.parametrize('save_error', [None, OSError('cannot save phone state')])

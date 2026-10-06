@@ -32,6 +32,17 @@ def restart_with_serial_cable(machine):
     return _restart(machine, inserted, sim_action=False, serial_cable=True)
 
 
+def restart_without_serial_cable(machine):
+    """Remove the virtual accessory through reset, including strict profiles.
+
+    Detaching does not request compatibility hardware or change UART registers
+    in the running guest. The normal reset retains committed phone/card data
+    and closes host endpoints after the replacement machine is valid.
+    """
+    inserted = machine.sim_card.inserted if machine.sim_card is not None else False
+    return _restart(machine, inserted, sim_action=False, serial_cable=False)
+
+
 def _restart(machine, inserted, *, sim_action, serial_cable=None):
     machine.flash_bus.restore()
     machine.flash.save()

@@ -169,6 +169,16 @@ def test_state_shortcuts_queue_actions_without_inserting_phone_keys(window):
     assert not window.keypad.transitions
 
 
+@pytest.mark.parametrize('action', ['attach_at_cable_requested', 'detach_at_cable_requested'])
+def test_serial_cable_actions_request_reset_without_changing_phone_keys(window, action):
+    window.host_commands.append(action)
+    assert window.pump()
+    assert window.take_action() == action
+    assert window.take_action() is None
+    assert 'Saved phone data will be retained' in window.status
+    assert not window.keypad.pressed and not window.keypad.transitions
+
+
 def test_save_state_releases_window_contacts_and_preserves_other_key_sources(window):
     window.keypad.press('3')
     post(window, window.pg.KEYDOWN, key=window.pg.K_RETURN, unicode='')

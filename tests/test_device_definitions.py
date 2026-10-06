@@ -192,3 +192,11 @@ def test_socket_preferences_are_separate_from_endpoint_enablement(tmp_path):
     assert settings['at_socket_host'] == '::1'
     assert settings['at_socket_port'] == 5200
     assert 'at_enabled' not in settings
+
+
+@pytest.mark.parametrize('device_id', ['lg-w5200', 'alcatel-ot715'])
+def test_bundled_channels_advertise_separate_graphical_and_command_line_endpoints(device_id):
+    channel, = definitions.get_device_definition(device_id).at_channels
+    assert tuple(channel['endpoints']) == ('console', 'stdio', 'socket')
+    parser = definitions.load_device_entrypoint(device_id, 'parser')()
+    assert parser.parse_args(['external.bin', '--at-stdio', channel['id']]).at_stdio == [channel['id']]

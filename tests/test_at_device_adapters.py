@@ -1,6 +1,8 @@
 """Model-owned AT routing keeps real availability and guest UART ownership."""
 from types import SimpleNamespace
 
+import pytest
+
 from ot715.async_serial import AsyncSerialPort
 from ot715.at_interface import WiredATPort
 from w5200.at_interface import NativeATPort
@@ -39,17 +41,33 @@ def test_missing_cable_has_actionable_reset_preparation_without_hotplug():
     before=machine.wired_serial.snapshot()
     assert 'virtual cable at boot' in port.unavailable_reason()
     assert port.preparation_action()=='attach_at_cable_requested'
+    assert port.preparation_label()=='Attach cable and reset…'
     assert port.receive(b'AT\r')==0
     assert machine.profile.serial_cable is False and machine.wired_serial.snapshot()==before
 
 
 def test_wired_guard_failures_never_attach_or_accept_input():
     for compatibility,guards in ((False,True),(True,False)):
-        machine=wired_machine(compatibility=compatibility,guards=guards)
+        machine=wired_machine(cable=False,compatibility=compatibility,guards=guards)
         port=WiredATPort(machine)
         assert 'requires' in port.unavailable_reason()
         assert port.preparation_action() is None
         assert port.receive(b'AT\r')==0 and not machine.wired_serial.rx_wire
+
+
+@pytest.mark.parametrize('compatibility,guards', [(True, True), (False, True), (True, False)])
+def test_attached_cable_can_detach_without_changing_running_uart_or_requiring_guards(
+        compatibility, guards):
+    machine = wired_machine(compatibility=compatibility, guards=guards)
+    port = WiredATPort(machine)
+    before = machine.wired_serial.snapshot()
+    profile = machine.profile
+    assert port.preparation_action() == 'detach_at_cable_requested'
+    assert port.preparation_label() == 'Detach cable and reset…'
+    assert machine.profile is profile and profile.serial_cable is True
+    assert machine.wired_serial.snapshot() == before
+    machine.factory_fallback = None
+    assert port.preparation_action() == 'detach_at_cable_requested'
 
 
 def test_native_adapter_preserves_stream_bytes_and_script_exclusivity():
