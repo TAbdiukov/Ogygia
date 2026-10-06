@@ -55,7 +55,7 @@ class NativeTextInput:
             raise TypeError('Host text must be a string')
         accepted, rejected = [], []
         for char in text:
-            reason = 'Allow any input is disabled' if not self.enabled else self.unsupported(char)
+            reason = 'Direct typing is disabled' if not self.enabled else self.unsupported(char)
             if reason is None and len(self.pending) >= self.MAX_PENDING:
                 reason = 'host text queue is full'
             if reason:

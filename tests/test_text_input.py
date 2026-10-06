@@ -19,7 +19,10 @@ def bridge(enabled=True):
 
 def test_opt_in_is_required_and_does_not_queue_disabled_typing():
     text = bridge(False)
-    assert text.queue_text('W')['accepted'] == []
+    assert text.queue_text('W') == {
+        'accepted': [],
+        'rejected': [{'codepoint': ord('W'), 'reason': 'Direct typing is disabled'}],
+    }
     assert not text.pending
     assert text.counts['rejected'] == 1
 

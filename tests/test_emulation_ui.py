@@ -171,6 +171,28 @@ def test_text_is_opt_in_and_original_mapped_keys_do_not_also_type(ui):
     assert list(ui.host_commands)[-1] == ("text_input", "@")
 
 
+def test_typing_menu_uses_clear_caption_and_preserves_option_identifier(ui):
+    rendered = []
+    font = ui.small
+
+    class RecordingFont:
+        def render(self, label, *args, **kwargs):
+            rendered.append(label)
+            return font.render(label, *args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(font, name)
+
+    ui.small = RecordingFont()
+    click(ui, ui.menu_button)
+    ui.present()
+    assert "Direct typing" in rendered
+    assert "Allow any input" not in rendered
+    assert not ui.allow_any
+    click(ui, ui.menu_items['allow_any'])
+    assert list(ui.host_commands) == [("set_option", "input.allow_any", True)]
+
+
 def test_old_at_checkbox_is_removed_from_emulation_options(ui):
     assert 'at' not in ui.MENU_NAMES and 'at' not in ui.menu_items
     with pytest.raises(ValueError, match='Unsupported live UI option'):

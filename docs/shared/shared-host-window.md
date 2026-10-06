@@ -30,9 +30,14 @@ The OT-715 adapter supplies its single evolving LCD descriptor, configurable
 numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
 and its separate SIM menu handles insertion/ejection. Secondary display
 and erase actions are omitted. Both phones use the shared Interface menu for
-their declared AT channels. Direct typing
-has a global opt-in preference, but OT has no evidenced character bridge: it
-explains that limitation and retains physical keypad input. The adapter preserves keyboard/mouse ownership
+their declared AT channels. **Direct typing** has a global opt-in preference.
+LG calls its original semantic-character producer; OT uses guarded native text
+insertion, cursor commit and view rendering in supported edit fields. Main
+keyboard digits supply text when enabled; numpad, Backspace and Enter retain
+their physical phone mappings. Unicode BMP characters remain limited by original
+glyph coverage; OT number fields retain their native supported characters. See
+[OT's native typing path](../devices/alcatel-ot715/ot715-direct-typing.md).
+The adapter preserves keyboard/mouse ownership
 when two host inputs hold the same phone key, and translates restart requests
 to the OT session. The confirmed OK and C contacts retain their existing
 diagnostic names `select` and `back`; labels do not change firmware behavior.

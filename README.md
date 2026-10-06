@@ -9,8 +9,9 @@ Both phones support a clickable keypad, local test SIM, reset, persistent phone
 storage, five save-state slots and optional host screen rotation. Both play
 firmware sound through the shared host mixer; OT coverage currently includes
 its startup sequence and native SEQ/IAL ringtone previews with explicitly approximate
-instruments. Recorded-voice previews remain unsupported. W5200 also has its secondary display, direct typing and
-a native AT channel in the shared Interface menu.
+instruments. Recorded-voice previews remain unsupported. Both phones offer
+optional direct typing through their original text routines. W5200 also has its
+secondary display and a native AT channel in the shared Interface menu.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;
 cellular calls and live radio service are outside scope.
@@ -81,7 +82,12 @@ for sideways OT game output. It rotates only the host view. **Reset** retains
 phone data. **SIM** has insertion/ejection; **Phone** contains reset and
 device-specific storage actions.
 LG's **Delete NVRAM** action erases its selected storage.
-Phone-specific options include secondary display and typing. **Interface** offers
+**Emulation → Direct typing** enables host text in supported phone edit fields;
+it is off by default. OT uses guarded original insertion, cursor commit and view
+rendering; main keyboard digits type directly, while numpad, Backspace and Enter
+retain phone-key actions. Unicode support follows the original glyph resources;
+number fields retain native character restrictions. See [OT typing](docs/devices/alcatel-ot715/ot715-direct-typing.md).
+Phone-specific options include secondary display. **Interface** offers
 dedicated AT consoles, command-line input/output and TCP sockets for the device's implemented channels;
 see [shared AT interfaces](docs/shared/at-interfaces.md).
 
@@ -126,9 +132,9 @@ sounds. See [ringtone coverage and evidence](docs/devices/alcatel-ot715/ot715-ri
 unproved callers and structural DSP errors can still stop. See
 [sound collection](docs/devices/alcatel-ot715/ot715-sound-diagnostics.md).
 `allow_any_input=true` enables the optional host typing preference globally;
-it is disabled by default. LG uses its guarded native text producer. OT currently
-shows an explanation because a native direct-character producer is not established;
-its physical keypad remains available.
+it is disabled by default. LG uses its guarded native text producer; OT uses
+guarded original text-widget APIs. Existing `allow_any_input` and `input.allow_any`
+configuration names remain supported despite the clearer **Direct typing** caption.
 
 ```powershell
 # Separate phone storage and host preferences

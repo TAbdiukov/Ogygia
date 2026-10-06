@@ -71,6 +71,8 @@ def _restart(machine, inserted, *, sim_action, serial_cable=None):
     interfaces = getattr(machine, 'at_interfaces', None)
     if interfaces is not None:
         interfaces.rebind(replacement)
+    if hasattr(machine, 'text_input'):
+        machine.text_input.close()
     machine.poll_reads.close()
     machine.flash_bus.close()
     machine._frame_return_gate.close()

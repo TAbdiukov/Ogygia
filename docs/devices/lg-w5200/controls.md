@@ -31,7 +31,7 @@ Open **Emulation** to change these live options:
   that fits both visible LCDs and every keypad button in the available canvas.
   Auto computes the resolution-based floor directly and can exceed the manual
   16x limit on large desktops.
-- **Allow any input** enables typed text for the firmware's original character
+- **Direct typing** enables typed text for the firmware's original character
   input path. It is disabled by default.
 - **Numpad** selects **Phone layout** (the default: PC Numpad7 is phone 1) or
   **Original** (PC Numpad7 is phone 7, matching the PC key labels). Held phone

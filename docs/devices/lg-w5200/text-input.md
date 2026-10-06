@@ -1,6 +1,6 @@
 # Optional host text input
 
-Enable **Emulation > Allow any input** to type printable characters in the
+Enable **Emulation > Direct typing** to type printable characters in the
 phone window. This option is disabled by default. The ordinary physical
 handset bindings continue to work. A shifted W produces `W`, an unshifted W
 produces `w`, and the active host keyboard layout determines text. The menu's

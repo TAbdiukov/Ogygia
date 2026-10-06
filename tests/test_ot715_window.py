@@ -53,6 +53,52 @@ def test_personal_control_spans_the_three_column_keypad(window):
     assert next(label for _, name, label in window.buttons if name == 'personal') == 'Personal'
 
 
+def test_ot_direct_typing_is_opt_in_and_routes_committed_text(window):
+    pg = window.pg
+    post(window, pg.TEXTINPUT, text='ignored')
+    assert window.take_text_input() == []
+    window.set_option('input.allow_any', True)
+    post(window, pg.KEYDOWN, key=pg.K_a, scancode=pg.KSCAN_A, unicode='a')
+    post(window, pg.TEXTINPUT, text='Abé 19+#')
+    post(window, pg.KEYUP, key=pg.K_a, scancode=pg.KSCAN_A)
+    assert window.take_text_input() == ['Abé 19+#']
+    assert window.take_text_input() == []
+    assert not window.keypad.pressed and not window.notice
+
+
+def test_ot_direct_typing_digits_are_text_but_numpad_remains_physical(window):
+    pg = window.pg
+    window.set_option('input.allow_any', True)
+    post(window, pg.KEYDOWN, key=pg.K_2, scancode=pg.KSCAN_2, unicode='2')
+    post(window, pg.TEXTINPUT, text='2')
+    post(window, pg.KEYUP, key=pg.K_2, scancode=pg.KSCAN_2)
+    assert window.take_text_input() == ['2'] and window.keypad.transitions == 0
+    post(window, pg.KEYDOWN, key=pg.K_KP2, scancode=pg.KSCAN_KP2, unicode='2')
+    post(window, pg.TEXTINPUT, text='2')
+    assert window.keypad.held_keys == {'8'}
+    assert window.take_text_input() == []
+    post(window, pg.KEYUP, key=pg.K_KP2, scancode=pg.KSCAN_KP2)
+    assert not window.keypad.pressed
+
+
+def test_ot_direct_typing_releases_old_keys_and_clears_text_on_disable_reset_save(window):
+    pg = window.pg
+    post(window, pg.KEYDOWN, key=pg.K_2, unicode='2')
+    window.set_option('input.allow_any', True)
+    window.pump()
+    assert not window.keypad.pressed
+    for operation in ('disable', 'save', 'reset'):
+        window.set_option('input.allow_any', True)
+        post(window, pg.TEXTINPUT, text='old')
+        if operation == 'disable':
+            window.set_option('input.allow_any', False)
+        elif operation == 'save':
+            window.release_state_inputs()
+        else:
+            window.rebind(window.display.source, window.keypad, sim=window.sim)
+        assert window.take_text_input() == []
+
+
 @pytest.mark.parametrize('size', [(380, 440), (640, 480), (800, 600), (1280, 720)])
 @pytest.mark.parametrize('native', [(100, 150), (160, 104)])
 def test_small_and_large_layouts_keep_controls_and_integer_lcd_visible(window, size, native):

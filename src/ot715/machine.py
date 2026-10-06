@@ -324,6 +324,8 @@ class OT715Machine(CoreMachine):
         self._last_execution_state = None
         if 'execution' in (getattr(trace, 'categories', None) or set()):
             self.uc.hook_add(UC_HOOK_BLOCK, self._execution_trace)
+        from .text_input import NativeTextInput
+        self.text_input = NativeTextInput(self)
         self.trace('bootstrap', 'image', sha256=self.firmware.sha256,
                    bytes=len(data), entry=0, mapping_confidence='STRONG INFERENCE')
 
@@ -553,6 +555,7 @@ class OT715Machine(CoreMachine):
         self.poll_reads.enabled = self.poll_reads.supported and enabled
         if self.irq_gate_reads is not None:
             self.irq_gate_reads.set_enabled(enabled)
+        self.text_input.set_enabled(settings.get('allow_any_input', False))
 
     def _frame_handler_enter(self, uc, address, size, data):
         if self.read(0x61CC, 2) == b'\xb0\xb5' and self.read(0x61F8, 2) == b'\xb0\xbd':
@@ -651,15 +654,21 @@ class OT715Machine(CoreMachine):
                 action = ui.take_action()
                 if action is not None:
                     return action
+                self.text_input.set_enabled(getattr(ui, 'allow_any', self.text_input.enabled))
+                for text in getattr(ui, 'take_text_input', lambda: [])():
+                    outcome = self.text_input.queue_text(text)
+                    if outcome['rejected']:
+                        ui.set_notice(outcome['rejected'][0]['reason'])
             if getattr(self, 'at_interfaces', None) is not None:
                 self.at_interfaces.poll()
             self.pending = None
+            self.text_input.maybe_start()
             self.nor_poll_wait.begin_slice(cooperative=self.profile.nor_deadline_clock)
             self.poll_reads.begin_slice(cooperative=self._uses_elapsed_pacing(ui)
                 and (self.frame_timer.enabled or self.host_clock is not None and self.host_clock.armed))
             error = None
             try:
-                if self.power_idle is None or not self.power_idle.sleeping:
+                if self.text_input.active or self.power_idle is None or not self.power_idle.sleeping:
                     instructions = (self.virtual_clock.next_budget(quantum, self.system.clock_control)
                                     if self.virtual_clock else quantum)
                     self._run_cpu(instructions)
@@ -674,7 +683,9 @@ class OT715Machine(CoreMachine):
                 kind, value = self.pending
                 if kind == 'stop':
                     return value
-                if kind not in ('idle', 'irq_gate', 'device_wait'):
+                if kind == 'host_text_return':
+                    self.text_input.on_return()
+                elif kind not in ('idle', 'irq_gate', 'device_wait'):
                     raise Trap(value)
             if error:
                 raise Trap(f'OT715 CPU {error}: {self.cpu.snapshot()}') from error
@@ -728,6 +739,7 @@ class OT715Machine(CoreMachine):
                     milestones=self.milestones, remaps=self.remaps,
                     tasks=self.tasks, context_switches=self.context_switches,
                     display=self.display.snapshot(), lcd_bus=self.lcd_bus.snapshot(),
+                    text_input=self.text_input.snapshot(),
                     flash=self.flash.snapshot(),
                     nor_poll_wait=self.nor_poll_wait.snapshot(),
                     flash_identity=dict(self.flash_identity),

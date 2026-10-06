@@ -111,7 +111,7 @@ false to disable that policy independently. CLI summaries and snapshots identify
 the policies and their observed native state.
 
 The **Emulation** dropdown includes secondary display visibility, Auto/fixed
-scale, numpad arrangement and Allow any input. AT endpoints use **Interfaces**. Delete NVRAM, Reset and
+scale, numpad arrangement and Direct typing. AT endpoints use **Interfaces**. Delete NVRAM, Reset and
 SIM insertion/removal are adjacent toolbar controls. Menu changes last for this run;
 use `--set` or save a profile to choose startup settings. Hiding the secondary
 LCD affects presentation only; the firmware still owns and flushes both buffers.

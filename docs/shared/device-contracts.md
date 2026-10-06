@@ -57,13 +57,18 @@ LCD bus writes or native frame captures. The arrangement and rotation controls
 are also available through **Emulation**. Changing a live option does not rewrite
 the preference file; edit the file to retain a startup preference.
 
-**Emulation → Allow any input** uses the same global opt-in policy. LG retains
-its guarded original semantic-character producer. OT currently has no verified
-direct-character adapter, so enabling this setting explains that limitation;
-physical keys continue working and arbitrary Unicode is never turned into
-invented matrix contacts. Other phones can supply their own character adapter.
+**Emulation → Direct typing** uses the same global opt-in policy. LG retains
+its guarded original semantic-character producer. OT runs original text insertion,
+cursor commit and view rendering through a guarded host adapter; see
+[OT direct typing](../devices/alcatel-ot715/ot715-direct-typing.md). Main keyboard
+digits supply text; numpad, Backspace and Enter retain physical key actions.
+Printable BMP characters require original glyph support, and OT number fields
+retain their native supported characters. Arbitrary Unicode is never converted into invented
+matrix contacts. Other phones can supply their own character adapter.
 The setting is disabled by default for every bundled device. An explicit LG
 `input.allow_any` model setting is preserved unless a host preference overrides it.
+The existing `allow_any_input` host key and `input.allow_any` model key retain
+their names for configuration compatibility; only the displayed caption changes.
 
 For OT, Auto selects elapsed host pacing in a window and deterministic pacing
 headlessly. Elapsed pacing begins only after native frame-timer initialization;

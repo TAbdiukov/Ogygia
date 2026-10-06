@@ -1049,7 +1049,7 @@ class SharedPhoneWindow:
                 self.screen.blit(text, (rect.left + 8, rect.centery - text.get_height() // 2))
             return
         menu_labels = {'secondary': ("Show secondary screen", self.show_secondary),
-                       'scale': ("Scale", None), 'allow_any': ("Allow any input", self.allow_any),
+                       'scale': ("Scale", None), 'allow_any': ("Direct typing", self.allow_any),
                        'numpad': ("Numpad", None),
                        'rotation': ("Show image rotation controls", self.rotation_controls),
                        'save_state': ("Save state (F2)", None),

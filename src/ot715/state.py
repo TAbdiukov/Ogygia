@@ -45,7 +45,7 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'FlashBus': ('_previous_change', '_previous_memory_read', '_read_gates', '_previous_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
                              'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait',
-                             'at_interfaces', 'host_sound_cancel'),
+                             'at_interfaces', 'host_sound_cancel', 'text_input'),
             'Devices': ('_gate_reads', 'trace_mmio', '_position_supported'),
             'InterruptController': ('_gate_counter',),
             'FrameTimer': ('command_ready',),
@@ -119,6 +119,7 @@ def configuration(machine):
 
 def before_save(machine):
     if hasattr(machine, 'before_save_state'): machine.before_save_state()
+    if hasattr(machine, 'text_input'): machine.text_input.before_save()
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.flush()
     if hasattr(machine, 'poll_reads'): machine.poll_reads.flush()
     machine.nor_poll_wait.flush()
@@ -295,6 +296,7 @@ def after_load(machine):
 
 
 def dispose(machine):
+    if hasattr(machine, 'text_input'): machine.text_input.close()
     interfaces = getattr(machine, 'at_interfaces', None)
     if interfaces is not None:
         interfaces.close()

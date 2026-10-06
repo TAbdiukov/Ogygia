@@ -7,6 +7,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 ## Start here
 
 - [OT-715 host window](ot715-host-window.md).
+- [Optional direct typing through original text-widget APIs](ot715-direct-typing.md).
 - [Change language through the original phone menu](language-instructions.md).
 - [Original OT-715 boot with a local SIM](ot715-interactive-boot.md).
 - [Original no-SIM startup and guarded DSP transaction order](ot715-no-sim-dsp-startup.md).

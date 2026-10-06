@@ -4,6 +4,7 @@ Printed key labels are separate from stable diagnostic names and firmware
 codes. Only this adapter translates host transitions to OT matrix contacts.
 """
 from dataclasses import dataclass
+from collections import deque
 from types import SimpleNamespace
 
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
@@ -39,6 +40,8 @@ class OT715HostKeyMap:
         import pygame
         self.pg = pygame
         arrangement = (config or {}).get('numpad_arrangement', 'phone')
+        self.config = config if config is not None else {}
+        self._typing_keys = {getattr(pygame, f'K_{n}') for n in range(10)}
         self.logical_keys = dict(KEY_LOGICAL_CODES)
         self._keys = {getattr(pygame, f"K_{n}"): str(n) for n in range(10)}
         self._keys.update({getattr(pygame, f"K_KP{n}"): str(numpad_digit(n, arrangement)) for n in range(10)})
@@ -62,8 +65,12 @@ class OT715HostKeyMap:
         scan = getattr(event, 'scancode', None)
         if scan in self._scans:
             return self._scans[scan]
+        key = getattr(event, "key", None)
+        if self.config.get('allow_any', False) and key in self._typing_keys:
+            return None  # Main typing row belongs to SDL text; numpad stays physical.
         symbol = getattr(event, "unicode", "")
-        return symbol if symbol in ("*", "#") else self._keys.get(getattr(event, "key", None))
+        return (symbol if symbol in ("*", "#") and not self.config.get('allow_any', False)
+                else self._keys.get(key))
 
     def is_bound(self, event):
         return self._name(event) is not None
@@ -114,7 +121,7 @@ OT715_WINDOW = PhoneWindowSpec(
     title="Alcatel OT-715", keymap_factory=OT715HostKeyMap, rows=KEY_ROWS,
     labels=KEY_LABELS, validate_scale=validate_scale, menu_names=("scale", "numpad", "allow_any"),
     toolbar_actions=("reset", "sim"), max_scale=12,
-    device_id='alcatel-ot715',
+    device_id='alcatel-ot715', text_input_supported=True,
     help_text="Arrows: move | Enter: OK | Esc: C | F10: Phone | F9: SIM")
 
 
@@ -125,6 +132,7 @@ class OT715Window(SharedPhoneWindow):
         self.keypad, self.sim = keypad, sim
         self._owners = {}
         self._action = None
+        self._text_commands = deque()
         self._automatic_status = True
         self._resources_closed = False
         self._initializing = True
@@ -187,6 +195,9 @@ class OT715Window(SharedPhoneWindow):
             elif action in ("save_state", "next_state_slot", "load_state"):
                 self._action = action + "_requested"
                 continue
+            elif action == "text_input":
+                self._text_commands.append(command[1])
+                continue
             else:
                 continue  # Shared presentation options have already applied.
             self.set_notice("")
@@ -203,12 +214,25 @@ class OT715Window(SharedPhoneWindow):
             self.restart_requested = None
         return action
 
+    def take_text_input(self):
+        result = list(self._text_commands)
+        self._text_commands.clear()
+        return result
+
+    def set_option(self, path, value, *, notify=True):
+        if path == 'input.allow_any' and hasattr(self, '_text_commands'):
+            self.pending_key_events.extend(self._release_all())
+            self._text_commands.clear()
+        return super().set_option(path, value, notify=notify)
+
     def release_state_inputs(self):
+        self._text_commands.clear()
         self._apply_keys(super().release_state_inputs())
         self._release_contacts()
         return []
 
     def rebind(self, display, keypad, *, sim=None):
+        self._text_commands.clear()
         self._release_contacts()
         self.keypad, self.sim = keypad, sim
         self._action = None
@@ -244,6 +268,7 @@ class OT715Window(SharedPhoneWindow):
 
     def close(self):
         if not self._resources_closed:
+            self._text_commands.clear()
             self._release_contacts()
             super().close()
             self._resources_closed = True

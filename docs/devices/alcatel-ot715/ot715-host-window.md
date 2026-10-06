@@ -21,6 +21,7 @@ options. No LG firmware key codes or services are used by the OT adapter.
 | Phone → Change language | Display [native language instructions](language-instructions.md); no guest change |
 | File → Open another ROM | Save/close this phone, then detect and open the selected external image |
 | Emulation → Scale | Auto, minus/plus, or a typed integer scale |
+| Emulation → Direct typing | Opt in to host text through guarded original text-widget APIs |
 | F2 / F3 / F4 | Save / cycle the five save-state slots / load |
 | Emulation → Rotation controls | Show host-only Rotate buttons below the screen; hidden by default |
 
@@ -64,9 +65,14 @@ another's held key.
 The SIM control is disabled when strict mode has no local card adapter.
 Insertion/ejection uses a reset because live card-detect behavior remains
 unresolved. The OT menu omits unsupported secondary-screen and
-storage-erasure controls. The shared Allow any input setting is disabled by
-default. OT has no verified native character adapter yet: opting in explains
-that direct typing is unavailable and retains physical keypad input. Both phones expose their implemented channels in **Interface**, with shared
+storage-erasure controls. **Emulation → Direct typing** is disabled by default.
+When enabled, supported native edit fields receive printable BMP characters
+through original insertion, cursor commit and view-render routines. Original
+glyph resources determine what can display; number fields retain their native
+supported characters. Main keyboard digits supply text, while numpad, Backspace and Enter retain
+their physical phone actions. Host typing does not fabricate keypad codes or LCD
+pixels. See [native typing evidence and limits](ot715-direct-typing.md).
+Both phones expose their implemented channels in **Interface**, with shared
 dedicated Console and TCP endpoints. OT cable attachment requires a guarded
 reset. See [AT interfaces](../../shared/at-interfaces.md). Both phones expose numpad arrangement,
 save states and optional rotation. LG keeps its full
