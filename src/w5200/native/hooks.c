@@ -407,3 +407,79 @@ __declspec(dllexport) int phoneemu_audio_quantize(const double *input, short *ou
     }
     return 0;
 }
+
+/* Host-only SDL_mixer effect. Gain is continuous across callback blocks, rather
+ * than SDL's blockwise fade steps. No Python/GIL, allocation, mixer lock or
+ * guest state is touched on the audio thread. Existing DLL ABI is unchanged.
+ * The main thread keeps this state alive until the effect is detached. */
+typedef void *(*audio_get_chunk)(int);
+typedef struct audio_ramp {
+    u32 channels, attack_frames, release_frames;
+    volatile u32 release_requested;
+    u32 position, release_position;
+    volatile u32 released, complete;
+    double gain, release_gain;
+    void *expected_chunk;
+    audio_get_chunk get_chunk;
+} audio_ramp;
+
+__declspec(dllexport) u32 phoneemu_audio_ramp_size(void) {
+    return (u32)sizeof(audio_ramp);
+}
+
+__declspec(dllexport) void phoneemu_audio_ramp_request(audio_ramp *state) {
+    /* Aligned u32 loads/stores are atomic on this x64-only helper. The audio
+     * thread owns all envelope arithmetic; this is its sole command word. */
+    if (state) state->release_requested = 1;
+}
+
+__declspec(dllexport) void phoneemu_audio_ramp_done(int channel, void *userdata) {
+    audio_ramp *state = (audio_ramp *)userdata;
+    (void)channel;
+    if (state) state->complete = 1;
+}
+
+__declspec(dllexport) void phoneemu_audio_ramp_effect(
+    int channel, void *stream, int length, void *userdata)
+{
+    audio_ramp *state = (audio_ramp *)userdata;
+    short *samples = (short *)stream;
+    u32 frames, frame, component;
+    if (!state || !stream || length <= 0 || state->complete
+            || !state->channels || state->channels > 8
+            || length % (2 * state->channels)) return;
+    /* Mix_GetChunk is a lock-free lookup, unlike halt/register/expire. An EOF
+     * race must never apply our envelope to another owner's recycled slot. */
+    if (state->get_chunk && state->get_chunk(channel) != state->expected_chunk) return;
+    frames = (u32)length / (2 * state->channels);
+    if (state->release_requested && !state->released) {
+        state->released = 1;
+        state->release_gain = state->gain;
+    }
+    for (frame = 0; frame < frames; ++frame) {
+        double gain, t;
+        if (state->released) {
+            if (state->release_frames <= 1
+                    || state->release_position >= state->release_frames - 1) {
+                gain = 0;
+                state->released = 2;
+            } else {
+                t = (double)state->release_position / (state->release_frames - 1);
+                gain = state->release_gain * (1 - t*t*(3 - 2*t));
+                ++state->release_position;
+            }
+        } else if (state->attack_frames <= 1
+                || state->position >= state->attack_frames - 1) {
+            gain = 1;
+        } else {
+            t = (double)state->position / (state->attack_frames - 1);
+            gain = t*t*(3 - 2*t);
+        }
+        for (component = 0; component < state->channels; ++component) {
+            u32 index = frame * state->channels + component;
+            samples[index] = (short)(samples[index] * gain);
+        }
+        state->gain = gain;
+        if (state->position != 0xffffffffU) ++state->position;
+    }
+}

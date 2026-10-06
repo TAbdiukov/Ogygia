@@ -597,7 +597,8 @@ def test_state_graph_omits_active_and_retiring_host_handles(tmp_path, mixer, hos
         graph = StateGraph(adapter)
         root = graph.encode(sink)
         attributes = graph.nodes[root['ref']]['attrs']
-        assert not {'channels', '_channel_transitions', '_fading_channels'} & attributes.keys()
+        assert not {'channels', '_channel_transitions', '_fading_channels',
+                    '_sample_transitions', '_sample_transitions_checked'} & attributes.keys()
         assert len(sink.channels) == len(sink._fading_channels) == 1
         assert all(not channel.stops for channel in mixer.slots)
     finally:
@@ -621,6 +622,7 @@ def test_actual_sdl_fades_asynchronously_then_close_is_immediate(output, monkeyp
         assert output.counts['played'] == 2 and len(output._fading_channels) == 1
         deadline = time.monotonic() + 0.5
         while previous.get_sound() is previous_sound and time.monotonic() < deadline:
+            output.service()  # SDL effects cannot halt a channel inside its audio lock.
             time.sleep(0.005)
         assert previous.get_sound() is not previous_sound
         output.close()
@@ -735,6 +737,7 @@ def test_actual_sdl_short_prefades_natural_end_and_cancel_reuse_do_not_accumulat
     def wait_idle(playing):
         deadline = time.monotonic() + 0.5
         while playing.get_busy() and time.monotonic() < deadline:
+            sink.service()
             time.sleep(0.003)
         assert not playing.get_busy()
 
@@ -757,7 +760,10 @@ def test_actual_sdl_short_prefades_natural_end_and_cancel_reuse_do_not_accumulat
                 sink.finish('ring')
                 assert playing.get_busy() and sink.finishing == {'ring'}
             wait_idle(playing)
-        assert any(value < 0.99 for value in residuals)
+        if sink._sample_transitions is not None:
+            assert residuals == [1.0] * 4  # Envelope gain lives in the sample effect.
+        else:
+            assert any(value < 0.99 for value in residuals)
         assert sink.config['volume'] == 0.3 and sink.counts['played'] == 8
         assert sink.counts['faded_stops'] == 2 and not sink.errors
         sink.close()

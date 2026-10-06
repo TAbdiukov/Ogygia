@@ -644,6 +644,7 @@ class OT715Machine(CoreMachine):
                 self.dsp_mailbox.guard.melody_stream.resume_audio()
             self.ial_tone.resume_audio()
         for _ in range(max_quanta):
+            self.host_audio.service()  # Reap silent host tails; no guest event/time.
             if ui and not ui.pump():
                 return 'window_closed'
             if ui:

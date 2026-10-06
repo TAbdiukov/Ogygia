@@ -19,8 +19,8 @@ DEFAULT_AUDIO = dict(enabled=True, volume=0.25, playback=True, keyclick_fallback
                      sample_rate=22050, click_frequency=1000, click_duration_ms=45,
                      wav_dump=True)
 
-# Two nominal 256-frame callbacks at 22050 Hz. SDL mixer fades are blockwise,
-# so the shorter sample-edge window is insufficient for live interruptions.
+# A short host presentation ramp for interruptions and restored playback.
+# The optional native effect applies it per sample, independent of callback size.
 # Device adapters explicitly select this host policy; it is not guest latency.
 SHORT_TRANSITION_MS = 24
 
@@ -52,6 +52,8 @@ class HostAudio:
         self.driver = None
         self._mixer = None
         self._owns_mixer = False
+        self._sample_transitions = None
+        self._sample_transitions_checked = False
         self._writer = None
         self._dump_failed = False
         self.wav_path = self.output / 'audio.wav'
@@ -66,6 +68,8 @@ class HostAudio:
         self.trace('audio', 'output_unavailable', **row)
 
     def _prune_fading(self):
+        if self._sample_transitions is not None:
+            self._sample_transitions.reap()
         # SDL channel indices are recyclable. A retained wrapper must never
         # stop a newer sound that has since acquired the same mixer slot.
         self._fading_channels[:] = [(playing, sound) for playing, sound in self._fading_channels
@@ -84,16 +88,37 @@ class HostAudio:
             playing.stop()
             return
         try:
-            playing.fadeout(transition_ms)
+            if not (self._sample_transitions is not None
+                    and self._sample_transitions.release(playing, sound, transition_ms)):
+                playing.fadeout(transition_ms)
         except Exception:
             playing.stop()
             raise
         self._fading_channels.append(previous)
         self.counts['faded_stops'] += 1
 
+    def _sample_transition_manager(self):
+        if not self._sample_transitions_checked:
+            from .transitions import create, TransitionUnavailable
+            self._sample_transitions_checked = True
+            try:
+                self._sample_transitions = create(self._mixer)
+                self.trace('audio', 'sample_transitions_enabled',
+                           format=self._mixer.get_init(), policy='per-sample host smoothstep')
+            except TransitionUnavailable as error:
+                # Source runs without the optional helper/compatible device
+                # retain SDL's coarse transitions, with an explicit diagnostic.
+                self.counts['transition_fallbacks'] += 1
+                self.trace('audio', 'sample_transitions_unavailable', reason=str(error),
+                           fallback='SDL callback-quantized fades')
+        return self._sample_transitions
+
     def _start_sound(self, sound, transition_ms):
         if not transition_ms:
             return sound.play()
+        manager = self._sample_transition_manager()
+        if manager is not None:
+            return manager.start(sound, transition_ms)
         # Automatic Sound allocation respects reserved slots, unlike
         # find_channel. For a foreign mixer, prime only this new/unshared Sound
         # silently, then restart it with the corrected fade target. Never reset
@@ -251,9 +276,10 @@ class HostAudio:
         derives an emulated deadline or hardware response from playback.
 
         Optional host transitions soften replacement/cancellation and playback
-        of a restored suffix. SDL gain ramps are quantized to mixer callbacks;
-        the caller must choose a suitable duration and buffer size. Captured
-        PCM and guest time are untouched; other callers retain immediate stops.
+        of a restored suffix. Supported mixers use sample-level native ramps;
+        unavailable helpers/formats retain logged SDL callback-quantized fades.
+        Captured PCM and guest time are untouched; other callers retain
+        immediate stops.
         """
         if type(transition_ms) is not int or not 0 <= transition_ms <= 1000:
             raise ValueError('PCM transition_ms must be an integer from zero through 1000')
@@ -339,6 +365,18 @@ class HostAudio:
         for channel in tuple(self.finishing):
             self.stop(channel)
 
+    def service(self):
+        """Reclaim silent host tails from the main loop, never the audio callback.
+
+        Native effects cannot halt SDL channels while its audio lock is held.
+        They reach silence independently; this poll only releases owned slots.
+        """
+        if self._sample_transitions is not None:
+            try:
+                self._prune_fading()
+            except Exception as error:
+                self._error('transition_service', error)
+
     def firmware_smaf(self, data, *, channel=0, level=1.0):
         pcm, rate, metadata = decode_smaf_wave(data)
         self.trace('audio', 'smaf_wave_decoded', channel=channel, sample_rate=rate, **metadata)
@@ -346,6 +384,7 @@ class HostAudio:
         return self.firmware_pcm(pcm, rate, channel=channel, level=level)
 
     def snapshot(self):
+        self._prune_fading()
         return dict(enabled=self.config['enabled'], volume=self.config['volume'],
                     keyclick_fallback=self.config['keyclick_fallback'], backend=self.backend,
                     driver=self.driver, closed=self.closed, counts=dict(self.counts),
@@ -369,6 +408,11 @@ class HostAudio:
                 self._error('stop', error)
         self._fading_channels.clear()
         self._channel_transitions.clear()
+        if self._sample_transitions is not None:
+            try:
+                self._sample_transitions.close()
+            except Exception as error:
+                self._error('transition_close', error)
         if self._writer is not None:
             try:
                 self._writer.close()

@@ -7,6 +7,10 @@ Firm problem is the catalogue's `Film.IAL`, source `90A3A316`, address
 `03AFBC5A`, 171 bytes; no file named Firm was found.
 This is the native ARM tone interpreter, not the polyphonic DSP/SEQ path.
 
+The subsequent [sample-level transition correction](ot715-sample-transitions.md)
+replaces the coarse live SDL fades described below; the earlier measurements
+remain historical evidence.
+
 ## Confirmed cause
 
 The approximate register-driven triangle had no edge envelope. Each note
