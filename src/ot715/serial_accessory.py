@@ -121,12 +121,14 @@ class SerialCableBaudGuard:
         self._consumer(address)
         actual = tuple(cpu.reg(i) for i in range(4))
         copied = self.machine.read(self._stack + 4, 12)
-        # C05DEC stores a halfword divisor; the two following native bytes
-        # are retained padding. C05E2A loads their whole word into R2, but
-        # 75F8's7612/7638 and7524's7536/753E consume only its low halfword.
-        # Bind every copied byte without requiring unconsumed padding to be0.
-        if (self._phase != 'loaded' or actual[0] != 0 or actual[1] != 0x00010001 or
-                (actual[2] & 0xFFFF) != 0x29 or actual[3] != 3 or
+        # C05E2A loads a 12-byte native structure into three words. Its flag
+        # and line-format words each end with one unused padding byte; its
+        # halfword divisor has two. 7524 reads the fields with LDRB/LDRH,
+        # preserving padding through its copy. Bind every copied byte while
+        # validating the established flags, divisor and line-format fields.
+        if (self._phase != 'loaded' or actual[0] != 0 or
+                (actual[1] & 0x00FFFFFF) != 0x00010001 or
+                (actual[2] & 0xFFFF) != 0x29 or (actual[3] & 0x00FFFFFF) != 3 or
                 struct.pack('<3I', *actual[1:]) != copied or
                 self.machine.read(self.PORT + 0x1A, 12) != copied):
             raise Trap(f'OT715 virtual cable130B original fixed-baud arguments changed: {actual}')

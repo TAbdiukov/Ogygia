@@ -122,8 +122,9 @@ class SharedPhoneWindow:
         self.status = ""
         pygame.display.init()
         pygame.font.init()
-        self.font = pygame.font.Font(None, 22)
-        self.small = pygame.font.Font(None, 18)
+        from .host_font import HostFont
+        self.font = HostFont(pygame, None, 22)
+        self.small = HostFont(pygame, None, 18)
         self.splash = spec.splash_factory(pygame) if spec.splash_factory and display.config.get("startup_logo", True) else None
         configured_rows = (controls_config or {}).get("virtual_rows")
         self.rows = [list(row) for row in (configured_rows or spec.rows)]

@@ -106,12 +106,29 @@ halfword for buffer thresholds; hardware setter `7524` likewise uses `LDRH`
 at `7536/753E` before the byte-wide divisor stores `75AA/75B2`. R3 remains 3 and
 controls the line format; it is not the varying argument in the reported trap.
 
-The guard now validates R2's consumed halfword and binds all three complete
-register words to the original stack copy and port record. Exact caller,
-phase, code, selector, other arguments and native return checks remain.
-Those unused adjacent bytes are preserved rather than zeroed or interpreted
-as a new baud selector. No firmware, UART timing, factory layout, save-state
-format or other-device behavior changes.
+The later reported tuple `(0,03010001,00000029,3)` exposed the same whole-word
+assumption in R1. Its high byte is configuration padding at `03081F6D`.
+Original `7524` overwrites the first flag byte with 1 at `7596`, reads the
+remaining two flag bytes at `75B6/75B8`, and never reads the fourth byte.
+Its `7546/7564/7582` byte loads likewise consume only the three line-format
+bytes in R3. The original copy retains the fourth byte of that word too.
+The C lists the source as `unk_3081F6A` and omits the veneer arguments;
+the original copy, LDM and byte/halfword loads establish this layout.
+
+| Native configuration field | Port offset | Checked argument bits |
+| --- | --- | --- |
+| Established three flag bytes `01/00/01` | `1A..1C` | R1 low 24 bits |
+| Padding retained by the original copy | `1D` | R1 high byte is bound to the copy, without a value requirement |
+| Fixed divisor `0029` | `1E..1F` | R2 low 16 bits |
+| Retained alignment padding | `20..21` | R2 high halfword is bound to the copy, without a value requirement |
+| Established line-format bytes `03/00/00` | `22..24` | R3 low 24 bits |
+| Retained trailing padding | `25` | R3 high byte is bound to the copy, without a value requirement |
+
+The guard validates those fields and binds all three complete register words
+to the original stack copy and port record. Exact caller, phase, code, selector
+and native return checks remain. Padding is preserved rather than zeroed or
+interpreted as an extra configuration field. No firmware, UART timing, factory
+layout, save-state format or other-device behavior changes.
 
 Observe readiness after original `03C64888`, rather than the UART enable write.
 Registering the RX callback deliberately drains preceding input at
@@ -191,3 +208,21 @@ host client returned native `AT` → `OK` again. Protected NOR and external
 firmware hashes were unchanged. Private evidence is under
 `artifacts/devices/alcatel-ot715/serial-baud-padding-20261006/`; this focused
 validation does not claim a broad multi-device or Infrared-expiry rerun.
+
+The complete configuration-padding correction passed **123 tests, no skips**
+in one accessory/baud/UART-state run. An original-code test reproduced the exact
+reported `(0,50397185,41,3)` failure before the fix by changing only the padding
+byte, then retained that byte and the native `29/00/70/79` register writes after
+the fix. Python and native hook cases cover independent and combined padding
+values, every established flag/divisor/line-format byte, and copy mismatches.
+Changed fields are rejected even when registers, stack and port copies agree.
+Private raw disassembly and the before/after logs are under
+`artifacts/devices/alcatel-ot715/serial-format-20261006/`.
+
+A separate OT reset and native-pipe selection passed **16 tests**; the LG pipe
+case was explicitly deselected. Original-image attach/detach resets retain NOR
+and card files and return to PC/time zero. Fresh native wired AT returned 34
+original response bytes for `AT` and `AT+CGMI`, with original ready/RX/line/parser/
+TX counts `1/2/2/3/11`. The pending reply completed after host input EOF.
+Protected NOR and the external image remained unchanged. These focused runs
+do not constitute a new broad UI/game/persistence or multi-device suite.

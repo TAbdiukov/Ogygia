@@ -101,6 +101,46 @@ Debug and Release rebuilds pass staged/installed runtime self-tests. Final
 package audits match147 compiled source modules and218 bundled support files;
 existing user firmware/storage/state hashes remain unchanged.
 
+## Host text rendering
+
+Host labels already requested antialiasing, but the bundled small bold font's
+hinted raster still had coarse curves. `phoneemu.host_font.HostFont` renders
+at twice the font size and smooths back to the original **rendered surface**
+dimensions. Measurements, line spacing, popup wrapping and keypad geometry
+retain their previous values; `Font.size(text)` alone does not always report
+the rendered height. This applies to shared menus, notices, footer/key labels
+and the AT console. Firmware LCD pixels retain their original nearest-neighbor
+scaling and are not filtered.
+
+Each font keeps a bounded 128-label cache, avoiding repeated rasterization of
+static controls; returned surfaces remain independently mutable. Transparent
+glyphs are filtered before an optional background is composited, preserving
+the exact background color without requiring a display mode.
+
+One final font/window/UI selection passed **159 tests, no skips**. Tests cover
+surface dimensions including descenders and empty text, blended transparency,
+opaque backgrounds, the built-in and matched AT monospace fonts, the bounded
+cache and independently mutable output.
+Scale1 Interface/About/keypad captures for both phones show unchanged geometry
+and byte-identical guest LCD crops. Private comparisons are under
+`artifacts/shared/font-review-20261006/`. These are host-rendering checks, not
+fresh native boot measurements or claims of whole-phone speed improvements.
+
+A separate final cable/shared-window/AT selection passed **394 tests, no skips**,
+including both devices' original firmware AT replies through TCP, the graphical
+console and process pipes. This selection retained native cable resets and
+in-flight serial save-state checks; it did not rerun the broad boot/game/settings
+milestones. Logs and final captures are ignored under
+`artifacts/shared/cable-font-fix-20261006/`.
+
+Debug and Release were rebuilt and installed in the normal `dist` folders;
+both staged and installed runtime self-tests passed. Four installed-package
+native AT exchanges and four bounded graphical firmware runs passed, covering
+both phones in both builds. These use isolated private storage and external
+images, not user saves or embedded firmware. Final static package audits verify
+the compiled source and bundled documentation against the checkout and check
+the protected user firmware/storage/state hashes.
+
 ## Adding or amending a phone
 
 Provide a display view with `config`, `frames`, `screen(name)` and `trace`, plus

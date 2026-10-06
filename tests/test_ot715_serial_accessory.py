@@ -89,8 +89,40 @@ def test_virtual_cable_fixed_baud_preserves_unconsumed_native_divisor_padding(ca
         assert machine.read(address, len(expected)) == expected
 
 
+@pytest.mark.parametrize('padding', [(3, 0, 0), (0xA5, 0, 0), (0xFF, 0, 0),
+                                     (0, 0, 3), (0, 0, 0xFF), (3, 0x6000, 0xA5)])
+def test_virtual_cable_fixed_baud_uses_fields_not_copied_structure_padding(cable_baud, padding):
+    machine = cable_baud
+    guard = machine.factory_fallback.serial_cable_baud
+    first, second, third = padding
+    configuration = struct.pack('<3I', 0x00010001 | first << 24,
+                                 0x29 | second << 16, 3 | third << 24)
+    machine.write(guard.PORT + 0x1A, configuration)
+    observed = []
+
+    def original_call(uc, address, size, data):
+        observed.append(tuple(machine.cpu.reg(i) for i in range(4)))
+
+    hook = machine._code_hook(original_call, 0x03C05E2E)
+    try:
+        begin_cable_baud(machine)
+        assert machine.run(1, quantum=10000) == 'original virtual cable baud configured'
+    finally:
+        machine.uc.hook_del(hook)
+    assert observed == [(0, 0x00010001 | first << 24, 0x29 | second << 16, 3 | third << 24)]
+    assert machine.read(guard.PORT + 0x1A, 12) == configuration
+    assert guard.loads == guard.applications == 1 and guard._phase is None
+    port = machine.serial_port
+    assert port.values == {port.DIVISOR_LOW: 0x29, port.DIVISOR_HIGH: 0,
+                           port.LINE_CONTROL: 0x70, port.CONTROL: 0x79}
+    assert port.writes == 5
+    for address, expected in guard.code + guard.low_code:
+        assert machine.read(address, len(expected)) == expected
+
+
 @pytest.mark.parametrize('mutation', ['port-argument', 'format-argument', 'divisor',
-                                     'padding-copy', 'line-argument', 'stack-copy', 'port-copy'])
+                                     'padding-copy', 'flag-padding-copy', 'line-padding-copy',
+                                     'line-argument', 'stack-copy', 'port-copy'])
 def test_virtual_cable_fixed_baud_rejects_unbound_or_changed_configuration(cable_baud, mutation):
     machine, guard = cable_baud, cable_baud.factory_fallback.serial_cable_baud
     machine.write(guard.PORT + 0x20, b'\0\x60')
@@ -108,15 +140,47 @@ def test_virtual_cable_fixed_baud_rejects_unbound_or_changed_configuration(cable
     assert guard._phase == 'loaded'
     assert tuple(machine.cpu.reg(i) for i in range(4)) == (0, 0x00010001, 0x60000029, 3)
     writes = machine.serial_port.writes
-    if mutation in ('port-argument', 'format-argument', 'divisor', 'padding-copy', 'line-argument'):
+    if mutation in ('port-argument', 'format-argument', 'divisor', 'padding-copy',
+                    'flag-padding-copy', 'line-padding-copy', 'line-argument'):
         register, value = {'port-argument': (0, 1), 'format-argument': (1, 0x00010000),
                            'divisor': (2, 0x60000028), 'padding-copy': (2, 0xA5A50029),
+                           'flag-padding-copy': (1, 0x03010001),
+                           'line-padding-copy': (3, 0x03000003),
                            'line-argument': (3, 2)}[mutation]
         machine.cpu.set_reg(register, value)
     elif mutation == 'stack-copy':
         machine.write(guard._stack + 10, b'\xa5')
     else:
         machine.write(guard.PORT + 0x20, b'\xa5')
+    with pytest.raises(Trap, match='fixed-baud arguments changed'):
+        machine.run(1, quantum=10000)
+    assert guard.applications == 0 and guard._phase == 'loaded'
+    assert machine.serial_port.writes == writes
+
+
+@pytest.mark.parametrize('offset', [0, 1, 2, 4, 5, 8, 9, 10])
+def test_virtual_cable_fixed_baud_rejects_changed_fields_even_when_copies_match(cable_baud, offset):
+    machine, guard = cable_baud, cable_baud.factory_fallback.serial_cable_baud
+    machine.write(guard.PORT + 0x1A, struct.pack('<3I', 0x03010001, 0x60000029, 0xA5000003))
+    begin_cable_baud(machine)
+
+    def at_call(uc, address, size, data):
+        machine.pending = ('stop', 'original fixed-baud arguments loaded')
+        uc.emu_stop()
+
+    hook = machine._code_hook(at_call, 0x03C05E2E)
+    try:
+        assert machine.run(1, quantum=10000) == 'original fixed-baud arguments loaded'
+    finally:
+        machine.uc.hook_del(hook)
+    assert guard._phase == 'loaded'
+    configuration = bytearray(machine.read(guard.PORT + 0x1A, 12))
+    configuration[offset] ^= 1
+    machine.write(guard.PORT + 0x1A, bytes(configuration))
+    machine.write(guard._stack + 4, bytes(configuration))
+    for register, word in enumerate(struct.unpack('<3I', configuration), 1):
+        machine.cpu.set_reg(register, word)
+    writes = machine.serial_port.writes
     with pytest.raises(Trap, match='fixed-baud arguments changed'):
         machine.run(1, quantum=10000)
     assert guard.applications == 0 and guard._phase == 'loaded'

@@ -28,8 +28,9 @@ class ATTerminal:
         if not pygame.display.get_init() or pygame.display.get_surface() is None:
             raise ValueError("AT consoles need an available graphical phone window; use a socket headlessly.")
         pygame.font.init()
-        self.font = pygame.font.SysFont("consolas,couriernew,monospace", 18)
-        self.small = pygame.font.Font(None, 20)
+        from .host_font import HostFont
+        self.font = HostFont(pygame, pygame.font.match_font("consolas,couriernew,monospace"), 18)
+        self.small = HostFont(pygame, None, 20)
         self.window = None
         try:
             self.window = pygame.Window(f"AT console · {channel.label}", size=(720, 460), resizable=True)
