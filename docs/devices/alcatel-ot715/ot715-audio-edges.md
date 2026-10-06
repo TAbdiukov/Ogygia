@@ -123,7 +123,78 @@ make ramps coarser. Explicit host sample-rate or buffer-size overrides can also
 change this granularity; the measured result uses 22,050 Hz and 256 frames.
 No host output event supplies a guest completion.
 
-## Validation and private evidence
+## Follow-up: cumulative volume loss
+
+The fade implementation in `1a647ce` exposed a separate mixer-slot gain bug.
+The earlier short live trial checked cuts and submitted PCM, not steady output
+gain across repeated slot reuse. Unchanged submission WAVs cannot rule out this
+host-output fault.
+
+Film's original header is volume 7/style 0; all 100 decoded events have zero
+volume changes. The preserved native two-pass traces show a single original
+mode 25/volume 7 gain-table application (value 63), constant host submission
+level 1, and no progressive PCM attenuation. Both 63-note passes are byte-
+identical in their interiors: peak 6,554 and interior RMS 3,881.35 at host gain
+0.25, including the final note.
+
+Installed SDL/pygame reproduces the actual leak independently: a free slot
+seeded with gain 0.25 reports gain 1 immediately after `Sound.play(fade_ms=24)`,
+but returns to 0.25 after the attack. SDL captures the slot's old gain as the
+fade target before pygame resets the slot. EOF during a partial fade can leave
+an attenuated gain behind; later fades repeatedly inherit it. Real WASAPI
+trials with identical PCM reached permanent silence, although no firmware
+volume command or PCM sample changed.
+
+`HostAudio._start_sound` now initializes the selected free slot to gain 1
+**before** `Channel.play(..., fade_ms=...)` captures its target. Caller/host
+master gain remains in the submitted PCM. This applies to every opt-in faded
+clip, including both supported OT ringtone formats and restored suffixes;
+default non-faded callers keep their original API and behaviour.
+
+An externally initialized mixer needs automatic allocation because pygame's
+`find_channel` can select idle reserved slots. The sink silently primes only
+its newly created, unshared Sound through `Sound.play()` (which respects those
+reservations), initializes the returned slot and restarts it with the fade,
+then restores that Sound's gain. A failed restart stops the still-owned muted
+primer before unmuting it. Reservations and other owners' gains are never
+reset. No new emulated state, hardware response, guest deadline, saved field or
+file-format interpretation changes.
+
+The final-source live WASAPI trial used the post-initialization Sounds
+checkpoint, physical **Up ×5 → Film**, 56,000 realtime phases, then physical
+**C**. It submitted 207 clips (126 notes/81 rests) across roughly 30 seconds of
+playback, without traps or audio errors. All 126 notes reached full SDL gain;
+all 1,682 observations after the attack were 128/128. First and last ten notes
+both peaked at 786 in actual mixed output, with mean steady RMS 465.85/467.29
+(different musical notes). The host run took 33.784 seconds; guest ticks were
+11,760→68,879. This demonstrates sustained native preview, not fresh boot.
+The matching final-source foreign-mixer synthetic trial also retained steady
+output through repeated partial attacks and retirements; the old implementation
+reached zero with the identical input PCM.
+
+Private gain reproduction, postmix callbacks, measurements and native input
+timeline are under
+`artifacts/devices/alcatel-ot715/ringtone-volume-decay-20261006/host/`.
+Regression tests observe real SDL gain after the attack, reserved-slot ownership,
+PCM master gain, partial natural completion and cancellation. Replacing just
+the helper with the obsolete playback order fails all eight selected regression
+cases, including real owned/foreign mixer checks.
+
+Final-source validation for this follow-up passed **217 tests, zero skips** in
+one run, with both external firmware variables set. The selection covers
+shared/default PCM and audio policy, real SDL transitions, LG native audio,
+OT output/reset and native host cancellation. This is not a full repository
+run; game and language/NOR persistence workflows were not rerun because guest
+code and state are unchanged. Debug and Release staged/installed runtime
+self-tests passed after rebuilding through `scripts/build.ps1`.
+Both installed packages passed fresh-reset OT startup checks: unchanged
+67,294-frame PCM, eight original transfers and native STOP/RELEASE/cleanup.
+Both devices passed bounded installed GUI smokes. Compiled source/support
+identity and seven named firmware/storage/save files are checked separately
+under `artifacts/shared/ringtone-volume-decay-20261006/`. Protected user files
+are hashed and remain unchanged.
+
+## Earlier endpoint/transition validation and private evidence
 
 Focused regression tests cover silence at clip joins, unchanged duration and
 steady waveform/pitch, short/empty intervals, signed sample bounds, restored

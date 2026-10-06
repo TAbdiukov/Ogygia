@@ -91,6 +91,40 @@ class HostAudio:
         self._fading_channels.append(previous)
         self.counts['faded_stops'] += 1
 
+    def _start_sound(self, sound, transition_ms):
+        if not transition_ms:
+            return sound.play()
+        # Automatic Sound allocation respects reserved slots, unlike
+        # find_channel. For a foreign mixer, prime only this new/unshared Sound
+        # silently, then restart it with the corrected fade target. Never reset
+        # another owner's reservations, gain or busy channel.
+        if not self._owns_mixer:
+            sound.set_volume(0.0)
+            playing = None
+            try:
+                playing = sound.play()
+                if playing is not None:
+                    playing.set_volume(1.0)
+                    playing.play(sound, fade_ms=transition_ms)
+                return playing
+            except Exception:
+                if playing is not None and playing.get_sound() is sound:
+                    playing.stop()
+                raise
+            finally:
+                sound.set_volume(1.0)
+        playing = self._mixer.find_channel()
+        if playing is None:
+            return None
+        # SDL captures the slot's current gain as its fade-in target. Pygame's
+        # Sound.play resets gain only AFTER starting the fade, so a reused slot
+        # can inherit attenuation from the preceding partial fade indefinitely.
+        # Reset this free slot before Channel.play captures the target. Firmware
+        # and host master levels are already applied to PCM, not to slot gain.
+        playing.set_volume(1.0)
+        playing.play(sound, fade_ms=transition_ms)
+        return playing
+
     def _play(self, pcm, channel, *, transition_ms=0):
         if not self.config['playback'] or self.backend == 'unavailable':
             return
@@ -112,7 +146,7 @@ class HostAudio:
                 self._retire(previous, previous_transition)
             # WAV loading lets SDL convert to a mixer already initialized by the UI.
             sound = self._mixer.Sound(file=io.BytesIO(_wav_bytes(pcm, self.sample_rate)))
-            playing = sound.play(fade_ms=transition_ms) if transition_ms else sound.play()
+            playing = self._start_sound(sound, transition_ms)
             if playing is None and self._fading_channels:
                 # Rapid catch-up can fill every SDL slot with retiring clips.
                 # Preserve the newest request instead of leaking obsolete audio.
@@ -123,7 +157,7 @@ class HostAudio:
                         old[0].stop()
                         self.counts['transition_capacity_cuts'] += 1
                         self.trace('audio', 'transition_capacity_cut', channel=channel)
-                    playing = sound.play(fade_ms=transition_ms) if transition_ms else sound.play()
+                    playing = self._start_sound(sound, transition_ms)
             if playing is None:
                 self.counts['device_busy'] += 1
                 self.trace('audio', 'device_busy', channel=channel)

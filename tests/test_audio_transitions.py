@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import time
 from types import SimpleNamespace
+import wave
 
 import pytest
 
@@ -22,6 +23,9 @@ class Channel:
         self.stops = 0
         self.fades = []
         self.volume = 1.0
+        self.volume_sets = []
+        self.fade_target = None
+        self.fade_in = False
 
     def get_sound(self):
         return self.current
@@ -32,9 +36,26 @@ class Channel:
     def get_volume(self):
         return self.volume
 
+    def set_volume(self, value):
+        self.volume_sets.append(value)
+        self.volume = value
+
+    def _start(self, sound, options):
+        self.current, self.fading = sound, False
+        sound.started_volumes.append(sound.volume)
+        self.fade_in = bool(options.get('fade_ms'))
+        # SDL snapshots the existing slot gain before an incoming fade.
+        self.fade_target = self.volume if self.fade_in else None
+
+    def play(self, sound, **options):
+        sound.play_options.append(options)
+        sound.play_routes.append('channel')
+        self._start(sound, options)
+
     def stop(self):
         self.stops += 1
         self.current, self.fading = None, False
+        self.fade_in = False
 
     def fadeout(self, milliseconds):
         self.fades.append(milliseconds)
@@ -45,12 +66,24 @@ class Sound:
     def __init__(self, mixer):
         self.mixer = mixer
         self.play_options = []
+        self.play_routes = []
+        self.data = None
+        self.volume = 1.0
+        self.volume_sets = []
+        self.started_volumes = []
+
+    def set_volume(self, value):
+        self.volume_sets.append(value)
+        self.volume = value
 
     def play(self, **options):
         self.play_options.append(options)
-        channel = next((row for row in self.mixer.slots if not row.get_busy()), None)
+        self.play_routes.append('sound')
+        channel = next((row for row in self.mixer.slots[self.mixer.reserved:]
+                        if not row.get_busy()), None)
         if channel is not None:
-            channel.current, channel.fading = self, False
+            channel._start(self, options)
+            # pygame Sound.play resets volume after SDL has captured its target.
             channel.volume = 1.0
         return channel
 
@@ -60,9 +93,10 @@ class Mixer:
     def __init__(self, slots=4):
         self.slots = [Channel() for _ in range(slots)]
         self.sounds = []
-        self.initialized = (RATE, -16, 1)
+        self.initialized = None
         self.initializations = []
         self.quits = 0
+        self.reserved = 0
 
     def get_init(self):
         return self.initialized
@@ -77,15 +111,30 @@ class Mixer:
     def get_num_channels(self):
         return len(self.slots)
 
+    def find_channel(self, force=False):
+        assert not force  # Free-only allocation must not steal another owner.
+        return next((row for row in self.slots if not row.get_busy()), None)
+
     def Sound(self, *, file):
         sound = Sound(self)
+        with wave.open(file, 'rb') as wav:
+            sound.data = wav.readframes(wav.getnframes())
         self.sounds.append(sound)
         return sound
+
+    def complete_attacks(self):
+        for channel in self.slots:
+            if channel.current is not None and channel.fade_in and not channel.fading:
+                channel.volume, channel.fade_in = channel.fade_target, False
 
     def complete_fades(self):
         for channel in self.slots:
             if channel.fading:
                 channel.current, channel.fading = None, False
+                channel.volume, channel.fade_in = 0.0, False
+
+    def natural_end(self, channel):
+        channel.current, channel.fading, channel.fade_in = None, False, False
 
     def quit(self):
         self.quits += 1
@@ -122,6 +171,128 @@ def test_opt_in_incoming_fade_and_outgoing_policy_are_independent(output, mixer)
     assert second.fades == [17] and second.stops == 0
     assert not output.channels and not output._channel_transitions
     assert output.counts['faded_stops'] == 2
+
+
+@pytest.mark.parametrize('stale_volume', [0.0, 0.25, 0.0625])
+def test_opt_in_attack_targets_full_gain_before_reusing_attenuated_slot(output, mixer, stale_volume):
+    free = mixer.slots[0]
+    free.volume = stale_volume
+    assert output.firmware_pcm_clip(PCM, RATE, channel='ring', transition_ms=50)
+    playing, sound = output.channels['ring']
+    assert playing is free and sound.play_routes == ['channel']
+    assert playing.fade_target == 1.0 and playing.volume_sets == [1.0]
+    mixer.complete_attacks()
+    assert playing.get_volume() == 1.0
+
+
+def test_fixture_captures_sound_play_reset_occurring_after_fade_target_snapshot():
+    mixer = Mixer(slots=1)
+    mixer.slots[0].volume = 0.25
+    sound = Sound(mixer)
+    channel = sound.play(fade_ms=50)
+    assert channel.get_volume() == 1.0  # The temporary reset hides the stale target.
+    mixer.complete_attacks()
+    assert channel.get_volume() == 0.25
+
+
+def test_opt_in_repeated_natural_end_and_cancel_reuse_keep_gain_and_pcm_level(output, monkeypatch):
+    fixed = Mixer(slots=1)
+    monkeypatch.setitem(sys.modules, 'pygame', SimpleNamespace(mixer=fixed))
+    output.config['volume'] = 0.3
+    source = array('h', [10000] * 80)
+    if sys.byteorder != 'little':
+        source.byteswap()
+    for index in range(8):
+        assert output.firmware_pcm_clip(source.tobytes(), RATE, channel='ring', transition_ms=50)
+        playing, sound = output.channels['ring']
+        fixed.complete_attacks()
+        assert playing.get_volume() == 1.0 and playing.fade_target == 1.0
+        values = array('h')
+        values.frombytes(sound.data)
+        if sys.byteorder != 'little':
+            values.byteswap()
+        assert list(values) == [3000] * 80 and output.config['volume'] == 0.3
+        # Emulate a residual partial gain, left either by natural early ending
+        # or by cancellation during an attack. The following clip must recover.
+        playing.volume *= 0.25
+        if index % 2:
+            output.stop('ring')
+            fixed.complete_fades()
+        else:
+            output.finish('ring')
+            fixed.natural_end(playing)
+    assert output.counts['played'] == 8 and not output.errors
+
+
+def test_gain_reset_touches_only_a_free_slot_and_default_route_stays_legacy(output, mixer):
+    foreign = Sound(mixer)
+    mixer.slots[0].current, mixer.slots[0].volume = foreign, 0.4
+    mixer.slots[1].volume = 0.25
+    output.firmware_pcm_clip(PCM, RATE, channel='ring', transition_ms=50)
+    assert output.channels['ring'][0] is mixer.slots[1]
+    assert mixer.slots[0].volume == 0.4 and not mixer.slots[0].volume_sets
+    output.stop('ring')
+    mixer.complete_fades()
+    output.firmware_pcm_clip(PCM, RATE, channel='legacy')
+    playing, sound = output.channels['legacy']
+    assert sound.play_routes == ['sound'] and sound.play_options == [{}]
+    assert playing.get_volume() == 1.0
+
+
+def test_foreign_mixer_silent_allocation_preserves_reservations_and_gain(output, mixer):
+    mixer.initialized = (RATE, -16, 1)
+    mixer.reserved = 1
+    reserved, free = mixer.slots[:2]
+    reserved.volume, free.volume = 0.375, 0.25
+    assert output.firmware_pcm_clip(PCM, RATE, channel='ring', transition_ms=50)
+    playing, sound = output.channels['ring']
+    assert playing is free and not output._owns_mixer
+    assert sound.play_routes == ['sound', 'channel']
+    assert sound.play_options == [{}, {'fade_ms': 50}]
+    assert sound.started_volumes == [0.0, 0.0]  # Neither primer can escape unmuted.
+    assert sound.volume_sets == [0.0, 1.0] and sound.volume == 1.0
+    assert free.volume_sets == [1.0] and free.fade_target == 1.0
+    mixer.complete_attacks()
+    assert free.get_volume() == 1.0
+    assert reserved.volume == 0.375 and not reserved.get_busy()
+    assert not reserved.volume_sets and mixer.reserved == 1
+    output.close()
+    assert mixer.quits == 0 and mixer.initialized == (RATE, -16, 1)
+
+
+def test_foreign_mixer_with_only_reserved_free_slots_reports_busy(output, mixer):
+    mixer.initialized = (RATE, -16, 1)
+    mixer.reserved = len(mixer.slots)
+    assert output.firmware_pcm_clip(PCM, RATE, transition_ms=50)
+    assert output.counts['device_busy'] == 1 and not output.errors
+    assert not output.channels and not output._fading_channels
+    assert not any(slot.get_busy() or slot.volume_sets for slot in mixer.slots)
+    sound = mixer.sounds[-1]
+    assert sound.play_options == [{}] and sound.volume_sets == [0.0, 1.0]
+    assert sound.volume == 1.0 and mixer.reserved == len(mixer.slots)
+
+
+def test_foreign_mixer_failed_restart_stops_muted_primer_before_restoring_sound_gain(output, mixer):
+    mixer.initialized = (RATE, -16, 1)
+    playing = mixer.slots[0]
+    original_stop, original_play = playing.stop, playing.play
+    stop_levels = []
+
+    def failed_restart(sound, **options):
+        original_play(sound, **options)
+        raise RuntimeError('Fixture incoming fade failure')
+
+    def observe_stop():
+        stop_levels.append(playing.current.volume)
+        original_stop()
+
+    playing.play, playing.stop = failed_restart, observe_stop
+    assert output.firmware_pcm_clip(PCM, RATE, transition_ms=50)
+    sound = mixer.sounds[-1]
+    assert stop_levels == [0.0] and not playing.get_busy()
+    assert sound.volume == 1.0 and sound.volume_sets == [0.0, 1.0]
+    assert not output.channels and not output._fading_channels
+    assert output.errors[-1] == dict(stage='playback', reason='Fixture incoming fade failure')
 
 
 def test_replacing_faded_clip_with_legacy_clip_fades_only_outgoing(output, mixer):
@@ -233,6 +404,7 @@ def test_transition_does_not_change_headless_pcm_or_sample_extent(output, transi
 
 
 def test_expired_fader_reused_by_another_owner_is_never_stopped(output, mixer):
+    mixer.initialized = (RATE, -16, 1)
     output.firmware_pcm_clip(PCM, RATE, channel='ring', transition_ms=50)
     old_channel, old_sound = output.channels['ring']
     output.stop('ring')
@@ -285,6 +457,7 @@ def test_capacity_recovery_cuts_only_a_retiring_owned_sound(output, monkeypatch)
 
 def test_full_foreign_mixer_returns_host_busy_without_stealing_a_channel(output, monkeypatch):
     fixed = Mixer(slots=2)
+    fixed.initialized = (RATE, -16, 1)
     monkeypatch.setitem(sys.modules, 'pygame', SimpleNamespace(mixer=fixed))
     for channel in fixed.slots:
         channel.current = Sound(fixed)
@@ -457,4 +630,138 @@ def test_actual_sdl_fades_asynchronously_then_close_is_immediate(output, monkeyp
         assert not output.errors
     finally:
         output.close()
+        pygame.mixer.quit()
+
+
+@pytest.mark.parametrize('stale_volume', [0.0, 0.25])
+@pytest.mark.parametrize('mixer_owner', [False, True])
+def test_actual_sdl_reused_fade_target_recovers_without_changing_pcm_gain(
+        tmp_path, monkeypatch, stale_volume, mixer_owner):
+    import pygame
+    pygame.mixer.quit()
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    if not mixer_owner:
+        pygame.mixer.init(frequency=22050, size=-16, channels=1, buffer=256, allowedchanges=0)
+    sink = HostAudio(dict(sample_rate=22050, buffer_frames=256, volume=0.3, wav_dump=False),
+                     lambda *args, **kwargs: None, tmp_path)
+    values = array('h', [10000] * 11025)
+    if sys.byteorder != 'little':
+        values.byteswap()
+    try:
+        if mixer_owner:
+            assert sink.firmware_pcm_clip(values.tobytes(), 22050, channel='prime')
+            sink.stop('prime')
+        pygame.mixer.set_num_channels(1)
+        pygame.mixer.Channel(0).set_volume(stale_volume)
+        assert sink.firmware_pcm_clip(values.tobytes(), 22050, channel='ring',
+                                      level=0.5, transition_ms=24)
+        playing, sound = sink.channels['ring']
+        assert sink._owns_mixer is mixer_owner
+        # Sound.play's temporary post-start reset can report one immediately,
+        # even though SDL will later return to a stale fade target. Observe
+        # steady gain after several actual mixer callbacks, not that first read.
+        time.sleep(0.08)
+        assert playing.get_busy() and playing.get_sound() is sound
+        assert playing.get_volume() == pytest.approx(1.0, abs=1/128)
+        raw = array('h')
+        raw.frombytes(sound.get_raw())
+        if sys.byteorder != 'little':
+            raw.byteswap()
+        assert list(raw) == [1500] * 11025
+        assert sink.config['volume'] == 0.3
+        sink.finish('ring')
+        assert playing.get_busy() and sink.finishing == {'ring'}
+        sink.close()
+        if mixer_owner:
+            assert pygame.mixer.get_init() is None
+        else:
+            assert not playing.get_busy() and not pygame.mixer.get_busy()
+        assert not sink.errors
+    finally:
+        sink.close()
+        pygame.mixer.quit()
+
+
+def test_actual_sdl_foreign_mixer_reserved_slot_remains_available_to_its_owner(tmp_path, monkeypatch):
+    import pygame
+    pygame.mixer.quit()
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    pygame.mixer.init(frequency=22050, size=-16, channels=1, buffer=256, allowedchanges=0)
+    pygame.mixer.set_num_channels(2)
+    pygame.mixer.set_reserved(1)
+    sink = HostAudio(dict(sample_rate=22050, buffer_frames=256, volume=0.3, wav_dump=False),
+                     lambda *args, **kwargs: None, tmp_path)
+    values = array('h', [10000] * 11025)
+    if sys.byteorder != 'little':
+        values.byteswap()
+    try:
+        reserved, available = pygame.mixer.Channel(0), pygame.mixer.Channel(1)
+        reserved.set_volume(0.375)
+        available.set_volume(0.25)
+        assert sink.firmware_pcm_clip(values.tobytes(), 22050, channel='ring', transition_ms=24)
+        playing, sound = sink.channels['ring']
+        time.sleep(0.08)
+        assert available.get_sound() is sound and playing.get_sound() is sound
+        assert playing.get_volume() == pytest.approx(1.0, abs=1/128)
+        assert not reserved.get_busy() and reserved.get_volume() == 0.375
+        assert not sink._owns_mixer and not sink.errors
+        sink.close()
+        assert not pygame.mixer.get_busy() and pygame.mixer.get_init() == (22050, -16, 1)
+        assert reserved.get_volume() == 0.375
+        # Automatic allocation still skips the reservation after host close.
+        probe = pygame.mixer.Sound(buffer=values.tobytes())
+        assert probe.play() is not None
+        assert available.get_sound() is probe and not reserved.get_busy()
+    finally:
+        sink.close()
+        pygame.mixer.set_reserved(0)  # SDL retains reservations across mixer quit/init.
+        pygame.mixer.quit()
+
+
+def test_actual_sdl_short_prefades_natural_end_and_cancel_reuse_do_not_accumulate_loss(tmp_path, monkeypatch):
+    import pygame
+    pygame.mixer.quit()
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    pygame.mixer.init(frequency=22050, size=-16, channels=1, buffer=256, allowedchanges=0)
+    pygame.mixer.set_num_channels(1)
+    sink = HostAudio(dict(sample_rate=22050, buffer_frames=256, volume=0.3, wav_dump=False),
+                     lambda *args, **kwargs: None, tmp_path)
+    short, steady = array('h', [10000] * 44), array('h', [10000] * 4410)
+    if sys.byteorder != 'little':
+        short.byteswap()
+        steady.byteswap()
+    residuals = []
+
+    def wait_idle(playing):
+        deadline = time.monotonic() + 0.5
+        while playing.get_busy() and time.monotonic() < deadline:
+            time.sleep(0.003)
+        assert not playing.get_busy()
+
+    try:
+        for index in range(4):
+            # Ending before a 24ms attack completes leaves an attenuated free
+            # slot. The next clip must not inherit that attack's residual gain.
+            assert sink.firmware_pcm_clip(short.tobytes(), 22050, channel='ring', transition_ms=24)
+            playing, _ = sink.channels['ring']
+            wait_idle(playing)
+            residuals.append(playing.get_volume())
+            assert sink.firmware_pcm_clip(steady.tobytes(), 22050, channel='ring', transition_ms=24)
+            playing, sound = sink.channels['ring']
+            time.sleep(0.08)
+            assert playing.get_busy() and playing.get_sound() is sound
+            assert playing.get_volume() == pytest.approx(1.0, abs=1/128)
+            if index % 2:
+                sink.stop('ring')
+            else:
+                sink.finish('ring')
+                assert playing.get_busy() and sink.finishing == {'ring'}
+            wait_idle(playing)
+        assert any(value < 0.99 for value in residuals)
+        assert sink.config['volume'] == 0.3 and sink.counts['played'] == 8
+        assert sink.counts['faded_stops'] == 2 and not sink.errors
+        sink.close()
+        assert not pygame.mixer.get_busy() and not sink.channels
+    finally:
+        sink.close()
         pygame.mixer.quit()
