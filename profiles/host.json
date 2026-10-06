@@ -5,5 +5,7 @@
   "save_state_directory": "savestates",
   "timing_mode": "auto",
   "native_poll_cache": true,
-  "allow_any_input": false
+  "allow_any_input": false,
+  "at_socket_host": "127.0.0.1",
+  "at_socket_port": 0
 }

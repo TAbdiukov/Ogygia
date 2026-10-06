@@ -332,14 +332,15 @@ sampling probes; the external-firmware regression retains that round quantum.
 
 ## Default AT input and both LCDs (2026-09-14)
 
-The host AT stdin console is enabled by default and prints a startup notice
-explaining command entry, help, and opt-out. `--no-at-console` disables terminal
-input/output; script transcripts remain available. Native AT parsing is unchanged.
+At this historical checkpoint, host stdin AT defaulted on. The shared
+[AT interfaces](../../shared/at-interfaces.md) implementation supersedes that
+policy with explicit console/socket ownership and Off by default; the native
+parser evidence remains valid.
 `display.show_secondary` now defaults true in both built-in and shipped profiles.
 The existing layout renders the original secondary buffer below the main LCD.
 
 A default CLI/SDL run against the external firmware accepted piped AT and ATI
-without `--at-console`, completed both original replies, and displayed both LCDs.
+with the then-default stdin endpoint, completed both original replies, and displayed both LCDs.
 The captured 872x912 window was inspected; both LCD surfaces matched nearest-
 neighbor scaling of the original captured framebuffers. A separate run with
 both opt-outs had no AT commands executed and hid the secondary LCD. Existing
@@ -353,8 +354,8 @@ the existing 400-quantum firmware/input and five-command AT package checks.
 
 The window now defaults to Auto scale, choosing the largest integer LCD zoom
 that fits the displays and controls. Its Emulation dropdown changes secondary
-visibility, scale, optional typing (default off), and terminal AT IO (default
-on) during execution. These are host settings for the current run; they do not
+visibility, scale and optional typing (default off) during execution. The
+historical terminal toggle below is superseded by **Interfaces**. These are host settings for the current run; they do not
 alter guest display buffers or persist into phone NVRAM.
 
 `scripts/validate_emulation_menu.py` executed the external BIF and exercised
@@ -432,9 +433,10 @@ resets; card transaction/verification state starts fresh. Phone NVRAM deletion
 does not erase the separate SIM card. Startup scripts and pending old commands
 are not replayed. See [runtime sessions](runtime-session.md).
 
-One stdin reader is redirected through weak references after each reboot;
-both retired Machine and Unicorn instances were collected in the real reset
-regression. Unsafe/read-only deletion targets and replacement-construction
+The then-current stdin reader was redirected through weak references after each
+reboot; it has since been replaced by the shared AT manager, which closes
+endpoints on reset. Both retired Machine and Unicorn instances were collected
+in the real reset regression. Unsafe/read-only deletion targets and replacement-construction
 failures preserve the old session. A diagnostic snapshot failure after a
 committed erase finishes attaching the replacement instead of reviving old NOR.
 Tests exercise these cases only on temporary storage.

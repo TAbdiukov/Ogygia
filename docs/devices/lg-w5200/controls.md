@@ -35,8 +35,6 @@ Open **Emulation** to change these live options:
   16x limit on large desktops.
 - **Allow any input** enables typed text for the firmware's original character
   input path. It is disabled by default.
-- **AT input / output** enables or disables terminal AT I/O and is enabled by
-  default. The checkbox also follows changes made from the terminal.
 - **Numpad** selects **Phone layout** (the default: PC Numpad7 is phone 1) or
   **Original** (PC Numpad7 is phone 7, matching the PC key labels). Held phone
   keys are released before the mapping changes. Explicit custom bindings retain
@@ -199,3 +197,6 @@ Insert SIM while the input run opens the original number-entry screen.
 872x618 host surface. Its LCD is the captured firmware frame, with exactly4x
 nearest-neighbor pixels and all27 clickable controls visible. The automated
 input script and simulated SDL tests do not claim a person's physical keypress.
+
+**Interfaces → Native AT** selects Off, a dedicated Console, or raw TCP socket.
+See [shared AT controls and settings](../../shared/at-interfaces.md).

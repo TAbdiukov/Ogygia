@@ -32,7 +32,7 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     machine.profile = SimpleNamespace(quantum=1, ticks_per_quantum=1, frame_interval=32,
                                       factory_resource_fallback=False, nor_deadline_clock=False)
     machine.timing_mode, machine.host_clock = 'deterministic', None
-    machine.host_serial = None
+    machine.at_interfaces = None
     machine.elapsed_work_pacing = False
     machine.poll_reads = SimpleNamespace(flush=lambda: None,
                                          begin_slice=lambda **kwargs: None)

@@ -32,7 +32,7 @@ def make_board(*, experimental=True, divisor=1, scale=1):
     machine.timing_mode = 'realtime'
     machine.time, machine._board_tick_debt = 0, 0
     machine.pending = None
-    machine.host_serial = None
+    machine.at_interfaces = None
     machine.poll_reads = SimpleNamespace(flush=lambda: None)
     machine.power_idle = DeviceClock(sleeping=False)
     machine.frame_timer = FrameTimer(offline=True)

@@ -14,6 +14,7 @@ import time
 from ot715.profile import load_profile
 from ot715.state import dispose
 from phoneemu.savestates import load_state, save_state
+from phoneemu.at_interfaces import ATInterfaceManager
 from validate_ot715_milestones import Run, digest, PROTECTED_OFFSET, IMAGE_SHA256
 from ot715_infrared_expiry import shorten_infrared_expiry, MANAGER
 
@@ -134,12 +135,14 @@ def popup_visible(run, probe, *, name, state, resource, source):
             and frame is not None)
 
 
-def restored_exchange(run, checkpoint, address, profile):
+def restored_exchange(run, checkpoint, profile):
     """Reconnect the host and prove native parsing after a complete state load."""
     clone = load_state(run.machine, checkpoint)
     child, probe, success = None, None, False
     try:
-        clone.adopt_host_serial(run.machine)
+        manager = run.machine.at_interfaces
+        manager.rebind(clone)
+        address = manager.enable_socket('wired', port=0)
         directory = run.output / 'restored-at'
         args = argparse.Namespace(**vars(run.args))
         args.nvram = directory / 'phone.nv'
@@ -229,7 +232,8 @@ def main():
             run.until(lambda: run.machine.wired_serial.enabled and probe.counts['at_ready'],
                       'native-wired-ready')
             save_state(run.machine, args.output/'wired-ready.ppst')
-            address = run.machine.open_host_serial(0)
+            manager = ATInterfaceManager(run.machine)
+            address = manager.enable_socket('wired', port=0)
             with socket.create_connection(address) as client:
                 client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 for command in ('AT', 'AT+CGMI', 'AT+CGMM', 'AT+CGMR', 'AT+CGSN'):
@@ -237,7 +241,7 @@ def main():
             run.capture('native-at-queries')
             checkpoint = args.output/'wired-at.ppst'
             save_state(run.machine, checkpoint)
-            restored_response = restored_exchange(run, checkpoint, address, profile)
+            restored_response = restored_exchange(run, checkpoint, profile)
         else:
             run.contact('select', 'carousel')
             for index in range(4): run.contact('down', f'tools-{index+1}')

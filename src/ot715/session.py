@@ -24,14 +24,24 @@ def restart_phone(machine):
     return _restart(machine, inserted, sim_action=False)
 
 
-def _restart(machine, inserted, *, sim_action):
+def restart_with_serial_cable(machine):
+    """Attach the proved wired accessory through a full native firmware reset."""
+    if not machine.profile.factory_resource_fallback:
+        raise ValueError('OT715 virtual serial cable requires factory-resource HLE')
+    inserted = machine.sim_card.inserted if machine.sim_card is not None else False
+    return _restart(machine, inserted, sim_action=False, serial_cable=True)
+
+
+def _restart(machine, inserted, *, sim_action, serial_cable=None):
     machine.flash_bus.restore()
     machine.flash.save()
     machine.display.capture_if_dirty(machine.read)
+    profile = replace(machine.profile, sim_inserted=inserted,
+                      **({'serial_cable': serial_cable} if serial_cable is not None else {}))
     replacement = OT715Machine(machine.firmware.path, trace=machine.trace,
         stop_at=machine.stop_at, native_hooks=machine.cpu.native_hooks.mode,
         output_dir=machine.display.output_dir,
-        profile=replace(machine.profile, sim_inserted=inserted),
+        profile=profile,
         # The committed in-memory array below is authoritative for this reset.
         # A fresh read-only session may deliberately ignore a stale state file.
         nvram=machine.flash.path, fresh_nvram=True, read_only_nvram=machine.flash.read_only,
@@ -47,7 +57,9 @@ def _restart(machine, inserted, *, sim_action):
     machine.trace('sim' if sim_action else 'host', 'phone_restarted', inserted=inserted,
                   operator_name=(replacement.sim_card.operator_name if replacement.sim_card else None),
                   policy='original reset; committed NOR and card files retained')
-    replacement.adopt_host_serial(machine)
+    interfaces = getattr(machine, 'at_interfaces', None)
+    if interfaces is not None:
+        interfaces.rebind(replacement)
     machine.poll_reads.close()
     machine.flash_bus.close()
     machine._frame_return_gate.close()

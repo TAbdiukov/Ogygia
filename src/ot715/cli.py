@@ -62,7 +62,8 @@ def _validate_paths(firmware, nvram, output, config=None, host_config=None):
 
 def build_parser():
     parser = argparse.ArgumentParser(description='Alcatel OT-715 original ARM/Thumb firmware bring-up')
-    parser.add_argument('firmware', help='External raw OT-715 .dat image')
+    parser.add_argument('firmware', nargs='?',
+                        help='External raw OT-715 .dat image (required except for channel discovery)')
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--mute', action='store_true', help='Disable host sound playback and capture')
     parser.add_argument('--volume', type=float, help='Host audio volume from 0 through 1 (default: 0.25)')
@@ -89,8 +90,8 @@ def build_parser():
     parser.add_argument('--sim', action=argparse.BooleanOptionalAction, default=None,
                         help='Insert the local test SIM before reset (default: absent; no radio service)')
     parser.add_argument('--operator-name', help='Override the local test SIM provider name')
-    parser.add_argument('--serial-tcp', type=int, metavar='PORT',
-                        help='Expose native wired UART0 on 127.0.0.1:PORT (no AT response HLE)')
+    from phoneemu.at_interfaces import add_at_arguments
+    add_at_arguments(parser)
     parser.add_argument('--sound-diagnostics', action=argparse.BooleanOptionalAction, default=None,
                         help='Log and decline unsupported sound requests before DSP ownership (default: enabled)')
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,poll')
@@ -111,12 +112,20 @@ def _wait_for_host_action(ui):
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
+    try:
+        requests = at_requests(args, 'alcatel-ot715', headless=args.headless)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.at_list_channels:
+        print(list_channels('alcatel-ot715'), flush=True)
+        return 0
+    if args.firmware is None:
+        parser.error('firmware is required unless --at-list-channels is used')
     if args.max_quanta is not None and args.max_quanta < 0:
         parser.error('--max-quanta must be nonnegative; use 0 for an unlimited run')
     if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
         parser.error('--volume must be a finite number from 0 through 1')
-    if args.serial_tcp is not None and not 0 <= args.serial_tcp <= 65535:
-        parser.error('--serial-tcp must be from 0 through 65535; 0 selects a free port')
     budget = args.max_quanta if args.max_quanta is not None else (10000 if args.headless else 0)
     output = Path(args.output)
     nvram = Path(args.nvram) if args.nvram else output / 'ot715.nv'
@@ -130,6 +139,7 @@ def main(argv=None):
         return 1
     machine = None
     ui = None
+    interfaces = None
     result, status = 'initialization failed', 1
     sim_restarts = phone_restarts = 0
     stopped_reason = None
@@ -154,7 +164,7 @@ def main(argv=None):
             overrides['sim_operator_name'] = args.operator_name
         if args.sound_diagnostics is not None:
             overrides['sound_diagnostics'] = args.sound_diagnostics
-        if args.serial_tcp is not None:
+        if any(channel == 'wired' for channel, *_ in requests):
             overrides['serial_cable'] = True
         profile = replace(profile, **overrides)
         machine = OT715Machine(args.firmware, trace=trace, stop_at=args.stop_at, output_dir=output,
@@ -163,9 +173,7 @@ def main(argv=None):
                               audio_config={'enabled': not args.mute, 'playback': not args.headless,
                                             **({'volume': args.volume} if args.volume is not None else {})})
         machine.configure_host(host_settings)
-        if args.serial_tcp is not None:
-            address = machine.open_host_serial(args.serial_tcp)
-            print(f'[emulator] Native OT-715 wired serial: {address[0]}:{address[1]}', flush=True)
+        interfaces = ATInterfaceManager(machine, host_settings)
         from phoneemu.savestates import SlotStore
         states = SlotStore(machine, host_settings['save_state_directory'],
                            protected_inputs=(args.config, args.host_config))
@@ -173,6 +181,12 @@ def main(argv=None):
             ui = OT715Window(machine.display, machine.keypad, scale=profile.scale,
                              sim=machine.sim_card, host_settings=host_settings)
             ui.set_savestates(states)
+            ui.set_at_interfaces(interfaces)
+        interfaces.start_requests(requests)
+        for channel, endpoint, *_ in requests:
+            if endpoint == 'socket':
+                address = interfaces.state(channel)['address']
+                print(f'[emulator] AT socket {channel}: {address[0]}:{address[1]}', flush=True)
         # Reuse the same machine across bounded internal slices. A windowed
         # phone session ends on close or a requested milestone. A firmware
         # diagnostic keeps its last screen visible while waiting for Reset.
@@ -204,7 +218,7 @@ def main(argv=None):
                         replacement = states.load()
                         from .state import dispose
                         old, machine = machine, replacement
-                        machine.adopt_host_serial(old)
+                        interfaces.rebind(machine)
                         machine.configure_host(host_settings)
                         if ui is not None: ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                         dispose(old)
@@ -220,12 +234,15 @@ def main(argv=None):
                     if ui is not None: ui.set_notice(message)
                     print('[emulator] ' + message, flush=True)
                 continue
-            if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested'):
-                from .session import restart_phone, restart_with_sim
+            if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
+                          'attach_at_cable_requested'):
+                from .session import restart_phone, restart_with_sim, restart_with_serial_cable
                 reset = result == 'reset_requested'
+                attach_cable = result == 'attach_at_cable_requested'
                 inserted = result == 'insert_sim_requested'
                 try:
-                    replacement = restart_phone(machine) if reset else restart_with_sim(machine, inserted)
+                    replacement = (restart_with_serial_cable(machine) if attach_cable else
+                                   restart_phone(machine) if reset else restart_with_sim(machine, inserted))
                 except (Trap, ValueError, OSError) as error:
                     # Keep the current phone usable if saving or constructing
                     # its replacement fails. No new machine was committed.
@@ -237,11 +254,13 @@ def main(argv=None):
                     print('[emulator] ' + message, flush=True)
                     continue
                 machine = replacement
+                if getattr(machine, 'at_interfaces', None) is not interfaces:
+                    interfaces.rebind(machine)
                 machine.configure_host(host_settings)
                 states.machine = machine
                 stopped_reason = None
                 profile = machine.profile
-                if reset:
+                if reset or attach_cable:
                     phone_restarts += 1
                 else:
                     sim_restarts += 1
@@ -249,6 +268,7 @@ def main(argv=None):
                 if ui:
                     ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                     ui.set_savestates(states)
+                    ui.set_at_interfaces(interfaces)
                     # The retired CPU owns callback cycles and mapped storage.
                     # Release those after the old window drops its display.
                     gc.collect()
@@ -264,9 +284,9 @@ def main(argv=None):
     finally:
         errors = []
         cleanup = []
+        if interfaces is not None:
+            cleanup.append(('close AT interfaces', interfaces.close))
         if machine:
-            if machine.host_serial is not None:
-                cleanup.append(('close serial transport', machine.host_serial.close))
             cleanup.extend((('restore flash bus', machine.flash_bus.restore),
                             ('save NOR state', machine.flash.save),
                             ('capture display', lambda: machine.display.capture_if_dirty(machine.read))))

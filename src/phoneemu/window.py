@@ -13,7 +13,7 @@ class PhoneWindowSpec:
     labels: Mapping[str, str]
     validate_scale: Callable
     splash_factory: Callable | None = None
-    menu_names: tuple[str, ...] = ("secondary", "scale", "allow_any", "at", "numpad")
+    menu_names: tuple[str, ...] = ("secondary", "scale", "allow_any", "numpad")
     toolbar_actions: tuple[str, ...] = ("delete_nvram", "reset", "sim")
     max_scale: int = 16
     keypad_width: int = 300
@@ -30,7 +30,7 @@ class PhoneWindowSpec:
         object.__setattr__(self, "menu_names", tuple(self.menu_names))
         object.__setattr__(self, "toolbar_actions", tuple(self.toolbar_actions))
         if (not self.menu_names or len(set(self.menu_names)) != len(self.menu_names)
-                or not set(self.menu_names) <= {"secondary", "scale", "allow_any", "at", "numpad"}):
+                or not set(self.menu_names) <= {"secondary", "scale", "allow_any", "numpad"}):
             raise ValueError("Unsupported or duplicate host menu items")
         if (len(set(self.toolbar_actions)) != len(self.toolbar_actions)
                 or not set(self.toolbar_actions) <= {"delete_nvram", "reset", "sim"}):
@@ -47,7 +47,7 @@ class SharedPhoneWindow:
     """Resizable host UI; all guest input still belongs to the machine."""
     FOOTER_TEXT = "With 🩶 by Tim Abdiukov"
     TOOLBAR_WIDTH = 374
-    MENU_NAMES = ("secondary", "scale", "allow_any", "at", "numpad")
+    MENU_NAMES = ("secondary", "scale", "allow_any", "numpad")
     def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
         self.spec = spec
@@ -89,7 +89,15 @@ class SharedPhoneWindow:
         spec.validate_scale(self.scale_mode)
         self.show_secondary = bool(display.config.get("show_secondary", True)) and display.screen("secondary") is not None
         self.allow_any = 'allow_any' in self.MENU_NAMES and bool(self.controls_config.get("allow_any", False))
-        self.at_enabled = 'at' in self.MENU_NAMES and bool((emulation_config or {}).get("at", {}).get("enabled", True))
+        self.at_interfaces = None
+        self._at_signature = None
+        self.interface_error = ""
+        self.socket_editing = None
+        self.socket_host = ""
+        self.socket_port = ""
+        self.socket_focus = 0
+        self.socket_replace = True
+        self.socket_error = ""
         self.menu_open = False
         self.menu_group = 'emulation'
         self.menu_focus = 0
@@ -150,10 +158,15 @@ class SharedPhoneWindow:
             width = max(width, secondary_width * scale)
             bottom += 38 + secondary_height * scale
         extra = 40 if self.spec.help_text else 0
+        interface_height = 0
+        if self.at_interfaces is not None and self.at_interfaces.channels:
+            interface_height = 98 + sum(40 + 29 * (1 + len(channel.endpoints)
+                + ('socket' in channel.endpoints) + bool(getattr(channel, 'activation_label', None)))
+                for channel in self.at_interfaces.channels)
         return (max(width + self.spec.keypad_width + 60, self.TOOLBAR_WIDTH + 40),
                 max(bottom + (88 if extra else 24),
                     48 + len(self.rows) * self.spec.row_pitch + 48 + extra,
-                    43 + len(self.MENU_NAMES) * 43 + 46 + 12))
+                    43 + len(self.MENU_NAMES) * 43 + 46 + 12, interface_height))
 
     def fit_scale(self, size):
         """Floor the available LCD area; Auto is not capped by manual zoom."""
@@ -209,6 +222,9 @@ class SharedPhoneWindow:
                           'phone': pg.Rect(186, 4, 76, 32)}
         if 'sim' in self.spec.toolbar_actions:
             self.menu_tabs['sim'] = pg.Rect(262, 4, 58, 32)
+        if self.at_interfaces is not None and self.at_interfaces.channels:
+            right = max(rect.right for rect in self.menu_tabs.values())
+            self.menu_tabs['interfaces'] = pg.Rect(right, 4, 104, 32)
         self.menu_button = self.menu_tabs['emulation']
         self.menu_rect = pg.Rect(70, 38, 304,
                                 len(self.MENU_NAMES) * 43 + 46)
@@ -242,6 +258,7 @@ class SharedPhoneWindow:
                           if 'sim' in self.spec.toolbar_actions else {})
         self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.phone_items)[name]
                                 for name in self.spec.toolbar_actions}
+        self._layout_interfaces()
         self.delete_button = self.toolbar_actions.get('delete_nvram')
         self.reset_button = self.toolbar_actions.get('reset')
         self.sim_button = self.toolbar_actions.get('sim')
@@ -353,7 +370,7 @@ class SharedPhoneWindow:
         """Apply host presentation options immediately, then inform the machine."""
         option_names = {'display.scale': 'scale', 'display.show_secondary': 'secondary',
                         'input.numpad_arrangement': 'numpad', 'input.allow_any': 'allow_any',
-                        'at.enabled': 'at', 'display.rotation_controls': 'rotation'}
+                        'display.rotation_controls': 'rotation'}
         if option_names.get(path) not in self.MENU_NAMES:
             raise ValueError(f"Unsupported live UI option: {path}")
         if path == "display.scale":
@@ -380,8 +397,6 @@ class SharedPhoneWindow:
                 self.set_notice('Direct typing is not supported for this phone yet. Use its keypad.')
             self.text_suppressed = False
             self._sync_text_input()
-        elif path == "at.enabled":
-            self.at_enabled = bool(value)
         elif path == "display.rotation_controls":
             if type(value) is not bool:
                 raise ValueError("Display rotation controls must be a boolean")
@@ -396,9 +411,98 @@ class SharedPhoneWindow:
         if notify and path != 'display.rotation_controls':
             self.host_commands.append(("set_option", path, value))
 
-    def set_at_io_enabled(self, enabled):
-        if self.at_enabled != bool(enabled):
-            self.set_option("at.enabled", bool(enabled), notify=False)
+    def set_at_interfaces(self, manager):
+        """Render the active device's channel contract and use its live manager."""
+        self.at_interfaces = manager
+        if manager is not None:
+            from .at_terminal import ATTerminal
+            manager.set_console_factory(ATTerminal)
+        self._at_signature = None
+        self.interface_error = ""
+        self._close_menu()
+        self.TOOLBAR_WIDTH = 420 if manager is not None and manager.channels else 374
+        minimum = self.layout_size(self.scale)
+        self._set_window_size(tuple(max(current, needed) for current, needed
+                                    in zip(self.screen.get_size(), minimum)))
+        self._layout()
+
+    def _layout_interfaces(self):
+        pg = self.pg
+        self.interface_rows = []
+        self.interface_items = {}
+        width = min(420, self.screen.get_width() - 24)
+        left = min(self.menu_tabs.get('interfaces', pg.Rect(12, 4, 0, 0)).left,
+                   self.screen.get_width() - width - 12)
+        y = 46
+        for channel in self.at_interfaces.channels if self.at_interfaces is not None else ():
+            self.interface_rows.append((channel.id, 'heading', pg.Rect(left + 8, y, width - 16, 34)))
+            y += 36
+            actions = ['off'] + [endpoint for endpoint in ('console', 'socket') if endpoint in channel.endpoints]
+            if 'socket' in channel.endpoints:
+                actions.append('settings')
+            if getattr(channel, 'activation_label', None):
+                actions.append('prepare')
+            for action in actions:
+                rect = pg.Rect(left + 8, y, width - 16, 28)
+                self.interface_rows.append((channel.id, action, rect))
+                self.interface_items[(channel.id, action)] = rect
+                y += 29
+            y += 4
+        self.interface_menu_rect = pg.Rect(left, 38, width, max(70, y - 38 + 40))
+        self.socket_rect = pg.Rect(0, 0, min(440, self.screen.get_width() - 24), 264)
+        self.socket_rect.center = self.screen.get_rect().center
+        self.socket_host_rect = pg.Rect(self.socket_rect.left + 112, self.socket_rect.top + 76,
+                                       self.socket_rect.width - 128, 32)
+        self.socket_port_rect = pg.Rect(self.socket_rect.left + 112, self.socket_rect.top + 118,
+                                       self.socket_rect.width - 128, 32)
+        self.socket_save_rect = pg.Rect(self.socket_rect.right - 188, self.socket_rect.bottom - 46, 80, 30)
+        self.socket_cancel_rect = pg.Rect(self.socket_rect.right - 96, self.socket_rect.bottom - 46, 80, 30)
+
+    def _activate_interface(self, item):
+        channel_id, action = item
+        manager = self.at_interfaces
+        self.menu_focus = tuple(self.interface_items).index(item)
+        self.interface_error = ""
+        if action in ('console', 'socket') and manager.availability(channel_id):
+            self.interface_error = manager.availability(channel_id)
+            self.dirty = True
+            return
+        try:
+            if action == 'off':
+                manager.disable(channel_id)
+            elif action == 'console':
+                manager.enable_console(channel_id)
+                self._close_menu()
+            elif action == 'socket':
+                if manager.state(channel_id)['endpoint'] != 'socket':
+                    manager.enable_socket(channel_id)
+            elif action == 'prepare':
+                preparation = manager.preparation_action(channel_id)
+                if preparation:
+                    self.host_commands.append(preparation)
+                    self._close_menu()
+            elif action == 'settings':
+                host, port = manager.socket_settings(channel_id)
+                self.socket_editing = channel_id
+                self.socket_host, self.socket_port = host, str(port)
+                self.socket_focus, self.socket_replace, self.socket_error = 0, True, ""
+                self._sync_text_input()
+        except (ValueError, OSError) as error:
+            self.interface_error = str(error)
+        self.dirty = True
+
+    def _save_socket_settings(self):
+        try:
+            if not self.socket_port.isascii() or not self.socket_port.isdecimal():
+                raise ValueError('Port must be a number from 0 to 65535.')
+            self.at_interfaces.set_socket_settings(self.socket_editing, self.socket_host,
+                                                   int(self.socket_port))
+        except (ValueError, OSError) as error:
+            self.socket_error = str(error)
+        else:
+            self.socket_editing = None
+            self._sync_text_input()
+        self.dirty = True
 
     def set_notice(self, message):
         if self.notice != str(message):
@@ -435,13 +539,15 @@ class SharedPhoneWindow:
         return events
 
     def _sync_text_input(self):
-        if self.scale_editing or (self.allow_any and not self.menu_open and self.spec.text_input_supported):
+        if (getattr(self.at_interfaces, 'console_focused', False) or self.scale_editing or self.socket_editing
+                or (self.allow_any and not self.menu_open and self.spec.text_input_supported)):
             self.pg.key.start_text_input()
         else:
             self.pg.key.stop_text_input()
 
     def _close_menu(self):
         self.menu_open = self.scale_editing = self.delete_confirmation = self.language_help_open = False
+        self.socket_editing = None
         self.scale_error = ""
         self.text_suppressed = False
         self._sync_text_input()
@@ -476,8 +582,6 @@ class SharedPhoneWindow:
             self._edit_scale()
         elif name == 'allow_any':
             self.set_option("input.allow_any", not self.allow_any)
-        elif name == 'at':
-            self.set_option("at.enabled", not self.at_enabled)
         elif name == 'numpad':
             self.set_option("input.numpad_arrangement", "original" if self.numpad_arrangement == "phone" else "phone")
         elif name == 'rotation':
@@ -492,6 +596,18 @@ class SharedPhoneWindow:
         self._close_menu()
 
     def _menu_click(self, pos):
+        if self.socket_editing:
+            if self.socket_save_rect.collidepoint(pos):
+                self._save_socket_settings()
+            elif self.socket_cancel_rect.collidepoint(pos) or not self.socket_rect.collidepoint(pos):
+                self.socket_editing = None
+                self._sync_text_input()
+            else:
+                for index, rect in enumerate((self.socket_host_rect, self.socket_port_rect)):
+                    if rect.collidepoint(pos):
+                        self.socket_focus, self.socket_replace = index, True
+            self.dirty = True
+            return
         if self.language_help_open:
             if self.language_close_rect.collidepoint(pos) or not self.language_help_rect.collidepoint(pos):
                 self._close_menu()
@@ -502,6 +618,13 @@ class SharedPhoneWindow:
             elif self.delete_cancel_rect.collidepoint(pos) or not self.confirm_rect.collidepoint(pos):
                 self.delete_confirmation = False
             self.dirty = True
+            return
+        if self.menu_group == 'interfaces':
+            item = next((name for name, rect in self.interface_items.items() if rect.collidepoint(pos)), None)
+            if item is not None:
+                self._activate_interface(item)
+            elif not self.interface_menu_rect.collidepoint(pos):
+                self._close_menu()
             return
         if self.menu_group != 'emulation':
             items = self._host_menu_items()
@@ -549,6 +672,26 @@ class SharedPhoneWindow:
         if event.type != pg.KEYDOWN or getattr(event, "repeat", False):
             return
         key = getattr(event, "key", None)
+        if self.socket_editing:
+            if key == pg.K_ESCAPE:
+                self.socket_editing = None
+                self._sync_text_input()
+            elif key == pg.K_TAB:
+                self.socket_focus = (self.socket_focus + 1) % 4
+                self.socket_replace = True
+            elif key in (pg.K_RETURN, pg.K_KP_ENTER):
+                if self.socket_focus == 3:
+                    self.socket_editing = None
+                    self._sync_text_input()
+                else:
+                    self._save_socket_settings()
+            elif key in (pg.K_BACKSPACE, pg.K_DELETE) and self.socket_focus < 2:
+                name = 'socket_host' if self.socket_focus == 0 else 'socket_port'
+                value = getattr(self, name)
+                setattr(self, name, '' if self.socket_replace or key == pg.K_DELETE else value[:-1])
+                self.socket_replace = False
+            self.dirty = True
+            return
         if self.language_help_open:
             if key in (pg.K_ESCAPE, pg.K_RETURN, pg.K_KP_ENTER):
                 self._close_menu()
@@ -586,12 +729,17 @@ class SharedPhoneWindow:
                 self.scale_replace = False
                 self.dirty = True
         elif key in (pg.K_UP, pg.K_DOWN, pg.K_TAB):
-            names = self.MENU_NAMES if self.menu_group == 'emulation' else tuple(self._host_menu_items())
+            names = (self.MENU_NAMES if self.menu_group == 'emulation' else
+                     tuple(self.interface_items) if self.menu_group == 'interfaces' else tuple(self._host_menu_items()))
+            if not names:
+                return
             self.menu_focus = (self.menu_focus + (-1 if key == pg.K_UP else 1)) % len(names)
             self.dirty = True
         elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
             if self.menu_group == 'emulation':
                 self._activate_menu_row(self.menu_focus)
+            elif self.menu_group == 'interfaces':
+                self._activate_interface(tuple(self.interface_items)[self.menu_focus])
             else:
                 self._activate_host_action(tuple(self._host_menu_items())[self.menu_focus])
 
@@ -631,10 +779,17 @@ class SharedPhoneWindow:
         pg, events = self.pg, list(self.pending_key_events)
         self.pending_key_events.clear()
         for event in pg.event.get():
+            if self.at_interfaces is not None and self.at_interfaces.handle_event(event):
+                self.dirty = True
+                continue
+            # SDL identifies additional windows; their events must never become
+            # keypad presses, host shortcuts, main resizes or emulator closes.
+            if getattr(event, 'window', None) is not None:
+                continue
             if self.restart_requested and event.type not in (pg.KEYUP, pg.MOUSEBUTTONUP,
                                                              pg.QUIT, pg.WINDOWFOCUSLOST):
                 continue
-            if event.type == pg.QUIT:
+            if event.type in (pg.QUIT, pg.WINDOWCLOSE):
                 events.extend(self._release_all())
                 self.closed = True
                 break
@@ -642,6 +797,8 @@ class SharedPhoneWindow:
                 self._mouse_button_held = False
                 events.extend(self._release_all())
                 self._close_menu()
+            elif event.type == pg.WINDOWFOCUSGAINED:
+                self._sync_text_input()
             elif event.type == pg.WINDOWEXPOSED:
                 self.dirty = True
             elif event.type == pg.VIDEORESIZE:
@@ -651,7 +808,17 @@ class SharedPhoneWindow:
                 if (event.x, event.y) != self._window_size:
                     self.resize((event.x, event.y))
             elif event.type == pg.TEXTINPUT:
-                if self.scale_editing:
+                if self.socket_editing and self.socket_focus < 2:
+                    name = 'socket_host' if self.socket_focus == 0 else 'socket_port'
+                    typed = event.text if self.socket_focus == 0 else ''.join(c for c in event.text if c in '0123456789')
+                    typed = ''.join(c for c in typed if c >= ' ' and c != '\x7f')
+                    if typed:
+                        setattr(self, name, (('' if self.socket_replace else getattr(self, name)) + typed)
+                                [:253 if self.socket_focus == 0 else 5])
+                        self.socket_replace = False
+                        self.socket_error = ''
+                        self.dirty = True
+                elif self.scale_editing:
                     typed = "".join(c for c in event.text if c in "0123456789")
                     if typed:
                         self.scale_text = (("" if self.scale_replace else self.scale_text) + typed)[:2]
@@ -667,7 +834,7 @@ class SharedPhoneWindow:
                 scan = getattr(event, "scancode", None)
                 state_key = (self._state_key_by_scancode.get(scan) if scan is not None else
                              self._state_key_by_symbol.get(getattr(event, "key", None)))
-                if self.language_help_open:
+                if self.language_help_open or self.socket_editing:
                     self._menu_key(event)
                     continue
                 if state_key is not None:
@@ -713,7 +880,7 @@ class SharedPhoneWindow:
                     self._menu_click(event.pos)
                     continue
                 group = next((name for name, rect in self.menu_tabs.items() if rect.collidepoint(event.pos)), None)
-                if group is not None and not self.language_help_open:
+                if group is not None and not self.language_help_open and not self.socket_editing:
                     events.extend(self._release_all())
                     if self.menu_open and self.menu_group == group:
                         self._close_menu()
@@ -779,12 +946,15 @@ class SharedPhoneWindow:
             self.screen.blit(title, (self.screen.get_width() - title.get_width() - 16, 12))
         if not self.menu_open:
             return
+        if self.socket_editing:
+            self._draw_socket_settings()
+            return
         if self.language_help_open:
             self._draw_language_help()
             return
         panel = self.confirm_rect if self.delete_confirmation else (self.menu_rect if self.menu_group == 'emulation'
                          else {'file': self.file_menu_rect, 'phone': self.phone_menu_rect,
-                               'sim': self.sim_menu_rect}[self.menu_group])
+                               'sim': self.sim_menu_rect, 'interfaces': self.interface_menu_rect}[self.menu_group])
         pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
         pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
         if self.delete_confirmation:
@@ -798,6 +968,9 @@ class SharedPhoneWindow:
                     pg.draw.rect(self.screen, (204, 216, 230), rect, 2, border_radius=4)
                 rendered = self.small.render(label, True, (242, 244, 248))
                 self.screen.blit(rendered, rendered.get_rect(center=rect.center))
+            return
+        if self.menu_group == 'interfaces':
+            self._draw_interfaces()
             return
         if self.menu_group != 'emulation':
             labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
@@ -813,7 +986,7 @@ class SharedPhoneWindow:
             return
         menu_labels = {'secondary': ("Show secondary screen", self.show_secondary),
                        'scale': ("Scale", None), 'allow_any': ("Allow any input", self.allow_any),
-                       'at': ("AT input / output", self.at_enabled), 'numpad': ("Numpad", None),
+                       'numpad': ("Numpad", None),
                        'rotation': ("Show image rotation controls", self.rotation_controls),
                        'save_state': ("Save state (F2)", None),
                        'state_slot': (f"State slot: {self.state_slot} / 5 (F3)", None),
@@ -848,6 +1021,89 @@ class SharedPhoneWindow:
         hint = self.scale_error or ("Enter applies scale; Esc cancels." if self.scale_editing else self.notice or "Changes apply immediately.")
         rendered = self.small.render(hint, True, (255, 183, 143) if self.scale_error else (178, 192, 209))
         self.screen.blit(rendered, (self.menu_rect.left + 16, self.menu_rect.bottom - 26))
+
+    def _fit_text(self, text, width, color):
+        text = str(text)
+        if self.small.size(text)[0] > width:
+            while text and self.small.size(text + '…')[0] > width:
+                text = text[:-1]
+            text += '…'
+        return self.small.render(text, True, color)
+
+    def _draw_interfaces(self):
+        pg, manager = self.pg, self.at_interfaces
+        channels = {channel.id: channel for channel in manager.channels}
+        names = tuple(self.interface_items)
+        for channel_id, action, rect in self.interface_rows:
+            channel = channels[channel_id]
+            state = manager.state(channel_id)
+            reason = manager.availability(channel_id)
+            if action == 'heading':
+                self.screen.blit(self._fit_text(channel.label, rect.width - 16, (242, 244, 248)),
+                                 (rect.left + 8, rect.top))
+                status = reason or state.get('last_error')
+                if not status:
+                    endpoint = state['endpoint']
+                    if endpoint == 'socket':
+                        address = state.get('address')
+                        status = f"TCP {address[0]}:{address[1]}" if address else 'TCP socket'
+                        status += ' · connected' if state.get('connected') else ' · listening'
+                    else:
+                        status = 'Console open' if endpoint == 'console' else 'Off'
+                self.screen.blit(self._fit_text(status, rect.width - 16,
+                    (255, 183, 143) if reason or state.get('last_error') else (177, 187, 201)),
+                    (rect.left + 8, rect.top + 16))
+                continue
+            item = channel_id, action
+            selected = state['endpoint'] == action
+            disabled = bool(reason) if action in ('console', 'socket') else (
+                action == 'prepare' and manager.preparation_action(channel_id) is None)
+            if names.index(item) == self.menu_focus:
+                pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+            label = {'off': 'Off', 'console': 'Console', 'socket': 'TCP socket',
+                     'settings': 'Socket settings…', 'prepare': getattr(channel, 'activation_label', '')}[action]
+            if action in ('off', 'console', 'socket'):
+                circle = (rect.left + 17, rect.centery)
+                pg.draw.circle(self.screen, (102, 203, 191) if selected else (116, 131, 150), circle, 6, 0 if selected else 1)
+            text = self._fit_text(label, rect.width - 44,
+                                  (142, 153, 169) if disabled else (238, 242, 249))
+            self.screen.blit(text, (rect.left + 34, rect.centery - text.get_height() // 2))
+        hint = self.interface_error or 'One endpoint owns each channel. Socket settings do not open it.'
+        self.screen.blit(self._fit_text(hint, self.interface_menu_rect.width - 32,
+                         (255, 183, 143) if self.interface_error else (177, 187, 201)),
+                         (self.interface_menu_rect.left + 16, self.interface_menu_rect.bottom - 27))
+
+    def _draw_socket_settings(self):
+        pg, rect = self.pg, self.socket_rect
+        shade = pg.Surface(self.screen.get_size(), pg.SRCALPHA)
+        shade.fill((0, 0, 0, 150))
+        self.screen.blit(shade, (0, 0))
+        pg.draw.rect(self.screen, (38, 48, 61), rect, border_radius=7)
+        channel = next(channel for channel in self.at_interfaces.channels if channel.id == self.socket_editing)
+        self.screen.blit(self.font.render('Socket settings', True, (242, 244, 248)), (rect.left + 16, rect.top + 16))
+        self.screen.blit(self._fit_text(channel.label, rect.width - 32, (177, 187, 201)), (rect.left + 16, rect.top + 42))
+        fields = ((self.socket_host_rect, 'Bind address', self.socket_host),
+                  (self.socket_port_rect, 'Port', self.socket_port))
+        for index, (field, label, value) in enumerate(fields):
+            self.screen.blit(self.small.render(label, True, (238, 242, 249)), (rect.left + 16, field.top + 8))
+            pg.draw.rect(self.screen, (26, 31, 39), field, border_radius=4)
+            if self.socket_focus == index:
+                pg.draw.rect(self.screen, (102, 203, 191), field, 2, border_radius=4)
+            text = self._fit_text(value, field.width - 16, (242, 244, 248))
+            self.screen.blit(text, (field.left + 8, field.top + 8))
+        hints = (self.socket_error, '') if self.socket_error else (
+            'Port 0 chooses a free port; changes apply on next enable.',
+            'A non-loopback address explicitly permits network access.')
+        for index, hint in enumerate(hints):
+            self.screen.blit(self._fit_text(hint, rect.width - 32,
+                             (255, 183, 143) if self.socket_error else (177, 187, 201)),
+                             (rect.left + 16, rect.top + 164 + index * 20))
+        for index, (button, label) in enumerate(((self.socket_save_rect, 'Save'), (self.socket_cancel_rect, 'Cancel')), 2):
+            pg.draw.rect(self.screen, (65, 78, 94), button, border_radius=4)
+            if self.socket_focus == index:
+                pg.draw.rect(self.screen, (102, 203, 191), button, 2, border_radius=4)
+            text = self.small.render(label, True, (242, 244, 248))
+            self.screen.blit(text, text.get_rect(center=button.center))
 
     def _draw_language_help(self):
         """An in-window, host-only guide; it sends no guest input or setting write."""
@@ -933,6 +1189,14 @@ class SharedPhoneWindow:
     def present(self):
         if self.closed:
             return
+        if self.at_interfaces is not None:
+            signature = tuple((channel.id, repr(self.at_interfaces.state(channel.id)),
+                               self.at_interfaces.availability(channel.id),
+                               self.at_interfaces.preparation_action(channel.id))
+                              for channel in self.at_interfaces.channels)
+            if signature != self._at_signature:
+                self._at_signature = signature
+                self.dirty = True
         if self._display_geometry() != self._geometry:
             self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == 'auto' else self.scale_mode
             minimum = self.layout_size(self.scale)
@@ -993,5 +1257,7 @@ class SharedPhoneWindow:
             return
         self._release_all()
         self.closed = True
+        if self.at_interfaces is not None:
+            self.at_interfaces.close()
         self.pg.key.stop_text_input()
         self.pg.display.quit()

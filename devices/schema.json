@@ -13,6 +13,7 @@
     "memory": {"type": "array", "items": {"$ref": "#/$defs/evidenceRecord"}},
     "peripherals": {"type": "array", "items": {"$ref": "#/$defs/evidenceRecord"}},
     "hle": {"type": "array", "items": {"$ref": "#/$defs/evidenceRecord"}},
+    "at_channels": {"type": "array", "items": {"$ref": "#/$defs/atChannel"}},
     "host_defaults": {"$ref": "#/$defs/hostSettings"},
     "documentation": {"type": "object", "required": ["index"], "additionalProperties": {"type": "string", "minLength": 1}}
   },
@@ -22,6 +23,17 @@
       "implementation": {"type": "string", "minLength": 1},
       "evidence": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
     }},
+    "atChannel": {"type": "object", "additionalProperties": false,
+      "required": ["id", "label", "endpoints", "adapter"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"},
+        "label": {"type": "string", "minLength": 1},
+        "endpoints": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["console", "socket"]}},
+        "adapter": {"type": "string", "pattern": "^[a-zA-Z_]\\w*(?:\\.[a-zA-Z_]\\w*)*:[a-zA-Z_]\\w*$"},
+        "exclusive_group": {"type": ["string", "null"]},
+        "activation_label": {"type": ["string", "null"]}
+      }
+    },
     "hostSettings": {"type": "object", "additionalProperties": false,
       "required": ["numpad_arrangement", "rotation_controls", "rotation", "save_state_directory", "timing_mode", "native_poll_cache", "allow_any_input"],
       "properties": {
@@ -31,7 +43,9 @@
         "save_state_directory": {"type": "string", "minLength": 1},
         "timing_mode": {"enum": ["auto", "realtime", "deterministic"]},
         "native_poll_cache": {"type": "boolean"},
-        "allow_any_input": {"type": "boolean"}
+        "allow_any_input": {"type": "boolean"},
+        "at_socket_host": {"type": "string", "minLength": 1},
+        "at_socket_port": {"type": "integer", "minimum": 0, "maximum": 65535}
       }
     }
   }

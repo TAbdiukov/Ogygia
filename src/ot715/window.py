@@ -180,6 +180,8 @@ class OT715Window(SharedPhoneWindow):
                 self._action = "eject_sim_requested" if self.sim.inserted else "insert_sim_requested"
             elif action == "reset":
                 self._action = "reset_requested"
+            elif action == "attach_at_cable_requested":
+                self._action = action
             elif action in ("save_state", "next_state_slot", "load_state"):
                 self._action = action + "_requested"
                 continue

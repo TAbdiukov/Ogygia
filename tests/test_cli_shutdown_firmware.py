@@ -36,7 +36,7 @@ def test_window_quit_before_and_after_boot_is_successful(tmp_path, monkeypatch, 
     monkeypatch.setattr(cli, 'PygameUI', ui_factory)
     output, nvram = tmp_path/'runtime', tmp_path/'phone.nv'
     status = cli.main([firmware, '--deterministic', '--max-quanta', '450',
-                       '--no-at-console', '--set', 'audio.playback=false',
+                       '--set', 'audio.playback=false',
                        '--fresh-nvram', '--nvram', str(nvram), '--output', str(output)])
     console = capsys.readouterr().out
     runtime, ui = observed['session'], observed['ui']

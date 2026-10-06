@@ -1,4 +1,4 @@
-"""Real localhost transport tests with a bounded, byte-only fake UART."""
+"""Shared raw TCP transport regressions retained from the OT wired bridge."""
 import json
 import socket
 import time
@@ -6,7 +6,7 @@ from collections import deque
 
 import pytest
 
-from ot715.host_serial import HostSerialBridge
+from phoneemu.at_interfaces import ATSocket
 
 
 class ByteUART:
@@ -26,7 +26,7 @@ class ByteUART:
 
 @pytest.fixture
 def bridge():
-    instance = HostSerialBridge(0)
+    instance = ATSocket(0)
     try:
         yield instance
     finally:
@@ -84,11 +84,11 @@ def test_exact_bidirectional_bytes_have_no_at_interpretation(bridge):
         json.dumps(metadata)
 
 
-def test_absent_client_does_not_remove_firmware_tx(bridge):
+def test_absent_client_stages_unsolicited_tx_before_connection(bridge):
     uart = ByteUART()
     uart.tx.extend(b'queued in guest')
     bridge.poll(uart)
-    assert bytes(uart.tx) == b'queued in guest'
+    assert not uart.tx and bridge._tx == b'queued in guest'
     with connect(bridge, uart) as client:
         read_until(client, bridge, uart, b'queued in guest')
 
@@ -168,7 +168,7 @@ def test_one_client_rejects_second_without_disrupting_first(bridge):
 
 
 def test_bounded_buffers_preserve_order_under_uart_backpressure():
-    bridge = HostSerialBridge(0, max_buffer=16, io_quantum=7)
+    bridge = ATSocket(0, max_buffer=16, io_quantum=7)
     uart = ByteUART(capacity=0)
     try:
         with connect(bridge, uart) as client:
@@ -202,7 +202,7 @@ def test_closed_bridge_is_idempotent_and_leaves_guest_queues(bridge):
 @pytest.mark.parametrize('port', [-1, 65536, True, '9000', None])
 def test_invalid_port_is_rejected(port):
     with pytest.raises(ValueError, match='port'):
-        HostSerialBridge(port)
+        ATSocket(port)
 
 
 @pytest.mark.parametrize('kwargs', [dict(max_buffer=0), dict(max_buffer=True),
@@ -210,12 +210,12 @@ def test_invalid_port_is_rejected(port):
                                    dict(max_buffer=4, io_quantum=5)])
 def test_invalid_buffer_budgets_are_rejected(kwargs):
     with pytest.raises(ValueError, match='buffer|quantum'):
-        HostSerialBridge(0, **kwargs)
+        ATSocket(0, **kwargs)
 
 
 def test_address_collision_is_reported_instead_of_sharing_listener(bridge):
     with pytest.raises(OSError):
-        HostSerialBridge(bridge.address[1])
+        ATSocket(bridge.address[1])
 
 
 def test_invalid_uart_contract_is_explicit(bridge):

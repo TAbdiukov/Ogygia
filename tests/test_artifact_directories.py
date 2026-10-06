@@ -50,9 +50,9 @@ def test_lg_default_session_uses_its_own_capture_folder(tmp_path, monkeypatch):
         def __init__(self, firmware, config, output, categories, stop_at):
             captures.append(output)
             self.machine = SimpleNamespace(
-                at=SimpleNamespace(enabled=False, start_stdin=lambda: None),
+                model_id='lg-w5200', at=SimpleNamespace(),
                 run=lambda *args, **kwargs: 'budget_exhausted')
         def close(self, result): return {'result': result}
     monkeypatch.setattr(cli, 'RuntimeSession', Session)
-    assert cli.main(['external.bif', '--headless', '--no-at-console', '--max-quanta', '1']) == 2
+    assert cli.main(['external.bif', '--headless', '--max-quanta', '1']) == 2
     assert captures == [(device_artifact_root('lg-w5200') / 'latest').as_posix()]

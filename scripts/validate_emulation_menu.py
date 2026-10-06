@@ -9,6 +9,7 @@ from w5200.config import load_config
 from w5200.machine import Machine
 from w5200.display import PygameUI
 from w5200.trace import Trace
+from phoneemu.at_interfaces import ATInterfaceManager
 
 
 def main():
@@ -22,7 +23,9 @@ def main():
     cfg['nvram'].update(path=str(a.output/'phone.nv'),fresh=True)
     trace=Trace(a.output)
     m=Machine(a.firmware,cfg,trace)
+    interfaces=ATInterfaceManager(m)
     ui=PygameUI(m.display,cfg['input'],emulation_config=cfg)
+    ui.set_at_interfaces(interfaces)
     pg=ui.pg
     rows=[]
     def click(rect):
@@ -42,7 +45,7 @@ def main():
     try:
         assert m.run(400,ui=ui)=='budget_exhausted'
         assert m.milestones['nonblank_frame'] and m.milestones['secondary_frame']
-        assert not ui.allow_any and ui.at_enabled and ui.scale_mode=='auto'
+        assert not ui.allow_any and interfaces.state('native')['endpoint']=='off' and ui.scale_mode=='auto'
         pixels('default-auto')
         key_count=m.callbacks.completed_keys
         auto_bounds=ui.available_bounds
@@ -79,20 +82,26 @@ def main():
         assert not cfg['input']['allow_any']
         # Neither scale-entry Enter nor any menu click is a phone key.
         assert m.callbacks.completed_keys==key_count
-        click(ui.menu_rows[3])
-        assert not m.at.enabled and not cfg['at']['enabled']
-        m.at._queue_stdin('ATI\n')
-        m.run(20,ui=ui)
-        assert m.at.sequence==0
-        click(ui.menu_rows[3])
-        assert m.at.enabled and cfg['at']['enabled']
-        m.at._queue_stdin('ATI\n')
-        m.run(300,ui=ui)
-        assert m.at.completed==1
-        reply=''.join(row['text'] for row in m.at.records if row['origin']=='firmware')
-        assert 'LG-G5200 GSM Mobile Station' in reply and 'OK' in reply
-        pg.image.save(ui.screen,str(a.output/'emulation-menu.png'))
         click(ui.menu_button)
+        click(ui.menu_tabs['interfaces'])
+        assert interfaces.state('native')['endpoint']=='off'
+        pg.image.save(ui.screen,str(a.output/'interfaces-off.png'))
+        click(ui.interface_items['native','console'])
+        assert interfaces.state('native')['endpoint']=='console'
+        terminal=interfaces._endpoints['native'][1]
+        pg.event.post(pg.event.Event(pg.TEXTINPUT,text='ATI',window=terminal.window))
+        pg.event.post(pg.event.Event(pg.KEYDOWN,key=pg.K_RETURN,window=terminal.window))
+        m.run(300,ui=ui)
+        reply=terminal.output.decode('latin1')
+        assert 'LG-G5200 GSM Mobile Station' in reply and 'OK' in reply
+        pg.image.save(terminal.window.get_surface(),str(a.output/'at-console.png'))
+        click(ui.menu_tabs['interfaces'])
+        pg.image.save(ui.screen,str(a.output/'interfaces-console.png'))
+        click(ui.interface_items['native','off'])
+        assert interfaces.state('native')['endpoint']=='off' and not terminal.connected
+        m.run(1,ui=ui)  # Consume SDL focus notifications from window destruction.
+        if ui.menu_open:
+            click(ui.menu_tabs['interfaces'])
         pixels('final-both-displays')
         assert m.callbacks.completed_keys==key_count
         click(ui.menu_button)
@@ -103,7 +112,7 @@ def main():
         assert cfg['input']['numpad_arrangement']=='phone'
         assert ui.keymap.by_scancode[pg.KSCAN_KP7].firmware_code==6
         click(ui.menu_button)
-        result=dict(passed=True,steps=rows,at_completed=m.at.completed,
+        result=dict(passed=True,steps=rows,at_interfaces=interfaces.snapshot(),
                     phone_keys_from_menu=m.callbacks.completed_keys-key_count,
                     milestones=m.milestones,at_reply=reply,config=cfg)
         (a.output/'validation.json').write_text(json.dumps(result,indent=2),encoding='utf8')

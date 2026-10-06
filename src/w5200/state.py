@@ -20,8 +20,9 @@ CLASSES = tuple('w5200.' + item for item in (
     'objects.Task', 'objects.TaskState', 'objects.FIFOQueue', 'objects.Semaphore',
     'objects.EventWait', 'objects.EventFlags', 'objects.FixedPool', 'objects.VariablePool',
 ))
-EXCLUDED = {'W5200Audio': ('pressed',), 'NativeATConsole': ('records',),
-            'LGW5200Machine': ('savestates',), 'NorFlash': ('read_only',)}
+EXCLUDED = {'W5200Audio': ('pressed',), 'NativeATConsole': ('records', '_host_rx', '_host_tx',
+                                                        '_host_tx_overflow'),
+            'LGW5200Machine': ('savestates', 'at_interfaces'), 'NorFlash': ('read_only',)}
 # This output is a guest RAM destination, unlike host capture/console outputs.
 INCLUDED = {'Wait': ('output',)}
 
@@ -31,11 +32,18 @@ def configuration(machine):
     # Storage/host presentation paths are independent of the captured guest.
     for field in ('path', 'fresh', 'read_only'): config['nvram'].pop(field, None)
     config.pop('diagnostics', None)
+    config.pop('at', None)
     for field in ('playback', 'volume', 'wav_dump'): config['audio'].pop(field, None)
     config.pop('display', None)
     config['input'].pop('bindings', None)
     config['input'].pop('numpad_arrangement', None)
     return config
+
+
+def configuration_variants(machine):
+    """Accept historical digests differing only in retired terminal exposure."""
+    config = configuration(machine)
+    return tuple(dict(config, at={'enabled': enabled}) for enabled in (True, False))
 
 
 def before_save(machine):
@@ -64,7 +72,17 @@ def construct(machine):
     return LGW5200Machine(machine.firmware.path, config, trace, machine.stop_at)
 
 
-def prepare_memory(machine, manifest): pass
+def prepare_memory(machine, manifest):
+    # These two booleans described the old Python terminal. They are never
+    # restored into the new guest transport or interpreted as endpoint intent.
+    for node in manifest['graph']['nodes']:
+        if node.get('cls') != 'w5200.atconsole.NativeATConsole':
+            continue
+        for field in ('_io_enabled', 'closed'):
+            if field in node['attrs']:
+                if type(node['attrs'][field]) is not bool:
+                    raise ValueError('Invalid historical LG AT terminal state')
+                node['attrs'].pop(field)
 
 
 def new_object(cls, machine):
@@ -82,11 +100,18 @@ def after_load(machine):
             machine.native._returned, begin=address, end=address)
     # Absolute host timestamps must not add time spent outside this process.
     machine.host_clock = None
+    # Diagnostic scripts and live host staging belong to the retired host
+    # session. Preserve any already executing native AT callback allocation.
+    machine.at.commands.clear()
+    machine.at.waiting = None
+    machine.at.reset_host_buffers()
     machine.audio.pressed.clear()
     for name in machine.display.screens:
         machine.display.capture(machine.read, secondary=name == 'secondary')
 
 
 def dispose(machine):
-    machine.at.detach_stdin()
+    interfaces = getattr(machine, 'at_interfaces', None)
+    if interfaces is not None:
+        interfaces.close()
     machine.audio.close()

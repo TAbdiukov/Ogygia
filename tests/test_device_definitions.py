@@ -64,7 +64,8 @@ def test_common_host_defaults_use_phone_numpad_and_optional_rotation(device_id):
     settings = definitions.load_host_settings(device_id)
     assert settings == dict(numpad_arrangement='phone', rotation_controls=False,
                             rotation=0, save_state_directory='savestates',
-                            timing_mode='auto', native_poll_cache=True, allow_any_input=False)
+                            timing_mode='auto', native_poll_cache=True, allow_any_input=False,
+                            at_socket_host='127.0.0.1', at_socket_port=0)
 
 
 @pytest.mark.parametrize('extension, text', [
@@ -79,7 +80,8 @@ def test_user_host_preferences_and_overrides_do_not_rewrite_contract(tmp_path, e
                                                ['rotation=270', 'save_state_directory=local states'])
     assert settings == dict(numpad_arrangement='original', rotation_controls=True,
                             rotation=270, save_state_directory='local states',
-                            timing_mode='auto', native_poll_cache=True, allow_any_input=False)
+                            timing_mode='auto', native_poll_cache=True, allow_any_input=False,
+                            at_socket_host='127.0.0.1', at_socket_port=0)
     assert before == definitions.get_device_definition('alcatel-ot715').definition_path.read_bytes()
 
 
@@ -87,6 +89,8 @@ def test_user_host_preferences_and_overrides_do_not_rewrite_contract(tmp_path, e
     'rotation=45', 'rotation=true', 'rotation_controls=1', 'numpad_arrangement=unknown',
     'save_state_directory=', 'cpu.backend=ARM926', 'entrypoints.cli=evil:run', 'rotation',
     'timing_mode=turbo', 'timing_mode=true', 'native_poll_cache=1', 'allow_any_input=1',
+    'at_socket_host=localhost', 'at_socket_host=', 'at_socket_port=true',
+    'at_socket_port=-1', 'at_socket_port=65536',
 ])
 def test_invalid_or_hardware_host_overrides_are_rejected(override):
     with pytest.raises(ValueError):
@@ -154,3 +158,37 @@ def test_frozen_registry_uses_internal_package_data_not_working_directory(tmp_pa
     monkeypatch.setattr(definitions.sys, 'frozen', True, raising=False)
     monkeypatch.setattr(definitions.sys, '_MEIPASS', str(tmp_path), raising=False)
     assert definitions.definition_directory() == tmp_path / 'devices'
+
+
+@pytest.mark.parametrize('mutation', ['duplicate', 'empty-endpoints', 'invalid-endpoint',
+                                     'invalid-adapter', 'unknown-field', 'invalid-id'])
+def test_malformed_at_capabilities_fail_before_import(tmp_path, monkeypatch, mutation):
+    value = definitions.get_device_definition('lg-w5200').snapshot()
+    channel = value['at_channels'][0]
+    if mutation == 'duplicate':
+        value['at_channels'].append(dict(channel))
+    elif mutation == 'empty-endpoints':
+        channel['endpoints'] = []
+    elif mutation == 'invalid-endpoint':
+        channel['endpoints'] = ['stdin']
+    elif mutation == 'invalid-adapter':
+        channel['adapter'] = '../execute'
+    elif mutation == 'unknown-field':
+        channel['auto_enable'] = True
+    else:
+        channel['id'] = '../channel'
+    path = tmp_path / 'lg-w5200' / 'definition.json'
+    path.parent.mkdir()
+    path.write_text(json.dumps(value), encoding='utf8')
+    monkeypatch.setattr(definitions, 'definition_directory', lambda: tmp_path)
+    with pytest.raises(ValueError, match='AT channels'):
+        definitions.get_device_definition('lg-w5200')
+
+
+def test_socket_preferences_are_separate_from_endpoint_enablement(tmp_path):
+    path = tmp_path / 'host.toml'
+    path.write_text('at_socket_host = "::1"\nat_socket_port = 5200\n', encoding='utf8')
+    settings = definitions.load_host_settings('lg-w5200', path)
+    assert settings['at_socket_host'] == '::1'
+    assert settings['at_socket_port'] == 5200
+    assert 'at_enabled' not in settings

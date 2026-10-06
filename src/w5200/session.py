@@ -57,7 +57,7 @@ def summary(machine, result):
 
 
 class RuntimeSession:
-    """One UI and stdin reader can own successive, independent guest machines."""
+    """One host window can own successive, independent guest machines."""
     def __init__(self, firmware, config, output, categories=None, stop_at=None):
         self.firmware, self.output = firmware, Path(output)
         self.categories, self.stop_at = categories, stop_at
@@ -104,7 +104,6 @@ class RuntimeSession:
             target = nvram_target(old, delete=deleting)
             config = copy.deepcopy(old.config)
             config['sim']['inserted'] = old.sim.card.inserted
-            config['at']['enabled'] = old.at.enabled
             config['nvram']['fresh'] = deleting
             seed = None
             if not deleting:
@@ -159,8 +158,9 @@ class RuntimeSession:
             print('[emulator] Previous boot diagnostics could not be saved: '+str(error), flush=True)
         finally:
             old.audio.close()
-        replacement.at.output = old.at.output
-        replacement.at.adopt_stdin(old.at)
+        interfaces = getattr(self, 'at_interfaces', None)
+        if interfaces is not None:
+            interfaces.rebind(replacement)
         try:
             old_trace.close()
         except OSError as error:
@@ -191,9 +191,15 @@ class RuntimeSession:
             self._manifest()
             return result_summary
         finally:
-            self.machine.at.detach_stdin()
-            self.machine.audio.close()
-            self.trace.close()
+            interfaces = getattr(self, 'at_interfaces', None)
+            try:
+                if interfaces is not None:
+                    interfaces.close()
+            finally:
+                try:
+                    self.machine.audio.close()
+                finally:
+                    self.trace.close()
 
     def state_action(self, action, ui=None):
         """Handle host slots between guest instruction quanta."""
@@ -208,8 +214,9 @@ class RuntimeSession:
                 store.save()
             elif action == 'load_state_requested':
                 replacement = store.load()
-                replacement.at.output = old.at.output
-                replacement.at.adopt_stdin(old.at)
+                interfaces = getattr(self, 'at_interfaces', None)
+                if interfaces is not None:
+                    interfaces.rebind(replacement)
                 old.audio.close()
                 # Loading rewinds memory; it never flushes the retired future
                 # state into the separately configured NVRAM backing file.

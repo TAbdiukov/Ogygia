@@ -331,6 +331,19 @@ def _identity(machine, adapter):
                 adapter_version=adapter.VERSION)
 
 
+def _matches_identity(machine, adapter, saved):
+    expected = _identity(machine, adapter)
+    if saved == expected:
+        return True
+    variants = getattr(adapter, 'configuration_variants', None)
+    if variants is not None:
+        for configuration in variants(machine):
+            compatible = dict(expected, configuration_sha256=sha256(_json(configuration)).hexdigest())
+            if saved == compatible:
+                return True
+    return False
+
+
 def save_state(machine, path, *, slot=1, protected_inputs=()):
     if type(slot) is not int or not 1 <= slot <= 5:
         raise ValueError('Save-state slot must be 1..5')
@@ -402,7 +415,7 @@ def _read_archive(machine, path, adapter):
         manifest = json.loads(archive.read('manifest.json'), parse_constant=reject_constant)
         if manifest.get('format') != FORMAT or manifest.get('version') != VERSION:
             raise ValueError('Unsupported save-state format/version')
-        if manifest.get('identity') != _identity(machine, adapter):
+        if not _matches_identity(machine, adapter, manifest.get('identity')):
             raise ValueError('Save state belongs to a different device, firmware, CPU/backend version or configuration')
         validate_context(manifest['cpu'])
         graph = manifest['graph']

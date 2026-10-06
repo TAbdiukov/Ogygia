@@ -29,8 +29,11 @@ Device counters and polling state remain captured where they affect assertions
 or runtime behavior.
 
 Host keyboard sources are released before saving so a held host key does not
-remain stuck after a later load. Loading releases/reconnects the current host
-audio and AT input handles. New captures go into a separate state-load output
+remain stuck after a later load. Loading releases the current host
+audio and closes AT endpoints. Channels remain Off; remembered socket settings
+do not enable them. Host staging and unsent commands are discarded, while guest
+UART state and native callbacks are restored. A failed load retains the original
+endpoints. New captures go into a separate state-load output
 directory; previous captures are retained. Host-clock fraction and pending time
 are retained, while resumed elapsed timing anchors to the current host clock
 and excludes time spent away from the emulator.
@@ -42,6 +45,14 @@ validated before replacing the active guest. Loading constructs a fresh machine
 and its hooks, applies the saved guest state, then commits the replacement.
 A corrupt file, unsupported format or identity mismatch leaves the active phone
 running and reports the failure.
+
+Removing LG's retired terminal `at.enabled` preference does not invalidate
+existing version-1 archives. Its adapter accepts only the two historical
+configuration hashes differing in that boolean and drops the retired terminal
+booleans during restore. Firmware, CPU/backend and every other configuration
+identity check remain exact. Host script queues and live endpoint buffers are
+discarded; already executing native AT message work retains its saved CPU/stack
+context. New archives contain no terminal-enablement preference.
 
 OT archives identify the selected NOR policy (the default bounded status-read
 fallback or experimental deadline-only completion) and the native source-zero

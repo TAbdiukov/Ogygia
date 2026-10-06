@@ -5,11 +5,7 @@ original task-28 TX messages; it never substitutes command handlers or OK replie
 """
 from collections import deque
 from pathlib import Path
-from queue import Queue, Empty
 import json
-import sys
-import threading
-import weakref
 from unicorn import UC_HOOK_CODE
 from .trace import Trap
 
@@ -25,8 +21,10 @@ class NativeATConsole:
     QUEUE_TABLE = 0x08038C48
     TERMINATOR = 0x0811B556
     MAX_COMMAND = 250
+    HOST_BUFFER = 65536
+    MAX_STREAM_MESSAGE = 255
 
-    def __init__(self, machine, *, transcript_path=None, output=None,
+    def __init__(self, machine, *, transcript_path=None,
                  timeout_quanta=500, sentinel=None):
         if timeout_quanta <= 0:
             raise ValueError('AT timeout_quanta must be positive')
@@ -36,7 +34,6 @@ class NativeATConsole:
         if not memory['hle_base'] <= self.sentinel < memory['hle_base'] + memory['hle_size']:
             raise ValueError('AT return sentinel must lie inside the synthetic aperture')
         self.timeout_quanta = timeout_quanta
-        self.output = output
         self.transcript_path = Path(transcript_path) if transcript_path else None
         if self.transcript_path:
             self.transcript_path.parent.mkdir(parents=True, exist_ok=True)
@@ -45,17 +42,15 @@ class NativeATConsole:
         self.active = None
         self.waiting = None
         self.session_open = False
-        self.closed = False
         self.completed = 0
         self.sequence = 0
         self.records = []
         self._saved_context = None
-        self._stdin = Queue()
-        self._stdin_thread = None
-        self._stdin_target = [weakref.ref(self)]
-        self._io_lock = threading.Lock()
-        self._io_enabled = machine.config.get('at', {}).get('enabled', True)
-        self._stdin_generation = 0
+        # These are host staging bytes, not guest serial or saved RTOS state.
+        # Native allocation/send work below remains on the emulation thread.
+        self._host_rx = bytearray()
+        self._host_tx = bytearray()
+        self._host_tx_overflow = False
         self._response = bytearray()
         self.hooks = [machine.uc.hook_add(UC_HOOK_CODE, self._returned_hook,
                                          begin=self.sentinel, end=self.sentinel)]
@@ -71,32 +66,21 @@ class NativeATConsole:
             with self.transcript_path.open('a', encoding='utf8') as stream:
                 stream.write(json.dumps(row, ensure_ascii=True) + '\n')
         self.machine.trace('at', direction, origin=origin, text=text, **fields)
-        if self.output and self.enabled:
-            self.output(row)
         return row
 
     def submit(self, command):
-        """Queue one ASCII AT line; colon commands are explicitly host-owned."""
+        """Queue one diagnostic-script line using the firmware's current S3.
+
+        Interactive endpoints use receive(), which never changes guest bytes.
+        Scripts retain their explicit serialization and diagnostic timeouts.
+        """
         if not isinstance(command, str):
             raise ValueError('AT command must be a string')
         command = command.rstrip('\r\n')
         if not command:
             return False
-        if command.startswith(':'):
-            if command == ':help':
-                self._record('emulator', 'control', ':help, :status, :quit; all AT lines go to the original firmware parser.')
-            elif command == ':status':
-                self._record('emulator', 'control', json.dumps(self.snapshot(), default=str))
-            elif command == ':quit':
-                self.closed = True
-                self.commands.clear()
-                self._record('emulator', 'control', 'AT stdin console closed; enable AT IO in Emulation to reopen it.')
-                self.set_io_enabled(False)
-            else:
-                self._record('emulator', 'error', 'Unknown host command: ' + command)
-            return True
-        if self.closed:
-            raise ValueError('AT console is closed')
+        if self._host_rx or self.active and self.active['kind'] == 'stream':
+            raise ValueError('AT scripts cannot share pending interactive input')
         try:
             encoded = command.encode('ascii')
         except UnicodeEncodeError as error:
@@ -120,86 +104,43 @@ class NativeATConsole:
         return len(commands)
 
     @property
-    def enabled(self):
-        """Whether terminal input/output is enabled; native/script work is separate."""
-        return self._io_enabled
+    def has_pending_input(self):
+        return bool(self.commands or self._host_rx)
 
-    def set_io_enabled(self, enabled):
-        """Toggle terminal IO without interrupting native commands or script work.
+    @property
+    def script_busy(self):
+        return bool(self.commands or self.waiting or
+                    self.active and self.active['kind'] == 'command')
 
-        Complete lines already waiting in the reader queue expire on a state
-        change. A line is accepted according to the state when readline returns;
-        an unfinished terminal line cannot be inspected portably.
-        """
-        if not isinstance(enabled, bool):
-            raise ValueError('AT IO enabled must be a boolean')
-        with self._io_lock:
-            if enabled == self._io_enabled:
-                return False
-            self._io_enabled = enabled
-            self._stdin_generation += 1
-            if enabled:
-                self.closed = False
-        self.machine.config.setdefault('at', {})['enabled'] = enabled
-        return True
+    def receive(self, data):
+        """Stage exact stream bytes for the original serial RX message path."""
+        if not isinstance(data, (bytes, bytearray)):
+            raise ValueError('Native AT receive requires bytes')
+        if self.script_busy:
+            return 0
+        count = min(len(data), self.HOST_BUFFER - len(self._host_rx))
+        self._host_rx.extend(data[:count])
+        return count
 
-    def _queue_stdin(self, line):
-        # The reader never touches guest state. State/generation and enqueue are
-        # atomic with respect to menu toggles, so disabled input cannot replay.
-        with self._io_lock:
-            if self._io_enabled:
-                self._stdin.put((self._stdin_generation, line))
+    def drain_tx(self, max_bytes):
+        """Drain only bytes observed in original task-28 transmit messages."""
+        if type(max_bytes) is not int or max_bytes < 0:
+            raise ValueError('Native AT TX drain limit must be nonnegative')
+        if self._host_tx_overflow:
+            raise ValueError('Native AT output exceeded its host buffer; endpoint closed')
+        count = min(max_bytes, len(self._host_tx))
+        data = bytes(self._host_tx[:count])
+        del self._host_tx[:count]
+        return data
 
-    def start_stdin(self, stream=None):
-        """Start one persistent reader; all guest interaction stays on main thread."""
-        if self._stdin_thread is not None:
-            return
-        stream = stream if stream is not None else sys.stdin
-        target = self._stdin_target
-        def deliver(line):
-            reference = target[0]
-            console = reference() if reference else None
-            if console is not None:
-                console._queue_stdin(line)
-        def reader():
-            try:
-                for line in stream:
-                    deliver(line)
-            except (OSError, ValueError) as error:
-                deliver(error)
-        self._stdin_thread = threading.Thread(target=reader, name='w5200-at-stdin', daemon=True)
-        self._stdin_thread.start()
+    def clear_host_input(self):
+        """Cancel unsubmitted host bytes without aborting native allocation/send."""
+        self._host_rx.clear()
 
-    def adopt_stdin(self, previous):
-        """Retarget the existing reader after reset without retaining an old CPU."""
-        if self._stdin_thread is not None:
-            raise ValueError('Replacement AT console already has a stdin reader')
-        previous.set_io_enabled(False)
-        self._stdin_thread = previous._stdin_thread
-        self._stdin_target = previous._stdin_target
-        self._stdin_target[0] = weakref.ref(self)
-        previous._stdin_thread = None
-        previous._stdin_target = [None]
-
-    def detach_stdin(self):
-        """Stop routing lines to this runtime; a blocking daemon reader may remain."""
-        self.set_io_enabled(False)
-        self._stdin_target[0] = None
-
-    def poll_stdin(self):
-        while True:
-            try:
-                generation, line = self._stdin.get_nowait()
-            except Empty:
-                break
-            if not self.enabled or generation != self._stdin_generation:
-                continue
-            try:
-                if isinstance(line, Exception):
-                    raise ValueError(str(line))
-                self.submit(line)
-            except ValueError as error:
-                self._record('emulator', 'error', str(error))
+    def reset_host_buffers(self):
+        self.clear_host_input()
+        self._host_tx.clear()
+        self._host_tx_overflow = False
 
     def _safe(self):
         m = self.machine
@@ -216,7 +157,6 @@ class NativeATConsole:
         return info
 
     def maybe_start(self):
-        self.poll_stdin()
         if self.active is not None:
             return False
         if self.waiting:
@@ -227,14 +167,14 @@ class NativeATConsole:
                 self._response.clear()
             else:
                 return False
-        if not self.commands:
+        if not self.has_pending_input:
             return False
         info = self._safe()
         if info is None:
             return False
         if not self.session_open:
             work = dict(kind='open', event=self.OPEN_EVENT, payload=b'\x01\x00\x00\x00', size=4)
-        else:
+        elif self.commands:
             command = self.commands.popleft()
             line = command['raw'] + self.machine.read(self.TERMINATOR, 1)
             work = dict(kind='command', event=self.RX_EVENT,
@@ -242,6 +182,13 @@ class NativeATConsole:
                         command=command['command'], id=command['id'])
             self.waiting = dict(id=command['id'], command=command['command'], start_quanta=self.machine.quanta)
             self._response.clear()
+        else:
+            # The native RX event has one length byte. Arbitrary host fragments,
+            # CR/LF, NUL and changed S3 bytes pass through without line parsing.
+            data = bytes(self._host_rx[:self.MAX_STREAM_MESSAGE])
+            del self._host_rx[:len(data)]
+            work = dict(kind='stream', event=self.RX_EVENT,
+                        payload=bytes([len(data)]) + data, size=260)
         sp = self.cpu.reg(13)
         scratch = (sp - 32) & ~7
         self._saved_context = self.cpu.save()
@@ -289,8 +236,10 @@ class NativeATConsole:
         if work['kind'] == 'open':
             self.session_open = True
             self._record('host', 'session', 'Original AT session-open event sent to task29.')
-        else:
+        elif work['kind'] == 'command':
             self._record('host', 'sent', work['command'], command_id=work['id'])
+        else:
+            self._record('host', 'stream_sent', raw_hex=work['payload'][1:].hex())
         return True
 
     def _observe_tx(self, uc, address, size, user):
@@ -306,6 +255,11 @@ class NativeATConsole:
             if length + 1 > capacity:
                 raise Trap('Original AT TX length exceeds its message payload')
             data = self.machine.read(pointer + 13, length)
+            capacity = self.HOST_BUFFER - len(self._host_tx)
+            self._host_tx.extend(data[:capacity])
+            if len(data) > capacity and not self._host_tx_overflow:
+                self._host_tx_overflow = True
+                self._record('emulator', 'overflow', 'Native AT output exceeded its bounded host buffer.')
             self._record('firmware', 'tx', data.decode('ascii', errors='replace'), raw_hex=data.hex(),
                          command_id=self.waiting['id'] if self.waiting else None)
             if self.waiting:
@@ -326,5 +280,7 @@ class NativeATConsole:
             if k not in {'payload', 'original_scratch', 'saved_cpu'}}
         return dict(session_open=self.session_open, active=active, waiting=self.waiting,
                     queued=[{'id':x['id'], 'command':x['command']} for x in self.commands],
-                    completed=self.completed, closed=self.closed, enabled=self.enabled, sentinel=self.sentinel,
+                    completed=self.completed, host_rx_buffered=len(self._host_rx),
+                    host_tx_buffered=len(self._host_tx), host_tx_overflow=self._host_tx_overflow,
+                    sentinel=self.sentinel,
                     mechanism='original task29 parser, native allocation/send, observed task28 TX')

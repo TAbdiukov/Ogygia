@@ -13,7 +13,7 @@ def build_parser():
     p=argparse.ArgumentParser(description='LG W5200 runtime ARM/Thumb firmware emulator')
     p.add_argument('--machine',choices=['auto',*device_ids()],
                    help='Select the phone hardware model (default: detect OT-715, otherwise LG W5200)')
-    p.add_argument('firmware')
+    p.add_argument('firmware',nargs='?',help='External original firmware image (required except for channel discovery)')
     p.add_argument('--profile',choices=['lg-w5200'],default='lg-w5200')
     p.add_argument('--config')
     p.add_argument('--host-config',help='Editable shared host settings JSON/TOML')
@@ -24,8 +24,8 @@ def build_parser():
     p.add_argument('--operator-name',help='SIM and local operator name (1-16 printable ASCII characters, no percent sign)')
     p.add_argument('--mute',action='store_true',help='Disable sound output')
     p.add_argument('--volume',type=float,help='Sound volume from 0 to 1')
-    p.add_argument('--at-console',action=argparse.BooleanOptionalAction,default=None,
-                   help='Read AT commands from this terminal while the firmware runs (enabled by default)')
+    from phoneemu.at_interfaces import add_at_arguments
+    add_at_arguments(p)
     p.add_argument('--at-script',help='Text lines or JSON array of commands for the original AT parser')
     p.add_argument('--trace')
     p.add_argument('--output',default=(device_artifact_root('lg-w5200') / 'latest').as_posix())
@@ -61,6 +61,16 @@ def main(argv=None):
             print(f'[emulator] Detected {name} firmware; using its device memory map.',flush=True)
         return load_device_entrypoint(machine,'cli')(argv)
     args=p.parse_args(argv)
+    from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
+    try:
+        requests=at_requests(args,'lg-w5200',headless=args.headless)
+    except ValueError as error:
+        p.error(str(error))
+    if args.at_list_channels:
+        print(list_channels('lg-w5200'),flush=True)
+        return 0
+    if args.firmware is None:
+        p.error('firmware is required unless --at-list-channels is used')
     session=ui=None
     result='initialization failed'
     status=0
@@ -71,7 +81,6 @@ def main(argv=None):
             base={'numpad_arrangement':config['input']['numpad_arrangement'],
                   'allow_any_input':config['input']['allow_any']})
         config['input']['allow_any'] = host_settings['allow_any_input']
-        if args.at_console is not None: config['at']['enabled']=args.at_console
         if args.sim: config['sim']['inserted']=True
         if args.operator_name: config['sim']['operator_name']=args.operator_name
         if args.headless: config['audio']['playback']=False
@@ -83,13 +92,8 @@ def main(argv=None):
         if args.tick_hz is not None:
             config['timer']['tick_hz']=args.tick_hz
         session=RuntimeSession(args.firmware,config,args.output,args.trace,args.stop_at)
-        def console_output(row):
-            if row['origin']=='firmware': print(row['text'],end='',flush=True)
-            elif row['origin']=='emulator': print('[emulator] '+row['text'],flush=True)
-        session.machine.at.output=console_output
-        session.machine.at.start_stdin()
-        if session.machine.at.enabled:
-            print('AT console enabled: type AT commands here and press Enter. :help for controls, :quit to close input. Toggle AT IO in the Emulation menu; --no-at-console disables it at startup.',flush=True)
+        interfaces=ATInterfaceManager(session.machine,host_settings)
+        session.at_interfaces=interfaces
         if args.at_script: session.machine.at.load_script(args.at_script)
         script=InputScript(args.input_script,config['input']) if args.input_script else None
         from phoneemu.savestates import SlotStore
@@ -99,6 +103,12 @@ def main(argv=None):
             ui=PygameUI(session.machine.display,config['input'],emulation_config=config,
                         host_settings=host_settings)
             ui.set_savestates(session.savestates)
+            ui.set_at_interfaces(interfaces)
+        interfaces.start_requests(requests)
+        for channel, endpoint, *_ in requests:
+            if endpoint == 'socket':
+                address=interfaces.state(channel)['address']
+                print(f'[emulator] AT socket {channel}: {address[0]}:{address[1]}',flush=True)
         limit=0 if not args.headless and args.max_quanta is None else args.max_quanta
         timing=('realtime' if args.realtime else 'deterministic' if args.deterministic
                 else host_settings['timing_mode'])

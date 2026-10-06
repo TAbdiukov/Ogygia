@@ -1,5 +1,21 @@
-param([ValidateSet("debug","release")][string]$Mode="debug", [switch]$NoInstall)
+param([ValidateSet("debug","release")][string]$Mode="debug", [switch]$NoInstall,
+      [switch]$SkipRuntimeSelfTest)
 $ErrorActionPreference = "Stop"
+
+function Get-BundledDeviceModules {
+    param([string]$Directory)
+    $taskModules = @()
+    foreach ($taskDefinitionPath in Get-ChildItem -LiteralPath $Directory -Recurse -Filter "definition.json" -File) {
+        $taskDefinition = Get-Content -LiteralPath $taskDefinitionPath.FullName -Raw | ConvertFrom-Json
+        foreach ($taskEntry in $taskDefinition.entrypoints.PSObject.Properties) {
+            $taskModules += ($taskEntry.Value -split ':')[0]
+        }
+        foreach ($taskChannel in $taskDefinition.at_channels) {
+            $taskModules += ($taskChannel.adapter -split ':')[0]
+        }
+    }
+    $taskModules | Sort-Object -Unique
+}
 
 function Move-ObsoleteNativeHook {
     param([string]$Package, [string]$Installed, [string]$Backup)
@@ -39,16 +55,9 @@ $taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Joi
                  "--collect-submodules","phoneemu",
                  "--add-data",("{0};devices" -f (Join-Path $taskRoot "devices")),
                  "--distpath",$taskStageDist,"--workpath",$taskStageWork,"--specpath",$taskStageSpec)
-# Trusted device entrypoints are discovered at runtime. Declare their modules
-# to the freezer so a new bundled driver does not disappear from executables.
-$taskEntryModules = @()
-foreach ($taskDefinitionPath in Get-ChildItem -LiteralPath (Join-Path $taskRoot "devices") -Recurse -Filter "definition.json" -File) {
-    $taskDefinition = Get-Content -LiteralPath $taskDefinitionPath.FullName -Raw | ConvertFrom-Json
-    foreach ($taskEntry in $taskDefinition.entrypoints.PSObject.Properties) {
-        $taskEntryModules += ($taskEntry.Value -split ':')[0]
-    }
-}
-foreach ($taskEntryModule in $taskEntryModules | Sort-Object -Unique) {
+# Trusted device entrypoints and AT adapters are discovered at runtime. Declare
+# their modules to the freezer so a new bundled driver remains available.
+foreach ($taskEntryModule in Get-BundledDeviceModules -Directory (Join-Path $taskRoot "devices")) {
     $taskOptions += @("--hidden-import", $taskEntryModule)
 }
 $taskNativeLibrary = Join-Path $taskRoot "build/native/w5200_native.dll"
@@ -66,8 +75,12 @@ if ($taskIncludeNative -and -not (Test-Path -LiteralPath (Join-Path $taskPackage
 & ./.venv/Scripts/python.exe scripts/configure_windows_launcher.py $Mode --package-dir $taskPackage
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskExecutable = Join-Path $taskPackage "w5200emu-$Mode.exe"
-& $taskExecutable --runtime-self-test
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($SkipRuntimeSelfTest) {
+    Write-Output "Staged runtime self-test skipped by request."
+} else {
+    & $taskExecutable --runtime-self-test
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
 foreach ($taskFile in @("README.md","OT715_STATUS.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
     if (Test-Path -LiteralPath $taskFile) { Copy-Item -LiteralPath $taskFile -Destination $taskPackage -Force }
 }
@@ -77,7 +90,7 @@ foreach ($taskDirectory in @("licenses","profiles","examples","docs","devices"))
 $taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"
 if ($NoInstall) {
     # Keep a running installed phone and its saves untouched. The staged
-    # directory is a complete, self-tested portable package.
+    # directory is a complete portable package; self-tests follow the selected policy.
     Write-Output "Clean package (installation skipped): $taskPackage"
     exit 0
 }
@@ -89,8 +102,12 @@ foreach ($taskItem in Get-ChildItem -LiteralPath $taskPackage -Force) {
     Copy-Item -LiteralPath $taskItem.FullName -Destination $taskOutput -Recurse -Force
 }
 $taskInstalledExecutable = Join-Path $taskOutput "w5200emu-$Mode.exe"
-& $taskInstalledExecutable --runtime-self-test
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if ($SkipRuntimeSelfTest) {
+    Write-Output "Installed runtime self-test skipped by request."
+} else {
+    & $taskInstalledExecutable --runtime-self-test
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
 $taskManifest = @{
     mode = $Mode
     package_dir = $taskPackage
@@ -99,6 +116,7 @@ $taskManifest = @{
     installed_dir = $taskOutput
     obsolete_native_backup = $taskObsoleteNative
     installation_policy = "Merge generated package files; preserve unrelated existing files"
+    runtime_self_tests = if ($SkipRuntimeSelfTest) { "skipped" } else { "passed" }
 }
 $taskManifestPath = Join-Path $taskRoot "build/package-staging/latest-$Mode.json"
 $taskManifest | ConvertTo-Json | Set-Content -LiteralPath $taskManifestPath -Encoding UTF8

@@ -144,9 +144,6 @@
     "bindings": [],
     "virtual_rows": []
   },
-  "at": {
-    "enabled": true
-  },
   "audio": {
     "enabled": true,
     "volume": 0.25,

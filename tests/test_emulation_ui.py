@@ -171,15 +171,11 @@ def test_text_is_opt_in_and_original_mapped_keys_do_not_also_type(ui):
     assert list(ui.host_commands)[-1] == ("text_input", "@")
 
 
-def test_at_toggle_and_terminal_state_reflection_do_not_create_echo_commands(ui):
-    assert ui.at_enabled
-    click(ui, ui.menu_button)
-    click(ui, ui.menu_rows[3])
-    assert not ui.at_enabled
-    assert list(ui.host_commands) == [("set_option", "at.enabled", False)]
-    ui.host_commands.clear()
-    ui.set_at_io_enabled(True)
-    assert ui.at_enabled and not ui.host_commands
+def test_old_at_checkbox_is_removed_from_emulation_options(ui):
+    assert 'at' not in ui.MENU_NAMES and 'at' not in ui.menu_items
+    with pytest.raises(ValueError, match='Unsupported live UI option'):
+        ui.set_option('at.enabled', True)
+    assert not ui.host_commands
 
 
 def test_focus_loss_closes_scale_editor_and_discards_text(ui):
@@ -305,12 +301,12 @@ def test_rebind_display_discards_old_frames_input_and_commands_but_keeps_canvas(
     size, bounds, scale = ui.screen.get_size(), ui.available_bounds, ui.scale
     fresh = Display({"scale": "auto", "show_secondary": True,
                      "startup_logo": False, "dump_frames": False}, tmp_path / "new")
-    ui.rebind_display(fresh, {"input": {"allow_any": True}, "at": {"enabled": True}})
+    ui.rebind_display(fresh, {"input": {"allow_any": True}})
     assert ui.display is fresh and not ui.display.frames
     assert not ui.host_commands and not ui.keymap.pressed
     assert ui.screen.get_size() == size and ui.available_bounds == bounds and ui.scale == scale
     assert ui.poll() == []
-    assert ui.allow_any and ui.at_enabled
+    assert ui.allow_any
 
 
 def test_footer_is_exact_attribution_and_has_gray_heart(ui):
