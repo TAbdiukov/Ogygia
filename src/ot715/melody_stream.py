@@ -372,14 +372,21 @@ class MelodyStream:
 
     def _render(self, *, elapsed_us=0):
         from .approximate_synthesis import render_approximate_sequence
+        from phoneemu.audio.codecs import fade_pcm_edges
+        from phoneemu.audio.host import SHORT_TRANSITION_MS
         output = self.machine.host_audio
         plan = self.plan()
         try:
             pcm = render_approximate_sequence(plan.score, output.sample_rate,
                 pitch_table=self.guard.sound_endpoint.pitch_table)
+            # Native score extent can cut a substitute instrument's release
+            # while it is still nonzero. Taper only the host clip boundaries,
+            # before selecting a restored suffix; retain all guest event timing.
+            pcm = fade_pcm_edges(pcm, output.sample_rate)
             offset = round(elapsed_us*output.sample_rate/1_000_000)*2
             if offset < len(pcm):
-                self.rendered = output.firmware_pcm_clip(pcm[offset:], output.sample_rate, channel=self.CHANNEL)
+                self.rendered = output.firmware_pcm_clip(pcm[offset:], output.sample_rate,
+                    channel=self.CHANNEL, transition_ms=SHORT_TRANSITION_MS)
             self.machine.trace('audio', 'ot715_melody', source=plan.source,
                 rendering='APPROXIMATE instruments; provisional EOF playback epoch',
                 elapsed_us=elapsed_us, **plan.score.metadata())

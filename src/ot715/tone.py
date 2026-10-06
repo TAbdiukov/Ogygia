@@ -9,6 +9,8 @@ import math
 import struct
 
 from phoneemu.errors import Trap
+from phoneemu.audio.codecs import fade_pcm_edges
+from phoneemu.audio.host import SHORT_TRANSITION_MS
 
 
 TONE_CLOCK_HZ = 13_000_000  # Original literal03C2608C, not an ARM clock claim.
@@ -27,7 +29,7 @@ def register_frequency(value):
     return TONE_CLOCK_HZ / (PRESCALERS[value & 3] * divider)
 
 
-def render_register_tone(value, frames, sample_rate, *, start_frame=0):
+def render_register_tone(value, frames, sample_rate, *, start_frame=0, total_frames=None):
     """Approximate filtered triangle output; pitch comes only from MMIO."""
     if type(sample_rate) is not int or not 8000 <= sample_rate <= 96000:
         raise ValueError('OT715 tone sample rate is outside the host PCM contract')
@@ -38,7 +40,8 @@ def render_register_tone(value, frames, sample_rate, *, start_frame=0):
     if type(start_frame) is not int or start_frame < 0:
         raise ValueError('OT715 tone phase offset must be a nonnegative sample count')
     if not value & 0x8000:
-        return bytes(2 * frames)
+        return fade_pcm_edges(bytes(2 * frames), sample_rate,
+                              start_frame=start_frame, total_frames=total_frames)
     frequency = register_frequency(value)
     if frequency >= sample_rate / 2:
         raise ValueError('OT715 tone exceeds the host Nyquist bound')
@@ -51,7 +54,11 @@ def render_register_tone(value, frames, sample_rate, *, start_frame=0):
         phase = 2 * math.pi * frequency * (index+start_frame) / sample_rate
         value = sum((-1)**((n-1)//2) * math.sin(n*phase)/(n*n) for n in harmonics)
         samples.append(round(32767 * scale * value))
-    return struct.pack('<' + 'h' * len(samples), *samples)
+    pcm = struct.pack('<' + 'h' * len(samples), *samples)
+    # The substitute oscillator previously jumped from a large final sample
+    # straight to silence. De-click within the original native note interval;
+    # this is host presentation, not recovered electrical envelope behavior.
+    return fade_pcm_edges(pcm, sample_rate, start_frame=start_frame, total_frames=total_frames)
 
 
 class IALTone:
@@ -199,11 +206,15 @@ class IALTone:
         output = getattr(m, 'host_audio', None)
         if output is None:
             return
-        frames = round(Fraction(ticks * output.sample_rate * 3, 5200))
         try:
+            total = round(Fraction((ticks + elapsed_ticks) * output.sample_rate * 3, 5200))
             offset = round(Fraction(elapsed_ticks * output.sample_rate * 3, 5200))
-            pcm = render_register_tone(value, frames, output.sample_rate, start_frame=offset)
-            output.firmware_pcm_clip(pcm, output.sample_rate, channel=CHANNEL)
+            # Round absolute note endpoints, not the remaining duration again:
+            # the latter can differ by one frame after restoring fractional time.
+            pcm = render_register_tone(value, total-offset, output.sample_rate,
+                                       start_frame=offset, total_frames=total)
+            output.firmware_pcm_clip(pcm, output.sample_rate, channel=CHANNEL,
+                                     transition_ms=SHORT_TRANSITION_MS)
             self.output_error = None
         except Exception as error:
             self.output_error = str(error)

@@ -695,6 +695,100 @@ def test_resume_audio_uses_saved_guest_deadline_without_advancing_device_time(st
     assert len(renders) == 2
 
 
+@pytest.mark.parametrize('filename,nonzero_tail', [
+    ('Gameover.SEQ', True), ('Alert.SEQ', True), ('Space.SEQ', True),
+    ('Circus.SEQ', False), ('Bass.SEQ', False), ('Zouk.SEQ', True),
+])
+def test_original_seq_host_submission_tapers_nonzero_terminal_sample_only_at_edges(
+        stream, monkeypatch, filename, nonzero_tail):
+    """Lead clips expose terminal cuts; every SEQ program selects the policy.
+
+    The bounded host taper removes that final cut without changing native
+    score duration, oscillator samples in the interior, transport or deadlines.
+    Program8 and mixed scores retain the same format-level host transitions.
+    """
+    from ot715.approximate_synthesis import render_approximate_sequence
+    from phoneemu.audio.codecs import PCM_EDGE_FADE_SECONDS
+
+    machine, model, _ = stream
+    resource = next(row for row in model.resources().resources if row.filename == filename)
+    terminal(machine, model, source=resource.source)
+    plan = model.plan()
+    rate = machine.host_audio.sample_rate
+    original = render_approximate_sequence(plan.score, rate,
+        pitch_table=model.guard.sound_endpoint.pitch_table)
+    if nonzero_tail:
+        assert struct.unpack_from('<h', original, len(original)-2)[0] != 0
+    captured = []
+
+    def output(pcm, sample_rate, *, channel, transition_ms=0):
+        captured.append((pcm, sample_rate, channel, transition_ms))
+        return True
+
+    monkeypatch.setattr(machine.host_audio, 'firmware_pcm_clip', output)
+    monkeypatch.delattr(model, '_render')
+    mailbox = machine.dsp_mailbox.snapshot()
+    # The snapshot includes this host-only result alongside device state.
+    # Account for the successful submission while retaining every guest field.
+    mailbox['melody_stream']['rendered'] = True
+    before = guest_state(machine), machine.time, mailbox, model.playback_ticks
+    model._render()
+    assert (guest_state(machine), machine.time, machine.dsp_mailbox.snapshot(), model.playback_ticks) == before
+    assert len(captured) == 1 and model.rendered and model.output_error is None
+    pcm, sample_rate, channel, transition_ms = captured[0]
+    assert sample_rate == rate and channel == model.CHANNEL
+    # The presentation policy belongs to the format path, not a filename or
+    # instrument. Include program8, mixed piano/brass and bass resources too.
+    assert transition_ms == 24
+    assert len(pcm) == len(original) == 2*round(plan.score.duration_us*rate/1_000_000)
+    assert pcm[:2] == pcm[-2:] == bytes(2)
+    fade = round(rate*PCM_EDGE_FADE_SECONDS)
+    assert pcm[2*fade:len(pcm)-2*(fade+1)] == original[2*fade:len(original)-2*(fade+1)]
+    if nonzero_tail:
+        assert pcm[-2*(fade+1):] != original[-2*(fade+1):]
+    # Source events and resource bytes remain the same; the endpoint does not
+    # turn this host-only shaping into a DSP completion or score mutation.
+    assert model.plan() == plan and model.payload == plan.transport_data
+    assert model.reply_pending and model.phase == 'reply' and model.acknowledgements == 0
+
+
+def test_restored_seq_output_is_exact_saved_time_suffix_of_edge_tapered_full_clip(
+        stream, monkeypatch):
+    machine, model, _ = stream
+    resource = next(row for row in model.resources().resources if row.filename == 'Space.SEQ')
+    last = terminal(machine, model, source=resource.source)
+    captured = []
+
+    def output(pcm, sample_rate, *, channel, transition_ms=0):
+        captured.append((pcm, sample_rate, channel, transition_ms))
+        return True
+
+    monkeypatch.setattr(machine.host_audio, 'firmware_pcm_clip', output)
+    monkeypatch.delattr(model, '_render')
+    model._render()
+    complete, rate, channel, transition_ms = captured[0]
+    box = machine.dsp_mailbox
+    elapsed_ticks = 1040
+    box.sound_request = last
+    box.sound_due = 1000+model.playback_ticks
+    box.ticks = 1000+elapsed_ticks
+    before = guest_state(machine), machine.time, box.snapshot(), model.playback_ticks
+    model.resume_audio()
+    assert (guest_state(machine), machine.time, box.snapshot(), model.playback_ticks) == before
+    assert len(captured) == 2 and model.output_error is None
+    resumed, resumed_rate, resumed_channel, resumed_transition_ms = captured[1]
+    elapsed_us = elapsed_ticks*3_000_000//5200
+    offset = 2*round(elapsed_us*rate/1_000_000)
+    assert resumed_rate == rate and resumed_channel == channel == model.CHANNEL
+    assert resumed_transition_ms == transition_ms == 24
+    assert resumed == complete[offset:]
+    assert resumed[-2:] == bytes(2)
+    # A new fade at the restored boundary would distort the retained waveform
+    # phase. This selected position has a nonzero sample and catches that case.
+    assert struct.unpack_from('<h', resumed)[0] != 0
+    assert model.reply_pending and model.phase == 'reply' and model.acknowledgements == 0
+
+
 def test_partial_transport_save_load_preserves_original_bytes_cursor_and_authorization(stream, tmp_path):
     from ot715 import state
     from phoneemu.savestates import load_state, save_state

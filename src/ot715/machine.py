@@ -261,7 +261,10 @@ class OT715Machine(CoreMachine):
             device_artifact_root(self.model_id) / 'latest'), self.trace)
         # The shared sink owns host PCM playback/capture only. OT DSP endpoints
         # retain their own firmware protocol and do not derive status from it.
-        self.host_audio = HostAudio({'keyclick_fallback': False, **(audio_config or {})},
+        # Short callback blocks let host channel transitions contain several
+        # gain steps. This affects only host playback latency, never board time.
+        self.host_audio = HostAudio({'keyclick_fallback': False, 'buffer_frames': 256,
+                                    **(audio_config or {})},
                                    self.trace, self.display.output_dir)
         self._audio_resume_pending = False
         self.display.attach(self)

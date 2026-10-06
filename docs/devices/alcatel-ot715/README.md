@@ -48,6 +48,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [Native volume refresh, resource1700 caller correction and state validation](ot715-sound-volume-update.md).
 - [Ringtone resource inventory, IAL decoder and approximate instruments](ot715-ringtone-assets.md).
 - [Native IAL tone-register playback and guarded factory compatibility](ot715-ial-tone.md).
+- [Ringtone boundary transients and host edge smoothing](ot715-audio-edges.md).
 - [Ringtone host rendering, elapsed timing and queued output](ot715-melody-host-output.md).
 - [Recorded VOX transport and unresolved decoder boundary](ot715-vox-boundary.md).
 - [OT-715 diagnostic sound decline and durable request logs](ot715-sound-diagnostics.md).

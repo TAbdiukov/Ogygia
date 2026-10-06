@@ -8,6 +8,49 @@ import math
 import sys
 import wave
 
+PCM_EDGE_FADE_SECONDS = 0.003  # Host de-clicking, not an emulated device delay.
+
+
+def fade_pcm_edges(pcm, sample_rate, *, start_frame=0, total_frames=None):
+    """Taper signed16 LE clip edges without adding or removing any samples.
+
+    The short raised-cosine window suppresses a digital cut to/from silence.
+    Absolute frame positions allow a restored note to retain the exact window
+    and oscillator phase of the original clip. Only the edge samples change;
+    no normalization, guest deadline, analogue-filter claim or device response
+    is implied. Callers explicitly select this host presentation policy.
+    """
+    if not isinstance(pcm, (bytes, bytearray)) or len(pcm) % 2:
+        raise ValueError('PCM edge fading requires complete signed16 LE samples')
+    if type(sample_rate) is not int or not 8000 <= sample_rate <= 96000:
+        raise ValueError('PCM edge fading requires a bounded sample rate')
+    count = len(pcm) // 2
+    if type(start_frame) is not int or start_frame < 0:
+        raise ValueError('PCM edge fading requires a nonnegative frame offset')
+    if total_frames is None:
+        total_frames = start_frame + count
+    if (type(total_frames) is not int or not 0 <= total_frames <= sample_rate * 60
+            or start_frame + count > total_frames):
+        raise ValueError('PCM edge fading requires a bounded original clip extent')
+    fade = max(1, min(round(sample_rate * PCM_EDGE_FADE_SECONDS), total_frames // 2))
+    left = max(0, fade - start_frame)
+    right = max(0, start_frame + count - (total_frames - 1 - fade))
+    if not count or not left and not right:
+        return bytes(pcm)
+    values = array('h')
+    values.frombytes(pcm)
+    if sys.byteorder != 'little':
+        values.byteswap()
+    # Visit only the short edges, even for long decoded scores. The ranges can
+    # overlap for tiny clips; a sample must be windowed only once.
+    indices = set(range(min(count, left))) | set(range(max(0, count - right), count))
+    for index in indices:
+        position = start_frame + index
+        edge = min(1.0, position / fade, (total_frames - 1 - position) / fade)
+        gain = 0.5 - 0.5 * math.cos(math.pi * edge)
+        values[index] = round(values[index] * gain)
+    return _pcm_bytes(values)
+
 def _pcm_bytes(samples):
     values = array('h', samples)
     if sys.byteorder != 'little':
@@ -27,7 +70,7 @@ def synthesize_tone(frequencies, duration_ms, sample_rate=22050, volume=0.25):
     if not math.isfinite(volume) or not 0 <= volume <= 1:
         raise ValueError('Audio volume must be between zero and one')
     count = max(1, round(sample_rate * duration_ms / 1000))
-    fade = max(1, min(round(sample_rate * 0.003), count // 2))
+    fade = max(1, min(round(sample_rate * PCM_EDGE_FADE_SECONDS), count // 2))
     amplitude = 32767 * volume / len(frequencies)
     values = []
     for index in range(count):

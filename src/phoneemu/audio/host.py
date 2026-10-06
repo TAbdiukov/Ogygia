@@ -19,6 +19,11 @@ DEFAULT_AUDIO = dict(enabled=True, volume=0.25, playback=True, keyclick_fallback
                      sample_rate=22050, click_frequency=1000, click_duration_ms=45,
                      wav_dump=True)
 
+# Two nominal 256-frame callbacks at 22050 Hz. SDL mixer fades are blockwise,
+# so the shorter sample-edge window is insufficient for live interruptions.
+# Device adapters explicitly select this host policy; it is not guest latency.
+SHORT_TRANSITION_MS = 24
+
 
 class HostAudio:
     def __init__(self, config, trace, output):
@@ -30,12 +35,18 @@ class HostAudio:
         # Reuse synthesis validation without opening a host device.
         synthesize_tone([self.config['click_frequency']], self.config['click_duration_ms'],
                         self.sample_rate, self.config['volume'])
+        buffer_frames = self.config.get('buffer_frames', 512)
+        if (type(buffer_frames) is not int or not 32 <= buffer_frames <= 8192
+                or buffer_frames & (buffer_frames - 1)):
+            raise ValueError('Audio buffer_frames must be a power of two from 32 through 8192')
         self.pressed = set()
         self.counts = Counter()
         self.errors = deque(maxlen=16)
         self.recent = deque(maxlen=32)
         self.channels = {}
         self.finishing = set()
+        self._channel_transitions = {}
+        self._fading_channels = []
         self.closed = False
         self.backend = 'unopened' if self.config['playback'] else 'headless'
         self.driver = None
@@ -54,7 +65,33 @@ class HostAudio:
         self.counts['errors'] += 1
         self.trace('audio', 'output_unavailable', **row)
 
-    def _play(self, pcm, channel):
+    def _prune_fading(self):
+        # SDL channel indices are recyclable. A retained wrapper must never
+        # stop a newer sound that has since acquired the same mixer slot.
+        self._fading_channels[:] = [(playing, sound) for playing, sound in self._fading_channels
+            if playing.get_busy() and playing.get_sound() is sound]
+
+    def _retire(self, previous, transition_ms, *, immediate=False):
+        playing, sound = previous
+        if not transition_ms:
+            playing.stop()
+            return
+        if not playing.get_busy() or playing.get_sound() is not sound:
+            return
+        # SDL_mixer cannot schedule fadeout at zero channel volume. Stop that
+        # inaudible owner immediately, or it could later resume its fade-in.
+        if immediate or playing.get_volume() <= 0:
+            playing.stop()
+            return
+        try:
+            playing.fadeout(transition_ms)
+        except Exception:
+            playing.stop()
+            raise
+        self._fading_channels.append(previous)
+        self.counts['faded_stops'] += 1
+
+    def _play(self, pcm, channel, *, transition_ms=0):
         if not self.config['playback'] or self.backend == 'unavailable':
             return
         try:
@@ -63,29 +100,45 @@ class HostAudio:
                 self._mixer = pygame.mixer
                 if self._mixer.get_init() is None:
                     self._mixer.init(frequency=self.sample_rate, size=-16, channels=1,
-                                     buffer=512, allowedchanges=0)
+                                     buffer=self.config.get('buffer_frames', 512), allowedchanges=0)
                     self._owns_mixer = True
                 self.driver = self._mixer.get_driver()
                 self.backend = 'pygame.mixer'
                 self.trace('audio', 'device_open', driver=self.driver, format=self._mixer.get_init())
+            self._prune_fading()
             previous = self.channels.pop(channel, None)
+            previous_transition = self._channel_transitions.pop(channel, 0)
             if previous:
-                previous[0].stop()
+                self._retire(previous, previous_transition)
             # WAV loading lets SDL convert to a mixer already initialized by the UI.
             sound = self._mixer.Sound(file=io.BytesIO(_wav_bytes(pcm, self.sample_rate)))
-            playing = sound.play()
+            playing = sound.play(fade_ms=transition_ms) if transition_ms else sound.play()
+            if playing is None and self._fading_channels:
+                # Rapid catch-up can fill every SDL slot with retiring clips.
+                # Preserve the newest request instead of leaking obsolete audio.
+                self._prune_fading()
+                if self._fading_channels:
+                    old = self._fading_channels.pop(0)
+                    if old[0].get_sound() is old[1]:
+                        old[0].stop()
+                        self.counts['transition_capacity_cuts'] += 1
+                        self.trace('audio', 'transition_capacity_cut', channel=channel)
+                    playing = sound.play(fade_ms=transition_ms) if transition_ms else sound.play()
             if playing is None:
                 self.counts['device_busy'] += 1
                 self.trace('audio', 'device_busy', channel=channel)
                 return
             self.channels[channel] = (playing, sound)
+            if transition_ms:
+                self._channel_transitions[channel] = transition_ms
+            self._prune_fading()
             self.counts['played'] += 1
         except Exception as error:
             # Audio device/library failure must never interrupt guest execution.
             self.backend = 'unavailable'
             self._error('playback', error)
 
-    def _emit(self, pcm, *, source, channel, **details):
+    def _emit(self, pcm, *, source, channel, transition_ms=0, **details):
         if self.closed or not self.config['enabled'] or self.config['volume'] == 0:
             self.counts['muted'] += 1
             return False
@@ -95,6 +148,8 @@ class HostAudio:
             self.stop_finished()
         row = dict(source=source, channel=channel, frames=len(pcm) // 2,
                    sample_rate=self.sample_rate, wav_start_frame=self.frames_written, **details)
+        if transition_ms:
+            row['host_transition_ms'] = transition_ms
         self.recent.append(row)
         self.counts[source] += 1
         self.trace('audio', 'pcm', **row)
@@ -111,7 +166,10 @@ class HostAudio:
             except (OSError, wave.Error) as error:
                 self._dump_failed = True
                 self._error('wav_dump', error)
-        self._play(pcm, channel)
+        if transition_ms:
+            self._play(pcm, channel, transition_ms=transition_ms)
+        else:
+            self._play(pcm, channel)
         return True
 
     def key(self, code, action):
@@ -149,7 +207,7 @@ class HostAudio:
         return self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
                                   max_seconds=5)
 
-    def firmware_pcm_clip(self, pcm, sample_rate, *, channel=0, level=1.0):
+    def firmware_pcm_clip(self, pcm, sample_rate, *, channel=0, level=1.0, transition_ms=0):
         """Submit one complete decoded clip, bounded to sixty seconds.
 
         A complete score is one asynchronous mixer Sound. Splitting it into
@@ -157,11 +215,18 @@ class HostAudio:
         and leave only the last chunk audible. Devices retain ownership of
         start, stop, completion and save-state phase; this host-only sink never
         derives an emulated deadline or hardware response from playback.
-        """
-        return self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
-                                  max_seconds=60)
 
-    def _firmware_pcm(self, pcm, sample_rate, *, channel, level, max_seconds):
+        Optional host transitions soften replacement/cancellation and playback
+        of a restored suffix. SDL gain ramps are quantized to mixer callbacks;
+        the caller must choose a suitable duration and buffer size. Captured
+        PCM and guest time are untouched; other callers retain immediate stops.
+        """
+        if type(transition_ms) is not int or not 0 <= transition_ms <= 1000:
+            raise ValueError('PCM transition_ms must be an integer from zero through 1000')
+        return self._firmware_pcm(pcm, sample_rate, channel=channel, level=level,
+                                  max_seconds=60, transition_ms=transition_ms)
+
+    def _firmware_pcm(self, pcm, sample_rate, *, channel, level, max_seconds, transition_ms=0):
         if not isinstance(pcm, (bytes, bytearray)) or len(pcm) % 2:
             raise ValueError('Firmware PCM must contain complete signed-16-bit little-endian samples')
         if not isinstance(sample_rate, int) or not 8000 <= sample_rate <= 96000:
@@ -187,7 +252,7 @@ class HostAudio:
             fraction = position - left
             values.append(round((source[left] * (1 - fraction) + source[right] * fraction) * gain))
         return self._emit(_pcm_bytes(values), source='firmware_pcm', channel=channel,
-                          input_sample_rate=sample_rate, level=level)
+                          input_sample_rate=sample_rate, level=level, transition_ms=transition_ms)
 
     def firmware_score(self, score, *, channel=0, level=1.0):
         """Render the original decoded note timeline with approximate voices.
@@ -215,9 +280,11 @@ class HostAudio:
     def stop(self, channel):
         self.finishing.discard(channel)
         previous = self.channels.pop(channel, None)
+        transition_ms = self._channel_transitions.pop(channel, 0)
         if previous:
             try:
-                previous[0].stop()
+                self._prune_fading()
+                self._retire(previous, transition_ms, immediate=self.closed)
             except Exception as error:
                 self._error('stop', error)
         self.trace('audio', 'stop', channel=channel)
@@ -257,8 +324,17 @@ class HostAudio:
     def close(self):
         if self.closed:
             return
+        self.closed = True
         for channel in list(self.channels):
             self.stop(channel)
+        for playing, sound in self._fading_channels:
+            try:
+                if playing.get_sound() is sound:
+                    playing.stop()
+            except Exception as error:
+                self._error('stop', error)
+        self._fading_channels.clear()
+        self._channel_transitions.clear()
         if self._writer is not None:
             try:
                 self._writer.close()

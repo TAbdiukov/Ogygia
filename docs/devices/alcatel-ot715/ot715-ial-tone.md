@@ -65,6 +65,12 @@ approximate filtered triangle. Electrical PWM shape, analogue filtering,
 speaker response, physical gain and phase behaviour at register retuning
 remain unknown. The host master volume remains a host setting.
 
+The [host edge correction](ot715-audio-edges.md) adds a short window inside each
+original note interval to remove the substitute oscillator's hard cut to/from
+silence. Pitch, note length and native completion remain unchanged; the window
+is host presentation rather than an established analogue envelope. Restoring
+uses the original absolute sample extent and retains its exact waveform suffix.
+
 ## State and validation
 
 The native source pointer, interpreter state and countdown are ordinary guest
