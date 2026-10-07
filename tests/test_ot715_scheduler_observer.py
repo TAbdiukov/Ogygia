@@ -12,6 +12,7 @@ import pytest
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 
 
 OLD_TCB, TCB, DESCRIPTOR, OUTPUT = 0x00100100, 0x00100200, 0x00100300, 0x00100380
@@ -182,4 +183,5 @@ def test_external_real_boot_marks_created_before_first_native_dispatch(firmware,
     # The first native create has not returned to its public caller yet.
     assert machine.tasks[0]['handle'] is None
     assert machine.cpu.reg(14) == 0x03C4311F and machine.context_switches == 1
-    assert_original_image(machine)
+    assert bytes(machine.flash.data) == machine.firmware.data
+    assert_virtual_nor_views(machine)

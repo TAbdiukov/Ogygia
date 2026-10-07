@@ -530,3 +530,10 @@ declared overlay, both NOR views, immutable physical ranges and the unchanged
 external file. Neither region is omitted. The original 3000/6000 emulated
 budgets and native completion/callback checks are retained; the corrected two
 cases passed in 116.90 seconds. No emulator scheduling or factory data changed.
+
+The enabled-overlay real-boot scheduler test had the same obsolete assertion
+and also reproduces at `b4f3bdb` after its native task assertions pass. Its
+isolated fixtures with factory fallback disabled still require raw-image
+equality. Only the real-boot case now uses the full virtual-view check, retains
+strict physical-NOR equality and its original 10000-quanta/1000-instruction
+budget; the corrected case passed in 23.16 seconds.
