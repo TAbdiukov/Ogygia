@@ -24,6 +24,10 @@ Reset available after power-off. See [shutdown evidence](docs/devices/alcatel-ot
 The later file wake now follows the original byte request counter after completed
 Games audio, preserving its native cancellation, source and cleanup ownership.
 See [Killer Expo exit and shutdown evidence](docs/devices/alcatel-ot715/ot715-game-exit-shutdown.md).
+After Infrared activation, the first C hold completes its cue and returns to
+Home. The next C setup now retains that naturally completed predecessor and
+its actual native publication; the second hold reaches power-off and Reset.
+See [Infrared exit and shutdown evidence](docs/devices/alcatel-ot715/ot715-infrared-shutdown.md).
 The changed factory container and shutdown identities require fresh OT save states after reset; native
 persistent NOR/settings remain usable. Full regression is excluded at the
 user's request.

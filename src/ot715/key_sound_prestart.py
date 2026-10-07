@@ -18,6 +18,104 @@ SEND_PREEMPTION_RANGES = ((0x03C3C950,0x03C3C958),(0x03C43150,0x03C4315A),
                          (0x03C430D8,0x03C430E2),(0x03C42412,0x03C4241C),
                          (0xA978,0xA982))
 FILE_CANCEL_RANGE = (0x03C0423C,0x03C04244)
+PRIOR_FIELDS = ('starts','row_generation','request_id','allocation','start_cursor','read_cursor','start_retained',
+                'audio_source_offset','audio_transport_cursor','audio_epoch','audio_owner',
+                'excitation_seed','audio_sample_rate','playback_ticks','terminal')
+
+
+def _prior_shape(stream, prior):
+    """Retain a naturally completed C cue, not its freed RAM.
+
+    Infrared -> Tools -> C completes this DATA/1919 lifecycle before the
+    second Home C publishes generation2. A later row can use the same strictly
+    balanced natural history. No cancelled or partial predecessor
+    is promoted to this new publication origin.
+    """
+    from .key_sound_synthesis import CUE_PACKED_PARAMETERS, decode_generated_key
+    packet=(0x093C,*struct.unpack('<7H',CUE_PACKED_PARAMETERS.ljust(14,b'\0')),0x0400)
+    if (type(prior) is not dict or set(prior) != set(PRIOR_FIELDS)
+            or type(prior['starts']) is not int or prior['starts'] <= 0
+            or type(prior['row_generation']) is not int or prior['row_generation'] != prior['starts']
+            or type(prior['request_id']) is not int or not 0 <= prior['request_id'] <= 255
+            or type(prior['allocation']) is not tuple or len(prior['allocation']) != 3
+            or any(type(p) is not int or p & 3 or not 0x03000000 <= p < 0x03200000
+                   for p in prior['allocation'])
+            or any(type(prior[n]) is not int for n in
+                   ('start_cursor','read_cursor','start_retained','audio_source_offset',
+                    'audio_transport_cursor','audio_epoch','excitation_seed','audio_sample_rate','playback_ticks'))
+            or (prior['start_cursor'],prior['read_cursor'],prior['start_retained'],
+                prior['audio_source_offset'],prior['audio_transport_cursor']) != (0,14,0,0,8)
+            or not 0 <= prior['audio_epoch'] <= stream.machine.dsp_mailbox.ticks
+            or type(prior['audio_owner']) is not tuple or prior['audio_owner'] != (prior['starts'],prior['request_id'])
+            or any(type(v) is not int for v in prior['audio_owner'])
+            or prior['excitation_seed'] != stream._seed(prior['starts'],prior['request_id'])
+            or prior['audio_sample_rate'] != 22050
+            or type(prior['terminal']) is not tuple or prior['terminal'] != packet
+            or any(type(v) is not int for v in prior['terminal'])
+            or prior['playback_ticks'] != (decode_generated_key(CUE_PACKED_PARAMETERS).duration_us*5200+2_999_999)//3_000_000):
+        raise Trap('OT715 prestart preceding natural C DATA ownership changed')
+    if prior['audio_epoch']+prior['playback_ticks'] > stream.machine.dsp_mailbox.ticks:
+        raise Trap('OT715 prestart preceding natural C gate has not completed')
+
+
+def _prior_counters(stream, baseline, *, started=False):
+    cleanup=stream.cleanup
+    return (type(baseline) is int and baseline > 0
+            and type(stream.starts) is int and stream.starts == baseline+int(started)
+            and all(type(n) is int and n == baseline for n in
+                (stream.controls,stream.data_frames,stream.replies,
+                 stream.acknowledgements,stream.stops,stream.releases,
+                 cleanup.requests,cleanup.enqueued,cleanup.reserved,cleanup.completions,cleanup.generation))
+            and all(type(n) is int and n == 0 for n in
+                    (stream.cancelled,stream.discarded_before_data,stream.superseded,
+                     stream.superseded_generation,stream.cancelled_generation,
+                     stream.started_update_completions,stream.prestart_update_completions))
+            and cleanup.candidate is None and cleanup.queued == [] and cleanup.inflight is None
+            and stream.cancel_candidate is None and stream.replacement_setup is None
+            and stream.started_update is None and stream.started_configured is None
+            and stream.prestart_update is None)
+
+
+def completed_prior(stream, prior, *, reserved=False):
+    """Check the retained predecessor without reading its released ring."""
+    from .key_sound_synthesis import CUE_PACKED_PARAMETERS
+    _prior_shape(stream,prior)
+    row = prior['row_generation']+int(reserved)
+    box=stream.machine.dsp_mailbox
+    reply=(0x02B7,prior['request_id'])
+    candidate=stream.prestart_cancel if stream.prestart_cancel is not None else stream.prestart_released
+    if reserved:
+        if (type(candidate) is not dict or candidate.get('reserved') is not True
+                or type(candidate.get('released')) is not bool
+                or type(candidate.get('generation')) is not int or candidate['generation'] != row
+                or type(candidate.get('request')) is not int or not 0 <= candidate['request'] <= 255
+                or candidate.get('prior') != prior):
+            raise Trap('OT715 prestart preceding C has no owned cancellation reservation')
+        _prior_shape(stream,candidate['prior'])
+        counts=(1,int(candidate['released']))
+    else:
+        counts=(0,0)
+    if (type(stream.prestart_cancellations) is not int or type(stream.prestart_releases) is not int
+            or (stream.prestart_cancellations,stream.prestart_releases) != counts):
+        raise Trap('OT715 prestart preceding C cancellation phase counters changed')
+    current={n:getattr(stream,n) for n in PRIOR_FIELDS}
+    current['row_generation']=prior['row_generation']
+    _prior_shape(stream,current)  # Typed equality cannot accept bools as integers.
+    if (not _prior_counters(stream,prior['starts']) or stream.phase != 'idle' or stream.reply_pending is not False
+            or type(stream.row_generation) is not int or stream.row_generation != row
+            or stream.source != CUE_PACKED_PARAMETERS or stream.audio_data != CUE_PACKED_PARAMETERS
+            or stream.fifo != b'' or stream.audio_cancelled is not False
+            or box.sound_request == prior['terminal'] or box.reply_request == prior['terminal']
+            or box.sound_reply == reply or box.reply == reply
+            or any(getattr(stream,n) != prior[n] for n in PRIOR_FIELDS if n != 'row_generation')
+            or stream.inflight not in (None,stream.RELEASE,stream.WAKE_RELEASE)):
+        raise Trap('OT715 prestart preceding C lifecycle is not naturally complete')
+    return True
+
+
+def _setup_fields(candidate):
+    return {n:candidate[n] for n in ('generation','request','stack','allocation')
+            + (('prior',) if 'prior' in candidate else ())}
 
 
 def _separate_file_cancel_return(stream, token):
@@ -71,7 +169,7 @@ def _queued_candidate_receiver(stream, token):
     return True
 
 
-def _reserved_first_start(stream, token):
+def _reserved_first_start(stream, token, *, received=False):
     """Submitted START owns the consumed setup before starts increments.
 
     The native message may already be freed. Retain only the exact accepted
@@ -79,15 +177,27 @@ def _reserved_first_start(stream, token):
     """
     box=stream.machine.dsp_mailbox
     packet=stream.inflight
+    prior=token.get('prior')
+    if prior is not None:
+        _prior_shape(stream,prior)
+    baseline=prior['starts'] if prior is not None else 0
     if (type(packet) is not tuple or any(type(w) is not int for w in packet)
             or not stream.is_start(packet) or packet[6] >> 8 != token['request']
-            or type(stream.starts) is not int or stream.starts != 0
+            or type(stream.starts) is not int or stream.starts != baseline+int(received)
+            or prior is not None and not _prior_counters(stream,baseline,started=received)
+            or prior is not None and (stream.excitation_seed !=
+                                      (stream._seed(baseline+1,token['request']) if received else prior['excitation_seed'])
+                                      or stream.terminal != prior['terminal']
+                                      or type(stream.prestart_cancellations) is not int
+                                      or type(stream.prestart_releases) is not int
+                                      or stream.prestart_cancellations != 0 or stream.prestart_releases != 0)
             or type(stream.row_generation) is not int or stream.row_generation != token['generation']
             or type(stream.request_id) is not int or stream.request_id != token['request']
             or stream.source != token['source'] or stream.fifo != token['source']
             or stream.start_retained != 0 or stream.audio_source_offset != 0
             or stream.audio_transport_cursor != 0 or stream.audio_data != b''
-            or stream.phase != 'idle' or stream.delivered is not False or stream.reply_pending
+            or stream.phase != ('started' if received else 'idle')
+            or stream.delivered is not received or stream.reply_pending
             or stream.prestart_cancel is not None
             or type(box.sequence) is not int or not 0 <= box.sequence <= 255
             or type(box.ticks) is not int or box.ticks < 0
@@ -118,8 +228,10 @@ def validate_publication(stream):
     if token is None:
         return
     from .key_sound_synthesis import CUE_PACKED_PARAMETERS
-    if (type(token) is not dict or set(token) != {'generation','request','node','body','source','stack','phase'}
-            or type(token['generation']) is not int or token['generation'] != 1
+    fields={'generation','request','node','body','source','stack','phase'}
+    if (type(token) is not dict or set(token) not in (fields,fields | {'prior'})
+            or type(token['generation']) is not int or token['generation'] <= 0
+            or 'prior' not in token and token['generation'] != 1
             or type(token['request']) is not int or not 0 <= token['request'] <= 255
             or type(token['node']) is not int or token['node'] & 3
             or not 0x03000000 <= token['node'] <= 0x031FFFE4
@@ -133,6 +245,19 @@ def validate_publication(stream):
             or token['phase'] not in ('candidate','published','consumed')
             or stream.machine.factory_fallback.key_sound_resources.packed < token['generation']):
         raise Trap('OT715 prestart native setup publication ownership changed')
+    if 'prior' in token:
+        _prior_shape(stream,token['prior'])
+        if token['generation'] != token['prior']['row_generation']+1:
+            raise Trap('OT715 prestart new C row differs from its natural predecessor')
+        # Before submitting the new START, all accepted predecessor bytes and
+        # natural completion counters still belong to the same retained cue.
+        if token['phase'] in ('candidate','published'):
+            completed_prior(stream,token['prior'])
+        elif stream.starts == token['prior']['starts']:
+            if not stream.is_start(stream.inflight or ()):
+                completed_prior(stream,token['prior'],reserved=stream.row_generation == token['generation'])
+        elif not _reserved_first_start(stream,token,received=True):
+            raise Trap('OT715 prestart consumed publication changed its natural START baseline')
     for start,end in PUBLICATION_RANGES:
         if stream.machine.read(start,end-start) != stream.machine.firmware.data[start-0x03A00000:end-0x03A00000]:
             raise Trap('OT715 prestart original setup publication code changed')
@@ -157,8 +282,12 @@ def validate_publication(stream):
                     and type(stream.prestart_releases) is int
                     and stream.prestart_cancellations == stream.prestart_releases == 1):
                 setup=released
-        started=(stream.starts > 0 and stream.request_id == token['request']
+        started=(stream.starts == (token['prior']['starts']+1 if 'prior' in token else 1) and stream.request_id == token['request']
                  and stream.row_generation == token['generation'] and stream.source == token['source'])
+        if started and 'prior' in token and (not _prior_counters(stream,token['prior']['starts'],started=True)
+                or type(stream.prestart_cancellations) is not int or type(stream.prestart_releases) is not int
+                or stream.prestart_cancellations != 0 or stream.prestart_releases != 0):
+            raise Trap('OT715 prestart accepted START changed its preceding natural counters')
         if not started and not _reserved_first_start(stream,token) and (
                             type(setup) is not dict or type(setup.get('generation')) is not int
                             or type(setup.get('request')) is not int
@@ -169,24 +298,41 @@ def validate_publication(stream):
 
 def publication(stream, address):
     """Observe a built2A09 and successful original send; never enqueue it."""
+    from .key_sound_synthesis import CUE_PACKED_PARAMETERS
     m,cpu,key = stream.machine,stream.machine.cpu,stream.machine.factory_fallback.key_sound_resources
     if address == 0x03C034EE:
-        if (key.last_selector != 1 or key.packed != 1 or m.read(0x0307EBE1,1) != b'\3'
+        if (key.last_selector != 1 or m.read(0x0307EBE1,1) != b'\3'
                 or m.u32(cpu.reg(13)+4) != 0x03C054E1):
             return
-        from .key_sound_synthesis import CUE_PACKED_PARAMETERS
+        if key.packed != 1 and (stream.phase != 'idle' or key.packed != stream.row_generation+1
+                               or not _prior_counters(stream,stream.starts)
+                               or stream.source != CUE_PACKED_PARAMETERS
+                               or stream.audio_data != CUE_PACKED_PARAMETERS):
+            return  # Existing cancelled-prefix/replacement routes own their own setup.
         stream._code()
         node,stack = cpu.reg(0),cpu.reg(13)
-        if (stream.prestart_publication is not None or stream.starts or stream.row_generation
+        prior=None
+        if key.packed > 1:
+            stream.validate_audio_state()
+            prior={n:getattr(stream,n) for n in PRIOR_FIELDS}
+            completed_prior(stream,prior)
+        if (stream.prestart_publication is not None
+                or prior is None and (stream.starts or stream.row_generation)
+                or stream.prestart_setup is not None or stream.prestart_cancel is not None
+                or stream.prestart_released is not None
+                or stream.prestart_cancellations != 0 or stream.prestart_releases != 0
                 or cpu.cpsr & 0x3F != 0x33 or m.u32(0x25D4) != 0x19A0
                 or stack & 3 or int.from_bytes(m.read(stack+40,2),'little') != 0x1922
                 or int.from_bytes(m.read(stack+44,2),'little') != 0x9983
                 or cpu.reg(4) != 0x0307EBA4 or node & 3 or not 0x03000000 <= node <= 0x031FFFE4
+                or m.read(node+27,1) != m.read(0x0307EBA7,1)
                 or m.read(stream.SOURCE,8) != CUE_PACKED_PARAMETERS
                 or key.last_source != CUE_PACKED_PARAMETERS):
             raise Trap('OT715 prestart setup publication lacks its exact native C generation and1922 caller')
         stream.prestart_publication=dict(generation=key.packed,request=m.read(node+27,1)[0],
             node=node,body=m.read(node+6,22),source=CUE_PACKED_PARAMETERS,stack=stack,phase='candidate')
+        if prior is not None:
+            stream.prestart_publication['prior']=prior
         validate_publication(stream)
     elif stream.prestart_publication is not None:
         validate_publication(stream)
@@ -293,6 +439,8 @@ def setup_armed(stream, address):
     allocation = _source(stream, request)
     stream.prestart_setup = dict(generation=key.packed, request=request,
                                  stack=cpu.reg(13), allocation=allocation)
+    if publication_owned and 'prior' in stream.prestart_publication:
+        stream.prestart_setup['prior']=stream.prestart_publication['prior']
     if publication_owned:
         stream.prestart_publication['phase']='consumed'
     # A new original setup owns a later row. An unused older RELEASE witness
@@ -466,7 +614,7 @@ def validate_release(stream, sources, *, wake=False):
     stream._sources(packet, sources, expected)
     candidate, m = stream.prestart_cancel, stream.machine
     if (candidate is None or not candidate['armed'] or candidate['reserved'] or candidate['released']
-            or stream.prestart_setup != {key: candidate[key] for key in ('generation','request','stack','allocation')}
+            or stream.prestart_setup != _setup_fields(candidate)
             or candidate['generation'] <= stream.row_generation
             or m.factory_fallback.key_sound_resources.packed < candidate['generation']
             or stream.prestart_cancellations != stream.prestart_releases
@@ -544,8 +692,7 @@ def configuration_generation(stream):
         owns_release = (not candidate['released'] and stream.inflight in (stream.RELEASE,stream.WAKE_RELEASE)
             and not stream.delivered
             and stream.prestart_cancellations == release_count + 1
-            and stream.prestart_setup == {key: candidate[key] for key in
-                                         ('generation', 'request', 'stack', 'allocation')})
+            and stream.prestart_setup == _setup_fields(candidate))
     else:
         owns_release = (candidate['released'] and stream.inflight is None
             and stream.prestart_setup is None

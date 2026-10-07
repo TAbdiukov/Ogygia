@@ -19,6 +19,8 @@ cleanup, including repeated input and Reset. Home's later power-off file request
 genuinely cancels the earlier cue, then completes its separate native file sound.
 The file wake also follows the [native request counter after Games](docs/devices/alcatel-ot715/ot715-game-exit-shutdown.md),
 including Killer Expo explosion audio before held-C power-off.
+Power-off also retains the [completed C cue after Infrared](docs/devices/alcatel-ot715/ot715-infrared-shutdown.md)
+when a second C hold starts from Home.
 The [native final shutdown command](docs/devices/alcatel-ot715/ot715-shutdown.md)
 lets the phone power off while the host window keeps Reset available. The
 evidence notes distinguish the two sounds and the acoustic model's limits.

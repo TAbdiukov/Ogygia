@@ -98,18 +98,23 @@ def pitch_table(stream):
 def release_proof(stream):
     key,box=stream.guard.key_sound_stream,stream.machine.dsp_mailbox
     token=key.prestart_released
+    prior=token.get('prior') if type(token) is dict else None
+    if prior is not None:
+        from .key_sound_prestart import completed_prior
+        completed_prior(key,prior,reserved=True)
     if (type(token) is not dict or any(token.get(n) is not True
             for n in ('armed','returned','reserved','released'))
             or any(type(token.get(n)) is not int for n in
                    ('generation','request','release_count','deadline','stack','starts'))
-            or (token['generation'],token['release_count'],token['starts']) != (1,1,0)
+            or (token['generation'],token['release_count'],token['starts']) !=
+               ((prior['row_generation']+1,1,prior['starts']) if prior is not None else (1,1,0))
             or not 0 <= token['request'] <= 255
             or not 0 <= token['deadline'] < 0x297000
             or token['stack'] & 3 or not 0x03000000 <= token['stack'] <= 0x031FFFF0
             or type(token.get('allocation')) is not tuple or len(token['allocation']) != 3
             or any(type(p) is not int or p & 3 or not 0x03000000 <= p < 0x03200000
                    for p in token['allocation'])
-            or any(type(n) is not int or n != 0 for n in
+            or any(type(n) is not int or n != (prior['starts'] if prior is not None else 0) for n in
                    (key.starts,key.data_frames,key.replies,key.acknowledgements))
             or type(key.prestart_cancellations) is not int or type(key.prestart_releases) is not int
             or key.prestart_cancellations != key.prestart_releases or key.prestart_releases != 1

@@ -12,12 +12,16 @@ from test_ot715_key_sound_stream import start_request,action
 from test_ot715_radio_start import calibration_start_request
 
 
-def native_publication(m,g,*,returned=True):
-    m._remap_low_ram()
-    m.write(0,m.firmware.data[0x507188:0x567188])
-    r,box=calibration_start_request(m,g)
+def native_publication(m,g,*,returned=True,previous=None,request=None,witness=True):
+    if previous is None:
+        m._remap_low_ram()
+        m.write(0,m.firmware.data[0x507188:0x567188])
+        r,box=calibration_start_request(m,g)
+    else:
+        r,box=previous  # Retain the completed real endpoint predecessor.
     stream=g.key_sound_stream
-    start_request(m,g)
+    request=(1 if previous is None else (stream.request_id+1)&255) if request is None else request
+    start_request(m,g,request_id=request)
     key=m.factory_fallback.key_sound_resources
     key.last_selector=1
     key.last_source=CUE_PACKED_PARAMETERS
@@ -26,7 +30,7 @@ def native_publication(m,g,*,returned=True):
     m.write(node,bytes(28))
     m.write(node+6,bytes.fromhex('1c0014002800092a0000'))
     m.write(0x0307EBE4,b'\xff\xff')
-    m.write(0x0307EBA7,b'\1')
+    m.write(0x0307EBA7,bytes((request,)))
     stack=0x0306EEF0
     m.w32(stack+4,0x03C054E1)
     m.write(stack+40,b'\x22\x19\0\0\x83\x99\0\0')
@@ -43,7 +47,7 @@ def native_publication(m,g,*,returned=True):
         m.cpu.branch(0x03C034C1)
         assert m.run(1,quantum=1000)=='original key publication body'
     finally: m.uc.hook_del(hook)
-    assert stream.prestart_publication['phase']=='candidate'
+    assert stream.prestart_publication['phase']=='candidate' if witness else stream.prestart_publication is None
     m.write(node+5,b'\x80')  # Explicit declared queue owner, not a native send claim.
     if returned:
         m.cpu.branch(0x03C034F3)

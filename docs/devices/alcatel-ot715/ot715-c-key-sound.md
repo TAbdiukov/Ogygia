@@ -595,3 +595,13 @@ driver cache, three publication sources and completed preceding VOX ownership.
 Saved DATA/EOF/cancellation state uses that actual request. See
 [the focused repair and validation](ot715-game-exit-shutdown.md). This does not
 resolve the separate immediate Home cue cancellation.
+
+## Follow-up: power-off after Infrared and a completed C cue
+
+Infrared activation followed by held C to Home completes the generated cue.
+The second Home hold publishes a new native C setup after RF retirement.
+The prestart observer now retains the balanced prior DATA/cleanup ownership
+and actual new publication, supporting its cancellation and the later file
+sound. See [the focused repair and validation](ot715-infrared-shutdown.md).
+The immediate Home cue still follows its native pre-DATA cancellation; this
+change does not substitute the later power-off sound for that cue.

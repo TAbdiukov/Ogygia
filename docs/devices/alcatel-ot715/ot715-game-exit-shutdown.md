@@ -83,12 +83,18 @@ unconditional acknowledgement, synthesized guest result, playback shortcut or
 timer change is introduced. The retained origin keeps its existing three-field
 schema; the earlier canceled1→file2 path remains supported.
 
-The affected code is `src/ot715/melody_stream.py:102` (classification),
-`src/ot715/melody_wake.py:155` (native successor admission), and
-`src/ot715/dsp_mailbox.py:303` (the three-command strobe). Counter ownership
+The affected code is `MelodyStream.is_start` in `src/ot715/melody_stream.py`
+(classification), `validate_start` in `src/ot715/melody_wake.py` (native successor
+admission), and the three-command strobe in `src/ot715/dsp_mailbox.py`. Counter ownership
 comes from original instructions, not a shutdown-wide exception for arbitrary
 IDs. Byte0 is a valid successor of255 and remains owned by the file endpoint;
 it does not restart the separate startup endpoint.
+
+The later [Infrared shutdown repair](ot715-infrared-shutdown.md) additionally
+retains a naturally completed generated C cue before the canceled setup.
+That route uses key generation2/request2 and file request3; this Games capture
+has no preceding generated-key playback and retains its original first-row
+ownership.
 
 ## Evidence and remaining limits
 

@@ -15,8 +15,8 @@ from test_ot715_dsp_stream_guard import execute_original
 from test_ot715_key_sound_stream import source_words
 
 
-def wake_release_request(m,g):
-    stream,r,box=native_publication(m,g)
+def wake_release_request(m,g,*,previous=None):
+    stream,r,box=native_publication(m,g,previous=previous)
     receiver_after_retirement(m,g,stream,r,box)
     assert prestart.setup_armed(stream,0x03CD85E4)
     m.w32(0x03093D74,0x03CD8689)

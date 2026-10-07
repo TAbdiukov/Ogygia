@@ -838,8 +838,13 @@ class KeySoundStream:
             if packet == self.WAKE_RELEASE:
                 token = self.prestart_cancel if self.prestart_cancel is not None else self.prestart_released
                 publication = self.prestart_publication
-                if (not prestart_release or self.starts or type(token) is not dict
+                prior = publication.get('prior') if type(publication) is dict else None
+                if prior is not None:
+                    prestart.completed_prior(self,prior,reserved=True)
+                if (not prestart_release or self.starts != (prior['starts'] if prior is not None else 0)
+                        or type(token) is not dict
                         or type(publication) is not dict or publication.get('phase') != 'consumed'
+                        or token.get('prior') != prior
                         or any(type(token.get(key)) is not int or type(publication.get(key)) is not int
                                for key in ('generation', 'request'))
                         or (token.get('generation'), token.get('request')) !=
