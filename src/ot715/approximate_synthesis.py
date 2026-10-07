@@ -4,8 +4,10 @@ Alcatel's original MSEQ family numbers identify piano, bass, brass and lead
 synthesizer; they do not specify oscillator algorithms. The additive spectra
 and envelopes below are APPROXIMATE compatibility sounds authorized by the
 user, not recovered DSP patches or General MIDI samples. Original event pitch,
-gate, tick, channel volume and velocity are preserved. No recordings, noise,
-device flags, channel defaults or synthetic firmware responses enter here.
+gate, tick, channel volume and velocity are preserved. ROM-selected kit voices
+are delegated to percussion_synthesis, including its original noise basis.
+No field recordings, device flags, channel defaults or synthetic firmware
+responses enter the generator.
 
 Program8 reuses the separately documented empirical startup modal model. Its
 existing short-score renderer remains the exact path for startup-sized scores.
@@ -18,6 +20,7 @@ import math
 import sys
 
 from .sequence import SequenceScore
+from .percussion_synthesis import metadata as percussion_metadata, mix_percussion
 from .synthesis import (REFERENCE_MODE_HZ, STARTUP_PERCUSSION, note_modes,
                         render_sequence)
 
@@ -98,7 +101,10 @@ def _validate(score, sample_rate, pitch_table):
                 raise ValueError('OT715 approximate note has invalid decoded fields')
         if note.start_tick + note.duration_ticks > score.duration_ticks:
             raise ValueError('OT715 approximate note extends past decoded score')
-        instrument_metadata(note.program)
+        if note.instrument is not None:
+            percussion_metadata(note.instrument)
+        else:
+            instrument_metadata(note.program)
 
 
 def render_approximate_sequence(score: SequenceScore, sample_rate: int = 22050,
@@ -113,7 +119,7 @@ def render_approximate_sequence(score: SequenceScore, sample_rate: int = 22050,
     assert firmware completion. Those remain the caller's responsibilities.
     """
     _validate(score, sample_rate, pitch_table)
-    if (all(note.program == 8 for note in score.notes)
+    if (all(note.program == 8 and note.instrument is None for note in score.notes)
             and score.duration_us <= 5_000_000 and len(score.notes) <= 1024):
         return render_sequence(score, sample_rate, pitch_table=pitch_table)
 
@@ -121,6 +127,8 @@ def render_approximate_sequence(score: SequenceScore, sample_rate: int = 22050,
     plans = []
     work = 0
     for note in score.notes:
+        if note.instrument is not None:
+            continue
         if not note.velocity or not note.volume or not note.duration_ticks:
             continue
         start = note.start_tick * score.tick_microseconds / 1_000_000
@@ -169,11 +177,14 @@ def render_approximate_sequence(score: SequenceScore, sample_rate: int = 22050,
                 components.append(Partial(frequency, amplitude,
                     duration * model.decay_fraction / loss, sustain=model.sustain))
         voices.append(Voice(start, duration, attack, release, level, tuple(components)))
-    native = render_additive(voices, sample_rate, score.duration_us)
+    kit_notes = tuple(note for note in score.notes if note.instrument is not None)
+    kit_mix = (mix_percussion(kit_notes, score, sample_rate, pitch_table=pitch_table)
+               if kit_notes else None)
+    native = render_additive(voices, sample_rate, score.duration_us, initial_mix=kit_mix)
     if native is not None:
         return native
 
-    mixed = [0.0] * count
+    mixed = kit_mix if kit_mix is not None else [0.0] * count
     for note, start, duration, release, first_index, last_index, partials in plans:
         level = 12000 * (note.volume / 127) * (note.velocity / 63)
         if note.program == 8:

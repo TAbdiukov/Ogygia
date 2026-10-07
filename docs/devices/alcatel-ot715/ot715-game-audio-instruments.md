@@ -1,6 +1,10 @@
 # Games VOX, instrument and original DSP dependencies
 
 Subsequent original PC Suite evidence identifies GSM-HR and verifies an independent decoder for all 30 VOX resources. See [the current VOX codec proof](ot715-vox-codec.md). The earlier hypotheses below remain an investigation record; they do not describe the current decoder admission.
+Later PC Suite and byte-identical ROM tables also establish the separate
+[channel 9 note-to-instrument dispatch](ot715-rom-percussion-selection.md).
+That result identifies routing and several original parameter blocks; it does
+not imply full DSP ISA or instruction execution has been recovered.
 This investigation uses revision `c777d5893ca9f3b6760eea411bba70f754b69c0e`
 and the external KK188451 image, 6,291,456 bytes, SHA256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.

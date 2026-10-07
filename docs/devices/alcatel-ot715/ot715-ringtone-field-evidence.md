@@ -1,10 +1,20 @@
 # OT715 ringtone acoustic field evidence, 8 October 2026
 
 The supplied recording supports a shared IAL pitch-conversion correction and
-also exposes unresolved SEQ timbre differences. It does not establish a new DSP
-clock, a recovered instrument ROM, or correct sound for every catalogue entry.
+also exposes SEQ instrument-routing and remaining timbre differences. Separate
+manufacturer/firmware evidence now recovers channel 9's original instrument
+selection. Acoustic evidence does not establish a new DSP clock or correct
+sound for every catalogue entry.
 The [46-entry status worksheet](ot715-ringtone-field-status.csv) keeps functional
 coverage separate from acoustic comparisons. Blank numerical fields are unknown.
+The [compact reviewer summary](ot715-ringtone-field-summary.csv) presents the
+same 46 supplied labels with functional scope, acoustic status, pitch/timing,
+missing-part limits and confidence; the detailed worksheet retains all hashes
+and earlier stages.
+The worksheet's `baseline_*`/`revised_*` fields preserve the first repair's
+captures. `candidate1_*` retains a superseded continuation renderer;
+`followup_*` records the subsequent instrument/waveform investigation. A
+functional PCM capture is not an acoustic pass.
 
 ## Source and independent audit
 
@@ -125,9 +135,14 @@ not recovered ROM data, a patent measurement, or a global emulator clock fix.
 It applies by the authentic command path, not by ringtone title. The held-out
 Ring3 results support generalization across notes. Timbre remains approximate.
 For example, Bip bip's strong second harmonic belongs to the observed acoustic
-family; the current filtered-triangle substitute mainly supplies odd harmonics.
+family; the earlier filtered-triangle substitute mainly supplied odd harmonics.
 Aligning the supported base frequency does not establish its waveform or
 instrument fidelity. A missing harmonic is not proof of a dropped voice.
+The continuation now uses a shared [quarter-duty waveform approximation](ot715-ial-waveform.md):
+matched Bip/Film/Mozart windows and both original recording channels support
+even harmonics with weak fourth-multiple partials. Its exact duty, phase and
+amplitudes remain `model_fit`, and the retained raw comparisons expose the
+substantial remaining capture/model differences.
 
 `tone_resources.py` now changes that relation from multiplier 16 to multiplier 32
 **before integer rounding**. The table remains twelve halfwords, derived as
@@ -183,15 +198,15 @@ long-sequence accuracy or wall-clock host performance for all previews. Correct
 local timing alongside the octave mismatch argues against changing the shared
 clock or stretching output audio.
 
-## SEQ checks and unresolved instruments
+## SEQ checks and instrument-routing follow-up
 
-The SEQ approximation policy had a separate routing defect. Jazz's original
+The first SEQ repair addressed a separate routing defect. Jazz's original
 section contains no program-selection command before its channel0 notes92/93.
 The baseline planner supplied decoder-only program8 for that missing initial
 state, so the empirical startup model rendered its first modal line at four
 times the melodic note frequency. The recording instead supports the melodic
-pitch families. `melody_resources.py` now resolves implicit melodic channels
-to an **inferred MSEQ reset program0**, while retaining the separate channel9
+pitch families. `melody_resources.py` resolved implicit melodic channels
+to an **inferred MSEQ reset program0**, initially retaining the unresolved channel9
 percussion policy and every explicit program command. It does not alter the
 firmware section bytes, note pitches, gates or timebase.
 
@@ -223,8 +238,8 @@ audio. Raw same-definition/fixed-scale comparisons and explicit window pairs
 are in ignored `ringtone-acoustic-20261008/comparison-melodic-final/`.
 
 Latinos and Reggae have independently held-out original sections with implicit
-melodic channels. Their revised resolutions use program0 for those channels
-and retain program8 for channel9. Before/after decoded channel, note pitch,
+melodic channels. The first repair used program0 for those channels
+and retained its former program8 placeholder for channel9. Before/after decoded channel, note pitch,
 start, duration, velocity, volume and tick values were compared across all 24
 SEQ resources and remain identical; revised captures use the same existing
 render/mixer path. Held-out resolution support is not full timbre validation.
@@ -248,16 +263,18 @@ Firmware events and the recording distinguish SEQ from the IAL octave problem:
 | `#22_chimeshigh`, program0 pitches84,88,91,96 | Matched selected windows contain strongest peaks near 1046.4,1318.2,1566.7,2092.5 Hz | Consistent with existing SEQ octaves; no common factor-two correction supported |
 | `#23_chimeslow`, program0 pitches72,76,79,84 | Near 524.4,658.8,784.1,1046.6 Hz | Same conclusion over lower notes; 20–90-ms windows contain release overlap and are not hardware stems |
 | `#30_chordhigh`, four simultaneous program0 notes74,78,81,84 | Repeated mixture has families near 588,740,880,1047 Hz and corresponding upper partials | All four requested pitch families are evident; consistent with overlapping notes, not an estimate of physical voice capacity from spectral-line count |
-| `#24_ding`, channel9 pitch81, absent explicit program command; resolved placeholder8 | Repeated [0.80,0.98] / [2.12,2.30] windows have strong inharmonic peaks near 3069 and 3646 Hz, weaker 3535 and 4353 Hz | Current startup-derived two-mode placeholder predicts about3520/8350 Hz; this is a demonstrated approximation mismatch, not an identified hardware patch or evidence for blindly transposing every program8 note |
+| `#24_ding`, channel9 pitch81, absent explicit program command; first-patch placeholder8 | Repeated [0.80,0.98] / [2.12,2.30] windows have strong inharmonic peaks near 3069 and 3646 Hz, weaker 3535 and 4353 Hz | The former startup-derived two-mode placeholder predicted about3520/8350 Hz; this demonstrated approximation mismatch did not identify a hardware patch or justify transposing every program8 note |
 
-Program0/32/56/80 currently resolve to explicitly approximate parameterized
-families. Program8 reuses a separate empirical startup model. None of these
-models is a recovered OT patch. Explicit program8 and implicit channel9
-placeholder8 occur in different original assets and notes; the latter is not a
-measured hardware patch selection. The recording does not establish whether
-hardware uses one transposed model, multiple note-dependent percussion
-resources, or another architecture. No title-based instrument routing or fitted
-per-ringtone/per-note correction table is justified here.
+The first-patch captures used approximate parameterized program0/32/56/80
+families and a separate empirical startup model for program8. Explicit melodic
+program8 and the former channel9 placeholder8 occurred in different original
+assets and notes. The continuation's [original percussion lookup](ot715-rom-percussion-selection.md)
+now proves a separate channel9 selector map, descriptor preset, engine and fixed
+synthesis pitch. The planner reads that authentic data from the external image;
+the former channel9 placeholder is superseded. Rendering fidelity remains a
+separate question, especially where full preset data/algorithms are unresolved.
+The recording alone did not establish this architecture, and no title-based
+instrument routing or per-ringtone correction table is used.
 
 The bounded offline baseline decodes and renders all 24 SEQ and twelve VOX
 resources through existing emulator decoders, voices and mixer. SEQ captures
@@ -267,6 +284,42 @@ requested paths can produce PCM; it does not prove every weak recorded part
 is present or correctly voiced. Untested acoustic mixtures remain uncertain.
 VOX format/codec identity comes from authentic resource and decoder evidence,
 not from animal/speech-like labels or spectral shape.
+
+The continuation's [channel 9 acoustic observations](ot715-channel9-acoustic-observations.md)
+document matched Ding/Latinos modal families, original-channel checks and
+Tada/Claps event timing separately. They constrain the newly investigated
+instrument-selector path without fitting recording coloration into the DSP.
+
+The source-stable final-v5 continuation renders all 24 original SEQ and twelve
+VOX two-pass plans at the same mono rate/gain with the authentic channel9 map.
+An independent per-note audit finds finite nonzero energy for all 464 requested
+kit notes in Ding/Tada/Claps/Latinos/Zouk/Reggae/Bass. Their individual emulator
+contributions exactly reconstruct the actual kit mixer. This rules out a silent
+offline requested path in that run, without claiming hardware stems, physical
+voice allocation, or complete acoustic part coverage.
+
+Ten explicit before/after/repeated/held-out windows show the repaired Ding
+modal family near 3069/3646/3535/2793 Hz and restored broad Tada/Claps structure.
+The reference 4353-Hz Ding line and substantial Tada/Claps raw band/gain
+differences remain unresolved. Neither a full timbral pass nor a new field-fit
+filter is claimed. See the numeric tables, source categories and reproducible
+comparison/voice-audit commands in [the channel9 acoustic note](ot715-channel9-acoustic-observations.md)
+and the [renderer provenance note](ot715-percussion-rendering.md).
+Original resource bytes, descriptors, decoded note fields, controls, timebases
+and transport extents remain invariant. Relative to the first repaired assets,
+exactly seven SEQ PCMs change; the other 17 SEQ and twelve VOX WAVs remain byte
+identical. Drum's original WAV SHA-256 remains
+`d2c37e03ac43781634a8c54b37b3e3b48a3a28d101c7ecdf73281b64d139fef7`.
+The continuation also preserves the independently documented current ten-IAL
+native register/render/stop trials and separate Bip repeat2 completion.
+Its source-stable `native-kit-final-v5/` replay additionally accepts original
+menu requests and matching host PCM for all seven kit resources plus Drum.
+Ding/Tada/Claps complete their original two passes naturally; the other five
+stop through bounded cancellation. Eight native releases/cleanups finish, both
+streaming/playback state roundtrips preserve guest state, and final state is
+idle with no pending reply or output error. Submitted full-plan PCM does not
+prove that a cancelled plan played to its end. The worksheet retains those
+per-entry completion flags and hashes.
 
 ## Drum and C-button provenance retained
 
@@ -329,7 +382,7 @@ pack trees with `FileNotFoundError`, records zero attempted reference accesses
 and exits successfully; evidence remains unchanged on disk. The reference-free
 runtime check therefore does not rely on playing a captured recording.
 
-Final validation selections actually run include 379 OT tests and 283 shared/LG
+First-repair validation selections actually run include 379 OT tests and 283 shared/LG
 tests, with zero skips in both selections, plus a separate 197-test sound/engine
 selection, a 71-test metadata selection and focused five-test comparison/six-test probe selections, also
 with zero skips. These selections overlap and are not summed into a fictitious
@@ -337,6 +390,14 @@ unique-test total. The OT selection includes the retained Drum/C-button sound,
 transport, completion, reset/state and radio lifecycle regressions. All twelve
 VOX and Drum.SEQ baseline/revised offline PCM hashes are identical. Acoustic
 model correctness remains separate from these functional checks.
+
+The continuation's protected C/Drum, IAL and related sound selection actually
+ran 570 tests with zero skips or failures. Its final-v5 offline render additionally
+denied five external reference roots and recorded zero attempted file opens,
+metadata checks or directory listings. The percussion comparator's four tests
+ran separately with NumPy/SciPy installed; the independent 464-note audit is a
+reported generator check rather than a unit-test count. These scopes overlap
+other selections and must not be summed as distinct test coverage.
 
 Raw field recordings, decoded reference audio, plots, arrays, debug stems,
 firmware, NVRAM and captures remain external or ignored development fixtures.
@@ -444,3 +505,80 @@ in a71-test selection. The separate five acoustic-analysis tests ran in the
 analysis environment; default environments may skip them when NumPy/SciPy are
 absent. The earlier shared selection's three missing-OT-firmware skips were
 resolved by rerunning with both external-image variables:283 passed, zero skips.
+
+## Final continuation regression, 8 October 2026
+
+The final production source and rebuilt optional arithmetic helper were tested
+with both external firmware images. The main suite's 8,350 collected cases ran
+in four disjoint file partitions, whose union was checked against collection.
+All four partitions completed within their bounds without production source
+changes. The original results and subsequent exact-case reruns are retained;
+this was not a single all-passing initial run.
+
+| Coverage | Actual result |
+| --- | --- |
+| Initial four-partition main suite | 8,316 passed, 29 skipped, 5 failed |
+| Three corrected OT assertions, original emulated budgets | 3 passed on exact-case reruns |
+| Two unchanged LG preview cases, original deadlines, idle rerun | 2 passed |
+| Final unique main-suite cases after those reruns | 8,321 passed, 29 skipped, zero unresolved failures |
+| Three optional acoustic-analysis modules in the analysis environment | 27 passed, zero skipped |
+| Combined unique coverage | 8,348 passed, 29 skipped, zero unresolved failures |
+
+The three OT failures were stale whole-ROM assertions in the DSP boot, delayed
+frame-timer and scheduler-observer tests. All preceding functional assertions
+passed. Each failure also reproduced at archived pre-sound-patch HEAD
+`b4f3bdb`, with its original test and budget. The existing factory fallback
+deliberately supplies immutable virtual data in the erased last 8 KiB; these
+tests now use the existing full virtual-NOR verification helper while retaining
+physical-image equality. No boot, timer, scheduler, overlay or sound production
+behavior was changed to satisfy them. The original 3,000/6,000-quanta budgets
+and scheduler's 10,000 ticks with quantum 1,000 remain. See
+[virtual factory validation](ot715-virtual-battery.md).
+
+The two LG preview failures exhausted their existing host-wall diagnostic
+deadlines while the CPU-heavy partitions and archived-baseline proofs competed.
+Both unchanged exact tests passed sequentially after those jobs ended, in
+93.44 seconds together. Neither LG production behavior nor any deadline was
+changed. Composer completed all twelve steps; the ringtone trial completed
+eight repaired-mode steps and confirmed the existing three-step strict-mode
+diagnostic. The initial failures remain in the logs rather than being counted
+as passes from the original run.
+
+The 29 main-suite skips are 23 deliberately selected Python-backend cases for
+native-only grouped-pending/sparse-hook exports, and six Windows symlink cases
+blocked by host privilege (WinError 1314). Corresponding native export cases
+ran. The normal environment also collection-skips three analysis modules when
+NumPy is absent; all 27 of their cases ran separately with NumPy/SciPy and are
+included only once in the combined count. No external-firmware check skipped
+for a missing firmware variable.
+
+Protected C-button/Drum completion, cleanup, retrigger, stop, state and IAL
+regressions are included in this coverage, as are other device and unified
+window tests. The final Drum PCM/WAV invariants and reference-absence native
+trial are documented in [kit rendering](ot715-percussion-rendering.md).
+Functional coverage remains distinct from the acoustic findings and unresolved
+physical timbres in the two 46-entry tables above.
+
+Reproduce the same suite serially with external images and the rebuilt helper;
+serial execution avoids contention between firmware diagnostics with fixed
+host-wall budgets:
+
+```powershell
+$env:OT715_FIRMWARE='C:\firmware\ot715.dat'
+$env:W5200_FIRMWARE='C:\firmware\w5200.bif'
+.venv/Scripts/python.exe -m pytest -p no:faulthandler tests -q -ra
+
+# Optional analysis interpreter with NumPy/SciPy and pytest/Unicorn available.
+C:/Python/python.exe -m pytest -p no:faulthandler `
+  tests/test_ot715_c_sound_analysis.py `
+  tests/test_ot715_percussion_comparison.py `
+  tests/test_ot715_ringtone_comparison.py -q -ra
+```
+
+Actual partition manifests, collection, original failures, baseline proofs,
+reruns and aggregate checks are development artifacts under
+`artifacts/devices/alcatel-ot715/ringtone-followup-20261008/full-regression/`.
+`coverage-final-verified.json` records the disjoint-union check and all outcomes;
+the archived-baseline summary is separately retained under
+`artifacts/shared/ot715-boot-timer-head-b4f3bdb/`. These logs and external inputs
+are ignored, not build or ordinary-test dependencies.

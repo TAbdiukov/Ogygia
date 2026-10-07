@@ -36,16 +36,17 @@ def instrument(channel, program):
     return (program << 9) | (channel << 5) | 3
 
 
-def test_melodic_reset_is_piano_and_unknown_percussion_selection_stays_explicit():
+def test_melodic_reset_is_piano_and_percussion_requires_separate_rom_resolution():
     body = words(volume(0), volume(1), volume(9), *note(0, 92), *note(1, 59),
                  *note(9, 81), 0x01FE)
     score, assumptions = _approximate_score(body, 1000)
     assert [(n.channel, n.program, n.pitch) for n in score.notes] == [
-        (0, 0, 92), (1, 0, 59), (9, 8, 81)]
+        (0, 0, 92), (1, 0, 59), (9, 0, 81)]
     assert any('Channel 0' in text and 'MSEQ' in text and 'program 0' in text
                for text in assumptions)
-    assert any('Channel 9' in text and 'unknown' in text and 'program 8' in text
+    assert any('Channel 9' in text and 'ROM percussion' in text and 'context 0' in text
                for text in assumptions)
+    assert score.notes[-1].instrument is None  # Raw decoder has no firmware table.
     assert [(control.opcode, control.argument) for control in score.controls] == [
         (4, 50 << 4), (4, (50 << 4) | 1), (4, (50 << 4) | 9)]
     # Decoder defaults never grant the strict decoder permission to assume them.
@@ -114,8 +115,9 @@ def test_external_implicit_melodic_channels_resolve_once_without_altering_firmwa
         catalogue, filename, channels):
     decoded = plan(catalogue, filename)
     assert decoded.source_body == decoded.section_data[:-2] + decoded.section_data
-    assert {n.channel for n in decoded.score.notes if n.program == 0} == channels
-    assert all(n.program == 8 for n in decoded.score.notes if n.channel == 9)
+    assert {n.channel for n in decoded.score.notes if n.program == 0 and n.instrument is None} == channels
+    assert all(n.program == 0 and n.instrument.kind == 'rom_percussion'
+               for n in decoded.score.notes if n.channel == 9)
     assert all(n.program == 0 for n in decoded.score.notes if n.channel in channels)
     assert not any(c.opcode == 3 for c in decoded.score.controls)
 

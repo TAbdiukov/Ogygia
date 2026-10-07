@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 from array import array
-from dataclasses import replace
+from dataclasses import asdict, replace
 import hashlib
 import json
 from pathlib import Path
@@ -53,7 +53,17 @@ def pcm_metrics(pcm):
 
 
 def source_identity():
-    paths = sorted((ROOT / 'src').rglob('*.py')) + [Path(__file__).resolve()]
+    paths = sorted((ROOT / 'src').rglob('*.py')) + [Path(__file__).resolve(),
+        ROOT / 'src/w5200/native/hooks.c']
+    # Fingerprint the arithmetic image selected by the optional loader's path
+    # priority without loading it merely to make a report. Its absence is a
+    # valid Python-fallback configuration, never a zero or invented hash.
+    candidates = (ROOT / 'src/phoneemu/native/w5200_native.dll',
+                  ROOT / 'src/w5200/native/w5200_native.dll',
+                  ROOT / 'build/native/w5200_native.dll')
+    native = next((path for path in candidates if path.is_file()), None)
+    if native is not None:
+        paths.append(native)
     return dict(revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'],
         cwd=ROOT, text=True).strip(), hashes={str(path.relative_to(ROOT)):
             digest(path.read_bytes()) for path in paths})
@@ -67,6 +77,7 @@ def preview_descriptor(source, format_id, repeats):
 def voice_metadata(score, sample_rate, *, source_body=None):
     """Requested/resolved events; host allocator is the independent-note model."""
     from ot715.approximate_synthesis import instrument_metadata
+    from ot715.percussion_synthesis import metadata as percussion_metadata
     original_notes = None
     if source_body is not None:
         from inspect_ot715_ringtones import inspect_commands
@@ -86,13 +97,15 @@ def voice_metadata(score, sample_rate, *, source_body=None):
         start_us = note.start_tick * score.tick_microseconds
         gate_us = (note.start_tick + note.duration_ticks) * score.tick_microseconds
         audible = bool(note.volume and note.velocity and note.duration_ticks)
-        notes.append(dict(voice=index, **vars(note), start_us=start_us, gate_us=gate_us,
+        notes.append(dict(voice=index, **asdict(note), start_us=start_us, gate_us=gate_us,
             start_frame=round(start_us * sample_rate / 1_000_000),
             gate_frame=round(gate_us * sample_rate / 1_000_000),
             requested_program=requested_program, resolved_program=note.program,
             instrument_resolution=resolution,
             requested_volume=None if requested is None else requested['volume'],
-            resolved_volume=note.volume, resolved_instrument=instrument_metadata(note.program),
+            resolved_volume=note.volume,
+            resolved_instrument=(instrument_metadata(note.program) if note.instrument is None else
+                                 percussion_metadata(note.instrument)),
             decoded=True, dispatch_scope='offline score renderer',
             render_requested=audible, independent_voice_model=True,
             silent_reason=None if audible else 'zero volume/velocity/duration',

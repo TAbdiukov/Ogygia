@@ -7,6 +7,7 @@ device retains its original complete Python renderer. This is host computation,
 never a source of IRQs, completion deadlines or physical clock conclusions.
 """
 import ctypes
+from array import array
 from dataclasses import dataclass
 from functools import lru_cache
 import math
@@ -73,13 +74,15 @@ def _extent(voice, rate, frames):
     return first, min(frames, round((voice.start + voice.gate + voice.release * 8) * rate))
 
 
-def render_additive(voices, sample_rate, duration_us):
+def render_additive(voices, sample_rate, duration_us, *, initial_mix=None):
     """Return bounded signed16 LE PCM, or None when the optional DLL is absent.
 
     Each partial's amplitude is multiplied by sustain plus an exponential decay
     that begins after hold. Every voice has a linear capped attack and an
     exponential release after its gate. Overlapping voices accumulate in double
-    precision; only the final output saturates. The model/values belong to the
+    precision; only the final output saturates. An optional wide initial_mix
+    supplies other generated voices before that same final quantization.
+    The model/values belong to the
     caller, not this generic arithmetic layer.
     """
     if (type(sample_rate) is not int or not 8000 <= sample_rate <= 96000
@@ -88,6 +91,10 @@ def render_additive(voices, sample_rate, duration_us):
     if not isinstance(voices, (tuple, list)) or len(voices) > 4096:
         raise ValueError('Additive rendering requires at most 4096 voices')
     frames = round(duration_us * sample_rate / 1_000_000)
+    if initial_mix is not None and (not isinstance(initial_mix, array)
+            or initial_mix.typecode != 'd' or len(initial_mix) != frames
+            or any(not math.isfinite(v) or abs(v) > 2**31 for v in initial_mix)):
+        raise ValueError('Additive initial mix requires bounded finite double samples')
     work, plans = 0, []
     for voice in voices:
         if not isinstance(voice, Voice):
@@ -116,7 +123,8 @@ def render_additive(voices, sample_rate, duration_us):
     library = _library()
     if library is None:
         return None
-    mixed = (ctypes.c_double * frames)()
+    mixed = ((ctypes.c_double * frames)() if initial_mix is None else
+             (ctypes.c_double * frames).from_buffer_copy(initial_mix))
     step = 1 / sample_rate
     for voice, first, last in plans:
         # Rounded clip length can precede a fractional onset by one sample.

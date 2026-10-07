@@ -531,6 +531,49 @@ __declspec(dllexport) int phoneemu_audio_quantize(const double *input, short *ou
     return 0;
 }
 
+/* Optional wide-float band-limited reconstruction. Python supplies a bounded
+ * analytic interpolation kernel; no waveform, device data, clock, guest state
+ * or completion policy belongs to this arithmetic helper. Source extension is
+ * zero and exact integer positions preserve their original samples. ABI1 and
+ * all existing observer/audio entry points retain their preceding behavior. */
+__declspec(dllexport) int phoneemu_audio_reconstruct(
+    const double *source, u32 source_frames, const double *kernels,
+    u32 phase_count, u32 radius, double origin, double step,
+    double *output, u32 frames)
+{
+    u32 n, tap, taps = 2 * radius;
+    if (!source || !kernels || !output || source_frames > 5760002
+            || phase_count < 2 || phase_count > 4096 || !radius || radius > 64
+            || frames > 5760000 || (u64)frames * taps > 737280000
+            || !(origin >= -5760002 && origin <= 5760002)
+            || !(step >= 0 && step <= 16)) return 1;
+    for (n = 0; n < frames; ++n) {
+        double position = origin + (double)n * step;
+        double value = 0;
+        u32 left, phase;
+        const double *weights;
+        if (!(position >= 0 && position < source_frames)) {
+            output[n] = 0;
+            continue;
+        }
+        left = (u32)position;
+        phase = (u32)((position - left) * phase_count + .5);
+        if (phase == phase_count) { ++left; phase = 0; }
+        if (!phase) {
+            output[n] = left < source_frames ? source[left] : 0;
+            continue;
+        }
+        weights = kernels + (u64)phase * taps;
+        for (tap = 0; tap < taps; ++tap) {
+            int index = (int)left - (int)radius + 1 + (int)tap;
+            if (index >= 0 && (u32)index < source_frames)
+                value += source[index] * weights[tap];
+        }
+        output[n] = value;
+    }
+    return 0;
+}
+
 /* Host-only SDL_mixer effect. Gain is continuous across callback blocks, rather
  * than SDL's blockwise fade steps. No Python/GIL, allocation, mixer lock or
  * guest state is touched on the audio thread. Existing DLL ABI is unchanged.

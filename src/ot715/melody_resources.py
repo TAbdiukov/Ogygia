@@ -15,11 +15,12 @@ remain unsupported under either policy.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import struct
 
 from .sequence import MAX_BYTES, SequenceScore, decode_sequence
+from .instrument_resources import InstrumentResources
 
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
@@ -28,7 +29,7 @@ BANK_ADDRESS, CATALOGUE_ADDRESS = 0x03AFB644, 0x03B3DE50
 CATALOGUE_COUNT_ADDRESS = 0x03B3DE4C
 RECORD_BYTES, TRANSPORT_CHUNK_BYTES = 56, 14
 APPROXIMATE_PROGRAMS = frozenset((0, 8, 32, 56, 80))
-MELODIC_RESET_POLICY = 'mseq-melodic-reset-piano-v1'
+MELODIC_RESET_POLICY = 'mseq-melodic-reset-piano-rom-kit-v2'
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,7 @@ class MelodyPlan:
 
     @property
     def programs(self):
-        return tuple(sorted({note.program for note in self.score.notes}))
+        return tuple(sorted({note.program for note in self.score.notes if note.instrument is None}))
 
     def metadata(self):
         return dict(source=self.source, source_kind=self.source_kind, format_id=self.format_id,
@@ -79,6 +80,9 @@ class MelodyPlan:
                     transport_bytes=len(self.transport_data),
                     transport_padding_bytes=len(self.transport_data) - len(self.source_body),
                     programs=self.programs, approximate=self.approximate,
+                    instrument_resolutions=[asdict(instrument) for instrument in
+                        sorted({note.instrument for note in self.score.notes if note.instrument},
+                               key=lambda value: (value.selector, value.synthesis_pitch, value.map_address))],
                     approximations=self.approximations,
                     duration_us=self.score.duration_us, notes=len(self.score.notes),
                     polyphony=self.score.polyphony)
@@ -118,8 +122,9 @@ def _approximate_score(body, tick_microseconds):
     retain the explicitly reported approximation until an original change.
     Alcatel MSEQ section 4.1.3.3 specifies the usual melodic reset as classic
     piano; independent Jazz/Latinos/Reggae field events corroborate that routing.
-    Channel 9's unselected instrument state is still unresolved and retains its
-    separately reported placeholder. See ot715-melodic-reset-selection.md.
+    Channel 9's instrument is resolved separately from the original ROM kit
+    map by the image-bound planner. Its decoder-only program context is not a
+    melodic patch request. See ot715-rom-percussion-selection.md.
     """
     words = struct.unpack(f'<{len(body) // 2}H', body)
     instruments, volumes = set(), set()
@@ -146,10 +151,11 @@ def _approximate_score(body, tick_microseconds):
             volumes.add(channel)
     prefix, approximations = [], []
     for channel in sorted(missing_instruments):
-        program = 8 if channel == 9 else 0
+        program = 0
         prefix.append((program << 9) | (channel << 5) | 3)
         if channel == 9:
-            approximations.append(f'Channel {channel} initial instrument unknown; decoder-only program 8 approximation')
+            approximations.append(f'Channel {channel} has no melodic program request; '
+                'decoder-only context 0 requires original ROM percussion resolution')
         else:
             approximations.append(f'Channel {channel} initial instrument unknown; '
                 'inferred MSEQ melodic reset program 0; decoder-only approximation')
@@ -168,6 +174,7 @@ class MelodyResources:
         if not isinstance(raw, bytes) or sha256(raw).hexdigest() != EXPECTED_SHA256:
             raise ValueError('OT715 melody admission requires the exact original image SHA256')
         self.raw = raw
+        self.instruments = InstrumentResources(raw)
         header = _read(raw, BANK_ADDRESS, 8)
         if header[:4] != bytes((0xA3, 0, 3, 0x10)):
             raise ValueError('OT715 melody A3 bank header differs')
@@ -232,8 +239,13 @@ class MelodyResources:
         else:
             score = decode_sequence(body, tick_microseconds=tick_microseconds)
             approximations = []
-        programs = {control.argument >> 4 for control in score.controls if control.opcode == 3}
-        programs.update(note.program for note in score.notes)
+        score = replace(score, notes=tuple(self.instruments.resolve(note) for note in score.notes))
+        # The original channel9 dispatch does not consult a melodic program.
+        # Preserve such commands in the trace, while checking programs actually
+        # used by the melodic path rather than rejecting an ignored selection.
+        programs = {control.argument >> 4 for control in score.controls
+                    if control.opcode == 3 and control.argument & 15 != 9}
+        programs.update(note.program for note in score.notes if note.instrument is None)
         supported = APPROXIMATE_PROGRAMS if approximate else {8}
         if not programs.issubset(supported):
             raise ValueError(f'OT715 melody instrument programs are unsupported under this policy: {sorted(programs)}')

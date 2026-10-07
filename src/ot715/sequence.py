@@ -53,6 +53,26 @@ def decode_pitch_table(data: bytes) -> tuple[float, ...]:
 
 
 @dataclass(frozen=True)
+class SequenceInstrument:
+    """ROM instrument identity resolved separately from requested note fields.
+
+    Channel 9 uses an original note-selector table rather than a melodic
+    program. These fields describe that lookup, not an acoustic fit or a
+    promise that the renderer executes the original DSP algorithm.
+    """
+    kind: str
+    selector: int
+    preset_id: int
+    engine: int
+    synthesis_pitch: int
+    descriptor_address: int
+    map_address: int
+    parameter_address: int | None = None
+    parameters: tuple[int, ...] = ()
+    noise_basis: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class SequenceNote:
     channel: int
     pitch: int
@@ -61,6 +81,7 @@ class SequenceNote:
     velocity: int
     start_tick: int
     duration_ticks: int  # Absolute-timebase ticks: native gate operand * active RTB.
+    instrument: SequenceInstrument | None = None
 
     @property
     def family(self):

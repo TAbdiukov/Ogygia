@@ -64,7 +64,9 @@ This permits native gain initialization; it is not a measured acoustic gain.
 Host output follows committed `0600B000` note/rest/disable writes. Frequency
 is calculated by inverting the original divider equation; duration follows
 the native countdown and board frame period. The waveform is an explicitly
-approximate filtered triangle. Electrical PWM shape, analogue filtering,
+approximate [quarter-duty pulse](ot715-ial-waveform.md), constrained by shared
+even-partial and fourfold-null patterns across matched recorded notes.
+Electrical PWM shape, analogue filtering,
 speaker response, physical gain and phase behaviour at register retuning
 remain unknown. The host master volume remains a host setting.
 

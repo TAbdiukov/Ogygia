@@ -52,20 +52,22 @@ it per channel. Strict decoding continues to reject absent instrument state.
 The defaults are decoder context only: synthetic prefix controls are removed
 from score metadata and never enter RAM, files or DSP transport.
 
-Channel 9's unselected route is unresolved. Ding, Tada, Claps and the channel 9
-parts of Latinos, Zouk, Reggae and Bass still retain their reported program 8
-placeholder. Ding and Claps have clear acoustic mismatches, but this change
-does not assign an authentic percussion map or reproduce their recordings.
-The MSEQ description's MIDI channel reference does not by itself recover a
-handset drum kit. The program 8 model is still used unchanged when explicitly
-requested, including Notify, Drum and Circus. The separately fitted immediate
+At this initial melodic correction, channel 9's unselected route remained
+unresolved and retained the reported program 8 placeholder. A subsequent
+[original manufacturer and ROM lookup](ot715-rom-percussion-selection.md)
+establishes its separate note-selected kit routing, including Ding and Claps;
+that evidence supersedes the placeholder. The MSEQ description's MIDI channel
+reference alone did not establish this mapping. The program 8 model is still
+used unchanged when explicitly requested on melodic channels, including
+Notify, Drum and Circus. The separately fitted immediate
 C cue retains source `ot715-c-drum-field-001`; it is not this recording's Drum
 excerpt. Drum is a regression target only.
 
-The new `mseq-melodic-reset-piano-v1` archive policy prevents loading cached
+The initial `mseq-melodic-reset-piano-v1` archive policy prevented loading cached
 plans from the preceding implicit program 8 context. It does not change native
 completion, emulated time or host audio rate. Fresh state captures should be
-used with the corrected policy.
+used with the corrected policy. The ROM kit resolution advances the policy to
+`mseq-melodic-reset-piano-rom-kit-v2` and rejects the earlier cached plans too.
 
 ## Reproduction and tests
 

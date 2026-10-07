@@ -12,6 +12,31 @@ probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
 
 
+def test_capture_identity_guards_native_arithmetic_and_loader_priority(tmp_path, monkeypatch):
+    monkeypatch.setattr(probe, 'ROOT', tmp_path)
+    script = tmp_path / 'probe.py'
+    script.write_bytes(b'probe')
+    monkeypatch.setattr(probe, '__file__', str(script))
+    monkeypatch.setattr(probe.subprocess, 'check_output', lambda *a, **kw: 'revision\n')
+    source = tmp_path / 'src/w5200/native/hooks.c'
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b'arithmetic')
+    build = tmp_path / 'build/native/w5200_native.dll'
+    build.parent.mkdir(parents=True)
+    build.write_bytes(b'built-image')
+    first = probe.source_identity()['hashes']
+    assert first[str(source.relative_to(tmp_path))] == probe.digest(b'arithmetic')
+    assert first[str(build.relative_to(tmp_path))] == probe.digest(b'built-image')
+    build.write_bytes(b'rebuilt-image')
+    assert probe.source_identity()['hashes'] != first
+    packaged = tmp_path / 'src/phoneemu/native/w5200_native.dll'
+    packaged.parent.mkdir(parents=True)
+    packaged.write_bytes(b'packaged-image')
+    selected = probe.source_identity()['hashes']
+    assert selected[str(packaged.relative_to(tmp_path))] == probe.digest(b'packaged-image')
+    assert str(build.relative_to(tmp_path)) not in selected
+
+
 def test_voice_frames_use_absolute_emulated_times_without_note_rounding_drift():
     notes = tuple(SequenceNote(2, 69, 32, 127, 63, index, 1) for index in range(100))
     score = SequenceScore(notes, (), 5208, 100, 1)

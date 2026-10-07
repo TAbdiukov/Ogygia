@@ -1,0 +1,279 @@
+[
+  {
+    "clip_id": "37_bip_bip",
+    "reference_interval_s": [
+      0.65,
+      0.78
+    ],
+    "reference_partial_hz": 830.3,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/native-ial-pulse-completion/submission-00000.wav",
+    "candidate_interval_s": [
+      0.065,
+      0.195
+    ],
+    "candidate_partial_hz": 830.352580480327,
+    "harmonic_count": 12,
+    "stage": "quarter-duty pulse; clean current native",
+    "descriptor": "11a3a39001000002ffff0100",
+    "register": 40597,
+    "emulated_ticks": 15672,
+    "native_global_source_changed": false,
+    "ial_source_unchanged": true,
+    "reasoning": "Original IAL command correspondence plus inspected sustained harmonic family. One capture session; ratios include speaker/microphone/codec response. No response EQ or per-note fit.",
+    "evidence_id": "ot715-ringtones-field-001#37_bip_bip",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Bip bip"
+  },
+  {
+    "clip_id": "37_bip_bip",
+    "reference_interval_s": [
+      2.4,
+      2.53
+    ],
+    "reference_partial_hz": 830.3,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/native-ial-pulse-completion/submission-00004.wav",
+    "candidate_interval_s": [
+      0.065,
+      0.195
+    ],
+    "candidate_partial_hz": 830.352580480327,
+    "harmonic_count": 12,
+    "stage": "quarter-duty pulse; clean current native",
+    "descriptor": "11a3a39001000002ffff0100",
+    "register": 40597,
+    "emulated_ticks": 18728,
+    "native_global_source_changed": false,
+    "ial_source_unchanged": true,
+    "reasoning": "Original IAL command correspondence plus inspected sustained harmonic family. One capture session; ratios include speaker/microphone/codec response. No response EQ or per-note fit.",
+    "evidence_id": "ot715-ringtones-field-001#37_bip_bip",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Bip bip"
+  },
+  {
+    "clip_id": "39_ring2",
+    "reference_interval_s": [
+      0.185,
+      0.225
+    ],
+    "reference_partial_hz": 2966,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/native-ial-pulse-final/submission-00066.wav",
+    "candidate_interval_s": [
+      0.015,
+      0.055
+    ],
+    "candidate_partial_hz": 2965.3284671532847,
+    "harmonic_count": 12,
+    "stage": "quarter-duty pulse; clean current native",
+    "descriptor": "13a3a39001000002ffff0100",
+    "register": 34961,
+    "emulated_ticks": 40088,
+    "native_global_source_changed": false,
+    "ial_source_unchanged": true,
+    "reasoning": "Original IAL command correspondence plus inspected sustained harmonic family. One capture session; ratios include speaker/microphone/codec response. No response EQ or per-note fit.",
+    "evidence_id": "ot715-ringtones-field-001#39_ring2",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Ring2"
+  },
+  {
+    "clip_id": "40_ring3",
+    "reference_interval_s": [
+      0.59,
+      0.625
+    ],
+    "reference_partial_hz": 2351,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/native-ial-pulse-final/submission-00076.wav",
+    "candidate_interval_s": [
+      0.015,
+      0.05
+    ],
+    "candidate_partial_hz": 2351.6642547033284,
+    "harmonic_count": 12,
+    "stage": "quarter-duty pulse; clean current native",
+    "descriptor": "14a3a39001000002ffff0100",
+    "register": 35533,
+    "emulated_ticks": 44136,
+    "native_global_source_changed": false,
+    "ial_source_unchanged": true,
+    "reasoning": "Original IAL command correspondence plus inspected sustained harmonic family. One capture session; ratios include speaker/microphone/codec response. No response EQ or per-note fit.",
+    "evidence_id": "ot715-ringtones-field-001#40_ring3",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Ring3"
+  },
+  {
+    "clip_id": "42_film",
+    "reference_interval_s": [
+      0.7,
+      0.85
+    ],
+    "reference_partial_hz": 415,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/native-ial-pulse-final/submission-00087.wav",
+    "candidate_interval_s": [
+      0.065,
+      0.215
+    ],
+    "candidate_partial_hz": 415.0702426564496,
+    "harmonic_count": 12,
+    "stage": "quarter-duty pulse; clean current native",
+    "descriptor": "16a3a39001000002ffff0100",
+    "register": 48429,
+    "emulated_ticks": 48200,
+    "native_global_source_changed": false,
+    "ial_source_unchanged": true,
+    "reasoning": "Original IAL command correspondence plus inspected sustained harmonic family. One capture session; ratios include speaker/microphone/codec response. No response EQ or per-note fit.",
+    "evidence_id": "ot715-ringtones-field-001#42_film",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Film"
+  },
+  {
+    "clip_id": "42_film",
+    "reference_interval_s": [
+      1.04,
+      1.18
+    ],
+    "reference_partial_hz": 523,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/native-ial-pulse-final/submission-00089.wav",
+    "candidate_interval_s": [
+      0.065,
+      0.205
+    ],
+    "candidate_partial_hz": 523.0125523012553,
+    "harmonic_count": 12,
+    "stage": "quarter-duty pulse; clean current native",
+    "descriptor": "16a3a39001000002ffff0100",
+    "register": 45197,
+    "emulated_ticks": 48745,
+    "native_global_source_changed": false,
+    "ial_source_unchanged": true,
+    "reasoning": "Original IAL command correspondence plus inspected sustained harmonic family. One capture session; ratios include speaker/microphone/codec response. No response EQ or per-note fit.",
+    "evidence_id": "ot715-ringtones-field-001#42_film",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Film"
+  },
+  {
+    "clip_id": "44_mozart",
+    "reference_interval_s": [
+      0.98,
+      1.1
+    ],
+    "reference_partial_hz": 2093,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/native-ial-pulse-final/submission-00095.wav",
+    "candidate_interval_s": [
+      0.08,
+      0.2
+    ],
+    "candidate_partial_hz": 2094.0721649484535,
+    "harmonic_count": 12,
+    "stage": "quarter-duty pulse; clean current native",
+    "descriptor": "18a3a39001000002ffff0100",
+    "register": 35873,
+    "emulated_ticks": 52280,
+    "native_global_source_changed": false,
+    "ial_source_unchanged": true,
+    "reasoning": "Original IAL command correspondence plus inspected sustained harmonic family. One capture session; ratios include speaker/microphone/codec response. No response EQ or per-note fit.",
+    "evidence_id": "ot715-ringtones-field-001#44_mozart",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Mozart"
+  },
+  {
+    "clip_id": "37_bip_bip",
+    "reference_interval_s": [
+      0.65,
+      0.78
+    ],
+    "reference_partial_hz": 830.3,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/final-ial-diagnostics/submission-00001.wav",
+    "candidate_interval_s": [
+      0.065,
+      0.195
+    ],
+    "candidate_partial_hz": 830.352580480327,
+    "harmonic_count": 12,
+    "stage": "triangle; native before waveform change",
+    "descriptor": "11a3a39001000002ffff0100",
+    "register": 40597,
+    "emulated_ticks": 15672,
+    "native_global_source_changed": false,
+    "reasoning": "Same revised octave and original native register note; pre-waveform capture.",
+    "evidence_id": "ot715-ringtones-field-001#37_bip_bip",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Bip bip"
+  },
+  {
+    "clip_id": "39_ring2",
+    "reference_interval_s": [
+      0.185,
+      0.225
+    ],
+    "reference_partial_hz": 2966,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/final-ial-diagnostics/submission-00008.wav",
+    "candidate_interval_s": [
+      0.015,
+      0.055
+    ],
+    "candidate_partial_hz": 2965.3284671532847,
+    "harmonic_count": 12,
+    "stage": "triangle; native before waveform change",
+    "descriptor": "13a3a39001000002ffff0100",
+    "register": 34961,
+    "emulated_ticks": 21240,
+    "native_global_source_changed": false,
+    "reasoning": "Same revised octave and original native register note; pre-waveform capture.",
+    "evidence_id": "ot715-ringtones-field-001#39_ring2",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Ring2"
+  },
+  {
+    "clip_id": "40_ring3",
+    "reference_interval_s": [
+      0.59,
+      0.625
+    ],
+    "reference_partial_hz": 2351,
+    "candidate_wav": "artifacts/devices/alcatel-ot715/ringtone-field-20261008/final-ial-diagnostics/submission-00021.wav",
+    "candidate_interval_s": [
+      0.015,
+      0.05
+    ],
+    "candidate_partial_hz": 2351.6642547033284,
+    "harmonic_count": 12,
+    "stage": "triangle; native before waveform change",
+    "descriptor": "14a3a39001000002ffff0100",
+    "register": 35533,
+    "emulated_ticks": 26760,
+    "native_global_source_changed": false,
+    "reasoning": "Same revised octave and original native register note; pre-waveform capture.",
+    "evidence_id": "ot715-ringtones-field-001#40_ring3",
+    "source_id": "ot715-ringtones-field-001",
+    "source_sha256": "cc28b7c9470ebf16422cfdf0b8a27b3be5fcf89440b60887841559e11a4fab83",
+    "source_classification": "hardware_field_recording",
+    "scope": "acoustic output; this child is a derivative of one capture session",
+    "playlist_label": "Ring3"
+  }
+]

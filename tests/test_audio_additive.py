@@ -1,5 +1,6 @@
 """Native arithmetic equivalence, bounds and complete optional fallback."""
 import ctypes
+from array import array
 from dataclasses import replace
 import math
 import os
@@ -10,6 +11,31 @@ import pytest
 
 from phoneemu.audio import additive as module
 from phoneemu.audio.additive import Partial, Voice, render_additive
+
+
+def test_external_generated_mix_keeps_wide_cancellation_until_final_quantization(native):
+    rate, duration = 8000, 100000
+    voice = Voice(0, .08, .001, .005, 32000, (Partial(200, 2, .1, sustain=1),))
+    initial = array('d')
+    for i in range(round(duration * rate / 1_000_000)):
+        time = i / rate
+        envelope = min(1., time / voice.attack)
+        if time > voice.gate:
+            envelope *= math.exp(-(time - voice.gate) / voice.release)
+        signal = 64000 * envelope * math.sin(math.tau * 200 * time)
+        initial.append(30000 - signal)
+    assert max(initial) > 32767 and min(initial) < -32768
+    result = memoryview(render_additive((voice,), rate, duration, initial_mix=initial)).cast('h')
+    assert max(abs(value - 30000) for value in result) <= 1
+
+
+@pytest.mark.parametrize('initial', [[], array('f', [0.]*800),
+                                   array('d', [math.nan]*800),
+                                   array('d', [float('inf')]*800),
+                                   array('d', [2.**32]*800), array('d', [0.]*799)])
+def test_invalid_external_wide_mix_rejected_before_native_work(initial):
+    with pytest.raises(ValueError, match='initial mix'):
+        render_additive((), 8000, 100000, initial_mix=initial)
 
 
 @pytest.fixture

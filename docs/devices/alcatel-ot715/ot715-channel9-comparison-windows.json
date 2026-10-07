@@ -1,0 +1,234 @@
+[
+  {
+    "comparison_stage": "explicit_current_or_baseline_candidate",
+    "clip_id": "24_ding",
+    "reference_interval_s": [
+      0.8,
+      0.98
+    ],
+    "candidate_wav": "Ding_SEQ/audio.wav",
+    "candidate_interval_s": [
+      0.06,
+      0.24
+    ],
+    "comparison_gain": 1,
+    "modal_probes_hz": [
+      [
+        2793,
+        35
+      ],
+      [
+        3069,
+        35
+      ],
+      [
+        3535,
+        35
+      ],
+      [
+        3646,
+        35
+      ],
+      [
+        4353,
+        35
+      ]
+    ],
+    "reference_onsets_s": [
+      0.740902,
+      2.038775
+    ],
+    "candidate_onsets_s": [
+      0,
+      1.302
+    ],
+    "original_asset": "Ding.SEQ",
+    "original_preview_descriptor_hex": "04a3a39001010002ffff0100",
+    "onset_uncertainty_seconds_at_least": 0.01,
+    "original_requested_channel": 9,
+    "original_selector_note": 81,
+    "scope": "Matched reference acoustic event and original command; no automatic fundamental or source separation"
+  },
+  {
+    "comparison_stage": "explicit_current_or_baseline_candidate",
+    "clip_id": "25_tada",
+    "reference_interval_s": [
+      0.94,
+      1.04
+    ],
+    "candidate_wav": "Tada_SEQ/audio.wav",
+    "candidate_interval_s": [
+      0.02,
+      0.12
+    ],
+    "comparison_gain": 1,
+    "reference_onsets_s": [
+      0.920385,
+      1.172259,
+      1.298755
+    ],
+    "candidate_onsets_s": [
+      0,
+      0.249984,
+      0.374976
+    ],
+    "original_asset": "Tada.SEQ",
+    "original_preview_descriptor_hex": "05a3a39001010002ffff0100",
+    "onset_uncertainty_seconds_at_least": 0.01,
+    "original_requested_channel": 9,
+    "original_selector_note": 38,
+    "scope": "Matched reference acoustic event and original command; no automatic fundamental or source separation"
+  },
+  {
+    "comparison_stage": "explicit_current_or_baseline_candidate",
+    "clip_id": "28_claps",
+    "reference_interval_s": [
+      0.54,
+      0.66
+    ],
+    "candidate_wav": "Claps_SEQ/audio.wav",
+    "candidate_interval_s": [
+      0.04,
+      0.16
+    ],
+    "comparison_gain": 1,
+    "reference_onsets_s": [
+      0.501713,
+      1.833281
+    ],
+    "candidate_onsets_s": [
+      0,
+      1.333328
+    ],
+    "original_asset": "Claps.SEQ",
+    "original_preview_descriptor_hex": "08a3a39001010002ffff0100",
+    "onset_uncertainty_seconds_at_least": 0.01,
+    "original_requested_channel": 9,
+    "original_selector_note": 49,
+    "scope": "Matched reference acoustic event and original command; no automatic fundamental or source separation"
+  },
+  {
+    "comparison_stage": "explicit_current_or_baseline_candidate",
+    "clip_id": "24_ding",
+    "reference_interval_s": [
+      2.12,
+      2.3
+    ],
+    "candidate_wav": "Ding_SEQ/audio.wav",
+    "candidate_interval_s": [
+      1.362,
+      1.542
+    ],
+    "comparison_gain": 1,
+    "modal_probes_hz": [
+      [
+        2793,
+        35
+      ],
+      [
+        3069,
+        35
+      ],
+      [
+        3535,
+        35
+      ],
+      [
+        3646,
+        35
+      ],
+      [
+        4353,
+        35
+      ]
+    ],
+    "original_asset": "Ding.SEQ",
+    "original_preview_descriptor_hex": "04a3a39001010002ffff0100",
+    "onset_uncertainty_seconds_at_least": 0.01,
+    "original_requested_channel": 9,
+    "original_selector_note": 81,
+    "scope": "Matched reference acoustic event and original command; no automatic fundamental or source separation"
+  },
+  {
+    "comparison_stage": "explicit_current_or_baseline_candidate",
+    "clip_id": "25_tada",
+    "reference_interval_s": [
+      2.35,
+      2.45
+    ],
+    "candidate_wav": "Tada_SEQ/audio.wav",
+    "candidate_interval_s": [
+      1.436576,
+      1.536576
+    ],
+    "comparison_gain": 1,
+    "original_asset": "Tada.SEQ",
+    "original_preview_descriptor_hex": "05a3a39001010002ffff0100",
+    "onset_uncertainty_seconds_at_least": 0.01,
+    "original_requested_channel": 9,
+    "original_selector_note": 38,
+    "scope": "Matched reference acoustic event and original command; no automatic fundamental or source separation"
+  },
+  {
+    "comparison_stage": "explicit_current_or_baseline_candidate",
+    "clip_id": "28_claps",
+    "reference_interval_s": [
+      1.87,
+      1.99
+    ],
+    "candidate_wav": "Claps_SEQ/audio.wav",
+    "candidate_interval_s": [
+      1.373328,
+      1.493328
+    ],
+    "comparison_gain": 1,
+    "original_asset": "Claps.SEQ",
+    "original_preview_descriptor_hex": "08a3a39001010002ffff0100",
+    "onset_uncertainty_seconds_at_least": 0.01,
+    "original_requested_channel": 9,
+    "original_selector_note": 49,
+    "scope": "Matched reference acoustic event and original command; no automatic fundamental or source separation"
+  },
+  {
+    "comparison_stage": "explicit_current_or_baseline_candidate",
+    "clip_id": "02_latinos",
+    "reference_interval_s": [
+      1.13,
+      1.21
+    ],
+    "candidate_wav": "Latinos_SEQ/audio.wav",
+    "candidate_interval_s": [
+      0.309984,
+      0.389984
+    ],
+    "comparison_gain": 1,
+    "modal_probes_hz": [
+      [
+        2793,
+        35
+      ],
+      [
+        3069,
+        35
+      ],
+      [
+        3535,
+        35
+      ],
+      [
+        3646,
+        35
+      ],
+      [
+        4353,
+        35
+      ]
+    ],
+    "original_asset": "Latinos.SEQ",
+    "original_preview_descriptor_hex": "1ca3a39001010002ffff0100",
+    "onset_uncertainty_seconds_at_least": 0.01,
+    "original_requested_channel": 9,
+    "original_selector_note": 81,
+    "scope": "Matched reference acoustic event and original command; no automatic fundamental or source separation"
+  }
+]

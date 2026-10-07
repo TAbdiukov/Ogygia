@@ -110,6 +110,11 @@ def configuration(machine):
     value['nor_completion_clock'] = ('board-time' if value['nor_deadline_clock']
                                      else 'status-polls-or-board-time')
     value['service_status_policy'] = 'native-dispatch-snapshot'
+    # The host waveform applies to every register tone, regardless of whether
+    # the missing-factory profile supplied its tuning. Reject preceding tone
+    # archives before reconstructing an in-flight oscillator or changing audio.
+    from .tone import WAVEFORM_POLICY
+    value['ial_waveform_policy'] = WAVEFORM_POLICY
     if machine.profile.factory_resource_fallback:
         from .battery import POLICY
         value['virtual_battery'] = dict(policy=POLICY, sample=800)
@@ -149,6 +154,8 @@ def configuration(machine):
         # implicit melodic selection while new requests resolve differently.
         from .melody_resources import MELODIC_RESET_POLICY
         value['melodic_reset_policy'] = MELODIC_RESET_POLICY
+        from .percussion_synthesis import POLICY as PERCUSSION_POLICY
+        value['percussion_synthesis_policy'] = PERCUSSION_POLICY
         # Client5's original stream1 activation now retains virtual clock
         # class1. Archives with the preceding class0 byte retain its caches.
         from .factory_resources import CLOCK_VOX_CLIENT_POLICY

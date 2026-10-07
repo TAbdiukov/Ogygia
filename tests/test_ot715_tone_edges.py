@@ -1,12 +1,11 @@
 """Native tone intervals retain their pitch/phase while host cutoffs are smooth."""
 from fractions import Fraction
-import math
 import struct
 from types import SimpleNamespace
 
 import pytest
 
-from ot715.tone import IALTone, register_frequency, render_register_tone
+from ot715.tone import IALTone, register_cycle, register_frequency, render_register_tone
 from phoneemu.audio.host import SHORT_TRANSITION_MS
 
 
@@ -19,13 +18,15 @@ def test_register_tone_reaches_zero_and_preserves_steady_wave_and_pitch(rate):
     values = struct.unpack('<' + 'h' * count, render_register_tone(VALUE, count, rate))
     assert values[0] == values[-1] == 0
     frequency = register_frequency(VALUE)
-    harmonics = tuple(n for n in range(1, 16, 2) if n * frequency < rate / 2)
-    scale = 0.8 / sum(1 / (n * n) for n in harmonics)
+    assert max(abs(value) for value in values) <= round(32767 * 0.8)
+    # The live interpolated cycle and finite route must describe the same
+    # oscillator, including phase, without making a recorded-waveform fixture.
+    cycle = struct.unpack('<2048h', register_cycle(VALUE, rate))
     for index in range(rate // 100, count - rate // 100, 31):
-        phase = 2 * math.pi * frequency * index / rate
-        expected = round(32767 * scale * sum(
-            (-1) ** ((n - 1) // 2) * math.sin(n * phase) / (n * n) for n in harmonics))
-        assert values[index] == expected
+        position = (frequency * index / rate % 1) * len(cycle)
+        left = int(position)
+        expected = cycle[left] + (cycle[(left + 1) % len(cycle)] - cycle[left]) * (position - left)
+        assert values[index] == pytest.approx(expected, abs=8)
     crossings = sum(a <= 0 < b for a, b in zip(values, values[1:]))
     assert crossings == pytest.approx(frequency * count / rate, abs=1)
 

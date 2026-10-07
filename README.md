@@ -13,8 +13,10 @@ instruments. Supported original OT VOX and Games resources use the independent
 GSM-HR decoder described in [VOX playback](docs/devices/alcatel-ot715/ot715-vox-playback.md).
 
 The [ringtone field investigation](docs/devices/alcatel-ot715/ot715-ringtone-field-evidence.md)
-corrects implicit melodic routing and the provisional IAL octave mapping;
-several instrument timbres and unselected channel 9 patches remain unresolved.
+corrects implicit melodic routing, authentic ROM channel 9 kit selection,
+the provisional IAL octave mapping and its harmonic-family approximation.
+The [kit synthesis evidence](docs/devices/alcatel-ot715/ot715-percussion-rendering.md)
+distinguishes recovered ROM parameters from remaining timbre approximations.
 Create fresh OT save states for these sound policies; existing phone storage remains usable.
 OT has an [approximate held-C DSP endpoint](docs/devices/alcatel-ot715/ot715-c-key-sound.md)
 for the missing factory cue. A [virtual RF profile](docs/devices/alcatel-ot715/ot715-virtual-radio-profile.md)

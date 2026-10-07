@@ -34,7 +34,8 @@ def test_original_ial_pitch_commands_match_shared_field_octave_without_retiming(
     assert machine.read(0x03A00000, len(machine.firmware.data)) == before
 
 
-@pytest.mark.parametrize('policy', ['ial_factory_tuning_policy', 'melodic_reset_policy'])
+@pytest.mark.parametrize('policy', ['ial_factory_tuning_policy', 'melodic_reset_policy',
+                                    'ial_waveform_policy', 'percussion_synthesis_policy'])
 def test_tuning_identity_rejects_previous_cached_state_before_mixer_change(
         firmware, tmp_path, policy):
     from ot715.machine import OT715Machine
@@ -46,7 +47,9 @@ def test_tuning_identity_rejects_previous_cached_state_before_mixer_change(
     try:
         current = configuration(machine)
         assert current['ial_factory_tuning_policy'] == 'ot715-ial1707-field-octave-v1'
-        assert current['melodic_reset_policy'] == 'mseq-melodic-reset-piano-v1'
+        assert current['melodic_reset_policy'] == 'mseq-melodic-reset-piano-rom-kit-v2'
+        assert current['ial_waveform_policy'] == 'ot715-ial-quarter-pulse-field-v1'
+        assert current['percussion_synthesis_policy'] == 'ot715-rom-kit-compact-generators-v1'
         path = tmp_path / 'previous-tuning.ppst'
         manifest = savestates.save_state(machine, path)
         previous = dict(current)

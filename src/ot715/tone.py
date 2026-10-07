@@ -18,6 +18,35 @@ TONE_CLOCK_HZ = 13_000_000  # Original literal03C2608C, not an ARM clock claim.
 PRESCALERS = (2, 8, 64, 512)  # Original halfwords03C47F4A.
 CONTEXT = 0x03085094
 CHANNEL = 'ot715-ial-tone'
+WAVEFORM_POLICY = 'ot715-ial-quarter-pulse-field-v1'
+PULSE_DUTY = 0.25
+MAX_HARMONIC = 31
+# One family-wide calibration, independent of note, divider and output rate.
+# The first three terms have the largest truncated-cycle peak (at phase zero).
+# Retain the preceding oscillator's 0.8 full-scale ceiling, without fitting gain.
+PULSE_SCALE = 0.8 / (math.sin(math.pi/4) + 0.5 + math.sin(3*math.pi/4)/3)
+
+
+@lru_cache(maxsize=32)
+def _pulse_harmonics(last_harmonic):
+    """Compact field approximation, not recovered PWM duty or speaker response.
+
+    The reference's shared weak 4n partial family constrains this quarter-duty
+    pulse. Capture-dependent frequency coloration is deliberately not fitted.
+    Both host output routes use these coefficients and the same phase origin.
+    """
+    return tuple((n, PULSE_SCALE*math.sin(math.pi*n*PULSE_DUTY)/n)
+                 for n in range(1, last_harmonic+1) if n % 4)
+
+
+def _register_harmonics(frequency, sample_rate):
+    # Strictly exclude Nyquist, including when the frequency divides the rate.
+    last = min(MAX_HARMONIC, math.ceil(sample_rate/(2*frequency))-1)
+    return _pulse_harmonics(last)
+
+
+def _pulse_value(phase, harmonics):
+    return sum(coefficient*math.cos(n*phase) for n, coefficient in harmonics)
 
 
 def register_frequency(value):
@@ -31,7 +60,7 @@ def register_frequency(value):
 
 
 def render_register_tone(value, frames, sample_rate, *, start_frame=0, total_frames=None):
-    """Approximate filtered triangle output; pitch comes only from MMIO."""
+    """Approximate quarter-duty pulse output; pitch comes only from MMIO."""
     if type(sample_rate) is not int or not 8000 <= sample_rate <= 96000:
         raise ValueError('OT715 tone sample rate is outside the host PCM contract')
     if type(value) is not int or not 0 <= value <= 0xFFFF:
@@ -46,15 +75,13 @@ def render_register_tone(value, frames, sample_rate, *, start_frame=0, total_fra
     frequency = register_frequency(value)
     if frequency >= sample_rate / 2:
         raise ValueError('OT715 tone exceeds the host Nyquist bound')
-    # Electrical PWM shape, analogue filtering and physical gain are unknown.
-    # This decoder-only triangle is explicit, and never enters guest state.
-    harmonics = tuple(n for n in range(1, 16, 2) if n * frequency < sample_rate / 2)
-    scale = 0.8 / sum(1 / (n*n) for n in harmonics)
+    # Electrical duty, analogue filtering and physical gain remain unknown.
+    # This field-constrained waveform never enters guest state.
+    harmonics = _register_harmonics(frequency, sample_rate)
     samples = []
     for index in range(frames):
         phase = 2 * math.pi * frequency * (index+start_frame) / sample_rate
-        value = sum((-1)**((n-1)//2) * math.sin(n*phase)/(n*n) for n in harmonics)
-        samples.append(round(32767 * scale * value))
+        samples.append(round(32767 * _pulse_value(phase, harmonics)))
     pcm = struct.pack('<' + 'h' * len(samples), *samples)
     # The substitute oscillator previously jumped from a large final sample
     # straight to silence. De-click within the original native note interval;
@@ -64,7 +91,7 @@ def render_register_tone(value, frames, sample_rate, *, start_frame=0, total_fra
 
 @lru_cache(maxsize=64)
 def register_cycle(value, sample_rate):
-    """One bounded unfaded cycle for the same provisional filtered triangle.
+    """One bounded unfaded cycle for the same approximate quarter-duty pulse.
 
     Fractional native host phase determines pitch; the table's 2048 samples
     are interpolation resolution, never a rounded audio-period clock.
@@ -74,10 +101,9 @@ def register_cycle(value, sample_rate):
         raise ValueError('OT715 tone sample rate is outside the host PCM contract')
     if not value & 0x8000 or frequency >= sample_rate/2:
         raise ValueError('OT715 held tone requires an enabled frequency below Nyquist')
-    harmonics = tuple(n for n in range(1, 16, 2) if n*frequency < sample_rate/2)
-    scale = 0.8 / sum(1/(n*n) for n in harmonics)
-    values = [round(32767*scale*sum((-1)**((n-1)//2)
-        *math.sin(n*2*math.pi*index/2048)/(n*n) for n in harmonics)) for index in range(2048)]
+    harmonics = _register_harmonics(frequency, sample_rate)
+    values = [round(32767*_pulse_value(2*math.pi*index/2048, harmonics))
+              for index in range(2048)]
     return struct.pack('<'+'h'*len(values), *values)
 
 
@@ -295,7 +321,7 @@ class IALTone:
         m.trace('audio', 'ot715_ial_register_note' if value & 0x8000 else 'ot715_ial_register_rest',
                 register=value, frequency_hz=(register_frequency(value) if value & 0x8000 else None),
                 countdown=count, board_ticks=ticks, note_due=self.note_due,
-                rendering='PROVISIONAL filtered triangle; original register pitch/countdown', **m.context())
+                rendering='MODEL FIT quarter-duty pulse; original register pitch/countdown', **m.context())
         self._emit(value, ticks)
 
     def cancelled(self, uc, address, size, data):
@@ -354,7 +380,10 @@ class IALTone:
                     output_error=self.output_error,
                     descriptor_hex=self.descriptor.hex() if self.descriptor is not None else None,
                     tone_clock_hz=TONE_CLOCK_HZ, timing='original two-frame native countdown',
-                    rendering='PROVISIONAL filtered triangle; original register-driven pitch/lifecycle',
+                    rendering='MODEL FIT quarter-duty pulse; original register-driven pitch/lifecycle',
+                    waveform_policy=WAVEFORM_POLICY,
+                    waveform_fit=dict(source_id='ot715-ringtones-field-001', duty=PULSE_DUTY,
+                                      scope='harmonic family; no capture-response fit'),
                     host_lifetime='held while enabled; deterministic capture retains finite note plan')
 
     def close(self):

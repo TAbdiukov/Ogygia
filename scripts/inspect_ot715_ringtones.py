@@ -249,7 +249,7 @@ def inventory(raw: bytes, *, verify_image: bool = True) -> dict:
             item['data_decode'] = dict(supported=True,
                                       evidence='Original 03C48C36 binary-to-iMelody exporter')
             item['playback_decode'] = dict(supported=True,
-                rendering='APPROXIMATE filtered triangle; original ARM interpreter/register timing',
+                rendering='model_fit: shared quarter-duty pulse; original ARM interpreter/register timing',
                 policy='Guarded two-pass native file preview; provisional factory tuning/gain',
                 implementation='src/ot715/tone.py')
         elif signature == '.VOX':

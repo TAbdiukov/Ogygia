@@ -90,8 +90,10 @@ def test_decoder_only_approximation_does_not_change_native_bytes_or_controls():
     score, approximations = _approximate_score(data, 5000)
     assert data == before
     assert [(note.program, note.volume, note.start_tick) for note in score.notes] == [
-        (8, 127, 0), (32, 60, 10)]
-    assert len(approximations) == 2 and all('unknown' in item for item in approximations)
+        (0, 127, 0), (32, 60, 10)]
+    assert len(approximations) == 2
+    assert any('ROM percussion' in item for item in approximations)
+    assert any('initial volume unknown' in item for item in approximations)
     assert [(item.opcode, item.argument) for item in score.controls] == [
         (0x1B, 1), (3, (32 << 4) | channel), (4, (60 << 4) | channel)]
 
@@ -176,9 +178,10 @@ def test_explicit_approximation_retains_original_zouk_bytes_and_reports_missing_
     assert plan.source_body == plan.section_data and plan.score.duration_us == 14655312
     assert plan.programs == (8, 32) and len(plan.score.notes) == 209
     assert plan.approximate and len(plan.approximations) == 2
-    assert any('Channel 9' in item and 'program 8' in item for item in plan.approximations)
+    assert any('Channel 9' in item and 'ROM percussion' in item for item in plan.approximations)
     assert any('Program 32' in item and 'unknown' in item for item in plan.approximations)
-    assert {note.program for note in plan.score.notes if note.channel == 9} == {8}
+    assert {note.program for note in plan.score.notes if note.channel == 9} == {0}
+    assert {note.instrument.preset_id for note in plan.score.notes if note.channel == 9} == {11, 18}
 
 
 @pytest.mark.parametrize('approximate', [False, True])
