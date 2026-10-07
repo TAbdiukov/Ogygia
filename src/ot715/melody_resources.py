@@ -28,6 +28,7 @@ BANK_ADDRESS, CATALOGUE_ADDRESS = 0x03AFB644, 0x03B3DE50
 CATALOGUE_COUNT_ADDRESS = 0x03B3DE4C
 RECORD_BYTES, TRANSPORT_CHUNK_BYTES = 56, 14
 APPROXIMATE_PROGRAMS = frozenset((0, 8, 32, 56, 80))
+MELODIC_RESET_POLICY = 'mseq-melodic-reset-piano-v1'
 
 
 @dataclass(frozen=True)
@@ -115,6 +116,10 @@ def _approximate_score(body, tick_microseconds):
     These commands are never transported to the DSP or inserted in guest RAM.
     Remove their synthetic controls from the returned score metadata; its notes
     retain the explicitly reported approximation until an original change.
+    Alcatel MSEQ section 4.1.3.3 specifies the usual melodic reset as classic
+    piano; independent Jazz/Latinos/Reggae field events corroborate that routing.
+    Channel 9's unselected instrument state is still unresolved and retains its
+    separately reported placeholder. See ot715-melodic-reset-selection.md.
     """
     words = struct.unpack(f'<{len(body) // 2}H', body)
     instruments, volumes = set(), set()
@@ -141,8 +146,13 @@ def _approximate_score(body, tick_microseconds):
             volumes.add(channel)
     prefix, approximations = [], []
     for channel in sorted(missing_instruments):
-        prefix.append((8 << 9) | (channel << 5) | 3)
-        approximations.append(f'Channel {channel} initial instrument unknown; decoder-only program 8 approximation')
+        program = 8 if channel == 9 else 0
+        prefix.append((program << 9) | (channel << 5) | 3)
+        if channel == 9:
+            approximations.append(f'Channel {channel} initial instrument unknown; decoder-only program 8 approximation')
+        else:
+            approximations.append(f'Channel {channel} initial instrument unknown; '
+                'inferred MSEQ melodic reset program 0; decoder-only approximation')
     for channel in sorted(missing_volumes):
         prefix.append((127 << 9) | (channel << 5) | 4)
         approximations.append(f'Channel {channel} initial volume unknown; decoder-only volume 127 approximation')

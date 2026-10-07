@@ -141,6 +141,10 @@ def configuration(machine):
         # acquire that resource or infer an in-flight rendering history.
         from .key_sound_synthesis import POLICY as KEY_AUDIO_POLICY
         value['key_sound_audio_policy'] = KEY_AUDIO_POLICY
+        # Cached descriptors/scores must not resume with the preceding
+        # implicit melodic selection while new requests resolve differently.
+        from .melody_resources import MELODIC_RESET_POLICY
+        value['melodic_reset_policy'] = MELODIC_RESET_POLICY
         # Client5's original stream1 activation now retains virtual clock
         # class1. Archives with the preceding class0 byte retain its caches.
         from .factory_resources import CLOCK_VOX_CLIENT_POLICY
