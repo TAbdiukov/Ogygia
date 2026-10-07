@@ -32,3 +32,8 @@ DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.c
 /savestates/
 *.ppst
 *.ppst.*.tmp
+
+# Acoustic field evidence stays an external development input.
+/ot715_ringtone_reference_mono/
+/ot715_drum_reference/
+/ringtones.webm

@@ -19,6 +19,8 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [Elapsed CPU opportunities](ot715-elapsed-cpu-opportunities.md).
 - [Run Run Run input starvation and held-C correction](ot715-game-responsiveness.md).
 - [Film/Mozart tone lifetime, work allowance and host pacing](ot715-ringtone-pacing.md).
+- [Ringtone field evidence and the 46-entry investigation status](ot715-ringtone-field-evidence.md).
+- [Inferred melodic reset selection and unchanged percussion limits](ot715-melodic-reset-selection.md).
 - [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
 - [Native VOX and Games playback, save states and validation](ot715-vox-playback.md).
 - [Killer shooting and source-zero VOX clock ownership](ot715-vox-clock-callbacks.md).
