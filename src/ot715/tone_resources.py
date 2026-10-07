@@ -5,11 +5,17 @@ from types import MappingProxyType
 from phoneemu.errors import Trap
 
 # Original DSP table03FEA72A supplies established C4..B4 tuning in Q16 kHz.
-# Derive a PROVISIONAL integer C8..B8 board table for the original octave shift;
-# these are not claimed recovered1707 values or electrical calibration.
+# The absent1707 table previously assumed C8..B8 and was one octave below
+# matched Bip bip/Ring2 output. A shared factor32 (rather than16) also fits
+# held-out Ring3 notes. This is a model_fit of the factory octave convention,
+# not extracted1707 ROM bytes or a measurement of electrical/CPU/DSP clocks.
+# See docs/devices/alcatel-ot715/ot715-ringtone-field-evidence.md.
 PITCH_SOURCE = 0x03FEA72A
+TUNING_MULTIPLIER = 32
+TUNING_POLICY = 'ot715-ial1707-field-octave-v1'
+TUNING_EVIDENCE = 'ot715-ringtones-field-001'
 TONE_FIELDS = MappingProxyType({7: struct.pack('<12H',
-    4186, 4435, 4699, 4978, 5274, 5588, 5920, 6272, 6645, 7040, 7459, 7902)})
+    8372, 8870, 9397, 9956, 10548, 11175, 11840, 12544, 13290, 14080, 14917, 15804)})
 
 
 class ToneResources:
@@ -34,7 +40,8 @@ class ToneResources:
             if m.read(start, end-start) != self.fallback._original(start, end-start):
                 raise Trap(f'OT715 IAL factory native code changed at {start:#010x}')
         from .sequence import decode_pitch_table
-        derived = tuple(round(f*16) for f in decode_pitch_table(m.read(PITCH_SOURCE, 24)))
+        derived = tuple(round(f*TUNING_MULTIPLIER)
+                        for f in decode_pitch_table(m.read(PITCH_SOURCE, 24)))
         if struct.pack('<12H', *derived) != TONE_FIELDS[7]:
             raise Trap('OT715 IAL1707 differs from its explicit original-tuning derivation')
         counts = self.loads, self.rows, self.applications
@@ -140,7 +147,9 @@ class ToneResources:
     def snapshot(self):
         return dict(resource=0x1707, pitch_loads=self.loads, mode25_reads=self.rows,
                     mode25_applications=self.applications,
-                    tuning='PROVISIONAL integer C8 derived from original DSP C4 tuning',
+                    tuning='model_fit integer octave table derived from original DSP tuning',
+                    tuning_multiplier=TUNING_MULTIPLIER, tuning_policy=TUNING_POLICY,
+                    tuning_source_id=TUNING_EVIDENCE,
                     gain='PROVISIONAL volume7 uses the native maximum63; other columns unknown')
 
     def close(self):

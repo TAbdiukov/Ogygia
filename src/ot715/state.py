@@ -141,6 +141,10 @@ def configuration(machine):
         # acquire that resource or infer an in-flight rendering history.
         from .key_sound_synthesis import POLICY as KEY_AUDIO_POLICY
         value['key_sound_audio_policy'] = KEY_AUDIO_POLICY
+        # The previous IAL factory tuning remains cached in guest RAM. Reject
+        # preceding archives before replacing a live mixer or restoring notes.
+        from .tone_resources import TUNING_POLICY
+        value['ial_factory_tuning_policy'] = TUNING_POLICY
         # Cached descriptors/scores must not resume with the preceding
         # implicit melodic selection while new requests resolve differently.
         from .melody_resources import MELODIC_RESET_POLICY

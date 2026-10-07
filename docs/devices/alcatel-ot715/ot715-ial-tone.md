@@ -42,10 +42,13 @@ timer deadline to the firmware.
 ## Missing factory data and explicit approximations
 
 The supplied image's factory directory ends in erased flash, so resource1707
-is absent. **PROVISIONAL:** a twelve-halfword C8..B8 table is derived by
-rounding sixteen times the original DSP C4..B4 tuning at `03FEA72A` to integer
-Hz. The original octave shift and integer divider calculation then execute
-unchanged. These are compatible tuning values, not recovered factory bytes.
+is absent. **MODEL FIT, 8 October 2026:** a twelve-halfword table is derived by
+rounding thirty-two times the original DSP C4..B4 tuning at `03FEA72A` to integer
+Hz. The preceding factor sixteen was one octave below matched Bip bip/Ring2
+output; held-out Ring3 notes corroborate the shared correction. See the
+[field evidence and remaining waveform uncertainty](ot715-ringtone-field-evidence.md).
+The original octave shift and integer divider calculation execute unchanged.
+These are approximate tuning values, not recovered factory bytes.
 Only the exact original `03C25FFC` pitch-table caller, bounded pitch/octave
 loads, and admitted native IAL request can consume them.
 
