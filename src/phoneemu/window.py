@@ -1264,7 +1264,7 @@ class SharedPhoneWindow:
 
     def _draw_about(self):
         devices = ', '.join(self.about_devices) or 'Device list unavailable'
-        self._draw_info_dialog('About the emulator', f'Version {self.about_version} · MIT license',
+        self._draw_info_dialog('About the emulator', f'Version {self.about_version} · Apache License 2.0',
                                ('Original-firmware phone emulator.',
                                 'Supported devices: ' + devices + '.',
                                 'Current phone: ' + self.spec.title + '.',

@@ -148,7 +148,7 @@ is F11. Host shortcuts never emit phone contacts. See
   default browser, only after selecting the corresponding action. A browser
   failure leaves the phone running and displays a notice. **About** uses the
   same in-window popup as Change language, with the current phone, version,
-  supported device names, MIT license and “With 🩶 by Tim Abdiukov”. Version
+  supported device names, Apache License 2.0 and “With 🩶 by Tim Abdiukov”. Version
   comes from `phoneemu.__version__`, also used by package metadata; device names
   come from bundled definitions, so another supported phone needs no UI edit.
 
