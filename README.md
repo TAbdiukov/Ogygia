@@ -10,8 +10,15 @@ storage, five save-state slots and optional host screen rotation. Both play
 firmware sound through the shared host mixer; OT coverage currently includes
 its startup sequence and native SEQ/IAL ringtone previews with explicitly approximate
 instruments. Supported original OT VOX and Games resources use the independent
-GSM-HR decoder described in [VOX playback](docs/devices/alcatel-ot715/ot715-vox-playback.md). Both phones offer
-optional direct typing through their original text routines. W5200 also has its
+GSM-HR decoder described in [VOX playback](docs/devices/alcatel-ot715/ot715-vox-playback.md).
+OT has an [approximate held-C DSP endpoint](docs/devices/alcatel-ot715/ot715-c-key-sound.md)
+for the missing factory cue. A [virtual RF profile](docs/devices/alcatel-ot715/ot715-virtual-radio-profile.md)
+now lets original radio initialization and resource teardown execute. Fresh
+menu-held C produces finite sound through native DATA, acknowledgement and
+cleanup, including repeated input and Reset. Home's later power-off file request
+genuinely cancels the earlier cue, then completes its separate native file sound;
+the evidence note records both routes and the acoustic model's limits.
+Both phones offer optional direct typing through their original text routines. W5200 also has its
 secondary display and a native AT channel in the shared Interface menu.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
 has erased board data. Peripheral coverage and timing remain incomplete;

@@ -104,6 +104,10 @@ class DspMailbox:
         if self.guard is None or self.guard(packet) is not True:
             raise Trap('OT715 DSP mailbox request lacks a verified original consumer')
 
+    def _radio_endpoint(self, packet):
+        endpoint = getattr(self.guard, 'radio_transport', None)
+        return endpoint if endpoint is not None and endpoint.handles(packet) else None
+
     def _stream_endpoint(self, packet):
         vox = getattr(self.guard, 'vox_stream', None)
         if vox is not None and vox.handles(packet):
@@ -131,6 +135,9 @@ class DspMailbox:
     def _publish_reply(self, reply, packet, completed_at):
         if not self.sound_publishable:
             raise Trap('OT715 DSP mailbox response would overwrite an active transaction or unread reply')
+        endpoint = self._stream_endpoint(packet)
+        if endpoint is not None and hasattr(endpoint, 'reply_published'):
+            endpoint.reply_published(packet)
         self.reply, self.reply_request = reply, packet
         self.reply_header = (len(reply) << 8) | self.sequence
         self.sequence = (self.sequence + 1) & 0xFF
@@ -156,6 +163,9 @@ class DspMailbox:
         if set(self.staged) != set(range(count)):
             raise Trap('OT715 DSP mailbox header does not match staged halfwords')
         packet = tuple(self.staged[n] for n in range(count))
+        if self._radio_endpoint(packet) is not None:
+            self._guard(packet)
+            return packet
         if self._stream_endpoint(packet) is not None:
             # Later native tones/melodies own separate bounded lifecycles.
             # Startup counters remain the history of the separate boot sound.
@@ -202,7 +212,9 @@ class DspMailbox:
             raise Trap('OT715 DSP audio wake requires its first audio-only startup transfer')
         if packet == RADIO_AFTER_WAKE and (self.boot_stream_batch != WAKE_START
                 or self.boot_stream_completions != 1 or self.activation_completions):
-            raise Trap('OT715 DSP radio activation requires its preceding audio-only wake')
+            calibration = getattr(self.guard,'calibration_activation',None)
+            if calibration is None or calibration() is not True:
+                raise Trap('OT715 DSP radio activation requires its preceding audio-only wake or exact calibration wake')
         if packet == self.STREAM_CONTROL and self.boot_stream_completions != 1:
             raise Trap('OT715 DSP stream control requires its completed initial stream transfer')
         if self.is_stream_data(packet) and (self.stream_control_completions != 1 or self.stream_control != 3):
@@ -282,9 +294,17 @@ class DspMailbox:
                                RADIO_AFTER_WAKE: 0x0102,
                                self.BOOT_STREAM_BATCH: 0x0102,
                                WAKE_START: 0x0103}.get(self.packet, 0x0101)
+            radio = self._radio_endpoint(self.packet or ())
+            if radio is not None:
+                expected_strobe = 0x100 | radio.command_count(self.packet)
             key_stream = self._stream_endpoint(self.packet or ())
+            if key_stream is getattr(self.guard,'melody_stream',None):
+                from .melody_wake import WAKE_START as MELODY_WAKE_START
+                if self.packet == MELODY_WAKE_START:
+                    expected_strobe=0x0103
             if key_stream is not None and ((key_stream.is_start(self.packet) and len(self.packet) == 8)
-                                           or self.packet == getattr(key_stream, 'CLEANUP', None)):
+                                           or self.packet == getattr(key_stream, 'CLEANUP', None)
+                                           or self.packet == getattr(key_stream, 'WAKE_RELEASE', None)):
                 expected_strobe = 0x0102
             if value != expected_strobe or self.packet is None:
                 raise Trap('OT715 DSP mailbox unsupported publish strobe or missing packet')
@@ -334,9 +354,11 @@ class DspMailbox:
                 reply = key_stream.receive(packet)
                 if packet == getattr(key_stream, 'CLEANUP', None):
                     self.sound_parameter, self.audio_setup = packet[1], packet[3:]
-                if reply is not None and key_stream is getattr(self.guard, 'melody_stream', None):
+                if reply is not None and (key_stream is getattr(self.guard, 'melody_stream', None)
+                        or key_stream is getattr(self.guard, 'key_sound_stream', None)
+                        and getattr(key_stream, 'playback_ticks', 0) > 0):
                     if self.sound_due is not None:
-                        raise Trap('OT715 melody completion overlaps pending playback')
+                        raise Trap('OT715 key/melody completion overlaps pending playback')
                     self.sound_due = completed_at + key_stream.playback_ticks
                     self.sound_reply, self.sound_request = tuple(reply), packet
                     reply = None
@@ -346,6 +368,13 @@ class DspMailbox:
                 self._event(event, packet=list(packet),
                             phase=key_stream.phase, request_id=key_stream.request_id,
                             confidence='native sound transport; endpoint-specific decoding policy')
+            elif self._radio_endpoint(packet) is not None:
+                # Native-owned virtual RF TX is retired after the existing
+                # board transport delay. No RX,
+                # radio status or guest callback is manufactured.
+                reply = None
+                self._event('mailbox_offline_radio_calibration', packet=list(packet),
+                            confidence='native RF TX; virtual calibration; physical effects unknown; no RX/status')
             elif packet == self.START:
                 self.selftest_started = True
                 self.selftest_complete = False
@@ -549,6 +578,8 @@ class DspMailbox:
                     sound_cleanup_batch=self.sound_cleanup_batch,
                     sound_cleanup_completions=self.sound_cleanup_completions,
                     radio_reset_completions=getattr(self, 'radio_reset_completions', 0),
+                    radio_transport=self.guard.radio_transport.snapshot()
+                    if hasattr(self.guard, 'radio_transport') else None,
                     sound_endpoint=self.guard.sound_endpoint.snapshot()
                     if hasattr(self.guard, 'sound_endpoint') else None,
                     melody_stream=self.guard.melody_stream.snapshot()

@@ -48,7 +48,7 @@ producer and its unused one-use generation must still be observed.
 
 ## Clock ownership and compatibility policy
 
-Raw `03CD8D18` selects client5 when native flag `03094FA5` is clear, otherwise
+Raw `03CD8D10..18` selects client5 when native format byte `0309872B` is zero, otherwise
 client4; `03CD8E72` applies the corresponding release. The original
 `03CC199C/03CC193C` routines update the flags and reference count. At the first
 no-SIM stream transfer, flags `03094FA4..5=01 00` and reference count

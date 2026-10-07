@@ -1,7 +1,7 @@
 """Original key-tone row selection and packing; no audio or GUI return stub."""
 import pytest
 
-from ot715.key_sound_resources import LOAD_PC, RESULT_PC, PACKED_PARAMETERS, SOUND_BASE
+from ot715.key_sound_resources import LOAD_PC, RESULT_PC, KEY_SOUND_PARAMETERS, SOUND_BASE
 from phoneemu.errors import Trap
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
@@ -45,7 +45,7 @@ def test_original_row_zero_getter_and_packing_repeat_without_guest_patches(key_s
     guard = key_sound.factory_fallback.key_sound_resources
     for expected in (1, 2):
         native_pack(key_sound, state=state, selector=selector)
-        assert key_sound.read(SOUND_BASE + 0x78, 8) == PACKED_PARAMETERS
+        assert key_sound.read(SOUND_BASE + 0x78, 8) == KEY_SOUND_PARAMETERS[selector]
         assert key_sound.read(SOUND_BASE + 0x1E, 1) == b'\0'
         assert guard.loads == guard.packed == expected
         assert guard._call is None
@@ -126,7 +126,7 @@ def test_selector_cannot_change_during_an_authorized_row_consumption(key_sound):
 def test_alternate_row_corruption_is_rejected(key_sound):
     guard = key_sound.factory_fallback.key_sound_resources
     key_sound.write(guard.pointers[9] + 6, b'\1')
-    with pytest.raises(Trap, match='key sound1709.*zero row'):
+    with pytest.raises(Trap, match='key sound1709.*row-zero policy'):
         guard.validate()
 
 
@@ -155,3 +155,25 @@ def test_close_is_idempotent(key_sound):
     guard.close()
     guard.close()
     assert not guard.hooks
+
+
+@pytest.mark.parametrize('packed,selector,source', [
+    (0, 0, KEY_SOUND_PARAMETERS[0]), (1, None, None),
+    (1, True, KEY_SOUND_PARAMETERS[1]), (1, 0, KEY_SOUND_PARAMETERS[1]),
+    (1, 1, b'forged!!'), (-1, None, None),
+])
+def test_saved_last_packed_source_cannot_authorize_another_native_unit(
+        key_sound, packed, selector, source):
+    guard = key_sound.factory_fallback.key_sound_resources
+    guard.packed, guard.last_selector, guard.last_source = packed, selector, source
+    with pytest.raises(Trap, match='last native packed row ownership'):
+        guard.validate()
+
+
+def test_restored_code_cache_cannot_authorize_a_changed_native_packer(key_sound):
+    guard = key_sound.factory_fallback.key_sound_resources
+    address = LOAD_PC
+    key_sound.write(address, bytes((key_sound.read(address, 1)[0] ^ 1,)))
+    guard.code = [(address, key_sound.read(address, 1))]
+    with pytest.raises(Trap, match='native code changed'):
+        guard.validate()

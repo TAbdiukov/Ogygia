@@ -63,7 +63,13 @@ it generates no RX packet, IRQ, guest memory/register write, callback or
 success flag. Original task and frame work continues. Physical reset timing,
 any later receive dependency and additional reset generations are unresolved.
 
-## Unresolved native resource cleanup
+## Earlier zero-profile native resource cleanup
+
+The observations below describe the preceding3024-zero profile. The user
+subsequently authorized supplying a coherent virtual RF profile. Current
+native ownership, original tag22 metadata join and validation are recorded in
+[virtual RF evidence](ot715-virtual-radio-profile.md). The earlier capture is
+retained to distinguish the failure's cause from transport completion.
 
 Transport completion is distinct from RF reset/shutdown liveness. The original
 callback `03CB9480` subsequently reaches `03CB993A -> 03CDB43C -> 16F66`.

@@ -79,6 +79,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [Native DSP audio disable after SIM initialization](ot715-dsp-audio-disable.md).
 - [No-SIM SOS/112 voice calibration and offline selector failure](ot715-emergency-audio.md).
 - [Native held-C reset/unregister DSP transfer](ot715-dsp-radio-reset.md).
+- [Virtual RF data, original tag22 join and native resource ownership](ot715-virtual-radio-profile.md).
 - [OT-715 missing factory block1401](ot715-dsp-factory-block.md).
 - [OT-715 bounded offline DSP mailbox](ot715-dsp-mailbox.md).
 - [OT-715 bounded DSP resource setup and selector](ot715-dsp-resource-setup.md).
@@ -91,6 +92,7 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 interrupt and timer evidence](ot715-interrupts.md).
 - [OT-715 key-tone parameter resource](ot715-key-sound-resources.md).
 - [OT-715 generated key-tone stream](ot715-key-sound-stream.md).
+- [OT-715 immediate held-C cue and acoustic provenance](ot715-c-key-sound.md).
 - [OT-715 four-range configuration bank](ot715-memory-ranges.md).
 - [OT-715 configuration halfword 06000810](ot715-misc-control.md).
 - [OT-715 offline radio sleep boundary](ot715-offline-radio-sleep.md).

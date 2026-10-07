@@ -1,5 +1,27 @@
 # OT-715 status
 
+Updated 2026-10-07: the missing radio records now have an explicit virtual-board
+profile with original field lengths, count encoding and sentinel values. Native
+tag20/21 opens and copies, the existing tag22 data/index join, RF callbacks and
+all three reference-counted closes execute. A fresh held-C capture closes the
+actual owners with status zero, fixing the cached-zero-handle fatal loop without
+skipping cleanup. These values are offline approximations, not recovered factory
+calibration or a working radio. See
+[virtual RF data and validation](docs/devices/alcatel-ot715/ot715-virtual-radio-profile.md).
+
+The immediate held-C sound has a parameter-driven approximate model informed by
+the acoustic recording. It generates finite PCM through isolated native DSP
+transport tests without runtime recording assets. Fresh menu input produces
+2,999 non-silent PCM frames through real generated-key START/CONTROL/DATA,
+B7, acknowledgement, STOP, RELEASE and 1919 cleanup. Home's later file request
+genuinely cancels the cue before START, then completes its separate file sound
+through native cleanup. Repeated menu cues, host Reset, no-SIM teardown and the
+Killer gate-shot route pass focused checks; powered-off hardware remains unproved. See
+[C-key evidence and remaining limits](docs/devices/alcatel-ot715/ot715-c-key-sound.md).
+The new sound/RF identities require fresh OT save states after reset; native
+persistent NOR/settings remain usable. Full regression is excluded at the
+user's request.
+
 Updated 2026-10-07: original Games and recorded VOX sounds now use a guarded
 stream1 endpoint and an independent GSM-HR decoder. All thirty recovered sounds,
 3,007 frames, match the original PC Suite preview sample for sample. Fresh native

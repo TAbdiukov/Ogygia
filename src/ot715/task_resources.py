@@ -20,7 +20,9 @@ TASK_RESOURCE_FIELDS = MappingProxyType({
     # Single classification bucket; first zero terminates the native scan.
     0x1E: bytes(10), 0x1F: b'\4',
     0x20: b'\1\0', 0x21: b'\1\0', 0x22: b'\0',
-    0x24: b'\0', 0x25: b'\1', 0x26: b'\1', 0x27: b'\1',
+    # Explicit virtual single-group RF profile: native group1 covers1..124.
+    # This is a stub capability assumption, not recovered board calibration.
+    0x24: b'\1', 0x25: b'\1', 0x26: b'\1', 0x27: b'\1',
     0x28: b'\0', 0x29: b'\0', 0x2A: b'\0', 0x2B: b'\0',
     0x2C: b'\0', 0x2D: b'\0', 0x2E: b'\0', 0x2F: b'\0',
     0x30: b'\0',  # UNKNOWN: exact constructor copy only; guest reads trap.

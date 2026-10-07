@@ -157,13 +157,21 @@ def test_external_tail_adapter_changes_only_the_next_record_register(abi):
 
 
 def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fields(abi):
-    assert set(ALLOWED_FIELDS) == {0x10, 0x11, 0x12, 0x13, 0x14, 0x17, 0x19, 0x1A, 0x30}
+    assert set(ALLOWED_FIELDS) == {0x10, 0x11, 0x12, 0x13, 0x14, 0x17, 0x19, 0x1A, 0x20, 0x21, 0x30}
     handles = []
     for tag, fields in ALLOWED_FIELDS.items():
         handle = open_tag(abi, tag)
         handles.append(handle)
         for index, expected in fields.items():
             identifier = (tag << 8) | index
+            if tag in (0x20, 0x21):
+                # The metadata proves extents. Calibration consumption still
+                # requires the original RF initializer and native pointer cache.
+                with pytest.raises(Trap, match='virtual RF'):
+                    abi.call(0x03C215BC, handle, identifier, 0x00100084)
+                assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
+                assert abi.u32(0x00100088) == len(expected)
+                continue
             if identifier == 0x1707:
                 with pytest.raises(Trap, match='admitted original IAL request'):
                     abi.call(0x03C215BC, handle, identifier, 0x00100084)
@@ -200,7 +208,8 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
                 assert pointer % 4 == 0
     assert len(set(handles)) == len(handles)
     assert abi.factory_fallback.redirects == len(ALLOWED_FIELDS)
-    assert abi.factory_fallback.reads == sum(map(len, ALLOWED_FIELDS.values())) - 21 - len(STREAM_OPAQUE_CALLERS)
+    assert abi.factory_fallback.reads == (sum(map(len, ALLOWED_FIELDS.values())) - 21
+        - len(STREAM_OPAQUE_CALLERS) - len(ALLOWED_FIELDS[0x20]) - len(ALLOWED_FIELDS[0x21]))
     assert abi.factory_fallback.length_reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
     assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
 

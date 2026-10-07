@@ -30,6 +30,7 @@ CLASSES = tuple('ot715.' + item for item in (
     'power_idle.PowerIdle', 'startup.StartupPowerKey',
     'battery.VirtualBattery',
     'task_resources.TaskResourceGuard', 'watcher_resources.AnalogWatcherGuard',
+    'radio_resources.RadioResourceGuard', 'radio_resources.RadioTransportGuard',
     'analog_requests.AnalogRequestGuard', 'analog_flags.AnalogFlagsGuard',
     'analog_control.AnalogControlGuard', 'analog_delay.AnalogDelayGuard',
     'output_resources.OutputResourceGuard', 'sound_resources.SoundResourceGuard',
@@ -121,10 +122,19 @@ def configuration(machine):
         # Hands-free mode2 adds the original1705 second byte. Earlier archives
         # retain narrower field extents and cached synthetic factory pointers.
         value['factory_sound_layout'] = 'native-voice-mode0-handsfree2-v3'
+        # Earlier graphs cache3024=0 and lack native20/21/22 owners. Replacing
+        # their directory data cannot repair that saved native lifecycle.
+        from .radio_resources import RADIO_POLICY
+        value['factory_radio_layout'] = RADIO_POLICY
         # Pre-VOX graphs lack stream1 retained ownership. Never infer an idle
         # endpoint when loading a graph created under the preceding policy.
         from .vox_stream import AUDIO_POLICY
         value['vox_audio_policy'] = AUDIO_POLICY
+        # The fitted1709 row changes native packed bytes and retains a
+        # gate-timed audio owner. A preceding zero-row archive cannot silently
+        # acquire that resource or infer an in-flight rendering history.
+        from .key_sound_synthesis import POLICY as KEY_AUDIO_POLICY
+        value['key_sound_audio_policy'] = KEY_AUDIO_POLICY
         # Client5's original stream1 activation now retains virtual clock
         # class1. Archives with the preceding class0 byte retain its caches.
         from .factory_resources import CLOCK_VOX_CLIENT_POLICY
@@ -242,9 +252,13 @@ def after_load(machine):
             raise ValueError('Saved OT715 IAL oscillator belongs to another machine')
         machine.ial_tone.validate()
         machine.factory_fallback.sound_resources.validate_state()
+        machine.factory_fallback.radio_resources.validate_state()
+        machine.dsp_mailbox.guard.radio_transport.validate_state()
         machine.factory_fallback.tone_resources.validate()
         machine.dsp_mailbox.guard.validate_voice_state()
         machine.dsp_mailbox.guard.vox_stream.validate_state()
+        machine.dsp_mailbox.guard.key_sound_stream.validate_audio_state()
+        machine.dsp_mailbox.guard.melody_stream.validate_state()
     if type(machine.timers.timer0_board_clock) is not bool:
         raise ValueError('Saved OT715 timer0 board clock selection must be boolean')
     if machine.timers.timer0_board_clock != machine.profile.timer0_board_clock:
@@ -323,11 +337,13 @@ def after_load(machine):
             machine._audio_resume_pending = (machine.dsp_mailbox.sound_due is not None
                                               and (endpoint.reply_pending or guard.melody_stream.reply_pending))
             machine._audio_resume_pending |= guard.vox_stream.audio_pending
+            machine._audio_resume_pending |= guard.key_sound_stream.audio_pending
             machine._audio_resume_pending |= machine.ial_tone.active
         else:
             endpoint.resume_audio()
             guard.melody_stream.resume_audio()
             guard.vox_stream.resume_audio()
+            guard.key_sound_stream.resume_audio()
             machine.ial_tone.resume_audio()
 
 
@@ -341,6 +357,9 @@ def dispose(machine):
         vox = getattr(box.guard, 'vox_stream', None)
         if vox is not None:
             vox.close()
+        radio = getattr(box.guard, 'radio_transport', None)
+        if radio is not None:
+            radio.close()
     machine.host_audio.close()
     machine.ial_tone.close()
     if machine.host_sound_cancel is not None: machine.host_sound_cancel.close()

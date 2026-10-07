@@ -5,6 +5,7 @@ from .sound_endpoint import SoundEndpoint
 from .key_sound_stream import KeySoundStream
 from .melody_stream import MelodyStream
 from .vox_stream import VoxStream
+from .radio_resources import RadioTransportGuard
 from .dsp_boot_stream import (WAKE_START, WAKE_SOURCES, RADIO_AFTER_WAKE, validate_wake,
                               validate_wake_code, validate_radio_after_wake, clock_valid)
 from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKET, PACKET_BYTES
@@ -199,6 +200,7 @@ class DspMailboxGuard:
         self.refresh_stream_lifecycle_code()
         self.parameter_inflight = None
         self.activation_inflight = None
+        self.activation_calibration_generation = None
         self.activation_consumed = 0
         self.boot_stream_inflight = None
         self.boot_stream_consumed = 0
@@ -219,6 +221,7 @@ class DspMailboxGuard:
         self.key_sound_stream = KeySoundStream(machine, self)
         self.melody_stream = MelodyStream(machine, self)
         self.vox_stream = VoxStream(machine, self)
+        self.radio_transport = RadioTransportGuard(machine, self)
         self.transmitted_words = {}
         self.voice_selector_inflight = None
         self.voice_selector_complete = False
@@ -257,6 +260,8 @@ class DspMailboxGuard:
 
     def __call__(self, packet):
         packet = tuple(packet)
+        if self.radio_transport.handles(packet):
+            return self.radio_transport.validate(packet, self.transmitted_words)
         if self.vox_stream.handles(packet):
             return self.vox_stream.validate(packet, self.transmitted_words)
         if self.melody_stream.handles(packet):
@@ -512,6 +517,9 @@ class DspMailboxGuard:
         if self.activation_inflight is not None:
             if self.activation_inflight[0] != packet:
                 raise Trap('OT715 DSP activation authorization reserved for a different transfer')
+            if (self.activation_calibration_generation is not None
+                    and not self.calibration_activation()):
+                raise Trap('OT715 DSP calibration-origin activation reservation changed')
             return True
         cpu = self.machine.cpu
         sources = self.ACTIVATION_SOURCES[1:] if packet == RADIO_AFTER_WAKE else self.ACTIVATION_SOURCES
@@ -539,7 +547,13 @@ class DspMailboxGuard:
             raise Trap('OT715 DSP activation lacks its original activation and clock context')
         return True
 
+    def calibration_activation(self):
+        return self.radio_transport.calibration_activation()
+
     def staged(self, packet):
+        if self.radio_transport.handles(packet):
+            self.radio_transport.submitted(packet, self.transmitted_words)
+            return
         if tuple(packet) == self.VOICE_SELECTOR:
             self(packet)
             if self.voice_selector_inflight is not None:
@@ -607,12 +621,14 @@ class DspMailboxGuard:
             self.boot_stream_consumed = 1
             self.boot_stream_inflight = tuple(packet)
         if tuple(packet) in (self.ACTIVATION_BATCH, RADIO_AFTER_WAKE):
+            calibration = tuple(packet) == RADIO_AFTER_WAKE and self.calibration_activation()
             self(packet)
             if self.activation_inflight is not None:
                 raise Trap('OT715 DSP activation authorization already reserved')
             generation = self.machine.factory_fallback.dsp_factory_block.completed
             self.activation_consumed = generation
             self.activation_inflight = (tuple(packet), generation)
+            self.activation_calibration_generation = self.radio_transport.copy_generations if calibration else None
         if tuple(packet) in (self.SOUND_PARAMETER, self.SOUND_BATCH):
             self(packet)
             if self.parameter_inflight is not None:
@@ -622,6 +638,10 @@ class DspMailboxGuard:
             self.parameter_inflight = (tuple(packet), pointer)
 
     def completed(self, packet):
+        if self.radio_transport.handles(packet):
+            self.radio_transport.finish(packet)
+            self.transmitted_words.clear()
+            return
         if tuple(packet) == self.VOICE_SELECTOR:
             if self.voice_selector_inflight != tuple(packet) or self.voice_selector_complete:
                 raise Trap('OT715 voice selector completion has no reserved authorization')
@@ -676,6 +696,7 @@ class DspMailboxGuard:
             if self.activation_inflight is None or self.activation_inflight[0] != tuple(packet):
                 raise Trap('OT715 DSP activation completion has no reserved authorization')
             self.activation_inflight = None
+            self.activation_calibration_generation = None
         if tuple(packet) in (self.SOUND_PARAMETER, self.SOUND_BATCH):
             if self.parameter_inflight is None or self.parameter_inflight[0] != tuple(packet):
                 raise Trap('OT715 DSP signed sound parameter completion has no reserved authorization')
@@ -691,6 +712,11 @@ class DspMailboxGuard:
             # Code provenance is rechecked during delayed completion too.
             # Mutable wake/clock flags are only checked before reservation.
             validate_wake_code(self)
+        calibration_order = (packet == self.BOOT_STREAM_BATCH
+                             and self.machine.dsp_mailbox.activation_batch == RADIO_AFTER_WAKE)
+        calibration_start = calibration_order and self.radio_transport.calibration_start()
+        if calibration_order and not calibration_start:
+            raise Trap('OT715 DSP boot stream lacks its completed original calibration continuation')
         # Sources and mutable native action/queue state can be reused after
         # publication. Retain one authorization across the device delay.
         if self.boot_stream_inflight is not None:
@@ -708,7 +734,7 @@ class DspMailboxGuard:
             raise Trap('OT715 DSP boot stream requires its first post-activation offline continuation')
         if packet == WAKE_START:
             validate_wake(self)
-        elif (sleep is None or mailbox.activation_completions != 1
+        elif not calibration_start and (sleep is None or mailbox.activation_completions != 1
               or mailbox.activation_batch != self.ACTIVATION_BATCH
               or (sleep.config_omissions, sleep.template_omissions) != (1, 1)):
             raise Trap('OT715 DSP boot stream requires its first post-activation offline continuation')

@@ -91,6 +91,8 @@ class SoundResourceGuard:
             (self.seq_flags_load, 0x03C040D0), (self.seq_flags_cached, 0x03C040DC)))
         self.hooks.extend(self.machine._code_hook(callback, pc) for callback, pc in (
             (self.vox_flags_load, 0x03C0419A), (self.vox_flags_cached, 0x03C041A4)))
+        self.hooks.extend(self.machine._code_hook(self.key_setup_publication,pc)
+                          for pc in (0x03C034EE,0x03C034F2))
         self.hooks.append(self.machine.uc.hook_add(UC_HOOK_MEM_READ, self.vox_option_read,
                                                   begin=0x0307EBA0, end=0x0307EBA8))
         self.hooks.extend(self.machine._code_hook(self.voice_calibration_load, pc)
@@ -522,6 +524,12 @@ class SoundResourceGuard:
                         0x03CD85E4: stream.cancel_armed,
                         0x03CD86DE: stream.cancel_returned}[address]
             observer(uc, address, size, data)
+
+    def key_setup_publication(self,uc,address,size,data):
+        stream=self._key_stream()
+        if stream is not None:
+            from . import key_sound_prestart
+            key_sound_prestart.publication(stream,address)
 
     def _update_context(self, address):
         self.fallback._context_guard(address)

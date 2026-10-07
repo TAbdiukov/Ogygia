@@ -35,6 +35,8 @@ def start_request(machine, guard, request_id=1):
     machine.dsp_mailbox.sound_cleanup_completions = 1
     guard.sound_endpoint.acknowledgements = 1
     machine.factory_fallback.key_sound_resources.packed += 1
+    machine.factory_fallback.key_sound_resources.last_selector = 0
+    machine.factory_fallback.key_sound_resources.last_source = PACKED_PARAMETERS
     machine.write(model.SOURCE, PACKED_PARAMETERS)
     machine.write(0x0307EBAC, struct.pack('<IHH', model.SOURCE, 8, 0))
     machine.write(0x0307EBE1, b'\3')
@@ -311,7 +313,7 @@ def test_start_rejects_unsupported_native_producer_without_reserving(guarded, mu
     elif mutation == 'source': guard.transmitted_words[1] = (0x03093FA4, 1)
     else: machine.factory_fallback.key_sound_resources.packed = 0
     try:
-        with pytest.raises(Trap, match='key sound stream|sound endpoint original code'):
+        with pytest.raises(Trap, match='key sound|sound endpoint original code'):
             guard.staged(packet)
     finally:
         if address: machine.write(address, original)

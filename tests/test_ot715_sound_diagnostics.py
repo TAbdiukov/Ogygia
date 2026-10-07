@@ -57,8 +57,8 @@ def invoke(machine, entry, caller, *arguments, stack_argument=None):
     return machine.cpu.reg(0)
 
 
-@pytest.mark.parametrize('selector', [0, 1])
-@pytest.mark.parametrize('caller', SoundDiagnostics.KEY_CALLERS)
+@pytest.mark.parametrize('selector,caller', [(selector, caller) for selector in (0, 1)
+    for caller in SoundDiagnostics.KEY_CALLERS if (selector, caller) != (1, 0x03C0A543)])
 def test_native_key_decline_before_message_or_dsp_ownership(diagnostic, selector, caller):
     machine, manager = diagnostic
     before = machine.read(0x0307EB84, 0x90)
@@ -86,6 +86,21 @@ def test_native_key_decline_before_message_or_dsp_ownership(diagnostic, selector
 def test_invalid_key_uses_original_failure_without_diagnostic_record(diagnostic):
     machine, manager = diagnostic
     assert invoke(machine, 0x03C02D8C, manager.KEY_CALLERS[0], 2) == 0x10003C00
+    assert manager.declined == 0 and not manager.log_path.exists()
+
+
+def test_only_observed_long_c_alternate_key_reaches_original_allocation(diagnostic):
+    machine, manager = diagnostic
+
+    def allocated(*args):
+        raise Trap('observed native key allocation')
+
+    hook = machine._code_hook(allocated, 0x03C38BAE)
+    try:
+        with pytest.raises(Trap, match='observed native key allocation'):
+            invoke(machine, 0x03C02D8C, 0x03C0A543, 1)
+    finally:
+        machine.uc.hook_del(hook)
     assert manager.declined == 0 and not manager.log_path.exists()
 
 

@@ -1,6 +1,12 @@
 # OT-715 key-tone parameter resource
 
-The default OT-715 compatibility profile supplies **one seven-byte zero row
+The October7 [immediate held-C repair](ot715-c-key-sound.md) changes only1709
+row0 to an explicitly approximate acoustic model fit and preserves the original
+packer/transport.1708 remains zero. The historical investigations below record
+the preceding silent rows and their native ownership evidence; those zero values
+are not recovered physical calibration.
+
+The preceding default OT-715 compatibility profile supplied **one seven-byte zero row
 for each of resources1708 and1709**. This is **PROVISIONAL missing-data HLE**, not recovered
 audio calibration. Original firmware selects the table and row, obtains its
 pointer through the original resource wrapper/getter, reads all seven bytes,

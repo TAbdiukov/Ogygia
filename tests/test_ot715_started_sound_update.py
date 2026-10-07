@@ -89,7 +89,7 @@ def test_started_configuration_rejects_missing_or_changed_native_origin(guarded,
     elif mutation == 'inflight': model.inflight = model.CONTROL
     elif mutation == 'pending': model.reply_pending = True
     elif mutation == 'stop': model.stops = 1
-    with pytest.raises(Trap, match='START-before-CONTROL configuration|superseded native1918 generation'):
+    with pytest.raises(Trap, match='START-before-CONTROL configuration|superseded native1918 generation|last native row packing'):
         model.update_generation()
     assert model.started_update is None
 

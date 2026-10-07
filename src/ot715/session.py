@@ -71,6 +71,11 @@ def _restart(machine, inserted, *, sim_action, serial_cable=None):
     interfaces = getattr(machine, 'at_interfaces', None)
     if interfaces is not None:
         interfaces.rebind(replacement)
+    guard = getattr(getattr(machine, 'dsp_mailbox', None), 'guard', None)
+    for name in ('vox_stream', 'radio_transport'):
+        endpoint = getattr(guard, name, None)
+        if endpoint is not None:
+            endpoint.close()
     if hasattr(machine, 'text_input'):
         machine.text_input.close()
     machine.poll_reads.close()

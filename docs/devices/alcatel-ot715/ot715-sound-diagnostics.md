@@ -10,6 +10,15 @@ driver failure paths before allocating or publishing their sound messages.
 This is a deliberate temporary loss of unsupported audio, not a recovered
 hardware implementation or a successful DSP response.
 
+The proved long-C selector 1 caller 03C0A543 is now admitted through original
+event 190C and 1709 packing. A delivered generated unit can use the
+[explicitly approximate cue model](ot715-c-key-sound.md), but fresh physical C
+playback now completes through DATA and native cleanup in a fresh menu-held-C
+run. Virtual RF data repairs native cleanup; Home's later file request genuinely
+cancels its earlier cue before START. Selector 0
+and unproved selector 1 callers retain the existing key decline. This does not
+admit the separate later generated-tone selector 44 or other event 1907 requests.
+
 Use `--no-sound-diagnostics` (or profile `sound_diagnostics=false`) to exercise
 the strict sound implementation and its narrow factory-resource guards.
 Disabling factory compatibility also leaves the original strict path active.

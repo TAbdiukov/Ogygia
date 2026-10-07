@@ -25,6 +25,7 @@ from .dsp_factory_block import DSP_FACTORY_FIELDS, DspFactoryBlockGuard
 from .serial_baud import SERIAL_BAUD_FIELDS, SerialBaudGuard
 from .detection_resources import DETECTION_FIELDS, DetectionResourceGuard
 from .key_sound_resources import KEY_SOUND_FIELDS, KeySoundResourceGuard
+from .radio_resources import RADIO_FIELDS, RADIO_METADATA, RadioResourceGuard
 from .sim_idle_resources import SIM_IDLE_FIELDS, SimIdleResourceGuard
 from .display_timer_resources import DISPLAY_TIMER_FIELDS, DisplayTimerResourceGuard
 from .serial_accessory import (CABLE_FIELDS, CABLE_BAUD_FIELDS,
@@ -32,14 +33,16 @@ from .serial_accessory import (CABLE_FIELDS, CABLE_BAUD_FIELDS,
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
-SYNTHETIC_BASE, SYNTHETIC_SIZE = 0x04000000, 0x1000
+SYNTHETIC_BASE, SYNTHETIC_SIZE = 0x04000000, 0x2000
 ERASED_TAIL_BASE, ERASED_RECORD = 0x03FFE000, 0x03FFE014
 TAIL_LINK = 0x03BEFF30
 COMPILED_ROOT = 0x03C00A14
 REDIRECT_PC, GETTER_PC, LENGTH_PC = 0x03C21454, 0x03C215BC, 0x03C21620
+RADIO_METADATA_JOIN_PC = 0x03C214CA
+RADIO_ORIGINAL_RECORD, RADIO_METADATA_RECORD = 0x03AF3168, 0x03F0C174
 HANDLE_TABLE = 0x0308432C
 COMPILED_METADATA = {0x10: (0x03F0BFB8, 17), 0x11: (0x03F0BFE8, 112),
-                     0x12: (0x03F0C14C, 13)}
+                     0x12: (0x03F0C14C, 13), **RADIO_METADATA}
 CLOCK_ROW_STRIDE, CLOCK_ROW_COUNT = 22, 2
 # Sparse, provisional board mapping. The zero storage between known clients
 # is inaccessible through the native consumer guards; it is not class-zero
@@ -222,6 +225,9 @@ ALLOWED_FIELDS = MappingProxyType({
         # Two 22-byte rows keep 1901 naturally word-aligned. Original code
         # requests class1 for the CPU/middle domain and class0 for the third.
         0x19: {0: CLOCK_ROWS, 1: bytes(4), 2: CLOCK_CLIENT_DATA, 3: b'\0\0\1\1'},
+        # Append explicit virtual RF storage using original ROM field extents.
+        # Existing synthetic record addresses stay fixed. Tag22 remains ROM.
+        **RADIO_FIELDS,
     }.items()
 })
 
@@ -266,6 +272,14 @@ class FactoryResourceFallback:
                                 (REDIRECT_PC, self._original(REDIRECT_PC, 6)),
                                 (GETTER_PC, self._original(GETTER_PC, 0x64)),
                                 (LENGTH_PC, self._original(LENGTH_PC, 0x6A))]
+        # Tag22 retains its actual split data record. Its unchanged open
+        # searches for the disconnected original kind1002 metadata, reaching
+        # the same erased tail through the second directory walk.
+        self._runtime_guards.extend([
+            (0x03C213DC, self._original(0x03C213DC, 0x180)),
+            (RADIO_ORIGINAL_RECORD, self._original(RADIO_ORIGINAL_RECORD, 44)),
+            (RADIO_METADATA_RECORD, self._original(RADIO_METADATA_RECORD, 20)),
+        ])
         self._clock_code_guards = [
             (CLOCK_APPLY_PC, self._original(CLOCK_APPLY_PC, 0x180)),
             (CLOCK_CLIENT_PCS[0], self._original(CLOCK_CLIENT_PCS[0], 0xC6)),
@@ -414,6 +428,7 @@ class FactoryResourceFallback:
                                               for index, value in self._analog_values.items()})
         self._analog_cache_bytes = self._expected_analog_cache()
         self._hooks = [machine._code_hook(self._redirect, REDIRECT_PC),
+                       machine._code_hook(self._radio_metadata_join, RADIO_METADATA_JOIN_PC),
                        machine._code_hook(self._getter, GETTER_PC),
                        machine._code_hook(self._length, LENGTH_PC),
                        machine._code_hook(self._resource_131d_consumer, RESOURCE_131D_CONSUMER),
@@ -459,6 +474,7 @@ class FactoryResourceFallback:
                                   if getattr(getattr(machine, 'profile', None), 'serial_cable', False)
                                   else None)
         self.key_sound_resources = KeySoundResourceGuard(self)
+        self.radio_resources = RadioResourceGuard(self)
         self.sim_idle_resources = SimIdleResourceGuard(self)
         self.display_timer_resources = DisplayTimerResourceGuard(self)
         self.active = True
@@ -478,6 +494,18 @@ class FactoryResourceFallback:
             if self.machine.read(address, len(expected)) != expected:
                 raise Trap(f'OT715 factory resource fallback runtime guard failed at {address:#010x}; '
                            'tail, link, native code or metadata differs')
+
+    def validate_radio_original(self):
+        """Bind the retained tag22 join to immutable external-image evidence.
+
+        Saved runtime proof arrays cannot redefine original resource data,
+        indices or the directory walk used to join them.
+        """
+        for address, length in ((0x03C213DC, 0x180),
+                                (RADIO_ORIGINAL_RECORD, 44),
+                                (RADIO_METADATA_RECORD, 20)):
+            if self.machine.read(address, length) != self._original(address, length):
+                raise Trap(f'OT715 original radio22 code, data or metadata changed at {address:#010x}')
 
     def _build_records(self):
         parts, records, cursor = [], [], SYNTHETIC_BASE
@@ -549,6 +577,24 @@ class FactoryResourceFallback:
                            record_source='original' if tag == 0x31 else 'synthetic',
                            **self.machine.context())
 
+    def _radio_metadata_join(self, uc, address, size, data):
+        """Let native tag22 pair its physical data with original ROM indices."""
+        cpu = self.machine.cpu
+        if cpu.reg(2) != ERASED_RECORD or cpu.reg(6) != 0x22:
+            return
+        self._context_guard(RADIO_METADATA_JOIN_PC)
+        stack = cpu.reg(13)
+        if (stack & 3 or cpu.reg(0) != TAIL_LINK + 4 or cpu.reg(7) != 0
+                or self.machine.u32(stack + 4) != RADIO_ORIGINAL_RECORD + 4):
+            raise Trap('OT715 original radio22 metadata join requires its retained native data owner')
+        self.validate_radio_original()
+        self._validate_runtime()
+        cpu.set_reg(2, COMPILED_ROOT)
+        self.redirects += 1
+        self.machine.trace('hle', 'radio_original_metadata_join', resource=0x22,
+                           source=ERASED_RECORD, target=COMPILED_ROOT,
+                           record_source='original', **self.machine.context())
+
     def _check_field(self, expected_pc, *, length):
         cpu = self.machine.cpu
         handle, identifier = cpu.reg(0), cpu.reg(1)
@@ -594,6 +640,8 @@ class FactoryResourceFallback:
             self.serial_accessory.field(index, length=length)
         if tag == 0x30:
             self.task_resources.field(identifier, length=length)
+        if tag in RADIO_FIELDS:
+            self.radio_resources.field(identifier, length=length)
         if tag == 0x13 and index in OUTPUT_FIELDS:
             self.output_resources.field(index, length=length)
         if tag == 0x17 and index in SOUND_FIELDS:
@@ -1100,6 +1148,7 @@ class FactoryResourceFallback:
                     serial_cable_baud=(None if self.serial_cable_baud is None
                                        else self.serial_cable_baud.snapshot()),
                     key_sound_resources=self.key_sound_resources.snapshot(),
+                    radio_resources=self.radio_resources.snapshot(),
                     sim_idle_resources=self.sim_idle_resources.snapshot(),
                     display_timer_resources=self.display_timer_resources.snapshot(),
                     unsupported_fields='trap before original resource lookup',

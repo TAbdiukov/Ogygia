@@ -85,6 +85,8 @@ def clock_valid(guard, *, released=False, packet=None):
 def validate_radio_after_wake(guard):
     m, mailbox = guard.machine, guard.machine.dsp_mailbox
     validate_wake_code(guard)
+    if guard.calibration_activation():
+        return  # Separate original calibration-before-audio ordering.
     if (m.sim_card is None
             or mailbox.boot_stream_batch != WAKE_START or mailbox.boot_stream_completions != 1
             or guard.boot_stream_consumed != 1 or guard.boot_stream_inflight is not None

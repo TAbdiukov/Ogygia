@@ -7,6 +7,51 @@ from ot715.session import restart_phone, restart_with_serial_cable, restart_with
 from test_ot715_sim_integration import close, firmware  # noqa: F401
 
 
+def test_reset_retires_standalone_audio_hooks_without_retiring_replacement(firmware, tmp_path):
+    from ot715.state import dispose
+    current = OT715Machine(firmware, output_dir=tmp_path, native_hooks='python',
+        profile=OT715Profile(sim_inserted=True, auto_power_on=False))
+    try:
+        for _ in range(2):
+            old = current
+            old_guard = old.dsp_mailbox.guard
+            assert old_guard.vox_stream.hooks and old_guard.radio_transport.hooks
+            current = restart_phone(old)
+            assert not old_guard.vox_stream.hooks and not old_guard.radio_transport.hooks
+            assert old.host_audio.closed and not current.host_audio.closed
+            assert current.dsp_mailbox.guard.vox_stream.hooks
+            assert current.dsp_mailbox.guard.radio_transport.hooks
+            assert current.time == 0 and current.cpu.reg(15) == 0
+            # Repeated retirement is harmless and cannot touch the new CPU hooks.
+            old_guard.vox_stream.close()
+            old_guard.radio_transport.close()
+            assert current.dsp_mailbox.guard.vox_stream.hooks
+            assert current.dsp_mailbox.guard.radio_transport.hooks
+    finally:
+        dispose(current)
+
+
+@pytest.mark.parametrize('failure', ['save', 'construct'])
+def test_failed_reset_keeps_standalone_audio_hooks_owned(firmware, tmp_path, monkeypatch, failure):
+    from ot715 import session
+    from ot715.state import dispose
+    machine = OT715Machine(firmware, output_dir=tmp_path, native_hooks='python',
+        profile=OT715Profile(auto_power_on=False))
+    try:
+        guard = machine.dsp_mailbox.guard
+        before = (tuple(guard.vox_stream.hooks), tuple(guard.radio_transport.hooks))
+        def refuse(*args, **kwargs):
+            raise OSError('reset refused')
+        monkeypatch.setattr(machine.flash if failure == 'save' else session,
+                            'save' if failure == 'save' else 'OT715Machine', refuse)
+        with pytest.raises(OSError, match='reset refused'):
+            restart_phone(machine)
+        assert (tuple(guard.vox_stream.hooks), tuple(guard.radio_transport.hooks)) == before
+        assert not machine.host_audio.closed
+    finally:
+        dispose(machine)
+
+
 @pytest.mark.parametrize('mode', ['absent', 'inserted', 'strict'])
 @pytest.mark.parametrize('read_only', [False, True])
 def test_phone_reset_preserves_committed_storage_and_card_without_volatile_state(

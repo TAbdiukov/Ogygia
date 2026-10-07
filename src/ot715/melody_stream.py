@@ -36,6 +36,7 @@ class MelodyStream:
         self.playback_ticks = 0
         self.rendered = False
         self.output_error = None
+        self.wake_origin = self.wake_epoch = None
         self.cleanup = MelodyCleanupGuard(self)
         self._resources = None
         self._plans = {}
@@ -49,6 +50,9 @@ class MelodyStream:
 
     def plan(self, descriptor=None):
         descriptor = descriptor or self.descriptor
+        if getattr(self,'wake_origin',None) is not None and descriptor == self.descriptor:
+            from . import melody_wake
+            return melody_wake.plan(self,descriptor)
         if descriptor not in self._plans:
             self._plans[descriptor] = self.resources().plan(descriptor, approximate=True)
         return self._plans[descriptor]
@@ -95,7 +99,8 @@ class MelodyStream:
 
     @staticmethod
     def is_start(packet):
-        return (len(packet) == 8 and packet[:5] == (0x0437, 1, 0x1CBA, 0, 0x04F5)
+        from .melody_wake import WAKE_START
+        return (tuple(packet) == WAKE_START or len(packet) == 8 and packet[:5] == (0x0437, 1, 0x1CBA, 0, 0x04F5)
                 and packet[7] == 0xFF)
 
     def handles(self, packet):
@@ -137,8 +142,13 @@ class MelodyStream:
             raise Trap('OT715 melody live allocation changed')
         return allocation, (capacity, amount, read, write, buffer)
 
-    def _action(self, state, action, delay, *, release=False):
+    def _action(self, state, action, delay, *, release=False, wake_origin=None):
         m = self.machine
+        origin=wake_origin or getattr(self,'wake_origin',None)
+        if origin is not None:
+            from . import melody_wake
+            melody_wake.origin_shape(self,origin)
+        radio=int(origin is None)
         frame, deadline = m.u32(0x03093E50), m.u32(0x03093DAC)
         flags = m.read(0x03093DA4, 2)
         if (not m.factory_fallback._clock_cache(2)
@@ -148,8 +158,8 @@ class MelodyStream:
                 or frame >= 0x297000 or deadline >= 0x297000
                 or (flags[0] != 0 or flags[1] not in (0, 1) if release
                     else deadline != (frame+delay) % 0x297000)
-                or m.read(0x03094FA4, 2) != (b'\0\1' if release else b'\1\1')
-                or m.read(0x0307EB6C, 1) != (b'\1' if release else b'\2')):
+                or m.read(0x03094FA4, 2) != bytes((int(not release),radio))
+                or m.read(0x0307EB6C, 1) != bytes((int(not release)+radio,))):
             raise Trap('OT715 melody original clock/action context changed')
 
     def validate(self, packet, sources):
@@ -181,17 +191,21 @@ class MelodyStream:
         if self.is_start(packet):
             if self.phase != 'idle' or self.pending_descriptor is None:
                 raise Trap('OT715 melody setup overlaps another request')
-            plan = self.plan(self.pending_descriptor)
-            self._sources(packet, sources, self.START_SOURCES)
+            from . import melody_wake
+            wake=packet == melody_wake.WAKE_START
+            origin=melody_wake.validate_start(self,packet) if wake else None
+            plan = melody_wake.plan(self,self.pending_descriptor) if wake else self.plan(self.pending_descriptor)
+            self._sources(packet, sources, melody_wake.SOURCES if wake else self.START_SOURCES)
+            start=packet[1:] if wake else packet
             tick = plan.tick_microseconds
-            if (packet[5] != tick & 0xFFFF or packet[6] & 255 != tick >> 16
+            if (start[5] != tick & 0xFFFF or start[6] & 255 != tick >> 16
                     or m.u32(0x0307EBD0) != tick
-                    or m.read(0x0309872C, 8) != struct.pack('<IHBB', tick, 0xFFFF, 0, packet[6] >> 8)
-                    or m.read(0x03098733, 1)[0] != packet[6] >> 8
+                    or m.read(0x0309872C, 8) != struct.pack('<IHBB', tick, 0xFFFF, 0, start[6] >> 8)
+                    or m.read(0x03098733, 1)[0] != start[6] >> 8
                     or m.read(0x0307EBE1, 1) != b'\1'
                     or self.guard.sound_endpoint.acknowledgements != 1):
                 raise Trap('OT715 melody setup differs from native parsed SEQ request')
-            self._action(2, 6, 3)
+            self._action(2, 6, 3,wake_origin=origin)
             allocation, desc = self._ring()
             if desc[1] != 0 or desc[2] != desc[3]:
                 raise Trap('OT715 melody setup requires an empty original ring')
@@ -254,10 +268,14 @@ class MelodyStream:
         if self.inflight is not None:
             raise Trap('OT715 melody transaction already reserved')
         if self.is_start(packet):
+            from . import melody_wake
+            if tuple(packet) == melody_wake.WAKE_START:
+                self.wake_origin=melody_wake.validate_start(self,packet)
+                self.wake_epoch=None
             self.descriptor, self.pending_descriptor = self.pending_descriptor, None
             self.allocation, ring = self._ring()
             self.origin = self.read_cursor = ring[2]
-            self.request_id = packet[6] >> 8
+            self.request_id = packet[-2] >> 8
             self.payload = b''
             self.cancel_candidate = None
             self.rendered, self.output_error = False, None
@@ -284,6 +302,10 @@ class MelodyStream:
             self.read_cursor = (self.read_cursor+14) % 504
             self.data_frames += 1
             if len(self.payload) == len(self.plan().transport_data):
+                if getattr(self,'wake_origin',None) is not None:
+                    self.wake_epoch=self.machine.dsp_mailbox.due
+                    if type(self.wake_epoch) is not int:
+                        raise Trap('OT715 post-cancel melody EOF lacks its native TX completion epoch')
                 self.scheduled += 1
                 self.terminal, self.reply_pending = packet, True
                 self.phase = 'reply'
@@ -322,6 +344,12 @@ class MelodyStream:
         if self.inflight != tuple(packet) or not self.delivered:
             raise Trap('OT715 melody transport lost retained authorization')
         self.inflight = None
+        if self.phase == 'idle' and self.releases == self.cleanup.completions == self.starts:
+            self.wake_origin=self.wake_epoch=None
+
+    def validate_state(self):
+        from . import melody_wake
+        melody_wake.validate_state(self)
 
     def ack(self, packet):
         self._code()
@@ -377,8 +405,13 @@ class MelodyStream:
         output = self.machine.host_audio
         plan = self.plan()
         try:
+            if getattr(self,'wake_origin',None) is not None:
+                from .melody_wake import pitch_table
+                tuning=pitch_table(self)
+            else:
+                tuning=self.guard.sound_endpoint.pitch_table
             pcm = render_approximate_sequence(plan.score, output.sample_rate,
-                pitch_table=self.guard.sound_endpoint.pitch_table)
+                pitch_table=tuning)
             # Native score extent can cut a substitute instrument's release
             # while it is still nonzero. Taper only the host clip boundaries,
             # before selecting a restored suffix; retain all guest event timing.
@@ -407,4 +440,7 @@ class MelodyStream:
             transport_bytes=len(self.payload), replies=self.replies, scheduled=self.scheduled, acknowledgements=self.acknowledgements,
             stops=self.stops, releases=self.releases, cancelled=self.cancelled,
             reply_pending=self.reply_pending, playback_ticks=self.playback_ticks,
-            rendered=self.rendered, output_error=self.output_error, cleanup=self.cleanup.snapshot())
+            rendered=self.rendered, output_error=self.output_error, cleanup=self.cleanup.snapshot(),
+            wake_origin=(dict(radio_generation=self.wake_origin[0],cancelled_request=self.wake_origin[1][1],
+                              descriptor=self.wake_origin[2].hex()) if getattr(self,'wake_origin',None) else None),
+            wake_epoch=getattr(self,'wake_epoch',None))

@@ -141,6 +141,11 @@ class SoundDiagnostics:
         task = self._context(address, self.KEY_CALLERS, 4)
         if task is None or self.machine.cpu.reg(0) >= 2:
             return
+        if (self.machine.cpu.reg(0) == 1 and self.machine.cpu.reg(14) == 0x03C0A543):
+            # The observed alternate physical-key cue retains original190C
+            # allocation/packing/stream ownership. Its bounded1709 model is
+            # separate from zero1708 and from generated1907 tone selectors.
+            return
         self._decline('key_tone', task, dict(selector=self.machine.cpu.reg(0)),
             'Physical key-tone calibration is provisional; decline before event190C allocation',
             0x10003C00, self.KEY_ERROR)

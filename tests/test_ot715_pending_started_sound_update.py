@@ -106,7 +106,7 @@ def test_pending_configuration_retains_exact_transport_native_source_and_lifecyc
     elif mutation == 'terminal': model.cleanup.completions = 0
     elif mutation == 'pending': model.reply_pending = True
     else: model.starts = 0
-    with pytest.raises(Trap, match='START-before-CONTROL configuration'):
+    with pytest.raises(Trap, match='START-before-CONTROL configuration|last native row packing'):
         model.update_generation()
     assert model.started_update is None and model.started_update_completions == 0
 
