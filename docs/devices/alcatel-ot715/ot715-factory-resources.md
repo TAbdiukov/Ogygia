@@ -15,14 +15,24 @@ erased final eight KiB including the calibration header, the known incoming
 link, and the compiled index structures. It also checks the live mapped copies,
 so persisted changes cannot silently invalidate those assumptions.
 
-Synthetic records occupy a separate 8192-byte read-only, non-executable region at
-`0x04000000`. The extension does not modify firmware instructions or NOR. Native
-filesystem operations can subsequently write the bounded data partition described
-in [flash evidence](ot715-flash.md). When the
-original directory walk reaches the erased record, a hook at Thumb
-`0x03C21454` replaces only R2, its incoming next pointer. Original instructions
-then derive R1, R0 and the stack-local metadata pointer. Native resource open,
+As of2026-10-07, the5720-byte virtual directory occupies the protected final
+NOR ARRAY tail at `03FFE014`, following a20-byte virtual header at `03FFE000`.
+The header's AA55, exact length and complemented16-bit byte sum are validated
+by original `03C1C390`; its own store establishes calibration validity.
+The original incoming link already points to this directory. Its final record
+points to the existing compiled chain at `03C00A14`, so both ordinary data and
+split metadata walks execute without a register redirect. Native resource open,
 handle allocation, reference counting, pointer lookup and length lookup run.
+This replaces the historical separate04000000 region and erased-header policy.
+
+The protected immutable ARRAY overlay is synchronized into both NOR views,
+including restored views, but never changes physical NOR, the supplied image
+or persisted deltas. Guest writes and execution within the virtual tail reject.
+QUERY, AUTOSELECT and busy status remain physical bus responses. Native
+filesystem operations can still write the bounded data partition described
+in [flash evidence](ot715-flash.md). State restoration derives the complete
+overlay, indices and typed fields again from the immutable image and current
+policy, rejecting jointly altered saved bytes/caches and earlier layout policies.
 
 Tags `0x10`, `0x11` and `0x12` use synthetic kind `0x1001` payloads with original
 kind `0x1002` index tables at `0x03F0BFB8`, `0x03F0BFE8` and `0x03F0C14C`.
@@ -45,11 +55,13 @@ The deliberately limited values are:
 | --- | --- |
 | `100F`, `1010` | Zero halfwords copied into peripheral configuration by native `03C0AD1C`; electrical defaults remain unknown. |
 | `1100`, `1101`, selected `11xx` | Explicit virtual-battery anchors, four-row threshold tables, seven-point gauge and ID band limits. Original conversion and classification execute; these are not recovered electrical calibration. See [analog evidence](ot715-analog-resources.md). |
-| `1107` | Four zero battery-type flag bytes, restricted to three verified native load sites. The original uncalibrated reason-1 response remains active. See [startup flag evidence](ot715-analog-startup-flags.md). |
+| `1107` | Four zero battery-type flag bytes, restricted to three verified native load sites. Original analog and error decisions remain active. See [startup flag evidence](ot715-analog-startup-flags.md). |
 | `1116`, `113A` | A zero request interval and four zero history counts select native no-schedule/no-allocation branches. History-buffer consumption remains guarded. See [analog request evidence](ot715-analog-resources.md). |
 | `1117`, `1118` | Single-byte zero delays take the original no-schedule branch for analog events `160E`/`160D`; physical purpose and factory magnitudes remain unknown. The newly visited 1117 getter requires its exact native caller; 1119 remains unsupported. See [delay evidence](ot715-analog-delay.md). |
-| `1159`, `114E` | Four provisional zero control bytes and a zero interval, restricted to the original state-one consumers. Native control transmission and no-submit logic execute; calibration remains invalid. See [analog control evidence](ot715-analog-control.md). |
-| `116C`, `116D` | Pointer-only opaque threshold and u16 zero period. The native zero-period branch disables an optional analog watcher; threshold consumption remains blocked. See [watcher evidence](ot715-watcher-resources.md). |
+| `111E`, `111F` | Virtual filter weights25 in their original byte/halfword extents; original weighted ADC math executes.111E is restricted to its newly observed native consumer. No physical time constant is claimed. See [battery evidence](ot715-virtual-battery.md). |
+| `1151` | Virtual upper margin4350mV above the unchanged full4200mV gauge point. Original equality/voltage-status semantics execute; this corrects the prior virtual full/upper equality that selected native reason42. See [battery evidence](ot715-virtual-battery.md). |
+| `1159`, `114E` | Four provisional zero control bytes and a zero interval, restricted to the original state-one consumers. Native control transmission and no-submit logic execute. See [analog control evidence](ot715-analog-control.md). |
+| `116C`, `116D` | Pointer-only opaque threshold and u16 zero period. The native zero-period branch disables an optional analog watcher; semantic threshold consumption remains blocked. Only the bounded original integrity scan may read its bytes. See [watcher evidence](ot715-watcher-resources.md). |
 | `1200`â€“`120A` | Zero values and masks; the early consumer uses zero masks to skip optional controller updates. |
 | `120B` | Zero byte, explicitly provisional; later consequences remain unresolved. |
 | `120C` | Zero halfword; the immediate boot consumer treats its first byte as a boolean and accepts only one as true. |
@@ -71,13 +83,13 @@ The deliberately limited values are:
 | `3001`â€“`3032` (49 consumed fields) | Bounded native task configuration with explicit positive intervals, capacities and encoded capabilities. `3030` permits its known constructor copy only; unknown consumption traps. See the complete [task-resource values and evidence](ot715-task-resources.md). |
 
 Tag `31` is not synthetic: its complete original compiled record already exists
-at `03C00A14`. A guarded redirect lets the native lookup reach it past the erased
-physical-directory link. The original six-byte payload and its consumers execute
+at `03C00A14`. The virtual directory's final link lets native lookup reach it.
+The original six-byte payload and its consumers execute
 unchanged; see [original tag-31 evidence](ot715-original-tag31.md).
 
-Tag 22 is also original. A distinct exact-context continuation at 03C214CA lets
-the second native directory walk join its physical payload at 03AF3168 to
-existing compiled metadata at 03F0C174. No tag 22 data, descriptor or getter
+Tag 22 is also original. The second native directory walk follows the same
+linked virtual directory and joins its physical payload at03AF3168 to
+existing compiled metadata at03F0C174. No tag22 data, descriptor or getter
 result is replaced. The original first byte 07 is retained; its physical meaning
 has not been established.
 
@@ -87,10 +99,10 @@ access is limited to client zero; chooser and helper guards prevent unknown
 classes or pointers from bypassing the getter bounds. No nonzero clock mode,
 frequency multiplier or guessed calibration table is enabled.
 
-The calibration header remains erased, preserving the firmware's uncalibrated
-path. No valid factory checksum or measured RF calibration is invented. The
-explicit virtual RF data policy is separate from that validity status. HLE reads and
-redirects are traced under `hle`; startup also announces the enabled fallback
+The virtual calibration header validates the complete data-backed payload;
+it does not represent recovered measurements or working cellular hardware.
+Original validity checks, error branches and reporting remain active.
+HLE reads are traced under `hle`; startup also announces the enabled fallback
 under `bootstrap`. Its snapshot reports activity and consumed resource IDs.
 
 The integrated firmware run starts at real reset, opens the required resources,
@@ -105,7 +117,7 @@ for its ID and battery channels. Original revision and frame-snapshot code
 also executes through the optional offline [DSP boundary](ot715-dsp.md).
 Original RTOS task creation and context dispatch have now been observed.
 Original filesystem metadata programming now succeeds in the bounded data
-partition; code, resources and erased factory data remain protected.
+partition; code, resources and virtual factory data remain protected.
 This establishes bounded boot progress, not working phone UI, nonzero clock
 switching or correct factory calibration. Current validation and milestones
 are recorded in [OT715_STATUS.md](../../../OT715_STATUS.md).

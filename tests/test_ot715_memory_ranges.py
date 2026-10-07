@@ -5,6 +5,7 @@ import pytest
 
 from ot715.memory_ranges import MemoryRangeControl
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware  # noqa: F401
 
 
@@ -94,7 +95,7 @@ def test_external_native_range_helper_programs_all_four_pairs_and_mask(native_ra
         assert bank.read(bank.MASK, 2) == (1 << (index + 1)) - 1
         assert bank.snapshot()['ranges'][index] == dict(start=starts[index], end=ends[index])
         assert bank.writes == (index + 1) * 5
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 @pytest.mark.parametrize('ready,expected', [(0, 1), (1, 0)])
@@ -110,7 +111,7 @@ def test_external_native_registration_keeps_original_readiness_branch(native_ran
         assert bank.writes == 5
     else:
         assert not bank.writes and bank.snapshot()['ranges'] == {}
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 def test_external_real_reset_reaches_native_range_initializer_return_with_nor_unchanged(firmware, tmp_path):
@@ -132,5 +133,4 @@ def test_external_real_reset_reaches_native_range_initializer_return_with_nor_un
     assert bank.read(bank.CONFIG, 2) == 8 and bank.read(bank.MASK, 2) == 1
     assert bank.writes == 6
     raw = firmware.read_bytes()
-    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)

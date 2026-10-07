@@ -46,6 +46,19 @@ def test_missing_cable_has_actionable_reset_preparation_without_hotplug():
     assert machine.profile.serial_cable is False and machine.wired_serial.snapshot()==before
 
 
+def test_wired_channel_explains_native_power_off_without_accepting_uart_bytes():
+    machine = wired_machine()
+    machine.dsp_mailbox = SimpleNamespace(guard=SimpleNamespace(
+        shutdown=SimpleNamespace(powered_off=True)))
+    port = WiredATPort(machine)
+    before = machine.wired_serial.snapshot()
+    assert port.unavailable_reason() == 'Phone is off. Reset the phone to use Wired AT.'
+    assert port.receive(b'AT\r') == 0
+    assert machine.wired_serial.snapshot() == before
+    machine.dsp_mailbox.guard.shutdown.powered_off = False
+    assert port.unavailable_reason() is None
+
+
 def test_wired_guard_failures_never_attach_or_accept_input():
     for compatibility,guards in ((False,True),(True,False)):
         machine=wired_machine(cable=False,compatibility=compatibility,guards=guards)

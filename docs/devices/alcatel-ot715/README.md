@@ -44,7 +44,8 @@ Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to loa
 - [OT-715 state-one analog control resources](ot715-analog-control.md).
 - [Guarded analog delay resources 1117/1118](ot715-analog-delay.md).
 - [OT-715 synthetic analog resources](ot715-analog-resources.md).
-- [OT-715 full virtual battery and guarded native fault reporting](ot715-virtual-battery.md).
+- [Coherent virtual factory data and native full-battery reporting](ot715-virtual-battery.md).
+- [Native final DSP shutdown, power-off and host Reset](ot715-shutdown.md).
 - [Deferred display timer130C and physical hash-key validation](ot715-display-timer-resource.md).
 - [Analog startup flags (`1107`)](ot715-analog-startup-flags.md).
 - [OT-715 UART banks and Infrared initialization](ot715-async-serial.md).

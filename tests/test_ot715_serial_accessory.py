@@ -14,6 +14,7 @@ from ot715.serial_accessory import (
 from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import ResourceAbiMachine, abi, firmware, open_tag  # noqa: F401
 
 
@@ -359,7 +360,7 @@ def test_original_adc9_producer_and_selector2_classifier_repeat(cable):
         assert guard.classifications == count
         assert guard.reads == {index: count for index in FIELD_ORDER}
         assert guard._call is None and guard._acquired is None
-    assert cable.read(0x03A00000, len(cable.firmware.data)) == cable.firmware.data
+    assert_virtual_nor_views(cable)
 
 
 def test_completed_adc9_result_can_wait_while_another_conversion_runs(cable):

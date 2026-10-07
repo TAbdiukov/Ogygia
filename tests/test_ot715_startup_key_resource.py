@@ -5,6 +5,7 @@ from ot715.factory_resources import ALLOWED_FIELDS, STARTUP_KEY_CODE
 from ot715.input import Keypad
 from ot715.timers import Timers
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -18,7 +19,7 @@ def startup_key(abi):
 
 
 def unchanged_image(machine):
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 def timed_call(machine, timers, entry, *args):

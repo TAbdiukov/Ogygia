@@ -7,6 +7,7 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 from ot715.packed_flash import BYTE_LOAD_SITES, CODE_START, CODE_END, RAW_DELTA, PackedFlashByteLoads
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware  # noqa: F401
 
 
@@ -47,7 +48,8 @@ def test_external_original_even_destination_assembles_both_source_parities(packe
     assert packed.cpu.reg(0) == 0xC73A
     assert packed.packed_bytes.loads == 1
     assert packed.read(source, 3) == b'\x3a\xc7\xe5'
-    assert packed.read(0x03A00000, len(before)) == before == packed.firmware.data
+    assert packed.read(0x03A00000, len(before)) == before
+    assert_virtual_nor_views(packed)
 
 
 @pytest.mark.parametrize('parity', [0, 1])

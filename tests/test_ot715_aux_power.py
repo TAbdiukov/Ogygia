@@ -132,6 +132,7 @@ def test_external_original_auxiliary_helpers_delay_update_cache_and_return(firmw
         machine.memory.map(MemoryRegion(0x00100000, 0x1000, 'fixture return', 'rwx', 0))
         machine.cpu.set_reg(13, 0x03070F00)
         raw = firmware.read_bytes()
+        mapped_nor = machine.read(0x03A00000, len(raw))
         assert machine.read(0x03C0B3F6, 0x4C) == raw[0x20B3F6:0x20B442]
         assert machine.read(0x03C0B4F4, 12) == raw[0x20B4F4:0x20B500]
 
@@ -167,7 +168,8 @@ def test_external_original_auxiliary_helpers_delay_update_cache_and_return(firmw
             assert machine.dsp.power_transitions == 1
             assert machine.power_idle.requests == machine.power_idle.wakes == 0
         assert machine.dsp.aux_power_transitions == 2
-        assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
+        assert machine.read(0x03A00000, len(raw)) == mapped_nor
+        assert bytes(machine.flash.data) == raw  # Read-only virtual factory view creates no NOR writes.
     finally:
         machine.factory_fallback.close()
         machine.power_idle.close()
@@ -178,6 +180,8 @@ def test_external_original_shutdown_polls_bit1_clear_then_reaches_strict_termina
 
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path)
     try:
+        raw = firmware.read_bytes()
+        mapped_nor = machine.read(0x03A00000, len(raw))
         machine.cpu.set_reg(13, 0x03070F00)
         machine.dsp.aux_power_ticks = 12  # Longer than the native fixed delay, proving the poll.
         machine.dsp.write(DspControl.POWER_CONTROL, 2, 0x20)
@@ -193,7 +197,7 @@ def test_external_original_shutdown_polls_bit1_clear_then_reaches_strict_termina
 
         machine.dsp.read = observed_read
         machine.cpu.branch(0x03C0B275)
-        with pytest.raises(Trap, match='unsupported power command 0x0001'):
+        with pytest.raises(Trap, match='native shutdown has no typed original producer/copy owner'):
             machine.run(100, quantum=100)
         assert reads and all(pc == 0x03C0B28A for pc, _, _ in reads)
         assert any(value & 2 for _, value, _ in reads)
@@ -202,8 +206,8 @@ def test_external_original_shutdown_polls_bit1_clear_then_reaches_strict_termina
         assert machine.dsp.power_control == 0x10 and machine.dsp.aux_power_transitions == 2
         assert machine.irq.gate_depth == 0
         assert machine.power_idle.requests == machine.power_idle.wakes == 0
-        raw = firmware.read_bytes()
-        assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
+        assert machine.read(0x03A00000, len(raw)) == mapped_nor
+        assert bytes(machine.flash.data) == raw
     finally:
         machine.factory_fallback.close()
         machine.power_idle.close()

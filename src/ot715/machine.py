@@ -327,6 +327,7 @@ class OT715Machine(CoreMachine):
             self.power_idle = PowerIdle(self)
             self.dsp.idle_request = self.power_idle.request
             self.dsp.idle_restore = self.power_idle.resume_control
+            self.dsp.shutdown_request = self.dsp_mailbox.guard.shutdown.request_power_cut
             if self.profile.auto_power_on:
                 from .startup import StartupPowerKey
                 self.startup_power_key = StartupPowerKey(self)
@@ -657,6 +658,12 @@ class OT715Machine(CoreMachine):
         quantum = self.profile.quantum if quantum is None else quantum
         if type(max_quanta) is not int or max_quanta <= 0 or type(quantum) is not int or quantum <= 0:
             raise ValueError('OT715 run budgets must be positive integers')
+        shutdown = getattr(getattr(self.dsp_mailbox, 'guard', None), 'shutdown', None)
+        if shutdown is not None and shutdown.powered_off:
+            audio = getattr(self, 'host_audio', None)
+            if audio is not None:
+                audio.close()
+            return 'powered_off'  # Reset replaces the powered phone; never resume its terminal branch.
         if self._audio_resume_pending:
             # State installation retires the previous phone's mixer first.
             # Reconstructing a candidate state must not touch its live audio.

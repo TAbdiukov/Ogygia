@@ -735,6 +735,38 @@ def test_headless_trap_exits_without_waiting_for_host_controls(lifecycle):
     assert lifecycle.summary()['result'] == 'strict unknown register'
 
 
+@pytest.mark.parametrize('headless', [False, True])
+def test_native_power_off_is_normal_and_does_not_resume_guest(lifecycle, headless):
+    lifecycle.result = 'powered_off'
+    assert lifecycle.invoke(*(['--headless'] if headless else [])) == 0
+    assert len(lifecycle.run_calls) == 1
+    assert lifecycle.summary()['result'] == 'powered_off'
+    assert not any(category == 'cpu' and event == 'trap'
+                   for category, event, _ in lifecycle.traces)
+    if not headless:
+        assert lifecycle.ui.status == 'Phone is off — Reset to restart'
+
+
+def test_native_power_off_keeps_reset_control_available(lifecycle, monkeypatch):
+    from ot715 import session
+    lifecycle.run_results = ['powered_off', 'window_closed']
+    lifecycle.window_actions = [None, 'reset_requested']
+    sleeps = []
+    monkeypatch.setattr(cli.time, 'sleep', lambda delay: sleeps.append(delay))
+
+    def restart(machine):
+        assert len(lifecycle.run_calls) == 1
+        assert lifecycle.ui.status == 'Phone is off — Reset to restart'
+        return machine
+
+    monkeypatch.setattr(session, 'restart_phone', restart)
+    assert lifecycle.invoke() == 0
+    assert len(lifecycle.run_calls) == 2
+    assert sleeps == [0.016]
+    assert lifecycle.events.count('window_rebind') == 1
+    assert lifecycle.summary()['phone_restarts'] == 1
+
+
 @pytest.mark.parametrize('configured,arguments,expected', [
     (None, [], True),
     (None, ['--no-factory-resource-fallback'], False),

@@ -7,6 +7,7 @@ import pytest
 from ot715.melody_resources import MelodyResources
 from phoneemu.errors import Trap
 from test_ot715_sound_resources import sound  # noqa: F401
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware  # noqa: F401
 
 
@@ -59,7 +60,7 @@ def test_original_ding_header_fallback_reads_and_caches_provisional_zero_nibble(
     assert machine.factory_fallback.read_ids['0x170c'] == 1
     assert machine.call(0x03C21620, machine.sound_handle, 0x170C, 0x00100088) == 0
     assert machine.u32(0x00100088) == 1
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 @pytest.mark.parametrize('mutation', ['no-descriptor', 'descriptor-copy', 'header',

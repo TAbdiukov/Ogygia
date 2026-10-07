@@ -2,6 +2,7 @@
 
 import pytest
 
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware  # noqa: F401
 
 
@@ -85,4 +86,4 @@ def test_external_native_ui_startup_key_decision(
     assert abi.read(STARTUP_TIMER, 2) == b'\xff\xff'
     assert abi.read(UI_DATA, len(data)) == data
     assert abi.read(STACK + 0x14, 4) == bytes((query_flags, 0, 0, 0))
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)

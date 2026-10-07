@@ -5,6 +5,7 @@ from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from ot715.serial import BoardControlEndpoint
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -61,7 +62,7 @@ def test_original_channel6_start_poll_and_big_endian_result_twice(firmware, tmp_
         assert [row['value'] for row in transactions if row['tx'].startswith('a8')][-2:] == [1023, 1023]
         assert all(row['value'] in (0, 1) for row in transactions if row['tx'].startswith('ea'))
         native_callback(machine, int.from_bytes(machine.read(0x03004004, 2), 'little'))
-        assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+        assert_virtual_nor_views(machine)
     finally:
         machine.factory_fallback.close()
         machine.power_idle.close()
@@ -192,4 +193,4 @@ def test_original_two_sample_consumer_passes_native_average_to_classifier(abi, f
     assert values == [(average, 3)]
     assert abi.read(0x030842B6, 2) == second.to_bytes(2, 'little')
     assert abi.read(0x030842C2, 1) == b'\0'
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)

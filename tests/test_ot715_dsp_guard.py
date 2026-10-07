@@ -19,6 +19,7 @@ SELF_TEST = 0x030808E6
 def guarded(firmware, tmp_path):
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
                           profile=OT715Profile(auto_power_on=False))
+    mapped_factory_view = machine.read(0x03A00000, len(machine.firmware.data))
     # Isolate the guard after the ordinary low-code copy. These bytes come
     # directly from the external image; no firmware instructions are replaced.
     ranges = (DspMailboxGuard.RANGES + DspMailboxGuard.SETUP_RANGES
@@ -43,7 +44,10 @@ def guarded(firmware, tmp_path):
     machine.write(0x0307EBF8, b'\0\x80\0\0')
     guard = DspMailboxGuard(machine)
     yield machine, guard
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    # The protected factory ARRAY overlay is an intentional mapped view;
+    # isolated DSP execution changes neither that view nor physical NOR.
+    assert machine.read(0x03A00000, len(machine.firmware.data)) == mapped_factory_view
+    assert bytes(machine.flash.data) == machine.firmware.data
     for start, end, delta in ranges:
         assert machine.read(start, end - start) == machine.firmware.data[start + delta:end + delta]
     machine.factory_fallback.close()

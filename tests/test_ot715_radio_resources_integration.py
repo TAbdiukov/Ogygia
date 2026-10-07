@@ -34,70 +34,27 @@ def test_original_radio22_joins_rom_metadata_and_keeps_payload_and_native_releas
     assert abi.read(0x03A00000, len(abi.firmware.data)) == before
 
 
-def pending_metadata_join(abi):
-    abi.cpu.branch(RADIO_METADATA_JOIN_PC | 1)
-    abi.cpu.set_reg(13, 0x00100FC0)
-    abi.w32(0x00100FC4, RADIO_ORIGINAL_RECORD + 4)
-    for register, value in ((0, TAIL_LINK + 4), (2, ERASED_RECORD), (6, 0x22), (7, 0)):
-        abi.cpu.set_reg(register, value)
+def test_radio22_native_walk_uses_existing_payload_and_linked_metadata(abi):
+    last = abi.factory_fallback.records[-1]
+    assert abi.u32(last['node']) == COMPILED_ROOT
+    handle = open_tag(abi,0x22)
+    assert abi.u32(0x0308432C+handle*16+4) == RADIO_ORIGINAL_RECORD+4
+    assert abi.u32(0x0308432C+handle*16+8) == 0x03F0C17E
+    assert abi.factory_fallback.redirects == 0
 
 
-def test_radio22_metadata_join_changes_only_native_next_pointer(abi):
-    pending_metadata_join(abi)
-    before = abi.cpu.snapshot()
-    memory = abi.read(0x03000000, 0x100000), abi.read(0x00100000, 0x1000)
-    abi.factory_fallback._radio_metadata_join(abi.uc, RADIO_METADATA_JOIN_PC, 2, None)
-    before['registers'][2] = COMPILED_ROOT
-    assert abi.cpu.snapshot() == before
-    assert memory == (abi.read(0x03000000, 0x100000), abi.read(0x00100000, 0x1000))
-
-
-@pytest.mark.parametrize('mutation', ['owner', 'predecessor', 'indices', 'pc', 'code', 'payload', 'metadata'])
-def test_radio22_metadata_join_rejects_wrong_original_owner_or_provenance(abi, mutation):
-    pending_metadata_join(abi)
-    if mutation == 'owner':
-        abi.w32(0x00100FC4, RADIO_ORIGINAL_RECORD + 8)
-    elif mutation == 'predecessor':
-        abi.cpu.set_reg(0, TAIL_LINK)
-    elif mutation == 'indices':
-        abi.cpu.set_reg(7, 0x03F0C17E)
-    elif mutation == 'pc':
-        abi.cpu.branch(RADIO_METADATA_JOIN_PC + 3)
-    else:
-        address = {'code': RADIO_METADATA_JOIN_PC, 'payload': RADIO_ORIGINAL_RECORD + 8,
-                   'metadata': 0x03F0C17C}[mutation]
-        abi.write(address, bytes((abi.read(address, 1)[0] ^ 1,)))
-    before = abi.cpu.snapshot(), abi.read(0x03000000, 0x100000)
-    with pytest.raises(Trap, match='native|runtime guard|original radio22'):
-        abi.factory_fallback._radio_metadata_join(abi.uc, RADIO_METADATA_JOIN_PC, 2, None)
-    assert before == (abi.cpu.snapshot(), abi.read(0x03000000, 0x100000))
-
-
-@pytest.mark.parametrize('address', [RADIO_METADATA_JOIN_PC, RADIO_ORIGINAL_RECORD + 8,
-                                   0x03F0C17C])
-def test_radio22_join_rejects_jointly_changed_saved_data_and_expected_proofs(abi, address):
-    pending_metadata_join(abi)
-    abi.write(address, bytes((abi.read(address, 1)[0] ^ 1,)))
+@pytest.mark.parametrize('address',[RADIO_METADATA_JOIN_PC,RADIO_ORIGINAL_RECORD+8,0x03F0C17C])
+@pytest.mark.parametrize('joint_cache',[False,True])
+def test_radio22_original_provenance_rejects_even_with_forged_saved_guards(abi,address,joint_cache):
+    abi.write(address,bytes((abi.read(address,1)[0]^1,)))
     fallback = abi.factory_fallback
-    # Model an archive changing its guest bytes and derived expected bytes
-    # together. The immutable external firmware remains unchanged.
-    fallback._runtime_guards = [(start, abi.read(start, len(expected)))
-                                for start, expected in fallback._runtime_guards]
-    before = abi.cpu.snapshot(), abi.read(0x03000000, 0x100000)
-    with pytest.raises(Trap, match='original radio22'):
+    if joint_cache:
+        fallback._runtime_guards = [(start,abi.read(start,len(expected)))
+                                    for start,expected in fallback._runtime_guards]
+    before = abi.cpu.snapshot(),abi.read(0x03000000,0x100000)
+    with pytest.raises(Trap,match='original radio22'):
         fallback.validate_radio_original()
-    with pytest.raises(Trap, match='original radio22'):
-        fallback._radio_metadata_join(abi.uc, RADIO_METADATA_JOIN_PC, 2, None)
-    assert before == (abi.cpu.snapshot(), abi.read(0x03000000, 0x100000))
-
-
-@pytest.mark.parametrize('register,value', [(2, 0x03AF3168), (6, 0x21), (6, 0x31)])
-def test_radio22_metadata_join_ignores_other_original_directory_walks(abi, register, value):
-    pending_metadata_join(abi)
-    abi.cpu.set_reg(register, value)
-    before = abi.cpu.snapshot()
-    abi.factory_fallback._radio_metadata_join(abi.uc, RADIO_METADATA_JOIN_PC, 2, None)
-    assert abi.cpu.snapshot() == before
+    assert before == (abi.cpu.snapshot(),abi.read(0x03000000,0x100000))
 
 
 def test_original_three_radio_opens_and_releases_are_balanced_across_reinitialization(abi):

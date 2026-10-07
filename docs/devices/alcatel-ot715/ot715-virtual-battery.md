@@ -1,22 +1,113 @@
-# OT-715 full virtual battery
+# OT-715 calibrated virtual battery
 
-The default OT compatibility board supplies a connected, full virtual battery,
-as requested by the user. This is explicit emulator input/reporting policy,
-not recovered handset calibration. Strict mode without factory-resource
-fallback retains the original unsupported input/reporting boundaries.
+On 2026-10-07 the compatibility board changed to
+`native-calibrated-virtual-battery-v4`. It supplies explicit virtual calibration
+data and an ADC input of 800. The firmware's checksum, ADC filtering, gauge,
+voltage classification, presence report, percentage stores, notifications and
+power decisions execute normally. The battery adapter only observes these
+reports; it substitutes no register, message, status or validity byte.
+These values are emulator policy, not recovered handset measurements. Strict
+mode without factory-resource fallback retains the supplied erased tail.
 
-Current policy is `connected-full-native-report-v3`. In addition to the original
-presence and percentage stores, it handles only the proved missing-calibration
-notification at the typed battery service consumer. The original analog error,
-queued5517 packet and device lifecycle remain active. The bounded early native
-probe below retains percentage100 and full indicator3 without blink mode4.
-A reviewed native Home run also retains the full100x150 LCD icon across four
-modeled seconds and exercises physical/held `#` plus archive continuation.
-The final source targeted suite passes906 checks; the fresh native battery/key
-rerun and native game/persistence reruns also pass. Debug/Release builds,
-runtime self-tests and current OT/LG package checks also pass. Earlier complete-suite/package results belong
-to V2 and are not a full V3 suite result.
-The V1/V2 observations below describe those earlier policies.
+The complete 5720-byte virtual directory occupies `03FFE014..03FFF66B` inside
+the protected final 8 KiB ARRAY view. Its 20-byte header contains AA55, the exact
+payload length and the complemented 16-bit byte sum. Original `03C1C390`
+validates this data and its own `03C1C3B2` store sets `030808E7=1`.
+Both native NOR views use the same immutable overlay; external firmware,
+physical NOR bytes and persisted NOR deltas remain unchanged. Unknown semantic
+field reads still trap; the bounded original checksum scan may read the opaque
+116C bytes only as integrity data. See [factory layout](ot715-factory-resources.md).
+
+The newly reached 111E field is one byte 25, matched to the existing 111F filter
+coefficient. Original `03C0812C -> 03C0813A -> 03C08048` consumes it as a
+percentage weight: `(old*(100-coefficient)+sample*coefficient)/100`, with a
+separate first-sample branch. Its virtual bound is 0..100 and its getter remains
+restricted to that original consumer. The coefficient is not a measured
+hardware time constant.
+
+Native `03C080AE` classifies equality with the 1151 upper threshold as status 1.
+The former virtual 1151=4200mV coincided with the full 4200 mV gauge endpoint and
+ADC 800. With valid calibration that inconsistency caused the original startup
+component `03D42C0A..12` to select power reason 0042. The virtual upper margin
+is now 4350 mV, matching the existing high-threshold scale; gauge 4200 mV,
+lower 3300 mV and intermediate 3500 mV remain unchanged. No timer or power warning
+is bypassed. This margin is virtual policy, not an electrical safety limit.
+
+The first unchanged-source production no-SIM capture completes through 12008
+compatibility ticks without a native fatal or failure, with native validity 1,
+percentage 100 and voltage status 0. Its Home C request is canceled before DATA,
+so this is battery/startup evidence, not a successful C-cue claim. The ignored
+report is `c-button-drum-20261007/native/calibrated-tail-production-no-sim-v1/report.json`.
+Final route and package results are recorded separately in the current
+[C-key evidence](ot715-c-key-sound.md) and [shutdown evidence](ot715-shutdown.md).
+
+The corrected `scripts/validate_ot715_battery_key.py` passes a fresh native Home
+run with five samples over four modeled seconds:100%, flags42, fault0,
+validity1, analog7, voltage status0, indicator3 and UI timer mode0. The LCD battery
+icon remains unchanged. Ordinary/held hash contacts complete through the native
+display timer and a complete archive continues after loading. The unchanged
+source report is
+`c-button-drum-20261007/final-c-home/native/public-battery-hash-calibrated-final/report.json`.
+Run with an external image, a new output directory and a bounded timeout:
+
+```powershell
+.venv/Scripts/python.exe scripts/validate_ot715_battery_key.py '<external OT715 raw image>' --output artifacts/ot715-native-battery-hash --timeout 900
+```
+
+The current fresh native Home service record reports percentage100, flags
+`0x42`, fault0, validity1, analog state7 and voltage status0, with UI indicator3
+and timer mode0. The 2026-10-07 public battery/key validator initially rejected
+this observation before testing any contacts because its expectation still used
+the superseded stub flags `0x0A`. That failed invocation is retained at
+`c-button-drum-20261007/final-c-home/native/public-battery-hash-final/report.json`;
+it is an observation of the Home state, not a passed key regression.
+
+These flags follow the original instructions. `C0779A` maps state7 to presence4.
+`D42B76..84` clears bits08/04 and sets02; the presence4 branch adds neither08 nor04.
+With valid calibration, `C0773A` reads the zero1107 byte for native battery type1.
+Its bit7 summary is0, and the native bit6 calculation leaves mode cache
+`0307FFA8=1`, producing summary `[0,0,0,3,1]`. `D42622..30` consequently clears
+mask70 and adds40. The voltage report0 takes none of the status1/2/3 branches;
+`D42C40..4E` clears bits01/80, preserving `0x42`. The saved native RAM confirms
+these inputs and service component `030D8080` contains flags42/fault0.
+For this fixed Home/profile regression, exact flags42 is the supported expectation;
+a mask would admit different presence or summary branches. This code-level meaning
+does not establish physical charging or connector semantics. Service flags42
+and power reason0042 are separate fields; their equal numeric value does not
+link their meanings.
+
+Focused affected selections cover 381 current cases with 381 passing and zero
+skips after fixture corrections. This is the deduplicated result of the selected
+factory/analog/RF/battery/flash groups and final reruns, not a full repository
+suite or a single 381-case invocation. Tests execute the original checksum and
+validity store, percentage/status arithmetic, both protected NOR views,
+QUERY/AUTOSELECT/busy responses, native5517 failure handling, and save/reset
+continuation. Jointly forged saved overlays/caches reject without changing
+the live phone. The ignored exact case/result ledger is
+`c-button-drum-20261007/analysis/calibrated-final-validation.json`; it records
+Python 3.14.7, the external firmware hash and retained earlier fixture failures.
+
+| Category | Evidence / declared assumption | Scope |
+| --- | --- | --- |
+| `firmware_observation` | Original C1C390 reads magic AA55, payload length and complemented 16-bit byte sum; C1C3B2 owns validity | Original integrity ABI; no physical calibration recovered |
+| `firmware_observation` | ROM index offsets 97..98 give 111E one byte; C0813A passes it to original C08048 weighted math | Exact extent and consumer, not a hardware time constant |
+| `model_fit` (virtual board policy) |111E = 25 matches existing 111F = 25; coefficient bounded 0..100 | Explicit approximate ADC filter data |
+| `firmware_observation` | Original C080AE treats equality with upper 1151 as status 1; startup D42C12 selects reason 42 | Original comparison and power decision |
+| `model_fit` (virtual board policy) |1151=4350mV exceeds the unchanged full 4200 mV gauge/ADC 800 input | Coherent virtual margin, not an electrical measurement |
+| `firmware_observation` | Native presence4, summary `[0,0,0,3,1]` and voltage status0 produce service flags42; current Home RAM confirms them | Exact native service branches, not physical charging semantics |
+
+This profile is independent of the `hardware_field_recording` acoustic source
+`ot715-c-drum-field-001`. No battery, RF or electrical quantity is inferred
+from that recording. The broader inherited saved-code proof caches are outside
+this repair's claim; current validation specifically derives the new overlay,
+ROM indices and typed fields from the immutable image and board policy.
+
+## Historical V1–V3 investigation (superseded)
+
+The remaining observations describe older report-substitution policies and
+their recorded captures. Their invalid calibration, source-register replacement
+and5517-to5505 notification adaptation are no longer active. Historical test
+and package counts below do not validate V4.
 
 ## Original input and reporting paths
 

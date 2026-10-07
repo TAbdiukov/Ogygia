@@ -6,9 +6,9 @@ fields trap before the native getter can expose their placeholder storage.
 from hashlib import sha256
 import struct
 from types import MappingProxyType
+from unicorn import UC_HOOK_CODE
 
 from phoneemu.errors import Trap
-from phoneemu.memory import MemoryRegion
 from .resources import FLASH_BASE, inspect_directory
 from .task_resources import TASK_RESOURCE_FIELDS, TaskResourceGuard
 from .watcher_resources import WATCHER_FIELDS, AnalogWatcherGuard
@@ -33,8 +33,9 @@ from .serial_accessory import (CABLE_FIELDS, CABLE_BAUD_FIELDS,
 
 EXPECTED_SHA256 = '00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462'
 EXPECTED_SIZE = 0x600000
-SYNTHETIC_BASE, SYNTHETIC_SIZE = 0x04000000, 0x2000
 ERASED_TAIL_BASE, ERASED_RECORD = 0x03FFE000, 0x03FFE014
+SYNTHETIC_BASE, SYNTHETIC_SIZE = ERASED_RECORD, 0x2000 - 20
+FACTORY_LAYOUT_POLICY = 'ot715-virtual-factory-calibrated-tail-v1'
 TAIL_LINK = 0x03BEFF30
 COMPILED_ROOT = 0x03C00A14
 REDIRECT_PC, GETTER_PC, LENGTH_PC = 0x03C21454, 0x03C215BC, 0x03C21620
@@ -138,7 +139,9 @@ ANALOG_TYPE_PCS = (0x03C06A08, 0x03C06B3E, 0x03C07F20, 0x03C07FBE,
 ANALOG_THRESHOLD_MV = MappingProxyType({
     0x28: 4350, 0x29: 4250, 0x2A: 3500, 0x2D: 3200, 0x2E: 3750,
     0x30: 4150, 0x31: 3900, 0x32: 4200, 0x33: 4450,
-    0x42: 4400, 0x44: 4550, 0x51: 4200, 0x52: 3500, 0x53: 3300,
+    # Native080AE classifies equality with1151 as high voltage. Keep the
+    # virtual full4200mV input below an explicit4350mV upper margin.
+    0x42: 4400, 0x44: 4550, 0x51: 4350, 0x52: 3500, 0x53: 3300,
 })
 ANALOG_GAUGE_MV = (3300, 3500, 3650, 3800, 3950, 4100, 4200)
 ANALOG_GAUGE_PERCENT = (0, 10, 25, 45, 65, 85, 100)
@@ -160,7 +163,7 @@ ANALOG_FIELDS = MappingProxyType({
        for index, value in ANALOG_THRESHOLD_MV.items()},
     0x5F: struct.pack('<28H', *([_normalized_voltage(value) for value in ANALOG_GAUGE_MV] * 4)),
     # Raw08068 reads a smoothing percent; raw080AE uses an ADC-count hysteresis.
-    0x1F: struct.pack('<H', 25), 0x49: struct.pack('<H', 8),
+    0x1E: bytes((25,)), 0x1F: struct.pack('<H', 25), 0x49: struct.pack('<H', 8),
     0x54: bytes(ANALOG_GAUGE_PERCENT),
     # Native ID classification uses byte band limits plus one u16 upper bound.
     # The selected ten-bit sample lies inside 64..192. Original 09E58 still
@@ -338,6 +341,8 @@ class FactoryResourceFallback:
         ]
         self._runtime_guards.extend(self._panel_code_guards)
         self._analog_code_guards = [
+            (0x03C08048, self._original(0x03C08048, 0x20)),
+            (0x03C0812C, self._original(0x03C0812C, 0x4C)),
             (0x03C07274, self._original(0x03C07274, 0x3E)),
             (0x03C07460, self._original(0x03C07460, 0x24)),
             (0x03C077C4, self._original(0x03C077C4, 0xB6)),
@@ -401,9 +406,14 @@ class FactoryResourceFallback:
         self._validate_runtime()
         blob, self.records = self._build_records()
         self._owned = {record['node'] + 4: record for record in self.records}
-        machine.memory.map(MemoryRegion(SYNTHETIC_BASE, SYNTHETIC_SIZE,
-                                       'OT715 provisional factory resources (HLE)', 'r'))
-        machine.write(SYNTHETIC_BASE, blob)
+        address, overlay = self.expected_factory_overlay()
+        if hasattr(machine, 'flash_bus'):
+            machine.flash_bus.install_array_overlay(address, overlay)
+        else:
+            # Isolated ABI fixtures map the external image read-only and have
+            # no NOR device. The same virtual ARRAY bytes still execute natively.
+            machine.write(address, overlay)
+        self._runtime_guards[0] = (address, overlay)
         board_record = next(record for record in self.records if record['tag'] == 0x17)
         self._board_record_guard = (board_record['node'], machine.read(
             board_record['node'], board_record['size']))
@@ -427,9 +437,7 @@ class FactoryResourceFallback:
                                                       len(value))
                                               for index, value in self._analog_values.items()})
         self._analog_cache_bytes = self._expected_analog_cache()
-        self._hooks = [machine._code_hook(self._redirect, REDIRECT_PC),
-                       machine._code_hook(self._radio_metadata_join, RADIO_METADATA_JOIN_PC),
-                       machine._code_hook(self._getter, GETTER_PC),
+        self._hooks = [machine._code_hook(self._getter, GETTER_PC),
                        machine._code_hook(self._length, LENGTH_PC),
                        machine._code_hook(self._resource_131d_consumer, RESOURCE_131D_CONSUMER),
                        *(machine._code_hook(self._stream_policy, pc) for pc in STREAM_POLICY_PCS),
@@ -453,6 +461,18 @@ class FactoryResourceFallback:
                        machine._code_hook(self._analog_inverse, ANALOG_INVERSE_PC),
                        machine._code_hook(self._analog_classify, 0x03C09DFC),
                        *(machine._code_hook(self._analog_type, pc) for pc in ANALOG_TYPE_PCS)]
+        # The physical NOR mapping also holds executable firmware. Virtual
+        # calibration bytes remain data, including through its low alias.
+        views = getattr(getattr(machine, 'flash_bus', None), 'mappings', ())
+        mappings = ([(view.guest_base, view.physical_base, view.size) for view in views]
+                    if views else [(FLASH_BASE, FLASH_BASE, EXPECTED_SIZE)])
+        for guest_base, physical_base, extent in mappings:
+            start = max(ERASED_TAIL_BASE, physical_base)
+            end = min(ERASED_TAIL_BASE+0x2000, physical_base+extent)
+            if start < end:
+                guest = guest_base+start-physical_base
+                self._hooks.append(machine.uc.hook_add(UC_HOOK_CODE, self._data_fetch,
+                    begin=guest, end=guest+end-start-1))
         self.task_resources = TaskResourceGuard(self)
         self.analog_watcher = AnalogWatcherGuard(self)
         self.analog_requests = AnalogRequestGuard(self)
@@ -489,6 +509,10 @@ class FactoryResourceFallback:
             raise Trap('OT715 factory resource fallback source extent is outside the original image')
         return self.raw[offset:offset + length]
 
+    def _data_fetch(self, uc, address, size, data):
+        self.machine.pending = ('trap', 'OT715 virtual factory ARRAY contains data, not executable code')
+        uc.emu_stop()
+
     def _validate_runtime(self):
         for address, expected in self._runtime_guards:
             if self.machine.read(address, len(expected)) != expected:
@@ -507,6 +531,77 @@ class FactoryResourceFallback:
             if self.machine.read(address, length) != self._original(address, length):
                 raise Trap(f'OT715 original radio22 code, data or metadata changed at {address:#010x}')
 
+    def expected_factory_overlay(self):
+        """Derive the entire virtual tail from current policy and ROM metadata.
+
+        The originalC1C390 validatesAA55 and the one's-complement byte sum.
+        The native linked directory starts at+20 and ends at compiled metadata.
+        Neither an empty checksum payload nor saved bytes define this policy.
+        """
+        blob, _ = self._build_records()
+        if not blob or len(blob) > SYNTHETIC_SIZE:
+            raise Trap('OT715 virtual factory payload must fit the physical tail')
+        header = bytearray(b'\xff' * 20)
+        struct.pack_into('<IHH', header, 8, len(blob), 0xAA55, (~sum(blob)) & 0xFFFF)
+        return ERASED_TAIL_BASE, bytes(header) + blob + b'\xff'*(SYNTHETIC_SIZE-len(blob))
+
+    def validate_factory_overlay(self):
+        """Bind restored virtual data to a fresh immutable external image."""
+        image = self.machine.firmware.data
+        if len(image) != EXPECTED_SIZE or sha256(image).hexdigest() != EXPECTED_SHA256:
+            raise Trap('OT715 virtual factory overlay requires its original image')
+        indices = {tag: struct.unpack_from('<'+str(count+1)+'H', image, address-FLASH_BASE+10)
+                   for tag, (address, count) in COMPILED_METADATA.items()}
+        metadata = {tag: (address, image[address-FLASH_BASE:address-FLASH_BASE+10+2*(count+1)])
+                    for tag, (address, count) in COMPILED_METADATA.items()}
+        fields = {tag:dict(values) for tag, values in ALLOWED_FIELDS.items()}
+        if getattr(getattr(self.machine, 'profile', None), 'serial_cable', False):
+            fields[0x11].update(CABLE_FIELDS)
+            fields[0x13].update(CABLE_BAUD_FIELDS)
+        if (self.raw != image or type(self._indices) is not dict or self._indices != indices
+                or any(type(tag) is not int or type(row) is not tuple
+                       or any(type(value) is not int for value in row) for tag,row in self._indices.items())
+                or self._metadata_guards != metadata
+                or type(self._allowed_fields) is not dict or self._allowed_fields != fields
+                or any(type(tag) is not int or type(row) is not dict
+                       or any(type(index) is not int or type(value) is not bytes for index,value in row.items())
+                       for tag,row in self._allowed_fields.items())
+                or self._analog_values != fields[0x11]):
+            raise Trap('OT715 saved virtual factory metadata or typed fields differ from current board policy')
+        address, expected = self.expected_factory_overlay()
+        _, records = self._build_records()
+        if (type(self.records) is not tuple
+                or any(type(row) is not dict or any(type(value) is not int for value in row.values())
+                       for row in self.records)
+                or self.records != records or self._owned != {row['node']+4:row for row in records}
+                or self._runtime_guards[0] != (address, expected)
+                or self.machine.read(address, len(expected)) != expected):
+            raise Trap('OT715 virtual factory tail or directory differs from current board policy')
+        if hasattr(self.machine, 'flash_bus'):
+            self.machine.flash_bus.validate_array_overlays(((address, expected),))
+            offset = address-self.machine.flash.base
+            if bytes(self.machine.flash.data[offset:offset+len(expected)]) != b'\xff'*len(expected):
+                raise Trap('OT715 virtual factory data must not modify physical NOR')
+
+    def checksum_read_allowed(self, address, width):
+        """Permit opaque bytes only as part of the original integrity scan."""
+        cpu = self.machine.cpu
+        if (width != 1 or cpu.reg(15) != 0x03C13B34 or cpu.reg(14) != 0x03C1C3AB
+                or cpu.cpsr & 0x3F != 0x33 or cpu.reg(2) != address
+                or cpu.reg(4) != ERASED_TAIL_BASE or cpu.reg(5) != 0x030808E7
+                or cpu.reg(6) != 0):
+            return False
+        base, overlay = self.expected_factory_overlay()
+        length = struct.unpack_from('<I', overlay, 8)[0]
+        if not SYNTHETIC_BASE <= address < SYNTHETIC_BASE+length or cpu.reg(1) != SYNTHETIC_BASE+length-address:
+            return False
+        self.validate_factory_overlay()
+        for start, size in ((0x03C13B2A, 0x20), (0x03C1C390, 0x2A)):
+            offset = start-FLASH_BASE
+            if self.machine.read(start, size) != self.machine.firmware.data[offset:offset+size]:
+                raise Trap('OT715 original virtual factory checksum code changed')
+        return True
+
     def _build_records(self):
         parts, records, cursor = [], [], SYNTHETIC_BASE
         # Keep the baseline record builder's table source explicit. Tests use
@@ -520,7 +615,9 @@ class FactoryResourceFallback:
             metadata = COMPILED_METADATA.get(tag)
             if metadata:
                 index_address, count = metadata
-                indices = self._indices[tag]
+                # A restored lookup cache cannot redefine current data extents.
+                indices = struct.unpack_from('<' + str(count+1) + 'H',
+                    self.machine.firmware.data, index_address-FLASH_BASE+10)
                 payload = bytearray(indices[-1] + 4)
                 struct.pack_into('<HH', payload, 4, tag, 0x1001)
                 table = index_address + 10
@@ -559,41 +656,6 @@ class FactoryResourceFallback:
         cpu = self.machine.cpu
         if cpu.reg(15) != expected_pc or not cpu.cpsr & 0x20:
             raise Trap('OT715 factory resource fallback requires its exact native Thumb call site')
-
-    def _redirect(self, uc, address, size, data):
-        cpu = self.machine.cpu
-        tag = cpu.reg(6)
-        if cpu.reg(2) != ERASED_RECORD or (tag not in ALLOWED_FIELDS and tag != 0x31):
-            return
-        self._context_guard(REDIRECT_PC)
-        if cpu.reg(1) != TAIL_LINK or cpu.reg(0) != TAIL_LINK + 4:
-            raise Trap('OT715 factory resource fallback directory traversal context differs')
-        self._validate_runtime()
-        target = COMPILED_ROOT if tag == 0x31 else SYNTHETIC_BASE
-        cpu.set_reg(2, target)
-        self.redirects += 1
-        self.machine.trace('hle', 'factory_resource_redirect', requested_tag=tag,
-                           source=ERASED_RECORD, target=target,
-                           record_source='original' if tag == 0x31 else 'synthetic',
-                           **self.machine.context())
-
-    def _radio_metadata_join(self, uc, address, size, data):
-        """Let native tag22 pair its physical data with original ROM indices."""
-        cpu = self.machine.cpu
-        if cpu.reg(2) != ERASED_RECORD or cpu.reg(6) != 0x22:
-            return
-        self._context_guard(RADIO_METADATA_JOIN_PC)
-        stack = cpu.reg(13)
-        if (stack & 3 or cpu.reg(0) != TAIL_LINK + 4 or cpu.reg(7) != 0
-                or self.machine.u32(stack + 4) != RADIO_ORIGINAL_RECORD + 4):
-            raise Trap('OT715 original radio22 metadata join requires its retained native data owner')
-        self.validate_radio_original()
-        self._validate_runtime()
-        cpu.set_reg(2, COMPILED_ROOT)
-        self.redirects += 1
-        self.machine.trace('hle', 'radio_original_metadata_join', resource=0x22,
-                           source=ERASED_RECORD, target=COMPILED_ROOT,
-                           record_source='original', **self.machine.context())
 
     def _check_field(self, expected_pc, *, length):
         cpu = self.machine.cpu
@@ -638,6 +700,13 @@ class FactoryResourceFallback:
             if self.serial_accessory is None:
                 raise Trap('OT715 virtual cable thresholds require the explicit cable profile')
             self.serial_accessory.field(index, length=length)
+        if tag == 0x11 and index == 0x1E and not length:
+            coefficient = self._analog_values[index]
+            if (len(coefficient) != 1 or not 0 <= coefficient[0] <= 100
+                    or cpu.reg(14) != 0x03C21859 or cpu.reg(2) != cpu.reg(13)
+                    or self.machine.u32(cpu.reg(13)+4) != 0x03C08139):
+                raise Trap('OT715 virtual111E requires its bounded original ADC filter consumer')
+            self._analog_context(expected_pc)
         if tag == 0x30:
             self.task_resources.field(identifier, length=length)
         if tag in RADIO_FIELDS:

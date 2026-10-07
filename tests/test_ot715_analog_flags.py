@@ -1,4 +1,5 @@
 """External native startup flags preserve the uncalibrated rejection path."""
+from test_ot715_factory_resources import assert_virtual_nor_views
 import pytest
 
 from ot715.analog_flags import ANALOG_FLAG_FIELDS, BATTERY_TYPE, CALIBRATION_VALID, FLAG_LOADS, MODE_CACHE
@@ -64,7 +65,7 @@ def test_external_native_flags_keep_uncalibrated_reason_one_before_control_write
     assert flags.read(CALIBRATION_VALID, 1) == b'\0'
     assert flags.factory_fallback.analog_flags.indexed_reads == 1
     assert flags.factory_fallback.read_ids['0x1107'] == 1
-    assert flags.read(0x03A00000, len(flags.firmware.data)) == flags.firmware.data
+    assert_virtual_nor_views(flags)
 
 
 @pytest.mark.parametrize('battery_type', range(4))

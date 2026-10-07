@@ -58,6 +58,7 @@ class DspControl:
         self.power_transitions = self.frame_snapshots = 0
         self.idle_request = None
         self.idle_restore = None
+        self.shutdown_request = None
 
     @classmethod
     def contains(cls, address):
@@ -130,6 +131,16 @@ class DspControl:
                         confidence='observed RMW storage; offline reset zero TENTATIVE')
             return
         if address == self.POWER_CONTROL:
+            if value == 1 and self.shutdown_request is not None:
+                self._require_offline(address)
+                self.shutdown_request()
+                # The verified native final power cut retires an already-off
+                # auxiliary request. No elapsed time, completion or RX is added.
+                self.aux_power_due = self.aux_power_target = None
+                self.power_control = value
+                self._event('power_cut_request', value=value,
+                            confidence='owned native final command; CPU stops at committed successor')
+                return
             if value in (0x10, 0x20):
                 self._require_offline(address)
                 if self.aux_power_due is not None:

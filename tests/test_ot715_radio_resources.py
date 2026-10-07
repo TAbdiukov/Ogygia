@@ -105,7 +105,7 @@ def test_rf_metadata_length_does_not_grant_additional_data_consumer(radio):
 
 def test_identical_relocated_saved_rf_record_cannot_change_immutable_owner(radio):
     row=next(row for row in radio.factory_fallback.records if row['tag']==0x20)
-    radio.write(0x04001D00,radio.read(row['node'],row['size']))
+    radio.write(0x0301D000,radio.read(row['node'],row['size']))
     row['node']=0x04001D00
     with pytest.raises(Trap,match='record extent'):
         radio.factory_fallback.radio_resources.validate()
@@ -115,12 +115,13 @@ def test_identical_relocated_saved_rf_record_cannot_change_immutable_owner(radio
 def test_fixed_rf_record_layout_matches_native_constructor_for_cable_variants(firmware,tmp_path,serial_cable):
     from ot715.machine import OT715Machine
     from ot715.profile import OT715Profile
-    from ot715.radio_resources import RADIO_NODES
+    from ot715.radio_resources import RADIO_NODE_OFFSETS
+    from ot715.factory_resources import SYNTHETIC_BASE
     from ot715.state import dispose
     m=OT715Machine(firmware,native_hooks='auto',output_dir=tmp_path,
                   profile=OT715Profile(serial_cable=serial_cable))
     try:
-        rows={r['tag']:r['node'] for r in m.factory_fallback.records if r['tag'] in RADIO_NODES}
-        assert rows==dict(RADIO_NODES)
+        rows={r['tag']:r['node'] for r in m.factory_fallback.records if r['tag'] in RADIO_NODE_OFFSETS}
+        assert rows=={tag:SYNTHETIC_BASE+offset for tag,offset in RADIO_NODE_OFFSETS.items()}
         m.factory_fallback.radio_resources.validate_state()
     finally: dispose(m)

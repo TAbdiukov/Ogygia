@@ -11,7 +11,7 @@ from ot715.factory_resources import (
 from ot715.detection_resources import DETECTION_FIELDS
 from phoneemu.errors import Trap
 
-from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
+from test_ot715_factory_resources import abi, firmware, open_tag, assert_virtual_nor_views  # noqa: F401
 
 
 @pytest.fixture
@@ -33,7 +33,7 @@ def initialize_analog(machine):
 
 def test_external_analog_resource_widths_match_native_compiled_indices(analog):
     for index, expected in ANALOG_FIELDS.items():
-        if index in DETECTION_FIELDS or index == 0x17:
+        if index in DETECTION_FIELDS or index in (0x17, 0x1E):
             # Context-bound thresholds and1117 are covered by original caller
             # and width checks in detection_resources/analog_delay tests.
             # Their unrestricted ABI getters are deliberately rejected.
@@ -45,7 +45,7 @@ def test_external_analog_resource_widths_match_native_compiled_indices(analog):
         assert analog.read(pointer, len(expected)) == expected
         if index in ANALOG_CACHE_LAYOUT or index in (0, 1):
             assert pointer % 2 == 0
-    assert analog.read(0x03A00000, len(analog.firmware.data)) == analog.firmware.data
+    assert_virtual_nor_views(analog)
 
 
 def test_external_original_analog_initialization_converts_all_four_rows(analog):
@@ -70,7 +70,7 @@ def test_external_original_analog_initialization_converts_all_four_rows(analog):
                 points = actual[row * 7:(row + 1) * 7]
                 assert all(a < b for a, b in zip(points, points[1:]))
     assert analog.factory_fallback.snapshot()['analog']['initializations'] == 1
-    assert analog.read(0x03A00000, len(analog.firmware.data)) == analog.firmware.data
+    assert_virtual_nor_views(analog)
 
 
 @pytest.mark.parametrize('normalized,expected', [(0, 37), (1006, 600), (1364, 800), (1835, 1023)])
@@ -137,4 +137,4 @@ def test_external_id_classifier_preserves_original_final_type_one_override(analo
         analog.uc.hook_del(hook)
     assert observed == [provisional]
     assert analog.read(0x001000A0, 1) == b'\x01'
-    assert analog.read(0x03A00000, len(analog.firmware.data)) == analog.firmware.data
+    assert_virtual_nor_views(analog)

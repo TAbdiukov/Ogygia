@@ -1,4 +1,5 @@
 """Execute the original 1118 byte load and no-schedule branch unchanged."""
+from test_ot715_factory_resources import assert_virtual_nor_views
 import json
 
 import pytest
@@ -70,7 +71,7 @@ def test_external_original_zero_branch_never_allocates_schedules_or_touches_hand
     guard = delay.factory_fallback.analog_delay
     assert guard.loads == guard.disabled_requests == 1
     assert guard._load_sp is guard._request_sp is None
-    assert delay.read(0x03A00000, len(delay.firmware.data)) == delay.firmware.data
+    assert_virtual_nor_views(delay)
 
 
 @pytest.mark.parametrize('categories', ['hle', 'keypad'])
@@ -206,7 +207,7 @@ def test_external_original_1117_zero_retains_native_no_allocation_branch(delay):
     assert delay.cpu.reg(0) == 8 and delay.cpu.reg(1) == 0 and delay.cpu.reg(2) == 0x160E
     assert guard._load_sp is guard._request_sp is None
     assert delay.read(TIMER_HANDLES, 20) == before
-    assert delay.read(0x03A00000, len(delay.firmware.data)) == delay.firmware.data
+    assert_virtual_nor_views(delay)
 
 
 @pytest.mark.parametrize('mutation', ['load', 'caller', 'slot', 'magnitude', 'metadata'])

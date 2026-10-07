@@ -16,9 +16,12 @@ transport tests without runtime recording assets. Fresh menu input produces
 B7, acknowledgement, STOP, RELEASE and 1919 cleanup. Home's later file request
 genuinely cancels the cue before START, then completes its separate file sound
 through native cleanup. Repeated menu cues, host Reset, no-SIM teardown and the
-Killer gate-shot route pass focused checks; powered-off hardware remains unproved. See
+Killer gate-shot route pass focused checks. The final0129 shutdown command now
+completes its owned transmit without fabricating a receive reply; firmware runs
+its bounded counter wait and original power removal. The host window keeps
+Reset available after power-off. See [shutdown evidence](docs/devices/alcatel-ot715/ot715-shutdown.md) and
 [C-key evidence and remaining limits](docs/devices/alcatel-ot715/ot715-c-key-sound.md).
-The new sound/RF identities require fresh OT save states after reset; native
+The changed factory container and shutdown identities require fresh OT save states after reset; native
 persistent NOR/settings remain usable. Full regression is excluded at the
 user's request.
 
@@ -257,19 +260,18 @@ requiring unrelated audio configuration. It retains exact packet, code, clock,
 factory-generation, ownership and one-use guards; partial sound histories still
 stop. The original publication and delayed transport remain unchanged.
 
-The default virtual battery now supplies ADC800, the existing4200mV/full gauge
-endpoint. Guarded reporting supplies100 and connected classification1 at the
-original stores in the shared battery service. Native UI handling and the
-original AT battery query consume that service. V1/V2 still flashed because
-native analog activation rejected missing factory validity and queued5517,
-which cleared the connected flag. V3 retains that error and queued packet,
-then uses a one-use, provenance-checked5505 report only at its original typed
-battery consumer. Final-source native Home samples retain flags0A/state0,
-percentage100/full indicator3 and blink mode0 across four modeled seconds;
-the actual100x150 LCD battery crop remains identical.
-The missing factory calibration remains invalid; analog
-cache, charging/RF state and delayed ADC/IRQ acquisition are unchanged. This is
-explicit virtual input/reporting HLE, not recovered hardware calibration. See
+The default virtual battery supplies ADC800, the existing4200mV/full gauge
+endpoint. A protected ARRAY view now supplies the erased8KiB factory tail with
+a coherent native header, checksum and linked records. Original firmware sets
+factory validity, filters ADC input, computes percentage100 and voltage status0,
+and performs its own reporting and notifications. The preceding V3 report/event
+substitutions are removed: they left native analog error state behind, causing
+the later "Impossible to charge the battery" warning.
+The original one-byte111E filter coefficient is supplied as approximate25;
+virtual1151 upper voltage4350mV places full4200mV strictly below the native
+fault comparison. Both are explicit virtual-board assumptions, not measured
+hardware coefficients. Raw NOR, persistent deltas and the external image stay
+unchanged; strict mode retains the erased tail. See
 [battery policy](docs/devices/alcatel-ot715/ot715-virtual-battery.md).
 
 Physical `#` also reaches a previously missing display-timer resource130C.
@@ -365,7 +367,9 @@ original error paths before allocation/DSP ownership and are recorded in
 rotating `sound-errors.jsonl`. `--no-sound-diagnostics` selects the strict route,
 which still exposes unsupported tone modes and scalar170F boundaries. The observed
 VOX170C consumers now have scoped admission; structural
-and unproved requests remain strict. Home long-C shutdown liveness is unproven.
+and unproved requests remain strict. The supported final0129 route now uses the
+original bounded wait and power removal; Home's immediate cue still cancels
+before DSP DATA, whereas the menu route generates the cue.
 
 The shared menu supports firmware opening, per-device language guidance,
 separate SIM insertion/ejection, reset, numpad arrangement, optional host rotation

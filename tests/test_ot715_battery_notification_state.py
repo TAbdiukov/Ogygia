@@ -13,7 +13,7 @@ from phoneemu.savestates import load_state, save_state
 from test_ot715_battery_notifications import (
     PACKET, RECORD, RETURN, STACK, native_consumer, native_fault_packet, prepared_battery,
 )
-from test_ot715_factory_resources import firmware  # noqa: F401
+from test_ot715_factory_resources import firmware, assert_virtual_nor_views  # noqa: F401
 
 
 FIXTURE_RETURN, FIXTURE_STACK = 0x030FF000, 0x030FEFF0
@@ -110,7 +110,7 @@ def begin_emitter(machine, *, stop):
         machine.w32(STACK + 28, 0x03C08A33)
         for reg, value in {0: 5517, 1: 0x51, 4: 1, 13: STACK, 14: 0x95FD}.items():
             machine.cpu.set_reg(reg, value)
-        machine.cpu.branch(VirtualBattery.FAULT_PRODUCER | 1)
+        machine.cpu.branch(0x03C07E10 | 1)
         try:
             assert CoreMachine.run(machine, 1, quantum=10000) == 'native fault producer suspended'
         finally:
@@ -151,87 +151,32 @@ def assert_native_fault_state(machine):
     assert machine.read(0x0307FF99, 3) == b'\1\0\11'
 
 
-@pytest.mark.parametrize('phase', ['producer', 'event-store', 'queued'])
-def test_owned_native_notification_archive_restores_once_without_packet_or_analog_repair(
-        phone, tmp_path, phase):
+@pytest.mark.parametrize('phase',['producer','event-store','queued'])
+def test_native_fault_archive_keeps5517_and_failure_without_virtual_translation(phone,tmp_path,phase):
     machine = phone
     if phase == 'queued':
-        with native_abi(machine):
-            assert native_fault_packet(machine) == EXPECTED_PACKET
+        with native_abi(machine): assert native_fault_packet(machine) == EXPECTED_PACKET
         arm_consumer(machine)
     else:
-        # C06F40 precedes the native source/event stores and retains the
-        # producer token. AtC06F42 its observer has captured ownership before
-        # the original event STR has committed, covering a second boundary.
-        begin_emitter(machine, stop=0x03C06F40 if phase == 'producer' else VirtualBattery.EVENT_STORE)
-    provider = machine.virtual_battery
-    if phase == 'producer':
-        assert provider._fault_producer == {'source': 0x51, 'stack': STACK}
-        assert provider._fault_messages == {}
-    else:
-        assert provider._fault_producer is None and provider._fault_messages == {PACKET: 0x51}
-    assert_native_fault_state(machine)
-    before_cpu = machine.cpu.snapshot()
-    before_packet = machine.read(PACKET, 16)
-    before_provider = provider.snapshot()
-    before_irq = machine.irq.snapshot()
-    assert 'run' not in vars(machine) and 'call' not in vars(machine)
-    path = tmp_path / f'virtual-battery-notification-{phase}.ppst'
-    save_state(machine, path)
-    clone = load_state(machine, path)
+        begin_emitter(machine,stop=0x03C06F40 if phase == 'producer' else 0x03C06F42)
+    before = machine.cpu.snapshot(),machine.read(PACKET,16),machine.virtual_battery.snapshot()
+    path = tmp_path/f'native-battery-failure-{phase}.ppst'
+    save_state(machine,path)
+    clone = load_state(machine,path)
     try:
-        restored = clone.virtual_battery
-        assert restored is not provider and restored.machine is clone
-        assert clone.cpu.snapshot() == before_cpu
-        assert clone.read(PACKET, 16) == before_packet
-        assert restored.snapshot() == before_provider
-        assert clone.irq.snapshot() == before_irq
-        assert restored.policy == POLICY and len(restored.hooks) == 5
-        if phase != 'queued':
-            finish_emitter(clone)
-        assert restored._fault_producer is None and restored._fault_messages == {PACKET: 0x51}
+        assert clone.cpu.snapshot() == before[0]
+        assert clone.read(PACKET,16) == before[1]
+        if phase != 'queued': finish_emitter(clone)
         with native_abi(clone):
-            assert native_consumer(clone) == [('connected', 0x85)]
-        assert restored.calibration_fault_reports == 1 and not restored._fault_messages
-        assert clone.read(RECORD + 17, 4) == b'\0\x0a\3\0'
-        assert clone.read(RECORD + 12, 1) == b'\x64'
-        assert clone.read(PACKET, 16) == EXPECTED_PACKET
+            assert native_consumer(clone) == [('failed',b'\x80\1')]
+        assert clone.read(RECORD+17,4) == b'\1\x08\3\2'
+        assert clone.read(RECORD+12,1) == b'\xff'
+        assert clone.read(PACKET,16) == EXPECTED_PACKET
         assert_native_fault_state(clone)
-        # Reusing that native packet no longer has a virtual ownership token.
-        # The original5517 failure branch executes, proving one-use scope.
-        with native_abi(clone):
-            assert native_consumer(clone) == [('failed', b'\x80\1')]
-        assert restored.calibration_fault_reports == 1
-        assert clone.read(PACKET, 16) == EXPECTED_PACKET
-        assert_native_fault_state(clone)
-        assert provider.snapshot() == before_provider
-        assert machine.read(PACKET, 16) == before_packet
-        assert machine.irq.snapshot() == before_irq
-        assert clone.read(0x03A00000, len(clone.firmware.data)) == clone.firmware.data
-    finally:
-        state.dispose(clone)
-
-
-def test_unrelated_native_publisher_uses_other_stack_without_consuming_owned_fault(phone):
-    machine = phone
-    begin_emitter(machine, stop=0x03C06F40)
-    provider = machine.virtual_battery
-    before = provider.snapshot()
-    context = machine.cpu.save()
-    other_packet = PACKET + 0x100
-    machine.write(other_packet, bytes(16))
-    for reg, value in {0: other_packet, 4: 5509, 5: 0x22, 13: STACK + 0x1000}.items():
-        machine.cpu.set_reg(reg, value)
-    machine.cpu.branch(VirtualBattery.EVENT_STORE | 1)
-    assert CoreMachine.run(machine, 1, quantum=1) == 'budget_exhausted'
-    assert machine.u32(other_packet + 12) == 5509  # Original STR executes.
-    assert provider.snapshot() == before
-    machine.cpu.restore(context)
-    finish_emitter(machine)
-    assert provider._fault_producer is None and provider._fault_messages == {PACKET: 0x51}
-    assert machine.read(PACKET, 16) == EXPECTED_PACKET
-    assert machine.u32(other_packet + 12) == 5509
-    assert_native_fault_state(machine)
+        assert not hasattr(clone.virtual_battery,'_fault_messages')
+        assert before == (machine.cpu.snapshot(),machine.read(PACKET,16),machine.virtual_battery.snapshot())
+        assert_virtual_nor_views(clone)
+    finally: state.dispose(clone)
 
 
 def test_v2_battery_archive_rejects_before_clone_construction(phone, tmp_path, monkeypatch):

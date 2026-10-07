@@ -11,7 +11,7 @@ from unicorn import UC_HOOK_CODE
 from ot715.factory_resources import (
     ALLOWED_FIELDS, CLOCK_APPLY_PC, CLOCK_CLIENT_PCS, CLOCK_CHOOSER_PC,
     FactoryResourceFallback, SYNTHETIC_BASE, SYNTHETIC_SIZE,
-    STREAM_OPAQUE_CALLERS,
+    STREAM_OPAQUE_CALLERS, ERASED_TAIL_BASE,
 )
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
@@ -103,13 +103,13 @@ def abi(firmware):
 
     machine._code_hook(returned, 0x00100000)
 
-    def call(entry, *arguments):
+    def call(entry, *arguments, quantum=10000):
         machine.cpu.set_reg(13, 0x00100FF0)
         machine.cpu.set_reg(14, 0x00100001)
         for register, value in enumerate(arguments):
             machine.cpu.set_reg(register, value)
         machine.cpu.branch(entry | 1)
-        assert machine.run(1, quantum=10000) == 'returned'
+        assert machine.run(1, quantum=quantum) == 'returned'
         assert machine.cpu.reg(13) == 0x00100FF0
         return machine.cpu.reg(0)
 
@@ -124,6 +124,25 @@ def open_tag(machine, tag):
     assert 0 <= handle < 50
     assert int.from_bytes(machine.read(0x0308432C + handle * 16, 2), 'little') == tag
     return handle
+
+
+def assert_virtual_nor_views(machine):
+    """The native ARRAY includes virtual data; the external/NOR bytes do not."""
+    raw = machine.firmware.data
+    base, overlay = machine.factory_fallback.expected_factory_overlay()
+    physical = bytes(machine.flash.data) if hasattr(machine,'flash') else raw
+    expected = physical[:base-0x03A00000] + overlay
+    assert machine.read(0x03A00000, len(raw)) == expected
+    if hasattr(machine, 'flash'):
+        cursor = 0
+        for start,end in sorted(machine.flash.writable_ranges):
+            first,last = start-machine.flash.base,end-machine.flash.base
+            assert physical[cursor:first] == raw[cursor:first]
+            cursor = last
+        assert physical[cursor:] == raw[cursor:]
+        assert physical[base-0x03A00000:] == raw[base-0x03A00000:]
+        assert machine.read(0x03200000, 0x400000) == expected[0x200000:]
+    assert machine.firmware.path.read_bytes() == raw
 
 
 @pytest.fixture
@@ -142,18 +161,13 @@ def clock_abi(monkeypatch, request):
     return request.getfixturevalue('abi')
 
 
-def test_external_tail_adapter_changes_only_the_next_record_register(abi):
-    abi.cpu.branch(0x03C21455)
-    abi.cpu.set_reg(0, 0x03BEFF34)
-    abi.cpu.set_reg(1, 0x03BEFF30)
-    abi.cpu.set_reg(2, 0x03FFE014)
-    abi.cpu.set_reg(6, 0x10)
-    expected = abi.cpu.snapshot()
-    expected['registers'][2] = SYNTHETIC_BASE
-    abi.factory_fallback._redirect(abi.uc, 0x03C21454, 2, None)
-    assert abi.cpu.snapshot() == expected
-    assert abi.factory_fallback.redirects == 1
-    assert abi.read(0x03FFE000, 0x2000) == b'\xff' * 0x2000
+def test_external_native_tail_directory_needs_no_register_redirect(abi):
+    assert abi.u32(0x03BEFF30) == SYNTHETIC_BASE
+    handle = open_tag(abi, 0x10)
+    row = next(row for row in abi.factory_fallback.records if row['tag'] == 0x10)
+    assert abi.u32(0x0308432C+handle*16+4) == row['node']+4
+    assert abi.factory_fallback.redirects == 0
+    assert_virtual_nor_views(abi)
 
 
 def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fields(abi):
@@ -178,8 +192,8 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
                 assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
                 assert abi.u32(0x00100088) == len(expected)
                 continue
-            if identifier in (0x100E, 0x1117, 0x1161, 0x1163, 0x1169, 0x1309, 0x130A, 0x130C, 0x131E, 0x1401, 0x1700, 0x1702, 0x1703, 0x1704, 0x1705, 0x1706, 0x1708, 0x1709, 0x170C):
-                with pytest.raises(Trap, match='exact native'):
+            if identifier in (0x100E, 0x1117, 0x111E, 0x1161, 0x1163, 0x1169, 0x1309, 0x130A, 0x130C, 0x131E, 0x1401, 0x1700, 0x1702, 0x1703, 0x1704, 0x1705, 0x1706, 0x1708, 0x1709, 0x170C):
+                with pytest.raises(Trap, match='exact native|bounded original ADC filter'):
                     abi.call(0x03C215BC, handle, identifier, 0x00100084)
                 assert abi.call(0x03C21620, handle, identifier, 0x00100088) == 0
                 assert abi.u32(0x00100088) == len(expected)
@@ -207,11 +221,11 @@ def test_external_native_open_getter_and_lengths_use_real_handles_and_typed_fiel
             if identifier in (0x1300, 0x1901, 0x1A00):
                 assert pointer % 4 == 0
     assert len(set(handles)) == len(handles)
-    assert abi.factory_fallback.redirects == len(ALLOWED_FIELDS)
-    assert abi.factory_fallback.reads == (sum(map(len, ALLOWED_FIELDS.values())) - 21
+    assert abi.factory_fallback.redirects == 0
+    assert abi.factory_fallback.reads == (sum(map(len, ALLOWED_FIELDS.values())) - 22
         - len(STREAM_OPAQUE_CALLERS) - len(ALLOWED_FIELDS[0x20]) - len(ALLOWED_FIELDS[0x21]))
     assert abi.factory_fallback.length_reads == sum(map(len, ALLOWED_FIELDS.values())) - 1
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)
 
 
 def initialize_clock(machine):
@@ -242,7 +256,7 @@ def test_external_original_clock_initialization_uses_aligned_bounded_resources(c
         assert abi.u32(0x00100084) == pointer
         assert abi.call(0x03C21620, handle, 0x1900 + index, 0x00100088) == 0
         assert abi.u32(0x00100088) == length
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)
 
 
 @pytest.mark.parametrize('selector,current,current_class', [
@@ -330,8 +344,9 @@ def test_external_changed_metadata_after_open_stops_before_native_output_write(a
 
 
 def test_external_factory_region_rejects_guest_writes_and_execution(abi):
-    region = next(region for region in abi.memory.descriptors if region.base == SYNTHETIC_BASE)
-    assert region.permissions == 'r'
+    region = next(region for region in abi.memory.descriptors
+                  if region.base <= SYNTHETIC_BASE < region.base+region.size)
+    assert region.permissions == 'rx'
     before = abi.read(SYNTHETIC_BASE, SYNTHETIC_SIZE)
     # Synthetic ARM fixture instruction STRB r1,[r0]; never firmware bytes.
     abi.write(0x00100100, (0xE5C01000).to_bytes(4, 'little'))
@@ -369,16 +384,15 @@ def test_external_compatible_native_boot_passes_resource_gate_without_changing_n
     assert machine.cpu.reg(15) == 0x03C02480
     assert machine.milestones['MILESTONE_OS_BOOTSTRAP']
     assert machine.factory_fallback.active
-    assert machine.factory_fallback.redirects >= 8
+    assert machine.factory_fallback.redirects == 0
     assert machine.factory_fallback.reads > 0
     assert machine.factory_fallback.clock_applications == 1
     assert clock_entry == [machine.cpu.unaligned_loads]
     assert all(machine.factory_fallback.read_ids.get(f'0x{identifier:04x}', 0) > 0
                for identifier in range(0x1900, 0x1904))
-    assert machine.read(0x03A00000, len(raw)) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)
     assert bytes(machine.flash.data) == raw
-    assert machine.read(0x03FFE000, 0x2000) == b'\xff' * 0x2000
+    assert machine.read(ERASED_TAIL_BASE, 0x2000) == machine.factory_fallback.expected_factory_overlay()[1]
     assert hashlib.sha256(firmware.read_bytes()).hexdigest() == original_hash
 
 
@@ -420,6 +434,5 @@ def test_external_native_boot_unlocks_then_consumes_panel_resource_without_chang
     assert machine.flash.writable_ranges == ((0x03A00000, 0x03AF0000),)
     assert machine.flash.pending is None
     assert machine.flash.completed == machine.flash.failed == 0
-    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)
     assert firmware.read_bytes() == raw

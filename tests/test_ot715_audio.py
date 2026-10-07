@@ -2,6 +2,7 @@ import pytest
 
 from ot715.audio import AudioControl
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -115,5 +116,4 @@ def test_external_original_output_initializer_preserves_native_configuration(fir
     assert machine.factory_fallback.read_ids['0x170d'] == 1
     assert machine.factory_fallback.read_ids['0x170e'] == 1
     raw = firmware.read_bytes()
-    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)

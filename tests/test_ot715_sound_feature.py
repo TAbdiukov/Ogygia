@@ -3,6 +3,7 @@ import pytest
 
 from ot715.sound_feature import LOAD_PC, SOUND_BASE
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -46,7 +47,7 @@ def test_original_word_bit_test_returns_with_cached_feature_inactive(feature):
     assert feature.cpu.reg(0) == 0
     assert feature.call(0x03C21620, feature.feature_handle, 0x100E, 0x00100088) == 0
     assert feature.u32(0x00100088) == 4
-    assert feature.read(0x03A00000, len(feature.firmware.data)) == feature.firmware.data
+    assert_virtual_nor_views(feature)
 
 
 @pytest.mark.parametrize('mode', [0, 12])

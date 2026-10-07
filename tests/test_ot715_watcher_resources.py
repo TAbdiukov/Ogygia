@@ -6,7 +6,7 @@ from ot715.watcher_resources import (
     WATCHER_THRESHOLD_CACHE, WATCHER_PERIOD_CACHE,
 )
 from phoneemu.errors import Trap
-from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
+from test_ot715_factory_resources import abi, firmware, open_tag, assert_virtual_nor_views  # noqa: F401
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ def test_external_real_reset_completes_original_watcher_pointer_initialization(f
     assert machine.u32(WATCHER_PERIOD_CACHE) == guard.fields[0x6D][0]
     assert machine.factory_fallback.read_ids['0x116c'] == 1
     assert machine.factory_fallback.read_ids['0x116d'] == 1
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == bytes(machine.flash.data) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 @pytest.mark.parametrize('state,code', [
     ('ARM', bytes.fromhex('000091e5')),  # LDR r0,[r1]

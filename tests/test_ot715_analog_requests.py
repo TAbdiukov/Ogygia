@@ -1,4 +1,5 @@
 """Original analog request code consumes bounded offline history counts."""
+from test_ot715_factory_resources import assert_virtual_nor_views
 import hashlib
 
 import pytest
@@ -94,7 +95,7 @@ def test_external_native_zero_history_branch_does_not_allocate(requests, battery
     assert requests.read(0x0307FEE8, 9) == bytes(7) + b'\1\0'
     assert requests.read(0x0307FEFC, 3) == b'\0\0\x0b'
     assert requests.factory_fallback.analog_requests.count_reads == 1
-    assert requests.read(0x03A00000, len(requests.firmware.data)) == requests.firmware.data
+    assert_virtual_nor_views(requests)
 
 
 def test_external_native_history_reset_leaves_zero_count_state_unchanged(requests):
@@ -148,7 +149,7 @@ def test_external_real_reset_completes_original_analog_request_initializer(firmw
         assert machine.run(6000, quantum=1000) == 'native analog request initializer returned'
         assert machine.read(0x0307FEE8, 9) == bytes(7) + b'\1\0'
         assert machine.factory_fallback.analog_requests.count_reads == 1
-        assert machine.read(0x03A00000, len(machine.firmware.data)) == bytes(machine.flash.data) == machine.firmware.data
+        assert_virtual_nor_views(machine)
         assert hashlib.sha256(firmware.read_bytes()).digest() == original_hash
     finally:
         machine.factory_fallback.close()

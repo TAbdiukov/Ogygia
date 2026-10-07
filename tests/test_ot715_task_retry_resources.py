@@ -2,6 +2,7 @@
 import pytest
 
 from ot715.task_resources import TASK_RESOURCE_FIELDS
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware  # noqa: F401
 
 
@@ -22,7 +23,7 @@ def retry(abi):
 
 
 def assert_nor_unchanged(machine):
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 def test_external_original_retry_initializer_retains_positive_bounded_policy(retry):

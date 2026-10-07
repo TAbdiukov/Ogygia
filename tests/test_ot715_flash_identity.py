@@ -10,6 +10,7 @@ from ot715.profile import OT715Profile
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
 from phoneemu.native_hooks import NativeHooks
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -87,8 +88,7 @@ def assert_original_query_transaction(machine):
         assert machine.devices.read(address, 2) == value
     raw = machine.firmware.data
     assert bytes(machine.flash.data) == raw
-    assert machine.read(BASE, len(raw)) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)
     # The native routine, its literal pool and the copied gate helpers are
     # unchanged. Ordinary low RAM globals may have native writes.
     for start, end in ((0x800C, 0x81F8), (0x2F018, 0x2F040)):

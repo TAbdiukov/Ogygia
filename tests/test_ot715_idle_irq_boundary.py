@@ -3,6 +3,7 @@ import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot715.machine import OT715Machine
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 from test_ot715_main_idle import main_idle  # noqa: F401
 
@@ -44,7 +45,7 @@ def test_native_main_idle_delivers_after_committed_gate_load_without_extra_tick(
     assert [row[3] for row in events] == [0, 0]  # The original LDRH committed r0.
     assert machine.irq_boundary.completed == machine.irq_boundary.requested == 1
     assert machine.irq_boundary.transaction is None
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 def test_real_reset_committed_gate_irq_returns_to_original_task_scheduling(firmware, tmp_path):

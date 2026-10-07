@@ -8,6 +8,7 @@ from ot715.factory_resources import (
     STREAM_OPAQUE_CALLERS, STREAM_OPAQUE_PCS, STREAM_RESOURCE_FIELDS,
 )
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -28,7 +29,7 @@ def test_native_initializer_opens_copies_checks_and_closes_all_seven_resources(a
                for index in STREAM_RESOURCE_FIELDS)
     assert abi.read(0x0308432C + 12, 1) == b'\0'  # Original handle close.
     assert abi.cpu.unaligned_loads == 0
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)
 
 
 def test_original_cached_flag_exports_return_disabled_values(abi):

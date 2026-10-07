@@ -26,6 +26,7 @@ def test_external_default_real_boot_metadata_program_survives_restart(firmware, 
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path / 'first',
                           nvram=path, trace=trace)
     raw = machine.firmware.data
+    mapped_nor = machine.read(BASE, len(raw))
     assert raw[OFFSET:OFFSET + 2] == b'\xff\xff'
     assert machine.flash.writable_ranges == ((BASE, END),)
     assert machine.flash.sector_regions == ((BASE, END, 0x10000),)
@@ -53,9 +54,10 @@ def test_external_default_real_boot_metadata_program_survives_restart(firmware, 
     assert begins[0]['size'] == 2 and begins[0]['error'] is None
     assert any(event == 'poll' for event, _ in flash_events)
     expected = raw[:OFFSET] + b'\x7f' + raw[OFFSET + 1:]
+    expected_view = mapped_nor[:OFFSET] + b'\x7f' + mapped_nor[OFFSET + 1:]
     assert bytes(machine.flash.data) == expected
-    assert machine.read(BASE, len(raw)) == expected
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert machine.read(BASE, len(raw)) == expected_view
+    assert machine.read(0x03200000, 0x400000) == mapped_nor[0x200000:]
     assert machine.flash.save()
     state = json.loads(path.read_text())
     assert state['changes'] == [{'offset': OFFSET, 'data': '7f'}]
@@ -65,11 +67,11 @@ def test_external_default_real_boot_metadata_program_survives_restart(firmware, 
     restarted = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path / 'restart',
                              nvram=path)
     assert bytes(restarted.flash.data) == expected
-    assert restarted.read(BASE, len(raw)) == expected
-    assert restarted.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert restarted.read(BASE, len(raw)) == expected_view
+    assert restarted.read(0x03200000, 0x400000) == mapped_nor[0x200000:]
     # Physical storage is distinct from initialized RAM, even at matching offsets.
     assert restarted.read(0x030101FE, 2) == raw[OFFSET:OFFSET + 2]
-    assert restarted.read(0x03FFE000, 0x2000) == raw[0x5FE000:]
+    assert restarted.read(0x03FFE000, 0x2000) == mapped_nor[0x5FE000:]
     assert not restarted.flash.dirty and not restarted.flash.save()
 
 
@@ -105,6 +107,7 @@ def test_external_machine_protection_reaches_native_failure_without_mutation(fir
     path = tmp_path / 'protected.nv'
     machine = OT715Machine(firmware, native_hooks='python', output_dir=tmp_path,
                           profile=profile, nvram=path, read_only_nvram=policy == 'read-only')
+    mapped_nor = machine.read(BASE, len(machine.firmware.data))
     if policy == 'strict-default':
         assert machine.flash.sector_sizes is None and machine.flash.sector_regions is None
     if policy != 'read-only':
@@ -113,7 +116,7 @@ def test_external_machine_protection_reaches_native_failure_without_mutation(fir
     assert machine.flash.completed == 0 and machine.flash.failed == 1
     assert machine.flash.pending is None and machine.flash.state == 'ARRAY'
     assert bytes(machine.flash.data) == machine.firmware.data
-    assert machine.read(BASE, len(machine.firmware.data)) == machine.firmware.data
+    assert machine.read(BASE, len(machine.firmware.data)) == mapped_nor
     if policy == 'read-only':
         assert not machine.flash.save() and not path.exists()
     else:

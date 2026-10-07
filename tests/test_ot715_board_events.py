@@ -9,6 +9,7 @@ from ot715.profile import OT715Profile
 from ot715.serial import BoardControlEndpoint
 from phoneemu.errors import Trap
 from test_ot715_adc_channel6 import call_original
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -206,7 +207,7 @@ def test_original_registered_source3_handler_reads_ea_and_worker_calls_native_ad
         assert machine.read(message + 20, 4) == b'\1\0\xA5\xA5'
         assert not machine.serial.endpoint.adc_interrupt_pending
         assert not machine.board_events.adc_line
-        assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+        assert_virtual_nor_views(machine)
     finally:
         for hook in hooks: machine.uc.hook_del(hook)
         machine.factory_fallback.close()

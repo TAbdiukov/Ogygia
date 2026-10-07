@@ -9,6 +9,7 @@ from ot715.display_timer_resources import (
 )
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -77,7 +78,7 @@ def test_native_display_message_getter_byte_load_and_timer_conversion(display_ti
     assert machine.factory_fallback.read_ids['0x130c'] == 1
     assert machine.cpu.unaligned_loads == before
     assert machine.read(TIMER_HANDLE, 2) == b'\xff\xff'
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 def test_resource_metadata_cannot_authorize_other_callers_or_padding(display_timer):

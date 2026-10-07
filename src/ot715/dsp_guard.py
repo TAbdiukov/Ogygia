@@ -6,6 +6,7 @@ from .key_sound_stream import KeySoundStream
 from .melody_stream import MelodyStream
 from .vox_stream import VoxStream
 from .radio_resources import RadioTransportGuard
+from .shutdown import NativeShutdown
 from .dsp_boot_stream import (WAKE_START, WAKE_SOURCES, RADIO_AFTER_WAKE, validate_wake,
                               validate_wake_code, validate_radio_after_wake, clock_valid)
 from .dsp_factory_block import OUTPUT as FACTORY_OUTPUT, PACKET as FACTORY_PACKET, PACKET_BYTES
@@ -222,6 +223,7 @@ class DspMailboxGuard:
         self.melody_stream = MelodyStream(machine, self)
         self.vox_stream = VoxStream(machine, self)
         self.radio_transport = RadioTransportGuard(machine, self)
+        self.shutdown = NativeShutdown(machine, self)
         self.transmitted_words = {}
         self.voice_selector_inflight = None
         self.voice_selector_complete = False
@@ -260,6 +262,8 @@ class DspMailboxGuard:
 
     def __call__(self, packet):
         packet = tuple(packet)
+        if self.shutdown.handles(packet):
+            return self.shutdown.validate(packet, self.transmitted_words)
         if self.radio_transport.handles(packet):
             return self.radio_transport.validate(packet, self.transmitted_words)
         if self.vox_stream.handles(packet):
@@ -551,6 +555,9 @@ class DspMailboxGuard:
         return self.radio_transport.calibration_activation()
 
     def staged(self, packet):
+        if self.shutdown.handles(packet):
+            self.shutdown.submitted(packet, self.transmitted_words)
+            return
         if self.radio_transport.handles(packet):
             self.radio_transport.submitted(packet, self.transmitted_words)
             return
@@ -638,6 +645,10 @@ class DspMailboxGuard:
             self.parameter_inflight = (tuple(packet), pointer)
 
     def completed(self, packet):
+        if self.shutdown.handles(packet):
+            self.shutdown.finish(packet)
+            self.transmitted_words.clear()
+            return
         if self.radio_transport.handles(packet):
             self.radio_transport.finish(packet)
             self.transmitted_words.clear()

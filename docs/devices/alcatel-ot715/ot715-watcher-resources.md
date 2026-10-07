@@ -3,7 +3,10 @@
 The default OT-715 compatibility profile supplies `116D=0` to disable an optional periodic
 analog watcher through the original firmware's own zero-period branch. Its
 unknown threshold `116C` has placeholder storage and a pointer for native
-initialization, but guest reads of that value stop. No calibrated threshold,
+initialization, but semantic guest reads of that value stop. The current
+complete virtual factory header permits only the original bounded byte-sum
+integrity scan to read these opaque bytes; it does not expose a new threshold
+consumer. No calibrated threshold,
 analog sample, message event, scheduler result or ADC completion is fabricated.
 `--no-factory-resource-fallback` selects strict OT-715 mode. LG behavior remains unchanged.
 

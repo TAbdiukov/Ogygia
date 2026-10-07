@@ -7,11 +7,12 @@ restarts the startup endpoint nor supplies a callback, RX or guest status.
 import struct
 
 from phoneemu.errors import Trap
-from .dsp_boot_stream import WAKE_RANGES, validate_wake_code
+from .dsp_boot_stream import WAKE_RANGES
 from .melody_resources import MelodyResources
 from .sound_endpoint import SoundEndpoint
 from .sound_cleanup import SoundCleanupGuard
 from .sequence import decode_pitch_table
+from .radio_resources import unretired_code_ranges
 
 
 DESCRIPTOR = bytes.fromhex('07a3a39001010001ffff0100')
@@ -28,15 +29,31 @@ def _fail(reason):
     raise Trap('OT715 post-cancel melody wake ' + reason)
 
 
-def code(stream):
+def code(stream, *, retired=()):
     m=stream.machine
-    validate_wake_code(stream.guard)
     # Fixed current-runtime ranges, independent of serialized expected caches.
     ranges=SoundEndpoint.RANGES + SoundCleanupGuard.RANGES + tuple((s,e,0x507188 if s < 0x03000000 else -0x03A00000)
-                                       for s,e in RANGES)
-    for start,end,delta in ranges:
+                                       for s,e in RANGES + WAKE_RANGES)
+    for start,end,delta in unretired_code_ranges(ranges, retired):
         if m.read(start,end-start) != m.firmware.data[start+delta:end+delta]:
             _fail(f'original code/resource changed at {start:#010x}')
+
+
+def retired_history_ranges(stream):
+    shutdown=stream.guard.shutdown
+    if shutdown.powered_off is False:
+        return ()
+    retired=shutdown.retired_code_ranges()
+    box=stream.machine.dsp_mailbox
+    if (stream.phase != 'idle' or stream.inflight is not None or stream.reply_pending is not False
+            or stream.allocation is not None
+            or any(type(v) is not int or v != 1 for v in
+                   (stream.starts,stream.controls,stream.stops,stream.releases,stream.cleanup.completions))
+            or stream.acknowledgements+stream.cancelled != 1
+            or box.packet is not None or box.active is not None
+            or box.sound_due is not None or box.sound_request is not None):
+        _fail('terminal retirement has an unfinished file lifecycle')
+    return retired
 
 
 def plan(stream, descriptor):
@@ -84,7 +101,7 @@ def release_proof(stream):
 
 
 def origin_shape(stream, origin):
-    code(stream)
+    code(stream,retired=retired_history_ranges(stream))
     if (type(origin) is not tuple or len(origin) != 3 or type(origin[0]) is not int
             or origin[0] != 1 or origin[0] != stream.guard.radio_transport.copy_generations
             or type(origin[1]) is not tuple or len(origin[1]) != 6

@@ -9,6 +9,7 @@ from ot715.sim_idle_resources import (
 )
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -57,7 +58,7 @@ def test_original_getters_load_typed_pair_and_native_timer_accepts_conversion(id
     # Stop before AFBA's RTOS lock/allocation because this fixture has no
     # running scheduler; no timer completion or task event is synthesized.
     assert idle.read(TIMER_HANDLE, 2) == b'\xff\xff'
-    assert idle.read(0x03A00000, len(idle.firmware.data)) == idle.firmware.data
+    assert_virtual_nor_views(idle)
 
 
 def test_lengths_are_typed_but_unrelated_getters_and_padding_remain_rejected(idle):

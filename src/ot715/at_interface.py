@@ -10,6 +10,9 @@ class WiredATPort:
         self.machine = machine
 
     def unavailable_reason(self):
+        guard = getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None)
+        if getattr(getattr(guard, 'shutdown', None), 'powered_off', False):
+            return 'Phone is off. Reset the phone to use Wired AT.'
         profile = self.machine.profile
         if not profile.factory_resource_fallback:
             return 'Wired AT requires the guarded factory-resource compatibility profile.'

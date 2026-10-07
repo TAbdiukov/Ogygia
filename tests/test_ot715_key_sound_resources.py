@@ -3,6 +3,7 @@ import pytest
 
 from ot715.key_sound_resources import LOAD_PC, RESULT_PC, KEY_SOUND_PARAMETERS, SOUND_BASE
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -52,7 +53,7 @@ def test_original_row_zero_getter_and_packing_repeat_without_guest_patches(key_s
         assert key_sound.cpu.reg(13) == 0x00100FC0
     assert key_sound.call(0x03C21620, key_sound.key_sound_handle, 0x1708 + selector, 0x00100088) == 0
     assert key_sound.u32(0x00100088) == 7
-    assert key_sound.read(0x03A00000, len(key_sound.firmware.data)) == key_sound.firmware.data
+    assert_virtual_nor_views(key_sound)
 
 
 @pytest.mark.parametrize('row', [1, 7, 255])

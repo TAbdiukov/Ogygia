@@ -5,6 +5,7 @@ from ot715.factory_resources import (
     ALLOWED_FIELDS, RESOURCE_131D_CACHE, RESOURCE_131D_CONSUMER,
 )
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -50,7 +51,7 @@ def test_external_native_flag_getter_length_and_cache_store(flags):
     assert flags.u32(0x00100088) == 1
     initialize_native_cache(flags)
     assert flags.factory_fallback.read_ids['0x131d'] == 2
-    assert flags.read(0x03A00000, len(flags.firmware.data)) == flags.firmware.data
+    assert_virtual_nor_views(flags)
 
 
 def test_external_zero_cached_flag_takes_native_return_before_optional_message(flags):
@@ -61,7 +62,7 @@ def test_external_zero_cached_flag_takes_native_return_before_optional_message(f
     flags.w32(0x00100FF0, 8)
     assert flags.call(RESOURCE_131D_CONSUMER, 0x41, 0x42, 0xDEAD0000, 8) == 0
     assert flags.read(RESOURCE_131D_CACHE, 1) == b'\0'
-    assert flags.read(0x03A00000, len(flags.firmware.data)) == flags.firmware.data
+    assert_virtual_nor_views(flags)
 
 
 def test_external_zero_bit_one_retains_original_subsequent_condition(flags):
@@ -69,7 +70,7 @@ def test_external_zero_bit_one_retains_original_subsequent_condition(flags):
     # it. Bit1=0 must reach BL1C2EA at254BA instead of skipping to254CA.
     assert run_to(flags, 0x03C254AE, 0x03C254BA, 0x03C254CA) == [0x03C254BA]
     assert flags.factory_fallback.read_ids['0x131d'] == 1
-    assert flags.read(0x03A00000, len(flags.firmware.data)) == flags.firmware.data
+    assert_virtual_nor_views(flags)
 
 
 @pytest.mark.parametrize('value', [1, 2, 255])

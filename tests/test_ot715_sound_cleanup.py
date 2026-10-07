@@ -7,6 +7,7 @@ from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from phoneemu.errors import Trap
 from test_ot715_dsp_guard import guarded  # noqa: F401
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -296,7 +297,7 @@ def test_original_cleanup_queue_on_native_hook_backend(firmware, tmp_path, full,
         assert result == (0x10003800 if full else 0)
         assert observer.queued == ([] if full else [observer.QUEUE_BASE if wrap else SLOT])
         assert observer.candidate is None
-        assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+        assert_virtual_nor_views(machine)
     finally:
         machine.factory_fallback.close()
         machine.power_idle.close()

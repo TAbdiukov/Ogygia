@@ -8,6 +8,7 @@ from ot715.vox_resources import VoxResources
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
 from test_ot715_sound_resources import sound, native_mode_parameters  # noqa: F401
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 from test_ot715_sound_feature import native_feature
 
@@ -63,7 +64,7 @@ def test_original_vox_getter_extracts_normalized_option_without_file_or_dsp_succ
     assert vox.read(0x0307EBA5, 1) == b'\0'
     assert vox.factory_fallback.read_ids['0x170c'] == 1
     assert vox.read(0x0307EBDC, 12) == before
-    assert vox.read(0x03A00000, len(vox.firmware.data)) == vox.firmware.data
+    assert_virtual_nor_views(vox)
 
 
 @pytest.mark.parametrize('change', ['descriptor', 'no-descriptor', 'header', 'format', 'source',
@@ -98,7 +99,7 @@ def test_same_virtual_row_mask_is_available_only_after_native_vox_normalization(
     assert guard.mask_loads == guard.row_loads == 1
     assert vox.cpu.reg(6) == guard.fields[0][0] + 12 * 11
     assert vox.cpu.reg(0) == 0
-    assert vox.read(0x03A00000, len(vox.firmware.data)) == vox.firmware.data
+    assert_virtual_nor_views(vox)
 
 
 def test_original_body_consumption_decrements_repeat_before_mode_getters(vox):
@@ -267,7 +268,7 @@ def test_original_vox_bit12_mask_retains_inactive_feature_without_dsp_success(vo
     assert machine.cpu.reg(0) == 0
     assert machine.read(0x0307EB94, 2) == b'\0\x09'
     assert machine.read(0x0307EBDC, 12) == before
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 @pytest.mark.parametrize('change', ['descriptor', 'repeat', 'no-plan', 'normalized-option',

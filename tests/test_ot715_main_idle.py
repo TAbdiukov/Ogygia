@@ -6,6 +6,7 @@ from ot715.machine import OT715Machine
 from ot715.power_idle import PowerIdle
 from ot715.profile import OT715Profile
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -65,7 +66,7 @@ def test_external_main_idle_executes_original_store_delay_gate_release_and_succe
     assert machine.irq.gate_depth == 0 and machine.irq.pending == 1 << 19
     assert machine.dsp.power_control == 2
     assert machine.read(0x03080152, 1) == b'\x30'
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 def test_external_main_idle_store_at_quantum_end_pauses_only_at_its_successor(main_idle):

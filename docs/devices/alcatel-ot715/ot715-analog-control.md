@@ -92,7 +92,7 @@ metadata changes. Active timer dispatch/allocation is forbidden in the zero
 period fixture. These isolated ABI cases supply explicit RAM state and the
 existing resource-mutex test stand-ins; they do not claim RTOS boot.
 
-A separate real-reset case uses the original RTOS and serial writer through
+A historical invalid-header real-reset case used the original RTOS and serial writer through
 the stable return checkpoint `0x03C0841E`. It observes the completed `CE 20`
 transaction, no new ADC conversion, native period initialization and unchanged
 analog state 9, calibration-valid byte zero and invalid calibration marker
@@ -101,7 +101,12 @@ earlier native filesystem formatting is permitted. The external firmware
 hash is checked unchanged. No graphical or interactive milestone is inferred
 from this analog initialization.
 
-With `OT715_FIRMWARE` set, the dedicated suite passed **39 tests**, including
+These state9/validity0 observations predate the2026-10-07
+[coherent virtual factory tail](ot715-factory-resources.md); they do not describe
+the current calibrated profile. The operation still leaves analog state and
+validity decisions to the original code.
+
+With `OT715_FIRMWARE` set, the historical dedicated suite passed **39 tests**, including
 the real-reset case. All dedicated cases require the external firmware and
 skip when it is absent. The existing analog flag/request suites also passed
 **43 tests** after the new resource integration.

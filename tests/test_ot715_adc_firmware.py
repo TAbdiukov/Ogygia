@@ -2,6 +2,7 @@
 from ot715.factory_resources import ANALOG_BATTERY_SAMPLE, ANALOG_ID_SAMPLE
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -40,6 +41,5 @@ def test_external_native_boot_polls_adc_busy_then_ready_and_consumes_samples(fir
     # Native classifier's own final store chooses type one.
     assert machine.read(0x0307FFA4, 1) == b'\x01'
     raw = firmware.read_bytes()
-    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)
     assert machine.flash.completed == machine.flash.failed == 0

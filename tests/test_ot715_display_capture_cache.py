@@ -1,6 +1,5 @@
 """LCD duplicate-store and native GUI normalization semantics."""
 from dataclasses import replace
-from hashlib import sha256
 from types import SimpleNamespace
 import zipfile
 
@@ -15,6 +14,7 @@ from phoneemu.savestates import load_state, save_state
 from phoneemu.memory import MemoryRegion
 from test_ot715_lcd_bus import command
 from test_ot715_gui_surface import native_gui  # noqa: F401
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -247,7 +247,7 @@ def test_complete_state_excludes_cache_and_rebuilds_from_owned_guest_bytes(firmw
         assert decodes and clone.display.frames['main'].raw == expected
         assert clone.display._gui_capture_native == clone.read(surface, GUI_NATIVE_BYTES)
         assert clone.display.frames['main'].image.getpixel((0, 0)) == 170
-        assert sha256(clone.read(0x03A00000, len(clone.firmware.data))).hexdigest() == clone.firmware.sha256
+        assert_virtual_nor_views(clone)
     finally:
         if clone is not None:
             state.dispose(clone)

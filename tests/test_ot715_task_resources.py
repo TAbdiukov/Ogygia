@@ -7,6 +7,7 @@ from ot715.task_resources import (
 )
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -163,4 +164,4 @@ def test_external_real_reset_copies_all_task_fields_with_original_code(firmware,
         assert machine.read(destination, length) == TASK_RESOURCE_FIELDS[identifier & 255]
         assert machine.factory_fallback.read_ids[f'{identifier:#06x}'] == 1
     assert machine.factory_fallback.task_resources.opaque_guard_active
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == bytes(machine.flash.data) == machine.firmware.data
+    assert_virtual_nor_views(machine)

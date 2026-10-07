@@ -4,6 +4,7 @@ import pytest
 from ot715.frame_timer import FrameTimer
 from ot715.interrupts import InterruptController
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -143,7 +144,7 @@ def test_external_native_publication_and_completion_stores_control_service(firmw
         assert device.control == initial and not device.command_service
         device.advance(8)
         assert device.read(device.TIMER_STATUS, 2) == 0x8000
-        assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
+        assert_virtual_nor_views(machine)
     finally:
         machine.factory_fallback.close()
         machine.power_idle.close()

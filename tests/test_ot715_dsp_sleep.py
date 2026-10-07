@@ -13,6 +13,7 @@ from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
 from phoneemu.native_hooks import NativeHooks
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import ResourceAbiMachine, firmware  # noqa: F401
 
 
@@ -51,7 +52,7 @@ def radio(firmware, request):
     yield machine
     machine.sleep_guard.close()
     machine.factory_fallback.close()
-    assert machine.read(0x03A00000, len(raw)) == raw
+    assert_virtual_nor_views(machine)
 
 
 def execute(machine, entry, stop, *, quantum=1000):

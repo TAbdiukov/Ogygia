@@ -14,6 +14,7 @@ from phoneemu.errors import Trap
 from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.memory import MemoryRegion
 from test_ot715_adc_channel6 import native_consumer
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import ResourceAbiMachine, abi, firmware, open_tag  # noqa: F401
 
 
@@ -79,7 +80,7 @@ def test_original_classifier_repeats_complete_native_lower_bound_sequence(classi
         assert guard.reads == {index: count for index in FIELD_ORDER}
         assert guard._call is None
         assert abi.cpu.reg(13) == 0x00100FC0
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)
 
 
 def test_original_unmatched_result_takes_twenty_to_twenty_one_removal_path(classifier):
@@ -102,7 +103,7 @@ def test_original_unmatched_result_takes_twenty_to_twenty_one_removal_path(class
     assert abi.read(0x0308419D, 1) == b'\x15'
     assert abi.u32(0x030842FC) == abi.u32(0x03084300) == 0x400
     assert abi.factory_fallback.detection_resources.classifications == 1
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)
 
 
 @pytest.mark.parametrize('selector', [0, 1, 2, 4])

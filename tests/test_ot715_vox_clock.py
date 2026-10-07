@@ -5,6 +5,7 @@ import pytest
 
 from phoneemu.errors import Trap
 from ot715.factory_resources import CLOCK_CLIENT_PCS, VOX_ACTION_CALLBACK_RANGES
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, clock_abi, firmware, open_tag  # noqa: F401
 from test_ot715_activation_clock import activation  # noqa: F401
 from test_ot715_sound_resources import native_mode_parameters
@@ -85,7 +86,7 @@ def test_original_action6_vox_clock_owns_request_and_release_independent_of_inte
     assert machine.read(0x03094FA3, 1) == b'\0'
     assert machine.read(0x0307EB64, 14) == before
     assert machine.factory_fallback.clock_client_lookups == 2
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 @pytest.mark.parametrize('is_request', [True, False])
@@ -170,7 +171,7 @@ def test_original_vox_activation_and_release_preserve_native_reference_counts(vo
     assert machine.factory_fallback.clock_client_lookups == 2
     driver_call(machine, False)  # Already released: no underflow.
     assert machine.factory_fallback.clock_client_lookups == 2
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 @pytest.mark.parametrize('change', ['missing-token', 'old-generation', 'old-request',

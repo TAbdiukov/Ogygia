@@ -15,6 +15,7 @@ from ot715.key_sound_synthesis import (
     rendered_frame_count,
 )
 from ot715.sequence import decode_pitch_table
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware  # noqa: F401
 
 
@@ -58,7 +59,7 @@ def original_pack(machine, row):
 def test_original_native_packer_preserves_pitch_gate_velocity_and_gain_column(
         abi, row, words, column):
     assert original_pack(abi, bytes.fromhex(row)) == (words, column)
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)
     # Diagnostic direct input does not create the guarded getter's one-use
     # provenance or claim that a fitted factory row came from the image.
     guard = abi.factory_fallback.key_sound_resources

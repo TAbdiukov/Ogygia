@@ -1,4 +1,5 @@
 """Original state-one analog control and disabled-period consumers."""
+from test_ot715_factory_resources import assert_virtual_nor_views
 import hashlib
 
 import pytest
@@ -75,7 +76,7 @@ def test_external_original_indexed_load_and_board_packet_preserve_lower_bits(con
     assert control.read(0x03000680, 2) == b'\xff\xff'
     guard = control.factory_fallback.analog_control
     assert guard.control_reads == guard.control_applications == 1
-    assert control.read(0x03A00000, len(original)) == original
+    assert_virtual_nor_views(control)
 
 
 @pytest.mark.parametrize('mutation', ['pointer', 'selected-type', 'type-four', 'state',
@@ -137,7 +138,7 @@ def test_external_period_initializer_and_no_submit_branch_remain_native(control)
             control.uc.hook_del(hook)
     assert control.read(REQUEST, 0x34) == before
     assert guard.zero_submissions == 1
-    assert control.read(0x03A00000, len(control.firmware.data)) == control.firmware.data
+    assert_virtual_nor_views(control)
 
 
 @pytest.mark.parametrize('mutation', ['pointer', 'descriptor-base', 'descriptor-pointer', 'unit', 'state'])
@@ -177,7 +178,7 @@ def test_other_state_selected_fields_remain_strict(control, identifier):
         getter(control, identifier)
 
 
-def test_external_real_reset_executes_board_write_and_period_init_without_repairing_calibration(firmware, tmp_path):
+def test_external_real_reset_board_write_and_period_init_preserve_native_calibration(firmware, tmp_path):
     from ot715.machine import OT715Machine
     file_hash = hashlib.sha256(firmware.read_bytes()).digest()
     machine = OT715Machine(firmware, output_dir=tmp_path, native_hooks='python')
@@ -189,6 +190,7 @@ def test_external_real_reset_executes_board_write_and_period_init_without_repair
         before['analog_state'] = machine.read(0x0307FF9B, 1)
         before['calibration'] = machine.read(0x03000680, 2)
         before['adc_started'] = machine.serial.endpoint.adc_started
+        before['zero_submissions'] = machine.factory_fallback.analog_control.zero_submissions
 
     def done(uc, address, size, data):
         machine.pending = ('stop', 'original state-one control returned')
@@ -198,22 +200,25 @@ def test_external_real_reset_executes_board_write_and_period_init_without_repair
     machine._code_hook(done, 0x03C0841E)
     try:
         assert machine.run(12000) == 'original state-one control returned'
-        assert before['validity'] == machine.read(0x030808E7, 1) == b'\0'
-        assert before['analog_state'] == machine.read(0x0307FF9B, 1) == b'\x09'
-        assert before['calibration'] == machine.read(0x03000680, 2) == b'\xff\xff'
+        assert before['validity'] == machine.read(0x030808E7, 1) == b'\1'
+        assert before['analog_state'] == machine.read(0x0307FF9B, 1)
+        assert before['calibration'] == machine.read(0x03000680, 2)
         assert machine.read(CONTROL_PACKET, 2) == bytes.fromhex('ce20')
         assert machine.serial.endpoint.transactions[-1]['tx'] == 'ce20'
         assert machine.serial.endpoint.registers[0x0E] == (1, 0x20)
         assert machine.serial.endpoint.adc_started == before['adc_started']
         guard = machine.factory_fallback.analog_control
         assert guard.control_reads == guard.control_applications == guard.period_reads == 1
-        assert guard.period_initialized and guard.zero_submissions == 0
+        assert guard.period_initialized
+        # C08414 skips this helper only for state9. Valid calibration retains
+        # the original C0841A call, whose zero period returns without scheduling.
+        assert guard.zero_submissions == before['zero_submissions']+1 == 1
         assert machine.read(PERIOD_DESCRIPTOR, 4) == bytes(4)
         assert machine.read(PERIOD_DESCRIPTOR + 6, 2) == b'\5\1'
         # Boot's preceding real filesystem formatting is allowed. Only this
         # operation must leave NOR unchanged; external firmware always stays intact.
         assert bytes(machine.flash.data) == before['nor']
-        assert machine.read(0x03A00000, len(before['nor'])) == before['nor']
+        assert_virtual_nor_views(machine)
         assert hashlib.sha256(firmware.read_bytes()).digest() == file_hash
     finally:
         machine.factory_fallback.close()

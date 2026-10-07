@@ -28,14 +28,16 @@ def battery_state(machine):
                 ui_indicator=machine.read(0x030E25F1, 1)[0],
                 factory_validity=machine.read(provider.VALIDITY, 1)[0],
                 analog_state=machine.read(provider.ANALOG_STATE, 1)[0],
-                calibration_fault_reports=provider.calibration_fault_reports)
+                voltage_status=machine.read(provider.STATE, 1)[0])
 
 
 def require_full(machine):
     value = battery_state(machine)
-    expected = dict(percentage=100, flags=10, fault_state=0, ui_timer_mode=0,
-                    ui_indicator=3, factory_validity=0, analog_state=9,
-                    calibration_fault_reports=1)
+    # Original calibrated presence/summary handlers produce 0x42; the old
+    # substituted presence report used 0x0A and is no longer this board state.
+    expected = dict(percentage=100, flags=0x42, fault_state=0, ui_timer_mode=0,
+                    ui_indicator=3, factory_validity=1, analog_state=7,
+                    voltage_status=0)
     if value != expected:
         raise RuntimeError(f'Original full/nonblinking battery state differs: {value}')
     return value

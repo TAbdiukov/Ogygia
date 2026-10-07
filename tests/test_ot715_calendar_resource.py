@@ -7,6 +7,7 @@ from unicorn import UC_HOOK_MEM_READ
 
 from ot715.factory_resources import CALENDAR_SAVE_INTERVAL_MINUTES
 
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -72,7 +73,7 @@ def set_calendars(machine, elapsed_minutes):
 
 
 def assert_nor_unchanged(machine):
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 @pytest.mark.parametrize('elapsed', [0, 59, -1])

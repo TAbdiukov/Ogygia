@@ -16,15 +16,19 @@ def test_reset_retires_standalone_audio_hooks_without_retiring_replacement(firmw
             old = current
             old_guard = old.dsp_mailbox.guard
             assert old_guard.vox_stream.hooks and old_guard.radio_transport.hooks
+            assert old_guard.shutdown.hooks
             current = restart_phone(old)
             assert not old_guard.vox_stream.hooks and not old_guard.radio_transport.hooks
+            assert not old_guard.shutdown.hooks
             assert old.host_audio.closed and not current.host_audio.closed
             assert current.dsp_mailbox.guard.vox_stream.hooks
             assert current.dsp_mailbox.guard.radio_transport.hooks
+            assert current.dsp_mailbox.guard.shutdown.hooks
             assert current.time == 0 and current.cpu.reg(15) == 0
             # Repeated retirement is harmless and cannot touch the new CPU hooks.
             old_guard.vox_stream.close()
             old_guard.radio_transport.close()
+            old_guard.shutdown.close()
             assert current.dsp_mailbox.guard.vox_stream.hooks
             assert current.dsp_mailbox.guard.radio_transport.hooks
     finally:

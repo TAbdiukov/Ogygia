@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from test_ot715_factory_resources import assert_virtual_nor_views
 from ot715.machine import OT715Machine
 
 
@@ -63,8 +64,7 @@ def test_external_reset_applies_virtual_clock_row_through_original_mmio(firmware
     assert machine.milestones['MILESTONE_OS_BOOTSTRAP']
     # No clock routine, comparison or result is patched. The original reset
     # image, executable alias and NOR storage all remain byte-for-byte intact.
-    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)
     assert firmware.read_bytes() == raw
 
 

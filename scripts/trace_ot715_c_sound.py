@@ -69,6 +69,10 @@ def terminal_data(packet):
     return struct.pack('<7H', *packet[1:8])
 
 
+class NativePowerOff(RuntimeError):
+    """The original firmware completed the guarded terminal power operation."""
+
+
 class Capture(Run):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -81,6 +85,16 @@ class Capture(Run):
         self.machine.host_audio.config['volume'] = 1.0
         self.proof = {pc: original_probe(self.machine.firmware.data, pc) for pc in PROBES}
         self.hooks.extend(self.machine._code_hook(self.probe, pc) for pc in PROBES)
+
+    def advance(self, quanta=1):
+        try:
+            return super().advance(quanta)
+        except RuntimeError as error:
+            shutdown = getattr(getattr(self.machine.dsp_mailbox, 'guard', None), 'shutdown', None)
+            if (str(error) == 'Original firmware stopped: powered_off'
+                    and getattr(shutdown, 'powered_off', None) is True):
+                raise NativePowerOff from None
+            raise
 
     def probe(self, uc, pc, size, data):
         m, cpu = self.machine, self.machine.cpu
@@ -120,7 +134,10 @@ class Capture(Run):
         initial_packed = key.packed
         initial_cleanup = m.dsp_mailbox.guard.key_sound_stream.cleanup.completions
         initial_prestart_releases = m.dsp_mailbox.guard.key_sound_stream.prestart_releases
-        self.contacts.append(dict(key='back', kind='held_until_original_1681', pressed_at=m.time))
+        release_on_retirement = getattr(self.args, 'release_on_cue_retirement', False)
+        self.contacts.append(dict(key='back', kind='held_until_original_1681_then_budget',
+            pressed_at=m.time, hold_quanta=self.args.hold_quanta,
+            release_on_cue_retirement=release_on_retirement))
         if not m.keypad.press('back'):
             raise RuntimeError('Physical C contact did not change')
         try:
@@ -133,7 +150,7 @@ class Capture(Run):
             for _ in range(self.args.hold_quanta):
                 stream = m.dsp_mailbox.guard.key_sound_stream
                 current = key.last_selector == 1 and key.packed > initial_packed
-                if (current and stream.row_generation >= key.packed
+                if (release_on_retirement and current and stream.row_generation >= key.packed
                         and ((stream.source == CUE_PACKED_PARAMETERS and stream.releases > 0
                               and stream.cleanup.completions > initial_cleanup
                               and stream.cleanup.completions >= stream.starts)
@@ -162,7 +179,10 @@ def parser():
     result.add_argument('--max-quanta', type=int, default=18000)
     result.add_argument('--timeout', type=float, default=180)
     result.add_argument('--tail-quanta', type=int, default=1500)
-    result.add_argument('--hold-quanta', type=int, default=500)
+    result.add_argument('--hold-quanta', type=int, default=500,
+                        help='Full physical hold budget after the original long-contact event1681')
+    result.add_argument('--release-on-cue-retirement', action='store_true',
+                        help='Optionally end the held contact after its native cue retires; default holds the full budget')
     result.add_argument('--repeat', type=int, default=1,
                         help='One cue, or two genuine menu-held contacts with separate PCM baselines')
     return result
@@ -264,7 +284,7 @@ def main(argv=None):
     before = capture_hashes()
     run = Capture(args, args.output, profile=OT715Profile(
         sim_inserted=args.sim, sound_diagnostics=args.sound_diagnostics))
-    success, failure = False, None
+    success, failure, native_powered_off = False, None, False
     try:
         if args.sim:
             run.until(run.home_visible, 'fresh-native-Home')
@@ -298,6 +318,8 @@ def main(argv=None):
                     checks=cue_checks(stream, host, run.baseline_pcm_frames),
                     lifecycle=cue_lifecycle(stream, host, run.baseline_pcm_frames, run.requests)))
         success = True
+    except NativePowerOff:
+        success, native_powered_off = True, True
     except Exception as error:
         failure = repr(error)
     finally:
@@ -314,6 +336,7 @@ def main(argv=None):
         write_json(args.output / 'stages.json', run.stages)
         report = run.close(success=case_pass, extra=dict(
             failure=failure, capture_completed=success, native_fatal_self_branch=fatal,
+            native_powered_off=native_powered_off,
             cue_checks=checks, cue_complete=bool(cue_pass and lifecycle['natural_completion']) if lifecycle else False,
             cue_lifecycle=lifecycle, capture_volume=run.machine.host_audio.snapshot()['volume'],
             cue_cases=run.cue_cases, repeat=args.repeat,

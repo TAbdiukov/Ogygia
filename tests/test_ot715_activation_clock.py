@@ -5,6 +5,7 @@ from ot715.factory_resources import CLOCK_CLIENT_PCS
 from ot715.interrupts import InterruptController
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, clock_abi, firmware, initialize_clock  # noqa: F401
 
 
@@ -47,7 +48,7 @@ def test_original_activation_request_and_release_own_their_reference_count(activ
     machine.call(0x03CC193C, index)  # Already released: no native decrement/underflow.
     assert machine.factory_fallback.clock_client_lookups == 2
     assert machine.read(0x0307EB64, 14) == before
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 def test_two_native_activation_clients_retain_independent_class_one_holds(activation):

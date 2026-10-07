@@ -120,7 +120,8 @@ def test_repeat_keeps_contact_down_until_the_new_cue_retires(tool):
     machine.keypad = SimpleNamespace(press=lambda name: True,
                                      release=lambda name: released.append(machine.time))
     run = SimpleNamespace(machine=machine, events=[], requests=[], contacts=[],
-                          args=SimpleNamespace(hold_quanta=10, tail_quanta=1))
+                          args=SimpleNamespace(hold_quanta=10, tail_quanta=1,
+                                               release_on_cue_retirement=True))
     def until(predicate, label):
         run.events.append(dict(name='ui_key', logical=16, event_id=0x1681, flags=8))
         assert predicate()
@@ -136,6 +137,80 @@ def test_repeat_keeps_contact_down_until_the_new_cue_retires(tool):
     tool.Capture.held_c(run)
     assert released == [13]  # The completed earlier cue cannot release this contact.
     assert run.contacts[0]['released_at'] == 13 and machine.time == 14
+
+
+def test_full_hold_budget_survives_native_prestart_retirement(tool):
+    key = SimpleNamespace(packed=0, last_selector=None)
+    stream = SimpleNamespace(row_generation=0, prestart_releases=0)
+    stream.cleanup = SimpleNamespace(completions=0)
+    released = []
+    machine = SimpleNamespace(time=10, factory_fallback=SimpleNamespace(key_sound_resources=key),
+        dsp_mailbox=SimpleNamespace(guard=SimpleNamespace(key_sound_stream=stream)))
+    machine.keypad = SimpleNamespace(press=lambda name: True,
+                                     release=lambda name: released.append(machine.time))
+    run = SimpleNamespace(machine=machine, events=[], requests=[], contacts=[],
+                          args=SimpleNamespace(hold_quanta=6, tail_quanta=1))
+    def until(predicate, label):
+        run.events.append(dict(name='ui_key', logical=16, event_id=0x1681, flags=8))
+        assert predicate()
+    def advance():
+        machine.time += 1
+        key.packed, key.last_selector = 1, 1
+        stream.row_generation = stream.prestart_releases = 1
+    run.until, run.advance = until, advance
+    tool.Capture.held_c(run)
+    assert released == [16] and machine.time == 17
+    assert not run.contacts[0]['release_on_cue_retirement']
+    parsed = tool.parser().parse_args(['external.dat', '--output', 'ignored'])
+    assert not parsed.release_on_cue_retirement
+
+
+def test_full_hold_releases_physical_contact_when_native_advance_traps(tool):
+    key = SimpleNamespace(packed=0, last_selector=None)
+    stream = SimpleNamespace(cleanup=SimpleNamespace(completions=0), prestart_releases=0)
+    released = []
+    machine = SimpleNamespace(time=10, factory_fallback=SimpleNamespace(key_sound_resources=key),
+        dsp_mailbox=SimpleNamespace(guard=SimpleNamespace(key_sound_stream=stream)))
+    machine.keypad = SimpleNamespace(press=lambda name: True,
+                                     release=lambda name: released.append(machine.time))
+    run = SimpleNamespace(machine=machine, events=[], requests=[], contacts=[],
+                          args=SimpleNamespace(hold_quanta=6, tail_quanta=1))
+    def until(predicate, label):
+        run.events.append(dict(name='ui_key', logical=16, event_id=0x1681, flags=8))
+        assert predicate()
+    def advance():
+        machine.time += 1
+        raise RuntimeError('native boundary')
+    run.until, run.advance = until, advance
+    with pytest.raises(RuntimeError, match='native boundary'):
+        tool.Capture.held_c(run)
+    assert released == [11] and run.contacts[0]['released_at'] == 11
+
+
+@pytest.mark.parametrize('proof', [True, False, None, 1])
+def test_powered_off_is_normal_only_with_the_native_terminal_guard(tool, monkeypatch, proof):
+    run = object.__new__(tool.Capture)
+    run.machine = SimpleNamespace(dsp_mailbox=SimpleNamespace(
+        guard=SimpleNamespace(shutdown=SimpleNamespace(powered_off=proof))))
+    def stopped(self, quanta=1):
+        raise RuntimeError('Original firmware stopped: powered_off')
+    monkeypatch.setattr(tool.Run, 'advance', stopped)
+    expected = tool.NativePowerOff if proof is True else RuntimeError
+    with pytest.raises(expected) as raised:
+        run.advance()
+    assert type(raised.value) is expected
+
+
+def test_unrelated_native_stop_is_not_hidden_by_terminal_flag(tool, monkeypatch):
+    run = object.__new__(tool.Capture)
+    run.machine = SimpleNamespace(dsp_mailbox=SimpleNamespace(
+        guard=SimpleNamespace(shutdown=SimpleNamespace(powered_off=True))))
+    def stopped(self, quanta=1):
+        raise RuntimeError('Original firmware stopped: other boundary')
+    monkeypatch.setattr(tool.Run, 'advance', stopped)
+    with pytest.raises(RuntimeError, match='other boundary') as raised:
+        run.advance()
+    assert type(raised.value) is RuntimeError
 
 
 def test_repeat_requires_both_current_cues_to_complete_naturally(tool):

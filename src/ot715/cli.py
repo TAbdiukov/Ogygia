@@ -189,6 +189,7 @@ def _main(argv=None):
     result, status = 'initialization failed', 1
     sim_restarts = phone_restarts = 0
     stopped_reason = None
+    powered_off = False
     closed_after_trap = False
     shutdown_succeeded = False
     try:
@@ -237,10 +238,11 @@ def _main(argv=None):
         # phone session ends on close or a requested milestone. A firmware
         # diagnostic keeps its last screen visible while waiting for Reset.
         while True:
-            if stopped_reason is not None:
+            if stopped_reason is not None or powered_off:
                 result = _wait_for_host_action(ui)
                 if result == 'window_closed':
-                    result, closed_after_trap = stopped_reason, True
+                    result = stopped_reason if stopped_reason is not None else 'powered_off'
+                    closed_after_trap = stopped_reason is not None
                     break
             else:
                 try:
@@ -253,6 +255,13 @@ def _main(argv=None):
                     ui.set_status('Emulation stopped — reset or close the window')
                     ui.set_notice(stopped_reason, timeout=None)
                     continue
+            if result == 'powered_off' and ui is not None:
+                # Native shutdown is a normal stopped phone. Keep the host
+                # window and its Reset/state controls available without
+                # executing the firmware's terminal branch again.
+                powered_off = True
+                ui.set_status('Phone is off — Reset to restart')
+                continue
             if result in ('save_state_requested', 'next_state_slot_requested', 'load_state_requested'):
                 try:
                     if result == 'next_state_slot_requested':
@@ -269,6 +278,7 @@ def _main(argv=None):
                         if ui is not None: ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                         dispose(old)
                         stopped_reason = None
+                        powered_off = False
                         gc.collect()
                     if ui is not None:
                         ui.set_savestates(states)
@@ -308,6 +318,7 @@ def _main(argv=None):
                 machine.configure_host(host_settings)
                 states.machine = machine
                 stopped_reason = None
+                powered_off = False
                 profile = machine.profile
                 if reset or attach_cable or detach_cable:
                     phone_restarts += 1

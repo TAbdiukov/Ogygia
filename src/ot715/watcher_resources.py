@@ -45,6 +45,13 @@ class AnalogWatcherGuard:
     def threshold_read(self, uc, access, address, size, value, data):
         pointer, length = self.fields[0x6C]
         if address < pointer + length and pointer < address + size:
+            try:
+                if self.fallback.checksum_read_allowed(address, size):
+                    return
+            except Trap as error:
+                self.machine.pending = ('trap', str(error))
+                uc.emu_stop()
+                return
             self.machine.pending = ('trap', 'OT715 opaque resource 0x116c threshold guest read '
                 f'at {address:#010x}/{size}, PC={self.machine.cpu.reg(15):#010x}; calibration UNKNOWN')
             uc.emu_stop()

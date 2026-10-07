@@ -96,23 +96,49 @@ class KeySoundStream:
                 and (packet in (self.CONTROL, self.STOP, self.RELEASE)
                      or (len(packet) == 9 and packet[0] == 0x093C)))
 
-    def _code(self, *, transport=True):
+    def _code(self, *, transport=True, retired=()):
+        from .radio_resources import unretired_code_ranges
         self.machine.factory_fallback.key_sound_resources.validate()
         prestart.validate_publication(self)
         own_code = [(start, self.machine.firmware.data[start-0x03A00000:end-0x03A00000])
                     for start, end in self.CODE_RANGES]
         shared = []
         if transport:
-            self.guard.sound_endpoint.validate_code()
+            if retired:
+                endpoint=self.guard.sound_endpoint
+                for start,end,delta in unretired_code_ranges(endpoint.RANGES,retired):
+                    if self.machine.read(start,end-start) != self.machine.firmware.data[start+delta:end+delta]:
+                        raise Trap(f'OT715 key sound stream native code changed at {start:#010x}')
+            else:
+                self.guard.sound_endpoint.validate_code()
             shared = (self.guard.code + self.guard.boot_stream_code + self.guard.stream_data_code
                       + self.guard.stream_stop_code + self.guard.stream_release_code)
         for address, expected in own_code + shared:
-            if self.machine.read(address, len(expected)) != expected:
-                raise Trap(f'OT715 key sound stream native code changed at {address:#010x}')
+            for start,end,_ in unretired_code_ranges(((address,address+len(expected),0),),retired):
+                if self.machine.read(start,end-start) != expected[start-address:end-address]:
+                    raise Trap(f'OT715 key sound stream native code changed at {start:#010x}')
         for start, end in self.CANCEL_RANGES:
             expected = self.machine.firmware.data[start - 0x03A00000:end - 0x03A00000]
             if self.machine.read(start, end - start) != expected:
                 raise Trap(f'OT715 key sound cancellation native code changed at {start:#010x}')
+
+    def _retired_audio_ranges(self):
+        shutdown=self.guard.shutdown
+        if shutdown.powered_off is False:
+            return ()
+        retired=shutdown.retired_code_ranges()
+        box=self.machine.dsp_mailbox
+        if (self.phase != 'idle' or self.inflight is not None or self.reply_pending is not False
+                or self.prestart_setup is not None
+                or self.prestart_cancel is not None or self.prestart_publication is not None
+                or self.replacement_setup is not None
+                or self.stops != self._serviced_count() or self.releases != self.stops
+                or self.cleanup.completions != self.stops
+                or self.acknowledgements+self.cancelled != self.stops
+                or box.packet is not None or box.active is not None
+                or box.sound_due is not None or box.sound_request is not None):
+            raise ValueError('Saved OT715 terminal key cue has unfinished transport ownership')
+        return retired
 
     def _sources(self, packet, sources, expected):
         cpu = self.machine.cpu
@@ -941,7 +967,8 @@ class KeySoundStream:
         # Expected code always comes from this external image, not restored
         # mutable cache ranges. Shared lifecycle guards are refreshed by state.
         try:
-            self._code(transport=self.starts > 0 or self.inflight is not None)
+            self._code(transport=self.starts > 0 or self.inflight is not None,
+                       retired=self._retired_audio_ranges())
         except Exception as error:
             raise ValueError('Saved OT715 key cue original code differs') from error
         self._validate_retained_audio_transfer()

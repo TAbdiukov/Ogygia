@@ -7,6 +7,7 @@ from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from ot715.startup import StartupPowerKey
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_machine import firmware  # noqa: F401
 
 
@@ -148,7 +149,7 @@ def test_original_ui_acceptance_releases_actual_contact_once(startup):
     assert startup.keypad.pending_events & 1
     assert startup.keypad.transitions == transitions + 1
     assert startup.read(0x03080010, 2) == b'\1\0'
-    assert startup.read(0x03A00000, len(startup.firmware.data)) == startup.firmware.data
+    assert_virtual_nor_views(startup)
 
 
 @pytest.mark.parametrize('value', [None, 1, 'true'])

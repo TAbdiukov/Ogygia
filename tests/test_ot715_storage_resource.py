@@ -3,6 +3,7 @@ import pytest
 
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -49,6 +50,5 @@ def test_external_native_boot_completes_calendar_and_filesystem_initialization(f
     assert machine.flash.completed == machine.flash.failed == 0
     assert machine.flash.pending is None
     assert machine.flash.writable_ranges == ((0x03A00000, 0x03AF0000),)
-    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)
     assert firmware.read_bytes() == raw

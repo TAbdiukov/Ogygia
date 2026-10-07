@@ -13,6 +13,7 @@ from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from phoneemu.machine import CoreMachine
 from phoneemu.savestates import load_state, save_state
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -86,7 +87,7 @@ def test_in_flight_lookup_archive_resumes_once_without_restarting_native_timer(
         assert guard.timer_requests == 0  # Original phone retains its in-flight lookup.
         assert clone.read(packet, 20) == machine.read(packet, 20)
         assert clone.irq.snapshot() == machine.irq.snapshot()
-        assert clone.read(0x03A00000, len(clone.firmware.data)) == clone.firmware.data
+        assert_virtual_nor_views(clone)
     finally:
         for phone in (clone, machine):
             if phone is not None:

@@ -7,6 +7,7 @@ from unicorn import UC_HOOK_MEM_WRITE
 from ot715.factory_resources import RANGE_CONTROL_FIELDS, RANGE_INIT_PC, RANGE_RESET_PC
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -61,7 +62,7 @@ def test_external_native_initializer_and_reset_helper_pack_the_same_tuple(contro
         controls.uc.hook_del(hook)
     assert controls.read(0x030806D2, 3) == b'\0\1\0'
     assert controls.range_writes == [(0x06004800, 2, 8)] * 2
-    assert controls.read(0x03A00000, len(controls.firmware.data)) == controls.firmware.data
+    assert_virtual_nor_views(controls)
 
 
 @pytest.mark.parametrize('mutation', ['payload', 'indices', 'init-code', 'reset-code', 'apply-literal'])
@@ -103,5 +104,4 @@ def test_external_real_reset_returns_from_native_range_resource_initializer(firm
     assert machine.devices.read(0x06004800, 2) == 8
     assert machine.dsp.power_running and machine.dsp.power_transitions == 1
     raw = firmware.read_bytes()
-    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)

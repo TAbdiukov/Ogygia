@@ -8,6 +8,7 @@ from ot715.factory_resources import BOARD_INIT_PC, BOARD_OPTION_FIELDS
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
 
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -33,7 +34,7 @@ def board(abi):
 
 
 def assert_nor_unchanged(machine):
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 @pytest.mark.parametrize('index', BOARD_OPTION_FIELDS)

@@ -11,6 +11,7 @@ from phoneemu.memory import MemoryRegion
 
 # Reuse the native resource ABI fixture, including its external-input skip and
 # two isolated RTOS mutex stand-ins. No display callback is stubbed here.
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -37,7 +38,7 @@ def test_external_panel_native_resource_keeps_u32_alignment_and_exact_length(abi
     assert abi.read(pointer + 8, 2) == b'\x01\x00'
     assert abi.read(pointer + 19, 5) == b'\x01\x00\x00\x00\x00'
     assert abi.cpu.unaligned_loads == unaligned_before
-    assert abi.read(0x03A00000, len(abi.firmware.data)) == abi.firmware.data
+    assert_virtual_nor_views(abi)
 
 
 @pytest.fixture
@@ -93,7 +94,7 @@ def test_external_panel_initialization_executes_native_reset_timer_and_curve(pan
     assert snapshot['initializations'] == snapshot['configurations'] == 1
     assert snapshot['curve_initializations'] == 1
     assert snapshot['curve_lookups'] == snapshot['enables'] == 0
-    assert panel.read(0x03A00000, len(panel.firmware.data)) == panel.firmware.data
+    assert_virtual_nor_views(panel)
 
 
 @pytest.mark.parametrize('sample', [0, 1, 0xFFFF])

@@ -25,14 +25,14 @@ def words(*values):
     return b''.join(value.to_bytes(4, 'little') for value in values)
 
 
-def board(*, initial=None, **options):
+def board(*, initial=None, writable_ranges=None, **options):
     core = CoreMachine(native_hooks=BACKEND)
     core.memory.map_shared(MemoryRegion(BASE, SIZE, 'NOR', 'rwx'))
     core.memory.map_alias(MemoryRegion(ALIAS, SIZE, 'NOR alias', 'rwx'), BASE)
     core.memory.map(MemoryRegion(CODE, 0x1000, 'instruction fixture', 'rwx'))
     baseline = initial or bytes([0xFF]) * SIZE
     flash = NorFlash(BASE, SIZE, initial=baseline, sector_size=0x1000,
-                     writable_ranges=((BASE, BASE + SIZE),), **options)
+                     writable_ranges=writable_ranges or ((BASE, BASE + SIZE),), **options)
     bus = FlashBus(core, flash, [(BASE, SIZE, BASE), (ALIAS, SIZE, BASE)])
     assert bus._restore_gate.backend == BACKEND
     assert core.memory._alias_flush_gate.backend == BACKEND
@@ -54,6 +54,80 @@ def program(core, bus, target, value):
     for address, data in ((BASE + 0xAAA, 0xAA), (ALIAS + 0x554, 0x55),
                           (BASE + 0xAAA, 0xA0), (target, value)):
         instruction(core, bus, 0xE1C010B0, address=address, value=data)  # STRH r1,[r0].
+
+
+def test_protected_virtual_array_loads_aliases_sync_and_status_do_not_change_nor():
+    core,flash,bus = board(writable_ranges=((BASE,BASE+0x3000),),query_words={0x3000:0xBEEF})
+    payload = b'\x34\x12'*128
+    try:
+        bus.install_array_overlay(BASE+0x3000,payload)
+        for address in (BASE+0x3000,ALIAS+0x3000):
+            instruction(core,bus,0xE1D010B0,address=address)
+            assert core.cpu.reg(1) == 0x1234
+            assert core.cpu.memory_read(address,2) == payload[:2]
+        bus._sync(BASE,bytes(flash.data))
+        assert core.read(BASE+0x3000,len(payload)) == core.read(ALIAS+0x3000,len(payload)) == payload
+        assert bytes(flash.data) == b'\xff'*SIZE and not flash.dirty
+        # Query/identification responses are physical, then ARRAY is restored.
+        instruction(core,bus,0xE1C010B0,address=BASE+0xAAA,value=0x98)
+        for address in (BASE+0x3000,ALIAS+0x3000):
+            instruction(core,bus,0xE1D010B0,address=address)
+            assert core.cpu.reg(1) == flash.read(BASE+0x3000,2) != 0x1234
+        instruction(core,bus,0xE1C010B0,address=BASE,value=0xF0)
+        program(core,bus,BASE+0x100,0xA1B2)
+        instruction(core,bus,0xE1D010B0,address=ALIAS+0x3000)
+        assert core.cpu.reg(1) == 0x1234 and flash.pending is not None
+        flash.advance(2)
+        assert core.read(BASE+0x3000,len(payload)) == payload
+        assert flash.data[0x3000:0x3100] == b'\xff'*256
+        assert flash.completed == 1
+    finally: bus.close()
+
+
+@pytest.mark.parametrize('alias',[False,True])
+def test_native_store_to_protected_overlay_traps_and_restores_both_views(alias):
+    core,flash,bus = board(writable_ranges=((BASE,BASE+0x3000),))
+    try:
+        payload = b'\x55\xaa'*16
+        bus.install_array_overlay(BASE+0x3000,payload)
+        with pytest.raises(Trap,match='virtual factory ARRAY'):
+            instruction(core,bus,0xE1C010B0,address=(ALIAS if alias else BASE)+0x3000,value=0)
+        assert core.read(BASE+0x3000,32) == core.read(ALIAS+0x3000,32) == payload
+        assert bytes(flash.data) == b'\xff'*SIZE and not flash.dirty
+    finally: bus.close()
+
+
+@pytest.mark.parametrize('mutation',['type','address','bytes'])
+def test_saved_array_overlay_must_match_typed_fresh_board_data(mutation):
+    core,flash,bus = board(writable_ranges=((BASE,BASE+0x3000),))
+    try:
+        expected = ((BASE+0x3000,b'\x12\x34'),)
+        bus.install_array_overlay(*expected[0])
+        bus._array_overlays = {'type':list(expected),'address':((True,b'\x12\x34'),),
+                              'bytes':((BASE+0x3000,b'\x12\x35'),)}[mutation]
+        with pytest.raises(Trap,match='saved virtual ARRAY'): bus.validate_array_overlays(expected)
+    finally: bus.close()
+
+
+def test_identification_and_query_override_virtual_array_only_during_bus_mode():
+    core,flash,bus = board(writable_ranges=((BASE+0x1000,BASE+0x3000),),
+        manufacturer_id=0xC2,device_id=0xA5,query_words={0:0xBEEF})
+    try:
+        bus.install_array_overlay(BASE,b'\x34\x12\x78\x56')
+        for command in ((BASE+0xAAA,0xAA),(BASE+0x554,0x55),(BASE+0xAAA,0x90)):
+            instruction(core,bus,0xE1C010B0,address=command[0],value=command[1])
+        for view in (BASE,ALIAS):
+            instruction(core,bus,0xE1D010B0,address=view)
+            assert core.cpu.reg(1) == 0xC2
+        instruction(core,bus,0xE1C010B0,address=BASE+0xAAA,value=0xF0)
+        instruction(core,bus,0xE1C010B0,address=BASE+0xAAA,value=0x98)
+        instruction(core,bus,0xE1D010B0,address=ALIAS)
+        assert core.cpu.reg(1) == 0xBEEF
+        instruction(core,bus,0xE1C010B0,address=BASE+0xAAA,value=0xF0)
+        instruction(core,bus,0xE1D010B0,address=ALIAS)
+        assert core.cpu.reg(1) == 0x1234
+        assert bytes(flash.data) == b'\xff'*SIZE and not flash.dirty
+    finally: bus.close()
 
 
 def test_original_halfword_commands_restore_array_and_completion_updates_both_views():

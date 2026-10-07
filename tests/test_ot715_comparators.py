@@ -3,6 +3,7 @@ import pytest
 
 from ot715.comparators import ComparatorBank
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware  # noqa: F401
 
 
@@ -76,7 +77,7 @@ def test_external_original_clear_loop_writes_exact_slots_and_reads_empty_status(
     assert bank.initialized and bank.writes == 18 and bank.status_reads == 1
     assert set(bank.values) == set(bank.CONFIGURATION)
     assert not any(bank.values.values())
-    assert native_bank.read(0x03A00000, len(native_bank.firmware.data)) == native_bank.firmware.data
+    assert_virtual_nor_views(native_bank)
 
 
 @pytest.mark.parametrize('slot', range(8))

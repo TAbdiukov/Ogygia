@@ -103,7 +103,7 @@ def test_changed_virtual_radio_record_rejects_before_retiring_live_audio(guarded
     finally:
         machine.write(pointer, original)
     before = live_identity(machine)
-    with pytest.raises(ValueError, match='virtual RF field2117 changed'):
+    with pytest.raises(ValueError, match='virtual factory tail or directory differs from current board policy'):
         load_state(machine, path)
     assert live_identity(machine) == before
 

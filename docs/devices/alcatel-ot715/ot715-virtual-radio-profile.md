@@ -35,7 +35,7 @@ The firmware itself and runtime captures remain outside commits.
 | --- | --- | --- | --- |
 | `firmware_observation` | Original tag 20 compiled kind 1002 metadata at 03F0C0D4 has 13 fields, offsets 4..60; tag 21 at 03F0C0FC has 33 fields, offsets 4..3316 | Exact layout and lengths, high confidence; no physical values recovered | `radio_resources.RADIO_METADATA/RADIO_INDICES`, factory record builder |
 | `firmware_observation` | Physical tag 22 kind 1001 payload at 03AF3168 exists; original metadata at 03F0C174 has offsets 4, 5, 21, 38 | Data and index are split records. This is not compression | Factory second directory-walk continuation |
-| `firmware_observation` | Native tag 22 join retains data owner 03AF316C while its index search reaches the erased tail at 03C214CA | Redirecting only the index walk to original 03C00A14 lets native code find the existing metadata | Exact-image tag22 continuation; no replacement tag 22 payload |
+| `firmware_observation` | Native tag22 join retains data owner03AF316C while its index search follows the physical directory's tail link | The current linked virtual tail ends at original03C00A14, exposing existing metadata without a register redirect | Original traversal; no replacement tag22 payload |
 | `firmware_observation` | Original getters return 2200=`07` (one byte), 2201=16 FF bytes, 2202=16 FF bytes plus 00 (17 bytes). Invalid 2203 rejects | Original byte 07 retained; its physical meaning and the wider FF fields are not treated as calibrated values | Original native record and ABI, unchanged |
 | `model_fit` (virtual board policy, independent of acoustic source) | The supplied image has no linked 20/21 data; native consumers establish table extents, count encoding and sentinels | Explicit approximate offline storage, low confidence in physical meaning | `RADIO_FIELDS`, task3024 |
 | `firmware_observation` | CB91BE/91C8/91CE derive copy counts from the first LE halfword's high byte. Count zero allocates a real native bucket but copies nothing. Later CB994C/64/7C -> CDB44C -> 14B10 reads that allocated header again | Zero count is unsafe here: the stale heap header A840 requests 168 words and causes native 20/B801 before Home | 2100/2104/2108 virtual header and native transport |
@@ -49,11 +49,18 @@ zero. Native copied 2102/2106 arrays and pointer consumers retain their original
 units and byte order. Filesystem resource 2300 remains a distinct native read;
 it is not aliased to a tag 21 field.
 
-The appended records occupy 64 and 3320 bytes. Existing 2336 bytes plus these
-records total 5720 bytes in an 8192-byte read-only non-executable synthetic region
-at 04000000. Appending preserves earlier record/field addresses. Original NOR,
-physical tag 22, compiled metadata and code remain unchanged. The calibration
-header remains erased; no factory-valid checksum is invented.
+The appended records occupy64 and3320 bytes. Existing2336 bytes plus these
+records total5720 bytes. As of2026-10-07 the complete virtual directory is at
+03FFE014 in the protected final8KiB NOR ARRAY view. Tag20/21 nodes are at
+03FFE934/03FFE974; pointer guards derive them from the current base and fixed
+record offsets. The original incoming link and final compiled-metadata link
+allow both native walks without a register redirect. A20-byte header validates
+the complete bounded payload through the original checksum/store instructions;
+it is explicitly virtual data, not recovered RF calibration. Physical NOR,
+tag22, compiled metadata and code remain unchanged. Earlier04000000 captures
+and erased-header observations are historical. See
+[current factory layout](ot715-factory-resources.md) and
+[native battery classification](ot715-virtual-battery.md).
 
 ## Protection and state compatibility
 
@@ -268,3 +275,24 @@ tail. This validates post-RF audio teardown without manufacturing completion
 or claiming powered-off hardware. The current no-SIM held-C warning route also
 closes real RF handles29/30/31 with native status0 and completes the separate
 request2 file lifecycle, with no immediate-cue PCM.
+
+On 2026-10-07, completed RF and sound history gained a bounded terminal archive
+lifetime. Original `C252CC` preserves RAM at `5000..CDB8`, overwriting copied
+driver code. After the fully validated native power command commits, five exact
+completed RF publications may retain their typed source history without requiring
+those retired bytes to remain executable. High-ROM code, resource data and every
+copied-code byte outside that span remain checked. Pending or unfinished transfers,
+early shutdown and a forged terminal owner gain no exemption. A retained file
+origin and a completed key cue additionally require their idle completed lifecycle.
+Restoring a powered-off graph closes its fresh host sink without presenting any
+remaining cue tail.
+
+Eleven isolated rich-history archive checks pass with zero skips (26.34 seconds
+on the final restore path). They execute the original terminal copier and power
+store, then use the real archive APIs with RF, canceled-C/file and completed-key
+history. This is fixture validation, not a physical-input boot claim. The focused
+radio transport/start, melody-wake, C-state and retirement selection covers 169
+current cases with all passing after one expected diagnostic correction: damaged
+2117 data now rejects at the earlier factory-integrity check. The composite ledger
+preserves the initial 168-pass/one-failure invocation and its one-case correction
+in `c-button-drum-20261007/analysis/retired-history-validation.json`.

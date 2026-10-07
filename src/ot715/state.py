@@ -4,8 +4,8 @@ from pathlib import Path
 import uuid
 import sys
 
-# Voice-mode calibration changes addresses in the synthetic tag17 directory;
-# older CPU/RAM archives retain the preceding native handles/pointers.
+# Factory layout policies identify changed native handles and pointers;
+# older CPU/RAM archives cannot silently acquire a new calibrated container.
 MODEL, VERSION = 'alcatel-ot715', 3
 
 
@@ -28,6 +28,7 @@ CLASSES = tuple('ot715.' + item for item in (
     'dsp_sleep.OfflineDspSleep', 'packed_flash.PackedFlashByteLoads',
     'resource_probe.ResourceWriteProbe', 'ui_keys.UIKeyObserver',
     'power_idle.PowerIdle', 'startup.StartupPowerKey',
+    'shutdown.NativeShutdown',
     'battery.VirtualBattery',
     'task_resources.TaskResourceGuard', 'watcher_resources.AnalogWatcherGuard',
     'radio_resources.RadioResourceGuard', 'radio_resources.RadioTransportGuard',
@@ -61,7 +62,8 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'MelodyStream': ('_resources', '_plans', 'hooks'),
             'VoxStream': ('_resources', '_plans', 'hooks'),
             'IALTone': ('_resources', '_plans', 'hooks'),
-            'ToneResources': ('hooks',)}
+            'ToneResources': ('hooks',),
+            'NativeShutdown': ('hooks',)}
 
 
 def configuration(machine):
@@ -110,7 +112,7 @@ def configuration(machine):
     value['service_status_policy'] = 'native-dispatch-snapshot'
     if machine.profile.factory_resource_fallback:
         from .battery import POLICY
-        value['virtual_battery'] = dict(policy=POLICY, sample=800, connected_classification=1)
+        value['virtual_battery'] = dict(policy=POLICY, sample=800)
         from .flash_identity import POLICY as IDENTITY_POLICY, VIRTUAL_IDENTITY
         # Old archives contain ASCII query words and native caches derived from
         # them. A new constructor cannot repair saved RAM by replacing the bus.
@@ -119,6 +121,8 @@ def configuration(machine):
         # New130C plus inaccessible alignment padding moves later synthetic
         # addresses. Old CPU/RAM archives cannot silently reuse those pointers.
         value['factory_resource_layout'] = 'display-timer-130c-v1'
+        from .factory_resources import FACTORY_LAYOUT_POLICY
+        value['factory_integrity_policy'] = FACTORY_LAYOUT_POLICY
         # Hands-free mode2 adds the original1705 second byte. Earlier archives
         # retain narrower field extents and cached synthetic factory pointers.
         value['factory_sound_layout'] = 'native-voice-mode0-handsfree2-v3'
@@ -126,6 +130,8 @@ def configuration(machine):
         # their directory data cannot repair that saved native lifecycle.
         from .radio_resources import RADIO_POLICY
         value['factory_radio_layout'] = RADIO_POLICY
+        from .shutdown import SHUTDOWN_POLICY
+        value['native_shutdown_policy'] = SHUTDOWN_POLICY
         # Pre-VOX graphs lack stream1 retained ownership. Never infer an idle
         # endpoint when loading a graph created under the preceding policy.
         from .vox_stream import AUDIO_POLICY
@@ -242,6 +248,7 @@ def after_load(machine):
     if machine.factory_fallback is not None:
         # Reject malformed candidates before retiring the currently playing
         # phone. Rebuilding SDL playback remains deferred until installation.
+        machine.factory_fallback.validate_factory_overlay()
         machine.dsp_mailbox.guard.refresh_vox_code_provenance()
         from .factory_resources import ACTIVATION_CLOCK_RANGES
         image = machine.firmware.data
@@ -259,6 +266,7 @@ def after_load(machine):
         machine.dsp_mailbox.guard.vox_stream.validate_state()
         machine.dsp_mailbox.guard.key_sound_stream.validate_audio_state()
         machine.dsp_mailbox.guard.melody_stream.validate_state()
+        machine.dsp_mailbox.guard.shutdown.validate_state()
     if type(machine.timers.timer0_board_clock) is not bool:
         raise ValueError('Saved OT715 timer0 board clock selection must be boolean')
     if machine.timers.timer0_board_clock != machine.profile.timer0_board_clock:
@@ -330,7 +338,15 @@ def after_load(machine):
         # dispatcher/feeder provenance rather than restoring a weaker cache.
         guard.refresh_stream_lifecycle_code()
         endpoint = guard.sound_endpoint
-        if machine.host_audio.config['playback']:
+        if guard.shutdown.powered_off is True:
+            # Completed voices may retain a finite presentation tail. The
+            # committed native power cut owns that history, not a new sound.
+            # Validate before touching the candidate sink; it has never owned
+            # the current phone's playback channels.
+            guard.shutdown.validate_state()
+            machine._audio_resume_pending = False
+            machine.host_audio.close()
+        elif machine.host_audio.config['playback']:
             # The candidate phone shares SDL with the current phone. Wait
             # until its first run, after a successful installation retires
             # the previous mixer owner; failed loads leave that owner intact.
@@ -360,6 +376,9 @@ def dispose(machine):
         radio = getattr(box.guard, 'radio_transport', None)
         if radio is not None:
             radio.close()
+        shutdown = getattr(box.guard, 'shutdown', None)
+        if shutdown is not None:
+            shutdown.close()
     machine.host_audio.close()
     machine.ial_tone.close()
     if machine.host_sound_cancel is not None: machine.host_sound_cancel.close()

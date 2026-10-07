@@ -4,6 +4,7 @@ import pytest
 from ot715.sound_resources import LOAD_PC
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware, open_tag  # noqa: F401
 
 
@@ -44,7 +45,7 @@ def test_original_getter_and_load_consume_only_the_single_provisional_byte(sound
     assert sound.read(0x0307EB84, 0xA0) == before
     assert sound.call(0x03C21620, sound.sound_handle, 0x1706, 0x00100088) == 0
     assert sound.u32(0x00100088) == 1
-    assert sound.read(0x03A00000, len(sound.firmware.data)) == sound.firmware.data
+    assert_virtual_nor_views(sound)
 
 
 @pytest.mark.parametrize('index', [1, 6, 255])
@@ -129,7 +130,7 @@ def test_original_word_mask_and_supplied_row_reads_are_bounded_and_aligned(sound
     for field, length in ((0x1700, 288), (0x1702, 4)):
         assert sound.call(0x03C21620, sound.sound_handle, field, 0x00100088) == 0
         assert sound.u32(0x00100088) == length
-    assert sound.read(0x03A00000, len(sound.firmware.data)) == sound.firmware.data
+    assert_virtual_nor_views(sound)
 
 
 @pytest.mark.parametrize('mode', [9, 12, 25])
@@ -286,7 +287,7 @@ def test_original1918_caller_consumes_existing_mode11_signed_column_zero(sound):
     assert sound.cpu.reg(1) == guard.fields[0][0] + 121
     assert guard.update_candidate['reads'] == [0] and guard.update_reads == 1
     assert guard.signed_requests == guard.signed_enqueued == 0
-    assert sound.read(0x03A00000, len(sound.firmware.data)) == sound.firmware.data
+    assert_virtual_nor_views(sound)
 
 
 @pytest.mark.parametrize('arguments', [dict(mode=10), dict(mode=12), dict(index=1),

@@ -4,6 +4,7 @@ import pytest
 from ot715.machine import OT715Machine
 from ot715.state import dispose
 from phoneemu.savestates import load_state, save_state
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -182,6 +183,6 @@ def test_suspended_update_roundtrip_retains_exact_native_read_plan(sound_state, 
         assert saved.update_candidate == guard.update_candidate
         assert saved.update_reads == 1 and saved.signed_queue == []
         assert saved.update_tokens == {} and saved.signed_candidate is None
-        assert replacement.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+        assert_virtual_nor_views(replacement)
     finally:
         dispose(replacement)

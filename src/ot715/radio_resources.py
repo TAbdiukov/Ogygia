@@ -12,11 +12,24 @@ from phoneemu.errors import Trap
 
 
 RADIO_POLICY = 'ot715-virtual-rf-header-only-coefficients-v2'
+
+
+def unretired_code_ranges(ranges, retired=()):
+    """Keep every code byte outside the original terminal RAM copy extent."""
+    for start, end, delta in ranges:
+        spans = [(start, end)]
+        for low, high in retired:
+            spans = [(a, b) for first, last in spans
+                     for a, b in ((first, min(last, low)), (max(first, high), last))
+                     if a < b]
+        for first, last in spans:
+            yield first, last, delta
+
 RADIO_METADATA = MappingProxyType({0x20: (0x03F0C0D4, 13),
                                   0x21: (0x03F0C0FC, 33)})
 # Fixed construction layout; saved record dictionaries cannot relocate an
 # otherwise identical field and turn a different address into an owner.
-RADIO_NODES = MappingProxyType({0x20: 0x04000920, 0x21: 0x04000960})
+RADIO_NODE_OFFSETS = MappingProxyType({0x20: 0x920, 0x21: 0x960})
 RADIO_INDICES = MappingProxyType({
     0x20: (4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 18, 29, 40, 60),
     0x21: (4, 244, 500, 858, 1034, 1290, 1546, 1898, 2058,
@@ -128,7 +141,7 @@ class RadioResourceGuard:
             row = rows[0]
             from .factory_resources import SYNTHETIC_BASE, SYNTHETIC_SIZE
             node = row['node']
-            if (type(node) is not int or node != RADIO_NODES[tag] or not SYNTHETIC_BASE <= node
+            if (type(node) is not int or node != SYNTHETIC_BASE+RADIO_NODE_OFFSETS[tag] or not SYNTHETIC_BASE <= node
                     or node+4+indices[-1] > SYNTHETIC_BASE+SYNTHETIC_SIZE
                     or type(row['size']) is not int or row['size'] != 4+indices[-1]
                     or row['count'] != count or row['index_table'] != address+10
@@ -180,7 +193,7 @@ class RadioResourceGuard:
             if handle < 50:
                 descriptor=self.machine.read(0x0308432C+16*handle,16)
                 if (int.from_bytes(descriptor[:2],'little') == tag
-                        and int.from_bytes(descriptor[4:8],'little') == RADIO_NODES[tag]+4
+                        and int.from_bytes(descriptor[4:8],'little') == SYNTHETIC_BASE+RADIO_NODE_OFFSETS[tag]+4
                         and descriptor[12] != 0):
                     copied=True
         self.validate(copied=copied)
@@ -286,12 +299,30 @@ class RadioTransportGuard:
                 and all(p+n <= q or q+k <= p for i,(p,n) in enumerate(zip(pointers,lengths))
                         for q,k in tuple(zip(pointers,lengths))[i+1:]))
 
-    def _code(self):
-        for start, end, delta in self.RANGES:
+    def _code(self, *, retired=()):
+        for start, end, delta in unretired_code_ranges(self.RANGES, retired):
             if self.machine.read(start, end-start) != self.machine.firmware.data[start+delta:end+delta]:
                 raise Trap(f'OT715 virtual RF original transport changed at {start:#010x}')
 
+    def _retired_history_ranges(self):
+        """Only fully completed RF history can outlive committed power removal."""
+        shutdown = getattr(self.guard, 'shutdown', None)
+        if shutdown is None or shutdown.powered_off is False:
+            return ()
+        retired = shutdown.retired_code_ranges()
+        if (self.copy_generations != 1 or self.block_generation != 1
+                or self.parameter_reservations != 1 or self.configuration_reservations != 1
+                or self.configuration_paired is not True or self.reserved != 5 or self.completed != 5
+                or self.pending is not None or self.inflight is not None
+                or type(self.history) is not tuple
+                or tuple(item[2] for item in self.history if type(item) is tuple and len(item) == 5) !=
+                   (self.PACKET, self.BLOCK_PACKETS[0], self.BLOCK_PACKETS[1],
+                    self.PARAMETER_PACKET, self.CONFIGURATION_PACKET)):
+            raise Trap('OT715 virtual RF terminal retirement has unfinished transport history')
+        return retired
+
     def _owners(self):
+        from .factory_resources import SYNTHETIC_BASE
         m = self.machine
         handles = tuple(int.from_bytes(m.read(0x030986B4+2*i, 2), 'little') for i in range(3))
         if len(set(handles)) != 3 or any(not 0 <= h < 50 for h in handles):
@@ -299,7 +330,7 @@ class RadioTransportGuard:
         for handle, tag in zip(handles, (0x20, 0x21, 0x22)):
             data = m.read(0x0308432C+16*handle, 16)
             base, index = (int.from_bytes(data[n:n+4], 'little') for n in (4, 8))
-            expected = ((RADIO_NODES[tag]+4, RADIO_METADATA[tag][0]+10)
+            expected = ((SYNTHETIC_BASE+RADIO_NODE_OFFSETS[tag]+4, RADIO_METADATA[tag][0]+10)
                         if tag != 0x22 else (0x03AF316C, 0x03F0C17E))
             if (int.from_bytes(data[:2], 'little') != tag or (base,index) != expected
                     or data[12] == 0 or data[13] != 0):
@@ -307,7 +338,8 @@ class RadioTransportGuard:
         return handles
 
     def _field(self, index, tag=0x21):
-        return RADIO_NODES[tag]+4+RADIO_INDICES[tag][index]
+        from .factory_resources import SYNTHETIC_BASE
+        return SYNTHETIC_BASE+RADIO_NODE_OFFSETS[tag]+4+RADIO_INDICES[tag][index]
 
     def _parameter_shape(self, *, live=False):
         token = self.parameters
@@ -716,11 +748,12 @@ class RadioTransportGuard:
                 or self.pending is not None or self.inflight is not None
                 or box.activation_batch != RADIO_AFTER_WAKE or box.activation_completions != 1):
             return False
-        self._code()
+        retired = self._retired_history_ranges() if retained else ()
+        self._code(retired=retired)
         self._parameter_shape()
         self._configuration_shape()
         self._history_shape()
-        for start,end,delta in DspMailboxGuard.BOOT_STREAM_RANGES:
+        for start,end,delta in unretired_code_ranges(DspMailboxGuard.BOOT_STREAM_RANGES, retired):
             if m.read(start,end-start) != m.firmware.data[start+delta:end+delta]:
                 raise Trap('OT715 calibration-origin START original code changed')
         if (tuple(item[2] for item in self.history) !=
@@ -772,7 +805,7 @@ class RadioTransportGuard:
                 or self.blocks is not None and (self.block_generation != self.copy_generations
                     or not self._bounds(self.blocks,tuple(2*len(p) for p in self.BLOCK_PACKETS)))):
             malformed()
-        self._code()
+        self._code(retired=self._retired_history_ranges())
         self._history_shape()
         if self.parameters is not None:
             if self.blocks is None:

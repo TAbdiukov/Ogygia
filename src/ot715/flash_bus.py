@@ -37,6 +37,9 @@ class FlashBus:
                    for old in self.mappings[:index]):
                 raise ValueError('Flash bus guest views cannot overlap')
         self._pending = []
+        # Device-local, immutable virtual board data. It changes the ARRAY
+        # view only; the supplied image and writable NOR delta stay untouched.
+        self._array_overlays = ()
         self._hooks = []
         self._callback_depth = 0
         self._read_gates = []
@@ -82,6 +85,7 @@ class FlashBus:
 
     def _sync(self, address, data, *, invalidate=True):
         """Synchronize committed bytes, including separate/shared alias views."""
+        data = self._overlay_bytes(address, data)
         for mapping in self.mappings:
             start = max(address, mapping.physical_base)
             end = min(address + len(data), mapping.physical_base + mapping.size)
@@ -89,6 +93,45 @@ class FlashBus:
                 write = self.machine.memory.write_code if invalidate else self.machine.write
                 write(mapping.guest_base + start - mapping.physical_base,
                       data[start - address:end - address])
+
+    def _overlay_bytes(self, address, data):
+        result = bytearray(data)
+        for base, overlay in self._array_overlays:
+            start, end = max(address, base), min(address+len(result), base+len(overlay))
+            if start < end:
+                result[start-address:end-address] = overlay[start-base:end-base]
+        return bytes(result)
+
+    def install_array_overlay(self, address, data):
+        """Install protected ARRAY data without changing physical NOR bytes."""
+        if (type(address) is not int or type(data) is not bytes or not data
+                or not self.flash.base <= address < address+len(data) <= self.flash.base+self.flash.size
+                or self.flash.pending is not None or self.flash.state != 'ARRAY'
+                or any(address < end and start < address+len(data)
+                       for start, end in self.flash.writable_ranges)
+                or any(address < start+len(old) and start < address+len(data)
+                       for start, old in self._array_overlays)):
+            raise Trap('OT715 virtual ARRAY overlay requires a bounded, protected, idle NOR extent')
+        self._array_overlays += ((address, data),)
+        self._sync(address, data)
+
+    def validate_array_overlays(self, expected):
+        """Saved overlays must equal freshly derived device policy bytes."""
+        if (type(self._array_overlays) is not tuple or type(expected) is not tuple
+                or any(type(row) is not tuple or len(row) != 2
+                       or type(row[0]) is not int or type(row[1]) is not bytes
+                       for row in self._array_overlays)
+                or self._array_overlays != expected):
+            raise Trap('OT715 saved virtual ARRAY overlay differs from current board data')
+
+    def _bus_value(self, address, width, value):
+        # Identification and busy status remain physical device results. An
+        # operation elsewhere still exposes the protected virtual ARRAY bytes.
+        operation = self.flash.pending
+        busy = operation is not None and address < operation.end and operation.address < address+width
+        if self.flash.state not in ('AUTOSELECT', 'QUERY') and not busy:
+            return int.from_bytes(self._overlay_bytes(address, value.to_bytes(width, 'little')), 'little')
+        return value
 
     def _changed(self, address, data):
         if self._callback_depth:
@@ -124,6 +167,9 @@ class FlashBus:
             self._callback_depth += 1
             self._queue_restore(mapping, address, width)
             physical = self._translate(mapping, address, width)
+            if any(physical < start+len(data) and start < physical+width
+                   for start, data in self._array_overlays):
+                raise Trap('OT715 virtual factory ARRAY data is read-only')
             # The verified resource-clear routine first attempts an ordinary
             # zero fill, then compares before deciding to issue NOR commands.
             # These scoped array-mode stores have no device effect; the normal
@@ -153,10 +199,12 @@ class FlashBus:
                 self.flash._extent(physical, width)
                 return
             value = self.flash.read(physical, width)
+            value = self._bus_value(physical, width, value)
             wait = getattr(self.machine, 'nor_poll_wait', None)
             if wait is not None:
                 wait.observe(address, physical, width, value)
-            committed = self.flash.array_read(physical, width)
+            committed = int.from_bytes(self._overlay_bytes(physical,
+                self.flash.array_read(physical, width).to_bytes(width, 'little')), 'little')
             if value != committed:
                 self._queue_restore(mapping, address, width)
                 # This is a transient data-bus result. Instruction fetches use
@@ -173,7 +221,8 @@ class FlashBus:
         if mapping is None:
             return self._previous_memory_read(address, width)
         physical = self._translate(mapping, address, width)
-        return self.flash.read(physical, width).to_bytes(width, 'little')
+        value = self._bus_value(physical, width, self.flash.read(physical, width))
+        return value.to_bytes(width, 'little')
 
     def _before_next_instruction(self, uc, address, size, data):
         if not self._pending:

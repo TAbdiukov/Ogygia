@@ -4,6 +4,7 @@ import pytest
 from ot715.dsp_factory_block import INDEX_TABLE, OUTPUT, PACKET, PACKET_BYTES, STATE
 from ot715.dsp_mailbox import DspMailbox
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, firmware  # noqa: F401
 
 
@@ -45,7 +46,7 @@ def test_original_checksum_failure_builds_native_default_words_and_header(block)
     assert not guard.active
     assert block.call(0x03C21620, block.block_handle, 0x1401, 0x00100088) == 0
     assert block.u32(0x00100088) == 64
-    assert block.read(0x03A00000, len(block.firmware.data)) == block.firmware.data
+    assert_virtual_nor_views(block)
 
 
 def test_unknown_resulting_dsp_command_is_not_implicitly_accepted():

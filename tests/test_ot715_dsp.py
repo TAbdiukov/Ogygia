@@ -2,6 +2,7 @@ import pytest
 
 from ot715.dsp import DspControl
 from phoneemu.errors import Trap
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -241,7 +242,7 @@ def test_external_original_auxiliary_command_and_delay_leave_dsp_state_unchanged
     assert machine.dsp.power_running == before['power_running']
     assert machine.dsp.power_transitions == before['power_transitions']
     assert machine.dsp.frame_snapshots == before['frame_snapshots']
-    assert machine.read(0x03A00000, len(machine.firmware.data)) == machine.firmware.data
+    assert_virtual_nor_views(machine)
 
 
 def test_external_native_revision_and_copied_snapshot_reader_complete(firmware, tmp_path):
@@ -279,8 +280,7 @@ def test_external_native_revision_and_copied_snapshot_reader_complete(firmware, 
     assert machine.dsp.power_control == 0x14 and machine.dsp.power_transitions == 0
     raw = firmware.read_bytes()
     assert machine.read(0x5438, 0x30) == raw[0x50C5C0:0x50C5F0]
-    assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
-    assert machine.read(0x03200000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)
 
 
 def test_external_original_copied_frame_getter_reads_high_then_low_halfwords(firmware, tmp_path):
@@ -321,6 +321,6 @@ def test_external_original_copied_frame_getter_reads_high_then_low_halfwords(fir
             assert observed == [(DspControl.FRAME_COUNTER_HIGH, 2, 0x56D8),
                                 (DspControl.FRAME_COUNTER_LOW, 2, 0x56DA)]
             assert machine.dsp.snapshot() == before
-        assert machine.read(0x03A00000, len(raw)) == bytes(machine.flash.data) == raw
+        assert_virtual_nor_views(machine)
     finally:
         machine.factory_fallback.close()

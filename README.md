@@ -16,8 +16,10 @@ for the missing factory cue. A [virtual RF profile](docs/devices/alcatel-ot715/o
 now lets original radio initialization and resource teardown execute. Fresh
 menu-held C produces finite sound through native DATA, acknowledgement and
 cleanup, including repeated input and Reset. Home's later power-off file request
-genuinely cancels the earlier cue, then completes its separate native file sound;
-the evidence note records both routes and the acoustic model's limits.
+genuinely cancels the earlier cue, then completes its separate native file sound.
+The [native final shutdown command](docs/devices/alcatel-ot715/ot715-shutdown.md)
+lets the phone power off while the host window keeps Reset available. The
+evidence notes distinguish the two sounds and the acoustic model's limits.
 Both phones offer optional direct typing through their original text routines. W5200 also has its
 secondary display and a native AT channel in the shared Interface menu.
 OT-715 uses guarded factory-resource HLE by default because the supplied image
@@ -25,11 +27,12 @@ has erased board data. Peripheral coverage and timing remain incomplete;
 cellular calls and live radio service are outside scope.
 OT's original `*#06#` uses a stable numeric virtual factory identity; see
 [identity evidence and save-state compatibility](docs/devices/alcatel-ot715/ot715-imei.md).
-OT compatibility reports a [full virtual battery](docs/devices/alcatel-ot715/ot715-virtual-battery.md)
-through guarded native service paths. A scoped V3 report handles the proved
-missing-calibration notification; reviewed native Home captures retain a full
-icon across four modeled seconds. Guarded factory data also lets physical `#`
-complete its native display-timer path. Factory calibration remains unknown.
+OT supplies a [coherent virtual factory container and full battery](docs/devices/alcatel-ot715/ot715-virtual-battery.md).
+Original firmware checks its checksum and calculates the battery percentage,
+voltage status and notifications from virtual board data. Earlier substituted
+battery reports have been removed. Factory data also lets physical `#` complete
+its native display-timer path. The virtual coefficients remain approximations;
+physical factory calibration is unknown.
 OT's native Killer Expo gameplay and language settings across process restart
 are verified; complete game and peripheral coverage remains unproven.
 Native Games use a separate encoded VOX sound bank and retain the original

@@ -39,9 +39,10 @@ anchor and final gauge point. Its inverse conversion is exactly1364. The
 previous nominal4000mV input763 remains a lower-input arithmetic regression:
 its integer inverse is1298, approximately3996mV through the native formatter.
 Native conversion, division and clamping execute unchanged. The separate
-[virtual battery report](ot715-virtual-battery.md) supplies the requested
-percentage at one guarded original reporting ABI while retaining the native
-uncalibrated caches and factory-validity flag.
+[virtual battery profile](ot715-virtual-battery.md) now provides a coherent
+virtual header and calibration payload. The original checksum sets validity;
+original analog math and reporting fill the caches and component record.
+Earlier invalid-header/report-substitution captures below are historical.
 
 ## Provisional threshold policy
 
@@ -63,13 +64,17 @@ they do not establish the missing physical set points.
 | `1133` |4450| Upper protection comparison at `03C06B44` |
 | `1142` |4400| Upper comparison at `03C0913E`; secondary charging use at `03C09994` |
 | `1144` |4550| Upper protection comparison at `03C0911C` |
-| `1151` |4200| Upper gauge/status boundary at `03C080CA` |
+| `1151` |4350| Virtual upper margin; native equality is high voltage at `03C080AE`. The former4200 value coincided with fullADC800 and selected startup reason42 after calibration became valid. |
 | `1152` |3500| Required by initialization; downstream meaning remains unknown |
 | `1153` |3300| Lower gauge/status boundary at `03C080C6`, `03C07F2C` |
 
 `1149` supplies eight raw ADC counts of hysteresis to `03C080AE`. `111F`
 supplies a 25-percent smoothing coefficient read by `03C08068`; the original
 averaging code still runs. These are explicit policy choices.
+The newly reached111E uses the original one-byte extent and a virtual
+coefficient25 at `03C0812C -> 03C08048`. Its semantics and bound0..100 are
+established by the original weighted math; the selected magnitude is not a
+recovered measurement. See the [V4 battery profile](ot715-virtual-battery.md).
 
 `115F` has seven strictly increasing points per row:
 3300, 3500, 3650, 3800, 3950, 4100, 4200 mV. They remain strictly increasing after

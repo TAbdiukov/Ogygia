@@ -163,6 +163,10 @@ class DspMailbox:
         if set(self.staged) != set(range(count)):
             raise Trap('OT715 DSP mailbox header does not match staged halfwords')
         packet = tuple(self.staged[n] for n in range(count))
+        shutdown = getattr(self.guard, 'shutdown', None)
+        if shutdown is not None and shutdown.handles(packet):
+            self._guard(packet)
+            return packet
         if self._radio_endpoint(packet) is not None:
             self._guard(packet)
             return packet
@@ -375,6 +379,14 @@ class DspMailbox:
                 reply = None
                 self._event('mailbox_offline_radio_calibration', packet=list(packet),
                             confidence='native RF TX; virtual calibration; physical effects unknown; no RX/status')
+            elif (getattr(self.guard, 'shutdown', None) is not None
+                  and self.guard.shutdown.handles(packet)):
+                # Final0129 has an original A0-or-counter-four consumer.
+                # Retire only this TX. No A0, status or callback is injected;
+                # the original counter fallback and power routine still run.
+                reply = None
+                self._event('mailbox_offline_shutdown', packet=list(packet),
+                            confidence='native final TX only; native counter fallback; no synthesized A0')
             elif packet == self.START:
                 self.selftest_started = True
                 self.selftest_complete = False
@@ -580,6 +592,8 @@ class DspMailbox:
                     radio_reset_completions=getattr(self, 'radio_reset_completions', 0),
                     radio_transport=self.guard.radio_transport.snapshot()
                     if hasattr(self.guard, 'radio_transport') else None,
+                    shutdown=self.guard.shutdown.snapshot()
+                    if hasattr(self.guard, 'shutdown') else None,
                     sound_endpoint=self.guard.sound_endpoint.snapshot()
                     if hasattr(self.guard, 'sound_endpoint') else None,
                     melody_stream=self.guard.melody_stream.snapshot()

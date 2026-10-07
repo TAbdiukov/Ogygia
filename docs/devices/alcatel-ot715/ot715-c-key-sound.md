@@ -11,6 +11,9 @@ PCM through native acknowledgement and cleanup.** Home's later file request
 genuinely cancels the earlier cue before START; these two routes are detailed
 separately below.
 
+The calibrated factory and final power-off follow-up at the end of this note
+supersedes the older battery-report policy and package validation below.
+
 ## Missing sound and earlier protection
 
 The supplied image's erased factory data omits resource 1709. The October 5
@@ -479,3 +482,103 @@ Initial LG trials with SIM and with an accelerated diagnostic timer did not
 reach input within400 slices; they are excluded from the passing default smoke.
 No full regression is run. Package/file verification and installation are
 recorded separately from these firmware checks.
+
+## 2026-10-07 follow-up: native calibration and complete power-off
+
+The later report of an impossible-charge warning followed by unknown packet
+`(297,)` exposed two distinct problems. The former battery adapter substituted
+report registers and one notification while retaining invalid calibration and
+an analog error state. The replacement supplies a coherent protected virtual
+factory container; original checksum, filtering, percentage, voltage status,
+reports and notifications execute. Native Home now reports percentage100,
+validity1, analog state7, voltage status0 and service flags42. These are virtual
+board assumptions and original firmware observations, not factory measurements
+or deductions from the acoustic recording. The exact field changes, sources,
+confidence and affected code are in [battery evidence](ot715-virtual-battery.md)
+and [factory evidence](ot715-factory-resources.md).
+
+Packet297 is the final one-halfword0129 shutdown transaction, separate from the
+immediate key sound. It now completes its bounded owned transmit; no A0 receive
+or guest success result is invented. The original counter-four wait, cleanup,
+RAM preservation and final0001 power store execute. The preservation copy
+overwrites old low DSP code. Completed endpoint histories retire only those
+bytes after validated power removal; live transactions and all surviving code
+remain checked. The already-off auxiliary domain also retires its redundant
+pending OFF when the original power cut commits. See [shutdown root cause,
+addresses and ownership tests](ot715-shutdown.md).
+
+Fresh full physical holds use the unchanged default virtual timing and a
+30,000-quantum/600-second bounded capture budget. Home reaches committed
+PC03C0B294 at tick18736 with counter2333→2337; no-SIM reaches the same store at
+17416 with counter2168→2172. Both have one completed0129, power control1, a closed
+audio sink, no fatal loop and zero5517 battery-failure events at byte-verified
+native probes. Source identities remain unchanged during each capture.
+The no-SIM run additionally saves its actual powered-off graph, restores exact
+CPU/RAM/NOR/time, stays stopped with zero new PCM, and performs ordinary Reset
+with preserved storage and identical startup PCM. These are complete phone
+captures, separate from isolated protocol fixtures.
+
+**The Home immediate cue remains unresolved.** Both routes genuinely cancel it
+before DATA and submit zero key-cue PCM. This is distinct from muting/routing:
+the later A307 file still submits67,294 frames. The combined startup/file WAVs
+contain134,588 frames at22,050Hz with PCM SHA256
+`d0321131641d9f2a42450aaae94767e545ba12febf2f1dddf8b200569fb59925`.
+No cancellation delay or input-handler sound bypass is added. This native
+ordering on the virtual board does not establish the real handset's Home timing.
+The calibrated menu capture does complete2,999 C-cue frames with the unchanged
+`f9321fda77da6b4d5366d9b6d6bdcebc628f47f33f0e25dc338c78b695dd7ca6`
+PCM hash. That capture preceded terminal-only corrections, which do not tune
+the renderer, pitch, volume, duration or unrelated device audio.
+
+Ignored evidence is under `c-button-drum-20261007/native/`:
+`home-native-poweroff-complete/`,
+`no-sim-native-poweroff-archive-reset-complete/`,
+`menu-full-hold-battery-shutdown-final/`, and
+`final-native-poweroff-acceptance.json`. The public cue report deliberately
+keeps `success=false` for the canceled Home target; the separate acceptance
+record identifies successful native shutdown without relabelling silent audio.
+
+### Focused checks and reproduction
+
+No full regression is run. Current affected selections pass:381 deduplicated
+factory/analog/RF/battery/flash cases;412 protocol/state/CLI cases with four
+Windows symlink-privilege skips;169 RF/start/melody/C-state cases;74 shutdown and
+auxiliary-power cases; and11 strengthened completed-history archive cases.
+These overlapping selections are not summed into a suite total. Constructor
+fixtures across affected device components now compare the mapped overlay
+separately from immutable physical NOR. Their two migration selections pass
+1,072 and54 cases. One external LG native-audio smoke and24 public-tracer tests
+pass. Firmware-missing preliminary skips and stale-fixture/diagnostic failures
+are retained in investigation reports and excluded from these final results.
+
+Relevant commands, with external firmware and new output directories:
+
+```powershell
+$env:OT715_FIRMWARE = '<external OT715 raw image>'
+.venv/Scripts/python.exe -m pytest -p no:faulthandler -q tests/test_ot715_shutdown.py tests/test_ot715_aux_power.py tests/test_ot715_retired_history.py
+.venv/Scripts/python.exe scripts/trace_ot715_c_sound.py $env:OT715_FIRMWARE --context home --hold-quanta 20000 --max-quanta 30000 --timeout 600 --output artifacts/ot715-home-poweroff
+.venv/Scripts/python.exe scripts/trace_ot715_c_sound.py $env:OT715_FIRMWARE --no-sim --hold-quanta 20000 --max-quanta 30000 --timeout 600 --output artifacts/ot715-nosim-poweroff
+```
+
+The Home/no-SIM tracer returns nonzero when the target cue is canceled; inspect
+`capture_completed`, `native_powered_off`, `failure` and `cue_lifecycle`
+separately. Extra passive warning probes and actual-off archive/Reset checks in
+the retained final capture wrappers do not alter guest execution. The public
+battery/hash tool uses native flags42, validity1, analog7 and voltage status0;
+its first attempt with obsolete flags0A failed before key contacts.
+The corrected tool passes a fresh native Home run, five full-battery samples
+over four modeled seconds with an unchanged LCD battery icon, ordinary and
+held hash contacts, native display-timer completion and archive continuation.
+The report is
+`final-c-home/native/public-battery-hash-calibrated-final/report.json`.
+
+Final Debug and Release builds both pass CPU/VOX runtime self-tests. Each
+packaged OT SIM boot reaches native startup cleanup and a nonblank display
+within12,000 slices, retaining exactly67,294 startup PCM frames and native
+100%/validity1/status0. Each packaged LG no-SIM400-slice physical-input smoke
+passes its native milestones, two key callbacks and nonblank display.
+Reports are `final-c-home/final-package-ot-smokes.json` and
+`final-c-home/final-package-lg-smokes.json`. These exercise the final compiled
+runtime; the earlier preliminary builds are excluded. Final executable SHA256:
+Debug `a6fa1ceb10c4e149cab90cebe0619bd5b513672560b06da53a6940f13cff213e`;
+Release `88781037099bf27a2dfe3c07e1fbd0a8227f0a9c52266234b77e37c11568796d`.
