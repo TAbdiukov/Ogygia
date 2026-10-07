@@ -31,6 +31,12 @@ def wake_request(m,g,*,native=False):
     box.stream_data_completions=8
     box.stream_control_completions=1
     box.stream_stop_completions=box.stream_release_completions=1
+    # The original1918 consumer advances the shared request byte, rather than
+    # deriving it from an endpoint's local START count.
+    m.write(0x0307EBA7,bytes((key.prestart_released['request'],)))
+    m.cpu.set_reg(5,0x0307EB84)
+    execute_original(m,0x03C0459E,0x03C045AC)
+    assert m.read(0x0307EBA7,1)==b'\2'
     start=request(m,model,request_id=2,source=0x90A3A307)
     assert start==melody_wake.START
     result=melody_wake.plan(model,model.pending_descriptor)
@@ -74,7 +80,7 @@ def publish(m,g,box,packet,addresses,*,active=True):
     box.write(box.HEADER,2,len(packet)<<8|box.sequence)
     if active:
         m.cpu.branch(0x63C3)
-        strobe=0x103 if packet==melody_wake.WAKE_START else 0x102 if packet==g.melody_stream.CLEANUP else 0x101
+        strobe=0x103 if melody_wake.is_start(packet) else 0x102 if packet==g.melody_stream.CLEANUP else 0x101
         box.write(box.CONTROL,2,strobe)
 
 

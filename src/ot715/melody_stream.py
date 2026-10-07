@@ -99,8 +99,8 @@ class MelodyStream:
 
     @staticmethod
     def is_start(packet):
-        from .melody_wake import WAKE_START
-        return (tuple(packet) == WAKE_START or len(packet) == 8 and packet[:5] == (0x0437, 1, 0x1CBA, 0, 0x04F5)
+        from .melody_wake import is_start as is_wake_start
+        return (is_wake_start(tuple(packet)) or len(packet) == 8 and packet[:5] == (0x0437, 1, 0x1CBA, 0, 0x04F5)
                 and packet[7] == 0xFF)
 
     def handles(self, packet):
@@ -192,7 +192,7 @@ class MelodyStream:
             if self.phase != 'idle' or self.pending_descriptor is None:
                 raise Trap('OT715 melody setup overlaps another request')
             from . import melody_wake
-            wake=packet == melody_wake.WAKE_START
+            wake=melody_wake.is_start(packet)
             origin=melody_wake.validate_start(self,packet) if wake else None
             plan = melody_wake.plan(self,self.pending_descriptor) if wake else self.plan(self.pending_descriptor)
             self._sources(packet, sources, melody_wake.SOURCES if wake else self.START_SOURCES)
@@ -269,7 +269,7 @@ class MelodyStream:
             raise Trap('OT715 melody transaction already reserved')
         if self.is_start(packet):
             from . import melody_wake
-            if tuple(packet) == melody_wake.WAKE_START:
+            if melody_wake.is_start(tuple(packet)):
                 self.wake_origin=melody_wake.validate_start(self,packet)
                 self.wake_epoch=None
             self.descriptor, self.pending_descriptor = self.pending_descriptor, None

@@ -22,11 +22,33 @@ SOURCES = (0x03097922,) + tuple(base+2*i for base in (0x03093FA4,0x030979EE) for
 TX_TICKS = 2
 RANGES = ((0x03C041E6,0x03C04290),(0x03C03492,0x03C034F4),
           (0x03C054DA,0x03C054E6),(0x03CD8CD8,0x03CD8D66),
+          (0x03C04574,0x03C046E2),
           (0x13080,0x13214),(0x62CC,0x6412))
 
 
 def _fail(reason):
     raise Trap('OT715 post-cancel melody wake ' + reason)
+
+
+def is_start(packet):
+    """Classify the same native three commands; admission owns the ID."""
+    return (type(packet) is tuple and len(packet) == 9
+            and packet[:-2] == WAKE_START[:-2] and packet[-1] == 0xFF
+            and type(packet[-2]) is int and 0 <= packet[-2] <= 0xFF00
+            and packet[-2] & 255 == 0)
+
+
+def start_packet(request):
+    if type(request) is not int or not 0 <= request <= 255:
+        _fail('requires a byte-sized native request')
+    return (*WAKE_START[:-2],request << 8,0xFF)
+
+
+def request_id(origin):
+    # C045A2/A8/AA increments EBA7 after the original1918 cancellation;
+    # C04692..9C advances it only for a matching native completion. The
+    # captured C5 -> file6 transition uses the same byte-sized consumer as C1.
+    return (origin[1][1]+1) & 255
 
 
 def code(stream, *, retired=()):
@@ -80,7 +102,8 @@ def release_proof(stream):
             for n in ('armed','returned','reserved','released'))
             or any(type(token.get(n)) is not int for n in
                    ('generation','request','release_count','deadline','stack','starts'))
-            or (token['generation'],token['request'],token['release_count'],token['starts']) != (1,1,1,0)
+            or (token['generation'],token['release_count'],token['starts']) != (1,1,0)
+            or not 0 <= token['request'] <= 255
             or not 0 <= token['deadline'] < 0x297000
             or token['stack'] & 3 or not 0x03000000 <= token['stack'] <= 0x031FFFF0
             or type(token.get('allocation')) is not tuple or len(token['allocation']) != 3
@@ -97,6 +120,20 @@ def release_proof(stream):
             or stream.guard.radio_reset_inflight is not None
             or not stream.guard.radio_transport.calibration_start(retained=True)):
         _fail('lacks the completed native canceled-C and RF reset origin')
+    vox=stream.guard.vox_stream
+    # Games may already have used this native request counter. Their original
+    # payload/EOF-or-cancellation/cleanup must be complete; counts never infer
+    # a request ID. The existing validator checks the external resource again.
+    try:
+        vox.validate_state()
+    except (ValueError,Trap) as error:
+        _fail('preceding VOX ownership is incomplete or changed: ' + str(error))
+    if (vox.phase != 'idle' or vox.inflight is not None or vox.pending_descriptor is not None
+            or vox.cleanup.candidate is not None or vox.cleanup.queued or vox.cleanup.inflight is not None
+            or any(type(n) is not int for n in
+                   (vox.starts,vox.controls,vox.stops,vox.releases,vox.cleanup.completions))
+            or not vox.starts==vox.controls==vox.stops==vox.releases==vox.cleanup.completions):
+        _fail('preceding VOX lifecycle has not retired')
     return tuple(token[n] for n in ('generation','request','release_count','deadline','stack','allocation'))
 
 
@@ -115,11 +152,14 @@ def origin_shape(stream, origin):
 
 
 def validate_start(stream, packet):
-    if tuple(packet) != WAKE_START or stream.starts or stream.controls or stream.data_frames:
+    if not is_start(tuple(packet)) or stream.starts or stream.controls or stream.data_frames:
         _fail('requires its first exact nine-word later file request')
     origin=(stream.guard.radio_transport.copy_generations,release_proof(stream),stream.pending_descriptor)
     result=origin_shape(stream,origin)
     m,box=stream.machine,stream.machine.dsp_mailbox
+    if (tuple(packet) != start_packet(request_id(origin))
+            or m.read(0x0307EBA7,1)[0] != request_id(origin)):
+        _fail('file request differs from the completed native C cancellation')
     endpoint=stream.guard.sound_endpoint
     staging,size,consumed,next_staging,next_size,next_consumed=struct.unpack('<IHHIHH',m.read(0x0307EBAC,16))
     if (box.boot_stream_completions != 1 or stream.guard.sound_endpoint.request_id != 0
@@ -154,7 +194,10 @@ def validate_state(stream):
     if origin is None:
         compound=lambda p: type(p) is tuple and len(p)==9 and p[0]==0x013A
         box=stream.machine.dsp_mailbox
-        owned=(stream.request_id == 2 and stream.descriptor == DESCRIPTOR
+        token=stream.guard.key_sound_stream.prestart_released
+        successor=((token['request']+1)&255 if type(token) is dict
+                   and type(token.get('request')) is int else None)
+        owned=(stream.request_id == successor and successor is not None and stream.descriptor == DESCRIPTOR
                and stream.starts == 1
                and not stream.stops==stream.releases==stream.cleanup.completions==1
                and stream.guard.key_sound_stream.prestart_released is not None)
@@ -164,7 +207,8 @@ def validate_state(stream):
         return
     result=origin_shape(stream,origin)
     box=stream.machine.dsp_mailbox
-    if (stream.descriptor != DESCRIPTOR or type(stream.request_id) is not int or stream.request_id != 2
+    request=request_id(origin)
+    if (stream.descriptor != DESCRIPTOR or type(stream.request_id) is not int or stream.request_id != request
             or stream.phase not in ('idle','started','controlled','reply','acknowledged','stopped','released')
             or any(type(getattr(stream,n)) is not int or not 0 <= getattr(stream,n) <= 1
                    for n in ('starts','controls','scheduled','replies','acknowledgements','stops','releases','cancelled'))
@@ -212,10 +256,10 @@ def validate_state(stream):
             for p in (box.sound_request,box.sound_reply,box.reply_request,box.reply):
                 if p is not None and (type(p) is not tuple or any(type(w) is not int for w in p)):
                     _fail('saved native B7 requires typed original words')
-            if (box.sound_request == stream.terminal and box.sound_reply == (0x02B7,2)):
+            if (box.sound_request == stream.terminal and box.sound_reply == (0x02B7,request)):
                 if type(box.sound_due) is not int or box.sound_due != epoch+stream.playback_ticks:
                     _fail('saved native sequence deadline changed')
-            elif box.reply_request != stream.terminal or box.reply != (0x02B7,2):
+            elif box.reply_request != stream.terminal or box.reply != (0x02B7,request):
                 _fail('saved EOF has no pending or published native B7')
     elif epoch is not None or stream.rendered or stream.reply_pending:
         _fail('saved playback precedes accepted complete DATA')
@@ -238,7 +282,7 @@ def _phase(s):
     valid={
         'idle': (s.starts==0 and s.controls==s.data_frames==s.scheduled==s.stops==s.releases==0
                  and s.acknowledgements==s.replies==s.cancelled==0 and not s.reply_pending
-                 and s.inflight==WAKE_START and not s.delivered
+                 and s.inflight==start_packet(request_id(s.wake_origin)) and not s.delivered
                  or completed and s.releases==c.completions==1),
         'started': started and s.controls==s.data_frames==s.scheduled==0 and not s.reply_pending,
         'controlled': started and s.controls==1 and s.data_frames<8 and s.scheduled==0 and not s.reply_pending,
@@ -253,9 +297,9 @@ def _phase(s):
         _fail('saved phase does not own its accepted lifecycle')
     if s.cancel_candidate is not None and (type(s.cancel_candidate) is not tuple
             or len(s.cancel_candidate)!=2 or any(type(v) is not int for v in s.cancel_candidate)
-            or s.cancel_candidate!=(1,2)):
+            or s.cancel_candidate!=(1,request_id(s.wake_origin))):
         _fail('saved cancellation generation changed')
-    if s.cancelled and s.cancel_candidate!=(1,2):
+    if s.cancelled and s.cancel_candidate!=(1,request_id(s.wake_origin)):
         _fail('saved cancellation has no original callback token')
 
 
@@ -271,7 +315,7 @@ def _retained_transfer(s,result):
         _fail('saved transfer requires typed original words and delay')
     done=s.delivered
     strobe=0x0101
-    if packet==WAKE_START:
+    if packet==start_packet(request_id(s.wake_origin)):
         addresses=SOURCES;strobe=0x0103
         legal=s.phase==('started' if done else 'idle') and s.starts==int(done)
     elif packet==s.CONTROL:
@@ -286,7 +330,7 @@ def _retained_transfer(s,result):
     elif packet==s.STOP:
         addresses=s.CONTROL_SOURCES
         legal=(s.phase=='stopped' if done else s.phase=='acknowledged'
-               or s.phase in ('controlled','reply') and s.cancel_candidate==(1,2))
+               or s.phase in ('controlled','reply') and s.cancel_candidate==(1,request_id(s.wake_origin)))
     elif packet==s.RELEASE:
         addresses=s.RELEASE_SOURCES
         legal=s.phase in ('released','idle') if done else s.phase=='stopped'

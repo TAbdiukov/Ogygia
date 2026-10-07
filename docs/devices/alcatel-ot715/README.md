@@ -22,6 +22,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
 - [Native VOX and Games playback, save states and validation](ot715-vox-playback.md).
 - [Killer shooting and source-zero VOX clock ownership](ot715-vox-clock-callbacks.md).
+- [Power-off after Killer Expo audio](ot715-game-exit-shutdown.md).
 - [Original VOX codec identification and independent decoder comparison](ot715-vox-codec.md).
 - [Guarded original VOX resources and virtual-board parameters](ot715-vox-resources.md).
 - [Native VOX active/cancelled state and PCM replay validation](ot715-vox-validation.md).

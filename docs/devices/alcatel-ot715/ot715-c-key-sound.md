@@ -582,3 +582,16 @@ Reports are `final-c-home/final-package-ot-smokes.json` and
 runtime; the earlier preliminary builds are excluded. Final executable SHA256:
 Debug `a6fa1ceb10c4e149cab90cebe0619bd5b513672560b06da53a6940f13cff213e`;
 Release `88781037099bf27a2dfe3c07e1fbd0a8227f0a9c52266234b77e37c11568796d`.
+
+## 2026-10-07 follow-up: file wake after completed Games audio
+
+The first post-cancellation capture above used key request1 and file request2.
+The original counter is shared with Games: after the first Killer Expo gate
+explosion and a held-C game exit, the next held-C route cancels key request5
+and starts the same A307 file as request6. Its fixed commands, format and
+timebase are unchanged. The file endpoint now admits the native successor
+byte, including modulo256 wrap, only with the retained C release, counter,
+driver cache, three publication sources and completed preceding VOX ownership.
+Saved DATA/EOF/cancellation state uses that actual request. See
+[the focused repair and validation](ot715-game-exit-shutdown.md). This does not
+resolve the separate immediate Home cue cancellation.

@@ -303,8 +303,8 @@ class DspMailbox:
                 expected_strobe = 0x100 | radio.command_count(self.packet)
             key_stream = self._stream_endpoint(self.packet or ())
             if key_stream is getattr(self.guard,'melody_stream',None):
-                from .melody_wake import WAKE_START as MELODY_WAKE_START
-                if self.packet == MELODY_WAKE_START:
+                from .melody_wake import is_start as is_melody_wake_start
+                if is_melody_wake_start(self.packet):
                     expected_strobe=0x0103
             if key_stream is not None and ((key_stream.is_start(self.packet) and len(self.packet) == 8)
                                            or self.packet == getattr(key_stream, 'CLEANUP', None)

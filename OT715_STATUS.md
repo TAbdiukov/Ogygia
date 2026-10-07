@@ -21,6 +21,9 @@ completes its owned transmit without fabricating a receive reply; firmware runs
 its bounded counter wait and original power removal. The host window keeps
 Reset available after power-off. See [shutdown evidence](docs/devices/alcatel-ot715/ot715-shutdown.md) and
 [C-key evidence and remaining limits](docs/devices/alcatel-ot715/ot715-c-key-sound.md).
+The later file wake now follows the original byte request counter after completed
+Games audio, preserving its native cancellation, source and cleanup ownership.
+See [Killer Expo exit and shutdown evidence](docs/devices/alcatel-ot715/ot715-game-exit-shutdown.md).
 The changed factory container and shutdown identities require fresh OT save states after reset; native
 persistent NOR/settings remain usable. Full regression is excluded at the
 user's request.
