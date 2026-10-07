@@ -8,6 +8,7 @@ from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
 from phoneemu.memory import MemoryRegion
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -269,7 +270,7 @@ def test_external_delayed_mailbox_timeout_wakes_native_timer_task_and_callback(f
         assert 'MILESTONE_SCHEDULER_RUNNING' in machine.milestones
         raw = firmware.read_bytes()
         assert machine.read(0xBA6E, 0x58) == raw[0x512BF6:0x512C4E]
-        assert machine.read(0x03C00000, 0x400000) == raw[0x200000:]
+        assert_virtual_nor_views(machine)
     finally:
         machine.flash_bus.close()
         machine.factory_fallback.close()

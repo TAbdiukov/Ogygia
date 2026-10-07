@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from ot715.machine import OT715Machine
+from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import firmware  # noqa: F401
 
 
@@ -42,7 +43,7 @@ def test_external_reset_completes_native_dsp_and_clock_checks(tmp_path):
     # result. Native MMIO reception and the original comparisons run in full.
     # Original filesystem writes may already alter its data partition.
     assert bytes(machine.flash.data[0xF0000:]) == raw[0xF0000:]
-    assert machine.read(0x03C00000, 0x400000) == raw[0x200000:]
+    assert_virtual_nor_views(machine)
     assert firmware.read_bytes() == raw
 
 

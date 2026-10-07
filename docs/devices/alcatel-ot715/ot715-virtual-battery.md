@@ -519,3 +519,14 @@ STOP/RELEASE/cleanup. The no-SIM capture shows the original SIM-warning screen;
 its status-bar palette differs from SIM Home. Four LG package checks also pass
 for display, physical keys, audio and original AT routes. These bounded package
 checks supplement the complete native Home/key/game/persistence runs above.
+
+The 2026-10-08 full regression exposed two obsolete ROM-preservation assertions
+in the native DSP-boot and delayed-mailbox timer tests. Both also fail on the
+pre-ringtone-change commit `b4f3bdb`, after every functional assertion passes:
+the first difference at `03FFE008` belongs to this existing virtual factory
+overlay. The tests now use the established `assert_virtual_nor_views` helper,
+which verifies the full guest image against the physical image plus its exact
+declared overlay, both NOR views, immutable physical ranges and the unchanged
+external file. Neither region is omitted. The original 3000/6000 emulated
+budgets and native completion/callback checks are retained; the corrected two
+cases passed in 116.90 seconds. No emulator scheduling or factory data changed.
