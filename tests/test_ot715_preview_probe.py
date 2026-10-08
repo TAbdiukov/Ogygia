@@ -98,6 +98,22 @@ def test_unknown_entity_handle_is_reported_without_following_a_pointer(tool):
     assert result['entity'] is result['control'] is result['component'] is None
 
 
+def test_preview_identity_survives_bounded_event_log_without_mutating_phone(tool):
+    phone = Phone()
+    probe = tool.PreviewProbe(phone)
+    probe.events[:] = [None] * 10000
+    phone.registers[1] = 0x90A3A326
+    before = identity(phone)
+    phone.invoke(0x03DC8C8E)
+    assert probe.last_preview_start == dict(count=1, source=0x90A3A326, time=17)
+    phone.registers[1] = 0x90A3A327
+    phone.time = 18
+    phone.invoke(0x03DC8C8E)
+    assert probe.last_preview_start == dict(count=2, source=0x90A3A327, time=18)
+    assert before[:2] == identity(phone)[:2]
+    probe.close()
+
+
 @pytest.mark.parametrize('kind', [0, 1])
 def test_section_parser_offsets_are_not_treated_as_ram_payloads(tool, kind):
     phone = Phone()

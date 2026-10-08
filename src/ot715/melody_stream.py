@@ -8,6 +8,8 @@ import struct
 
 from phoneemu.errors import Trap
 from .melody_cleanup import MelodyCleanupGuard
+from . import file_sound_prestart
+from . import file_sound_precontrol
 
 
 class MelodyStream:
@@ -38,6 +40,8 @@ class MelodyStream:
         self.output_error = None
         self.wake_origin = self.wake_epoch = None
         self.cleanup = MelodyCleanupGuard(self)
+        file_sound_precontrol.initialize(self)
+        file_sound_prestart.initialize(self)
         self._resources = None
         self._plans = {}
         self.hooks = [machine._code_hook(self.observe_request, 0x03C04228)]
@@ -105,6 +109,10 @@ class MelodyStream:
 
     def handles(self, packet):
         packet = tuple(packet)
+        if file_sound_prestart.handles_release(self, packet):
+            return True
+        if file_sound_prestart.handles_cleanup(self, packet):
+            return True
         if packet == self.inflight:
             return True
         if packet == self.CLEANUP and (self.cleanup.queued or self.cleanup.inflight is not None):
@@ -121,7 +129,7 @@ class MelodyStream:
                 or sources != dict(enumerate(zip(addresses, packet)))):
             raise Trap('OT715 melody lacks original halfword publication sources')
 
-    def _ring(self):
+    def _ring(self, *, fresh=False):
         m = self.machine
         control = m.u32(0x03098718)
         if control & 3 or not 0x03000000 <= control <= 0x031FFFF0:
@@ -138,7 +146,9 @@ class MelodyStream:
         if any(a[1] > b[0] for a, b in zip(extents, extents[1:])):
             raise Trap('OT715 melody allocations overlap')
         allocation = (control, ring, buffer)
-        if self.allocation is not None and allocation != self.allocation:
+        # A proven fresh idle setup may follow a START retired by signed
+        # cleanup alone. Preserve the old proof until actual START reservation.
+        if not fresh and self.allocation is not None and allocation != self.allocation:
             raise Trap('OT715 melody live allocation changed')
         return allocation, (capacity, amount, read, write, buffer)
 
@@ -158,8 +168,7 @@ class MelodyStream:
                 or frame >= 0x297000 or deadline >= 0x297000
                 or (flags[0] != 0 or flags[1] not in (0, 1) if release
                     else deadline != (frame+delay) % 0x297000)
-                or m.read(0x03094FA4, 2) != bytes((int(not release),radio))
-                or m.read(0x0307EB6C, 1) != bytes((int(not release)+radio,))):
+                or not file_sound_precontrol.matches_clock(self, active=not release, radio=radio)):
             raise Trap('OT715 melody original clock/action context changed')
 
     def validate(self, packet, sources):
@@ -173,16 +182,21 @@ class MelodyStream:
             return True
         if self.reply_pending and packet == self.terminal:
             return True  # Retained authorization, independent of later scratch RAM.
+        if file_sound_prestart.handles_release(self, packet):
+            return file_sound_prestart.validate_release(self, sources)
+        if file_sound_prestart.handles_cleanup(self, packet):
+            return file_sound_prestart.validate_cleanup(self, sources)
         m = self.machine
         if packet == self.CLEANUP:
             self.cleanup.validate()
+            precontrol = file_sound_precontrol.cleanup_pending(self)
             first = sources.get(0)
             pointer = first[0] if first else None
             if (pointer is None or self.cleanup.queued != [pointer]
                     or self.cleanup.generation != self.starts
-                    or self.phase not in ('stopped', 'released')
-                    or self.stops != self.starts
-                    or self.acknowledgements+self.cancelled != self.starts):
+                    or not precontrol and (self.phase not in ('stopped', 'released')
+                        or self.stops != self._serviced_count()
+                        or self.acknowledgements+self.cancelled != self._serviced_count())):
                 raise Trap('OT715 melody cleanup lacks its native matching1919 queue token')
             tail = pointer+4 if pointer+10 < self.cleanup.QUEUE_END else self.cleanup.QUEUE_BASE
             self._sources(packet, sources, (pointer, pointer+2, tail, tail+2, tail+4))
@@ -206,7 +220,7 @@ class MelodyStream:
                     or self.guard.sound_endpoint.acknowledgements != 1):
                 raise Trap('OT715 melody setup differs from native parsed SEQ request')
             self._action(2, 6, 3,wake_origin=origin)
-            allocation, desc = self._ring()
+            allocation, desc = self._ring(fresh=True)
             if desc[1] != 0 or desc[2] != desc[3]:
                 raise Trap('OT715 melody setup requires an empty original ring')
             return True
@@ -268,12 +282,14 @@ class MelodyStream:
         if self.inflight is not None:
             raise Trap('OT715 melody transaction already reserved')
         if self.is_start(packet):
+            file_sound_prestart.start_submitted(self)
+            file_sound_precontrol.start_submitted(self)
             from . import melody_wake
             if melody_wake.is_start(tuple(packet)):
                 self.wake_origin=melody_wake.validate_start(self,packet)
                 self.wake_epoch=None
             self.descriptor, self.pending_descriptor = self.pending_descriptor, None
-            self.allocation, ring = self._ring()
+            self.allocation, ring = self._ring(fresh=True)
             self.origin = self.read_cursor = ring[2]
             self.request_id = packet[-2] >> 8
             self.payload = b''
@@ -281,8 +297,12 @@ class MelodyStream:
             self.rendered, self.output_error = False, None
             duration = self.plan().score.duration_us
             self.playback_ticks = (duration*5200+2_999_999)//3_000_000
+        elif file_sound_prestart.handles_cleanup(self, tuple(packet)):
+            file_sound_prestart.reserve_cleanup(self, sources[0][0])
         elif packet == self.CLEANUP:
             self.cleanup.reserve(sources[0][0])
+        elif file_sound_prestart.handles_release(self, tuple(packet)):
+            file_sound_prestart.reserve_release(self)
         self.inflight, self.delivered = tuple(packet), False
 
     def receive(self, packet):
@@ -330,24 +350,36 @@ class MelodyStream:
                 self.machine.host_audio.finish(self.CHANNEL)
             else:
                 self.machine.host_audio.stop(self.CHANNEL)
+        elif file_sound_prestart.handles_release(self, packet):
+            file_sound_prestart.receive_release(self)
         elif packet == self.RELEASE:
             self.releases += 1
             self.phase = 'idle' if self.cleanup.completions == self.starts else 'released'
             self.allocation = None
+        elif file_sound_prestart.handles_cleanup(self, packet):
+            file_sound_prestart.receive_cleanup(self)
         elif packet == self.CLEANUP:
+            precontrol = file_sound_precontrol.cleanup_pending(self)
             self.cleanup.complete()
-            if self.releases == self.starts:
+            if precontrol:
+                file_sound_precontrol.cleanup_completed(self)
+            elif self.releases == self._serviced_count():
                 self.phase = 'idle'
         return None
 
     def completed(self, packet):
         if self.inflight != tuple(packet) or not self.delivered:
             raise Trap('OT715 melody transport lost retained authorization')
+        if file_sound_prestart.handles_cleanup(self, packet):
+            self.prestart_cleanup.completed_pointer = None
         self.inflight = None
-        if self.phase == 'idle' and self.releases == self.cleanup.completions == self.starts:
+        if (self.phase == 'idle' and self.releases == self._serviced_count()
+                and self.cleanup.completions == self.starts):
             self.wake_origin=self.wake_epoch=None
 
     def validate_state(self):
+        file_sound_prestart.validate_state(self)
+        file_sound_precontrol.validate_state(self)
         from . import melody_wake
         melody_wake.validate_state(self)
 
@@ -361,7 +393,7 @@ class MelodyStream:
         self.phase = 'acknowledged'
 
     def _serviced_count(self):
-        return self.starts
+        return file_sound_precontrol.serviced_count(self)
 
     def _native_request(self):
         return self.request_id
@@ -439,6 +471,10 @@ class MelodyStream:
             starts=self.starts, controls=self.controls, data_frames=self.data_frames,
             transport_bytes=len(self.payload), replies=self.replies, scheduled=self.scheduled, acknowledgements=self.acknowledgements,
             stops=self.stops, releases=self.releases, cancelled=self.cancelled,
+            discarded_before_control=self.discarded_before_control,
+            prestart_cancellations=self.prestart_cancellations,
+            prestart_releases=self.prestart_releases,
+            prestart_cleanup=self.prestart_cleanup.snapshot(),
             reply_pending=self.reply_pending, playback_ticks=self.playback_ticks,
             rendered=self.rendered, output_error=self.output_error, cleanup=self.cleanup.snapshot(),
             wake_origin=(dict(radio_generation=self.wake_origin[0],cancelled_request=self.wake_origin[1][1],

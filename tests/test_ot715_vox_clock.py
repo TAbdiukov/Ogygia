@@ -1,10 +1,11 @@
 """Original stream1 activation4 owns bounded virtual-clock client5 holds."""
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 
 import pytest
 
 from phoneemu.errors import Trap
 from ot715.factory_resources import CLOCK_CLIENT_PCS, VOX_ACTION_CALLBACK_RANGES
+from ot715.vox_stream import VoxStream
 from test_ot715_factory_resources import assert_virtual_nor_views
 from test_ot715_factory_resources import abi, clock_abi, firmware, open_tag  # noqa: F401
 from test_ot715_activation_clock import activation  # noqa: F401
@@ -18,6 +19,9 @@ def vox_clock(activation):
     handle = open_tag(machine, 0x17)
     machine.write(0x03084656, handle.to_bytes(2, 'little'))
     prepare_vox_context(machine)
+    stream = machine.dsp_mailbox.guard.vox_stream
+    stream.discarded_before_control = 0
+    stream._serviced_count = MethodType(VoxStream._serviced_count, stream)
     native_options(machine)
     machine.write(0x0307EB98, b'\x0c')
     native_mode_parameters(machine, 12)
@@ -172,6 +176,33 @@ def test_original_vox_activation_and_release_preserve_native_reference_counts(vo
     driver_call(machine, False)  # Already released: no underflow.
     assert machine.factory_fallback.clock_client_lookups == 2
     assert_virtual_nor_views(machine)
+
+
+@pytest.mark.parametrize('discarded', [0, 1])
+def test_native_clock_release_counts_serviced_starts_after_precontrol_retirement(vox_clock, discarded):
+    machine = vox_clock
+    before = machine.read(0x0307EB64, 14)
+    driver_call(machine, True)
+    released_context(machine)
+    stream = machine.dsp_mailbox.guard.vox_stream
+    # The current stopped request follows an actual START retired before
+    # CONTROL. That earlier signed cleanup created no synthetic STOP/release.
+    stream.starts, stream.stops = 2, 1
+    stream.discarded_before_control = discarded
+    stream.request_id, stream.cancelled = 7, 1
+    stream.cancel_candidate = (2, 7)
+    machine.write(0x03098733, b'\7')
+    machine.w32(0x25D4, 0x16E0)
+    if discarded:
+        driver_call(machine, False)
+        assert machine.read(0x0307EB64, 14) == before
+        assert machine.factory_fallback.clock_client_lookups == 2
+    else:
+        with pytest.raises(Trap, match='exact native stream1 activation4 ownership'):
+            driver_call(machine, False)
+        assert machine.read(0x0307EB6C, 1) == b'\1'
+        assert machine.factory_fallback.clock_client_lookups == 1
+    assert stream.starts == 2 and stream.stops == 1
 
 
 @pytest.mark.parametrize('change', ['missing-token', 'old-generation', 'old-request',

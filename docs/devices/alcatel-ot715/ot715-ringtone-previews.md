@@ -7,6 +7,12 @@ independent GSM-HR decoding and guarded original Games/A3 transport, EOF,
 cancellation and save/load. Original DSP timbres and physical calibration remain
 unresolved.
 
+The later [preview-switch cancellation evidence](ot715-preview-switch-cancellation.md)
+records a separate original file cancellation before DSP START. Its native
+RELEASE must retain its pending-request ownership rather than borrow the already
+completed startup lifecycle. It also covers cancellation after START but before
+CONTROL, shared SEQ/VOX clock ownership and passing native cross-format controls.
+
 The default Sounds menu was silent because diagnostic HLE declined every later
 stream before native event `1905`. Disabling diagnostics exposed a second
 boundary: the DSP adapter only admitted the first startup descriptor and rejected

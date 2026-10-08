@@ -12,6 +12,8 @@ from phoneemu.errors import Trap
 from .vox_resources import VoxResources
 from .vox_codec import ENGINE_POLICY, PACKING
 from .vox_cleanup import VoxCleanupGuard
+from . import file_sound_prestart
+from . import file_sound_precontrol
 
 
 AUDIO_POLICY = 'native-vox-stream1-framed-v1:' + ENGINE_POLICY + ':' + PACKING
@@ -51,6 +53,8 @@ class VoxStream:
         self.audio_epoch = None
         self.decoded_frames = 0
         self.cleanup = VoxCleanupGuard(self)
+        file_sound_precontrol.initialize(self)
+        file_sound_prestart.initialize(self)
         self._resources, self._plans = None, {}
         self.hooks = [machine._code_hook(self.observe_request, 0x03C04228)]
 
@@ -108,6 +112,10 @@ class VoxStream:
 
     def handles(self, packet):
         packet = tuple(packet)
+        if file_sound_prestart.handles_release(self, packet):
+            return True
+        if file_sound_prestart.handles_cleanup(self, packet):
+            return True
         if self.inflight == packet:
             return True
         if packet == self.CLEANUP and (self.cleanup.queued or self.cleanup.inflight is not None):
@@ -124,7 +132,7 @@ class VoxStream:
                 or sources != dict(enumerate(zip(addresses, packet)))):
             raise Trap('OT715 VOX lacks original halfword publication sources')
 
-    def _ring(self):
+    def _ring(self, *, fresh=False):
         m = self.machine
         control = m.u32(0x03098718)
         if control & 3 or not 0x03000000 <= control <= 0x031FFFF0:
@@ -141,7 +149,10 @@ class VoxStream:
         if any(a[1] > b[0] for a, b in zip(extents, extents[1:])):
             raise Trap('OT715 VOX allocations overlap')
         allocation = (control, ring, buffer)
-        if self.allocation is not None and allocation != self.allocation:
+        # A proven fresh idle setup may follow a START retired by signed
+        # cleanup alone. Retain its old proof until the next START reservation,
+        # while bounding the new native ring independently.
+        if not fresh and self.allocation is not None and allocation != self.allocation:
             raise Trap('OT715 VOX ring ownership changed during playback')
         return allocation, (capacity, amount, read, write, buffer)
 
@@ -156,8 +167,7 @@ class VoxStream:
                 or m.read(0x0309872B, 1) != b'\1'
                 or m.read(0x03093DA8, 1) != bytes((action,))
                 or frame >= 0x297000 or deadline >= 0x297000 or timing_bad
-                or m.read(0x03094FA3, 3) != (b'\0\0\1' if release else b'\1\0\1')
-                or m.read(0x0307EB6C, 1) != (b'\1' if release else b'\2')):
+                or not file_sound_precontrol.matches_clock(self, active=not release)):
             raise Trap('OT715 VOX native action or clock context changed')
 
     def validate(self, packet, sources):
@@ -167,14 +177,20 @@ class VoxStream:
         self._code()
         if packet == self.inflight:
             return True  # Authorization survives native queue reuse.
+        if file_sound_prestart.handles_release(self, packet):
+            return file_sound_prestart.validate_release(self, sources)
+        if file_sound_prestart.handles_cleanup(self, packet):
+            return file_sound_prestart.validate_cleanup(self, sources)
         m = self.machine
         if packet == self.CLEANUP:
             self.cleanup.validate()
+            precontrol = file_sound_precontrol.cleanup_pending(self)
             first = sources.get(0)
             pointer = first[0] if first else None
             if (pointer is None or self.cleanup.queued != [pointer]
                     or self.cleanup.generation != self.starts
-                    or self.phase not in ('stopped', 'released') or self.stops != self.starts):
+                    or not precontrol and (self.phase not in ('stopped', 'released')
+                                          or self.stops != self._serviced_count())):
                 raise Trap('OT715 VOX cleanup lacks its native matching queue token')
             tail = pointer+4 if pointer+10 < self.cleanup.QUEUE_END else self.cleanup.QUEUE_BASE
             self._sources(packet, sources, (pointer, pointer+2, tail, tail+2, tail+4))
@@ -190,7 +206,7 @@ class VoxStream:
             if (m.read(0x0307EBE1, 1) != b'\2' or m.read(0x0307EBA5, 1) != b'\0'):
                 raise Trap('OT715 VOX native setup parameters changed')
             self._action(2, 6, 3)
-            _, ring = self._ring()
+            _, ring = self._ring(fresh=True)
             if ring[1] or ring[2] != ring[3]:
                 raise Trap('OT715 VOX start requires its empty original ring')
         elif packet == self.CONTROL:
@@ -250,8 +266,10 @@ class VoxStream:
         if self.inflight is not None:
             raise Trap('OT715 VOX mailbox transfer already owned')
         if self.is_start(packet):
+            file_sound_prestart.start_submitted(self)
+            file_sound_precontrol.start_submitted(self)
             self.descriptor, self.pending_descriptor = self.pending_descriptor, None
-            self.allocation, ring = self._ring()
+            self.allocation, ring = self._ring(fresh=True)
             self.origin = self.read_cursor = ring[2]
             self.request_id = self.machine.read(0x03098733, 1)[0]
             self.payload = b''
@@ -259,8 +277,12 @@ class VoxStream:
             self.cancel_candidate = self.output_error = None
             self.audio_epoch = None
             self.decoded_frames = 0
+        elif file_sound_prestart.handles_cleanup(self, packet):
+            file_sound_prestart.reserve_cleanup(self, sources[0][0])
         elif packet == self.CLEANUP:
             self.cleanup.reserve(sources[0][0])
+        elif file_sound_prestart.handles_release(self, packet):
+            file_sound_prestart.reserve_release(self)
         self.inflight, self.delivered = packet, False
 
     def receive(self, packet):
@@ -294,19 +316,28 @@ class VoxStream:
             self.cancelled += int(not natural)
             self.phase = 'stopped'
             (self.machine.host_audio.finish if natural else self.machine.host_audio.stop)(self.CHANNEL)
+        elif file_sound_prestart.handles_release(self, packet):
+            file_sound_prestart.receive_release(self)
         elif packet == self.RELEASE:
             self.releases += 1
             self.phase = 'idle' if self.cleanup.completions == self.starts else 'released'
             self.allocation = None
+        elif file_sound_prestart.handles_cleanup(self, packet):
+            file_sound_prestart.receive_cleanup(self)
         elif packet == self.CLEANUP:
+            precontrol = file_sound_precontrol.cleanup_pending(self)
             self.cleanup.complete()
-            if self.releases == self.starts:
+            if precontrol:
+                file_sound_precontrol.cleanup_completed(self)
+            elif self.releases == self._serviced_count():
                 self.phase = 'idle'
         return None  # Native EOF drives STOP. No fabricated ready/success RX.
 
     def completed(self, packet):
         if tuple(packet) != self.inflight or not self.delivered:
             raise Trap('OT715 VOX completion lacks its delivered native transfer')
+        if file_sound_prestart.handles_cleanup(self, packet):
+            self.prestart_cleanup.completed_pointer = None
         self.inflight = None
 
     def cancel_started(self, uc, address, size, data):
@@ -333,6 +364,9 @@ class VoxStream:
                 and packet[0] == 0x093C and packet[-1] in (0x0200, 0x4200)
                 and box.active == packet and box.packet is None and box.reply is None
                 and type(box.due) is int and box.ticks < box.due <= box.ticks+box.reply_ticks)
+
+    def _serviced_count(self):
+        return file_sound_precontrol.serviced_count(self)
 
     def _decoded_prefix(self):
         from .vox_codec import decode
@@ -388,6 +422,8 @@ class VoxStream:
                 and self.cancel_candidate is None)
 
     def validate_state(self):
+        prestart_owned = file_sound_prestart.validate_state(self)
+        precontrol_retired = file_sound_precontrol.validate_state(self)
         """Reject damaged retained provenance before installing a saved phone."""
         def fail():
             raise ValueError('Saved OT715 VOX transport ownership is malformed')
@@ -437,8 +473,9 @@ class VoxStream:
                 or bool(self.payload) != (self.audio_epoch is not None)
                 or self.output_error is not None and not isinstance(self.output_error, str)):
             fail()
-        if (not self.releases <= self.stops <= self.controls <= self.starts
-                or self.starts-self.releases > 1 or self.cancelled > self.stops
+        serviced = self._serviced_count()
+        if (not self.releases <= self.stops <= self.controls <= serviced
+                or serviced-self.releases > 1 or self.cancelled > self.stops
                 or type(self.eof) is not bool or type(self.delivered) is not bool
                 or type(self.rendered) is not bool or not isinstance(self.payload, bytes)
                 or len(self.payload) % self.FRAME_BYTES
@@ -472,13 +509,14 @@ class VoxStream:
                 fail()
             if (self.phase in ('stopped', 'released', 'idle') and self.starts
                     and not (self.inflight is not None and self.is_start(self.inflight))
+                    and not precontrol_retired
                     and not self.eof and self.cancel_candidate != (self.starts, self.request_id)):
                 fail()
         expected = {'idle': (0, 0, 0), 'started': (1, 1, 1),
                     'controlled': (0, 1, 1), 'stopped': (0, 0, 1),
                     'released': (0, 0, 0)}[self.phase]
-        if (self.starts-self.controls, self.starts-self.stops,
-                self.starts-self.releases) != expected:
+        if (serviced-self.controls, serviced-self.stops,
+                serviced-self.releases) != expected:
             # A START can be reserved before its delayed transport delivery.
             if not (self.phase == 'idle' and self.inflight is not None
                     and self.is_start(self.inflight) and not self.delivered
@@ -519,12 +557,13 @@ class VoxStream:
                 if not (self.eof or self.cancel_candidate == (self.starts, self.request_id)):
                     fail()
             elif packet == self.RELEASE:
-                if self.phase not in (('idle', 'released') if self.delivered else ('stopped',)):
+                if not prestart_owned and self.phase not in (('idle', 'released') if self.delivered else ('stopped',)):
                     fail()
             elif packet == self.CLEANUP:
-                if (not self.starts or cleanup.generation != self.starts
-                        or self.stops != self.starts
-                        or self.phase not in (('idle', 'stopped') if self.delivered else ('stopped', 'released'))
+                precontrol = file_sound_precontrol.cleanup_pending(self)
+                if not prestart_owned and (not self.starts or cleanup.generation != self.starts
+                        or not precontrol and self.stops != serviced
+                        or not precontrol and self.phase not in (('idle', 'stopped') if self.delivered else ('stopped', 'released'))
                         or cleanup.reserved-cleanup.completions != int(not self.delivered)
                         or (cleanup.inflight is None) != self.delivered):
                     fail()
@@ -560,6 +599,10 @@ class VoxStream:
                     starts=self.starts, controls=self.controls, data_frames=self.data_frames,
                     transport_bytes=len(self.payload), eof=self.eof, stops=self.stops,
                     releases=self.releases, cancelled=self.cancelled,
+                    discarded_before_control=self.discarded_before_control,
+                    prestart_cancellations=self.prestart_cancellations,
+                    prestart_releases=self.prestart_releases,
+                    prestart_cleanup=self.prestart_cleanup.snapshot(),
                     codec=self.plan().codec if self.descriptor else None,
                     audio_epoch=self.audio_epoch, decoded_frames=self.decoded_frames,
                     rendered=self.rendered, output_error=self.output_error,

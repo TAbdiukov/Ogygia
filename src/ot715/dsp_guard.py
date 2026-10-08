@@ -256,7 +256,9 @@ class DspMailboxGuard:
             setattr(self, field, [(start, image[start + delta:end + delta])
                                  for start, end, delta in ranges])
         self.refresh_stream_lifecycle_code()
-        for endpoint in (self.sound_endpoint, self.vox_stream.cleanup):
+        for endpoint in (self.sound_endpoint, self.vox_stream.cleanup,
+                         self.melody_stream.cleanup,
+                         self.vox_stream.prestart_cleanup, self.melody_stream.prestart_cleanup):
             endpoint.code = [(start, image[start + delta:end + delta])
                              for start, end, delta in endpoint.RANGES]
 

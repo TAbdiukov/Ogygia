@@ -1,6 +1,7 @@
 """Original SEQ END/1918-cancellation parameter copies, per request generation."""
 from phoneemu.errors import Trap
 from .key_sound_cleanup import KeySoundCleanupGuard
+from . import file_sound_precontrol
 
 
 class MelodyCleanupGuard(KeySoundCleanupGuard):
@@ -11,12 +12,14 @@ class MelodyCleanupGuard(KeySoundCleanupGuard):
         if cpu.reg(14) != self.CANCEL_RETURN | 1:
             return super().parameter(uc, address, size, data)
         self._context(address)
+        precontrol = file_sound_precontrol.cleanup_pending(stream)
         if (self.candidate is not None or self.queued or self.inflight is not None
                 or self.generation >= stream.starts
-                or stream.stops != stream.starts
-                or stream.acknowledgements+stream.cancelled != stream.starts
-                or stream.reply_pending or stream.phase not in ('stopped', 'released')
-                or stream.cancel_candidate != (stream.starts, stream.request_id)
+                or not precontrol and (stream.stops != stream._serviced_count()
+                    or stream.acknowledgements+stream.cancelled != stream._serviced_count()
+                    or stream.phase not in ('stopped', 'released')
+                    or stream.cancel_candidate != (stream.starts, stream.request_id))
+                or stream.reply_pending
                 or m.u32(0x25D4) != 0x19A0
                 or tuple(cpu.reg(i) for i in (0, 1, 4, 5, 6, 7))
                    != (0, 0xFFFFFFE7, 0x0307EB94, 0x0307EB84, 0, 1)
@@ -35,6 +38,8 @@ class MelodyCleanupGuard(KeySoundCleanupGuard):
         packet = m.u32(stack+0x10)
         if packet & 3 or not 0x03000000 <= packet <= 0x031FFFEC or m.read(packet+12, 2) != b'\x18\x19':
             raise Trap('OT715 melody cancelled parameter lacks original1918 packet')
+        if precontrol and m.read(packet+16, 1) != b'\0':
+            raise Trap('OT715 melody precontrol cleanup lacks its native state2 zero request')
         self.requests += 1
         self.generation = stream.starts
         self.candidate = (stack, False)

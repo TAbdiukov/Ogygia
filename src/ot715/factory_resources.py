@@ -922,6 +922,8 @@ class FactoryResourceFallback:
         resources.validate()
         resources._vox_plan(consumed=True)
         sp = cpu.reg(13)
+        from .file_sound_prestart import owns_retained_clock_release
+        retained_release = not request and owns_retained_clock_release(stream)
         # Source-zero action6 dispatch runs on the native service stack while
         # retaining the interrupted task in25D4. That task does not own this
         # callback. Preserve the separately proved direct/cancel contexts too.
@@ -934,9 +936,10 @@ class FactoryResourceFallback:
                 or not {0, 2, 0x0C}.issubset(resources.active)
                 or m.u32(sp + (28 if request else 12)) != (0x03CD8D23 if request else 0x03CD8E7D)
                 or request and (stream.pending_descriptor is None or stream.phase != 'idle')
-                or not request and (stream.descriptor is None or stream.phase not in ('stopped', 'released')
-                                    or stream.starts != stream.stops)
-                or not request and not callback and task == 0x16E0 and (
+                or not request and not retained_release and (
+                    stream.descriptor is None or stream.phase not in ('stopped', 'released')
+                    or stream._serviced_count() != stream.stops)
+                or not request and not retained_release and not callback and task == 0x16E0 and (
                     stream.starts <= 0 or stream.cancelled <= 0
                     or stream.cancel_candidate != (stream.starts, stream.request_id)
                     or type(stream.request_id) is not int

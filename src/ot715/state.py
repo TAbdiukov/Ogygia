@@ -42,6 +42,7 @@ CLASSES = tuple('ot715.' + item for item in (
     'key_sound_stream.KeySoundStream', 'sound_endpoint.SoundEndpoint', 'melody_stream.MelodyStream',
     'vox_stream.VoxStream',
     'vox_cleanup.VoxCleanupGuard',
+    'file_sound_prestart.FilePrestartCleanupGuard',
     'tone.IALTone', 'tone_resources.ToneResources',
     'display_timer_resources.DisplayTimerResourceGuard',
 ))
@@ -141,6 +142,10 @@ def configuration(machine):
         # endpoint when loading a graph created under the preceding policy.
         from .vox_stream import AUDIO_POLICY
         value['vox_audio_policy'] = AUDIO_POLICY
+        # Older graphs lack retained ownership of file requests cancelled
+        # before START. Their idle endpoints cannot reconstruct that history.
+        from .file_sound_prestart import POLICY as FILE_CANCEL_POLICY
+        value['file_sound_cancel_policy'] = FILE_CANCEL_POLICY
         # The fitted1709 row changes native packed bytes and retains a
         # gate-timed audio owner. A preceding zero-row archive cannot silently
         # acquire that resource or infer an in-flight rendering history.

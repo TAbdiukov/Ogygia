@@ -39,6 +39,11 @@ class SoundCleanupGuard:
             return None
         mailbox = getattr(self.machine, 'dsp_mailbox', None)
         guard = getattr(mailbox, 'guard', None)
+        for stream in (getattr(guard, 'vox_stream', None), getattr(guard, 'melody_stream', None)):
+            if stream is not None:
+                from .file_sound_prestart import owns_cleanup
+                if owns_cleanup(stream):
+                    return stream.prestart_cleanup
         vox = getattr(guard, 'vox_stream', None)
         if vox is not None and vox.starts and (vox.phase != 'idle'
                 or vox.cleanup.candidate is not None or vox.cleanup.queued

@@ -4,6 +4,12 @@ This report tests the new [VOX transport](ot715-vox-playback.md) with original
 firmware execution. It complements the earlier [baseline validation](ot715-game-audio-validation.md),
 the [codec comparison](ot715-vox-codec.md) and [resource evidence](ot715-vox-resources.md).
 
+[Preview-switch cancellation](ot715-preview-switch-cancellation.md) records the
+separate Cow-to-Cuckoo path that cancels a file request before DSP START. That
+baseline creates no decoded VOX frames; the active-stream trials below retain
+their separate provenance. The same note records cancellation before CONTROL,
+shared SEQ/VOX retirement and final native successor-output/C-button controls.
+
 ## Environment and scope
 
 **VERIFIED OBSERVATION:** source Python on Windows 11 build 26200 x64,

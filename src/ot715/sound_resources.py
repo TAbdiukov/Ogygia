@@ -87,6 +87,7 @@ class SoundResourceGuard:
             (self.update_returned, 0x03C02F1C),
             (self.key_cancel, 0x03CD86AA), (self.key_cancel, 0x03CD85E4),
             (self.key_cancel, 0x03CD86DE))]
+        self.hooks.append(self.machine._code_hook(self.file_cancel_precontrol, 0x03CD86E0))
         self.hooks.extend(self.machine._code_hook(callback, pc) for callback, pc in (
             (self.seq_flags_load, 0x03C040D0), (self.seq_flags_cached, 0x03C040DC)))
         self.hooks.extend(self.machine._code_hook(callback, pc) for callback, pc in (
@@ -512,10 +513,15 @@ class SoundResourceGuard:
 
     def key_cancel(self, uc, address, size, data):
         guard = getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None)
+        from . import file_sound_prestart
         melody = getattr(guard, 'melody_stream', None)
+        if melody is not None:
+            file_sound_prestart.observe(melody, address)
         if melody is not None and address == 0x03CD86AA:
             melody.cancel_started(uc, address, size, data)
         vox = getattr(guard, 'vox_stream', None)
+        if vox is not None:
+            file_sound_prestart.observe(vox, address)
         if vox is not None and address == 0x03CD86AA:
             vox.cancel_started(uc, address, size, data)
         stream = self._key_stream()
@@ -524,6 +530,13 @@ class SoundResourceGuard:
                         0x03CD85E4: stream.cancel_armed,
                         0x03CD86DE: stream.cancel_returned}[address]
             observer(uc, address, size, data)
+
+    def file_cancel_precontrol(self, uc, address, size, data):
+        from . import file_sound_precontrol
+        guard = getattr(getattr(self.machine, 'dsp_mailbox', None), 'guard', None)
+        for stream in (getattr(guard, 'vox_stream', None), getattr(guard, 'melody_stream', None)):
+            if stream is not None:
+                file_sound_precontrol.observe(stream, address)
 
     def key_setup_publication(self,uc,address,size,data):
         stream=self._key_stream()

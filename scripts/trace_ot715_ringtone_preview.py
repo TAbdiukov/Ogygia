@@ -94,6 +94,7 @@ class PreviewProbe:
     """Exact-image, read-only observers, installed before guest reset runs."""
     def __init__(self, machine, *, enabled=True):
         self.machine, self.counts, self.events, self.hooks = machine, Counter(), [], []
+        self.last_preview_start = None
         self.pending_reads, self.read_return_hooks = {}, {}
         self.phase = 'boot'
         for pc, name in (PROBES.items() if enabled else ()):
@@ -102,6 +103,9 @@ class PreviewProbe:
                 if machine.read(address, 8) != expected or not machine.cpu.cpsr & 0x20:
                     raise RuntimeError('Native preview probe code/state differs from external image')
                 self.counts[name] += 1
+                if name == 'preview_start':
+                    self.last_preview_start = dict(count=self.counts[name],
+                        source=machine.cpu.reg(1), time=machine.time)
                 if len(self.events) >= 10000:
                     return
                 cpu = machine.cpu
@@ -261,6 +265,10 @@ def main():
     parser.add_argument('--close-menu', action='store_true', help='Physical C cancels final preview')
     parser.add_argument('--roundtrip-states', action='store_true')
     parser.add_argument('--dwell-phases', type=int, default=4000)
+    parser.add_argument('--switch-on-preview', action='store_true',
+                        help='Before each next selection, wait for the native preview request instead of its dwell')
+    parser.add_argument('--switch-offset-phases', type=int, default=0,
+                        help='Additional emulated phases after observing that request; requires --switch-on-preview')
     parser.add_argument('--timeout', type=float, default=600)
     parser.add_argument('--max-quanta', type=int, default=100000)
     parser.add_argument('--trace', default='bootstrap,assertion,cpu,audio')
@@ -271,6 +279,9 @@ def main():
         parser.error('Budgets must be positive')
     if args.checkpoint_stage != 'home' and not args.checkpoint:
         parser.error('A Sounds resume point requires --checkpoint')
+    if (args.switch_offset_phases < 0 or args.switch_offset_phases and not args.switch_on_preview
+            or args.switch_on_preview and (args.no_probes or args.timing_mode != 'deterministic')):
+        parser.error('Preview switches require probes, deterministic timing and a nonnegative offset')
     if not args.firmware.is_file() or digest(args.firmware.read_bytes()) != IMAGE_SHA256:
         parser.error('Use the original supported external KK188451 raw image')
     if args.output.exists():
@@ -359,10 +370,23 @@ def main():
                 before = probe.snapshot()
                 selection = dict(index=index+1, steps=count, before=before)
                 evidence['selections'].append(selection)
+                observed = probe.counts['preview_start']
                 for step in range(abs(count)):
+                    if step == abs(count) - 1:
+                        observed = probe.counts['preview_start']
                     run.contact('down' if count > 0 else 'up', f'ringtone-{index+1}-down-{step+1}')
                 selection['selected'] = selected_ringtone(run.machine, catalogue)
-                deadline = run.machine.time + args.dwell_phases
+                switching = args.switch_on_preview and index + 1 < len(steps)
+                if switching:
+                    while (probe.last_preview_start is None
+                            or probe.last_preview_start['count'] <= observed
+                            or probe.last_preview_start['source'] != selection['selected']['encoded_source_id']):
+                        run.advance()
+                    selection['switch_trigger'] = dict(event='preview_start',
+                        time=probe.last_preview_start['time'],
+                        observed_at=run.machine.time, source=probe.last_preview_start['source'],
+                        offset_phases=args.switch_offset_phases)
+                deadline = run.machine.time + (args.switch_offset_phases if switching else args.dwell_phases)
                 while run.machine.time < deadline:
                     run.advance()
                     melody = run.machine.dsp_mailbox.guard.melody_stream

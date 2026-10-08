@@ -16,7 +16,9 @@ ALLOCATION = (0x0300A7A0, 0x0300A7B4, 0x03013908)
 
 def action(machine, state, action_id, delay, *, released=False):
     machine.w32(0x0307EB54, machine.factory_fallback.clock_fields[2][0])
-    machine.write(0x03094FA4, b'\0\1' if released else b'\1\1')
+    # Native ordinary SEQ/key boundaries have no VOX lease. Initialize the
+    # whole observed flag set; isolated RAM otherwise leaves that byte FF.
+    machine.write(0x03094FA3, b'\0\0\1' if released else b'\0\1\1')
     machine.write(0x0307EB6C, b'\1' if released else b'\2')
     machine.write(0x03098714, bytes((1, state)))
     machine.write(0x0309872B, b'\0')
