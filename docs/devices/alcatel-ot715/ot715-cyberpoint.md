@@ -13,6 +13,18 @@ choose Run Run Run, then Down again to open Cyberpoint. With direct access off,
 the second Down shows the original information screen before Cyberpoint opens.
 Cyberpoint's original list widgets use Left/Right to change the selection,
 OK to choose and C to return; Up/Down do not move these lists.
+The game draws its menus sideways. Clicking **Rotate <** once from the default
+0° view sets the host view to 270° and makes them upright. The emulator then
+maps Down/Up to the game's next/previous list contacts.
+
+To start a match, select **Fight** (**战斗**), the second Cyberpoint menu item:
+**Left → Enter** at 0°, or **Down → Enter** in the upright 270° view.
+For a quick Training match, accept the defaults with **Enter on each of the
+next eight screens**, waiting for each screen to finish drawing. This dismisses
+the information screen, chooses Training and team1, confirms the setup screens
+and arena, and skips the countdown into battle. The first top-level item,
+**Team** (**团队**), manages bots instead.
+
 With host rotation at 0°, the validated first-profile/editor route from the
 Cyberpoint menu is **Enter → Enter → Left → Enter**. A further Left advances
 the native program-row cursor. This opens the Bot/program editor; it does not
@@ -109,3 +121,19 @@ game milestone. Relevant emulator checks passed: 485 focused tests, with four
 Windows symlink-privilege skips reported separately, and 146 external-firmware
 regressions with no skips. The release build, staged and installed package
 self-tests, and packaged two-quantum enabled-profile smoke also passed.
+
+## Starting a Training match
+
+A separate fresh-reset run at
+`artifacts/devices/alcatel-ot715/cyberpoint-battle-20261009/fresh-battle/`
+verified the default Training start sequence using physical keypad contacts
+and unchanged original callbacks. After the Cyberpoint menu, Left selected
+Fight, and nine Enter contacts traversed native states
+`0C → 20 → 17 → 22 → 18 → 32 → 19 → 1A → 1B → 1C`.
+The battle screen became visible at tick 15507 after original initialization
+`03EEAB98` and rendering `03EEABDE` returned to their framework callers.
+The bounded run ended successfully at tick 16507 with six committed battle
+renders and five committed battle-input callbacks. Firmware and emulator
+source hashes remained unchanged, and the native helper matched the hash
+recorded above. This extends the runtime evidence to starting and briefly
+running combat; completed battles, results and all game sounds remain unverified.
