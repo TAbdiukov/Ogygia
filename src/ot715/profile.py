@@ -37,7 +37,7 @@ class OT715Profile:
     sim_operator_name: str = DEFAULT_OPERATOR_NAME
     # Optional virtual wired accessory; original detector, UART and AT run.
     serial_cable: bool = False
-    # Opt-in direct route to the existing native Cyberpoint game menu.
+    # Opt-in visible chooser entry for the existing native Cyberpoint game.
     enable_cyberpoint: bool = False
 
     def __post_init__(self):

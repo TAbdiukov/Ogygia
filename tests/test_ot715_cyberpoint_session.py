@@ -3,7 +3,7 @@ from hashlib import sha256
 
 import pytest
 
-from ot715 import session, state
+from ot715 import cyberpoint, session, state
 from ot715.cyberpoint import DESTINATION, ENABLED, ORIGINAL, POLICY, TRANSITION_MAP, expected_overlays
 from ot715.hardware import IMAGE_BASE
 from ot715.machine import OT715Machine
@@ -163,6 +163,31 @@ def test_opposite_hack_setting_rejects_state_before_constructing_or_mutating_act
         state.dispose(saved)
 
 
+def test_previous_enabled_policy_rejects_state_without_replacing_active_guest(
+        firmware, tmp_path, monkeypatch):
+    phone = make_phone(firmware, tmp_path / 'active', enabled=True)
+    try:
+        phone.write(0x03074000, b'current chooser retained')
+        path = tmp_path / 'previous-enabled-policy.ppst'
+        current_policy = cyberpoint.POLICY
+        with monkeypatch.context() as previous:
+            previous.setattr(cyberpoint, 'POLICY', 'native-games-down-to-cyberpoint-v1')
+            save_state(phone, path)
+        assert current_policy != 'native-games-down-to-cyberpoint-v1'
+        before = guest_identity(phone)
+
+        def forbidden(_):
+            pytest.fail('An old enabled chooser must reject before replacement construction')
+
+        monkeypatch.setattr(state, 'construct', forbidden)
+        with pytest.raises(ValueError, match='different device, firmware, CPU/backend version or configuration'):
+            load_state(phone, path)
+        assert guest_identity(phone) == before
+        assert not phone.host_audio.closed
+    finally:
+        state.dispose(phone)
+
+
 @pytest.mark.parametrize('enabled', [False, True])
 @pytest.mark.parametrize('failure', ['save', 'construct'])
 def test_failed_hack_reset_preserves_active_guest_and_overrides(
@@ -221,7 +246,7 @@ def test_matching_manifest_rejects_forged_game_graph_or_rom_views_and_keeps_acti
         # Matching settings force the graph/view validation path instead of
         # letting the ordinary opposite-setting identity check reject first.
         assert state.configuration(saved) == state.configuration(active)
-        with pytest.raises(ValueError, match='virtual ARRAY overlay|physical NOR|saved Cyberpoint transition'):
+        with pytest.raises(ValueError, match='virtual ARRAY overlay|physical NOR|saved Cyberpoint view'):
             load_state(active, path)
         assert guest_identity(active) == before
         assert not active.host_audio.closed

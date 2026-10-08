@@ -19,6 +19,7 @@ from validate_ot715_milestones import (
     load_profile, source_hashes, write_json,
 )
 from ot715.machine import OT715Machine
+from ot715.cyberpoint import expected_overlays
 from ot715.session import restart_with_cyberpoint
 from ot715.state import dispose
 
@@ -68,7 +69,9 @@ def native_state(machine):
                 board_hex=machine.read(BOARD_BYTES, 0x40).hex(),
                 menu_hex=machine.read(0x030DA3D0, 6).hex(),
                 mission_hex=machine.read(0x030DA408, 6).hex(),
-                round_menu_hex=machine.read(0x030DA438, 6).hex())
+                round_menu_hex=machine.read(0x030DA438, 6).hex(),
+                cyberpoint_banner_descriptor=machine.read(0x03F0B6FC, 8).hex(),
+                cyberpoint_banner_string=machine.read(0x03EE3527, 11).hex())
 
 
 class CyberpointProbe:
@@ -77,8 +80,17 @@ class CyberpointProbe:
         self.machine = machine
         self.events, self.counts, self.pending = [], Counter(), {}
         self.hooks, self.returns = [], {}
+        overlays = expected_overlays(machine)
         for pc, (name, state) in CALLBACKS.items():
-            expected = machine.firmware.data[pc - 0x03A00000:pc - 0x03A00000 + 8]
+            expected = bytearray(machine.firmware.data[pc - 0x03A00000:pc - 0x03A00000 + 8])
+            # The opt-in chooser intentionally executes a small, image-guarded
+            # policy patch. Derive its view from the immutable policy rather
+            # than accepting whatever code happens to be in guest memory.
+            for address, data in overlays:
+                start, end = max(pc, address), min(pc + 8, address + len(data))
+                if start < end:
+                    expected[start - pc:end - pc] = data[start - address:end - address]
+            expected = bytes(expected)
 
             def entered(uc, address, size, data, name=name, state=state, expected=expected):
                 m, cpu = self.machine, self.machine.cpu
@@ -160,10 +172,13 @@ def open_run(args, output, *, enabled, reset_machine=None):
 
 def visible_callback(run, probe, name, state):
     m = run.machine
-    returned = next((event for event in probe.events
+    engine = m.read(ENGINE, 1)[0]
+    returned = next((event for event in reversed(probe.events)
                      if event['name'] == name + '_return'
-                     and m.display.lcd_writes > event['entry']['lcd_writes']
-                     and m.display.changed['main'] > event['entry']['changed']), None)
+                     and event['entry']['native']['engine'] == engine
+                     and event['native']['engine'] == engine
+                     and event['entry']['native']['state'] == state
+                     and event['native']['state'] == state), None)
     return (returned is not None and game_state(m) == state
             and not probe.pending and probe.counts[name + '_return'] > 0
             and m.display.lcd_writes > returned['entry']['lcd_writes']
@@ -190,7 +205,8 @@ def disabled_selection(run, probe):
     run.until(lambda: game_state(run.machine) == 0x3E
               and run.machine.read(ENGINE, 1) == b'\1'
               and probe.counts['launcher_input_return'] > first
-              and probe.counts['launcher_init_return'] > first_init,
+              and probe.counts['launcher_init_return'] > first_init
+              and visible_callback(run, probe, 'launcher_render', 0x3E),
               'runner-launcher-ready')
     selected.append(native_state(run.machine))
     second = probe.counts['launcher_input_return']
@@ -225,17 +241,26 @@ def enabled_editor(run, probe):
     run.until(lambda: game_state(run.machine) == 0x3E
               and run.machine.read(ENGINE, 1) == b'\1'
               and probe.counts['launcher_input_return'] > first
-              and probe.counts['launcher_init_return'] > first_init,
+              and probe.counts['launcher_init_return'] > first_init
+              and visible_callback(run, probe, 'launcher_render', 0x3E),
               'runner-launcher-ready')
     selected.append(native_state(run.machine))
     run.contact('down', 'choose-cyberpoint')
+    run.until(lambda: visible_callback(run, probe, 'launcher_render', 0x3E)
+              and run.machine.read(ENGINE, 1) == b'\2', 'cyberpoint-launcher-visible')
+    if (run.machine.u32(0x03F0B6FC), run.machine.u32(0x03F0B700)) != (1, 0x03EE3527):
+        raise RuntimeError('Cyberpoint launcher lacks its native plain-text title descriptor')
+    if run.machine.read(0x03EE3527, 11) != b'\x0acyberpoint':
+        raise RuntimeError('Cyberpoint launcher lacks its bounded native title string')
+    selected.append(native_state(run.machine))
+    run.contact('select', 'open-cyberpoint')
     run.until(lambda: visible_callback(run, probe, 'menu_render', MENU_STATE)
               and run.machine.read(ENGINE, 1) == b'\2', 'cyberpoint-menu-visible')
     if probe.counts['disabled_info_init']:
         raise RuntimeError('Direct-access option did not bypass the original information screen')
     selected.append(native_state(run.machine))
     for label, state, render in (
-            ('cyberpoint-new-game', MISSION_STATE, 'mission_render'),
+            ('cyberpoint-team', MISSION_STATE, 'mission_render'),
             ('cyberpoint-first-profile', ROUND_MENU_STATE, 'round_menu_render')):
         run.contact('select', label)
         run.until(lambda state=state, render=render:

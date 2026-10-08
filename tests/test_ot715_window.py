@@ -149,7 +149,7 @@ def test_shared_emulation_controls_keep_model_specific_capabilities_and_printed_
     assert labels['select'] == 'OK' and labels['back'] == 'C'
     assert labels['phone'] == '📞'
     assert set(window.toolbar_actions) == {'reset', 'sim'}
-    assert set(window.menu_items) == {'scale', 'numpad', 'allow_any', 'hack', 'rotation',
+    assert set(window.menu_items) == {'scale', 'numpad', 'allow_any', 'hack:cyberpoint', 'rotation',
                                       'save_state', 'state_slot', 'load_state'}
     pg = window.pg
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.menu_button.center)
@@ -165,10 +165,10 @@ def test_shared_emulation_controls_keep_model_specific_capabilities_and_printed_
 
 def open_hacks(window):
     pg = window.pg
-    for rect in (window.menu_button, window.menu_items['hack']):
-        post(window, pg.MOUSEBUTTONDOWN, button=1, pos=rect.center)
-        post(window, pg.MOUSEBUTTONUP, button=1, pos=rect.center)
-    assert window.menu_open and window.hack_menu_open
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.menu_button.center)
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=window.menu_button.center)
+    assert window.menu_open and window.menu_group == 'emulation'
+    assert window.hack_items['cyberpoint'] == window.menu_items['hack:cyberpoint']
 
 
 def test_cyberpoint_hack_is_opt_in_and_checkmark_follows_successful_machine(window):
@@ -186,6 +186,7 @@ def test_cyberpoint_hack_is_opt_in_and_checkmark_follows_successful_machine(wind
     window.rebind(frame_display(), Keypad(), sim=window.sim)
     assert window.hack_enabled['cyberpoint']
     open_hacks(window)
+    window.menu_focus = window.MENU_NAMES.index('hack:cyberpoint')
     post(window, window.pg.KEYDOWN, key=window.pg.K_RETURN)
     assert window.take_action() == 'disable_cyberpoint_requested'
     assert window.hack_enabled['cyberpoint'] and not window.keypad.pressed
@@ -193,34 +194,68 @@ def test_cyberpoint_hack_is_opt_in_and_checkmark_follows_successful_machine(wind
     assert not window.hack_enabled['cyberpoint']
 
 
-def test_cyberpoint_submenu_keyboard_back_and_navigation_do_not_press_phone(window):
+@pytest.mark.parametrize('rotation, native_down', [(0, 'down'), (90, 'right'),
+                                                  (180, 'up'), (270, 'left')])
+def test_cyberpoint_toggle_reset_with_delayed_mouse_release_retains_rotation_and_routes_keys(
+        window, rotation, native_down):
+    pg = window.pg
+    window.rotate_image(rotation // 90)
+    open_hacks(window)
+    checkbox = window.hack_items['cyberpoint']
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=checkbox.center)
+    assert window.take_action() == 'enable_cyberpoint_requested'
+    assert not window.hack_enabled['cyberpoint']
+    assert not window.menu_open
+    assert not window.restart_requested and window._mouse_button_held
+
+    # A real mouse release may arrive after the CLI has installed the reset
+    # machine. Rebinding preserves its latch so it cannot become a keypad click.
+    replacement_keys = Keypad()
+    window.rebind(frame_display(), replacement_keys, sim=window.sim)
+    window.set_cyberpoint_enabled(True)
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=checkbox.center)
+    assert window.rotation == rotation and window.hack_enabled['cyberpoint']
+    assert not window.menu_open
+    assert not window._mouse_button_held and not replacement_keys.pressed
+    post(window, pg.KEYDOWN, key=pg.K_DOWN)
+    assert replacement_keys.held_keys == {native_down}
+    post(window, pg.KEYUP, key=pg.K_DOWN)
+    assert not replacement_keys.pressed
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, 'down').center)
+    assert replacement_keys.held_keys == {native_down}
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=key_rect(window, 'down').center)
+    assert not replacement_keys.pressed and replacement_keys.transitions == 4
+    assert window.take_action() is None
+
+
+def test_cyberpoint_section_keyboard_skips_heading_and_never_presses_phone(window):
     pg = window.pg
     post(window, pg.KEYDOWN, key=pg.K_2, unicode='2')
     assert window.keypad.held_keys == {'2'}
     open_hacks(window)
     assert not window.keypad.pressed
-    for key in (pg.K_DOWN, pg.K_UP, pg.K_TAB):
+    assert 'hack' not in window.MENU_NAMES
+    window.menu_focus = window.MENU_NAMES.index('load_state')
+    for key in (pg.K_DOWN, pg.K_TAB):
         post(window, pg.KEYDOWN, key=key)
         post(window, pg.KEYUP, key=key)
-        assert window.hack_menu_open and window.menu_focus == 0
-    for back in (pg.K_ESCAPE, pg.K_LEFT):
-        post(window, pg.KEYDOWN, key=back)
-        post(window, pg.KEYUP, key=back)
-        assert window.menu_open and not window.hack_menu_open
-        assert window.MENU_NAMES[window.menu_focus] == 'hack'
-        post(window, pg.KEYDOWN, key=pg.K_RIGHT)
-        post(window, pg.KEYUP, key=pg.K_RIGHT)
-        assert window.hack_menu_open
+        assert window.menu_open and window.MENU_NAMES[window.menu_focus] == 'hack:cyberpoint'
+        post(window, pg.KEYDOWN, key=pg.K_UP)
+        post(window, pg.KEYUP, key=pg.K_UP)
+        assert window.MENU_NAMES[window.menu_focus] == 'load_state'
+    post(window, pg.KEYDOWN, key=pg.K_ESCAPE)
+    post(window, pg.KEYUP, key=pg.K_ESCAPE)
+    assert not window.menu_open
     assert not window.keypad.pressed and window.take_action() is None
 
 
-def test_cyberpoint_submenu_mouse_back_and_outside_click_are_consumed(window):
+def test_cyberpoint_heading_click_is_noninteractive_and_outside_click_is_consumed(window):
     pg = window.pg
     open_hacks(window)
-    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.hack_back_rect.center)
-    post(window, pg.MOUSEBUTTONUP, button=1, pos=window.hack_back_rect.center)
-    assert window.menu_open and not window.hack_menu_open
-    window._activate_menu_row(window.MENU_NAMES.index('hack'))
+    post(window, pg.MOUSEBUTTONDOWN, button=1, pos=window.hack_heading_rect.center)
+    post(window, pg.MOUSEBUTTONUP, button=1, pos=window.hack_heading_rect.center)
+    assert window.menu_open and not window.hack_enabled['cyberpoint']
+    assert window.take_action() is None
     post(window, pg.MOUSEBUTTONDOWN, button=1, pos=key_rect(window, 'personal').center)
     post(window, pg.MOUSEBUTTONUP, button=1, pos=key_rect(window, 'personal').center)
     assert not window.menu_open and not window.keypad.pressed
@@ -228,7 +263,7 @@ def test_cyberpoint_submenu_mouse_back_and_outside_click_are_consumed(window):
 
 
 @pytest.mark.parametrize('size', [(380, 440), (640, 480), (1280, 720)])
-def test_cyberpoint_submenu_fits_small_large_and_rotated_windows(window, size):
+def test_cyberpoint_direct_section_fits_small_large_and_rotated_windows(window, size):
     window.set_scale('auto')
     window.resize(size)
     for angle in (0, 90, 180, 270):
@@ -239,9 +274,12 @@ def test_cyberpoint_submenu_fits_small_large_and_rotated_windows(window, size):
         open_hacks(window)
         window.present()
         bounds = window.screen.get_rect()
-        assert bounds.contains(window.menu_rect) and bounds.contains(window.hack_menu_rect)
-        assert window.hack_menu_rect.contains(window.hack_back_rect)
-        assert all(window.hack_menu_rect.contains(rect) for rect in window.hack_items.values())
+        assert bounds.contains(window.menu_rect)
+        assert window.menu_rect.contains(window.hack_heading_rect)
+        assert all(window.menu_rect.contains(rect) for rect in window.hack_items.values())
+        assert all(window.menu_rect.contains(rect) for rect in window.menu_rows)
+        assert window.hack_heading_rect.bottom <= window.hack_items['cyberpoint'].top
+        assert not hasattr(window, 'hack_menu_rect')
 
 
 def test_cyberpoint_hack_caption_and_reset_storage_explanation(window, monkeypatch):
@@ -255,7 +293,7 @@ def test_cyberpoint_hack_caption_and_reset_storage_explanation(window, monkeypat
     open_hacks(window)
     window.dirty = True
     window.present()
-    assert 'Cyberpoint direct access' in rendered
+    assert 'Enable Cyberpoint game' in rendered
     assert 'Changing a hack restarts the phone.' in rendered
     assert 'Saved phone data is retained.' in rendered
     with pytest.raises(ValueError, match='boolean'):

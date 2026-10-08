@@ -336,6 +336,9 @@ def _main(argv=None):
                     ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
                     ui.set_savestates(states)
                     ui.set_at_interfaces(interfaces)
+                    if cyberpoint:
+                        ui.set_notice('Cyberpoint enabled — select Cyberpoint in Games.'
+                                      if machine.profile.enable_cyberpoint else 'Cyberpoint disabled.')
                     # The retired CPU owns callback cycles and mapped storage.
                     # Release those after the old window drops its display.
                     gc.collect()

@@ -77,9 +77,11 @@ LG's adapter and archive policy are unchanged.
 
 OT's optional [Cyberpoint hack](../devices/alcatel-ot715/ot715-cyberpoint.md)
 must match when loading a state. Enabled states retain their guarded Games
-transition and require the same enabled policy; loading across the two settings
+chooser and require the same enabled policy; loading across the two settings
 is rejected before replacing the current phone. Disabled states keep their
-existing configuration identity. The hack's one-byte guest ROM override is
+existing configuration identity. Enabled states from the earlier one-byte
+direct-access hack require a new state because their native chooser differs.
+The hack's guarded guest ROM overrides are
 never written to persistent NOR or the external firmware.
 
 Saved object identity takes precedence over constructor aliases. Distinct

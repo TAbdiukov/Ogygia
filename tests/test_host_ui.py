@@ -34,6 +34,22 @@ def post_key(ui, kind, **fields):
     ui.pg.event.post(ui.pg.event.Event(kind, scancode=ui.pg.KSCAN_KP7, **fields))
 
 
+def test_lg_emulation_has_no_ot_cyberpoint_hack_section(host_ui, monkeypatch):
+    rendered, original = [], host_ui.small.render
+
+    def observe(text, *args, **kwargs):
+        rendered.append(text)
+        return original(text, *args, **kwargs)
+
+    monkeypatch.setattr(host_ui.small, 'render', observe)
+    host_ui.menu_open = True
+    host_ui.dirty = True
+    host_ui.present()
+    assert host_ui.hack_heading_rect is None and not host_ui.hack_items
+    assert not any(name.startswith('hack:') for name in host_ui.MENU_NAMES)
+    assert 'Hack' not in rendered and 'Enable Cyberpoint game' not in rendered
+
+
 @pytest.mark.parametrize("numlock", [False, True])
 def test_physical_numpad_identity_repeat_and_focus_lifecycle(host_ui, numlock):
     ui, pg = host_ui, host_ui.pg

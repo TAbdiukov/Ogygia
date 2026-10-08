@@ -127,11 +127,13 @@ Phone-specific options include secondary display. **Interface** offers
 dedicated AT consoles, command-line input/output and TCP sockets for the device's implemented channels;
 see [shared AT interfaces](docs/shared/at-interfaces.md).
 
-On OT-715, **Emulation → Hack → Cyberpoint direct access** opens the firmware's
-embedded Cyberpoint menu directly from Games, skipping its information screen.
+On OT-715, **Enable Cyberpoint game** appears directly in **Emulation**, under the
+**Hack** section. It adds a visible Cyberpoint choice to Games. Select it and
+press OK to open the embedded game's own menu.
 The hack is off by default. Changing it restarts the phone and retains phone
-storage; uncheck it to restore the original Games route. The supported image
-also reaches Cyberpoint without this hack after the information screen's timer.
+storage; uncheck it to restore the original Games route. At screen rotation 0°,
+open Games and use Down to select Cyberpoint after Killer Expo and Run Run Run.
+At rotation 270°, use Right to change games; use Down inside Cyberpoint's lists.
 The option lasts for the current session; an OT JSON profile with
 `"enable_cyberpoint": true` enables it at launch. See
 [Cyberpoint evidence and controls](docs/devices/alcatel-ot715/ot715-cyberpoint.md).

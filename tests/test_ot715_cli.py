@@ -524,10 +524,13 @@ def test_cyberpoint_toggle_restarts_and_updates_authoritative_checkmark(lifecycl
 
     monkeypatch.setattr(session, 'restart_with_cyberpoint', change)
     lifecycle.on_run = lambda machine: observed.append(
-        (machine.profile.enable_cyberpoint, lifecycle.ui.cyberpoint_enabled))
+        (machine.profile.enable_cyberpoint, lifecycle.ui.cyberpoint_enabled,
+         getattr(lifecycle.ui, 'notice', '')))
     lifecycle.run_results = ['enable_cyberpoint_requested', 'disable_cyberpoint_requested', 'window_closed']
     assert lifecycle.invoke() == 0
-    assert observed == [(False, False), (True, True), (False, False)]
+    assert observed == [(False, False, ''),
+                        (True, True, 'Cyberpoint enabled — select Cyberpoint in Games.'),
+                        (False, False, 'Cyberpoint disabled.')]
     assert lifecycle.summary()['phone_restarts'] == 2
     assert lifecycle.summary().get('sim_restarts', 0) == 0
     assert lifecycle.interfaces.machine is lifecycle.machines[-1]
