@@ -1,10 +1,12 @@
 # OT-715 offline radio sleep boundary
 
-The original activation batch completes, then a native frame callback tries to
-build two radio commands from configuration pointers that are still zero.
-The default OT-715 offline profile omits these two uninitialized packet tails.
-It preserves the surrounding original callback, stack operations, dirty flags,
-clock accounting, frame timing and cleanup. LG W5200 does not use this path.
+The earlier 3024-zero profile completed original activation, then a native frame
+callback tried to build two radio commands from configuration pointers that
+were still zero. A narrowly guarded omission remains available for that exact
+uninitialized route. The current [virtual RF profile](ot715-virtual-radio-profile.md)
+uses 3024=1, lets the native initializer populate its resources, and executes
+the populated producers without either omission. Their recorded omission counts
+are zero. LG W5200 does not use this path.
 
 ## Confirmed failure from original instructions
 
@@ -55,8 +57,10 @@ The containing initializer `CB8D9A` is registered for native message 2626 in
 state column zero at table entry `CDC474`. Dispatch uses
 `DBC24 + 4*(14*38+0)`. The observed activation/control message 2627 uses the
 adjacent row. This documents the original initializer and the observed zero
-slots; the complete reason initialization has not populated them remains
-unresolved. The offline exception does not manufacture that initialization.
+slots. The later [radio-reset investigation](ot715-dsp-radio-reset.md)
+establishes that 3024=0 took the native return before resource opens; the
+[current RF profile](ot715-virtual-radio-profile.md) supplies an explicit virtual
+group and retains original initialization. This fallback does not manufacture it.
 
 Hex-Rays folds mutable state into constants in this area, including a
 misleading `"MSGOUP"` payload. All addresses and accesses above come from the
@@ -64,7 +68,7 @@ raw image.
 
 ## Explicit provisional HLE policy
 
-This is a **PROVISIONAL offline peripheral policy**. The exact demonstrated
+This retained fallback is a **PROVISIONAL offline peripheral policy**. The exact demonstrated
 first callback after completed activation may omit both uninitialized radio
 packet tails:
 
@@ -115,10 +119,13 @@ dirty stores and epilogues; checks unchanged queues, templates and stack;
 rejects altered caller/code/state and replay; and verifies both populated
 pointer paths remain native. With the policy removed, the original producer
 still demonstrates the vector-derived0231/0018 failure.
-A clean reset now executes both omissions once and passes the former20/B801
+A clean reset under that earlier profile executed both omissions once and passed the former 20/B801
 recovery boundary. It reaches tick7480/422 native context switches and stops
 at the next unsupported clock client6. The owned GUI surface records3378
 native stores; its capture is blank white, so this is not a successful UI boot.
+The client6 boundary was subsequently resolved by the guarded
+[activation clock policy](ot715-activation-clock.md); current startup uses the
+populated RF resource route described above.
 The combined offline-radio, native allocator, activation, guard, reset, machine
 and factory selection passes **238 tests with no skips**; this includes the38
 focused cases and must not be summed with them as a separate total.

@@ -44,10 +44,13 @@ four existing native helper paths.
 
 ## Bounded data and guards
 
-Resource1902 remains nine bytes: `01 00 00 00 00 00 01 00 01`. Only indices0,
-6 and8 have typed values. Intermediate zero bytes provide storage spacing;
-clients1..5,7 and other unsupplied indices trap before the native table load.
-Adding client6 changes only its existing byte; no synthetic field moves.
+The initial client6/8 extension used nine bytes
+`01 00 00 00 00 00 01 00 01`. Current resource1902 is
+`01 00 00 00 00 01 01 00 01`: indices0/5/6/8 have typed class1 values.
+The later [VOX stream1/index4 policy](ot715-vox-resources.md) admits client5
+with additional native ownership checks. Intermediate zero bytes provide
+storage spacing; clients1..4,7 and other unsupplied indices still trap.
+The client5/6 additions change existing bytes without moving the field.
 The existing two clock rows and selectors are unchanged.
 
 Clients6/8 require the exact request/release helper, native wrapper return,

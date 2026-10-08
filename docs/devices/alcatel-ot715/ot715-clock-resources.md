@@ -14,7 +14,7 @@ These are **PROVISIONAL** replacement factory values, not recovered data.
 | --- | --- | --- |
 | `1900` | Two 22-byte rows, 44 bytes total | Table at `0307EB58`; naturally aligns the next field |
 | `1901` | One zero word | Retained at `0307EB60`; higher-level meaning unknown |
-| `1902` | Nine bytes; indices0/6/8 contain `01` | Clients0/6/8 map to class one; other clients trap; clients6/8 require the [native activation path](ot715-activation-clock.md) |
+| `1902` | Nine bytes; indices0/5/6/8 contain `01` | Clients0/5/6/8 map to class one; clients6/8 require the [native activation path](ot715-activation-clock.md), and client5 requires [VOX stream1/index4 ownership](ot715-vox-resources.md); other clients trap |
 | `1903` | `00 00 01 01` | Initial CPU/middle classes one, third class zero; dynamic default/fallback one |
 
 Each row is eleven little-endian halfwords:
@@ -60,8 +60,11 @@ this selector encoding and physical frequency remain **UNKNOWN** and the chosen
 mapping is **PROVISIONAL**. No test PC, measurement, function return or saved
 baseline is substituted.
 
-Time still advances per instruction quantum. Selector changes take effect at
-the next slice, and short measurements have quantization error. This does not
+Timer1 calibration advances in the CPU-work domain; deterministic execution
+chooses work per board phase, while windowed elapsed pacing advances board
+devices independently at admitted host-time phases. See [current clock and pacing](ot715-virtual-clock.md).
+Selector changes take effect at the next work slice, and short measurements have
+quantization error. This does not
 claim cycle-accurate ARM timing. The native comparison now passes with default
 quantum1000; changing the quantum can change the measured integers.
 

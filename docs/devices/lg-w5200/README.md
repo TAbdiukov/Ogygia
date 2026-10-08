@@ -66,7 +66,8 @@ keep their meanings and native captures keep their original orientation.
 
 **Phone** contains Reset, Delete NVRAM and Change language instructions.
 **SIM** controls card presence. **Interface → Native AT** offers Off, Console,
-Command line and TCP endpoints; endpoints start Off and close on Reset/load.
+Command line and TCP endpoints; endpoints start Off and close on successful
+Reset/load. A refused Reset or failed state validation retains the live endpoints.
 See [controls](controls.md), [AT transport](at-console.md),
 [save states](../../shared/save-states.md) and
 [language instructions](language-instructions.md).

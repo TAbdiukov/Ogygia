@@ -20,7 +20,7 @@ firmware buffer continues to update.
 ## Emulation menu and Auto scale
 
 The top menu bar places storage deletion and reset under **Phone**, and card
-insertion/ejection under **SIM**. The SIM label changes to **Eject SIM (F9)**
+insertion/ejection under **SIM**. The action inside **SIM** changes to **Eject SIM (F9)**
 when inserted. Delete NVRAM keeps its confirmation, with Cancel selected
 initially; Reset and SIM controls act directly.
 
@@ -191,7 +191,7 @@ external 4096-byte runtime LCD dump without changing or embedding its contents.
 
 ## Interactive firmware validation
 
-The normal writable-NVRAM startup now displays the firmware's Insert SIM screen.
+Normal writable-NVRAM startup without a card displays the firmware's Insert SIM screen.
 `examples/dial-1.json` waits for that nonblank frame and sends physical Numpad7
 (code 6) down/up through the same physical mapping used by SDL controls. Original
 firmware callback code allocates event 0x1A01 for GUI task 64; the expected payloads

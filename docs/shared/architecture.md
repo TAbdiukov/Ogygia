@@ -4,8 +4,9 @@ LG W5200 and Alcatel OT-715 compose the same reusable ARM/image/memory
 components. `phoneemu` contains no imports of `w5200`; the selected bundled
 device contract resolves its model entrypoints. LG uses
 `w5200.models.lg_w5200.machine.LGW5200Machine`; OT uses `ot715.machine.OT715Machine`.
-Legacy `w5200.*` imports, command-line options, profiles, saved data and capture
-names remain supported.
+The legacy `w5200.*` import namespace, LG profiles, phone storage and capture
+names remain supported. Current AT endpoint requests replace LG's retired
+`at.enabled` terminal setting; see [AT interfaces](at-interfaces.md).
 
 Both models execute original firmware UI paths. Each owns its hardware,
 loader selection, boot contract and peripheral bindings. Other phone models
@@ -107,9 +108,10 @@ to copy and clear RAM, install vectors and execute its own RAM-resident code.
 Synthetic alternate-board tests likewise copy code using guest instructions and
 then execute it from RAM.
 
-Unicorn maps pages, but the model's exact extent is enforced. Reads, writes and
-instruction fetches that enter or straddle padding beyond a partial final page
-trap. Region overlap, address overflow and invalid permissions are rejected.
+Unicorn maps pages, but the model's exact extent is enforced for guest execution.
+Guest reads, writes and instruction fetches that enter or straddle padding
+beyond a partial final page trap. Region overlap, address overflow and invalid
+permissions are rejected.
 MMIO callbacks preserve the original ARM/Thumb store width even when the backend
 splits a transaction, including odd NOR halfword commands.
 
@@ -118,8 +120,12 @@ cache latency or split-cache maintenance; unknown cache policies fail instead of
 being ignored. Guest stores retain the backend's executable-RAM behavior. For
 explicit host debugger/code installation, `memory.write_code(address, bytes)`
 also invalidates translated code. Ordinary `write` is a data operation and does
-not pretend to be a CPU cache-management instruction. No static host RAM pointer
-or externally mapped RAM anchor is introduced.
+not pretend to be a CPU cache-management instruction. Ordinary RAM is
+backend-owned. Opt-in shared/alias mappings use host backing retained for the
+backend's lifetime, so aliases expose the same bytes. Guest writes through a
+writable alias invalidate affected executable peers before the next instruction;
+`write_code` also invalidates those peers. This translation maintenance does not
+model a physical instruction cache or a firmware RAM anchor.
 
 ## Images, audio and screens
 

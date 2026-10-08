@@ -39,7 +39,12 @@ final timer arguments are checked without changing them. Other fields and
 other callers remain explicit diagnostics. Snapshots expose the values,
 field addresses, load count and submitted native timer requests.
 
-## Alignment and reset requirement
+## Historical directory layout and reset requirement
+
+The addresses below describe the earlier separate `04000000` synthetic region,
+when these fields were added. The current [factory directory](ot715-factory-resources.md)
+occupies the guarded virtual NOR tail at `03FFE014`; guards derive field pointers
+from its constructed records. These older addresses are not current pointers.
 
 Tag 13 remains at `04000630`, with its record growing from 112 to 116 bytes.
 `1309` is at aligned address `0400068C`; `130A` follows at `0400068E`.
@@ -50,8 +55,9 @@ aligned. Tag-13 fields from `130D` onward and subsequent records move by four
 bytes; `1308` moves by one byte and remains byte-sized.
 
 Subsequent tag `17/1A/14/19` records also move by four bytes. Therefore a
-retained guest with cached synthetic pointers must restart from its real
-reset vector. Replacing only its resource bytes would leave stale pointers.
+retained guest with cached synthetic pointers had to restart from its real
+reset vector. Current complete states must match the full factory and board
+policy; create new states after Reset rather than replacing resource bytes.
 
 ## Validation
 

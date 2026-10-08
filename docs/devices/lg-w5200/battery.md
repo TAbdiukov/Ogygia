@@ -50,9 +50,12 @@ and evaluates its original thresholds. `sub_55C20(3)` sends task 64 the original
 `0x081391F2` and updates its registered battery resources.
 
 The initial native 16-sample averaging window remains intact. In the isolated
-source probe, the full gauge state appeared by 6.29 seconds of firmware time
-(6,300 CPU quanta, 629 ticks, 18 ADC responses including initialization), before
-the original SIM startup animation normally finishes. Its last captured frame
+source probe at the former 100 Hz host-timer setting, the full gauge state
+appeared after 6,300 CPU quanta and 629 ticks (6.29 virtual seconds at that
+setting), with 18 ADC responses including initialization. This preceded the
+original SIM startup animation's completion in that run. The current inferred
+real-time rate is `650/3` Hz; the earlier duration is not a current timing
+guarantee. See [game timing](game-timing.md). The probe's last captured frame
 was still the startup animation; the gauge-state observation alone is not a
 claim that the probe had already displayed the idle screen.
 

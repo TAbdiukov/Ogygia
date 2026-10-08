@@ -22,5 +22,5 @@
   "at_channels": [{"id": "native", "label": "Native AT", "endpoints": ["console", "stdio", "socket"], "adapter": "w5200.at_interface:NativeATPort", "exclusive_group": null}],
   "host_defaults": {"numpad_arrangement": "phone", "rotation_controls": false, "rotation": 0, "save_state_directory": "savestates", "timing_mode": "auto", "native_poll_cache": true, "allow_any_input": false, "at_socket_host": "127.0.0.1", "at_socket_port": 0},
   "model_settings": {"example": "profiles/lg-w5200.json", "reference": "docs/devices/lg-w5200/configuration.md", "policy": "Model configuration validates hardware and compatibility overrides; host preferences cannot change these."},
-  "documentation": {"index": "docs/devices/lg-w5200/README.md", "runtime_evidence": "docs/devices/lg-w5200/runtime-discoveries.md", "shared": "docs/shared/README.md", "language": "docs/devices/lg-w5200/language-instructions.md"}
+  "documentation": {"index": "docs/devices/lg-w5200/README.md", "status": "docs/devices/lg-w5200/implementation-plan.md", "runtime_evidence": "docs/devices/lg-w5200/runtime-discoveries.md", "shared": "docs/shared/README.md", "language": "docs/devices/lg-w5200/language-instructions.md"}
 }

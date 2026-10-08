@@ -5,8 +5,10 @@ runs through the native filesystem, parser, DSP START/data/STOP/RELEASE route
 and existing synthesis endpoint. Bounded, image-checked native SEQ ringtone
 requests now remain enabled with explicitly approximate instruments; see
 [preview implementation and evidence](ot715-ringtone-previews.md). Supported
-IAL and VOX/Games requests also use their separate guarded endpoints. Unproved originating sound requests take original
-driver failure paths before allocating or publishing their sound messages.
+IAL and VOX/Games requests also use their separate guarded endpoints. Unsupported
+requests from admitted, checked callers take original driver failure paths before
+allocating or publishing their sound messages. Unproved callers and structural
+errors retain the strict native route.
 This is a deliberate temporary loss of unsupported audio, not a recovered
 hardware implementation or a successful DSP response.
 
@@ -16,7 +18,8 @@ event 190C and 1709 packing. A delivered generated unit can use the
 playback now completes through DATA and native cleanup in a fresh menu-held-C
 run. Virtual RF data repairs native cleanup; Home's later file request genuinely
 cancels its earlier cue before START. Selector 0
-and unproved selector 1 callers retain the existing key decline. This does not
+and selector 1 from other admitted callers retain the existing key decline;
+unproved callers remain strict. This does not
 admit the separate later generated-tone selector 44 or other event 1907 requests.
 
 Use `--no-sound-diagnostics` (or profile `sound_diagnostics=false`) to exercise
@@ -51,7 +54,8 @@ event `1916` from `03C02E78` is initialization completion, not a playback API.
 
 The exact native preview property `(0,6,3)` is allowed through event190F and its
 original cached-level consumer. Format1's ramp flag is zero; this path does not
-require the unknown170F ramp delay. Other unproved properties still decline.
+require the unknown170F ramp delay. Other unsupported properties from the
+checked property caller still decline; unproved callers remain strict.
 
 ## Startup and later SEQ allowance
 
@@ -64,11 +68,12 @@ the exact external image. Later SEQ requests, including Drum replays, use a
 separate descriptor-bound melody endpoint after startup acknowledgement.
 Supported IAL requests use the separate [original tone-register path](ot715-ial-tone.md),
 and supported original VOX/Games requests use their [guarded stream1 endpoint](ot715-vox-playback.md).
-Unproved forms remain declined. Each endpoint checks its original producers and
-ownership; SEQ approximate timbres and its provisional EOF playback epoch remain
+Unsupported forms from the checked stream caller remain declined. Each endpoint
+checks its original producers and ownership; SEQ approximate timbres and its
+provisional EOF playback epoch remain
 separate from VOX decoding and native file EOF.
 
-## Missing resources remain unknown
+## Scoped resources and remaining unknown fields
 
 **CONFIRMED:** `170C` is not another seven-byte key-tone row. Native
 `03C04196..03C041A2` reads one byte after obtaining a `.VOX` descriptor,
@@ -77,6 +82,10 @@ caches the low nibble;03C05272 tests its bit3 for alternate maximum-volume
 calibration. The VOX two-bit value cannot supply bit3. Neither extraction
 establishes the VOX codec or a transport mode.
 Supplying seven zero bytes would silently choose unproved behavior.
+Current [VOX resource guards](ot715-vox-resources.md) supply a single provisional
+zero byte to the established stream1 consumer, and the guarded SEQ header fallback
+also uses its zero low nibble. These narrow continuations do not admit other
+170C callers or establish physical option calibration.
 
 **CONFIRMED:** consumers `03C04E5E` and `03C054F4` read the `170F` byte as a
 volume-ramp delay for native event `1925`, timer unit3. It is not note/sample
@@ -115,9 +124,14 @@ complete fresh-reset validation separately exercises the real allocator.
 Whole-phone boot/game/persistence and packaged-build results belong to the
 final integration evidence, not this focused test result.
 
-## Native UI/game/persistence integration, October 5
+## Historical native UI/game/persistence integration, October 5
 
-With the current `timer0_board_clock=true` and `sound_diagnostics=true` defaults,
+These measurements predate current VOX/Games playback and the key-tone callback
+extensions. The recorded diagnostic decline and stopped strict run below remain
+evidence for that revision; see [VOX playback](ot715-vox-playback.md) and
+[key-tone lifecycle](ot715-key-sound-stream.md) for the subsequent admitted routes.
+
+With the then-selected `timer0_board_clock=true` and `sound_diagnostics=true` defaults,
 the fresh physical-key game runner passed original Killer Expo initialization,
 update/render execution and all digits 6/4/2/8/5, including the native projectile
 producer and committed input return. Disabled joystick movement also remained
@@ -132,7 +146,7 @@ and NOR route; the new process's original getters returned 1/4 and its native
 screen checked English. Source, configuration, protected NOR and external image
 checks passed. The corrected reader reobserves a transient missing menu during
 redraw; the preceding reader's tool exception is retained separately rather
-than counted as a successful run. Current reports are under
+than counted as a successful run. Those reports are under
 `artifacts/devices/alcatel-ot715/diagnostic-default-persistence-recheck-20261005/`.
 
 These successful UI/storage results validate bounded diagnostic decline, not
@@ -141,10 +155,12 @@ previously completed eight native START/CONTROL/DATA/RX/acknowledgement cycles
 and seven STOP/RELEASE cycles, then stopped at phase 17648/quanta 4856 when
 original `03CD85E4` returned from action 6 enqueue after the preceding endpoint
 was already acknowledged. The mailbox was empty; the prestart guard rejected
-unmodeled post-DATA replacement/arm ordering. That precise strict boundary
-remains unresolved, as detailed in [frame-timer evidence](ot715-frame-timer.md).
-Diagnostic mode declines those originating requests earlier and preserves all
-accepted startup, mailbox ownership, acknowledgement and lifecycle guards.
+unmodeled post-DATA replacement/arm ordering. That stopped boundary is historical;
+later [key-tone lifecycle evidence](ot715-key-sound-stream.md) establishes scoped
+native1918, callback STOP/cancellation and retained FIFO handling.
+At that checkpoint diagnostic mode declined those checked originating requests
+earlier and preserved all accepted startup, mailbox ownership, acknowledgement
+and lifecycle guards.
 Unproved callers and structural DSP failures still stop explicitly; this is not
 a blanket catch-and-continue policy for every future sound error.
 

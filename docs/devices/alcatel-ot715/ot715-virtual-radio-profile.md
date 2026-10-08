@@ -247,7 +247,8 @@ This establishes the virtual radio resource lifecycle repair. Fresh menu capture
 v16 separately completes the C cue's START/CONTROL/DATA, B7, acknowledgement,
 STOP, RELEASE and 1919 cleanup, with 2,999 finite nonzero PCM frames. That menu
 route retains the radio reference and is not a shutdown test. Complete power-off
-remains a separate validation boundary. Full regression
+was a separate boundary at this checkpoint; later [shutdown validation](ot715-shutdown.md)
+covers the original final transaction and power removal. Full regression
 is excluded at the user's request. The final source's selected publication,
 wake/release and RF retained-state group passes 88 tests with zero skips in
 55.13 seconds. It includes pending first C START save/load, both RF timing and

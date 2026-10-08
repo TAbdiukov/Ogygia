@@ -1,6 +1,6 @@
 # Names and the right softkey
 
-The reported Names crash was a host key-mapping problem. The upper-right
+The historical reported Names crash was a host key-mapping problem. The upper-right
 virtual button sent `Back`/raw 15. On the original home screen, its short
 release starts Voice Memo, where initialization reaches a null read at
 0x011F3ECE. The right softkey that opens Names is raw 21.
@@ -9,7 +9,7 @@ The default upper-right button reads **Back** and sends Soft2/21, which opens
 Names from the idle screen. Physical **F11** sends the same key; F3 cycles host save-state slots. **Clear / C**
 remains separately accessible beside the volume buttons and through Backspace;
 the legacy logical/config key name `Back` is retained so existing editor bindings and scripts still work.
-The default virtual keypad has 28 controls with the same number of rows.
+The default virtual keypad has 28 controls in ten rows.
 
 ## Original key evidence
 
@@ -29,7 +29,7 @@ executed instructions are stronger evidence. In the Names menu, resource
 0x06B7 maps both 21 and 15 to 0x2186 (Back), which explains why Clear sometimes
 appeared to act as the right softkey.
 
-The supplied report and fresh/saved-state probes reach the same Voice Memo
+The supplied report and fresh/saved-NVRAM probes reach the same Voice Memo
 instruction: `LDRB r1,[r1,#14]` with r1 zero. The constructor zeroes its newly
 allocated object, reads an as-yet-unassigned context field, and only later
 stores the incoming context there. CPU memset, jump-table dispatch, and
@@ -48,14 +48,15 @@ $env:W5200_FIRMWARE='C:\path\to\firmware.bif'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_names_firmware.py tests/test_display_input.py
 ```
 
-The runtime validator uses the default bindings and real SDL mouse/physical
+The runtime validator uses the default bindings and simulated SDL mouse and physical-scancode
 key events; it never substitutes phonebook UI or injects a semantic GUI event.
 Firmware and saved phone data remain external inputs. Regression tests skip
 when W5200_FIRMWARE is absent.
 
 
-Validation passed: 148 relevant checks including the new Names regression,
-with external firmware enabled. A separate copied-NVRAM run inserted the SIM
+The Names correction checkpoint on 2026-09-14 passed 148 relevant checks,
+including the new Names regression, with external firmware enabled. A separate
+copied-NVRAM run inserted the SIM
 through F9 and passed the same 18-callback sequence, three Names menu opens,
 and Search/Back/reopen comparisons. Neither run entered Voice Memo; the source
 NVRAM was unchanged. The test waits for the original next-key descriptor as

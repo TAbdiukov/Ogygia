@@ -49,7 +49,7 @@ meaning is unresolved. The mode selector at `03C03B74` uses base10 from
 `03C03492` creates logical request2A09. `03C034C0..03C034D0` selects stream1
 only for format2. It copies the retained shared scalar at `0307EBD0` into
 packet+20, but the VOX header does not establish its units or a SEQ tick rate.
-`03C03EC6 â†’ 03CD8938 â†’ 03CD8EEC` allocates native control and a504-byte ring.
+`03C03EC6 → 03CD8938 → 03CD8EEC` allocates native control and a504-byte ring.
 The two1024-byte staging buffers hold encoded resource bytes, rather than PCM.
 
 **VERIFIED OBSERVATION:** all aligned game frames use halfword0990, seven
@@ -84,8 +84,8 @@ mask1; its electrical accelerator function and endpoint inclusivity remain
 unknown. See [native memory-range evidence](ot715-memory-ranges.md).
 
 Native action8 at `03CC7CE0` publishes mailbox words
-`045D 0004 03FE A000` through `03CDB73C â†’ 00014ABC`, taking the pointer from
-that descriptor. The native queue completion at `03CC7CD8 â†’ 03C1E1D6` precedes
+`045D 0004 03FE A000` through `03CDB73C → 00014ABC`, taking the pointer from
+that descriptor. The native queue completion at `03CC7CD8 → 03C1E1D6` precedes
 selector027C/FF06. The current guarded adapter admits the established pointer
 setup and selector response; this is transport compatibility, not DSP code
 execution. Scalar4's DSP interpretation and how the DSP accesses that address
@@ -119,7 +119,7 @@ packet's high-byte count to be positive and below80, and sends through veneer
 packets and41 command2A packets. The original sender subsequently appends
 `0238 8000`. This establishes original upload framing, not instruction semantics.
 
-Every37 packet has inner_count=total_countâˆ’3 and a target word followed by
+Every37 packet has inner_count=total_count−3 and a target word followed by
 inner_count data words. **STRONG DEDUCTION:** these are DSP memory writes,
 consistent with the established0437 control templates, but the target memory
 space and patch effects are unresolved.
@@ -192,7 +192,7 @@ compressed or internal-DSP-ROM tables fall outside the search.
 
 Other **WORKING HYPOTHESES** remain possible: proprietary compressed voice,
 an altered standard codec packet order, or a compact non-speech parameter
-codec. The native command90â†’3C and fixed width do not discriminate them. The
+codec. The native command90→3C and fixed width do not discriminate them. The
 `.VOX` suffix does not establish Dialogic ADPCM, and interpreting bodies as
 SEQ notes contradicts the native transport route.
 

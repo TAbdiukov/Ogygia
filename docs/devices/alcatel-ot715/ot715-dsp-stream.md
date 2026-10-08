@@ -1,7 +1,9 @@
 # OT-715 first stream-control DSP transfer
 
-The exact-image OT-715 offline adapter accepts one observed, original eight-halfword
-batch after activation and the paired uninitialized-template omissions:
+The exact-image OT-715 startup adapter accepts one observed, original eight-halfword
+batch. The initial capture followed activation and paired uninitialized-template
+omissions; current native RF calibration has a separately guarded populated
+start route in the [virtual RF policy](ot715-virtual-radio-profile.md):
 
 ```text
 0437 0001 1CBA 0000  04F5 1458 0000 00FF

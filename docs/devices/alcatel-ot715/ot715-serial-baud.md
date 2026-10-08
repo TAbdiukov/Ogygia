@@ -45,7 +45,12 @@ queues or peripheral status. Unrelated serial-thunk calls remain native.
 Received bytes, UART transactions, interrupts and special modes are outside
 this data fallback; see [the separate serial device](ot715-async-serial.md).
 
-## Directory layout and retained diagnostics
+## Historical directory layout and retained diagnostics
+
+This section records the initial field extension in the separate `04000000`
+synthetic region. The current [factory directory](ot715-factory-resources.md)
+uses the virtual NOR tail at `03FFE014` and derives field pointers from its
+constructed records; the addresses below are historical.
 
 The byte occupies existing padding in the112-byte tag13 record. All subsequent
 record addresses, and all field pointers before131E, remain unchanged. The new
@@ -57,8 +62,9 @@ The known original131F initializer does not retain its resource pointer:
 `03C21312` calls the wrapper, `03C21316` immediately reads a byte intoR0, and
 `03C2131A..03C21324` converts it to a boolean stored at `0308431A`. The captured
 initialized RAM at the131E boundary contained no copy of the old pointer.
-A diagnostic continuation still must refresh the whole owned tag13 record and
-its record guards together; a fresh reset is the validation of normal startup.
+The recorded diagnostic continuation refreshed the whole owned tag13 record and
+its guards together. Normal operation requires Reset and new matching complete
+states after a factory-layout change; do not patch retained resource bytes.
 
 ## Validation
 

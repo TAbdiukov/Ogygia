@@ -45,7 +45,7 @@ existing model preferences, host file, then repeated host overrides.
 | `rotation` | `0` | Clockwise degrees: `0`, `90`, `180`, `270`; host D-pad directions follow the screen |
 | `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
 | `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
-| `native_poll_cache` | `true` | Boolean; enable OT's bounded native MMIO polling cache when the helper supports it |
+| `native_poll_cache` | `true` | Boolean; enable OT's guarded DSP/IRQ reads and repeated-store acceleration when the helper supports them |
 | `at_socket_host` | `"127.0.0.1"` | Numeric IPv4/IPv6 address; other addresses require explicit selection |
 | `at_socket_port` | `0` | Integer 0–65535; 0 allocates a free port |
 | `allow_any_input` | `false` | Boolean; opt in to direct typing through a model's evidenced character adapter |
@@ -87,7 +87,8 @@ headlessly. Elapsed pacing begins only after native frame-timer initialization;
 compare counters used by CPU calibration retain their guest-work domain. Explicit
 `--realtime` / `--deterministic` take precedence over the host file. Headless
 deterministic runs remain the regression reference. `native_poll_cache=false`
-keeps the slower observer path available for diagnosis. LG routes the timing
+keeps the slower observer path available for diagnosis, including the guarded
+IRQ reads and repeated stores. LG routes the timing
 preference through its existing pacing policy; its default behavior is unchanged.
 The polling cache is used only by OT-715.
 

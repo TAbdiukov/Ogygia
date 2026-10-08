@@ -33,8 +33,10 @@ fields describe compatibility work, not physical MHz. The half allowance is
 supported by repeated native boot stages and sustained game input; see
 [ringtone pacing](ot715-ringtone-pacing.md). Bare `VirtualClock()` retains the
 unit scale for component experiments; the phone profile chooses half explicitly.
-Archives must match the work rate. Earlier scale1 states require an explicit
-scale1 profile; loading must not retime their in-flight hardware or calibration.
+Archives must match the work rate and all other guarded board/transport policies.
+An explicit `cpu_work_scale=1` profile can match an older work-rate state only
+when its other policies remain compatible. Otherwise Reset and create new states;
+loading must not retime in-flight hardware or calibration.
 
 `timer0_board_clock` (boolean, default `true`) is a separate compatibility
 peripheral-domain selection. Timer0 follows existing board

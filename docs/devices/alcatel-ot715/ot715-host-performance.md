@@ -417,14 +417,14 @@ The raw counter conversions support separate clock domains:
   hour relationships strongly support `650/3` frame counts per timebase unit.
 
 Together these conversions imply approximately `49152/325` free-counter counts
-per frame. The compatibility board currently supplies only eight, because a
+per frame. That earlier compatibility board supplied only eight, because a
 frame is eight abstract phases and the free counter advances once per phase.
 That is a candidate **18.9046-fold relative-rate mismatch**. The captured
 4352-count wait corresponds to about132.8ms under the inferred counter units,
-but occupies544 current emulated frames. This does not establish real handset
+but occupied544 emulated frames at that checkpoint. This does not establish real handset
 startup duration; CPU throughput and other initialization work also matter.
 
-A proposed next investigation is an explicit OT compatibility free-counter
+A proposed next investigation at that checkpoint was an explicit OT compatibility free-counter
 ratio `6144/325` per abstract phase, accumulated with an integer remainder.
 It must leave the three `06009000/9100/9200` compare timers independent:
 native CPU calibration measures `0600910C`, not this free-running counter.
@@ -439,7 +439,9 @@ the original delay's wrap and nonwrap paths, actual calibration measurements,
 and an uninterrupted reset with native UI/card/timer activity. Keep this
 behavioral timing experiment separate from optimizations that preserve exact
 guest state and device ticks. Neither the ratio nor a poll-loop shortcut is
-part of the current performance changes.
+part of those performance changes. The subsequent [virtual-clock policy](ot715-virtual-clock.md)
+implements 6144/325 counts per board phase with a retained integer remainder;
+the eight-count comparison above is historical.
 
 ## Follow-up: remaining host cost, 2026-10-04
 

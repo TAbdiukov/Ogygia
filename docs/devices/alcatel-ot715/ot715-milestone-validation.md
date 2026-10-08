@@ -23,12 +23,14 @@ is used when these options are omitted. `--timeout` and `--max-quanta` bound
 each worker. Historical capture times are not success conditions.
 
 `--sound-diagnostics` selects the default diagnostic sound HLE; it declines
-unsupported requests through native API failure blocks and records them before
+unsupported requests from checked callers through native API failure blocks and records them before
 queue/DSP ownership. `--no-sound-diagnostics` exercises the strict native sound
 route. The setting is forwarded identically to every worker and recorded in
 the origin/report; UI/NOR success with diagnostic sound is separate from proving
 those missing tones or their native DSP lifecycle. The original startup score
-and its guarded action7/STOP/RELEASE remain enabled in both policies.
+and its guarded action7/STOP/RELEASE remain enabled in both policies. Current
+guarded SEQ/IAL/VOX playback also remains enabled; unproved callers and structural
+DSP errors stay strict.
 
 The game worker begins at the real reset vector. It observes the original
 qualified animation-end branch, the Home handler's caller-owned POP and committed

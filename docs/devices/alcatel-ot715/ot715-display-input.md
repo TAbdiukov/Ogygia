@@ -360,10 +360,14 @@ The host now exposes this as Back, also bound to Escape/Backspace; see
 [special-key evidence](ot715-special-keys.md) and the
 [host window](ot715-host-window.md).
 
-**UNKNOWN:** separate left/right soft-key identities, Send/End and text-deletion
-(Clear) semantics remain unproven. F1/F2 are unsupported. Runtime Power is not
-inferred from table code 25: the regular scanner never selects drive 4 and the
-original power callback is separate.
+At this original keypad-mapping checkpoint, separate soft-key, Send/End and
+text-deletion identities had not been established. Later [special-key evidence](ot715-special-keys.md)
+and the [current controls](README.md#controls-and-host-features) establish F10's
+Phone contact and C/Backspace for native Back, clear and held-C behavior. F2 is
+the shared host save shortcut; F1 has no OT phone binding. Separate left/right
+physical soft-key identities and a distinct End contact remain unknown.
+Runtime Power is not inferred from table code 25: the regular scanner never
+selects drive 4 and the original power callback is separate.
 
 The bounded startup resource `0x130D` selects native code `0x19` at table index
 4, so original query `0x03C0A9A4` tests drive 4/sense 0. Initialization

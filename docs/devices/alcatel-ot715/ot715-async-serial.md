@@ -62,8 +62,9 @@ asserts CTS/DSR at reset. Unsupported electrical behavior is not accepted.
 
 Complete states include registers, staged/active divisor, FIFOs, shifter,
 fractional deadlines, RX latch, modem lines and IRQ state. Host sockets are
-excluded. Successful reset/load retains the listener and disconnects its
-client, requiring a fresh connection. Old idle-only UART archives are rejected
+excluded. Successful Reset/load closes the host listener and client; reopen
+the desired [AT endpoint](../../shared/at-interfaces.md) afterward. Guest UART
+state restoration is separate from host endpoint attachment. Old idle-only UART archives are rejected
 with a configuration mismatch; persistent NOR files are unaffected.
 
 Raw-code evidence uses image SHA256

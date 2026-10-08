@@ -3,6 +3,9 @@
 This follow-up investigates the remaining start/stop noise after `4bda98c`.
 The external KK188451 image remains SHA256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
+The measurements below use the earlier triangle/tuning baseline. The later
+[IAL octave correction and pulse model](ot715-ial-tone.md) supersedes its pitch
+and steady-waveform observations; the sample-level host transition policy remains.
 
 ## Confirmed path and fault
 
@@ -11,11 +14,11 @@ The reported Firm is reproduced with catalogue entry `Film.IAL`, source
 Both execute the original ARM IAL interpreter and write the tone register;
 neither uses the SEQ/DSP preview path. Their original volume/style are 7/0,
 and neither contains a volume-change event. Full native-converted scores have
-63/60 notes respectively; current generated clip endpoints are already zero,
+63/60 notes respectively; the recorded generated clip endpoints were already zero,
 with no clipping. Mozart's fundamental reaches about 1,569 Hz, so its steady
 approximate triangle can legitimately sound brighter than Film.
 
-The remaining fault is the host's SDL channel fade. Installed SDL_mixer changes
+The remaining fault at that checkpoint was the host's SDL channel fade. The measured SDL_mixer changed
 gain once per callback: a 256-frame block at 22,050 Hz spans 11.61 ms. A nominal
 24 ms fade therefore creates abrupt amplitude steps inside an otherwise smooth
 note. The preceding volume fix prevented cumulative attenuation but could not

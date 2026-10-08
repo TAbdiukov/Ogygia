@@ -1,9 +1,13 @@
 # Game timing investigation
 
-Corsair and Stone Axe are designed around approximately **4–5 updates per
-second** during gameplay, before the time needed to process/draw each update.
-The observed 1–2 FPS is slower than their requested cadence. These are game
-update periods, not measured physical-handset FPS or the LCD refresh rate.
+Under the inferred `650/3` Hz timer rate, the original Corsair and Stone Axe
+delay tables request approximately **4–5 updates per second**, before the time
+needed to process/draw each update. The earlier 1–2 FPS measurements used the
+former timer/diagnostic defaults; the correction samples below reached
+2.80/2.27 FPS. These are recorded host measurements and inferred game update
+periods, not physical-handset FPS or LCD refresh rates. All test counts, package
+hashes and timings below belong to their development checkpoints; commands
+remeasure the current implementation.
 
 The original investigation found two compounding costs: the former 100 Hz
 host timer stretched the firmware's delays, and rendering/MMIO plus callback
@@ -67,8 +71,8 @@ The conversion strongly supports millisecond inputs and a timer rate of
 8 timeslots of 3/5200 second give one 60/13 ms frame. This physical interval is
 specified by [ETSI TS 145 002, section 4.3.1, page 19](https://www.etsi.org/deliver/etsi_ts/145000_145099/145002/13.01.00_60/ts_145002v130100p.pdf#page=20).
 The link between this software timer and GSM frame time is an inference from
-the firmware conversion and original frame/tick dispatch described in
-[gpio-runtime.md](gpio-runtime.md); a physical handset has not been measured.
+the firmware conversion and the original timer callback described in
+[native RTOS evidence](native-rtos-discoveries.md#safe-original-timerkey-callbacks); a physical handset has not been measured.
 The handoff left the physical timer frequency UNKNOWN. Its silence did not
 establish the subsequently chosen 100 Hz default as correct.
 

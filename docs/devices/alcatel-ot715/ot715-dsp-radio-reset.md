@@ -112,8 +112,8 @@ preserved copy `03093963` as zero. This is a **STRONG INFERENCE** explaining
 the absent resource owners, rather than evidence of a missed initialization
 event. The intended offline lifecycle still needs investigation. The existing
 [offline radio sleep evidence](ot715-offline-radio-sleep.md) already identifies
-configuration pointers that remain uninitialized on this route. Their causal
-initialization/scheduling boundary remains unresolved; a silent `0134`
+configuration pointers that remained uninitialized on this earlier route.
+At that checkpoint their causal initialization boundary was unresolved; a silent `0134`
 transport does not repair resource ownership. No ownership or callback values
 were supplied by the probe.
 
@@ -130,11 +130,13 @@ archive has the matching identity/configuration layout and a zero offset-`20`
 byte. This archive observation establishes retained data, not an in-flight
 message at Home.
 
-The [task resource profile](ot715-task-resources.md) explicitly supplies
+The earlier [task resource profile](ot715-task-resources.md) supplied
 `3024=0` as **TENTATIVE virtual policy**, not a recovered factory value.
 Its constructor separately copies the byte to `030B42EC`. Thus the native
-initializer's zero-nibble branch depends on current factory HLE data; it is
+initializer's zero-nibble branch depended on that factory HLE data; it is
 not evidence of a lost DSP response or a direct host write to `030B2F34`.
+The current [virtual RF profile](ot715-virtual-radio-profile.md) supersedes it
+with 3024=1 and original native resource opens; physical RF behavior remains unknown.
 
 Confirmed direct consumers support a bounded **STRONG INFERENCE** that this
 field describes radio band/capability configuration, rather than card presence
@@ -153,9 +155,10 @@ band mask or electrical calibration. The local SIM transport and existing
 offline DSP policy do not independently justify a nonzero RF capability byte
 or the missing tag-`20`/`21`/`22` configuration payloads. Setting a bit only
 to force their opens would introduce an unsupported hardware assertion.
-The next work is to recover those band/tuning records and their native handle
-ownership lifecycle, including a justified `3024` policy. No forced open,
-fabricated handle, skipped release or nonzero default is introduced here.
+The next work at that checkpoint was to establish band/tuning records and their
+native handle lifecycle. The later virtual RF policy documents its explicit
+nonzero selection, original opens and guarded approximate data. The historical
+probe itself introduced no forced open, fabricated handle or skipped release.
 
 The native long-key service `03C0A968` and `03C02D8C(1)` establish a key-tone
 request; the UI route separately selects an exit lifecycle. Home event `0E`

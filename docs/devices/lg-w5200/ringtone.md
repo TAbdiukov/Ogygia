@@ -1,5 +1,13 @@
 # Ring-tone cleanup compatibility
 
+The default `mmio.null_ringtone_store=true` policy allows the original
+Ring-tone handler to clean up after its observed file-service error. It does
+not supply ringtone files or establish ringtone playback. Use **F1 (Menu) →
+phone 7 (Fun & Tools) → phone 1 (My Folder) → phone 4 (Ring-tone)**, waiting
+for each menu; **F11** is the right softkey used for Back, while F3 cycles
+host save-state slots. The failed store described below is the strict-policy
+reproduction, and the recorded results belong to the 2026-09-14 checkpoint.
+
 Menu > Fun & Tools (7) > My Folder (1) > Ring-tone (4) reproduced the reported
 byte store to `0x0000040C` at Thumb PC `0x011D4168`, including with fresh NVRAM.
 The external image and reference C agree on the cleanup order; neither is
@@ -65,7 +73,8 @@ $env:W5200_FIRMWARE='C:\path\firmware.bif'
 The UI driver posts normal SDL scancodes and waits for original key descriptors,
 including the timed banner's temporary input lock. Its optional `--nvram` source
 is copied into isolated output storage; the source is preserved. Runtime images,
-phone data, logs and framebuffer captures stay outside Git.
+phone data, logs and framebuffer captures stay outside Git. Firmware-dependent
+checks skip without `W5200_FIRMWARE`; skipped checks are not passes.
 
 ### Observed results
 

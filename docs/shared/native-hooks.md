@@ -47,8 +47,8 @@ From the project directory:
 
 The default build script discovers an existing MSVC x64 compiler and linker.
 Alternatively, supply an already downloaded/extracted Zig executable explicitly.
-The portable build uses Zig 0.14.1, targeting `x86_64-windows-msvc` with `zig cc`
-and its `lld-link` subcommand:
+The recorded portable build used Zig 0.14.1. The builder targets
+`x86_64-windows-msvc` with `zig cc` and its `lld-link` subcommand:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/build_native_hooks.py --zig .\build\tools\zig-0.14.1\ziglang\zig.exe
@@ -61,6 +61,11 @@ installs a toolchain. The example path is an ignored local tool directory, not
 a compiler bundled with the emulator. An invalid explicit `--zig` path is an
 error even with `--optional`. Omitting `--zig` keeps MSVC discovery as the default;
 the packaging script can reuse a verified DLL previously built with either compiler.
+
+The packaging script's `-Zig` option selects the independent OT VOX decoder
+compiler. It does not pass that path to this observer builder; build the
+observer DLL explicitly first when using Zig for it. The VOX codec has its own
+library, ABI and source/output metadata; see [package builds](build-packages.md).
 
 The DLL needs no C runtime, Python headers, Windows SDK headers/libraries or
 Unicorn import library. Zig compilation explicitly disables standard include

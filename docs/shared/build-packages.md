@@ -7,6 +7,8 @@ installed `dist/w5200emu-MODE` directory as its collection destination.
 The script configures and self-tests the clean staged executable, copies its
 generated files into the existing installation, then self-tests the installed
 executable. Firmware, NVRAM and captures beside the installed EXE are retained.
+`-SkipRuntimeSelfTest` explicitly skips the staged and installed executable
+self-tests; report those checks as skipped when using that switch.
 If an older generated native-hook DLL is absent from the new package, that one
 DLL moves into the stage's backup directory so it cannot silently override the
 new package's Python fallback. No recursive deletion is performed.
@@ -17,6 +19,12 @@ that manifest to locate matching build inputs, rejects mismatches, and still
 audits every file in the installed directory. User-added firmware and captures
 there remain reportable; they are not silently exempted from package checks.
 
+`-NoInstall` stops after creating the complete clean stage and prints its path.
+It leaves the installed package and `latest-MODE.json` unchanged. For that stage,
+pass its printed package path and matching `work/w5200emu-MODE` path explicitly
+to the verifier. An existing default manifest still describes the previous
+installation.
+
 To audit the actual clean deliverable separately from those user-added files:
 
 ```powershell
@@ -24,11 +32,17 @@ $taskBuild = Get-Content build/package-staging/latest-release.json | ConvertFrom
 .\.venv\Scripts\python.exe scripts/verify_packages.py release --package-dir $taskBuild.package_dir --build-dir $taskBuild.build_dir --input C:\firmware\phone.bif --require-runtime-pass
 ```
 
-The runtime audit requires a corresponding fresh external-firmware run captured
-in `artifacts/devices/lg-w5200/release-interactive` (or `debug-interactive`). Supply all relevant
-external firmware/reference inputs with repeated `--input` arguments when
+The verifier's runtime audit is LG-specific and reads captures from
+`artifacts/devices/lg-w5200/release-interactive` (or `debug-interactive`). Prepare
+a corresponding fresh external-firmware run before auditing; the verifier does
+not launch firmware or establish the freshness of an existing capture folder.
+Supply all relevant external firmware/reference inputs with repeated `--input`
+arguments when
 checking a deliverable for accidental inclusion. Staging does not weaken the
 content, build-input, documentation or executable-identity checks.
+
+This 400-quantum LG audit does not validate OT behavior. Separate device validators
+record OT and multi-device package scenarios with their own scope and results.
 
 Staging regression tests exercise real PowerShell merge/backup operations,
 matching and invalid manifests, and deliberate prohibited-file fixtures.
@@ -39,5 +53,12 @@ its identity metadata. Pass `-Zig C:\tools\zig.exe` for an existing compiler
 when no verified cached decoder is present. The decoder builder downloads
 nothing. The package includes exact source under `src/ot715/native`, its builder
 under `scripts`, and upstream notices under `licenses/gsm-codec-lib`.
+
+The `-Zig` packaging option selects the VOX compiler. To build the optional
+CPU observer helper with Zig, run its [separate builder](native-hooks.md#building)
+first; packaging reuses the verified observer DLL. Without a cached VOX library,
+the Windows package build needs an explicit VOX compiler even if MSVC is
+available for the observer helper.
+
 The runtime self-test also decodes a synthetic GSM-HR frame without firmware.
 See [VOX playback](../devices/alcatel-ot715/ot715-vox-playback.md) for scope.

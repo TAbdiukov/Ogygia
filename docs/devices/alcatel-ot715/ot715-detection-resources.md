@@ -86,7 +86,9 @@ Negative tests cover other sample pairs, other selectors, strict mode,
 unsupported upper bounds, modified native code or metadata, wrong callers,
 wrong ordering, altered pointers and changed output context. Selectors0,1
 and4 execute their unchanged native paths without borrowing threshold
-authorization; selector2 still stops at unknown resource116B.
+authorization. Selector2 without a cable still stops at unknown116B; the
+optional [wired accessory profile](ot715-serial-accessory.md) admits its separate
+116B/116A caller and sample history.
 
 These are bounded integration checks. Full reset progress and the next
 actual blocker are recorded independently in [OT715_STATUS.md](../../../OT715_STATUS.md).

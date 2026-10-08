@@ -8,7 +8,9 @@ scale editor consumes its own typing. Console text belongs to the AT console.
 The shared host preference `allow_any_input=true` enables the same original
 producer at startup; a host file or override takes precedence over LG's existing
 `input.allow_any` setting. The shared toggle is available to every phone, while
-each machine must supply its own evidenced character adapter.
+each machine must supply its own evidenced character adapter. To enable it
+on launch, use `--host-set allow_any_input=true` or the LG model setting
+`--set input.allow_any=true`.
 
 Characters go to the original firmware; a field can ignore or reject characters
 that are inappropriate there. The tested SMS compose screen accepts `WwЖé!`.
@@ -22,28 +24,28 @@ other documented phone controls retain their native mappings.
 
 ## Original semantic character mechanism
 
-The original physical producer `sub_4C678` emits task64 event `0x1A01` with a
+The original physical producer `sub_4C678` emits task 64 event `0x1A01` with a
 handset matrix code. `sub_1BFCA4` truncates that code to eight bits and indexes a
-keymap. Passing ASCII87 there is **not** a way to type W.
+keymap. Passing ASCII 87 there is **not** a way to type W.
 
 The original input method instead calls `sub_1BF080(u16 character, u8 action)`.
 It allocates a four-byte semantic event `0x2309`, writes the character and action,
 appends it to the original GUI-local queue using `sub_27F9C`, updates the
-original resource notification, and sends the original task72 notification.
-Committed text uses action1, once per character. The original simple text
+original resource notification, and sends the original task 72 notification.
+Committed text uses action 1, once per character. The original simple text
 widget `sub_130004` distinguishes characters from commands using the reserved
 range above and invokes its own insertion/replacement routines. The SMS editor
 also consumes the semantic event through its original handlers.
 
 The emulator invokes this evidenced producer only at the entry to original
-GUI dispatch `sub_1428C0`, on task64's own safe native stack, after matching
+GUI dispatch `sub_1428C0`, on task 64's own safe native stack, after matching
 instruction signatures. A pending native layout/input-method transition delays
 injection. The callback saves the complete CPU context and restores it only
 on the same TCB and stack pointer. A timer callback suspended on a different
 TCB keeps its independent saved context. Calls from another task, a native
 critical section, HLE scheduling, or the middle of a GUI operation are deferred.
 The host does not edit text buffers, widgets, glyphs, or firmware instructions.
-The queue is bounded at256 characters; disabling the option cancels text that
+The queue is bounded at 256 characters; disabling the option cancels text that
 has not entered the guest and lets an active original callback return normally.
 
 The snapshot `text_input` records queued/completed/rejected/cancelled counts.
@@ -62,5 +64,5 @@ It then exercises case, Cyrillic, an accented letter and punctuation.
 
 The script saves the original blank editor, W frame, final sample frame, host
 window and validation JSON. `tests/test_text_input_firmware.py` runs it when
-`W5200_FIRMWARE` supplies an external image; otherwise it explicitly skips.
+`W5200_FIRMWARE` supplies an external image; otherwise it explicitly skips. A skip is not a pass.
 Simulated SDL events do not claim a person pressed a physical keyboard.

@@ -89,6 +89,8 @@ does not write the firmware's analog gauge cache.
 The original descriptor table `03C46BAC` maps logical battery samples 0/1 to
 hardware ADC channel 0 and logical ID sample 5 to channel 2. The machine may
 couple this profile to explicit serial-device samples `{0:800, 2:128}`.
+The current phone also supplies [channel6=1023](ot715-adc-channel6.md), and
+channel7=1023 only for the optional [wired cable](ot715-serial-accessory.md).
 Other channels remain unknown. The serial ADC still requires the original
 start transaction, elapsed conversion time, ready polling and result read;
 these resource records do not generate a hardware completion.

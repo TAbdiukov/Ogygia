@@ -66,8 +66,10 @@ zero read for unknown status registers. `C320` remains a separate blocker.
 The `aux_serial` trace category includes configuration reads/writes, provisional
 reset reads, empty event observations and rejected transactions with caller
 context. Snapshots expose retained values, written registers, event reads,
-pending events and blocked accesses. There is no timer-driven serial completion
-or resource/CPU HLE in this module.
+pending events and blocked accesses. Without a local card backend there is no
+timer-driven serial completion. Attached-card deadlines and receive events belong
+to the separate [SIM transaction policy](ot715-sim-serial.md); no resource/CPU
+HLE is implemented by this serial module.
 
 ## Validation
 

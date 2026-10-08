@@ -55,6 +55,7 @@ successful persistent settings update.
 Both fields exist only in `ot715.factory_resources` and require the existing
 OT-715 fallback, enabled by default. LG configuration, loaders, flash, timing
 and callbacks are unchanged. `--no-factory-resource-fallback` selects strict
-OT-715 execution, which still diagnoses the missing factory directory. The next
-unsupported dependency is analog calibration
-starting at `1100`; see [current status](../../../OT715_STATUS.md).
+OT-715 execution, which still diagnoses the missing factory directory. The
+recorded bring-up run next stopped at analog1100. That historical dependency is
+now covered by [analog resources](ot715-analog-resources.md) and
+[virtual factory calibration](ot715-virtual-battery.md); see [current status](../../../OT715_STATUS.md).

@@ -109,8 +109,10 @@ across audio buffers without running Python or advancing guest time. Muting,
 rest, retune and disable release or replace the owned host channel. Cancellation
 follows the original disable write rather than an earlier HLE stop. Finite
 headless captures remain deterministic and unchanged. Missing helper support is
-reported explicitly and retains finite playback. The filtered triangle,
-per-note phase reset and short host gain ramps remain approximations.
+reported explicitly and retains finite playback. That pacing checkpoint used
+the filtered triangle; the later [IAL pulse model](ot715-ial-tone.md) replaces
+its steady waveform without retiming native note counts. Waveform, per-note
+phase reset and short host gain ramps remain approximations.
 
 ## Final measured configuration
 
@@ -118,8 +120,9 @@ The selected compatibility allowance is `cpu_work_scale="1/2"`, or500/3000
 requested low/high instructions per board phase. The sixfold relationship,
 peripheral time and native calibration remain separate. It passes the original
 baseline7/new1 calibration within its eight-count tolerance; that is not
-independent evidence for a physical CPU clock. Existing scale1 checkpoints
-require an explicit matching configuration; persistent NOR is unaffected.
+independent evidence for a physical CPU clock. Earlier `cpu_work_scale=1`
+checkpoints require that explicit work rate and all other matching board/transport
+policies; persistent NOR compatibility alone does not make an archive loadable.
 
 Quiet fresh-reset trials use the same final implementation, original NOR,
 local SIM, bounded elapsed mode, optimized Python, no work meter or profiler,

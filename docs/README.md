@@ -1,12 +1,14 @@
 # Emulator documentation
 
-Start with the current guide for the component or device below. Each guide uses
-the same sections: status and scope, run and configuration, controls and host
-features, validation and limitations, and an evidence index.
+Start with the current guide for the component or device below. The project,
+shared and device guides use the same sections: status and scope, run and
+configuration, controls and host features, validation and limitations, and an
+evidence index.
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
 - [Shared emulator](shared/README.md): architecture, host preferences, save states, acceleration and packaging.
+- [LG implementation status](devices/lg-w5200/implementation-plan.md): supported routes and compatibility boundaries.
 - [OT current status](../OT715_STATUS.md): supported routes, compatibility policies and open issues.
 - [Historical releases](releases/v0.1.0.md): the builds and validation recorded at publication.
 

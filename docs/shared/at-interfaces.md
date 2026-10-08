@@ -60,6 +60,12 @@ console window. Missing or incompatible handles report an error; launch from cmd
 PowerShell or Python if no terminal is available. LG `--at-script` remains a diagnostic
 script path and cannot share its channel with a live endpoint.
 
+LG's retired `at.enabled` model setting and `--set at.enabled=...` override
+are no longer accepted. Select `--at-console native`, `--at-stdio native` or
+`--at-socket native=HOST:PORT` instead. The narrow compatibility allowance for
+historical [LG save states](save-states.md) does not restore this model setting
+or start an endpoint.
+
 `--at-socket CHANNEL` uses saved bind/port preferences; `CHANNEL=PORT` uses
 the remembered address (loopback by default) with an explicit port. An optional
 byte-only client is `python examples/at-client.py PORT`. Port `0` allocates a free port;
@@ -119,11 +125,12 @@ guest hardware remain guest state. Disabling closes the listener and connections
 Failure to bind a port leaves no live endpoint; failed multi-channel CLI startup
 rolls back endpoints opened by that request.
 
-Reset, cable attach/detach, SIM-triggered OT restart and successful state loading close all AT
-endpoints and leave them Off. Their numeric settings remain available; explicitly
+Successful reset, cable attach/detach, SIM-triggered OT restart and state loading
+close all AT endpoints and leave them Off. Their numeric settings remain available; explicitly
 open them again after the transition. Host commands and terminal input are not
 replayed into the replacement guest. A failed state load retains the live guest
-and its endpoints. Save states contain guest UART FIFOs, timing, IRQ and active
+and its endpoints. A refused reset likewise retains them. Save states contain
+guest UART FIFOs, timing, IRQ and active
 native message work, but exclude the manager, sockets, windows and host staging.
 Saving alone leaves the endpoint running. Device handoff and shutdown close
 endpoints before retiring the current process. Phone NVRAM is separate.

@@ -70,7 +70,10 @@ investigation; no readiness bits or universally successful responses are
 fabricated. This establishes the immediate producer of the second view, not
 the full real-device discrepancy. The provider callbacks also require common
 readiness bits `(mask & 7C) == 7C`; the captured callbacks carried `FD`.
-The producer and timing of that shared notification have not yet been witnessed.
+The producer and timing of that shared notification were not witnessed in this
+capture. The later [startup-readiness investigation](ot715-startup-readiness.md#late-native-readiness-producer)
+follows its native provider/common-readiness producer and the separate
+[Timer0 wake ordering](ot715-startup-readiness.md#timer0-domain-and-native-wake-ordering).
 
 See [startup measurements](ot715-boot-measurement.md),
 [clock constraints](ot715-clock-calibration-evidence.md) and

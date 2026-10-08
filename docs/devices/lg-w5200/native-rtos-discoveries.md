@@ -1,5 +1,10 @@
 # Native RTOS and callback runtime discoveries
 
+The validated LG image runs its copied native RTOS. This page records the
+observed ABI and checked callback boundary used by the current model; standalone
+resident HLE is [a separate fallback](hle-kernel.md). Counts and timed test
+results below are historical discovery checkpoints, not the current suite total.
+
 ## Copied firmware provides the kernel
 
 The runtime image contains the task, queue, pool, semaphore, and scheduling implementations copied into SRAM. The old decompiler's wrapped FFFE branch targets relocate as `(machine.code_base + old_target) & 0xffffffff`. The observer in `src/w5200/native_rtos.py` records execution at those addresses; it does not replace their behavior.
@@ -61,7 +66,13 @@ Normal task execution has signed state byte +0 equal to 1. Native dispatch sets 
 - Thumb pointer 0x01028989: original timer delta callback (file offset 0x28990).
 - Thumb pointer 0x0104C671: original logical key helper (file offset 0x4C678).
 
-Targets derive from `machine.code_base`, so the corrected payload mapping applies. Tick calls the native semaphore signal; key calls the original allocator and send wrappers. Application logic and message construction remain guest code.
+The callback targets use the configured legacy analysis code addresses minus
+`firmware.payload_offset`; the default profile therefore yields the two Thumb
+pointers above. Native observer and instruction-fingerprint addresses resolve
+through `machine.code_base`. These conventions are distinct when changing the
+image base; see [address conventions](configuration.md#address-conventions).
+Tick calls the native semaphore signal; key calls the original allocator and
+send wrappers. Application logic and message construction remain guest code.
 
 Start is deferred unless a real current task exists, task 64 has been created, native mode is ordinary task mode, both native nesting depths are zero, the deferral flag is clear, CPSR FIQ is unmasked, and the firmware-defined task stack has configured spare room. Tick additionally checks the timer semaphore type. Key validates the firmware destination byte at 0x08007FCC against the configured destination task.
 
@@ -82,7 +93,8 @@ The firmware allocates four payload bytes although only three bytes are semantic
 
 The callback mechanism is an emulator policy, not a claim about historical keyboard interrupt wiring. It intentionally defers during native idle/dispatch mode zero; a machine that remains there with every task blocked would need a separately evidenced native interrupt/idle wake path. It must not be bypassed by pretending the scheduler stack belongs to an active task.
 
-`tests/test_native_callbacks.py` passed both tests with the supplied runtime image, including native yield/resume, complete CPU restoration, and both documented key messages (`2 passed in 1.73s`). The original-image test is optional through `W5200_FIRMWARE`; no firmware is embedded.
+At the initial native-callback checkpoint, `tests/test_native_callbacks.py` passed both tests with the supplied runtime image, including native yield/resume, complete CPU restoration, and both documented key messages (`2 passed in 1.73s`). Original-image checks require `W5200_FIRMWARE` and skip when it is unset;
+skipped checks are not passes. No firmware is embedded.
 
 ## Shared handshake is read once
 

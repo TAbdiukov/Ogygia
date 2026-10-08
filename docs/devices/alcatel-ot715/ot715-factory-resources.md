@@ -41,7 +41,8 @@ payloads and original 1002 metadata, with 13/33 fields; see
 [the virtual RF profile](ot715-virtual-radio-profile.md). Other needed tags use minimal kind
 `0x1000` records, including the two-row virtual clock tag `0x19`. Tag `0x11`
 supplies bounded [analog and battery data](ot715-analog-resources.md); tag
-`0x17` supplies two optional-control booleans. Tag `0x1A` supplies only its
+`0x17` supplies guarded native sound/tone/key parameters and two optional-control
+booleans. Tag `0x1A` supplies only its
 bounded panel field `1A00`.
 Unmodeled fields are blocked before both native getter and length lookup;
 zero storage reserved in a payload is not a usable default. The guard identifies
@@ -53,6 +54,7 @@ The deliberately limited values are:
 
 | IDs | Provisional value and evidence |
 | --- | --- |
+| `100E` | Zero feature bits for admitted mode11 / VOX mode12 consumers with the feature already inactive; other contexts remain guarded. See [sound parameters](ot715-sound-resources.md) and [VOX resources](ot715-vox-resources.md). |
 | `100F`, `1010` | Zero halfwords copied into peripheral configuration by native `03C0AD1C`; electrical defaults remain unknown. |
 | `1100`, `1101`, selected `11xx` | Explicit virtual-battery anchors, four-row threshold tables, seven-point gauge and ID band limits. Original conversion and classification execute; these are not recovered electrical calibration. See [analog evidence](ot715-analog-resources.md). |
 | `1107` | Four zero battery-type flag bytes, restricted to three verified native load sites. Original analog and error decisions remain active. See [startup flag evidence](ot715-analog-startup-flags.md). |
@@ -61,26 +63,33 @@ The deliberately limited values are:
 | `111E`, `111F` | Virtual filter weights25 in their original byte/halfword extents; original weighted ADC math executes.111E is restricted to its newly observed native consumer. No physical time constant is claimed. See [battery evidence](ot715-virtual-battery.md). |
 | `1151` | Virtual upper margin4350mV above the unchanged full4200mV gauge point. Original equality/voltage-status semantics execute; this corrects the prior virtual full/upper equality that selected native reason42. See [battery evidence](ot715-virtual-battery.md). |
 | `1159`, `114E` | Four provisional zero control bytes and a zero interval, restricted to the original state-one consumers. Native control transmission and no-submit logic execute. See [analog control evidence](ot715-analog-control.md). |
+| `1163`, `1161`, `1169` | Lower bounds1024 for the exact native selector3/two-sample1023 classifier; upper bounds stay unprovided. See [detection thresholds](ot715-detection-resources.md). |
+| `116A`, `116B` | Only with the optional virtual wired cable: exact selector2 bounds1023 for native accessory classification. See [wired accessory](ot715-serial-accessory.md). |
 | `116C`, `116D` | Pointer-only opaque threshold and u16 zero period. The native zero-period branch disables an optional analog watcher; semantic threshold consumption remains blocked. Only the bounded original integrity scan may read its bytes. See [watcher evidence](ot715-watcher-resources.md). |
-| `1200`â€“`120A` | Zero values and masks; the early consumer uses zero masks to skip optional controller updates. |
+| `1200`–`120A` | Zero values and masks; the early consumer uses zero masks to skip optional controller updates. |
 | `120B` | Zero byte, explicitly provisional; later consequences remain unresolved. |
 | `120C` | Zero halfword; the immediate boot consumer treats its first byte as a boolean and accepts only one as true. |
 | `1300` | Aligned u32 zero reserves no filesystem capacity. Original accounting and NOR protection remain active. |
 | `1301`, `1302` | `01` enables the native power-key source capability; `00` clears the other optional source bits. The physical contact and latch are still required; see [startup evidence](ot715-startup-power.md). |
 | `1303`, `1304` | Complete six-byte digital-output profile `00 01 FF 00 00 01` and exclusive count `02`. Original bounds, message/timer requests and off/on stores execute; physical output identity remains unknown. See [output profile evidence](ot715-output-resources.md). |
 | `1308` | One byte `60` selects a provisional 60-minute calendar-save interval; due and forced saves retain native control flow. See [calendar/storage evidence](ot715-calendar-storage-resources.md). |
+| `1309`, `130A` | Provisional native SIM idle delay5/unit3; original timer allocation, expiry and message delivery execute. See [SIM idle timers](ot715-sim-idle-resources.md). |
+| `130B` | Only with the optional virtual wired cable: selector7 for the original UART0 fixed-baud caller. See [wired accessory](ot715-serial-accessory.md). |
 | `130C` | One positive byte `01`, restricted to the original state-one display-event1302 producer and native timer argument path. Unit3 converts it into three software-timer ticks; the factory magnitude and physical period remain unknown. See [deferred display timer evidence](ot715-display-timer-resource.md). |
 | `130D` | Logical key byte `19` selects an original matrix-table entry. Native scans still distinguish held/released contacts; no key event is forced. See [startup-key evidence](ot715-startup-key-resource.md). |
-| `130E`â€“`1314` | Startup-only stream configuration: optional ring and second pass disabled, record capacity 132 within native bounds. Four unknown parameters permit the verified initializer copy only; active processing consumers trap. See [stream evidence](ot715-stream-resources.md). |
+| `130E`–`1314` | Startup-only stream configuration: optional ring and second pass disabled, record capacity 132 within native bounds. Four unknown parameters permit the verified initializer copy only; active processing consumers trap. See [stream evidence](ot715-stream-resources.md). |
 | `131A`, `131B`, `131C` | One-byte tuple `0,1,0`, copied from the native reset/recovery helper. Original code packs it into control halfword eight; physical selector meanings remain unknown. See [controller-selector evidence](ot715-range-resources.md). |
 | `131D` | Zero bitfield disables an optional display-message copy and retains the other consumer's native condition. See [flag evidence](ot715-resource-flags.md). |
+| `131E` | Selector7 for the original UART1 setup caller, distinct from wired130B. See [baud field](ot715-serial-baud.md). |
 | `131F` | Zero byte selects the native branch that sets `0308431A` to one. |
 | `1417` | Zero byte selects the first compiled configuration; bootstrap clamps other selector values to zero. |
+| `1401` | Guarded invalid64-byte block selects original checksum-failure/default stores; no physical DSP calibration is recovered. See [DSP factory block](ot715-dsp-factory-block.md). |
+| selected `1700`, `1702`–`170C` | Scoped voice modes0/2, SEQ/key modes10/11, VOX mode12 and IAL mode25 gain; provisional key rows, corrected IAL tuning and guarded SEQ/VOX option continuations. Unknown modes/columns stay strict. See [sound fields](ot715-sound-resources.md), [emergency audio](ot715-emergency-audio.md), [IAL](ot715-ial-tone.md), [C cue](ot715-c-key-sound.md) and [VOX](ot715-vox-resources.md). |
 | `170D`, `170E` | Zero bytes select native optional-control branches in `03C027D6`; no ready/status value is supplied. |
-| `1900`â€“`1903` | Two virtual clock rows, an aligned retained word, one client-to-class entry and a four-byte initial-selection structure. The [clock-resource evidence](ot715-clock-resources.md) gives exact lengths, native consumers and guards. |
+| `1900`–`1903` | Two virtual clock rows, an aligned retained word, a nine-byte guarded client map for indices0/5/6/8 and a four-byte initial-selection structure. The [clock-resource evidence](ot715-clock-resources.md) gives exact lengths, native consumers and guards. |
 | `1A00` | Aligned 24-byte panel configuration with one level and one flat interpolation point. Optional-event words, metadata and packed controller fields are provisional zeros. See [native panel evidence and guards](ot715-panel-resources.md). |
 | `2000`–`200C`, selected `21xx` | Exact original field extents with virtual coefficients, empty-binding sentinels and header-inclusive one-word lists. Native RF opens, allocation and copies execute. No physical RF calibration is recovered. See [virtual RF data and transport](ot715-virtual-radio-profile.md). |
-| `3001`â€“`3032` (49 consumed fields) | Bounded native task configuration with explicit positive intervals, capacities and encoded capabilities. `3030` permits its known constructor copy only; unknown consumption traps. See the complete [task-resource values and evidence](ot715-task-resources.md). |
+| `3001`–`3032` (49 consumed fields) | Bounded native task configuration with explicit positive intervals, capacities and encoded capabilities. `3030` permits its known constructor copy only; unknown consumption traps. See the complete [task-resource values and evidence](ot715-task-resources.md). |
 
 Tag `31` is not synthetic: its complete original compiled record already exists
 at `03C00A14`. The virtual directory's final link lets native lookup reach it.
@@ -93,11 +102,13 @@ existing compiled metadata at03F0C174. No tag22 data, descriptor or getter
 result is replaced. The original first byte 07 is retained; its physical meaning
 has not been established.
 
-Tag `19` permits only the native unchanged-selection path: requested tuple,
-current tuple and current maximum class must all be zero. Cached client-map
-access is limited to client zero; chooser and helper guards prevent unknown
-classes or pointers from bypassing the getter bounds. No nonzero clock mode,
-frequency multiplier or guessed calibration table is enabled.
+Tag `19` permits native transitions between virtual classes0/1 using the two
+bounded rows; the original selector write changes the CPU work ratio. Client
+mappings0/5/6/8 select class1. Clients6/8 require their exact native activation
+paths, and client5 additionally requires original VOX stream1/index4 ownership.
+Other clients, malformed tuples, unknown CPU selectors and source/mode bit8000
+remain strict. The older zero-only selection policy is superseded; see
+[clock resources](ot715-clock-resources.md) and [VOX clock admission](ot715-vox-resources.md).
 
 The virtual calibration header validates the complete data-backed payload;
 it does not represent recovered measurements or working cellular hardware.
@@ -105,19 +116,18 @@ Original validity checks, error branches and reporting remain active.
 HLE reads are traced under `hle`; startup also announces the enabled fallback
 under `bootstrap`. Its snapshot reports activity and consumed resource IDs.
 
-The integrated firmware run starts at real reset, opens the required resources,
-completes the bounded serial writes and original timer calibration, and completes
-native clock initialization `03C023D4`. Its call to `03C02604` takes the original
-unchanged-selection path. The native storage unlock loop and panel initializer
-now also complete; `03C1A374` returns zero to `03C1C944`. Calendar and filesystem
-initialization subsequently complete through their original paths. The bounded
-analog initializer subsequently completes with the explicit
-virtual battery profile; native serial requests acquire delayed ADC samples
-for its ID and battery channels. Original revision and frame-snapshot code
-also executes through the optional offline [DSP boundary](ot715-dsp.md).
-Original RTOS task creation and context dispatch have now been observed.
-Original filesystem metadata programming now succeeds in the bounded data
-partition; code, resources and virtual factory data remain protected.
-This establishes bounded boot progress, not working phone UI, nonzero clock
-switching or correct factory calibration. Current validation and milestones
-are recorded in [OT715_STATUS.md](../../../OT715_STATUS.md).
+### Historical integrated bring-up checkpoint
+
+The initial integrated run started at real reset, opened the required resources,
+completed bounded serial writes and timer calibration, and reached native clock
+initialization `03C023D4`. Its call to `03C02604` took the unchanged-selection
+path. The native storage unlock and panel initialization completed;
+`03C1A374` returned zero to `03C1C944`. Original calendar/filesystem paths,
+analog ID/battery sampling, the offline [DSP boundary](ot715-dsp.md), RTOS task
+creation/dispatch and data-partition metadata programming were observed.
+Code, resource and virtual factory ranges remained protected.
+That checkpoint established bounded boot progress; it did not yet validate a
+working phone UI, nonzero clock switching or coherent factory calibration.
+Subsequent implementations and validation are recorded in
+[OT715_STATUS.md](../../../OT715_STATUS.md), including the current clock and
+virtual battery policies.

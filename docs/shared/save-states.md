@@ -20,6 +20,15 @@ firmware identity, backend/version and configuration identity. It contains no
 pickled objects; JSON data is never imported or evaluated as host code. Memory
 blobs necessarily include the original guest ARM/Thumb instructions.
 
+The configuration identity is model-specific. Host presentation and output
+paths are retained from the active session rather than restored from the
+archive. LG's identity excludes display geometry, numpad/binding preferences,
+NVRAM path/mode and playback volume, but still includes its native direct-typing
+setting. OT identifies device work/timing and compatibility policies; host
+presentation preferences are reapplied after successful loading. An archive's
+captured native LCD/application geometry remains guest state and is distinct
+from the host scale or rotation.
+
 State coverage includes mapped non-MMIO storage, CPU registers and all ARM
 banked registers/SPSRs, backend CP15 state, device queues, timers, NOR, SIM,
 active native callbacks and resident HLE kernel objects. The machine rebuilds

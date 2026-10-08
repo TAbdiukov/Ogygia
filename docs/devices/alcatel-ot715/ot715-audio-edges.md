@@ -8,8 +8,10 @@ Firm problem is the catalogue's `Film.IAL`, source `90A3A316`, address
 This is the native ARM tone interpreter, not the polyphonic DSP/SEQ path.
 
 The subsequent [sample-level transition correction](ot715-sample-transitions.md)
-replaces the coarse live SDL fades described below; the earlier measurements
-remain historical evidence.
+replaces the coarse live SDL fades described below. The later
+[IAL tuning and pulse model](ot715-ial-tone.md) also corrects the octave and
+replaces this triangle baseline. Frequencies and PCM measurements below apply
+to the recorded earlier renderer, not the current sound model.
 
 ## Confirmed cause
 

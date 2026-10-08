@@ -44,12 +44,19 @@ MHz claim. Auto timing uses elapsed time in a window and deterministic time
 headlessly. See [virtual-clock policy](ot715-virtual-clock.md) and
 [shared host settings](../../shared/device-contracts.md).
 
+The default output directory is `artifacts/devices/alcatel-ot715/latest`, and
+default persistent phone storage is its `ot715.nv`. Changing `--output` therefore
+selects a different default storage file; use `--nvram` to keep storage independent
+of captures. Headless runs default to a 10,000-quantum budget; windowed runs have
+no default quantum limit. `--max-quanta` selects an explicit budget.
+
 `--no-factory-resource-fallback` selects strict bring-up; `--no-auto-power-on`
 disables the guarded virtual power-key action. `--no-sound-diagnostics` selects
 strict sound handling while retaining the separate factory profile. `--mute`
 and `--volume` control host presentation. Supported original startup/SEQ/IAL/VOX
-requests remain enabled with normal diagnostics; unsupported requests take checked
-native error paths and are logged to `sound-errors.jsonl`.
+requests remain enabled with normal diagnostics. Unsupported requests from checked
+callers take native error paths and are logged to `sound-errors.jsonl`; unproved
+callers and structural DSP errors remain strict.
 
 ## Controls and host features
 
@@ -86,7 +93,8 @@ the session; JSON `"enable_cyberpoint": true` enables it at launch. See
 **Interface → Wired AT → Attach cable and reset…** enables the separate native
 UART0 accessory route before opening Console, command-line or socket input.
 Wait for boot before sending commands. Endpoint requests at launch also attach
-the virtual cable; it is exclusive with Infrared, and Reset/load closes endpoints.
+the virtual cable; it is exclusive with Infrared, and successful Reset/load closes
+endpoints. Refused Reset or failed state validation retains the live endpoints.
 Identification commands are validated; arbitrary modem services are not. See
 [wired AT/Infrared guidance](ot715-infrared-at.md) and
 [shared AT interfaces](../../shared/at-interfaces.md).
@@ -114,11 +122,14 @@ calls, live radio and optical IrDA are unproven or unsupported.
 
 ## Evidence index
 
-- [Current status and policy table](../../../OT715_STATUS.md).
-- [Complete classified evidence catalog](EVIDENCE.md).
-- [Repeatable native game and storage validation](ot715-milestone-validation.md).
-- [Native sound previews](ot715-ringtone-previews.md), [field evidence](ot715-ringtone-field-evidence.md) and [VOX playback](ot715-vox-playback.md).
-- [Virtual factory/battery](ot715-virtual-battery.md), [RF resources](ot715-virtual-radio-profile.md) and [shutdown](ot715-shutdown.md).
-- [Elapsed input policy](ot715-game-responsiveness.md), [clock](ot715-virtual-clock.md) and [historical performance measurements](ot715-host-performance.md).
+| Area | Documentation |
+| --- | --- |
+| Current implementation and validation | [Status and policy table](../../../OT715_STATUS.md), [classified evidence catalog](EVIDENCE.md), [repeatable native validation](ot715-milestone-validation.md) |
+| Bootstrap, runtime and RTOS | [Bring-up evidence](ot715-bringup.md), [native task resources](ot715-task-resources.md), [startup readiness](ot715-startup-readiness.md) |
+| Display, input and editors | [Display/input evidence](ot715-display-input.md), [special keys](ot715-special-keys.md), [direct typing](ot715-direct-typing.md), [language](language-instructions.md) |
+| Local phone services | [Virtual identity/battery](ot715-virtual-battery.md), [offline RF resources](ot715-virtual-radio-profile.md), [AT/Infrared](ot715-infrared-at.md), [shutdown](ot715-shutdown.md) |
+| Sound | [Native previews](ot715-ringtone-previews.md), [field evidence](ot715-ringtone-field-evidence.md), [VOX playback](ot715-vox-playback.md), [checked diagnostics](ot715-sound-diagnostics.md) |
+| Storage and timing | [Native settings persistence](ot715-native-settings-persistence.md), [flash](ot715-flash.md), [virtual clock](ot715-virtual-clock.md), [elapsed input](ot715-game-responsiveness.md) |
+| Historical evidence | [Status chronology](ot715-status-history.md), [initial bring-up](ot715-initial-bringup-history.md), [recorded performance](ot715-host-performance.md), [all classified investigations](EVIDENCE.md) |
 
 [All phones](../../README.md) · [Shared emulator](../../shared/README.md).

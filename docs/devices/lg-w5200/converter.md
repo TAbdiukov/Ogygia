@@ -1,5 +1,12 @@
 # Converter input compatibility
 
+Converter digit entry is supported by the default guarded
+`cpu.thumb_bx_pc_policy=word-align-scoped` policy. Open **F1 (Menu) → phone 7
+(Fun & Tools) → phone 5 (Converter)** after each menu renders, then use phone
+digits. The policy preserves the original arithmetic and UI; the failure below
+is the historical strict-backend reproduction. Counts and package results
+belong to that correction's validation checkpoint.
+
 The reported path was **Menu > Fun (7) > Converter (5)**, followed by a digit
 such as **8**. The original firmware reached its numeric conversion routine,
 but Unicorn stopped with `UC_ERR_INSN_INVALID` at `0x0122596A`. The reproduced
@@ -99,7 +106,7 @@ To exercise the reported path in either rebuilt standalone executable:
 .\.venv\Scripts\python.exe scripts/validate_converter_package.py C:\path\to\firmware.bif --mode release
 ```
 
-Final validation: the full external-firmware suite passed 821 checks with no
+At the Converter correction checkpoint, the full external-firmware suite passed 821 checks with no
 skips. Both rebuilt standalone executables passed the reported menu/digit path
 and produced exactly the same original 8.00 cm -> 0.08000 m framebuffer as the
 SDL regression, continuing through 8000 quanta without a crash. Their standard

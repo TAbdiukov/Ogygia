@@ -5,7 +5,16 @@ addresses and hardware hints do not supersede [runtime discoveries](runtime-disc
 or the implemented [configuration](configuration.md). Raw handoff inputs remain
 external and must be supplied to reproduce the audit.
 
-This audit consumed every record in all five packaged CSVs (15,940 records). The raw handoff and reference C remain external evidence; neither firmware nor decompiler C is an emulator source dependency. See `evidence-index.json` for parsed compact records, source hashes, per-column distributions, and address buckets. Reproduce with `python scripts/evidence_inventory.py` and explicit paths when needed.
+This audit consumed every record in all five packaged CSVs (15,940 records). The raw handoff and reference C remain external evidence; neither firmware nor decompiler C is an emulator source dependency. See `evidence-index.json` for parsed compact records, source hashes, per-column distributions, and address buckets. To reproduce the audit without overwriting these corrected notes, provide
+external handoff/reference paths and select an ignored output directory:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/evidence_inventory.py --handoff C:\reference\LG-W5200-ARM7TDMI-Firmware-Emulator-Handoff --reference C:\reference\w5200-reference.c --output artifacts/devices/lg-w5200/evidence-audit
+```
+
+The script's historical generated prose is an audit output, not the current
+operating guide. Its default `--output` targets this documentation folder, so
+use the explicit output above when investigating new external inputs.
 
 | CSV | Records |
 | --- | ---: |

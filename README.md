@@ -18,10 +18,11 @@ mixer and expose their implemented native AT channel through shared endpoints.
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
 
-OT's optional Cyberpoint hack adds a Games choice and is off by default. Its
-[current status](OT715_STATUS.md) distinguishes supported routes, virtual-board
-assumptions and open issues. Recorded validation covers specific images and
-scenarios; it does not establish complete handset compatibility or physical
+The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
+and [OT current status](OT715_STATUS.md) distinguish supported routes,
+compatibility policies and open issues. OT's optional Cyberpoint hack adds a
+Games choice and is off by default. Recorded validation covers specific images
+and scenarios; it does not establish complete handset compatibility or physical
 clock calibration.
 
 ## Run and configuration
@@ -43,13 +44,18 @@ Source setup requires 64-bit Python 3.11+:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe scripts/build_ot715_vox_codec.py --zig C:\tools\zig.exe
 .\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --sim
 ```
 
-OT VOX playback requires its independent native decoder. Use an existing Zig
-compiler with the command above, or `--cc` with an existing GCC/Clang style
-compiler. Packaged builds include it; the builder downloads nothing. See
+For OT VOX playback from source, build the independent decoder with an existing
+Zig compiler:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/build_ot715_vox_codec.py --zig C:\tools\zig.exe
+```
+
+An existing GCC/Clang style compiler is also supported through `--cc`.
+Packaged builds include the decoder; the builder downloads nothing. See
 [VOX playback](docs/devices/alcatel-ot715/ot715-vox-playback.md) for codec evidence
 and supported resource boundaries.
 
@@ -82,6 +88,20 @@ restores OT storage to the supplied image baseline. `--read-only-nvram` prevents
 state-file changes; on OT it also rejects guest flash program/erase operations,
 so fresh native filesystem initialization needs writable storage. Use separate
 state files for separate firmware images.
+
+Defaults without profile or command-line overrides are:
+
+| Setting | LG W5200 | Alcatel OT-715 |
+| --- | --- | --- |
+| Phone storage | `phone.nv` in the process working directory | `ot715.nv` in the selected output directory |
+| Diagnostic output | `artifacts/devices/lg-w5200/latest` | `artifacts/devices/alcatel-ot715/latest` |
+| Headless run budget | 2,000 quanta from the model profile | 10,000 quanta from the launcher |
+| Windowed run budget | Unlimited | Unlimited |
+| Host timing (`auto`) | Elapsed in a window; deterministic headlessly | Elapsed in a window; deterministic headlessly |
+
+Changing OT's output directory also selects a different default storage file.
+Use an explicit `--nvram` path when captures should move while phone storage
+stays in one place. LG's storage path is configured independently of output.
 
 ## Controls and host features
 
@@ -146,7 +166,8 @@ Console, command line and TCP are exclusive owners of each channel. For
 `--at-stdio`, wait for boot, type AT in the launching terminal and press Enter.
 Native replies go to stdout; diagnostics go to stderr. TCP defaults to loopback;
 port 0 prints a free port. Successful reset/load closes endpoints; reopen them
-afterward. A failed replacement retains the active session and endpoints.
+afterward. Failed reset or state-load validation retains the active session
+and endpoints.
 OT endpoint requests attach its boot-time virtual wired cable, which is
 exclusive with Infrared. The GUI's **Interface → Wired AT → Attach cable and
 reset…** / **Detach cable and reset…** actions retain storage and leave
@@ -191,7 +212,7 @@ results do not validate later changes automatically.
 - [Shared emulator](docs/shared/README.md): architecture, contracts, UI, state and packaging.
 - [LG W5200](docs/devices/lg-w5200/README.md): device operation, compatibility and validation.
 - [Alcatel OT-715](docs/devices/alcatel-ot715/README.md): device operation, compatibility and validation.
-- [OT current status](OT715_STATUS.md): supported coverage and remaining issues.
+- [LG implementation status](docs/devices/lg-w5200/implementation-plan.md) and [OT current status](OT715_STATUS.md): supported coverage and remaining issues.
 - [Historical releases](docs/releases/v0.1.0.md).
 
 Future device evidence belongs under `docs/devices/<machine-id>/`, with a bundled

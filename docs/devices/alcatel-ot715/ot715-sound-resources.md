@@ -4,6 +4,15 @@ The supplied image's erased factory tail omits field1706. After the action
 timer and DSP selector fixes, the original sound service reaches this getter
 at tick7301 while consuming native event1907.
 
+This page retains the initial mode10/11 bring-up evidence and the later1918
+caller extension. Current admitted fields also include scoped
+[voice modes0/2](ot715-emergency-audio.md), [VOX mode12](ot715-vox-resources.md),
+[IAL mode25 gain and tuning](ot715-ial-tone.md), and the
+[SEQ/VOX170C continuations](ot715-vox-playback.md). The native190F mode11
+column7 consumer is separately admitted by the [volume-update contract](ot715-sound-volume-update.md).
+The initial exclusions below
+are revision-scoped; unknown modes, columns and callers remain strict.
+
 **CONFIRMED from the original binary:** routine `03C046F0` reads the current
 channel byte from `0307EB88` and saves it at stack+0C. Its resource7104 record
 can require an additional setting: `03C04774..4778` tests that record's byte5,
@@ -28,7 +37,9 @@ adapter, original wrapper/consumer instructions and literal pools, the entire
 synthetic tag17 record, the unchanged provisional byte, the native getter's
 stack return and output pointer, and the eventual channel-zero LDRB. It adds
 no CPU return or guest-state patch. Trace category `hle` records accepted reads.
-Strict diagnostics install no adapter. LG W5200 does not use this module.
+Disabling factory fallback installs no resource adapter. The separate
+`sound_diagnostics=false` selection keeps factory compatibility and exercises
+strict sound requests. LG W5200 does not use this module.
 
 Regression tests execute the original resource wrapper, getter and LDRB with
 external firmware. The isolated ABI fixture retains its documented mutex
@@ -38,7 +49,7 @@ wrong caller/pointer/index, altered code/literals/data, and unknown neighboring
 fields. Full-reset continuation is checked separately and is not inferred
 from this fixture.
 
-## Mode10/11 mask1702 and parameter rows1700
+## Initial mode10/11 mask1702 and parameter rows1700
 
 The full-reset run consumes1706 and advances to native event1921 at tick7312,
 344 context switches. It requests1702 at `03C05220`. Binary `03C05224` loads a
@@ -53,12 +64,13 @@ row reaches mode eleven at tick7398/395 context switches. Its ROM kind is three:
 the observed native flags select unsigned row byte8, and the signed read uses
 byte7. Both modes read byte9 for the original halfword RMW of register060068C0.
 Neither takes the mode-below-ten1703/1704/1705 calibration branch. Those other
-factory fields remain unknown.
+factory fields were outside this initial admission. Later scoped voice support
+adds 1703/1704/1705 and rows0/2; mode12 and IAL25 use their separate guarded rows.
 
 **PROVISIONAL data:** zero for mask bits10/11 and eleven-byte zero rows for modes
 ten and eleven. These values are not recovered gain or electrical calibration.
 Storage before row10 is zero padding, never authorized data for other modes.
-The getter requires the exact native caller and R4=10/11; subsequent row and byte
+At this initial stage the getter required the exact native caller and R4=10/11; subsequent row and byte
 loads require the exact base, offset110/121 and index0..10. Unknown modes, shifted
 row pointers and out-of-range indices stop before consumption. The mask word
 is aligned using two inaccessible padding bytes in field1701, which remains
@@ -109,7 +121,7 @@ and copy instructions with isolated RAM/disabled IRQ-gate fixtures. Guard tests
 cover wrong queue slot, modified packet/code, replay, and state changes between
 staging and completion. No queue result is replaced in those tests.
 
-## Optional feature mask100E
+## Initial optional feature mask100E
 
 Static analysis of the native event1922 handler `03C0531C` identifies
 `03C054D6 -> 03C03808(1)` with sound mode11. **CONFIRMED from the binary:**
@@ -123,6 +135,9 @@ without a DSP packet or cached-state change. This is an optional-feature
 selection, not a fabricated completion. Its physical function and factory
 default remain unknown. A nonzero cached flag would instead require a native
 0248 disable command, which is not authorized by this adapter.
+The current guard also admits the established mode12 inactive-feature caller;
+see [VOX factory-resource evidence](ot715-vox-resources.md). Other contexts
+remain outside this optional-feature policy.
 
 `SoundFeatureGuard` checks the original compiled field offset/length/alignment,
 whole synthetic tag10 record, original wrapper/consumer/kind table and outer
@@ -158,8 +173,10 @@ The compatibility layer exposes the **existing provisional mode11 zero row**
 to this exact caller only. It checks the native wrapper/output pointer,
 supervisor Thumb context, current sound task, saved outer return, original
 1918 message, mode11/index0/kind3 and generated-format globals. Both signed
-loads require their actual row pointer, column and order. Other callers,
-modes and columns remain blockers; no new field or factory layout is added.
+loads require their actual row pointer, column and order. This1918 contract
+does not authorize other callers, modes or columns; the separately proved
+[native190F volume-update caller](ot715-sound-volume-update.md) admits mode11
+column7. No new field or factory layout is added for the1918 extension.
 Expected update instructions/literals are derived again from the external
 image during validation, so older compatible save-state code caches cannot
 omit the new guards.
@@ -189,10 +206,13 @@ milestone.
 
 ## Earlier full-reset result
 
-The latest run completes the five-word batch at tick7402 and reaches tick7427
+That recorded bring-up run completes the five-word batch at tick7402 and reaches tick7427
 with409 native context switches. It has13 completed DSP transactions and four
 replies/acknowledgements, with signed parameterE100 retained. It then stops on
 missing resource1401 in the native frame/IRQ callback chain. Protected NOR is
 unchanged; no GUI pixel writes are observed. The optional100E consumer has not
 yet executed in this run. Evidence remains external in the ignored
 `artifacts/devices/alcatel-ot715/ot715-sound-feature-probe` directory.
+The 1401 boundary was subsequently resolved by the guarded
+[DSP factory block](ot715-dsp-factory-block.md); this stopped capture is not
+the current startup result.

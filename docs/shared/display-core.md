@@ -28,7 +28,12 @@ The supported planar format stores vertical eight-pixel pages consecutively
 within each column, with one or two separately contiguous bitplanes. Bit order,
 plane significance and grayscale palette remain explicit policies. Its Pillow
 unpacking path is unchanged, preserving the W5200's pixel interpretation and
-performance. RGB565 is a separate row-major packed format with explicit byte
+performance. Planar height must be a multiple of eight. The separate `packed`
+layout stores one- or two-bit grayscale pixels in row-major order, with explicit
+bit order and palette. Its byte stride is `(width * bpp + 7) // 8`, allowing
+widths that do not fill the final byte. OT's normalized RAM surfaces use this
+format; native LCD bus decoding remains in its model.
+RGB565 is a separate row-major packed color format with explicit byte
 order; five- and six-bit channels expand by bit replication. This format is
 covered by synthetic color/endianness tests, not an additional phone image.
 

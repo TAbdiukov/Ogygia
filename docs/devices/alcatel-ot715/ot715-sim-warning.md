@@ -57,9 +57,11 @@ display, or scheduler.
 Other original paths exist: digit events`07/08` call `DA2568/DA259A` and
 request view4,class27; Right's translated UI code19 yields events`11/12`,
 whose `DA25CC` handler sets its native context parameters and requests
-view2,class15 through `DC28AE`. These paths need native continuation before
-assigning them an exact visible outcome; neither is established as ordinary
-menu dismissal. No keys, messages or transitions were injected by this review.
+view2,class15 through `DC28AE`. Their visible outcomes were not followed in
+this capture. Later [no-SIM emergency evidence](ot715-emergency-audio.md)
+establishes Right → SOS → OK and physical 112 → Phone through the original
+voice-unavailable route. These are distinct from ordinary menu dismissal.
+No keys, messages or transitions were injected by this review.
 
 ## The actual service provider and its input state
 
@@ -118,20 +120,21 @@ missing first received byte:
    ultimately maps this reason to the observed result 5.
 
 The final saved RAM has first-byte flag zero and receive count zero.
-The current [C300 serial device](ot715-aux-serial.md) deliberately provides
-configuration and an empty initial event latch, but no received bytes or
-serial IRQ. That bounded offline behavior explains the native failure.
+With no local card attached, the [C300 serial device](ot715-aux-serial.md)
+provides configuration and an empty initial event latch, with no card receive
+bytes or serial IRQ. That absent-card behavior explains this native failure.
 
 The original interrupt path is `C22D48`: a halfword read of `0600C314`
 occurs at `C22D4C` and is saved at `C22D50`. Event bit 0 calls `C24D8A`,
 which uses the original receive helpers and invokes the registered callback
 through `C24C3C`. The interrupt installer `C22D96` uses IRQ bit 8. RX data,
-FIFO status, event acknowledgement, and timing still need a coherent local
-device model; an isolated first byte or unconditional successful response
-would not implement the subsequent SIM commands.
+FIFO status, event acknowledgement and timing needed a coherent local device
+model at this checkpoint. The later [local SIM endpoint](ot715-sim-serial.md)
+supplies the guarded byte transaction lifecycle; an isolated first byte or
+unconditional successful response would not implement the subsequent commands.
 
-This narrows a future fixed-SIM HLE to the OT-715 serial/card transaction
-boundary. The current absent/unreadable outcome is already produced by the
+This narrowed the subsequent fixed-SIM implementation to the OT-715 serial/card
+transaction boundary. The absent/unreadable outcome is already produced by the
 original firmware. A fixed card must complete the native reset/receive and
 subsequent command lifecycle before ordinary menu eligibility can be claimed.
 No service response, SIM event, UI transition, or readiness RAM was fabricated

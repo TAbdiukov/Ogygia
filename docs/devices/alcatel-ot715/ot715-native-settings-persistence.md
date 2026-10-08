@@ -250,7 +250,10 @@ source guards, `input-phone.nv` and visible frames are retained under the ignore
 
 This establishes native user-setting persistence under the diagnostic sound
 policy, not recovery of key/game sound hardware. Unsupported sound requests
-take documented original API error paths before queue/DSP ownership. The strict
-post-DATA action 6 boundary remains unresolved; see
-[sound diagnostics](ot715-sound-diagnostics.md) and
+from checked callers take documented original API error paths before queue/DSP
+ownership. The strict post-DATA action6 stop recorded at that checkpoint is
+historical: later [key-tone lifecycle evidence](ot715-key-sound-stream.md)
+establishes the scoped native1918/pre-DATA callback STOP, cancellation and
+retained FIFO routes. Unproved callers and structural errors remain strict.
+See [sound diagnostics](ot715-sound-diagnostics.md) and
 [frame-timer evidence](ot715-frame-timer.md). No game-save persistence is claimed.

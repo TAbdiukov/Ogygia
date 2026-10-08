@@ -4,7 +4,10 @@ The OT-715 factory compatibility profile now configures ADC channel6 at
 **1023**, an explicitly **PROVISIONAL virtual full-scale input**. Its physical
 pin identity, units, real voltage and idle polarity are **UNKNOWN**. This is
 not recovered calibration or a claim that an accessory is absent. Existing
-channel0 battery and channel2 identification inputs are unchanged; other
+channel0 battery and channel2 identification inputs were unchanged by this
+channel6 addition. Their current samples are 800/128, with
+[virtual battery calibration](ot715-virtual-battery.md); optional cable
+channel7 is scoped separately in [wired accessory evidence](ot715-serial-accessory.md). Other
 unconfigured channels still stop. The strict OT profile does not configure
 ADC samples. LG W5200 and the generic CPU are unchanged.
 

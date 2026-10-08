@@ -289,8 +289,11 @@ unimplemented UART read. Required opens for tags `0x11`, `0x12`, `0x13` and
 `0x17` follow in the caller but were not reached. An empty-tail substitution
 therefore does not establish a usable firmware fallback and is **not a
 production HLE path**. The subsequently authorized, guarded data fallback is
-documented in [factory resources](ot715-factory-resources.md); it preserves the
-invalid physical factory header and does not make that tail writable.
+documented in [factory resources](ot715-factory-resources.md). The external image
+and physical raw-NOR header remain erased, and that tail remains protected from
+guest writes. Current ARRAY/resource reads expose a guarded virtual container
+with a valid native checksum and [battery calibration](ot715-virtual-battery.md);
+the initial invalid virtual-header policy is historical.
 
 ## Persistence and machine binding
 

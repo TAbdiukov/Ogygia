@@ -59,7 +59,7 @@ Shared host settings use `--host-config` and `--host-set`; model fields use
 | `quantum` / `cpu_work_scale` / `cpu_slice_divisor` | `1000` / `"1/2"` / `1`: 500/3,000 requested instructions per low/high selector board phase |
 | `free_counter_ratio` / `timer0_board_clock` | `"6144/325"` / `true`: independent board-time Timer0; Timer1 calibration and Timer2 retain work-domain policies |
 | `nor_deadline_clock` | `false`: deadline-only NOR remains an uncalibrated diagnostic experiment; elapsed startup audio was not preserved in its recorded trials |
-| `sound_diagnostics` | `true`: supported startup/SEQ/IAL/VOX paths run; unproved sound requests take checked original error paths and are logged |
+| `sound_diagnostics` | `true`: supported startup/SEQ/IAL/VOX paths run; unsupported requests from checked callers take original error paths and are logged; unproved callers and structural errors remain strict |
 | Host `timing_mode` | `auto`: elapsed time in a window, deterministic progression headlessly |
 | Host `native_poll_cache` | `true`: guarded DSP/IRQ-read and repeated-store acceleration; `false` selects the diagnostic reference path |
 | Host `allow_any_input` / `rotation_controls` | `false` / `true`: Direct typing is opt-in; screen/D-pad rotation controls start visible at 0° |

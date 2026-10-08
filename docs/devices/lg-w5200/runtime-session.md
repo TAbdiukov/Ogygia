@@ -1,5 +1,11 @@
 # Reset and saved phone data
 
+Without a storage override, LG uses `phone.nv` in the process working directory.
+Use `--nvram PATH` to choose another file. Captures default separately to
+`artifacts/devices/lg-w5200/latest`; `--output` does not move the NVRAM file.
+Complete [save-state slots](../../shared/save-states.md) are separate from both
+phone NVRAM and per-boot diagnostic output.
+
 Closing the emulator window is a successful host stop (exit code 0). The console
 prints a brief closure message and the session output directory. Writable NVRAM
 is saved, audio and AT input are closed, and the full `summary.json`, snapshots
@@ -14,7 +20,7 @@ Reset saves the current writable NOR data before restarting. An initial `--fresh
 
 **Delete NVRAM** opens a confirmation panel. Confirming removes only the configured NVRAM file and immediately starts a fresh phone bootstrap with erased NOR. The firmware may create new saved settings as it initializes; the next normal save writes those new settings. The retired runtime cannot write its old data back. Read-only NVRAM, directories, symbolic links, an unexpected file size and paths aliasing the firmware image are refused with a notice; the existing phone session continues. Initialization of the replacement runtime must succeed before deletion occurs. A declined confirmation changes nothing.
 
-Reset closes shared AT endpoints and leaves them Off. Pending host bytes, native commands and script commands from the old boot are discarded; launch-time endpoints and scripts are not replayed. Reopen an endpoint through **Interface** to use the original firmware parser after boot. Loading a save state also closes endpoints; see [AT lifecycle](../../shared/at-interfaces.md). The previous audio device output and WAV are closed; the old CPU and native callback objects are released by Unicorn's normal Python finalization after the UI and AT manager have detached.
+Successful Reset closes shared AT endpoints and leaves them Off. Pending host bytes, native commands and script commands from the old boot are discarded; launch-time endpoints and scripts are not replayed. Reopen an endpoint through **Interface** to use the original firmware parser after boot. Successful save-state loading also closes endpoints; refused Reset or failed state validation retains the live session and its endpoints. See [AT lifecycle](../../shared/at-interfaces.md). The previous audio device output and WAV are closed; the old CPU and native callback objects are released by Unicorn's normal Python finalization after the UI and AT manager have detached.
 
 The first boot retains the normal output layout. Later boots use `boot-0002`, `boot-0003`, and so on under the selected output directory, choosing an unused directory when necessary. Each boot retains its own trace, AT transcript, audio and frame captures. `session.json` identifies the current directory and completed boots. The root `summary.json` describes the latest boot and includes `output_directory`; `summary-boot-0001.json` preserves the first boot summary.
 

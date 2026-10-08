@@ -225,7 +225,7 @@ Three native activation/already-active/deactivation cycles and active-state
 restoration exercise the phone's own timeout, close and visible notices. A
 test-only helper shortens the armed RTOS timer while preserving other deadlines;
 normal timeout settings are unchanged and their absolute time remains uncertain.
-An opt-in `--serial-tcp PORT` instead connects to the original wired UART0 AT
+The then-available opt-in `--serial-tcp PORT` connected to the original wired UART0 AT
 route. Native AT, manufacturer/model/version/IMEI queries and another AT after
 complete save/load pass with and without SIM. The host supplies bytes only.
 Virtual cable inputs, missing factory bounds and fixed baud are guarded
@@ -233,7 +233,10 @@ provisional board policy, disabled by default. Original firmware requires DSR
 and flushes early input before registering its callback; commands must follow
 that initialization. Old idle-only UART and preceding experimental cable
 archives are incompatible; native NOR storage is unaffected. See
-[connection and evidence](ot715-infrared-at.md).
+[connection and evidence](ot715-infrared-at.md). The current CLI uses
+`--at-socket wired=127.0.0.1:PORT`, `--at-stdio wired` or `--at-console wired`;
+successful Reset/load closes host endpoints, which must be reopened afterward.
+The old `--serial-tcp` option is historical and is no longer accepted.
 Final serial checks passed 86 UART/host/state tests and 197 shared regressions,
 fresh SIM/no-SIM native AT, three Infrared expiry/reactivation cycles plus
 restored expiry, and native game/settings-persistence milestones. Rebuilt

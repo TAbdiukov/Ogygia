@@ -26,13 +26,18 @@ justify changing the virtual board-status byte or inferring an attached
 charger. Native E0 status helpers extract bits 6 and 7 directly; the
 physical connector meanings are still unconfirmed.
 
+The following rejection is the historical erased-header checkpoint. Current
+[V4 factory/battery data](ot715-virtual-battery.md) supplies a coherent virtual
+header whose original checksum sets validity 1; resource1107 remains zero and
+the firmware still owns the validity check and branch.
+
 The first `1107` load precedes the calibration-valid check at `03C089D2`.
 Original `03C1C3BA` returns one only when `030808E7` is one. With the
 supplied image's erased factory tail, that flag remains zero. The original
 branch then selects `03C07D88` with reason 1, before reaching the later
 board-control call at `03C08A10`. Neither the new data nor its guards alter
-that flag, the branch, or the returned reason. The subsequent request for
-`1159` is a separate unresolved boundary.
+that flag, the branch, or the returned reason at that checkpoint. Its subsequent
+missing 1159 boundary was resolved by [state-one analog controls](ot715-analog-control.md).
 
 ## Bounds and verification
 
@@ -48,7 +53,9 @@ registers, calibration validity, returned resource handles or NOR.
 execute the original getter and length routines, unconditional event
 construction, all four native mode calculations followed by the unchanged
 reason-1 rejection, the native bit-7 summary, class-5 rejection and guard
-failures. The alternate calibrated summary state is supplied only by an
-isolated test fixture. Tests require `OT715_FIRMWARE` and skip without it.
-Real reset passed the new flags load and reached the next missing `1159`
-record; no active charging behavior is claimed.
+failures. In that initial test selection, the alternate calibrated summary
+state came from an isolated fixture; later native V4 calibration is documented
+separately. Tests require `OT715_FIRMWARE` and skip without it.
+That historical real reset passed the new flags load and reached missing 1159;
+it did not establish active charging behavior. The current virtual full-battery
+route is validated separately in [battery evidence](ot715-virtual-battery.md).
