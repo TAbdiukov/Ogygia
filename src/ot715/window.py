@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from collections import deque
 from types import SimpleNamespace
 
-from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
+from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 from phoneemu.controls import numpad_digit
 from .input import KEY_LOGICAL_CODES
 
@@ -123,6 +123,8 @@ OT715_WINDOW = PhoneWindowSpec(
     toolbar_actions=("reset", "sim"), max_scale=12,
     device_id='alcatel-ot715', text_input_supported=True, rotation_controls=True,
     direction_keys=('up', 'right', 'down', 'left'),
+    hack_options=(PhoneHackOption('cyberpoint', 'Cyberpoint direct access',
+                                 'enable_cyberpoint_requested', 'disable_cyberpoint_requested'),),
     help_text="Arrows: move | Enter: OK | Esc: C | F10: Call | F9: SIM")
 
 
@@ -212,7 +214,8 @@ class OT715Window(SharedPhoneWindow):
                 self._action = "eject_sim_requested" if self.sim.inserted else "insert_sim_requested"
             elif action == "reset":
                 self._action = "reset_requested"
-            elif action in ("attach_at_cable_requested", "detach_at_cable_requested"):
+            elif action in ("attach_at_cable_requested", "detach_at_cable_requested",
+                            "enable_cyberpoint_requested", "disable_cyberpoint_requested"):
                 self._action = action
             elif action in ("save_state", "next_state_slot", "load_state"):
                 self._action = action + "_requested"
@@ -246,6 +249,9 @@ class OT715Window(SharedPhoneWindow):
             self.pending_key_events.extend(self._release_all())
             self._text_commands.clear()
         return super().set_option(path, value, notify=notify)
+
+    def set_cyberpoint_enabled(self, enabled):
+        self.set_hack_enabled('cyberpoint', enabled)
 
     def release_state_inputs(self):
         self._text_commands.clear()

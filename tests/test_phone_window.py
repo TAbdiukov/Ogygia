@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 
-from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
+from phoneemu.window import PhoneHackOption, PhoneWindowSpec, SharedPhoneWindow
 
 
 class FixtureKeys:
@@ -103,6 +103,26 @@ def test_one_shell_filters_controls_preserves_printed_labels_and_blank_positions
         with pytest.raises(ValueError, match='Unsupported live UI option'):
             ui.set_option(path, True)
     assert not ui.host_commands
+
+
+def test_hack_metadata_is_immutable_validated_and_absent_without_model_capability(ui):
+    assert not ui.spec.hack_options and not ui.hack_items and 'hack' not in ui.menu_items
+    options = [PhoneHackOption('fixture', 'Enable fixture', 'enable_fixture', 'disable_fixture')]
+    spec = PhoneWindowSpec('Fixture', FixtureKeys, (('accept',),), {'accept': 'OK'},
+                           validate_scale, hack_options=options)
+    options.clear()
+    assert len(spec.hack_options) == 1
+    with pytest.raises(FrozenInstanceError):
+        spec.hack_options[0].label = 'Changed'
+    with pytest.raises(ValueError, match='duplicate'):
+        PhoneWindowSpec('Fixture', FixtureKeys, (('accept',),), {'accept': 'OK'},
+                        validate_scale, hack_options=spec.hack_options * 2)
+    with pytest.raises(ValueError, match='differ'):
+        PhoneHackOption('fixture', 'Enable fixture', 'same', 'same')
+    with pytest.raises(ValueError, match='nonempty'):
+        PhoneHackOption('', 'Enable fixture', 'enable_fixture', 'disable_fixture')
+    with pytest.raises(ValueError, match='declared'):
+        ui.set_hack_enabled('undeclared', True)
 
 
 def test_future_phone_without_sim_capability_omits_menu_and_f9_action(ui):

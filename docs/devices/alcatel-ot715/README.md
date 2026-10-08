@@ -25,6 +25,7 @@ Start with [current status](../../../OT715_STATUS.md). Factory-resource HLE is e
 - [ROM-selected kit synthesis and compact converter models](ot715-percussion-rendering.md).
 - [IAL harmonic structure and shared pulse approximation](ot715-ial-waveform.md).
 - [OT-715 Games and host-control runtime evidence](ot715-games-ui-progress.md).
+- [Optional Cyberpoint direct access](ot715-cyberpoint.md).
 - [Native VOX and Games playback, save states and validation](ot715-vox-playback.md).
 - [Killer shooting and source-zero VOX clock ownership](ot715-vox-clock-callbacks.md).
 - [Power-off after Killer Expo audio](ot715-game-exit-shutdown.md).

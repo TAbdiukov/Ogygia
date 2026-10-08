@@ -37,6 +37,8 @@ class OT715Profile:
     sim_operator_name: str = DEFAULT_OPERATOR_NAME
     # Optional virtual wired accessory; original detector, UART and AT run.
     serial_cable: bool = False
+    # Opt-in direct route to the existing native Cyberpoint game menu.
+    enable_cyberpoint: bool = False
 
     def __post_init__(self):
         from .timers import Timers
@@ -59,6 +61,8 @@ class OT715Profile:
             raise ValueError('OT715 sim_inserted must be a boolean')
         if type(self.serial_cable) is not bool:
             raise ValueError('OT715 serial_cable must be a boolean')
+        if type(self.enable_cyberpoint) is not bool:
+            raise ValueError('OT715 enable_cyberpoint must be a boolean')
         if self.serial_cable and not self.factory_resource_fallback:
             raise ValueError('The OT715 virtual serial cable requires factory-resource HLE')
         if (not isinstance(self.sim_operator_name, str) or

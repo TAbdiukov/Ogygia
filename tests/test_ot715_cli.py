@@ -161,6 +161,8 @@ def lifecycle(monkeypatch, tmp_path):
 
         def set_at_interfaces(self, manager): self.at_interfaces = manager
 
+        def set_cyberpoint_enabled(self, enabled): self.cyberpoint_enabled = enabled
+
         def release_state_inputs(self): return []
 
         def rebind(self, display, keypad, *, sim=None):
@@ -509,6 +511,48 @@ def test_gui_repeated_cable_changes_do_not_reapply_initial_cli_endpoint(
     assert lifecycle.summary()['phone_restarts'] == (3 if initial_endpoint else 4)
     if initial_endpoint:
         assert lifecycle.serial_bridge.close_calls == 1
+
+
+def test_cyberpoint_toggle_restarts_and_updates_authoritative_checkmark(lifecycle, monkeypatch):
+    from dataclasses import replace
+    from ot715 import session
+    observed = []
+
+    def change(machine, enabled):
+        kwargs = dict(lifecycle.kwargs, profile=replace(machine.profile, enable_cyberpoint=enabled))
+        return cli.OT715Machine('external.dat', **kwargs)
+
+    monkeypatch.setattr(session, 'restart_with_cyberpoint', change)
+    lifecycle.on_run = lambda machine: observed.append(
+        (machine.profile.enable_cyberpoint, lifecycle.ui.cyberpoint_enabled))
+    lifecycle.run_results = ['enable_cyberpoint_requested', 'disable_cyberpoint_requested', 'window_closed']
+    assert lifecycle.invoke() == 0
+    assert observed == [(False, False), (True, True), (False, False)]
+    assert lifecycle.summary()['phone_restarts'] == 2
+    assert lifecycle.summary().get('sim_restarts', 0) == 0
+    assert lifecycle.interfaces.machine is lifecycle.machines[-1]
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+def test_failed_cyberpoint_toggle_retains_current_phone_and_checkmark(lifecycle, monkeypatch,
+                                                                    tmp_path, enabled):
+    from ot715 import session
+
+    def refuse(machine, selected):
+        assert selected is not enabled
+        raise OSError('Cyberpoint reset refused')
+
+    monkeypatch.setattr(session, 'restart_with_cyberpoint', refuse)
+    path = tmp_path / 'profile.json'
+    path.write_text(json.dumps({'enable_cyberpoint': enabled}), encoding='utf8')
+    lifecycle.run_results = [('disable' if enabled else 'enable') + '_cyberpoint_requested',
+                             'window_closed']
+    assert lifecycle.invoke('--config', str(path)) == 0
+    assert len(lifecycle.machines) == 1
+    assert lifecycle.machines[0].profile.enable_cyberpoint is enabled
+    assert lifecycle.ui.cyberpoint_enabled is enabled
+    assert 'Cyberpoint reset refused' in lifecycle.ui.notice
+    assert lifecycle.summary().get('phone_restarts', 0) == 0
 
 
 def test_direct_ot_stdio_entry_redirects_diagnostics_and_preserves_native_stream(monkeypatch, capsys):

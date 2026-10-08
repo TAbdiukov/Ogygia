@@ -127,6 +127,15 @@ Phone-specific options include secondary display. **Interface** offers
 dedicated AT consoles, command-line input/output and TCP sockets for the device's implemented channels;
 see [shared AT interfaces](docs/shared/at-interfaces.md).
 
+On OT-715, **Emulation → Hack → Cyberpoint direct access** opens the firmware's
+embedded Cyberpoint menu directly from Games, skipping its information screen.
+The hack is off by default. Changing it restarts the phone and retains phone
+storage; uncheck it to restore the original Games route. The supported image
+also reaches Cyberpoint without this hack after the information screen's timer.
+The option lasts for the current session; an OT JSON profile with
+`"enable_cyberpoint": true` enables it at launch. See
+[Cyberpoint evidence and controls](docs/devices/alcatel-ot715/ot715-cyberpoint.md).
+
 OT with SIM: from Home, **Enter → Down ×4 → Enter → phone 6 → phone 4**
 opens Language. From Chinese S, **Up ×2 → Enter → Backspace** selects English
 and saves it. Click phone digits rather than following PC numpad labels.

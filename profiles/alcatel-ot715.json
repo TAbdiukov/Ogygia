@@ -19,5 +19,6 @@
   "auto_power_on": true,
   "sim_inserted": false,
   "serial_cable": false,
+  "enable_cyberpoint": false,
   "sim_operator_name": "NTS"
 }

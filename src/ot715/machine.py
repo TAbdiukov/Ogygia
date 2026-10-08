@@ -130,6 +130,8 @@ class OT715Machine(CoreMachine):
             (IMAGE_BASE+VECTOR_OFFSET, len(data)-VECTOR_OFFSET, CODE_ALIAS)])
         from .nor_wait import NorPollWait
         self.nor_poll_wait = NorPollWait(self)
+        from .cyberpoint import install as install_cyberpoint
+        install_cyberpoint(self)
         self.devices = Devices(self, trace_mmio=trace is not None and (
             getattr(trace, 'categories', None) is None or 'mmio' in trace.categories))
         self.devices.reset_values[0x0600080C] = (self.profile.cold_memory_flags, 4)

@@ -43,12 +43,21 @@ def restart_without_serial_cable(machine):
     return _restart(machine, inserted, sim_action=False, serial_cable=False)
 
 
-def _restart(machine, inserted, *, sim_action, serial_cable=None):
+def restart_with_cyberpoint(machine, enabled):
+    """Refresh the native Games menu with an explicit, reversible route override."""
+    if type(enabled) is not bool:
+        raise ValueError('OT715 Cyberpoint selection must be boolean')
+    inserted = machine.sim_card.inserted if machine.sim_card is not None else False
+    return _restart(machine, inserted, sim_action=False, enable_cyberpoint=enabled)
+
+
+def _restart(machine, inserted, *, sim_action, serial_cable=None, enable_cyberpoint=None):
     machine.flash_bus.restore()
     machine.flash.save()
     machine.display.capture_if_dirty(machine.read)
     profile = replace(machine.profile, sim_inserted=inserted,
-                      **({'serial_cable': serial_cable} if serial_cable is not None else {}))
+                      **({'serial_cable': serial_cable} if serial_cable is not None else {}),
+                      **({'enable_cyberpoint': enable_cyberpoint} if enable_cyberpoint is not None else {}))
     replacement = OT715Machine(machine.firmware.path, trace=machine.trace,
         stop_at=machine.stop_at, native_hooks=machine.cpu.native_hooks.mode,
         output_dir=machine.display.output_dir,

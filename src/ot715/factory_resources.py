@@ -578,7 +578,9 @@ class FactoryResourceFallback:
                 or self.machine.read(address, len(expected)) != expected):
             raise Trap('OT715 virtual factory tail or directory differs from current board policy')
         if hasattr(self.machine, 'flash_bus'):
-            self.machine.flash_bus.validate_array_overlays(((address, expected),))
+            from .cyberpoint import expected_overlays
+            self.machine.flash_bus.validate_array_overlays(
+                expected_overlays(self.machine) + ((address, expected),))
             offset = address-self.machine.flash.base
             if bytes(self.machine.flash.data[offset:offset+len(expected)]) != b'\xff'*len(expected):
                 raise Trap('OT715 virtual factory data must not modify physical NOR')

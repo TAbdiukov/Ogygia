@@ -69,6 +69,11 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
 
 def configuration(machine):
     value = asdict(machine.profile)
+    # Disabled archives keep their existing configuration identity; enabled
+    # states require the same visibility policy before restoring native RAM.
+    if value.pop('enable_cyberpoint', False):
+        from .cyberpoint import POLICY
+        value['enable_cyberpoint'] = POLICY
     # Historical idle/config-only archives lack UART FIFOs, live IRQ lines,
     # and UART0 entirely. Reject them explicitly instead of inferring state.
     value['asynchronous_serial_model'] = 'dual-pl010-byte-v1'
@@ -265,6 +270,8 @@ def after_load(machine):
         raise ValueError('Saved OT715 diagnostic sound policy differs from its constructed backend')
     if machine.sound_diagnostics is not None:
         machine.sound_diagnostics.validate()
+    from .cyberpoint import validate_restored as validate_cyberpoint
+    validate_cyberpoint(machine)
     if machine.factory_fallback is not None:
         # Reject malformed candidates before retiring the currently playing
         # phone. Rebuilding SDL playback remains deferred until installation.

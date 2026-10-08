@@ -8,6 +8,22 @@ from typing import Callable, Mapping
 
 
 @dataclass(frozen=True)
+class PhoneHackOption:
+    """Model-declared, opt-in guest changes exposed by the host menu."""
+    name: str
+    label: str
+    enable_action: str
+    disable_action: str
+
+    def __post_init__(self):
+        if any(not isinstance(value, str) or not value.strip() for value in
+               (self.name, self.label, self.enable_action, self.disable_action)):
+            raise ValueError("Host hack names, labels and actions must be nonempty strings")
+        if self.enable_action == self.disable_action:
+            raise ValueError("Host hack enable and disable actions must differ")
+
+
+@dataclass(frozen=True)
 class PhoneWindowSpec:
     title: str
     keymap_factory: Callable
@@ -28,6 +44,7 @@ class PhoneWindowSpec:
     # Native logical names in clockwise order. A phone without a D-pad can
     # leave this empty; firmware key numbers belong to its own keymap.
     direction_keys: tuple[str, ...] = ()
+    hack_options: tuple[PhoneHackOption, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -35,6 +52,10 @@ class PhoneWindowSpec:
         object.__setattr__(self, "menu_names", tuple(self.menu_names))
         object.__setattr__(self, "toolbar_actions", tuple(self.toolbar_actions))
         object.__setattr__(self, "direction_keys", tuple(self.direction_keys))
+        object.__setattr__(self, "hack_options", tuple(self.hack_options))
+        if (any(not isinstance(option, PhoneHackOption) for option in self.hack_options)
+                or len({option.name for option in self.hack_options}) != len(self.hack_options)):
+            raise ValueError("Unsupported or duplicate host hack options")
         if self.direction_keys and (len(self.direction_keys) != 4
                                     or len(set(self.direction_keys)) != 4):
             raise ValueError("Host directions require four distinct logical keys")
@@ -60,7 +81,10 @@ class SharedPhoneWindow:
     def __init__(self, display, controls_config=None, emulation_config=None, *, spec, host_settings=None):
         import pygame
         self.spec = spec
-        self.MENU_NAMES = spec.menu_names + ("rotation", "save_state", "state_slot", "load_state")
+        self.MENU_NAMES = (spec.menu_names + (("hack",) if spec.hack_options else ())
+                           + ("rotation", "save_state", "state_slot", "load_state"))
+        self.hack_enabled = {option.name: False for option in spec.hack_options}
+        self.hack_menu_open = False
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
         self.display = display
@@ -270,6 +294,18 @@ class SharedPhoneWindow:
         mx, my = self.menu_rect.topleft
         self.menu_rows = [pg.Rect(mx + 8, my + 10 + i * 43, 288, 36) for i in range(len(self.MENU_NAMES))]
         self.menu_items = dict(zip(self.MENU_NAMES, self.menu_rows))
+        hack_row = self.menu_items.get('hack', self.menu_rect)
+        self.hack_menu_rect = pg.Rect(self.menu_rect.right + 4, hack_row.top,
+                                     304, len(self.spec.hack_options) * 43 + 94)
+        if self.hack_menu_rect.right > self.screen.get_width() - 12:
+            self.hack_menu_rect.left = self.menu_rect.left
+        self.hack_menu_rect.top = min(self.hack_menu_rect.top,
+                                     self.screen.get_height() - self.hack_menu_rect.height - 12)
+        self.hack_back_rect = pg.Rect(self.hack_menu_rect.left + 8,
+                                     self.hack_menu_rect.top + 6, 288, 26)
+        self.hack_items = {option.name: pg.Rect(self.hack_menu_rect.left + 8,
+                           self.hack_menu_rect.top + 38 + index * 43, 288, 36)
+                           for index, option in enumerate(self.spec.hack_options)}
         sy = self.menu_items.get("scale", pg.Rect(0, -100, 0, 0)).centery - 15
         self.scale_auto_rect = pg.Rect(mx + 75, sy, 52, 30)
         self.scale_minus_rect = pg.Rect(mx + 133, sy, 28, 30)
@@ -443,6 +479,13 @@ class SharedPhoneWindow:
     def set_savestates(self, store):
         self.savestates = store
         self.set_state_slot(store.slot)
+
+    def set_hack_enabled(self, name, enabled):
+        """Reflect the active machine only after its change has succeeded."""
+        if name not in self.hack_enabled or type(enabled) is not bool:
+            raise ValueError("Host hack requires a declared name and boolean state")
+        self.hack_enabled[name] = enabled
+        self.dirty = True
 
     def release_state_inputs(self):
         """Publish real host releases before a resumable guest snapshot."""
@@ -657,6 +700,7 @@ class SharedPhoneWindow:
 
     def _close_menu(self):
         self.menu_open = self.scale_editing = self.delete_confirmation = self.language_help_open = False
+        self.hack_menu_open = False
         self.about_open = False
         self.info_scroll = self.info_scroll_limit = 0
         self.socket_editing = None
@@ -698,9 +742,26 @@ class SharedPhoneWindow:
             self.set_option("input.numpad_arrangement", "original" if self.numpad_arrangement == "phone" else "phone")
         elif name == 'rotation':
             self.set_option("display.rotation_controls", not self.rotation_controls)
+        elif name == 'hack':
+            self.hack_menu_open = True
+            self.menu_focus = 0
+            self._sync_text_input()
+            self.dirty = True
         elif name in ("save_state", "load_state", "state_slot"):
             self._state_action("next_state_slot" if name == "state_slot" else name)
             self._close_menu()
+
+    def _back_from_hacks(self):
+        self.hack_menu_open = False
+        self.menu_focus = self.MENU_NAMES.index('hack')
+        self.dirty = True
+
+    def _activate_hack(self, index):
+        option = self.spec.hack_options[index]
+        action = option.disable_action if self.hack_enabled[option.name] else option.enable_action
+        # A reset may fail. Keep the checkmark tied to the active guest until
+        # the model adapter reports the successfully installed replacement.
+        self._request_restart(action)
 
     def _request_restart(self, action):
         self.host_commands.append((action, None))
@@ -708,6 +769,21 @@ class SharedPhoneWindow:
         self._close_menu()
 
     def _menu_click(self, pos):
+        if self.hack_menu_open:
+            if self.hack_back_rect.collidepoint(pos):
+                self._back_from_hacks()
+            else:
+                for index, rect in enumerate(self.hack_items.values()):
+                    if rect.collidepoint(pos):
+                        self._activate_hack(index)
+                        break
+                else:
+                    if not self.hack_menu_rect.collidepoint(pos):
+                        if self.menu_rect.collidepoint(pos):
+                            self._back_from_hacks()
+                        else:
+                            self._close_menu()
+            return
         if self.socket_editing:
             if self.socket_save_rect.collidepoint(pos):
                 self._save_socket_settings()
@@ -791,6 +867,15 @@ class SharedPhoneWindow:
         if event.type != pg.KEYDOWN or getattr(event, "repeat", False):
             return
         key = getattr(event, "key", None)
+        if self.hack_menu_open:
+            if key in (pg.K_ESCAPE, pg.K_LEFT):
+                self._back_from_hacks()
+            elif key in (pg.K_UP, pg.K_DOWN, pg.K_TAB):
+                self.menu_focus = (self.menu_focus + (-1 if key == pg.K_UP else 1)) % len(self.spec.hack_options)
+            elif key in (pg.K_RETURN, pg.K_KP_ENTER, pg.K_SPACE):
+                self._activate_hack(self.menu_focus)
+            self.dirty = True
+            return
         if self.socket_editing:
             if key == pg.K_ESCAPE:
                 self.socket_editing = None
@@ -837,6 +922,9 @@ class SharedPhoneWindow:
                 self.dirty = True
             else:
                 self._close_menu()
+        elif (key == pg.K_RIGHT and self.menu_group == 'emulation'
+              and self.MENU_NAMES[self.menu_focus] == 'hack' and not self.scale_editing):
+            self._activate_menu_row(self.menu_focus)
         elif key in (pg.K_LEFT, pg.K_RIGHT) and not self.scale_editing:
             groups = tuple(self.menu_tabs)
             self.menu_group = groups[(groups.index(self.menu_group) + (-1 if key == pg.K_LEFT else 1)) % len(groups)]
@@ -1026,6 +1114,7 @@ class SharedPhoneWindow:
                         self.menu_open = True
                         self.menu_group = group
                         self.menu_focus = 0
+                        self.hack_menu_open = False
                         self.scale_editing = False
                         self.scale_error = ''
                         self._sync_text_input()
@@ -1096,6 +1185,9 @@ class SharedPhoneWindow:
         if self.about_open:
             self._draw_about()
             return
+        if self.hack_menu_open:
+            self._draw_hack_menu()
+            return
         panel = self.confirm_rect if self.delete_confirmation else (self.menu_rect if self.menu_group == 'emulation'
                          else {'file': self.file_menu_rect, 'phone': self.phone_menu_rect,
                                'sim': self.sim_menu_rect, 'interfaces': self.interface_menu_rect,
@@ -1134,6 +1226,7 @@ class SharedPhoneWindow:
         menu_labels = {'secondary': ("Show secondary screen", self.show_secondary),
                        'scale': ("Scale", None), 'allow_any': ("Direct typing", self.allow_any),
                        'numpad': ("Numpad", None),
+                       'hack': ("Hack  >", None),
                        'rotation': ("Screen and D-pad rotation", self.rotation_controls),
                        'save_state': ("Save state (F2)", None),
                        'state_slot': (f"State slot: {self.state_slot} / 5 (F3)", None),
@@ -1168,6 +1261,29 @@ class SharedPhoneWindow:
         hint = self.scale_error or ("Enter applies scale; Esc cancels." if self.scale_editing else self.notice or "Changes apply immediately.")
         rendered = self.small.render(hint, True, (255, 183, 143) if self.scale_error else (178, 192, 209))
         self.screen.blit(rendered, (self.menu_rect.left + 16, self.menu_rect.bottom - 26))
+
+    def _draw_hack_menu(self):
+        pg, panel = self.pg, self.hack_menu_rect
+        pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
+        pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
+        self.screen.blit(self.small.render('‹  Hack', True, (178, 192, 209)),
+                         (self.hack_back_rect.left + 8, self.hack_back_rect.top + 3))
+        for index, option in enumerate(self.spec.hack_options):
+            rect, enabled = self.hack_items[option.name], self.hack_enabled[option.name]
+            if index == self.menu_focus:
+                pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+            box = pg.Rect(rect.left + 8, rect.centery - 8, 16, 16)
+            pg.draw.rect(self.screen, (102, 203, 191) if enabled else (81, 95, 111),
+                         box, 0 if enabled else 2, border_radius=3)
+            if enabled:
+                pg.draw.lines(self.screen, (22, 44, 48), False,
+                              [(box.left + 3, box.top + 8), (box.left + 7, box.top + 12),
+                               (box.left + 13, box.top + 4)], 2)
+            text = self._fit_text(option.label, rect.width - 44, (238, 242, 249))
+            self.screen.blit(text, (rect.left + 36, rect.centery - text.get_height() // 2))
+        for index, line in enumerate(('Changing a hack restarts the phone.', 'Saved phone data is retained.')):
+            text = self._fit_text(line, panel.width - 32, (178, 192, 209))
+            self.screen.blit(text, (panel.left + 16, panel.bottom - 43 + index * 19))
 
     def _fit_text(self, text, width, color):
         text = str(text)

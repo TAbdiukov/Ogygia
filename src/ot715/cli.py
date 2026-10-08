@@ -227,6 +227,7 @@ def _main(argv=None):
         if not args.headless:
             ui = OT715Window(machine.display, machine.keypad, scale=profile.scale,
                              sim=machine.sim_card, host_settings=host_settings)
+            ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
             ui.set_savestates(states)
             ui.set_at_interfaces(interfaces)
         interfaces.start_requests(requests)
@@ -275,7 +276,9 @@ def _main(argv=None):
                         old, machine = machine, replacement
                         interfaces.rebind(machine)
                         machine.configure_host(host_settings)
-                        if ui is not None: ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
+                        if ui is not None:
+                            ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
+                            ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
                         dispose(old)
                         stopped_reason = None
                         powered_off = False
@@ -291,15 +294,18 @@ def _main(argv=None):
                     print('[emulator] ' + message, flush=True)
                 continue
             if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
-                          'attach_at_cable_requested', 'detach_at_cable_requested'):
+                          'attach_at_cable_requested', 'detach_at_cable_requested',
+                          'enable_cyberpoint_requested', 'disable_cyberpoint_requested'):
                 from .session import (restart_phone, restart_with_sim, restart_with_serial_cable,
-                                      restart_without_serial_cable)
+                                      restart_without_serial_cable, restart_with_cyberpoint)
                 reset = result == 'reset_requested'
                 attach_cable = result == 'attach_at_cable_requested'
                 detach_cable = result == 'detach_at_cable_requested'
                 inserted = result == 'insert_sim_requested'
+                cyberpoint = result in ('enable_cyberpoint_requested', 'disable_cyberpoint_requested')
                 try:
-                    replacement = (restart_with_serial_cable(machine) if attach_cable else
+                    replacement = (restart_with_cyberpoint(machine, result == 'enable_cyberpoint_requested')
+                                   if cyberpoint else restart_with_serial_cable(machine) if attach_cable else
                                    restart_without_serial_cable(machine) if detach_cable else
                                    restart_phone(machine) if reset else restart_with_sim(machine, inserted))
                 except (Trap, ValueError, OSError) as error:
@@ -320,13 +326,14 @@ def _main(argv=None):
                 stopped_reason = None
                 powered_off = False
                 profile = machine.profile
-                if reset or attach_cable or detach_cable:
+                if reset or attach_cable or detach_cable or cyberpoint:
                     phone_restarts += 1
                 else:
                     sim_restarts += 1
                 print('[emulator] Restarted OT-715; phone storage retained.', flush=True)
                 if ui:
                     ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
+                    ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
                     ui.set_savestates(states)
                     ui.set_at_interfaces(interfaces)
                     # The retired CPU owns callback cycles and mapped storage.

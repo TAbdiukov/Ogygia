@@ -38,6 +38,20 @@ def test_profile_rejects_nonboolean_nor_deadline_selection(value):
         OT715Profile(nor_deadline_clock=value)
 
 
+@pytest.mark.parametrize('enabled', [False, True])
+def test_cyberpoint_is_an_explicit_model_profile_option(tmp_path, enabled):
+    path = tmp_path / 'profile.json'
+    path.write_text(json.dumps({'enable_cyberpoint': enabled}), encoding='utf8')
+    assert load_profile(path).enable_cyberpoint is enabled
+    assert not OT715Profile().enable_cyberpoint
+
+
+@pytest.mark.parametrize('value', [None, 0, 1, 'true', 'false'])
+def test_cyberpoint_profile_rejects_nonboolean_values(value):
+    with pytest.raises(ValueError, match='enable_cyberpoint.*boolean'):
+        OT715Profile(enable_cyberpoint=value)
+
+
 @pytest.mark.parametrize('ranges,expected', [(None, None), ([], ()),
     ([[0x03A00000, 0x03AF0000]], ((0x03A00000, 0x03AF0000),))])
 def test_storage_policy_distinguishes_automatic_from_explicit_protection(tmp_path, ranges, expected):
