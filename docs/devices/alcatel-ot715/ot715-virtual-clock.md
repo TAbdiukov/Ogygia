@@ -20,8 +20,8 @@ electrical clock functions are not established. Changing selectors takes
 effect when the machine next chooses an instruction budget, so this remains
 quantum-based timing. Timer reads themselves never advance time.
 
-The profile fields `cpu_work_scale` (exact integer/rational, default`"1/2"`)
-and `cpu_slice_divisor` (integer1..64, default1) support bounded experiments.
+The profile fields `cpu_work_scale` (exact integer/rational, default `"1/2"`)
+and `cpu_slice_divisor` (integer 1..64, default 1) support bounded experiments.
 Requested work per phase is `quantum * work_scale * selector_multiplier`;
 the divisor splits that same allowance into smaller CPU batches. Integer
 remainders retain fractional work and phase credit across selector transitions
@@ -36,7 +36,7 @@ unit scale for component experiments; the phone profile chooses half explicitly.
 Archives must match the work rate. Earlier scale1 states require an explicit
 scale1 profile; loading must not retime their in-flight hardware or calibration.
 
-`timer0_board_clock` (boolean, defaulttrue) is a separate compatibility
+`timer0_board_clock` (boolean, default `true`) is a separate compatibility
 peripheral-domain selection. Timer0 follows existing board
 phases and its comparator deadlines bound elapsed catch-up; timer1's native
 CPU calibration and timer2 remain on CPU-work time. The physical timer0
@@ -73,9 +73,10 @@ defines measurable whole-handset signaling performance. Neither specification
 provides a minimum ARM CPU clock to apply to this emulator.
 
 The configured instruction quantum is a work budget, not MHz. A default
-deterministic slice permits 500 original instructions, or 3,000 with selector
-`0010`; elapsed mode can advance several board phases or none at a slice
-boundary. Requested work, committed instructions, modeled time and host time
+deterministic slice permits up to 500 requested instructions, or 3,000 with
+selector `0010`. Normal elapsed catch-up is bounded by the same CPU-phase
+allowance; proved waits/sleep can advance independent devices to their deadlines.
+Requested work, committed instructions, modeled time and host time
 must therefore be measured separately. Raising that budget can change native
 calibration and scheduling, and does not by itself remove host callback costs.
 Absolute ARM frequency remains **UNKNOWN** until device-specific evidence

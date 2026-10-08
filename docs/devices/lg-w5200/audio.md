@@ -83,7 +83,7 @@ actively rejecting imports of both `w5200` and `unicorn`, explicit adapter
 injection and cleanup, model-specific accessory filtering and compatibility
 imports. Existing signal, native policy and real firmware tests still apply.
 
-`tests/test_audio.py` has 30 local checks plus an external-firmware regression. The latter passed against the supplied image with `audio.keyclick_fallback=false`, proving that original asset selection alone produces PCM. Local checks cover signal frequency/duration/volume, dual-tone clipping, WAV contents, repeat suppression, master mute, PCM resampling, Yamaha predictor vectors, malformed/unsupported SMAF, actual SDL dummy-device playback, stereo UI mixer reuse, and graceful device failure. `artifacts/devices/lg-w5200/audio-device-smoke/report.json` records successful playback through the actual Windows WASAPI device.
+At the sampled-wave implementation checkpoint, `tests/test_audio.py` had 30 local checks plus an external-firmware regression. The latter passed against the supplied image with `audio.keyclick_fallback=false`, proving that original asset selection alone produces PCM. Local checks cover signal frequency/duration/volume, dual-tone clipping, WAV contents, repeat suppression, master mute, PCM resampling, Yamaha predictor vectors, malformed/unsupported SMAF, actual SDL dummy-device playback, stereo UI mixer reuse, and graceful device failure. `artifacts/devices/lg-w5200/audio-device-smoke/report.json` records successful playback through the actual Windows WASAPI device.
 
 
 ## Repeated startup sound during SIM removal

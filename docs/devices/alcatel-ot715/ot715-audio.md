@@ -8,6 +8,8 @@ the configuration boundary, separate from the
 [startup sequence synthesizer](ot715-startup-audio.md) and shared host mixer.
 
 The OT-715 factory fallback, enabled by default, selects `silent=True`.
+Here `silent` names the provisional reset-read profile for this control block;
+it does not mute host audio or disable the separate tone/stream endpoints.
 `--no-factory-resource-fallback` selects strict mode, which has no
 invented reset read values. Neither profile returns completion flags, raises
 audio interrupts, changes the CPU's return values or replaces the initializer.

@@ -29,7 +29,7 @@ Device counters and polling state remain captured where they affect assertions
 or runtime behavior.
 
 Host keyboard sources are released before saving so a held host key does not
-remain stuck after a later load. Loading releases the current host
+remain stuck after a later load. Successful loading releases the current host
 audio and closes AT endpoints. Channels remain Off; remembered socket settings
 do not enable them. Host staging and unsent commands are discarded, while guest
 UART state and native callbacks are restored. A failed load retains the original
@@ -54,26 +54,32 @@ identity check remain exact. Host script queues and live endpoint buffers are
 discarded; already executing native AT message work retains its saved CPU/stack
 context. New archives contain no terminal-enablement preference.
 
-OT archives identify the selected NOR policy (the default bounded status-read
-fallback or experimental deadline-only completion) and the native source-zero
-dispatch snapshot policy. Older OT states without these policies are rejected;
-their in-flight flash/interrupt timing cannot be silently converted. Persistent
-NOR delta files remain usable. OT compatibility states also identify the
-[full virtual battery](../devices/alcatel-ot715/ot715-virtual-battery.md) input
-and V3 reporting policy (`connected-full-native-report-v3`, input800,
-connected classification1). Its one-use missing-calibration producer and
-packet authorization survive an in-flight save; loading neither duplicates
-the queued native packet nor grants another report. Older battery-policy
-archives reject. Loading also retains an ADC conversion already in flight.
-The separate `display-timer-130c-v1` factory-layout identity rejects preceding
-archives whose later tag13 pointers predate130C and its alignment padding.
-Pending130C producer/lookup state and native timers are retained; runtime hooks
-are rebuilt for the clone. These compatibility checks do not invalidate
+OT archives identify their model adapter and compatibility policies separately
+from the shared container version. A policy change can invalidate an earlier
+CPU/RAM archive because native pointers, cached resources or in-flight work
+cannot be repaired by constructing a new board. Create fresh OT save states
+after resetting into the current compatibility profile; persistent NOR delta
+files remain usable.
+
+The authoritative policy identity is `configuration()` in
+[`src/ot715/state.py`](../../src/ot715/state.py). It covers the selected NOR
+completion and IRQ dispatch policies, virtual identity, factory integrity and
+resource layouts, radio/shutdown ownership, IAL/melodic/percussion rendering,
+VOX transport and clock, key/file-sound cancellation, CPU work and timing
+settings. Required identities must match before the active phone is replaced.
+
+| State area | Device evidence and compatibility boundary |
+| --- | --- |
+| Flash and native dispatch | [Flash bus](../devices/alcatel-ot715/ot715-flash-bus.md) and [asynchronous audit](../devices/alcatel-ot715/ot715-early-start-audit.md): retain pending deadlines, remaining status-read budget and open native dispatch snapshots |
+| Battery and factory container | [Virtual battery](../devices/alcatel-ot715/ot715-virtual-battery.md): current `native-calibrated-virtual-battery-v4` observes original reports from ADC input 800; earlier substituted battery archives are rejected |
+| Display timer resources | [Factory resources](../devices/alcatel-ot715/ot715-factory-resources.md): `display-timer-130c-v1` identifies the added field, padding and shifted pointers; pending native lookup/timer work is retained |
+| Factory identity | [IMEI evidence](../devices/alcatel-ot715/ot715-imei.md): virtual identity and cached guest results must agree |
+| Native sound lifecycle | [VOX](../devices/alcatel-ot715/ot715-vox-playback.md), [C-key cue](../devices/alcatel-ot715/ot715-c-key-sound.md), [ringtone fields](../devices/alcatel-ot715/ot715-ringtone-field-evidence.md) and [shutdown](../devices/alcatel-ot715/ot715-shutdown.md): retain original ownership and acknowledgements with the matching acoustic policy |
+
+An in-flight ADC conversion is retained. Strict OT states have no virtual
+factory battery provider and require their matching strict configuration.
+These compatibility boundaries do not change LG's adapter policy or
 independently stored user NOR deltas.
-Strict OT states have no battery provider. New states preserve a pending flash deadline,
-remaining status-read budget where applicable, and
-an open dispatch snapshot, including causes arriving before its final drain.
-LG's adapter and archive policy are unchanged.
 
 OT's optional [Cyberpoint hack](../devices/alcatel-ot715/ot715-cyberpoint.md)
 must match when loading a state. Enabled states retain their guarded Games
@@ -115,6 +121,10 @@ OT archives; persistent NOR remains usable. See
 [VOX replay validation](../devices/alcatel-ot715/ot715-vox-validation.md).
 
 ## New models and validation
+
+The following records describe the original save-state implementation
+checkpoint. Later peripheral and compatibility validation belongs to the
+linked device notes above; the counts below are not a current full-suite result.
 
 Every new driver needs an explicit state adapter with a bounded class allowlist,
 hook reconstruction and format/version handling. Adding its device-definition

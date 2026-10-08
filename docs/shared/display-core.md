@@ -56,12 +56,12 @@ The shared module contains none of these addresses. Firmware flush callsites
 remain model policy. Existing raw/frame filenames, counters, hashes and planar
 metadata fields are preserved.
 
-The current Pygame shell still owns W5200 controls, branding, splash and host
-menu behavior. Its LCD rectangles and scale calculations now use screen
-descriptors instead of fixed dimensions. Synthetic tests exercise a160×80 main
-screen with no secondary while preserving physical keys and window scaling.
-This separates reusable display duties without presenting the shell as a
-completed frontend for another handset.
+The [shared host shell](shared-host-window.md) owns layout, scaling and menu
+presentation for both devices. Model adapters supply phone controls, optional
+features and startup art. LCD rectangles and scale calculations use screen
+descriptors instead of fixed handset dimensions. Synthetic tests also exercise
+a 160×80 main screen with no secondary while preserving physical keys and
+window scaling; those fixtures do not establish another handset implementation.
 
 Validation: `tests/test_display_core.py` checks standalone imports, asymmetric
 planar geometry, RGB565 colors in both byte orders, mixed screens, absent

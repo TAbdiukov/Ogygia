@@ -51,7 +51,7 @@ source report is
 Run with an external image, a new output directory and a bounded timeout:
 
 ```powershell
-.venv/Scripts/python.exe scripts/validate_ot715_battery_key.py '<external OT715 raw image>' --output artifacts/ot715-native-battery-hash --timeout 900
+.venv/Scripts/python.exe scripts/validate_ot715_battery_key.py '<external OT715 raw image>' --output artifacts/devices/alcatel-ot715/native-battery-hash --timeout 900
 ```
 
 The current fresh native Home service record reports percentage100, flags
@@ -395,7 +395,7 @@ and ADC channel tests. These tests require external firmware
 and skip when it is absent. The earlier selected batch verified94 checks with
 zero skips across two runs after correcting a fixture instruction budget;
 it covered29 initial battery cases and65 existing ADC/gauge/state checks.
-After the native boot exposed the incorrect entry-state guard, all42 expanded
+After the native boot exposed the incorrect entry-state guard, all 42 expanded
 battery cases passed in27.46s with zero skips. The final44-case battery suite
 passed in11.19s with zero skips after replacing the captured RAM fixture with
 an original-constructor fixture and adding the two shared query consumers.
@@ -418,7 +418,7 @@ UI flashing or startup
 overhead. Final native phone/game/persistence validation and package builds
 are recorded separately for the final source.
 
-The historical V2 connected/full suite passed67 checks with zero skips in17.77s.
+The historical V2 connected/full suite passed 67 checks with zero skips in17.77s.
 It executes original `03D42B5E` presence initialization, `03D42BCE` reporting
 and82/84/85 query construction, yielding100/flags0A/100 with no charging
 bit0. The isolated system command queue and RTOS publication have checked
@@ -443,7 +443,7 @@ CPU/IRQ and native fault state, and verify clone-owned hooks consume once; a
 second consumption takes the native fault path. Disabled emitters leave no
 stale token, and another publisher's stack does not acquire its authorization.
 
-The final source targeted selection passed **906 tests,0 skipped,0 failed** in
+The final source targeted selection passed **906 tests, 0 skipped, 0 failed** in
 356.39s. It includes battery notifications/archives, display130C/resources/state,
 factory/serial/analog/ADC, keypad/timer/IRQ and audio coverage. It is not the
 complete repository suite. Ignored evidence is

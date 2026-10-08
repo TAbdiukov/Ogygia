@@ -86,9 +86,11 @@ Original `03EEE620` changes player `030E48FC+8` to 1 for physical 6 and 0 for 4;
 the caller commits at `03EEC704`. Long C reaches the original Home view even
 though the now-inactive framework state byte may still contain40. Source and
 external firmware hashes match before/after; protected NOR remains unchanged.
-This proves C exits gameplay. Full native power-off is a separate existing
-boundary: terminal DSP power command0001 remains unsupported; this change
-does not turn that guard into unconditional shutdown success.
+This proved C exits gameplay at the recorded revision. Full native power-off
+was a separate boundary at that checkpoint. The later scoped
+[shutdown implementation](ot715-shutdown.md) admits the owned final transaction,
+original bounded wait and terminal power removal; this pacing change alone
+did not establish shutdown success.
 
 The final three-file timing/archive/native-delay run passes 79 tests with the
 external firmware and no skips. The separate SDL input-mapping tool run passes

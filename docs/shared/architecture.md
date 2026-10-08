@@ -1,15 +1,15 @@
 # Shared emulator components and phone models
 
-The W5200 runtime now uses the same reusable ARM/image/memory components that
-can support another phone port. `phoneemu` contains no imports of `w5200`.
-`w5200.models.lg_w5200.machine.LGW5200Machine` owns the known phone behavior and remains
-the machine started by the existing CLI/session. Legacy `w5200.*` imports,
-command-line options, profiles, saved data and capture names continue to work.
+LG W5200 and Alcatel OT-715 compose the same reusable ARM/image/memory
+components. `phoneemu` contains no imports of `w5200`; the selected bundled
+device contract resolves its model entrypoints. LG uses
+`w5200.models.lg_w5200.machine.LGW5200Machine`; OT uses `ot715.machine.OT715Machine`.
+Legacy `w5200.*` imports, command-line options, profiles, saved data and capture
+names remain supported.
 
-The LG W5200 model supports its original UI; `ot715` is a separate Alcatel OT-715
-bring-up model executing native RTOS, graphics and input paths. It owns its hardware,
-raw loader selection, boot contract and peripheral bindings. Samsung and Pantech
-remain unimplemented. Brand names do not select a CPU, memory map or ABI.
+Both models execute original firmware UI paths. Each owns its hardware,
+loader selection, boot contract and peripheral bindings. Other phone models
+are unimplemented. Brand names do not select a CPU, memory map or ABI.
 The shared host window owns presentation and common controls. Each model supplies
 its phone bindings, supported options, SIM/AT adapters and reset lifecycle.
 LG device behavior is not inherited by another model through that shared shell.
@@ -22,6 +22,13 @@ tests. See [device contracts](device-contracts.md) for both configuration layers
 and the process for adding another phone.
 
 ## Responsibilities
+
+The table names LG's implementation selections because the shared components
+were extracted from that runtime. OT supplies independent equivalents; its
+board map, timers, IRQs, UARTs, graphics, factory policies and sound transport
+are indexed by the [OT device contract](../../devices/alcatel-ot715/definition.json)
+and [device evidence](../devices/alcatel-ot715/README.md). The LG column is not
+a default hardware specification for other devices.
 
 | Responsibility | Shared implementation | W5200-owned selection or behavior |
 |---|---|---|
@@ -64,7 +71,7 @@ image parser is called. Reset entries set r0..r12, SP, LR, PC and optionally CPS
 state while retaining mapped memory/hooks. Restarting the whole W5200 session
 still constructs a fresh machine and executes the original bootstrap.
 
-OT-715 selects explicit ARM7 reset state at address zero. Shared `take_exception`
+OT-715 selects explicit ARM7-compatible reset state at address zero. Shared `take_exception`
 enters IRQ/FIQ and synchronous exceptions using real banked LR/SPSR; the optional
 native SWI/undefined vector hooks are enabled only by the OT model. LG's existing
 exception behavior is unchanged. `AddressSpace.map_shared`/`map_alias` optionally
@@ -124,10 +131,17 @@ Neither parser compiles reference C or embeds a firmware image.
 
 Shared sound components accept PCM/tones or decode bounded SMAF/ADPCM data without
 loading a phone or CPU. A phone-specific sound device drives that sink and owns
-its chip protocol. W5200 retains its current native callbacks, approximate
+its chip protocol. W5200 retains its native callbacks, approximate
 Composer voices, repeat/stop/completion behavior and unsupported-format policy.
 This is not a new complete Yamaha chip emulator; the old sound-port register
 shadow is unchanged. See [audio](../devices/lg-w5200/audio.md) for the explicit device/output split.
+
+OT owns its DSP mailbox, native SEQ/IAL/VOX request lifecycles and resource
+authorization. It uses shared PCM output and bounded host synthesis, plus an
+independent GSM-HR decoder for supported VOX resources. Its virtual calibration
+and approximate instruments are device policies, not shared audio defaults;
+see [OT ringtone evidence](../devices/alcatel-ot715/ot715-ringtone-previews.md)
+and [VOX playback](../devices/alcatel-ot715/ot715-vox-playback.md).
 
 Shared screen descriptors carry independent dimensions, buffer addresses and
 pixel formats. The current W5200 planar main/secondary screens are unchanged;

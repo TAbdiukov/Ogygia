@@ -9,7 +9,7 @@ changing ARM7 load behavior:
 
 - The memory-read filter enters Python only when `size > 1` and the guest address
   is not a multiple of that size. All unaligned decoding, rotation, scoped
-  halfword validation, MMIO cancellation and traps remain in `cpu.py`.
+  halfword validation, MMIO cancellation and traps remain in `phoneemu.cpu`.
 - The block observer retains the last 32 `[address, size]` records in their
   original order. A snapshot is read on the emulation thread while the CPU is
   stopped. This removes the Python call for every translated block.
@@ -30,7 +30,7 @@ clock, IRQ or completion response enters the helper. The original observer
 exports and ABI remain unchanged; an older/missing DLL uses the complete Python
 renderer. Device-level instruments and resource authorization remain in OT code.
 
-All24 original OT SEQ scores are compared against their Python renderer within
+All 24 original OT SEQ scores are compared against their Python renderer within
 one signed16 unit. Selected full scores are byte-identical. Short program8 and
 startup rendering continue through their original implementation. Pure synthesis
 benchmarks and whole-phone measurements are reported separately in
@@ -151,6 +151,11 @@ it branches back to its own address. These counters are diagnostic only and
 neither change CPU execution nor determine a phone's timing budget.
 
 ## Verification
+
+The counts and timings below describe the initial observer implementation
+checkpoint. They do not report a new test of the current checkout. Later OT
+observer, polling, audio and work-meter checks are recorded with their
+[device evidence](../devices/alcatel-ot715/README.md).
 
 `tests/test_cpu.py` runs the existing 50 CPU regressions under each available
 backend. Additional tests verify fallback, alignment filtering, exceptions,

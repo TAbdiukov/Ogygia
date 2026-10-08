@@ -96,4 +96,4 @@ language state, all key callback returns and each observed native cleanup return
 boot. No firmware image, reference C, captured resources or saved settings are
 compiled or embedded into the emulator.
 
-The complete suite passed542 checks in83.83 seconds with the external firmware. This includes the normal UI language change and an independent saved-English reboot, both CPU observer backends, original audio-wave output and the existing bootstrap/key/AT regressions.
+At the language-persistence checkpoint, the complete suite passed 542 checks in 83.83 seconds with the external firmware. This includes the normal UI language change and an independent saved-English reboot, both CPU observer backends, original audio-wave output and the existing bootstrap/key/AT regressions.

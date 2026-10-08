@@ -1,8 +1,15 @@
-# Runtime discoveries: NOR flash
+# LG W5200 NOR flash evidence
+
+The routine addresses below are recorded in the isolated harness's full-file
+mapping, which deliberately retains the BIF header. Full-machine execution maps
+the payload after that header: a routine at `image_base + file_offset` below
+therefore executes at `image_base + file_offset - 8` in the validated BIF.
+Command-bus, RAM and NVRAM addresses are absolute and keep their values. See
+[BIF address provenance](bootstrap-blocker-analysis.md#corrected-address-provenance).
 
 ## Original NOR routines execute successfully
 
-The optional tests in `tests/test_flash_firmware.py` read the firmware from `W5200_FIRMWARE`. They execute the original ARM instructions for the device routines in a focused Unicorn harness. They do not replace those routines with host application logic and do not embed firmware. This validates the device contract independently of full-machine boot; it does not claim boot has reached the storage workers.
+The optional tests in `tests/test_flash_firmware.py` read the firmware from `W5200_FIRMWARE`. They execute the original ARM instructions for the device routines in a focused Unicorn harness. They do not replace those routines with host application logic and do not embed firmware. These tests validate the device contract independently of full-machine boot; they alone do not establish integrated storage progress. Later [runtime discoveries](runtime-discoveries.md) record native storage initialization and saved-setting behavior.
 
 Observed against the supplied runtime image:
 
@@ -52,7 +59,7 @@ Only NVRAM permits programming/erase. Executable image bytes remain immutable, i
 ## Test invocation on Windows
 
 ```powershell
-$env:W5200_FIRMWARE = 'C:/Projects/LG/reference_DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.bif'
+$env:W5200_FIRMWARE = 'C:/firmware/phone.bif'
 .venv/Scripts/python.exe -m pytest -p no:faulthandler tests/test_flash.py tests/test_flash_firmware.py -q
 Remove-Item Env:W5200_FIRMWARE
 ```

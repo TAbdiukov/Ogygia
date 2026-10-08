@@ -1,20 +1,24 @@
 # Melody composer playback
 
 The composer uses synthesized SMAF score tracks, unlike the sampled ATR/Awa
-sounds previously decoded by the emulator. Its original Listen handler builds
-an iMelody string, sends task8 event `0x1A71`, and converts that string into
+sounds decoded by the separate sampled-wave path. Its original Listen handler
+builds an iMelody string, sends task8 event `0x1A71`, and converts that string into
 SMAF before starting playback. Note previews use the separate `0x1A73` handler.
 The initial Edit list's ten "No title" slots contain factory melodies. Confirm
 selects a row; a digit pressed on that list may be ignored by its original widget.
 The emulator renders the resulting notes with approximate harmonic voices;
 it does not reproduce the handset's Yamaha FM instrument timbres.
 
-## What the original firmware does with track pointers
+## Original investigation and track-pointer evidence
+
+The failures in this section describe probes before the score device was
+implemented. The supported device behavior below resolves those guarded
+Composer paths while preserving null unused pointers.
 
 Unused pointers are intentional. Original initialization zeroes five track
 slots. The parser fills only slots with present track chunks and sets an
-active-track mask. For MTR1 through MTR4, it moves pointers from slots1..4 to
-slots0..3 and shifts the mask right. It leaves slot4 unchanged. Consequently:
+active-track mask. For MTR1 through MTR4, it moves pointers from slots 1..4 to
+slots 0..3 and shifts the mask right. It leaves slot 4 unchanged. Consequently:
 
 | Input | Five pointer fields after parsing | Active mask |
 |---|---|---|
@@ -27,14 +31,14 @@ isolation accepts both layouts, independently of emulator audio policies.
 The single-note preview has a 1,000 ms gate; the captured first melody lasts 7,500 ms.
 
 Most native playback loops test the active mask. One metadata scan in
-`sub_210E80` instead visits all five pointers and reads a halfword at offset44.
+`sub_210E80` instead visits all five pointers and reads a halfword at offset 44.
 Its instruction at runtime `0x01210FB6` faults at address `0x0000002C` for the
 accepted one-track preview. The historical low-address bus response is unknown;
 the emulator continues to protect low-memory reads. Filling unused pointers
 would misrepresent the accepted native data structure.
 
-This is separate from Listen's silence. The captured four-track Listen has
-non-null pointers, passes that scan, then fails preparation in
+In the investigation before score-device support, this was separate from
+Listen's silence. The captured four-track Listen had non-null pointers, passes that scan, then fails preparation in
 `sub_20D370 -> sub_20E61E(1,64)`. The latter polls the sound-device acknowledgement
 after sending the Yamaha voice definition and returns failure when it never
 arrives. No native playback start follows that failure.
@@ -81,11 +85,11 @@ with `--set audio.keyclick_fallback=false` to inspect firmware sound alone.
 
 All addresses named `sub_...` are reference/file offsets. The supplied BIF loads
 with runtime address equal to file offset plus `0x00FFFFF8`. Relevant original
-routines are: Listen154B50, iMelody generation1579A0, download15B8C0/509C8,
-conversion207A84, preview50BD4, parser20FD44, validator210210, prepare210E80,
-start2110D4, stop211170, rewind21165C and completion210296/209956.
-Native note/timing grammar is established by208AEC,208BD4,20C1E0,20E71C,
-20E9B4,20F22C and20FAEC. The reference C is evidence only and is never compiled.
+routines are: Listen 154B50, iMelody generation 1579A0, download 15B8C0/509C8,
+conversion 207A84, preview 50BD4, parser 20FD44, validator 210210, prepare 210E80,
+start 2110D4, stop 211170, rewind 21165C and completion 210296/209956.
+Native note/timing grammar is established by 208AEC, 208BD4, 20C1E0, 20E71C,
+20E9B4, 20F22C and 20FAEC. The reference C is evidence only and is never compiled.
 
 Read-only captures are retained locally in `artifacts/devices/lg-w5200/composer-track-state`,
 `artifacts/devices/lg-w5200/composer-device-before` and `artifacts/devices/lg-w5200/composer-before-raw`.
@@ -104,8 +108,8 @@ assertions require firmware-originated score PCM and native completion rather
 than accepting a host key click as melody playback. Use `--loop-audition`,
 `--preview`, `--stop-first` and `--listen-count 2` for the full lifecycle run.
 
-Both rebuilt executables passed the original Composer Listen path with all
-12 physical press/release callbacks, nonzero score PCM, original completion,
+At the Composer implementation checkpoint, both rebuilt executables passed
+the original Composer Listen path with all 12 physical press/release callbacks, nonzero score PCM, original completion,
 freed native handles and no audio/ownership diagnostic. Their existing
 bootstrap, LCD, sampled-wave, key and five-command AT checks also passed.
 An actual Windows playback smoke test opened WASAPI and played the decoded
@@ -123,8 +127,8 @@ Package evidence: `artifacts/devices/lg-w5200/composer-final-package-debug/valid
 
 
 The extended source regression also passed automatic repeat=0 rollover, a C4
-preview, explicit F3 Stop before the deadline, and two complete replays of the
-identical edited melody. All 24 key callbacks returned, native ownership was
+preview, explicit right-softkey Stop before the deadline (now F11; formerly F3),
+and two complete replays of the identical edited melody. All 24 key callbacks returned, native ownership was
 released, and the six emitted score segments contained PCM. Its validator waits
 for the firmware to restore the Options descriptor after completion; queuing
 that key immediately had tested an unrelated editor transition instead.

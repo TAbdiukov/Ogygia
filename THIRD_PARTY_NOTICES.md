@@ -1,20 +1,21 @@
 # Third-party notices
 
-The original emulator implementation is licensed under the MIT license in
+The original emulator implementation is licensed under Apache License 2.0 in
 [LICENSE](LICENSE). Components supplied by other projects retain their own
 licenses. The packaged executable is not a statement that every bundled
-component is MIT-licensed.
+component is Apache-licensed.
 
 The user-supplied handoff ZIP, decompiler C/reference evidence, firmware image,
-and outputs containing firmware-derived content are outside the project MIT
+and outputs containing firmware-derived content are outside the project Apache
 grant. They are not third-party open-source runtime dependencies. This project
 does not assert a license or redistribution permission for them. Firmware is
 loaded from a user-supplied path and is not embedded in the executable.
 
 ## Runtime and packaging components
 
-The versions below were read from the development environment used for this
-build. Unmodified license files are retained in `licenses/`; the manifest records
+The versions below describe the recorded packaging environment; they are not
+a claim about every later build. Unmodified license files are retained in
+`licenses/`; the manifest records
 the source and SHA-256 of each retained file.
 
 | Component | Observed version | License evidence and retained text |
@@ -33,7 +34,7 @@ the source and SHA-256 of each retained file.
 | packaging | 26.3 | [License choice](licenses/packaging/licenses/LICENSE), [Apache-2.0](licenses/packaging/licenses/LICENSE.APACHE), [BSD-2-Clause](licenses/packaging/licenses/LICENSE.BSD). Build/runtime inclusion depends on the frozen dependency graph. |
 | pyinstaller-hooks-contrib | 2026.7 | [Installed LICENSE](licenses/pyinstaller-hooks-contrib/licenses/LICENSE). Build hooks have their own terms as stated in that file. |
 | pefile | 2024.8.26 | [MIT license](licenses/pefile/LICENSE). Build dependency. |
-| Themyscira libgsmhr1 | GSM codec libraries r5 | Independent GSM-HR decoder sources are retained in `src/ot715/native/gsmhr`. The upstream project declares its work public domain in [its unchanged notice](licenses/gsm-codec-lib/UPSTREAM-LICENSE), and identifies the HR engine's ETSI GSM 06.06 derivation in [its library documentation](licenses/gsm-codec-lib/HR-codec-library.txt). [Provenance](licenses/gsm-codec-lib/PROVENANCE.json) records the exact source archive, original file hashes and our modifications. This separate dependency is not relicensed by the project MIT grant. |
+| Themyscira libgsmhr1 | GSM codec libraries r5 | Independent GSM-HR decoder sources are retained in `src/ot715/native/gsmhr`. The upstream project declares its work public domain in [its unchanged notice](licenses/gsm-codec-lib/UPSTREAM-LICENSE), and identifies the HR engine's ETSI GSM 06.06 derivation in [its library documentation](licenses/gsm-codec-lib/HR-codec-library.txt). [Provenance](licenses/gsm-codec-lib/PROVENANCE.json) records the exact source archive, original file hashes and our modifications. This separate dependency is not relicensed by the project Apache grant. |
 | pywin32-ctypes | 0.2.3 | [BSD-3-Clause license](licenses/pywin32-ctypes/LICENSE.txt). Build dependency. |
 
 This software uses SDL and the FreeType project. The included dependency texts

@@ -1,5 +1,11 @@
 # OT-715 Games and host-control runtime evidence
 
+This page retains revision-scoped menu/game/input observations from September
+27 through October 5. Earlier silent key tones and game-audio blockers were
+superseded by [native VOX playback](ot715-vox-playback.md) and the
+[held-C cue](ot715-c-key-sound.md). Complete game-event coverage and saved scores
+remain unproven; use [current status](../../../OT715_STATUS.md) for current policy.
+
 The 2026-09-27 retained run starts from the real reset vector with the supplied
 `00028ebf...5462` firmware, default OT compatibility HLE and an inserted local
 test SIM. Original ARM/Thumb code handles all menu rendering and keypad events.
@@ -224,7 +230,7 @@ window and launcher; its normalized LCD SHA256 is
 complete silent key-tone lifecycles. Protected NOR matches the supplied image
 at every saved checkpoint.
 
-Key-tone HLE remains silent; no claim is made about audible game sound,
+Key-tone HLE was silent in this earlier capture; it made no claim about audible game sound,
 gameplay, saved scores or settings persistence. This run neither sends SMS
 nor initiates calls or real network traffic. No additional LG regression or
 production behavior change was needed for this exploration.

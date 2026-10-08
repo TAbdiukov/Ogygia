@@ -1,7 +1,7 @@
 # OT-715 instruction observer throughput
 
 The current bounded elapsed policy, compatibility work allowance and live-tone
-fix are measured in [ringtone pacing](ot715-ringtone-pacing.md). The October5
+fix are measured in [ringtone pacing](ot715-ringtone-pacing.md). The October 5
 figures below describe an earlier policy and must not be treated as current
 default timings.
 
@@ -632,7 +632,7 @@ separate from the earlier uncontended set. The final actual-window run passed
 native boot without the counter trap at 40.644 host / 24.745 modeled seconds,
 but elapsed debt and wall audio/display agreement remain unresolved. Full
 stage/provenance tables are in
-[final-source measurement](ot715-boot-measurement.md#final-source-whole-phone-result-2026-10-05).
+[recorded whole-phone measurement](ot715-boot-measurement.md#earlier-prepared-nor-whole-phone-result-2026-10-05).
 
 ## Crash recovery and remaining host leads
 
@@ -811,23 +811,26 @@ not a Home result. A separate 14-image passive actual-window diagnostic shows
 phone artwork rather than a waiting-clock image, but the battery glyph still
 blinks despite full/connected reporting. It is not a performance benchmark.
 Final fresh native game and cross-process language persistence checks passed.
-One complete V2-source suite passed5535 tests,27 skipped,0 failed in2049.30s.
+One complete V2-source suite passed 5535 tests, 27 skipped, 0 failed in2049.30s.
 Debug and Release builds/installations, runtime self-tests and eight bounded
 OT/LG package checks passed; see [validation](ot715-milestone-validation.md).
 These results do not meet the handset's 5–6-second host target or identify
 physical clock rates.
 
-Current [V3 battery reporting](ot715-virtual-battery.md#v3-proved-missing-calibration-notification-boundary)
-preserves the proved missing-calibration5517 packet and adapts only its
-authorized typed consumer. The final-source battery/key diagnostic now reaches
+Historical [V3 battery reporting](ot715-virtual-battery.md#v3-proved-missing-calibration-notification-boundary)
+preserved the proved missing-calibration5517 packet and adapted only its
+authorized typed consumer. That source's battery/key diagnostic reached
 Home and verifies full LCD-icon samples through four modeled seconds, physical/
 held-key events,108 original130C requests and archive continuation. It reaches
 Home at5.501538 guest/42.832 host seconds with canonical startup audio; its
 instrumentation and variable host cost make it unsuitable for a speedup claim.
-Current906-case targeted tests and native game/persistence reruns also pass.
+That 906-case targeted selection and native game/persistence reruns also passed.
 Debug/Release builds/installations, runtime self-tests and eight bounded OT/LG
 package checks pass on this source. The V2 measurements above remain historical;
 there is no new complete-suite run or claimed host-throughput improvement.
+The later [V4 virtual factory calibration](ot715-virtual-battery.md) removes
+V1–V3 report substitutions; these V3 measurements do not describe current
+battery behavior or performance.
 
 The later [melody host-output investigation](ot715-melody-host-output.md) records
 native elapsed SEQ previews, optional oscillator arithmetic and the distinct

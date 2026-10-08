@@ -1,41 +1,117 @@
 # LG W5200
 
-Original BIF firmware execution, both displays, native RTOS, input, storage and local phone services.
+## Status and scope
 
-## Start here
+The LG model executes externally supplied BIF firmware through its original
+bootstrap, copied RTOS, menus, drawing and input handlers. Validated paths cover
+the main and secondary LCDs, number entry, local SIM initialization and removal,
+local operator/battery state, Names, SMS text editing, language persistence,
+Converter and bounded Composer playback. The native AT parser returns its own
+responses; the firmware's `LG-G5200` identity is preserved.
 
-- [Display and host controls](controls.md).
-- [Change language through the original phone menu](language-instructions.md).
-- [Configuration reference](configuration.md).
-- [Validated emulator milestones](validation.md).
-- [Runtime discoveries](runtime-discoveries.md).
-- [Reset and saved phone data](runtime-session.md).
-- [Performance measurements and timing policy](performance.md).
-- [Local test SIM](sim.md).
-- [Audio output and firmware bridge](audio.md).
+This is a compatibility implementation for the evidenced image, with guarded
+device policies. Cellular calls, live network service and complete peripheral,
+menu and game coverage are outside the validated scope. Physical clock, LCD
+intensity and sound-chip accuracy remain limited. Current limitations and
+recorded checks are listed below; discovery notes preserve earlier evidence.
 
-Shared controls use **F2** to save, **F3** to cycle five slots and **F4** to load. The phone contact previously bound to F2 is now **F10**; LG's right softkey/Back is **F11**. See [save states](../../shared/save-states.md) and [host preferences](../../shared/device-contracts.md). PC Numpad7 sends phone digit 1 by default; choose Original in Emulation to follow PC digit labels. **Screen and D-pad rotation** is hidden by default; enable it in Emulation or use `--host-set rotation_controls=true` for sideways game output. Keyboard arrows and the on-screen D-pad follow the rotated view; digits keep their native meanings.
+## Run and configuration
 
-## Hardware and runtime evidence
+Keep a packaged directory together and provide your own firmware:
 
-- [Original-firmware AT console](at-console.md).
-- [Full local battery](battery.md).
-- [Bootstrap blocker analysis: BIF container header](bootstrap-blocker-analysis.md).
-- [Melody composer playback](composer-audio.md).
-- [Converter input compatibility](converter.md).
-- [Evidence inventory](evidence-inventory.md).
-- [Game timing investigation](game-timing.md).
-- [GPIO aliases and the original SIM absence path](gpio-runtime.md).
-- [Exact-address resident HLE kernel](hle-kernel.md).
-- [Implementation and validation status](implementation-plan.md).
-- [Language confirmation and saved-preference compatibility](language-settings.md).
-- [Local registration without network service](local-network.md).
-- [Local operator-name encoding](local-operator.md).
-- [Names and the right softkey](names.md).
-- [Native RTOS and callback runtime discoveries](native-rtos-discoveries.md).
-- [Ring-tone cleanup compatibility](ringtone.md).
-- [Runtime discoveries: NOR flash](runtime-flash-evidence.md).
-- [Optional host text input](text-input.md).
-- [Machine-readable handoff evidence inventory](evidence-index.json).
+```powershell
+.\w5200emu-release.exe C:\firmware\phone.bif --machine lg-w5200 --sim
+```
 
-[All phones](../../README.md) · [Shared core](../../shared/README.md).
+From an installed source environment:
+
+```powershell
+.\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --machine lg-w5200 --sim
+```
+
+Omit `--sim` to start without a card. Windowed runs continue until closed and
+use elapsed host time; headless runs use deterministic timing by default.
+The default real-time timer rate is `650/3` Hz, inferred from original game
+delay conversion rather than measured on a handset.
+
+LG JSON/TOML model settings use `--config` and repeated
+`--set section.field=value`; [configuration](configuration.md) lists the complete
+schema. Shared host preferences use `--host-config` and `--host-set` separately;
+see [device contracts](../../shared/device-contracts.md). Use a separate
+`--nvram` file for each firmware image. Reset retains phone storage;
+`--fresh-nvram` starts it erased. [Session lifecycle](runtime-session.md) explains
+persistence, deletion and per-boot captures. Firmware and runtime output stay
+outside commits and packages.
+
+## Controls and host features
+
+| Host control | LG action |
+| --- | --- |
+| Arrows / Enter | Navigate / OK |
+| F1 / F11 | Left softkey / right softkey (Back; Names from Home) |
+| F10 | Send / Call |
+| Backspace | Clear / C |
+| Escape | End / Power |
+| PageUp / PageDown | Volume up / down |
+| F9 | Insert or eject the local SIM |
+| F2 / F3 / F4 | Save / cycle slots 1–5 / load |
+
+The default **Phone layout** maps PC Numpad7 to phone digit 1. **Original**
+follows PC digit labels. Both LCD panels are visible by default. **Emulation**
+offers Auto/fixed scale, secondary display visibility, Direct typing (off by
+default), numpad arrangement and save states. **Screen and D-pad rotation** is
+hidden by default; enable it there or with `--host-set rotation_controls=true`.
+Keyboard arrows and the on-screen D-pad follow the rotated view, while digits
+keep their meanings and native captures keep their original orientation.
+
+**Phone** contains Reset, Delete NVRAM and Change language instructions.
+**SIM** controls card presence. **Interface → Native AT** offers Off, Console,
+Command line and TCP endpoints; endpoints start Off and close on Reset/load.
+See [controls](controls.md), [AT transport](at-console.md),
+[save states](../../shared/save-states.md) and
+[language instructions](language-instructions.md).
+
+Audio is enabled at volume `0.25`. Supported original mono SMAF waves and
+Composer scores produce host PCM; Composer instruments are approximate.
+Host key clicks are a separate fallback. Direct typing uses the original
+character producer and the phone's available fonts and editor restrictions.
+
+## Validation and limitations
+
+[Validation evidence](validation.md) records bootstrap, key/frame causality,
+SIM, AT, storage, local phone state and Composer checkpoints. Test counts,
+package hashes and performance measurements in evidence notes belong to their
+recorded revisions; they are not a claim that the current suite or binaries
+were just tested. To run image-dependent checks:
+
+```powershell
+$env:W5200_FIRMWARE='C:\firmware\phone.bif'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q
+```
+
+Without `W5200_FIRMWARE`, LG firmware checks skip; skipped checks are not passes.
+See the [repository guide](../../../README.md) for setup, building and the
+separate OT firmware variable.
+
+Known limits include Voice Memo initialization through Home's Clear/C shortcut,
+hot SIM reinsertion after removal, unsupported confirmation-score synthesis
+and incomplete sampled-wave sequencing. Composer uses bounded, guarded score
+contracts and approximate voices. A successful window close stops host
+execution and saves data; it does not run the firmware power-off sequence.
+Changing profile addresses alone does not establish compatibility with another
+firmware image. Unknown resident services and accesses outside scoped policies
+remain diagnostic.
+
+## Evidence index
+
+| Area | Documentation |
+| --- | --- |
+| Current implementation and validation | [Implementation status](implementation-plan.md), [validation](validation.md) |
+| Bootstrap, runtime and RTOS | [BIF header](bootstrap-blocker-analysis.md), [runtime discoveries](runtime-discoveries.md), [native RTOS](native-rtos-discoveries.md), [resident HLE boundary](hle-kernel.md) |
+| Display, input and editors | [Controls](controls.md), [direct typing](text-input.md), [Names](names.md), [Converter](converter.md), [language persistence](language-settings.md) |
+| Local phone services | [SIM](sim.md), [GPIO](gpio-runtime.md), [local registration](local-network.md), [operator names](local-operator.md), [battery](battery.md) |
+| Sound | [Audio bridge](audio.md), [Composer](composer-audio.md), [ring-tone cleanup](ringtone.md) |
+| Storage and timing | [Session lifecycle](runtime-session.md), [NOR evidence](runtime-flash-evidence.md), [performance](performance.md), [game timing](game-timing.md) |
+| Original evidence audit | [Inventory](evidence-inventory.md), [machine-readable index](evidence-index.json) |
+
+[All phones](../../README.md) · [Shared emulator](../../shared/README.md).

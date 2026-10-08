@@ -1,5 +1,10 @@
 # OT-715 startup service waits and host cost
 
+This page records October 5 measurements at the configurations stated for each
+trial. Its scale-1 work allowances and diagnostic totals are historical. The
+current scale-1/2 profile and bounded elapsed input policy are described in
+[ringtone pacing](ot715-ringtone-pacing.md) and [current status](../../../OT715_STATUS.md).
+
 ## Fresh-reset evidence, October 5
 
 These measurements execute the external KK188451 image (SHA256
@@ -209,8 +214,8 @@ it is separate from the proved host callback reduction.
 A fixed-intended-rate trial with divisor2 reached9.2625 guest /9.776 host
 seconds. This significant guest-time sensitivity demonstrates residual
 batching/scheduling effects. It is not a valid physical clock estimate or
-a reason to promote a smaller batch. The default allowance remains1000/6000
-instructions and divisor1; neither the three-second score nor the shortened
+a reason to promote a smaller batch at that checkpoint. Its default allowance
+was 1,000/6,000 requested instructions and divisor 1; neither the three-second score nor the shortened
 SIM wait establishes MHz. Complete-boot bisection still lacks a monotonic
 residual, and no exact physical frequency was inferred.
 

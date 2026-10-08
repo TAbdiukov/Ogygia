@@ -171,7 +171,7 @@ secondary-display toggles, restart/delete confirmation, retained UI state after
 restart, and Original/Phone numpad transitions.
 
 Rendering checks compare every LCD output pixel against integer nearest-neighbor
-scaling and verify that all 27 controls, labels and the attribution footer fit the window
+scaling and verify that all implemented controls, labels and the attribution footer fit the window
 at scales 1 and 4, with and without the secondary display. Run them with:
 
 ```powershell
@@ -193,15 +193,16 @@ external 4096-byte runtime LCD dump without changing or embedding its contents.
 
 The normal writable-NVRAM startup now displays the firmware's Insert SIM screen.
 `examples/dial-1.json` waits for that nonblank frame and sends physical Numpad7
-(code6) down/up through the same physical mapping used by SDL controls. Original
-firmware callback code allocates event0x1A01 for GUI task64; the expected payloads
+(code 6) down/up through the same physical mapping used by SDL controls. Original
+firmware callback code allocates event 0x1A01 for GUI task 64; the expected payloads
 are `06000100` and `06000000`. A no-input run at the same quantum/tick preserves
 Insert SIM while the input run opens the original number-entry screen.
 
 `artifacts/devices/lg-w5200/host-ui-interactive/host-window.png` is the corresponding validated
-872x618 host surface. Its LCD is the captured firmware frame, with exactly4x
-nearest-neighbor pixels and all27 clickable controls visible. The automated
+872x618 host surface. Its LCD is the captured firmware frame, with exactly 4x
+nearest-neighbor pixels and the then-current 27 clickable controls visible. The automated
 input script and simulated SDL tests do not claim a person's physical keypress.
 
-**Interfaces → Native AT** selects Off, a dedicated Console, or raw TCP socket.
+**Interface → Native AT** selects Off, a dedicated Console, Command line
+(stdin/stdout), or raw TCP socket. Endpoints start Off and close on Reset/load.
 See [shared AT controls and settings](../../shared/at-interfaces.md).

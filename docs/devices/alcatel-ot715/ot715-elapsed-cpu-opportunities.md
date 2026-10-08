@@ -1,6 +1,6 @@
 # OT-715 elapsed CPU opportunities
 
-As of October6, the bounded policy is the OT default following a reproducible
+As of October 6, the bounded policy is the OT default following a reproducible
 native game-input starvation failure. See [causal evidence and validation](ot715-game-responsiveness.md).
 The earlier experiment below remains useful history; its unbounded reference
 is now an explicit diagnostic selection, not the release default.
@@ -13,9 +13,12 @@ phase 42,016. The native cold SIM/file cache chain completed normally at
 were zero; this was not the queued SIM refresh path. No readiness RAM or
 firmware instructions were changed.
 
-This establishes a pacing difference from deterministic execution, where a
-default normal phase permits 1,000 requested instructions at selector `0000`
-or 6,000 at selector `0010`. It does not establish electrical ARM frequency or prove that
+This establishes a pacing difference from deterministic execution at that
+recorded scale-1 baseline, which permitted 1,000 requested instructions at
+selector `0000` or 6,000 at selector `0010`. The current phone profile uses
+`cpu_work_scale="1/2"`, or 500/3,000 requested instructions per phase; see
+[work allowance and live-tone evidence](ot715-ringtone-pacing.md).
+Neither allowance establishes electrical ARM frequency or proves that
 this difference causes every slow startup stage. Fresh NOR formatting and host
 MMIO cost are separate contributors that require isolated measurement.
 

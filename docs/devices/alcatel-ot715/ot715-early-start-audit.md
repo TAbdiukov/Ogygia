@@ -36,7 +36,7 @@ classification below states that boundary. Abstract board phases are not
 measured silicon rates; the handset's approximately 5–6-second startup is an
 external sanity check only.
 
-The later [V3 virtual battery policy](ot715-virtual-battery.md#v3-proved-missing-calibration-notification-boundary)
+The historical [V3 virtual battery policy](ot715-virtual-battery.md#v3-proved-missing-calibration-notification-boundary)
 addresses a separate proved native missing-calibration notification. It preserves
 the original analog failure and queued5517 packet, and substitutes one authorized
 5505 report at the typed battery consumer. This is explicit virtual input/reporting
@@ -45,7 +45,11 @@ preserves its original producer/load/timer lifecycle. Final-source906 targeted
 checks and fresh native Home/LCD, physical/held-key, game, persistence and archive
 continuation pass; current Debug/Release builds, runtime self-tests and eight
 bounded OT/LG package checks also pass. The V1/V2
-timing/full-suite/package measurements below remain historical.
+timing/full-suite/package measurements below remain historical. The later
+[V4 coherent factory calibration](ot715-virtual-battery.md) supersedes the V3
+report substitution: native checksum, ADC filtering, gauge and notifications
+now execute with valid virtual data. V3 validation and reported flags below
+are historical, not the current board policy.
 
 ## Timers and independent counter domains
 
@@ -995,7 +999,7 @@ documented separately from these V2 measurements.
 See [battery evidence](ot715-virtual-battery.md). The tables above are startup
 measurements.
 
-One complete V2-source suite passed5535 tests,27 skipped,0 failed in2049.30s;
+One complete V2-source suite passed 5535 tests, 27 skipped, 0 failed in2049.30s;
 source/tests/native helper were unchanged. Debug and Release were built and
 installed through the established workflow, with source and staged/installed
 runtime self-tests passing. Eight bounded package checks passed: OT SIM/no-SIM
@@ -1005,7 +1009,7 @@ ACK/STOP/RELEASE/cleanup. Budget exits are expected and do not replace the
 separate fresh-reset Home/game/persistence proofs. See
 [validation](ot715-milestone-validation.md).
 
-### Current battery/display corrections: native diagnostic evidence
+### Historical battery/display corrections: native diagnostic evidence
 
 The later final-source `battery-hash-20261006/native-final-published/report.json`
 passes on source/resources/scripts fingerprint
@@ -1032,9 +1036,9 @@ checks pass with unchanged source. The historical5535-test complete run
 above belongs to V2; no new full-suite result is inferred by combining counts.
 Current Debug/Release builds and installations, source/staged/installed runtime
 self-tests and eight bounded OT/LG package checks pass. Their code/source audit
-matches all133 embedded modules and205 support files; the native helper remains
+matches all 133 embedded modules and205 support files; the native helper remains
 unchanged. Generated-only installation preserves the pre-build protected user
-files and all10 external firmware/handoff/audio-reference hashes.
+files and all 10 external firmware/handoff/audio-reference hashes.
 
 These results do not meet the real handset's~5–6 host seconds, prove removal
 of all native clock artwork, or establish physical ARM/DSP clock rates. The

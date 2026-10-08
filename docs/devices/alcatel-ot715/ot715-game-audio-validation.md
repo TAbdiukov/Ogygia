@@ -8,7 +8,7 @@ checks separately.
 
 This report revalidates existing startup, SEQ, DSP, host-output and save-state
 contracts for the Games investigation. These are **VERIFIED OBSERVATIONS** of
-the current tree, not new discoveries about the handset's original timbres.
+the recorded source tree, not new discoveries about the handset's original timbres.
 Game event/request findings and resource/instrument analysis are recorded
 separately. No production playback or existing test expectations changed in
 this work.

@@ -73,8 +73,9 @@ to the OT session. The confirmed OK and C contacts retain their existing
 diagnostic names `select` and `back`; labels do not change firmware behavior.
 
 Both phones default to the Phone numpad arrangement and offer Original in
-Emulation. Rotation buttons below the LCD are hidden by default for every
-phone; the menu or editable host settings can enable them. Rotation turns the
+Emulation. Rotation buttons below the LCD are visible by default on OT-715
+and hidden by default on LG W5200; the menu or editable host settings can
+change their visibility. Rotation turns the
 displayed host image and remaps D-pad input to follow it, while retaining the
 firmware framebuffer, dimensions, pixels and native captures. Host settings
 express clockwise degrees 0/90/180/270.
@@ -89,25 +90,6 @@ Up/Down remain available as described in its
 [device controls](../devices/alcatel-ot715/ot715-host-window.md). Live layout
 changes release old held mappings before accepting another press.
 
-The removal and full-width Personal control passed 216 focused host UI/input
-tests, including checks that OT's former volume shortcuts produce no matrix
-transitions and LG's dedicated volume mappings remain intact.
-Debug and Release were rebuilt and installed; staged/installed runtime self-tests
-and four bounded package UI runs (both phones in both builds) passed. Private
-evidence is under `artifacts/shared/ot-volume-cleanup-20261006/`; this is a
-focused host-control check, not another complete native boot/game regression.
-
-The earlier October 6 volume/Personal-key addition passed 390 focused
-UI/configuration/input tests with both
-external firmware images available, including original OT scanner/translation
-and LG input firmware tests. Minimum and large layouts were visually reviewed;
-labels fit, keypad margins are equal, and controls stay clear of the LCD/status
-area. The Help support link label is **ROMphonix Club Discord server**.
-Debug and Release were rebuilt and installed through the preserving merge
-workflow; both staged and installed runtime self-tests passed. Current native
-Personal-key consumption is recorded with the
-[OT key evidence](../devices/alcatel-ot715/ot715-special-keys.md).
-
 F2 saves, F3 cycles slots 1–5 and F4 loads. The same actions and selected slot
 are available through the shared window. Phone/Call is F10; LG's right softkey
 is F11. Host shortcuts never emit phone contacts. See
@@ -121,8 +103,7 @@ is F11. Host shortcuts never emit phone contacts. See
   machine/profile/NOR arguments. Cancelling or a chooser failure retains the phone.
   A stopped OT phone can also open a selected image after successful shutdown;
   its old diagnostic is retained. Failed storage, snapshot or summary cleanup
-  prevents launch. The host handoff correction passed 117 focused cases with
-  two Windows symlink-privilege skips; complete regression is recorded separately.
+  prevents launch. The host handoff validation is recorded below.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
 - **Interface** exposes only the selected device's declared AT channels. OT's
@@ -160,22 +141,9 @@ inside the window and can scroll with the wheel or Up/Down/Page Up/Page Down.
 The phone keypad remains clickable after dismissing the popup.
 OT's C and Phone contacts share the Down row; their firmware codes are unchanged.
 
-The Help/Latin update passes191 focused host-window, device-registry and AT-menu
-checks with no skips. These cover explicit browser actions and failures,
-About input isolation, future-device discovery, menu bounds and scrolling.
-Package metadata resolves the same version as About. Scale1 captures of both
-phone wrappers were visually inspected; private screenshots are under each
-device's `artifacts/devices/<machine-id>/help-menu-20261006/`, with shared test
-logs and the rendering helper in `artifacts/shared/help-menu-20261006/`.
-This is host UI validation, not a fresh firmware boot or a full-suite result.
-Debug and Release rebuilds pass staged/installed runtime self-tests. Final
-package audits match147 compiled source modules and218 bundled support files;
-existing user firmware/storage/state hashes remain unchanged.
-
 ## Host text rendering
 
-Host labels already requested antialiasing, but the bundled small bold font's
-hinted raster still had coarse curves. `phoneemu.host_font.HostFont` renders
+`phoneemu.host_font.HostFont` renders
 at twice the font size and smooths back to the original **rendered surface**
 dimensions. Measurements, line spacing, popup wrapping and keypad geometry
 retain their previous values; `Font.size(text)` alone does not always report
@@ -187,30 +155,6 @@ Each font keeps a bounded 128-label cache, avoiding repeated rasterization of
 static controls; returned surfaces remain independently mutable. Transparent
 glyphs are filtered before an optional background is composited, preserving
 the exact background color without requiring a display mode.
-
-One final font/window/UI selection passed **159 tests, no skips**. Tests cover
-surface dimensions including descenders and empty text, blended transparency,
-opaque backgrounds, the built-in and matched AT monospace fonts, the bounded
-cache and independently mutable output.
-Scale1 Interface/About/keypad captures for both phones show unchanged geometry
-and byte-identical guest LCD crops. Private comparisons are under
-`artifacts/shared/font-review-20261006/`. These are host-rendering checks, not
-fresh native boot measurements or claims of whole-phone speed improvements.
-
-A separate final cable/shared-window/AT selection passed **394 tests, no skips**,
-including both devices' original firmware AT replies through TCP, the graphical
-console and process pipes. This selection retained native cable resets and
-in-flight serial save-state checks; it did not rerun the broad boot/game/settings
-milestones. Logs and final captures are ignored under
-`artifacts/shared/cable-font-fix-20261006/`.
-
-Debug and Release were rebuilt and installed in the normal `dist` folders;
-both staged and installed runtime self-tests passed. Four installed-package
-native AT exchanges and four bounded graphical firmware runs passed, covering
-both phones in both builds. These use isolated private storage and external
-images, not user saves or embedded firmware. Final static package audits verify
-the compiled source and bundled documentation against the checkout and check
-the protected user firmware/storage/state hashes.
 
 ## Adding or amending a phone
 
@@ -226,10 +170,81 @@ the shared shell. Resets attach a new display/keymap through `rebind_display`;
 adapters whose resets preserve the host session can retain physical-input
 latches and queued release/close events explicitly.
 
-## Validation
+## Validation history
 
-The final notice/rotation/window/action/font/startup-host/session/package selection
-passes **604 tests, with four Windows symlink-privilege skips and no failures**
+These records retain the implementation checkpoints and their original scopes.
+They are not a new run of the current checkout. Source/module/support-file
+counts and executable hashes refer to the packages built at each checkpoint;
+separate focused selections are not summed into a full-suite result.
+
+### Host-control and Personal-key checks, 2026-10-06
+
+The File-menu handoff correction passed 117 focused cases with two Windows
+symlink-privilege skips; complete regression was recorded separately.
+
+The removal and full-width Personal control passed 216 focused host UI/input
+tests, including checks that OT's former volume shortcuts produce no matrix
+transitions and LG's dedicated volume mappings remain intact.
+Debug and Release were rebuilt and installed; staged/installed runtime self-tests
+and four bounded package UI runs (both phones in both builds) passed. Private
+evidence is under `artifacts/shared/ot-volume-cleanup-20261006/`; this is a
+focused host-control check, not another complete native boot/game regression.
+
+The earlier October 6 volume/Personal-key addition passed 390 focused
+UI/configuration/input tests with both
+external firmware images available, including original OT scanner/translation
+and LG input firmware tests. Minimum and large layouts were visually reviewed;
+labels fit, keypad margins are equal, and controls stay clear of the LCD/status
+area. The Help support link label is **ROMphonix Club Discord server**.
+Debug and Release were rebuilt and installed through the preserving merge
+workflow; both staged and installed runtime self-tests passed. Current native
+Personal-key consumption is recorded with the
+[OT key evidence](../devices/alcatel-ot715/ot715-special-keys.md).
+
+### Help and language-guide checks, 2026-10-06
+
+The Help/Latin update passed 191 focused host-window, device-registry and AT-menu
+checks with no skips. These cover explicit browser actions and failures,
+About input isolation, future-device discovery, menu bounds and scrolling.
+Package metadata resolves the same version as About. Scale-1 captures of both
+phone wrappers were visually inspected; private screenshots are under each
+device's `artifacts/devices/<machine-id>/help-menu-20261006/`, with shared test
+logs and the rendering helper in `artifacts/shared/help-menu-20261006/`.
+This is host UI validation, not a fresh firmware boot or a full-suite result.
+Debug and Release rebuilds passed staged/installed runtime self-tests. Final
+package audits matched 147 compiled source modules and 218 bundled support files;
+existing user firmware/storage/state hashes remain unchanged.
+
+### Font and AT follow-up checks, 2026-10-06
+
+The font/window/UI selection passed **159 tests, no skips**. Tests cover
+surface dimensions including descenders and empty text, blended transparency,
+opaque backgrounds, the built-in and matched AT monospace fonts, the bounded
+cache and independently mutable output.
+Scale-1 Interface/About/keypad captures for both phones show unchanged geometry
+and byte-identical guest LCD crops. Private comparisons are under
+`artifacts/shared/font-review-20261006/`. These are host-rendering checks, not
+fresh native boot measurements or claims of whole-phone speed improvements.
+
+A separate cable/shared-window/AT selection passed **394 tests, no skips**,
+including both devices' original firmware AT replies through TCP, the graphical
+console and process pipes. This selection retained native cable resets and
+in-flight serial save-state checks; it did not rerun the broad boot/game/settings
+milestones. Logs and final captures are ignored under
+`artifacts/shared/cable-font-fix-20261006/`.
+
+Debug and Release were rebuilt and installed in the normal `dist` folders;
+both staged and installed runtime self-tests passed. Four installed-package
+native AT exchanges and four bounded graphical firmware runs passed, covering
+both phones in both builds. These use isolated private storage and external
+images, not user saves or embedded firmware. Final static package audits verify
+the compiled source and bundled documentation against the checkout and check
+the protected user firmware/storage/state hashes.
+
+### Notice, rotation and package checks, 2026-10-06
+
+The notice/rotation/window/action/font/startup-host/session/package selection
+passed **604 tests, with four Windows symlink-privilege skips and no failures**
 in 56.77 seconds. Both external firmware paths were available. This is one
 affected-source run, not a full repository suite. Notice tests use injected host-monotonic
 timestamps rather than real sleeps and cover deadline replacement, persistent
@@ -242,8 +257,8 @@ package results are separate.
 
 Debug and Release were rebuilt and installed on 2026-10-06 through
 `scripts/build.ps1`; all four staged/installed runtime self-tests passed.
-Archive inspection matches all **154 project Python modules** to the final
-source, with Debug/Release optimization accounted for, and matches **224 support
+Archive inspection matched all **154 project Python modules** to the final
+source, with Debug/Release optimization accounted for, and matched **224 support
 files** plus the unchanged native helper. All five pre-existing installed
 firmware/save files retain their hashes. The clean packages contain no supplied
 firmware, phone saves or reference recordings; their six bundled pygame demo
@@ -271,6 +286,8 @@ logs are under `artifacts/shared/display-rotation-20261006/`. These are host
 input/presentation checks; native firmware and package runs are reported
 separately.
 
+### Menu and language-guide checks, 2026-10-05
+
 The separate SIM menu and shorter language guides passed **116 focused UI
 checks**, with no skips or failures, in 5.04 seconds on 2026-10-05. This covers
 mouse and keyboard card actions, availability and capability gating, F9,
@@ -295,16 +312,18 @@ OT home capture and an explicitly blank LG layout fixture; menu/guide text fits
 and the OT C/Phone contacts remain on the Down row. Captures are ignored under
 `artifacts/shared/menu-bar-20261005/`.
 
-The complete final-source suite subsequently passed **4,897 tests**, with 25
+The complete source suite at the menu checkpoint subsequently passed **4,897 tests**, with 25
 explicit skips and no failures, with both external firmware paths available.
 Fresh debug/release packages match all 127 source modules and 197 support files,
 including both guides and the working packaged Tcl/Tk 9 runtime. Six bounded
 firmware package smokes and three runtime self-tests passed. Debug was installed;
 release used `-NoInstall` to retain the user's running session. See the separate
-[final validation and package evidence](../devices/alcatel-ot715/ot715-boot-measurement.md#final-source-validation)
+[earlier validation and package evidence](../devices/alcatel-ot715/ot715-boot-measurement.md#earlier-published-source-validation-before-the-asynchronous-audit)
 for exact scope, hashes, skipped checks and live-capture exceptions.
 
-The following records describe the previous extraction checkpoint.
+### Earlier shared-window extraction checkpoints
+
+The following records describe earlier implementation checkpoints.
 
 On 2026-09-27, **174 shared-window and LG host/display/session tests passed,
 without skips**, using the external LG firmware where required. The same
@@ -326,7 +345,7 @@ identity checks for all 106 embedded project modules, native helper ABI/export
 checks and staged/installed runtime self-tests. Each also opens the shared OT
 window under SDL's dummy driver and reaches the native Thumb bootstrap,
 preserves strict OT diagnostics, and passes a bounded LG display/input run.
-All 22 current installed input/save/capture files retain their prebuild hashes.
+All 22 installed input/save/capture files at that checkpoint retained their prebuild hashes.
 Clean package audits exclude supplied firmware, references and runtime captures.
 
 | Executable | SHA256 |

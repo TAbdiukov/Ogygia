@@ -1,4 +1,10 @@
-# Paused next boundary: ADC channel6
+# Historical ADC channel6 checkpoint
+
+This is the paused bring-up record at `cde22f7`. The candidate input and later
+bounded policy were subsequently implemented and validated in
+[channel6 virtual input](ot715-adc-channel6.md) and
+[detection thresholds](ot715-detection-resources.md). The failed fixture
+preparation and missing-policy statements below apply only to this checkpoint.
 
 Validated build checkpoint remains **cde22f7**. No channel6 production policy
 was added before the user's usage-limit pause. Resume from the original
@@ -40,7 +46,7 @@ to resume. After implementing the next bounded model, start a fresh reset.
   4 and20; unmatched input produces21. Those thresholds remain absent and
   unsupported. Class meanings and physical calibration are **UNKNOWN**.
 
-## Candidate next step, not implemented
+## Candidate at the paused checkpoint
 
 The proposed narrow input is channel6 held at **1023**, explicitly a
 **PROVISIONAL virtual full-scale input**, on the OT-715 factory compatibility

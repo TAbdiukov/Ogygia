@@ -5,7 +5,10 @@ Its VOX rejection tables and unresolved codec/rate statements describe that
 recorded baseline. Subsequent [VOX playback](ot715-vox-playback.md) establishes
 independent GSM-HR decoding and guarded original Games/A3 transport, EOF,
 cancellation and save/load. Original DSP timbres and physical calibration remain
-unresolved.
+unresolved. Later [implicit melodic routing](ot715-melodic-reset-selection.md),
+[ROM kit selection](ot715-rom-percussion-selection.md) and
+[IAL harmonic-family evidence](ot715-ial-waveform.md) supersede the earlier
+program-8 defaults and triangle waveform used in these recorded trials.
 
 The later [preview-switch cancellation evidence](ot715-preview-switch-cancellation.md)
 records a separate original file cancellation before DSP START. Its native
@@ -46,9 +49,10 @@ Evidence uses external KK188451 SHA256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`,
 Initial SEQ evidence starts at revision `d1b52fe`; the IAL/host-output extension
 starts at `031b791`. Reports retain hashes of all executing source modules and
-both diagnostic scripts. Defaults: guarded factory HLE,
+both diagnostic scripts. Recorded trial settings: guarded factory HLE,
 local SIM, Timer0 board clock, diagnostic sound on, deterministic board time,
 1,000/6,000 work allowance, native polling cache on; no absolute CPU MHz claim.
+The current default allowance is 500/3,000; see [ringtone pacing](ot715-ringtone-pacing.md).
 Host output is mono signed16 little-endian at22050Hz, gain0.25, no host key clicks.
 Headless captures do not independently prove a working physical speaker.
 
@@ -201,7 +205,7 @@ unknowns, without assuming that a filename is a playable asset.
 | Witch.VOX | A32E | 03B06172 | 5584 | 310 framed blocks; codec/rate unresolved |
 | Yeah.VOX | A32F | 03B07742 | 1264 | 70 framed blocks; codec/rate unresolved |
 
-SEQ event data is sufficient for bounded approximate polyphonic playback of all24
+SEQ event data is sufficient for bounded approximate polyphonic playback of all 24
 stored tracks at the tested scalar/repeat policy. Sixteen establish all channel
 state; eight require reported decoder-only initial program/volume assumptions.
 The renderer implements the evidenced program identifiers0/8/32/56/80, but its
@@ -209,7 +213,7 @@ harmonic weights/envelopes are substitutes. No DSP ISA, original patch algorithm
 or internal ROM has been recovered. IAL data is sufficient for native note/control playback through the separate
 tone-register model; original analogue waveform and factory gain remain unestablished. VOX data
 is present and framed, but neither codec nor frame rate is established. Therefore
-the image is **not yet demonstrated sufficient for faithful playback of all46**.
+the image is **not yet demonstrated sufficient for faithful playback of all 46**.
 
 ## Implementation and validation
 
@@ -287,7 +291,7 @@ saved guest time without advancing any device clock.
 Before the optional native arithmetic helper, a separate rendering measurement found Circus repeat2 takes7.104 host seconds
 (7.094 process CPU seconds), plus0.403s for the same-rate PCM sink; Schubert
 repeat2 takes16.580 wall/16.453 CPU seconds plus0.814s in the sink. Rendering
-currently runs synchronously at terminal DATA, so long previews can pause the
+ran synchronously at terminal DATA at that baseline, so long previews could pause the
 host UI before playback. This is a host cost, not evidence for a physical DSP
 clock or permission to accelerate guest timers. No whole-phone speed improvement
 is claimed. An exact fractional-onset waveform-cache trial found278/278 unique
@@ -343,7 +347,7 @@ deadlines remain guarded.
 The final-source affected selection passes **339 tests, zero skips**,111.79s:
 melody stream/planner/sequence, diagnostics/probes, synthesis/assets/IAL, shared
 clip sink and OT code/display/key/UART state restoration. Separate pending-DATA
-coverage passes18 cases, including real mailbox advancement of original bytes
+coverage passes 18 cases, including real mailbox advancement of original bytes
 and16 rejected contexts.
 
 `final-cancel-streaming3` verifies the correction in unmodified native control
@@ -372,7 +376,7 @@ The final-source `native-milestones-final3/summary.json` passes the complete
 fresh-reset master with source, firmware and configuration unchanged. Game,
 native settings writer and separate cold reader take103.563s,56.000s and51.890s
 respectively. The original Killer Expo controls, save/load, delayed NOR language
-writes622B=01/6205=04 and cold-process English retrieval pass; all19/37/31
+writes622B=01/6205=04 and cold-process English retrieval pass; all 19/37/31
 protected checkpoints remain unchanged. These are instrumented correctness-run
 durations, not boot-speed measurements.
 
@@ -410,7 +414,7 @@ GSM-HR decoding and its own native lifecycle, without changing these SEQ/IAL
 trial results.
 
 Long SEQ synthesis now uses optional generic segmented native arithmetic with
-the complete Python fallback. All24 original SEQ results differ from scalar
+the complete Python fallback. All 24 original SEQ results differ from scalar
 arithmetic by at most one signed16 unit; the measured Latinos/Zouk clips and
 startup are byte-identical. The independent review found an empty clip-end
 extent could otherwise create a one-past-end segment. Skipping empty extents
@@ -428,7 +432,7 @@ scope are in [host output evidence](ot715-melody-host-output.md).
 
 The final corrected source passes another uninterrupted fresh-reset game,
 native language writer and separate cold NOR reader. Their initial PC/time are
-zero, all19/37/31 protected checkpoints remain unchanged, and source, firmware
+zero, all 19/37/31 protected checkpoints remain unchanged, and source, firmware
 and configuration hashes are stable. Killer Expo initializer/state40,
 digit6/action15, controlled movement, save/load and original6/4/2/8/5 controls
 pass. English produces622B=01/6205=04 through delayed NOR and is retrieved

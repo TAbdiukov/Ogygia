@@ -183,9 +183,11 @@ Early combined bootstrap command `0014` retains its previous limited behavior.
 Trace events `aux_power_request` and `aux_power_complete` expose the target,
 deadline and completion under the existing `dsp` category. The snapshot includes
 pending auxiliary state and its completed transaction count. Strict mode rejects
-the commands, and terminal command `0001` remains unimplemented. No guest
-shutdown reason is bypassed, and this behavior does not establish successful
-GUI boot.
+the commands. Terminal command `0001` was unimplemented at this historical
+auxiliary-power checkpoint. The later [native shutdown policy](ot715-shutdown.md)
+admits it only after the original owned final transaction and bounded counter
+wait. No guest shutdown reason is bypassed, and the auxiliary-power tests alone
+do not establish successful GUI boot or shutdown.
 
 `tests/test_ot715_aux_power.py` covers delayed status, independent transactions,
 read-only polling, bulk/split advancement, stopped-domain requests, overlap

@@ -1,12 +1,47 @@
 # Emulator documentation
 
-Each phone owns its hardware evidence, compatibility policies and bring-up notes.
-Shared host features and CPU/backend contracts live separately.
+Start with the current guide for the component or device below. Each guide uses
+the same sections: status and scope, run and configuration, controls and host
+features, validation and limitations, and an evidence index.
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
 - [Shared emulator](shared/README.md): architecture, host preferences, save states, acceleration and packaging.
-- [Release history](releases/v0.1.0.md).
+- [OT current status](../OT715_STATUS.md): supported routes, compatibility policies and open issues.
+- [Historical releases](releases/v0.1.0.md): the builds and validation recorded at publication.
+
+## Documentation ownership
+
+Shared host features and CPU/backend contracts belong under `docs/shared/`.
+Each device owns its operating instructions, hardware observations,
+compatibility policies and validation under `docs/devices/<machine-id>/`.
+The [project README](../README.md) provides installation and common operation;
+the device guides provide model-specific details. Bundled
+[device definitions](../devices/) index implementation and evidence without
+replacing the model's source or settings.
+
+## Reading evidence
+
+Current guides describe the implemented defaults and supported scenarios.
+Detailed investigations preserve the image, source revision, configuration,
+observations and validation scope of their recorded runs. Historical or
+superseded behavior is labelled and linked to the replacing evidence; old
+failures and test counts are not current compatibility or validation claims.
+
+Keep native firmware observations, inferred hardware contracts and explicit
+virtual-board/HLE policy distinct. A successful native menu or audio route
+does not prove complete peripheral coverage, original physical timing or exact
+acoustic output. Retain unresolved limitations alongside the supporting result.
+Report passes, skips, failures, reruns and incomplete runs separately. Firmware
+checks use external `W5200_FIRMWARE` or `OT715_FIRMWARE` inputs; an unavailable
+image causes a skip, not a pass.
+
+New behavior should update its current device guide/status when coverage or
+defaults change, its detailed evidence, and any affected shared contract or
+bundled definition metadata. Keep firmware, reference inputs and generated
+artifacts outside commits; see [artifact layout](shared/artifacts.md).
+
+## Adding a device
 
 Add a future phone under
 `docs/devices/<machine-id>/`, alongside its bundled

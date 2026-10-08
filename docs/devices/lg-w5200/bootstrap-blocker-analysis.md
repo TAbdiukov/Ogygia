@@ -84,7 +84,7 @@ Two independent executions supported the correction:
 Observed result with the supplied runtime file: `8 passed in 1.49s`.
 
 ```powershell
-$env:W5200_FIRMWARE = 'C:/Projects/LG/reference_DECOMPILER_OUTPUT_DO_NOT_BUILD_W5200.bif'
+$env:W5200_FIRMWARE = 'C:/firmware/phone.bif'
 .venv/Scripts/python.exe -m pytest -p no:faulthandler tests/test_loader_bootstrap.py -q
 Remove-Item Env:W5200_FIRMWARE
 ```

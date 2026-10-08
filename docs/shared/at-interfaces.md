@@ -155,6 +155,10 @@ Real-device evidence remains in [LG AT](../devices/lg-w5200/at-console.md) and
 
 ## Initial channel implementation validation, 2026-10-06
 
+This section and the follow-up below retain the original implementation
+checkpoints. Their package/module counts and test results refer to that source
+and those builds; they do not establish a current full-suite pass.
+
 The final capability, CLI, manager, menu and configuration selection passed
 327 tests. Four external-input symlink cases skipped because this Windows host
 cannot create symlinks; hardlink and normalized-path guards passed. Focused

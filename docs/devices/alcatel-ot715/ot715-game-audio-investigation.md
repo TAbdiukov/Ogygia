@@ -8,8 +8,8 @@ decoding, original transport/EOF/cancellation and retained-state replay.
 
 **VERIFIED OBSERVATION:** the two native games, **Killer Expo** and **Run Run
 Run**, request effects from a separate bank of eighteen `.VOX` files. The
-tested effects do not use the startup SEQ instrument. The current default
-sound policy declines their format2 requests before resource parsing or DSP
+tested effects do not use the startup SEQ instrument. The recorded baseline's
+default sound policy declined their format2 requests before resource parsing or DSP
 ownership. With diagnostic declines disabled, the native service opens the
 file and reads `.VOX`, then stops at the unresolved VOX-specific factory170C
 read. Neither tested path reaches game PCM or a host submission.
@@ -27,7 +27,7 @@ timers, resources or instrument substitutions were added in this investigation.
 
 The complete supporting audits are [resource references and inventory](ot715-game-audio-resources.md),
 [DSP and codec dependencies](ot715-game-audio-instruments.md), and
-[current startup and regression validation](ot715-game-audio-validation.md).
+[pre-implementation startup and regression validation](ot715-game-audio-validation.md).
 Those reports distinguish rechecked older findings from new evidence. In
 particular, the existing VOX framing notes remain relevant; the newly followed
 Games A6 bank and native game-to-request traces establish their relevance here.
@@ -49,7 +49,7 @@ It remains external and unchanged. Physical addresses below subtract
 
 The profile enables guarded factory compatibility, automatic native power-on,
 offline DSP compatibility and a local test SIM. `sound_diagnostics=true` is
-the current default; the strict sound trials explicitly select false. This
+the baseline's default; the strict sound trials explicitly select false. This
 does not disable the separate factory/DSP compatibility profile.
 Timing is deterministic, with `quantum=1000`, `cpu_work_scale="1/2"`,
 `cpu_slice_divisor=1`, `ticks_per_quantum=1`, `frame_interval=32`,
@@ -126,7 +126,7 @@ Runner shoot_2: 0f a6 a6 90 01 02 00 01 ff ff 01 00
 
 Source kind1 means encoded file; format2 means VOX. The retained caller
 argument is5. No SEQ channel/program/family/variant is selected in these
-transactions. Current `SoundDiagnostics.stream` selects original native error
+transactions. At that baseline, `SoundDiagnostics.stream` selected original native error
 `03C05952`, status`10003C00`, before event1905 allocation. Its A3-only metadata
 helper logs the A6 source as unresolved; the independent linked-bank audit
 proves that this is a diagnostic limitation, not an absent file.
@@ -228,7 +228,7 @@ not the historical handset's capabilities.
 
 | Dimension | Verdict | Evidence/confidence |
 | --- | --- | --- |
-| Locate game audio | Yes, all18 native loaded entries | VERIFIED OBSERVATION: loader→A0 catalogue→A6 linked bank |
+| Locate game audio | Yes, all 18 native loaded entries | VERIFIED OBSERVATION: loader→A0 catalogue→A6 linked bank |
 | Read resources | Yes offline; native header open/read proved for tested strict paths | VERIFIED OBSERVATION; native body staging still blocked |
 | Recover game events | Tested triggers and68 direct slot calls recoverable | VERIFIED OBSERVATION; exhaustive dynamic event coverage unproved |
 | Instrument dependencies | No SEQ family/variant here; VOX codec unidentified | VERIFIED OBSERVATION of framing; dependency UNRESOLVED |

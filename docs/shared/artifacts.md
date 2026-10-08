@@ -35,6 +35,11 @@ folders are created. Moving captures does not change a running emulator's
 selected storage. Keep an explicit `--nvram` path when phone data should outlive
 disposable runs.
 
+## Migration validation history, 2026-10-04
+
+The following results belong to the output-folder migration checkpoint; they
+are not a new validation of the current tree or its device behavior.
+
 Artifact-default and isolation validation passed 165 focused checks, with seven
 unrelated cases deselected. Mixed package reports remain shared while their
 per-phone runtime captures belong to the corresponding device folder.

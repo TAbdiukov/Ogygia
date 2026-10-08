@@ -1,7 +1,10 @@
 # Performance measurements and timing policy
 
-The original firmware/input workload improved from 86.02 to 5.92 seconds on this
-host, a measured 14.5x speedup. Interactive timing now uses elapsed host time.
+At the observer-optimization checkpoint, the original firmware/input workload
+improved from 86.02 to 5.92 seconds on the test host, a measured 14.5x speedup.
+Measurements below belong to that revision and host. Interactive timing uses
+elapsed host time; the later timer correction sets the current inferred default
+to `650/3` Hz. Historical 100 Hz startup durations are not current guarantees.
 The firmware still executes its own bootstrap, scheduler, drawing and key handlers.
 
 ## What caused the delay

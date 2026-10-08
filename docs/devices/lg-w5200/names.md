@@ -6,7 +6,7 @@ release starts Voice Memo, where initialization reaches a null read at
 0x011F3ECE. The right softkey that opens Names is raw 21.
 
 The default upper-right button reads **Back** and sends Soft2/21, which opens
-Names from the idle screen. Physical **F3** sends the same key. **Clear / C**
+Names from the idle screen. Physical **F11** sends the same key; F3 cycles host save-state slots. **Clear / C**
 remains separately accessible beside the volume buttons and through Backspace;
 the legacy logical/config key name `Back` is retained so existing editor bindings and scripts still work.
 The default virtual keypad has 28 controls with the same number of rows.
@@ -61,8 +61,10 @@ and Search/Back/reopen comparisons. Neither run entered Voice Memo; the source
 NVRAM was unchanged. The test waits for the original next-key descriptor as
 well as the frame change, avoiding keys during graph installation.
 
-Both debug and release packages passed Names/Search/Back/reopen through the
-public F3 input mapping and rendered matching original phonebook frames. Run:
+At the original Names checkpoint, both debug and release packages passed
+Names/Search/Back/reopen through the then-current F3 binding and rendered
+matching original phonebook frames. The package validator below now uses F11,
+which preserves the same native right-softkey code 21. Run:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/validate_names_package.py C:\path\to\firmware.bif --mode debug

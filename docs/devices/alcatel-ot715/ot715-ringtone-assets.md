@@ -5,7 +5,10 @@ Sounds does not establish absent or corrupt resources. The original startup
 renderer supports one observed instrument; broader decoding and explicitly
 approximate sounds are separate from native preview admission and DSP lifecycle.
 Data availability, format decoding, DSP execution and audible synthesis are
-separate boundaries.
+separate boundaries. This page preserves the original structural inventory;
+its strict decoder deliberately retains missing explicit channel state. Current
+approximate playback resolves implicit melodic reset state and channel 9's ROM
+kit through separate evidence, rather than changing the original resources.
 
 This inventory applies to SHA256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
@@ -45,22 +48,26 @@ The inventory follows those boundaries even when it cannot assign an opcode's
 meaning. None of the 24 stored SEQs uses opcode17hex or another unsupported
 opcode: all contain note2, instrument3 where present, volume4, wait16hex,
 system1B and terminal `01FE`. Eight resources do not establish every channel's
-instrument before a note, so strict playback decoding correctly remains
+instrument before a note, so strict structural decoding correctly remains
 incomplete. A General MIDI channel9 assumption would not explain Jazz's
 missing channel0 instrument, and no such default is supplied.
 
 ## Coverage
 
-| Stored format | Resources | Current independent decoder | Current output boundary |
+| Stored format | Resources | Structural decoder and current playback policy | Current output boundary |
 | --- | ---: | --- | --- |
-| SEQ | 24 | 16 with explicit channel state; 8 structurally inspectable with unknown instrument state; RTB note-gate scaling covered | Startup modal model plus explicitly approximate instrument renderer; native admission is separate |
+| SEQ | 24 | 16 with explicit channel state; strict structural inventory retains missing state in 8; playback resolves inferred melodic program 0 and original ROM channel 9 kit; RTB note-gate scaling covered | All 24 have bounded synthesis plans with approximate instruments and separate guarded native transport |
 | IAL | 10 | All event streams decoded and compared against original ARM binary-to-iMelody conversion | Original ARM note/countdown/register path with provisional tuning/gain and an explicitly approximate waveform |
 | VOX | 12 | Separate independent GSM-HR decoder: 8kHz, 160 samples per frame, exact original PC Suite preview comparison | Guarded original stream1 playback; [codec and native playback evidence](ot715-vox-playback.md) |
 
 Fully decoded SEQs are Chimeshigh, Chimeslow, Notify, Drum, Fanfar, Chordhigh,
 Chordlow, Gameover, Alert, Space, Vivaldi, Circus, Escape, Ragtime, Hummel and
-Schubert. Ding, Tada, Claps, Latinos, Zouk, Reggae, Jazz and Bass lack established
-channel instruments. The extracted explicit packed programs are 0, 8, 32, 56
+Schubert. Ding, Tada, Claps, Latinos, Zouk, Reggae, Jazz and Bass lack complete
+explicit instrument commands in the resources. Current playback uses the
+[inferred melodic reset selection](ot715-melodic-reset-selection.md) and
+[original channel 9 ROM dispatch](ot715-rom-percussion-selection.md), with
+remaining timbre limits in [kit synthesis](ot715-percussion-rendering.md).
+The extracted explicit packed programs are 0, 8, 32, 56
 and 80: native family/variant pairs `(0,0)`, `(1,0)`, `(4,0)`, `(7,0)` and
 `(10,0)`. These are native identifiers, not General MIDI patch numbers.
 
@@ -140,7 +147,8 @@ on channel2 (volume65), but 97 channel9 notes have no explicit instrument.
 Its opening channel9 pitches36 and37 have velocity55 and gate142; channel2
 pitches75 and84 enter at tick96 with gate94; channel1 pitch68 enters at tick144
 with gate142. Structural gate overlap peaks at6, but the unknown channel9
-instrument prevents claiming complete audible synthesis.
+instrument prevented claiming complete audible synthesis from this structural
+inventory alone. Current ROM-selected kit output remains approximate.
 
 The original ARM parser executes successfully for both assets, selecting these
 exact section extents and applying the runtime scalar multiplier. This is
@@ -191,18 +199,21 @@ does not start DSP work and does not change the firmware-visible sound policy.
 The separate [native IAL implementation](ot715-ial-tone.md) now admits the ten
 original notation files for the checked two-pass, non-ramping native preview.
 The ARM interpreter writes the real tone register, advances its original
-frame countdown and reports completion. Host output uses an explicit filtered
-triangle substitute. Missing1707 tuning and mode25 gain are narrowly guarded
+frame countdown and reports completion. Host output uses the
+[shared quarter-duty pulse approximation](ot715-ial-waveform.md); its preceding
+filtered-triangle model is superseded. Missing1707 tuning and mode25 gain are narrowly guarded
 provisional factory values; neither is a recovered physical calibration.
 
-VOX remains a different boundary: original03C034C0..D0 selects stream1,
+VOX uses a separate guarded endpoint: original03C034C0..D0 selects stream1,
 03CD8F32 recognizes framed90/8F words, and03CD8AB4..EA changes0990 to093C while
 retaining the high-word count and0200/4200 flags. Those producer paths establish
-transport, not samples per frame, rate, bit order or the DSP decoder. No SEQ
-completion/rate policy is borrowed to make VOX audible.
+transport. Independent [PC Suite codec proof](ot715-vox-codec.md) establishes
+GSM-HR packing, 8 kHz output and 160 samples per frame; these properties were
+not inferred from framing. No SEQ completion/rate policy is borrowed to make
+VOX audible.
 
 The optional generic native additive renderer changes host arithmetic only.
-All24 original SEQ scores are compared with Python output within one signed16
+All 24 original SEQ scores are compared with Python output within one signed16
 unit; selected complete scores are byte-identical. [Host output evidence](ot715-melody-host-output.md)
 separates synthesis cost from whole-phone timing and playback lifetime.
 

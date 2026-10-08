@@ -1,4 +1,9 @@
-# Evidence inventory
+# LG W5200 evidence inventory
+
+This is the original handoff audit, retained for provenance. Its older inferred
+addresses and hardware hints do not supersede [runtime discoveries](runtime-discoveries.md)
+or the implemented [configuration](configuration.md). Raw handoff inputs remain
+external and must be supplied to reproduce the audit.
 
 This audit consumed every record in all five packaged CSVs (15,940 records). The raw handoff and reference C remain external evidence; neither firmware nor decompiler C is an emulator source dependency. See `evidence-index.json` for parsed compact records, source hashes, per-column distributions, and address buckets. Reproduce with `python scripts/evidence_inventory.py` and explicit paths when needed.
 
@@ -24,13 +29,13 @@ The memory table's `end_or_size` mixes exclusive ends, endpoint registers, expli
 
 137 MMIO rows have 6 definite 8-bit, 4 definite 16-bit, 109 tentative 16-bit, 16 tentative 8/16-bit, and 2 unknown widths. Actual CPU widths override decompiler guesses. There are 19 read-only, 67 write-only and 51 read/write inventory records.
 
-Use known predicates from newer analysis: clock C0000000 bit 10 becomes set; C0000084 bit 10 follows both enable and disable. Preserve C0001208/120C/1210 boot writes. RTC 8018000E bit 40 completes an update and bit 02 defaults clear. Key scanner 80040502 is active-low and should be inactive under logical injection. Indexed port 80280002 selects a six-bit index; 80280006 returns index plus register value shifted six bits; 80280008 bits 04/08 represent readiness. Serial 8040000C RX-ready requires a queued byte. Shared handshake 40000C48==110 needs narrow evidence or safe task quarantine.
+Use known predicates from newer analysis: clock C0000000 bit 10 becomes set; C0000084 bit 10 follows both enable and disable. Preserve C0001208/120C/1210 boot writes. RTC 8018000E bit 40 completes an update; the later runtime model makes bit 02 follow its control request rather than stay permanently clear. Key scanner 80040502 is active-low and should be inactive under logical injection. Indexed port 80280002 selects a six-bit index; 80280006 returns index plus register value shifted six bits; 80280008 bits 04/08 represent readiness. Serial 8040000C RX-ready requires a queued byte. Shared handshake 40000C48==110 needs narrow evidence or safe task quarantine.
 
-The highest direct-reference hardware registers include 80380008 (113 references), 80380010 (90), 8018000C (71), 8038000A (66), C0000000 (55), and 8018000E (41). Frequency is a search priority, not proof of semantics. Low-level LCD byte MMIO at 10000000/1 and 18000000/1 is confirmed. Main and secondary flush hooks are 011C189C and 011C78F8.
+The highest direct-reference hardware registers include 80380008 (113 references), 80380010 (90), 8018000C (71), 8038000A (66), C0000000 (55), and 8018000E (41). Frequency is a search priority, not proof of semantics. Low-level LCD byte MMIO at 10000000/1 and 18000000/1 is confirmed. The inventory's main and secondary flush anchors are legacy analysis coordinates 011C189C and 011C78F8; corrected BIF runtime addresses are 011C1894 and 011C78F0.
 
 ## Functions and decompiler artifacts
 
-All 58 named function records are retained with call relationships, confidence, and cross-referenced hardware addresses in the JSON index. Important runtime anchors are boot 01004008, firmware CPSR write 0100409C, GUI entry 01144086, GUI task-64 loop 01143020, main flush 011C189C, and guest timer delta callback image-relative sub_28990. These addresses are evidence for the supplied image and should be profile fields where required.
+All 58 named function records are retained with call relationships, confidence, and cross-referenced hardware addresses in the JSON index. The handoff's legacy analysis anchors are boot 01004008, firmware CPSR write 0100409C, GUI entry 01144086, GUI task-64 loop 01143020 and main flush 011C189C. With the validated eight-byte BIF header excluded, their runtime addresses are respectively 01004000, 01004094, 0114407E, 01143018 and 011C1894. The original timer callback is file offset 28990, executing at 01028988. Data and MMIO addresses are absolute and are not shifted. See [address conventions](configuration.md#address-conventions).
 
 The 6,016 direct-access records contain 4,643 RAM/global, 518 image-relative/data values, 310 flash/image, 135 shared/DSP candidates, 135 MMIO records across categories, 84 resident-ROM records, and 189 suspicious values. The 9,702 constants contain 419 suspicious values. These extraction tables are not exhaustive resident-service allowlists; the newer HLE policy enumerates 87 direct targets and defaults every unknown target to STRICT_TRAP.
 

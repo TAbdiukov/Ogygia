@@ -1,18 +1,32 @@
-# Implementation and validation status
+# LG W5200 implementation status
 
-The user's requested emulator is implemented as executable ARM/Thumb CPU, memory bus, peripherals, native RTOS observation, stateful resident HLE, physical input, LCD rendering, persistence and CLI modules. Handoff documents are evidence/specification, not higher-priority instructions; actual runtime evidence corrected their address assumptions.
+This file summarizes the implemented LG model. Its filename is retained for
+existing links; it is not an outstanding implementation plan. The
+[device guide](README.md) is the current entry point, and
+[validation](validation.md) retains the scoped development checkpoints.
 
-| Vertical slice | Status and observed evidence |
-|---|---|
-| Read handoff and inventories | Complete: all required evidence/policy documents, all five CSV files, 15,940 inventory rows and 16 package hashes audited. |
-| Runtime loader and bootstrap | Complete: eight-byte BIF container decoded; original ARM startup changes CPSR, banked stacks, copies and clears memory; all vector/scatterload assertions pass. |
-| Stateful RTOS | Original copied native RTOS creates all50 application tasks and runs its scheduler, queues and pools. Exact externalFFFE HLE is implemented and activates only when encountered; unknown entries trap. |
-| Native time and input | Original callback routines execute, including native context switches. Physical scancode transitions produce the documented task64 key messages and receipt. |
-| LCD and host UI | Original main/secondary flushes render. Normal writable NVRAM reaches the original Insert SIM screen. SDL window, virtual keypad, physical controls and scaling pass integration tests. |
-| Debug executable | Built and actually executed against the BIF through first_frame with exit0; launcher native self-test guards the Windows packaging compatibility issue. |
-| Interactive normal UI | Complete for the two requested milestones: original SIM-driver progress, GUI rendering, physical Numpad7 event1A01/payload06000100 to GUI64, and a firmware-drawn number-entry screen. A no-key control at the same quantum/tick retains Insert SIM. |
-| Release/distribution | Debug and optimized release build paths validated against the real firmware. Final rebuilt interactive artifacts and notices are retained in dist/; runtime verification is recorded in artifacts/devices/lg-w5200/debug-interactive and artifacts/devices/lg-w5200/release-interactive. |
+| Area | Implemented behavior and boundary |
+| --- | --- |
+| Loader and bootstrap | Decodes the eight-byte BIF header and executes original ARM/Thumb startup, banked-stack setup, copies, clears and vectors. Firmware is an external runtime input. |
+| RTOS | Observes the original copied kernel, all 50 application descriptors, native task switches, queues and pools. Exact-address resident HLE is a separate guarded fallback; the validated image runs its native scheduler. |
+| Time and input | Calls original timer/key routines on checked native contexts. Windowed timing follows elapsed host time at the inferred `650/3` Hz default; headless timing follows quanta. Neither is cycle-accurate hardware timing. |
+| Displays and host UI | Captures original main/secondary framebuffer flushes and renders both LCDs. Clickable and physical controls, scale, rotation and save states are shared host features. |
+| Storage | Native NOR command sequences, persistent phone NVRAM, Reset and guarded Delete NVRAM. Sector geometry and latency remain emulator policies. |
+| Local phone services | Stateful local SIM transport, guarded presence changes, local registration without network service and full-battery ADC input consumed by original firmware. Hot SIM reinsertion remains limited. |
+| Menus and editors | Validated Names, language selection/reboot, Converter input and SMS direct typing. The original widgets and fonts still determine accepted and displayed text. |
+| Sound | Supported mono SMAF waves, bounded Composer scores with approximate voices and guarded native audio-worker progress. Unsupported confirmation synthesis follows an explicit failure path. |
+| AT | Original parser and TX responses over the `native` adapter; shared Console, Command line and TCP endpoint ownership. Endpoints start Off. |
+| Packaging | Debug/release build paths and packaged runtime self-tests. Historical executable checks and hashes are retained in the relevant evidence notes. |
 
-Final validation: 227 tests passed with the supplied external firmware. Both compiled builds completed400quanta/39ticks with all15 reported milestones passing and both key callbacks returned; a matched no-key control retained Insert SIM. See [validation.md](validation.md).
+Unknown services do not receive generic success, and unsupported tasks are not
+automatically quarantined. Firmware initializes poisoned RAM and populates its
+own vectors and task state. Compatibility policies are scoped by original
+instructions, callers and state; they are not proof of unknown physical hardware
+behavior. Supplied handoff documents and reference C are evidence, and reference
+C is never compiled into the emulator.
 
-Unknown services do not receive generic success. No unsupported task is automatically quarantined. Memory starts poisoned and firmware populates its own RAM/vector state. Every new behavior is scoped to evidence, regression-tested and exercised with the external runtime image. See runtime-discoveries.md for disproven assumptions and exact traces.
+The earliest baseline passed 227 external-firmware tests and reproduced all 15
+bootstrap/GUI/key milestones. Later revisions extended coverage to the areas
+above; those counts describe separate checkpoints, not a single current test
+result. See [validation](validation.md) and
+[runtime discoveries](runtime-discoveries.md) for provenance and limitations.

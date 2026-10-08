@@ -1,5 +1,11 @@
 # Repeating native OT-715 milestones
 
+The validator uses the current model profile when no override is supplied.
+Recorded results later in this page belong to their stated source/date; earlier
+VOX blockers and V1–V3 battery substitutions are superseded by
+[VOX playback](ot715-vox-playback.md) and [virtual factory calibration](ot715-virtual-battery.md).
+Those historical test totals are not a complete regression of current source.
+
 `scripts/validate_ot715_milestones.py` drives the supported external KK188451
 image through physical keypad contacts. It does not load historical boot
 checkpoints or write guest registers, RAM, UI state or firmware instructions.
@@ -200,7 +206,9 @@ changed by (0,-2)/(0,2)/(-2,0)/(2,0), while the paired no-key coordinates stayed
 (16,96). One physical 5 branch reached action 14 and the original projectile,
 then stopped at the same explicit 170C sound boundary. The full game worker
 therefore exited 1 and its summary remains unsuccessful; native game start and
-four movement controls passed, while projectile audio remains unsupported.
+four movement controls passed, while projectile audio was unsupported at that
+checkpoint. Later [native VOX evidence](ot715-vox-playback.md) covers the
+original shooting and explosion sound routes separately.
 
 Four additional physical-arrow/no-key comparisons used only that run's healthy
 `native-gameplay.ppst`, SHA-256
@@ -326,7 +334,7 @@ Earlier manually confirmed milestones remain documented in
 [Games](ot715-games-ui-progress.md) and
 [native persistence](ot715-native-settings-persistence.md).
 
-## Current default-policy native results, October 5
+## Historical default-policy native results, October 5
 
 The final diagnostic-policy game run used fresh reset, physical keypad input,
 `timer0_board_clock=true` and `sound_diagnostics=true`. It **passed the complete
@@ -363,7 +371,7 @@ they are not retroactively marked successful by these diagnostic runs.
 
 ## Earlier complete repository and package validation
 
-The final complete run passed **5275 tests,27 skipped,0 failed** in1804.23s
+The final complete run passed **5275 tests, 27 skipped, 0 failed** in1804.23s
 (30m04s), with both external firmware inputs configured. No source, tests or
 native helper changed during that single run. Its source tree SHA256 is
 `5a84c5cb68d76bf745be71c7843ab42284d121d6cd89f67415fff76c6d06f7c9`.
@@ -409,7 +417,7 @@ are correctness evidence, not quiet release benchmarks.
 Reports are ignored under
 `artifacts/devices/alcatel-ot715/early-start-20261005/native-milestones/`.
 Repeated quiet boot/audio stages and source/native hashes are in the
-[asynchronous audit](ot715-early-start-audit.md#final-default-policy-fresh-reset-measurements).
+[asynchronous audit](ot715-early-start-audit.md#historical-v2-default-policy-fresh-reset-measurements).
 Final complete-suite and package results are recorded there separately from
 the historical validation above.
 
@@ -442,7 +450,7 @@ That targeted rerun is not an all-green complete-suite result. The subsequent
 final complete run and package checks are recorded separately below.
 
 The single final V2 connected/full-source complete run passed **5535 tests,
-27 skipped,0 failed** in2049.30s (34m09s), with both external images configured.
+27 skipped, 0 failed** in2049.30s (34m09s), with both external images configured.
 Source fingerprint66532a3a... and test fingerprint6f73bcab... remain unchanged
 before/after, as does the native helper120d6b81.... The ignored host harness
 collects unreachable host cycles between tests; it does not change production
@@ -454,7 +462,7 @@ and focused reruns are separate from this complete result.
 
 After the complete run, one trailing blank line was removed from the new causal
 test file. Its compiled code is byte-identical before/after this formatting
-change; the separate causal rerun passes10 tests in0.65s. Production source,
+change; the separate causal rerun passes 10 tests in0.65s. Production source,
 test behavior and packaged executable code did not change.
 
 ## Historical V2 asynchronous-audit packages
@@ -479,17 +487,17 @@ Build/self-test logs and package results are ignored under
 `artifacts/shared/early-start-publication-20261005/`; OT captures are under
 `artifacts/devices/alcatel-ot715/early-start-final-packages-20261005/`.
 
-The final package audit compares all132 source modules with their embedded
-optimization0/2 code objects and all204 support files in both clean staged and
+The final package audit compares all 132 source modules with their embedded
+optimization0/2 code objects and all 204 support files in both clean staged and
 installed packages. Bundled contracts, native helper/source and executable
 hashes match. Clean stages contain no external firmware, reference input,
 saved NOR/state or runtime capture. Generated-only installation preserved the
 pre-build protected files:1 in Debug and41877 in Release, with no missing or
-changed file. All10 external firmware/handoff/audio-reference inputs retain
+changed file. All 10 external firmware/handoff/audio-reference inputs retain
 their pre-build hashes. These checks and manifests are under the same ignored
 shared publication folder; personal data is not committed.
 
-## Current battery and display-timer corrections (October 6, 2026)
+## Historical battery and display-timer corrections (October 6, 2026)
 
 Current production/source/scripts/resources fingerprint
 `2f3adb02f07894e095a2cedde496af5180a7115fb9cee8d359c55b3df21c33f2`
@@ -524,9 +532,9 @@ Current EXE SHA256 values are
 Debug `497ae54fbd0f6f6cf2406f9e270ccd642cf3e9608c38f9b6e2e64d732eb20958`
 and Release `804b62c8ba109f610566c53790858d5b5a1ef32340863fe783970ad285ab0ea6`.
 The native helper remains `120d6b81...`. A final source/package audit matches
-all133 embedded modules and205 support files in both staged and installed
+all 133 embedded modules and205 support files in both staged and installed
 packages. Generated-only installation preserves1 Debug and43758 Release
-protected user files and all10 external firmware/handoff/reference input
+protected user files and all 10 external firmware/handoff/reference input
 hashes. Current logs/manifests are ignored under
 `artifacts/shared/battery-hash-publication-20261006/`.
 

@@ -59,7 +59,7 @@ The external supplied firmware produced the following in `artifacts/devices/lg-w
 
 A separate SIM-absent run in `artifacts/devices/lg-w5200/at-sim-absent` verified `AT+CMEE=1` returning `OK`, followed by both `AT+CPIN?` and `AT+CIMI` returning the original `+CME ERROR: 10`. All three commands completed with the native context restored. These queries do not return a fabricated SIM identity when the card is absent.
 
-The firmware's own G5200 identity is preserved despite the W5200 handoff name. Signal/operator replies reflect guest state under the local device model, not a live cellular network. The configured simulated SIM service-provider name, such as `Kaleidoscope`, is separate from network registration; it is not substituted into `+COPS` replies.
+The firmware's own G5200 identity is preserved despite the W5200 handoff name. Signal/operator replies reflect guest state under the local device model, not a live cellular network. The SIM service-provider name in EF-SPN is separate from network registration. The local registration policy supplies a checked operator record after readiness, and the original AT formatter then produces `+COPS`; it does not replace reply bytes with a host-generated name.
 
 `tests/test_atconsole.py` covers exact raw fragments, bounded host staging, script parsing, original allocation/send contracts, exact context/scratch restoration, changed S3 handling, TX provenance, unknown-command errors and timeout labeling. Its optional `W5200_FIRMWARE` test runs all five commands through the integrated original firmware parser without embedding the image. `scripts/probe_at_console.py <firmware-path>` creates a standalone transcript and snapshot using the same integration.
 

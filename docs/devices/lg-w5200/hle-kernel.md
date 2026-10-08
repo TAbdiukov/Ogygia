@@ -3,12 +3,16 @@
 `w5200.kernel.Kernel` implements the missing resident-service contract from the
 handoff. It is separate from the native RTOS observer. It never aliases an
 `0xFFFE....` service to `0x00FE....` or hooks copied executable RAM implicitly.
-The runtime image's native service and scheduler code must remain executable
-unless an explicit profile chooses this HLE path.
+The validated image executes its copied native service and scheduler code;
+this fallback does not replace those services. HLE FIFO scheduling and allocator
+choices are emulator policies, not confirmed properties of the handset RTOS.
 
 The implemented exact entries are task create/resume/current/info, scheduler
 locks, queues, semaphores, event flags, fixed and variable pools, and callback
-registration. Every call logs guest registers, CPSR, caller, and stack arguments;
+registration. The legacy HLE critical-region handlers at FFFE6034/FFFE6024
+model scheduler locks, while their relocated native implementations only mask
+and unmask FIQ. These are separate contracts; [native RTOS evidence](native-rtos-discoveries.md#fiq-masks-are-not-scheduler-locks)
+supersedes the handoff interpretation for actual copied code. Every call logs guest registers, CPSR, caller, and stack arguments;
 every HLE output memory write receives its own trace entry. Unknown addresses
 trap. Arbitrary NOOP_SUCCESS overrides are deliberately unsupported.
 

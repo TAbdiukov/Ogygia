@@ -271,8 +271,10 @@ It rejects nonzero child exits and changed/unverified source even when a child
 report claims completed boot. Every refinement must agree with its endpoints
 and all prior monotonic evidence; a contradictory interior sample stops the
 search rather than silently narrowing a false bracket.
-No scale has been promoted. Defaults remain 1,000/6,000 requested instructions
-per compatibility phase, with a provisional sixfold selector relationship.
+No scale was promoted by that coarse sweep. Its defaults were 1,000/6,000
+requested instructions per compatibility phase. The later
+[ringtone/input investigation](ot715-ringtone-pacing.md) selected scale `"1/2"`
+(500/3,000) while retaining the provisional sixfold selector relationship.
 
 ## Causes and implemented improvement
 

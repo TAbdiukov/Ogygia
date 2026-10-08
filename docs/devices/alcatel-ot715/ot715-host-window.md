@@ -19,11 +19,11 @@ options. No LG firmware key codes or services are used by the OT adapter.
 | SIM → Insert SIM / Eject SIM, or F9 | Change local card presence and restart the original firmware |
 | Phone → Reset | Restart with the current card and committed phone data retained |
 | Phone → Change language | Display [native language instructions](language-instructions.md); no guest change |
-| File → Open another ROM | Save/close this phone, then detect and open the selected external image |
+| File → Open firmware | Save/close this phone, then detect and open the selected external image |
 | Emulation → Scale | Auto, minus/plus, or a typed integer scale |
 | Emulation → Direct typing | Opt in to host text through guarded original text-widget APIs |
 | F2 / F3 / F4 | Save / cycle the five save-state slots / load |
-| Emulation → Rotation controls | Show host-only Rotate buttons below the screen; hidden by default |
+| Emulation → Screen and D-pad rotation | Show host-only Rotate buttons below the screen; visible by default at 0° on OT |
 
 The handset labels **OK** and **C** come from the user's physical-phone
 observation. The original binary confirms their native key translations,

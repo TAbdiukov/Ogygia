@@ -1,4 +1,10 @@
-# OT-715 work handoff
+# OT-715 historical work handoffs
+
+These September 2026 checkpoints preserve the bring-up sequence, including
+then-pending rebuilds, stopped boundaries and next steps. They are closed
+historical records, not current instructions or release status. Subsequent
+native boot, Games, storage, sound and shutdown evidence is indexed by the
+[device guide](README.md) and [current status](../../../OT715_STATUS.md).
 
 ## Shared-window checkpoint, 2026-09-27
 
@@ -105,7 +111,7 @@ force native UI readiness or skip unknown peripheral transactions.
 The user requested builds, pushed changes/findings and a pause for the weekly
 usage limit. Production checkpoint **cde22f7** is pushed to origin/main. Both
 debug/release executables now include the guarded sound-cleanup path and pass
-their clean/installed runtime self-tests; all47 embedded OT modules match the
+their clean/installed runtime self-tests; all 47 embedded OT modules match the
 checkpoint. Package validation results are summarized in OT715_STATUS.md.
 Final integrated reset `artifacts/devices/alcatel-ot715/ot715-cleanup-reset-probe` independently
 reaches8891/477 switches/27 DSP completions/5 native reply acknowledgements.
@@ -125,7 +131,7 @@ is proven from a fresh reset; an interactive menu is not established. LG and gen
 
 `artifacts/devices/alcatel-ot715/ot715-stream-probe` now confirms the original startup image from
 reset at7536:38 task contexts,431 context switches,16 completed DSP transfers,
-5700 GUI stores,1900 LCD word writes and all15,000 pixels. Protected NOR is
+5700 GUI stores,1900 LCD word writes and all 15,000 pixels. Protected NOR is
 unchanged. Packed LCD SHA256 is
 `d55ef02e12b6974cf736e859e01150a875c6805a446e9672b696cb2eb07df558`.
 This supersedes the earlier diagnostic-only screen evidence below. It is a
@@ -140,7 +146,7 @@ The next guarded093C adapter now passes all eight native data transfers,
 7552..7802/completed7804. Actual112-byte payload equals the original100-byte
 startup stream plus native twelve-byte padding. At8352 the ring is drained
 (read/write112,amount0), but state3 still waits for playback completion. No B7
-has been generated. Combined stream/DSP validation passes493 tests with no
+has been generated. Combined stream/DSP validation passes 493 tests with no
 skips; independent57-case review also passes. See the stream document for
 source/cursor/clock guards and evidence. A bounded silent endpoint is next.
 See [serial baud evidence](ot715-serial-baud.md). The installed91f27aa packages
@@ -153,7 +159,7 @@ eight native chunks pass, B7/ID0 is delivered once and acknowledged through
 original code, then execution reaches7818/454 switches on0225/2. Original
 state8 cleared flag03098738 and scheduled action6 three frames ahead; native
 cleanup is deferred until that action. Protected NOR is unchanged.
-Endpoint/native checks pass85 cases and mailbox integration passes6, no skips.
+Endpoint/native checks pass85 cases and mailbox integration passes 6, no skips.
 See [silent endpoint](ot715-sound-endpoint.md). No menu interaction is claimed.
 
 The guarded stop now publishes7818/completes7820; release publishes7842 and
@@ -162,8 +168,8 @@ clock client6 and queues its own callback. Sound-service cleanup reaches
 7848 on batch0243/E0E7 +035E/8300/0. Passive entry/copy/return observations
 confirm the original1919 caller and successful queue slot; no parameter HLE
 has yet been added. See [stop/release](ot715-dsp-stream-stop.md).
-The frozen7c7ccdf broad selection passes1,044 tests with no skips; later
-stop/release checks pass283. Fresh source LG400 retains all15 milestones,
+The frozen7c7ccdf broad selection passes 1,044 tests with no skips; later
+stop/release checks pass283. Fresh source LG400 retains all 15 milestones,
 two completed key callbacks and unchanged pixels. These overlap earlier runs.
 Raw review also corrects the old5011 theory: successful-start100A can produce
 that UI reply; completion100B takes a different notification path. Current UI
@@ -190,9 +196,9 @@ through null03098630 (so its0231 parameter0018 is vector data), and1610E reads
 2009 through null030959D8. A new one-use OT-only offline policy omits both
 enqueue tails at13802/16116 while preserving native dirty stores, PUSH/POP,
 callback bookkeeping and cleanup. No0231 mailbox acceptance was added.
-The combined selection passes238 tests, no skips, including38 native omission
+The combined selection passes 238 tests, no skips, including38 native omission
 cases on both backends. Both91f27aa packages pass self-tests, strict/default OT,
-LG400/all15/two keys/unchanged frame and clean-stage audits. All five protected
+LG400/all 15/two keys/unchanged frame and clean-stage audits. All five protected
 user files remain unchanged, and both frozen HLE modules match current source.
 The clean source reset now passes both omissions once and reaches7480/422
 context switches. Original widget59/62 drawing executes3378 GUI stores, but
@@ -201,7 +207,7 @@ next guarded boundary. Its raw index5 mapping is now implemented (65 clock
 tests pass); retained-guest continuation with only synthetic1902 byte6 changed
 then reaches DSP batch0437/1/1CBA/0 +04F5/1458/0/FF at00006022.
 The new guarded silent transport completes it at7482. Original drawing then
-transfers all15,000 LCD pixels and shows the Alcatel phone/www.alcatel.com
+transfers all 15,000 LCD pixels and shows the Alcatel phone/www.alcatel.com
 startup screen (packed SHA d55ef02e12b6974cf736e859e01150a875c6805a446e9672b696cb2eb07df558).
 At7512 the next original packet is0225/3, from0309797E/80; its bounded transport
 now completes7514. The next stop is7536/431 switches atPC7700 readingbyte
@@ -212,9 +218,9 @@ being added separately. A800 serial/machine checks pass25 tests without skips. R
 No asynchronous B5/B7 audio lifecycle response is modeled yet. This screen
 is retained-guest diagnostic evidence; full integrated reset remains pending.
 A subsequent fresh reset now confirms client6, both omissions and the same
-7480 eight-word stream boundary with protected NOR unchanged. LG source400 passes all15 milestones,
+7480 eight-word stream boundary with protected NOR unchanged. LG source400 passes all 15 milestones,
 two keys and unchanged frame; generic/LG code remains unchanged.
-The integrated twelve-file DSP/clock selection passes436 tests with no skips
+The integrated twelve-file DSP/clock selection passes 436 tests with no skips
 (177.01s); original packet producers execute in the new tests. The subsequent fresh reset is recorded in the latest checkpoint above.
 See [offline radio sleep](ot715-offline-radio-sleep.md) and
 [sound stream](ot715-dsp-stream.md).
@@ -227,8 +233,8 @@ a null-pointer descriptor interpreted as240 words. The127-word allocator
 correctly rejects242. Trace the pointer producer; do not infer a missing DSP
 reply or bypass the native allocation error. No GUI/LCD pixels were written.
 
-Both19aa3b6 binaries pass self-tests, strict OT reset/blocker, default1300,
-LG400/all15/two keys with unchanged frame, clean staged audits and preservation
+Both19aa3b6 binaries pass self-tests, strict OT reset/blocker, default 1300,
+LG400/all 15/two keys with unchanged frame, clean staged audits and preservation
 of all five installed user files. Activation completion is source-run evidence;
 the packaged checks stop earlier. Eight additional native allocator tests pass
 on both backends. See [DSP activation](ot715-dsp-activation.md) and the status file.
@@ -245,10 +251,10 @@ resolve16440. No RAM alias or firmware correction was needed.
 The new bounded offline transfer has a two-tick silent completion and no
 fabricated RX or guest state. Its authorization consumes one completed native
 factory generation and retains that reservation across later queue reuse.
-The combined factory/sound/mailbox/activation/guard selection passes298 tests
+The combined factory/sound/mailbox/activation/guard selection passes 298 tests
 with no skips; a fresh reset is running. See [DSP activation](ot715-dsp-activation.md).
 Both5ca7cb4 debug/release packages pass self-tests, strict OT reset/blocker,
-default1300, LG400/all15/two keys, unchanged LG frame, clean audits and all five
+default 1300, LG400/all 15/two keys, unchanged LG frame, clean audits and all five
 protected-user-file checks. Those packages precede this new transport change.
 
 New source continuation: `ot715-factory-block-probe` passes missing1401 using
@@ -258,7 +264,7 @@ eight default stores, one completed producer. At tick7427 the next boundary is
 clock client8 at C02482, through CC199C(6) ->16CFA -> C02482. The packet has not
 yet reached the DSP mailbox. No DSP0B37 acceptance was added. See
 [factory block evidence](ot715-dsp-factory-block.md). The focused suite now has
-229 passes; a fresh source LG400 run retains all15 milestones, two key callbacks
+229 passes; a fresh source LG400 run retains all 15 milestones, two key callbacks
 and the unchanged frame hash. Client8 now maps to provisional class1 only via
 the original activation-index6 request/release wrappers. Its native reference
 counts, idempotence and guard boundaries pass 17 new checks; the combined
@@ -288,7 +294,7 @@ or a demonstrated full-reset branch. See [sound resources](ot715-sound-resources
 
 Validation:219 focused sound/resource/mailbox tests pass. Both rebuilt packages
 pass runtime self-tests, strict OT startup/original-blocker checks, default-HLE
-1300 checks and all15 LG400 milestones with two keys and the unchanged frame
+1300 checks and all 15 LG400 milestones with two keys and the unchanged frame
 hash. All five protected installed user files remain unchanged. Generic CPU
 and LG production files are unchanged. Latest source evidence is ignored
 `artifacts/devices/alcatel-ot715/ot715-sound-feature-probe`; package logs use `ot715-sound-feature-*`.
@@ -311,7 +317,7 @@ or recognizable frame yet. Protected NOR is unchanged. See the new
 [action](ot715-action-timer.md) and [DSP](ot715-dsp-resource-setup.md) evidence.
 
 Both rebuilt debug/release packages pass default-HLE1300 original-reset/action/
-selector checks, strict OT startup/blocker checks, all15 LG400 milestones,
+selector checks, strict OT startup/blocker checks, all 15 LG400 milestones,
 two key callbacks, unchanged frame hash, runtime self-tests and clean audits.
 All five protected installed user files remain unchanged. Source code remains
 isolated to OT; generic CPU and LG production files are unchanged.
@@ -351,7 +357,7 @@ and ot715-ui-shutdown-entry-chain.md. The source run preserves protected NOR;
 changes in its data partition are legitimate native filesystem writes.
 
 Both c5cbd3a packages pass runtime self-tests, strict OT startup/original-blocker
-checks and LG400 boot/display/input checks (all15 milestones and two key
+checks and LG400 boot/display/input checks (all 15 milestones and two key
 callbacks, unchanged frame hash below). Both clean815-file stages pass audits.
 All five protected installed user files remain unchanged. The longer default
 run above is release-only; no equivalent full debug run is claimed.
@@ -423,18 +429,18 @@ main-frame SHA256 a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e
 The resource-probe and flash-bus checks pass 33 tests. Existing flash checks
 pass 51 tests, including all nine external-image cases. Both c20fc61 packages pass strict OT, default-HLE6000 and LG400 checks, with
 all five protected installed user files unchanged. The subsequent output
-profile passes58 output/factory and 35 stream checks; the passive key observer
-passes63 checks across both backends. CLI/automatic startup checks pass 63 with
+profile passes 58 output/factory and 35 stream checks; the passive key observer
+passes 63 checks across both backends. CLI/automatic startup checks pass 63 with
 two Windows symlink skips. The e2f8041 debug/release executables are now built;
 strict OT startup/original-blocker and LG400 checks pass in both, with unchanged
 LG pixels and all five protected user files preserved. The release default-HLE
 run reproduces the old blank-frame/shutdown boundary. Both clean815-file stages
 pass package audits with external input names/hashes excluded. The late
 key-release correction was subsequently packaged at c5cbd3a. The GUI/display/input/LCD run
-passes120 tests, analog delay23 (including real Trace), and final CLI63 with two
+passes 120 tests, analog delay23 (including real Trace), and final CLI63 with two
 Windows symlink skips.
 
-The late startup/CLI run passes134 checks with two Windows symlink skips, and
+The late startup/CLI run passes 134 checks with two Windows symlink skips, and
 42 focused checks cover the real release-hook execution in both backends,
 native held/released/alternative-source branches, and rejection guards.
 

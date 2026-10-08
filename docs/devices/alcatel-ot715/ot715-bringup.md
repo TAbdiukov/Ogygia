@@ -129,7 +129,8 @@ while the original resource open/getter/consumer instructions continue to run.
 The [factory resource evidence](ot715-factory-resources.md) documents the image
 and callsite guards, provisional values, unsupported calibration IDs and native
 prototype result. This compatibility path is local to OT-715 and leaves the
-supplied image unchanged. The extension does not alter NOR resources; subsequent
+supplied image unchanged. Virtual factory data is an immutable protected NOR
+view; it changes neither physical NOR bytes nor persistent deltas. Subsequent
 native filesystem writes persist through the separate bounded flash model.
 
 ## Reproduction

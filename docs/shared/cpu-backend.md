@@ -1,9 +1,16 @@
 # CPU backend and ARM7 compatibility
 
-The first backend is Unicorn TI925T, wrapped by `UnicornCPU`. Complete Unicorn
-contexts preserve CPSR and banked registers for callbacks and optional HLE task
-scheduling. Backend initialization retains its existing privileged ARM mode; it
-does not preset the firmware's eventual CPSR value of 0xD3.
+Both bundled phones select Unicorn TI925T, wrapped by `phoneemu.cpu.UnicornCPU`.
+The shared interface also supports ARM926 selection for separate model/fixture
+use. Complete Unicorn contexts preserve CPSR and banked registers for callbacks
+and optional model-owned HLE task scheduling. Each model supplies an explicit
+reset state; firmware then installs its own runtime CPSR and stacks. The LG
+model does not preset its firmware's eventual CPSR value of 0xD3.
+
+Architectural word-load correction is shared. The odd-halfword and Thumb BX PC
+policies below are LG firmware-specific choices installed by its profile and
+instruction fingerprints; OT does not inherit them. OT's own reset, exception
+delivery and timing evidence belongs in its [device guide](../devices/alcatel-ot715/README.md).
 
 ## Unaligned word loads
 
@@ -115,7 +122,8 @@ General unaligned ordinary-RAM store fidelity remains a backend limitation.
 The compatibility layer is not a complete ARM7 interpreter. It does not add a
 physical MMU, exact cycle timing, cold-reset vector mapping, architectural
 interrupt routing, or support for every implementation-dependent instruction.
-The global read hook also adds Python callback overhead. Future CPU backends
+The Python read-hook path adds callback overhead; the optional
+[native alignment filter](native-hooks.md) reduces that cost. Future CPU backends
 can replace it behind the existing register/context interface.
 
 ## Validation

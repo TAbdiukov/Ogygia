@@ -1,12 +1,18 @@
-# Runtime discoveries
+# LG W5200 runtime discovery history
 
-Updated 2026-09-13. Runtime execution of the supplied image takes precedence over decompiler-derived assertions. The firmware and reference C remain external inputs; neither is embedded in emulator source or binaries.
+This record preserves development checkpoints from 2026-09-13 onward. Later
+sections resolve earlier blockers; their test counts and package results belong
+to those revisions. For current behavior, controls and limitations, use the
+[LG device guide](README.md), [configuration](configuration.md) and
+[validation evidence](validation.md).
 
-## Observed milestone status
+Runtime execution of the supplied image takes precedence over decompiler-derived assertions. The firmware and reference C remain external inputs; neither is embedded in emulator source or binaries.
+
+## Initial milestone checkpoint (2026-09-13)
 
 The real firmware executes its bootstrap, establishes CPSR and banked stacks, performs its own scatterloads and zero-fill, installs the copied vector table, creates/runs the native RTOS tasks, and reaches GUI initialization/event-loop milestones. The first main 128x128 LCD flush and secondary display flush are captured.
 
-The first main frame is a blank, all-zero firmware framebuffer. This proves execution/rendering of the original initial LCD flush, not a populated phone UI. In `artifacts/devices/lg-w5200/key-first/summary.json`, a 500-quantum run completed 49 virtual tick callbacks and the physical-Numpad7 down/up callbacks, but retained only one main frame and one secondary frame. The second milestone remains pending: an original-firmware UI state/frame change following input has not yet been observed. A later explicitly write-protected NVRAM probe produced a nonblank original firmware error dialog; it is documented below and is not normal writable-storage boot.
+The first main frame is a blank, all-zero firmware framebuffer. This proves execution/rendering of the original initial LCD flush, not a populated phone UI. In `artifacts/devices/lg-w5200/key-first/summary.json`, a 500-quantum run completed 49 virtual tick callbacks and the physical-Numpad7 down/up callbacks, but retained only one main frame and one secondary frame. At this initial checkpoint, the input-driven UI/frame milestone was still pending. The later sustained-text-entry checkpoint below proves the original number-entry frame and both callback returns. A later explicitly write-protected NVRAM probe produced a nonblank original firmware error dialog; it is documented below and is not normal writable-storage boot.
 
 The confirmed first main framebuffer digest is `ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7`. Its geometry is 128x128, 2 bpp, two contiguous bitplanes at 0x00FEE880. Pixel bit order/palette remain explicitly configurable interpretations. No host-generated UI screen substitutes for firmware output.
 
@@ -57,7 +63,7 @@ The original tick helper at 0x01028988 incremented software time and woke native
 | Native allocated payload length | 4 | 4 |
 | Payload first three bytes | 06 00 01 | 06 00 00 |
 
-The native queue-send ABI takes a pointer to the message-pointer word in R1; this was corrected from direct-pointer observer decoding. Completed sends are tracked as dependencies. Producing these events is confirmed; the resulting populated UI/frame change is still pending.
+The native queue-send ABI takes a pointer to the message-pointer word in R1; this was corrected from direct-pointer observer decoding. Completed sends are tracked as dependencies. This initial experiment confirmed event production; the populated UI/frame change was proved at the later sustained-text-entry checkpoint below.
 
 Callbacks deliberately defer while native dispatch is in mode zero. A persistent all-tasks-blocked idle state would require a separately evidenced native interrupt/wake path, rather than falsifying current-task ownership.
 
@@ -129,11 +135,11 @@ This rejects a proposed GUI-subscription ordering bug and rules out synthesizing
 
 The GPIO correction models the evidenced data-latch and direction set/clear aliases, preserving separate sampled input registers. The original driver now reads back its direction/latch changes and exits the retry loop. Without any synthetic SIM/UI messages, task7 sends0x1208, task20 emits0x1402 with payload01000000, task61 calls originalsub75BD4(2), and GUI64 receives0x3405 payload3d020000. See gpio-runtime.md and artifacts/devices/lg-w5200/gpio-runtime/trace.jsonl.
 
-The next block at0x01055196/98/9A is now identified more precisely: sub5515C waits for an audio-channel request bit to be consumed by deferred/FIQ work. The prior description as a shutdown halt was unproven and is superseded. The observed request is channel4, mask2, at0x080E4596; pending flags are0x08007C3C/3E. The original audio worker sub4A688 contains the matching acknowledgement logic. Investigation will execute the evidenced original worker rather than clear these flags or return fabricated success.
+The next block at0x01055196/98/9A is now identified more precisely: sub5515C waits for an audio-channel request bit to be consumed by deferred/FIQ work. The prior description as a shutdown halt was unproven and is superseded. The observed request is channel4, mask2, at0x080E4596; pending flags are0x08007C3C/3E. The original audio worker sub4A688 contains the matching acknowledgement logic. The later native-audio-worker checkpoint below executes that original worker with checked ownership and context restoration.
 
 ## Optimized release validation
 
-The optimized release executable completed its native runtime self-test and then actually ran the supplied firmware to first_frame with exit0, 136 quanta and13 virtual ticks. Its original main framebuffer was4096 bytes and rendered as128x128. artifacts/devices/lg-w5200/release-first-frame contains summary, PNG/raw frame and package-verification.json. A scan of3453 packaged files found none matching the three supplied input filenames or hashes; build tables contain no supplied-input references. Later device changes require rebuilt milestone validation before final delivery.
+The optimized release executable completed its native runtime self-test and then actually ran the supplied firmware to first_frame with exit0, 136 quanta and13 virtual ticks. Its original main framebuffer was4096 bytes and rendered as128x128. artifacts/devices/lg-w5200/release-first-frame contains summary, PNG/raw frame and package-verification.json. A scan of3453 packaged files found none matching the three supplied input filenames or hashes; build tables contain no supplied-input references. Later sections record rebuilt milestone validation after subsequent device changes.
 
 
 ## First normal writable-firmware screen
@@ -142,7 +148,7 @@ The exact original channel4 audio worker was probed at the confirmed sub5515C wa
 
 Continuing original execution rendered a normal Russian “Insert SIM card” screen with original handset/SIM artwork and status bars. artifacts/devices/lg-w5200/native-audio-worker/main-latest.png has framebuffer digestfd399a68d94c5e6646e8437c6d7820884a5619379c5536e242395eb98d567f05. This is a normal writable-NVRAM path, distinct from the earlier write-protection error dialog.
 
-The full FIQ interrupt source is not yet established: copiedFIQ code routes a hardware source register through a controller table, so merely constructing bankedFIQ entry state would still invent an interrupt cause. The integrated service will invoke only the evidenced original worker at its exact channel4 stop-request wait. This is an explicit emulated deferred-service boundary, with no claim of cycle-accurate interrupt routing or audio output.
+The full FIQ interrupt source is not yet established: copiedFIQ code routes a hardware source register through a controller table, so merely constructing bankedFIQ entry state would still invent an interrupt cause. The integrated service subsequently invoked only the evidenced original worker at its exact channel-4 stop-request wait. This is an explicit emulated deferred-service boundary, with no claim of cycle-accurate interrupt routing or audio output.
 
 ## Binary-only periodic frame interrupt and NOR transaction-width correction
 
@@ -159,7 +165,7 @@ An independent control executed the original firmware with fresh writable NVRAM,
 
 ## Integrated native worker and original-width bus stores
 
-`NativeAudioWorker` now runs automatically only when the original Thumb wait PC, channel4, base pointer, mask2, pending-channel bitmap, service flag, inactive-channel state and safe native task context all match. It executes the original worker and validates same-task/same-stack return, guest acknowledgement and exact full CPU restoration. It keeps suspended tick/key callback state separate. `mmio.native_audio_worker=false` disables this emulator scheduling policy. Twenty-two focused tests include a fresh writable external-firmware run; broader interrupt routing and active-channel audio behavior remain unimplemented.
+`NativeAudioWorker` now runs automatically only when the original Thumb wait PC, channel4, base pointer, mask2, pending-channel bitmap, service flag, inactive-channel state and safe native task context all match. It executes the original worker and validates same-task/same-stack return, guest acknowledgement and exact full CPU restoration. It keeps suspended tick/key callback state separate. `mmio.native_audio_worker=false` disables this emulator scheduling policy. Twenty-two focused tests include a fresh writable external-firmware run. At this checkpoint, active-channel handling was unsupported. A later SIM-removal probe established the matching active-stop and combined-start/stop cases; see [audio worker evidence](audio.md#repeated-startup-sound-during-sim-removal). Broader interrupt routing remains incomplete.
 
 The NOR and MMIO mappings now dispatch the original `UC_HOOK_MEM_WRITE` transaction once, then consume Unicorn's matching split callbacks without a second device operation. An unexpected fragment sequence traps. ARM and Thumb regressions verify aligned and odd halfword data stores program both bytes in a single transaction. This prevents odd NOR resets from generating a false extra byte command and preserves guest store widths for devices.
 
@@ -355,7 +361,7 @@ the existing 400-quantum firmware/input and five-command AT package checks.
 The window now defaults to Auto scale, choosing the largest integer LCD zoom
 that fits the displays and controls. Its Emulation dropdown changes secondary
 visibility, scale and optional typing (default off) during execution. The
-historical terminal toggle below is superseded by **Interfaces**. These are host settings for the current run; they do not
+historical terminal toggle below is superseded by **Interface**. These are host settings for the current run; they do not
 alter guest display buffers or persist into phone NVRAM.
 
 `scripts/validate_emulation_menu.py` executed the external BIF and exercised
@@ -527,7 +533,7 @@ both keys to Back inside Names; their behavior differs on the home screen.
 This disproves the earlier assumption that Soft2 was still unidentified and
 that Back/Clear could occupy its position. See [Names evidence](names.md).
 
-The new default upper-right Names / Back button and F3 send Soft2/21. Clear/C
+At this checkpoint, the upper-right Names / Back button and F3 sent Soft2/21. The current physical right softkey is F11; F3 cycles host save-state slots. Clear/C
 remains code 15 on Backspace and a separate lower button, preserving original
 editor behavior. This is a host mapping correction; the distinct Voice Memo
 null-read path remains diagnostic rather than receiving a speculative zero-page
@@ -583,7 +589,7 @@ Disabling the policy restored the exact diagnostic. Rebuilt debug/release
 packages passed the ringtone path and all 15 firmware milestones, as well as
 the existing physical-input and AT baseline validations.
 
-## Game cadence and the uncalibrated 100 Hz default
+## Game cadence before the timer correction (former 100 Hz default)
 
 Original Corsair and Stone Axe use identical stage delay tables decreasing
 from 250 to 200. The original game timer wrapper at file 0x1E0C8C / runtime
@@ -812,222 +818,22 @@ including both two complete original cleanup cycles and the strict-policy
 diagnostic. Both rebuilt native-observer EXEs passed all 15 baseline milestones,
 five original AT commands and identical LCD/audio hashes.
 
-## Alcatel OT-715 original-instruction bring-up (2026-09-17)
+## Cross-device LG regression checkpoint (2026-09-17)
 
-The separate `alcatel-ot715` machine executes the external 6 MiB image from its
-original ARM reset vector at zero, through `03C005B0`, native low-memory copies
-and remap, `BX 03C008A5`, and OS bootstrap `03C42338`. The observed SVC stack
-is `41520`; the original `AAAAAAAA` fill covers `414E0..41A23`. No scheduler,
-task creation, GUI, game or real settings-persistence milestone is claimed.
+The first OT bring-up integration exposed LG GUI-validator readiness races.
+The integrated run recorded 1,309 passes, four LG GUI failures and no skips;
+Composer, Converter, Names and SMS then passed a sequential focused run with
+unchanged budgets and assertions. An archived comparison also reproduced a
+Composer timeout, supporting real-time readiness variability rather than one
+clean full-suite pass. The SMS driver subsequently waited for original
+menu/editor dispatch and its later flush; LG production timing and guest code
+were unchanged. [Bring-up regression evidence](../alcatel-ot715/ot715-bringup-regression.md)
+records the exact comparison scope and logs.
 
-Raw instructions corrected two handoff assumptions. The cold-copy loop at
-`03C40D38..50` copies low RAM starting at `5000` to `03000000`, not the reverse.
-The graphics surface is allocated dynamically and addressed through
-`u32[030DA06C]`; `55430000` is an initial global value, not a demonstrated fixed
-framebuffer. Heap initialization proves low RAM through exclusive `60000`.
-Physical resource flash at `03A00000` is distinct from mutable `030xxxxx` RAM.
-The vector alias becomes RAM on the first protected low store as an explicitly
-provisional remap policy; the exact native instruction is retried unchanged.
-
-Native lookup at `03C2145A` requests resource tag `10`, traverses 47 records,
-and reaches erased `03FFE014`. The entire final 8 KiB of this supplied image
-is `FF`. A separate metadata chain has offsets for tags `10/11/12`, but no
-matching payloads were identified. The model reports this exact blocker before
-the next native dereference follows `FFFFFFFF`. An isolated empty-tail
-experiment instead reached missing-resource error `10003420` and the original
-fatal reporter; it did not establish a useful bypass and is not enabled.
-Missing board/factory data is supported under this map; alternative bank or
-overlay behavior remains unresolved.
-
-Controlled external-firmware tests separately execute the original low IRQ
-dispatcher and exception return in ARM and Thumb, and the original NOR erase
-and program routines. These establish component behavior, not later normal-boot
-milestones. Unknown MMIO reads stop; no globally successful peripheral defaults,
-replacement scheduler, graphics/application rewrite, or modem/SIM HLE is active.
-See [OT-715 status](../../../OT715_STATUS.md) and [bring-up evidence](../alcatel-ot715/ot715-bringup.md)
-for confidence levels, remaining unknowns and reproducible commands.
-
-Writable executable aliases exposed a native cache-invalidation fault when
-translation cache removal occurred inside a pre-store callback. Shared aliases
-now defer that work until the next instruction using an observer installed
-before translation. Ordinary LG mappings do not enable this observer. NOR bus
-status is temporary, committed data is synchronized across its views, and
-every stopped run restores the array before captures or persistence.
-
-The LG SMS validator also reproduced a pre-existing readiness race: home/menu
-entry preceded completed rendering and input readiness. Its test driver now
-waits for evidenced native menu/editor dispatch and the subsequent flush while
-retaining the existing wall-clock budget and all six original key callbacks.
-No LG production timing or guest code was changed for the validator.
-
-The first integrated OT/LG run finished with 1,309 passed, four LG GUI failures
-and no skips in 658.01 seconds. Composer, Converter, Names and updated SMS all
-passed in a subsequent sequential focused run (four passed, 148.97 seconds),
-with unchanged budgets and assertions. A preceding comparison of the same four
-checks on archived HEAD `acba5e17` produced three passes and a Composer timeout
-in 174.94 seconds, using the same interpreter and native DLL. The evidence
-supports existing realtime readiness variability; it is not one clean full-suite
-pass or a performance guarantee. SMS's current readiness harness also differs
-from archived HEAD. See [LG regression evidence](../alcatel-ot715/ot715-bringup-regression.md)
-for the precise blocked state, comparison scope and logs.
-
-### Optional factory resources and baseline clock table
-
-The explicit `--factory-resource-fallback` option now supplies bounded synthetic
-board fields for the exact image and erased-directory condition above. It
-redirects one native traversal register to a separate read-only directory;
-original open/getter/length instructions and consumers still execute. Typed
-allowlists and native-code, metadata and descriptor guards reject unsupported
-data. The image, NOR contents and erased calibration header remain unchanged.
-This is provisional HLE data, not recovered factory configuration.
-
-Native boot completes its initial resource opens, three identified serial write
-transactions, and the original timer-based calibration, which stores three
-abstract ticks at the default quantum. The serial FIFO completes transactions
-after advancing device time; the board endpoint accepts identified write packets
-only. No clock-lock flag, endpoint read value or calibration success is invented.
-
-Tag `19` provides one baseline clock row with the native 22-byte stride and two
-alignment bytes, an aligned `1901` scalar, one `1902` client mapping and four
-`1903` selector bytes. Original `03C023D4` initializes the clock state;
-`03C02604` takes its native unchanged-selection path and returns to `03C02480`.
-Cached-table guards stop nonbaseline transitions and unsupported clients before
-access. The next diagnostic is unsupported structured resource `1A00` at
-`03C215BC`. No frequency or sixfold clock-ratio behavior is claimed.
-See [factory resources](../alcatel-ot715/ot715-factory-resources.md),
-[clock evidence](../alcatel-ot715/ot715-clock-resources.md) and [serial](../alcatel-ot715/ot715-serial.md).
-
-The final OT/component regression run passed 211 tests without skips using the
-external image, including 42 focused factory/strict-resource tests. These check
-the original clock-init return, alignment, bounds and mutation guards, and
-unchanged NOR. Strict mode retains its erased-directory stop.
-
-Final debug and release packages pass their runtime self-tests and reproduce
-both OT modes: strict stops at the erased directory; the optional fallback
-passes clock initialization and stops at unsupported `1A00`. Both packaged LG
-runs complete 400 deterministic quanta, all 15 baseline milestones and two key
-callbacks, with raw framebuffer SHA-256
-`a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`, identical to
-the saved pre-change debug/release baseline. This is a deterministic package
-regression check, separate from the realtime GUI variability above.
-
-### OT-715 launcher routing and the misleading image-base error
-
-Starting the supplied `.dat` without `--machine` reproduced
-`Image base must be page aligned for this backend`. The legacy LG loader read
-the file's first word, `00010056`, as a load address. That convention belongs to
-LG raw images; OT-715 uses its own fixed memory map and vectors at file offset
-`200000`. Rounding that word to a page would load the wrong bytes at the wrong
-addresses and would not repair the phone model selection.
-
-The launcher now recognizes the exact eight vector instructions and eight
-literal destinations, within the OT-715 machine's existing image-size bounds,
-and dispatches to its separate raw loader. This rule is specific to OT-715,
-independent of filename or extension. The generic parser, mapping checks and
-LG loader are unchanged. Explicit machine/profile/config selections must agree
-and take precedence over detection; unrecognized images retain the LG default.
-The discovery pass uses both actual CLI parsers' option arities so options placed
-before the firmware path do not turn an output directory into the guessed input.
-Autodetection does not enable synthetic factory resources or alter storage policy.
-
-The original no-machine launch now executes real reset through OS bootstrap.
-Strict mode still reports the known missing resource directory; explicitly
-enabling the factory fallback continues through the baseline clock initializer
-to unsupported `1A00`, as before.
-
-The targeted loader/launcher regression run passed **94 tests with no skips**
-using both external firmware images. It covers matching and near-miss layouts,
-renamed files, option ordering, explicit selectors and conflicts, unchanged LG
-raw/BIF parsing, native OT reset, and native LG window closure before and after
-boot. Missing files and invalid configuration retain normal loader diagnostics.
-
-Both rebuilt EXEs pass their runtime self-tests and auto-select OT-715 from a
-plain firmware path: reset through OS bootstrap succeeds, strict mode retains
-its resource diagnostic, and the explicit factory fallback reaches `1A00`.
-Both LG packages still pass all 15 baseline milestones and two key callbacks,
-with the same raw-frame hash recorded above. The release output directory was
-held open by another process during collection; a separate staging build was
-copied into the existing output directory and validated without stopping that
-process.
-
-### OT-715 continuation through native task startup
-
-The next continuation supplies narrowly typed panel, analog/battery, calendar,
-storage-reservation, board-option and task-configuration data in the existing
-image-specific compatibility directory. It also reconnects the original tag31
-record at `03C00A14`; its payload is not synthesized. Original getters, copies,
-initializers, RTOS context building and task dispatch continue to execute.
-The missing-field policies and native consumers are recorded in
-[factory resources](../alcatel-ot715/ot715-factory-resources.md), with separate documents for
-each added boundary. The complete NOR image remains unchanged in normal probes.
-
-Native context initialization is now observed before enqueue, since task-create
-can dispatch a new task before its public call returns. Scheduler milestones
-require the observed TCB install, original stack/frame and native trampoline
-entry. A continuation checkpoint has 38 initialized native task contexts, 37
-returned creation handles and 51 TCB installs. These observations establish
-native scheduler activity; they do not establish a phone UI or a boot timer IRQ.
-
-Added OT-specific devices include delayed ADC acquisition with explicit virtual
-battery/ID samples, offline DSP revision/power/frame handshakes, silent output
-configuration, disabled comparator configuration, retained memory-range controls,
-and the auxiliary serial configuration bank. Unknown data/status accesses remain
-localized diagnostics. The selected original LCD driver establishes 100x150
-GRAM coordinates. Original scanner, translation and game-coordinate tests now
-verify numeric keys, star/hash, arrows and center/select. Isolated component
-tests are kept distinct from integrated boot milestones.
-
-The user subsequently requested default HLE. Both the OT profile and its bundled
-configuration now enable the compatibility layer; an ordinary detected OT image
-uses it without an extra flag. `--no-factory-resource-fallback` selects strict
-diagnostics. Explicit CLI values override configuration in either direction.
-The exact-image and live-data guards remain active. LG defaults and production
-code are unchanged.
-
-A source checkpoint passed 727 selected OT, ARM core, memory/image, routing and
-package tests with external firmware, before the later default-selection and
-auxiliary-port additions. Default-selection validation then passed 113 focused
-external-firmware checks. These are scoped checkpoints, not a new clean full
-suite or successful phone boot. Final continuation validation is recorded in
-[OT715_STATUS.md](../../../OT715_STATUS.md).
-
-The subsequent native filesystem path identifies fifteen 64-KiB data sectors
-from `03A00000` to exclusive end `03AF0000`. The compatibility profile now permits
-programming and erasing only that partition; geometry elsewhere remains unknown.
-The original packed-byte flash writer deliberately uses four odd halfword loads
-whose upper bits are discarded. An exact-image, live-code and operand guard
-supplies only the meaningful low byte at those four sites; generic ARM behavior
-is unchanged. The original NOR driver then issues commands and polls delayed
-status. A later checkpoint completes 23 native program operations with zero
-failures and reaches 85 native context installs. Thus the earlier unchanged-NOR
-checkpoint no longer describes the full continuation: only the data partition
-changes, with code/resources still protected and the input file untouched.
-
-Sparse NVRAM deltas preserve these writes across restart. An existing empty
-state file can adopt the newly evidenced partial geometry only after its format,
-base, size and firmware hash match. Nonempty geometry mismatches and protected
-deltas remain errors. The current callback wait at `03C253B2` depends on a
-DSP-side frame service and timer event, rather than an armed compare in the three
-general timers. Implementing that path and software IRQ19 now wakes the native
-timer task and executes its callback. A further checkpoint reaches 125 context
-installs and passes the display task's startup barrier. The native
-callback/scheduler are not bypassed.
-
-The continuation through native frame timers, software IRQ19 and command-driven
-idle/wake passed 1,025 selected OT, CPU, memory/image, routing and package checks.
-Two symlink checks skipped because Windows did not grant symlink creation
-privilege; hard-link checks passed. Later focused additions are recorded with
-their device evidence. The LG source baseline still passes all 15 milestones
-and two key callbacks at 400 deterministic quanta, with unchanged raw framebuffer
-SHA-256 `a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`.
-
-The completed source checkpoint passes 1,085 selected tests with two Windows
-symlink-privilege skips. Its original analog startup event consumes guarded
-`1107` flags while preserving the native uncalibrated rejection, then stops at
-missing `1159`. There are 38 initialized task contexts and 130 observed native
-context installations; the display event loop is reached, but no GRAM write or
-recognizable frame. Rebuilt debug and release EXEs reproduce the same default-HLE
-boundary and CPU/milestone/resource state, while explicit strict mode retains
-the erased-directory diagnostic. Both packaged LG checks retain all 15 milestones,
-two key callbacks and the framebuffer hash above. Staged builds preserve all five
-pre-existing user firmware/NVRAM/capture files byte-for-byte.
+Later source and debug/release package checkpoints retained all 15 LG baseline
+milestones and both key callbacks at 400 deterministic quanta. Their original
+framebuffer hash remained
+`a4ce742c28bc3db650832aeb0da845fe443a8a9aa997370d10c82700d0020e1e`.
+The OT-only discoveries and obsolete OT blockers from that integration are
+preserved in [OT initial bring-up history](../alcatel-ot715/ot715-initial-bringup-history.md).
+The [OT device guide](../alcatel-ot715/README.md) describes its current behavior.

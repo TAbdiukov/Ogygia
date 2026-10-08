@@ -1,11 +1,11 @@
 # OT-715 diagnostic sound requests
 
-`sound_diagnostics=true` is the explicit, OT-only diagnostic HLE policy enabled
-for the requested sound-collection builds. The original startup tune still
+`sound_diagnostics=true` is the default OT-only diagnostic HLE policy. The original startup tune still
 runs through the native filesystem, parser, DSP START/data/STOP/RELEASE route
 and existing synthesis endpoint. Bounded, image-checked native SEQ ringtone
 requests now remain enabled with explicitly approximate instruments; see
-[preview implementation and evidence](ot715-ringtone-previews.md). Other originating sound requests take original
+[preview implementation and evidence](ot715-ringtone-previews.md). Supported
+IAL and VOX/Games requests also use their separate guarded endpoints. Unproved originating sound requests take original
 driver failure paths before allocating or publishing their sound messages.
 This is a deliberate temporary loss of unsupported audio, not a recovered
 hardware implementation or a successful DSP response.
@@ -148,8 +148,8 @@ accepted startup, mailbox ownership, acknowledgement and lifecycle guards.
 Unproved callers and structural DSP failures still stop explicitly; this is not
 a blanket catch-and-continue policy for every future sound error.
 
-The final repository suite passed5275 tests with27 skips and no failures;
+The final repository suite passed 5275 tests with27 skips and no failures;
 both debug/release packages passed their installed SIM/no-SIM startup smokes
 and retain the same canonical startup WAV. LG package audio/AT/display/input
-smokes passed separately. See [complete validation](ot715-milestone-validation.md#complete-repository-and-package-validation)
+smokes passed separately. See [historical complete validation](ot715-milestone-validation.md#earlier-complete-repository-and-package-validation)
 for source identity, skips, package audits and the limits of those results.

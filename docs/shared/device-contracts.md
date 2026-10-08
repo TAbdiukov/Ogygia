@@ -30,6 +30,10 @@ Use a separate editable JSON or TOML file with `--host-config PATH`; repeat
 both phones and do not require recompilation. Start with
 [profiles/host.json](../../profiles/host.json).
 
+That example explicitly sets `rotation_controls=false`. Using it hides the
+buttons on either phone, overriding OT-715's bundled `true` default. Remove
+that field to retain the device default or set it to the desired preference.
+
 Existing LG model preferences for numpad arrangement are retained unless a host
 file or host override explicitly replaces them. Precedence is bundled defaults,
 existing model preferences, host file, then repeated host overrides.

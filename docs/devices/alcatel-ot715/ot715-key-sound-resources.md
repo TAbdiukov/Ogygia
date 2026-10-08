@@ -1,6 +1,6 @@
 # OT-715 key-tone parameter resource
 
-The October7 [immediate held-C repair](ot715-c-key-sound.md) changes only1709
+The October 7 [immediate held-C repair](ot715-c-key-sound.md) changes only1709
 row0 to an explicitly approximate acoustic model fit and preserves the original
 packer/transport.1708 remains zero. The historical investigations below record
 the preceding silent rows and their native ownership evidence; those zero values
@@ -89,7 +89,7 @@ run was repeated for this OT-only change, per the user's requested workflow.
 
 That initial combined key-row and sound-resource/feature selection passed
 76 tests with no skips. Its factory-resource ABI selection separately
-passed49 tests, including all typed lengths and alignment checks. Current
+passed 49 tests, including all typed lengths and alignment checks. Current
 alternate-row/lifecycle validation is recorded below.
 
 Full reset and UI progress are recorded separately in
@@ -206,7 +206,7 @@ replacement, unchanged prepublished bytes, state1 cancellation of the preceding
 transport, delayed copied configuration, both request identities, negative
 ownership/code cases and pending-token save/load, including both retained
 request identities before real STOP. The preceding broader sound/factory/state
-selection passed387 tests, no skips, in133.59s; the additional cancellation
+selection passed 387 tests, no skips, in133.59s; the additional cancellation
 roundtrip was added after that collection and belongs to the separate29-test
 rerun (15.44s), rather than a claim of one combined all-green full suite.
 
@@ -220,16 +220,19 @@ they reject before a candidate phone is constructed or live CPU/RAM/NOR is
 changed. Start from reset rather than translating those pointers. Persistent
 NOR settings/deltas are unchanged. LG and shared archive versions remain1.
 
-The optional experimental elapsed CPU work pacing selection is recorded in
-archive configuration only when enabled. It must match at load and remain a
-strict boolean. It does not change default timing or the key-tone guards.
+At this historical archive checkpoint, elapsed CPU work pacing was optional
+and its enabled selection was recorded in configuration. It is now the default
+following the [native input-starvation correction](ot715-game-responsiveness.md).
+Timing identities still must match at load; this does not relax key-tone guards.
 
-The separate default-off native IRQ-gate read experiment also receives a
-strict, nondefault configuration identity. Runtime counter/bus/trace bindings
+The separate native IRQ-gate read filter was default-off at this checkpoint;
+the [validated filter](ot715-native-irq-gate-read-filter.md) is now enabled by
+default for supported OT firmware. Its configuration identity remains strict.
+Runtime counter/bus/trace bindings
 are excluded; capture drains real buffered reads and saves integer nesting,
 and restoration rebinds that saved depth into a fresh scalar. Explicit full
 tracing remains on the ordinary callback route after load; an absent trace
-remains absent. The state selection separately passes15 tests, no skips,
+remains absent. The state selection separately passes 15 tests, no skips,
 in13.07s, including original low344/348 loads, buffered depth2 before capture,
 restored depth2 followed by native depth3, retained history/pending IRQ/mask,
 zero timer advancement, strict booleans and explicit trace bindings.
