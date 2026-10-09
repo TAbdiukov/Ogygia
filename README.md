@@ -213,7 +213,8 @@ results do not validate later changes automatically.
 - [LG W5200](docs/devices/lg-w5200/README.md): device operation, compatibility and validation.
 - [Alcatel OT-715](docs/devices/alcatel-ot715/README.md): device operation, compatibility and validation.
 - [LG implementation status](docs/devices/lg-w5200/implementation-plan.md) and [OT current status](OT715_STATUS.md): supported coverage and remaining issues.
-- [Historical releases](docs/releases/v0.1.0.md).
+- [v0.2.0 release notes](docs/releases/v0.2.0.md) and
+  [historical v0.1.0 release](docs/releases/v0.1.0.md).
 
 Future device evidence belongs under `docs/devices/<machine-id>/`, with a bundled
 `devices/<machine-id>/definition.json` indexing its implementation and findings.

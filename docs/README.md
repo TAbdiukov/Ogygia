@@ -10,7 +10,8 @@ evidence index.
 - [Shared emulator](shared/README.md): architecture, host preferences, save states, acceleration and packaging.
 - [LG implementation status](devices/lg-w5200/implementation-plan.md): supported routes and compatibility boundaries.
 - [OT current status](../OT715_STATUS.md): supported routes, compatibility policies and open issues.
-- [Historical releases](releases/v0.1.0.md): the builds and validation recorded at publication.
+- [v0.2.0 release notes](releases/v0.2.0.md) and
+  [historical v0.1.0 release](releases/v0.1.0.md): builds and validation recorded at publication.
 
 ## Documentation ownership
 
