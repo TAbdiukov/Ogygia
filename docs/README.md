@@ -7,6 +7,7 @@ evidence index.
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
+- [OT-715 knowledge for OT-756 support](devices/alcatel-ot715/ot715-environment-for-ot756.md): environment contracts and porting cautions, with links to native evidence.
 - [Shared emulator](shared/README.md): architecture, host preferences, save states, acceleration and packaging.
 - [LG implementation status](devices/lg-w5200/implementation-plan.md): supported routes and compatibility boundaries.
 - [OT current status](../OT715_STATUS.md): supported routes, compatibility policies and open issues.

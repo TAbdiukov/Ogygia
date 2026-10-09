@@ -25,6 +25,10 @@ Use these pages to operate the phone or reproduce a bounded native check. Record
 - [OT-715 local test SIM controls](ot715-local-sim-controls.md).
 - [Repeating native OT-715 milestones](ot715-milestone-validation.md).
 
+## Knowledge for related phone ports
+
+- [OT-715 environment knowledge for OT-756 support](ot715-environment-for-ot756.md): current implementation contracts, image-specific anchors, reusable HLE patterns and conditions to establish on OT-756.
+
 ## Implemented sound policies and native transport
 
 These pages describe guarded endpoints, factory-resource admission and original transport ownership. Earlier failure captures and validation totals within them remain revision-scoped. Approximate SEQ/IAL/C acoustics are distinguished from independently proved VOX media decoding.
