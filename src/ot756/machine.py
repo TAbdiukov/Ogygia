@@ -10,7 +10,8 @@ from phoneemu.memory import MemoryRegion
 from .board import Board, POLICY as BOARD_POLICY
 from .firmware import VECTOR_OFFSET, load_ot756
 from .profile import OT756Profile
-from .flash import BASE as NOR_BASE, BANK_SIZE as NOR_SIZE, NorFlash
+from .flash import NorFlash
+from .flash_execute import FlashExecute
 from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import RomLibrary
 
@@ -64,7 +65,7 @@ class OT756Machine(CoreMachine):
                                     'OT756 observed scatter RAM extent', 'rwx', 0))
         # Lower bank includes protected calibration/algorithm bytes. All its
         # query/status/array modes remain bus-owned, with no RAM-store side effect.
-        self.map_device(NOR_BASE, NOR_SIZE, self.flash, 'OT756 lower status-register NOR')
+        self.flash_execute = FlashExecute(self)
         self.board = Board(self)
         self.rom_library = RomLibrary(self)
         if self.profile.hold_startup_contact:
@@ -93,7 +94,19 @@ class OT756Machine(CoreMachine):
             self.board._record('nor_write', address, size, value)
         return super().device_write(device, address, size, value)
 
+    def bus_write(self, device, address, size, value):
+        if self.flash_execute.suppress_crossing(device, address, size):
+            return
+        return super().bus_write(device, address, size, value)
+
+    def mapped_write(self, device, address, size, value):
+        if self.flash_execute.suppress_crossing(device, address, size, fragment=True):
+            return
+        return super().mapped_write(device, address, size, value)
+
     def _instruction(self, uc, address, width, data):
+        if self.pending and self.pending[0] in ('nor_execute_retry', 'trap'):
+            return
         if (address == 0x03B4B532 and not self.milestones.get('LCD_STARTUP_FRAME')
                 and self.board.lcd.registers.get(7) == 0x37
                 and self.board.lcd.gram_written_count == 128*160):
@@ -233,6 +246,9 @@ class OT756Machine(CoreMachine):
             except (UcError, Trap) as error:
                 self.halted = f'OT756 CPU stop: {error}; pending={self.pending}; {self.context()}'
                 raise Trap(self.halted) from error
+            if self.pending and self.pending[0] == 'nor_execute_retry':
+                self.flash_execute.resume_retry()
+                continue
             self.quanta += 1
             # Explicit virtual diagnostic time policy. No oscillator, completed
             # instruction count or physical work ratio is inferred from this.
@@ -286,6 +302,7 @@ class OT756Machine(CoreMachine):
                     channel_config=self.board.channel_config.summary(),
                     interrupt_setup=self.board.interrupt_setup.summary(),
                     window_config=self.board.window_config.summary(),
+                    flash_execute=self.flash_execute.summary(),
                     e2_init=self.board.e2_init.summary(),startup_sample=self.board.startup_sample.summary(),
                     pwm=self.board.pwm.summary(), board_policy=BOARD_POLICY,
                     lcd=self.board.lcd.summary(),

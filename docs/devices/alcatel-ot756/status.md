@@ -12,14 +12,68 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Run015 initializes a new task frame, directly admits/switches it, restores native context and executes saved entry03B7FE1D before its public creator returns. No natural IRQ/wakeup, task resumption or ready-queue enqueue is observed. Next stop is protected instruction fetch02EF2F58, LR03B5D563/SP19EC/CPSR20000033. Two observer width errors are preserved and scoped below. |
+| M3 | PARTIAL / BLOCKED | Run016 passes the lower constructors, initializes22 task frames, observes41 native ready-queue entries/21 public creator returns and switches through two native saved entries. No natural IRQ or task wake/resumption is observed. Next stop is original byte copy to unmapped033FE000, PC03FCBC62/LR03CD75CD/SP0314E290/CPSR80000033. Zero observer errors; detailed events are capped at256, with later aggregate counts separately retained. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 wake/resume acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Selected software family/volume and durable NOR primitives implemented; native settings commits and independent cold-reader proof unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
-| M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
+| M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Protected lower-NOR execution checks
+
+The [bounded execute view](flash-execute.md) exposes original lower-bank
+constructors while NOR command/status ownership remains with the flash device.
+Its 51 new cases execute the original table suffix and constructors, verify
+immediate data/fetch successors after uncancellable command stores, cover both
+MMIO/page crossing directions and retain foreign transactions. State checks
+cover command/pending NOR, fresh hooks, reset and rejected modified page blobs.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_flash_execute.py tests/test_ot756_flash.py tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_machine_selection.py tests/test_ot756_rom_library.py::test_state_roundtrip_retains_helper_ownership_and_rejects_foreign_policy tests/test_ot756_rom_library.py::test_nor_source_must_fit_the_exact_array_extent tests/test_ot756_rom_library.py::test_nor_exclusive_end_is_the_separate_ordinary_main_ram_source tests/test_ot756_rom_library.py::test_nor_source_never_bypasses_status_busy_suspended_or_foreign_ownership tests/test_ot756_rom_library.py::test_nor_source_history_and_exact_owner_roundtrip_without_persistence tests/test_ot756_rom_library.py::test_backing_cache_is_omitted_and_recreated_for_the_fresh_restored_owner --junitxml=artifacts/shared/ot756-port/protected-execute-v1-focused-001.xml -q
+```
+
+Result: **156 passed, zero skipped**, 89.53 seconds. The unchanged executable/test
+fingerprint is `44a336ad8c3babca09f40332a50d27fb9fbb1222acd5702a13dbc12e6a376812`.
+The file totals are51 execute-view,20 flash,36 machine,20 lifecycle,10 model
+selection and19 selected memory-import cases. All three external firmware
+variables were configured, but this selection does not run old-device firmware
+boots. This is a focused component/integration check, not G1 or a full regression.
+The controlled constructor fixture is not a reset-to-constructor boot proof.
+Original-reset continuation evidence is recorded separately below.
+
+Original-reset run016 on the same fingerprint independently passes five
+constructor entries, five original returns, native table retirement and its
+public return. All execute-view pages remain canonical, with no pending repair
+or retry. It observes22 initialized task frames,41 ready-queue entries,
+one head/40 tail links,21 public creator returns and two native context
+switch/restore/trampoline/saved-entry paths, with zero observer errors. The
+256-event detail cap is reached; later counts and the22-context registry are
+retained, but their per-event snapshots are not all archived. No natural IRQ
+or task wake/resumption occurs, so M3 remains partial.
+
+The next strict stop is the original byte copy at `0x03FCBC62`, writing
+`0x7A` to unmapped `0x033FE000`. Its live arguments are destination033FE000,
+source02FF8000 and length1608, LR03CD75CD, SP0314E290, CPSR80000033.
+That destination is outside the existing observed scatter RAM extent; its
+physical role and complete lifetime remain unresolved. The source is actual
+lower-image data, not a missing ROM function. Overall016 is **FAIL**, exit1,
+after19,560 returned quanta /19,561,000 requested instructions /6,516,253
+pre-instruction entries. NOR has no completed/pending operation or saved delta;
+the native logo is unchanged. See [context evidence](native-contexts.md).
+
+Reproduce the ordinary diagnostic route with the startup JSON profile in the
+[guide](README.md), a fresh output directory and:
+
+```powershell
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 30000 --lcd-capture
+```
+
+The ignored passive observer used for016 additionally records guarded context
+and constructor boundaries from original reset. No PC, return, task, queue or
+RAM result is supplied by that observer. Full regressions remain deferred for
+the current and next milestone; no old-device boot regression claim follows.
 
 ## Native window configuration and first dispatch
 
@@ -995,6 +1049,7 @@ gate manifest. Documentation changes do not change that executable fingerprint.
 | `[0x03000000,0x033CEBB8)` | Independent RWX runtime RAM | Binary/native copy/clear extents; exact end guarded, physical capacity UNKNOWN |
 | `[0x03800000,0x04000000)` | RX original upper image half | Verified original code/resource addresses; protected from guest mutation |
 | `[0x02800000,0x03000000)` | Bus-owned lower NOR array/status | Original lower-image bytes; only descriptor-selected volume can mutate |
+| Eight bounded bodies in four lower-NOR pages | Protected original instruction/data backing; backend `rwx` for intercepted commands | Exact Thumb/SVC and live idle-ARRAY guards; [execute-view policy](flash-execute.md) repairs uncancellable writes and retries the unchanged successor |
 | `[0x02800000,0x02EC0000)` | 54 sectors, 128 KiB each | Selected software volume, not proof of whole chip geometry; protected remainder |
 | `0x0400xxxx` imports | Physical backing UNKNOWN | Three exact copied Thumb veneers have guarded virtual memory contracts; no physical alias or imported code is installed |
 

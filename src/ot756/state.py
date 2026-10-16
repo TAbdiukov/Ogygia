@@ -14,7 +14,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.window_config.WindowConfig',
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
-EXCLUDED = {'OT756Machine': ('_last_cpu_before',), 'NorFlash': ('path', 'read_only', '_baseline')}
+EXCLUDED = {'OT756Machine': ('_last_cpu_before', 'flash_execute'), 'NorFlash': ('path', 'read_only', '_baseline')}
 
 
 def state_adapter():
@@ -37,6 +37,7 @@ def configuration(machine):
     from .channel_config import POLICY as CHANNEL_CONFIG_POLICY
     from .interrupt_setup import POLICY as INTERRUPT_SETUP_POLICY
     from .window_config import POLICY as WINDOW_CONFIG_POLICY
+    from .flash_execute import POLICY as FLASH_EXECUTE_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
@@ -47,11 +48,13 @@ def configuration(machine):
                 channel_config_policy=CHANNEL_CONFIG_POLICY,
                 interrupt_setup_policy=INTERRUPT_SETUP_POLICY,
                 window_config_policy=WINDOW_CONFIG_POLICY,
+                flash_execute_policy=FLASH_EXECUTE_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
 
 
 def before_save(machine):
-    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle'):
+    machine.flash_execute.assert_clean()
+    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
 
 
@@ -77,6 +80,8 @@ def new_object(cls, machine):
 
 def after_load(machine):
     from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE
+    if machine.pending and machine.pending[0] == 'nor_execute_retry':
+        raise ValueError('OT756 archive contains an unfinished host NOR retry')
     if (type(machine.milestones) is not dict or set(machine.milestones) - set(MILESTONES)
             or any(value is not True for value in machine.milestones.values())):
         raise ValueError('Invalid OT756 saved milestones')
@@ -98,6 +103,10 @@ def after_load(machine):
     if machine.flash.firmware_sha256 != machine.firmware.sha256:
         raise ValueError('OT756 saved NOR firmware identity mismatch')
     machine.flash.restore(machine.flash.snapshot())
+    from .flash_execute import FlashExecute
+    if type(machine.flash_execute) is not FlashExecute or machine.flash_execute.machine is not machine:
+        raise ValueError('OT756 protected NOR execute-view ownership mismatch')
+    machine.flash_execute.validate_state()
     if type(machine.remapped) is not bool or machine.board.machine is not machine:
         raise ValueError('OT756 state has invalid mapping/board ownership')
     low = next(region for region in machine.memory.descriptors if region.base == 0)

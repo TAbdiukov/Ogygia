@@ -590,3 +590,44 @@ NOR has no completed/pending operation or delta, and the same logo remains.
 Run artifacts are ignored under`m3-context-observation-015/`. This establishes
 essential platform startup under named virtual/HLE policies and partial native
 dispatch, not Home, completed M3 or settings. Full regressions remain deferred.
+
+## Original-reset observation 016
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged fingerprint
+`44a336ad8c3babca09f40332a50d27fb9fbb1222acd5702a13dbc12e6a376812`
+passes all five final constructor-table entries through the
+[protected original lower-NOR view](flash-execute.md). Each original return
+reachesB5D562; the table retires atB5D56E and returns toB5D584. The first
+entry is table index38 atC014B4, not index0 of the43-entry table. Live NOR
+ARRAY/no-phase/no-pending state is captured at these entries. Native vtables
+are02EF3354/02EF3368; geometry bytes at033C12D4 are8000a00011000000.
+All object initialization, calls, stores and returns execute as instructions.
+
+The observer records22 initialized new contexts,22 native runnable-state
+publications,41 ready-queue entries, one head link,40 tail links and21 public
+creator returns. Two original switch/save/restore/trampoline/saved-entry paths
+pass their guards. Both corrected Thumb-BL width guards pass; there are zero
+observer errors. The context registry retains22 entry/frame identities.
+The first256 detailed event snapshots are archived; after that limit, guarded
+aggregate counts and the registry continue, so later events lack full individual
+snapshots. The first creator remains unfinished because its dispatched task
+has not returned to that caller. There is no natural IRQ or task wake/resumption
+proof. First native task execution and queued task creation do not complete M3.
+
+The next fault is original Thumb byte-copy store at `0x03FCBC62`, writing7A
+to unmapped033FE000 with r0=033FE000/r1=02FF8000/r2=1608/r3=0,
+LR03CD75CD/SP0314E290/CPSR80000033. A passive128-byte terminal RAM
+snapshot is retained, explicitly labelled incomplete stack ABI. The destination
+lies beyond the observed main scatter RAM end033CEBB8. Its physical role,
+authorized extent and lifetime require a separate mapping investigation;
+there is no new RAM aperture or substituted copy result in this run.
+
+Overall016 is **FAIL**, exit1, after19,560 returned quanta /19,561,000
+requested instructions /6,516,253 pre-instruction entries. The last requested
+CPU call raises before its quantum retires; completed instructions are unknown.
+The native logo SHA-256 remains
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+There is no completed/pending NOR operation, saved delta, execute-view repair
+or retry. Artifacts remain ignored under`m3-context-observation-016/`.
+Home, timer IRQ/wakeup, gameplay and durable native settings remain unproved.
+Full regressions remain deferred for this and the next milestone by the user.

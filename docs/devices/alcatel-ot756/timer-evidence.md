@@ -123,5 +123,8 @@ save/load. No read-clear or one-shot completion policy is implemented here.
 Likely first bank reads are `0x0600900C` at `0x03B41DFE/0x03B41F04`,
 or `0x0600920C` at `0x03B41F9E`; source-21 status is read at
 `0x03B420B4`. These are static route predictions, not observed runtime order.
-Expiry, native IRQ delivery, initialized task dispatch and causal task wake
-remain unproved; the [IRQ contract](irq-evidence.md) retains those boundaries.
+Expiry and causal task wake remain unproved. First native direct task dispatch
+is separately observed in [original-reset context evidence](native-contexts.md);
+the controlled source-19 fixture establishes native IRQ delivery in its own
+scope. Neither proves timer-triggered task resumption; the
+[IRQ contract](irq-evidence.md) retains those boundaries.

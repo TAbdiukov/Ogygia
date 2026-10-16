@@ -123,11 +123,11 @@ language instructions, Cyberpoint option or media paths are imported.
 
 | Service | Implemented scope | Unavailable or unverified |
 | --- | --- | --- |
-| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, kernel entry; controlled native IRQ/return fixture | Natural task dispatch/wakeup and Home |
-| Resources | Native reset-path `1A` open/get/close, metadata inspection and ABI fixtures | Complete resource/startup acceptance; native length API not observed in that run |
+| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, initialized tasks, native ready queues and first task dispatch; controlled native IRQ/return fixture | Natural IRQ wake/resumption and Home |
+| Resources | Native reset-path open/get/close and essential startup, metadata inspection and ABI fixtures | Unconsumed catalogue paths; native public length API remains fixture-only |
 | IRQ/time | Counted gate, owned causes, native vector delivery boundary, coherent free counter | Native timer IRQ/wake, calibrated clocks, FIQ routing |
 | Serial transport | Guarded native channel-1 TX loop; initial E0/F0/twelve-EA errors and two proven synchronous API caller/control pairs with native cleanup | Physical protocol/peer, successful RX and other API callers |
-| Platform initialization | Bounded E2 initializer and explicit delayed virtual type-one/payload-zero input, validated with controlled original instructions | Reset-to-E2/sample route, physical identity/readings and IRQ11 acknowledgement |
+| Platform initialization | Native reset-to-E2/sample startup under bounded E2 and delayed virtual type-one/payload-zero policies | Physical identity/readings, IRQ11 causes and acknowledgement |
 | External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
@@ -204,6 +204,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Native interrupt-initializer configuration pair](irq-setup.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).
+- [Original protected lower-NOR execution and bus coherence](flash-execute.md).
 - [Unbacked library target and mapping audit](mapping-blocker.md).
 - [Guarded virtual memory imports](rom-library.md).
 - [Bounded serial and board configuration](serial-evidence.md).
