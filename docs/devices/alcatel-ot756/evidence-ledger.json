@@ -684,6 +684,22 @@
       "source": "nor-byte-tail.md; status.md; native-contexts.md; ignored m3-context-observation-029/",
       "runtime_context": "Unchangedec42463c36d7a6017df190d922fcafc0c387018cde749d33e8f1bd8b44cec02c. FullS224/liveH30058E8/head300265C→A3006078/Q3006080/B3006090/countA/op2/target2E30DC7;allocatedrequestcap28class4/nodecap10class0/headers/descriptors/classowners/poolboundsconfirmed. Prefix1/payload5virtualeffects,originalprefix1/payload5/lastmask1/countsource6/40-data6/POPreturn1. TotalNORcomplete7/pendingNone/deltaTRUE.1752events<4096/0errors;30544returnedQ/30553000requested/10400485entries;23370imports978409bytes.",
       "limitations": "WholeFAILexit1new3C57A/CPSR33/LR3B70347/SP314DCD8count1mode1/source314DD9C/target2E30DBCbutbyteF1+savedancestor3B6DF55;retained7F/F7/B6DEC3frameguardrejectsbeforeLDRHorassist. Tailcandidates2/effects1;alleffects7. NoqueueRETIRE/reply/nativecoldrestart/Home/settings/M7pass;bootmetadataonly.41firstentry+next/49resumes+nextacross32/90switches,IRQcausesentries0/faralarmarmedgen1/final977408/logounchanged. Observer48fe98b909c224babbb8255756c1ebab66cffd221c1631b95a14e44231c3bdf1. Fullregressionsdeferred/currentpackagingNOT_RUN;prior028hostreopenisnot029nativecoldboot."
+    },
+    {
+      "claim": "V3 adds two exact even-target marker contracts and binds all four consumed queued arguments to native saved fields",
+      "confidence": "TENTATIVE",
+      "evidence_kind": "BINARY; MODEL_POLICY; CONTROLLED_ORIGINAL_MARKER_CALLERS; FIXTURE; COHERENCE_REPAIR; SAVE_RESTORE",
+      "source": "nor-byte-tail.md V3; src/ot756/nor_byte_tail.py; tests/test_ot756_nor_markers.py; nativeF118/F390/F3CC/FCB8/FD6E/DDCC argumentchain",
+      "runtime_context": "Policyot756-owned-nor-byte-lanes-and-markers-v3 admits57AnewDF55index/parity1F-F1andnormaloldDF81index/parity0F-F0withold!=new/targetbase/headerdimensions/requestoffset/liveQ-H-head-A-nodeguards,sparseS0..C0+C8..224+onlyC4. ExactQ4u32/Q8u16/QCu8/QDu8bindS120/S138/S1E0/S148. Currentrepairsource9ddcca756778abc6611c5ee4a16caef97ccf9179c07594a79b8c156b62252098;99affectedPASS0skip48.01sFP95daf1944830e1fa070c8ab02f9131d93053426a50bfac031924993fc96327ba,packed58+marker41.",
+      "limitations": "Virtual0deadloadnotrecoveredARM7behavior;noodd/error/genericmarkerexpansion. CurrentguardoriginalresetNOT_RUN. Historical35+135PASS/030at7fb08a8d087ef932d2f7708b76c60cb2162ae753a83d7998e8b617fb9d1fb115/sourceec6a7b0944135985d5b267b120474a41ce3e0244812e73cc9dd0d5e03b14d256omitfourQchecks;incoherentQ4=1234syntheticseedcorrected. Actualcaptured030Qargsmatchbutnotnewcodeexecution. No current170/fullsuite/nativewakeup/Home/settings/M7claim;originalmerge/program/queueinstructionsretained."
+    },
+    {
+      "claim": "Historical original-reset030 completes both marker programs and first native request retirement before a new odd-target count1 request stops",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "HISTORICAL_NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "native-contexts.md; status.md; nor-byte-tail.md; ignored m3-context-observation-030/ and pre-Q-binding snapshot",
+      "runtime_context": "Historical7fb08a8d087ef932d2f7708b76c60cb2162ae753a83d7998e8b617fb9d1fb115/170selectedPASS. Three57AeffectsF7/F1DF55/0FDF81plusprefix1/payload5,9NORcompleted/pendingNone/delta. Fourouterreturns/Qfreeentry/count11→10/nativefreeReturn0allmatchestrue;optionalreplyunobserved.1773events<4096/0errors;30563returnedQ/30572000requested/10415617entries;23373imports978415bytes.",
+      "limitations": "WholeFAILexit1next54A/op8BC9/CPSR20000033/LR3B70347/SP314DCD8;Q3005884/id2D,N1,B03005894,DEC3stacklocalF7,originaloddtarget2AA989D/current2AA989Coutsideguard. Sourceec6ahistoricalprecoherencerepair;current95daf99checksnotnative-run. FirstQretirementnotnextQcompletion;nodecrement→IRQwakeassumption.41firstentries/49resumesacross32/90switches,IRQ0/faralarmarmedgen1/final978016/logounchanged. Observere23da7d995d19e60bd4900bfd5d668a8018579f20600800a3b35df6233a27693. No nativecoldrestart/settings/Home/M7/fullregression/currentpackagingpass."
     }
   ]
 }

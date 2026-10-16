@@ -3,8 +3,10 @@
 The validated v1 checkpoint below covers only3C57A/count1. The implemented v2
 extension at the end has separate validation; it does not expand the scope
 of the196 selected checks or original-reset028. Sections through028 retain
-their v1 policy/hashes. Current v2/native029 completes the bulk writer, then
+their v1 policy/hashes. Historical v2/native029 completes the bulk writer, then
 fails at a different count1 caller/payload rejected by the retained guard.
+Current v3 adds marker and request-coherence guards with separately qualified
+validation; its repaired original-reset route is NOT_RUN.
 
 This OT-756-owned compatibility contract addresses one original copied
 ThumbLDRH at0003C57A. It does not relax the shared ARM7 odd-halfword boundary,
@@ -296,3 +298,130 @@ plus next across32 contexts remain unchanged; IRQ/causes0, far alarm still
 armed/finalticks977408 and logo unchanged. See
 [native029](native-contexts.md#original-reset-observation-029). M3/Home/game/
 settings/full regression/current packaging acceptance remains unpassed/deferred.
+
+## V3: later even-target markers and request coherence
+
+Current repaired v3 has99 affected checks PASS; its original-reset route is
+**NOT_RUN**. Historical pre-repair v3 has35+135 selected passes and scoped
+native030 completion, recorded separately below. V1/v2 retain their own
+policies, fingerprints and limits; none is a completed phone boot.
+
+**CONFIRMED — NATIVE RUN WITH HLE / STRICT STOP:**029 reaches the new marker
+return03B6DF55 with maskF1 atS+C4, oldindex0/newindex1, tablebase00630DBC
+and even physical target02E30DBC. This establishes the stopped caller tuple,
+not another completed program. The full live queued-request lease must still
+be checked at each future assist; an earlier bulk journal is not ownership.
+
+**CONFIRMED — BINARY:** DF55 chooses the new index and1F/F1 mask from its
+parity. The later normal DF81 path instead chooses the old index and0F/F0.
+Normal and error paths share DF81, so a saved return or mask whitelist alone
+does not distinguish them. The approved normal scope requires old!=new and
+the old-index/base/target/mask tuple; the error path and odd flash-target54A
+remain unsupported. DF81 is binary-supported and preapproved for controlled
+instruction proof; it was not reached in029.
+
+Policy`ot756-owned-nor-byte-lanes-and-markers-v3` adds two distinct typed
+kinds, `count1-new-index-marker-discard` and
+`count1-old-index-marker-discard`. Both marker effects apply only at3C57A with an even NOR halfword
+target, count1 and the stack-local source. The odd operand remains the
+discarded tail lane: proposed temporaryr0=0/ThumbPC+2 preserves CPSR and all
+other registers, with the merge/commands/status/native return unchanged.
+This is a **TENTATIVE virtual policy**, not recovered odd-LDRH behavior.
+An even flash target does not require an even nibble index: actual029's
+index1 producesF1 at the even target.
+
+Implemented guards couple saved returnS+64 with old/new indices atS+5C/60,
+new duplicatesS+50/58 and old byte offsetS+CC. Both indices are byte-sized and
+below the retained nibble count; new>0 and old!=new. Header dimensions at
+S+D8/DA, nibble-byte ceilingS+C8, tablebaseS+11C and request-offset copies
+S+4C/120/10C must agree with the original request length. The entire metadata/
+nibble/data table is bounded inside the writable software volume. Target is
+BASE+tablebase+floor(selectedindex/2), even and coupled to the exact parity mask.
+Native100A stack/code/NOR and live H/head/request/node allocated-slot proof
+remain the same independent ownership checks as v2.
+
+Sparse reads capture[S,S+C0) and[S+C8,S+224) plus actual byte[S+C4];
+neither stack-local padding nor Q+E/F request padding is an input. The local
+marker source is separate from the heap request. Prepare/apply revalidate the
+typed packet, code and all live consumed fields before supplying temporary0;
+no payload/NOR command/cache write is performed. Retired kinds retain typed
+index/base/header/request/owner scalars and immutable pool geometry, without
+reopening expired frames or queues. V2 states reject under the new policy.
+
+Source/test read-only review is clear. Historical pre-repair source SHA-256 is
+`ec6a7b0944135985d5b267b120474a41ce3e0244812e73cc9dd0d5e03b14d256`;
+new marker-test SHA-256 is
+`8ebcfc986ac6f186b05402954729116020b1c78c25b0a7f9fb9872b0a42a89e4`.
+No host marker write, NOR completion,
+reply, queue retirement, readiness or native settings success is authorized.
+
+### Historical v3 selected validation
+
+`nor-markers-v3-focused-001` passes **35 cases /0 FAIL /0 SKIP**,
+23.82pytest seconds(25.16host), on unchanged fingerprint
+`7fb08a8d087ef932d2f7708b76c60cb2162ae753a83d7998e8b617fb9d1fb115`.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_markers.py --junitxml=artifacts/shared/ot756-port/nor-markers-v3-focused-001.xml -q
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_byte_tail.py tests/test_ot756_nor_packed_write.py tests/test_ot756_startup_lifecycle.py --junitxml=artifacts/shared/ot756-port/nor-markers-v3-risk-002.xml -q
+```
+
+The checks cover sparse/no-padding reads, complete banked CPU preservation
+exceptr0/PC, exact old/new/index/base/mask tuples, error-path rejection,
+prepare/apply revalidation and active/retired state-policy lifetime. A controlled
+original DF38→DF54→DF80 fragment with explicitly synthetic queue/pool owners
+executes both normal marker callers, actual mask construction, program/poll and
+returns; it leaves the request linked/outstanding. This supports the separate
+DF81 normal contract without claiming it ran in029 or a full reset.
+
+`nor-markers-v3-risk-002` passes the disjoint **135 cases /0 FAIL /0 SKIP**,
+94.91pytest seconds(96.14host), on the same historical fingerprint:62 retained
+tail,53 packed-write and20 lifecycle. Both reports cover170 distinct selected
+cases across two runs, not a full repository regression or the repaired tree.
+Those controlled fixtures do not themselves establish native retirement,
+wakeup, settings or Home.
+
+### Historical native030 and current coherence repair
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** native030 executes
+the pre-repair7fb08a8d… tree. Its three tail effects are the originalF7,
+new-indexF1/DF55 and normal old-index0F/DF81. Together with one prefix and five
+payload effects, nine original NOR programs complete with no pending operation.
+Four outer returns match the original paths, followed by native queue-free
+entry, outstanding-count11→10 and return0; every recorded match is true.
+Optional reply is not observed, and the decrement does not establish task wakeup.
+
+Whole030 remains **FAILexit1** at3C54A/opcode8BC9, ThumbSVC/CPSR20000033,
+LR03B70347/SP0314DCD8. This next request has count1, Q03005884/id2D,
+initial payload03005894 and a stack-localF7 marker under ancestorB6DEC3.
+Its original odd target02AA989D/current halfword02AA989C selects54A, beyond
+the admitted even-target marker and even-count bulk contracts. It stops before
+another effect. All1,773events<4,096/zeroerrors; work30,563returnedQ/
+30,572,000requested/10,415,617entries, imports23,373calls/978,415bytes.
+Observer SHA-256 is
+`e23da7d995d19e60bd4900bfd5d668a8018579f20600800a3b35df6233a27693`.
+
+That tree omitted four live request-to-frame equality checks. The repaired
+guard now binds Q+4u32, Q+8u16, Q+Cu8 and Q+Du8 to saved native arguments
+S+120/138/1E0/148. The synthetic Q+4=0x1234 fixture was incoherent and is
+corrected; new negatives cover each consumed binding. Captured030 fields
+already agree, but this read-only comparison does not execute the repaired code.
+
+`nor-markers-v3-q-binding-003` passes **99 cases /0 FAIL /0 SKIP**,
+48.01pytest seconds(48.75host), on unchanged current fingerprint
+`95daf1944830e1fa070c8ab02f9131d93053426a50bfac031924993fc96327ba`:
+58 packed-write and41 marker cases. Current source SHA-256 is
+`9ddcca756778abc6611c5ee4a16caef97ccf9179c07594a79b8c156b62252098`;
+packed-test SHA-256 is
+`068f52d0b10444fce89f954ad8af894d87c5d71e5f23204ddb1531ad9006bc93`
+and marker-test SHA-256 is
+`0045b00e81847d3b12a632dcd41bebc364170293e138e969662351a2662a354c`.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_packed_write.py tests/test_ot756_nor_markers.py --junitxml=artifacts/shared/ot756-port/nor-markers-v3-q-binding-003.xml -q
+```
+
+The170 earlier cases and native030 remain historical pre-repair evidence.
+No current170-pass/full-suite or repaired native-reset pass is claimed. Native
+cold restart, settings/Home, natural IRQ/wakeup and M7 acceptance remain unproved.

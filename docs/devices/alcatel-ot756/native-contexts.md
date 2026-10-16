@@ -1324,3 +1324,40 @@ Work30,544returnedQ/30,553,000requested/10,400,485 pre-instruction entries;
 imports23,370calls/978,409bytes. Logo is unchanged. Artifacts remain ignored
 under`m3-context-observation-029/`. M3 stays partial/blocked, with Home/game/
 settings/current packaging/full regression acceptance unpassed/deferred.
+
+## Original-reset observation 030
+
+**CONFIRMED — HISTORICAL NATIVE RUN WITH HLE / PASSIVE OBSERVER:**030
+executes pre-Q-coherence-repair fingerprint
+`7fb08a8d087ef932d2f7708b76c60cb2162ae753a83d7998e8b617fb9d1fb115`.
+Its35 new/135 disjoint retained checks pass on that historical tree. Current
+repaired95daf194… has99 affected checks PASS/0SKIP/48.01s and its native-reset
+route is NOT_RUN; matching captured Q fields do not execute that new guard.
+
+Three count1 tail effects are F7/DEC3, F1/new-indexDF55 and0F/normal-oldDF81.
+Together with one prefix/five consumed-payload effects they lead through nine
+original NOR programs, no pending operation and a written delta. Four outer
+returns match, then the first Q03006080/H030058E8 enters native free, decrements
+outstanding11→10 and returns0; all recorded path matches are true. These are
+separate observed instructions, not a host callback or manufactured retirement.
+Optional reply is not observed; decrement/return do not prove natural IRQ or
+task wakeup. Native cold restart/Home/settings/M7 remain unproved.
+
+Whole030 is **FAILexit1** at next ThumbLDRH3C54A/opcode8BC9,
+CPSR20000033/LR03B70347/SP0314DCD8. The next Q03005884/id2D has count1,
+initial source03005894 and DEC3 stack-localF7 marker0314DD9C. Odd original
+target02AA989D/currenthalfword02AA989C selects the unsupported prefix path;
+no further effect executes. Current evidence does not authorize a generic
+count/parity or odd-target marker policy.
+
+Counts remain43 initializedTCBs/68 publications/84 queue entries/42 creator
+returns/40 selectors/90 switch-restore paths.41 first entries plus next execute;
+49 noninitial resumes plus next occur across32 contexts. IRQ entries/causes0,
+far alarm generation1 armed/finalcounter978016 and logo unchanged. All1,773
+events fit below4,096 with zero observer errors. Archived observer SHA-256 is
+`e23da7d995d19e60bd4900bfd5d668a8018579f20600800a3b35df6233a27693`.
+Work30,563returnedQ/30,572,000requested/10,415,617entries;imports23,373calls/
+978,415bytes. Artifacts and pre-repair snapshots remain ignored. The later
+Q+4/Q+8/Q+C/Q+D guard repair and99 affected results are detailed in
+[the contract](nor-byte-tail.md#historical-native030-and-current-coherence-repair);
+historical170/native030 are not final-tree coverage or a full suite.

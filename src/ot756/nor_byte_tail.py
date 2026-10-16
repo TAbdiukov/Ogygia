@@ -1,4 +1,4 @@
-"""Three byte-lane policies in the exact original copied NOR writer.
+"""Owned byte-lane policies in the exact original copied NOR writer.
 
 ARM7 odd LDRH is UNPREDICTABLE. Two discarded lanes receive virtual zero;
 one queued-payload lane receives only its consumed byte. These are scoped
@@ -12,13 +12,17 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-owned-nor-byte-lanes-v2'
+POLICY = 'ot756-owned-nor-byte-lanes-and-markers-v3'
 PC, OPCODE, CALLER = 0x3C57A, 0x8800, 0x03B70342
 PREFIX_PC, PREFIX_OPCODE = 0x3C54A, 0x8BC9
 PAYLOAD_PC, PAYLOAD_OPCODE = 0x3C580, 0x8809
 TAIL_KIND = 'count1-tail-discard'
 PREFIX_KIND = 'odd-target-prefix-discard'
 PAYLOAD_KIND = 'odd-buffer-payload-byte'
+NEW_MARKER_KIND = 'count1-new-index-marker-discard'
+OLD_MARKER_KIND = 'count1-old-index-marker-discard'
+MARKER_RETURNS = {0x03B6DF55: NEW_MARKER_KIND, 0x03B6DF81: OLD_MARKER_KIND}
+MARKER_KINDS = (NEW_MARKER_KIND, OLD_MARKER_KIND)
 CASES = {PC: (OPCODE, TAIL_KIND, 0), PREFIX_PC: (PREFIX_OPCODE, PREFIX_KIND, 1),
          PAYLOAD_PC: (PAYLOAD_OPCODE, PAYLOAD_KIND, 1)}
 COPY_BASE, COPY_RAW, COPY_SIZE = 0x3C418, 0x7FF844, 0x54C
@@ -53,6 +57,8 @@ BULK_CODE_SPANS = ((0x03B6FCB8, 0xB6FCB8, 0x128),
 BULK_HISTORY_FIELDS = {'initial_buffer', 'original_count', 'remaining', 'original_target',
                        'queue', 'allocation', 'capacity', 'node', 'node_capacity',
                        'handle', 'operation'}
+MARKER_HISTORY_FIELDS = {'marker_index', 'old_index', 'new_index', 'table_offset',
+                         'item_bytes', 'nibble_count', 'request_offset', 'outer_return'}
 
 
 class NorByteTail:
@@ -230,11 +236,19 @@ class NorByteTail:
         # is the discarded prefix operand and must not be sampled by this assist.
         header = machine.read(queue, 0xE)
         operation = header[0xC]
+        # These request fields are forwarded unchanged by the original main,
+        # router and FCB8 caller into DDCC's consumed arguments.
+        frame_word = lambda offset: int.from_bytes(frame[offset:offset+4], 'little')
+        request_args = (int.from_bytes(header[4:8], 'little'),
+                        int.from_bytes(header[8:10], 'little'), operation, header[0xD])
+        native_args = tuple(frame_word(offset) for offset in (0x120, 0x138, 0x1E0, 0x148))
         if (int.from_bytes(node_data[4:8], 'little') != allocation
-                or body_length != 0x10+count or operation not in (2, 8)):
+                or body_length != 0x10+count or operation not in (2, 8)
+                or request_args != native_args):
             self._fail(f'bulk live head/request: N={node:#x}, '
                        f'N.block={int.from_bytes(node_data[4:8], "little"):#x}, '
-                       f'A={allocation:#x}, length={body_length:#x}, operation={operation:#x}')
+                       f'A={allocation:#x}, length={body_length:#x}, operation={operation:#x}, '
+                       f'Qargs={request_args}, frameargs={native_args}')
         try:
             capacity = library._table_allocation(allocation, 0x18+count, handle, sp)
             node_capacity = library._table_allocation(node, 0xC, handle, sp)
@@ -307,6 +321,65 @@ class NorByteTail:
                     initial_buffer=initial, original_count=count, remaining=remaining,
                     original_target=original_target, queue=queue, **source)
 
+    def _marker_frame(self, kind):
+        machine, cpu = self.machine, self.machine.cpu
+        sp, tcb = self._task_owner(BULK_FRAME_SIZE)
+        for address, raw, size in BULK_CODE_SPANS:
+            if machine.read(address, size) != machine.firmware.data[raw:raw+size]:
+                self._fail(f'marker original caller/receiver identity at {address:#x}')
+        # The extent belongs to the complete native call chain. Its two local
+        # words at C0..C7 are not ownership fields: C4 alone is the marker,
+        # while the odd LDRH at C5 would sample unused padding. Never read it.
+        frame = (machine.read(sp, 0xC0)+bytes(8)
+                 + machine.read(sp+0xC8, BULK_FRAME_SIZE-0xC8))
+        word = lambda offset: int.from_bytes(frame[offset:offset+4], 'little')
+        half = lambda offset: int.from_bytes(frame[offset:offset+2], 'little')
+        initial, count, queue = word(0x114), word(0x13C), word(0x220)
+        target, buffer = cpu.reg(5), sp+BUFFER_OFFSET
+        old, new = word(0x5C), word(0x60)
+        base, item_bytes, nibbles, offset = word(0x11C), half(0xD8), half(0xDA), word(0x4C)
+        outer = word(0x64)
+        if (any(word(k) != value for k, value in BULK_FRAME_WORDS.items() if k != 0x64)
+                or MARKER_RETURNS.get(outer) != kind
+                or word(0x20) != 0 or word(0x28) != 1
+                or word(0x1C) != target or word(0x30) != target
+                or word(0x24) != buffer or word(0x38) != buffer
+                or not 2 <= count <= 0xFFEE or count & 1 or half(0x21C) != count
+                or initial & 3 or queue != initial-0x10
+                or not 0 <= old < min(nibbles, 0x100) or not 0 < new < min(nibbles, 0x100)
+                or old == new or word(0x50) != new or word(0x58) != new//2
+                or word(0xC8) != (nibbles+1)//2 or word(0xCC) != old//2
+                or word(0x120) != offset or word(0x10C) != offset
+                or not 0 <= offset < offset+count <= item_bytes):
+            self._fail(f'marker frame/index/header: S={sp:#x}, return={outer:#x}, '
+                       f'old/new={old:#x}/{new:#x}, base={base:#x}, '
+                       f'item/nibbles={item_bytes:#x}/{nibbles:#x}, offset/N={offset:#x}/{count:#x}, '
+                       f'B0={initial:#x}, Q={queue:#x}')
+        from .flash import BASE, VOLUME_END
+        index = new if kind == NEW_MARKER_KIND else old
+        expected = (0x1F if index % 2 == 0 else 0xF1) if kind == NEW_MARKER_KIND else (
+            0x0F if index % 2 == 0 else 0xF0)
+        if (base < 4 or BASE+base+(nibbles+1)//2+item_bytes*nibbles > VOLUME_END
+                or target != BASE+base+index//2 or target & 1
+                or cpu.reg(0) != buffer+1 or cpu.reg(1) != 0
+                or cpu.reg(2) != 0 or cpu.reg(3) != 1 or cpu.reg(4) != 0xFFFF
+                or cpu.reg(6) != 1 or cpu.reg(7) != 0 or cpu.reg(14) != CALLER+5):
+            self._fail(f'marker even-target/register contract: return={outer:#x}, '
+                       f'index={index:#x}, T={target:#x}, expectedT={BASE+base+index//2:#x}')
+        source = self._bulk_source(sp, tcb, frame, initial, count, queue)
+        payload = machine.read(buffer, 1)[0]
+        if payload != expected:
+            self._fail(f'marker mask/index tuple: return={outer:#x}, index={index:#x}, '
+                       f'payload={payload:#x}, expected={expected:#x}')
+        # DF81's error branch uses the NEW index instead. Distinct indices
+        # either select different target bytes or opposite-parity masks within
+        # one byte, so this exact OLD tuple cannot admit that error branch.
+        return dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=frame, payload=payload,
+                    initial_buffer=initial, original_count=count, remaining=1,
+                    original_target=target, queue=queue, marker_index=index,
+                    old_index=old, new_index=new, table_offset=base, item_bytes=item_bytes,
+                    nibble_count=nibbles, request_offset=offset, outer_return=outer, **source)
+
     def prepare(self, address, width):
         if type(address) not in (int, float) or address not in CASES:
             return None
@@ -343,6 +416,14 @@ class NorByteTail:
         except ValueError as error:
             self._fail(f'existing counter ownership changed: {error}')
         if kind == TAIL_KIND:
+            # Only the two separately proved later callers select marker
+            # contracts. The original DEC3/count1 path retains its old guard.
+            sp, _ = self._task_owner(FRAME_SIZE)
+            kind = MARKER_RETURNS.get(self._word(sp+0x64), kind)
+        if kind in MARKER_KINDS:
+            context = self._marker_frame(kind)
+            target = context['target']
+        elif kind == TAIL_KIND:
             sp, tcb, target, buffer, frame, payload = self._task_frame()
             if (cpu.reg(14) != CALLER+5 or cpu.reg(0) != buffer+1 or cpu.reg(1) != 0
                     or cpu.reg(2) != 0 or cpu.reg(3) != 1 or cpu.reg(4) != 0xFFFF
@@ -356,7 +437,7 @@ class NorByteTail:
         geometry = self._word(0x502C)
         if geometry != GEOMETRY or target & 1 or not BASE <= target < target+2 <= VOLUME_END:
             self._fail(f'native software-volume extent: geometry={geometry:#x}, target={target:#x}')
-        if kind != TAIL_KIND:
+        if kind in (PREFIX_KIND, PAYLOAD_KIND):
             start, count = context['original_target'], context['original_count']
             if not BASE <= start < start+count <= VOLUME_END:
                 self._fail(f'bulk original request outside native volume T={start:#x}+{count:#x}')
@@ -395,6 +476,8 @@ class NorByteTail:
                       caller=CALLER, result=current['result'])
         if current['kind'] != TAIL_KIND:
             record.update((key, current[key]) for key in BULK_HISTORY_FIELDS)
+        if current['kind'] in MARKER_KINDS:
+            record.update((key, current[key]) for key in MARKER_HISTORY_FIELDS)
         self.history.append(record)
         self.machine.trace('nor_byte_tail', 'discarded_load_completed' if current['kind'] == TAIL_KIND
                            else 'packed_load_completed', policy=POLICY, **record)
@@ -409,14 +492,18 @@ class NorByteTail:
             raise ValueError('Invalid OT756 discarded-load count/history')
         for record in self.history:
             if type(record) is not dict or type(record.get('kind')) is not str or record['kind'] not in (
-                    TAIL_KIND, PREFIX_KIND, PAYLOAD_KIND):
+                    TAIL_KIND, PREFIX_KIND, PAYLOAD_KIND, *MARKER_KINDS):
                 raise ValueError('Invalid OT756 retired byte-lane operation kind')
             tail = record['kind'] == TAIL_KIND
+            marker = record['kind'] in MARKER_KINDS
             expected_keys = keys if tail else keys | BULK_HISTORY_FIELDS
+            if marker:
+                expected_keys |= MARKER_HISTORY_FIELDS
             size = FRAME_SIZE if tail else BULK_FRAME_SIZE
             if (set(record) != expected_keys
                     or any(type(value) is not int for key, value in record.items() if key != 'kind')
-                    or record['pc'] not in CASES or CASES[record['pc']][1] != record['kind']
+                    or not (marker and record['pc'] == PC or record['pc'] in CASES
+                            and CASES[record['pc']][1] == record['kind'])
                     or record['next_pc'] != record['pc']+2 or record['caller'] != CALLER
                     or not 0 <= record['payload'] <= 0xFF or record['sp'] & 3
                     or not STACK_BASE <= record['sp'] < record['sp']+size <= STACK_BASE+STACK_SIZE
@@ -431,8 +518,8 @@ class NorByteTail:
             n, remaining = record['original_count'], record['remaining']
             initial, original = record['initial_buffer'], record['original_target']
             consumed = n-remaining
-            if (initial & 3 or not original & 1 or not 2 <= n <= 0xFFEE or n & 1
-                    or not BASE <= original < original+n <= VOLUME_END
+            if (initial & 3 or not 2 <= n <= 0xFFEE or n & 1
+                    or not marker and (not original & 1 or not BASE <= original < original+n <= VOLUME_END)
                     or record['queue'] != initial-0x10 or record['allocation'] != initial-0x18
                     or not 0 <= record['allocation'] < record['allocation']+record['capacity'] <= 0x100000000
                     or record['capacity'] < 0x18+n or record['node_capacity'] < 0xC
@@ -450,6 +537,23 @@ class NorByteTail:
             h = record['handle'], record['handle']+0x24
             if overlap(a, node) or overlap(a, h) or overlap(node, h):
                 raise ValueError('Invalid OT756 retired bulk owner extents')
+            if marker:
+                old, new = record['old_index'], record['new_index']
+                base, item, nibbles = record['table_offset'], record['item_bytes'], record['nibble_count']
+                index = new if record['kind'] == NEW_MARKER_KIND else old
+                mask = (0x1F if index % 2 == 0 else 0xF1) if record['kind'] == NEW_MARKER_KIND else (
+                    0x0F if index % 2 == 0 else 0xF0)
+                if (record['buffer'] != record['sp']+BUFFER_OFFSET or remaining != 1
+                        or original != record['target'] or record['result'] != 0
+                        or not 0 <= old < min(nibbles, 0x100) or not 0 < new < min(nibbles, 0x100)
+                        or old == new or record['marker_index'] != index
+                        or not 0 < item <= 0xFFFF or not 0 < nibbles <= 0xFFFF
+                        or not 0 <= record['request_offset'] < record['request_offset']+n <= item
+                        or base < 4 or BASE+base+(nibbles+1)//2+item*nibbles > VOLUME_END
+                        or record['target'] != BASE+base+index//2 or record['payload'] != mask
+                        or MARKER_RETURNS.get(record['outer_return']) != record['kind']):
+                    raise ValueError('Invalid OT756 retired marker index/target/mask tuple')
+                continue
             if record['kind'] == PREFIX_KIND:
                 valid = (consumed == 0 and record['buffer'] == initial
                          and record['target'] == original-1 and record['result'] == 0)
@@ -462,6 +566,6 @@ class NorByteTail:
 
     def summary(self):
         return dict(policy=POLICY, calls=self.calls, history=[dict(record) for record in self.history],
-                    scope='three owned native NOR byte lanes: two discarded virtual0 results and one consumed payload byte',
+                    scope='owned NOR byte lanes plus two even-target index markers; virtual0 or consumed byte only',
                     effects='one temporary and Thumb successor only; native merge/program/status/return remain guest instructions',
                     physical_odd_ldrh='UNPREDICTABLE; no recovered silicon value')

@@ -26,7 +26,8 @@ ODD_TARGET, PREFIX_KIND, PAYLOAD_KIND = (
 
 
 def seed_bulk(machine, *, pc=PREFIX, count=10, consumed=1, allocation=ALLOCATION,
-              operation=2, lr=0x3C7E9, payload=None):
+              operation=2, lr=0x3C7E9, payload=None, request_offset=0,
+              identifier=0x2B, flags=0):
     """Explicit queue/pool/frame metadata, without native allocation or receive."""
     seed_tail(machine)
     owners = [seed_table_pool(machine, pointer) for pointer in (allocation, HANDLE, NODE)]
@@ -35,8 +36,9 @@ def seed_bulk(machine, *, pc=PREFIX, count=10, consumed=1, allocation=ALLOCATION
     machine.write(HANDLE, bytes(0x24)); machine.write(NODE, bytes(12))
     machine.w32(allocation, 0)
     machine.write(allocation + 4, (count + 0x10).to_bytes(2, 'little'))
-    machine.w32(queue, 0); machine.w32(queue + 4, 0x1234)
-    machine.write(queue + 8, b'\x2B\x00\x00\x00' + bytes((operation, 0, 0xA3, 0xB4)))
+    machine.w32(queue, 0); machine.w32(queue + 4, request_offset)
+    machine.write(queue + 8, identifier.to_bytes(2, 'little') + bytes(2)
+                  + bytes((operation, flags, 0xA3, 0xB4)))
     data = bytes((0x14 + i * 0x17) & 0xFF for i in range(count)) if payload is None else payload
     assert len(data) == count
     machine.write(initial, data)
@@ -53,9 +55,12 @@ def seed_bulk(machine, *, pc=PREFIX, count=10, consumed=1, allocation=ALLOCATION
              0x10: 0, 0x14: 0, 0x18: 0, 0x1C: ODD_TARGET, 0x20: 0,
              0x24: current, 0x28: remaining, 0x2C: 0x3C501, 0x30: ODD_TARGET,
              0x34: 0x0316154C, 0x38: initial, 0x3C: SAVED_LR,
-             0x40: 1, 0x44: 0x20000, 0x50: 1, 0x54: 0x03B702B7,
-             0x60: 1, 0x64: 0x03B6DEFD, 0x114: initial, 0x134: 0x03B6FD79,
-             0x13C: count, 0x1E4: 0x03B7F3D7, 0x204: 0x03B6F121,
+             0x40: 1, 0x44: 0x20000, 0x4C: request_offset, 0x50: 1, 0x54: 0x03B702B7,
+             0x60: 1, 0x64: 0x03B6DEFD, 0x10C: request_offset,
+             0x114: initial, 0x120: request_offset, 0x128: flags,
+             0x134: 0x03B6FD79, 0x138: identifier, 0x13C: count,
+             0x148: flags, 0x1E0: operation, 0x1E4: 0x03B7F3D7,
+             0x204: 0x03B6F121, 0x208: flags, 0x20C: operation,
              0x220: queue}
     for offset, value in words.items(): machine.w32(S + offset, value)
     machine.write(S + 0x21C, count.to_bytes(2, 'little'))
@@ -132,6 +137,20 @@ def test_owned_byte_lanes_change_only_temporary_and_pc_with_no_opaque_or_padding
     machine.nor_byte_tail.validate_state(); json.dumps(machine.nor_byte_tail.summary())
 
 
+def test_coherent_nonzero_request_fields_preserve_owned_bulk_lane(controlled_library):
+    machine = controlled_library
+    fixture = seed_bulk(machine, request_offset=6, identifier=0x32, flags=3, operation=8)
+    before = protected(machine, fixture)
+    prepared = machine.nor_byte_tail.prepare(PREFIX, 2)
+    machine.nor_byte_tail.apply(prepared)
+    expected = deepcopy(before[0]); expected['shared'][1] = 0; expected['pc'] = PREFIX + 2
+    assert architecture(machine) == expected
+    assert protected(machine, fixture)[1:6] == before[1:6]
+    assert machine.flash.snapshot() == before[8]
+    assert machine.nor_byte_tail.history[-1]['operation'] == 8
+    assert machine.u32(fixture['queue'] + 4) == machine.u32(S + 0x120) == 6
+
+
 @pytest.mark.parametrize('hypothetical', (0, 0xA5, 0xC7A5, 0xFFFFFFFF))
 def test_original_prefix_merge_discards_all_hypothetical_load_bits(controlled_library, hypothetical):
     """Manual post-load boundary; original following shifts/stores execute."""
@@ -186,6 +205,8 @@ def test_aligned_original_halfword_loads_bypass_hle_even_without_owned_context(
     'handle-self', 'handle-count', 'request-length', 'operation', 'queue-frame',
     'bulk-origin', 'original-count', 'outer-return', 'router-return', 'receive-return',
     'odd-target', 'source-outside-allocation', 'code', 'foreign-transaction',
+    'queue-offset-frame', 'queue-identifier-frame', 'queue-flags-frame',
+    'queue-operation-frame',
 ))
 def test_unowned_bulk_request_rejects_before_cpu_ram_nor_or_journal_mutation(controlled_library, changed):
     machine = controlled_library
@@ -199,6 +220,10 @@ def test_unowned_bulk_request_rejects_before_cpu_ram_nor_or_journal_mutation(con
     elif changed == 'handle-count': machine.write(HANDLE + 0x1C, b'\0\0')
     elif changed == 'request-length': machine.write(ALLOCATION + 4, b'\x19\0')
     elif changed == 'operation': machine.write(fixture['queue'] + 0xC, b'\x03')
+    elif changed == 'queue-offset-frame': machine.w32(fixture['queue'] + 4, 1)
+    elif changed == 'queue-identifier-frame': machine.write(fixture['queue'] + 8, b'\x2C\0')
+    elif changed == 'queue-flags-frame': machine.write(fixture['queue'] + 0xD, b'\x01')
+    elif changed == 'queue-operation-frame': machine.w32(S + 0x1E0, 8)
     elif changed == 'queue-frame': machine.w32(S + 0x220, fixture['queue'] + 4)
     elif changed == 'bulk-origin': machine.w32(S + 0x114, fixture['initial'] + 4)
     elif changed == 'original-count': machine.w32(S + 0x13C, 9)
