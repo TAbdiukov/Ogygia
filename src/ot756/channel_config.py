@@ -213,6 +213,7 @@ class ChannelConfig:
         except Trap as error:raise ValueError('Invalid OT756 live channel configuration ownership') from error
 
     def summary(self):
-        return dict(policy=POLICY,step=self.step,pending=self.pending,owner=self.owner,retired_sp=self.retired_sp,
+        owner=None if self.owner is None else dict(sp=self.owner['sp'],frame_hex=self.owner['frame'].hex())
+        return dict(policy=POLICY,step=self.step,pending=self.pending,owner=owner,retired_sp=self.retired_sp,
             configuration=dict(self.configuration),shared_control=self.machine.board.external_port.configuration[CONTROL],
             coverage='native initialization stored configuration only; physical purpose, signal, IRQ and transfer behavior UNKNOWN')

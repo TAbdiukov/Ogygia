@@ -177,11 +177,12 @@ depend on neither the supplied C nor the external vector scanner.
 
 Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
 or wrong image fails. The focused HLE checkpoint configures the locally
-available LG and OT-715 images as well as OT-756. The latest channel checkpoint
-passes112 new channel cases after a test-helper repair;259 selected integration
-cases pass on identical production code. Original reset then completes channel
-configuration, its resource lookup and native handle creation, stopping at the
-next strict hardware write. The operator postponed full regressions for this checkpoint and the
+available LG and OT-715 images as well as OT-756. The latest interrupt-setup
+checkpoint covers328 distinct passing cases across a failed initial batch and
+the new test file's repaired run, on equivalent production code. Original reset
+completes channel configuration, native handle creation, interrupt setup and
+the E2/command/sample path before the next strict hardware write. The operator
+postponed full regressions for this checkpoint and the
 next milestone. Remaining conditional skips
 cannot establish coverage of their skipped scenarios.
 See [milestones and validation](status.md) for exact commands, results and blockers.
@@ -199,6 +200,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Native bootstrap context observations and startup continuations](native-contexts.md).
 - [Bundled GulosTale identity and original VM callbacks](games-evidence.md).
 - [IRQ gate and owned causes](irq-evidence.md).
+- [Native interrupt-initializer configuration pair](irq-setup.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).
 - [Unbacked library target and mapping audit](mapping-blocker.md).

@@ -83,6 +83,13 @@ shared E800 owner and policy identity are checked before replacement acceptance.
 Reset constructs a fresh configuration sequence. Physical timing, waveform,
 interrupt cause and acknowledgement behavior remain unsupported.
 
+Diagnostic summaries project the active frame as `frame_hex`; saved state
+retains the actual byte string. A review found that the earlier raw-byte
+summary could prevent the CLI from writing JSON when a work budget ended
+between the original load and store. Whole-machine JSON serialization is now
+checked at all nine pending-RMW phases. This report-format repair changes no
+guest state or saved-state schema.
+
 **CONFIRMED — NATIVE RUN WITH HLE:** original-reset continuation013 passes
 the ordered stores, native resource lookup/read and RAM clears, initializer
 return, original handle2 publication and wrapper return. Its eight separate

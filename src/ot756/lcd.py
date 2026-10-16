@@ -34,7 +34,7 @@ CONTROL_INDICES = frozenset((0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15,
 ENTRY_WORDS = frozenset((0x1030, 0x1230, 0x9030, 0x9230))
 # Live instruction ranges and independently identified original backing.
 # Full comparison sizes include each routine's relevant literal pools.
-# Native scatter copies raw FCC624..FE7DA0 to low D0C8..28244.
+# Native scatter copies raw FCC624..FE77A0 to low D0C8..28244.
 CODE_GUARDS = (
     (0x03BBADF0, 0x03BBAE50, 0xBBADF0, 0x68, 'Thumb'),
     (0x03BBAE7C, 0x03BBAE98, 0xBBAE7C, 0x20, 'Thumb'),

@@ -8,6 +8,7 @@ from phoneemu.errors import Trap
 from .firmware import IMAGE_SHA256
 from .external_port import ExternalPort
 from .channel_config import ChannelConfig
+from .interrupt_setup import InterruptSetup
 from .interrupts import InterruptController
 from .keypad import Keypad
 from .lcd import LCDController
@@ -50,7 +51,7 @@ WRITE_ONLY_PIN_GUARDS = (
     (0x03BBAF6C, 0x03BBAF82, ((0x03BBAF6C, 0x16), (0x03BBAF84, 8))),
     (0x03BBAF90, 0x03BBAFC4, ((0x03BBAF90, 0x34), (0x03BBAFC4, 0xC))),
 )
-POLICY = 'ot756-bounded-config-virtual-revision-clock-pin-v6'
+POLICY = 'ot756-bounded-config-virtual-revision-clock-pin-v7'
 
 
 class Board:
@@ -76,6 +77,7 @@ class Board:
         self.pwm = PwmConfig(machine)
         self.external_port = ExternalPort(machine)
         self.channel_config = ChannelConfig(machine)
+        self.interrupt_setup = InterruptSetup(machine)
         self.e2_init = E2Initialization(machine)
         self.startup_sample = StartupSample(machine)
 
@@ -169,6 +171,8 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if self.interrupt_setup.handles(address):
+            return self.interrupt_setup.read(address, width)
         if self.channel_config.owns_site(address):
             return self.channel_config.read(address,width)
         if self.external_port.handles(address):
@@ -261,6 +265,8 @@ class Board:
 
     def write(self, address, width, value):
         self._record('write', address, width, value)
+        if self.interrupt_setup.handles(address):
+            return self.interrupt_setup.write(address, width, value)
         if self.channel_config.owns_site(address):
             return self.channel_config.write(address,width,value)
         if self.external_port.handles(address):

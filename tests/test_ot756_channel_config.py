@@ -277,6 +277,9 @@ def test_channel_pending_rmw_roundtrip_preserves_exact_owner_and_reset_isolation
     reach(machine, index)
     old = machine.board.read(STEPS[index][2], 2)
     before = protected(machine)
+    # A budget stop after LDRH must still write the ordinary CLI JSON report.
+    reported = json.loads(json.dumps(machine.summary()))['channel_config']['owner']
+    assert reported == {'sp': STACK, 'frame_hex': machine.read(STACK, 16).hex()}
     saved = tmp_path/f'pending-{index}.ppst'
     save_state(machine, saved)
     restored = load_state(machine, saved)

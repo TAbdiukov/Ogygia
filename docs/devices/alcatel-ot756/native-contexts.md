@@ -510,3 +510,37 @@ regular task, IRQ, NOR completion/pending operation or saved delta is observed.
 The native logo capture has the same SHA-256 as012. Manifests, copied passive
 observer, terminal context and LCD remain ignored in
 `m3-context-observation-013/`. Full regressions remain postponed by the user.
+
+## Original-reset observation 014
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged executable/test fingerprint
+`d5537495ec9445aacf0503ca8f1ee93924b0b431f96d5481859d3e0bc688f753`
+passes all five [interrupt-setup boundaries](irq-setup.md): original entry,
+first store, completed pair, native RAM clear and original POP return. The
+host supplies neither IRQ causes nor the native RAM/return values. All eight
+channel boundaries recur. Source11 initialization and command/sample now
+complete naturally as [separate observed operations](platform-services.md#original-reset-continuation014),
+with explicit virtual no-event/type1/payload0 inputs. No observer errors occur.
+
+The next strict transaction is halfword write `0x06004800=0x11`, original
+Thumb `PC=0x03BB9174`, `LR=0x03B4D31D`, `SP=0x29D4`,
+`CPSR=0x20000033`. Its terminal stack capture is `0xC0` bytes. This is
+an entry into another resource-driven configuration path, not proof that
+its hardware transfer behavior works. The enclosing platform routine has not
+returned and no new initialized task, native dispatch or natural IRQ occurs.
+
+The overall run remains **FAIL**, diagnostic exit1, after 19,521 returned
+quanta / 19,521,000 requested instructions / 6,477,115 pre-instruction entries.
+Memory imports remain 15,361 calls / 282,684 bytes; eleven ordinary TXs total
+24 bytes. E2 is `initialized` with18 writes/one discarded read; the sample is
+`done` with one completion and no pending owner. Fresh writable NOR has no
+completed/pending operation or saved delta. The native logo remains unchanged.
+Artifacts remain ignored under `m3-context-observation-014/`.
+
+The passive observer now copies each event's host metadata when captured.
+The archived013 candidate ownership dictionary accumulated later pointer/handle
+metadata by host reference; its separately timestamped resource and handle
+events remain the execution evidence. This diagnostic correction writes no
+guest state. Physical mappings/peripheral values remain virtual or UNKNOWN;
+M2/M3, Home and native settings acceptance remain incomplete. Full regressions
+remain deferred for this and the next milestone.

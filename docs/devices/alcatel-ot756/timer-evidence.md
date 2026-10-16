@@ -38,7 +38,7 @@ and current code identity separate from its source. See [reset mapping](reset-ev
 | Copied callback bridge | `[0xFD16BC,0xFD16CC)` | label UNKNOWN | `[0x12160,0x12170)`, mixed state/literal |
 
 The copied spans belong to the individually verified scatter source
-`[0xFCC624,0xFE7DA0)` → RAM `[0xD0C8,0x28244)`. The bridge executes
+`[0xFCC624,0xFE77A0)` → RAM `[0xD0C8,0x28244)`. The bridge executes
 Thumb `[0x12160,0x12164)`, ARM `[0x12164,0x1216C)`, then reads its
 literal from `[0x1216C,0x12170)`. No global C-address translation is used.
 Bank-initializer SHA-256 is

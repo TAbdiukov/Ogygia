@@ -11,7 +11,7 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Run013 completes native channel configuration, resource180A lookup, original handle2 creation and wrapper return. Next stop is halfword write `0x06006010=0x60`, `PC=0x03B76A74`, `LR=0x03B76A71`, `SP=0x2A3C`, `CPSR=0x33`. E2/sample startup has not been reached; physical library backing remains UNKNOWN. |
+| M2 | IN PROGRESS / BLOCKED | Run014 completes the native interrupt-setup stores, E2 initializer and command/sample path. Next stop is halfword write `0x06004800=0x11`, `PC=0x03BB9174`, `LR=0x03B4D31D`, `SP=0x29D4`, `CPSR=0x20000033`. The enclosing platform return remains unexecuted; physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | A controlled source-19 native vector/handler/return fixture passes with both CPSR.F states. Original reset still observes only bootstrap-current publication; initialized application frames, enqueue, scheduler dispatch and timer wakeup remain unobserved. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
@@ -20,6 +20,51 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Native interrupt-setup checkpoint
+
+The [write-only initialization pair](irq-setup.md) retains native stores,
+handler installation and RAM/return instructions without creating IRQ/status
+effects. This batch also fixes JSON reporting during active channel RMWs.
+With all three external firmware variables configured, the focused command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_interrupt_setup.py tests/test_ot756_channel_config.py tests/test_ot756_platform_services.py tests/test_ot756_interrupts.py tests/test_ot756_irq_dispatch.py tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_board_identity.py --junitxml=artifacts/shared/ot756-port/irq-setup-v1-focused-001.xml -q
+```
+
+Result: **275 passed, 53 setup errors, zero skipped**, 244.76 seconds, unchanged
+fingerprint `d5537495ec9445aacf0503ca8f1ee93924b0b431f96d5481859d3e0bc688f753`.
+All53 errors came from the new test file importing a module as `setup_module`,
+which pytest reserves for a setup function. The other cases pass:112 channel,
+72 platform,14 interrupt,2 controlled native IRQ,36 machine,20 lifecycle and19
+board. The channel cases include whole-machine JSON at all nine pending phases.
+
+The alias alone was renamed in the new test. An inherited LCD source-comment
+range typo was also corrected, `FCC624..FE7DA0` to `FCC624..FE77A0`; exact text
+comparison and identical AST including positions prove no executable change.
+Matching reset/timer evidence tables were corrected. No runtime range changed.
+The repair command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_interrupt_setup.py --junitxml=artifacts/shared/ot756-port/irq-setup-v1-repair-001.xml -q
+```
+
+Result: **53 passed, zero skipped**, 40.37 seconds, unchanged final fingerprint
+`a22bf414db72a76070796ee88c1ec40affa19781e277abb25030ed4b1e68fda6`.
+Together these cover328 distinct passing cases on equivalent production code;
+there was no single all-green328-case invocation. All source/test differences
+between the snapshots are exactly the test alias and that source comment.
+
+Independent original-reset run014 on d5537495 passes all five setup boundaries,
+the three E2 boundaries and eight command/sample boundaries with no observer
+errors. Native resource decode, clears and returns execute; no host task,
+handle, result or return is supplied. The run remains overall **FAIL**, exit1,
+at the next transaction shown above:19,521 returned quanta /19,521,000 requested
+instructions /6,477,115 pre-instruction entries. No full platform return,
+regular task or natural IRQ is observed. NOR has no delta and the logo remains
+unchanged. See [the native run context](native-contexts.md#original-reset-observation-014).
+No redundant native rerun follows the test-alias/comment repair. Full regressions
+remain postponed for this and the next milestone; current packaging is NOT_RUN.
 
 ## Sparse channel configuration checkpoint
 

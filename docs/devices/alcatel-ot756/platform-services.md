@@ -138,3 +138,26 @@ module byte-for-byte unchanged; its final executable/test fingerprint is
 Original-reset runs 009/010 stop earlier at a new queued serial query. These
 endpoints therefore remain **NOT_RUN** in the natural reset route; their
 controlled instruction-fixture passes do not change that result.
+
+## Original-reset continuation014
+
+**CONFIRMED — NATIVE RUN WITH HLE:** the unchanged
+`d5537495ec9445aacf0503ca8f1ee93924b0b431f96d5481859d3e0bc688f753`
+tree now naturally completes these endpoints. Three separate E2 observations
+record entry, discarded-read return and native initializer return. All18 zero
+stores execute, the original source11 handler is installed/unmasked, and the
+component retires with exactly one discarded read. No IRQ11 cause is supplied.
+
+Eight command/sample observations separately record the original request,
+positive-epoch completion, native clear, output stores, returns and final
+configuration. The endpoint retires in `done` with one completion and no owner
+or pending transaction. The original sample decodes explicit virtual type1 /
+payload0 (`0x9000`), retains byte1 and returns at `0x03B48DAC`. This establishes
+the natural reset route under the documented virtual input, not a recovered
+physical sensor value or an audio/SIM service.
+
+All observer guards pass, with no observer errors. The enclosing platform
+routine has not returned: the run stops at later halfword write
+`0x06004800=0x11`, `PC=0x03BB9174`, `LR=0x03B4D31D`, `SP=0x29D4`,
+`CPSR=0x20000033`. Overall status remains FAIL/exit1. Native tasks, Home and
+settings remain unproved. See [the full run context](native-contexts.md#original-reset-observation-014).

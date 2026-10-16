@@ -105,7 +105,7 @@ from the third field and store into the second. No host scatterload is needed.
 | `[0x00C00000,0x00C004F4)` | `[0x03C00000,0x03C004F4)` | `[0,0x4F4)` | `0x4F4` | copied vector/helper RAM, executable |
 | `[0x00FF731C,0x00FFC57C)` | `[0x03FF731C,0x03FFC57C)` | `[0x033C9958,0x033CEBB8)` | `0x5260` | initialized runtime data, writable |
 | `[0x00FEFF54,0x00FF0040)` | `[0x03FEFF54,0x03FF0040)` | `[0x3200,0x32EC)` | `0xEC` | initialized low data, writable |
-| `[0x00FCC624,0x00FE7DA0)` | `[0x03FCC624,0x03FE7DA0)` | `[0xD0C8,0x28244)` | `0x1B17C` | copied code/data RAM, executable where decoded |
+| `[0x00FCC624,0x00FE77A0)` | `[0x03FCC624,0x03FE77A0)` | `[0xD0C8,0x28244)` | `0x1B17C` | copied code/data RAM, executable where decoded |
 
 Container-relative offsets equal raw offsets because this input is a raw
 image. C labels for these source ranges are the corresponding `0x30xxxxxx`
