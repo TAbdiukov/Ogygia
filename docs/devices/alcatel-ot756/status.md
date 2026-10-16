@@ -11,7 +11,7 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Run 007 passes the native E0 query's error/cleanup/return route without a reply. Next stop is the separate F0 query: halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x29D4`, `CPSR=0x40000033`. Physical library backing remains UNKNOWN. |
+| M2 | IN PROGRESS / BLOCKED | Run 008 passes native E0/F0 error cleanup and the original F0 fallback store without a reply. Next stop is the first EA query: halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x29CC`, `CPSR=0x40000033`. Physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
@@ -21,7 +21,57 @@ captures or saved phone data belong in commits.
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Serial E0 checkpoint and native continuation 007
+## Serial F0 checkpoint and native continuation 008
+
+The parent policy is now `ot756-tx-token-fifo-platform-e0-f0-error-v3`;
+its child is `ot756-platform-e0-f0-serial-virtual-error-v2`. Only the initial
+F0 query following the completed native E0 error/cleanup is added. Its distinct
+live frame and a typed, chronological proof of the retired E0 transaction are
+required. The virtual endpoint supplies an error and a discard-only token;
+original instructions retain ownership of cleanup, return values, the zero
+output word and the fallback flag. EA and other F0 contexts remain strict.
+
+With `OT756_FIRMWARE` configured, focused verification was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_serial_f0_error.py tests/test_ot756_serial_rx_error.py tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py -k 'not test_original_e0_routine_uses_delayed_error_and_native_cleanup' --junitxml=artifacts/shared/ot756-port/serial-f0-v3-focused-001.xml -q
+```
+
+Result: **165 passed, one deselected, zero skipped**, 103.42 seconds, on
+unchanged fingerprint
+`4084089a0e133a527dc9516b7f900d611f429114be930ec0ebc84b8195d2d38a`.
+The 43 new F0 cases include one controlled original E0→F0 sequence, with native
+cleanup, failure returns and fallback store. It uses a real reset-to-LCD prefix
+then manual routine entry, so it is not reset-to-F0 boot evidence. The single
+deselected older E0 fixture is covered by that combined native sequence.
+The other 122 cases cover existing E0, TX and serial-state behavior. Exact
+source/report identities are in ignored shared `serial-f0-v3-validation-001.json`.
+Full regressions remain deferred for this and the next milestone.
+
+The independent original-reset command was:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/observe_m3.py $env:OT756_FIRMWARE --output artifacts/devices/alcatel-ot756/m3-context-observation-008 --counter-ticks 32 --max-quanta 30000 --lcd-capture --writable
+```
+
+Run 008 retains that fingerprint before/after. Separate passive observations
+record the original F0 controller reset, transport and both wrapper returns,
+fallback-store retirement and consumer return. All returns are zero; the
+four-byte output stays zero and reply scratch remains unchanged. The original
+store writes fallback flag 1. E0/F0 attempts/errors/cleanups total 2/2/2,
+with no pending error or token. These are scoped **PASS** observations; the
+entire run is **FAIL**, exit 1, at the next EA query in the milestone table.
+
+There are 19,439 returned quanta / 19,439,000 requested instructions /
+6,413,367 pre-instruction entries, with 15,336 memory imports / 282,525 bytes.
+Seven ordinary TX transfers total 15 bytes. No IRQ, regular task creation,
+enqueue, dispatch or observer error is observed. Fresh writable NOR has no
+completed/pending operation or saved delta; the native logo remains visible.
+The captured EA frame contains its native-preserved output word `0x0315F460`
+and loop count 10. EA remains unsupported at this checkpoint. M2/M3 and Home
+remain incomplete; current-tree packaging is NOT_RUN.
+
+## Earlier serial E0 checkpoint and native continuation 007
 
 The parent policy is `ot756-tx-token-fifo-platform-e0-error-v2`; its independent
 child policy is `ot756-platform-e0-serial-virtual-error-v1`. The exact platform

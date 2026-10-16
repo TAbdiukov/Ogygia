@@ -323,6 +323,22 @@
       "source": "serial-evidence.md; native-contexts.md; status.md; ignored m3-context-observation-007/m3-observer.json and summary.json",
       "runtime_context": "Unchanged fingerprint14a9c5f9d87ccf8e2db5edd8b06db242ac18026258b0e69a141521485f3b1e04. Separate guarded events record one controller-reset retirement, transport return, helper return and platform return; all native returns are0, reply scratch is unchanged, and descriptor/global ownership, pin and clock retire natively. E0 attempts/errors/cleanups are1/1/1 with no pending work or token. At19437 returned quanta/19437000 requested instructions/6411438 entries,15336 memory imports copy282525 bytes and12503 NOR candidates are observed. The next request F0 stops on original STRH0 to0x06009800 at copiedPC0x1632A/LR0x16327/SP0x29D4/CPSR0x40000033; diagnostic exit1.",
       "limitations": "Zero observer errors; no peer response, RX payload or return injection. Only bootstrap TCB publication, no task creation/enqueue/dispatch or IRQ entry, and no completed/pending NOR operation or saved delta. Source16/held contact and32 raw ticks/opportunity, error timing and other documented board/HLE policies remain virtual. F0 and later EA callers remain unsupported; complete M2/M3, Home and persistence are not passed. Full regressions deferred by user."
+    },
+    {
+      "claim": "The initial F0 query following completed E0 has a bounded native failure and fallback-store route without receiving a payload",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; MODEL_POLICY; FIXTURE; CONTROLLED_NATIVE_ROUTINE_FIXTURE_WITH_HLE",
+      "source": "serial-evidence.md; tests/test_ot756_serial_f0_error.py; ignored artifacts/shared/ot756-port/serial-f0-v3-validation-001.json",
+      "runtime_context": "Policy ot756-platform-e0-f0-serial-virtual-error-v2 adds only the original F0 caller with full C0-byte frame, outputword S+50 zero, saved original returns and exactly one completed E0 predecessor at S+20. Typed immutable predecessor proof survives reuse of the old frame and is checked against history/chronology. A virtual one-tick error and one discard-only token allow native cleanup and zero failure returns, then original STRB at03B395EE writes1 to031629D5. Unchanged fingerprint4084089a0e133a527dc9516b7f900d611f429114be930ec0ebc84b8195d2d38a passes165 focused cases,1 redundant older native case deselected,0 skipped,103.42s.",
+      "limitations": "Physical F0 response/peer, controller error meaning and timing are UNKNOWN or virtual policy. No response, output, global or guest return is injected. Controlled E0/F0 routine entries after a natural LCD seed do not establish reset-to-F0, scheduler dispatch, Home or boot acceptance. Other F0 callers and EA remain strict; full regressions deferred by user."
+    },
+    {
+      "claim": "Original reset completes F0 native cleanup, zero returns and fallback store before the first unsupported EA query",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "native-contexts.md; status.md; ignored m3-context-observation-008/m3-observer.json and summary.json",
+      "runtime_context": "Unchanged fingerprint4084089a0e133a527dc9516b7f900d611f429114be930ec0ebc84b8195d2d38a. Separate events observe F0 controller-reset retirement, transport and both wrapper returns, fallback-store retirement and consumer return. Native returns0, outputword0 and unchanged reply scratch; original03B395EE stores1 to031629D5. E0/F0 attempts/errors/cleanups2/2/2, no pending error/token.19439 returned quanta/19439000 requested/6413367 preinstruction entries;15336 memory imports282525 bytes. The next EA STRH0 at06009800 stops at1632A/LR16327/SP29CC/CPSR40000033, with fullC8 frame, native outputword0315F460 and savedloopcount10.",
+      "limitations": "Overall diagnosticFAIL exit1, scopedF0PASS only. No RX reply/result or flag written by host. No regular task frame/enqueue/dispatch or IRQ, no observer errors, no completed/pending NOR operation/delta; native logo unchanged. EA remains unsupported, M2/M3/Home/settings incomplete. Full regressions deferred by user."
     }
   ]
 }

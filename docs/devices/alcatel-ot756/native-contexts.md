@@ -335,3 +335,35 @@ publication is observed, with no regular frame/enqueue/dispatch. Fresh writable
 NOR has no completed/pending operation or saved delta; the native logo is
 unchanged. M2/M3 and Home remain incomplete. Captured scripts, bounded frames
 and reports remain ignored under `m3-context-observation-007/`.
+
+## Original-reset observation 008
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged fingerprint
+`4084089a0e133a527dc9516b7f900d611f429114be930ec0ebc84b8195d2d38a`
+passes the initial [F0 virtual-error route](serial-evidence.md). Separate passive
+events record controller-reset retirement at `0x163F0`, transport return at
+`0x03B4A5EA`, wrapper returns at `0x03B4A660`/`0x03B395D2`, native fallback
+store retirement at `0x03B395F0`, and consumer return at `0x03B47CFA`.
+All returns are zero; native output remains zero and reply scratch is unchanged.
+Original `STRB` at `0x03B395EE` sets `0x031629D5` to 1. The host supplies
+neither that store nor a peer reply/result. E0/F0 error and cleanup counts
+are each 2; no token or pending error remains.
+
+The next strict entry is EA, before copied `STRH` at `0x1632A` writes zero to
+`0x06009800`: LR `0x16327`, SP `0x29CC`, CPSR `0x40000033`.
+The full captured `0xC8`-byte frame has saved returns `0x03B4A5B3`,
+`0x03B4ABA5`, `0x03B39583`, `0x03B47D19` and `0x03B48D33` at offsets
+`0x34/0x3C/0x4C/0x5C/0x74`. Its output pointer at `S+0x38` is `S+0x54`;
+the preserved output word is `0x0315F460` and saved loop count is 10.
+The ordinary TX endpoint has completed seven transfers / 15 bytes, including
+the preceding native resource-derived two-byte transfer. No EA response is
+supplied; other contexts still stop diagnostically.
+
+Overall **FAIL**, exit 1, follows 19,439 returned quanta / 19,439,000 requested
+instructions / 6,413,367 pre-instruction entries. Imports remain 15,336 calls /
+282,525 bytes, with 12,503 NOR-source candidates. Only bootstrap-current
+publication is observed: no regular frame, enqueue, dispatch or IRQ entry.
+There are no observer errors or completed/pending NOR operations or delta file.
+The native logo is unchanged; M2/M3, Home and settings remain incomplete.
+Captured scripts and bounded frames remain ignored under
+`m3-context-observation-008/`. Full regressions remain deferred by the user.

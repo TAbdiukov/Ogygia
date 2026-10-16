@@ -175,7 +175,7 @@ def test_exact_platform_e0_ownership_guards_fail_before_start(e0,changed):
         address={'copied-code':0x1632A,'literal':0x03B4A66C,'bridge':0x03B6B1BC}[changed]
         machine.memory.write_code(address,bytes([machine.read(address,1)[0]^1]))
     before=protected(machine)
-    with pytest.raises(Trap,match='E0 serial error'):machine.board.serial.write(BASE,2,0)
+    with pytest.raises(Trap,match='serial error'):machine.board.serial.write(BASE,2,0)
     assert protected(machine)==before
 
 

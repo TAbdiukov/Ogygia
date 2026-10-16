@@ -6,8 +6,8 @@ It models a bounded transmit FIFO and discard-only completion tokens. Physical
 protocol, attached peer, electrical timing and actual received bytes remain
 **UNKNOWN**. The register pattern alone does not establish SPI or a slave reply.
 `ot756.serial_fifo.SerialFIFO` owns policy
-`ot756-tx-token-fifo-platform-e0-error-v2`. Its separate E0 error component
-uses `ot756-platform-e0-serial-virtual-error-v1`; both identities participate
+`ot756-tx-token-fifo-platform-e0-f0-error-v3`. Its separate initial-query error component
+uses `ot756-platform-e0-f0-serial-virtual-error-v2`; both identities participate
 in save-state compatibility.
 
 ## Virtual revision selection
@@ -176,7 +176,7 @@ store is accepted only at its two original instructions with coherent registers.
 Reset reconstructs both components and cancels unfinished events. Native cleanup
 requires an observed error, exactly one retired TX token, remaining-RX register
 one, the original cleared descriptor and deselected pin. Ordinary RX reads,
-other packet helpers such as `F0`/`EA`, alternate E0 callers, timeout shortcuts
+other packet helpers such as `EA`, alternate E0 callers, timeout shortcuts
 and concurrent old-TX transactions remain unsupported.
 
 The native timeout is a distinct, unsafe-to-substitute path: countdown exhaustion
@@ -211,6 +211,74 @@ with XML `artifacts/shared/ot756-port/serial-e0-v2-repair-002.xml`.
 The two validation manifests and hashed logs/XML retain those distinct trees.
 This is 123 distinct focused cases with one fixture-only repair; no full
 repository suite was run for this change.
+
+## Initial F0 following completed E0
+
+**CONFIRMED — BINARY / NATIVE RESET-TO-ENTRY UNDER VIRTUAL POLICIES:** after
+the original E0 failure/cleanup, run `m3-context-observation-007` reaches the
+original F0 transport queue command. Its copied SP is `0x29D4`, exactly `0x20`
+below the preceding E0 SP. Original `0x03B4A652` initializes a four-byte output
+to zero; `0x03B4A5D0` constructs request `0xF0` and requests TX1/RX1 through
+the same copied transport. This observed entry is not a completed F0 transaction
+or a boot/Home result.
+
+For this F0 contract, the scratch bytes are at `S+0x38`/`S+0x39`, the initialized
+output word is at `S+0x50`, and the complete live caller frame is `[S,S+0xC0)`.
+Saved returns at offsets `0x34/0x44/0x4C/0x54/0x6C` must respectively be
+`0x03B4A5EB/0x03B4A661/0x03B395D3/0x03B47CFB/0x03B48D33`.
+The copied saved r4 at `S+0x24` points to the output word. The original caller's
+preserved resource-offset word at `S+0x58` is `0x12`; the shared platform E0
+output at `S+0xA8` remains zero. These relative fields identify the observed
+initial platform route; other F0 callers remain unsupported.
+
+Admission additionally requires exactly one completed, discarded and cleaned E0
+transaction at `F0 S+0x20`, with idle transport and no tokens. The F0 owner and
+history capture a typed copy of that retired E0 event's stack and timing proof.
+Restoration validates the proof against retained history and chronology, without
+requiring the overwritten historical E0 frame to retain old bytes. Current F0
+frame, descriptor, clock, pins, original routines and relevant literals still
+have their own live guards. Parent and helper policy identities were both
+advanced for this expanded ABI/history schema.
+
+The endpoint applies the same **virtual policy** of a delayed bit-11 error and
+one discard-only TX token. It supplies no F0 reply, output word, return register
+or global flag. **CONFIRMED — BINARY:** an original zero-received result makes
+both F0 wrappers return zero. Original consumer `0x03B395CA` then reaches
+`STRB r2,[r1]` at `0x03B395EE`, with `r2=1` and literal-derived
+`r1=0x031629D5`. That guest instruction owns the fallback flag. The physical
+meaning of the flag or F0 response codes remains **UNKNOWN**. Repeated F0,
+other callers and the subsequent `EA` queries remain strict; this is no general
+unavailable-response rule.
+
+**CONFIRMED — CONTROLLED NATIVE ROUTINE:** one original-reset LCD seed is
+followed by explicitly manual entries into the original E0 helper and original
+`0x03B47CF0` caller. Native F0 return sites `0x03B4A5EA`, `0x03B4A660`,
+`0x03B395D2` and `0x03B47CFA` all observe zero. The original instruction at
+`0x03B395EE` receives `r1=0x031629D5`, `r2=1`; the next instruction observes
+the global byte one. Native output remains a zero word, reply scratch retains
+`0x22`, and descriptor/pin/clock cleanup completes. Existing TX history/counts
+and every non-time NOR field remain equal; NOR elapsed ticks increase. The
+fixture's scratch `0x22` comes from its controlled E0 incoming register value;
+natural run 007 instead captured F0 scratch `0x2A`. The endpoint captures either
+unchanged byte as ownership metadata and never supplies a response. These
+manual entries are routine evidence, not original-reset-to-F0 completion or
+Home/task-dispatch acceptance.
+
+The focused command was `.venv/Scripts/python.exe -m pytest -p no:faulthandler
+tests/test_ot756_serial_f0_error.py tests/test_ot756_serial_rx_error.py
+tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py
+-k 'not test_original_e0_routine_uses_delayed_error_and_native_cleanup'
+--junitxml=artifacts/shared/ot756-port/serial-f0-v3-focused-001.xml -q`,
+with the supported external image in `OT756_FIRMWARE`:
+**165 passed, one deselected, zero skipped, 103.42 s**. This includes 43 new
+F0 checks, 71 existing E0 checks, 38 TX checks and 13 serial-state checks.
+Only the older standalone E0 native case is deselected; the new native case
+executes both E0 and F0 on one seed. Source/test fingerprint
+`4084089a0e133a527dc9516b7f900d611f429114be930ec0ebc84b8195d2d38a`
+matches before and after collection/execution. The exact command, file hashes,
+scope and XML/log hashes are retained in
+`artifacts/shared/ot756-port/serial-f0-v3-validation-001.json`.
+This is a focused component batch, not the repository's full suite.
 
 ## Stored clock and PWM configuration
 
