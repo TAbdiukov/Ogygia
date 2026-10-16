@@ -1,0 +1,181 @@
+# OT-756 native context construction and dispatch
+
+This evidence concerns the supported external image SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+Addresses below are runtime addresses; original upper-ROM backing is recorded
+separately in [reset evidence](reset-evidence.md). All offsets are hexadecimal
+and all ranges have exclusive ends. Binary confidence and observed execution
+coverage remain separate.
+
+## Native context blocks and register frames
+
+**CONFIRMED — BINARY:** native pool initialization uses 50 blocks of `0x40`
+bytes in `[0x1A3C,0x26BC)`. The live pool descriptor is at `0x660`: base at
+`+0x00`, count at `+0x04`, stride at `+0x08` and free head at `+0x0C`.
+Copied configuration supplies scheduler-extension offset `0x2C` through
+`0x32DC`. Each context therefore has a `0x2C`-byte header followed by a
+`0x14`-byte scheduler node. Observers validate the initialized pool fields;
+they do not infer a context from an arbitrary nonzero pointer.
+
+| Header offset | Instruction-established field |
+| --- | --- |
+| `+0x14` | Saved register-frame SP |
+| `+0x18` | Stack allocation base used by the new-context builder |
+| `+0x1C` | Stack byte extent |
+| `+0x28` | Byte describing whether stack storage was supplied externally |
+| `+0x29` | Context flags byte |
+| `+0x2C` | Scheduler node start |
+
+Within the scheduler node, `+0x00/+0x04` hold ready-list links, `+0x08`
+holds priority, `+0x0C` links pending admissions and `+0x10` holds runnable
+state. Native creation validates priorities through `0x32`; the bootstrap
+context receives `0x33`. Physical CPU modes and the RTOS product name are
+not inferred from these priority values.
+
+**CONFIRMED — BINARY:** creator `0x03B80FD8` obtains a block, clears the
+header, obtains or accepts stack storage, initializes its scheduler node, then
+calls `0x03B80604`. That builder writes the supplied entry pointer to the
+first stack word and constructs a frame at
+`stack_base + stack_bytes - 0x28`. The frame contains ten words:
+
+| Frame offset | Restored register / initial value |
+| --- | --- |
+| `+0x00` through `+0x14` | `r4` through `r9`, initially zero |
+| `+0x18` | `r10` / SL, initially stack base |
+| `+0x1C` | `r11`, initially zero |
+| `+0x20` | `r12`, initially zero |
+| `+0x24` | LR, initially odd trampoline pointer `0x03B80EE1` |
+
+The frame size is `0x28` bytes. Earlier investigation messages used bare
+decimal offsets 20/24/28 for the header and 24/36 for frame fields. Their
+unambiguous hexadecimal equivalents are header `0x14/0x18/0x1C` and frame
+`0x18/0x24`; they must not be reinterpreted as header `0x20/0x24/0x28`.
+
+## Separate observation boundaries
+
+The ignored passive harness installs observers before original reset. It
+records these events independently, retaining original code/literal identity,
+execution state, pool/frame bounds, CPU context and work counters:
+
+| Boundary | What the observation can establish |
+| --- | --- |
+| `0x03B80138` | Native publication of the bootstrap current-context pointer |
+| `0x03B80FD8` | Context-create API entry and output/caller locations |
+| `0x03B80604` | Entry to the native frame builder |
+| `0x03B81084` | Builder has returned; completed header/frame can be checked before runnable admission |
+| `0x03B80E30` | Native runnable-admission entry, not completed enqueue |
+| `0x03B80EA4` | Pending-head publication at `0x67C` has completed |
+| `0x03B8097A` / `0x03B80988` | Native ready-list tail/head links have completed |
+| `0x03B80F0C` / `0x03B80F14` | Switch request and completed current-context publication at `0x2D30` |
+| `0x03B80F22` | Old-SP output pointer and new saved-SP arguments are ready |
+| `0x03B69FD4` | Native ARM register restore has completed, before its final `BX lr` |
+| `0x03B80EE0` | Actual entry to the initial context trampoline |
+| `0x03B80EEE` | Native code has loaded the entry pointer from the current context's stack |
+| Dynamic entry and next instruction | Native `BX r0` reaches the saved entry; the next observation is recorded separately from pre-instruction entry |
+
+The harness installs the dynamic entry observer at the completed-frame
+boundary, before enqueue. It also matches the creator's later public return
+separately. Native admission can switch to a higher-priority context before
+that public return, so waiting for the API return to install entry observation
+would miss a valid first dispatch.
+
+**CONFIRMED — BINARY:** `0x03B80F0C` passes old-context `+0x14` as the
+saved-SP output and the new context's saved SP in `r1`. The original bridge
+`0x03B69FC0` enters ARM code at `0x03B69FC4`, which pushes `r4..r12,lr`,
+stores old SP, loads new SP, pops those ten registers and executes `BX lr`.
+This callee-saved frame contains no CPSR/SPSR slot. Exception state remains
+a separate CPU/IRQ contract; it must not be manufactured from this frame.
+
+The initial odd LR reaches `0x03B80EE0`. Its native lock-release call can
+itself schedule work before the trampoline loads the saved entry and reaches
+`BX r0` at `0x03B6AD80`. Entering the trampoline, reaching the saved entry,
+and running an application are distinct observations.
+
+## Corrected API and idle-hook interpretations
+
+**CONFIRMED — BINARY:** `0x03B81148` validates a context handle, can return
+its priority, and can apply a priority update bounded through `0x32`.
+It is not evidence of starting, resuming or dispatching a task.
+
+**CONFIRMED — BINARY:** `0x03B8057C` calls `0x03B5D59E`, whose sole
+instruction is `BX lr`, then returns. The kernel loop through that hook is
+not a scheduler dispatcher in this image. Actual selection/admission paths
+include `0x03B80278`, `0x03B803A0` and `0x03B80E30`, converging on
+`0x03B80F0C` when a context switch is required.
+
+The kernel creates its bootstrap current context before calling platform
+initialization through `0x03B5D5AE` / `0x03B48830`. That bootstrap publication
+does not establish a constructed application frame. The kernel's later explicit
+creation supplies saved entry `0x03B7FE1D`; that original entry runs another
+initializer interval and retires itself. It is not identified as a GUI/Home task.
+
+## Original-reset observation 001
+
+**CONFIRMED — NATIVE RUN WITH HLE:** ignored run
+`m3-context-observation-001/` starts at original reset with source `0x10`,
+held startup contact and 32 virtual raw ticks per returned CPU opportunity.
+Its executable/test fingerprint is
+`e7977e5fe31d6a69f99bdd7593ffefd7d3133462fe7ff4dee3fd430d272b0da7`;
+the fingerprint remained unchanged during execution.
+
+The observer records one bootstrap publication at `0x03B80138`, current
+context `0x1A3C`. At that boundary the header's saved-SP and stack-base fields
+are both zero and its stack-byte field is `0x400`. It is explicitly classified
+as bootstrap, without treating copied vectors at address zero as a task frame.
+The historical raw snapshot is preserved; a later observer correction removes
+that misleading derived-frame interpretation.
+
+No context-create entry, completed new frame, enqueue, context restore,
+trampoline or saved-entry event occurs before this run's strict stop. After
+2,492 quanta and 2,423,039 pre-instruction entries, guarded byte copy stops at
+`0x00010E8E`, LR `0x03B729FB`, SP `0x291C`, CPSR `0x40000033`:
+`r0=0x030025D0`, `r1=0xFFFFFFFF`, `r2=0`. The zero-count import contract
+was unsupported on that tree. Exit 1 is a diagnostic stop, not an M3 pass.
+
+The first lower-NOR import metadata was also **NOT OBSERVED**: the production
+code hook stopped Unicorn before a later observer hook ran. No flash mode or
+ownership is inferred from a later state. The corrected ignored wrapper observes
+metadata before the production hook and awaits a separately recorded run.
+Both observer versions and hashes remain with their own run records.
+
+## Original-reset observation 002
+
+**CONFIRMED — NATIVE RUN WITH HLE:** `m3-context-observation-002/` repeats
+original reset with the corrected metadata hook, source `0x10`, held contact,
+32 virtual raw ticks per CPU opportunity, fresh read-only NOR and a 10,000-quanta
+budget. The executable/test fingerprint before and after is
+`aaef77e86ce2cffcf1423eb37f83c6a382c24cf7800c2ede0a9a9eb6544f4bc7`.
+Its independently captured observer script has SHA-256
+`7d7e700b27156adb8d5d5be9166a4fd657867555103c0ea1659242f72559afc3`.
+
+This run reaches native startup admission and `LCD_STARTUP_FRAME`, including
+all 20,480 native-written GRAM pixels and panel-on retirement. Its captured
+128×160 logical surface contains the Alcatel startup wordmark and website,
+under the LCD's explicit virtual projection policy. Physical panel wiring/orientation remain unknown;
+the capture does not establish Home or a created application task.
+
+Only the bootstrap current-context publication is observed. There are no
+context-create, completed new frame, enqueue, switch, trampoline or saved-entry
+events before the next strict import stop. The observer reports no diagnostic
+errors. After 2,493 quanta and 2,423,059 pre-instruction entries, byte-copy import
+`0x00010E8E` stops at another zero-count caller: LR `0x03B72A3D`, SP `0x291C`,
+CPSR `0x33`, `r0=0x030025D4`, `r1=0x030025D0`, `r2=0`. This caller/source contract
+was unproved on that tree. Exit 1 is diagnostic, not M3 completion or an exhausted
+budget. No NOR operation completed or remained pending, so this stop is unrelated
+to the deliberately read-only storage policy.
+
+The first lower-NOR import is now observed **before** production preparation:
+`PC=0x00010E8E`, `LR=0x00013AAF`, destination `0x29A4`, source `0x0281FFF8`,
+count 8. The original caller at `0x13AAA` matches raw offset `0xFD3006`.
+At that moment flash is in ARRAY mode, command phase/address and pending operation
+are absent, no guest device transaction is active, and the library's NOR owner
+is the live machine flash. There are 68 lower-NOR import candidates; only this
+first bounded metadata record is retained, without inferring later transaction
+states. Run manifests, bounded traces, observer record and `lcd.png` are ignored
+runtime evidence.
+
+Static instruction/span evidence is ignored under
+`hle-investigation/m3-context-evidence.json`; the reusable diagnostic wrapper
+is `hle-investigation/observe_m3.py`. Neither is a runtime dependency. Context
+creation, dispatch, native IRQ/timer wake, Home and applications remain separate
+acceptance requirements; no scheduler HLE or guest-state injection is used.

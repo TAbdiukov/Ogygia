@@ -77,3 +77,22 @@ def test_interrupted_home_attempt_retains_stop_status_and_exit_code(tool, tmp_pa
     assert module.main([str(firmware), '--scenario', 'cold-home', '--output', str(output)]) == 130
     report = json.loads((output / 'milestone-report.json').read_text())
     assert report['status'] == 'STOPPED' and report['exit_status'] == 130
+
+
+@pytest.mark.parametrize('captured', [False,True])
+def test_lcd_startup_report_requires_native_boundary_and_capture(tool,tmp_path,monkeypatch,captured):
+    module,firmware = tool
+    output = tmp_path/'run'
+    def launch(arguments):
+        assert arguments[arguments.index('--stop-at')+1] == 'LCD_STARTUP_FRAME'
+        assert '--lcd-capture' in arguments
+        output.mkdir()
+        (output/'summary.json').write_text(json.dumps(dict(result='LCD_STARTUP_FRAME',
+            milestones={'LCD_STARTUP_FRAME':True},
+            lcd_capture={'status':'CAPTURED' if captured else 'UNAVAILABLE'})))
+        return 0
+    monkeypatch.setattr(module,'launch',launch)
+    assert module.main([str(firmware),'--scenario','lcd-startup','--output',str(output)]) == (0 if captured else 1)
+    report = json.loads((output/'milestone-report.json').read_text())
+    assert report['status'] == ('PASS' if captured else 'FAIL')
+    assert 'no Home' in report['scope']

@@ -25,7 +25,7 @@ class PwmMachine:
         self.overrides = {}
         self.pc, self.cpsr = 0x03B70786, 0x33
         self.board = Board(self)
-        self.board.requested_clock_mask = 0x40
+        self.board.requested_clock_mask = 0x840
 
     def context(self):
         return dict(pc=self.pc, cpsr=self.cpsr, mode=self.cpsr & 31,
@@ -52,7 +52,7 @@ def test_original_halfword_consumers_read_only_virtual_reset_storage(machine, ad
     assert machine.board.read(address, 2) == 0
     assert machine.board.pwm.write_count == 0
     assert machine.board.pwm.read_count == 2
-    assert machine.board.requested_clock_mask == 0x40
+    assert machine.board.requested_clock_mask == 0x840
     assert machine.board.timers.elapsed_ticks == 0
     assert machine.board.interrupts.causes == 0
 
@@ -67,7 +67,7 @@ def test_original_stores_retain_native_fields_without_signal_completion(machine,
     assert machine.board.read(address, 2) == value
     assert machine.board.pwm.write_count == 1
     assert machine.board.configuration == {0x06000004: 0}
-    assert machine.board.requested_clock_mask == 0x40
+    assert machine.board.requested_clock_mask == 0x840
     assert 'no physical waveform' in machine.board.pwm.summary()['coverage']
     machine.board.pwm.validate_state()
 

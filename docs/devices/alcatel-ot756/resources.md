@@ -268,8 +268,117 @@ register, explicit window/cursor writes, mode-dependent halfword/word
 pixel ingestion and separately owned bus configuration, while leaving
 unknown accesses diagnostic. It must validate the selected ID/profile,
 packing, cursor progression and colors before advertising an LCD
-capture or native Home. No production LCD code or new execution
-milestone is supplied by this documentation audit.
+capture or native Home. The current endpoint below retains those transactions
+and adds only the separately calibrated, explicitly virtual logical projection.
+
+## Guarded probe, native wire capture and virtual logical GRAM
+
+`ot756.lcd.LCDController` implements
+`ot756-lcd-0773-gram565-666-virtual-rgb-v3`. Returning probe ID `0x0773` is an explicit
+**virtual board policy**: the physically installed controller remains
+**UNKNOWN**. Original code selects its first 66-byte profile and performs
+initialization, waits, window programming and rendering. No task, graphics
+function, resource result or pixel-producing instruction is replaced.
+
+The initial probe is restricted to original `STRH` at `0x03BBAF5E` and
+`LDRH` at `0x03BBAF64`, with native caller LR `0x03BBAFAD`, Thumb SVC,
+complete original probe/caller bytes and stored bus configuration
+`0x06008058 == 3`. The endpoint accepts bounded halfword selector/control
+writes and the identified native halfword/word wire forms. Controls have no
+general readback: reads other than that exact ID transaction remain diagnostic.
+Unsupported selectors, entry words, widths, alignment and bus/mode combinations
+fail clearly. Copied helpers require native remap lifetime and complete
+live-copy identity against their separately identified external source bytes.
+
+Stored controls, the selected register, counts and a 128-transaction ring belong
+to OT-756 state. Counts called `wire_samples` mean **16-bit bus samples,
+not pixels**. Calibrated RGB565 entry words `0x1030/0x1230` and paired 6:6:6
+entry words `0x9030/0x9230` populate independent logical GRAM. Each known cell
+retains raw 16-bit or packed 18-bit components and a separate format tag, so
+format switches preserve known content without quantizing 6:6:6 to 5:6:5.
+X-first inclusive-window wrapping and source c0/c1/c2 mapped to RGB are
+explicit **virtual projection policy**; physical orientation, channel wiring
+and controller wrap remain **UNKNOWN**. No image is available until all 20,480
+cells have native-written content. Unknown entry words remain diagnostic.
+Unvalidated window/cursor traffic retains raw capture but invalidates/withholds
+projection until a complete newly validated plane exists. Invalidation clears
+known content once, not once per word. A paired pixel commits only after both
+samples arrive; projection is withheld during an incomplete pair, which cannot
+silently cross selector changes. All plane/format/cursor/count/partial state is
+validated and saved independently of host image caches.
+
+**CONFIRMED — NATIVE_RUN UNDER HLE:** `hle-lcd-control-resume` starts at
+original reset under the documented memory HLE and virtual board inputs. It
+reads the virtual ID once, then executes original initialization and a
+full-screen startup transfer. The recorded tree is
+`16a52c8b77aceb90df532a17f436548100463ef671c782b8926d63a9dd8bb5e1`.
+It records 42 selector writes, 40 control writes and 10,240 native 32-bit data
+writes: **20,480 halfword bus samples**. Native controls are
+entry `0x1230`, window `0x16=0x7F00` / `0x17=0x9F00` and cursor zero.
+The complete immutable trace has **29 distinct word values**: 9,370 words are
+`0xFFFFFFFF`, while 1,579 halfword samples are nonwhite under the virtual RGB
+mapping. The first differing sample is index 7,099 in the word written at
+`0x02483774`, original ARM PC `0x10AA8`. Retrospective projection of those
+original bytes shows the ALCATEL startup logo and website text. Its provenance
+is original-reset MMIO, distinct from the synthetic calibration below; it does
+not establish Home or native task dispatch.
+
+**Correction:** the earlier "uniform white/all-bits-set clear" description
+extrapolated from the bounded summary's final 128 transactions. A new complete
+stream-to-GRAM assertion exposed that error. The unchanged full trace, first
+differing transaction and retrospective image are retained in ignored
+`lcd-pixel-calibration/native-first-frame-correction.json`. Physical panel
+orientation/wrapping/channel order remain separate, unresolved claims.
+
+The recorded run stops at the then-unadmitted display-on selector write
+`0x03BBAE82`, LR `0x03B4B4E1`, SP `0x29AC`, Thumb SVC. Binary review of
+`[0x03BBAE7C,0x03BBAE98)` and its profile-pointer literal at `0x03BBAE98`
+shows selector `7`, followed by halfword data at `0x03BBAE92` equal to
+profile `+22 | 0x33` (`0x0037` for this first profile). That exact original
+routine is now admitted as stored control traffic. Original-reset calibration
+setup subsequently observes the original epilogue `0x03B4B532` after that
+control write and native display-on flag retirement. Physical display-enable
+effects remain unmodeled. Later continuation results belong in [status](status.md).
+
+**CONFIRMED — CONTROLLED NATIVE ROUTINE FIXTURE:** after original-reset driver
+initialization, original `0x03B4B536(x,y)` sets the logical origin and original
+`0x03B4B60A(source,width,height,stride_pixels,format_flag)` performs the blit.
+The fifth argument is at entry `[SP]`; flag zero selects the native 16-bit path.
+Manual API entry, isolated SVC stack/return sentinel and synthetic source pixels
+are explicit fixture arrangements, not boot/UI results. No graphics function
+or row loop is replaced. Full 128×160, padded 36×3/stride-40 and halfword-aligned
+36×2/stride-40 cases emit respectively 20,480, 108 and 72 exact source samples.
+Native word/halfword counts are 10,240/0, 48/12 and 32/8. An odd-width 35×2,
+stride-36 case additionally validates the unpaired `0x1030` entry, with
+32 word and six halfword stores. Native row loops skip padding, program inclusive
+windows and emit low/high word halves in source order. These checks support the
+virtual logical projection; they cannot observe the physical controller's
+internal cursor.
+
+Flag-one native API fixtures also validate original upper-aligned 6:6:6 packing:
+36×3/stride-40 at entry `0x9230` emits 216 exact samples through 108 word
+stores; 35×2/stride-36 at `0x9030` emits 140 through 64 words and 12 halfwords.
+Both original paths bracket their transfer with copied halfword writes
+`0x8003`, then `3`, to `0x06008058`. Concatenating the two nine-bit sample
+groups gives the original 18 component bits. This proof covers bulk, tails,
+padding omission and source order without a host renderer replacement.
+
+The LCD checks passed **73 tests**: 67 component checks and six
+external original-API fixtures. The optional fixtures require only
+`OT756_FIRMWARE`, without C, vector-finder or ignored-capture dependencies.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_lcd.py -q
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_lcd_native.py -q
+```
+
+The separately labeled synthetic calibration image and native startup-frame
+trace replay are ignored runtime artifacts. Neither image is a manufactured
+Home screen. Physical panel scanout remains unverified; no full Home or native
+task-dispatch milestone is claimed by these calibration results.
+Bounded initialization tables, backing identities and remaining projection
+requirements are recorded in ignored
+`artifacts/devices/alcatel-ot756/hle-investigation/lcd-endpoint-contract.json`.
 
 ## Reproduction and validation
 

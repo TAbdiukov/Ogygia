@@ -9,8 +9,9 @@ import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_SPSR
 
 from ot756.machine import COPY_RANGES, MAIN_RAM_END, OT756Machine
+from ot756.flash import BASE as NOR_BASE, BANK_SIZE, NorFlash, SECTOR_SIZE
 from ot756.profile import OT756Profile
-from ot756.rom_library import POLICY
+from ot756.rom_library import NOR_SOURCE_READ_WIDTH, POLICY, ZERO_COPY_CALLER
 from phoneemu.errors import Trap
 from phoneemu.savestates import export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
@@ -365,3 +366,309 @@ def test_byte_accounting_rejects_totals_inconsistent_with_complete_history(contr
         library.validate_state()
     assert library.calls == 1 and library.bytes_written == total
     assert library.history[0]['size'] == 7
+
+
+@pytest.mark.parametrize('operation', ['copy8', 'move16'])
+@pytest.mark.parametrize('source', [NOR_BASE, NOR_BASE + 0x1FFF8,
+                                  NOR_BASE + SECTOR_SIZE - 4, NOR_BASE + BANK_SIZE - 8])
+def test_nor_array_source_uses_only_owned_virtual_byte_reads_without_storage_effects(
+        controlled_library, monkeypatch, operation, source):
+    """Controlled import fixture, not native execution of the missing helper."""
+    machine, size = controlled_library, 8
+    nor = machine.flash
+    # A completed in-memory delta must be visible instead of raw device backing.
+    sector = (source-NOR_BASE) // SECTOR_SIZE
+    delta = bytearray(nor._baseline[sector*SECTOR_SIZE:(sector+1)*SECTOR_SIZE])
+    offset = (source-NOR_BASE) % SECTOR_SIZE
+    delta[offset:offset+min(size, SECTOR_SIZE-offset)] = b'\x6D' * min(size, SECTOR_SIZE-offset)
+    nor.sectors[sector] = bytes(delta)
+    expected = bytes(nor.read(source+index, 1) for index in range(size))
+    before_nor = nor.snapshot()
+    reads, original_read, original_machine_read = [], nor.read, machine.read
+
+    def source_read(address, width):
+        reads.append((address, width))
+        return original_read(address, width)
+
+    def ordinary_read(address, width):
+        assert not NOR_BASE <= address < NOR_BASE+BANK_SIZE, 'NOR cannot use raw host MMIO backing'
+        return original_machine_read(address, width)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('read-only import attempted a NOR write, completion or persistence')
+
+    monkeypatch.setattr(nor, 'read', source_read)
+    for method in ('write', 'advance', '_persist'):
+        monkeypatch.setattr(nor, method, forbidden)
+    monkeypatch.setattr(machine, 'read', ordinary_read)
+    site = enter(machine, operation, source=source, count=size//2 if operation == 'move16' else size)
+    prepared = assert_success_preserves_call_state(machine, site)
+    assert prepared['source'] == source and prepared['size'] == size
+    assert reads == [(source+index, 1) for index in range(size)]
+    assert NOR_SOURCE_READ_WIDTH == 1
+    assert machine.read(DESTINATION-1, size+2) == b'G' + expected + b'G'
+    assert nor.snapshot() == before_nor and not nor.path.exists()
+    assert machine.board.transactions == deque(maxlen=64)
+    assert machine.rom_library.summary()['nor_source']['native_read_width'] == 'UNKNOWN'
+
+
+def test_original_copied_nor_header_caller_is_validated_as_its_own_code_range(controlled_library):
+    machine = controlled_library
+    site = enter(machine, 'copy8', destination=0x29A4, source=0x0281FFF8, count=8)
+    machine.cpu.set_reg(13, 0x2934)
+    machine.cpu.set_reg(14, 0x13AAF)
+    # Original low BL at13AAA derives from rawFD3006 in the verified scatter.
+    assert machine.read(0x13AAA, 4) == machine.firmware.data[0xFD3006:0xFD300A]
+    prepared = assert_success_preserves_call_state(machine, site)
+    assert prepared['caller'] == 0x13AAA
+    assert machine.read(0x29A4, 8) == machine.firmware.data[0x1FFF8:0x20000]
+
+
+@pytest.mark.parametrize('source,count', [(NOR_BASE-1, 8), (NOR_BASE+BANK_SIZE-4, 8)])
+def test_nor_source_must_fit_the_exact_array_extent(controlled_library, source, count):
+    machine = controlled_library
+    site = enter(machine, 'copy8', source=source, count=count)
+    before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
+    with pytest.raises(Trap, match='ROM HLE guard'):
+        machine.rom_library.prepare(site, 2)
+    assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before
+    assert machine.rom_library.calls == 0
+
+
+def test_nor_exclusive_end_is_the_separate_ordinary_main_ram_source(controlled_library, monkeypatch):
+    machine = controlled_library
+    source = NOR_BASE+BANK_SIZE
+    machine.write(source, b'RAMafter')
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('ordinary RAM at the exclusive NOR end cannot become a NOR read')
+
+    monkeypatch.setattr(machine.flash, 'read', forbidden)
+    site = enter(machine, 'copy8', source=source, count=8)
+    assert_success_preserves_call_state(machine, site)
+    assert machine.read(DESTINATION, 8) == b'RAMafter'
+
+
+def set_nor_blocker(machine, blocker):
+    nor = machine.flash
+    nor.read_only = False
+    if blocker == 'status':
+        nor.write(NOR_BASE, 2, 0x70)
+    elif blocker in ('unlock-phase', 'erase-phase', 'program-phase'):
+        nor.write(NOR_BASE, 2, {'unlock-phase': 0x60, 'erase-phase': 0x20,
+                              'program-phase': 0x40}[blocker])
+    elif blocker in ('program-pending', 'erase-pending', 'erase-suspended'):
+        for value in (0x60, 0xD0, 0xFF):
+            nor.write(NOR_BASE, 2, value)
+        if blocker == 'program-pending':
+            nor.write(NOR_BASE, 2, 0x40)
+            nor.write(NOR_BASE, 2, 0)
+        else:
+            nor.write(NOR_BASE, 2, 0x20)
+            nor.write(NOR_BASE, 2, 0xD0)
+            if blocker == 'erase-suspended':
+                nor.write(NOR_BASE, 2, 0xB0)
+        nor.write(NOR_BASE, 2, 0xFF)
+    elif blocker == 'phase-owner':
+        nor.phase_address = NOR_BASE
+    elif blocker == 'bus-write':
+        machine.device_transaction = (nor, NOR_BASE, NOR_BASE+2)
+    elif blocker == 'image':
+        nor.firmware_sha256 = '0'*64
+    elif blocker == 'baseline':
+        nor._baseline = bytes([nor._baseline[0] ^ 1]) + nor._baseline[1:]
+    elif blocker == 'owner':
+        machine.flash = NorFlash(machine.firmware.data, read_only=True)
+    else:
+        machine.rom_library.nor = machine.board
+
+
+@pytest.mark.parametrize('blocker', ['status', 'unlock-phase', 'erase-phase', 'program-phase',
+    'program-pending', 'erase-pending', 'erase-suspended', 'phase-owner', 'bus-write',
+    'image', 'baseline', 'owner', 'foreign-owner'])
+def test_nor_source_never_bypasses_status_busy_suspended_or_foreign_ownership(
+        controlled_library, blocker):
+    machine = controlled_library
+    site = enter(machine, 'copy8', source=NOR_BASE, count=8)
+    set_nor_blocker(machine, blocker)
+    before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
+    with pytest.raises(Trap, match='NOR source'):
+        machine.rom_library.prepare(site, 2)
+    assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before
+    assert machine.rom_library.calls == 0
+    assert machine.flash.path is None or not machine.flash.path.exists()
+
+
+@pytest.mark.parametrize('blocker', ['status', 'program-phase', 'program-pending',
+                                    'erase-suspended', 'bus-write', 'owner'])
+def test_nor_ownership_and_array_phase_are_rechecked_after_cpu_yields(controlled_library, blocker):
+    machine = controlled_library
+    site = enter(machine, 'copy8', source=NOR_BASE, count=8)
+    prepared = machine.rom_library.prepare(site, 2)
+    set_nor_blocker(machine, blocker)
+    before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
+    with pytest.raises(Trap, match='NOR source'):
+        machine.rom_library.apply(prepared)
+    assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before
+    assert machine.rom_library.calls == 0
+
+
+def test_nor_read_failure_cannot_publish_a_partial_destination_or_success(controlled_library, monkeypatch):
+    machine = controlled_library
+    site = enter(machine, 'copy8', source=NOR_BASE, count=8)
+    prepared = machine.rom_library.prepare(site, 2)
+    before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
+    original_read = machine.flash.read
+
+    def interrupted_read(address, width):
+        if address == NOR_BASE+3:
+            raise Trap('controlled NOR source read failure')
+        return original_read(address, width)
+
+    monkeypatch.setattr(machine.flash, 'read', interrupted_read)
+    with pytest.raises(Trap, match='controlled NOR source read failure'):
+        machine.rom_library.apply(prepared)
+    assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before
+    assert machine.rom_library.calls == 0
+
+
+def test_nor_source_history_and_exact_owner_roundtrip_without_persistence(controlled_library, tmp_path):
+    machine = controlled_library
+    site = enter(machine, 'copy8', source=NOR_BASE+0x1FFF8, count=8)
+    assert_success_preserves_call_state(machine, site)
+    path = tmp_path / 'nor-array-import.ppst'
+    save_state(machine, path)
+    restored = load_state(machine, path)
+    assert restored.rom_library.nor is restored.flash
+    assert restored.rom_library.nor is not machine.flash
+    assert restored.rom_library.summary() == machine.rom_library.summary()
+    assert restored.flash.snapshot() == machine.flash.snapshot()
+    assert not restored.flash.path.exists()
+    restored.rom_library.nor = machine.flash
+    with pytest.raises(ValueError, match='NOR ownership'):
+        restored.rom_library.validate_state()
+
+
+def enter_zero_sentinel(machine, destination=0x030025D0):
+    """Controlled original table-growth ABI; no allocation or boot claim."""
+    site = enter(machine, 'copy8', destination=destination, source=0xFFFFFFFF, count=0)
+    machine.cpu.set_reg(13, 0x291C)
+    machine.cpu.set_reg(14, ZERO_COPY_CALLER+5)
+    machine.cpu.set_reg(4, 0x03042E58)
+    machine.write(0x03042E58, b'\xFF\xFF\xFF\xFF\x00\x00')
+    machine.w32(0x2920, destination)
+    return site
+
+
+def test_original_zero_record_copy_is_a_guarded_noop_without_data_or_cache_access(
+        controlled_library, monkeypatch):
+    machine = controlled_library
+    site = enter_zero_sentinel(machine)
+    destination = machine.cpu.reg(0)
+    before_cpu, before_flash = architectural_state(machine), machine.flash.snapshot()
+    before_ram = [(region.base, machine.read(region.base, region.size))
+                  for region in machine.memory.descriptors if 'w' in region.permissions]
+    original_read = machine.read
+
+    def guarded_read(address, size):
+        assert size > 0, 'zero-length reads are not transactions'
+        assert address not in (0xFFFFFFFF, destination), 'no-op cannot access source/destination data'
+        return original_read(address, size)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('zero-record import touched destination, NOR or translated-code caches')
+
+    monkeypatch.setattr(machine, 'read', guarded_read)
+    monkeypatch.setattr(machine.memory, 'write', forbidden)
+    monkeypatch.setattr(machine.memory, 'write_code', forbidden)
+    for name in ('read', 'write', 'advance', '_persist'):
+        monkeypatch.setattr(machine.flash, name, forbidden)
+    prepared = machine.rom_library.prepare(site, 2)
+    assert prepared['size'] == prepared['count'] == 0
+    machine.rom_library.apply(prepared)
+    expected = deepcopy(before_cpu)
+    expected['shared'][0] = 0
+    expected['pc'] = ZERO_COPY_CALLER+4
+    assert architectural_state(machine) == expected
+    assert [(base, original_read(base, len(data))) for base, data in before_ram] == before_ram
+    assert machine.flash.snapshot() == before_flash and not machine.flash.path.exists()
+    assert machine.rom_library.calls == 1 and machine.rom_library.bytes_written == 0
+    assert machine.rom_library.history[-1]['size'] == 0
+    machine.rom_library.validate_state()
+
+
+@pytest.mark.parametrize('corruption', ['caller', 'source', 'operation', 'original-routine',
+    'record-alignment', 'record-extent', 'record-pointer', 'record-count', 'frame',
+    'stack-extent', 'destination-extent', 'destination-code', 'destination-stack'])
+def test_zero_sentinel_noop_rejects_every_unowned_caller_record_frame_and_extent(
+        controlled_library, corruption):
+    machine = controlled_library
+    site = enter_zero_sentinel(machine)
+    if corruption == 'caller': machine.cpu.set_reg(14, CALLS['copy8'][2])
+    elif corruption == 'source': machine.cpu.set_reg(1, SOURCE)
+    elif corruption == 'operation':
+        site = CALLS['move16'][0]
+        machine.cpu.set_reg(3, CALLS['move16'][1])
+        machine.cpu.set_reg(14, CALLS['move16'][2])
+        machine.cpu.branch(site | 1)
+    elif corruption == 'original-routine': machine.write(0x03B72978, bytes(2))
+    elif corruption == 'record-alignment': machine.cpu.set_reg(4, 0x03042E59)
+    elif corruption == 'record-extent': machine.cpu.set_reg(4, MAIN_RAM_END-4)
+    elif corruption == 'record-pointer': machine.w32(0x03042E58, SOURCE)
+    elif corruption == 'record-count': machine.write(0x03042E5C, b'\x01\x00')
+    elif corruption == 'frame': machine.w32(0x2920, 0x030025D4)
+    elif corruption == 'stack-extent': machine.cpu.set_reg(13, MAIN_RAM_END-4)
+    else:
+        destination = {'destination-extent': MAIN_RAM_END, 'destination-code': 0x10E8C,
+                       'destination-stack': 0x291C}[corruption]
+        machine.cpu.set_reg(0, destination)
+        machine.w32(0x2920, destination)
+    before = architectural_state(machine), machine.flash.snapshot(), machine.read(0x030025D0, 8)
+    with pytest.raises(Trap, match='ROM HLE guard'):
+        machine.rom_library.prepare(site, 2)
+    assert (architectural_state(machine), machine.flash.snapshot(), machine.read(0x030025D0, 8)) == before
+    assert machine.rom_library.calls == 0
+
+
+def test_zero_sentinel_frame_is_revalidated_before_returning_success(controlled_library):
+    machine = controlled_library
+    site = enter_zero_sentinel(machine)
+    prepared = machine.rom_library.prepare(site, 2)
+    machine.w32(0x2920, 0x030025D4)
+    before = architectural_state(machine)
+    with pytest.raises(Trap, match='zero-copy native record/frame ownership'):
+        machine.rom_library.apply(prepared)
+    assert architectural_state(machine) == before and machine.rom_library.calls == 0
+
+
+@pytest.mark.parametrize('corruption', ['caller', 'source', 'operation', 'size-count'])
+def test_zero_history_is_authorized_only_for_the_original_sentinel_context(controlled_library, corruption):
+    machine = controlled_library
+    site = enter_zero_sentinel(machine)
+    machine.rom_library.apply(machine.rom_library.prepare(site, 2))
+    row = machine.rom_library.history[-1]
+    if corruption == 'caller':
+        row['caller'] = 0x03B296D6
+        row['return_address'] = row['caller']+4
+    elif corruption == 'source': row['source'] = SOURCE
+    elif corruption == 'operation': row['operation'] = 'move16'
+    else: row['count'] = 1
+    with pytest.raises(ValueError, match='history record'):
+        machine.rom_library.validate_state()
+
+
+def test_zero_sentinel_history_survives_save_load_without_owning_future_record_contents(
+        controlled_library, tmp_path):
+    machine = controlled_library
+    site = enter_zero_sentinel(machine)
+    machine.rom_library.apply(machine.rom_library.prepare(site, 2))
+    # The native caller subsequently publishes the allocation. Historical state
+    # must not demand that its old pointer/count remain immutable thereafter.
+    machine.w32(0x03042E58, 0x030025D0)
+    machine.write(0x03042E5C, b'\x01\x00')
+    path = tmp_path/'zero-sentinel.ppst'
+    save_state(machine, path)
+    restored = load_state(machine, path)
+    assert restored.rom_library.summary() == machine.rom_library.summary()
+    assert restored.rom_library.bytes_written == 0 and restored.rom_library.calls == 1
+    assert restored.rom_library.history[-1]['caller'] == ZERO_COPY_CALLER

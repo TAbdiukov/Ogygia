@@ -55,6 +55,15 @@
       "limits": "Delayed transport completion and discard-only receive tokens; physical protocol and peripheral reply bytes unknown",
       "implementation": "src/ot756/serial_fifo.py:SerialFIFO",
       "evidence": ["docs/devices/alcatel-ot756/serial-evidence.md"]
+    },
+    {
+      "name": "Virtual 0773 LCD with native wire capture and logical GRAM projection",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "virtual_policy": true,
+      "limits": "Native startup pixels; canonical logical projection is virtual policy and does not establish Home or physical panel wiring",
+      "implementation": "src/ot756/lcd.py:LCDController",
+      "evidence": ["docs/devices/alcatel-ot756/resources.md", "docs/devices/alcatel-ot756/status.md"]
     }
   ],
   "hle": [

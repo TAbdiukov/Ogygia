@@ -8,7 +8,13 @@ from collections import deque
 from phoneemu.errors import Trap
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-memory-imports-thumb-status-v1'
+POLICY = 'ot756-memory-imports-thumb-status-nor-array-zero-v3'
+# Virtual source-read policy only: the missing imported instructions do not
+# establish physical NOR access widths. Byte reads preserve arbitrary extents
+# and every byte remains owned by NorFlash's ARRAY/transaction semantics.
+NOR_SOURCE_READ_WIDTH = 1
+ZERO_COPY_CALLER = 0x03B729F6
+ZERO_COPY_ROUTINE_START, ZERO_COPY_ROUTINE_SIZE = 0x03B72978, 0x1A0
 # Original copied BX, imported Thumb pointer, operation, high bridge.
 IMPORTS = {
     0x10E8E: (0x0400E769, 'copy8', 0x03AEEF40),
@@ -21,6 +27,7 @@ VENEER_START, VENEER_RAW, VENEER_SIZE = 0x10E8C, 0xFD03E8, 0x3C
 class RomLibrary:
     def __init__(self, machine):
         self.machine = machine
+        self.nor = machine.flash
         self.calls = 0
         self.bytes_written = 0
         self.history = deque(maxlen=32)
@@ -58,6 +65,36 @@ class RomLibrary:
                    for region in self.machine.memory.descriptors):
             self._fail(f'{purpose} RAM backing/permissions')
 
+    def _nor(self, address, size):
+        from .flash import BASE, BANK_SIZE, NorFlash
+        machine, nor = self.machine, self.nor
+        if (type(nor) is not NorFlash or nor is not machine.flash
+                or nor.firmware_sha256 != IMAGE_SHA256
+                or type(nor._baseline) is not bytes
+                or nor._baseline != machine.firmware.data[:BANK_SIZE]):
+            self._fail('NOR source image/backing ownership')
+        if not BASE <= address < address + size <= BASE + BANK_SIZE:
+            self._fail(f'outside bounded NOR source: {address:#x}+{size:#x}')
+        if (nor.mode != 'array' or nor.phase is not None or nor.phase_address is not None
+                or nor.pending is not None or machine.device_transaction is not None):
+            self._fail('NOR source requires idle ARRAY mode without command/pending ownership')
+
+    def _zero_copy(self, operation, caller, destination, source, sp):
+        # Native table growth copies its existing 4-byte records even when the
+        # first allocation has count0 and the old pointer is the -1 sentinel.
+        # Allocation, replacement publication and cleanup remain native code.
+        if operation != 'copy8' or caller != ZERO_COPY_CALLER or source != 0xFFFFFFFF:
+            self._fail('zero-count import contract is unproved for this caller/source')
+        self._original(ZERO_COPY_ROUTINE_START, ZERO_COPY_ROUTINE_SIZE)
+        self._ram(sp, 8, 'zero-copy frame')
+        record = self.machine.cpu.reg(4)
+        if record & 3:
+            self._fail('zero-copy native record alignment')
+        self._ram(record, 6, 'zero-copy native record')
+        if (self.machine.read(record, 6) != b'\xFF\xFF\xFF\xFF\x00\x00'
+                or int.from_bytes(self.machine.read(sp+4, 4), 'little') != destination):
+            self._fail('zero-copy native record/frame ownership')
+
     def prepare(self, address, width):
         machine, cpu = self.machine, self.machine.cpu
         if address not in IMPORTS or not machine.profile.rom_library_hle:
@@ -88,20 +125,28 @@ class RomLibrary:
         self._ram(sp, 4, 'stack')
         destination, source, count = (cpu.reg(n) for n in range(3))
         if not count:
-            self._fail('zero-count import contract is unproved')
+            self._zero_copy(operation, caller, destination, source, sp)
         size = count * (2 if operation == 'move16' else 1)
-        self._ram(destination, size, 'destination')
+        # Even a no-op retains the conservative destination backing/lifetime
+        # guard. It never reads or writes that destination byte.
+        guarded_size = size or 1
+        self._ram(destination, guarded_size, 'destination')
         # Imported memory operations cannot overwrite their executing native
         # code, copied literal pools, or current return frame under this policy.
         from .machine import COPY_RANGES, ROM_BASE, ROM_SIZE
         for start, end in [(start, start+length) for start, _, length in COPY_RANGES] + [(sp, sp+4)]:
-            if destination < end and start < destination + size:
+            if destination < end and start < destination + guarded_size:
                 self._fail('destination overlaps live copied code/current stack')
-        if operation == 'fill8':
+        if not size:
+            pass  # The one guarded -1 sentinel is deliberately not a source.
+        elif operation == 'fill8':
             if source > 255:
                 self._fail('fill byte truncation is unproved')
         else:
-            if not (ROM_BASE <= source < ROM_BASE + ROM_SIZE and source + size <= ROM_BASE + ROM_SIZE):
+            from .flash import BASE as NOR_BASE, BANK_SIZE
+            if NOR_BASE <= source < NOR_BASE + BANK_SIZE:
+                self._nor(source, size)
+            elif not (ROM_BASE <= source < ROM_BASE + ROM_SIZE and source + size <= ROM_BASE + ROM_SIZE):
                 self._ram(source, size, 'source')
             if operation == 'move16' and (destination | source) & 1:
                 self._fail('halfword copy alignment')
@@ -119,9 +164,19 @@ class RomLibrary:
         if self.prepare(prepared['address'], 2) != prepared:
             self._fail('import context changed before completion')
         source, size = prepared['source'], prepared['size']
-        data = (bytes([source]) * size if prepared['operation'] == 'fill8'
-                else machine.read(source, size))
-        machine.memory.write_code(prepared['destination'], data)
+        from .flash import BASE as NOR_BASE, BANK_SIZE
+        if size:
+            if prepared['operation'] == 'fill8':
+                data = bytes([source]) * size
+            elif NOR_BASE <= source < NOR_BASE + BANK_SIZE:
+                # Never use the CPU's host-side raw MMIO backing for array data.
+                # The source is a read-only service transaction; it cannot change
+                # commands, advance busy work, acknowledge status or persist data.
+                data = bytes(self.nor.read(source + offset, NOR_SOURCE_READ_WIDTH)
+                             for offset in range(size))
+            else:
+                data = machine.read(source, size)
+            machine.memory.write_code(prepared['destination'], data)
         # Original callers explicitly compare status with zero. Preserve other
         # registers and flags as virtual policy; their physical clobbers are unknown.
         machine.cpu.return_call(0)
@@ -133,6 +188,9 @@ class RomLibrary:
         machine.trace('rom_hle', 'memory_import', policy=POLICY, **record)
 
     def validate_state(self):
+        from .flash import NorFlash
+        if type(self.nor) is not NorFlash or self.nor is not self.machine.flash:
+            raise ValueError('Invalid OT756 ROM HLE NOR ownership')
         if (type(self.calls) is not int or self.calls < 0 or type(self.bytes_written) is not int
                 or self.bytes_written < 0 or not isinstance(self.history, deque)
                 or self.history.maxlen != 32 or len(self.history) != min(self.calls, 32)):
@@ -143,7 +201,9 @@ class RomLibrary:
                     ('copy8', 'fill8', 'move16') or any(type(record[name]) is not int or record[name] < 0
                     for name in fields - {'operation'}) or record['status'] != 0
                     or record['size'] != record['count'] * (2 if record['operation'] == 'move16' else 1)
-                    or not 0 < record['size'] < 1 << 32
+                    or not 0 <= record['size'] < 1 << 32
+                    or record['size'] == 0 and not (record['operation'] == 'copy8'
+                        and record['caller'] == ZERO_COPY_CALLER and record['source'] == 0xFFFFFFFF)
                     or any(record[name] >= 1 << 32 for name in
                            ('destination', 'source', 'caller', 'return_address'))
                     or record['return_address'] != record['caller'] + 4):
@@ -155,4 +215,6 @@ class RomLibrary:
     def summary(self):
         return dict(policy=POLICY, enabled=self.machine.profile.rom_library_hle,
                     calls=self.calls, bytes_written=self.bytes_written, history=list(self.history),
+                    nor_source=dict(mode='idle ARRAY only', virtual_read_width=NOR_SOURCE_READ_WIDTH,
+                                    native_read_width='UNKNOWN'),
                     coverage='virtual memory contracts; missing imported instructions do not execute')

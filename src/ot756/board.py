@@ -8,6 +8,7 @@ from phoneemu.errors import Trap
 from .firmware import IMAGE_SHA256
 from .interrupts import InterruptController
 from .keypad import Keypad
+from .lcd import LCDController
 from .power import PowerControl
 from .pwm import PwmConfig
 from .serial_fifo import SerialFIFO
@@ -31,7 +32,22 @@ CLOCK_CONFIG_WRITE_SITES = {0x06000000: frozenset((0x03B38C4C, 0x03B38C5C)),
 CONFIG_READ_SITES = {0x06002024: frozenset((0x03BBA912, 0x03BBA936,
                                          0x03BBA94E, 0x03BBA966, 0x03BBA984))}
 REVISION_SITES = frozenset((0x03B4A7B2, 0x03B46868))
-POLICY = 'ot756-bounded-config-virtual-revision-clock-v2'
+PIN_MODE = 0x060080C0
+PIN_READ_SITES = frozenset((0x03B4B900, 0x03B4B922))
+PIN_WRITE_SITES = {0x03B4B90C: 6, 0x03B4B92E: 3}
+WRITE_ONLY_PIN_SITES = {0x06008058: {
+    0x03B48716: 3, 0x03BBAF7C: 3, 0x03BBAFA2: 3,
+    0x00013BFC: 0x8003, 0x00013C3A: 3,
+}}
+# Native scatter copy: this entire wrapper includes the bus-base/mask literals.
+# These are explicit source/destination extents, never a global address alias.
+COPIED_PIN_START, COPIED_PIN_RAW, COPIED_PIN_SIZE = 0x13B8C, 0xFD30E8, 0xC4
+WRITE_ONLY_PIN_GUARDS = (
+    (0x03B48700, 0x03B48730, ((0x03B48700, 0x30), (0x03B48AF4, 0xC))),
+    (0x03BBAF6C, 0x03BBAF82, ((0x03BBAF6C, 0x16), (0x03BBAF84, 8))),
+    (0x03BBAF90, 0x03BBAFC4, ((0x03BBAF90, 0x34), (0x03BBAFC4, 0xC))),
+)
+POLICY = 'ot756-bounded-config-virtual-revision-clock-pin-v5'
 
 
 class Board:
@@ -44,11 +60,15 @@ class Board:
         # expose a set/clear bitmap, but no physical reset value or clock rate.
         # This records requests only; it neither completes work nor advances time.
         self.requested_clock_mask = 0
+        # Virtual initial pin mode0, not recovered factory pin configuration.
+        # Native init/shutdown retain their conditional full stores6/3.
+        self.signal_pin_mode = 0
         self.transactions = deque(maxlen=64)
         self.interrupts = InterruptController()
         self.timers = Timers(trace=machine.trace)
         self.serial = SerialFIFO(machine)
         self.keypad = Keypad(machine)
+        self.lcd = LCDController(machine)
         self.power = PowerControl(machine)
         self.pwm = PwmConfig(machine)
 
@@ -63,14 +83,18 @@ class Board:
         if (type(getattr(self, 'requested_clock_mask', None)) is not int
                 or not 0 <= self.requested_clock_mask <= 0xFFFF):
             raise ValueError('Invalid OT756 saved requested clock mask')
+        if (type(getattr(self, 'signal_pin_mode', None)) is not int
+                or self.signal_pin_mode not in (0, 3, 6)):
+            raise ValueError('Invalid OT756 saved signal pin mode')
         allowed = {address for address in RESET_CONFIG
-                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES)
+                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES)
         if (type(self.configuration) is not dict
                 or 0x06000004 not in self.configuration
                 or any(type(address) is not int or address not in allowed
                        or type(value) is not int or not 0 <= value <= 0xFFFF
                        or address == 0x06000800 and value != 0x14
                        or address == 0x06000000 and value & 0x8000
+                       or address in WRITE_ONLY_PIN_SITES and value not in (3, 0x8003)
                        for address, value in self.configuration.items())):
             raise ValueError('Invalid OT756 saved board configuration')
         if not isinstance(self.transactions, deque) or self.transactions.maxlen != 64:
@@ -92,8 +116,57 @@ class Board:
                     (type(value) is not int or not 0 <= value < 1 << (8 * record['width']))):
                 raise ValueError('Invalid OT756 saved transaction value')
 
+    def _signal_pin_guard(self, width, *, write=False, value=None):
+        context = self.machine.context()
+        pc = context['pc']
+        sites = PIN_WRITE_SITES if write else PIN_READ_SITES
+        firmware = getattr(self.machine, 'firmware', None)
+        if (width != 2 or pc not in sites or context['state'] != 'Thumb'
+                or context['mode'] != 0x13
+                or write and (type(value) is not int or value != PIN_WRITE_SITES[pc])
+                or firmware is None or firmware.sha256 != IMAGE_SHA256):
+            raise Trap(f'OT756 unsupported signal pin configuration context width={width} '
+                       f'value={value!r}; {context}')
+        start, size = (0x03B4B854, 0xBC) if pc < 0x03B4B910 else (0x03B4B910, 0x22)
+        for address, count in ((start, size), (0x03B4BAA0, 0x14)):
+            offset = address-0x03000000
+            if self.machine.read(address, count) != firmware.data[offset:offset+count]:
+                raise Trap(f'OT756 signal pin original code/literal identity; {context}')
+
+    def _write_only_pin(self, address, width, value):
+        context = self.machine.context()
+        pc = context['pc']
+        firmware = getattr(self.machine, 'firmware', None)
+        sites = WRITE_ONLY_PIN_SITES[address]
+        if (width != 2 or type(value) is not int or pc not in sites
+                or value != sites[pc]
+                or context['state'] != 'Thumb' or context['mode'] != 0x13
+                or firmware is None or firmware.sha256 != IMAGE_SHA256):
+            raise Trap(f'OT756 unsupported write-only pin configuration {address:#010x} '
+                       f'width={width} value={value!r}; {context}')
+        if pc < 0x03000000:
+            if getattr(self.machine, 'remapped', None) is not True:
+                raise Trap(f'OT756 write-only pin copied-code lifetime; {context}')
+            spans = ((COPIED_PIN_START, COPIED_PIN_RAW, COPIED_PIN_SIZE),)
+        else:
+            original_spans = next(spans for start, end, spans in WRITE_ONLY_PIN_GUARDS
+                                  if start <= pc < end)
+            spans = tuple((start, start-0x03000000, size) for start, size in original_spans)
+        for start, offset, size in spans:
+            if (len(firmware.data[offset:offset+size]) != size
+                    or self.machine.read(start, size) != firmware.data[offset:offset+size]):
+                raise Trap(f'OT756 write-only pin original code/literal identity; {context}')
+        # This records only the native store. It does not select an LCD driver,
+        # acknowledge a transfer or authorize register readback / adjacent pins.
+        self.configuration[address] = value
+
     def read(self, address, width):
         self._record('read', address, width)
+        if self.lcd.handles(address):
+            return self.lcd.read(address, width)
+        if address == PIN_MODE:
+            self._signal_pin_guard(width)
+            return self.signal_pin_mode
         if self.keypad.handles(address):
             return self.keypad.read(address, width)
         if self.power.handles(address):
@@ -114,6 +187,18 @@ class Board:
         if address == 0x06000818 and width == 2:
             # Original 03B4873E tests bit zero separately from the startup latch.
             return self.machine.profile.reset_cause
+        if address == 0x06000000 and self.machine.context()['pc'] == 0x03BBAEA4:
+            context = self.machine.context()
+            firmware = getattr(self.machine, 'firmware', None)
+            if (width != 2 or context['state'] != 'Thumb' or context['mode'] != 0x13
+                    or firmware is None or firmware.sha256 != IMAGE_SHA256
+                    or self.machine.read(0x03BBAE9C, 0x1E) != firmware.data[0xBBAE9C:0xBBAEBA]):
+                raise Trap(f'OT756 unsupported original clock-selector read context; {context}')
+            if address not in self.configuration:
+                raise Trap(f'OT756 clock-selector configuration not initialized; {context}')
+            # Native BBAE9C extracts stored bits4..6, then interworks to original
+            # ARM STRH bus timing configuration. No ready/status bit is added.
+            return self.configuration[address]
         if address in CLOCK_CONFIG_READ_SITES:
             context = self.machine.context()
             pc = context['pc']
@@ -153,13 +238,22 @@ class Board:
             return self.configuration[address]
         # Original 03BBA8C6 performs a halfword read/modify/write on this
         # initialized pin-configuration bank. This is storage, never ready bits.
-        if 0x06008000 <= address <= 0x060080BC and address in self.configuration and width == 2:
+        if (0x06008000 <= address <= 0x060080BC and address in self.configuration
+                and address not in WRITE_ONLY_PIN_SITES and width == 2):
             return self.configuration[address]
         raise Trap(f'OT756 unimplemented MMIO read {address:#010x} width={width}; '
                    f'{self.machine.context()}')
 
     def write(self, address, width, value):
         self._record('write', address, width, value)
+        if self.lcd.handles(address):
+            return self.lcd.write(address, width, value)
+        if address == PIN_MODE:
+            self._signal_pin_guard(width, write=True, value=value)
+            self.signal_pin_mode = value
+            return
+        if address in WRITE_ONLY_PIN_SITES:
+            return self._write_only_pin(address, width, value)
         if self.keypad.handles(address):
             return self.keypad.write(address, width, value)
         if self.power.handles(address) and not (address == 0x06000800 and value == 0x14):

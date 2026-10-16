@@ -12,7 +12,7 @@ from ot756.firmware import load_ot756
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('firmware')
-    parser.add_argument('--scenario', choices=('reset', 'startup-admission', 'cold-off', 'cold-home', 'menus', 'game',
+    parser.add_argument('--scenario', choices=('reset', 'startup-admission', 'lcd-startup', 'cold-off', 'cold-home', 'menus', 'game',
         'persistence', 'lifecycle', 'all-supported'), default='reset')
     parser.add_argument('--config', help='Explicit OT-756 input/policy profile')
     parser.add_argument('--output', required=True)
@@ -33,7 +33,8 @@ def main(argv=None):
     report = dict(scenario=args.scenario, status='NOT_RUN',
                   scope='M1 original reset through verified relocation only')
     stops = {'reset': 'RUNTIME_RELOCATION', 'all-supported': 'RUNTIME_RELOCATION',
-             'startup-admission': 'STARTUP_ADMISSION', 'cold-off': 'POWER_OFF', 'cold-home': None}
+             'startup-admission': 'STARTUP_ADMISSION', 'lcd-startup': 'LCD_STARTUP_FRAME',
+             'cold-off': 'POWER_OFF', 'cold-home': None}
     if args.scenario in stops:
         arguments = [args.firmware, '--headless', '--fresh-nvram', '--output', str(output),
                      '--max-quanta', str(args.max_quanta)]
@@ -42,6 +43,8 @@ def main(argv=None):
             arguments += ['--stop-at', requested]
         if args.config is not None:
             arguments += ['--config', args.config]
+        if args.scenario == 'lcd-startup':
+            arguments += ['--lcd-capture']
         summary_path = output / 'summary.json'
         previous_summary_time = summary_path.stat().st_mtime_ns if summary_path.is_file() else None
         status = launch(arguments)
@@ -59,12 +62,18 @@ def main(argv=None):
                 'Native no-admitted-source cold shutdown only; no ordinary power-key shutdown claim')
             if not passed:
                 report['reason'] = summary.get('result', 'Requested boundary not observed')
+        if args.scenario == 'lcd-startup':
+            captured = summary.get('lcd_capture', {}).get('status') == 'CAPTURED'
+            report.update(scope='Original-reset LCD startup frame under virtual projection; no Home/task-dispatch pass',
+                          status='PASS' if passed and captured else 'BUDGET_EXHAUSTED' if status == 2
+                          else 'STOPPED' if status == 130 else 'FAIL',
+                          capture=summary.get('lcd_capture'))
         if args.scenario == 'cold-home':
             report.update(status='BUDGET_EXHAUSTED' if status == 2 else 'STOPPED' if status == 130 else 'FAIL',
                           scope='Native startup/Home acceptance; Home is not yet validated', blocked_milestone='M2',
                           reason=summary.get('result', 'Native startup has not reached Home'))
         if args.scenario == 'all-supported':
-            report['not_run'] = ['startup-admission', 'cold-off', 'cold-home', 'menus', 'game', 'persistence', 'lifecycle']
+            report['not_run'] = ['startup-admission', 'lcd-startup', 'cold-off', 'cold-home', 'menus', 'game', 'persistence', 'lifecycle']
     else:
         report['reason'] = 'Native route not implemented or validated; reset success cannot satisfy it'
     output.mkdir(parents=True, exist_ok=True)

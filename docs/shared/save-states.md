@@ -14,8 +14,14 @@ The original external firmware is still required when loading a state.
 
 The OT-756 diagnostic driver has its own version-2 adapter and no window or
 five-slot controls. Its tested scope includes reset/scatter, pending NOR/serial/
-cold-OFF preparation, guarded memory-import policy/history, physical contacts
-and stored board configuration. Active menus and gameplay remain unverified.
+cold-OFF preparation, guarded memory-import policy/history and NOR source
+ownership, physical contacts, stored board configuration and LCD controls/wire
+capture. LCD state includes raw 16-bit or packed 18-bit GRAM cells with parallel
+format tags, the logical cursor, projection validity and an incomplete paired
+sample/entry. Restore retains that pending half without completing a pixel;
+host image output and firmware caches are reconstructed rather than archived.
+Active menus and gameplay remain unverified. LCD policy identity is checked
+before live replacement; older projection policies are incompatible.
 Version-1 OT-756 diagnostic states are incompatible. OT-specific application and peripheral examples
 below describe OT-715. See [OT-756 scope](../devices/alcatel-ot756/README.md).
 

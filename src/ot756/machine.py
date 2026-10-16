@@ -11,6 +11,7 @@ from .board import Board, POLICY as BOARD_POLICY
 from .firmware import VECTOR_OFFSET, load_ot756
 from .profile import OT756Profile
 from .flash import BASE as NOR_BASE, BANK_SIZE as NOR_SIZE, NorFlash
+from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import RomLibrary
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
@@ -22,7 +23,7 @@ COPY_RANGES = ((0, 0xC00000, 0x4F4), (0x033C9958, 0xFF731C, 0x5260),
 CLEAR_RANGES = ((0x033C12E0, 0x033C12FC), (0x032A680C, 0x033C12E0),
                 (0x03000000, 0x0329BC18), (0x32E3C, 0x3AABC), (0x600, 0x2FB4))
 MILESTONES = ('RESET_VECTOR', 'RESET_HANDLER', 'RUNTIME_RELOCATION', 'KERNEL_ENTRY',
-              'STARTUP_ADMISSION', 'POWER_OFF')
+              'STARTUP_ADMISSION', 'LCD_STARTUP_FRAME', 'POWER_OFF')
 
 
 class OT756Machine(CoreMachine):
@@ -68,7 +69,7 @@ class OT756Machine(CoreMachine):
         self.rom_library = RomLibrary(self)
         if self.profile.hold_startup_contact:
             self.board.keypad.set_contact(4, 2, True)
-        for base, size in ((0x06000000, 0x10000), (0x02400000, 0x1000), (0x02480000, 0x1000)):
+        for base, size in ((0x06000000, 0x10000), (0x02400000, 0x1000), (LCD_DATA_BASE, LCD_DATA_SIZE)):
             self.map_device(base, size, self.board, 'OT756 strict board I/O')
         self.uc.hook_add(UC_HOOK_CODE, self._instruction)
         self.cpu.enable_exception_vectors()
@@ -90,6 +91,26 @@ class OT756Machine(CoreMachine):
         return super().device_write(device, address, size, value)
 
     def _instruction(self, uc, address, width, data):
+        if (address == 0x03B4B532 and not self.milestones.get('LCD_STARTUP_FRAME')
+                and self.board.lcd.registers.get(7) == 0x37
+                and self.board.lcd.gram_written_count == 128*160):
+            lcd = self.board.lcd
+            if (self.cpu.cpsr & 0x3F != 0x33 or width != 2
+                    or self.last_instruction != (0x03B4B4E2, 2)
+                    or not all(self.milestones.get(name) for name in
+                               ('RUNTIME_RELOCATION', 'KERNEL_ENTRY', 'STARTUP_ADMISSION'))
+                    or lcd.projection_issue is not None or lcd.registers.get(5) != 0x1230
+                    or lcd.registers.get(0x16) != 0x7F00 or lcd.registers.get(0x17) != 0x9F00
+                    or self.u32(0x55B0) != 0x03BBBC4C or self.u32(0x0315F670) != 0x02FFDD80
+                    or self.read(0x55BA, 2) != b'\0\0' or self.read(0x031683A7, 1) != b'\1'
+                    or any(self.read(start, size) != self.firmware.data[start-0x03000000:start-0x03000000+size]
+                           for start, size in ((0x03B4B4B2, 0x84), (0x03B4B77C, 0x0C),
+                                               (0x03BBAE7C, 0x20)))):
+                raise Trap('OT756 native LCD startup-frame boundary guard failed')
+            self.mark('LCD_STARTUP_FRAME', evidence='native panel-on retirement and complete native-written GRAM',
+                      projection='virtual logical RGB565; physical panel wiring unknown', **self.context())
+            if self.pending and self.pending[0] == 'stop':
+                return
         if address == 0x03B427B0 and self.board.power.phase == 'off':
             if (self.cpu.cpsr & 0x3F != 0x33 or width != 2
                     or self.read(address, 2) != self.firmware.data[0xB427B0:0xB427B2]):
@@ -258,6 +279,7 @@ class OT756Machine(CoreMachine):
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
                     power=self.board.power.summary(),
                     pwm=self.board.pwm.summary(), board_policy=BOARD_POLICY,
+                    lcd=self.board.lcd.summary(),
                     storage=dict(path=str(self.flash.path), read_only=self.flash.read_only,
                                  writes_supported=True, native_settings_verified=False,
                                  completed_operations=self.flash.completed_operations,

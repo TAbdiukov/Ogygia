@@ -87,9 +87,12 @@ low handler on entry.
 The kernel entry at `0x03B7FC50` first walks the relative constructor table
 at `0x03C014C8` through `0x03B7FA10`. This table has two relative offsets
 then zero. The kernel later calls context creation candidate `0x03B80FD8`
-and loops through dispatcher candidate `0x03B8057C`. Their call instructions
-are confirmed; initialized-context construction and actual native dispatch
-must be observed separately before passing the scheduler milestone.
+and later loops through idle hook `0x03B8057C`. Binary checking resolves that
+hook to a single `BX lr` callback, so its invocation is not dispatch evidence.
+Actual context selection and ARM register restoration are described in
+[native context evidence](native-contexts.md). Initialized-context construction
+and actual native dispatch must still be observed separately before passing
+the scheduler milestone.
 
 ## Native copy and clear tables
 

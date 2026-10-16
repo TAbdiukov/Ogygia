@@ -4,8 +4,10 @@
 
 This is an **incomplete instruction-level bring-up**, not a playable phone port.
 Original reset, scatterload/clear, banked stack initialization and entry to the
-native kernel execute on the shared ARM/Thumb engine. Native Home, task dispatch,
-LCD output, interactive input, games and settings persistence have not passed.
+native kernel execute on the shared ARM/Thumb engine. Original startup now
+produces a headless LCD capture of the ALCATEL logo through native display
+instructions and an explicit virtual logical projection. Native Home, task
+dispatch, interactive input, games and settings persistence have not passed.
 The supplied decompiler C is investigation evidence only; it is never compiled.
 The original ROM contains the identified GulosTale MIDlet and executable frame,
 input and cleanup callbacks; native VM/game execution remains NOT_RUN.
@@ -39,6 +41,28 @@ Exit 1 is a diagnostic, 2 is budget exhaustion, and 130 is interruption.
 all copied ranges and native clear ranges before later setup changes them.
 `KERNEL_ENTRY` denotes entry only, not initialized tasks or scheduler dispatch.
 
+For the native startup LCD frame, save this explicit JSON profile outside
+committed inputs, for example as `C:\external-config\ot756-startup.json`:
+
+```json
+{"machine":"alcatel-ot756","startup_latch":16,"hold_startup_contact":true,"counter_ticks_per_opportunity":32}
+```
+
+Then run the named capture gate:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_ot756_milestones.py $env:OT756_FIRMWARE --scenario lcd-startup --config C:\external-config\ot756-startup.json --output artifacts/devices/alcatel-ot756/lcd-startup --max-quanta 10000
+```
+
+This scenario enables LCD capture and stops at `LCD_STARTUP_FRAME`; inspect
+`lcd.png`, `summary.json`, `run-manifest.json` and `milestone-report.json` under
+the selected output folder. The 32 raw ticks per returned CPU opportunity are
+virtual diagnostic timing. The startup contact is held through native checks
+and released at observed admission. The captured pixels come from original
+instructions; logical LCD wrapping and RGB channel projection remain virtual
+policy, with physical panel orientation/wiring UNKNOWN. This gate establishes
+the startup frame, not Home or interactive menus.
+
 The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `rom_library_hle`,
 `virtual_revision_id`, `hold_startup_contact`, `startup_latch`,
 `reset_cause` and `counter_ticks_per_opportunity`; unknown fields and wrong types fail. The default quantum is
@@ -70,7 +94,7 @@ observed instructions and hardware facts.
 
 ## Controls and host features
 
-Only headless diagnostics are exposed. Window/LCD, interactive host keys, direct
+Only headless diagnostics and native LCD captures are exposed. A window, interactive host keys, direct
 typing, SIM, audio, AT, radio and ordinary power-key shutdown are unavailable.
 The cold no-admission shutdown route and a polling-only contact matrix are
 implemented separately. AT channel discovery
@@ -85,7 +109,7 @@ language instructions, Cyberpoint option or media paths are imported.
 | Serial transport | Guarded native channel-1 TX loop with delayed virtual completion and discarded RX tokens | Physical protocol/peer and actual reply bytes |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
-| Display/input | Polling contact matrix and guarded startup-contact release observer | LCD capture/window, keypad IRQ acknowledgement and interactive menus |
+| Display/input | Guarded virtual LCD probe, native startup capture, tagged 16/18-bit GRAM with virtual logical projection; polling contacts and native startup admission | Window, keypad IRQ acknowledgement and interactive menus; physical panel wiring |
 | SIM/audio/AT/radio/typing | Clear unavailable behavior; no AT channels | All handset service routes |
 
 The independent default storage identity is `ot756.nv` under the selected output
@@ -104,8 +128,10 @@ It does not manufacture successful native filesystem initialization.
 
 The model owns a version-2 adapter for diagnostic save/load through the shared
 state container. It covers CPU banks, mapped RAM, remap phase, pending NOR,
-committed sectors, import history, pending serial/power work, physical contacts
-and current board state; host hooks are reconstructed.
+committed sectors, import history, pending serial/power work, physical contacts,
+LCD controls/wire history, raw 16/18-bit cells and format tags, logical cursor,
+projection validity, pending paired sample and current board state; host hooks
+are reconstructed. Restoring a partial pixel pair does not complete its transfer.
 Original protected NOR/calibration bytes and policy
 identity are checked before accepting a replacement. Coverage before/after
 scatterload does not establish save/load during native menus or gameplay.
@@ -115,7 +141,8 @@ scatterload does not establish save/load during native menus or gameplay.
 Use `scripts/validate_ot756_milestones.py` with `--scenario reset` and a named
 `--output` folder for a repeatable M1 gate. `startup-admission` accepts the
 explicit `--config` profile documented in [startup inputs](startup-inputs.md);
-`cold-off` checks the separate default no-admission shutdown route.
+`cold-off` checks the separate default no-admission shutdown route. `lcd-startup`
+checks the original startup frame with the explicit profile above.
 `all-supported` currently runs only
 that reset scenario and explicitly lists later scenarios as NOT_RUN.
 `cold-home` runs until the current diagnostic/budget and reports failure until
@@ -129,8 +156,10 @@ depend on neither the supplied C nor the external vector scanner.
 
 Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
 or wrong image fails. The focused HLE checkpoint configures the locally
-available LG and OT-715 images as well as OT-756. The operator requested no full
-rerun. Remaining conditional skips
+available LG and OT-715 images as well as OT-756. The current named changed-module
+and selected shared batch passed 593 cases; six separate native blit fixtures
+passed. The operator postponed full regressions for this checkpoint and the
+next milestone. Remaining conditional skips
 cannot establish coverage of their skipped scenarios.
 See [milestones and validation](status.md) for exact commands, results and blockers.
 
@@ -144,12 +173,14 @@ and read that setting natively. No successful procedure is claimed today.
 
 - [Reset, vectors and mapping](reset-evidence.md).
 - [Resource ABI and native record inventory](resources.md).
+- [Native bootstrap context observations and current append blocker](native-contexts.md).
 - [Bundled GulosTale identity and original VM callbacks](games-evidence.md).
 - [IRQ gate and owned causes](irq-evidence.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).
 - [Unbacked library target and mapping audit](mapping-blocker.md).
 - [Guarded virtual memory imports](rom-library.md).
 - [Bounded serial and board configuration](serial-evidence.md).
+- [Additional native configuration and LCD dependencies](board-config.md).
 - [Native startup-contact admission and cold OFF](startup-inputs.md).
 - [Milestones, tests and current blocker](status.md).
 - [Shared device contracts](../../shared/device-contracts.md).

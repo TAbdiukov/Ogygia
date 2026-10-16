@@ -17,7 +17,7 @@ mixer and expose their implemented native AT channel through shared endpoints.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original reset/relocation, kernel entry and guarded memory-import HLE for one exact external image | Incomplete port; explicit `--machine alcatel-ot756 --headless`; Home, LCD/input, gameplay and persistence unverified |
+| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original reset/relocation, startup-contact admission and native startup LCD capture with virtual logical projection for one exact external image | Incomplete port; explicit `--machine alcatel-ot756 --headless`; Home, task dispatch, interactive input, gameplay and persistence unverified |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and [OT current status](OT715_STATUS.md) distinguish supported routes,
@@ -41,6 +41,10 @@ Filenames and extensions do not select a device. Model/profile selectors must
 agree. The exact supported OT-756 image requires explicit `--machine alcatel-ot756`
 and headless diagnostics; selecting it as another device fails. The local SIM is
 absent by default for LG/OT-715; `--sim` inserts it before boot.
+
+The [OT-756 guide](docs/devices/alcatel-ot756/README.md) provides the explicit
+startup-input JSON and named `lcd-startup` capture command. That route captures
+the original ALCATEL startup frame headlessly; it does not establish native Home.
 
 Source setup requires 64-bit Python 3.11+:
 

@@ -11,16 +11,126 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Guarded virtual memory-import HLE passes the missing-library calls. Original resource `1A` open/get/close and startup-contact admission execute natively. Powered startup currently stops on an unmodeled halfword read of `0x0600D800` at `0x03B706F8`. Physical library backing remains UNKNOWN. |
-| M3 | NOT PASSED | Counted gate/IRQ endpoint fixtures; native scheduling/timer wakeup not yet validated. |
+| M2 | IN PROGRESS / BLOCKED | Native resource `1A` open/get/close, startup admission and LCD initialization pass under guarded memory-import HLE. A bounded NOR ARRAY source is supported; the latest run stops at an unproved zero-length append contract, original caller `03B72A38`, LR `03B72A3D`. Physical library backing remains UNKNOWN. |
+| M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
-| M4–M6 / G2 | NOT_RUN | Native Home, LCD, interactive menus and gameplay are not supported. |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
+| M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Selected software family/volume and durable NOR primitives implemented; native settings commits and independent cold-reader proof unresolved. |
-| M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts and stored configuration; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
+| M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | Foundation wheel/debug-package checks are historical. Current HLE packaging is recorded below; complete handset acceptance and G3 have not passed. |
 
-## Guarded-HLE checkpoint
+## Current LCD-startup checkpoint
+
+The executable/test fingerprint is
+`aaef77e86ce2cffcf1423eb37f83c6a382c24cf7800c2ede0a9a9eb6544f4bc7`.
+Documentation revisions are recorded separately. With all three external images
+configured, the changed-module and selected shared-device batch was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_signal_config.py tests/test_ot756_pwm.py tests/test_ot756_clock_control.py tests/test_ot756_lcd.py tests/test_ot756_lcd_state.py tests/test_ot756_lcd_capture.py tests/test_ot756_milestone_tool.py tests/test_ot756_rom_library.py tests/test_ot756_machine.py tests/test_ot756_serial_state.py tests/test_ot756_startup_lifecycle.py tests/test_device_definitions.py tests/test_memory_alias.py tests/test_machine_selection.py --junitxml=artifacts/shared/ot756-port/lcd-startup-checkpoint-focused.xml
+```
+
+Result: **593 passed**, 189.99 seconds. The capture/state/milestone checks are
+included in this count. Separately, `tests/test_ot756_lcd_native.py` passed
+**6 cases**, 29.47 seconds, with `OT756_FIRMWARE` configured. Those controlled
+fixtures seed original reset and then enter original blit APIs with synthetic
+pixels; they validate wire packing, not native Home or an additional boot route.
+The 67 LCD unit cases are included in the 593-case batch. These are scoped
+checks, not the full repository suite. The operator explicitly postponed full
+regressions for **this checkpoint and the next milestone**; G1/G2/G3 remain
+unpassed and no absence-of-regression claim is made.
+
+The named original-reset acceptance command was:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_ot756_milestones.py $env:OT756_FIRMWARE --scenario lcd-startup --config artifacts/devices/alcatel-ot756/phone-startup-inputs.json --output artifacts/devices/alcatel-ot756/lcd-startup-checkpoint --max-quanta 10000
+```
+
+The explicit JSON profile selects `startup_latch=16`,
+`hold_startup_contact=true`, and `counter_ticks_per_opportunity=32`; see the
+[reproducible guide](README.md). `LCD_STARTUP_FRAME` is **PASS**, exit zero at
+the requested stop: 2,069 quanta, 2,069,000 requested instructions and 2,060,456
+pre-instruction entries. Completed instructions remain unmeasured. Original
+instructions initialize the selected profile, write all 20,480 logical cells
+and retire display-on. The live `lcd.png` is 128×160 with seven colors, showing
+the ALCATEL startup wordmark and URL. Its SHA-256 is
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+Logical coordinates and RGB channel projection are explicit virtual policy;
+physical panel wiring/orientation remain UNKNOWN. No GUI replacement or Home
+screen is supplied. Fresh storage has no completed NOR writes or pending operation.
+
+The passive `m3-context-observation-002/` continuation reaches the same startup
+frame, then stops diagnostically after 2,494,000 requested instructions and
+2,423,059 entries. The copied import PC is `0x00010E8E`, LR `0x03B72A3D`,
+SP `0x291C`, CPSR `0x33`; `r0=0x030025D4`, `r1=0x030025D0`, `r2=0`.
+The original BL is at `0x03B72A38`. This checkpoint has no implemented contract
+for that zero-length append. Only bootstrap-current publication at `0x03B80138` was observed:
+TCB `0x1A3C` has zero saved SP/stack base, with no initialized application
+frame, enqueue, dispatch or trampoline event. See [native contexts](native-contexts.md).
+This is the current blocked M2/M3 boundary, not a completed scheduler milestone.
+
+The current wheel was built using `pip wheel . --no-deps --no-build-isolation
+--no-index --no-cache-dir`, installed into a separate ignored prefix and run
+from outside the checkout in Python isolated mode. It has 198 members,
+186 project Python files, six data files and all 17 OT-756 modules; all audited
+member bytes match the source/metadata and no forbidden inputs were included.
+All 53 loaded project modules came from the installed prefix. The installed
+original-reset route independently reaches `LCD_STARTUP_FRAME` with the same
+work counts and PNG hash. The 638,911-byte wheel SHA-256 is
+`8eecebcf51aa41d7de8bcf17072fe713491d8ecf6b8723d606c558b46fe08565`.
+Reports are under `artifacts/shared/ot756-port/lcd-startup-wheel/` and
+`artifacts/devices/alcatel-ot756/installed-lcd-startup-checkpoint/`.
+An ignored audit initially expected an all-white frame; its expectation was
+corrected against the already completed native run, without rerunning the guest.
+A current frozen-executable build and full suite are **NOT_RUN**.
+
+## Earlier board and LCD continuation
+
+The runs and counts in this section precede the current checkpoint above.
+
+After checkpoint `66bbc25`, bounded D800/C0, display-pin and clock-selector
+configuration lets original startup reach the LCD probe. See
+[board configuration](board-config.md) for exact instruction guards, virtual
+initial fields and the separate focused checks. These register endpoints retain
+native writes; they generate no readiness or task result.
+
+`LCDController` supplies a virtual `0x0773` probe response only at the original
+guarded probe and records bounded controls/raw wire traffic. Native instructions
+select the real profile, run its initialization state machine, set the full
+128×160 window, transfer 10,240 words (20,480 halfword bus samples), and call
+the original panel-on helper. The native entry word is `0x1230`. The full
+stream contains 29 distinct words and 1,579 nonwhite samples; its retrospective
+virtual projection shows the ALCATEL startup logo and URL. The earlier claim
+of a uniform white clear incorrectly generalized from the bounded white tail.
+This is startup evidence, not Home. Physical panel identity, orientation,
+wrapping and color wiring remain unresolved; logical projection is virtual
+policy cross-checked against controlled original blits. See [LCD evidence](resources.md).
+
+The later `hle-lcd-enable-resume/` run stops at copy8 source `0x0281FFF8`,
+length 8, destination `0x29A4`, copied Thumb BX `0x10E8E`, LR `0x13AAF`,
+SP `0x2934`, CPSR `0x33`. The memory HLE deliberately rejected bus-owned NOR
+sources under its first policy; it did not read dummy mapped bytes or modify
+the destination. The run has 2,235,000 requested instructions and 2,226,371
+observed entries, exit 1; its source fingerprint is
+`871d28c54d0c9dd36afae5d5f76256e65ab21ca866a7c512d14da55b65c0e580`.
+This is an M2 continuation with a diagnostic stop, not a completed milestone.
+
+LCD unit checks passed **46 cases**. The integration/archive command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_lcd_state.py tests/test_ot756_machine.py::test_external_state_roundtrip_and_foreign_identity_rejection tests/test_ot756_machine.py::test_external_malformed_board_and_core_archives_reject_before_session_change --junitxml=artifacts/shared/ot756-port/lcd-state-focused.xml
+```
+
+It passed **13 cases**, 18.35 seconds, before the later display-on context
+extension (the 46 unit cases cover that extension). State configuration includes
+LCD and revised board/PWM policies; older incompatible diagnostic states reject
+before live replacement. No full suite was run.
+
+## Earlier guarded-HLE checkpoint
+
+The following results describe earlier executable trees, not the current LCD checkpoint.
 
 The main focused executable/test checkpoint fingerprint is
 `a8a66d869d158cc434530e4e34153f3a67b270febead159bf7f333e6f85d6168`.
@@ -76,7 +186,7 @@ resource startup and stored PWM configuration. It stops strictly on
 `LDRH [0x0600D800]`, PC `0x03B706F8`, LR `0x03B706F7`, SP `0x2A24`,
 CPSR `0x33`, after 1,441,000 requested instructions and 1,431,940 observed
 instruction entries. These are not completed-instruction or clock measurements.
-The current M2 stop is preserved rather than supplied a whole-aperture zero.
+That M2 stop was preserved rather than supplied a whole-aperture zero.
 
 Equal-prefix held/released-contact runs have identical banked CPU, mutable RAM,
 board time and instruction-prefix hashes before the first native sense read.
@@ -96,7 +206,7 @@ NOR. The wheel/member-content audit found no supplied firmware/C, private
 inputs, dumps, states or credentials. Its SHA-256 is
 `ad4fbfb877b3ffe65ffc27b7645e72c6a065e1f375e20966bec06ca22e296411`.
 Reports are in `artifacts/shared/ot756-port/wheel-admission-checkpoint/`.
-This validates the installed diagnostic route only. A current frozen-executable
+This validates that installed diagnostic route only. A then-current frozen-executable
 build and full suite are **NOT_RUN**.
 
 After the `stop_at` repair, a fresh wheel and isolated installation repeated
@@ -290,10 +400,11 @@ factory clock rates, electrical reset values or physical remap control.
 Banked stacks are installed by original instructions. IRQ exceptions use native
 vectors; no host handler invocation or scheduler replacement is installed.
 
-LCD output and interactive host input remain unavailable. Binary evidence establishes
-128×160 software geometry, original parameter records, halfword control/pixel
-accesses, 32-bit bulk transfers and the startup contact table; it does not establish controller selection, pixel
-wrapping/color order, a framebuffer or physical key labels. A polling-only
+Headless startup LCD capture is available from accepted native wire writes.
+The virtual `0x0773` probe selects the original profile; controlled native blits
+validate 16-bit and paired 18-bit packing. Logical wrapping and RGB channel
+projection remain explicit virtual policy, with physical wiring/orientation
+UNKNOWN. Interactive host input and physical key labels remain unresolved. A polling-only
 contact matrix and native startup admission/release are separately validated.
 The selected revision ID, preserved clock/PWM fields, serial token completion
 and cold-OFF preparation delay are explicit virtual policies; see
@@ -327,5 +438,5 @@ Factory fields are present. No synthetic factory data, manufactured resource
 handles, GUI replacement, scheduler HLE or task/GUI function replacement exists.
 NOR program/erase is restricted to the binary-derived software volume and
 owned commands; code/metadata remain protected. Manufacturer/CFI identity remains
-unresolved. LCD dialect, wrapping/color order and physical key labels remain
-unresolved despite binary-confirmed port widths and contact table data.
+unresolved. The selected LCD dialect and packing have bounded native validation;
+physical wrapping/color wiring and key labels remain unresolved.

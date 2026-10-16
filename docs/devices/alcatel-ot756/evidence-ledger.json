@@ -147,6 +147,86 @@
       "source": "startup-inputs.md; ignored hle-investigation/pwm-evidence.json",
       "runtime_context": "Original B70714 validity logic and B3BCD6 fade caller consume low10 duty/period values; native B4B854 reads original resource1B09",
       "limitations": "Physical divider meaning, pin wiring and luminance UNKNOWN. Stored configuration is not a live LCD/backlight capture or animation milestone"
+    },
+    {
+      "claim": "Original D800 control retains software enable independently of requested clock11, with resource1B0A supplying the bound/flag",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "source": "board-config.md; ignored hle-investigation/d800-pin-config-evidence.json and hle-signal-config-resume manifests",
+      "runtime_context": "Halfword0600D800; native B706EC setter and B7069C control, B3BDB0 ramp; resource1B0A runtime02FFE72A/raw7FE72A byte9=40; original reset records D800=0040 after admitted startup",
+      "limitations": "PWMv2 initial0 is virtual policy. Over-bound duty leaves stored bit15 set before native clock11 clear; physical waveform/frequency/polarity UNKNOWN. Original reset is not a task, Home or settings pass"
+    },
+    {
+      "claim": "Native pin-mode code tests low3bits of060080C0 and conditionally stores6 during initialization or3 during cleanup",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "source": "board-config.md; ignored hle-investigation/d800-pin-config-evidence.json",
+      "runtime_context": "Halfword reads B4B900/B4B922 and stores B4B90C=6/B4B92E=3; independent Board.signal_pin_mode field; native accepted-startup continuation passes initialization",
+      "limitations": "Initialmode0 is virtual policy; physical reset and alternate mode4 meaning UNKNOWN. Savedmode restricted0/3/6; no neighboring aperture or clock11 requirement"
+    },
+    {
+      "claim": "Original display configuration stores8058=3 and reads the already-initialized clock selector before a native ARM halfword bus-timing store",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "source": "board-config.md; ignored hle-investigation/pin8058-clock-selector-evidence.json and hle-display-pin-resume manifests",
+      "runtime_context": "Tree02c651cb2ab7a7c09d521ab087562c39aa915d008e69afd061ff983685676dd9; exact halfword8058 sites B48716/BBAF7C/BBAFA2; BBAEA4 reads00000 bits4..6, native Thumb/ARM interworking stores200C=04A8 for selector4/argument0;162focusedcases pass with11 controlled instructionfixtures",
+      "limitations": "Boardv4 adds no readback or initial8058value; transfer8003/copied contexts remain strict. First LCD selectorwrite02400000=0 stops atBBAF5E/LRBBAFAD/SP2A14/CPSR33 after1449quanta; exit1, no LCD/Home/dispatch pass. Virtual input/time/HLE policies remain active"
+    },
+    {
+      "claim": "Original reset executes native LCD initialization and emits a nonuniform 128x160 startup frame through native wire writes",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE",
+      "source": "resources.md; ignored hle-lcd-control-resume/run-manifest.json and summary.json; hle-investigation/lcd-endpoint-contract.json",
+      "runtime_context": "Tree16a52c8b77aceb90df532a17f436548100463ef671c782b8926d63a9dd8bb5e1; one virtual0773 ID read,42 selector/40 control writes,10240 original word writes =20480 halfword bus samples; full immutable trace has29 word values/9370 wordsFFFFFFFF/1579 nonwhite samples; entry1230/window7F00,9F00/cursor0; next strict selector7 at03BBAE82",
+      "limitations": "Physical panel identity/orientation/wrap/channel wiring UNKNOWN. Corrects earlier uniformwhite assumption extrapolated from final128-record ring; first nonwhite sample7099 at02483774/ARMPC10AA8. Retrospective virtual projection shows ALCATEL startup artwork, not Home/task dispatch; separate synthetic calibration is a fixture."
+    },
+    {
+      "claim": "Original display-on callback writes selector7 then profile+22 OR0x33 as halfword control traffic",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE",
+      "source": "resources.md; raw[BBAE7C,BBAE98) with literalBBAE98; tests/test_ot756_lcd.py",
+      "runtime_context": "Native caller03B4B4E1 reached selector store03BBAE82; data store03BBAE92 yields0037 for first native profile. Original-reset calibration setup later observes post-display-on epilogue03B4B532 after native000055BB retirement. Complete body/literal identity remains guarded.",
+      "limitations": "Stored control only; physical display-enable effect and later native continuation are separate evidence. No projected pixels or manufactured readiness."
+    },
+    {
+      "claim": "Original cursor/blit API emits exact RGB565 and paired6:6:6 source order, inclusive windows and stride skipping",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; CONTROLLED_NATIVE_ROUTINE_FIXTURE",
+      "source": "resources.md; tests/test_ot756_lcd_native.py; ignored lcd-pixel-calibration/report.json and wire.jsonl",
+      "runtime_context": "Original-reset seed initializes native driver, then manual03B4B536(x,y)/03B4B60A(source,width,height,stride_pixels,stack_format_flag) uses synthetic source and isolatedSP/sentinel. RGB565:128x160=20480samples,36x3stride40=108,unaligned36x2stride40=72,odd35x2stride36=70 at1030/1230; paired666:36x3=216samples at9230,35x2=140 at9030. Six optional standalone native API fixtures pass with external image only; no ignored capture/C/scanner dependency.",
+      "limitations": "Manual native API entry is not a boot/Home/UI result. No graphics routine is replaced. Native source/packing/window traffic is confirmed; physical panel internal auto-increment/wrap/orientation/channel wiring remain UNKNOWN. Earlier ignored calibration records retain their own source identities."
+    },
+    {
+      "claim": "LCD logical GRAM preserves validated16/18-bit native samples with format tags and withholds incomplete or unvalidated images",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "MODEL_POLICY; FIXTURE",
+      "source": "resources.md; src/ot756/lcd.py; tests/test_ot756_lcd.py and test_ot756_lcd_native.py",
+      "runtime_context": "ot756-lcd-0773-gram565-666-virtual-rgb-v3 stores rawu16 RGB565 orpacked18-bit666 with parallel None/16/18 tags, virtual x-first inclusive wrap and c0/c1/c2-to-RGB. Complete20480-cell content exports RGB; pending paired halves withhold it. Invalid window/cursor retains rawcapture and invalidates once; validated format switches preserve known cells.67 component+6 external original-API checks passed.",
+      "limitations": "Virtual orientation/channel mapping and probe0773 are not recovered factory hardware. Unwritten cells never become an exported synthetic background. Physical scanout/blanking/timing and native Home/task dispatch remain unproved; no GUI or renderer replacement."
+    },
+    {
+      "claim": "Original reset reaches guarded LCD_STARTUP_FRAME and exports the complete native ALCATEL startup image",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE; INSTALLED_WHEEL_NATIVE_RUN_WITH_HLE",
+      "source": "status.md; ignored lcd-startup-checkpoint and installed-lcd-startup-checkpoint manifests",
+      "runtime_context": "Executable/test fingerprint aaef77e86ce2cffcf1423eb37f83c6a382c24cf7800c2ede0a9a9eb6544f4bc7; original reset with source16, held startup contact and32 virtual raw ticks/opportunity;2069000requested/2060456pre-instruction entries; native panel-on retirement at03B4B532; all20480cells written;128x160PNG SHAa5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d matches installed wheel",
+      "limitations": "Native startup logo is not Home, regular task dispatch, animation or gameplay. Physical LCD wiring/scanout and missing ROM backing remain UNKNOWN; virtual reset, HLE, revision, time, serial and logical RGB projection policies remain active. No manually entered routine or manufactured screen in these two reset runs."
+    },
+    {
+      "claim": "Original copied byte-copy caller13AAA reads lower NOR array metadata through the owned flash endpoint",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE",
+      "source": "rom-library.md; native-contexts.md; ignored m3-context-observation-002/m3-observer.json",
+      "runtime_context": "Before HLE preparation at10E8E/LR13AAF: source0281FFF8,length8,destination29A4; caller rawFD3006 matches original; live NorFlash owner, idleARRAY, no command phase/address, pending operation or unfinished bus write. Native reset continuation subsequently passes the call.",
+      "limitations": "Missing imported body does not execute. Source byte reads are virtual policy, not recovered hardware access width. No command/status bypass, time advance or persistence operation; native settings durability remains NOT_RUN."
+    },
+    {
+      "claim": "Native table-growth copy can have zero records and an absent old-pointer sentinel; a separate append-tail zero copy is the latest strict stop",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "source": "rom-library.md; native-contexts.md; ignored hle-investigation/zero-copy-table-routes/evidence.json and m3-context-observation-002 manifests",
+      "runtime_context": "Original03B729F6 unconditionally copies4*N from record pointer; N0/sourceFFFFFFFF matches guarded frame allocation. Later03B72A38 reaches10E8E/LR03B72A3D/SP291C/CPSR33,r0030025D4,r1030025D0,r20 after2493quanta/2423059entries. Only bootstrapTCB publication observed before stop.",
+      "limitations": "Policyv3 implements only first sentinel zero no-op; append/deletion suffix routes are not implemented at this checkpoint. No zero-length data/cache transaction, native allocator replacement or generic successful getter. M2/M3 remain incomplete."
     }
   ]
 }

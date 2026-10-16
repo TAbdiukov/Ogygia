@@ -9,7 +9,7 @@ installed. This model-owned HLE supplies three bounded memory contracts inferred
 from original callers. Missing imported instructions do not execute.
 
 `ot756.rom_library.RomLibrary` implements policy
-`ot756-memory-imports-thumb-status-v1`. Profile setting `rom_library_hle` defaults
+`ot756-memory-imports-thumb-status-nor-array-zero-v3`. Profile setting `rom_library_hle` defaults
 to `true`; setting it to `false` restores the strict missing-target stop. The
 policy and setting form part of OT-756 state compatibility.
 
@@ -78,11 +78,57 @@ operations snapshot the source before writing, preserving halfword overlap;
 executable RAM writes use the shared translation-invalidation facility.
 Returning zero while preserving other registers, flags and banked state is
 conservative **virtual policy**. Physical scratch-register changes, flag effects,
-failure statuses and timing remain **UNKNOWN**. Zero-count calls are rejected.
+failure statuses and timing remain **UNKNOWN**. Zero-count calls are rejected
+except for the individually guarded table-growth caller described below.
 No clock calibration, IRQ-gate
 effect or scheduler operation is attributed to these imports.
 
 ## Observed continuation and remaining imports
+
+The first policy admitted only ordinary RAM and original upper-ROM copy
+sources. After native LCD initialization, copied caller `0x13AAA` (raw
+`0xFD3006`) calls the same original copy veneer with source `0x0281FFF8`,
+length 8, and destination `0x29A4`. Its original Thumb BL returns to `0x13AAF`.
+This new source route is **CONFIRMED — BINARY / NATIVE_RUN under virtual board
+and HLE policies**; the absent helper's physical read widths remain **UNKNOWN**.
+
+The revised policy permits a bounded source in the existing lower NOR bank
+only when the captured `NorFlash` object is exactly the machine's owned flash,
+with the supported image/baseline, idle ARRAY mode, no command phase/owner,
+no pending operation (including suspended erase), and no unfinished bus write.
+Completion rechecks these conditions before any destination write. Every byte
+comes through `NorFlash.read(address, 1)`, including committed deltas; raw mapped
+MMIO bytes are never substituted. Width 1 is **virtual source-read policy**,
+not a claim about unavailable imported instructions. The helper issues no NOR
+write, time advance, status acknowledgement or persistence operation.
+
+The captured NOR reference participates in state ownership validation. A status,
+busy, suspended, foreign or changed-before-completion source fails atomically.
+The source bank ends at `0x03000000`; that exclusive end is independently valid
+main RAM and must follow the ordinary RAM path rather than be misclassified
+as a NOR boundary failure. Evidence and focused guard results remain ignored
+under `hle-investigation/nor-array-source/`.
+
+**CONFIRMED — BINARY / NATIVE_RUN under virtual board and HLE policies:**
+the subsequent original-reset continuation reaches byte-copy caller
+`0x03B729F6`, returning to `0x03B729FA`, with `r2=0` and the absent old-table
+sentinel `r1=0xFFFFFFFF`. Original routine `[0x03B72978,0x03B72B18)` loads the
+copy length as four times its native record count, source from the old-table
+pointer, and destination from its allocation result at `[SP+4]`. It issues the
+copy unconditionally, then skips freeing the sentinel and publishes the new
+pointer itself. This caller does not consume the helper's return value.
+
+Policy v3 permits a zero-byte no-op only for this exact original caller and
+sentinel. It verifies the complete routine and literals, a bounded aligned
+native record containing pointer `0xFFFFFFFF` and count zero, a bounded stack
+frame whose allocation cell equals the destination, and the existing RAM/code
+lifetime guards. The no-op accesses neither source nor destination data and
+does not invoke a zero-length memory read, write or cache invalidation. Status
+zero and register preservation remain **virtual policy**; allocation and pointer
+publication execute as native instructions. All other zero-count calls remain
+unsupported. Its zero-byte history record is accepted only for this original
+caller/sentinel relationship; later native record updates do not invalidate
+that historical event. Controlled tests are distinct from the native reset run.
 
 **CONFIRMED — CONTROLLED NATIVE_RUN UNDER HLE:** first-fill probes returning
 zero, one or the destination produced the same checked RAM and subsequent

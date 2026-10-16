@@ -16,6 +16,7 @@ class ClockMachine:
         data[0xBB9066:0xBB9068] = bytes.fromhex('8882')
         data[0xB7563C:0xB7563E] = bytes.fromhex('0880')
         data[0xFD59DC:0xFD59DE] = bytes.fromhex('1880')
+        data[0xBBAE9C:0xBBAEBA] = bytes(range(0x1E))  # Synthetic identity fixture.
         extra_code = {0x03B38C30: '9988', 0x03B2BD0E: '8188',
                       0x03B38C44: '9880', 0x03B2BD16: '8180',
                       0x03B38C4C: '1880', 0x03B38C5C: '1a80'}
@@ -32,6 +33,7 @@ class ClockMachine:
         self.live_code.update({pc: data[pc-0x03000000:pc-0x03000000+2]
                                for pc in CONFIG_READ_SITES[0x06002024]})
         self.live_code.update({pc: bytes.fromhex(code) for pc, code in extra_code.items()})
+        self.live_selector_code = bytes(data[0xBBAE9C:0xBBAEBA])
         self.pc, self.cpsr = 0x03BB904A, 0x33
         self.remapped = True
         self.events = []
@@ -44,6 +46,8 @@ class ClockMachine:
                     state='Thumb' if self.cpsr & 32 else 'ARM', lr=0x03B75637, sp=0x2A34)
 
     def read(self, address, size):
+        if address == 0x03BBAE9C and size == 0x1E:
+            return self.live_selector_code
         assert size == 2
         return self.live_code[address]
 
@@ -285,3 +289,30 @@ def test_unimplemented_power_command_reports_original_transaction_context(clock_
     assert '0x06000800' in message and 'width=2' in message and 'value=0x10' in message
     assert str(0x03B4279A) in message and 'Thumb' in message and "'mode': 19" in message
     assert 0x06000800 not in clock_board.configuration
+
+
+def test_original_clock_selector_consumer_reads_initialized_storage_only(clock_board):
+    board = clock_board
+    board.machine.pc = 0x03BBAEA4
+    with pytest.raises(Trap, match='not initialized'):
+        board.read(0x06000000, 2)
+    board.machine.pc = 0x03B38C4C
+    board.write(0x06000000, 2, 0x646)
+    board.machine.pc = 0x03BBAEA4
+    assert board.read(0x06000000, 2) == 0x646
+    assert board.read(0x06000000, 2) == 0x646
+    assert board.timers.elapsed_ticks == 0 and board.interrupts.causes == 0
+
+
+@pytest.mark.parametrize('changed', ('width', 'mode', 'image', 'code'))
+def test_original_clock_selector_read_requires_complete_native_routine(clock_board, changed):
+    board = clock_board
+    board.configuration[0x06000000] = 0x646
+    board.machine.pc, width = 0x03BBAEA4, 2
+    if changed == 'width': width = 4
+    elif changed == 'mode': board.machine.cpsr = 0x32
+    elif changed == 'image': board.machine.firmware.sha256 = '0'*64
+    else: board.machine.live_selector_code = b'\x00'*0x1E
+    with pytest.raises(Trap, match='clock-selector read context'):
+        board.read(0x06000000, width)
+    assert board.configuration[0x06000000] == 0x646

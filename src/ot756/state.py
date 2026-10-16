@@ -7,7 +7,8 @@ MODEL, VERSION = 'alcatel-ot756', 2
 CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Board',
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
-           'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig')
+           'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
+           'ot756.lcd.LCDController')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before',), 'NorFlash': ('path', 'read_only', '_baseline')}
 
 
@@ -25,11 +26,13 @@ def configuration(machine):
     from .keypad import POLICY as KEYPAD_POLICY
     from .power import POLICY as POWER_POLICY
     from .pwm import POLICY as PWM_POLICY
+    from .lcd import POLICY as LCD_POLICY
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
-                coverage='reset-scatter-memory-imports-strict-board-v2', gate_policy=IRQ_POLICY,
+                coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
                 serial_policy=SERIAL_POLICY, board_policy=BOARD_POLICY,
-                keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY)
+                keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
+                lcd_policy=LCD_POLICY)
 
 
 def before_save(machine):
@@ -108,6 +111,10 @@ def after_load(machine):
         raise ValueError('OT756 PWM configuration ownership mismatch')
     machine.board.pwm.firmware = machine.firmware
     machine.board.pwm.validate_state()
+    if machine.board.lcd.machine is not machine:
+        raise ValueError('OT756 LCD probe ownership mismatch')
+    machine.board.lcd.firmware = machine.firmware
+    machine.board.lcd.validate_state()
     if machine.startup_contact_phase not in ('unused', 'held', 'released-native-admission') or (
             (machine.startup_contact_phase != 'unused') != machine.profile.hold_startup_contact):
         raise ValueError('OT756 saved startup-contact ownership mismatch')
