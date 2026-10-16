@@ -1155,3 +1155,36 @@ is unchanged. Artifacts remain ignored under `m3-context-observation-025/`.
 The351 focused checks pass on the same tree; full regressions are deferred and
 current packaging/Home/game/settings remain unpassed. No source/test change or
 rerun of025 repairs the archived observer evidence.
+
+## Original-reset observation 026
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** unchanged fingerprint
+`ad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa`
+continues original reset with fresh writable NOR/source16/contact/32virtualticks
+and60,000 requested quanta. The351 focused checks are prior unchanged-code
+evidence, not rerun. Nine8001 stages now include the corrected entry-38 wait
+boundary; no barrier return is observed.025 and its error remain unchanged.
+Archived026 observer17f9fc764a03de1a866e77c94e0bab93f45ee989a57be1c734bb9b67b4133184
+adds only bounded8002 progress counters/addresses, without filenames.
+
+Six8002 slot selectors0..5 each return1.5,898 record-copy candidates/helper
+returns,120 resolver entries,42 sampled known outer returns and77 preceding
+returns not sampled establish bounded native progress. Final`active_resolver`
+may already have returned through an unsampled caller; it is not a live lease
+or proof of120 completed calls. Captured bound77/maxindex76/maxrewrites0
+are observations, not a complete filesystem/resource catalogue.
+
+Whole026 is **FAILexit1** at originalSTRH0600D018=1, PC03B5E38E,
+LR03B5E389/SP03157F78/CPSR33/currentTCB23FC8002. Separate programmer/store
+candidates see counter976416; finalcounter976448/gatedepth1/IRQcauses0.
+This is the first observed timer-control transaction, not proof of meaning,
+arming, expiry or native wakeup.40 actualfirstentry+next and47 noninitial
+resumes+next remain; no IRQ/generated-RAM execution is observed.
+
+All1,665 events fit below4,096 with zero observer errors. Work30,514returnedQ/
+30,522,000requested/10,377,903entries;imports23,366calls/978,336bytes.
+Fresh writable NOR has0completed/no pending/delta,logo unchanged. Artifacts
+remain ignored under`m3-context-observation-026/`. M3 is partial at this strict
+endpoint; full regressions remain deferred/current packaging NOT_RUN and no
+Home/game/settings pass follows. A timer endpoint is a future implementation,
+not part of these unchanged-code results.

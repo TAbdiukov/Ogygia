@@ -7,8 +7,9 @@ execute/command view at `[0x02EC0000,0x03000000)`, backed by original raw
 `[0x6C0000,0x800000)`. Its size is `0x140000` bytes(1.25MiB), equivalent to
 320 backend pages. The existing lower bank and writable user-volume bounds
 are unchanged. No physical alias, missing0400library mapping or RAM allocation
-is added. Focused v5 checks pass351 cases/zero skips. Native025 reaches eight accepted8001 boundaries but exhausts its guest work
-budget; one passive wait-guard error prevents a whole-route observer pass.
+is added. Focused v5 checks pass351 cases/zero skips. Native026 accepts nine8001 stages including the corrected wait boundary,
+then stops at the first strict D018 write. Earlier025 budget/error evidence
+remains unchanged.
 
 ## V5 virtual permission contract
 
@@ -79,6 +80,39 @@ bridges, top-boundary NOR+RAM rollback across direct CPU stop/exception/budget,
 foreign lease/owner isolation, pending-state rejection, canonical entire-tail
 archive validation and old-policy rejection. This is selected regression
 coverage; full regressions remain deferred. Original-reset025 results are recorded below.
+
+## Original-reset026: corrected wait and bounded filesystem progress
+
+Evidence-only continuation026 uses unchanged code fingerprint
+`ad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa`
+with a60,000-quanta budget. The351 focused checks are reused unchanged-code
+evidence; they were not rerun. Archived observer SHA-256 is
+`17f9fc764a03de1a866e77c94e0bab93f45ee989a57be1c734bb9b67b4133184`.
+All nine8001 stages, including the corrected entry-38 barrier-wait guard,
+are accepted with zero observer errors. No8001 barrier return is observed.
+This separate run does not repair or relabel025's archived error.
+
+Worker8002 records six slot selectors0..5 and six native returns1,5,898 record
+copy candidates plus native helper returns,120 resolver entries and42 sampled
+known outer returns.77 preceding returns were not sampled. The final field
+named `active_resolver` may already have returned through an unsampled caller;
+it is not a live lease or proof that120 resolver calls completed. Bounded
+samples show count bound77/maxindex76/maxrewrites0. Only counters/addresses
+are captured, with no filenames or inferred IRQ/wakeup causality.
+
+Whole026 is **FAIL /exit1** at original halfword write0600D018=1,
+PC03B5E38E/LR03B5E389/SP03157F78/CPSR33, currentTCB23FC/worker8002.
+The programmer/store candidates see counter976416; final counter976448 and
+native gate depth1. This establishes the strict transaction context, not
+recovered D018 control meaning, timer arming, expiry or IRQ. Natural IRQ/causes
+remain0.40 first-entry-plus-next and47 resumed-plus-next paths remain observed.
+
+All1,665 events fit below4,096 with zero observer errors. Work is30,514 returned
+quanta/30,522,000 requested instructions/10,377,903 entries; imports23,366calls/
+978,336bytes. NOR has0 completed operations/no pending/delta and logo is
+unchanged. Artifacts remain ignored under `m3-context-observation-026/`.
+M3 is partial at the unimplemented timer-control transaction. No full regression,
+new tests, packaging, Home/game/settings or complete wait-route claim follows.
 
 ## Original-reset025: accepted8001 stages and preserved observer error
 

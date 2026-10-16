@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BUDGET_EXHAUSTED | Run025 accepts eight8001 entry/list/heap/barrier stages, with a preserved passive wait-SP prediction error. Guest and observer CLI exit2 on budget; the passive error is separate.43 initializedTCBs/67 runnablepub/84 queue/42 creator returns/40 entry+next/47 noninitial resumes; no naturalIRQ/wakeup or generated-RAM entry.1,648 events below4,096; no strict hardware blocker is established. |
+| M3 | PARTIAL / BLOCKED | Unchanged-code026 accepts nine8001 stages including corrected barrier wait;8002 records six selector returns and bounded filesystem progress. WholeFAILexit1 at unimplemented halfwordD018=1/03B5E38E.40 first-entry+next/47 noninitial resumes; no naturalIRQ/arming/wakeup proof.1,665 events below4,096, zero observer errors. Earlier025 budget/error remains preserved. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains unproved. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -20,6 +20,29 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Native026 unchanged-code continuation
+
+The [protected-tail contract](flash-execute.md#original-reset026-corrected-wait-and-bounded-filesystem-progress)
+records a separate run from original reset on unchangedad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa.
+The351 focused checks were not rerun. Corrected8001 barrier-wait SP-38 passes;
+nine stages are accepted with no barrier return. Previous025/error is unchanged.
+
+Worker8002 selectors0..5 each return1;5,898 record-copy candidates/helper
+returns,120 resolver entries,42 sampled known returns and77 preceding returns
+not sampled show bounded native progress. `active_resolver` is not a live lease:
+its final call may already have returned at an unsampled caller. Bound77,
+maxindex76/maxrewrites0 are observed; this does not prove120 complete calls.
+
+Whole026 is **FAILexit1** at halfword0600D018=1, PC03B5E38E/LR03B5E389/
+SP03157F78/CPSR33/TCB23FC8002. Counter976416 at store candidate,976448
+final, gate1/IRQ0 do not establish timer semantics, arming or expiry.40 first
+entries and47 resumes continue; all1,665 events fit below4,096 with zero errors.
+Work30,514returnedQ/30,522,000requested/10,377,903entries;imports23,366/
+978,336bytes. NOR has no completed/pending operation or delta;logo unchanged.
+See [native026](native-contexts.md#original-reset-observation-026).
+M3 remains partial at the unresolved transaction; no test/full-regression/
+packaging/Home/settings acceptance is added.
 
 ## V5 protected-tail execution checkpoint
 

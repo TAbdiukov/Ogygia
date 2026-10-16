@@ -619,6 +619,14 @@
       "source": "flash-execute.md; native-contexts.md; status.md; ignored m3-context-observation-025/",
       "runtime_context": "Unchangedad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa. Eightaccepted8001stagesentry/PUSH/frame/listinit/selflinks/listreturn/heapreturn/barrier.43initializedTCBs/67pub/84queue/42creatorreturns/39selectors/87switches/40firstentry+next/47noninitialresume+nextacross31contexts.1648events<4096.29992returnedQ/30000000requested/10303240entries;22878imports934598bytes.",
       "limitations": "Guest/runmanifest/observerdocument/observerCLIBUDGET_EXHAUSTEDexit2;outertool1isindependentlyreproducedPowerShellstatuspropagation,notobservercausality. SeparatepassiveSPguarderrorB7FCB8(actualentry-38from20+18,predicted-40). Archiveunchanged,eightstagesnotwholewaitPASS. TerminalPC16122/LR16123/SP3157D78/CPSR33afterHLEcopy31609A0←3048DC8/5C,notprovedblocker/wait. IRQcauses/entries0,nogeneratedRAMentry;resumesnotIRQcausality,M3PARTIAL/BUDGET_EXHAUSTED. NOR0complete/pending/delta/logo unchanged. Observer23b86e2a6d797585d1d1568f899b845d982918f9bb4812fcd01122f77b14274f.351focusedPASSsamecode,fullregressiondeferred/currentpackagingNOT_RUN/Homegamesettingsunproved."
+    },
+    {
+      "claim": "Unchanged-code026 accepts corrected8001 wait and bounded8002 filesystem progress before the first D018 control write",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "flash-execute.md; native-contexts.md; status.md; ignored m3-context-observation-026/",
+      "runtime_context": "Unchangedad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa/351priorfocusedchecksnotrerun. Nine8001stagesacceptedincludingcorrectedentry-38wait,nobarrierreturn.8002selectors0..5eachreturn1;5898recordcopycandidates+helperreturns;120resolverentries/42sampledknownreturns/77precedingreturnsnotsampled,bound77/maxindex76/maxrewrites0.1665events<4096/0errors,40firstentry+next/47noninitialresume+next.30514returnedQ/30522000requested/10377903entries;23366imports978336bytes.",
+      "limitations": "Whole026FAILexit1STRH0600D018=1atB5E38E/LRB5E389/SP3157F78/CPSR33/TCB23FC8002. Candidatecounter976416/final976448/gate1,IRQcausesentries0donotproveD018meaning/arming/expiry/wakeup. Finalactive_resolverfieldmayalreadyhavereturnedunsampled;notliveleaseor120completionproof. No filenames/completecatalogue/generatedRAM/Home. NOR0complete/pending/delta/logo unchanged. Observer17f9fc764a03de1a866e77c94e0bab93f45ee989a57be1c734bb9b67b4133184;025errorunchanged. M3partial/strictendpointunimplemented/fullregressionsdeferred/currentpackagingNOT_RUN."
     }
   ]
 }
