@@ -668,6 +668,22 @@
       "source": "nor-byte-tail.md; native-contexts.md; status.md; ignored m3-context-observation-028/",
       "runtime_context": "Unchanged1a519c409ea36cb1bdea6e9bdcd1f41509be49fab82497b53fd69ba9f4d68f81/196selectedPASS. Sevencandidate/virtualeffect/originalmerge/countsource/40/data/POPeach1,0errors. ActualpayloadF7/copySHA256dade76be69ddd41bcd87549bcb2a494f1e668cfa67d63b2468f109d4caeff2d7/allocation55C/pointersconfirmed. Original40/data1417at2E30DBC,pending3ticks→complete1/status80/ARRAY/nativePOPreturn0. Deltaonebyte1F→17sector49,hash4ff3440a7a42212b51c580bf81cf884b784e8c74804dc11d6ec16d05e4f2be4b.Separateread-onlyhostprocessreopensonlyunchangeddelta,noCPU/state,confirms1F14→1714/neighbor14.1713events<4096;30532returnedQ/30541000requested/10393873entries;23370imports978409bytes.",
       "limitations": "WholeFAILexit1newThumbLDRH3C54A/8BC9/address300608F/width2/LR3B70347/SP314DCD8/CPSR20000033;newloadnotexecuted. Bootfilesystemmetadataisnotsettings;nativereply/queueretirement/nativeNOR-onlycoldrestartunproved.41firstentry+next/49resumes+next/90switches,IRQentriescauses0;faralarmstillarmedgen1/final977024,logounchanged. Observere6813a7724639570a0ca0cd3fb71b420fddac8c167e8d7b23e8dc0e7dda92dc5. M3partial/M7notpassed/Home/game/settings/fullregressions/currentpackagingunpassed/deferred."
+    },
+    {
+      "claim": "V2 distinguishes one discarded odd-prefix lane from an actual consumed payload byte under live native queued-write ownership",
+      "confidence": "TENTATIVE",
+      "evidence_kind": "BINARY; MODEL_POLICY; FIXTURE; CONTROLLED_ORIGINAL_UNLOCK_AND_WRITER; SAVE_RESTORE",
+      "source": "nor-byte-tail.md V2; src/ot756/nor_byte_tail.py; tests/test_ot756_nor_packed_write.py; originalcopied3C54A/3C580/nativebulkcallerchain",
+      "runtime_context": "Policyot756-owned-nor-byte-lanes-v2 retains57Acount1tail andadds54Ar1virtual0deadprefix/580r1actualpayloadbyte;onlyoddoperandsassisted/alignedLDRHnative. FullS224/ancestorchain/currentTCBprofile100A;H=headL.blockA,Q=A8,B=A18,operation2/8/count-even2..FFEE/liveallocatedrequest+nodeslots/descriptor/globalbounds/code/NORguards;positiveoddprogress/remainingandhelperLRs. NoQEF/prefix/pastfinalpayloadpaddingread. Typedprepare/applyrevalidation;retiredscalarsuseimmutablegeometry,noexpiredRAM. Nativecommands/polls/returns/queueunchanged.",
+      "limitations": "PhysicaloddLDRHUNKNOWN/UNPREDICTABLE;twodifferentexplicitvirtualpolicies,notgenericzero/statussuccess. Initial171167P4F0skip111.56sd42f172c5dd5701e679446b2d5c889d13878b2fb4b0728b7c8fe60278fa74196preserved. WrongprefixfixtureCPSR20000033→33assertion/commentonly;productiona79cafdf3b9948e10f32384035fdfcd52eb59020a70c793c29528f82096fd1a3unchanged. Affected53P0skip19.32sfinalec42463c36d7a6017df190d922fcafc0c387018cde749d33e8f1bd8b44cec02c;118byte-identicalriskcasesprior-treeonly,nosinglefinal171PASS/fullsuite. Syntheticqueue/unlock/fullwriterfixturedoesnotprovenativereceive/retirement/settings."
+    },
+    {
+      "claim": "Original-reset029 completes the owned packed writer then rejects a new count1 marker caller before further assistance",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "nor-byte-tail.md; status.md; native-contexts.md; ignored m3-context-observation-029/",
+      "runtime_context": "Unchangedec42463c36d7a6017df190d922fcafc0c387018cde749d33e8f1bd8b44cec02c. FullS224/liveH30058E8/head300265C→A3006078/Q3006080/B3006090/countA/op2/target2E30DC7;allocatedrequestcap28class4/nodecap10class0/headers/descriptors/classowners/poolboundsconfirmed. Prefix1/payload5virtualeffects,originalprefix1/payload5/lastmask1/countsource6/40-data6/POPreturn1. TotalNORcomplete7/pendingNone/deltaTRUE.1752events<4096/0errors;30544returnedQ/30553000requested/10400485entries;23370imports978409bytes.",
+      "limitations": "WholeFAILexit1new3C57A/CPSR33/LR3B70347/SP314DCD8count1mode1/source314DD9C/target2E30DBCbutbyteF1+savedancestor3B6DF55;retained7F/F7/B6DEC3frameguardrejectsbeforeLDRHorassist. Tailcandidates2/effects1;alleffects7. NoqueueRETIRE/reply/nativecoldrestart/Home/settings/M7pass;bootmetadataonly.41firstentry+next/49resumes+nextacross32/90switches,IRQcausesentries0/faralarmarmedgen1/final977408/logounchanged. Observer48fe98b909c224babbb8255756c1ebab66cffd221c1631b95a14e44231c3bdf1. Fullregressionsdeferred/currentpackagingNOT_RUN;prior028hostreopenisnot029nativecoldboot."
     }
   ]
 }

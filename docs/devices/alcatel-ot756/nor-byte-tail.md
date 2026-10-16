@@ -1,4 +1,10 @@
-# NOR one-byte tail: scoped compatibility boundary
+# NOR byte-tail compatibility boundaries
+
+The validated v1 checkpoint below covers only3C57A/count1. The implemented v2
+extension at the end has separate validation; it does not expand the scope
+of the196 selected checks or original-reset028. Sections through028 retain
+their v1 policy/hashes. Current v2/native029 completes the bulk writer, then
+fails at a different count1 caller/payload rejected by the retained guard.
 
 This OT-756-owned compatibility contract addresses one original copied
 ThumbLDRH at0003C57A. It does not relax the shared ARM7 odd-halfword boundary,
@@ -153,3 +159,140 @@ imports23,370calls/978,409bytes.41 first entries plus next and49 noninitial
 resumes plus next remain unchanged, with no natural IRQ/causes or transformed
 overlay entry. The far alarm remains armed generation1/finalticks977024;
 logo is unchanged. See [native028](native-contexts.md#original-reset-observation-028).
+
+## V2: discarded prefix versus consumed payload byte
+
+Addresses, field offsets, byte sizes and request-count bounds in this section
+are hexadecimal; validation/event totals remain decimal.
+
+**CONFIRMED — NATIVE RUN WITH HLE / STRICT STOP:**028 reaches another
+original ThumbLDRH at3C54A/opcode8BC9, effective0300608F,
+CPSR20000033/LR03B70347/SP0314DCD8. It stops before this load; the v1
+assist does not authorize it. The complete selected copied routine has the
+runtime identity captured separately in028, but the forthcoming bulk-call
+frame, queue and live allocation ownership have not yet been captured there.
+
+**CONFIRMED — BINARY:**3C54A feeds a lane that original3C552/554 erase
+with ORFF. A temporaryr1=0 for that one prefix load is therefore a selected
+**TENTATIVE virtual policy** with no prefix-byte read. This differs from3C580:
+its loaded low byte survives3C584/586/588 and contributes actual program data.
+The selected580 policy reads the one currently owned payload byte into
+r1; it cannot substitute0, ignore data, read an odd halfword's padding, or
+report that the original LDRH executed. Both policies preserve CPSR and every
+other register while resuming the original next instruction.
+
+Policy`ot756-owned-nor-byte-lanes-v2` retains the original count1/3C57A
+route and adds two typed kinds, `odd-target-prefix-discard` and
+`odd-buffer-payload-byte`, in the same prepare/apply API. Only odd operands
+enter those contracts; aligned instances execute their original LDRH normally.
+The existing image/copy/allocation/current-TCB/profile/stack/idle-NOR guards
+remain. New original receiver/router/queue code and copied[14C6C,14D2C) also
+have exact byte identities; no queue/task or NOR service is replaced.
+
+The bulk call requires a full0x224-byte task-stack frame with saved native
+returnsB70347/B702B7/B6DEFD/B6FD79/B7F3D7/B6F121. Initial buffer B0,
+original even count n(2..FFEE), request Q and original odd target T are checked
+against their separate saved offsets and current source/remaining fields.
+The live handle H is loaded through03161594; its signatures/outstanding count
+and head link select node L, with L.block=A, Q=A+8 and B0=A+18. Native request
+length must be10+n and operation2 or8. The existing live pool validator checks
+allocated A capacity for18+n bytes and allocated node capacity forC bytes,
+profile-derived slots, descriptor/global bounds, allocated bits and shared
+next-header metadata. Their full capacities/metadata exclude the task stack,
+TCB, handle/controller globals and copied code. The assist reads only the
+consumed request header through Q+D; Q+E/F remain opaque and unread.
+
+Prefix admission requires zero progress, B=B0, remaining=n and current target
+T-1, with the original B70347 return/register path and already formed first
+payload lane. Payload admission requires positive odd progress c=n-remaining,
+odd remaining, B=B0+c/current targetT+c and original helper return3C7E9 or
+3C89B. It reads actual byte[B] forr1 and, only while remaining>1, checks the
+already formed upper lane against byte[B+1]. The remaining1 route reads no
+byte beyond its final payload. Prepare/apply revalidate these live fields and
+typed packet before CPU mutation. Original request and current halfword target
+must both fit the verified writable volume.
+
+Retired journal entries retain typed kind/progress/owner scalars and immutable
+pool-slot capacity relationships; they never reopen expired frame, allocation,
+queue or payload leases. V1 archives reject under the new policy. No host NOR
+program/status/completion, reply, queue retirement, allocation or native return
+is authorized. The shared CPU odd-halfword boundary stays strict elsewhere.
+
+Source/test read-only review is clear. Existing v1 production/test hashes,
+196 selected passes, seven028 observations, one
+boot-metadata delta and host-only reopen retain their original identities and
+limitations; none proves the new prefix/payload paths or native settings.
+
+### V2 focused validation and preserved fixture correction
+
+Initial`nor-byte-lanes-v2-focused-001` records **167 PASS /4 FAIL /0 SKIP**
+among171 cases,111.56pytest seconds, on unchanged fingerprint
+`d42f172c5dd5701e679446b2d5c889d13878b2fb4b0728b7c8fe60278fa74196`.
+The four failures are the new hypothetical-prefix fixture's expected CPSR:
+original3C560/562 count-update shifts leave carry0, yielding33 rather than
+the asserted20000033. Only that assertion and its instruction-rationale comment
+change; production remains SHA-256
+`a79cafdf3b9948e10f32384035fdfcd52eb59020a70c793c29528f82096fd1a3`.
+
+Affected`nor-byte-lanes-v2-affected-002` then passes **53 cases /0 FAIL /
+0 SKIP**,19.32pytest seconds(20.10host), on unchanged final fingerprint
+`ec42463c36d7a6017df190d922fcafc0c387018cde749d33e8f1bd8b44cec02c`.
+Final packed-test SHA-256 is
+`905afd859061958d4c6092db2271286f722e957e350f1ab7f4bc1e10aa9d9e2f`.
+The118 other cases pass on the prior tree with byte-identical source/test
+files:62 retained-tail,36 machine and20 lifecycle. They are not rerun on the
+final tree; there is no single final171-pass or full-suite claim. Initial
+FAIL artifacts remain intact.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_byte_tail.py tests/test_ot756_nor_packed_write.py tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py --junitxml=artifacts/shared/ot756-port/nor-byte-lanes-v2-focused-001.xml -q
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_packed_write.py --junitxml=artifacts/shared/ot756-port/nor-byte-lanes-v2-affected-002.xml -q
+```
+
+The53 affected checks include no-prefix/Q-padding reads, real consumed-byte
+effects, original merge equivalence, typed live ownership/TOCTOU, aligned
+native bypass and state/reset policy. A synthetic queue/pool fixture executes
+the original unlock and complete odd10-byte writer through six original NOR
+programs/POP; it deliberately leaves the request linked/outstanding. That is
+controlled instruction coverage, not native receive/reply/queue retirement,
+boot or settings persistence. Native029 supplies separate evidence below.
+
+### Original-reset029 scoped bulk completion
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** unchanged final
+fingerprintec42463c36d7a6017df190d922fcafc0c387018cde749d33e8f1bd8b44cec02c
+captures a real0x224 frame and live queue/pool ownership. H030058E8 points to
+head node0300265C; node.block is A03006078, Q03006080 and initial payload
+B03006090. The allocated request has capacity28/class4, its node capacity10/
+class0, original count0A/operation2 and odd target02E30DC7. Captured native
+descriptor/class-owner/header/shared-next-header/bounds values agree with the
+original immutable geometry. No fabricated heap, queue or source data is used
+in this reset run; the Q+E/F padding is not read by these assists or snapshots.
+
+One prefix and five payload candidates each complete their separate virtual
+CPU effect. Original instructions perform one prefix merge, five payload
+merges/one last-byte mask, six count/source updates and six program40/data
+sequences. The original writer POP returns0 atB70346. Including the preceding
+count1 program, seven NOR operations complete with no pending operation and a
+delta file. This is boot metadata, not a settings change. Writer return alone
+does not establish queue retirement/reply, native cold restart or M7 acceptance.
+
+Whole029 remains **FAILexit1** at3C57A/ThumbSVC/CPSR33,
+LR03B70347/SP0314DCD8. The new candidate still has count1/mode1,
+source0314DD9C/odd operand0314DD9D and target02E30DBC, but its mask byte is
+F1 and saved ancestor return atSP+64 is03B6DF55. The retained path permits
+only7F/F7 under ancestorB6DEC3; its frame guard rejects this new marker caller
+before the original LDRH or another assist executes. The journal remains seven
+effects: one earlier tail, one prefix and five payloads. No new marker policy
+is implied.
+
+All1,752 detailed events fit below4,096 with zero observer errors. Archived
+observer SHA-256 is
+`48fe98b909c224babbb8255756c1ebab66cffd221c1631b95a14e44231c3bdf1`.
+Work30,544returnedQ/30,553,000requested/10,400,485entries;
+imports23,370calls/978,409bytes.41 first-entry-plus-next paths and49 resumes
+plus next across32 contexts remain unchanged; IRQ/causes0, far alarm still
+armed/finalticks977408 and logo unchanged. See
+[native029](native-contexts.md#original-reset-observation-029). M3/Home/game/
+settings/full regression/current packaging acceptance remains unpassed/deferred.

@@ -1276,3 +1276,51 @@ Work30,532 returned quanta/30,541,000 requested instructions/10,393,873
 pre-instruction entries; imports23,370calls/978,409bytes. Logo is unchanged.
 Artifacts remain ignored under`m3-context-observation-028/`; M3/Home/game/
 settings/current packaging/full regression acceptance remains unpassed/deferred.
+
+## Original-reset observation 029
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** unchanged final
+fingerprint`ec42463c36d7a6017df190d922fcafc0c387018cde749d33e8f1bd8b44cec02c`
+uses [v2 owned NOR byte lanes](nor-byte-tail.md#v2-discarded-prefix-versus-consumed-payload-byte).
+The53 affected cases pass/0SKIP/19.32s on that tree;118 unchanged risk cases
+pass on the prior tree. Initial171=167PASS/4FAIL/0SKIP111.56s remains
+preserved; only a wrong expected prefix-merge CPSR/comment changed, with no
+production change. This is not one final171-pass or full-regression run.
+
+Passive captures establish the full0x224-byte native frame, actual handle
+H030058E8/head node0300265C→A03006078, Q03006080, B03006090,
+count0A/operation2/original target02E30DC7. Request capacity0x28/class4
+and node capacity0x10/class0 match live allocated-bit/shared-next-header tags,
+descriptors, class-owner pointers and pool bounds. Q+E/F padding is not read;
+snapshot fields are bounded ownership data rather than a payload dump.
+
+One prefix and five payload candidates each yield a separate virtual CPU
+effect, followed by one prefix/five payload merges, one last-byte mask, six
+count/source updates, six native program-command/data pairs and original POP
+return0 at03B70346. Including the earlier count1 write, the native NOR completes
+seven operations, no operation remains pending and a delta is present. The
+host supplies no program/status/return or request retirement. Boot metadata
+durability primitives do not establish a native settings change or M7. Native
+reply/queue retirement and native NOR-only cold restart remain unproved;
+028's host-only reopen belongs to its separate earlier delta.
+
+Whole029 is **FAILexit1** on a new marker candidate at3C57A, CPSR33,
+LR03B70347/SP0314DCD8. Count1/mode1/source0314DD9C/odd operand0314DD9D/
+target02E30DBC match earlier geometry, but current byteF1 and saved ancestor
+return03B6DF55 atSP+64 differ from the retained7F/F7/B6DEC3 contract. The
+frame guard stops before the original LDRH or another assist. There are two
+tail candidates and only one completed tail effect; total effects remain
+seven(one tail/one prefix/five payload). The terminal snapshot captures the
+new consumed fields without authorizing another marker path.
+
+Counts remain43 initializedTCBs/68 runnable publications/84 ready entries
+(one head/83 tail)/42 creator returns/40 selectors/90 switch-restore paths.
+41 first entries plus next execute;49 noninitial resumes plus next occur across
+32 contexts. Natural IRQ entries/causes stay0; the far alarm remains armed
+generation1/finalcounter977408 and transformed-overlay RAM entry is unobserved.
+All1,752 events fit below4,096 with zero observer errors. Archived observer
+SHA-256 is`48fe98b909c224babbb8255756c1ebab66cffd221c1631b95a14e44231c3bdf1`.
+Work30,544returnedQ/30,553,000requested/10,400,485 pre-instruction entries;
+imports23,370calls/978,409bytes. Logo is unchanged. Artifacts remain ignored
+under`m3-context-observation-029/`. M3 stays partial/blocked, with Home/game/
+settings/current packaging/full regression acceptance unpassed/deferred.

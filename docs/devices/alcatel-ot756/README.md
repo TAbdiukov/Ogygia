@@ -16,8 +16,8 @@ both wrapper returns complete. Native8001 entry/list/heap/barrier stages are
 observed. A separate corrected-observer run accepts its barrier wait and bounded
 8002 filesystem progress. Native027 completes seven original alarm-programming
 stages under explicit virtual policy, then8002's initializer returns/barrier entry;
-then028's scoped dead-load assist lets original NOR instructions complete one
-boot-metadata program/delta. A different odd halfword load remains diagnostic.
+then029's scoped byte-lane assists let original NOR instructions complete seven
+boot-metadata programs/delta. A new count1 marker caller/payload remains diagnostic.
 The prior budget run and its observer error remain preserved; no boot pass follows.
 Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
@@ -29,9 +29,11 @@ tail under explicit virtual permissions. Exact image/idle-ARRAY/store-repair,
 MMIO and memory-import guards remain. Its351 selected checks pass with zero
 skips. The new [free-counter alarm](free-counter-alarm.md) has225 selected checks
 PASS and scoped original-reset027 programming proof. The separately guarded
-[NOR one-byte tail](nor-byte-tail.md) has196 selected checks PASS and028
-original merge/program/POP proof, with one boot-metadata delta. Whole028 remains
-FAIL at LDRH0003C54A/address0300608F; no expiry or natural IRQ is observed.
+[NOR byte lanes](nor-byte-tail.md) preserve196 v1 checks/028 proof; v2 has53
+affected checks PASS plus118 unchanged risk checks on its prior tree, with the
+initial167PASS/4FAIL fixture result retained. Native029 completes the bulk
+writer/seven total NOR operations, then FAILS at3C57A/newF1 marker context.
+No expiry or natural IRQ is observed.
 026's earlier D018 stop and025's BUDGET_EXHAUSTED evidence/error remain
 preserved. No Home or IRQ acceptance follows.
 The original ROM contains the identified GulosTale MIDlet and executable frame,
@@ -95,8 +97,8 @@ output directory and omit the named stop:
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 60000 --lcd-capture
 ```
 
-This diagnostic currently reaches an unscoped odd halfword load inside the
-copied NOR routine after one native boot-metadata program; earlier
+This diagnostic currently rejects a new count1 caller/payload in the copied
+NOR routine after seven native boot-metadata programs; earlier
 smaller-budget runs can exhaust their work budget during native initialization.
 Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
 a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes

@@ -110,7 +110,7 @@ def test_dead_load_changes_only_temporary_and_pc_without_reading_neighboring_pad
     assert machine.flash.snapshot() == before[7]
     assert machine.rom_library.summary() == before[6]
     assert component(machine).calls == 1 and len(component(machine).history) == 1
-    assert component(machine).history[-1] == dict(pc=PC, next_pc=PC+2,
+    assert component(machine).history[-1] == dict(kind='count1-tail-discard', pc=PC, next_pc=PC+2,
         caller=CALL_SITE, sp=sp, tcb=tcb, target=TARGET, buffer=buffer, payload=payload, result=0)
     assert reads
     component(machine).validate_state()
