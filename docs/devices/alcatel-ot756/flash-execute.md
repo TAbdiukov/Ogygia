@@ -1,8 +1,128 @@
 # Original code in protected lower NOR
 
 `FlashExecute` supplies original protected lower-NOR bytes under exact image,
-instruction-state and live idle-ARRAY guards. Current policy
-`ot756-protected-nor-worker4002-interworking-idle-array-retry-v4` lists89 Thumb
+instruction-state and live idle-ARRAY guards. The current virtual policy is
+`ot756-protected-nor-tail-interworking-idle-array-retry-v5`: one contiguous
+execute/command view at `[0x02EC0000,0x03000000)`, backed by original raw
+`[0x6C0000,0x800000)`. Its size is `0x140000` bytes(1.25MiB), equivalent to
+320 backend pages. The existing lower bank and writable user-volume bounds
+are unchanged. No physical alias, missing0400library mapping or RAM allocation
+is added. Focused v5 checks pass351 cases/zero skips. Native025 reaches eight accepted8001 boundaries but exhausts its guest work
+budget; one passive wait-guard error prevents a whole-route observer pass.
+
+## V5 virtual permission contract
+
+**CONFIRMED — BINARY BACKING / EXPLICIT VIRTUAL POLICY:** this backing already
+exists in the supported image. Native constructors, tasks and initializers
+independently establish original instructions at many protected-tail addresses.
+The earlier function/state lists were investigation restrictions, not recovered
+silicon execute permissions. V5 follows the original CPU's ARM/Thumb state in
+all seven ARMv4T modes: user, FIQ, IRQ, supervisor, abort, undefined and system.
+It does not select a task, handler, instruction state, result or scheduler path.
+
+This permission choice is virtual. Physical bank geometry/protection and
+per-byte execute/data restrictions remain UNKNOWN. Pools, padding and previously
+unlisted bytes have no manufactured function meaning; if native control flow
+reaches them, ordinary CPU decode/exception behavior applies. The existing
+`CODE_RANGES`/`ARM_CODE_RANGES` and page list become binary evidence/observer
+catalogs rather than fetch permissions. Earlier interval-specific results remain
+valid for their named instructions, not proof of every tail path.
+
+Each fetch requires valid mode/state/width/alignment, original current opcode
+bytes, exact live image/NOR ownership and idle ARRAY with no command phase,
+pending operation or unfinished bus transaction. Full immutable input identity
+is pinned; the whole1.25MiB is not rescanned per instruction. Data reads keep
+the same strict NOR contract. Unknown MMIO, missing imports and their exact
+caller/frame/allocation guards remain independent. In particular, executable
+lower callers are not automatically admitted by memory HLE.
+
+Every store remains a protected NOR bus transaction. Canonical rollback bytes
+are pinned independently of live owner replacement. A rejected store crossing
+the upper tail boundary also retains the first pre-store snapshot of touched
+ordinary RAM; later callbacks cannot replace that snapshot with corrupted
+bytes. Repair restores/invalidate both sides before another instruction, with
+the unchanged-successor retry and public CPU `finally` contract. Foreign bus
+leases are preserved. No protected program/erase or persistence is granted.
+
+State restoration requires one exact contiguous descriptor and canonical tail
+bytes before adoption; transient repair/hooks bind the restored owner. The new
+policy rejects v1–v4 states. Focused guard/crossing/state results are recorded
+below; native025 has the bounded result below. Removing a virtual fetch restriction does not pass M3, Home,
+IRQ/wakeup, games, settings or packaging.
+
+## V5 focused validation
+
+`protected-bank-v5-focused-001` passes **351 cases /0 FAIL /0 SKIP**,
+136.15pytest seconds(136.93host), with unchanged fingerprint
+`ad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa`,
+basec679daacced09a4339554caee72d8dc90c62d628. Source SHA-256 is
+`0662fe90599edc86ab043f5c272ddc8c16853ab080aa36322d4fb5eb31f0a49a`.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+$env:OT715_FIRMWARE='C:/external-firmware/ot715.dat'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_flash_bank_execute.py tests/test_ot756_flash_execute.py tests/test_ot756_lower_worker.py tests/test_ot756_lower_initializer.py tests/test_ot756_worker4002.py tests/test_ot756_flash.py tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_machine_selection.py tests/test_ot715_flash_bus.py --junitxml=artifacts/shared/ot756-port/protected-bank-v5-focused-001.xml -q
+```
+
+The selection is35 new bank checks,51 earlier execute-view,34 C000,26 lower
+initializer,33 worker4002,20 NOR,36 machine,20 lifecycle,10 selection and86
+OT-715 synthetic flash-bus fixtures; those86 are not old-device firmware boot
+coverage. Legacy cases retain their native/bus/repair/state
+assertions while intentionally replacing the superseded function-permission
+premise and per-page archive shape. Mode admission unit calls do not claim
+execution of data as instructions. Controlled original prologue/bridge cases
+stop before initializer/service bodies; they are not boots or new task starts.
+
+The new cases cover the contiguous mapping/half-open bounds, all valid modes,
+current-opcode identity, original previously unlisted PUSH/8001 prologue and
+bridges, top-boundary NOR+RAM rollback across direct CPU stop/exception/budget,
+foreign lease/owner isolation, pending-state rejection, canonical entire-tail
+archive validation and old-policy rejection. This is selected regression
+coverage; full regressions remain deferred. Original-reset025 results are recorded below.
+
+## Original-reset025: accepted8001 stages and preserved observer error
+
+On unchanged fingerprint `ad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa`,
+original reset reaches eight accepted8001 observations: entry02EFA6FC,
+retired PUSH02EFA6FE, full frame02EFA700, list initializer02EFAE06,
+native self-links02EFAE1E, list return02EFA704, heap-API return02EFA710
+and group barrier03B5D382. Original instruction/state/backing identities pass.
+These are individual accepted stages, not a complete initialization/wait pass.
+
+One passive observer guard rejects the following B7FCB8 wait candidate because
+it predicted SP=entry-0x40. Actual SP03158A58 is entry03158A90-0x38:
+worker frame0x20 plus original barrier PUSH0x18. Binary review confirms the
+actual stack; this is an observer prediction error, not a guest defect. The
+archived025 run/error remains unchanged and the wait event is not retroactively
+accepted. Archived script SHA-256 is
+`23b86e2a6d797585d1d1568f899b845d982918f9bb4812fcd01122f77b14274f`.
+
+Guest summary, ordinary run manifest and observer document report
+**BUDGET_EXHAUSTED /exit2**. The guest and observer CLI both return2. The outer shell/tool reports1 through
+a separately reproduced PowerShell status-propagation behavior; that value is
+not caused by the passive observer error. No strict hardware stop is established. Terminal
+snapshot PC16122/LR16123/SP03157D78/CPSR33 is after a memory import, not a
+proved wait or blocker. The last copy is destination031609A0/source03048DC8,
+count5C; advancing table-source offsets support ongoing initialization, without
+proving its completion or a remaining execution bound.
+
+There are43 initialized TCBs,67 runnable publications,84 queue entries,
+42 creator returns,39 selectors and87 switch/restore paths;40 distinct first
+entries plus next instructions and47 noninitial resumes plus next across31
+started contexts. All1,648 detailed events fit below4,096; the one observer
+error is retained. Natural IRQ/causes remain0 and no generated-RAM entry is
+observed. M3 is PARTIAL/BUDGET_EXHAUSTED, with no IRQ-wakeup/Home claim.
+
+Work is29,992 returned quanta/30,000,000 requested instructions/10,303,240
+pre-instruction entries; imports22,878 calls/934,598 bytes. NOR has0 completed
+operations/no pending/delta, view repairs/retries are empty and the native logo
+is unchanged. Artifacts remain ignored under `m3-context-observation-025/`.
+The351 focused checks remain PASS on this same tree. No full regression,
+current packaging, game or native-settings acceptance follows.
+
+## Historical v4 worker4002 coverage
+
+Policy `ot756-protected-nor-worker4002-interworking-idle-array-retry-v4` lists89 Thumb
 and33 ARM intervals in18 backend pages, adding the actual022 task4002
 initialization/receive permission closure. Its role remains UNKNOWN. This is
 **CONFIRMED — BINARY / MODEL POLICY**, with272 selected cases passing across
@@ -76,11 +196,12 @@ The initial containing pages begin at
 `0x02ED1000/0x02EF3000`. V3 adds the nine exact pages listed in
 [lower initializers](lower-initializers.md), for15 total. Each spans `0x1000`
 bytes. V4 adds02EC0000/02ED2000/02ED3000, for18 pages; see
-[worker4002](worker4002.md). Data pools, padding and
-unlisted code remain excluded from the instruction allowlists. ARM bridges
-have separate code and target-word intervals, not whole-bridge execution
-permission. All other lower-bank addresses retain their existing MMIO-backed
-NOR bus mapping.
+[worker4002](worker4002.md). Under v1–v4, data pools, padding and
+unlisted code were excluded from the instruction allowlists. ARM bridges
+had separate code and target-word intervals, not whole-bridge execution
+permission under v1–v4. Those earlier lists are now evidence catalogs. V5 maps
+the whole protected tail contiguously; only the lower user-data volume retains
+the MMIO-only NOR mapping.
 
 ## Evidence and execution boundary
 
@@ -140,20 +261,23 @@ direct diagnostic calls, budget ends, explicit stops and exceptions. ARM7's
 corrected data-read path uses the same idle-ARRAY bus guard. The model does not
 inherit OT-715 aliases, factory overlays, optimization policies or flash ABI.
 
-An invalid unaligned store can span an MMIO/execute-page boundary. An architectural
+An invalid unaligned store can span a protected-tail boundary. An architectural
 observer queues any touched protected bytes before other bus hooks stop the
 store. OT-756 delegates suppress only that rejected store's architectural and
 fragment callbacks, preventing a partial halfword from becoming a different NOR
 command. It creates no common MMIO lease and preserves any pre-existing foreign
-transaction. Both crossing directions retain a diagnostic and repair backing.
+transaction. Both crossing directions retain a diagnostic and repair backing;
+v5 additionally repairs ordinary RAM touched beyond the upper tail end from
+its first snapshot. Internal0x1000 page boundaries are no longer view boundaries.
 
 ## Restoration and limits
 
 The fixed mappings and hook object are host resources reconstructed by a fresh
 machine, with callbacks resolving through its current execute-view owner.
 Archives retain normal NOR mode/phase/pending state and the mapped page bytes;
-identity includes the separate execute policy. Before adoption, all18 page
-contents and mapping descriptors must match protected image backing. Modified
+identity includes the separate execute policy. Before adoption, the complete
+canonical0x140000-byte tail and its one exact contiguous descriptor must match
+protected image backing. Modified
 saved code is rejected, rather than silently overwritten. Saving during an
 unflushed repair, host retry or unfinished common device transaction is rejected.
 
@@ -184,5 +308,7 @@ at03BB93A0, not a Home/IRQ/wakeup pass. V3 states reject under the changed
 identity. Full regressions remain
 deferred.
 
+The v1–v4 results above precede v5. Its new whole-tail permissions and upper
+boundary RAM repair pass the351 focused checks; native025 exhausts its guest budget with one preserved observer error.
 This is a bounded mapping/backend integration policy, not a physical flash clock,
 new hardware alias or completed Home/game/settings milestone.

@@ -19,10 +19,7 @@ from test_ot756_flash_execute import (
 )
 
 
-PAGES = (0x02EC0000, 0x02ED1000, 0x02ED2000, 0x02ED3000,
-         0x02ED4000, 0x02ED6000, 0x02ED8000, 0x02EDC000,
-         0x02EDD000, 0x02EE4000, 0x02EE5000, 0x02EE6000, 0x02EEB000,
-         0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
+PAGES = tuple(range(0x02EC0000, 0x03000000, 0x1000))
 # These original veneers enter ARM only for LDR ip / BX ip. Their following
 # target words are data, even though the backend must back the complete page.
 STUB_VENEERS = ((0x02EF303C, 0x03B7BEEC), (0x02EF304C, 0x03B7CF74),
@@ -111,7 +108,7 @@ def test_binary_task_record_and_profile_match_the_bounded_worker_mapping(control
     json.dumps(machine.flash_execute.summary())
 
 
-def test_exact_state_intervals_leave_every_veneer_literal_and_other_code_unlisted(controlled_library):
+def test_binary_interval_catalog_preserves_veneer_bytes_without_limiting_bank_permissions(controlled_library):
     machine = controlled_library
     veneers = tuple(sorted(VENEERS + STARTUP_VENEERS + WORKER4002_VENEERS))
     assert tuple(execute_module.CODE_RANGES) == tuple(sorted(
@@ -129,32 +126,37 @@ def test_exact_state_intervals_leave_every_veneer_literal_and_other_code_unliste
             assert machine.pending is None
         for width, cpsr in ((2, 0x33), (4, 0x13)):
             guard(machine, veneer + 12, width, cpsr)
-            assert machine.pending and machine.pending[0] == 'trap'
+            # Pointer data remains evidence data; v5 has no physical per-byte
+            # execute distinction. This unit call executes no pointer bytes.
+            assert machine.pending is None
     machine.flash_execute.assert_clean()
 
 
-@pytest.mark.parametrize('name,address,width,cpsr', (
-    ('Thumb-at-ARM', ARM_ENTRY, 2, 0x33),
-    ('ARM-at-Thumb', 0x02EF303C, 4, 0x13),
-    ('ARM-halfword-width', ARM_ENTRY, 2, 0x13),
-    ('ARM-misaligned', ARM_ENTRY + 2, 4, 0x13),
-    ('Thumb-odd', 0x02EF303D, 2, 0x33),
-    ('Thumb-user-mode', 0x02EF303C, 2, 0x30),
-    ('ARM-user-mode', ARM_ENTRY, 4, 0x10),
-    ('literal-as-Thumb', 0x02EF3048, 2, 0x33),
-    ('literal-as-ARM', 0x02EF3048, 4, 0x13),
-    ('entry-padding', 0x02EEF57E, 2, 0x33),
-    ('object-pointer-table', 0x02EF3408, 2, 0x33),
-    ('unadmitted-object-branch', 0x02EEEC50, 2, 0x33),
-    ('unreached-initializer-A998', 0x02ECA998, 2, 0x33),
-    ('unreached-initializer-05F6', 0x02EE05F6, 2, 0x33),
+@pytest.mark.parametrize('name,address,width,cpsr,allowed', (
+    ('Thumb-at-ARM', ARM_ENTRY, 2, 0x33, True),
+    ('ARM-at-Thumb', 0x02EF303C, 4, 0x13, True),
+    ('ARM-halfword-width', ARM_ENTRY, 2, 0x13, False),
+    ('ARM-misaligned', ARM_ENTRY + 2, 4, 0x13, False),
+    ('Thumb-odd', 0x02EF303D, 2, 0x33, False),
+    ('Thumb-user-mode', 0x02EF303C, 2, 0x30, True),
+    ('ARM-user-mode', ARM_ENTRY, 4, 0x10, True),
+    ('literal-as-Thumb', 0x02EF3048, 2, 0x33, True),
+    ('literal-as-ARM', 0x02EF3048, 4, 0x13, True),
+    ('entry-padding', 0x02EEF57E, 2, 0x33, True),
+    ('object-pointer-table', 0x02EF3408, 2, 0x33, True),
+    ('unadmitted-object-branch', 0x02EEEC50, 2, 0x33, True),
+    ('unreached-initializer-A998', 0x02ECA998, 2, 0x33, True),
+    ('unreached-initializer-05F6', 0x02EE05F6, 2, 0x33, True),
 ))
-def test_worker_permission_guard_rejects_other_states_data_and_unproved_bodies(
-        controlled_library, name, address, width, cpsr):
+def test_worker_bank_permission_policy_preserves_width_alignment_and_original_bytes(
+        controlled_library, name, address, width, cpsr, allowed):
     machine = controlled_library
     guard(machine, address, width, cpsr)
-    assert machine.pending and machine.pending[0] == 'trap', name
-    assert 'unverified code/state/width' in machine.pending[1]
+    if allowed:
+        assert machine.pending is None, name
+    else:
+        assert machine.pending and machine.pending[0] == 'trap', name
+        assert 'invalid original code/state/width' in machine.pending[1]
 
 
 @pytest.mark.parametrize('veneer,callee', STUB_VENEERS)
@@ -312,10 +314,11 @@ def test_modified_new_arm_code_literal_or_padding_archive_is_rejected(
     with zipfile.ZipFile(path) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
     manifest = json.loads(members['manifest.json'])
-    page = address & ~0xFFF
-    blob = next(region['blob'] for region in manifest['memory'] if region['base'] == page)
+    region = next(region for region in manifest['memory']
+                  if region['base'] <= address < region['base']+region['size'])
+    blob = region['blob']
     data = bytearray(members[blob])
-    data[address - page] ^= 1
+    data[address - region['base']] ^= 1
     members[blob] = bytes(data)
     manifest['blobs'][blob]['sha256'] = hashlib.sha256(data).hexdigest()
     members['manifest.json'] = json.dumps(manifest).encode()

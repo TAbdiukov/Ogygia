@@ -12,14 +12,42 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Run024 completes29 bounded auxiliary configuration transactions and14 separate native cache/callback/return observations. It records43 initialized TCBs,60 runnable publications,84 queue entries,42 creator returns,32 executed first-entry-plus-next paths and33 noninitial resumes with following instructions. The33rd loaded target02EFA6FC stops before execution. Natural IRQ/wakeup/generated-RAM entry and C000 readiness/wait remain unproved. All1414 events fit below2048 with zero errors. |
-| G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
+| M3 | PARTIAL / BUDGET_EXHAUSTED | Run025 accepts eight8001 entry/list/heap/barrier stages, with a preserved passive wait-SP prediction error. Guest and observer CLI exit2 on budget; the passive error is separate.43 initializedTCBs/67 runnablepub/84 queue/42 creator returns/40 entry+next/47 noninitial resumes; no naturalIRQ/wakeup or generated-RAM entry.1,648 events below4,096; no strict hardware blocker is established. |
+| G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains unproved. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Selected software family/volume and durable NOR primitives implemented; native settings commits and independent cold-reader proof unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## V5 protected-tail execution checkpoint
+
+The [current virtual execute policy](flash-execute.md) supplies one contiguous
+original protected-tail view[02EC0000,03000000), with independent image/ARRAY/
+command/rollback/HLE guards. Its351 selected checks pass/0skip/136.15s on
+unchanged fingerprintad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa.
+The86 OT-715 checks are synthetic bus fixtures, not firmware boot coverage.
+
+Original-reset025 individually accepts eight8001 entry/PUSH/frame/list/heap/
+barrier stages. One following wait observer has the wrong expected stack:
+actual entry-38(worker20+barrierPUSH18) differs from predicted entry-40.
+The archived error is retained; the whole8001 wait route does not pass.
+Guest/run-manifest/observer-document status is **BUDGET_EXHAUSTED exit2**;
+observer CLI also exits2. Outer tool exit1 reflects independently reproduced
+PowerShell status propagation, not that passive error. This is not
+a strict hardware blocker. TerminalPC16122/LR16123/SP03157D78/CPSR33 is after
+a memory import, not a proven wait. Work is29,992 returned quanta/30M requested/
+10,303,240 entries; imports22,878/934,598 bytes.
+
+Overall43 initializedTCBs/67runnablepub/84queue/42creatorreturns/39selectors/
+87switches yield40 distinct first-entry-plus-next paths and47 noninitial resumes
+plus next across31 contexts. All1,648 events fit below4,096; one observer error,
+zero naturalIRQ/causes/generated-RAM entries. NOR has no completion/pending/delta;
+logo unchanged. M3 is PARTIAL/BUDGET_EXHAUSTED. See
+[native025](native-contexts.md#original-reset-observation-025) and the contract
+for preserved statuses/observer identity. No full regression or current packaging
+pass is claimed; these remain deferred/NOT_RUN.
 
 ## Native1007 auxiliary configuration checkpoint
 
@@ -1453,7 +1481,7 @@ gate manifest. Documentation changes do not change that executable fingerprint.
 | `[0x033FE000,0x033FF608)` | Independent RWX native copy/transform RAM | Exact original metadata extent; virtual initial zero, native copy/transform and mutable state; surrounding gap and rounded tail remain unavailable |
 | `[0x03800000,0x04000000)` | RX original upper image half | Verified original code/resource addresses; protected from guest mutation |
 | `[0x02800000,0x03000000)` | Bus-owned lower NOR array/status | Original lower-image bytes; only descriptor-selected volume can mutate |
-| Eight bounded bodies in four lower-NOR pages | Protected original instruction/data backing; backend `rwx` for intercepted commands | Exact Thumb/SVC and live idle-ARRAY guards; [execute-view policy](flash-execute.md) repairs uncancellable writes and retries the unchanged successor |
+| `[0x02EC0000,0x03000000)` | One contiguous protected original-NOR execute/command view; explicit virtual permission | ARM/Thumb in all seven architectural modes, exact current opcode/image and live idle ARRAY; genuine tail bounds, protected command ownership, uncancellable NOR/adjacent-RAM repair and unchanged-successor retry; [current policy](flash-execute.md) |
 | `[0x02800000,0x02EC0000)` | 54 sectors, 128 KiB each | Selected software volume, not proof of whole chip geometry; protected remainder |
 | `0x0400xxxx` imports | Physical backing UNKNOWN | Three exact copied Thumb veneers have guarded virtual memory contracts; no physical alias or imported code is installed |
 

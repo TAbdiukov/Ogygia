@@ -35,13 +35,13 @@ def test_binary_worker_profile_entry_and_exact_new_backing(controlled_library):
     machine = controlled_library
     assert len(execute_module.CODE_RANGES) == 89
     assert len(execute_module.ARM_CODE_RANGES) == 33
-    assert len(execute_module.PAGES) == 18
+    assert len(execute_module.PAGES) == 320  # One contiguous bank, evidence pages only.
     assert machine.u32(0x03AE1390) == ENTRY | 1
     assert [machine.u32(0x03B84AAC + n * 4) for n in range(4)] == [
         0x4002, 0x800, 0x03156D80, 0xF]
     assert 0x03156D80 + 0x800 == 0x03157580
     for page in NEW_PAGES:
-        assert any(r.base == page and r.size == 0x1000 and r.permissions == 'rwx'
+        assert any(r.base <= page and page+0x1000 <= r.base+r.size and r.permissions == 'rwx'
                    for r in machine.memory.descriptors)
         assert machine.read(page, 0x1000) == machine.firmware.data[
             page - 0x02800000:page - 0x02800000 + 0x1000]
@@ -49,7 +49,7 @@ def test_binary_worker_profile_entry_and_exact_new_backing(controlled_library):
     json.dumps(machine.flash_execute.summary())
 
 
-def test_worker_bodies_bridges_and_consumed_literals_have_distinct_permissions(controlled_library):
+def test_worker_bodies_bridges_and_consumed_literals_keep_binary_identity(controlled_library):
     machine = controlled_library
     assert tuple(v for v, _ in BRIDGES) == WORKER4002_VENEERS
     for start, end in WORKER4002_BODIES:
@@ -67,27 +67,30 @@ def test_worker_bodies_bridges_and_consumed_literals_have_distinct_permissions(c
             assert machine.pending is None
         for width, cpsr in ((2, 0x33), (4, 0x13)):
             guard(machine, veneer + 12, width, cpsr)
-            assert machine.pending and machine.pending[0] == 'trap'
+            assert machine.pending is None  # Data admission is not an execution claim.
     for address, value in LITERALS:
         assert machine.u32(address) == value
         guard(machine, address, 2, 0x33)
-        assert machine.pending and machine.pending[0] == 'trap'
+        assert machine.pending is None
 
 
-@pytest.mark.parametrize('address,width,cpsr', (
-    (ENTRY, 4, 0x13), (ENTRY, 2, 0x30),
-    (0x02ED1C50, 2, 0x33), (0x02ED1C50, 2, 0x13),
-    (0x02ED1C52, 4, 0x13), (0x02ED1C4D, 2, 0x33),
-    (0x02ED1C58, 2, 0x33), (0x02ED1C58, 4, 0x13),
-    (0x02EC09B4, 2, 0x33), (0x02EC0D46, 2, 0x33),
-    (0x02ED6D56, 2, 0x33), (0x02EFA6FC, 2, 0x33),
+@pytest.mark.parametrize('address,width,cpsr,allowed', (
+    (ENTRY, 4, 0x13, True), (ENTRY, 2, 0x30, True),
+    (0x02ED1C50, 2, 0x33, True), (0x02ED1C50, 2, 0x13, False),
+    (0x02ED1C52, 4, 0x13, False), (0x02ED1C4D, 2, 0x33, False),
+    (0x02ED1C58, 2, 0x33, True), (0x02ED1C58, 4, 0x13, True),
+    (0x02EC09B4, 2, 0x33, True), (0x02EC0D46, 2, 0x33, True),
+    (0x02ED6D56, 2, 0x33, True), (0x02EFA6FC, 2, 0x33, True),
 ))
-def test_worker_guard_keeps_other_states_callbacks_payloads_and_future_worker_strict(
-        controlled_library, address, width, cpsr):
+def test_worker_permission_units_keep_width_alignment_without_function_whitelist(
+        controlled_library, address, width, cpsr, allowed):
     machine = controlled_library
     guard(machine, address, width, cpsr)
-    assert machine.pending and machine.pending[0] == 'trap'
-    assert 'unverified code/state/width' in machine.pending[1]
+    if allowed:
+        assert machine.pending is None
+    else:
+        assert machine.pending and machine.pending[0] == 'trap'
+        assert 'invalid original code/state/width' in machine.pending[1]
 
 
 @pytest.mark.parametrize('veneer,callee', BRIDGES)
@@ -185,8 +188,9 @@ def test_forged_worker_code_literal_or_new_page_padding_is_rejected(controlled_l
     with zipfile.ZipFile(path) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
     manifest = json.loads(members['manifest.json'])
-    blob = next(r['blob'] for r in manifest['memory'] if r['base'] == address & ~0xFFF)
-    content = bytearray(members[blob]); content[address & 0xFFF] ^= 1
+    region = next(r for r in manifest['memory'] if r['base'] <= address < r['base']+r['size'])
+    blob = region['blob']
+    content = bytearray(members[blob]); content[address-region['base']] ^= 1
     members[blob] = bytes(content)
     manifest['blobs'][blob]['sha256'] = hashlib.sha256(content).hexdigest()
     members['manifest.json'] = json.dumps(manifest).encode()
@@ -205,7 +209,10 @@ def test_missing_worker_page_archive_cannot_replace_live_machine(controlled_libr
     with zipfile.ZipFile(path) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
     manifest = json.loads(members['manifest.json'])
-    manifest['memory'] = [r for r in manifest['memory'] if r['base'] != page]
+    # This page belongs to v5's contiguous bank descriptor; its missing owner
+    # remains an invalid archive even though pages are no longer separate maps.
+    manifest['memory'] = [r for r in manifest['memory']
+                          if not r['base'] <= page < r['base']+r['size']]
     members['manifest.json'] = json.dumps(manifest).encode()
     forged = tmp_path / '4002-missing-page.ppst'
     with zipfile.ZipFile(forged, 'w') as archive:

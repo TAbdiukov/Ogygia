@@ -17,10 +17,7 @@ from test_ot756_rom_library import controlled_library  # noqa: F401
 
 RAM, RETURN, STACK = 0x50000, 0x50100, 0x2A34
 TARGET, LEAF, OBJECT = 0x02EF2F58, 0x02EF2F78, 0x033C11BC
-PAGES = (0x02EC0000, 0x02ED1000, 0x02ED2000, 0x02ED3000,
-         0x02ED4000, 0x02ED6000, 0x02ED8000, 0x02EDC000,
-         0x02EDD000, 0x02EE4000, 0x02EE5000, 0x02EE6000, 0x02EEB000,
-         0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
+PAGES = tuple(range(0x02EC0000, 0x03000000, 0x1000))
 CODE_RANGES = ((0x02EEEB34, 0x02EEEB62), (0x02EEFAA8, 0x02EEFACC),
                (0x02EF111C, 0x02EF1170), (0x02EF2F58, 0x02EF2F6A),
                (0x02EF2F70, 0x02EF2F72), (0x02EF2F74, 0x02EF2F76),
@@ -50,7 +47,8 @@ def until(machine, address, *, budget=20, quantum=20):
 
 
 def raw_pages(machine):
-    return tuple(bytes(machine.uc.mem_read(page, 0x1000)) for page in PAGES)
+    raw = bytes(machine.uc.mem_read(0x02EC0000, 0x140000))
+    return tuple(raw[offset:offset+0x1000] for offset in range(0, len(raw), 0x1000))
 
 
 def protected(machine):
@@ -76,14 +74,15 @@ def test_exact_pages_retain_the_eight_original_constructor_bodies(controlled_lib
                for a, z in CODE_RANGES)
     for page, data in zip(PAGES, raw_pages(machine)):
         assert data == machine.firmware.data[page-BASE:page-BASE+0x1000]
-        assert any(r.base == page and r.size == 0x1000 and r.executable
+        assert any(r.base <= page and page+0x1000 <= r.base+r.size and r.executable
                    for r in machine.memory.descriptors)
-    # Worker4002 now needs this backend page; its neighboring original PUSH
-    # remains outside the verified code ranges and must never execute.
+    # V5 deliberately admits original bytes throughout the protected bank.
+    # This permission-unit check does not execute the neighboring original PUSH;
+    # its actual native effect is covered in test_ot756_flash_bank_execute.py.
     machine.cpu.branch(0x02EC0035)
     before = protected(machine)
-    stopped_before_instruction(machine)
-    assert 'unverified code/state/width' in machine.pending[1]
+    machine.flash_execute._fetch(machine.uc, 0x02EC0034, 2, None)
+    assert machine.pending is None
     assert protected(machine) == before
     assert machine.device_transaction is None
     machine.flash_execute.assert_clean()
@@ -92,7 +91,7 @@ def test_exact_pages_retain_the_eight_original_constructor_bodies(controlled_lib
 
 @pytest.mark.parametrize('width,instruction', ((1, b'\x0A\x78'), (2, b'\x0A\x88'), (4, b'\x0A\x68')))
 @pytest.mark.parametrize('address', (TARGET, 0x02EF2F6C, 0x02EF1520, 0x02EF0000))
-def test_original_array_bus_widths_work_on_views_pools_and_adjacent_mmio(controlled_library, width, instruction, address):
+def test_original_array_bus_widths_work_on_views_pools_and_former_gaps(controlled_library, width, instruction, address):
     machine = controlled_library
     enter(machine, instruction+b'\x70\x47', ((1, address), (2, 0xDEADBEEF)))
     until(machine, RETURN+2)
@@ -104,7 +103,7 @@ def test_original_array_bus_widths_work_on_views_pools_and_adjacent_mmio(control
 @pytest.mark.parametrize('changed', ('pool', 'padding', 'other-in-page', 'outside-pages',
     'ARM', 'user-mode', 'status', 'phase', 'pending', 'transaction', 'code',
     'wrong-image', 'replaced-raw', 'foreign-flash'))
-def test_fetch_rejects_unknown_code_context_image_and_non_idle_nor_without_guest_mutation(controlled_library, changed):
+def test_original_bank_permissions_and_strict_image_bus_guards_do_not_mutate_guest(controlled_library, changed):
     machine = controlled_library
     machine.uc.reg_write(UC_ARM_REG_CPSR, 0x33)
     machine.cpu.set_reg(13, STACK)
@@ -136,7 +135,14 @@ def test_fetch_rejects_unknown_code_context_image_and_non_idle_nor_without_guest
         raw = image.file_data[:-1]+bytes([image.file_data[-1] ^ 1])
         machine.firmware = SimpleNamespace(data=raw, file_data=raw, sha256=image.sha256)
     before = protected(machine)
-    stopped_before_instruction(machine)
+    if changed in ('pool', 'padding', 'other-in-page', 'outside-pages', 'ARM', 'user-mode'):
+        # Function/data/ISA/SVC-only restrictions were investigation policy,
+        # replaced by ordinary bounded bank permissions. No guest code runs.
+        machine.flash_execute._fetch(machine.uc, machine.cpu.reg(15),
+                                     2 if machine.cpu.cpsr & 0x20 else 4, None)
+        assert machine.pending is None
+    else:
+        stopped_before_instruction(machine)
     assert protected(machine) == before
 
 
@@ -276,11 +282,11 @@ def test_unaligned_word_crossing_mmio_into_view_repairs_landed_bytes_and_only_it
     machine.flash_execute.assert_clean()
 
 
-def test_rejected_word_crossing_view_to_mmio_cannot_dispatch_command_like_upper_half(controlled_library):
+def test_rejected_unaligned_word_inside_contiguous_view_cannot_dispatch_partial_command(controlled_library):
     machine = controlled_library
-    address = 0x02EEF000+0x1000-2  # Following02EF0000 is still an MMIO page.
-    # If a rejected original width4 store leaks a width2 fragment, upper40
-    # would incorrectly begin a native program-command phase at02EF0000.
+    address = 0x02EEF000+0x1000-2  # V5 backs both sides as one protected bank.
+    # Original width4 remains invalid; its upper40 must never become a
+    # partial halfword program command, even across a backend page boundary.
     enter(machine, b'\x08\x60\x70\x47', ((0, 0x004000FF), (1, address)))
     before = raw_pages(machine), machine.flash.snapshot()
     stopped_before_instruction(machine)
@@ -362,9 +368,10 @@ def test_incompatible_or_modified_execute_view_archive_cannot_change_live_machin
     if corruption == 'policy': manifest['identity']['configuration_sha256'] = '0'*64
     else:
         address = TARGET if corruption == 'code-page' else 0x02EF2F6C
-        page = address & ~0xFFF
-        blob = next(region['blob'] for region in manifest['memory'] if region['base'] == page)
-        content = bytearray(members[blob]); content[address-page] ^= 1
+        region = next(region for region in manifest['memory']
+                      if region['base'] <= address < region['base']+region['size'])
+        blob = region['blob']
+        content = bytearray(members[blob]); content[address-region['base']] ^= 1
         members[blob] = bytes(content)
         # Container blob integrity remains valid; model identity must reject it.
         import hashlib

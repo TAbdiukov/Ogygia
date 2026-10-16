@@ -7,16 +7,25 @@ Original reset, scatterload/clear, banked stack initialization and entry to the
 native kernel execute on the shared ARM/Thumb engine. Original startup now
 produces a headless LCD capture of the ALCATEL logo through native display
 instructions and an explicit virtual logical projection. Native queues now select initialized
-tasks and32 distinct saved entries execute through original context restore/trampoline;
-33 noninitial frame resumes also continue. The C000 initializer, two directory
+tasks and40 distinct saved entries execute through original context restore/trampoline;
+47 noninitial frame resumes also continue. The C000 initializer, two directory
 operations and six native3001 initializers return; worker4002 executes its
 entry and reaches the original group-barrier indefinite wait. Its initializer
 has not returned. Native1007 auxiliary configuration/cache/callback work and
-both wrapper returns complete; the33rd loaded task remains blocked at its
-first protected fetch.
+both wrapper returns complete. Native8001 entry/list/heap/barrier stages are
+observed, while the latest guest run exhausts its work budget. One passive wait
+observer has a stack prediction error; no whole8001 wait or boot pass follows.
 Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
 The supplied decompiler C is investigation evidence only; it is never compiled.
+
+The new [v5 protected-tail execute policy](flash-execute.md#v5-virtual-permission-contract)
+permits original ARM/Thumb bytes throughout the existing protected lower-NOR
+tail under explicit virtual permissions. Exact image/idle-ARRAY/store-repair,
+MMIO and memory-import guards remain. Its351 selected checks pass with zero
+skips. Original-reset025 and its observer CLI are BUDGET_EXHAUSTED(exit2);
+one passive observer error is retained separately. Native024 remains historical evidence under the
+earlier range-limited policy. No Home or IRQ acceptance follows.
 The original ROM contains the identified GulosTale MIDlet and executable frame,
 input and cleanup callbacks; native VM/game execution remains NOT_RUN.
 
@@ -78,7 +87,7 @@ output directory and omit the named stop:
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 30000 --lcd-capture
 ```
 
-This diagnostic currently reaches a strict unsupported-service boundary.
+This diagnostic can exhaust its work budget during native initialization.
 Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
 a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes
 Home, and a captured startup logo does not change that result.

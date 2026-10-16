@@ -1118,3 +1118,40 @@ manifest's generic no-task-dispatch-pass limitation is retained; this passive
 observer establishes the named native entry/continuation/wait scope only.
 M3 natural IRQ/wakeup, Home/game/settings, full regressions and current
 packaging acceptance remain unpassed.
+
+## Original-reset observation 025
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER, WITH ONE ERROR:** unchanged
+fingerprint `ad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa`
+uses the v5 original protected-tail execute view. Eight8001 stages are accepted:
+entry02EFA6FC/PUSHretired02EFA6FE/fullframe02EFA700/listinit02EFAE06/
+self-links02EFAE1E/listreturn02EFA704/heapreturn02EFA710/barrierB5D382.
+They execute original instructions without task/return/ready replacement.
+
+The following B7FCB8 wait observation fails its passive expected-SP guard.
+ActualSP03158A58=entry03158A90-38, from worker20+barrierPUSH18; predicted
+entry-40 was wrong. Binary review confirms actual behavior. Preserve025's
+error and do not call the whole wait route PASS. Archived observer SHA-256:
+`23b86e2a6d797585d1d1568f899b845d982918f9bb4812fcd01122f77b14274f`.
+Guest summary/run manifest/observer document report **BUDGET_EXHAUSTED exit2**;
+observer CLI also returns2. Outer tool exit1 is independently reproduced
+PowerShell status propagation, not a result of the observer error. No strict
+hardware-stop diagnosis follows. TerminalPC16122/LR16123/SP03157D78/CPSR33 is after
+memory HLE, last copy031609A0←03048DC8/count5C. Advancing source offsets
+support ongoing initialization, not a proven terminal wait or completed boot.
+
+There are43 initializedTCBs,67 runnable publications,84 queue entries(one
+head/83tail),42 creator returns,39 selectors,87 switch/restore paths and40
+loaded/actually-executed first entries plus next instructions.47 noninitial
+resumes plus next occur across31 started contexts, without IRQ wakeup proof.
+All1,648 detailed events fit below4,096; the one observer error is retained.
+NaturalIRQ/causes are0; generated-RAM entry and C000 readiness/wait remain
+unobserved. M3 stays PARTIAL/BUDGET_EXHAUSTED.
+
+Work is29,992 returned quanta/30,000,000 requested instructions/10,303,240
+entries; imports22,878 calls/934,598 bytes. Fresh writable NOR has0 completed
+operations/no pending/delta, repair/retry is empty and the native128×160 logo
+is unchanged. Artifacts remain ignored under `m3-context-observation-025/`.
+The351 focused checks pass on the same tree; full regressions are deferred and
+current packaging/Home/game/settings remain unpassed. No source/test change or
+rerun of025 repairs the archived observer evidence.

@@ -9,11 +9,10 @@ from phoneemu.memory import MemoryRegion
 from .firmware import IMAGE_SHA256
 from .flash import BASE, BANK_SIZE, SECTOR_COUNT, VOLUME_END, NorFlash
 
-POLICY = 'ot756-protected-nor-worker4002-interworking-idle-array-retry-v4'
-# Original constructors, C000 empty-queue startup, native3001 initializers,
-# and the actual4002 worker's bounded initialization/receive-wait closure.
-# Its later cleanup callback/message payload and adjacent dispatch stay unlisted.
-# C4E8FE calls C823BC -> ED4B1C, not the neighboring ED6D56 handler.
+POLICY = 'ot756-protected-nor-tail-interworking-idle-array-retry-v5'
+# Binary-verified bodies/bridges retained as an evidence and observer catalog.
+# These intervals do not authorize fetch: the bounded canonical protected tail
+# follows original ARM/Thumb CPU state, like the separately mapped upper ROM.
 CODE_RANGES = (
     (0x02EC06EC, 0x02EC06F4),
     (0x02EC09D0, 0x02EC0AA2),
@@ -141,27 +140,13 @@ ARM_CODE_RANGES = (
     (0x02EF3090, 0x02EF3098),
     (0x02EF30A0, 0x02EF30A8),
 )
-PAGES = (
-    0x02EC0000,
-    0x02ED1000,
-    0x02ED2000,
-    0x02ED3000,
-    0x02ED4000,
-    0x02ED6000,
-    0x02ED8000,
-    0x02EDC000,
-    0x02EDD000,
-    0x02EE4000,
-    0x02EE5000,
-    0x02EE6000,
-    0x02EEB000,
-    0x02EEE000,
-    0x02EEF000,
-    0x02EF1000,
-    0x02EF2000,
-    0x02EF3000,
-)
+EXEC_BASE, EXEC_END = VOLUME_END, BASE + BANK_SIZE
+EXEC_SIZE = EXEC_END - EXEC_BASE
+NAME = 'OT756 protected NOR execute/command view'
 PAGE_SIZE = 0x1000
+# A compatibility/evidence catalog, never a hook or per-instruction scan.
+PAGES = tuple(range(EXEC_BASE, EXEC_END, PAGE_SIZE))
+MODES = frozenset((0x10, 0x11, 0x12, 0x13, 0x17, 0x1B, 0x1F))
 
 
 class FlashExecute:
@@ -171,6 +156,8 @@ class FlashExecute:
         self.firmware = None
         self.hooks = []
         self._pending = []
+        self._ram_pending = {}
+        self._canonical = None
         self._crossing = []
         self._retry = None
         self._callback_depth = 0
@@ -179,6 +166,8 @@ class FlashExecute:
         self._mapped_flash = machine.flash
         machine.flash_execute = self
         self._image()
+        # Independently pinned rollback bytes survive rejected live-owner changes.
+        self._canonical = machine.flash._baseline
         self._restore_gate = machine.cpu.native_hooks.pending_code_hook(machine.uc,
             lambda *args: machine.flash_execute._before_instruction(*args))
         self.hooks.append(self._restore_gate.hook)
@@ -186,22 +175,15 @@ class FlashExecute:
         # store whose final bytes may still land in a backed execute page.
         self.hooks.append(machine.uc.hook_add(UC_HOOK_MEM_WRITE,
             lambda *args: machine.flash_execute._write(*args), begin=BASE, end=BASE+BANK_SIZE-1))
-        position = BASE
-        for page in PAGES:
-            if position < page:
-                machine.map_device(position, page-position, machine.flash, 'OT756 lower status-register NOR')
-            # Backend writes are command transactions, repaired before any next
-            # instruction; this is not a guest-writable RAM allocation.
-            machine.memory.map(MemoryRegion(page, PAGE_SIZE, 'OT756 protected NOR execute/command view', 'rwx'))
-            machine.memory.write_code(page, self._page_bytes(page))
-            position = page + PAGE_SIZE
-        if position < BASE + BANK_SIZE:
-            machine.map_device(position, BASE+BANK_SIZE-position, machine.flash, 'OT756 lower status-register NOR')
-        for page in PAGES:
-            self.hooks.append(machine.uc.hook_add(UC_HOOK_MEM_READ,
-                lambda *args: machine.flash_execute._read(*args), begin=page, end=page+PAGE_SIZE-1))
-            self.hooks.append(machine.uc.hook_add(UC_HOOK_CODE,
-                lambda *args: machine.flash_execute._fetch(*args), begin=page, end=page+PAGE_SIZE-1))
+        machine.map_device(BASE, EXEC_BASE-BASE, machine.flash, 'OT756 lower status-register NOR')
+        # Stores still issue NOR commands and must be repaired before another
+        # guest instruction; backend write permission does not make this RAM.
+        machine.memory.map(MemoryRegion(EXEC_BASE, EXEC_SIZE, NAME, 'rwx'))
+        machine.memory.write_code(EXEC_BASE, self._canonical[EXEC_BASE-BASE:EXEC_END-BASE])
+        self.hooks.append(machine.uc.hook_add(UC_HOOK_MEM_READ,
+            lambda *args: machine.flash_execute._read(*args), begin=EXEC_BASE, end=EXEC_END-1))
+        self.hooks.append(machine.uc.hook_add(UC_HOOK_CODE,
+            lambda *args: machine.flash_execute._fetch(*args), begin=EXEC_BASE, end=EXEC_END-1))
         # Cover public direct cpu.run as well as the model run loop. Fresh
         # replacement-machine hooks dispatch through the current host view.
         machine.cpu.run = lambda count: machine.flash_execute.run_cpu(count)
@@ -213,7 +195,7 @@ class FlashExecute:
 
     @staticmethod
     def handles(address):
-        return any(page <= address < page+PAGE_SIZE for page in PAGES)
+        return type(address) is int and EXEC_BASE <= address < EXEC_END
 
     def _fail(self, reason):
         raise Trap(f'OT756 protected NOR execution: {reason}; {self.machine.context()}')
@@ -229,6 +211,8 @@ class FlashExecute:
         baseline = getattr(self.flash, '_baseline', None)
         immutable = type(image) is FirmwareImage and type(data) is bytes and type(raw) is bytes and data is raw
         current = (image, data, raw, self.flash, baseline, immutable)
+        if self._canonical is not None and baseline is not self._canonical:
+            self._fail('canonical protected rollback backing identity changed')
         cached = self.firmware
         if cached is not None and (type(cached) is not tuple or len(cached) != 6
                 or any(current[i] is not cached[i] for i in range(5)) or immutable is not cached[5]):
@@ -249,7 +233,7 @@ class FlashExecute:
             self._fail('foreign execute view or protected sector delta')
 
     def _page_bytes(self, page):
-        return self.flash._baseline[page-BASE:page-BASE+PAGE_SIZE]
+        return self._canonical[page-BASE:page-BASE+PAGE_SIZE]
 
     def _idle(self):
         self._image()
@@ -259,14 +243,14 @@ class FlashExecute:
             self._fail('fetch/data load requires idle ARRAY; status/busy/command phase remains bus-owned')
 
     def _extent(self, address, width):
-        self.flash._extent(address, width)
-        if not any(page <= address and address+width <= page+PAGE_SIZE for page in PAGES):
-            self._fail('access crosses its protected execute page')
+        if (type(address) is not int or type(width) is not int or width not in (1, 2, 4)
+                or address % width or address < EXEC_BASE or address+width > EXEC_END):
+            self._fail(f'invalid protected-tail extent address={address!r} width={width!r}')
 
     def _read_value(self, address, width):
         self._extent(address, width)
         self._idle()
-        if self._pending:
+        if self._pending or self._ram_pending:
             self._fail('data load precedes committed-byte restoration')
         return self.flash.read(address, width)
 
@@ -286,20 +270,34 @@ class FlashExecute:
             return self._memory_read(address, width)
         return self._read_value(address, width).to_bytes(width, 'little')
 
+    def _snapshot_ram(self, uc, address, end):
+        # A rejected tail-to-RAM store can still commit both sides after stop.
+        # Capture only ordinary writable backing, never MMIO or a NOR alias.
+        for region in self.machine.memory.descriptors:
+            start, stop = max(address, EXEC_END, region.base), min(end, region.base+region.size)
+            if start >= stop or 'w' not in region.permissions:
+                continue
+            original = bytes(uc.mem_read(start, stop-start))
+            for offset, byte in enumerate(original):
+                # Multiple callbacks must not replace the pre-store snapshot
+                # with bytes that an uncancellable store has already changed.
+                self._ram_pending.setdefault(start+offset, byte)
+
     def _write(self, uc, access, address, width, value, data):
-        overlaps = [(max(page, address), min(page+PAGE_SIZE, address+width)) for page in PAGES
-                    if address < page+PAGE_SIZE and page < address+width]
-        if not overlaps:
+        end = address + width
+        start, stop = max(EXEC_BASE, address), min(EXEC_END, end)
+        if start >= stop:
             return
         self._callback_depth += 1
         try:
             # Queue before dispatch: even emu_stop/rejected writes can still
             # enter backend backing. Original bus width is delivered once.
-            self._pending.extend((start, end-start) for start, end in overlaps)
+            self._pending.append((start, stop-start))
             self._restore_gate.arm()
-            if not any(page <= address and address+width <= page+PAGE_SIZE for page in PAGES):
-                self._crossing.append((address, address+width))
-                self._fail(f'architectural NOR store crosses MMIO/execute page at {address:#x} width={width}')
+            if address < EXEC_BASE or end > EXEC_END:
+                self._snapshot_ram(uc, address, end)
+                self._crossing.append((address, end))
+                self._fail(f'architectural NOR store crosses protected-tail boundary at {address:#x} width={width}')
             self._image()
             if self.machine.device_transaction is not None:
                 self._fail('unfinished architectural MMIO transaction')
@@ -317,39 +315,45 @@ class FlashExecute:
             self._idle()
             c = self.machine.context()
             if c['state'] == 'Thumb':
-                ranges = CODE_RANGES
                 valid_width_alignment = width in (2, 4) and not address & 1
             elif c['state'] == 'ARM':
-                ranges = ARM_CODE_RANGES
                 valid_width_alignment = width == 4 and not address & 3
             else:
-                ranges = ()
                 valid_width_alignment = False
-            if (c['mode'] != 0x13 or not valid_width_alignment
-                    or not any(start <= address and address+width <= end for start, end in ranges)):
-                self._fail(f'unverified code/state/width at {address:#x} width={width}')
-            if self._pending or self._retry is not None:
+            if (c['mode'] not in MODES or not valid_width_alignment
+                    or address < EXEC_BASE or address+width > EXEC_END):
+                self._fail(f'invalid original code/state/width at {address:#x} width={width}')
+            if self._pending or self._ram_pending or self._retry is not None:
                 self._fail('fetch precedes restoration/retry retirement')
-            for start, end in CODE_RANGES + ARM_CODE_RANGES:
-                if self.machine.read(start, end-start) != self.flash._baseline[start-BASE:end-BASE]:
-                    self._fail('original protected instruction bytes changed')
+            original = self._canonical[address-BASE:address-BASE+width]
+            if bytes(uc.mem_read(address, width)) != original:
+                self._fail('original protected instruction bytes changed')
         except Trap as error:
             self._stop(error)
 
     def restore(self):
-        """Repair after every CPU call, including commands ending in an error."""
+        """Repair after every CPU call, including rejected stores and errors."""
         self._restore_gate.disarm()
         try:
             while self._pending:
                 address, width = self._pending[0]
-                self.machine.memory.write_code(address, self.flash._baseline[address-BASE:address-BASE+width])
+                self.machine.memory.write_code(address, self._canonical[address-BASE:address-BASE+width])
                 self._pending.pop(0)
+            while self._ram_pending:
+                address = min(self._ram_pending)
+                end = address+1
+                while end in self._ram_pending:
+                    end += 1
+                original = bytes(self._ram_pending[position] for position in range(address, end))
+                self.machine.memory.write_code(address, original)
+                for position in range(address, end):
+                    del self._ram_pending[position]
         except Exception:
             self._restore_gate.arm()
             raise
 
     def _before_instruction(self, uc, address, width, data):
-        if not self._pending:
+        if not self._pending and not self._ram_pending:
             return
         before = self.machine.cpu.snapshot()
         self.restore()
@@ -395,7 +399,7 @@ class FlashExecute:
             for start, end in self._crossing)
 
     def assert_clean(self):
-        if self._pending or self._crossing or self._retry is not None or self._callback_depth:
+        if self._pending or self._ram_pending or self._crossing or self._retry is not None or self._callback_depth:
             raise ValueError('OT756 protected NOR view has an unfinished repair/retry transaction')
 
     def validate_state(self):
@@ -405,15 +409,20 @@ class FlashExecute:
             self._image()
         except Trap as error:
             raise ValueError('Invalid OT756 protected NOR identity/ownership') from error
-        for page in PAGES:
-            if (page < VOLUME_END or self.machine.read(page, PAGE_SIZE) != self._page_bytes(page)
-                    or not any(r.base == page and r.size == PAGE_SIZE and r.permissions == 'rwx'
-                               and r.name == 'OT756 protected NOR execute/command view'
-                               for r in self.machine.memory.descriptors)):
-                raise ValueError('OT756 protected NOR execute view bytes/mapping were modified')
+        regions = [region for region in self.machine.memory.descriptors
+                   if region.base < EXEC_END and EXEC_BASE < region.base+region.size]
+        expected = MemoryRegion(EXEC_BASE, EXEC_SIZE, NAME, 'rwx')
+        if (len(regions) != 1 or regions[0].snapshot() != expected.snapshot()
+                or self.machine.read(EXEC_BASE, EXEC_SIZE) != self._canonical[EXEC_BASE-BASE:EXEC_END-BASE]):
+            raise ValueError('OT756 protected NOR execute view bytes/mapping were modified')
 
     def summary(self):
-        return dict(policy=POLICY, code_ranges=[list(span) for span in CODE_RANGES],
+        return dict(policy=POLICY, exec_base=EXEC_BASE, exec_end=EXEC_END, exec_size=EXEC_SIZE,
+                    mapping='one contiguous protected NOR execute/command view',
+                    code_ranges=[list(span) for span in CODE_RANGES],
                     arm_code_ranges=[list(span) for span in ARM_CODE_RANGES], pages=list(PAGES),
-                    queued_repairs=len(self._pending), retry_pending=self._retry is not None,
-                    coverage='original listed ARM/Thumb SVC instructions in idle ARRAY; backend command writes are not RAM')
+                    catalog_role='binary evidence/observer catalog, not execution permissions',
+                    queued_repairs=len(self._pending), queued_ram_repairs=len(self._ram_pending),
+                    retry_pending=self._retry is not None,
+                    coverage='original ARM/Thumb bytes in bounded protected tail and idle ARRAY; '
+                             'backend command writes are not RAM; adjacent RAM is repaired after rejected crossings')

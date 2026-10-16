@@ -33,7 +33,7 @@ LITERALS = (
 )
 
 
-def test_startup_bodies_and_four_bridges_have_only_their_exact_state_permissions(controlled_library):
+def test_startup_binary_bodies_bridges_and_literals_retain_original_bank_bytes(controlled_library):
     machine = controlled_library
     assert INITIALIZER in execute_module.CODE_RANGES
     for veneer, callee in BRIDGES:
@@ -41,7 +41,7 @@ def test_startup_bodies_and_four_bridges_have_only_their_exact_state_permissions
         assert (veneer + 4, veneer + 12) in execute_module.ARM_CODE_RANGES
         assert machine.u32(veneer + 12) == callee | 1
     for page in NEW_PAGES:
-        assert any(r.base == page and r.size == 0x1000 and r.permissions == 'rwx'
+        assert any(r.base <= page and page+0x1000 <= r.base+r.size and r.permissions == 'rwx'
                    for r in machine.memory.descriptors)
         assert machine.read(page, 0x1000) == machine.firmware.data[page - 0x02800000:page - 0x02800000 + 0x1000]
     for start, end in STARTUP_BODIES:
@@ -52,23 +52,26 @@ def test_startup_bodies_and_four_bridges_have_only_their_exact_state_permissions
         assert machine.u32(address) == value
         for width, cpsr in ((2, 0x33), (4, 0x13)):
             guard(machine, address, width, cpsr)
-            assert machine.pending and machine.pending[0] == 'trap'
+            assert machine.pending is None  # Permission only; no data bytes execute.
 
 
-@pytest.mark.parametrize('address,width,cpsr', (
-    (0x02ED6D28, 4, 0x13), (0x02ED6D28, 2, 0x30),
-    (0x02EEB748, 2, 0x33), (0x02EEB744, 4, 0x13),
-    (0x02EEB748, 2, 0x13), (0x02EEB74A, 4, 0x13),
-    (0x02EEB745, 2, 0x33), (0x02EEB750, 2, 0x33),
-    (0x02EEB750, 4, 0x13), (0x02ED6DF4, 2, 0x33),
-    (0x02ED6D56, 2, 0x33), (0x02ED4B4A, 2, 0x33),
+@pytest.mark.parametrize('address,width,cpsr,allowed', (
+    (0x02ED6D28, 4, 0x13, True), (0x02ED6D28, 2, 0x30, True),
+    (0x02EEB748, 2, 0x33, True), (0x02EEB744, 4, 0x13, True),
+    (0x02EEB748, 2, 0x13, False), (0x02EEB74A, 4, 0x13, False),
+    (0x02EEB745, 2, 0x33, False), (0x02EEB750, 2, 0x33, True),
+    (0x02EEB750, 4, 0x13, True), (0x02ED6DF4, 2, 0x33, True),
+    (0x02ED6D56, 2, 0x33, True), (0x02ED4B4A, 2, 0x33, True),
 ))
-def test_new_initializer_guard_denies_other_states_literals_and_adjacent_bodies(
-        controlled_library, address, width, cpsr):
+def test_initializer_permission_units_keep_architectural_width_and_alignment(
+        controlled_library, address, width, cpsr, allowed):
     machine = controlled_library
     guard(machine, address, width, cpsr)
-    assert machine.pending and machine.pending[0] == 'trap'
-    assert 'unverified code/state/width' in machine.pending[1]
+    if allowed:
+        assert machine.pending is None
+    else:
+        assert machine.pending and machine.pending[0] == 'trap'
+        assert 'invalid original code/state/width' in machine.pending[1]
 
 
 @pytest.mark.parametrize('veneer,callee', BRIDGES)
@@ -143,8 +146,9 @@ def test_forged_new_page_code_data_or_padding_cannot_be_adopted(controlled_libra
     with zipfile.ZipFile(path) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
     manifest = json.loads(members['manifest.json'])
-    blob = next(r['blob'] for r in manifest['memory'] if r['base'] == address & ~0xFFF)
-    content = bytearray(members[blob]); content[address & 0xFFF] ^= 1
+    region = next(r for r in manifest['memory'] if r['base'] <= address < r['base']+r['size'])
+    blob = region['blob']
+    content = bytearray(members[blob]); content[address-region['base']] ^= 1
     members[blob] = bytes(content)
     manifest['blobs'][blob]['sha256'] = hashlib.sha256(content).hexdigest()
     members['manifest.json'] = json.dumps(manifest).encode()
@@ -163,7 +167,10 @@ def test_missing_new_mapping_archive_is_rejected_before_live_adoption(controlled
     with zipfile.ZipFile(path) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
     manifest = json.loads(members['manifest.json'])
-    manifest['memory'] = [r for r in manifest['memory'] if r['base'] != page]
+    # V5 has one bank region covering this required page, rather than one
+    # descriptor per page. Removing its owner must still reject the archive.
+    manifest['memory'] = [r for r in manifest['memory']
+                          if not r['base'] <= page < r['base']+r['size']]
     members['manifest.json'] = json.dumps(manifest).encode()
     forged = tmp_path / 'missing-page.ppst'
     with zipfile.ZipFile(forged, 'w') as archive:
