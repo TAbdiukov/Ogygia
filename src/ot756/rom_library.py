@@ -9,8 +9,9 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
+from . import hash_tail
 
-POLICY = 'ot756-memory-imports-thumb-status-nor-array-pairtable-v5'
+POLICY = 'ot756-memory-imports-thumb-status-nor-array-pairtable-sha-tail-v6'
 # Virtual source-read policy only: the missing imported instructions do not
 # establish physical NOR access widths. Byte reads preserve arbitrary extents
 # and every byte remains owned by NorFlash's ARRAY/transaction semantics.
@@ -185,6 +186,8 @@ class RomLibrary:
         # replacement publication, entry writes and retirement remain native.
         if operation == 'copy8' and caller == PAIR_ZERO_CALLER:
             return self._pair_initial_copy(destination, source, count, sp)
+        if caller == hash_tail.CALLER:
+            return hash_tail.validate(self, operation, destination, source, count, sp)
         if operation != 'copy8' or caller not in (ZERO_COPY_CALLER, INSERT_COPY_CALLER, DELETE_COPY_CALLER):
             self._fail('zero-count or overlapping import contract is unproved for this caller/source')
         self._original(ZERO_COPY_ROUTINE_START, ZERO_COPY_ROUTINE_SIZE)
@@ -401,6 +404,7 @@ class RomLibrary:
                     or record['size'] == 0 and not (record['operation'] == 'copy8' and (
                         record['caller'] == ZERO_COPY_CALLER and record['source'] == 0xFFFFFFFF
                         or record['caller'] == PAIR_ZERO_CALLER and record['source'] == 0
+                        or hash_tail.valid_history(record)
                         or record['caller'] == INSERT_COPY_CALLER and record['destination'] == record['source']+4
                         or record['caller'] == DELETE_COPY_CALLER and record['source'] == record['destination']+4))
                     or record['operation'] == 'copy8' and record['size'] > 0

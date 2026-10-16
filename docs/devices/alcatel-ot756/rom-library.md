@@ -386,3 +386,99 @@ class usage counters return to their starting values. No allocator metadata or
 provider/global pointer is manufactured for this native case. Those final
 fragments are not an identified whole shutdown/clear API. The controlled entries
 establish neither complete boot, scheduler dispatch, Home nor persistence.
+
+## Native hash finalizer's zero-byte tail
+
+Policy `ot756-memory-imports-thumb-status-nor-array-pairtable-sha-tail-v6`
+adds one owned zero-byte call at `0x03CEEA9A`, returning to `0x03CEEA9E`.
+`hash_tail.py` validates its native frame, metadata allocations, context and
+preceding imports. It performs no hash, digest, allocation, transformation,
+message or output replacement. The missing byte-copy import alone completes
+with zero bytes read or written and the existing virtual status-zero ABI.
+Older policy states are incompatible.
+
+**CONFIRMED — BINARY:** original update `sub_30CEEA32` always calls byte copy
+for its remaining tail. Original finalizer `sub_30CEEAA0` encodes the original
+64-bit bit count, pads to buffer position56, then updates eight length bytes.
+That fills and compresses a 64-byte block, leaving a zero-byte tail. The five
+initial words, compression rounds, length encoding and padding establish the
+SHA-1 algorithm; those instructions continue to execute natively.
+
+**CONFIRMED — NATIVE RUN WITH HLE:** original-reset observation017 reached
+copied import `0x10E8E`, LR `0x03CEEA9F`, Thumb SVC CPSR `0x33`, with import
+SP `S=0x0314E198`, destination `S+0x9C`, source `S+0x20`, count zero,
+`r4=r6=8`, context `r5=S+0x80` and input `r7=S+0x18`. Its two immediately
+preceding imported copies were eight bytes from the length buffer into the
+context, followed by the compressor's 64-byte local copy. The original full
+`0x1608`-byte overlay copy had already returned with matching source/destination
+hashes. Observation017 stopped at this unsupported zero import, with no completed
+transform or later generated-code execution. A zero import here is an inherent
+native finalization tail, not evidence of missing initialization.
+
+A separate controlled original-loader fixture captured the full `0x160` bytes
+at its corresponding SP after the same strict stop. This validates the outer
+frame schema; it is not additional boot coverage. The update's saved return is
+`[S+0x14]=0x03CEEAF3`; the finalizer's is
+`[S+0x2C]=0x03CD755B`; the material routine and loader returns are
+`[S+0xFC]=0x03CD7615` and `[S+0x15C]=0x03B48633`.
+The context spans `[S+0x80,S+0xDC)`, while its destination tail is the start
+of its block buffer at `S+0x9C`. The zero-length source is one past the
+eight-byte length local; it is not read as payload.
+
+The complete live frame is bounded and cannot overlap copied executable code
+or the native owner/digest at `0x033BAC94/98`. It binds the material routine's
+arguments, output pointers and original caller returns. An unfinished foreign
+architectural MMIO transaction rejects admission. The encoded old bit
+count must match the actual original tag-`0xC0` material lengths plus this
+transform's 20-byte input and 53-byte original material. The context's updated
+bit count must reflect exact native finalization padding to a block boundary.
+Digest words and buffer bytes are guest owned and are not reconstructed or
+compared to a host-computed hash.
+
+The loader's three distinct native `0x48`-byte allocations must remain live
+class6 slots under the existing parameterized native pool validator. Their
+consumed schemas are tag `0x0600` (overlay destination), tag `0x0700` (original
+source/count) and tag `0x0060` (current transform's destination/source/count,
+20-byte input length and input payload). Any of the four verified transform
+records in [runtime-overlay](runtime-overlay.md) may own this same finalizer
+contract. Normalized input is at the **live allocation plus `0x14`**; it is not
+the raw ROM payload pointer. Record padding `[+2,+4)`, unconsumed tag-7 bytes
+and unrelated trailing storage remain unconstrained. No allocation may overlap
+another allocation, the frame, copied code or owner/digest storage.
+
+The loader's saved `r5` at `S+0xF0` is also opaque preserved caller state.
+It initially equals `0x033BAC94`, then becomes a digest cursor during each
+transform. Controlled capture002 confirmed second-record value `0x033BACA1`.
+It is not compared with that initial global address or a per-record substitute;
+allocation ownership is checked through the actual global and live pool slots.
+
+Active admission requires these exact, typed, retired import records, expressed
+relative to the current SP:
+
+| Original call | Source | Destination | Bytes |
+| --- | --- | --- | --- |
+| `0x03CEEA6A` | `S+0x18` | `S+0xD4` | 8 |
+| `0x03CEE992` | `S+0x9C` | `S-0x60` | 64 |
+
+The second record is the compressor's own copy; checking only the preceding
+eight-byte copy would miss it. `prepare` and `apply` revalidate the live context
+before completion. Once completed, history validates only typed scalar shape,
+the exact caller, zero count/size and destination/source relationship. Restoring
+that historical record never rereads expired stack, metadata allocations or hash
+context. No new pending device transaction or persistent host lease is created.
+
+Relevant original code/data is guarded in explicit upper-image ranges:
+raw `[0xCEE7B2,0xCEEB48)` / runtime `[0x03CEE7B2,0x03CEEB48)` contains the
+hash code and its pools; `[0xCD7420,0xCD7708)` / `[0x03CD7420,0x03CD7708)`
+contains the scanner/material/loader bodies; `[0xCD774C,0xCD7758)` /
+`[0x03CD774C,0x03CD7758)` contains the branch and material/digest literals.
+The bounded parser, outer worker, allocation closure and original metadata are
+also checked against the hash-verified image. These are original RX mappings
+with no container offset, valid for this image lifetime; they authorize no
+global C-to-runtime alias. The copied memory-import veneer retains all existing
+identity, remap lifetime, target, mode, original BL and extent guards.
+
+Unknown zero callers and other unproved hash update tails remain diagnostic.
+The original update return, final digest stores, context wiping, four byte
+transforms and later RAM-code calls are separate native execution observations.
+Focused and continuation results for this policy are recorded in [status](status.md).

@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Run016 passes the lower constructors, initializes22 task frames, observes41 native ready-queue entries/21 public creator returns and switches through two native saved entries. No natural IRQ or task wake/resumption is observed. Next stop is original byte copy to unmapped033FE000, PC03FCBC62/LR03CD75CD/SP0314E290/CPSR80000033. Zero observer errors; detailed events are capped at256, with later aggregate counts separately retained. |
+| M3 | PARTIAL / BLOCKED | Run018 completes the original 5640-byte RAM copy, four native hash finalizers and four transforms, then returns from the loader. It observes 32 initialized contexts, 61 ready-queue entries, 31 creator returns and four native saved-entry paths. No natural IRQ, task wake/resumption or generated-RAM entry is observed. The next strict copy guard is10E8E/LR23BE5, destination033CB780/source02FFDC50/count2. All544 detailed events are retained with zero observer errors. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 wake/resume acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -20,6 +20,128 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Native copied-code RAM and hash-tail investigation
+
+The [independent runtime RAM](runtime-overlay.md) has exactly the original
+metadata's range `[0x033FE000,0x033FF608)`. The original loader copies the full
+block, then hashes and transforms four smaller ranges. Neither the code region
+nor its transformed bytes alias the lower-NOR source.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_runtime_overlay.py tests/test_ot756_flash_execute.py tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_rom_library.py::test_state_roundtrip_retains_helper_ownership_and_rejects_foreign_policy tests/test_ot756_rom_library.py::test_nor_source_history_and_exact_owner_roundtrip_without_persistence tests/test_ot756_rom_library.py::test_backing_cache_is_omitted_and_recreated_for_the_fresh_restored_owner --junitxml=artifacts/shared/ot756-port/runtime-overlay-v1-focused-001.xml -q
+```
+
+Result on unchanged fingerprint
+`8d2c5a068a667ef7bb8d2c0ede93f8647c9dbe66cd6112f6e89b811980db8ad2`:
+**141 passed, two failed, zero skipped**,133.78 seconds. Both failures are new
+tests. One incorrectly expects an unaligned ARMv4 word load atEND-2 to read
+beyond END; its aligned containing word is valid, then rotates by16 bits.
+The corrected test verifies that exact architectural result and unchanged
+memory. The other controlled loader case reaches a genuine unsupported
+zero-length hash-finalization copy after the full native block copy.
+
+A targeted passive diagnostic invokes
+`artifacts/shared/ot756-port/capture_hash_zero_fixture.py` and selects only the
+corrected alignment case and the unchanged controlled loader case. Result:
+**one passed, one known loader-contract failure**,32.89 seconds, no skips,
+on unchanged fingerprint
+`1c5c84a45f1bd1c05e9e51f6cdd3b5a9d8c3a09f18170e961fbe9bb596eae69b`.
+Only the alignment test changed. A bounded full frame and live metadata records
+are captured after the strict fixture stop; no guest value is injected. The
+diagnostic manifest's `command` field combines the Python path with embedded
+pytest arguments; its separate invocation-correction file records the actual
+outer script invocation. The original manifest is preserved.
+
+Independent original-reset017 on the latter fingerprint confirms the complete
+5640-byte native copy and matching source/destination hashes. The same zero
+tail then stops naturally, with the predicted frame/register relationships and
+two preceding retired imports. No transform record retires in017; the whole
+run is **FAIL**, not a completed loader or boot. See
+[context evidence](native-contexts.md) and the
+[strict finalizer-tail contract](rom-library.md#native-hash-finalizers-zero-byte-tail).
+The full transform fixture retains its original success assertions for v6
+validation; the failure has not been replaced by an expected-success stub.
+
+The first v6 focused batch selected the new hash-tail checks, the complete
+changed memory-import unit, runtime RAM, protected execution, machine and
+startup lifecycle:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_hash_tail.py tests/test_ot756_rom_library.py tests/test_ot756_runtime_overlay.py tests/test_ot756_flash_execute.py tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py --junitxml=artifacts/shared/ot756-port/hash-tail-v6-focused-001.xml -q
+```
+
+Result: **405 passed, one failed, zero skipped**,210.67 seconds, unchanged
+fingerprint `40c1b4c68dd0c75e8ccc6b292b23a3869bf09cc445e84de42052ffd8a7d55ae2`.
+All69 new synthetic hash-tail checks and197 existing memory-import cases pass.
+The full native fixture reaches the second transform, where a guard incorrectly
+requires saved caller `r5` atS+F0 to remain033BAC94. A passive rerun of only
+that failing fixture captures its actual second-record value033BACA1, matching
+the original loader's digest cursor. The saved word is not read as ownership
+by the hash routine; it is restored by its ordinary POP. The independent global
+owner pointer and all live allocation/record checks remain required.
+
+That diagnostic used
+`artifacts/shared/ot756-port/capture_hash_zero_fixture_002.py`, one failing case,
+39.06 host seconds, on the same unchanged fingerprint. Its copied observer and
+bounded frame are model-owned; the failure and invocation are preserved.
+The repair removes only that unconsumed saved-register comparison, adds a
+positive arbitrary-scratch case and a negative for the actual global owner,
+and leaves the full original transform fixture unchanged.
+
+The repair selection was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_hash_tail.py tests/test_ot756_runtime_overlay.py --junitxml=artifacts/shared/ot756-port/hash-tail-v6-repair-001.xml -q
+```
+
+Result: **102 passed, one failed, zero skipped**,78.38 seconds, unchanged
+fingerprint `1a2dc04c671a025140eaafaea18e48a78f2b956896a9cfa0b8e98260f3549457`.
+All70 current hash-tail cases and32 other overlay cases pass. The unchanged
+whole-loader fixture exhausts its2000-quantum execution budget; it neither
+passes nor reports another guard failure. Only that fixture's work budget was
+increased to5000 quanta, retaining its native copy, transform, allocation/free
+and return assertions:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_runtime_overlay.py::test_original_metadata_alloc_copy_transform_and_free_remain_native --junitxml=artifacts/shared/ot756-port/hash-tail-v6-budget-repair-001.xml -q
+```
+
+Result: **one passed, zero skipped**,47.77 seconds, unchanged final fingerprint
+`ec730b7ee0136886f419ecc96d7c7461c47d52beb8527ce5074d8e7e4e242aa7`.
+Production is identical to the preceding repair selection; only the test budget
+differs. Together the batches cover **407 current selected cases with passing
+results**:70 hash-tail,197 memory-import,33 overlay,51 execute-view,36 machine
+and20 lifecycle cases. This is not one all-green407-case invocation or a full
+repository regression. The original failures, bounded diagnostics and malformed
+diagnostic-command field with its invocation-correction sidecar remain archived.
+
+Original-reset018 on the final fingerprint independently completes the native
+full copy, four guarded zero tails, four finalizers with20 original digest STRBs
+each, four transform loops and the loader's original POP return. The final
+RAM-block SHA-256 is
+`4d4f876a5436d870d1e15767359eeee8fc1cd16d99e4e86f90f1b50de20a7cf5`.
+The host installs no digest or transformed bytes. No generated-code veneer or
+RAM entry executes before the next stop, so generated-code execution is
+**NOT_RUN**. See [the detailed context](native-contexts.md#original-reset-observation-018).
+
+The observer retains544 events below its1024-event limit, with zero errors:
+32 initialized contexts,32 runnable-state publications,61 ready-queue entries,
+one head/60 tail link stores,31 public creator returns and four complete
+switch/restore/trampoline/saved-entry paths. Queue counts include repeated
+admissions and are not61 distinct tasks. There are two native ready-queue
+selector entries, but no natural IRQ or task wake/resumption proof; M3 remains
+partial. Native Home, games and durable settings remain unverified.
+
+The whole run is **FAIL**, exit1, at the existing copied-scatter exclusion for
+an original copy8 call: PC10E8E/LR23BE5, destination033CB780,
+source02FFDC50, count2, SP03150CE0, CPSR33. This records the guard's scope,
+not proof that the destination bytes are instructions. Work totals are21,702
+returned quanta /21,703,000 requested instructions /8,360,073 pre-instruction
+entries; imports total15,935 calls/302,607 bytes. Fresh writable NOR has no
+completed/pending operation or saved delta, and the native logo is unchanged.
+Full regressions remain deferred by the user for this and the next milestone;
+packaging for this tree is **NOT_RUN**.
 
 ## Protected lower-NOR execution checks
 
@@ -1047,6 +1169,7 @@ gate manifest. Documentation changes do not change that executable fingerprint.
 | `[0,0x1000)` initially | RX alias of hash-checked raw `[0xC00000,0xC01000)` | Virtual reset window until exact original scatter-store replay |
 | `[0,0x60000)` after remap | Independent RWX low RAM | Native vectors, code, stacks and observed heap clear; chip capacity UNKNOWN |
 | `[0x03000000,0x033CEBB8)` | Independent RWX runtime RAM | Binary/native copy/clear extents; exact end guarded, physical capacity UNKNOWN |
+| `[0x033FE000,0x033FF608)` | Independent RWX native copy/transform RAM | Exact original metadata extent; virtual initial zero, native copy/transform and mutable state; surrounding gap and rounded tail remain unavailable |
 | `[0x03800000,0x04000000)` | RX original upper image half | Verified original code/resource addresses; protected from guest mutation |
 | `[0x02800000,0x03000000)` | Bus-owned lower NOR array/status | Original lower-image bytes; only descriptor-selected volume can mutate |
 | Eight bounded bodies in four lower-NOR pages | Protected original instruction/data backing; backend `rwx` for intercepted commands | Exact Thumb/SVC and live idle-ARRAY guards; [execute-view policy](flash-execute.md) repairs uncancellable writes and retries the unchanged successor |

@@ -631,3 +631,99 @@ There is no completed/pending NOR operation, saved delta, execute-view repair
 or retry. Artifacts remain ignored under`m3-context-observation-016/`.
 Home, timer IRQ/wakeup, gameplay and durable native settings remain unproved.
 Full regressions remain deferred for this and the next milestone by the user.
+
+## Original-reset observation 017
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged fingerprint
+`1c5c84a45f1bd1c05e9e51f6cdd3b5a9d8c3a09f18170e961fbe9bb596eae69b`
+completes the original `0x1608`-byte copy into
+[independent runtime RAM](runtime-overlay.md). Original loader entry,
+copy arguments and actual return atCD75CC are separate guarded events.
+The copied SHA-256 is
+`1e2d17f1ca4dc181af7d2470176d6634d3ffa263b6b415567b053c88b257db51`,
+matching the lower-NOR source. There is no host copy or transformed-code output.
+All22 task frames,41 queue entries/links and two native dispatches recur.
+The future detail cap is1024; this run retains399 events with zero errors.
+
+The new strict stop is the missing-ROM copy veneer10E8E, Thumb SVC,
+LR03CEEA9F/SP0314E198/CPSR33. Its actual zero-length arguments are
+r0=0314E234 (S+9C), r1=0314E1B8 (S+20), r2=0, r3=0400E769;
+r4=r6=8, r5=0314E218 (S+80), r7=0314E1B0 (S+18).
+The final two retired imports are the original updater's8-byte block fill at
+CEEA6A and compression's64-byte working copy atCEE992. The original finalizer
+pads to56 bytes, adds eight bytes, compresses the full block, then unconditionally
+reaches its zero-byte tail copy. This is a real unavailable library contract,
+rather than evidence that metadata or a task was manufactured.
+
+No transform record retires, no generated RAM entry executes, and M3 remains
+partial with no natural IRQ/wake/resumption. Overall017 is **FAIL**, exit1,
+after19,981 returned quanta /19,982,000 requested instructions /6,872,953
+pre-instruction entries; completed instructions are unknown. Memory imports
+total15,494 calls/287,551 bytes. The logo is unchanged and no NOR operation
+completes or remains pending. The archived terminal snapshot is128 bytes;
+it does not cover the whole outer frame. A separate explicitly controlled
+loader fixture captures its full frame after the same strict stop. The run and
+its limitations remain ignored under`m3-context-observation-017/`.
+
+## Original-reset observation 018
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged executable/test fingerprint
+`ec730b7ee0136886f419ecc96d7c7461c47d52beb8527ce5074d8e7e4e242aa7`
+completes the original full copy into [independent runtime RAM](runtime-overlay.md),
+then all four native hash/finalizer/transform routes and the loader return.
+Each missing-import zero tail completes under the
+[v6 owned no-op contract](rom-library.md#native-hash-finalizers-zero-byte-tail).
+The four candidate/completion pairs preserve the full captured frame and CPU
+apart from the existing virtual status-zero/return ABI. Four native updater
+POPs and four finalizer returns are separate observations, with20 original
+one-byte digest stores per finalizer. No host digest, transform result, task,
+queue operation or return is supplied.
+
+At each transform retirement, original `0x03CD76E2` has exhausted the native
+count and both source/destination cursors have advanced by that count. The
+four retired sizes are `0x502/0x734/0x44/0x490`. The final original loader POP
+returns to `0x03B48632` with its entry SP restored. The transformed full-block
+SHA-256 is
+`4d4f876a5436d870d1e15767359eeee8fc1cd16d99e4e86f90f1b50de20a7cf5`;
+raw bytes and per-range snapshots remain ignored runtime evidence. No
+generated-code veneer, generated entry or its following instruction is
+observed. Those execution stages remain **NOT_RUN**.
+
+The observer records32 distinct initialized new TCBs and32 direct runnable-state
+publications. Native ready-list processing produces61 entry observations, one
+head-link store and60 tail-link stores, including repeated priority/admission
+operations. These are not61 distinct tasks. The head path may enqueue the
+alternative node selected by the original code, including the bootstrap node;
+it need not be the argument at that invocation's entry. There are31 returned
+creator calls, four original switch/save/restore/trampoline/saved-entry paths,
+four separately observed following instructions and two native ready-queue
+selector entries. The first creator remains unfinished after dispatching its
+task. Native pending-list publication, natural IRQ and task wake/resumption
+remain unobserved, so M3 is still partial.
+
+All544 detailed events fit below the1024-event bound, with zero observer errors.
+The copied observer, source identity before/after, ordinary run manifest,
+bounded terminal frame, traces and native LCD capture remain under
+`artifacts/devices/alcatel-ot756/m3-context-observation-018/`. The observer's
+pre-instruction import candidate correctly retains last executed instruction
+`0x10E8C`: the intercepted BX at `0x10E8E` does not execute or enter the
+machine's instruction counter. Its completed no-op is checked separately.
+
+The next strict stop is the existing copied-scatter destination exclusion for
+the original copy8 veneer, Thumb SVC `PC=0x10E8E`, `LR=0x23BE5`,
+`SP=0x03150CE0`, `CPSR=0x33`; arguments are destination `0x033CB780`,
+source `0x02FFDC50`, count2 and target register `0x0400E769`.
+The destination lies in the copied range `[0x033C9958,0x033CEBB8)`;
+that exclusion alone does not establish executable content at this location.
+The128-byte terminal frame is explicitly an incomplete ABI capture. No later
+copy completion, generated-code entry, Home or settings result is inferred.
+
+Overall018 is **FAIL**, exit1, after21,702 returned quanta /21,703,000 requested
+instructions /8,360,073 pre-instruction entries; completed instructions remain
+unmeasured. Memory imports total15,935 calls/302,607 bytes. Fresh writable NOR
+has zero completed operations, no pending operation and no saved delta.
+The native logo PNG remains
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+Full regressions remain deferred for this and the next milestone; current
+packaging is NOT_RUN. Component acceptance is limited to the native copy,
+hash-finalizer and transform/return stages documented here.

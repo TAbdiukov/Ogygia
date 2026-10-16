@@ -14,6 +14,7 @@ from .flash import NorFlash
 from .flash_execute import FlashExecute
 from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import RomLibrary
+from .runtime_overlay import map_overlay
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -63,6 +64,7 @@ class OT756Machine(CoreMachine):
         self.memory.map(MemoryRegion(0x1000, LOW_RAM_END - 0x1000, 'OT756 low runtime RAM', 'rwx', 0))
         self.memory.map(MemoryRegion(0x03000000, MAIN_RAM_END - 0x03000000,
                                     'OT756 observed scatter RAM extent', 'rwx', 0))
+        map_overlay(self)
         # Lower bank includes protected calibration/algorithm bytes. All its
         # query/status/array modes remain bus-owned, with no RAM-store side effect.
         self.flash_execute = FlashExecute(self)

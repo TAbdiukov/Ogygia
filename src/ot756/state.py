@@ -38,6 +38,7 @@ def configuration(machine):
     from .interrupt_setup import POLICY as INTERRUPT_SETUP_POLICY
     from .window_config import POLICY as WINDOW_CONFIG_POLICY
     from .flash_execute import POLICY as FLASH_EXECUTE_POLICY
+    from .runtime_overlay import POLICY as RUNTIME_OVERLAY_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
@@ -49,6 +50,7 @@ def configuration(machine):
                 interrupt_setup_policy=INTERRUPT_SETUP_POLICY,
                 window_config_policy=WINDOW_CONFIG_POLICY,
                 flash_execute_policy=FLASH_EXECUTE_POLICY,
+                runtime_overlay_policy=RUNTIME_OVERLAY_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
 
 
@@ -107,6 +109,8 @@ def after_load(machine):
     if type(machine.flash_execute) is not FlashExecute or machine.flash_execute.machine is not machine:
         raise ValueError('OT756 protected NOR execute-view ownership mismatch')
     machine.flash_execute.validate_state()
+    from .runtime_overlay import validate_state as validate_runtime_overlay
+    validate_runtime_overlay(machine)
     if type(machine.remapped) is not bool or machine.board.machine is not machine:
         raise ValueError('OT756 state has invalid mapping/board ownership')
     low = next(region for region in machine.memory.descriptors if region.base == 0)
