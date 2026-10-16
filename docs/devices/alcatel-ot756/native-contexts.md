@@ -250,3 +250,28 @@ writable storage has no completed or pending NOR operation and no delta file.
 The native startup logo remains visible. Source fingerprints before/after
 match; no reset, manual PC entry or fixture is used between the prefix and stop.
 Full reports remain ignored under `m3-context-observation-004/`.
+
+## Original-reset observation 005
+
+**CONFIRMED — NATIVE RUN WITH HLE:** on executable/test fingerprint
+`23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd`,
+run 005 naturally reaches the [external-port](external-port.md) unavailable
+probe. Passive observations see the original error `0x11001020` return to
+`0x03B48C5A`, its native call to `0x03B4790C`, and the following instruction
+after that routine loads its own flag pointer. No return or PC is injected.
+Those observations have matching original code identities and no observer error.
+
+The run then stops at copied byte-import `0x10E8E`, LR `0x03B74CDD`,
+SP `0x29C4`, CPSR `0x40000033`, with `r0=0x03008948`, `r1=r2=0`.
+This caller's zero-byte contract is not implemented at this checkpoint.
+Diagnostic exit 1 follows 18,067 returned quanta, 18,068,000 requested
+instructions and 5,112,276 pre-instruction entries. The final failed request
+is included in requested work but not returned quanta. Imports completed
+15,238 calls / 243,965 bytes; 12,413 NOR-source candidates were observed.
+
+Only bootstrap-current publication is observed; no initialized regular frame,
+enqueue, switch, trampoline, saved entry or IRQ delivery is established.
+Fresh writable NOR has no completed/pending operation or saved delta. The native
+startup logo remains visible. This is progress through a native error path,
+not completed M2/M3 or Home. The before/after executable fingerprints match;
+bounded evidence remains under ignored `m3-context-observation-005/`.

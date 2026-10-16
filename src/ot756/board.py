@@ -6,6 +6,7 @@ status, timer progress, IRQ completion or successful peripheral operations.
 from collections import deque
 from phoneemu.errors import Trap
 from .firmware import IMAGE_SHA256
+from .external_port import ExternalPort
 from .interrupts import InterruptController
 from .keypad import Keypad
 from .lcd import LCDController
@@ -71,6 +72,7 @@ class Board:
         self.lcd = LCDController(machine)
         self.power = PowerControl(machine)
         self.pwm = PwmConfig(machine)
+        self.external_port = ExternalPort(machine)
 
     def _record(self, operation, address, width, value=None):
         record = dict(operation=operation, address=address, width=width,
@@ -162,6 +164,8 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if self.external_port.handles(address):
+            return self.external_port.read(address, width)
         if self.lcd.handles(address):
             return self.lcd.read(address, width)
         if address == PIN_MODE:
@@ -246,6 +250,8 @@ class Board:
 
     def write(self, address, width, value):
         self._record('write', address, width, value)
+        if self.external_port.handles(address):
+            return self.external_port.write(address, width, value)
         if self.lcd.handles(address):
             return self.lcd.write(address, width, value)
         if address == PIN_MODE:

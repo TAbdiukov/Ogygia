@@ -8,7 +8,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
-           'ot756.lcd.LCDController')
+           'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before',), 'NorFlash': ('path', 'read_only', '_baseline')}
 
 
@@ -27,12 +27,13 @@ def configuration(machine):
     from .power import POLICY as POWER_POLICY
     from .pwm import POLICY as PWM_POLICY
     from .lcd import POLICY as LCD_POLICY
+    from .external_port import POLICY as EXTERNAL_PORT_POLICY
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
                 serial_policy=SERIAL_POLICY, board_policy=BOARD_POLICY,
                 keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
-                lcd_policy=LCD_POLICY)
+                lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY)
 
 
 def before_save(machine):
@@ -115,6 +116,10 @@ def after_load(machine):
         raise ValueError('OT756 LCD probe ownership mismatch')
     machine.board.lcd.firmware = machine.firmware
     machine.board.lcd.validate_state()
+    if machine.board.external_port.machine is not machine:
+        raise ValueError('OT756 external port ownership mismatch')
+    machine.board.external_port.firmware = None
+    machine.board.external_port.validate_state()
     if machine.startup_contact_phase not in ('unused', 'held', 'released-native-admission') or (
             (machine.startup_contact_phase != 'unused') != machine.profile.hold_startup_contact):
         raise ValueError('OT756 saved startup-contact ownership mismatch')

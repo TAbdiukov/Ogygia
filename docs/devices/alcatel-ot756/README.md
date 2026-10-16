@@ -107,6 +107,7 @@ language instructions, Cyberpoint option or media paths are imported.
 | Resources | Native reset-path `1A` open/get/close, metadata inspection and ABI fixtures | Complete resource/startup acceptance; native length API not observed in that run |
 | IRQ/time | Counted gate, owned causes, native vector delivery boundary, coherent free counter | Native timer IRQ/wake, calibrated clocks, FIQ routing |
 | Serial transport | Guarded native channel-1 TX loop with delayed virtual completion and discarded RX tokens | Physical protocol/peer and actual reply bytes |
+| External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
 | Display/input | Guarded virtual LCD probe, native startup capture, tagged 16/18-bit GRAM with virtual logical projection; polling contacts and native startup admission | Window, keypad IRQ acknowledgement and interactive menus; physical panel wiring |
@@ -176,10 +177,12 @@ and read that setting natively. No successful procedure is claimed today.
 - [Native bootstrap context observations and current append blocker](native-contexts.md).
 - [Bundled GulosTale identity and original VM callbacks](games-evidence.md).
 - [IRQ gate and owned causes](irq-evidence.md).
+- [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).
 - [Unbacked library target and mapping audit](mapping-blocker.md).
 - [Guarded virtual memory imports](rom-library.md).
 - [Bounded serial and board configuration](serial-evidence.md).
+- [Startup external-port configuration and native failure boundary](external-port.md).
 - [Additional native configuration and LCD dependencies](board-config.md).
 - [Native startup-contact admission and cold OFF](startup-inputs.md).
 - [Binary keypad matrix, numeric codes and unresolved IRQ routing](keypad-evidence.md).

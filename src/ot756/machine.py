@@ -69,7 +69,10 @@ class OT756Machine(CoreMachine):
         self.rom_library = RomLibrary(self)
         if self.profile.hold_startup_contact:
             self.board.keypad.set_contact(4, 2, True)
-        for base, size in ((0x06000000, 0x10000), (0x02400000, 0x1000), (LCD_DATA_BASE, LCD_DATA_SIZE)):
+        # The mapped status page is still strict per address/access context.
+        # It does not expose an external command/data aperture.
+        for base, size in ((0x02000000, 0x1000), (0x06000000, 0x10000),
+                           (0x02400000, 0x1000), (LCD_DATA_BASE, LCD_DATA_SIZE)):
             self.map_device(base, size, self.board, 'OT756 strict board I/O')
         self.uc.hook_add(UC_HOOK_CODE, self._instruction)
         self.cpu.enable_exception_vectors()
@@ -278,6 +281,7 @@ class OT756Machine(CoreMachine):
                     serial_fifo=self.board.serial.summary(),
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
                     power=self.board.power.summary(),
+                    external_port=self.board.external_port.summary(),
                     pwm=self.board.pwm.summary(), board_policy=BOARD_POLICY,
                     lcd=self.board.lcd.summary(),
                     storage=dict(path=str(self.flash.path), read_only=self.flash.read_only,

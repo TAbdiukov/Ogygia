@@ -11,7 +11,7 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Guarded memory HLE handles native table zero-copy/overlap routes and NOR directory reads. Original-reset run 004 reaches an unimplemented halfword read at `0x0600E810`, PC `0x03B24E1E`, LR `0x03B24E1D`, SP `0x2A2C`, CPSR `0x40000033`. Physical library backing remains UNKNOWN. |
+| M2 | IN PROGRESS / BLOCKED | Run 005 passes the guarded external-port unavailable route natively, then stops at an unproved zero-byte copy: `PC=0x10E8E`, `LR=0x03B74CDD`, `SP=0x29C4`, `CPSR=0x40000033`, destination `0x03008948`, source/count zero. Physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
@@ -21,7 +21,60 @@ captures or saved phone data belong in commits.
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Current cache and native continuation 004
+## External-port checkpoint and native continuation 005
+
+The executable/test fingerprint is
+`23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd`.
+The [external-port component](external-port.md) owns two exact halfword
+configuration registers and supplies an explicitly virtual unavailable input
+to one original startup consumer. Native code returns error `0x11001020`;
+its platform caller continues and overwrites that return itself. No command,
+reply, ready bit, interrupt completion or host capability is added.
+
+With `OT756_FIRMWARE` configured, the focused integration command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_external_port.py tests/test_ot756_machine.py tests/test_ot756_serial_state.py tests/test_ot756_startup_lifecycle.py -q --junitxml=artifacts/devices/alcatel-ot756/hle-investigation/e810-routes/focused.xml
+```
+
+Result: **172 passed**, 140.65 seconds, zero skips. A missing-field validation
+precheck was reordered during that run; its loaded-source fingerprint was not
+recorded, so this batch is earlier integration evidence, not a final-tree claim.
+After source/test freeze, the changed module was verified with:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_external_port.py -q --junitxml=artifacts/devices/alcatel-ot756/hle-investigation/e810-routes/focused-final.xml
+```
+
+Result: **103 passed**, 37.30 seconds, zero skips, on the fingerprint above.
+These cases overlap the 172-case batch. They include original-instruction RMW,
+status-helper and failure-return fixtures, state round trips/reset and rejection
+before live-session changes; manually entered fixtures are not boot evidence.
+Canonical copied test reports are under
+`artifacts/shared/ot756-port/external-port-checkpoint/`.
+
+The independent original-reset command was:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/observe_m3.py $env:OT756_FIRMWARE --output artifacts/devices/alcatel-ot756/m3-context-observation-005 --counter-ticks 32 --max-quanta 30000 --lcd-capture --writable
+```
+
+Run 005 has the same executable/test fingerprint before/after. Its passive
+observations establish the original error return at `0x03B48C5A`, entry into
+`0x03B4790C`, and retirement of that routine's first flag-pointer load.
+The external endpoint records one unavailable probe. This boundary passes;
+the overall run is **FAIL**, diagnostic exit 1 at the new zero-byte import
+shown in the milestone table. It records 18,067 returned quanta, 18,068,000
+requested instructions and 5,112,276 pre-instruction entries; the final failed
+CPU request is not a returned quantum. Imports complete 15,238 calls /
+243,965 bytes. Only bootstrap-current TCB publication is observed, with no
+regular context construction, enqueue, dispatch, IRQ or observer error.
+The native startup logo remains unchanged. Fresh writable NOR has no completed
+or pending operation and no saved delta. Home, games and native settings remain
+unverified. Full regression testing remains deferred for this and the next
+milestone; G1/G2/G3 have not passed. Current-tree packaging is NOT_RUN.
+
+## Earlier cache and native continuation 004
 
 The executable/test fingerprint is
 `a195d9675584e4aa0e0108b133dfb9d606b9a2cdc7d95a33af1c2a5b2a4c25bd`.

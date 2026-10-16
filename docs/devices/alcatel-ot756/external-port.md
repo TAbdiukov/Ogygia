@@ -1,0 +1,141 @@
+# Startup external-port boundary
+
+The implemented policy is `ot756-external-port-startup-virtual-unavailable-v1`.
+It models two bounded configuration registers and supplies an explicitly virtual
+unavailable input to one original startup consumer. The physical peripheral's
+identity and presence are **UNKNOWN**. This policy establishes no audio, SIM,
+radio, AT, command, reply, transfer-completion or IRQ10 service.
+
+Evidence refers to the supported 16 MiB external image, SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+All intervals below are half-open. The image is a raw file, with no container
+offset. These are bounded original upper-ROM translations, not a global
+decompiler-address alias.
+
+| Raw file interval | C/decompiler reference | Runtime interval/state | Backing, permissions and lifetime |
+| --- | --- | --- | --- |
+| `[0xB24D56, 0xB24EBA)` | `sub_30B24D56`, supplied C lines 284891–284970 | `[0x03B24D56, 0x03B24EBA)`, Thumb | Original image, RX, supported mapping lifetime |
+| `[0xB24FA0, 0xB24FF8)` | Literal pool used by that initializer | `[0x03B24FA0, 0x03B24FF8)`, data | Original image, read only, supported mapping lifetime |
+| `[0xB48C42, 0xB48C5E)` | Calls inside `sub_30B48830` | `[0x03B48C42, 0x03B48C5E)`, Thumb | Original image, RX, supported mapping lifetime |
+| `[0xBBA1E2, 0xBBA1F4)` | `sub_30BBA1E2`, supplied C lines 419685–419689 | `[0x03BBA1E2, 0x03BBA1F4)`, Thumb | Original image, RX, supported mapping lifetime |
+
+## Configuration and native failure
+
+**CONFIRMED — BINARY:** the initializer masks interrupt source10, then performs
+these halfword read/modify/write operations. They contain no status predicate or
+poll. The field names describe only the observed algebra; their physical
+purpose and a requested clock prerequisite remain **UNKNOWN**.
+
+| Register | Original read/store PCs | Native operation | Modeled effect |
+| --- | --- | --- | --- |
+| `0x0600E810` | `0x03B24E1E` / `0x03B24E28` | `(old & 0xC7FF) + 0x2000` | Stored configuration; selects bits11–13 as4 |
+| `0x0600E800` | `0x03B24E2A` / `0x03B24E34` | `(old & 0xFF7F) + 0x80` | Stored configuration; sets bit7 |
+
+Both initial values are0 by **virtual policy**, not recovered physical reset
+values. The component owns these fields separately from generic board storage.
+It admits the original ordered RMW sequence, checks the native source register
+and exact computed value, and supplies no ready bits or timing side effects.
+
+**CONFIRMED — BINARY:** the following native code writes pin configuration
+`0x0600801C=7`, then `0x06008030=3` and `0x8003` around original delay calls.
+At `0x03B24E66` it calls the status helper, whose halfword `LDRH` at
+`0x03BBA1E6` reads `0x02000000` and tests bit3. The helper's false branch
+returns0. The initializer then takes its original branch at `0x03B24E6C`,
+returns error `0x11001020` through `0x03B24EB2`, and skips port uploads,
+IRQ10 handler installation and source10 unmasking. Its platform caller at
+`0x03B48C5A` immediately calls another original routine, overwriting the error.
+
+The modeled status0 is a **virtual unavailable input** to that exact consumer.
+It is not a recovered physical status value or a successful acknowledgement.
+The endpoint does not change guest registers, RAM, pins, IRQ masks/causes or
+board time. Native instructions consume the input and execute the failure path.
+A controlled original-instruction fixture validates that return sequence;
+it is separate from an original-reset milestone run.
+
+## Guards and unsupported traffic
+
+Every admitted access requires the supported image's actual raw-byte identity,
+full original initializer and relevant literals, the bounded caller interval and
+complete helper body. Canonical immutable images can reuse a host-only identity
+proof pinned to the exact image/data/raw objects. Mutable, fake or subclassed
+image objects must pass actual raw-byte hashing on each access. All code bytes
+are still compared on each admitted access.
+
+The original context must be Thumb SVC. Configuration uses LR
+`0x03B24E1D`, base register `r0=0x0600E800`, `r4=r5=0`, `r6=0x400`, and
+`r7=0x0315F6B0`. The full `0x18`-byte native caller frame is bounded writable
+RAM outside copied executable intervals; its saved caller LR at `SP+0x14`
+must equal `0x03B48C5B`. The same stack owns the RMW sequence.
+
+The unavailable read additionally requires PC `0x03BBA1E6`, LR
+`0x03B24E6B`, `r0=0x02000000`, `r4=0x06008020`, both completed configuration
+stores, both final pin values and source10 still masked. Other registers are
+unchanged from the initializer contract above. Other callers of the same helper
+are unsupported, including the later query with LR `0x03B24ECB`.
+
+**CONFIRMED — BINARY, NOT IMPLEMENTED:** the success branch writes
+`0x02000000=0x0909`, uploads a native stream descriptor and accesses indexed
+address/data ports `0x02100000` / `0x02180000`. Stream edge accesses at
+`0x02080000` are halfwords; the ARM bulk loop at `0x03BBAB50` uses eight word
+stores across `[0x02080000, 0x02080020)`. Its IRQ10 handler writes `0x0909`
+and polls status bit3 until clear, with a native loop bound of10,000. Thus
+generic ready/read-clear/acknowledgement semantics are **UNKNOWN**, despite
+the startup predicate. Neither those commands nor any reply, IRQ or adjacent
+register is enabled. Only the status page is mapped for the bounded status
+read; other addresses in it remain strict diagnostic stops.
+
+## State and lifecycle
+
+State identity includes the component policy before any replacement machine is
+constructed or adopted. The class allowlist, live machine ownership, typed
+fields, exact per-stage configuration and full active frame are validated.
+Reachable saved values are only `{0,0}`, `{0x2000,0}` and `{0x2000,0x80}` in
+their corresponding RMW stages. Unknown attributes cannot introduce stale
+channels, pending replies or other services. Restoration reconstructs the
+excluded host-only image cache and preserves probe count.
+
+After the unavailable probe, the saved owner SP is historical evidence; the
+returned native frame and pin settings may be reused by later guest code.
+Another status access still has to satisfy the complete live access guard.
+Reset creates a new component with zero configuration, no owner and no probes.
+This component has no pending operation and persists no data to NOR.
+
+Bounded investigation records live under ignored
+`artifacts/devices/alcatel-ot756/hle-investigation/e810-routes/`; they are not
+packaged runtime dependencies. Focused tests are in
+`tests/test_ot756_external_port.py`. Native startup, task dispatch, Home and
+settings durability remain separately measured outcomes.
+
+## Original-reset validation
+
+**CONFIRMED — NATIVE RUN WITH HLE:** run `m3-context-observation-005/`
+starts at original reset on fingerprint
+`23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd`.
+The native ordered RMW and status query execute naturally. One unavailable
+probe is recorded. Passive guarded observations see error `0x11001020` return
+to `0x03B48C5A`, the next native call, and retirement of the first instruction
+at `0x03B4790C`, which overwrites that error with its own flag pointer.
+There are no observer errors. This establishes continuation through this
+boundary under virtual policy; the physical peripheral remains UNKNOWN.
+
+The overall run stops diagnostically at a later unsupported zero-byte memory
+import, LR `0x03B74CDD`. It does not establish task dispatch, Home or a completed
+boot. See [current status](status.md) for exact commands, overlapping test
+counts and source identities.
+
+Focused validation with `OT756_FIRMWARE` configured passed172 cases across
+`test_ot756_external_port.py`, `test_ot756_machine.py`,
+`test_ot756_serial_state.py` and `test_ot756_startup_lifecycle.py`
+(`140.65s`, no skips). A final independent run of the103 external-port cases
+passed on frozen executable/test fingerprint
+`23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd`
+(`37.30s`, no skips):
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_external_port.py -q
+```
+
+The ignored validation manifest records exact commands, XML/log hashes, file
+hashes and the small saved-field diagnostic tightening made during the first
+batch. These are focused checks and controlled fixtures; no full repository
+suite or original-reset result is claimed by these test totals.

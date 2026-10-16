@@ -267,6 +267,30 @@
       "source": "status.md; native-contexts.md; ignored m3-context-observation-004 manifests",
       "runtime_context": "Same frozena195tree before/after; prefix comparisonPASS then17966quanta/17966000requested/5076336entries.15160memory imports/236400bytes,12341NORsource candidates. NativeThumbSVC read0600E810 width2 at03B24E1E/LR03B24E1D/SP2A2C/CPSR40000033; exit1.",
       "limitations": "DiagnosticFAIL, not completedM2/M3. OnlybootstrapTCB publication observed, no regular frames/enqueue/dispatch/IRQ, and no completed or pendingNOR operation. StartupLCD capture remains the native logo; Home, settings durability and applications remain unverified."
+    },
+    {
+      "claim": "Startup performs two exact configuration RMWs before a separate external status-bit query",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; MODEL_POLICY; NATIVE_RUN_WITH_HLE",
+      "source": "external-port.md; tests/test_ot756_external_port.py; ignored e810-routes/evidence.json and m3-context-observation-005/m3-observer.json",
+      "runtime_context": "Halfword0600E810 at03B24E1E/03B24E28 computes(old&C7FF)+2000;0600E800 at03B24E2A/03B24E34 computes(old&FF7F)+80. ThumbSVC initializer owns the complete18byte frame and saved caller03B48C5B; source10 remains masked. Policyot756-external-port-startup-virtual-unavailable-v1 returns status0 only at03BBA1E6/LR03B24E6B after exact configuration and pin prerequisites.",
+      "limitations": "Initial configuration0 and unavailable status0 are virtual policy, not recovered physical values or proof of absence. Physical peripheral identity/clock, commands, uploads, replies and IRQ10 semantics remain UNKNOWN or unsupported; no ready/readback shortcut."
+    },
+    {
+      "claim": "Original reset takes the native external-port failure branch and continues after its ignored error return",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "external-port.md; native-contexts.md; ignored m3-context-observation-005/m3-observer.json and summary.json",
+      "runtime_context": "Unchanged fingerprint23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd; original reset with source16/contactheld/32virtualticks. One unavailable probe leads to native11001020 return at03B48C5A; separate guarded events observe entry03B4790C and retirement at03B4790E, where original LDR overwritesr0. No observer errors or guest return injection.",
+      "limitations": "Continuation through this boundary does not passM2/M3 or boot. Only bootstrapTCB publication; no created task, native enqueue/dispatch or IRQ entry, no NOR write/completed operation/delta. All documented reset/time/HLE/serial/LCD and unavailable-input policies remain active."
+    },
+    {
+      "claim": "The next native stop is an unsupported zero-count byte-copy import with null source at caller03B74CDD",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE",
+      "source": "status.md; native-contexts.md; ignored m3-context-observation-005/summary.json and m3-observer.json",
+      "runtime_context": "Fingerprint23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd;18067returnedquanta/18068000requested instructions/5112276pre-instruction entries. Strict guard at copiedBX10E8E,LR03B74CDD,SP29C4,CPSR40000033; r003008948,r10,r20,r30400E769; diagnostic exit1.",
+      "limitations": "This caller is outside the three verified native table-copy exceptions. No zero-length operation or generic success is supplied. Native Home, regular task dispatch, animation, applications and settings durability remain unverified; full regressions deferred by user."
     }
   ]
 }
