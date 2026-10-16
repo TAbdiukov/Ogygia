@@ -862,3 +862,78 @@ Ignored artifacts are under `m3-context-observation-020/`; the separate componen
 acceptance covers C000 entry, original interworking/zero-return instructions
 and initializer return only. Readiness/wait/resumption, Home, games, durable
 settings, full regressions and current packaging acceptance remain unpassed.
+
+## Original-reset observation 021
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** unchanged fingerprint
+`ee0fc0643c1611c0f59031b7e4ca7792787d06507b03d338a232688205035e84`
+continues original reset under the recorded source16/contact/32-virtual-tick
+profile and fresh writable NOR. The [owned directory prefix](directory-prefix.md)
+uses a virtual no-op only at the original missing-memory import; enumeration,
+native allocation/free, concatenation, outputs and scheduler remain instructions.
+
+Two pre-import candidates at10E8E/LR15D2B use SP03158CE8 and count0. The first
+has destination0300E4B4/source0304F4A0/outer030072E8, the second destination
+0300F204/source03056CA4/outer03007400. Both full90-byte frames confirm
+S88=outer, S8C=B2D8BD and S74/S78=outer+14/+2C. These words were not captured
+in020;021 supplies new independent live evidence. Captures retain owner/profile,
+directory record/count, pool bounds03002324..0312EEA8, class-owner pointers,
+actual header/trailer words and20-byte descriptors before the production guard.
+Both source allocations are live class23/capacity30720; both destinations are
+live class12/capacity280, without making those classes an ABI restriction.
+
+At15D2A, separate guarded completion events establish status0/return, one
+additional import and zero written bytes, with captured registers/CPSR and
+the full frame unchanged. Banked state is covered by separate fixtures, not
+this native snapshot. The unexecuted import BX leaves last_instruction10E8C and the
+instruction-entry count unchanged; its board-time opportunity remains distinct.
+Original instructions load the temporary source into r0 and call free1B5A0.
+At native return15D30, the actual allocated-header bit has cleared and descriptor
+used count decreases1→0. After subsequent original append/publication, return
+B2D8BC has SP=S+90, the original output pointer contains the destination and
+native count is3 in both calls. Each of these five stages occurs twice; no
+native free or output/publication return is called from the host.
+
+The observer retains43 distinct initialized new TCBs and48 runnable-state
+publications, including readmissions rather than five additional contexts.
+There are84 ready-queue entry observations (one head/83 tail links),42 public
+creator returns and20 selectors. Thirty original switch/current-publication/
+ARM save-restore paths divide into21 first trampolines/loaded entries and nine
+noninitial continuations. **All21 distinct first saved entries have separately
+observed following instructions.** The nine noninitial resumes span eight
+previously started TCBs; each native restored frame/BX reaches original
+scheduler return03B80F26 with matching expected CPU state and a later instruction.
+They are neither nine new task starts nor evidence of IRQ-caused wakeup.
+The first creator remains unfinished; natural pending-list publication, IRQ
+entries/causes and generated-RAM entry remain absent.
+
+All980 detailed events fit below1024 without truncation, with zero observer
+errors. The separate NOR-source candidate census totals12,697 without one
+snapshot per candidate. Earlier constructors, RAM copy/hash/transforms,
+C000 initializer return and the two copied-data returns recur. C000 readiness/
+group/context returns and queue-loop/native wait are still unobserved.
+The ordinary manifest retains generic no-task-dispatch-pass wording; scoped
+passive first-entry/noninitial-resume evidence does not pass complete M3.
+
+The observer changes its own phase metadata in pre-instruction hooks. Before
+using it for future IRQ/wakeup acceptance, those transitions need an idempotent
+protocol for an instruction interrupted/retried before retirement. Current021
+has zero IRQ entries and zero observer errors, so this prospective limitation
+does not negate its no-IRQ sequence. No guest state is changed by the observer.
+
+The next diagnostic is protected fetch `0x02ED6D28`, raw `0x6D6D28`, width2,
+Thumb SVC `CPSR=0x33`, `LR=0x03C4E8FD`, `SP=0x03150548`.
+Its original instruction does not execute. Terminal NOR mode and complete
+calling ABI are not captured; the128-byte frame is bounded diagnostic data,
+not a recovered executable-page contract or permission expansion.
+
+Overall021 is **FAIL**, exit1, after23,352 returned quanta /23,353,000 requested
+instructions /8,849,541 pre-instruction entries; completed instructions remain
+unmeasured. Imports total17,215 calls/416,141 bytes. NOR has0 completed
+operations, no pending operation or saved delta; protected-view repair/retry
+is empty. The native128×160 logo retains SHA-256
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+Artifacts remain ignored under `m3-context-observation-021/`. Component PASS
+covers both owned zero-prefix imports and original free/publication returns.
+M3 natural IRQ/wakeup, Home/game/settings, full regressions and current
+packaging acceptance remain unpassed.

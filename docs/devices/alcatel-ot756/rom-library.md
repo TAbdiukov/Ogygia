@@ -9,7 +9,7 @@ installed. This model-owned HLE supplies three bounded memory contracts inferred
 from original callers. Missing imported instructions do not execute.
 
 `ot756.rom_library.RomLibrary` implements policy
-`ot756-memory-imports-thumb-status-nor-array-tablecopy-v4`. Profile setting `rom_library_hle` defaults
+`ot756-memory-imports-owned-directory-prefix-v8`. Profile setting `rom_library_hle` defaults
 to `true`; setting it to `false` restores the strict missing-target stop. The
 policy and setting form part of OT-756 state compatibility.
 
@@ -516,3 +516,37 @@ existing state container; completed history does not retain a live resource
 lease. Older policy states reject through the changed identity. See
 [copied-data evidence](copied-data.md) for mappings, consumed fields, exact
 test command/fingerprint and the remaining natural-run boundaries.
+
+## One empty directory-list prefix
+
+Current policy `ot756-memory-imports-owned-directory-prefix-v8` adds only the
+count0 copy8 caller `0x15D26`, after native directory filtering yields `r7=0`.
+The original code allocates a temporary `0x3E80`-byte list and a destination
+for80-byte records, copies the empty prefix, then frees/concatenates/publishes
+through original instructions. Native020 stops before import completion at
+`0x10E8E`, LR15D2B, SP03158CE8, arguments0300E4B4/0304F4A0/0.
+
+The guard requires original enumerator/caller/bridge identity, the full bounded
+0x90-byte frame and dynamic output-record pointers, actual native owner/profile
+and two live pool allocations of sufficient capacity. The fixed020 addresses
+or fitting classes do not establish allocation ownership. Saved outer-record
+and LR words atS+88/S+8C are beyond020's128-byte capture; their original-caller
+relationships were binary-supported inference until the separate full021 capture.
+
+This is an explicit virtual no-op/status0 contract, with no payload, cache or
+NOR access. Its return value is unused by this caller's next original LDR.
+No native free, list record, output/count, callback or wrapper return is supplied.
+Prepare/apply revalidate active ownership; completed typed scalar history does
+not reread freed buffers or retired frames. The changed policy rejects older
+states while retaining every other import guard.
+
+Focused validation passes **272 cases, zero skipped**,111.64s on unchanged
+fingerprint `ee0fc0643c1611c0f59031b7e4ca7792787d06507b03d338a232688205035e84`,
+including42 new prefix cases and an original BL/return fragment stopping before
+free. This synthetic ownership fixture is not a boot. Separate original-reset021
+captures two full live ownership frames, completes both zero imports and original
+free/publication returns with count3, then fails at another protected lower-NOR
+fetch. No output/free is injected; M3 and IRQ-wakeup acceptance remain partial. See
+[directory-prefix evidence](directory-prefix.md) for exact mapping, consumed
+fields, uncertainty and required native observations. Historical v4–v7 results
+above retain their original fingerprints and scope.
