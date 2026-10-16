@@ -18,6 +18,11 @@ __pycache__/
 *.til
 OT715_emulator_handoff_pack.zip
 /OT715_emulator_handoff_pack/
+/ot756_codex_handoff/
+/ot756_codex_handoff.zip
+/find_arm7_vectors.py
+/*_full.bin
+/*_full.bin.c
 
 /*.spec
 

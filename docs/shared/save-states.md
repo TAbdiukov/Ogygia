@@ -1,6 +1,6 @@
 # Resumable save states
 
-Both phones use the same five-slot controls: **F2** saves the current slot,
+LG W5200 and Alcatel OT-715 use the same five-slot controls: **F2** saves the current slot,
 **F3** cycles slots 1 through 5 and wraps to 1, and **F4** loads the current
 slot. The shared Emulation menu provides the same actions and displays the
 selected slot. Phone/Call moved to F10; LG's right softkey/Back moved to F11.
@@ -11,6 +11,11 @@ Set `save_state_directory` in an editable host file or with
 `--host-set save_state_directory=PATH`. These controls follow the familiar
 five-slot convention; files are not interchangeable with PPSSPP save states.
 The original external firmware is still required when loading a state.
+
+The OT-756 diagnostic driver has its own version-1 adapter and no window or
+five-slot controls. Its tested scope is reset/scatter and pending-NOR state,
+not active menus or gameplay. OT-specific application and peripheral examples
+below describe OT-715. See [OT-756 scope](../devices/alcatel-ot756/README.md).
 
 ## Captured guest state
 

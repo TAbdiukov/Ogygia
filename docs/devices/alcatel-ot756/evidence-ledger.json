@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "image_sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+  "image_size": 16777216,
+  "range_convention": "half-open",
+  "claims": [
+    {
+      "claim": "Original reset reaches verified scatterload and native kernel entry",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN",
+      "source": "reset-evidence.md; ignored final-reset and wheel-kernel manifests",
+      "runtime_context": "PC zero ARM SVC reset, original vector and copy/clear instructions",
+      "limitations": "Physical reset-visible window/remap and zero-filled cold RAM are virtual policy; kernel entry is not dispatch"
+    },
+    {
+      "claim": "Resource directory has 92 records, 86 tags and 85 valid layouts; tag 7B has descending offsets",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY",
+      "source": "resources.md",
+      "runtime_context": "Bounded metadata inspection with separately recorded data-pointer translations",
+      "limitations": "Original ABI fixtures verify open/get/length/close separately from native startup"
+    },
+    {
+      "claim": "Current native platform path branches to Thumb target 0400EC10 through copied 10E98",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN",
+      "source": "mapping-blocker.md; raw FD03F4 and FD0414; original caller B42292",
+      "runtime_context": "Thumb SVC, LR 03B42297, SP 2A34, r0 03163D94, r1 zero, r2 2C",
+      "limitations": "Physical backing UNKNOWN; neither arbitrary aliases nor inferred library replacements installed"
+    },
+    {
+      "claim": "Interrupt inhibition uses counted acquire/release with an outermost boundary",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN",
+      "source": "irq-evidence.md",
+      "runtime_context": "Copied original gate routines and native reset use halfword C8/C0/C4 accesses",
+      "limitations": "Initial depth and acquire return value are virtual policy; native IRQ wake/task dispatch not passed; nonzero FIQ routing unsupported"
+    },
+    {
+      "claim": "Selected FT17IN03 software algorithm and descriptor select status-register programming in 54 128-KiB sectors",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE",
+      "source": "storage-evidence.md; raw 7FF800 algorithm and B84E30 descriptor",
+      "runtime_context": "Original unlock/program callbacks in controlled fixtures; model bus and pending-state round trips",
+      "limitations": "Physical chip ID UNKNOWN; 3/20 tick completion and reset cancellation are virtual policy; native settings and two-process M7 not passed"
+    },
+    {
+      "claim": "LCD profile 1B00 contains two 66-byte records; control/head/tail accesses are halfword and bulk pixel transfers include 32-bit stores",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY",
+      "source": "resources.md",
+      "runtime_context": "Original selector and descriptor/callback relationships",
+      "limitations": "Selected physical controller, wire pixel mode, increment/wrap and color order UNKNOWN; no LCD capture"
+    },
+    {
+      "claim": "ROM resource A6 contains GulosTale 1.7.0 with valid JAR and executable MIDlet frame/input/cleanup methods",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY",
+      "source": "games-evidence.md; raw 9EDE00 metadata, 9EDE80 JAD and [9EDFBE,A08973) JAR",
+      "runtime_context": "Bounded resource/package inspection; classfile offsets identify original JVM instructions, not ARM execution",
+      "limitations": "Native installation, VM dispatch, gameplay, LCD animation, input and menu return NOT_RUN"
+    },
+    {
+      "claim": "Startup logical key 17 maps to sense 4/drive 2",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY",
+      "source": "resources.md; native factory selector 1508 and raw B86F92 table",
+      "runtime_context": "Drive value 1B; active-low bit 4; seven sense bits preserved",
+      "limitations": "Physical label and final native release boundary UNKNOWN; host contacts not exposed"
+    }
+  ]
+}

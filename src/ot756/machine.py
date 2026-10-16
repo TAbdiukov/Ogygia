@@ -1,0 +1,215 @@
+"""Original OT-756 reset and scatterload with bounded, diagnostic board I/O."""
+from collections import deque
+from pathlib import Path
+
+from unicorn import UC_HOOK_CODE, UcError
+from phoneemu.cpu import CPUModel, ResetState
+from phoneemu.errors import Trap
+from phoneemu.machine import CoreMachine
+from phoneemu.memory import MemoryRegion
+from .board import Board
+from .firmware import VECTOR_OFFSET, load_ot756
+from .profile import OT756Profile
+from .flash import BASE as NOR_BASE, BANK_SIZE as NOR_SIZE, NorFlash
+
+ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
+LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
+MAIN_RAM_END = 0x033CEBB8
+POLICY = 'ot756-bounded-reset-scatter-v1'
+COPY_RANGES = ((0, 0xC00000, 0x4F4), (0x033C9958, 0xFF731C, 0x5260),
+               (0x3200, 0xFEFF54, 0xEC), (0xD0C8, 0xFCC624, 0x1B17C))
+CLEAR_RANGES = ((0x033C12E0, 0x033C12FC), (0x032A680C, 0x033C12E0),
+                (0x03000000, 0x0329BC18), (0x32E3C, 0x3AABC), (0x600, 0x2FB4))
+MILESTONES = ('RESET_VECTOR', 'RESET_HANDLER', 'RUNTIME_RELOCATION', 'KERNEL_ENTRY')
+
+
+class OT756Machine(CoreMachine):
+    model_id = 'alcatel-ot756'
+
+    def __init__(self, firmware, profile=None, *, trace=None, output=None,
+                 nvram=None, read_only=False, fresh=False, stop_at=None):
+        self.profile = profile or OT756Profile()
+        if not isinstance(self.profile, OT756Profile):
+            raise ValueError('OT756 requires its own profile')
+        if stop_at is not None and stop_at not in MILESTONES:
+            raise ValueError('Unknown OT756 stop milestone: ' + str(stop_at))
+        self.output = Path(output or 'artifacts/devices/alcatel-ot756/latest')
+        storage_path = Path(nvram) if nvram is not None else self.output / 'ot756.nv'
+        self.remapped = False
+        self.irq_entries = 0
+        self.halted = None
+        self.requested_instructions = 0
+        self.instruction_entries = 0
+        self.last_instruction = None
+        self.recent_instructions = deque(maxlen=32)
+        self._last_cpu_before = None
+        super().__init__(CPUModel('TI925T', clock_hz=None),
+            reset_state=ResetState(cpsr=0xD3, registers=(None,) * 15 + (0,)),
+            trace=trace, native_hooks='python', stop_at=stop_at)
+        self.load_image(firmware, loader=load_ot756)
+        if storage_path.resolve() == self.firmware.path.resolve() or (
+                storage_path.exists() and storage_path.samefile(self.firmware.path)):
+            raise ValueError('OT756 storage path aliases the external firmware')
+        self.flash = NorFlash(self.firmware.data, path=storage_path, read_only=read_only, fresh=fresh)
+        self.memory.map_shared(MemoryRegion(ROM_BASE, ROM_SIZE, 'OT756 original NOR array', 'rx'))
+        self.memory.write(ROM_BASE, self.firmware.data[ROM_OFFSET:])
+        self.memory.map_alias(MemoryRegion(0, 0x1000, 'OT756 virtual reset ROM window', 'rx'),
+                              0x03C00000)
+        self.memory.map(MemoryRegion(0x1000, LOW_RAM_END - 0x1000, 'OT756 low runtime RAM', 'rwx', 0))
+        self.memory.map(MemoryRegion(0x03000000, MAIN_RAM_END - 0x03000000,
+                                    'OT756 observed scatter RAM extent', 'rwx', 0))
+        # Lower bank includes protected calibration/algorithm bytes. All its
+        # query/status/array modes remain bus-owned, with no RAM-store side effect.
+        self.map_device(NOR_BASE, NOR_SIZE, self.flash, 'OT756 lower status-register NOR')
+        self.board = Board(self)
+        for base, size in ((0x06000000, 0x10000), (0x02400000, 0x1000), (0x02480000, 0x1000)):
+            self.map_device(base, size, self.board, 'OT756 strict board I/O')
+        self.uc.hook_add(UC_HOOK_CODE, self._instruction)
+        self.cpu.enable_exception_vectors()
+
+    def context(self):
+        cpsr = self.cpu.cpsr
+        return dict(pc=self.cpu.reg(15), cpsr=cpsr, mode=cpsr & 31,
+                    state='Thumb' if cpsr & 0x20 else 'ARM', lr=self.cpu.reg(14),
+                    sp=self.cpu.reg(13))
+
+    def device_read(self, device, address, size):
+        if device is getattr(self, 'flash', None) and not self.cpu.suppress_mmio_read:
+            self.board._record('nor_read', address, size)
+        return super().device_read(device, address, size)
+
+    def device_write(self, device, address, size, value):
+        if device is getattr(self, 'flash', None):
+            self.board._record('nor_write', address, size, value)
+        return super().device_write(device, address, size, value)
+
+    def _instruction(self, uc, address, width, data):
+        if self.board.interrupts.eligible_irq(self.cpu.cpsr):
+            self.pending = ('irq', None)
+            uc.emu_stop()
+            return
+        # Code-hook stops precede the original instruction. The replay path
+        # changes mappings only, retains all registers, then retries this STM.
+        if address == 0x03B6AE38 and self.cpu.reg(2) == 0 and not self.remapped:
+            if not self.profile.virtual_reset_remap:
+                self.pending = ('trap', 'OT756 physical remap unresolved; virtual policy disabled')
+            else:
+                self._validate_remap()
+                self._last_cpu_before = self.cpu.snapshot()
+                self.pending = ('remap', None)
+            uc.emu_stop()
+            return
+        self.instruction_entries += 1
+        self.last_instruction = (address, width)
+        self.recent_instructions.append(dict(address=address, width=width,
+                                             state='Thumb' if self.cpu.cpsr & 32 else 'ARM'))
+        if address == 0:
+            self.mark('RESET_VECTOR', evidence='native reset instruction', virtual_policy=POLICY)
+        elif address == 0x03C005AC:
+            self.mark('RESET_HANDLER', **self.context())
+        elif address == 0x03C00868:
+            self._validate_relocation()
+            self.mark('RUNTIME_RELOCATION', **self.context())
+        elif address == 0x03B7FC50:
+            self.mark('KERNEL_ENTRY', **self.context())
+
+    def _validate_remap(self):
+        expected = self.firmware.data[0xB6AE14:0xB6AE60]
+        if (self.cpu.cpsr & 0x3F != 0x13 or self.cpu.reg(0) != 0x03B6ADC0
+                or self.cpu.reg(1) != 0x13D or self.cpu.reg(3) != 0x03C00020
+                or self.read(0x03B6AE14, len(expected)) != expected
+                or self.read(0, 0x4F4) != self.firmware.data[VECTOR_OFFSET:VECTOR_OFFSET+0x4F4]
+                or any(self.cpu.reg(reg) != int.from_bytes(
+                    self.firmware.data[VECTOR_OFFSET + 4*(reg-4):VECTOR_OFFSET + 4*(reg-3)], 'little')
+                       for reg in range(4, 12))):
+            raise Trap('OT756 virtual remap original-code/register/backing guard failed')
+
+    def remap(self):
+        self.memory.unmap(0)
+        self.memory.map(MemoryRegion(0, 0x1000, 'OT756 remapped low RAM', 'rwx', 0))
+        self.remapped = True
+        if self._last_cpu_before is not None and self.cpu.snapshot() != self._last_cpu_before:
+            raise Trap('OT756 virtual remap changed guest registers')
+        self._last_cpu_before = None
+        self.trace('bootstrap', 'virtual_remap_replay', pc=self.cpu.reg(15), policy=POLICY,
+                   replay_original_instruction=True)
+
+    def _validate_relocation(self):
+        for destination, source, size in COPY_RANGES:
+            if self.read(destination, size) != self.firmware.data[source:source+size]:
+                raise Trap(f'OT756 native scatter mismatch at {destination:#x}')
+        for start, end in CLEAR_RANGES:
+            if any(self.read(start, end-start)):
+                raise Trap(f'OT756 native clear mismatch at {start:#x}')
+        self.trace('bootstrap', 'native_scatter_verified', copies=[dict(
+            destination=destination, raw_source=source, size=size) for destination, source, size in COPY_RANGES])
+
+    def reset(self):
+        """Validate/construct a replacement before the caller retires this one."""
+        replacement = OT756Machine(self.firmware.path, self.profile, trace=self.trace,
+            output=self.output, nvram=self.flash.path, read_only=self.flash.read_only, fresh=True)
+        # The live committed array is authoritative after a save-state rewind
+        # or an explicitly fresh session. Disk can hold a different generation.
+        # Retain only completed sectors; a reset cancels pending work and locks
+        # all sectors again. Restore validates the copy without persisting it.
+        reset_flash = replacement.flash.snapshot()
+        reset_flash['sectors'] = dict(self.flash.sectors)
+        replacement.flash.restore(reset_flash)
+        return replacement
+
+    def run(self, max_quanta=1, *, quantum=None):
+        quantum = self.profile.quantum if quantum is None else quantum
+        if type(max_quanta) is not int or max_quanta <= 0 or type(quantum) is not int or quantum <= 0:
+            raise ValueError('OT756 diagnostic run requires positive work budgets')
+        if self.halted is not None:
+            raise Trap(self.halted)
+        for _ in range(max_quanta):
+            self.pending = None
+            self.requested_instructions += quantum
+            try:
+                self.cpu.run(quantum)
+            except (UcError, Trap) as error:
+                self.halted = f'OT756 CPU stop: {error}; pending={self.pending}; {self.context()}'
+                raise Trap(self.halted) from error
+            self.quanta += 1
+            # Explicit virtual diagnostic time policy. No oscillator, completed
+            # instruction count or physical work ratio is inferred from this.
+            self.board.timers.advance(self.profile.counter_ticks_per_opportunity)
+            self.flash.advance(self.profile.counter_ticks_per_opportunity)
+            if self.pending:
+                kind, value = self.pending
+                if kind == 'remap':
+                    self.remap()
+                    continue
+                if kind == 'irq':
+                    if not self.cpu.take_exception('irq'):
+                        raise Trap('OT756 IRQ eligibility changed before exception entry')
+                    self.irq_entries += 1
+                    self.trace('irq', 'native_vector_entry', sources=self.board.interrupts.pending_irq,
+                               **self.context())
+                    continue
+                if kind == 'stop':
+                    return value
+                self.halted = value
+                raise Trap(value)
+        return 'budget_exhausted'
+
+    def summary(self):
+        return dict(machine=self.model_id, firmware_sha256=self.firmware.sha256,
+                    firmware_size=len(self.firmware.file_data), profile=self.profile.snapshot(),
+                    policy=POLICY, milestones=self.milestones, quanta=self.quanta,
+                    requested_instructions=self.requested_instructions,
+                    instruction_entries=self.instruction_entries,
+                    completed_instructions=None, board_time=dict(
+                        domain='virtual raw counter ticks; not physical seconds',
+                        elapsed_ticks=self.board.timers.elapsed_ticks, epochs=self.board.timers.epochs),
+                    work_limitation='pre-instruction entries are not completed work or physical cycles',
+                    cpu=self.cpu.snapshot(), remapped=self.remapped, halted=self.halted,
+                    recent_instructions=list(self.recent_instructions),
+                    recent_blocks=list(self.recent_blocks),
+                    recent_transactions=list(self.board.transactions),
+                    interrupts=self.board.interrupts.snapshot(), irq_entries=self.irq_entries,
+                    storage=dict(path=str(self.flash.path), read_only=self.flash.read_only,
+                                 writes_supported=True, native_settings_verified=False,
+                                 completed_operations=self.flash.completed_operations,
+                                 pending=self.flash.pending, delta_written=self.flash.path.exists()))

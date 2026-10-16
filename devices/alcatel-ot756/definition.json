@@ -1,0 +1,73 @@
+{
+  "$schema": "../schema.json",
+  "schema_version": 1,
+  "id": "alcatel-ot756",
+  "display_name": "Alcatel OT-756",
+  "entrypoints": {
+    "cli": "ot756.cli:main",
+    "parser": "ot756.cli:build_parser",
+    "machine": "ot756.machine:OT756Machine",
+    "settings": "ot756.profile:OT756Profile",
+    "state_adapter": "ot756.state:state_adapter",
+    "image_identity": "ot756.firmware:is_ot756"
+  },
+  "cpu": {
+    "architecture": "ARMv4T",
+    "silicon": "ARM7TDMI",
+    "silicon_confidence": "TENTATIVE",
+    "backend": "TI925T",
+    "clock_hz": null,
+    "confidence": "TENTATIVE",
+    "implementation": "src/ot756/machine.py:OT756Machine",
+    "evidence": ["docs/devices/alcatel-ot756/README.md", "docs/shared/cpu-backend.md"]
+  },
+  "firmware": {
+    "formats": ["supported external 16 MiB raw OT-756 image"],
+    "bundled": false,
+    "automatic_detection": false,
+    "compatibility_sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+    "confidence": "CONFIRMED",
+    "implementation": "src/ot756/firmware.py:load_ot756",
+    "evidence": ["docs/devices/alcatel-ot756/README.md"]
+  },
+  "memory": [
+    {
+      "name": "Original reset and scatterload with bounded virtual remap",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN",
+      "limits": "Reset-visible mapping and remap trigger are virtual policies; physical capacities unknown",
+      "implementation": "src/ot756/machine.py:OT756Machine",
+      "symbol_authority": "src/ot756/machine.py",
+      "evidence": ["docs/devices/alcatel-ot756/reset-evidence.md", "docs/devices/alcatel-ot756/status.md"]
+    }
+  ],
+  "peripherals": [
+    {
+      "name": "Strict early board configuration and counted interrupt gate",
+      "confidence": "STRONG INFERENCE",
+      "implementation": "src/ot756/board.py:Board",
+      "evidence": ["docs/devices/alcatel-ot756/irq-evidence.md"]
+    }
+  ],
+  "hle": [],
+  "at_channels": [],
+  "host_defaults": {
+    "numpad_arrangement": "phone",
+    "rotation_controls": false,
+    "rotation": 0,
+    "save_state_directory": "savestates",
+    "timing_mode": "auto",
+    "native_poll_cache": false,
+    "allow_any_input": false,
+    "at_socket_host": "127.0.0.1",
+    "at_socket_port": 0
+  },
+  "model_settings": {
+    "reference": "docs/devices/alcatel-ot756/README.md",
+    "policy": "Explicit model selection and exact image identity; native bring-up remains incomplete."
+  },
+  "documentation": {
+    "index": "docs/devices/alcatel-ot756/README.md",
+    "shared": "docs/shared/README.md"
+  }
+}

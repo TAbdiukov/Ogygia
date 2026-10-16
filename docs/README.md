@@ -7,6 +7,7 @@ evidence index.
 
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
+- [Alcatel OT-756 diagnostics](devices/alcatel-ot756/README.md): original reset/relocation and kernel entry; incomplete phone port, with model-owned evidence and limits.
 - [OT-715 knowledge for OT-756 support](devices/alcatel-ot715/ot715-environment-for-ot756.md): environment contracts and porting cautions, with links to native evidence.
 - [Shared emulator](shared/README.md): architecture, host preferences, save states, acceleration and packaging.
 - [LG implementation status](devices/lg-w5200/implementation-plan.md): supported routes and compatibility boundaries.
@@ -37,8 +38,9 @@ virtual-board/HLE policy distinct. A successful native menu or audio route
 does not prove complete peripheral coverage, original physical timing or exact
 acoustic output. Retain unresolved limitations alongside the supporting result.
 Report passes, skips, failures, reruns and incomplete runs separately. Firmware
-checks use external `W5200_FIRMWARE` or `OT715_FIRMWARE` inputs; an unavailable
-image causes a skip, not a pass.
+checks use external `W5200_FIRMWARE`, `OT715_FIRMWARE` or `OT756_FIRMWARE`
+inputs; an unset optional input causes a skip, not a pass. An explicitly
+configured missing or wrong image is a configuration failure.
 
 New behavior should update its current device guide/status when coverage or
 defaults change, its detailed evidence, and any affected shared contract or

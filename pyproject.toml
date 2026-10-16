@@ -25,6 +25,7 @@ version = {attr = "phoneemu.__version__"}
 "share/w5200emu/devices" = ["devices/schema.json"]
 "share/w5200emu/devices/lg-w5200" = ["devices/lg-w5200/definition.json", "devices/lg-w5200/language-guide.json"]
 "share/w5200emu/devices/alcatel-ot715" = ["devices/alcatel-ot715/definition.json", "devices/alcatel-ot715/language-guide.json"]
+"share/w5200emu/devices/alcatel-ot756" = ["devices/alcatel-ot756/definition.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

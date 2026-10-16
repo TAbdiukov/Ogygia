@@ -1,0 +1,246 @@
+# OT-756 original resource directory
+
+The supported external image contains usable native factory records. The
+read-only inspector selects translations only for the 16,777,216-byte image
+with SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+It supplies no factory overlay, resource handles or runtime replacement.
+
+## Evidence and address record
+
+**CONFIRMED — BINARY:** the linked directory begins at raw offset `0x800034`.
+Its next pointer is `0x03800074`, tag is `0x0019`, kind is `0x1000` and field
+count is four. Instruction bytes at raw `0xFD667A..0xFD6696` load the
+`0x03800034` literal at raw `0xFD67A4`, follow word links and compare halfword
+tags. The supplied C labels that routine `sub_30FD6600`; its open/getter/length
+and close excerpts were cross-checked against the separately supplied binary.
+
+The inspector uses these half-open **data-pointer translations**:
+
+| Raw file interval | Container offset | C/decompiler interval | Data-pointer interval | Backing, permissions and lifetime |
+| --- | --- | --- | --- | --- |
+| `[0x800000,0x1000000)` | None; raw input | `[0x30800000,0x31000000)` | `[0x03800000,0x04000000)` | Immutable external image, read-only inspection snapshot |
+| `[0x7FC000,0x800000)` | None; raw input | `[0x307FC000,0x30800000)` | `[0x02FFC000,0x03000000)` | Separate factory-data window, read-only inspection snapshot |
+
+ARM/Thumb state is not applicable to these data translations. Runtime
+execution mapping, physical permissions, remap control and alias lifetime are
+separate machine claims; the inspector does not establish them. The second
+window is required by the observed link from raw `0xFCC5E8` to `0x02FFC034`:
+the matching valid record is at raw `0x7FC034`, **not** `0xFFC034`. Fourteen
+records in this window reconnect to `0x03FCC610`, which terminates at null.
+No global high-label subtraction is used to map memory.
+
+**CONFIRMED — BINARY:** the complete walk has 92 records and 86 unique tags:
+64 kind `0x1000`, six `0x1001`, six `0x1002`, and 16 `0x1003`.
+Eighty-five layouts yield 2,002 fields with monotonic, backed extents.
+Tag `0x7B` is present but malformed for length lookup: its one-field offsets
+are `0x000C,0x0000`. The inspector rejects that layout. Whether native software
+uses its pointer alone or ever consumes the wrapped length is **UNKNOWN**.
+Presence does not establish successful application consumption.
+
+## Native ABI and bounded parser
+
+Record links are u32 at `+0`, tags u16 at `+4` and kinds u16 at `+6`.
+For kind `0x1000`, the count is u16 at `+8`, u16 offsets start at `+10`,
+and data offsets are relative to record `+4`. Kind `0x1003` retains the
+count at `+8`, starts u32 offsets at `+12`, and uses the same data base.
+Kinds `0x1001` and `0x1002` split the data base and u16 index table across
+two same-tag records. Bytes at `+8` of a `0x1001` record are payload;
+they are **not** a field count.
+
+**CONFIRMED — BINARY:** raw `0xB776F2..0xB7770A` initializes 50 descriptors
+with 20-byte stride. Open stores tag `+0`, data base `+4`, index table `+8`,
+auxiliary/count `+12`, reference byte `+16` and wide-offset byte `+17` at
+raw `0xFD675C..0xFD6778`. Pointer and length getters at raw `0xFD67B4` and
+`0xB7775C` independently load offsets at two- or four-byte stride. The
+descriptor array's data address is `0x031635A0`.
+
+`ot756.resources` validates mapped extents, overlapping address ranges,
+inline metadata/payload boundaries, monotonic offsets and matching split
+kinds. Directory traversal distinguishes null, erased, cyclic, unbacked,
+unaligned and record-limit termination. Unknown kinds are retained in the
+record inventory and rejected on layout resolution. The passive descriptor
+decoder never increments references or creates handles.
+
+**CONFIRMED — FIXTURE:** original open/getter/length/close instructions
+successfully traverse inline tag `0x15`, metadata-first split tag `0x12`,
+data-first split tag `0x23` and wide tag `0x90`. Original instructions select
+the descriptor, increment references on reopen, compute pointers/lengths,
+reject an out-of-range field, decrement references and invalidate the final
+closed handle. This manual-entry fixture maps hash-checked external bytes;
+four mutex wrapper boundaries return success because no RTOS was initialized.
+It is an isolated ABI result, not a native boot, scheduler or M2 pass.
+
+## Bounded startup leads
+
+These are original bytes, not virtual factory policy:
+
+| Selector | Data pointer | Raw offset | Length | Value / interpretation |
+| --- | --- | --- | --- | --- |
+| `0x1501` | `0x02FFDCB0` | `0x7FDCB0` | 1 | `0x19`; capability bits, exact startup use needs native trace |
+| `0x1502` | `0x02FFDCB1` | `0x7FDCB1` | 1 | `0x87`; capability bits, exact startup use needs native trace |
+| `0x1508` | `0x02FFDCB9` | `0x7FDCB9` | 1 | `0x17`; configured logical startup contact, physical label unresolved |
+| `0x1A00` | `0x02FFCD18` | `0x7FCD18` | 156 | Original factory extent; consuming subsystem not established here |
+| `0x1B00` | `0x02FFDD80` | `0x7FDD80` | 132 | LCD parameter input, exactly two 66-byte profiles |
+
+Values/extents are **CONFIRMED — BINARY**. Panel selection, electrical
+controller identity and startup-contact admission remain separate runtime
+questions. There is no reason to import OT-715's factory defaults here.
+Factory records include device-identification data. Metadata tooling omits
+all resource payloads, and no personal identifier data is committed.
+
+## Binary LCD and startup-contact cross-check
+
+**CONFIRMED — BINARY:** LCD profile selection uses `0x1B00`. At raw
+`0xB48700..0xB4872A`, native code gets selector `0x1620` and coerces any
+nonzero index to zero. Table entry raw `0xB87128` supplies descriptor
+`0x03BBBC4C`; the halfword at raw `0xB8712C` supplies selector `0x1B00`.
+The descriptor's callback at `+44` is `0x03BBAF91`, width/height at
+`+128/+130` are 128/160 and its `+124` metadata pointer identifies the
+selector/data addresses `0x02400000/0x02480000`. Original `0x1620` is zero
+at raw `0x7FCCFD`. This corrects the earlier provisional association of
+the 156-byte `0x1A00` extent with the LCD profile; that extent remains
+valid, while its consuming subsystem is **UNKNOWN** here.
+
+The probe at raw `0xBBAF58` writes selector zero with `STRH` at `0xBBAF5E`
+and reads the data port with `LDRH` at `0xBBAF64`. Initialization at
+`0xBBAF90..0xBBAFC0` keeps the first 66-byte profile for ID `0x0773`,
+advances the pointer by 66 for ID `0x0011`, and changes the software ID
+shadow to `0x0773` for any other probe value. The physical installed ID
+is **UNKNOWN**; a modeled probe response would be virtual board policy
+until independently justified. Initialization, cursor, transfer-mode and
+the inspected glyph/colorkey pixel stores use halfword operations; this
+does not establish every possible optimized transfer's width.
+
+Native instructions also correct the C's shortened cursor prototype.
+At raw `0xBBB710..0xBBB738` and `0xBBBB4C..0xBBBB74`, four live arguments
+first program window selectors `0x16/0x17` with `(r2<<8)|r0` and
+`(r3<<8)|r1`, then program cursor selector `0x21` or `0x22` with
+`(r1<<8)|r0`. The first variant's transfer selector is `0x05` followed
+by pixel selector `0x22`; the second uses `0x04` and `0x23`. All these
+bus operations are `STRH`. Original profile `+20` is `0x1030` in both
+66-byte rows. Cursor advancement, channel order, active mode and actual
+native pixel traffic still require a reset-to-display trace; no LCD
+model or output milestone is claimed by this inspection.
+
+**CONFIRMED — BINARY:** the configured startup logical value `0x17`
+occurs exactly once in the 25-byte key table, at raw `0xB86FA8`, index
+22. Native translation at raw `0xB480B4..0xB480C6` uses
+`table[5*sense_index+drive_index]`, giving **sense 4, drive 2**. Drive
+byte two at raw `0xB86F8A` is `0x1B`. With the other six sense lines
+released, that held contact yields `0x6F` in the seven-bit sense result.
+The physical key label is **UNKNOWN**; it must not be called C, End or
+Power based on another handset.
+
+The direct startup check at raw `0xB48348` first opens original tag
+`0x17`, gets selector `0x1702`, closes its native handle and proceeds
+only if the returned halfword is zero. Original `0x1702` is two zero
+bytes at raw `0xADFF40`. Its contact sequence uses `LDRH/STRH` on drive
+`0x06000824` and `LDRH` on sense `0x06000820` at raw
+`0xB483C4/0xB483D2/0xB483DA/0xB483EA`. Initial scan code at raw
+`0xB47DE0/0xB47DE8` independently uses halfword drive/sense accesses
+and masks seven sense bits. Both raw `0xB478D8` and `0xB48F4C` call
+the startup contact check. The last required hold/admission boundary
+remains **UNKNOWN**. The separate five-byte repeat-scan mask for drive
+two is `0x0A`, excluding sense bit four; its purpose must not be
+generalized into absence of the separately checked startup contact.
+
+## Future LCD endpoint contract from original instructions
+
+**CONFIRMED — BINARY:** the dirty-rectangle submitter at raw
+`0xB4CB5E..0xB4CB68` converts software format **18** into the boolean
+one passed to the selected driver; other formats take its zero branch.
+Its separate format-17 branch uses the original 16-bit source path.
+The driver descriptor at `0x03BBBC4C` selects copied transfer callback
+`0x00013B8D` at offset `+48`, backed by raw `0xFD30E8` through native
+scatter. This is not an arbitrary host framebuffer address.
+
+The previously inspected probe/configuration/glyph stores are halfword
+operations. **Bulk pixel stores also use original 32-bit ARM STM
+transfers**, which a future LCD implementation must preserve:
+
+| Transfer branch | Original instruction evidence | Guest data stream |
+| --- | --- | --- |
+| 16-bit elements, format flag zero | raw `0xFD30F0..0xFD3152`; ARM helper `[0xFCFFFC,0xFD0018)` | Optional unaligned-to-word head and final tail use `STRH` at the data base. Groups of eight pixels use four word stores, preserving the source halfwords. |
+| 32-bit upper-aligned 6:6:6, format flag one | raw `0xFD3154..0xFD3198`; ARM helper `[0xFD007C,0xFD00F8)` | Groups of four source pixels become four packed word stores. The tail emits two `STRH` samples per pixel at the data base. |
+
+For the 32-bit source word `p`, the two explicit halfword samples are
+`a=(p>>16)&0xFF80`, then `b=(p>>7)&0xFF80`. The bulk helper constructs
+the identical little-endian word `a|(b<<16)` before STM. Equivalently,
+with components `c0=(p>>26)&63`, `c1=(p>>20)&63`, and `c2=(p>>14)&63`,
+the samples are `((c0<<3)|(c1>>3))<<7` and
+`(((c1&7)<<6)|c2)<<7`. These are two nine-bit groups aligned to bus
+bits 15..7. Packing and order are **CONFIRMED — BINARY**; physical
+channel names and electrical pin semantics remain **UNKNOWN**.
+
+The ARM helpers increment their destination register across the word
+stores: `data+0`, `data+4`, `data+8`, `data+12`, and onward. They restore
+that register before returning, so tail halfwords again target the exact
+data base. The checked caller at raw `0xB4B702..0xB4B70E` obtains that
+base from descriptor metadata: `0x02480000`. Consequently a single
+contiguous 128×160 transfer can generate word stores within
+`[0x02480000,0x0248A000)` for 16-bit elements, or
+`[0x02480000,0x02494000)` for the 32-bit path. These are derived maximum
+access extents for that native geometry, **not** proof of a physical
+readable aperture or unrestricted register aliases. A decoder covering
+only the exact data address or one 4 KiB page would miss native bulk
+stores. Reads at computed offsets, byte writes and word writes to the
+selector port are not established by this path.
+
+The 32-bit path brackets its transfer with halfword writes `0x8003`
+then `3` to `0x06008058`. On the 16-bit bulk path, shadow `0x0200` at
+`0x0315F684` causes calls to original `0x03BBAE9C(1)` and `(0)` around
+the word transfer. Those helpers select writes to `0x0600200C` using
+bits 4..6 of `0x06000000`. This establishes a native bus-configuration
+dependency, not a recovered CPU frequency or permission to synthesize
+an initial selector read.
+
+**CONFIRMED — BINARY:** both 66-byte profile rows have entry word
+`0x1030` at `+20`. The `0x0773` branch writes it to selector `0x05`,
+ORs shadow `0x0200` when set, and additionally ORs `0x8000` for the
+32-bit source mode. The `0x0011` branch writes entry selector `0x04`
+with the profile/shadow combination and does not add that explicit
+`0x8000` bit. The window/cursor routines set shadow `0x0200` exactly
+when `x_start&3==0`, `x_end&3==3`, and
+`x_end-x_start>=32`. These observed expressions are safer implementation
+inputs than assigning unverified controller bit names.
+
+**STRONG INFERENCE — BINARY:** the normal entry mode expects pixels
+to progress across increasing software x, then increasing y within
+the programmed window. The source test patterns write complete
+128-element rows. Independently, the original 8×8 glyph loop at raw
+`0xBBB294..0xBBB2C8` traverses successive font-column bytes for one
+bit row, then the next bit row; its original font at data pointer
+`0x03BBBCDC` has recognizable upright asymmetric glyphs under that
+interpretation. Both support x-first row order rather than the earlier
+possible column-first interpretation. Actual controller auto-increment,
+window wrap, physical panel orientation, mirror direction and channel
+order still require controlled native traffic/capture. Register `0x1030`
+alone does not prove another controller's documented bit definitions.
+
+A bounded future implementation can therefore model the selected
+register, explicit window/cursor writes, mode-dependent halfword/word
+pixel ingestion and separately owned bus configuration, while leaving
+unknown accesses diagnostic. It must validate the selected ID/profile,
+packing, cursor progression and colors before advertising an LCD
+capture or native Home. No production LCD code or new execution
+milestone is supplied by this documentation audit.
+
+## Reproduction and validation
+
+From the repository root, with the editable environment installed:
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\OT756\your-original-image.bin'
+.\.venv\Scripts\python.exe scripts/inspect_ot756_resources.py $env:OT756_FIRMWARE --output artifacts/devices/alcatel-ot756/resource-inventory/resources.json
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_resources.py -q
+```
+
+The focused resource checks passed **42 tests, 2 skipped** on 2026-10-16 with the
+supported external image: 35 synthetic/CLI checks, three binary inventory checks
+and four native routine fixtures passed; two symlink cases require Windows
+symlink-creation privileges. An unset `OT756_FIRMWARE` skips the seven
+external cases; an explicitly missing or unsupported input fails. This
+result does not validate reset-to-Home, a display, input, games, settings
+persistence, or any existing handset. Runtime metadata belongs under ignored
+`artifacts/devices/alcatel-ot756/`; no firmware payload is packaged.

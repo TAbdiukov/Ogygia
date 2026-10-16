@@ -10,7 +10,8 @@ names remain supported. Current AT endpoint requests replace LG's retired
 
 Both models execute original firmware UI paths. Each owns its hardware,
 loader selection, boot contract and peripheral bindings. Other phone models
-are unimplemented. Brand names do not select a CPU, memory map or ABI.
+are unimplemented except for [OT-756 reset diagnostics](../devices/alcatel-ot756/README.md),
+which do not yet reach an interactive phone. Brand names do not select a CPU, memory map or ABI.
 The shared host window owns presentation and common controls. Each model supplies
 its phone bindings, supported options, SIM/AT adapters and reset lifecycle.
 LG device behavior is not inherited by another model through that shared shell.

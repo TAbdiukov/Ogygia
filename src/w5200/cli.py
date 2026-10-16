@@ -12,7 +12,7 @@ def build_parser():
     from phoneemu.device_definition import device_ids
     p=argparse.ArgumentParser(description='LG W5200 runtime ARM/Thumb firmware emulator')
     p.add_argument('--machine',choices=['auto',*device_ids()],
-                   help='Select the phone hardware model (default: detect OT-715, otherwise LG W5200)')
+                   help='Select hardware (OT-715 detection or LG default; OT-756 diagnostics require explicit selection)')
     p.add_argument('firmware',nargs='?',help='External original firmware image (required except for channel discovery)')
     p.add_argument('--profile',choices=['lg-w5200'],default='lg-w5200')
     p.add_argument('--config')

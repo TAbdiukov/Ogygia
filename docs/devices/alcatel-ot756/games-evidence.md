@@ -1,0 +1,98 @@
+# OT-756 bundled game evidence: GulosTale
+
+**CONFIRMED — BINARY:** the supported external image contains the complete
+bundled **GulosTale**, GameLoft version **1.7.0**, as an original ROM resource.
+This finding comes from a valid JAR, its manifest, executable Java classfiles
+and the linked native resource metadata; it is not inferred from a MIDP string
+or another handset's game catalogue. **Runtime status: NOT_RUN.** No playable
+game, animation, clean menu return or M6 acceptance is claimed.
+
+The image identity is the 16,777,216-byte SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+All raw and runtime intervals below have exclusive ends. The inspector uses
+the bounded upper-bank translation established in [resources](resources.md).
+
+## Original resource and package identity
+
+| Native resource | Runtime data address | Raw file offset | Length | Contents |
+| --- | --- | --- | --- | --- |
+| Tag `0xA6`, field 0 | `0x039EDE00` | `0x9EDE00` | 128 | Two metadata rows naming `gulostale.JAD` and `gulostale.JAR`, sizes 318/108981 and selectors `0xA601/0xA602` |
+| Tag `0xA6`, field 1 | `0x039EDE80` | `0x9EDE80` | 318 | Original JAD; title, vendor, version, entry class and declared JAR size |
+| Tag `0xA6`, field 2 | `0x039EDFBE` | `0x9EDFBE` | 108982 | Original JAR, followed by one resource padding byte |
+
+**CONFIRMED — BINARY:** the ZIP interval is raw
+`[0x9EDFBE,0xA08973)`, exactly 108981 bytes, matching the JAD's declared
+size. It has 18 members; ZIP central-directory bounds and every member CRC
+validate. JAR SHA-256 is
+`b0336b6443442648daa9a55488d4179abb2af5ac189e9edd3a99715e9262d2aa`.
+Its manifest names `GulosTale.class` as the MIDlet entry and declares
+CLDC-1.0 / MIDP-2.0. Its original assets include `res/GulosTale.png`, language
+resources, five numbered game-resource files, `res/myfile.bin` and `res/sound.bin`.
+No resource payload or image is copied into the repository.
+
+Native tag `0x5C`, field 7, at runtime `0x0380CC18` / raw `0x80CC18`,
+contains the path `/SDM/UD/JAVA/gulostale`. Its association with the ROM JAD/JAR
+supports a built-in installation/menu route as **STRONG INFERENCE — BINARY**.
+Actual native installation, menu selection and VM dispatch remain unobserved.
+
+## Executable VM entry and callbacks
+
+These are parsed original Java classfile methods and bytecode references,
+**CONFIRMED — BINARY**, not executed VM traces. A classfile offset below is
+an offset in the expanded named ZIP member, not an ARM address or a raw firmware
+offset. The method-relative offsets identify actual JVM invocation instructions.
+No global translation from classfile bytes to an executable ARM PC is implied.
+
+| Function | Original method and classfile Code offset | Concrete instruction evidence |
+| --- | --- | --- |
+| VM application entry | `GulosTale.startApp()V`, `GulosTale.class +0xD11`, 93 bytes | Calls `a.E()` at method `+0x2F`; constructs `Thread(Runnable)` at `+0x3B`; calls `Display.setCurrent` at `+0x52` and `Thread.start` at `+0x59`. |
+| Frame/update loop | `a.run()V`, `a.class +0x377F`, 95 bytes | Computes elapsed time from `System.currentTimeMillis` at `+0x09`, conditionally calls `Thread.sleep` at `+0x3A`, checks `isShown` at `+0x4A`, gets graphics at `+0x52`, calls `a.a(Graphics)` at `+0x55`, flushes at `+0x59`, and branches back to `+0x00` at `+0x5C`. |
+| Combined frame/state and rendering callback | `a.a(Graphics)V`, `a.class +0x26FD`, 598 bytes | Switches on state field `a.K` at method `+0x75`; calls original state handlers including `a.A`, `a.N`, `a.j`, `a.i`, `a.h`, `a.w` and `a.c`; uses `Graphics.drawImage`, clipping, filling and text drawing. |
+| Rendering/state-handler example | `a.A()V`, `a.class +0x60C6`, 3050 bytes | Called by the frame callback at `+0xC8` for switch state 6. It calls original helpers and repeated `Graphics.drawImage`, `drawRegion`, `setClip` and `drawString`; it also reads the native VM clock. Exact gameplay-state names remain unassigned. |
+| Physical-key publication consumer | `a.keyPressed(I)V`, `a.class +0x2EC2`, 1313 bytes | Begins with `Canvas.getGameAction` at `+0x02`, dispatches through state/action switches, and calls original state handlers. Native keypad-to-VM event publication and handset button labels are not yet validated. |
+| Release consumer | `a.keyReleased(I)V`, `a.class +0x36C9`, 47 bytes | Reads current action/state, updates `a.aQ` or calls `a.X()` at `+0x2B`; `a.X()` clears the stored input field. This is a distinct release path. |
+| Pause | `GulosTale.pauseApp()V`, `GulosTale.class +0xDA2`, 12 bytes | Sets its pause flag and calls `a.u()` at `+0x08`; that method conditionally enters its original pause-state helper. |
+| Exit/cleanup | `GulosTale.destroyApp(Z)V`, `GulosTale.class +0xDC8`, 23 bytes | Calls `a.V()` at `+0x04`, `a.W()` at `+0x0B`, its own display-clear helper at `+0x0F`, then `MIDlet.notifyDestroyed` at `+0x13`. |
+| Media cleanup | `a.V()V`, `a.class +0x110ED`, and `a.W()V`, `a.class +0x11404` | `V` calls `Player.stop` / `deallocate`; `W` iterates original player references and calls `Player.close`. Unsupported audio cannot silently bypass this ownership/lifecycle. |
+
+`GulosTale` extends `javax/microedition/midlet/MIDlet`.
+Class `a` extends `javax/microedition/lcdui/game/GameCanvas` and implements
+`java/lang/Runnable`. Class `b` is an additional game resource/helper class.
+The callbacks and time-driven rendering/state loop are identified; individual
+physics routines and meanings of obfuscated state fields remain **TENTATIVE**.
+The per-frame `a.e()` helper concerns media-player state, and must not be
+mislabelled a physics update merely because it runs every frame.
+
+Expanded class identities:
+
+| Member | SHA-256 |
+| --- | --- |
+| `GulosTale.class` | `a8e33f30785c6348156d0cf4fb743da49fbd848140bbdd49a93ec19537e5f59a` |
+| `a.class` | `74c0905c13b27c11ffb2d33847d85afc9cb95af2ca92afc336473b48af598e3c` |
+| `b.class` | `eafcf4afa65fb2c4b2244a986d8e3630810609945cd0e5cfde586ea695ae811b` |
+
+## Scope and next runtime evidence
+
+Package integrity, entry class, actual rendering/input/lifecycle bytecodes and
+original resources establish this title's presence. They do not establish that
+the ARM firmware's VM initializes, interprets this bytecode, publishes native
+key events, renders through the LCD or returns cleanly to the phone menu.
+The current original reset route stops earlier, as recorded in
+[status](status.md); these later milestones remain blocked behind that route.
+
+Future acceptance must observe native resource open/lifetime, VM startup and
+`startApp`, repeated original game-frame execution with changing LCD pixels,
+causal physical press/release against equal-work control runs, and the original
+`destroyApp` cleanup followed by a native menu return. Preserve native Java VM,
+resource, rendering, input and media contracts; do not replace this game with a
+host implementation or report a manually entered callback as a game boot.
+
+Game-package bytes in the supplied user-storage area do not establish a
+bundled ROM title or a working installed application, and are not used for
+this claim. User-storage titles and payloads are omitted from this document.
+
+Inspection metadata, selected bytecode references, package/class hashes and CRC
+results are local ignored evidence at
+`artifacts/devices/alcatel-ot756/games-presence/gulos-metadata.json`.
+This documentation-only addition changes no production code, tests, dependencies
+or packaging and does not extend execution coverage of the full regression gate.

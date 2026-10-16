@@ -7,7 +7,7 @@
     "schema_version": {"type": "integer", "const": 1},
     "id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"},
     "display_name": {"type": "string", "minLength": 1},
-    "entrypoints": {"type": "object", "required": ["cli", "parser", "machine", "settings"], "additionalProperties": {"type": "string", "pattern": "^[a-zA-Z_]\\w*(?:\\.[a-zA-Z_]\\w*)*:[a-zA-Z_]\\w*$"}},
+    "entrypoints": {"type": "object", "description": "Trusted runtime symbols. Optional image_identity checks exact supported-image ownership without enabling automatic selection; detector separately enables automatic selection.", "required": ["cli", "parser", "machine", "settings"], "additionalProperties": {"type": "string", "pattern": "^[a-zA-Z_]\\w*(?:\\.[a-zA-Z_]\\w*)*:[a-zA-Z_]\\w*$"}},
     "cpu": {"$ref": "#/$defs/evidenceRecord"},
     "firmware": {"$ref": "#/$defs/evidenceRecord"},
     "memory": {"type": "array", "items": {"$ref": "#/$defs/evidenceRecord"}},

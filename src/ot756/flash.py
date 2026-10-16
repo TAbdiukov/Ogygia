@@ -1,0 +1,313 @@
+"""Selected OT-756 status-register NOR software contract and durable deltas.
+
+The native volume descriptor authorizes 54 128-KiB sectors in the lower bank.
+Factory/code extents outside that volume are protected. No chip ID or CFI
+response is manufactured. Latencies and reset cancellation are virtual policy;
+neither status reads nor host time advance an operation.
+"""
+import base64
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import tempfile
+import zlib
+
+from phoneemu.errors import Trap
+from .firmware import validate_image
+
+
+BASE, BANK_SIZE = 0x02800000, 0x800000
+SECTOR_SIZE, SECTOR_COUNT = 0x20000, 54
+VOLUME_END = BASE + SECTOR_SIZE * SECTOR_COUNT
+POLICY = 'ot756-status-volume-v1'
+PROGRAM_TICKS, ERASE_TICKS = 3, 20
+
+
+class NorFlash:
+    def __init__(self, raw_image, path=None, *, read_only=False, fresh=False):
+        raw_image = bytes(raw_image)
+        validate_image(raw_image)
+        if type(read_only) is not bool or type(fresh) is not bool:
+            raise ValueError('OT756 NOR storage policies must be booleans')
+        self.firmware_sha256 = sha256(raw_image).hexdigest()
+        self._baseline = raw_image[:BANK_SIZE]
+        self.path = None if path is None else Path(path)
+        self.read_only = read_only
+        self.sectors = {}
+        self.elapsed_ticks = 0
+        self.completed_operations = 0
+        self.reset()
+        if self.path is not None and self.path.exists() and not fresh:
+            self.sectors = self._read_file(self.path)
+
+    @staticmethod
+    def handles(address):
+        return BASE <= address < BASE + BANK_SIZE
+
+    def _extent(self, address, width):
+        if (type(address) is not int or type(width) is not int or width not in (1, 2, 4)
+                or address < BASE or address + width > BASE + BANK_SIZE
+                or address % width):
+            raise Trap(f'OT756 invalid NOR extent address={address!r} width={width!r}')
+
+    def _array(self, address, width):
+        offset = address - BASE
+        sector = offset // SECTOR_SIZE
+        data = self.sectors.get(sector)
+        if data is None:
+            return self._baseline[offset:offset + width]
+        start = offset % SECTOR_SIZE
+        return data[start:start + width]
+
+    def read(self, address, width):
+        self._extent(address, width)
+        if self.mode == 'array':
+            if self.pending is not None and not self.pending['suspended']:
+                raise Trap('OT756 NOR array read while an owned operation remains busy')
+            return int.from_bytes(self._array(address, width), 'little')
+        if width != 2 or address != self.status_address:
+            raise Trap('OT756 NOR status read outside its halfword transaction owner')
+        return self.status
+
+    def _error(self, kind, address):
+        self.status = 0x80 | (0x20 if kind == 'erase' else 0x10) | 2
+        self.mode, self.status_address = 'status', address
+
+    def _begin(self, kind, address, value=None):
+        sector = (address - BASE) // SECTOR_SIZE
+        if address >= VOLUME_END or self.read_only or sector not in self.unlocked:
+            self._error(kind, address)
+            return
+        if kind == 'program':
+            old = int.from_bytes(self._array(address, 2), 'little')
+            if value & old != value:
+                self.status, self.mode, self.status_address = 0x90, 'status', address
+                return
+        self.pending = dict(kind=kind, address=address, value=value,
+                            remaining=PROGRAM_TICKS if kind == 'program' else ERASE_TICKS,
+                            suspended=False)
+        self.status, self.mode, self.status_address = 0, 'status', address
+
+    def write(self, address, width, value):
+        self._extent(address, width)
+        if width != 2 or type(value) is not int or not 0 <= value <= 0xFFFF:
+            raise Trap('OT756 NOR commands and program data require original halfword width')
+        if self.phase is not None:
+            if address != self.phase_address:
+                raise Trap('OT756 NOR command/data phase changed transaction address')
+            phase = self.phase
+            if phase != 'program' and value != 0xD0:
+                raise Trap('OT756 NOR unlock/erase requires its owned D0 confirmation')
+            self.phase = self.phase_address = None
+            if phase == 'unlock':
+                if address >= VOLUME_END or self.read_only:
+                    self.status = 0x82
+                else:
+                    self.unlocked.add((address - BASE) // SECTOR_SIZE)
+                    self.status = 0x80
+                self.mode, self.status_address = 'status', address
+            else:
+                # Every halfword is data here, including FF/40/70/D0.
+                self._begin(phase, address, value if phase == 'program' else None)
+            return
+        if self.pending is not None:
+            operation = self.pending
+            if address != operation['address']:
+                raise Trap('OT756 busy NOR command changed operation owner')
+            if value == 0xB0 and operation['kind'] == 'erase' and not operation['suspended']:
+                operation['suspended'] = True
+                self.status, self.mode = 0xC0, 'status'
+                return
+            if value == 0xD0 and operation['suspended']:
+                operation['suspended'] = False
+                self.status, self.mode = 0, 'status'
+                return
+            if value == 0x70:
+                self.mode = 'status'
+                return
+            if value == 0xFF:
+                self.mode = 'array'
+                return
+            raise Trap(f'OT756 unsupported command {value:#x} during owned NOR operation')
+        if value == 0xFF:
+            self.mode = 'array'
+        elif value == 0x70:
+            self.mode, self.status_address = 'status', address
+        elif value == 0x50:
+            self.status = 0x80
+            self.mode, self.status_address = 'status', address
+        elif value in (0x60, 0x20, 0x40):
+            alignment = 0x2000 if value == 0x60 else SECTOR_SIZE if value == 0x20 else 2
+            if address % alignment:
+                raise Trap(f'OT756 NOR command {value:#x} requires recovered alignment {alignment:#x}')
+            self.phase = {0x60: 'unlock', 0x20: 'erase', 0x40: 'program'}[value]
+            self.phase_address = address
+        else:
+            raise Trap(f'OT756 unsupported NOR command {value:#x} at {address:#x}; chip ID/CFI unavailable')
+
+    def advance(self, ticks):
+        if type(ticks) is not int or ticks < 0:
+            raise ValueError('OT756 NOR advance requires nonnegative integer ticks')
+        self.elapsed_ticks += ticks
+        if self.pending is None or self.pending['suspended']:
+            return
+        operation = self.pending
+        operation['remaining'] -= min(ticks, operation['remaining'])
+        if operation['remaining']:
+            return
+        sector = (operation['address'] - BASE) // SECTOR_SIZE
+        if operation['kind'] == 'erase':
+            data = bytes([0xFF]) * SECTOR_SIZE
+        else:
+            data = bytearray(self.sectors.get(sector, self._baseline[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]))
+            offset = (operation['address'] - BASE) % SECTOR_SIZE
+            data[offset:offset + 2] = operation['value'].to_bytes(2, 'little')
+            data = bytes(data)
+        candidate = dict(self.sectors)
+        baseline = self._baseline[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]
+        if data == baseline:
+            candidate.pop(sector, None)
+        else:
+            candidate[sector] = data
+        # Durable storage must succeed before publishing completed array bytes.
+        self._persist(candidate)
+        self.sectors = candidate
+        self.pending = None
+        self.completed_operations += 1
+        self.status = 0x80
+
+    def reset(self):
+        """Virtual reset aborts unfinished work; committed sectors survive."""
+        self.mode, self.status, self.status_address = 'array', 0x80, None
+        self.phase = self.phase_address = self.pending = None
+        self.unlocked = set()
+
+    def _document(self, sectors):
+        return dict(format='ot756.nor-deltas', version=1, policy=POLICY,
+                    firmware_sha256=self.firmware_sha256, base=BASE,
+                    sector_size=SECTOR_SIZE, sector_count=SECTOR_COUNT,
+                    sectors=[dict(index=index, zlib=base64.b64encode(zlib.compress(data)).decode('ascii'))
+                             for index, data in sorted(sectors.items())])
+
+    def _persist(self, sectors):
+        if self.path is None:
+            return
+        if self.read_only:
+            raise Trap('OT756 read-only NOR attempted a durable commit')
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=self.path.parent,
+                                             prefix=self.path.name + '.', suffix='.tmp', delete=False) as stream:
+                temporary = Path(stream.name)
+                json.dump(self._document(sectors), stream, separators=(',', ':'))
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.path)
+        except OSError as error:
+            raise Trap(f'OT756 NOR durable commit failed: {error}') from error
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    def _read_file(self, path):
+        if path.stat().st_size > 16 * 1024 * 1024:
+            raise ValueError('OT756 NOR delta file exceeds its bounded container size')
+        document = json.loads(path.read_text(encoding='utf-8'))
+        template = self._document({})
+        if (not isinstance(document, dict) or set(document) != set(template)
+                or any(document[key] != template[key] for key in template if key != 'sectors')
+                or type(document['version']) is not int
+                or not isinstance(document['sectors'], list) or len(document['sectors']) > SECTOR_COUNT):
+            raise ValueError('Incompatible OT756 NOR delta identity or policy')
+        sectors = {}
+        for record in document['sectors']:
+            if (not isinstance(record, dict) or set(record) != {'index', 'zlib'}
+                    or type(record['index']) is not int or not 0 <= record['index'] < SECTOR_COUNT
+                    or record['index'] in sectors or not isinstance(record['zlib'], str)):
+                raise ValueError('Invalid OT756 NOR delta sector')
+            try:
+                packed = base64.b64decode(record['zlib'], validate=True)
+                decoder = zlib.decompressobj()
+                data = decoder.decompress(packed, SECTOR_SIZE + 1)
+                if len(data) != SECTOR_SIZE or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+                    raise ValueError('Invalid OT756 NOR delta extent')
+            except (ValueError, zlib.error) as error:
+                raise ValueError('Invalid OT756 NOR delta compression') from error
+            sectors[record['index']] = data
+        return sectors
+
+    def snapshot(self):
+        return dict(policy=POLICY, firmware_sha256=self.firmware_sha256,
+                    mode=self.mode, status=self.status, status_address=self.status_address,
+                    phase=self.phase, phase_address=self.phase_address,
+                    pending=None if self.pending is None else dict(self.pending),
+                    unlocked=sorted(self.unlocked), sectors=dict(self.sectors),
+                    elapsed_ticks=self.elapsed_ticks, completed_operations=self.completed_operations)
+
+    def restore(self, state):
+        """Restore transient work in memory without writing the durable delta file."""
+        if (not isinstance(state, dict) or set(state) != set(self.snapshot())
+                or state['policy'] != POLICY or state['firmware_sha256'] != self.firmware_sha256
+                or state['mode'] not in ('array', 'status')
+                or type(state['status']) is not int or not 0 <= state['status'] <= 0xFF
+                or state['phase'] not in (None, 'unlock', 'erase', 'program')):
+            raise ValueError('Incompatible OT756 NOR transient state')
+        for key in ('elapsed_ticks', 'completed_operations'):
+            if type(state[key]) is not int or state[key] < 0:
+                raise ValueError('Invalid OT756 NOR clock/commit state')
+        for key in ('status_address', 'phase_address'):
+            if state[key] is not None:
+                try:
+                    self._extent(state[key], 2)
+                except Trap as error:
+                    raise ValueError('Invalid OT756 NOR transaction address') from error
+        if ((state['phase'] is None) != (state['phase_address'] is None)
+                or state['mode'] == 'status' and state['status_address'] is None):
+            raise ValueError('OT756 NOR state lost transaction ownership')
+        if state['phase'] is not None:
+            alignment = 0x2000 if state['phase'] == 'unlock' else SECTOR_SIZE if state['phase'] == 'erase' else 2
+            if state['phase_address'] % alignment:
+                raise ValueError('OT756 NOR state violates recovered command alignment')
+        if (not isinstance(state['sectors'], dict)
+                or any(type(index) is not int or not 0 <= index < SECTOR_COUNT
+                       or type(data) is not bytes or len(data) != SECTOR_SIZE
+                       for index, data in state['sectors'].items())
+                or not isinstance(state['unlocked'], list)
+                or any(type(index) is not int or not 0 <= index < SECTOR_COUNT for index in state['unlocked'])
+                or len(set(state['unlocked'])) != len(state['unlocked'])):
+            raise ValueError('Invalid OT756 NOR sector/lock state')
+        pending = state['pending']
+        if pending is not None:
+            if (not isinstance(pending, dict) or set(pending) != {'kind', 'address', 'value', 'remaining', 'suspended'}
+                    or pending['kind'] not in ('program', 'erase') or state['phase'] is not None
+                    or type(pending['address']) is not int or pending['address'] % 2
+                    or not BASE <= pending['address'] < VOLUME_END
+                    or type(pending['remaining']) is not int or not 0 <= pending['remaining'] <=
+                        (PROGRAM_TICKS if pending['kind'] == 'program' else ERASE_TICKS)
+                    or type(pending['suspended']) is not bool
+                    or pending['suspended'] and pending['kind'] != 'erase'
+                    or state['status_address'] != pending['address']
+                    or state['status'] != (0xC0 if pending['suspended'] else 0)
+                    or pending['kind'] == 'erase' and (pending['address'] - BASE) % SECTOR_SIZE
+                    or (pending['address'] - BASE) // SECTOR_SIZE not in state['unlocked']
+                    or self.read_only):
+                raise ValueError('Invalid OT756 pending NOR operation')
+            value = pending['value']
+            if ((pending['kind'] == 'erase' and value is not None)
+                    or pending['kind'] == 'program' and (type(value) is not int or not 0 <= value <= 0xFFFF)):
+                raise ValueError('Invalid OT756 pending NOR program value')
+            if pending['kind'] == 'program':
+                sector = (pending['address'] - BASE) // SECTOR_SIZE
+                offset = (pending['address'] - BASE) % SECTOR_SIZE
+                data = state['sectors'].get(sector, self._baseline[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE])
+                if value & int.from_bytes(data[offset:offset + 2], 'little') != value:
+                    raise ValueError('OT756 pending NOR program would set erased bits without erase')
+        # No mutation occurs until all identity, extent, ownership and phase checks pass.
+        for key in ('mode', 'status', 'status_address', 'phase', 'phase_address',
+                    'elapsed_ticks', 'completed_operations'):
+            setattr(self, key, state[key])
+        self.pending = None if pending is None else dict(pending)
+        self.sectors = dict(state['sectors'])
+        self.unlocked = set(state['unlocked'])

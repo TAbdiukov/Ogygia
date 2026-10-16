@@ -7,7 +7,7 @@ from phoneemu import device_definition as definitions
 
 
 def test_bundled_models_and_entrypoints_are_discoverable_and_immutable():
-    assert definitions.device_ids() == ('alcatel-ot715', 'lg-w5200')
+    assert definitions.device_ids() == ('alcatel-ot715', 'alcatel-ot756', 'lg-w5200')
     for device_id in definitions.device_ids():
         contract = definitions.get_device_definition(device_id)
         assert contract.id == device_id
@@ -44,7 +44,8 @@ def test_metadata_indexes_the_actual_backend_and_single_memory_authority():
     assert all('base' not in entry for entry in lg['memory'] + ot['memory'])
 
 
-@pytest.mark.parametrize('device_id,version', [('lg-w5200', 1), ('alcatel-ot715', 3)])
+@pytest.mark.parametrize('device_id,version', [('lg-w5200', 1), ('alcatel-ot715', 3),
+                                             ('alcatel-ot756', 1)])
 def test_state_adapter_is_selected_by_the_bundled_contract(device_id, version):
     adapter = definitions.load_device_entrypoint(device_id, 'state_adapter')()
     assert adapter.MODEL == device_id
@@ -59,12 +60,13 @@ def test_unknown_or_path_like_model_cannot_select_arbitrary_files(device_id):
         definitions.get_device_definition(device_id)
 
 
-@pytest.mark.parametrize('device_id,rotation_controls', [('lg-w5200', False), ('alcatel-ot715', True)])
-def test_host_defaults_use_phone_numpad_and_device_rotation_preference(device_id, rotation_controls):
+@pytest.mark.parametrize('device_id,rotation_controls,poll_cache', [
+    ('lg-w5200', False, True), ('alcatel-ot715', True, True), ('alcatel-ot756', False, False)])
+def test_host_defaults_use_phone_numpad_and_device_rotation_preference(device_id, rotation_controls, poll_cache):
     settings = definitions.load_host_settings(device_id)
     assert settings == dict(numpad_arrangement='phone', rotation_controls=rotation_controls,
                             rotation=0, save_state_directory='savestates',
-                            timing_mode='auto', native_poll_cache=True, allow_any_input=False,
+                            timing_mode='auto', native_poll_cache=poll_cache, allow_any_input=False,
                             at_socket_host='127.0.0.1', at_socket_port=0)
 
 

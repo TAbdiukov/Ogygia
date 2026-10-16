@@ -55,7 +55,7 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./.venv/Scripts/python.exe -m compileall -q src
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
-                 "--collect-submodules","ot715","--collect-submodules","w5200",
+                 "--collect-submodules","ot715","--collect-submodules","ot756","--collect-submodules","w5200",
                  "--collect-submodules","phoneemu",
                  "--add-data",("{0};devices" -f (Join-Path $taskRoot "devices")),
                  "--distpath",$taskStageDist,"--workpath",$taskStageWork,"--specpath",$taskStageSpec)

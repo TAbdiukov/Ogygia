@@ -17,6 +17,7 @@ mixer and expose their implemented native AT channel through shared endpoints.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
+| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original reset, runtime relocation and kernel entry for one exact external image | Incomplete port; explicit `--machine alcatel-ot756 --headless`; Home, LCD/input, gameplay and persistence unverified |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and [OT current status](OT715_STATUS.md) distinguish supported routes,
@@ -34,10 +35,12 @@ Keep a packaged directory together and provide your own image:
 .\w5200emu-release.exe C:\firmware\ot715.dat --sim
 ```
 
-The launcher recognizes the supported OT-715 vector layout; other images use
+The launcher recognizes the supported OT-715 vector layout; other unrecognized images use
 LG's loader. `--machine lg-w5200` or `--machine alcatel-ot715` selects explicitly.
 Filenames and extensions do not select a device. Model/profile selectors must
-agree. The local SIM is absent by default; `--sim` inserts it before boot.
+agree. The exact supported OT-756 image requires explicit `--machine alcatel-ot756`
+and headless diagnostics; selecting it as another device fails. The local SIM is
+absent by default for LG/OT-715; `--sim` inserts it before boot.
 
 Source setup requires 64-bit Python 3.11+:
 
@@ -195,6 +198,7 @@ builds and credentials stay outside commits. See
 .\scripts\build.ps1 release
 $env:W5200_FIRMWARE='C:\firmware\phone.bif'
 $env:OT715_FIRMWARE='C:\firmware\ot715.dat'
+$env:OT756_FIRMWARE='C:\firmware\ot756.bin'
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler
 ```
 

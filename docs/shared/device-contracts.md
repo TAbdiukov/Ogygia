@@ -2,7 +2,11 @@
 
 `devices/<machine-id>/definition.json` is a versioned, bundled index of each
 implemented phone. It requires runtime entrypoints for CLI, parser, machine and
-settings; optional entries select the detector and supported state adapter. It names the CPU backend, loader,
+settings; optional entries select the detector and supported state adapter. An
+optional `image_identity` entrypoint checks exact image ownership independently
+of automatic detection: a positive match rejects explicit foreign model choices,
+and requires explicit selection when that model has no detector. Models without
+this entrypoint retain their existing loader behavior. It names the CPU backend, loader,
 model-owned memory/device implementations, evidence, confidence and HLE
 boundaries. The launcher consumes this registry; definitions are also useful
 starting points for another phone port. They do not replace binary evidence or

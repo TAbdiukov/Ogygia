@@ -1,0 +1,154 @@
+# OT-756 selected NOR software and user-volume contract
+
+These findings concern the exact external image identified in
+[reset evidence](reset-evidence.md). No image, factory payload, supplied C,
+personal phone data or storage capture is packaged. All intervals are half-open.
+Physical manufacturer/device identification remains **UNKNOWN**.
+
+## Selected executable algorithm
+
+**CONFIRMED — BINARY:** raw `0x7FF800` contains header `FT17IN03`, size
+`0x55C`, followed by these original odd Thumb function pointers:
+
+| Header offset | Data pointer | Raw code offset | Role established by instructions |
+| --- | --- | --- | --- |
+| `+0x34` | `0x02FFF845` | `0x7FF844` | Unlock and erase one addressed block, poll status |
+| `+0x38` | `0x02FFF88F` | `0x7FF88E` | Program halfwords using source/destination cells `0x501C/5018` |
+| `+0x3C` | `0x02FFF92D` | `0x7FF92C` | Interruptible erase/program/copy, including suspend/resume |
+| `+0x40` | `0x02FFFD2D` | `0x7FFD2C` | Unlock a descriptor's blocks |
+
+Native `0x03B479B2` reads this actual header and caps the copy length to
+`min(header_size-0x10,0xAAC)`, which is `0x54C` here. It arranges a native
+copy of `[0x02FFF844,0x02FFFD90)` and installs four pointers at
+`0x033C12E8/E4/EC/F0`, at offsets `0/0x4A/0xE8/0x4E8` from its selected
+destination. The source maps to raw `[0x7FF844,0x7FFD90)` within the separate
+factory-data window. Allocation and copied-code lifetime remain guest-owned;
+an isolated fixture's manually chosen destination does not prove boot reachability.
+
+**CONFIRMED — BINARY:** these selected instructions use halfword NOR
+transactions: `FF,60,D0,FF` unlocks, `20,D0` initiates erase, `40,data`
+initiates programming, `70` selects status, ready is bit `0x80`, erase/program
+error masks are `0x3A/0x1A`, `50` clears status and `FF` selects array mode.
+The extended routine also uses `B0` suspend and `D0` resume. This establishes
+the selected **software status-register family**, not a physical chip identity.
+The header's characters alone are not manufacturer proof.
+
+## Native volume and protection boundary
+
+**CONFIRMED — BINARY:** the 28-byte descriptor at raw `0xB84E30` has:
+
+| Field | Value | Consuming instructions |
+| --- | --- | --- |
+| `+0`, u32 base | `0x02800000` | `0x03B7024C/256`, `0x03B70326/32A` |
+| `+4`, u32 block size | `0x20000` | `0x03B70240/242`, `0x03B70310/312` |
+| `+8`, u16 block count | 54 (`0x36`) | `0x03B354E6`, `0x03B7023E`, `0x03B7030E` |
+
+Native `0x03B36734` passes that descriptor to the selected fourth callback
+and then explicitly returns index zero. `0x03B354AA` stores the resulting
+row pointer at `0x502C`. `0x03B70238` accepts an erase offset only below
+`block_size*count`; `0x03B70304` checks program `offset+length` against the
+same product and adds the native base. These are software volume bounds,
+not a recovery of the chip's complete geometry.
+
+**CONFIRMED — FIXTURE:** the original selected fourth callback executed
+against the original descriptor and emitted exactly 216 halfword transactions:
+for each of 54 addresses `0x02800000+n*0x20000`, it wrote `FF,60,D0,FF`.
+It returned zero with a balanced native inhibit gate. This validates the
+descriptor's consumption without replacing its code.
+
+**STRONG INFERENCE — BINARY:** raw `[0,0x6C0000)` backs the native software
+volume `[0x02800000,0x02EC0000)`. Its 53 non-erased sector trailers match
+the format operations in native `0x03B357B8`; sector zero is erased. The
+immediately following raw `0x6C0000` is a different code/data container.
+No payloads or personal contents were used as documentation fixtures.
+
+The implementation authorizes mutations only within that selected volume,
+with 128-KiB erase alignment. Code, calibration and other extents outside it
+are protected. Raw lower-bank offset plus `0x02800000` is an explicit bounded
+bank translation, independent of the upper bank's raw `0x800000` to runtime
+`0x03800000` mapping. It is not a global alias for analysis labels or RAM.
+
+**CONFIRMED — BINARY:** the short program routine aligns its unlock start
+to 8 KiB using `LSR #13` / `LSL #13` at `0x02FFF898..8A2`, and iterates by
+`0x2000`. Consequently its unlock command addresses can lie inside a selected
+128-KiB volume block. The endpoint accepts only these 8-KiB unlock alignments;
+the addressed enclosing volume block owns the lock. Wider physical erase
+address acceptance remains unverified and is rejected.
+
+## Endpoint policy and durability
+
+`ot756.flash.NorFlash` requires validation of the full external image before
+using its raw lower 8 MiB as immutable array backing. Bounded original array
+data supports byte/halfword/word reads, as required by native resource metadata
+and payload access. NOR commands, status and program data require aligned
+halfwords. Status reads must belong to the active transaction address.
+
+Unlock completion is **virtual policy**: the native table callback issues
+consecutive unlocks without polling, so unlock changes configuration immediately
+and commits no array data. Program and erase completion require explicit
+`advance(ticks)`. Their current delays, three and twenty virtual ticks, are
+uncalibrated policy values. Reads and host elapsed time never finish an operation.
+Busy status is zero; completed status is `0x80`; suspended erase status is
+`0xC0`. Suspend retains the operation and its remaining time, and resume
+continues it. Array reads while unsuspended work remains busy stop diagnostically.
+
+Program command-looking values such as `0x0070` or `0x00D0` remain data in
+the owned program phase. Attempts to set zero bits back to one fail with a
+program error. Locked, protected or read-only program/erase attempts return
+ready plus native error/lock bits (`0x92` / `0xA2`), and never claim completion
+or create durable data. Unknown commands, including identity/CFI queries,
+stop instead of selecting a fabricated chip.
+
+Only completed operations publish changed array sectors. Their atomic
+`ot756.nor-deltas` file records the firmware hash, format/policy, geometry and
+compressed changed sectors; it contains no RAM or CPU snapshot. Loading
+rejects foreign identity, protected sector indices, malformed compression,
+duplicate sectors and excessive sizes. A failed durable replacement leaves
+the operation busy and retains the previous array; completion can be retried
+or reset explicitly. The supplied image is never modified.
+
+Reset cancellation is **virtual policy**: reset discards unfinished command
+phases and pending operations, returns array mode and relocks blocks, retaining
+the live completed sectors, including a save-state rewind or fresh-session
+baseline even when the disk holds newer deltas. Reset constructs a replacement
+before retiring the active machine and does not rewrite that disk file.
+Snapshots additionally cover pending operation/data ownership,
+remaining ticks, suspension, status, locks and the virtual clock. Restoration
+validates all fields and the firmware/policy before changing live storage and
+does not write the delta file. A parent save-state adapter must reconstruct
+immutable backing from the validated external image and preserve the current
+storage path/read-only policy.
+
+## Identity contradiction and remaining limits
+
+**CONFIRMED — BINARY:** unique-identity routine `0x03B4D664` is a separate
+multi-family probe at `0x03800000`. Unlike its lossy C, instructions at
+`0x03B4D698` write the required `AA` unlock value at `+0xAAA`, and at
+`0x03B4D6A4` reread the manufacturer halfword after autoselect. Instructions
+at `0x03B4D6A8..6B6` normalize either manufacturer `0x20` or `0x2C` to
+`manufacturer<<16`, otherwise combining manufacturer and device halfwords.
+Several identities choose different unique-data addresses and access protocols.
+The C's constant `FF` manufacturer and missing unlock write are decompiler
+loss, not an authorized emulator shortcut.
+
+The selected write algorithm does not identify which of those physical chips
+is installed, and no manufacturer/device/OTP data is fabricated. Physical chip
+capacity, status timing, protection outside the selected volume, full bank
+interaction and interrupted-operation electrical behavior remain **UNKNOWN**.
+Native settings queue retirement and a separate-process NOR-only cold settings
+reader are still required for M7. A native flash function fixture is not that
+settings milestone.
+
+Focused validation with external `OT756_FIRMWARE` configured:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_ot756_flash.py
+```
+
+Result: **20 passed**, including isolated original table-unlock and short
+program callbacks. The original programmer wrote command-looking halfwords,
+returned its native success value, and a new endpoint reconstructed the bytes
+from saved NOR deltas alone. These are controlled storage primitive fixtures,
+not reset-to-settings execution or independent process persistence acceptance.
+Bounded transaction evidence is ignored under
+`artifacts/devices/alcatel-ot756/20261016-storage-evidence/`.
