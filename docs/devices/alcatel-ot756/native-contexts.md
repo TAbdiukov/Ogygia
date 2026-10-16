@@ -727,3 +727,68 @@ The native logo PNG remains
 Full regressions remain deferred for this and the next milestone; current
 packaging is NOT_RUN. Component acceptance is limited to the native copy,
 hash-finalizer and transform/return stages documented here.
+
+## Original-reset observation 019
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged executable/test fingerprint
+`dff3431502ba4c9dae1f9cb0304d16b860ab4af8d2ef37bee7e4e1c362e14b6c`
+passes the two [owned initialized-data imports](copied-data.md). Each has four
+separate observations: pre-import candidate, bounded HLE completion, actual
+checked-wrapper POP return and actual helper POP/initializer continuation.
+Selectors311F/3120 use sources02FFDC50/02FFDC52 and destinations033CB780/
+033CB784, two bytes each, at the original import caller23BE0. Both imports use
+SP03150CE0. Their consumed frames, complete register snapshots and original
+code identities are retained before the production guard.
+
+The original descriptor is now observed: handle11 selects0316367C, with
+tag31, positive reference byte1, narrow index flag0, data base02FFDBC0 and
+index table02FFDBC6. The opaque upper half of the handle word remains0315.
+Descriptor bytes are unchanged across each operation. Source NOR is ARRAY
+with no command phase or pending operation at both candidates. The original
+checked wrapper returns toC84518 with SP=S+8; the helper POP returns to
+C83A74/C83A88 with SP=S+20. The host supplies no handle, pointer-getter result,
+reference count, native flag or return from either original wrapper.
+
+The two fields already equal their source values before the imports. The
+observations establish guarded calls and completion under the v7 byte-copy
+policy, with four accounted bytes; changed-data write semantics are separately
+proved by focused fixtures. They are not evidence of new display pixels or
+whole table/subsystem initialization. The original018 strict failure remains
+unchanged as historical evidence.
+
+There are34 distinct initialized new TCBs,34 runnable-state publications,
+65 ready-queue entry observations, one head/64 tail link stores,33 public
+creator returns and five native ready-queue selector entries. Seven native
+switch/current-publication/ARM save-restore/trampoline/saved-entry-loaded
+paths pass their guards. Only **six** saved entries and six following
+instructions execute. The seventh loaded pointer is02EEF535 for TCB1BFC;
+the protected-NOR fetch guard stops at02EEF534 before that instruction can
+execute or reach the entry observer. Do not call these seven executed tasks.
+The first creator remains unfinished. Natural pending-list publication, IRQ,
+task wake/resumption and generated-RAM execution remain unobserved; M3 is partial.
+
+All606 detailed events fit below the1024-event limit, with zero observer errors.
+The earlier full RAM copy, four hash finalizers/80 native digest STRBs, four
+transforms, loader return and five lower-NOR constructors recur. No new
+generated-code veneer, generated entry or following instruction is observed.
+The bounded observer and its ordinary run manifest remain separate: the latter
+retains generic no-task-dispatch-pass wording, while this observer proves only
+the scoped paths above, not complete M3 acceptance.
+
+The next diagnostic is protected fetch `0x02EEF534`, backed by raw `0x6EF534`,
+width2, Thumb SVC `CPSR=0x20000033`, `LR=0x03B80EF3`,
+`SP=0x03156350`. This address is on an existing protected lower-NOR page but
+outside the eight admitted instruction intervals. Its entry is **NOT_EXECUTED**.
+Terminal NOR ARRAY state was not captured at this new stop; source ARRAY at
+the earlier two imports is a separate observation. The128-byte terminal frame
+is an incomplete ABI capture, not a new execute-view contract.
+
+Overall019 is **FAIL**, exit1, after21,808 returned quanta /21,808,000 requested
+instructions /8,419,433 pre-instruction entries. Memory imports total15,992
+calls/302,748 bytes, with12,680 NOR-source candidates. Fresh writable NOR has
+zero completed operations, no pending operation or saved delta; execute-view
+repair/retry state is empty. The native128×160 logo PNG retains SHA-256
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+Artifacts are ignored under`m3-context-observation-019/`. Component acceptance
+is limited to the two owned fields and native checked/helper returns. Home,
+games, durable settings, full regressions and current packaging remain unpassed.

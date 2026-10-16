@@ -206,6 +206,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [NOR software family and durable primitive operations](storage-evidence.md).
 - [Original protected lower-NOR execution and bus coherence](flash-execute.md).
 - [Native copied and transformed code RAM](runtime-overlay.md).
+- [Two resource-backed initialized-data fields and owned v7 contract](copied-data.md).
 - [Unbacked library target and mapping audit](mapping-blocker.md).
 - [Guarded virtual memory imports](rom-library.md).
 - [Bounded serial and board configuration](serial-evidence.md).

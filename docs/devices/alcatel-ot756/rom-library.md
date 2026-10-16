@@ -482,3 +482,37 @@ Unknown zero callers and other unproved hash update tails remain diagnostic.
 The original update return, final digest stores, context wiping, four byte
 transforms and later RAM-code calls are separate native execution observations.
 Focused and continuation results for this policy are recorded in [status](status.md).
+
+## Two owned resource fields in copied initialized data
+
+Policy `ot756-memory-imports-owned-copied-data-v7` adds an owned exception
+for exactly two two-byte copies into initialized scatter data. Its focused
+selection passes **392 cases, zero skipped**,204.83 seconds, including59 new
+copied-data cases and a controlled original open/get/copy/close fragment
+fixture. Original-reset019 separately completes both owned imports and native
+checked/helper returns; its whole run remains FAIL at a later protected fetch.
+Original-reset018 used v6 and stopped before the first copy.
+
+The original resource initializer requests selectors `0x311F/0x3120`, count2,
+offset0 and destinations `0x033CB780/0x033CB784`. Exact factory field metadata
+resolves sources `0x02FFDC50/0x02FFDC52`. Independent original consumers read
+these as halfword fields of four-byte records, so the copy ledger's blanket
+destination exclusion is more conservative than this specific data contract.
+It is not relaxed for neighboring bytes or the rest of any copied region.
+
+The existing image, copied veneer, execution state, original caller, bounded
+memory and idle NOR guards remain. `copied_data.py` adds exact native frame,
+selector/offset/count and live resource-descriptor ownership checks. The handle
+is only the low halfword at `S+0x2C`, dynamically selecting one of50 descriptors
+of20 bytes. Descriptor tag is at `+0`, reference count is the byte at `+0x10`,
+and width flag is the byte at `+0x11`; neither fixed handle11 nor saved-register
+padding is an authorization condition. No value is synthesized by this guard.
+
+The normal copy path reads actual NOR bytes and writes exactly two destination
+bytes with existing translation invalidation, then returns its virtual status0
+ABI. Native resource open/get/close and refcounts, checked return and consumers
+remain instructions. Saved mutable data and positive-copy history use the
+existing state container; completed history does not retain a live resource
+lease. Older policy states reject through the changed identity. See
+[copied-data evidence](copied-data.md) for mappings, consumed fields, exact
+test command/fingerprint and the remaining natural-run boundaries.

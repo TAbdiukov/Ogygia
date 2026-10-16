@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Run018 completes the original 5640-byte RAM copy, four native hash finalizers and four transforms, then returns from the loader. It observes 32 initialized contexts, 61 ready-queue entries, 31 creator returns and four native saved-entry paths. No natural IRQ, task wake/resumption or generated-RAM entry is observed. The next strict copy guard is10E8E/LR23BE5, destination033CB780/source02FFDC50/count2. All544 detailed events are retained with zero observer errors. |
+| M3 | PARTIAL / BLOCKED | Run019 completes the two owned resource-field imports and their native checked/helper returns after the copy/hash/transform loader. It observes34 initialized contexts,65 ready-queue entries,33 creator returns, seven switch/restore/trampoline paths and six executed saved entries with following instructions. The seventh loaded target02EEF534 is rejected before execution. No natural IRQ, task wake/resumption or generated-RAM entry is observed. All606 events are retained with zero observer errors. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 wake/resume acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -20,6 +20,57 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Two copied initialized-data fields checkpoint
+
+The [owned data-field contract](copied-data.md) permits exactly two native
+resource31 field copies into initialized scatter data. It preserves the
+original pointer/open/close routines and descriptor references; the existing
+memory-import path supplies only the unavailable two-byte copy primitive.
+All other copied destinations and neighboring bytes stay protected.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_copied_data.py tests/test_ot756_rom_library.py tests/test_ot756_hash_tail.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_machine.py tests/test_ot756_machine_selection.py --junitxml=artifacts/shared/ot756-port/copied-data-v7-focused-001.xml -q
+```
+
+Result: **392 passed, zero failed, zero skipped**,204.83 seconds, unchanged
+fingerprint `dff3431502ba4c9dae1f9cb0304d16b860ab4af8d2ef37bee7e4e1c362e14b6c`.
+Totals are59 new copied-data,197 existing import,70 hash-tail,20 lifecycle,
+36 machine and10 model-selection cases. All three external firmware variables
+were configured; this selection does not run old-device firmware boots. The
+native fixture enters three explicit original fragments after a real reset/heap
+seed: actual resource31 open, both pointer/copy calls and actual close. Its
+real handle/refcount and retired-history restoration are controlled-routine
+evidence, not another boot. Previous checkpoint totals are not added to392.
+
+Independent original-reset019 on that same fingerprint records two candidate
+and HLE completion pairs, two original checked-wrapper POP returns and two
+helper POP/initializer continuations. Both use native handle11/descriptor
+0316367C, tag31, refcount1 and original narrow index/data pointers. The descriptor
+does not change across either copy. The table already contains the same bytes;
+unchanged table contents alone are not proof of copying. The guarded imports
+account four bytes, and the independent mutated-data fixtures verify the write
+semantics. No handle, getter, reference, factory value or flag is manufactured.
+
+Native task progress reaches34 initialized/runnable contexts,65 ready-queue
+entry observations (one head/64 tail links),33 public creator returns and five
+ready-queue selector entries. Seven native switch/save/restore/trampoline and
+saved-entry-loaded paths occur, but only **six** saved entries and their next
+instructions execute. The seventh loaded pointer02EEF535 belongs to TCB1BFC;
+fetch at02EEF534 is rejected before executing that entry. All606 detailed events
+fit below the1024-event cap with zero observer errors. This is additional native
+queue/dispatch coverage, not IRQ wake/resumption or complete M3.
+
+Whole019 is **FAIL**, exit1, at a protected lower-NOR fetch outside the eight
+admitted instruction intervals: `PC=0x02EEF534`, raw `0x6EF534`, width2,
+Thumb SVC `CPSR=0x20000033`, `LR=0x03B80EF3`, `SP=0x03156350`.
+There is no seventh task-entry execution, generated-RAM entry, natural IRQ,
+Home or settings pass. Work is21,808 returned quanta /21,808,000 requested
+instructions /8,419,433 pre-instruction entries; imports total15,992 calls /
+302,748 bytes, with12,680 NOR-source candidates. Fresh writable NOR has no
+completed/pending operation or delta; the native logo remains unchanged.
+See [the detailed native context](native-contexts.md#original-reset-observation-019).
+Full regressions remain deferred by the user; current packaging is NOT_RUN.
 
 ## Native copied-code RAM and hash-tail investigation
 

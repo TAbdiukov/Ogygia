@@ -9,9 +9,9 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
-from . import hash_tail
+from . import copied_data, hash_tail
 
-POLICY = 'ot756-memory-imports-thumb-status-nor-array-pairtable-sha-tail-v6'
+POLICY = 'ot756-memory-imports-owned-copied-data-v7'
 # Virtual source-read policy only: the missing imported instructions do not
 # establish physical NOR access widths. Byte reads preserve arbitrary extents
 # and every byte remains owned by NorFlash's ARRAY/transaction semantics.
@@ -330,12 +330,18 @@ class RomLibrary:
         # guard. It never reads or writes that destination byte.
         guarded_size = size or 1
         self._ram(destination, guarded_size, 'destination')
-        # Imported memory operations cannot overwrite their executing native
-        # code, copied literal pools, or current return frame under this policy.
+        # Scatter ranges include initialized data as well as instructions.
+        # Only two resource-backed data cells have an owned write contract;
+        # all other copied backing and the current return frame stay protected.
         from .machine import COPY_RANGES, ROM_BASE, ROM_SIZE
-        for start, end in [(start, start+length) for start, _, length in COPY_RANGES] + [(sp, sp+4)]:
-            if destination < end and start < destination + guarded_size:
-                self._fail('destination overlaps live copied code/current stack')
+        for span in COPY_RANGES:
+            start, _, length = span
+            if destination < start+length and start < destination+guarded_size:
+                if span != copied_data.COPY_RANGE:
+                    self._fail('destination overlaps live copied code/current stack')
+                copied_data.validate(self, operation, caller, destination, source, count, sp)
+        if destination < sp+4 and sp < destination+guarded_size:
+            self._fail('destination overlaps live copied code/current stack')
         if not size:
             pass  # No zero-length source argument is a data transaction.
         elif operation == 'fill8':
