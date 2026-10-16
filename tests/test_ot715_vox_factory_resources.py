@@ -5,6 +5,7 @@ import struct
 import pytest
 
 from ot715.vox_resources import VoxResources
+from ot715.file_sound_prestart import initialize as initialize_prestart
 from phoneemu.errors import Trap
 from phoneemu.memory import MemoryRegion
 from test_ot715_sound_resources import sound, native_mode_parameters  # noqa: F401
@@ -21,8 +22,12 @@ def vox(sound):
 def prepare_vox_context(machine, *, source=0x90A6A60E, repeats=1):
     descriptor = struct.pack('<IBBBBHBB', source, 1, 2, 0, repeats, 0xFFFF, 1, 0)
     plan = VoxResources(machine.firmware.data).plan(descriptor)
-    stream = SimpleNamespace(pending_descriptor=descriptor, descriptor=None,
+    stream = SimpleNamespace(machine=machine, pending_descriptor=descriptor, descriptor=None,
                              starts=0, phase='idle', plan=lambda data: plan)
+    # The production cleanup dispatcher inspects idle file ownership even
+    # before START. Build its real empty state, without a cancellation token,
+    # queue result or substituted native signed-parameter producer.
+    initialize_prestart(stream)
     machine.dsp_mailbox = SimpleNamespace(guard=SimpleNamespace(vox_stream=stream))
     machine.write(0x0307EBDC, descriptor)
     if not any(region.base <= 0x2000 and region.base+region.size >= 0x3000
