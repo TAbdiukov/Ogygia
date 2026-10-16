@@ -8,7 +8,8 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
-           'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort')
+           'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort',
+           'ot756.serial_rx_error.ReceiveError')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before',), 'NorFlash': ('path', 'read_only', '_baseline')}
 
 
@@ -22,6 +23,7 @@ def configuration(machine):
     from .flash import POLICY as FLASH_POLICY
     from .rom_library import POLICY as ROM_LIBRARY_POLICY
     from .serial_fifo import POLICY as SERIAL_POLICY
+    from .serial_rx_error import POLICY as SERIAL_RX_ERROR_POLICY
     from .board import POLICY as BOARD_POLICY
     from .keypad import POLICY as KEYPAD_POLICY
     from .power import POLICY as POWER_POLICY
@@ -31,7 +33,7 @@ def configuration(machine):
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
-                serial_policy=SERIAL_POLICY, board_policy=BOARD_POLICY,
+                serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
                 keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY)
 
@@ -101,6 +103,7 @@ def after_load(machine):
     # Reconstruct the excluded immutable-image cache after archive identity has
     # been checked, including graph nodes allocated without a constructor.
     machine.board.serial.firmware = machine.firmware
+    machine.board.serial.receive_error.firmware = None
     machine.board.serial.validate_state()
     if machine.board.keypad.machine is not machine or machine.board.power.machine is not machine:
         raise ValueError('OT756 keypad/power ownership mismatch')

@@ -307,6 +307,22 @@
       "source": "native-contexts.md; status.md; ignored m3-context-observation-006/m3-observer.json and summary.json",
       "runtime_context": "Unchanged fingerprint bc86c2fa95330ac60deeae045f1ce0768aaab937d7ff8caf0d4b7cb7784cf34d. Separate candidate/completion events at 0x10E8E/0x03B74CDC precede native pointer-store retirement at 0x03B74CEA, count-store retirement at 0x03B74D02 and return at 0x03B2FC5E; pointer 0x03008948, pair 0x80000001/0x80010000, count1. No observer errors. At19436 returned quanta/19436000 requested instructions/6410559 entries, original STRH0 to 0x06009800 stops at copied PC 0x1632A/LR 0x16327/SP 0x29F4/CPSR 0x40000033; diagnostic exit1.",
       "limitations": "Observer identities cover pair body/literals and common caller body but omit caller pool [0x03B30084,0x03B300D4); production guards verify that pool. Only bootstrap TCB publication, no task creation/enqueue/dispatch or IRQ entry, no completed/pending NOR operation or saved delta. New serial route is unsupported; complete M2/M3, Home and persistence remain unverified. Full regressions deferred by user."
+    },
+    {
+      "claim": "The exact platform E0 query can take native transport failure and cleanup without receiving a peer payload",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; MODEL_POLICY; FIXTURE; CONTROLLED_NATIVE_ROUTINE_FIXTURE_WITH_HLE",
+      "source": "serial-evidence.md; tests/test_ot756_serial_rx_error.py; ignored serial-rx-error/findings.md and artifacts/shared/ot756-port/serial-e0-v2-validation.json",
+      "runtime_context": "Policy ot756-platform-e0-serial-virtual-error-v1 requires the exact original E0/platform callers, complete native frame, descriptor/callback/handle ownership, clock4, selected pin and idle TX lease. After request E0/dummy0, a one-raw-tick virtual event latches bit11 with one discard-only token; no RX payload or host RAM/result write occurs. Focused batch on fingerprint3822c0b38fe479ed9c087f2fefb4fa67cffe551d9231d43d7e03321c3779ef04 has122 passes and1 fixture NOR-clock assertion failure. Only that comparison changed; the repaired controlled native case passes on14a9c5f9d87ccf8e2db5edd8b06db242ac18026258b0e69a141521485f3b1e04 with production SHAs unchanged.",
+      "limitations": "Bit11 is a confirmed native break predicate; physical meaning/peer identity and one-tick delay are UNKNOWN or virtual policy. The repaired tree did not rerun the entire123-case batch. Manual original E0 entry after a reset-to-LCD seed remains a controlled fixture; it does not establish reset-to-E0, Home or generic command failure semantics."
+    },
+    {
+      "claim": "Original reset natively retires E0 error cleanup and returns zero through both helpers before stopping at unsupported F0",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "serial-evidence.md; native-contexts.md; status.md; ignored m3-context-observation-007/m3-observer.json and summary.json",
+      "runtime_context": "Unchanged fingerprint14a9c5f9d87ccf8e2db5edd8b06db242ac18026258b0e69a141521485f3b1e04. Separate guarded events record one controller-reset retirement, transport return, helper return and platform return; all native returns are0, reply scratch is unchanged, and descriptor/global ownership, pin and clock retire natively. E0 attempts/errors/cleanups are1/1/1 with no pending work or token. At19437 returned quanta/19437000 requested instructions/6411438 entries,15336 memory imports copy282525 bytes and12503 NOR candidates are observed. The next request F0 stops on original STRH0 to0x06009800 at copiedPC0x1632A/LR0x16327/SP0x29D4/CPSR0x40000033; diagnostic exit1.",
+      "limitations": "Zero observer errors; no peer response, RX payload or return injection. Only bootstrap TCB publication, no task creation/enqueue/dispatch or IRQ entry, and no completed/pending NOR operation or saved delta. Source16/held contact and32 raw ticks/opportunity, error timing and other documented board/HLE policies remain virtual. F0 and later EA callers remain unsupported; complete M2/M3, Home and persistence are not passed. Full regressions deferred by user."
     }
   ]
 }

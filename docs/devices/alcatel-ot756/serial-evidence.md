@@ -5,7 +5,10 @@ This endpoint concerns the supported external 16 MiB image, SHA-256
 It models a bounded transmit FIFO and discard-only completion tokens. Physical
 protocol, attached peer, electrical timing and actual received bytes remain
 **UNKNOWN**. The register pattern alone does not establish SPI or a slave reply.
-`ot756.serial_fifo.SerialFIFO` owns policy `ot756-tx-only-token-fifo-v1`.
+`ot756.serial_fifo.SerialFIFO` owns policy
+`ot756-tx-token-fifo-platform-e0-error-v2`. Its separate E0 error component
+uses `ot756-platform-e0-serial-virtual-error-v1`; both identities participate
+in save-state compatibility.
 
 ## Virtual revision selection
 
@@ -93,11 +96,12 @@ control one at `0x164B4` starts a nonempty owned transfer without immediate
 completion. The modeled status reports RX count and TX-full bit; other bits
 are virtual zero. No abort/IRQ cause is invented.
 
-RX reads are admitted only at the original copied discard site. An empty
+The transmit-only endpoint admits RX reads only at its original copied discard site. An empty
 discard returns a virtual zero; native code immediately overwrites it.
 Ordinary receive paths at `0x03B75548` and `0x03B755CC` instead copy received
 bytes into RAM. Those payload-producing paths remain unsupported and must stop;
-the discard policy cannot authorize them. Unknown widths, controls, contexts
+the transmit-only discard policy cannot authorize them. The narrowly bounded
+E0 failure path below does not provide an ordinary receive service. Unknown widths, controls, contexts
 and protocol services remain diagnostic.
 
 Pending TX, remaining ticks, owner, queues, control phase, clocks and bounded
@@ -116,6 +120,97 @@ immutable record of the first stop. The named `hle-fifo-resume/` and
 later native continuation and their remaining stops are recorded in
 [status](status.md); neither a FIFO fixture nor this probe passes Home or
 scheduler acceptance.
+
+## Exact platform E0 unavailable transaction
+
+**CONFIRMED — BINARY:** original Thumb helper `0x03B4A8EE` writes request
+`E0` into a stack scratch byte and initializes its output byte to zero. The
+helper at `0x03B4A59C` requests one transmitted byte and one received byte.
+Its mixed-state bridge `0x03B6B1BC` enters copied Thumb routine `0x162D8`,
+individually backed by raw `[0xFD5834,0xFD596C)`. That routine queues `E0`
+plus a dummy zero using halfword stores, then waits on the same FIFO status.
+This is a native software request schema; the attached peer and the meaning
+of the requested bit remain **UNKNOWN**.
+
+The exact initial platform call returns through `0x03B48D10`. Let `S` be
+the copied transport's SP. Its live descriptor pointer is `S+0x04`, not the
+transmit-only routine's `S`. The request/reply scratch bytes are at
+`S+0x40`/`S+0x41`, saved wrapper returns are at `S+0x34=0x03B4A5B3`,
+`S+0x3C=0x03B4A905` and `S+0x4C=0x03B48D11`, and the initialized output
+is `S+0x88`. The complete owned caller frame is `[S,S+0xA0)`. Guarded
+code includes the full copied routine/pool, original wrappers, the handle
+literal at `0x03B4A66C`, platform prologue/call, callbacks and clock bridges.
+The image check hashes actual raw bytes; a host cache pins the exact immutable
+image and both backing references. A changed image/reference, copied-code
+lifetime, caller, mode, request, frame, descriptor, handle, pin or native clock
+request fails diagnostically.
+
+**CONFIRMED — BINARY:** bit 11 of a halfword status read at `0x16394`
+breaks the original wait. With the native countdown still nonzero, the routine
+acquires its gate and discards its one TX token at byte-read `0x163BE`.
+If subsequent occupancy is zero at `0x163DA`, it skips every payload read/store
+and retains remaining-RX count one. It invokes its pin callback, clears its
+descriptor pointer, writes control `0x0200` at `0x163EE`, clears clock request
+four, clears the active descriptor and releases the gate. The original
+subtraction at `0x16400` returns `requested 1 - remaining 1 = 0`; both wrappers
+therefore report failure, leaving the native-initialized output zero. This
+endpoint writes no guest reply, result, readiness flag or return register.
+
+`ot756.serial_rx_error.ReceiveError` implements **virtual policy** for only
+this exact E0 route. After its native control-one command, a positive device
+advance completes a one-raw-tick event. It latches bit 11 plus one discard-only
+TX token (`0x0801`), then reports `0x0800` after the native discard. Polls do
+not complete the event; no RX payload or IRQ cause is created. The error meaning,
+timing and absent-peer interpretation are virtual choices, not recovered
+physical status semantics. The observed platform route holds native inhibit
+depth one during queuing and releases it to zero during the wait. Queue and
+cleanup accesses require an owned gate; wait accesses require zero depth.
+Device completion and restoration do not require a particular current CPU PC
+or gate depth, allowing the CPU to be stopped elsewhere between opportunities.
+
+Pending error timing, owner, request bytes, discard token, error observation and
+bounded history are serialized independently from the existing transmit queues.
+Restoration checks their code/frame/count/clock/pin ownership and chronology.
+The native pre-TX interval after advancing `S+0x18` but before the first data
+store is accepted only at its two original instructions with coherent registers.
+Reset reconstructs both components and cancels unfinished events. Native cleanup
+requires an observed error, exactly one retired TX token, remaining-RX register
+one, the original cleared descriptor and deselected pin. Ordinary RX reads,
+other packet helpers such as `F0`/`EA`, alternate E0 callers, timeout shortcuts
+and concurrent old-TX transactions remain unsupported.
+
+The native timeout is a distinct, unsafe-to-substitute path: countdown exhaustion
+returns `-3` before the normal descriptor/pin/clock cleanup. No claim that every
+CPU work quantum completes before that countdown is a physical timing result.
+The virtual error event is causal device time; it is not a direct function return.
+
+**CONFIRMED — CONTROLLED NATIVE ROUTINE:** with an original-reset LCD seed,
+one manual entry into original `0x03B4A8EE` executes the complete native E0
+request/error/cleanup route. Original return sites `0x03B4A5B2`,
+`0x03B4A904` and `0x03B48D10` all observe zero. Native output becomes zero,
+reply scratch remains `0x22`, descriptor/global owner retire, the pin returns to
+`0x8003` and clock request four clears. Existing six TXs/13 bytes and all NOR
+data/transaction fields remain unchanged; device time advances normally. This
+is a controlled routine fixture after a real reset prefix, not a reset-to-E0
+boot milestone or scheduler/Home acceptance.
+
+The focused command (with `OT756_FIRMWARE` pointing to the supported external image)
+was `.venv/Scripts/python.exe -m pytest -p no:faulthandler
+tests/test_ot756_serial_rx_error.py tests/test_ot756_serial_fifo.py
+tests/test_ot756_serial_state.py --junitxml=artifacts/shared/ot756-port/serial-e0-v2-focused-001.xml -q`:
+**122 passed, one fixture assertion failed, zero skipped, 92.30 s** on frozen
+code/test fingerprint `3822c0b38fe479ed9c087f2fefb4fa67cffe551d9231d43d7e03321c3779ef04`.
+The sole failure compared NOR elapsed ticks despite legitimate time advancement.
+After correcting only that assertion, the one affected native case passed in
+**42.00 s** on frozen fingerprint
+`14a9c5f9d87ccf8e2db5edd8b06db242ac18026258b0e69a141521485f3b1e04`,
+with identical production source hashes. Its exact command is the same pytest
+invocation restricted to
+`tests/test_ot756_serial_rx_error.py::test_original_e0_routine_uses_delayed_error_and_native_cleanup`,
+with XML `artifacts/shared/ot756-port/serial-e0-v2-repair-002.xml`.
+The two validation manifests and hashed logs/XML retain those distinct trees.
+This is 123 distinct focused cases with one fixture-only repair; no full
+repository suite was run for this change.
 
 ## Stored clock and PWM configuration
 

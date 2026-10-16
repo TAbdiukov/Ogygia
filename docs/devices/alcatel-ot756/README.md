@@ -118,7 +118,7 @@ language instructions, Cyberpoint option or media paths are imported.
 | CPU/bootstrap | Original reset, native relocation/clears, banked stacks, kernel entry | Native task dispatch and Home |
 | Resources | Native reset-path `1A` open/get/close, metadata inspection and ABI fixtures | Complete resource/startup acceptance; native length API not observed in that run |
 | IRQ/time | Counted gate, owned causes, native vector delivery boundary, coherent free counter | Native timer IRQ/wake, calibrated clocks, FIQ routing |
-| Serial transport | Guarded native channel-1 TX loop with delayed virtual completion and discarded RX tokens | Physical protocol/peer and actual reply bytes |
+| Serial transport | Guarded native channel-1 TX loop; exact startup E0 error path with native cleanup and no reply | Physical protocol/peer, successful RX, other F0/EA query routes |
 | External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |

@@ -11,7 +11,7 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Run 006 passes the empty pair-table copy boundary and observes original pointer/pair/count publication. Next stop: halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x29F4`, `CPSR=0x40000033`, at a separate native serial receive path. Physical library backing remains UNKNOWN. |
+| M2 | IN PROGRESS / BLOCKED | Run 007 passes the native E0 query's error/cleanup/return route without a reply. Next stop is the separate F0 query: halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x29D4`, `CPSR=0x40000033`. Physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
@@ -21,7 +21,65 @@ captures or saved phone data belong in commits.
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Pair-table checkpoint and native continuation 006
+## Serial E0 checkpoint and native continuation 007
+
+The parent policy is `ot756-tx-token-fifo-platform-e0-error-v2`; its independent
+child policy is `ot756-platform-e0-serial-virtual-error-v1`. The exact platform
+E0 transaction gets a delayed virtual error and one discard-only TX token,
+with no RX payload or guest result injected. Original instructions poll,
+discard, deselect the pin, clear descriptor/controller/clock ownership and
+return failure. All F0/EA queries and other E0 callers remain strict. Both
+policies participate in state identity. See [serial evidence](serial-evidence.md).
+
+With `OT756_FIRMWARE` configured, focused verification was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_serial_rx_error.py tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py --junitxml=artifacts/shared/ot756-port/serial-e0-v2-focused-001.xml -q
+```
+
+Result: **122 passed, 1 failed, zero skipped**, 92.30 seconds, on frozen
+fingerprint `3822c0b38fe479ed9c087f2fefb4fa67cffe551d9231d43d7e03321c3779ef04`.
+The sole failure compared full NOR snapshots despite legitimate clock
+advancement, after the native return/output/pin/descriptor/clock assertions
+had passed. Only that fixture assertion was corrected to compare every
+non-time storage field and separately require advancing time. The repair check:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_serial_rx_error.py::test_original_e0_routine_uses_delayed_error_and_native_cleanup --junitxml=artifacts/shared/ot756-port/serial-e0-v2-repair-002.xml -q
+```
+
+Result: **1 passed**, 42.00 seconds, on frozen fingerprint
+`14a9c5f9d87ccf8e2db5edd8b06db242ac18026258b0e69a141521485f3b1e04`.
+Production hashes are identical across both processes. There are 123 distinct
+focused cases with one fixture-only repair, not a fresh 123-case final-tree
+run. The controlled native case uses an original-reset LCD prefix followed by
+manual entry into the original E0 routine; its result is not boot evidence.
+Both trees, exact commands and report hashes remain in
+`artifacts/shared/ot756-port/serial-e0-v2-validation*.json`.
+
+The independent reset run was:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/observe_m3.py $env:OT756_FIRMWARE --output artifacts/devices/alcatel-ot756/m3-context-observation-007 --counter-ticks 32 --max-quanta 30000 --lcd-capture --writable
+```
+
+Run 007 retains the final `14a9…` fingerprint before/after. Passive events
+separately record original controller-reset retirement, transport return,
+wrapper return and platform continuation at `0x03B48D10`. Native output is
+zero and reply scratch remains unchanged. The E0 component is idle with one
+attempt, error and cleanup, and no token or pending event. These are scoped
+**PASS** observations; the entire run is **FAIL**, exit 1, at the later F0
+entry in the milestone table. Both original receive frames are captured.
+
+There are 19,437 returned quanta / 19,437,000 requested instructions /
+6,411,438 pre-instruction entries, with 15,336 memory imports / 282,525 bytes.
+Only bootstrap-current TCB publication is observed; no regular frame, enqueue,
+dispatch, IRQ or observer error. Fresh writable NOR has no completed/pending
+operation or saved delta. The same native logo remains visible. M2/M3, Home,
+games and native settings remain incomplete. Full regressions remain deferred
+for this and the next milestone; current-tree packaging remains NOT_RUN.
+
+## Earlier pair-table checkpoint and native continuation 006
 
 Policy `ot756-memory-imports-thumb-status-nor-array-pairtable-v5` adds only
 the original pair table's initial null-source, zero-byte copy. Full original

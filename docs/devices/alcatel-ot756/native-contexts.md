@@ -307,3 +307,31 @@ Only bootstrap-current TCB publication is observed. There is no regular frame,
 enqueue, dispatch, IRQ or completed/pending NOR operation, and no saved delta.
 The same native startup logo remains visible. This is not complete M2/M3 or
 Home. Full evidence is ignored under `m3-context-observation-006/`.
+
+## Original-reset observation 007
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged fingerprint
+`14a9c5f9d87ccf8e2db5edd8b06db242ac18026258b0e69a141521485f3b1e04`
+passes the [E0 virtual-error boundary](serial-evidence.md) naturally. Independent
+events observe controller-reset retirement at `0x163F0`, native transport
+return at `0x03B4A5B2`, wrapper return at `0x03B4A904`, and platform return
+at `0x03B48D10`. All return values are zero. The original initialized output
+stays zero, reply scratch is unchanged, pins/descriptor/global owner/clock retire
+natively, and no host return or reply is injected. There is one completed error
+and cleanup, with no pending error or token. Previous external/pair events recur.
+
+The next receive entry is an unsupported F0 transaction, captured before its
+halfword store `0x06009800=0` at `0x1632A`, LR `0x16327`, SP `0x29D4`,
+CPSR `0x40000033`. The frame differs from E0: copied caller LR at `S+0x34`
+is `0x03B4A5EB`; outer saved returns include `0x03B4A661`, `0x03B395D3`
+and `0x03B48D33`. Its buffer is `S+0x38`, with native request byte `0xF0`.
+This new context fails before a second device transaction is admitted.
+
+Overall **FAIL**, diagnostic exit 1, follows 19,437 returned quanta /
+19,437,000 requested instructions / 6,411,438 pre-instruction entries.
+Memory imports complete 15,336 calls / 282,525 bytes; 12,503 NOR-source
+candidates are observed. No observer error or IRQ entry occurs. Only bootstrap
+publication is observed, with no regular frame/enqueue/dispatch. Fresh writable
+NOR has no completed/pending operation or saved delta; the native logo is
+unchanged. M2/M3 and Home remain incomplete. Captured scripts, bounded frames
+and reports remain ignored under `m3-context-observation-007/`.
