@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Run022 completes all six sequential3001 initializer entries/PUSHes/returns, five native pointer publications and the original3018 selector/handle route. It records43 initialized TCBs,52 runnable publications,84 queue entries,42 creator returns,24 executed first-entry-plus-next paths and17 noninitial resumes with following instructions. The25th loaded target02EC09D0 stops before execution. Natural IRQ/wakeup/generated-RAM entry and C000 readiness/wait remain unproved. All1136 events fit below2048 with zero errors. |
+| M3 | PARTIAL / BLOCKED | Run023 executes worker4002 through its separate PUSH/full-frame/status11/initializer/group-barrier/indefinite-wait boundaries, without initializer return. It records43 initialized TCBs,55 runnable publications,84 queue entries,42 creator returns,28 executed first-entry-plus-next paths and23 noninitial resumes with following instructions. Whole run stops at halfword06000800=0200 at03BB93A0 in another context. Natural IRQ/wakeup/generated-RAM entry and C000 readiness/wait remain unproved. All1242 events fit below2048 with zero errors. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -20,6 +20,56 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Native4002 entry and group-barrier wait checkpoint
+
+The [v4 protected execution contract](worker4002.md) adds ten exact Thumb
+bodies and eight split ARMv4T bridges across three additional protected pages.
+It supplies original bytes, not a task/handle/ready/message endpoint. Parent4000
+registers4002 dynamically; its selector and software status bytes do not identify
+an application or physical hardware role.
+
+The [exact focused commands](worker4002.md#focused-validation-and-preserved-repair)
+record **271 PASS /1 FAIL /0 SKIP**,139.26pytest seconds, on fingerprint
+`ca5c66a1a69a19b32d51211edfae63649968fdb1e1775fbd5b5fe062d1cbd4c9`.
+The sole stale assertion denied an executable backend page at02EC0034, now
+inside the intentionally backed02EC0000 page. A test-only repair checks the
+actual strict Thumb instruction guard with unchanged protected state;
+**1 PASS /0 SKIP**,0.79s, on final fingerprint
+`e4ad64b398933d1aa150f492995b4aa3ea6195aecf9d8f7a5e52748b0b89b61d`.
+Production source447ad607… is unchanged. The current272 selected cases pass
+across both batches, not one272-pass run or a full regression; the initial
+FAIL remains preserved.
+
+Independent original-reset023 on the final fingerprint records eight guarded
+4002 stages: entry, retired PUSH0x14, separate full0x28 frame, original status11
+store, initializer entry/PUSH, group barrier4002/argument0 and native indefinite
+wait. The wait is inside that barrier. There is no barrier/initializer return,
+status12, receive1B838 or lower-fill candidate; no completed4002 initialization
+or IRQ wakeup is claimed. All eight named stages pass, while M3 stays partial.
+
+There are43 initialized new TCBs,55 runnable publications including readmissions,
+84 queue entries(one head/83 tail),42 creator returns,27 selectors and51
+switch/save/restore paths. All28 loaded targets execute a first entry plus next
+instruction. Twenty-three noninitial resumes plus next instructions occur across
+17 started contexts; none establishes natural IRQ causality. IRQ entries/causes
+are0, with no generated-RAM entry or C000 readiness/wait. All1,242 detailed
+events fit below2,048 with zero errors;12,697 NOR candidates are counter-only.
+
+Whole023 is **FAIL**, exit1, at halfword `0x06000800=0x0200`,
+`PC=0x03BB93A0`, `LR=0x03B45FE9`, `SP=0x0314C1E0`, Thumb SVC
+`CPSR=0x33`. This different call context is rejected by the current bounded
+cold-power endpoint, without a native OFF claim. Work is23,474 returned quanta /
+23,474,000 requested instructions /8,957,085 entries; imports17,233 calls /
+418,809 bytes. Fresh writable NOR has no completed/pending operation or delta;
+view repair/retry is empty and the native128×160 logo is unchanged.
+
+The first terminal timer snapshot captures stored model registers/counter,
+including counter751168/requested clock mask800; it proves no arming, expiry
+or IRQ. The terminal128-byte frame is not a complete ABI. See
+[native023 evidence](native-contexts.md#original-reset-observation-023) for the
+precise stage PCs, guards and preserved manifest limits. Full regressions remain
+deferred; current packaging is NOT_RUN.
 
 ## Native3001 sequential initializer checkpoint
 

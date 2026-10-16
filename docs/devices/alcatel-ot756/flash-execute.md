@@ -2,7 +2,20 @@
 
 `FlashExecute` supplies original protected lower-NOR bytes under exact image,
 instruction-state and live idle-ARRAY guards. Current policy
-`ot756-protected-nor-startup-interworking-idle-array-retry-v3` lists71 Thumb
+`ot756-protected-nor-worker4002-interworking-idle-array-retry-v4` lists89 Thumb
+and33 ARM intervals in18 backend pages, adding the actual022 task4002
+initialization/receive permission closure. Its role remains UNKNOWN. This is
+**CONFIRMED — BINARY / MODEL POLICY**, with272 selected cases passing across
+an initial271PASS/1FAIL and one-case test repair. Original-reset023 executes
+the4002 entry and reaches its native group-barrier indefinite wait; the
+initializer does not return before a strict register write in another context.
+[Worker4002](worker4002.md) separates the blocked
+022 first fetch, exact original code and remaining strict callbacks/import
+callers. No new HLE endpoint, handle, ready result or task is supplied.
+
+## Earlier sequential initializer coverage
+
+Policy `ot756-protected-nor-startup-interworking-idle-array-retry-v3` lists71 Thumb
 and25 ARM intervals in15 backend pages, adding the actual3001 worker
 sequential3018–301C initializer closure. This is **CONFIRMED — BINARY / MODEL
 POLICY**, with239 selected checks passing/zero skips/125.38s. Original-reset022
@@ -62,7 +75,8 @@ The initial containing pages begin at
 `0x02EEE000/0x02EEF000/0x02EF1000/0x02EF2000`; v2 adds
 `0x02ED1000/0x02EF3000`. V3 adds the nine exact pages listed in
 [lower initializers](lower-initializers.md), for15 total. Each spans `0x1000`
-bytes. Data pools, padding and
+bytes. V4 adds02EC0000/02ED2000/02ED3000, for18 pages; see
+[worker4002](worker4002.md). Data pools, padding and
 unlisted code remain excluded from the instruction allowlists. ARM bridges
 have separate code and target-word intervals, not whole-bridge execution
 permission. All other lower-bank addresses retain their existing MMIO-backed
@@ -138,7 +152,7 @@ transaction. Both crossing directions retain a diagnostic and repair backing.
 The fixed mappings and hook object are host resources reconstructed by a fresh
 machine, with callbacks resolving through its current execute-view owner.
 Archives retain normal NOR mode/phase/pending state and the mapped page bytes;
-identity includes the separate execute policy. Before adoption, all15 page
+identity includes the separate execute policy. Before adoption, all18 page
 contents and mapping descriptors must match protected image backing. Modified
 saved code is rejected, rather than silently overwritten. Saving during an
 unflushed repair, host retry or unfinished common device transaction is rejected.
@@ -161,7 +175,14 @@ permissions/pages and policy identity; all earlier bus/repair contracts remain.
 Its239 selected checks pass; native022 separately completes the original
 sequential initializer calls, pointer stores and native returns with unchanged
 real return values. The whole run fails at another task's first protected fetch.
-V2 states reject under the new policy. Full regressions remain deferred.
+V2 states reject under that policy. V4 adds the bounded4002 code/state/pages
+while retaining these bus contracts. Its272 selected cases pass across the
+preserved initial failure and focused repair. Native023 separately passes eight
+entry/frame/status/barrier/wait boundaries, with no initializer return or
+receive/lower-fill candidate. Whole023 remains FAIL at halfword06000800=0200
+at03BB93A0, not a Home/IRQ/wakeup pass. V3 states reject under the changed
+identity. Full regressions remain
+deferred.
 
 This is a bounded mapping/backend integration policy, not a physical flash clock,
 new hardware alias or completed Home/game/settings milestone.

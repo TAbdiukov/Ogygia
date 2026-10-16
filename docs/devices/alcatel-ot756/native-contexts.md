@@ -1009,3 +1009,71 @@ Ignored artifacts are under `m3-context-observation-022/`. Component PASS covers
 the original3001 sequential initialization calls/returns under named policies;
 Home/game/settings, natural IRQ wakeup, full regressions and current packaging
 acceptance remain unpassed.
+
+## Original-reset observation 023
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** final fingerprint
+`e4ad64b398933d1aa150f492995b4aa3ea6195aecf9d8f7a5e52748b0b89b61d`
+continues original reset with fresh writable NOR under source16/contact/
+32-virtual-tick policy. The [v4 worker4002 view](worker4002.md) adds exact
+original code/state intervals and no new HLE service or result endpoint.
+The initial focused run's271PASS/1FAIL and one-case test repair remain separate
+records; production source is unchanged and272 current selected cases pass
+across those batches.
+
+Native TCB22FC reaches saved entry02EC09D0 with original parent4000 registration
+and profile30 identities, SP03157578/LR03B80EF3/r10=03156D80. Its original PUSH
+retires at02EC09D2 with SP03157564; separate SUB retires at02EC09D6 with full
+frame SP03157550. The original STRB publishes software byte11 at032F3658,
+observed at the following four-byte BL02EC09DA. Initializer02EC0AA2 enters with
+LR02EC09DF and pushes another8bytes, observed at02EC0AA4/SP03157548.
+
+Original setup then enters group barrier03B5D382 with selector4002/argument0,
+LR02EC0AD3 and SP03157548. Its original B6A0B4 call reaches indefinite wait
+03B7FCB8 with r1FFFFFFFF/LR03B5D3CF/SP03157530. Each of these eight stages is
+observed once with exact original-byte/state/previous-instruction guards.
+The wait belongs to the group barrier, not the later receive loop. There is
+no barrier/initializer return, status12 store, receive1B838 or lower-fill
+candidate. The4002 entry/barrier-wait component passes; full initialization,
+receive, wakeup and application role remain unproved. The existing strict HLE
+caller guard has not yet been reached at ED1C4C.
+
+There are43 distinct initialized new TCBs and55 runnable-state publications
+including readmissions,84 ready-list entries(one head/83 tail),42 creator
+returns and27 selectors. All51 switch/current-publication/ARM save-restore
+paths pass. Twenty-eight distinct first saved entries and their next
+instructions execute, matching all28 trampolines/loaded targets. Twenty-three
+noninitial saved-frame resumes and next instructions occur across17 started
+contexts, at original scheduler return03B80F26. These are not additional task
+starts or IRQ-caused wakeups. The first creator remains unfinished. Natural
+pending-list publication and IRQ entries/causes remain absent, as does generated
+RAM entry. C000 readiness/group/context returns and wait remain unobserved.
+
+All1,242 detailed events fit below2,048 without truncation or observer errors;
+12,697 NOR-source candidates are a separate counter-only census. The023
+observer fast filter changes host dispatch overhead, not guest state or time.
+The archived script SHA-256 is
+`409d940930e67e84fb6f8a10e07e2fc08e3e75a155294c59de2627096d9063ba`.
+Its delayed-IRQ phase deduplication remains unvalidated by a natural IRQ because
+the run has none. Earlier022's blocked-before-entry evidence remains unchanged.
+
+Whole023 is **FAIL**, exit1, at halfword write06000800=0200,
+`PC=0x03BB93A0`, `LR=0x03B45FE9`, `SP=0x0314C1E0`, Thumb SVC
+`CPSR=0x33`. The bounded cold-power endpoint rejects this different original
+context; it is not a native OFF or completed startup. The terminal128-byte
+frame has unknown complete ABI. The new terminal timer snapshot records
+stored configuration9000=83,9100=8,9108=FFFF,9110=1,9114=0,9200=83,
+9208=FFFF,9210/9214=0, requested clock mask800/counter751168. Stored model
+registers do not prove a timer has armed, expired or raised an IRQ.
+
+Work is23,474 returned quanta /23,474,000 requested instructions /8,957,085
+pre-instruction entries; completed instructions remain unmeasured. Memory
+imports total17,233 calls/418,809 bytes. Fresh writable NOR has0 completed
+operations, no pending operation or delta; protected-view repair/retry is
+empty. The native128×160 logo retains SHA-256
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+Ignored artifacts remain under `m3-context-observation-023/`. The ordinary
+manifest's generic no-task-dispatch-pass limitation is retained; this passive
+observer establishes the named native entry/continuation/wait scope only.
+M3 natural IRQ/wakeup, Home/game/settings, full regressions and current
+packaging acceptance remain unpassed.

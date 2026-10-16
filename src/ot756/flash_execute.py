@@ -9,22 +9,37 @@ from phoneemu.memory import MemoryRegion
 from .firmware import IMAGE_SHA256
 from .flash import BASE, BANK_SIZE, SECTOR_COUNT, VOLUME_END, NorFlash
 
-POLICY = 'ot756-protected-nor-startup-interworking-idle-array-retry-v3'
-# Original constructors, C000 empty-queue startup, and the native3001
-# sequential initializers3018..301C. Adjacent message dispatch remains unlisted.
+POLICY = 'ot756-protected-nor-worker4002-interworking-idle-array-retry-v4'
+# Original constructors, C000 empty-queue startup, native3001 initializers,
+# and the actual4002 worker's bounded initialization/receive-wait closure.
+# Its later cleanup callback/message payload and adjacent dispatch stay unlisted.
 # C4E8FE calls C823BC -> ED4B1C, not the neighboring ED6D56 handler.
 CODE_RANGES = (
+    (0x02EC06EC, 0x02EC06F4),
+    (0x02EC09D0, 0x02EC0AA2),
+    (0x02EC0AA2, 0x02EC0AFC),
+    (0x02EC0AFC, 0x02EC0B5A),
+    (0x02EC0B70, 0x02EC0BA2),
     (0x02ED1A34, 0x02ED1A38),
+    (0x02ED1A44, 0x02ED1A48),
+    (0x02ED1A54, 0x02ED1A58),
     (0x02ED1A64, 0x02ED1A68),
+    (0x02ED1A74, 0x02ED1A78),
     (0x02ED1A84, 0x02ED1A88),
     (0x02ED1A94, 0x02ED1A98),
     (0x02ED1AA4, 0x02ED1AA8),
+    (0x02ED1AB4, 0x02ED1AB8),
+    (0x02ED1AC4, 0x02ED1AC8),
     (0x02ED1AD4, 0x02ED1AD8),
     (0x02ED1AE4, 0x02ED1AE8),
     (0x02ED1AF4, 0x02ED1AF8),
     (0x02ED1BAC, 0x02ED1BB0),
+    (0x02ED1C4C, 0x02ED1C50),
     (0x02ED1CB4, 0x02ED1CB8),
     (0x02ED1D5C, 0x02ED1D60),
+    (0x02ED2198, 0x02ED21D4),
+    (0x02ED3190, 0x02ED31BC),
+    (0x02ED320C, 0x02ED3232),
     (0x02ED4B1C, 0x02ED4B4A),
     (0x02ED6D28, 0x02ED6D56),
     (0x02ED88F8, 0x02ED8920),
@@ -35,10 +50,14 @@ CODE_RANGES = (
     (0x02EE5226, 0x02EE522C),
     (0x02EE5230, 0x02EE5240),
     (0x02EE6234, 0x02EE6266),
+    (0x02EE67DE, 0x02EE680E),
+    (0x02EE69D4, 0x02EE6A02),
     (0x02EEB744, 0x02EEB748),
     (0x02EEB754, 0x02EEB758),
     (0x02EEB764, 0x02EEB768),
     (0x02EEB894, 0x02EEB898),
+    (0x02EEBCA4, 0x02EEBCA8),
+    (0x02EEBCB4, 0x02EEBCB8),
     (0x02EEE994, 0x02EEE9B2),
     (0x02EEE9B2, 0x02EEEA28),
     (0x02EEEA28, 0x02EEEA4C),
@@ -89,20 +108,28 @@ CODE_RANGES = (
 # Each bridge has Thumb BX PC/NOP, these two ARM instructions, then data.
 ARM_CODE_RANGES = (
     (0x02ED1A38, 0x02ED1A40),
+    (0x02ED1A48, 0x02ED1A50),
+    (0x02ED1A58, 0x02ED1A60),
     (0x02ED1A68, 0x02ED1A70),
+    (0x02ED1A78, 0x02ED1A80),
     (0x02ED1A88, 0x02ED1A90),
     (0x02ED1A98, 0x02ED1AA0),
     (0x02ED1AA8, 0x02ED1AB0),
+    (0x02ED1AB8, 0x02ED1AC0),
+    (0x02ED1AC8, 0x02ED1AD0),
     (0x02ED1AD8, 0x02ED1AE0),
     (0x02ED1AE8, 0x02ED1AF0),
     (0x02ED1AF8, 0x02ED1B00),
     (0x02ED1BB0, 0x02ED1BB8),
+    (0x02ED1C50, 0x02ED1C58),
     (0x02ED1CB8, 0x02ED1CC0),
     (0x02ED1D60, 0x02ED1D68),
     (0x02EEB748, 0x02EEB750),
     (0x02EEB758, 0x02EEB760),
     (0x02EEB768, 0x02EEB770),
     (0x02EEB898, 0x02EEB8A0),
+    (0x02EEBCA8, 0x02EEBCB0),
+    (0x02EEBCB8, 0x02EEBCC0),
     (0x02EF3000, 0x02EF3008),
     (0x02EF3010, 0x02EF3018),
     (0x02EF3030, 0x02EF3038),
@@ -115,7 +142,10 @@ ARM_CODE_RANGES = (
     (0x02EF30A0, 0x02EF30A8),
 )
 PAGES = (
+    0x02EC0000,
     0x02ED1000,
+    0x02ED2000,
+    0x02ED3000,
     0x02ED4000,
     0x02ED6000,
     0x02ED8000,

@@ -7,10 +7,12 @@ Original reset, scatterload/clear, banked stack initialization and entry to the
 native kernel execute on the shared ARM/Thumb engine. Original startup now
 produces a headless LCD capture of the ALCATEL logo through native display
 instructions and an explicit virtual logical projection. Native queues now select initialized
-tasks and24 distinct saved entries execute through original context restore/trampoline;
-17 noninitial frame resumes also continue. The C000 initializer, two directory
-operations and six native3001 initializers return; the25th loaded entry remains
-blocked before its first instruction. Natural IRQ wakeup/resumption, Home,
+tasks and28 distinct saved entries execute through original context restore/trampoline;
+23 noninitial frame resumes also continue. The C000 initializer, two directory
+operations and six native3001 initializers return; worker4002 executes its
+entry and reaches the original group-barrier indefinite wait. Its initializer
+has not returned; another context reaches a strict register-write boundary.
+Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
 The supplied decompiler C is investigation evidence only; it is never compiled.
 The original ROM contains the identified GulosTale MIDlet and executable frame,
@@ -212,6 +214,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Original protected lower-NOR execution and bus coherence](flash-execute.md).
 - [C000 lower-NOR worker, interworking and current permission boundary](lower-worker.md).
 - [Native3001 sequential lower initializers and v3 contract](lower-initializers.md).
+- [Native4002 worker and pending v4 code/receive scope](worker4002.md).
 - [Native copied and transformed code RAM](runtime-overlay.md).
 - [Two resource-backed initialized-data fields and owned v7 contract](copied-data.md).
 - [One empty directory-list prefix and owned v8 contract](directory-prefix.md).

@@ -19,7 +19,8 @@ from test_ot756_flash_execute import (
 )
 
 
-PAGES = (0x02ED1000, 0x02ED4000, 0x02ED6000, 0x02ED8000, 0x02EDC000,
+PAGES = (0x02EC0000, 0x02ED1000, 0x02ED2000, 0x02ED3000,
+         0x02ED4000, 0x02ED6000, 0x02ED8000, 0x02EDC000,
          0x02EDD000, 0x02EE4000, 0x02EE5000, 0x02EE6000, 0x02EEB000,
          0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
 # These original veneers enter ARM only for LDR ip / BX ip. Their following
@@ -56,6 +57,17 @@ STARTUP_BODIES = (
     (0x02EE5230, 0x02EE5240), (0x02EE6234, 0x02EE6266),
 )
 STARTUP_VENEERS = (0x02EEB744, 0x02EEB754, 0x02EEB764, 0x02EEB894)
+# Actual task4002's initial services and receive/wait loop, independently
+# bounded from its later callback/message payload implementations.
+WORKER4002_BODIES = (
+    (0x02EC06EC, 0x02EC06F4), (0x02EC09D0, 0x02EC0AA2),
+    (0x02EC0AA2, 0x02EC0AFC), (0x02EC0AFC, 0x02EC0B5A),
+    (0x02EC0B70, 0x02EC0BA2), (0x02ED2198, 0x02ED21D4),
+    (0x02ED3190, 0x02ED31BC), (0x02ED320C, 0x02ED3232),
+    (0x02EE67DE, 0x02EE680E), (0x02EE69D4, 0x02EE6A02),
+)
+WORKER4002_VENEERS = (0x02ED1A44, 0x02ED1A54, 0x02ED1A74, 0x02ED1AB4,
+                      0x02ED1AC4, 0x02ED1C4C, 0x02EEBCA4, 0x02EEBCB4)
 
 
 def arm_enter(machine, *, command=False):
@@ -101,9 +113,9 @@ def test_binary_task_record_and_profile_match_the_bounded_worker_mapping(control
 
 def test_exact_state_intervals_leave_every_veneer_literal_and_other_code_unlisted(controlled_library):
     machine = controlled_library
-    veneers = tuple(sorted(VENEERS + STARTUP_VENEERS))
+    veneers = tuple(sorted(VENEERS + STARTUP_VENEERS + WORKER4002_VENEERS))
     assert tuple(execute_module.CODE_RANGES) == tuple(sorted(
-        ORIGINAL_CONSTRUCTOR_BODIES + WORKER_BODIES + STARTUP_BODIES
+        ORIGINAL_CONSTRUCTOR_BODIES + WORKER_BODIES + STARTUP_BODIES + WORKER4002_BODIES
         + tuple((v, v + 4) for v in veneers)))
     assert tuple(execute_module.ARM_CODE_RANGES) == tuple((v + 4, v + 12) for v in veneers)
     for start, end in execute_module.CODE_RANGES:

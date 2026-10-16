@@ -17,7 +17,8 @@ from test_ot756_rom_library import controlled_library  # noqa: F401
 
 RAM, RETURN, STACK = 0x50000, 0x50100, 0x2A34
 TARGET, LEAF, OBJECT = 0x02EF2F58, 0x02EF2F78, 0x033C11BC
-PAGES = (0x02ED1000, 0x02ED4000, 0x02ED6000, 0x02ED8000, 0x02EDC000,
+PAGES = (0x02EC0000, 0x02ED1000, 0x02ED2000, 0x02ED3000,
+         0x02ED4000, 0x02ED6000, 0x02ED8000, 0x02EDC000,
          0x02EDD000, 0x02EE4000, 0x02EE5000, 0x02EE6000, 0x02EEB000,
          0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
 CODE_RANGES = ((0x02EEEB34, 0x02EEEB62), (0x02EEFAA8, 0x02EEFACC),
@@ -77,8 +78,13 @@ def test_exact_pages_retain_the_eight_original_constructor_bodies(controlled_lib
         assert data == machine.firmware.data[page-BASE:page-BASE+0x1000]
         assert any(r.base == page and r.size == 0x1000 and r.executable
                    for r in machine.memory.descriptors)
-    assert not any(r.base <= 0x02EC0034 < r.base+r.size and r.executable
-                   for r in machine.memory.descriptors)
+    # Worker4002 now needs this backend page; its neighboring original PUSH
+    # remains outside the verified code ranges and must never execute.
+    machine.cpu.branch(0x02EC0035)
+    before = protected(machine)
+    stopped_before_instruction(machine)
+    assert 'unverified code/state/width' in machine.pending[1]
+    assert protected(machine) == before
     assert machine.device_transaction is None
     machine.flash_execute.assert_clean()
     json.dumps(machine.summary())
