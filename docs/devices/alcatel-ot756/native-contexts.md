@@ -1188,3 +1188,46 @@ remain ignored under`m3-context-observation-026/`. M3 is partial at this strict
 endpoint; full regressions remain deferred/current packaging NOT_RUN and no
 Home/game/settings pass follows. A timer endpoint is a future implementation,
 not part of these unchanged-code results.
+
+## Original-reset observation 027
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** fingerprint
+`ab2b76c9df512f767acf751e5c99cb67753a215bab96b49983405067afaa9f42`
+adds the separately guarded [free-counter alarm](free-counter-alarm.md).
+The225 selected changed-unit/risk checks pass with zero skips in168.68s.
+The original reset run uses fresh writable NOR/source16/contact/32virtualticks,
+with60,000 requested quanta; earlier025/026 artifacts remain unchanged.
+
+All seven alarm retirement stages pass: first control store, low/middle/high
+parts, commit control store, native6026=1 store and original programmer POP
+returnB5E432. These observe original instructions, separately from model
+acceptance. Virtual generation1 is armed with target0116E3C8,
+parts[0000,71E4,008B], programmedcounter976416/deadline598911221760;
+staging/handler/ACK are empty at the finalcounter976960. No expiry, natural
+IRQ/ACK or task-wakeup causality is observed. Worker8002's initializer returns
+and enters its group barrier. Source7 IRQ/ACK coverage remains a controlled
+synthetic-task/no-work fixture, not this reset-to-milestone run.
+
+There are43 initialized newTCBs,68 runnable-state publications including
+readmissions,84 queue entries(one head/83 tail),42 creator returns and40
+selectors. All90 switch/current-publication/ARM save-restore paths pass;
+41 first saved entries plus next instructions execute;49 noninitial resumes
+plus next execute across32 contexts. The41st first entry is TCB1DFC at
+03B6EFBC. They are separate counts, not90 tasks or IRQ-caused wakeups.
+IRQ entries/causes are0; transformed-overlay RAM entry remains unobserved. All1,706
+detailed events fit below4,096 with zero observer errors. Archived observer
+SHA-256 is890f81792d1c29bb549a26cb99e80520812ce797013ae68801987add75b203e2.
+
+Whole027 is **FAILexit1** at the existing ARM7 odd-halfword boundary:
+ThumbLDRH opcode8800, PC0003C57A/address0314DD9D/width2,
+LR03B70347/SP0314DCD8/CPSR33. No scoped policy accepts that load, and it
+does not complete. Static/trace correspondence identifies the copied
+NOR-program role as STRONG INFERENCE; full runtime copy identity was not
+captured here. This is a later diagnostic, not a completed startup or a
+timer expiry. Work is30,530 returned quanta/30,539,000 requested instructions/
+10,392,648 pre-instruction entries; imports23,370 calls/978,409 bytes.
+Completed instructions and physical seconds remain unmeasured. Fresh writable
+NOR has0 completed/no pending operation/no delta, and the native128×160 logo
+is unchanged. Ignored artifacts remain under`m3-context-observation-027/`.
+M3 stays partial/blocked at this strict access; Home/game/settings, current
+packaging and full regressions remain unpassed/deferred.

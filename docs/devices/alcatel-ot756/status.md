@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Unchanged-code026 accepts nine8001 stages including corrected barrier wait;8002 records six selector returns and bounded filesystem progress. WholeFAILexit1 at unimplemented halfwordD018=1/03B5E38E.40 first-entry+next/47 noninitial resumes; no naturalIRQ/arming/wakeup proof.1,665 events below4,096, zero observer errors. Earlier025 budget/error remains preserved. |
+| M3 | PARTIAL / BLOCKED | Native027 completes seven original alarm-programming retirement stages under explicit virtual policy, then8002 initializer returns/barrier entry. WholeFAILexit1 at unscoped oddLDRH0003C57A/address0314DD9D.41 first-entry+next/49 noninitial resumes; no naturalIRQ/expiry/wakeup proof.1,706 events below4,096, zero observer errors. Earlier025/026 evidence is preserved. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains unproved. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -21,7 +21,35 @@ captures or saved phone data belong in commits.
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Native026 unchanged-code continuation
+## Native027 free-counter programming checkpoint
+
+The [free-counter alarm contract](free-counter-alarm.md) has **225 selected
+checks PASS /0 FAIL /0 SKIP**,168.68pytest seconds, on unchanged fingerprint
+`ab2b76c9df512f767acf751e5c99cb67753a215bab96b49983405067afaa9f42`.
+Original-reset027 on that tree records all seven programmer retirement events,
+including the original6026=1 store and POP return. The virtual alarm is armed
+generation1/target0116E3C8/parts[0,29156,139], programmedcounter976416,
+deadline598911221760. Finalcounter976960 is still far before that deadline;
+no native expiry, ACK, IRQ or causal task wakeup is established. Worker8002's
+initializer returns and enters its group barrier.
+
+Whole027 is **FAILexit1** at ThumbLDRH0003C57A/opcode8800,
+address0314DD9D/width2, LR03B70347/SP0314DCD8/CPSR33. The existing ARM7
+boundary rejects odd-halfword behavior without a scoped policy; no later load
+or startup completion is claimed. The copied native NOR-program role
+is STRONG INFERENCE from static/trace correspondence; full runtime copy
+identity was not captured here, and no NOR operation completes.43 initializedTCBs/68 runnable publications,
+84 queue entries/42 creator returns/40 selectors/90 switch-restore paths yield
+41 first entries plus next and49 noninitial resumes plus next across32 contexts. IRQ entries/
+causes remain0. All1,706 events fit below4,096 with zero observer errors.
+Work30,530returnedQ/30,539,000requested/10,392,648entries;imports23,370/
+978,409bytes. NOR has no completed/pending operation or delta;logo unchanged.
+See [native027](native-contexts.md#original-reset-observation-027).
+The225 checks include a synthetic no-work original-vector IRQ fixture, not
+boot-created deferred work or wakeup proof. Full regressions remain deferred,
+current packaging NOT_RUN, and M3/Home/game/settings stay unpassed.
+
+## Historical native026 unchanged-code continuation
 
 The [protected-tail contract](flash-execute.md#original-reset026-corrected-wait-and-bounded-filesystem-progress)
 records a separate run from original reset on unchangedad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa.

@@ -3,8 +3,11 @@
 Image: external raw 16 MiB, SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
 These are **BINARY** findings from original instructions, with confidence
-qualified below. This investigation includes no timer-expiry fixture, native
-IRQ run, task wake or implementation. Bounded witnesses and code hashes are in
+qualified below. The original static investigation establishes no timer expiry,
+native IRQ or task wake. A new bounded virtual free-counter alarm implementation
+is described separately below; its225 focused checks pass and native027 completes
+original programming, without expiry, natural IRQ or wakeup proof.
+Bounded witnesses and code hashes are in
 the ignored `artifacts/devices/alcatel-ot756/hle-investigation/timer-routes/`
 directory; its audit inputs are not runtime dependencies.
 
@@ -17,9 +20,13 @@ a separate virtual 48-bit free counter only through explicit board epochs.
 Counter reads do not advance time. Zero reset count and the epoch/rate choice
 are **virtual policy**, not recovered silicon values or frequency.
 
-Bank current/status, running comparisons, peripheral causes and the free-counter
-comparator are **unimplemented**. Stored controls do not establish a running
-timer, and this page does not authorize permissive reads or an IRQ endpoint.
+Bank current/status, running bank comparisons and bank peripheral causes remain
+**unimplemented**. Stored bank controls do not establish a running timer. The
+separate [free-counter alarm](free-counter-alarm.md) now implements exact
+programmer staging/commit, causal source7 and guarded delayed virtual ACK under
+`ot756-owned-25bit-staged-counter-source7-delayed-ack-v1`. This is TENTATIVE
+virtual hardware policy with225 selected checks passed/native027 programming observed, not recovered ACK/clock
+semantics or a native expiry/wakeup pass. `Timers` remains the sole counter owner.
 
 ## Code backing and lifetime
 
@@ -106,7 +113,7 @@ meaning of bit 15, read/clear/completion protocol and source-level lifetime are
 Adjacency of source 20 is not a comparator-route proof, and the comparator
 must not borrow the bank sources 21..23.
 
-## Future policy requirements, not implemented behavior
+## Future bank policy and remaining physical limits
 
 A future **virtual policy** could advance bounded 16-bit down-counters only
 through explicit board epochs under the native requested clock, preserving
@@ -117,9 +124,15 @@ acknowledgement rule, not recovered W1C silicon behavior. Reset values,
 bank-to-raw-tick ratio, full wraps and coincident compares still need explicit
 choices and validation; no OT-715 calibration transfers to this model.
 
-Source 7 separately needs a justified guarded protocol for bit-0 cause and
-bit-15 return polling, copied-code lifetime, cancellation, mask survival and
-save/load. No read-clear or one-shot completion policy is implemented here.
+Source7's new bounded virtual protocol selects status1 then a next-positive-epoch
+ACK and one8000 poll, with copied-frame lifetime/source ownership/state checks.
+This is neither recovered read-clear behavior nor a status aperture. Its225
+selected checks pass; native027 completes seven original programming retirement
+stages, native6026 publication and POP return under virtual policy. The armed
+deadline598911221760 is far beyond finalcounter976960, with no expiry or IRQ.
+The captured026 firstD018 write remains historical strict-stop evidence.
+Physical cancellation/bit15/clock semantics
+remain unknown. See the separate alarm contract for exact implemented limits.
 Likely first bank reads are `0x0600900C` at `0x03B41DFE/0x03B41F04`,
 or `0x0600920C` at `0x03B41F9E`; source-21 status is read at
 `0x03B420B4`. These are static route predictions, not observed runtime order.

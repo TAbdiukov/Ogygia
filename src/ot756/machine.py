@@ -255,6 +255,7 @@ class OT756Machine(CoreMachine):
             # Explicit virtual diagnostic time policy. No oscillator, completed
             # instruction count or physical work ratio is inferred from this.
             self.board.timers.advance(self.profile.counter_ticks_per_opportunity)
+            self.board.free_counter_alarm.observe_epoch()
             self.flash.advance(self.profile.counter_ticks_per_opportunity)
             self.board.serial.advance(self.profile.counter_ticks_per_opportunity)
             self.board.power.advance(self.profile.counter_ticks_per_opportunity)
@@ -296,6 +297,7 @@ class OT756Machine(CoreMachine):
                     recent_blocks=list(self.recent_blocks),
                     recent_transactions=list(self.board.transactions),
                     interrupts=self.board.interrupts.snapshot(), irq_entries=self.irq_entries,
+                    free_counter_alarm=self.board.free_counter_alarm.summary(),
                     rom_library=self.rom_library.summary(),
                     serial_fifo=self.board.serial.summary(),
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,

@@ -627,6 +627,31 @@
       "source": "flash-execute.md; native-contexts.md; status.md; ignored m3-context-observation-026/",
       "runtime_context": "Unchangedad4fa54b4f1185156ed6667e25ecfee0f39dee6eddaa992af4e591b669fa0cfa/351priorfocusedchecksnotrerun. Nine8001stagesacceptedincludingcorrectedentry-38wait,nobarrierreturn.8002selectors0..5eachreturn1;5898recordcopycandidates+helperreturns;120resolverentries/42sampledknownreturns/77precedingreturnsnotsampled,bound77/maxindex76/maxrewrites0.1665events<4096/0errors,40firstentry+next/47noninitialresume+next.30514returnedQ/30522000requested/10377903entries;23366imports978336bytes.",
       "limitations": "Whole026FAILexit1STRH0600D018=1atB5E38E/LRB5E389/SP3157F78/CPSR33/TCB23FC8002. Candidatecounter976416/final976448/gate1,IRQcausesentries0donotproveD018meaning/arming/expiry/wakeup. Finalactive_resolverfieldmayalreadyhavereturnedunsampled;notliveleaseor120completionproof. No filenames/completecatalogue/generatedRAM/Home. NOR0complete/pending/delta/logo unchanged. Observer17f9fc764a03de1a866e77c94e0bab93f45ee989a57be1c734bb9b67b4133184;025errorunchanged. M3partial/strictendpointunimplemented/fullregressionsdeferred/currentpackagingNOT_RUN."
+    },
+    {
+      "claim": "A bounded free-counter alarm selects guarded staging and source7 delayed acknowledgement without replacing native flags or queues",
+      "confidence": "TENTATIVE",
+      "evidence_kind": "BINARY; MODEL_POLICY; FIXTURE; CONTROLLED_ORIGINAL_PROGRAMMER_AND_IRQ; SAVE_RESTORE",
+      "source": "free-counter-alarm.md; timer-evidence.md; src/ot756/free_counter_alarm.py; originalB5E378/16F84/12160; actual026 firststore",
+      "runtime_context": "Policyot756-owned-25bit-staged-counter-source7-delayed-ack-v1 ownsD018/D00C/D010/D014/4028. Originalfivehalfwordstores,savedB5E433/16Bframe/dynamicTCB/gate/fullsourceguards stage25logical/40rawcompareonexisting48bitcounterepochs;positivefullintervaldistancewithout-halfcyclecutoff. Absoluteelapseddeadline/replacementgenerationsretainoldcausewhilestaging. Dueassertsonlyownedsource7;exact16F88firstread1/capturedsharedSVC+interruptedtaskframe,nextpositiveepochclears7,one16FA4poll8000retireslease. Source19/flags6026/messages/queues/callbacksremainnative.",
+      "limitations": "Staging/commit/timeunits/ACKareexplicitvirtualpolicy,notrecoveredphysicalD018/bit15/clocksemantics. Focused225PASS0FAIL0SKIP168.68satunchangedab2b76c9df512f767acf751e5c99cb67753a215bab96b49983405067afaa9f42,new63+timer54+IRQ14+source19dispatch2+machine36+lifecycle20+boardid19+selection10+tool7. Controllednativeprogrammerpublishes6026;IRQfixturehasexplicitlysynthetictask/controller/6026zero-no-workstate,notboot/deferredwakeproof. Native027completessevenprogrammerretirements/native6026store/POPreturnwithvirtualgen1armed;deadline598911221760/finalticks976960,naturalexpiryIRQ0. WholeFAILexit1lateroddLDRH3C57A;copiedNORprogramroleSTRONGINFERENCEfromstatic/trace,fullruntimecopyhashnotcaptured.  Bankcurrent/status/expiryremainunimplemented. Strictimage/code/copy/frame/controller/counter/typedbuslease/statepolicyguardsretainunknowncontextdiagnostics. No hosttaskwake/readiness/flag/queuewrites;M3/Home/game/settings/fullregressions/currentpackagingunproved."
+    },
+    {
+      "claim": "Calendar arithmetic identifies the comparator caller as a software calendar-alarm route",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY",
+      "source": "free-counter-alarm.md; originalB5D93A/B5D978/B5D9CE/B5DB2A/B5DC24/B5E3D4; ignored irq-deferred-comparator/caller-role-after026.json SHA-256 c1022f99844730401949af17429bc050ffc6c2f0061775cfd51b3e9db3bee4cd",
+      "runtime_context": "Supportedimagefd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880;staticupperROMinstructions/literals. Calendarfieldvalidation/minuteordinal/difference/carryfeedpositive60*d-current.secondsunder558720minutes. Far01FF8600equals388daysinsoftwarearithmetic;actual026savedcallerB5E433matchesthepositivebranch.",
+      "limitations": "Physicalrate/seconds/oscillatorremainUNKNOWN;notascheduler-bankidentification. NonpositiveB5E40CdirectlycallsB5E3B0afterfarprogramming,so callbackentryalonedoesnotprovesource7/source19causality. Staticroleevidenceisnotnativeexpiry/IRQ/wakeproof."
+    },
+    {
+      "claim": "Original-reset027 retires the original alarm programmer and native flag store before a later copied NOR odd-halfword boundary",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "free-counter-alarm.md; status.md; native-contexts.md; ignored m3-context-observation-027/",
+      "runtime_context": "Unchangedab2b76c9df512f767acf751e5c99cb67753a215bab96b49983405067afaa9f42/225selectedPASS. Sevenalarmretirementsincludingnative6026=1andPOPB5E432;virtualarmedgen1,target0116E3C8,parts0/29156/139,programmed976416/deadline598911221760/finalticks976960.8002initializerreturnsandentersbarrier.43initializedTCBs/68publications/84queue/42creatorreturns/40selectors/90switches/41firstentry+next/49resumes+next.1706events<4096/0errors;30530returnedQ/30539000requested/10392648entries,23370imports978409bytes.",
+      "limitations": "WholeFAILexit1atThumbLDRH8800PC3C57A/address314DD9D/width2/LR3B70347/SP314DCD8/CPSR33;loadnotcompleted. CopiedNORprogramroleSTRONGINFERENCEfromstatic/trace,notfullruntimecopyidentity. Alarmfar-futureexpiry/ACK/naturalIRQ/wakeupNOT_OBSERVED;IRQcausesentries0. NOR0complete/pending/delta,logounchanged. Observer890f81792d1c29bb549a26cb99e80520812ce797013ae68801987add75b203e2. M3partial;Home/game/settings/currentpackaging/fullregressionsunpassed/deferred;controlledIRQfixturesarenotnativebootwakeproof."
+
     }
   ]
 }

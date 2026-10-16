@@ -7,14 +7,16 @@ Original reset, scatterload/clear, banked stack initialization and entry to the
 native kernel execute on the shared ARM/Thumb engine. Original startup now
 produces a headless LCD capture of the ALCATEL logo through native display
 instructions and an explicit virtual logical projection. Native queues now select initialized
-tasks and40 distinct saved entries execute through original context restore/trampoline;
-47 noninitial frame resumes also continue. The C000 initializer, two directory
+tasks and41 distinct saved entries execute through original context restore/trampoline;
+49 noninitial frame resumes also continue. The C000 initializer, two directory
 operations and six native3001 initializers return; worker4002 executes its
 entry and reaches the original group-barrier indefinite wait. Its initializer
 has not returned. Native1007 auxiliary configuration/cache/callback work and
 both wrapper returns complete. Native8001 entry/list/heap/barrier stages are
-observed. A separate corrected-observer continuation accepts its barrier wait
-and bounded8002 filesystem progress before an unresolved timer-control write.
+observed. A separate corrected-observer run accepts its barrier wait and bounded
+8002 filesystem progress. Native027 completes seven original alarm-programming
+stages under explicit virtual policy, then8002's initializer returns/barrier entry;
+the next diagnostic rejects an unscoped odd halfword load.
 The prior budget run and its observer error remain preserved; no boot pass follows.
 Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
@@ -24,9 +26,11 @@ The new [v5 protected-tail execute policy](flash-execute.md#v5-virtual-permissio
 permits original ARM/Thumb bytes throughout the existing protected lower-NOR
 tail under explicit virtual permissions. Exact image/idle-ARRAY/store-repair,
 MMIO and memory-import guards remain. Its351 selected checks pass with zero
-skips. Original-reset026 stops at the first unresolved D018 write after nine8001
-stages and bounded8002 progress;025 remains historical BUDGET_EXHAUSTED
-evidence with its separate observer error. No Home or IRQ acceptance follows.
+skips. The new [free-counter alarm](free-counter-alarm.md) has225 selected checks
+PASS and scoped original-reset027 programming proof. Whole027 remains FAIL
+at LDRH0003C57A/address0314DD9D; no expiry or natural IRQ is observed.
+026's earlier D018 stop and025's BUDGET_EXHAUSTED evidence/error remain
+preserved. No Home or IRQ acceptance follows.
 The original ROM contains the identified GulosTale MIDlet and executable frame,
 input and cleanup callbacks; native VM/game execution remains NOT_RUN.
 
@@ -85,10 +89,10 @@ To continue original startup beyond that capture boundary, use a fresh isolated
 output directory and omit the named stop:
 
 ```powershell
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 30000 --lcd-capture
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 60000 --lcd-capture
 ```
 
-This diagnostic currently reaches an unresolved timer-control write; earlier
+This diagnostic currently reaches an unscoped odd halfword load; earlier
 smaller-budget runs can exhaust their work budget during native initialization.
 Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
 a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes
@@ -104,8 +108,10 @@ virtual source choice, without an automatic startup-key admission claim.
 Reset cause bit zero defaults to one as a virtual cold-reset policy, separately
 from that latch. The free counter advances one raw tick per returned CPU
 opportunity by default; this explicit diagnostic policy is neither a completed
-instruction count nor a physical work/clock ratio. Timer-bank status/countdown,
-alarm completion and timer IRQs remain unsupported.
+instruction count nor a physical work/clock ratio. Timer-bank status/countdown
+and bank IRQs remain unsupported. The new bounded free-counter/source7 alarm
+uses explicit virtual staging/ACK policy;225 selected checks pass and native027
+completes original programming. Natural expiry/task wakeup remain unproved.
 Host elapsed timing is unavailable. OT-715 polling/odd-load/store assists and
 factory substitutions are never enabled for this model.
 
@@ -223,6 +229,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [IRQ gate and owned causes](irq-evidence.md).
 - [Native interrupt-initializer configuration pair](irq-setup.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
+- [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).
 - [Original protected lower-NOR execution and bus coherence](flash-execute.md).
 - [C000 lower-NOR worker, interworking and current permission boundary](lower-worker.md).
