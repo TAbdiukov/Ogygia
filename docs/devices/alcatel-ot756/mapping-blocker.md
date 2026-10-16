@@ -3,7 +3,7 @@
 This audit uses the same external 16 MiB image identified in
 [reset evidence](reset-evidence.md): SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
-It investigates the first native platform stop at `0x0400EC10`. It does
+It investigates the original strict platform stop at `0x0400EC10`. It does
 not authorize another ROM alias, identify a physical mask ROM, or establish
 that a separate dump is required. No additional payload was discovered.
 
@@ -117,6 +117,10 @@ Any later virtual service policy must be documented independently and
 guard the exact external image, original and copied veneers, mode, caller,
 return frame, valid extents and current native ownership. It must not
 claim recovered target instructions or physical address decoding.
+
+The subsequently implemented [memory-import HLE policy](rom-library.md)
+continues past this transfer using caller-derived contracts. Physical backing
+remains UNKNOWN. Disable `rom_library_hle` to reproduce this audit's strict run.
 
 Ignored local evidence is under
 `artifacts/devices/alcatel-ot756/mapping-audit/`: the 256-candidate

@@ -9,6 +9,9 @@ class OT756Profile:
     machine: str = 'alcatel-ot756'
     quantum: int = 1000
     virtual_reset_remap: bool = True
+    rom_library_hle: bool = True
+    virtual_revision_id: int | None = 0x20C3
+    hold_startup_contact: bool = False
     startup_latch: int = 0
     reset_cause: int = 1
     counter_ticks_per_opportunity: int = 1
@@ -20,6 +23,13 @@ class OT756Profile:
             raise ValueError('OT756 quantum must be 1..1000000 instructions')
         if type(self.virtual_reset_remap) is not bool:
             raise ValueError('OT756 virtual_reset_remap must be boolean')
+        if type(self.rom_library_hle) is not bool:
+            raise ValueError('OT756 rom_library_hle must be boolean')
+        if self.virtual_revision_id is not None and (
+                type(self.virtual_revision_id) is not int or self.virtual_revision_id not in (0x1043, 0x20C3)):
+            raise ValueError('OT756 virtual_revision_id must be null, 0x1043 or 0x20C3')
+        if type(self.hold_startup_contact) is not bool:
+            raise ValueError('OT756 hold_startup_contact must be boolean')
         if type(self.startup_latch) is not int or self.startup_latch not in (0, 0x10):
             raise ValueError('OT756 startup_latch virtual policy must be 0 or 0x10')
         if type(self.reset_cause) is not int or self.reset_cause not in (0, 1):

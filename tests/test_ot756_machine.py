@@ -73,9 +73,11 @@ def test_strict_board_preserves_width_and_never_uses_write_as_ready():
     for address in (0x06000000, 0x06003800, 0x0600FFFF):
         with pytest.raises(Trap):
             board.read(address, 1)
-    assert board.read(0x0600080C, 4) == 0
-    with pytest.raises(Trap):
-        board.read(0x0600080C, 2)
+    # Binary ARM B6AECC and Thumb B477DC use different legitimate widths.
+    assert board.read(0x0600080C, 4) == board.read(0x0600080C, 2) == 0
+    for width in (1, 8):
+        with pytest.raises(Trap):
+            board.read(0x0600080C, width)
 
 
 def test_output_and_storage_aliases_fail_before_output_open(tmp_path):
@@ -188,8 +190,41 @@ def test_external_state_roundtrip_and_foreign_identity_rejection(firmware, tmp_p
     dispose(restored)
 
 
+def test_external_reset_retains_live_native_stop_boundary(firmware, tmp_path):
+    machine = OT756Machine(firmware, output=tmp_path, stop_at='KERNEL_ENTRY',
+                          fresh=True, read_only=True)
+    assert machine.run(10000) == 'KERNEL_ENTRY'
+    before = machine.cpu.snapshot()
+    reset = machine.reset()
+    assert reset.stop_at == 'KERNEL_ENTRY'
+    assert reset.cpu.reg(15) == 0 and not reset.milestones
+    assert reset.run(10000) == 'KERNEL_ENTRY'
+    assert reset.cpu.reg(15) == 0x03B7FC50
+    assert machine.cpu.snapshot() == before
+    assert not reset.flash.path.exists()
+
+
+def test_external_load_uses_live_stop_boundary_instead_of_archived_boundary(firmware, tmp_path):
+    from phoneemu.savestates import load_state, save_state
+    source = OT756Machine(firmware, output=tmp_path / 'source',
+                         stop_at='RUNTIME_RELOCATION', fresh=True, read_only=True)
+    assert source.run(10000) == 'RUNTIME_RELOCATION'
+    path = tmp_path / 'relocated.ppst'
+    save_state(source, path)
+    active = OT756Machine(firmware, output=tmp_path / 'active', stop_at='KERNEL_ENTRY',
+                         fresh=True, read_only=True)
+    before = active.cpu.snapshot()
+    restored = load_state(active, path)
+    assert restored.stop_at == 'KERNEL_ENTRY'
+    assert restored.cpu.snapshot() == source.cpu.snapshot()
+    assert restored.run(10000) == 'KERNEL_ENTRY'
+    assert restored.cpu.reg(15) == 0x03B7FC50
+    assert active.cpu.snapshot() == before
+    assert not active.flash.path.exists()
+
+
 def test_external_native_unbacked_target_stops_with_original_thunk_evidence(firmware, tmp_path):
-    machine = OT756Machine(firmware, output=tmp_path)
+    machine = OT756Machine(firmware, OT756Profile(rom_library_hle=False), output=tmp_path)
     with pytest.raises(Trap, match='0x0400ec10'):
         machine.run(10000)
     assert machine.milestones['KERNEL_ENTRY']

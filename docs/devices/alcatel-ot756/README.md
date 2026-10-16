@@ -29,14 +29,18 @@ $env:OT756_FIRMWARE='C:\external-firmware\ot756.bin'
 ```
 
 These stop at their named milestones. Exit zero does not establish a later
-milestone. Omit `--stop-at` to reproduce the next strict diagnostic stop.
+milestone. Without a power-on input profile, the current cold baseline follows
+the native no-admission path to `POWER_OFF`. A named OFF stop establishes that
+shutdown route, rather than startup/Home. See [startup inputs](startup-inputs.md)
+for the separate physical-contact investigation profile.
 Exit 1 is a diagnostic, 2 is budget exhaustion, and 130 is interruption.
 `RESET_VECTOR` denotes reaching the original reset vector instruction;
 `RESET_HANDLER` establishes its native transfer. `RUNTIME_RELOCATION` verifies
 all copied ranges and native clear ranges before later setup changes them.
 `KERNEL_ENTRY` denotes entry only, not initialized tasks or scheduler dispatch.
 
-The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `startup_latch`,
+The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `rom_library_hle`,
+`virtual_revision_id`, `hold_startup_contact`, `startup_latch`,
 `reset_cause` and `counter_ticks_per_opportunity`; unknown fields and wrong types fail. The default quantum is
 1,000 requested instructions, a diagnostic budget with no physical MHz meaning.
 The startup latch defaults to virtual cold zero; optional `0x10` is an explicit
@@ -49,21 +53,39 @@ alarm completion and timer IRQs remain unsupported.
 Host elapsed timing is unavailable. OT-715 polling/odd-load/store assists and
 factory substitutions are never enabled for this model.
 
+`rom_library_hle` defaults to `true`. It enables guarded virtual byte fill/copy
+and halfword move contracts at three original copied import veneers. The
+missing `0x0400xxxx` instructions do not execute. Set it to `false` in a JSON
+file passed to `--config` to reproduce the original unmapped-library stop.
+See [ROM-library contracts](rom-library.md) for binary evidence, guards and
+the separate virtual ABI policy. Other imported services remain unavailable.
+
+`virtual_revision_id` defaults to decimal `8387` (`0x20C3`), one of two
+identifiers explicitly recognized by original code. This is a selected virtual
+board variant; the physical factory identifier is UNKNOWN. Decimal `4163`
+(`0x1043`) selects another recognized branch, including an unverified timing
+window later in startup. JSON `null` restores a strict unresolved-identity stop.
+The [serial and board evidence](serial-evidence.md) separates these choices from
+observed instructions and hardware facts.
+
 ## Controls and host features
 
-Only headless diagnostics are exposed. Window/LCD, physical keys, direct typing,
-SIM, audio, AT, radio and native shutdown are unavailable. AT channel discovery
+Only headless diagnostics are exposed. Window/LCD, interactive host keys, direct
+typing, SIM, audio, AT, radio and ordinary power-key shutdown are unavailable.
+The cold no-admission shutdown route and a polling-only contact matrix are
+implemented separately. AT channel discovery
 returns no channels; endpoint requests fail clearly. No OT-715 controls, games,
 language instructions, Cyberpoint option or media paths are imported.
 
 | Service | Implemented scope | Unavailable or unverified |
 | --- | --- | --- |
 | CPU/bootstrap | Original reset, native relocation/clears, banked stacks, kernel entry | Native task dispatch and Home |
-| Resources | Bounded native metadata inspection and original ABI fixtures | Reset-to-resource-manager acceptance |
+| Resources | Native reset-path `1A` open/get/close, metadata inspection and ABI fixtures | Complete resource/startup acceptance; native length API not observed in that run |
 | IRQ/time | Counted gate, owned causes, native vector delivery boundary, coherent free counter | Native timer IRQ/wake, calibrated clocks, FIQ routing |
+| Serial transport | Guarded native channel-1 TX loop with delayed virtual completion and discarded RX tokens | Physical protocol/peer and actual reply bytes |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
-| State/reset | Diagnostic round trips including pending NOR; committed deltas retained on reset | Active menus/gameplay, native power/shutdown |
-| Display/input | Binary investigation only | LCD capture/window, physical keypad admission and menus |
+| State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
+| Display/input | Polling contact matrix and guarded startup-contact release observer | LCD capture/window, keypad IRQ acknowledgement and interactive menus |
 | SIM/audio/AT/radio/typing | Clear unavailable behavior; no AT channels | All handset service routes |
 
 The independent default storage identity is `ot756.nv` under the selected output
@@ -80,9 +102,10 @@ ordinary reset retains committed deltas. `--read-only-nvram` permits loading
 existing deltas and reports native errors for guest program/erase requests.
 It does not manufacture successful native filesystem initialization.
 
-The model owns a version-1 adapter for diagnostic save/load through the shared
+The model owns a version-2 adapter for diagnostic save/load through the shared
 state container. It covers CPU banks, mapped RAM, remap phase, pending NOR,
-committed sectors and current board state; host hooks are reconstructed.
+committed sectors, import history, pending serial/power work, physical contacts
+and current board state; host hooks are reconstructed.
 Original protected NOR/calibration bytes and policy
 identity are checked before accepting a replacement. Coverage before/after
 scatterload does not establish save/load during native menus or gameplay.
@@ -90,7 +113,10 @@ scatterload does not establish save/load during native menus or gameplay.
 ## Validation and limitations
 
 Use `scripts/validate_ot756_milestones.py` with `--scenario reset` and a named
-`--output` folder for a repeatable M1 gate. `all-supported` currently runs only
+`--output` folder for a repeatable M1 gate. `startup-admission` accepts the
+explicit `--config` profile documented in [startup inputs](startup-inputs.md);
+`cold-off` checks the separate default no-admission shutdown route.
+`all-supported` currently runs only
 that reset scenario and explicitly lists later scenarios as NOT_RUN.
 `cold-home` runs until the current diagnostic/budget and reports failure until
 native Home is actually validated. Menu/game/persistence/lifecycle scenarios
@@ -102,8 +128,9 @@ reports metadata without dumping private field contents. Production modules
 depend on neither the supplied C nor the external vector scanner.
 
 Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
-or wrong image fails. The final regression command configures the locally
-available LG and OT-715 images as well as OT-756. Remaining conditional skips
+or wrong image fails. The focused HLE checkpoint configures the locally
+available LG and OT-715 images as well as OT-756. The operator requested no full
+rerun. Remaining conditional skips
 cannot establish coverage of their skipped scenarios.
 See [milestones and validation](status.md) for exact commands, results and blockers.
 
@@ -121,6 +148,9 @@ and read that setting natively. No successful procedure is claimed today.
 - [IRQ gate and owned causes](irq-evidence.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).
 - [Unbacked library target and mapping audit](mapping-blocker.md).
+- [Guarded virtual memory imports](rom-library.md).
+- [Bounded serial and board configuration](serial-evidence.md).
+- [Native startup-contact admission and cold OFF](startup-inputs.md).
 - [Milestones, tests and current blocker](status.md).
 - [Shared device contracts](../../shared/device-contracts.md).
 - [Shared CPU limits](../../shared/cpu-backend.md).

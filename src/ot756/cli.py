@@ -26,7 +26,7 @@ def build_parser():
     parser.add_argument('--max-quanta', type=int, default=10000)
     parser.add_argument('--quantum', type=int)
     parser.add_argument('--stop-at', choices=MILESTONES)
-    parser.add_argument('--trace', default='bootstrap,assertion,cpu,mmio')
+    parser.add_argument('--trace', default='bootstrap,assertion,cpu,mmio,rom_hle,serial_fifo')
     parser.add_argument('--nvram')
     parser.add_argument('--fresh-nvram', action='store_true')
     parser.add_argument('--read-only-nvram', action='store_true')
@@ -138,7 +138,14 @@ def main(argv=None):
             host_elapsed_seconds=time.monotonic()-host_start,
             firmware=dict(sha256=image.sha256, size=len(image.data)),
             profile=profile.snapshot(), policy=summary['policy'],
-            origin='original reset', start_storage=start_storage, storage=summary['storage'], input_script=None,
+            rom_library=summary['rom_library'],
+            serial_fifo=summary['serial_fifo'],
+            board_policy=summary['board_policy'], power=summary['power'], keypad=summary['keypad'],
+            pwm=summary['pwm'], startup_contact_phase=summary['startup_contact_phase'],
+            origin='original reset', start_storage=start_storage, storage=summary['storage'],
+            input_script=(dict(kind='configured physical startup contact', logical_key=0x17,
+                sense=4, drive=2, release='after original accepted-mask store at B48F5A',
+                profile_path=args.config) if profile.hold_startup_contact else None),
             work_budget=dict(quanta=args.max_quanta, quantum=profile.quantum),
             work= {key:summary[key] for key in ('requested_instructions', 'instruction_entries',
                    'completed_instructions', 'board_time')},

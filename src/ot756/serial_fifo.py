@@ -1,0 +1,297 @@
+"""Bounded virtual transport for the native channel-one transmit routine.
+
+Receive tokens model transport occupancy only. Their byte values are unknown;
+only the original discarded read is supported. No peripheral reply is invented.
+"""
+from collections import deque
+
+from phoneemu.errors import Trap
+from phoneemu.firmware import FirmwareImage
+from .firmware import IMAGE_SHA256
+
+POLICY = 'ot756-tx-only-token-fifo-v1'
+BASE, CAPACITY, COMPLETION_TICKS = 0x06009800, 7, 1
+ROUTINE_START, ROUTINE_RAW, ROUTINE_SIZE = 0x16410, 0xFD596C, 0x114
+DESCRIPTOR = 0x03168314
+READ_SITES = {BASE + 4: frozenset((0x16488, 0x164A6, 0x164D4, 0x164DA)),
+              BASE + 0x14: frozenset((0x16486,))}
+WRITE_SITES = {BASE: frozenset((0x03B7563C, 0x16480, 0x164B4, 0x16504)),
+               BASE + 8: frozenset((0x1649E,))}
+
+
+class SerialFIFO:
+    def __init__(self, machine):
+        self.machine = machine
+        # A host-only cache, reconstructed after load. Validate lazily because
+        # board-only fixtures need no image. Immutable real images hash once;
+        # synthetic mutable fixtures retain cheap per-access identity checks.
+        self.firmware = None
+        self.initialized = False
+        self.phase = 'uninitialized'
+        self.tx_queue = []
+        self.rx_tokens = []
+        self.owner = None
+        self.pending = None
+        self.elapsed_ticks = 0
+        self.epochs = 0
+        self.transfer_count = 0
+        self.total_bytes = 0
+        self.cancelled_transfers = 0
+        self.history = deque(maxlen=32)
+
+    @staticmethod
+    def handles(address):
+        return address in (BASE, BASE + 4, BASE + 8, BASE + 0x14)
+
+    def _fail(self, reason):
+        raise Trap(f'OT756 serial FIFO: {reason}; {self.machine.context()}')
+
+    def _ram(self, address, size):
+        from .machine import LOW_RAM_END, MAIN_RAM_END
+        return (type(address) is int and type(size) is int and size > 0
+                and any(start <= address and address + size <= end
+                        for start, end in ((0, LOW_RAM_END), (0x03000000, MAIN_RAM_END)))
+                and any(region.base <= address and address + size <= region.base + region.size
+                        and 'r' in region.permissions and 'w' in region.permissions
+                        for region in self.machine.memory.descriptors))
+
+    def _context(self, address, width, operation):
+        context = self.machine.context()
+        pc = context['pc']
+        sites = READ_SITES if operation == 'read' else WRITE_SITES
+        expected_width = 1 if address == BASE + 0x14 else 2
+        if (address not in sites or pc not in sites[address] or width != expected_width
+                or context['state'] != 'Thumb' or context['mode'] != 0x13
+                or not self.machine.board.requested_clock_mask & 0x10):
+            self._fail('unsupported access width, original site, image, mode or clock request')
+        firmware = getattr(self.machine, 'firmware', None)
+        if self.firmware is None:
+            if firmware is None or firmware.sha256 != IMAGE_SHA256:
+                self._fail('unsupported image identity')
+            self.firmware = firmware
+        if (firmware is not self.firmware
+                or not (type(firmware) is FirmwareImage and type(firmware.data) is bytes
+                        and type(firmware.file_data) is bytes) and firmware.sha256 != IMAGE_SHA256):
+            self._fail('image object/identity changed')
+        if pc == 0x03B7563C:
+            if self.machine.read(pc, 2) != self.firmware.data[0xB7563C:0xB7563E]:
+                self._fail('original startup instruction identity')
+            return context
+        expected = self.firmware.data[ROUTINE_RAW:ROUTINE_RAW+ROUTINE_SIZE]
+        if (not self.machine.remapped
+                or self.machine.read(ROUTINE_START, ROUTINE_SIZE) != expected):
+            self._fail('copied transmit routine/literal pool lifetime or identity')
+        sp = context['sp']
+        if (sp & 3 or not self._ram(sp, 0x30)
+                or self.machine.cpu.reg(4) != DESCRIPTOR
+                or self.machine.cpu.reg(6) != DESCRIPTOR
+                or self.machine.cpu.reg(7) != 0x060028C0):
+            self._fail('native channel-one descriptor or stack ownership')
+        record = self.machine.read(DESCRIPTOR, 16)
+        # Original 164FC clears descriptor[0] immediately before the cleanup
+        # reset at16504. Retain the independently captured owner across that
+        # native store; other transmit accesses still require descriptor[0]=SP.
+        expected_stack = 0 if pc == 0x16504 else sp
+        if (pc == 0x16504 and (self.owner is None or self.owner['sp'] != sp)
+                or int.from_bytes(record[:4], 'little') != expected_stack
+                or int.from_bytes(record[4:8], 'little') != 0x03BBA965
+                or int.from_bytes(record[8:12], 'little') != 0x03BBA983
+                or int.from_bytes(record[12:14], 'little') != 1
+                or record[14] != 7
+                or int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little') != DESCRIPTOR):
+            self._fail('unsupported descriptor control/flags/callbacks or active transaction')
+        if self.owner is not None and self.owner['sp'] != sp:
+            self._fail('foreign native transaction stack')
+        return context
+
+    def read(self, address, width):
+        self._context(address, width, 'read')
+        if not self.initialized or self.owner is None:
+            self._fail('read without an initialized owned transmit transaction')
+        if address == BASE + 4:
+            # The original consumers inspect only RX count, TX full and bit 11.
+            # Unassigned bits are virtual zero; bit 11 is never invented as an IRQ/error.
+            return len(self.rx_tokens) | (0x8000 if len(self.tx_queue) == CAPACITY else 0)
+        if self.pending is not None or self.phase != 'queue':
+            self._fail('RX payload is unknown; only native pre-transfer discard is supported')
+        if self.rx_tokens:
+            self.rx_tokens.pop(0)
+        # At 16486 this is immediately overwritten by LDRH status at 16488.
+        # Zero is a virtual discarded token value, not a peripheral response.
+        return 0
+
+    def write(self, address, width, value):
+        context = self._context(address, width, 'write')
+        if type(value) is not int or not 0 <= value <= 0xFFFF:
+            self._fail('halfword command/data value outside original width')
+        pc = context['pc']
+        if address == BASE:
+            if pc in (0x03B7563C, 0x16504):
+                if value != 0x200:
+                    self._fail('unsupported reset/control command')
+                self.cancelled_transfers += self.pending is not None
+                self.initialized = True
+                self.phase = 'idle'
+                self.tx_queue.clear()
+                self.rx_tokens.clear()
+                self.pending = self.owner = None
+                return
+            if not self.initialized:
+                self._fail('transfer before original startup initialization')
+            if pc == 0x16480:
+                if value != 0 or self.pending is not None or self.tx_queue:
+                    self._fail('queue command overlaps unfinished transmit work')
+                sp = context['sp']
+                source = int.from_bytes(self.machine.read(sp, 4), 'little')
+                count = int.from_bytes(self.machine.read(sp+8, 4), 'little')
+                if not self._ram(source, count):
+                    self._fail('transmit buffer outside bounded ordinary RAM')
+                self.owner = dict(sp=sp, source=source, count=count)
+                self.phase = 'queue'
+                return
+            if (pc != 0x164B4 or value != 1 or self.phase != 'queue'
+                    or self.owner is None or self.pending is not None
+                    or not self.tx_queue or self.rx_tokens):
+                self._fail('unsupported start command or unfinished RX/TX ownership')
+            self.pending = dict(remaining_ticks=COMPLETION_TICKS, data=list(self.tx_queue),
+                                owner=dict(self.owner), started_epoch=self.epochs,
+                                started_ticks=self.elapsed_ticks)
+            self.phase = 'busy'
+            return
+        if (self.phase != 'queue' or self.owner is None or self.pending is not None
+                or len(self.tx_queue) >= CAPACITY or value > 255):
+            self._fail('unowned/full TX queue or non-byte payload')
+        index = len(self.tx_queue)
+        pointer = int.from_bytes(self.machine.read(context['sp']+0x14, 4), 'little')
+        if (index >= self.owner['count'] or pointer != self.owner['source'] + index + 1
+                or self.machine.read(self.owner['source']+index, 1) != bytes([value])):
+            self._fail('native transmit buffer/payload ownership changed')
+        self.tx_queue.append(value)
+
+    def advance(self, ticks):
+        if type(ticks) is not int or ticks < 0:
+            raise ValueError('OT756 serial FIFO ticks must be a nonnegative integer')
+        if not ticks:
+            return
+        if self.pending is not None and not self.machine.board.requested_clock_mask & 0x10:
+            self._fail('pending transfer lost its native clock request')
+        self.elapsed_ticks += ticks
+        self.epochs += 1
+        if self.pending is None:
+            return
+        self.pending['remaining_ticks'] = max(0, self.pending['remaining_ticks'] - ticks)
+        if self.pending['remaining_ticks']:
+            return
+        data = self.pending['data']
+        if self.rx_tokens or self.tx_queue != data:
+            self._fail('pending transfer queues changed before completion')
+        record = dict(data=list(data), count=len(data), source=self.owner['source'],
+                      sp=self.owner['sp'], started_epoch=self.pending['started_epoch'],
+                      started_ticks=self.pending['started_ticks'], completed_epoch=self.epochs,
+                      completed_ticks=self.elapsed_ticks)
+        self.rx_tokens = [None] * len(data)
+        self.tx_queue.clear()
+        self.pending = None
+        self.phase = 'complete'
+        self.transfer_count += 1
+        self.total_bytes += len(data)
+        self.history.append(record)
+        self.machine.trace('serial_fifo', 'virtual_transport_complete', policy=POLICY, **record)
+
+    def validate_state(self):
+        def integer(value, lower=0, upper=None):
+            return type(value) is int and lower <= value and (upper is None or value <= upper)
+
+        def valid_owner(owner):
+            return (type(owner) is dict and set(owner) == {'sp', 'source', 'count'}
+                    and integer(owner['sp']) and not owner['sp'] & 3
+                    and self._ram(owner['sp'], 0x30)
+                    and self._ram(owner['source'], owner['count']))
+
+        if (type(self.initialized) is not bool or self.phase not in
+                ('uninitialized', 'idle', 'queue', 'busy', 'complete')
+                or type(self.tx_queue) is not list or len(self.tx_queue) > CAPACITY
+                or any(not integer(value, 0, 255) for value in self.tx_queue)
+                or type(self.rx_tokens) is not list or len(self.rx_tokens) > CAPACITY
+                or any(token is not None for token in self.rx_tokens)
+                or any(not integer(getattr(self, field)) for field in
+                       ('elapsed_ticks', 'epochs', 'transfer_count', 'total_bytes', 'cancelled_transfers'))
+                or self.epochs > self.elapsed_ticks
+                or not self.transfer_count <= self.total_bytes <= CAPACITY*self.transfer_count
+                or self.owner is not None and not valid_owner(self.owner)
+                or self.owner is not None and len(self.tx_queue) > self.owner['count']
+                or self.initialized != (self.phase != 'uninitialized')
+                or self.phase in ('uninitialized', 'idle') and
+                   (self.owner is not None or self.tx_queue or self.rx_tokens or self.pending is not None)
+                or self.phase in ('queue', 'busy', 'complete') and self.owner is None
+                or self.phase == 'complete' and self.tx_queue
+                or (self.pending is not None) != (self.phase == 'busy')):
+            raise ValueError('Invalid OT756 serial FIFO state/ownership')
+        if self.pending is not None:
+            pending = self.pending
+            if (type(pending) is not dict or set(pending) !=
+                    {'remaining_ticks', 'data', 'owner', 'started_epoch', 'started_ticks'}
+                    or not integer(pending['remaining_ticks'], 1, COMPLETION_TICKS)
+                    or not valid_owner(pending['owner']) or pending['owner'] != self.owner
+                    or not self.tx_queue or self.rx_tokens
+                    or type(pending['data']) is not list or pending['data'] != self.tx_queue
+                    or any(not integer(value, 0, 255) for value in pending['data'])
+                    or not self.machine.board.requested_clock_mask & 0x10
+                    or type(pending['started_epoch']) is not int or pending['started_epoch'] != self.epochs
+                    or type(pending['started_ticks']) is not int or pending['started_ticks'] != self.elapsed_ticks):
+                raise ValueError('Invalid OT756 pending serial FIFO transfer')
+        if self.owner is not None:
+            firmware = getattr(self.machine, 'firmware', None)
+            if self.firmware is None and firmware is not None and firmware.sha256 == IMAGE_SHA256:
+                self.firmware = firmware
+            record = self.machine.read(DESCRIPTOR, 16)
+            if (firmware is not self.firmware or firmware is None or not self.machine.remapped
+                    or self.machine.read(ROUTINE_START, ROUTINE_SIZE) !=
+                       firmware.data[ROUTINE_RAW:ROUTINE_RAW+ROUTINE_SIZE]
+                    or int.from_bytes(record[:4], 'little') not in
+                       ((self.owner['sp'], 0) if self.phase == 'complete' else (self.owner['sp'],))
+                    or int.from_bytes(record[4:8], 'little') != 0x03BBA965
+                    or int.from_bytes(record[8:12], 'little') != 0x03BBA983
+                    or int.from_bytes(record[12:14], 'little') != 1 or record[14] != 7
+                    or int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little') != DESCRIPTOR):
+                raise ValueError('Invalid OT756 saved serial FIFO code/descriptor ownership')
+        if (not isinstance(self.history, deque) or self.history.maxlen != 32
+                or len(self.history) != min(self.transfer_count, 32)):
+            raise ValueError('Invalid OT756 serial FIFO history')
+        previous_epoch = -1
+        history_bytes = 0
+        fields = {'data', 'count', 'source', 'sp', 'started_epoch', 'started_ticks',
+                  'completed_epoch', 'completed_ticks'}
+        for record in self.history:
+            if (type(record) is not dict or set(record) != fields or type(record['data']) is not list
+                    or any(not integer(record[name]) for name in fields - {'data'})
+                    or not integer(record['count'], 1, CAPACITY)
+                    or len(record['data']) != record['count']
+                    or any(not integer(value, 0, 255) for value in record['data'])
+                    or not self._ram(record['source'], record['count'])
+                    or not integer(record['sp']) or record['sp'] & 3 or not self._ram(record['sp'], 0x30)
+                    or not integer(record['started_epoch'], 0, record['completed_epoch']-1)
+                    or not integer(record['completed_epoch'], previous_epoch+1, self.epochs)
+                    or not integer(record['started_ticks'], 0, record['completed_ticks']-1)
+                    or not integer(record['completed_ticks'], 0, self.elapsed_ticks)):
+                raise ValueError('Invalid OT756 serial FIFO history record')
+            previous_epoch = record['completed_epoch']
+            history_bytes += record['count']
+        if (self.total_bytes < history_bytes
+                or self.transfer_count <= 32 and self.total_bytes != history_bytes
+                or self.rx_tokens and (not self.history or len(self.rx_tokens) > self.history[-1]['count'])
+                or self.phase == 'complete' and
+                   (not self.history or len(self.rx_tokens) != self.history[-1]['count']
+                    or self.owner['sp'] != self.history[-1]['sp']
+                    or self.owner['source'] != self.history[-1]['source'])):
+            raise ValueError('Invalid OT756 serial FIFO completion/history totals')
+
+    def summary(self):
+        return dict(policy=POLICY, phase=self.phase, initialized=self.initialized,
+                    capacity=CAPACITY, completion_ticks=COMPLETION_TICKS,
+                    elapsed_ticks=self.elapsed_ticks, epochs=self.epochs,
+                    tx_count=len(self.tx_queue), rx_token_count=len(self.rx_tokens),
+                    pending=self.pending, transfer_count=self.transfer_count,
+                    total_bytes=self.total_bytes, cancelled_transfers=self.cancelled_transfers,
+                    history=list(self.history),
+                    coverage='virtual transmit transport; discarded RX tokens have no reply-byte identity')

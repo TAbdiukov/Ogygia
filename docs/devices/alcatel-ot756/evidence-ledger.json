@@ -18,15 +18,23 @@
       "evidence_kind": "BINARY",
       "source": "resources.md",
       "runtime_context": "Bounded metadata inspection with separately recorded data-pointer translations",
-      "limitations": "Original ABI fixtures verify open/get/length/close separately from native startup"
+      "limitations": "Native tag1A open/get/close is separately observed under explicit HLE policies; length execution remains fixture-only; complete M2 services not passed"
     },
     {
-      "claim": "Current native platform path branches to Thumb target 0400EC10 through copied 10E98",
+      "claim": "Strict original platform path branches to Thumb target 0400EC10 through copied 10E98",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",
       "source": "mapping-blocker.md; raw FD03F4 and FD0414; original caller B42292",
       "runtime_context": "Thumb SVC, LR 03B42297, SP 2A34, r0 03163D94, r1 zero, r2 2C",
-      "limitations": "Physical backing UNKNOWN; neither arbitrary aliases nor inferred library replacements installed"
+      "limitations": "Physical backing UNKNOWN; default guarded memory-import HLE now continues beyond this transfer; strict policy reproduces the original stop"
+    },
+    {
+      "claim": "Three missing Thumb imports provide byte copy, byte fill and overlap-safe halfword copy with zero-success status",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "source": "rom-library.md; raw FD03E8..FD0424 and FE3134/FE3158/FE317C; callers B296D6/B7EB04/C33CF0",
+      "runtime_context": "Exact original BL and copied BX sites, Thumb SVC and bounded RAM under ot756-memory-imports-thumb-status-v1; checkpoint original-reset paths perform8fills totaling328bytes",
+      "limitations": "Virtual HLE contracts; absent instructions do not execute. Physical mapping, ARM counterparts, failure codes and scratch/flag clobbers UNKNOWN. MMIO/NOR sources excluded"
     },
     {
       "claim": "Interrupt inhibition uses counted acquire/release with an outermost boundary",
@@ -61,12 +69,84 @@
       "limitations": "Native installation, VM dispatch, gameplay, LCD animation, input and menu return NOT_RUN"
     },
     {
-      "claim": "Startup logical key 17 maps to sense 4/drive 2",
+      "claim": "Startup logical ID0x17 (23decimal) maps to sense4/drive2; decimal17 would be absent ID0x11",
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY",
-      "source": "resources.md; native factory selector 1508 and raw B86F92 table",
-      "runtime_context": "Drive value 1B; active-low bit 4; seven sense bits preserved",
-      "limitations": "Physical label and final native release boundary UNKNOWN; host contacts not exposed"
+      "source": "resources.md; startup-inputs.md; native selector1508 raw7FDCB9 and key table rawB86F92",
+      "runtime_context": "Index22; drive0x1B; held active-low sense4 yields0x6F; polling-only Keypad owns physical contacts",
+      "limitations": "Corrects ambiguous unprefixed17. Physical label UNKNOWN; no host window/menu input or IRQ acknowledgement. Native release is separately observed at accepted-mask boundary"
+    },
+    {
+      "claim": "Original reset natively opens tag1A, gets1A01/02/00/03, closes handle10 and publishes original field pointers",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE",
+      "source": "resources.md; ignored native-resource-observation/report.json and summary.json",
+      "runtime_context": "Recorded tree654b1f389b6dd1eb4fc74ed8992bd2eec59996324eb90e1a2106f43ed60a389a; copied open170A4/getter17258, close03B77520;13open/22pointer/1close matched returns; descriptor03163668 reference1 then0",
+      "limitations": "Observer is passive; memory HLE/serial/revision/clock policies remain virtual. Zero native length API entries/returns; listed field lengths are static metadata. No complete M2/RTOS/Home pass"
+    },
+    {
+      "claim": "Native returned1A00 pointer is0x02FFCD18 at raw0x7FCD18, distinct from descriptor data base0x02FFCD08",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE",
+      "source": "resources.md; ignored native-resource-observation/summary.json",
+      "runtime_context": "Native getter returns status0 at03B38968; committed publication03162158 and original apply03B38B4C agree with bounded static field metadata",
+      "limitations": "Clarifies prior CD18 transcription ambiguity; field schema and physical effects remain incompletely established. Native length API was not observed"
+    },
+    {
+      "claim": "Original startup accepted-mask store publishes0x0001 at031680BE; the observer then releases contact at03B48F5C",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE",
+      "source": "startup-inputs.md; ignored hle-checkpoint-admission/run-manifest.json and summary.json",
+      "runtime_context": "Frozen treea8a66d869d158cc434530e4e34153f3a67b270febead159bf7f333e6f85d6168; original reset with source16, held sense4/drive2 and32rawticks/opportunity; initial/up-to8/final native checks; completed STRH03B48F5A observed before release",
+      "limitations": "Inputs, counter ratio, memory HLE, serial completion and revision are virtual policies. No native flag/result injection. Scoped STARTUP_ADMISSION only; no scheduler/Home/M5 acceptance"
+    },
+    {
+      "claim": "Startup latch0600080C is read as a word before scatter and as a halfword at03B477DC",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE",
+      "source": "reset-evidence.md; startup-inputs.md; ignored native-resource-observation/summary.json",
+      "runtime_context": "Original pre-scatter helper03B6AEC8 consumes a word; later native halfword read caused the recorded strict width stop and was modeled separately",
+      "limitations": "Corrects word-only aperture assumption. Source0/16 remain virtual inputs; no broad zero/readback map or recovered electrical reset value"
+    },
+    {
+      "claim": "Original channel1 transmit code completes bounded transfers using delayed discard-only receive occupancy tokens",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "source": "serial-evidence.md; ignored hle-checkpoint-admission and hle-checkpoint-cold-off manifests",
+      "runtime_context": "Original copied routine16410/rawFD596C; exact owner/descriptor/clock/code guards; held admission6transfers13bytes, cold OFF9transfers21bytes; ot756-tx-only-token-fifo-v1",
+      "limitations": "Capacity7, one raw tick and token values are virtual policy. Physical protocol/peer/reply bytes UNKNOWN; real RX-to-RAM and IRQ routes unsupported. No SPI identity or modem-service claim"
+    },
+    {
+      "claim": "Cold source0 with no held contact executes original prepare/poll/OFF commands and reaches native loop03B427B0",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "source": "startup-inputs.md; ignored hle-checkpoint-cold-off/run-manifest.json and summary.json",
+      "runtime_context": "Frozen treea8a66d869d158cc434530e4e34153f3a67b270febead159bf7f333e6f85d6168; source0/contactfalse,621quanta,612530instruction entries; native halfword commands0x10 then1 and status polling; POWER_OFF observed",
+      "limitations": "Two-tick prepare/busy-bit completion and revision/serial/HLE are virtual policy; entries are not completed instructions or physical cycles. Scoped cold OFF only, not Home or ordinary power-key behavior"
+    },
+    {
+      "claim": "Argument64 at03B427A0 invokes a delay; native status/OFF volatile LR is03BB9C01",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE",
+      "source": "startup-inputs.md; ignored hle-investigation/power-contract.json",
+      "runtime_context": "Nested BL03BB9BFC sets LR03BB9C01; POP{r4,r5,pc}03BB9C00 restores PC only; shutdown saved caller03B48A05 remains atSP+12",
+      "limitations": "Corrects earlier GPIO64-low interpretation and assumption LR03B427A5 survives the helper. Exact code/frame/gate guards retained; physical power timing/status bits remain UNKNOWN"
+    },
+    {
+      "claim": "Four PWM configuration halfwords have native duty/period RMW and resource1B09 channel2 initialization",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "source": "startup-inputs.md; ignored hle-investigation/pwm-evidence.json and hle-pwm-resume/run-manifest.json",
+      "runtime_context": "Addresses06008800/04/08/0C; first native read03B70786/LR03B70779, correcting B70486 transcription; frozen continuation records11reads3writes, duty2=1023 and period2word0x332B before strict0600D800 stop",
+      "limitations": "ot756-stored-pwm-config-virtual-reset-v1 initializes all four to0 and reserved bits to0 as virtual policy; channel1 period writes unauthorized. No waveform/frequency/visible brightness or next-device completion"
+    },
+    {
+      "claim": "PWM/backlight role is supported by percentage scaling, fades, duty/period validity and native clock6 requests",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY",
+      "source": "startup-inputs.md; ignored hle-investigation/pwm-evidence.json",
+      "runtime_context": "Original B70714 validity logic and B3BCD6 fade caller consume low10 duty/period values; native B4B854 reads original resource1B09",
+      "limitations": "Physical divider meaning, pin wiring and luminance UNKNOWN. Stored configuration is not a live LCD/backlight capture or animation milestone"
     }
   ]
 }

@@ -17,7 +17,7 @@ mixer and expose their implemented native AT channel through shared endpoints.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original reset, runtime relocation and kernel entry for one exact external image | Incomplete port; explicit `--machine alcatel-ot756 --headless`; Home, LCD/input, gameplay and persistence unverified |
+| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original reset/relocation, kernel entry and guarded memory-import HLE for one exact external image | Incomplete port; explicit `--machine alcatel-ot756 --headless`; Home, LCD/input, gameplay and persistence unverified |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and [OT current status](OT715_STATUS.md) distinguish supported routes,

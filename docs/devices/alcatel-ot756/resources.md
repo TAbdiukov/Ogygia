@@ -71,6 +71,46 @@ closed handle. This manual-entry fixture maps hash-checked external bytes;
 four mutex wrapper boundaries return success because no RTOS was initialized.
 It is an isolated ABI result, not a native boot, scheduler or M2 pass.
 
+## Native reset-path resource observations
+
+**CONFIRMED — NATIVE_RUN UNDER HLE:** the passive
+`native-resource-observation` run starts at original reset and records matched
+entries/returns from copied open `0x170A4`, copied pointer getter `0x17258`
+and original close `0x03B77520`. It observes **13 open, 22 pointer and one close
+return**, all separately matched to original callers and stack context.
+The observer injects no resource result, register, memory or peripheral state
+and calls no guest routine. Memory-import HLE, virtual serial, clock/revision
+and reset policies remain explicit dependencies. Its source fingerprint is
+`654b1f389b6dd1eb4fc74ed8992bd2eec59996324eb90e1a2106f43ed60a389a`.
+
+Native initializer `0x03B3891C` opens tag `0x1A` at caller `0x03B38934`,
+receiving status zero and handle 10. Its descriptor at `0x03163668` contains
+tag `0x1A`, data base `0x02FFCD08`, index pointer `0x02FFCD0E` and reference
+count one. Original getters return these pointers with status zero:
+
+| Selector | Native returned pointer | Raw field offset | Metadata-derived length |
+| --- | --- | --- | --- |
+| `0x1A01` | `0x02FFCDB4` | `0x7FCDB4` | 4 |
+| `0x1A02` | `0x02FFCDB8` | `0x7FCDB8` | 25 |
+| `0x1A00` | `0x02FFCD18` | `0x7FCD18` | 156 |
+| `0x1A03` | `0x02FFCDD1` | `0x7FCDD1` | 7 |
+
+Close at caller `0x03B38980` returns zero; the later descriptor snapshot shows
+cleared tag/base/index and reference count zero. Before first apply at
+`0x03B389BC`, native code has published pointers for selectors `0x1A02/00/03`
+at `0x03162154/58/5C`, and value `0x17` at `0x03162160`. Original consumer
+`0x03B38B4C` sees those committed values. Native early configuration therefore
+consumes this record; its complete physical schema remains unresolved.
+The actual `0x1A00` pointer is **`0x02FFCD18`**, correcting transcription
+ambiguity and remaining distinct from data base `0x02FFCD08`.
+
+The native **length API has zero observed entries or returns** here. Table
+lengths are static record-offset cross-checks, not execution of that API;
+controlled length fixtures remain separate evidence. The run next stops on the
+then-unimplemented halfword source-latch read at `0x03B477DC`. It does not pass
+complete M2 services, RTOS dispatch, Home or applications. Ignored evidence is
+under `artifacts/devices/alcatel-ot756/native-resource-observation/`.
+
 ## Bounded startup leads
 
 These are original bytes, not virtual factory policy:
@@ -79,13 +119,14 @@ These are original bytes, not virtual factory policy:
 | --- | --- | --- | --- | --- |
 | `0x1501` | `0x02FFDCB0` | `0x7FDCB0` | 1 | `0x19`; capability bits, exact startup use needs native trace |
 | `0x1502` | `0x02FFDCB1` | `0x7FDCB1` | 1 | `0x87`; capability bits, exact startup use needs native trace |
-| `0x1508` | `0x02FFDCB9` | `0x7FDCB9` | 1 | `0x17`; configured logical startup contact, physical label unresolved |
-| `0x1A00` | `0x02FFCD18` | `0x7FCD18` | 156 | Original factory extent; consuming subsystem not established here |
+| `0x1508` | `0x02FFDCB9` | `0x7FDCB9` | 1 | `0x17` (23 decimal); configured logical startup contact, physical label unresolved |
+| `0x1A00` | `0x02FFCD18` | `0x7FCD18` | 156 | Native early configuration publishes/consumes this pointer; complete physical schema unknown |
 | `0x1B00` | `0x02FFDD80` | `0x7FDD80` | 132 | LCD parameter input, exactly two 66-byte profiles |
 
-Values/extents are **CONFIRMED — BINARY**. Panel selection, electrical
-controller identity and startup-contact admission remain separate runtime
-questions. There is no reason to import OT-715's factory defaults here.
+Values/extents are **CONFIRMED — BINARY**. Panel selection and electrical
+controller identity remain separate runtime questions; scoped admission is
+documented in [startup inputs](startup-inputs.md). There is no reason to import
+OT-715's factory defaults here.
 Factory records include device-identification data. Metadata tooling omits
 all resource payloads, and no personal identifier data is committed.
 
@@ -99,8 +140,8 @@ The descriptor's callback at `+44` is `0x03BBAF91`, width/height at
 `+128/+130` are 128/160 and its `+124` metadata pointer identifies the
 selector/data addresses `0x02400000/0x02480000`. Original `0x1620` is zero
 at raw `0x7FCCFD`. This corrects the earlier provisional association of
-the 156-byte `0x1A00` extent with the LCD profile; that extent remains
-valid, while its consuming subsystem is **UNKNOWN** here.
+the 156-byte `0x1A00` extent with the LCD profile; its separate native early
+configuration consumption is recorded above.
 
 The probe at raw `0xBBAF58` writes selector zero with `STRH` at `0xBBAF5E`
 and reads the data port with `LDRH` at `0xBBAF64`. Initialization at
@@ -123,7 +164,7 @@ bus operations are `STRH`. Original profile `+20` is `0x1030` in both
 native pixel traffic still require a reset-to-display trace; no LCD
 model or output milestone is claimed by this inspection.
 
-**CONFIRMED — BINARY:** the configured startup logical value `0x17`
+**CONFIRMED — BINARY:** the configured startup logical value `0x17` (23 decimal)
 occurs exactly once in the 25-byte key table, at raw `0xB86FA8`, index
 22. Native translation at raw `0xB480B4..0xB480C6` uses
 `table[5*sense_index+drive_index]`, giving **sense 4, drive 2**. Drive
@@ -131,6 +172,8 @@ byte two at raw `0xB86F8A` is `0x1B`. With the other six sense lines
 released, that held contact yields `0x6F` in the seven-bit sense result.
 The physical key label is **UNKNOWN**; it must not be called C, End or
 Power based on another handset.
+Earlier unprefixed references to logical "17" meant hexadecimal `0x17`;
+decimal 17 would be `0x11`, which does not occur in this table.
 
 The direct startup check at raw `0xB48348` first opens original tag
 `0x17`, gets selector `0x1702`, closes its native handle and proceeds
@@ -139,9 +182,11 @@ bytes at raw `0xADFF40`. Its contact sequence uses `LDRH/STRH` on drive
 `0x06000824` and `LDRH` on sense `0x06000820` at raw
 `0xB483C4/0xB483D2/0xB483DA/0xB483EA`. Initial scan code at raw
 `0xB47DE0/0xB47DE8` independently uses halfword drive/sense accesses
-and masks seven sense bits. Both raw `0xB478D8` and `0xB48F4C` call
-the startup contact check. The last required hold/admission boundary
-remains **UNKNOWN**. The separate five-byte repeat-scan mask for drive
+and masks seven sense bits. Raw `0xB478D8`, repeated `0xB489D0` and final
+`0xB48F4C` call the startup contact check. Native accepted-mask publication
+and passive release at `0x03B48F5C` are documented in
+[startup inputs](startup-inputs.md), with virtual input policies and scoped
+original-reset evidence. The separate five-byte repeat-scan mask for drive
 two is `0x0A`, excluding sense bit four; its purpose must not be
 generalized into absence of the separately checked startup contact.
 

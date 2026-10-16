@@ -11,16 +11,108 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | BLOCKED | Original platform startup branches through a copied veneer to unbacked `0x0400EC10`; alternate physical backing remains UNKNOWN. Resource ABI fixtures do not pass native resource startup. |
+| M2 | IN PROGRESS / BLOCKED | Guarded virtual memory-import HLE passes the missing-library calls. Original resource `1A` open/get/close and startup-contact admission execute natively. Powered startup currently stops on an unmodeled halfword read of `0x0600D800` at `0x03B706F8`. Physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | Counted gate/IRQ endpoint fixtures; native scheduling/timer wakeup not yet validated. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4–M6 / G2 | NOT_RUN | Native Home, LCD, interactive menus and gameplay are not supported. |
 | M7 | NOT_RUN | Selected software family/volume and durable NOR primitives implemented; native settings commits and independent cold-reader proof unresolved. |
-| M8 | PARTIAL | Diagnostic state round trips before/after relocation and during pending NOR; reset retains committed deltas. Active UI/shutdown lifecycle remains unverified. |
+| M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts and stored configuration; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
-| M10 / G3 | PARTIAL / NOT_RUN | Source wheel and normal debug package/self-test pass; complete handset acceptance and G3 have not passed. |
+| M10 / G3 | PARTIAL / NOT_RUN | Foundation wheel/debug-package checks are historical. Current HLE packaging is recorded below; complete handset acceptance and G3 have not passed. |
 
-## Validation record
+## Guarded-HLE checkpoint
+
+The main focused executable/test checkpoint fingerprint is
+`a8a66d869d158cc434530e4e34153f3a67b270febead159bf7f333e6f85d6168`.
+Documentation revisions are recorded separately in the ignored checkpoint manifest.
+The following focused command configured all three available external images:
+
+```powershell
+$taskTests=(Get-ChildItem tests/test_ot756_*.py -File).FullName
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler @taskTests tests/test_device_definitions.py tests/test_memory_alias.py tests/test_machine_selection.py tests/test_savestates.py::test_json_arm_context_preserves_all_banks_and_real_exception_return tests/test_savestates.py::test_external_firmware_restore_and_identical_native_continuation --junitxml=artifacts/shared/ot756-port/hle-checkpoint-focused.xml
+```
+
+Result: **673 passed, 2 skipped**, 128.63 seconds. The 539 OT-756 cases
+contributed 537 passes and two Windows symlink-privilege skips. The selected
+shared/existing-device checks contributed 136 passes, including actual LG and
+OT-715 save/load continuation. This was a focused checkpoint, **not a full suite**.
+No full rerun was performed, following the operator's instruction. G1/G2/G3
+remain unpassed; this result does not establish absence of all regressions.
+
+Read-only review then found that constructing a reset/restored machine dropped
+the live host `stop_at` setting. Both construction paths now retain it; a state
+load uses the active session's boundary, not a boundary from the archived session.
+Two original-reset regression cases exercise those behaviors without changing
+the retired machine or NOR. The repair command, with `OT756_FIRMWARE` configured,
+was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py --junitxml=artifacts/shared/ot756-port/stop-boundary-repair/focused.xml
+```
+
+Result: **56 passed**, 73.60 seconds. The repaired executable/test fingerprint is
+`c4635fc38919e40c7fc8f2d3c25b88dbe154e228c68dab9c7e829ee2f7775993`.
+The 673/2 result above predates these two construction arguments and two new
+tests; it is not reported as a second completed run on the repaired tree.
+
+The original-reset boundary checks were:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_ot756_milestones.py $env:OT756_FIRMWARE --scenario startup-admission --config artifacts/devices/alcatel-ot756/phone-startup-inputs.json --output artifacts/devices/alcatel-ot756/hle-checkpoint-admission --max-quanta 10000
+.\.venv\Scripts\python.exe scripts/validate_ot756_milestones.py $env:OT756_FIRMWARE --scenario cold-off --output artifacts/devices/alcatel-ot756/hle-checkpoint-cold-off --max-quanta 10000
+```
+
+Both are **PASS**, exit zero at their named boundary. The first profile selects
+source latch `16`, holds matrix contact `(sense=4, drive=2)`, and advances 32
+virtual raw ticks per returned CPU opportunity. It reaches native
+`STARTUP_ADMISSION`; the observer then releases the contact. The default cold
+source-zero profile reaches `POWER_OFF` through original delay/poll/OFF
+instructions. Neither boundary passes Home, scheduler dispatch or ordinary
+power-key behavior. See [startup input evidence](startup-inputs.md).
+
+Continuation under the powered profile in `hle-pwm-resume/` executes eight
+guarded fills (328 bytes), six native serial transmissions (13 bytes), native
+resource startup and stored PWM configuration. It stops strictly on
+`LDRH [0x0600D800]`, PC `0x03B706F8`, LR `0x03B706F7`, SP `0x2A24`,
+CPSR `0x33`, after 1,441,000 requested instructions and 1,431,940 observed
+instruction entries. These are not completed-instruction or clock measurements.
+The current M2 stop is preserved rather than supplied a whole-aperture zero.
+
+Equal-prefix held/released-contact runs have identical banked CPU, mutable RAM,
+board time and instruction-prefix hashes before the first native sense read.
+The contact alone changes the returned active-low bit: held reaches admission
+after all eight resamples; released follows native cold OFF. Native resource
+`1A` is opened, queried and closed with its real descriptor/refcount; native
+length API execution was not observed. These are narrower native observations,
+not full resource or keypad/menu acceptance.
+
+The first HLE checkpoint wheel was built with `pip wheel --no-deps --no-build-isolation
+--no-index`, installed into a separate ignored prefix, and run outside the
+checkout with Python isolated mode. All 91 loaded project modules came from
+that prefix; all 185 project Python files and six data files matched the wheel
+and source, including all 16 OT-756 modules. Original reset reached
+`STARTUP_ADMISSION`, exit zero, with the explicit powered profile and no saved
+NOR. The wheel/member-content audit found no supplied firmware/C, private
+inputs, dumps, states or credentials. Its SHA-256 is
+`ad4fbfb877b3ffe65ffc27b7645e72c6a065e1f375e20966bec06ca22e296411`.
+Reports are in `artifacts/shared/ot756-port/wheel-admission-checkpoint/`.
+This validates the installed diagnostic route only. A current frozen-executable
+build and full suite are **NOT_RUN**.
+
+After the `stop_at` repair, a fresh wheel and isolated installation repeated
+the same original-reset admission route successfully. Its 197 members,
+185 project modules and six data files passed the same byte/privacy audits;
+all 91 loaded project modules came from the installed prefix. This repaired
+wheel SHA-256 is
+`a39d55f6267241b1ac17f2ae6ba87461efc0c23f725eb0aee20ceec3c62e0f5d`.
+Its focused-test, package and native-run manifests remain in
+`artifacts/shared/ot756-port/stop-boundary-repair/`, separately from the earlier
+`a8a66d…` wheel. No full suite or frozen-executable build was added.
+
+## Historical foundation validation
+
+The results below precede the guarded-HLE checkpoint. Their source fingerprints
+and package hashes describe those older trees, not the current HLE implementation.
 
 The initial targeted baseline command was:
 
@@ -187,21 +279,25 @@ gate manifest. Documentation changes do not change that executable fingerprint.
 | `[0x03800000,0x04000000)` | RX original upper image half | Verified original code/resource addresses; protected from guest mutation |
 | `[0x02800000,0x03000000)` | Bus-owned lower NOR array/status | Original lower-image bytes; only descriptor-selected volume can mutate |
 | `[0x02800000,0x02EC0000)` | 54 sectors, 128 KiB each | Selected software volume, not proof of whole chip geometry; protected remainder |
-| `0x0400xxxx` imports | UNKNOWN | No executable mapping or manufactured library result installed |
+| `0x0400xxxx` imports | Physical backing UNKNOWN | Three exact copied Thumb veneers have guarded virtual memory contracts; no physical alias or imported code is installed |
 
 Virtual policies are explicit: ARM SVC reset with IRQ/FIQ masked, fresh zeroed
 RAM, cold cause bit zero set, startup source latch zero, counted gate initial
 depth zero with post-increment acquire return, and one raw free-counter/NOR tick
 per returned CPU opportunity. NOR's 3/20-tick program/erase delays, instantaneous
 unlock configuration and reset cancellation are virtual. None establishes
-factory clock rates, electrical reset values, physical remap control or shutdown.
+factory clock rates, electrical reset values or physical remap control.
 Banked stacks are installed by original instructions. IRQ exceptions use native
 vectors; no host handler invocation or scheduler replacement is installed.
 
-LCD output and physical input remain unavailable. Binary evidence establishes
+LCD output and interactive host input remain unavailable. Binary evidence establishes
 128×160 software geometry, original parameter records, halfword control/pixel
 accesses, 32-bit bulk transfers and the startup contact table; it does not establish controller selection, pixel
-wrapping/color order, a framebuffer, physical key labels or admission/release.
+wrapping/color order, a framebuffer or physical key labels. A polling-only
+contact matrix and native startup admission/release are separately validated.
+The selected revision ID, preserved clock/PWM fields, serial token completion
+and cold-OFF preparation delay are explicit virtual policies; see
+[board/serial evidence](serial-evidence.md) and [memory imports](rom-library.md).
 
 ## Decisions and open limits
 

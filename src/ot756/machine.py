@@ -7,10 +7,11 @@ from phoneemu.cpu import CPUModel, ResetState
 from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
 from phoneemu.memory import MemoryRegion
-from .board import Board
+from .board import Board, POLICY as BOARD_POLICY
 from .firmware import VECTOR_OFFSET, load_ot756
 from .profile import OT756Profile
 from .flash import BASE as NOR_BASE, BANK_SIZE as NOR_SIZE, NorFlash
+from .rom_library import RomLibrary
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -20,7 +21,8 @@ COPY_RANGES = ((0, 0xC00000, 0x4F4), (0x033C9958, 0xFF731C, 0x5260),
                (0x3200, 0xFEFF54, 0xEC), (0xD0C8, 0xFCC624, 0x1B17C))
 CLEAR_RANGES = ((0x033C12E0, 0x033C12FC), (0x032A680C, 0x033C12E0),
                 (0x03000000, 0x0329BC18), (0x32E3C, 0x3AABC), (0x600, 0x2FB4))
-MILESTONES = ('RESET_VECTOR', 'RESET_HANDLER', 'RUNTIME_RELOCATION', 'KERNEL_ENTRY')
+MILESTONES = ('RESET_VECTOR', 'RESET_HANDLER', 'RUNTIME_RELOCATION', 'KERNEL_ENTRY',
+              'STARTUP_ADMISSION', 'POWER_OFF')
 
 
 class OT756Machine(CoreMachine):
@@ -37,6 +39,7 @@ class OT756Machine(CoreMachine):
         storage_path = Path(nvram) if nvram is not None else self.output / 'ot756.nv'
         self.remapped = False
         self.irq_entries = 0
+        self.startup_contact_phase = 'held' if self.profile.hold_startup_contact else 'unused'
         self.halted = None
         self.requested_instructions = 0
         self.instruction_entries = 0
@@ -62,6 +65,9 @@ class OT756Machine(CoreMachine):
         # query/status/array modes remain bus-owned, with no RAM-store side effect.
         self.map_device(NOR_BASE, NOR_SIZE, self.flash, 'OT756 lower status-register NOR')
         self.board = Board(self)
+        self.rom_library = RomLibrary(self)
+        if self.profile.hold_startup_contact:
+            self.board.keypad.set_contact(4, 2, True)
         for base, size in ((0x06000000, 0x10000), (0x02400000, 0x1000), (0x02480000, 0x1000)):
             self.map_device(base, size, self.board, 'OT756 strict board I/O')
         self.uc.hook_add(UC_HOOK_CODE, self._instruction)
@@ -84,10 +90,34 @@ class OT756Machine(CoreMachine):
         return super().device_write(device, address, size, value)
 
     def _instruction(self, uc, address, width, data):
+        if address == 0x03B427B0 and self.board.power.phase == 'off':
+            if (self.cpu.cpsr & 0x3F != 0x33 or width != 2
+                    or self.read(address, 2) != self.firmware.data[0xB427B0:0xB427B2]):
+                raise Trap('OT756 native power-off boundary guard failed')
+            self.mark('POWER_OFF', evidence='native command and permanent-loop entry', **self.context())
+            self.pending = ('stop', 'POWER_OFF')
+            uc.emu_stop()
+            return
         if self.board.interrupts.eligible_irq(self.cpu.cpsr):
             self.pending = ('irq', None)
             uc.emu_stop()
             return
+        if (address == 0x03B48F5C and not self.milestones.get('STARTUP_ADMISSION')
+                and int.from_bytes(self.read(0x031680BE, 2), 'little') & 1):
+            expected = self.firmware.data[0xB48F40:0xB48F60]
+            if (self.cpu.cpsr & 0x3F != 0x33 or width != 2
+                    or self.last_instruction != (0x03B48F5A, 2)
+                    or self.read(0x03B48F40, len(expected)) != expected):
+                raise Trap('OT756 native startup-admission boundary guard failed')
+            if self.startup_contact_phase == 'held':
+                self.board.keypad.set_contact(4, 2, False)
+                self.startup_contact_phase = 'released-native-admission'
+                self.trace('key', 'startup_contact_released', logical_key=0x17,
+                           sense=4, drive=2, evidence='original STRH published accepted mask 1')
+            self.mark('STARTUP_ADMISSION', evidence='native contact checks and accepted-mask store',
+                      **self.context())
+            if self.pending and self.pending[0] == 'stop':
+                return
         # Code-hook stops precede the original instruction. The replay path
         # changes mappings only, retains all registers, then retries this STM.
         if address == 0x03B6AE38 and self.cpu.reg(2) == 0 and not self.remapped:
@@ -97,6 +127,11 @@ class OT756Machine(CoreMachine):
                 self._validate_remap()
                 self._last_cpu_before = self.cpu.snapshot()
                 self.pending = ('remap', None)
+            uc.emu_stop()
+            return
+        prepared = self.rom_library.prepare(address, width)
+        if prepared is not None:
+            self.pending = ('rom_hle', prepared)
             uc.emu_stop()
             return
         self.instruction_entries += 1
@@ -147,7 +182,8 @@ class OT756Machine(CoreMachine):
     def reset(self):
         """Validate/construct a replacement before the caller retires this one."""
         replacement = OT756Machine(self.firmware.path, self.profile, trace=self.trace,
-            output=self.output, nvram=self.flash.path, read_only=self.flash.read_only, fresh=True)
+            output=self.output, nvram=self.flash.path, read_only=self.flash.read_only, fresh=True,
+            stop_at=self.stop_at)
         # The live committed array is authoritative after a save-state rewind
         # or an explicitly fresh session. Disk can hold a different generation.
         # Retain only completed sectors; a reset cancels pending work and locks
@@ -163,6 +199,8 @@ class OT756Machine(CoreMachine):
             raise ValueError('OT756 diagnostic run requires positive work budgets')
         if self.halted is not None:
             raise Trap(self.halted)
+        if self.milestones.get('POWER_OFF') and self.board.power.phase == 'off':
+            return 'POWER_OFF'
         for _ in range(max_quanta):
             self.pending = None
             self.requested_instructions += quantum
@@ -176,8 +214,14 @@ class OT756Machine(CoreMachine):
             # instruction count or physical work ratio is inferred from this.
             self.board.timers.advance(self.profile.counter_ticks_per_opportunity)
             self.flash.advance(self.profile.counter_ticks_per_opportunity)
+            self.board.serial.advance(self.profile.counter_ticks_per_opportunity)
+            self.board.power.advance(self.profile.counter_ticks_per_opportunity)
             if self.pending:
                 kind, value = self.pending
+                self.pending = None
+                if kind == 'rom_hle':
+                    self.rom_library.apply(value)
+                    continue
                 if kind == 'remap':
                     self.remap()
                     continue
@@ -209,6 +253,11 @@ class OT756Machine(CoreMachine):
                     recent_blocks=list(self.recent_blocks),
                     recent_transactions=list(self.board.transactions),
                     interrupts=self.board.interrupts.snapshot(), irq_entries=self.irq_entries,
+                    rom_library=self.rom_library.summary(),
+                    serial_fifo=self.board.serial.summary(),
+                    keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
+                    power=self.board.power.summary(),
+                    pwm=self.board.pwm.summary(), board_policy=BOARD_POLICY,
                     storage=dict(path=str(self.flash.path), read_only=self.flash.read_only,
                                  writes_supported=True, native_settings_verified=False,
                                  completed_operations=self.flash.completed_operations,

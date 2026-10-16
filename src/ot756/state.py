@@ -1,11 +1,13 @@
-"""OT-756 v1 diagnostic reset-state adapter; native UI lifecycle unverified."""
+"""OT-756 v2 diagnostic state adapter, including guarded memory-import policy."""
 import sys
 from collections import deque
 from .machine import POLICY
 
-MODEL, VERSION = 'alcatel-ot756', 1
+MODEL, VERSION = 'alcatel-ot756', 2
 CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Board',
-           'ot756.interrupts.InterruptController', 'ot756.timers.Timers')
+           'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
+           'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
+           'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before',), 'NorFlash': ('path', 'read_only', '_baseline')}
 
 
@@ -17,21 +19,29 @@ def configuration(machine):
     from .interrupts import POLICY as IRQ_POLICY
     from .timers import POLICY as TIMER_POLICY
     from .flash import POLICY as FLASH_POLICY
+    from .rom_library import POLICY as ROM_LIBRARY_POLICY
+    from .serial_fifo import POLICY as SERIAL_POLICY
+    from .board import POLICY as BOARD_POLICY
+    from .keypad import POLICY as KEYPAD_POLICY
+    from .power import POLICY as POWER_POLICY
+    from .pwm import POLICY as PWM_POLICY
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
-                coverage='reset-scatter-and-strict-board-v1', gate_policy=IRQ_POLICY,
-                timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY)
+                coverage='reset-scatter-memory-imports-strict-board-v2', gate_policy=IRQ_POLICY,
+                timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
+                serial_policy=SERIAL_POLICY, board_policy=BOARD_POLICY,
+                keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY)
 
 
 def before_save(machine):
-    if machine.device_transaction is not None or machine.pending and machine.pending[0] == 'remap':
-        raise ValueError('OT756 cannot save inside an unfinished bus/remap transaction')
+    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle'):
+        raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
 
 
 def construct(machine):
     from .machine import OT756Machine
     return OT756Machine(machine.firmware.path, machine.profile, trace=machine.trace,
                         output=machine.output, nvram=machine.flash.path,
-                        read_only=machine.flash.read_only, fresh=True)
+                        read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
 
 
 def prepare_memory(machine, manifest):
@@ -48,7 +58,10 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
-    from .machine import ROM_BASE, ROM_OFFSET, ROM_SIZE
+    from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE
+    if (type(machine.milestones) is not dict or set(machine.milestones) - set(MILESTONES)
+            or any(value is not True for value in machine.milestones.values())):
+        raise ValueError('Invalid OT756 saved milestones')
     if any(type(getattr(machine, field)) is not int or getattr(machine, field) < 0
            for field in ('quanta', 'requested_instructions', 'instruction_entries', 'irq_entries')):
         raise ValueError('Invalid OT756 saved core counters')
@@ -76,6 +89,35 @@ def after_load(machine):
         raise ValueError('OT756 state reset alias is incoherent')
     machine.board.interrupts.restore(machine.board.interrupts.snapshot())
     machine.board.timers.validate_state()
+    if machine.rom_library.machine is not machine:
+        raise ValueError('OT756 ROM HLE ownership mismatch')
+    machine.rom_library.validate_state()
+    if machine.board.serial.machine is not machine:
+        raise ValueError('OT756 serial FIFO ownership mismatch')
+    # Reconstruct the excluded immutable-image cache after archive identity has
+    # been checked, including graph nodes allocated without a constructor.
+    machine.board.serial.firmware = machine.firmware
+    machine.board.serial.validate_state()
+    if machine.board.keypad.machine is not machine or machine.board.power.machine is not machine:
+        raise ValueError('OT756 keypad/power ownership mismatch')
+    machine.board.keypad.firmware = machine.firmware
+    machine.board.power.firmware = machine.firmware
+    machine.board.keypad.validate_state()
+    machine.board.power.validate_state()
+    if machine.board.pwm.machine is not machine:
+        raise ValueError('OT756 PWM configuration ownership mismatch')
+    machine.board.pwm.firmware = machine.firmware
+    machine.board.pwm.validate_state()
+    if machine.startup_contact_phase not in ('unused', 'held', 'released-native-admission') or (
+            (machine.startup_contact_phase != 'unused') != machine.profile.hold_startup_contact):
+        raise ValueError('OT756 saved startup-contact ownership mismatch')
+    admitted = machine.milestones.get('STARTUP_ADMISSION', False)
+    if (machine.startup_contact_phase == 'released-native-admission' and not admitted
+            or admitted and machine.startup_contact_phase == 'held'):
+        raise ValueError('OT756 saved startup-contact admission mismatch')
+    if machine.milestones.get('POWER_OFF') and (machine.board.power.phase != 'off'
+            or machine.cpu.reg(15) != 0x03B427B0 or machine.cpu.cpsr & 0x3F != 0x33):
+        raise ValueError('OT756 saved native power-off boundary mismatch')
 
 
 def dispose(machine):

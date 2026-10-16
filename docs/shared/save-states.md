@@ -12,9 +12,11 @@ Set `save_state_directory` in an editable host file or with
 five-slot convention; files are not interchangeable with PPSSPP save states.
 The original external firmware is still required when loading a state.
 
-The OT-756 diagnostic driver has its own version-1 adapter and no window or
-five-slot controls. Its tested scope is reset/scatter and pending-NOR state,
-not active menus or gameplay. OT-specific application and peripheral examples
+The OT-756 diagnostic driver has its own version-2 adapter and no window or
+five-slot controls. Its tested scope includes reset/scatter, pending NOR/serial/
+cold-OFF preparation, guarded memory-import policy/history, physical contacts
+and stored board configuration. Active menus and gameplay remain unverified.
+Version-1 OT-756 diagnostic states are incompatible. OT-specific application and peripheral examples
 below describe OT-715. See [OT-756 scope](../devices/alcatel-ot756/README.md).
 
 ## Captured guest state
