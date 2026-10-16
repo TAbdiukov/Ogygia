@@ -371,6 +371,14 @@
       "source": "native-contexts.md; status.md; ignored m3-context-observation-010/m3-observer.json terminal_frame and summary.json",
       "runtime_context": "Same8bf tree/profile/freshwritableNOR beforeafter. New copiedSTRH0 at1632A/06009800/LR16327/SP2984/CPSR40000033; full110byteframe. SavedconsumerLRAD7F, querywordS50=03B4AC85, resultS98=03FF, outputpointersS28=S80/S2C=S98; platformSP=S+C0. NinthordinaryTX CEF2 uses0315F57B/SP2974.19474returnedquanta/19474000requested/6448397preinstructionentries.010summaryagrees009 excludingonlystorage.path, with0currentobservererrors.",
       "limitations": "Entry is strict and unsupported; no queued-operation completion or CF0/platformreturn is claimed. Frame/source/return differ from the finite EA ABI and do not authorize global failure or ready responses. Physical queued-service role remains UNKNOWN. No fullRAM/banked-state equivalence, M2/M3/Home/settings or E2/sample native-route pass."
+    },
+    {
+      "claim": "The first native queued-EA job retires its own result, flag, tail and busy stores through the guarded delayed-error endpoint",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; MODEL_POLICY; CONTROLLED_NATIVE_ROUTINE_FIXTURE_WITH_HLE; NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "serial-evidence.md; native-contexts.md; tests/test_ot756_queued_query.py; ignored artifacts/shared/ot756-port/queued-query-v6-focused-001.json and m3-context-observation-011/m3-observer.json",
+      "runtime_context": "Unchanged executable/test fingerprint3e896ada3691a2e7674196eca52ecdae7045cde7ce9a1c1348eb078e05f186ca passes213focused cases/0skip/152.15s,83queued+79EA+38TX+13state. Exact original queued frame, single ring owner/control2, completedCEF2 versus liveCEE2, captured uninitialized flag and halfword03FF result are guarded. Originalreset011 independently records candidate/reset/transport/wrapper/consumer/tail/result-flag/busy/client/outer boundaries with0observererrors. All15attempts/errors/cleanups retire; no payload or host output/queue/return injection.19476returnedquanta/19476000requested/6450409preinstructionentries.",
+      "limitations": "Virtual controller bit11/error timing are not physical hardware facts. Controlled routine entry is not a boot. Originalreset011 is diagnosticFAIL atsecond queued job, same copiedPC1632A/LR16327 butSP297C/CPSR40000033/control0, savedouterB4011D/B47D5F/B48D33 and TXCEF0/liveCEE0. No regular task/IRQ/Home/settings/E2sample or NOR completion; native logo unchanged. Full regressions remain postponed by user."
     }
   ]
 }

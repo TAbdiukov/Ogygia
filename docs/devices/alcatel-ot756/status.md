@@ -11,7 +11,7 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Run 010 passes native E0/F0 and twelve guarded EA query errors/cleanup without replies. Next stop is another EA consumer: halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x2984`, `CPSR=0x40000033`. E2/sample startup has not been reached; physical library backing remains UNKNOWN. |
+| M2 | IN PROGRESS / BLOCKED | Run 011 passes E0/F0, twelve EA queries and the first queued-EA job, including native result/flag/ring cleanup. The next queued job stops before halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x297C`, `CPSR=0x40000033`. E2/sample startup has not been reached; physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
@@ -22,6 +22,29 @@ captures or saved phone data belong in commits.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Startup services and finite EA verification
+
+The subsequent queued-query checkpoint passes **213 focused cases, zero skipped**,
+152.15 seconds, on unchanged executable/test fingerprint
+`3e896ada3691a2e7674196eca52ecdae7045cde7ce9a1c1348eb078e05f186ca`.
+Its exact command and 83/79/38/13 per-file breakdown are in
+[serial evidence](serial-evidence.md). The original-routine fixture exercises
+all fifteen errors and separate native cleanup/save-state intervals; manual
+entry after a reset-to-LCD seed remains controlled-routine evidence.
+
+Independent original-reset run 011 then passes the first queued job naturally.
+Separate observations record controller reset, transport/wrapper/consumer
+returns, tail advancement, result/flag stores, busy clearing and both outer
+returns. All fifteen error transactions have retired, with no payload or host
+result/flag/queue store. There are no observer errors. The next queued job has
+the same poll return `0x03B4AD7F` but a different live frame and control byte
+zero; it remains strict at the boundary in the milestone table.
+
+The overall run is **FAIL**, diagnostic exit 1, after 19,476 returned quanta /
+19,476,000 requested instructions / 6,450,409 pre-instruction entries. Regular
+task creation/enqueue/dispatch, IRQ, E2/sample startup and NOR completions remain
+unobserved. The native logo is unchanged and no storage delta is saved. Full
+regressions remain postponed for this and the next milestone by user instruction.
+The following sections retain earlier checkpoints and their distinct tested trees.
 
 The new model-owned services add init-only E2 configuration and a separately
 named virtual command/sample input; see [their contracts](platform-services.md).

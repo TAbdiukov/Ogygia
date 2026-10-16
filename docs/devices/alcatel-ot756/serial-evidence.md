@@ -2,12 +2,13 @@
 
 This endpoint concerns the supported external 16 MiB image, SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
-It models a bounded transmit FIFO and discard-only completion tokens. Physical
+It models a bounded transmit FIFO, discard-only completion tokens and the finite
+native query-error routes described below. Physical
 protocol, attached peer, electrical timing and actual received bytes remain
 **UNKNOWN**. The register pattern alone does not establish SPI or a slave reply.
 `ot756.serial_fifo.SerialFIFO` owns policy
-`ot756-tx-token-fifo-platform-e0-f0-error-v3`. Its separate initial-query error component
-uses `ot756-platform-e0-f0-serial-virtual-error-v2`; both identities participate
+`ot756-tx-token-fifo-startup-and-queued-ea-error-v6`. Its separate query-error component
+uses `ot756-platform-finite-startup-and-queued-ea-virtual-error-v5`; both identities participate
 in save-state compatibility.
 
 ## Virtual revision selection
@@ -291,7 +292,7 @@ completed and cleaned packet `C6 1C`, source `0x0315F577`, copied TX SP
 `0x29EC`; totals are seven TX transfers and 15 bytes. This observes the first
 EA entry, not its completion or any later EA caller.
 
-The implementation now admits a finite prefix: one initial E0, one initial F0,
+The validated fourteen-query checkpoint admits a finite prefix: one initial E0, one initial F0,
 ten EA calls from `0x03B39578`, then two distinct EA calls in `0x03B47CF0`.
 All use the same **virtual policy** of a one-raw-tick delayed bit-11 error and
 one discarded TX token. No peer byte, native output, global, return register,
@@ -329,7 +330,7 @@ current native frame and preserved words, idle empty transport, packet/source/SP
 and chronology. Extra, missing, changed or uncleaned intervening TXs fail.
 Historical E0/F0 frames are already reused and are never reread as old frames.
 
-Parent policy is `ot756-tx-token-fifo-platform-finite-ea-error-v5`; the helper
+At that checkpoint, parent policy is `ot756-tx-token-fifo-platform-finite-ea-error-v5`; the helper
 policy is `ot756-platform-finite-e0-f0-ea-serial-virtual-error-v4`. These identities
 separate the new finite ABI and TX cleanup-history schema from older archives.
 Queue, pending, error, drained and native cleanup intervals retain their own
@@ -412,6 +413,98 @@ two observer-bound diagnostics at that new context; the corrected passive
 capture in 010 confirms identical observable summaries except storage path.
 Neither run completes the outer platform call or reaches E2/sample service.
 See [the native timeline](native-contexts.md) for complete scope and counters.
+
+## First queued EA query after the finite startup prefix
+
+**CONFIRMED — BINARY / NATIVE RESET-TO-ENTRY WITH HLE:** run 010 reaches
+one further EA call through `0x03B47D46 -> 0x03B3EA90 -> 0x03B41522 ->
+0x03B4AD70`. At the copied queue command, `S=0x2984`; the complete owned
+caller extent is `[S,S+0x110)`, with shared platform SP `P=S+0xC0`.
+The preceding ninth normal TX is `CE F2`, source `0x0315F57B`, TX SP
+`P-0xD0=0x2974`. Original instructions at `0x03B4AC14..0x03B4AC1C`
+subsequently restore the live second source byte to `E2`. Completed-history
+`CE F2` and current-RAM `CE E2` therefore have distinct guards. This is not
+another instance of the earlier `CE E0` packet contract.
+
+The new **virtual policy** admits only this fifteenth query, after all fourteen
+earlier errors have retired and exactly one further completed, cleaned normal
+TX. It retains the same delayed bit-11 error and single discard token. It
+supplies no payload, result, flag, queue mutation, register return or PC change.
+Another poll, repeated queued job, different pending job or unrelated EA caller
+remains diagnostic. The focused verification below establishes its controlled
+original-routine cleanup; reset-to-entry observation 010 alone does not
+establish native continuation.
+
+The saved returns at `S+0x34/0x3C/0x4C/0x64/0x94/0xA4/0xBC` are respectively
+`0x03B4A5B3/0x03B4ABA5/0x03B4AD7F/0x03B415FF/0x03B3EA9D/0x03B47D4B/0x03B48D33`.
+The saved poll
+counter is `0x7FF`; the query output word at `S+0x50` retains original callback
+pointer `0x03B4AC85`. The saved result pointer is `S+0x98`, whose low halfword
+was explicitly initialized to `0x03FF`; its upper halfword is not an ABI value.
+The flag pointer is `S+0x80`. Its initial byte is uninitialized native stack
+content, captured unchanged during transport ownership without assigning the
+observed incidental `0x71` any semantic meaning. The earlier shared E0 output
+at `S+0xF8` remains zero.
+
+The native ring occupies twenty eight-byte records at
+`[0x03168268,0x03168308)`. Its header has u32 head/tail at
+`0x03168308/0x0316830C` and byte full/busy fields at
+`0x03168310/0x03168311`. Admission reads the selected tail record's u32
+callback and byte control only. It requires one pending entry,
+`head=(tail+1) mod 20`, full zero, busy one, callback `0x03B4AC85` and control
+two. Neither padding nor unrelated callback-table entries acquire invented
+values. The actual indices are captured rather than hardcoding an initial
+head/tail pair. Active state validation retains this exact ring and unchanged
+flag byte until transport cleanup. A completed historical event validates its
+typed captured proof without rereading ring entries, flags or reused frames.
+
+**CONFIRMED — BINARY:** on original zero-received return, `0x03B4AD70`
+advances the tail and takes its failure branch. Its own `STRH` at `0x03B4ADC0`
+clears the result, its `STRB` at `0x03B4ADC2` clears the flag, and `STRB` at
+`0x03B4ADC8` clears busy. These are later guest operations, separate from
+transport cleanup. Passive boundaries `0x03B4ADC4`, `0x03B4ADCA`,
+`0x03B415FE` and `0x03B3EA9C` distinguish output stores, busy retirement
+and outer returns. Their dynamic observation is required before claiming
+this queued caller completed. The physical query and peer remain **UNKNOWN**.
+
+Guards include the original callback/queue/poll code
+`[0x03B4AC84,0x03B4ADCC)`, wrapper `[0x03B4ABE6,0x03B4AC22)`,
+consumer `[0x03B41522,0x03B41600)`, outer wrapper
+`[0x03B3EA90,0x03B3EABC)`, dispatcher and their relevant literal/table
+identities. These are Thumb code and literal/data extents individually backed
+by the supported image's established upper-ROM mapping; their raw intervals
+are respectively `[0xB4AC84,0xB4ADCC)`, `[0xB4ABE6,0xB4AC22)`,
+`[0xB41522,0xB41600)` and `[0xB3EA90,0xB3EABC)`. Literal bytes are compared
+as backing identity, not executed as Thumb. Copied receive-code lifetime,
+SVC state, native descriptor, clocks, pins, ordinary-RAM bounds and original
+access widths retain the existing guards. Policies v6/v5 identify the added
+queued owner/history schema separately from the earlier archives.
+
+With all three external firmware variables configured, focused verification was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_queued_query.py tests/test_ot756_serial_ea_error.py tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py --junitxml=artifacts/shared/ot756-port/queued-query-v6-focused-001.xml -q
+```
+
+Result: **213 passed, zero skipped**, 152.15 seconds, on unchanged executable/test
+fingerprint `3e896ada3691a2e7674196eca52ecdae7045cde7ce9a1c1348eb078e05f186ca`.
+There are 83 new queued, 79 earlier EA, 38 TX and 13 serial-state cases. This
+risk-selected batch covers both changed production modules; it is not a full
+regression. The combined original-routine fixture executes all fifteen errors,
+then the original tail, result, flag and busy stores and both outer returns.
+It saves/restores at separate native cleanup intervals and leaves NOR fields
+other than elapsed time unchanged. Its manual E0/CF0 entry after reset-to-LCD
+is controlled-routine evidence, not a complete boot. Full regressions remain
+postponed for this and the next milestone by user instruction.
+
+**CONFIRMED — NATIVE RESET RUN WITH HLE:** independent run 011 records all
+ten queued-entry/cleanup/return boundaries without observer errors, including
+the original tail, result, flag and busy stores. All fifteen errors retire.
+It then stops at another queued caller, SP `0x297C`, whose selected control
+byte is zero and whose outer saved return is `0x03B4011D`. Its tenth ordinary
+TX is `CE F0` from `0x0315F57B`, with live bytes subsequently restored to
+`CE E0`. This second job is not admitted by the first-job contract. The run
+remains overall diagnostic **FAIL**, exit 1; see [the timeline](native-contexts.md).
 
 ## Stored clock and PWM configuration
 

@@ -419,3 +419,36 @@ there is no regular frame, enqueue, dispatch or IRQ. No completed/pending NOR
 operation or delta file occurs; the native logo is unchanged. The implemented
 E2/sample services have not been reached naturally. M2/M3, Home and settings
 remain incomplete; full regressions stay deferred by user instruction.
+
+## Original-reset observation 011
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged executable/test fingerprint
+`3e896ada3691a2e7674196eca52ecdae7045cde7ce9a1c1348eb078e05f186ca`
+passes the first [queued-EA error route](serial-evidence.md). Separate passive
+events observe the candidate, controller reset, transport/wrapper/consumer
+returns, native tail advancement, result/flag stores, busy clearing and outer
+returns at `0x03B415FE`/`0x03B3EA9C`. The original instructions clear the
+halfword result and byte flag, advance tail to head and clear busy. The host
+supplies no payload, result, queue store or return. All fifteen errors and
+cleanups have retired; no pending error or discard token remains. There are
+no observer errors, and previous E0/F0/twelve-EA boundaries recur.
+
+The next original queued job remains unsupported. It stops before halfword
+store `0x06009800=0`, copied `PC=0x1632A`, `LR=0x16327`, `SP=0x297C`,
+`CPSR=0x40000033`. Its captured frame extends `0x118` bytes to the shared
+platform extent. Saved poll return is again `0x03B4AD7F`, but outer saved
+returns at `S+0x94/0xAC/0xC4` are
+`0x03B4011D/0x03B47D5F/0x03B48D33`. Query word `S+0x50` is still
+`0x03B4AC85`; the halfword result at `S+0x98` is `0x03FF`. Ring head/tail
+are 2/1, full/busy 0/1, selected callback `0x03B4AC85` and control byte zero.
+These raw bounded snapshots preserve the new context without authorizing it.
+
+Overall **FAIL**, diagnostic exit 1, follows 19,476 returned quanta /
+19,476,000 requested instructions / 6,450,409 pre-instruction entries.
+Memory imports remain 15,336 calls / 282,525 bytes; no regular initialized
+task, enqueue, dispatch or IRQ is observed. Fresh writable NOR has no
+completed/pending operation or saved delta. The startup logo remains unchanged.
+E2/sample startup, native Home and settings are unverified. Full regressions
+remain deferred by the user. Run manifests, copied passive observer, bounded
+stack/serial context and LCD capture remain ignored under
+`m3-context-observation-011/`.
