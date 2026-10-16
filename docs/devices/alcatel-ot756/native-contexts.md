@@ -938,6 +938,47 @@ covers both owned zero-prefix imports and original free/publication returns.
 M3 natural IRQ/wakeup, Home/game/settings, full regressions and current
 packaging acceptance remain unpassed.
 
+## Original-reset observation 024
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** final fingerprint
+`7065aba2c26af0766058b997406dc11d6e6b212c1773de7fc43aee3f111da6a5`
+continues original reset with fresh writable NOR/source16/contact/32virtualticks.
+The [auxiliary configuration endpoint](aux-serial-config.md) supplies only its
+explicit tentative virtual cold fields/BASE snapshot/discarded input. Native
+gates, delays, RMW, RAM caches, callback registration and returns execute.
+
+All29 accepted configuration transactions and14 independent native observations
+pass with zero errors. The original helper caches A150/0300/A000/0100/8000
+and consumed BASE snapshot0; separate081C retains8. Helper POP returns to
+B45FE8, four original callbacks register, and outer POP returns toB3D768.
+The component step29/done/ownerNone is recorded separately from those returns.
+No ready/data/FIFO/peer reply/card/IRQ/power transition is supplied. Physical
+function remains UNKNOWN and the virtual zeros are not recovered reset values.
+
+There are43 initialized new TCBs,60 runnable publications including readmissions,
+84 queue entries(one head/83 tail),42 creator returns,32 selectors and66 native
+switch/save/restore paths. Thirty-three trampolines load saved targets, but
+**32 distinct first entries and next instructions execute**. Thirty-three
+noninitial resumes plus next instructions occur across22 started contexts;
+they establish no natural IRQ wakeup causality. IRQ entries/causes are0;
+generated-RAM entry and C000 readiness/wait remain unobserved.
+
+Whole024 is **FAIL**, exit1, before target02EFA6FC/raw6FA6FC,width2 executes,
+Thumb SVC CPSR20000033, LR03B80EF3/SP03158A90/r10=03158138. TCB23BC's
+native stack is[03158138,03158A98), loaded odd entry02EFA6FD. This is not
+a33rd executed entry. All1,414 detailed events fit below2,048 without errors.
+Work is24,010 returned quanta/24,011,000 requested instructions/9,492,685
+entries; imports17,236calls/418,866bytes. Fresh writable NOR has0 completed
+operations/no pending/delta, and the native128×160 logo is unchanged.
+
+Artifacts remain ignored under `m3-context-observation-024/`; archived observer
+SHA-256 `da03aa3740637dc188f1e0705a31007b678514bb60540d1936f50a3993d1e969`.
+The initial focused314PASS/19FAIL remains retained;62 affected checks pass on
+this final tree, while278 existing risk checks passed only the initial5c958dd…
+tree. No full333-case final-tree claim follows. Ordinary generic manifest
+limits remain preserved; component PASS is bounded native configuration only.
+M3/Home/game/settings/current packaging remain unpassed; full regressions deferred.
+
 ## Original-reset observation 022
 
 **CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** unchanged fingerprint

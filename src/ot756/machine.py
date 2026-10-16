@@ -300,6 +300,7 @@ class OT756Machine(CoreMachine):
                     serial_fifo=self.board.serial.summary(),
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
                     power=self.board.power.summary(),
+                    aux_serial_config=self.board.aux_serial_config.summary(),
                     external_port=self.board.external_port.summary(),
                     channel_config=self.board.channel_config.summary(),
                     interrupt_setup=self.board.interrupt_setup.summary(),

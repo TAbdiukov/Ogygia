@@ -10,6 +10,7 @@ from .external_port import ExternalPort
 from .channel_config import ChannelConfig
 from .interrupt_setup import InterruptSetup
 from .window_config import WindowConfig
+from .aux_serial_config import AuxSerialConfig
 from .interrupts import InterruptController
 from .keypad import Keypad
 from .lcd import LCDController
@@ -80,6 +81,7 @@ class Board:
         self.channel_config = ChannelConfig(machine)
         self.interrupt_setup = InterruptSetup(machine)
         self.window_config = WindowConfig(machine)
+        self.aux_serial_config = AuxSerialConfig(machine)
         self.e2_init = E2Initialization(machine)
         self.startup_sample = StartupSample(machine)
 
@@ -192,7 +194,10 @@ class Board:
             return self.signal_pin_mode
         if self.keypad.handles(address):
             return self.keypad.read(address, width)
+        if self.aux_serial_config.owns_site(address):
+            return self.aux_serial_config.read(address, width)
         if self.power.handles(address):
+            self.aux_serial_config.cold_access()
             return self.power.read(address, width)
         if self.pwm.handles(address):
             return self.pwm.read(address, width)
@@ -291,6 +296,10 @@ class Board:
             return self._write_only_pin(address, width, value)
         if self.keypad.handles(address):
             return self.keypad.write(address, width, value)
+        if self.aux_serial_config.owns_site(address):
+            return self.aux_serial_config.write(address, width, value)
+        if self.power.handles(address):
+            self.aux_serial_config.cold_access()
         if self.power.handles(address) and not (address == 0x06000800 and value == 0x14):
             # Original startup command14 remains the separate guarded init;
             # the power endpoint owns only the cold shutdown command10/1 path.

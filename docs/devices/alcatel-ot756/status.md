@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Run023 executes worker4002 through its separate PUSH/full-frame/status11/initializer/group-barrier/indefinite-wait boundaries, without initializer return. It records43 initialized TCBs,55 runnable publications,84 queue entries,42 creator returns,28 executed first-entry-plus-next paths and23 noninitial resumes with following instructions. Whole run stops at halfword06000800=0200 at03BB93A0 in another context. Natural IRQ/wakeup/generated-RAM entry and C000 readiness/wait remain unproved. All1242 events fit below2048 with zero errors. |
+| M3 | PARTIAL / BLOCKED | Run024 completes29 bounded auxiliary configuration transactions and14 separate native cache/callback/return observations. It records43 initialized TCBs,60 runnable publications,84 queue entries,42 creator returns,32 executed first-entry-plus-next paths and33 noninitial resumes with following instructions. The33rd loaded target02EFA6FC stops before execution. Natural IRQ/wakeup/generated-RAM entry and C000 readiness/wait remain unproved. All1414 events fit below2048 with zero errors. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -20,6 +20,40 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Native1007 auxiliary configuration checkpoint
+
+The [auxiliary configuration contract](aux-serial-config.md) retains the exact
+native1007 configuration path with explicit tentative virtual cold zeros,
+separate consumed BASE snapshot0 and one discarded C314 input0. It supplies
+no TX/RX/status-ready/SIM/IRQ service or power transition.
+
+Initial `aux-config-v1-focused-001` retains314PASS/19FAIL/0SKIP,127.63s,
+on fingerprint5c958dd0794bb0355c6cf22541a453481b689b86ec71d44ec15344908cc3ca2d.
+All278 existing selected risk cases pass there;19 new progress cases expose
+the component rejecting CoreMachine's legitimate live Board STRH marker.
+The narrow repair permits only that exact typed current write marker and adds
+negative lease cases. The **62 affected checks pass**, zero skips,19.64s, on
+final fingerprint7065aba2c26af0766058b997406dc11d6e6b212c1773de7fc43aee3f111da6a5.
+Only the new module/test change. The eight existing risk files were not rerun
+on that final tree; there is no claimed final333-case/full-suite pass.
+
+Independent original-reset024 on the final tree passes29 accepted transactions
+and14 passive native boundaries, including original cache stores, helper POP,
+four callback registrations and outer POP return03B3D768. Native cache values
+are A150/0300/A000/0100/8000/snapshot0; step29/done/ownerNone does not itself
+prove returns. Physical purpose and cold values remain virtual/unknown.
+
+Whole024 is **FAIL**, exit1, before protected fetch02EFA6FC/raw6FA6FC,
+width2, LR03B80EF3/SP03158A90/CPSR20000033, TCB23BC. Its33rd loaded
+entry does not execute. Overall43 initialized TCBs/60 runnable publications,
+84 queue entries/42 creator returns/32 selectors/66 switches yield32 actual
+first-entry-plus-next paths and33 noninitial resumes plus next across22 contexts.
+Natural IRQ/causes remain0. All1,414 events fit below2,048 with zero errors.
+Work is24,010 returned quanta/24,011,000 requested/9,492,685 entries;
+imports17,236/418,866 bytes. NOR has no completion/pending/delta and logo is
+unchanged. See [native024](native-contexts.md#original-reset-observation-024).
+M3 remains partial; full regressions stay deferred and current packaging is NOT_RUN.
 
 ## Native4002 entry and group-barrier wait checkpoint
 

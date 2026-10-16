@@ -12,6 +12,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.channel_config.ChannelConfig',
            'ot756.interrupt_setup.InterruptSetup',
            'ot756.window_config.WindowConfig',
+           'ot756.aux_serial_config.AuxSerialConfig',
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before', 'flash_execute'), 'NorFlash': ('path', 'read_only', '_baseline')}
@@ -37,6 +38,7 @@ def configuration(machine):
     from .channel_config import POLICY as CHANNEL_CONFIG_POLICY
     from .interrupt_setup import POLICY as INTERRUPT_SETUP_POLICY
     from .window_config import POLICY as WINDOW_CONFIG_POLICY
+    from .aux_serial_config import POLICY as AUX_SERIAL_CONFIG_POLICY
     from .flash_execute import POLICY as FLASH_EXECUTE_POLICY
     from .runtime_overlay import POLICY as RUNTIME_OVERLAY_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
@@ -49,6 +51,7 @@ def configuration(machine):
                 channel_config_policy=CHANNEL_CONFIG_POLICY,
                 interrupt_setup_policy=INTERRUPT_SETUP_POLICY,
                 window_config_policy=WINDOW_CONFIG_POLICY,
+                aux_serial_config_policy=AUX_SERIAL_CONFIG_POLICY,
                 flash_execute_policy=FLASH_EXECUTE_POLICY,
                 runtime_overlay_policy=RUNTIME_OVERLAY_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
@@ -136,6 +139,12 @@ def after_load(machine):
     machine.board.power.firmware = machine.firmware
     machine.board.keypad.validate_state()
     machine.board.power.validate_state()
+    from .aux_serial_config import AuxSerialConfig
+    if (type(machine.board.aux_serial_config) is not AuxSerialConfig
+            or machine.board.aux_serial_config.machine is not machine):
+        raise ValueError('OT756 auxiliary configuration ownership mismatch')
+    machine.board.aux_serial_config.firmware = None
+    machine.board.aux_serial_config.validate_state()
     if machine.board.e2_init.machine is not machine or machine.board.startup_sample.machine is not machine:
         raise ValueError('OT756 platform-service ownership mismatch')
     machine.board.e2_init.firmware=machine.board.startup_sample.firmware=None
