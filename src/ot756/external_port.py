@@ -9,7 +9,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-external-port-startup-virtual-unavailable-v1'
+POLICY = 'ot756-external-port-unavailable-and-owned-config-v2'
 CONTROL, FIELD, STATUS = 0x0600E800, 0x0600E810, 0x02000000
 READ_SITES = {FIELD: 0x03B24E1E, CONTROL: 0x03B24E2A}
 WRITE_SITES = {FIELD: 0x03B24E28, CONTROL: 0x03B24E34}
@@ -143,6 +143,23 @@ class ExternalPort:
             self._fail('store does not match original owned configuration RMW')
         self.configuration[address] = value
         self.stage = 'field-written' if address == FIELD else 'configured'
+
+    def channel_control(self,consumer,*,value=None):
+        """Share E800 backing only with the exact later native BC88 lease."""
+        from .channel_config import ChannelConfig
+        if (type(consumer) is not ChannelConfig or consumer.machine is not self.machine
+                or getattr(self.machine.board,'channel_config',None) is not consumer
+                or self.machine.board.external_port is not self):
+            self._fail('foreign consumer of shared E800 configuration')
+        consumer._shared_control_guard(self,write=value is not None)
+        if self.stage not in ('reset','unavailable'):
+            self._fail('shared E800 configuration is still owned by an unfinished port route')
+        old=self.configuration[CONTROL]
+        if value is None:return old
+        if (type(value) is not int or value!=old&0xDFFF
+                or consumer.pending is None or consumer.pending['old']!=old):
+            self._fail('shared E800 store differs from its captured native RMW')
+        self.configuration[CONTROL]=value
 
     def validate_state(self):
         if set(vars(self)) != {'machine', 'firmware', 'configuration', 'stage', 'owner_sp', 'probe_count'}:

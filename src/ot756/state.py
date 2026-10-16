@@ -9,6 +9,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
            'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort',
+           'ot756.channel_config.ChannelConfig',
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before',), 'NorFlash': ('path', 'read_only', '_baseline')}
@@ -31,6 +32,7 @@ def configuration(machine):
     from .pwm import POLICY as PWM_POLICY
     from .lcd import POLICY as LCD_POLICY
     from .external_port import POLICY as EXTERNAL_PORT_POLICY
+    from .channel_config import POLICY as CHANNEL_CONFIG_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
@@ -38,6 +40,7 @@ def configuration(machine):
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
                 keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
+                channel_config_policy=CHANNEL_CONFIG_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
 
 
@@ -131,6 +134,11 @@ def after_load(machine):
         raise ValueError('OT756 external port ownership mismatch')
     machine.board.external_port.firmware = None
     machine.board.external_port.validate_state()
+    from .channel_config import ChannelConfig
+    if type(machine.board.channel_config) is not ChannelConfig or machine.board.channel_config.machine is not machine:
+        raise ValueError('OT756 channel configuration ownership mismatch')
+    machine.board.channel_config.firmware=None
+    machine.board.channel_config.validate_state()
     if machine.startup_contact_phase not in ('unused', 'held', 'released-native-admission') or (
             (machine.startup_contact_phase != 'unused') != machine.profile.hold_startup_contact):
         raise ValueError('OT756 saved startup-contact ownership mismatch')

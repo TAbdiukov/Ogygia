@@ -483,3 +483,30 @@ visible. The separate controlled source-19 fixture is documented in
 Manifests, copied passive observer, bounded terminal context and LCD capture
 remain ignored under `m3-context-observation-012/`. Full regressions remain
 postponed for this and the next milestone.
+
+## Original-reset observation 013
+
+**CONFIRMED — NATIVE RUN WITH HLE:** executable/test fingerprint
+`077a64b57a19f6317f2a647af2c162f767c021e2b3136636c5b7279da9d74362`
+reaches all eight separate [channel-configuration boundaries](channel-config.md).
+Original instructions perform the nine configuration RMWs, release clock9,
+obtain resource `0x180A` at `0x02FFDB39`, read its actual byte `0xFF`, clear
+their RAM fields and return from the initializer. The original registrar then
+creates handle2 and stores it at `0x031639A0`, with native callbacks
+`0x03B2BC11/0x03B2BC09` in descriptor `0x03168324`. The wrapper returns
+at `0x03B48D90`. These are separate observations, with no host RAM, handle,
+callback or return injection and no observer errors. E800 retains the existing
+external-port owner's value `0x80`; its completed probe history is unchanged.
+
+The new strict stop is halfword write `0x06006010=0x60`, original Thumb
+`PC=0x03B76A74`, `LR=0x03B76A71`, `SP=0x2A3C`, `CPSR=0x33`.
+The bounded terminal frame is `0x58` bytes and includes saved platform return
+`0x03B48DA1` at `S+4`. E2/sample initialization and the full platform return
+remain unexecuted. The overall run is **FAIL**, diagnostic exit1, after
+19,517 returned quanta / 19,517,000 requested instructions / 6,472,464
+pre-instruction entries; completed instructions are unmeasured. Imports remain
+15,361 calls / 282,684 bytes, with 12,514 NOR-source candidates. No natural
+regular task, IRQ, NOR completion/pending operation or saved delta is observed.
+The native logo capture has the same SHA-256 as012. Manifests, copied passive
+observer, terminal context and LCD remain ignored in
+`m3-context-observation-013/`. Full regressions remain postponed by the user.

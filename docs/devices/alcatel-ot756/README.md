@@ -177,9 +177,11 @@ depend on neither the supplied C nor the external vector scanner.
 
 Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
 or wrong image fails. The focused HLE checkpoint configures the locally
-available LG and OT-715 images as well as OT-756. The current named changed-module
-and selected shared batch passed 593 cases; six separate native blit fixtures
-passed. The operator postponed full regressions for this checkpoint and the
+available LG and OT-715 images as well as OT-756. The latest channel checkpoint
+passes112 new channel cases after a test-helper repair;259 selected integration
+cases pass on identical production code. Original reset then completes channel
+configuration, its resource lookup and native handle creation, stopping at the
+next strict hardware write. The operator postponed full regressions for this checkpoint and the
 next milestone. Remaining conditional skips
 cannot establish coverage of their skipped scenarios.
 See [milestones and validation](status.md) for exact commands, results and blockers.
@@ -203,6 +205,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Guarded virtual memory imports](rom-library.md).
 - [Bounded serial and board configuration](serial-evidence.md).
 - [Startup external-port configuration and native failure boundary](external-port.md).
+- [Native sparse channel configuration and shared E800 ownership](channel-config.md).
 - [Bounded E2 initialization and explicit virtual startup sample](platform-services.md).
 - [Additional native configuration and LCD dependencies](board-config.md).
 - [Native startup-contact admission and cold OFF](startup-inputs.md).

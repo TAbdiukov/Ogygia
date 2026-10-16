@@ -1,10 +1,15 @@
 # Startup external-port boundary
 
-The implemented policy is `ot756-external-port-startup-virtual-unavailable-v1`.
+The implemented policy is `ot756-external-port-unavailable-and-owned-config-v2`.
 It models two bounded configuration registers and supplies an explicitly virtual
 unavailable input to one original startup consumer. The physical peripheral's
 identity and presence are **UNKNOWN**. This policy establishes no audio, SIM,
 radio, AT, command, reply, transfer-completion or IRQ10 service.
+
+The version2 extension shares the existing E800 backing with the later
+[native sparse configuration lease](channel-config.md), admitting only reset
+or unavailable port states. The original configuration/probe lifetime and
+native unavailable route below are unchanged.
 
 Evidence refers to the supported 16 MiB external image, SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.

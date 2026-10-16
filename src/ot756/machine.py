@@ -283,6 +283,7 @@ class OT756Machine(CoreMachine):
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
                     power=self.board.power.summary(),
                     external_port=self.board.external_port.summary(),
+                    channel_config=self.board.channel_config.summary(),
                     e2_init=self.board.e2_init.summary(),startup_sample=self.board.startup_sample.summary(),
                     pwm=self.board.pwm.summary(), board_policy=BOARD_POLICY,
                     lcd=self.board.lcd.summary(),
