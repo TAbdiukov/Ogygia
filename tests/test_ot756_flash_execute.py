@@ -17,7 +17,7 @@ from test_ot756_rom_library import controlled_library  # noqa: F401
 
 RAM, RETURN, STACK = 0x50000, 0x50100, 0x2A34
 TARGET, LEAF, OBJECT = 0x02EF2F58, 0x02EF2F78, 0x033C11BC
-PAGES = (0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000)
+PAGES = (0x02ED1000, 0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
 CODE_RANGES = ((0x02EEEB34, 0x02EEEB62), (0x02EEFAA8, 0x02EEFACC),
                (0x02EF111C, 0x02EF1170), (0x02EF2F58, 0x02EF2F6A),
                (0x02EF2F70, 0x02EF2F72), (0x02EF2F74, 0x02EF2F76),
@@ -66,10 +66,11 @@ def stopped_before_instruction(machine):
         assert machine.pending and machine.pending[0] == 'trap'
 
 
-def test_only_four_pages_back_eight_exact_original_thumb_bodies(controlled_library):
+def test_six_exact_pages_retain_the_eight_original_constructor_bodies(controlled_library):
     machine = controlled_library
     assert tuple(execute_module.PAGES) == PAGES
-    assert tuple(execute_module.CODE_RANGES) == CODE_RANGES
+    assert all(any(start <= a and z <= end for start, end in execute_module.CODE_RANGES)
+               for a, z in CODE_RANGES)
     for page, data in zip(PAGES, raw_pages(machine)):
         assert data == machine.firmware.data[page-BASE:page-BASE+0x1000]
         assert any(r.base == page and r.size == 0x1000 and r.executable
@@ -82,7 +83,7 @@ def test_only_four_pages_back_eight_exact_original_thumb_bodies(controlled_libra
 
 
 @pytest.mark.parametrize('width,instruction', ((1, b'\x0A\x78'), (2, b'\x0A\x88'), (4, b'\x0A\x68')))
-@pytest.mark.parametrize('address', (TARGET, 0x02EF2F6C, 0x02EF1520, 0x02EF3000))
+@pytest.mark.parametrize('address', (TARGET, 0x02EF2F6C, 0x02EF1520, 0x02EF0000))
 def test_original_array_bus_widths_work_on_views_pools_and_adjacent_mmio(controlled_library, width, instruction, address):
     machine = controlled_library
     enter(machine, instruction+b'\x70\x47', ((1, address), (2, 0xDEADBEEF)))
@@ -269,7 +270,7 @@ def test_unaligned_word_crossing_mmio_into_view_repairs_landed_bytes_and_only_it
 
 def test_rejected_word_crossing_view_to_mmio_cannot_dispatch_command_like_upper_half(controlled_library):
     machine = controlled_library
-    address = PAGES[1]+0x1000-2  # Following02EF0000 is still an MMIO page.
+    address = 0x02EEF000+0x1000-2  # Following02EF0000 is still an MMIO page.
     # If a rejected original width4 store leaks a width2 fragment, upper40
     # would incorrectly begin a native program-command phase at02EF0000.
     enter(machine, b'\x08\x60\x70\x47', ((0, 0x004000FF), (1, address)))

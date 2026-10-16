@@ -1,10 +1,23 @@
 # Original code in protected lower NOR
 
-`FlashExecute` exposes eight verified Thumb instruction intervals in four
-protected lower-NOR pages. Policy
-`ot756-protected-nor-thumb-idle-array-retry-v1` permits those instructions only
-in Thumb SVC and idle ARRAY mode. It supplies original bytes, without a function
-replacement, new physical alias or writable code/data allocation.
+`FlashExecute` supplies original protected lower-NOR bytes under exact image,
+instruction-state and live idle-ARRAY guards. Current policy
+`ot756-protected-nor-c000-interworking-idle-array-retry-v2` lists 57 Thumb and
+21 ARM intervals in six backend pages, adding the original C000 worker's
+initialization and empty-queue path. That extension is **CONFIRMED — BINARY**
+and **MODEL POLICY**, with 251 current selected cases passing across the
+initial and fixture-repair batches. Original-reset020 executes the C000
+entry/interworking path and returns from its initializer before another strict
+zero-count import. [The C000 worker](lower-worker.md) records the exact commands, retained
+first failure, scope and019 blocked-entry boundary. No function, queue,
+callback or service is replaced.
+
+The first implementation,
+`ot756-protected-nor-thumb-idle-array-retry-v1`, exposed the eight Thumb
+constructor intervals below in four pages. Its focused and native016 evidence
+remains historical v1 coverage; it does not validate the v2 extension. Both
+policies preserve original NOR backing without a physical alias or writable
+code/data allocation.
 
 The supported external raw16MiB image has SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
@@ -12,6 +25,8 @@ All intervals below are half-open. There is no container offset. These raw
 sources belong to the existing lower-bank mapping at `0x02800000`; they must
 not be confused with similarly numbered upper-image offsets or translated C
 labels. Backing is original protected NOR for the supported image's lifetime.
+
+## Initial v1 constructor intervals retained by v2
 
 | Raw instruction interval | C/decompiler entry label | Runtime instruction interval | State |
 | --- | --- | --- | --- |
@@ -30,10 +45,13 @@ against the binary; these labels do not establish a physical alias. No C entry
 label was located for the remaining four bodies, so their column remains UNKNOWN
 rather than being calculated from a global address difference.
 
-The containing pages begin at `0x02EEE000/0x02EEF000/0x02EF1000/0x02EF2000`
-and each spans `0x1000` bytes. Data pools, padding and other code in those pages
-are excluded from the instruction allowlist. All other lower-bank addresses
-retain their existing MMIO-backed NOR bus mapping.
+The initial containing pages begin at
+`0x02EEE000/0x02EEF000/0x02EF1000/0x02EF2000`; v2 adds
+`0x02ED1000/0x02EF3000`. Each spans `0x1000` bytes. Data pools, padding and
+unlisted code remain excluded from the instruction allowlists. ARM bridges
+have separate code and target-word intervals, not whole-bridge execution
+permission. All other lower-bank addresses retain their existing MMIO-backed
+NOR bus mapping.
 
 ## Evidence and execution boundary
 
@@ -58,8 +76,11 @@ decimal `62248291`; it was not a different route. Raw `0xEF2F58` is unrelated
 to this target; its correct source is raw `0x6F2F58`.
 
 That stopped run does not establish execution of the newly exposed bodies or
-completion of the constructor sequence. Focused and native continuation results
-are recorded separately in [status](status.md).
+completion of the constructor sequence. Native016 subsequently records five
+original constructor entry/return pairs and the table/public return, with live
+ARRAY captured. Native019's later C000 saved-entry fetch stops before execution
+at `0x02EEF534`; it does not validate v2. Focused and native continuation
+results are recorded separately in [status](status.md).
 
 ## Bus and backend permissions
 
@@ -102,7 +123,7 @@ transaction. Both crossing directions retain a diagnostic and repair backing.
 The fixed mappings and hook object are host resources reconstructed by a fresh
 machine, with callbacks resolving through its current execute-view owner.
 Archives retain normal NOR mode/phase/pending state and the mapped page bytes;
-identity includes the separate execute policy. Before adoption, all four page
+identity includes the separate execute policy. Before adoption, all six page
 contents and mapping descriptors must match protected image backing. Modified
 saved code is rejected, rather than silently overwritten. Saving during an
 unflushed repair, host retry or unfinished common device transaction is rejected.
@@ -112,6 +133,16 @@ or noncanonical image objects are rehashed. Protected-sector deltas and changed
 instruction bytes are rejected. Reset reconstructs these views while the existing
 storage contract alone retains committed user-data sectors. Non-ARRAY saved
 states remain subject to the strict read/fetch guard on continuation.
+
+V2 has the same repair, transaction ownership and protected-data contract while
+adding the exact ARMv4T instruction-state boundaries in
+[lower-worker](lower-worker.md). Its changed policy rejects v1 states. The v2 focused
+selection passes across two batches. Original-reset020 independently reaches
+the worker entry, Thumb-to-ARM bridge, original upper zero-return stub and
+initializer return. Its following readiness return and queue wait are not
+observed; the whole run fails at the next unsupported zero-copy caller. These
+results remain separate from earlier v1 coverage; full regressions remain
+deferred.
 
 This is a bounded mapping/backend integration policy, not a physical flash clock,
 new hardware alias or completed Home/game/settings milestone.

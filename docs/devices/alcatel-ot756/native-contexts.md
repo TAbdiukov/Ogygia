@@ -792,3 +792,73 @@ repair/retry state is empty. The native128×160 logo PNG retains SHA-256
 Artifacts are ignored under`m3-context-observation-019/`. Component acceptance
 is limited to the two owned fields and native checked/helper returns. Home,
 games, durable settings, full regressions and current packaging remain unpassed.
+
+## Original-reset observation 020
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** unchanged final
+executable/test fingerprint
+`709e756a471d4d129d5e7b6fbe12b2df26e93c6dc3d65ba941a6a9276d2723ad`
+continues original reset with fresh writable NOR, startup source16/contact and
+32 explicit virtual ticks per returned opportunity. The
+[protected C000 view](lower-worker.md) supplies original NOR bytes in the exact
+listed Thumb/ARM states. Native task allocation, queueing, switching, resources
+and application/service instructions execute normally; no task/service return
+is installed by the host.
+
+The prior019 boundary is now crossed natively. Original task record5 selects
+odd entry02EEF535, selectorC000; profile record26 reserves stack
+[031553B8,03156358). TCB1BFC's native trampoline reaches02EEF534 with
+SP03156350/LR03B80EF3. The pre-entry candidate is separate from02EEF536,
+which proves the original PUSH retired and SP became03156348. The original
+BL enters02EEF4A2, then02EF303C executes Thumb `BX PC` and reaches ARM
+02EF3040. The ARM literal load retires at02EF3044 with ip03B7BEED; its
+original BX reaches upper Thumb03B7BEEC. Native `MOVS r0,0` retires before
+03B7BEEE and returns through original BX to02EEF4A8. Its condition flags
+come from that native instruction, not a host successful-result override.
+The original initializer POP returns to02EEF53A with SP03156348. Each of
+these ten guarded observations occurs once, with original identity/state/route.
+
+The next original readiness call does not return in020. Group/context return,
+queue-loop entry and copied native receive/wait boundaries are also unobserved.
+The completed initializer is therefore a narrower result than a completed
+worker start-to-wait route. Binary identification of the remaining closure is
+not runtime coverage; no callback, queue result, readiness value or wakeup is
+forced to make progress.
+
+The observer records37 distinct initialized new TCBs and37 direct runnable
+publications. Native ready-list activity produces71 entry observations,
+one head-link and70 tail-link stores; these are not71 tasks. There are36
+public creator returns, seven selectors and nine switch/current-publication/
+ARM save-restore/trampoline/saved-entry-loaded paths. **Nine distinct saved
+entries execute and each has a separately observed following instruction.**
+The observer admits each first entry only once; later visits are not counted
+as new starts. No noninitial saved-frame resume event is recorded, nor is any
+IRQ/wakeup causality inferred. The initial creator remains unfinished.
+
+All672 detailed events fit below the1024-event cap, with zero observer errors.
+The earlier five constructor returns, native RAM copy, four hash finalizers/
+80 digest STRBs, four transforms/loader return and both owned copied-data
+returns recur. No generated-RAM veneer/entry/next instruction is observed.
+Native pending-list publication remains absent and natural IRQ entries/causes
+are0; M3 remains partial. The ordinary CLI manifest's generic
+no-task-dispatch-pass limitation remains archived unchanged; the passive
+observer establishes only these scoped entries and initializer return.
+
+The next strict stop is the original copied copy8 veneer:
+`PC=0x10E8E`, `LR=0x15D2B`, `SP=0x03158CE8`, `CPSR=0x33`, Thumb SVC;
+`r0=0x0300E4B4`, `r1=0x0304F4A0`, `r2=0`, `r3=0x0400E769`.
+This caller's zero-count contract is unproved. No import effect/return is
+supplied, and the128-byte terminal frame is labeled incomplete ABI. It does
+not authorize another zero-count exception or establish a resource/task owner.
+
+Overall020 is **FAIL**, exit1, after22,079 returned quanta /22,080,000 requested
+instructions /8,475,057 pre-instruction entries; completed instructions are
+unmeasured. Memory imports total16,228 calls/324,460 bytes with12,680 NOR-source
+candidates. Fresh writable NOR has0 completed operations, no pending operation
+or saved delta; protected-view repair/retry is empty. The native128×160 logo PNG
+retains SHA-256
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+Ignored artifacts are under `m3-context-observation-020/`; the separate component
+acceptance covers C000 entry, original interworking/zero-return instructions
+and initializer return only. Readiness/wait/resumption, Home, games, durable
+settings, full regressions and current packaging acceptance remain unpassed.

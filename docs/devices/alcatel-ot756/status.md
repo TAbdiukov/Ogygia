@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Run019 completes the two owned resource-field imports and their native checked/helper returns after the copy/hash/transform loader. It observes34 initialized contexts,65 ready-queue entries,33 creator returns, seven switch/restore/trampoline paths and six executed saved entries with following instructions. The seventh loaded target02EEF534 is rejected before execution. No natural IRQ, task wake/resumption or generated-RAM entry is observed. All606 events are retained with zero observer errors. |
+| M3 | PARTIAL / BLOCKED | Run020 executes the C000 lower-NOR entry, original Thumb/ARM bridge and upper zero-return stub, then returns from its native initializer. It observes37 initialized contexts,71 ready-queue entries,36 creator returns and nine switch/restore/trampoline/saved-entry-plus-next paths. Readiness return/wait and noninitial resume remain unobserved. No natural IRQ, task wake/resumption or generated-RAM entry is observed. All672 events are retained with zero observer errors; a new zero-count import remains strict. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 wake/resume acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -20,6 +20,57 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Protected C000 worker and ARMv4T interworking checkpoint
+
+The [lower-worker contract](lower-worker.md) extends the protected NOR view to
+57 Thumb/21 ARM intervals in six exact pages. Original ARM bridge instructions,
+upper native service bodies, vtable leaves and initializer code execute without
+host return/task/queue replacement. Literal words, padding, nonempty payload
+handlers, status2 recursion and unrelated workers stay nonexecutable. NOR
+commands retain their original protection and repair/retry ownership.
+
+The exact commands are in [focused validation](lower-worker.md#focused-validation-and-fixture-only-repair).
+The first risk-selected batch is **250 passed, one failed, zero skipped**,
+209.85s, on unchanged fingerprint
+`32716936ec14792bc7473407397d986bf48c554d63d49f4a18a07108ba1e871c`.
+The synthetic interval guard helper sets Thumb CPSR before writing an even PC;
+the latter changes the engine context back to ARM. Production permissions,
+actual original interworking/retry/state and all existing selected cases pass.
+A test-only correction restores final CPSR after PC; all15 affected cases pass,
+zero skips,4.00s, on unchanged final fingerprint
+`709e756a471d4d129d5e7b6fbe12b2df26e93c6dc3d65ba941a6a9276d2723ad`.
+Only the new test helper changes; all recorded production/legacy hashes match.
+The **current251 selected cases pass across both batches**, not a single251-pass
+invocation or full regression. Original failure/log/XML remain preserved.
+
+Independent original-reset020 on the final fingerprint records C000's
+pre-PUSH candidate, retired PUSH, initializer entry, Thumb bridge, ARM entry,
+retired ARM literal load, original upper Thumb stub, retired MOVS0, native
+stub return and initializer POP return. Every boundary occurs once. C000
+readiness return, group/context returns, queue-loop entry and native wait are
+not observed; initializer completion does not establish them.
+
+There are37 initialized/runnable new contexts,71 ready-queue entries (one
+head/70 tail links),36 public creator returns and seven selectors. All nine
+switch/save/restore/trampoline/loaded-entry paths have distinct executed saved
+entries and following instructions. No repeat entry visit is counted as another
+first task start; no noninitial resume is recorded. The first creator remains
+unfinished. All672 events fit below1024 with zero observer errors. Natural
+IRQ entries/causes remain0; pending-list publication and generated-RAM execution
+are absent. M3 stays partial.
+
+Whole020 is **FAIL**, exit1, at a guarded count0 copy8 import:
+`PC=0x10E8E`, `LR=0x15D2B`, `SP=0x03158CE8`, `CPSR=0x33` (Thumb SVC),
+destination `0x0300E4B4`, source `0x0304F4A0`, `r2=0`, `r3=0x0400E769`.
+The current caller's zero-copy contract is unproved and stays rejected.
+The128-byte terminal frame is incomplete ABI evidence. Work is22,079 returned
+quanta /22,080,000 requested instructions /8,475,057 pre-instruction entries;
+imports16,228 calls/324,460 bytes, NOR-source candidates12,680. Fresh writable
+NOR has no completed/pending operation or delta, and protected-view repair/retry
+is empty. The native128×160 logo is unchanged. See
+[the native020 observations](native-contexts.md#original-reset-observation-020).
+Full regressions remain deferred by the user; current packaging is NOT_RUN.
 
 ## Two copied initialized-data fields checkpoint
 

@@ -1,4 +1,4 @@
-"""Bounded original Thumb code in protected lower NOR, with bus-owned stores."""
+"""Bounded original ARMv4T code in protected lower NOR, with bus-owned stores."""
 from hashlib import sha256
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
@@ -9,12 +9,93 @@ from phoneemu.memory import MemoryRegion
 from .firmware import IMAGE_SHA256
 from .flash import BASE, BANK_SIZE, SECTOR_COUNT, VOLUME_END, NorFlash
 
-POLICY = 'ot756-protected-nor-thumb-idle-array-retry-v1'
-CODE_RANGES = ((0x02EEEB34, 0x02EEEB62), (0x02EEFAA8, 0x02EEFACC),
-               (0x02EF111C, 0x02EF1170), (0x02EF2F58, 0x02EF2F6A),
-               (0x02EF2F70, 0x02EF2F72), (0x02EF2F74, 0x02EF2F76),
-               (0x02EF2F78, 0x02EF2F86), (0x02EF2F8C, 0x02EF2F8E))
-PAGES = (0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000)
+POLICY = 'ot756-protected-nor-c000-interworking-idle-array-retry-v2'
+# Original lower constructors plus the C000 startup/empty-queue closure.
+# Recursive status-2 cleanup and application payload targets stay unlisted.
+CODE_RANGES = (
+    (0x02ED1A34, 0x02ED1A38),
+    (0x02ED1A64, 0x02ED1A68),
+    (0x02ED1A84, 0x02ED1A88),
+    (0x02ED1A94, 0x02ED1A98),
+    (0x02ED1AA4, 0x02ED1AA8),
+    (0x02ED1AD4, 0x02ED1AD8),
+    (0x02ED1AE4, 0x02ED1AE8),
+    (0x02ED1AF4, 0x02ED1AF8),
+    (0x02ED1BAC, 0x02ED1BB0),
+    (0x02ED1CB4, 0x02ED1CB8),
+    (0x02ED1D5C, 0x02ED1D60),
+    (0x02EEE994, 0x02EEE9B2),
+    (0x02EEE9B2, 0x02EEEA28),
+    (0x02EEEA28, 0x02EEEA4C),
+    (0x02EEEA4C, 0x02EEEA88),
+    (0x02EEEA88, 0x02EEEAF2),
+    (0x02EEEB34, 0x02EEEB62),
+    (0x02EEEB62, 0x02EEEB88),
+    (0x02EEEB88, 0x02EEEBE6),
+    (0x02EEF306, 0x02EEF310),
+    (0x02EEF310, 0x02EEF350),
+    (0x02EEF350, 0x02EEF378),
+    (0x02EEF39A, 0x02EEF3BC),
+    (0x02EEF3C2, 0x02EEF3EE),
+    (0x02EEF484, 0x02EEF4A2),
+    (0x02EEF4A2, 0x02EEF534),
+    (0x02EEF534, 0x02EEF57E),
+    (0x02EEF5B4, 0x02EEF5E8),
+    (0x02EEF61A, 0x02EEF65A),
+    (0x02EEF65A, 0x02EEF698),
+    (0x02EEF76A, 0x02EEF79E),
+    (0x02EEFAA8, 0x02EEFACC),
+    (0x02EEFADC, 0x02EEFAE8),
+    (0x02EEFB3C, 0x02EEFB56),
+    (0x02EEFB56, 0x02EEFB6C),
+    (0x02EEFB6C, 0x02EEFB86),
+    (0x02EEFDEC, 0x02EEFE00),
+    (0x02EEFE24, 0x02EEFE46),
+    (0x02EF111C, 0x02EF1170),
+    (0x02EF2F58, 0x02EF2F6A),
+    (0x02EF2F70, 0x02EF2F72),
+    (0x02EF2F74, 0x02EF2F76),
+    (0x02EF2F78, 0x02EF2F86),
+    (0x02EF2F8C, 0x02EF2F8E),
+    (0x02EF2FFC, 0x02EF3000),
+    (0x02EF300C, 0x02EF3010),
+    (0x02EF302C, 0x02EF3030),
+    (0x02EF303C, 0x02EF3040),
+    (0x02EF304C, 0x02EF3050),
+    (0x02EF305C, 0x02EF3060),
+    (0x02EF306C, 0x02EF3070),
+    (0x02EF307C, 0x02EF3080),
+    (0x02EF308C, 0x02EF3090),
+    (0x02EF309C, 0x02EF30A0),
+    (0x02EF33EC, 0x02EF33F0),
+    (0x02EF33F0, 0x02EF33F2),
+    (0x02EF33F4, 0x02EF33F6),
+)
+# Each bridge has Thumb BX PC/NOP, these two ARM instructions, then data.
+ARM_CODE_RANGES = (
+    (0x02ED1A38, 0x02ED1A40),
+    (0x02ED1A68, 0x02ED1A70),
+    (0x02ED1A88, 0x02ED1A90),
+    (0x02ED1A98, 0x02ED1AA0),
+    (0x02ED1AA8, 0x02ED1AB0),
+    (0x02ED1AD8, 0x02ED1AE0),
+    (0x02ED1AE8, 0x02ED1AF0),
+    (0x02ED1AF8, 0x02ED1B00),
+    (0x02ED1BB0, 0x02ED1BB8),
+    (0x02ED1CB8, 0x02ED1CC0),
+    (0x02ED1D60, 0x02ED1D68),
+    (0x02EF3000, 0x02EF3008),
+    (0x02EF3010, 0x02EF3018),
+    (0x02EF3030, 0x02EF3038),
+    (0x02EF3040, 0x02EF3048),
+    (0x02EF3050, 0x02EF3058),
+    (0x02EF3060, 0x02EF3068),
+    (0x02EF3070, 0x02EF3078),
+    (0x02EF3080, 0x02EF3088),
+    (0x02EF3090, 0x02EF3098),
+    (0x02EF30A0, 0x02EF30A8),
+)
+PAGES = (0x02ED1000, 0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
 PAGE_SIZE = 0x1000
 
 
@@ -170,12 +251,21 @@ class FlashExecute:
         try:
             self._idle()
             c = self.machine.context()
-            if (c['state'] != 'Thumb' or c['mode'] != 0x13 or width not in (2, 4) or address & 1
-                    or not any(start <= address and address+width <= end for start, end in CODE_RANGES)):
+            if c['state'] == 'Thumb':
+                ranges = CODE_RANGES
+                valid_width_alignment = width in (2, 4) and not address & 1
+            elif c['state'] == 'ARM':
+                ranges = ARM_CODE_RANGES
+                valid_width_alignment = width == 4 and not address & 3
+            else:
+                ranges = ()
+                valid_width_alignment = False
+            if (c['mode'] != 0x13 or not valid_width_alignment
+                    or not any(start <= address and address+width <= end for start, end in ranges)):
                 self._fail(f'unverified code/state/width at {address:#x} width={width}')
             if self._pending or self._retry is not None:
                 self._fail('fetch precedes restoration/retry retirement')
-            for start, end in CODE_RANGES:
+            for start, end in CODE_RANGES + ARM_CODE_RANGES:
                 if self.machine.read(start, end-start) != self.flash._baseline[start-BASE:end-BASE]:
                     self._fail('original protected instruction bytes changed')
         except Trap as error:
@@ -258,6 +348,7 @@ class FlashExecute:
                 raise ValueError('OT756 protected NOR execute view bytes/mapping were modified')
 
     def summary(self):
-        return dict(policy=POLICY, code_ranges=[list(span) for span in CODE_RANGES], pages=list(PAGES),
+        return dict(policy=POLICY, code_ranges=[list(span) for span in CODE_RANGES],
+                    arm_code_ranges=[list(span) for span in ARM_CODE_RANGES], pages=list(PAGES),
                     queued_repairs=len(self._pending), retry_pending=self._retry is not None,
-                    coverage='original protected Thumb/SVC instructions in idle ARRAY; backend command writes are not RAM')
+                    coverage='original listed ARM/Thumb SVC instructions in idle ARRAY; backend command writes are not RAM')
