@@ -227,6 +227,46 @@
       "source": "rom-library.md; native-contexts.md; ignored hle-investigation/zero-copy-table-routes/evidence.json and m3-context-observation-002 manifests",
       "runtime_context": "Original03B729F6 unconditionally copies4*N from record pointer; N0/sourceFFFFFFFF matches guarded frame allocation. Later03B72A38 reaches10E8E/LR03B72A3D/SP291C/CPSR33,r0030025D4,r1030025D0,r20 after2493quanta/2423059entries. Only bootstrapTCB publication observed before stop.",
       "limitations": "Policyv3 implements only first sentinel zero no-op; append/deletion suffix routes are not implemented at this checkpoint. No zero-length data/cache transaction, native allocator replacement or generic successful getter. M2/M3 remain incomplete."
+    },
+    {
+      "claim": "Native keypad tables contain24 non-FF logical codes; periodic masks select15 of25 matrix positions, and numeric conversion maps00..09/0A/0B to digits/star/hash",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY",
+      "source": "keypad-evidence.md; ignored hle-investigation/keypad-routes/binary-evidence.json",
+      "runtime_context": "Hash-checked original drive/mask/key bytes at rawB86F88..B86FAB; native conversions independently match numeric codes. No additional guest execution or input route was exercised.",
+      "limitations": "Physical numeric labels are STRONG INFERENCE; direction, OK/Menu and startup17 labels remain UNKNOWN or TENTATIVE. Native conversion atE4F274 contains duplicate18 entries; first-match chooses0C, not0F. Source2 status acknowledgement remains UNKNOWN and unimplemented; static evidence does not pass interactive M5."
+    },
+    {
+      "claim": "Native table callers require zero-byte appends/deletions and opposite overlapping suffix moves; live allocator metadata bounds the virtual copy exceptions",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; CONTROLLED_NATIVE_ROUTINE_FIXTURE_WITH_HLE",
+      "source": "rom-library.md; tests/test_ot756_rom_library.py; tests/test_ot756_table_native.py; ignored zero-copy-table-routes reports",
+      "runtime_context": "Original routine03B72978 calls03B72A38/03B72A8A for insertion/deletion. Immutable profile03B83F1C defines28 classes and exact slots; native allocator/free set/clear allocated header bit0.176 controlled import cases pass. Independent whole native routine fixture observes genuine heap publication, then native allocation, both overlap directions, zero routes, growth, publication and cleanup;1case passes.",
+      "limitations": "Overlap-safe byte copying for these two callers is STRONG INFERENCE from required source preservation; unavailable target body/name remain UNKNOWN. Synthetic record/arguments/stack/manual entry in whole-routine fixture do not establish boot or dispatch. Status0, preserved scratch registers and the bounded copy implementation are virtual policy."
+    },
+    {
+      "claim": "Original reset under table-copy policyv4 proceeds through native NOR directory scanning beyond the previous strict zero-append stop",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE",
+      "source": "status.md; native-contexts.md; ignored m3-context-observation-003 manifests",
+      "runtime_context": "Fingerprint51d85577d6cea212df72de1a364036947c64ee3080837da8e31180aacd33ec14 unchanged; fresh writableNOR, source16/contactheld/32virtualticks;10000quanta/10000000requested/3561120entries,7507helpercalls177643bytes. FinalPC13AAE/LR13AAF/SP2934/CPSR33; last8byte source029C0278 advances through logicalblock24 record79.",
+      "limitations": "BUDGET_EXHAUSTED exit2, not completed boot. Bootstrap publication only; no regular created frame, enqueue, dispatch, IRQ or completed NOR operation. Native startup logo repeats under virtual LCD policy; Home/settings/gameplay remain unverified. Full regression deferred by user."
+    },
+    {
+      "claim": "Host-only immutable backing proof caching preserves the observed original-reset prefix while removing repeated full-image checks",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "FIXTURE; NATIVE_RUN_WITH_HLE; OBSERVED_STATE_PREFIX_COMPARISON",
+      "source": "rom-library.md; status.md; ignored cache-design and m3-context-observation-004/prefix-comparison.json",
+      "runtime_context": "Cached treea195d9675584e4aa0e0108b133dfb9d606b9a2cdc7d95a33af1c2a5b2a4c25bd passes197import cases and1whole-native tablecase. At10000quanta the new original-reset run matches003 guest summary fields andlogicalRGB SHA d226b6c87d935d3809bd83b28eb3a6560b8c0066e80209652a251601b84b6772; it then continues ordinary execution on the same live machine.",
+      "limitations": "Reference003 has no fullRAM or complete banked-state hash; this is observed-state prefix agreement, not full-state equivalence or boot acceptance. Cache is excluded from state and pins immutable object identity; live code/allocation/transaction guards remain per call."
+    },
+    {
+      "claim": "The enlarged original-reset continuation reaches a new strict halfword configuration read at0600E810",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE",
+      "source": "status.md; native-contexts.md; ignored m3-context-observation-004 manifests",
+      "runtime_context": "Same frozena195tree before/after; prefix comparisonPASS then17966quanta/17966000requested/5076336entries.15160memory imports/236400bytes,12341NORsource candidates. NativeThumbSVC read0600E810 width2 at03B24E1E/LR03B24E1D/SP2A2C/CPSR40000033; exit1.",
+      "limitations": "DiagnosticFAIL, not completedM2/M3. OnlybootstrapTCB publication observed, no regular frames/enqueue/dispatch/IRQ, and no completed or pendingNOR operation. StartupLCD capture remains the native logo; Home, settings durability and applications remain unverified."
     }
   ]
 }

@@ -182,6 +182,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Bounded serial and board configuration](serial-evidence.md).
 - [Additional native configuration and LCD dependencies](board-config.md).
 - [Native startup-contact admission and cold OFF](startup-inputs.md).
+- [Binary keypad matrix, numeric codes and unresolved IRQ routing](keypad-evidence.md).
 - [Milestones, tests and current blocker](status.md).
 - [Shared device contracts](../../shared/device-contracts.md).
 - [Shared CPU limits](../../shared/cpu-backend.md).

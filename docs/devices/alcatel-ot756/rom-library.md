@@ -9,7 +9,7 @@ installed. This model-owned HLE supplies three bounded memory contracts inferred
 from original callers. Missing imported instructions do not execute.
 
 `ot756.rom_library.RomLibrary` implements policy
-`ot756-memory-imports-thumb-status-nor-array-zero-v3`. Profile setting `rom_library_hle` defaults
+`ot756-memory-imports-thumb-status-nor-array-tablecopy-v4`. Profile setting `rom_library_hle` defaults
 to `true`; setting it to `false` restores the strict missing-target stop. The
 policy and setting form part of OT-756 state compatibility.
 
@@ -22,7 +22,7 @@ below are instruction addresses; original Thumb pointers have bit zero set.
 
 | Imported Thumb target | Copied entry / raw source | Implemented contract |
 | --- | --- | --- |
-| `0x0400E768` | `0x10E8C` / `0xFD03E8` | Copy `r2` bytes from `r1` to `r0`; return status zero. Overlapping byte ranges are rejected. |
+| `0x0400E768` | `0x10E8C` / `0xFD03E8` | Copy `r2` bytes from `r1` to `r0`; return status zero. Only two guarded native table callers admit byte overlap. |
 | `0x0400EC10` | `0x10E98` / `0xFD03F4` | Fill `r2` bytes at `r0` with byte `r1`; return status zero. Values above `0xFF` are rejected. |
 | `0x0400ECE0` | `0x10EA4` / `0xFD0400` | Move **`2*r2` bytes** from `r1` to `r0`, preserving overlapping source content; return status zero. Source and destination must be halfword aligned. |
 
@@ -67,21 +67,42 @@ Aligned SP must have bounded ordinary writable RAM backing.
 
 The complete destination must lie in ordinary writable RAM. Every native copied
 span and the word at active SP are excluded from destination writes. Sources
-must be bounded ordinary RAM or verified upper ROM. MMIO, NOR command/status
-traffic and other apertures are excluded. Address/count wrapping, unsupported
+must be bounded ordinary RAM, verified upper ROM or the separately guarded
+idle NOR ARRAY source below. MMIO, NOR command/status traffic and other
+apertures are excluded. Address/count wrapping, unsupported
 alignment, modified veneers and foreign callers fail diagnostically. A genuine
 halfword-copy caller at `0x03B5FBFE` uses source `0x0600F804`; that requires a
 separately established device contract and cannot bypass the bus through HLE.
 
 All guards are checked before mutation and checked again at completion. Copy
-operations snapshot the source before writing, preserving halfword overlap;
+operations snapshot the source before writing, preserving halfword overlap and
+the two individually guarded native table shifts described below;
 executable RAM writes use the shared translation-invalidation facility.
 Returning zero while preserving other registers, flags and banked state is
 conservative **virtual policy**. Physical scratch-register changes, flag effects,
 failure statuses and timing remain **UNKNOWN**. Zero-count calls are rejected
-except for the individually guarded table-growth caller described below.
+except for the three individually guarded native table routes described below.
 No clock calibration, IRQ-gate
 effect or scheduler operation is attributed to these imports.
+
+The image proof is cached only for the canonical immutable raw `FirmwareImage`.
+After its full SHA-256 check, the helper pins the image and original `data`/
+`file_data` byte objects. Every later call verifies those identities; replacing
+the owner or either backing, even with byte-identical data, fails. Mutable,
+subclass and test-image objects still hash their actual raw bytes for each
+preparation/completion. The first NOR source also verifies its immutable
+baseline against the image and pins that baseline and owner. Live NOR mode,
+phase, pending work, device transaction and image-identity fields are checked
+on every use; committed deltas are still read through the live NOR endpoint.
+Code identity, CPU context, extents and allocation metadata are never cached.
+
+This cache contains host verification references only, in the excluded
+`firmware` field. Save states omit it; restoration and reset rebuild the proof
+lazily. It changes neither guest operations nor virtual time nor the serialized
+guest format, so the memory-service policy remains v4. The cached implementation
+passes **197 focused tests**, including all previous 176 cases and 21 cache cases;
+the whole native table fixture also passes on that cached tree. The larger
+original-reset run's observed-state prefix comparison is recorded in [status](status.md).
 
 ## Observed continuation and remaining imports
 
@@ -118,17 +139,133 @@ pointer, and destination from its allocation result at `[SP+4]`. It issues the
 copy unconditionally, then skips freeing the sentinel and publishes the new
 pointer itself. This caller does not consume the helper's return value.
 
-Policy v3 permits a zero-byte no-op only for this exact original caller and
-sentinel. It verifies the complete routine and literals, a bounded aligned
-native record containing pointer `0xFFFFFFFF` and count zero, a bounded stack
-frame whose allocation cell equals the destination, and the existing RAM/code
-lifetime guards. The no-op accesses neither source nor destination data and
-does not invoke a zero-length memory read, write or cache invalidation. Status
-zero and register preservation remain **virtual policy**; allocation and pointer
-publication execute as native instructions. All other zero-count calls remain
-unsupported. Its zero-byte history record is accepted only for this original
-caller/sentinel relationship; later native record updates do not invalidate
-that historical event. Controlled tests are distinct from the native reset run.
+The initial v3 policy admitted only that sentinel route. Policy v4 also covers
+the same original routine's insertion-suffix call at `0x03B72A38` and
+deletion-suffix call at `0x03B72A8A`. Both target the identical byte-copy bridge.
+It still rejects unrelated zero-count calls and unproved byte-overlap callers.
+
+**CONFIRMED — BINARY:** for native count `N` at owner record `+0x4`, an insertion
+at index `i` copies `4*(N-i)` bytes from the selected cursor to cursor `+0x4`.
+A deletion copies `4*(N-i-1)` bytes from cursor `+0x4` to the selected cursor.
+Appending or deleting the last entry therefore issues a zero-byte copy.
+When either suffix contains at least two entries, these are real overlapping
+ranges in opposite directions. Preserving the original suffix is a
+**STRONG INFERENCE — BINARY** from those native callers. The unavailable export's
+name, body and overlap behavior for other callers remain **UNKNOWN**.
+
+Before any of these exceptions, the assist verifies the complete original
+routine, aligned bounded owner record, complete `0x28`-byte active frame and
+operation argument at `[SP+0x24]`. It checks the exact source/destination/count
+and retained cursor/key relationships. Insertion's `[SP+0x4]` is either the
+native allocation output after growth or the original key argument when an
+existing allocation has enough capacity. `[SP+0x8]` remains the native old-capacity
+scratch, which can differ from the replacement allocation's capacity.
+The deletion cursor's original `r3` is overwritten by the copied import veneer;
+the HLE guard derives that cursor from the source/destination and owner record.
+
+The no-op performs no payload write, zero-length read, device transaction or
+cache invalidation. It reads only bounded code and ownership metadata; a
+zero argument may coincide with an allocation's shared trailer, which is still
+checked as metadata. Positive table overlaps snapshot the validated source
+before a bounded write. Native allocation, free, sorting, pointer publication,
+entry fields and count updates execute as original instructions. Status zero
+and register/flag preservation remain **virtual policy**. These callers overwrite
+the return value before using it, so their immediate path does not distinguish
+synthetic status zero from one; other independent callers establish zero success.
+
+## Native allocator ownership for table-copy exceptions
+
+**CONFIRMED — BINARY:** original query `0x03B7CE88` and initializer
+`0x03B7CFE8` establish a four-byte block header, shared following header, and
+20-byte class descriptor with capacity at `+0x8` and profile owner at `+0x10`.
+The immutable profile at `0x03B83F1C` describes 28 classes, metadata base
+`0x03002324`, total extent `0x12CB84`, capacities at `0x03B83E90`, and block
+counts at `0x03B83F00`. Native initialization computes pool end `0x0312EEA8`.
+Class descriptors precede the blocks; each slot occupies `capacity+0x4` bytes.
+The payload's trailer at `payload+capacity` is the next block/class header,
+or terminal header with class index 28. Its allocation bit belongs to that
+following block and is checked independently.
+
+These new ownership guards use the same hash-checked raw image and explicit
+scatter mapping as the [reset evidence](reset-evidence.md). There is no container
+offset or physical alias inferred from the C label. All ends below are exclusive.
+
+| Raw file interval | Container | Supplied C label | Runtime interval | State | Backing / permissions | Lifetime |
+| --- | --- | --- | --- | --- | --- | --- |
+| `[0xFDAA44,0xFDAAE8)` | None | `sub_30FDAA44` | `[0x1B4E8,0x1B58C)` | Thumb | Native copied RAM, `rwx` | Native `0xD0C8 ← raw 0xFCC624` copy; active remap and current bytes required |
+| `[0xFDAAFC,0xFDAB94)` | None | `sub_30FDAAFC` | `[0x1B5A0,0x1B638)` | Thumb | Native copied RAM, `rwx` | Same individual native copy; active remap and current bytes required |
+| `[0xB7CE88,0xB7CEE0)` | None | `sub_30B7CE88` | `[0x03B7CE88,0x03B7CEE0)` | Thumb | Original upper ROM, `rx` | Supported image mapping |
+| `[0xB7CFE8,0xB7D0D0)` | None | `sub_30B7CFE8` | `[0x03B7CFE8,0x03B7D0D0)` | Thumb | Original upper ROM, `rx` | Supported image mapping |
+| `[0xB83E90,0xB83F4C)` | None | Data; no function label | `[0x03B83E90,0x03B83F4C)` | Data | Original class arrays/profile/list, `rx` backing | Supported image mapping |
+
+The guarded code spans include their bounded literals. Header, descriptor and
+table contents remain mutable native RAM and are validated separately; static
+code identity does not stand in for live allocation ownership.
+
+The copied native allocator at `0x1B4E8` sets header bit zero at `0x1B580`;
+the copied free routine at `0x1B5A0` clears it at `0x1B5D4`. The query's masked
+`0x3BAA` XOR tag alone would accept free blocks, so the HLE ownership guard
+also requires the current allocation bit. It derives an exact slot from the
+hash-checked external profile and verifies live pool bounds, class-table pointer,
+descriptor capacity/profile/count fields, header class/tag, and shared trailer.
+This validates existing native objects; it creates no handle, allocation or
+factory record. The full allocated payload must exclude the owner record,
+complete active frame and live copied code, including unused allocation capacity.
+
+The first observed replacement table, `0x030025D0`, is class index 0, slot
+index 6, with capacity 16. A new object cannot pass merely because
+an arbitrary stack word claims that size. Ownership is checked again at
+completion; freeing or redirecting the allocation after preparation fails
+before a payload write. Zero and overlap history records are limited to their
+exact caller/direction shapes. Later native owner/count changes do not rewrite
+historical events; state identity changes with policy v4.
+
+Pool initialization and the file service's heap handle are separate native
+boundaries. Original `0x03B354AA` calls `0x03B7CEF4` at `0x03B354F0` with output
+`0x031615B0`. That wrapper requests the heap object through native selector 1
+and publishes its returned pointer at `0x03B7CF18`. The earlier LCD frame can
+therefore precede file-service handle publication; initialized pool descriptors
+alone do not establish that the whole table API is ready to call.
+
+The focused memory-import file passed **176 tests** with the supported external
+image configured. Cases cover both overlap directions, all three zero routes,
+growth across capacity classes, exact-capacity one-past arguments, unchanged
+payload/trailer on no-op, forged/free/redirected ownership, active-frame/owner
+exclusions, completion revalidation, and saved historical events after native
+owner changes. These controlled import fixtures construct allocator metadata;
+they do not establish native allocator initialization, whole-function execution,
+scheduler dispatch or boot. The exact command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_rom_library.py --junitxml=artifacts/devices/alcatel-ot756/hle-investigation/zero-copy-table-routes/focused.xml
+```
+
+Bounded original instruction/profile evidence and focused results remain ignored
+under `hle-investigation/zero-copy-table-routes/`. No full suite was run.
+
+**CONFIRMED — CONTROLLED NATIVE ROUTINE FIXTURE WITH HLE:** the separate
+`tests/test_ot756_table_native.py` case passed in 32.78 seconds. It observes
+original reset, LCD initialization, native publication of the heap profile and
+the first natural table entry before installing controlled arguments and an
+isolated stack. Native instructions then allocate, append, shift overlapping
+suffixes in both directions, grow to a larger class, publish pointers/counts,
+free the old allocation and clear/free the final table. It also exercises a
+full-capacity append whose zero-copy argument equals the shared trailer.
+No pool descriptor, allocation header or heap API pointer is manufactured.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -s -p no:faulthandler tests/test_ot756_table_native.py --junitxml=artifacts/devices/alcatel-ot756/hle-investigation/zero-copy-table-routes/native-fixture/verified.xml
+```
+
+The fixture's record, arguments, stack and return sentinel are synthetic;
+manual routine entry does not establish native boot completion, dispatch or
+Home. All NOR data/command/lock/commit fields remain unchanged while virtual
+device time advances normally. Earlier fixture attempts used the LCD boundary
+before heap publication, then incorrectly required idle NOR time not to advance;
+both setup corrections and failed results are preserved in the ignored report.
+Neither required a production change. JUnit copies are retained under
+`artifacts/shared/ot756-port/tablecopy-focused.xml` and
+`artifacts/shared/ot756-port/tablecopy-native-fixture.xml`.
 
 **CONFIRMED — CONTROLLED NATIVE_RUN UNDER HLE:** first-fill probes returning
 zero, one or the destination produced the same checked RAM and subsequent

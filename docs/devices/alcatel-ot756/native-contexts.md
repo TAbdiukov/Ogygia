@@ -179,3 +179,74 @@ Static instruction/span evidence is ignored under
 is `hle-investigation/observe_m3.py`. Neither is a runtime dependency. Context
 creation, dispatch, native IRQ/timer wake, Home and applications remain separate
 acceptance requirements; no scheduler HLE or guest-state injection is used.
+
+## Original-reset observation 003
+
+**CONFIRMED — NATIVE RUN WITH HLE:** `m3-context-observation-003/` starts
+from original reset with source `0x10`, a held startup contact, 32 virtual raw
+ticks per returned CPU opportunity and fresh writable NOR. Its executable/test
+fingerprint remains
+`51d85577d6cea212df72de1a364036947c64ee3080837da8e31180aacd33ec14`.
+The unchanged observer script has SHA-256
+`7d7e700b27156adb8d5d5be9166a4fd657867555103c0ea1659242f72559afc3`.
+
+This run exhausts its 10,000-quanta budget with exit 2 after 10,000,000
+requested instructions and 3,561,120 pre-instruction entries. Guarded imports
+complete 7,507 calls and 177,643 copied bytes. Only the bootstrap context
+publication is observed; no new context frame, enqueue, dispatch, trampoline,
+saved entry or native IRQ delivery is established. The same native startup
+image remains visible; this is neither Home nor a completed boot. No NOR write
+completes or remains pending, and no delta file is written.
+
+**CONFIRMED — BINARY AND NATIVE RUN:** the final PC `0x13AAE`, LR `0x13AAF`
+is the instruction after a completed eight-byte lower-NOR import in copied
+wrapper `[0x13A9C, 0x13AB8)`, backed by raw `[0xFD2FF8, 0xFD3014)`.
+The original next instruction is `MOVS r0,0`; this wrapper discards the import's
+status before returning. The last 31 imports advance by eight bytes through
+`0x029C0188` through `0x029C0278`, into stack destination `0x29B4`.
+Native scan registers identify logical block `0x18`, mapped physical block
+`0x0E`, and header index `0x4F`. A nonmonotonic physical block order follows the
+native logical-to-physical map; it does not by itself identify a loop defect.
+
+**CONFIRMED — BINARY:** the scan entered at `0x03B707A4` advances its header
+index at `0x03B710DE`, bounds it against `0x3FFF` slots at `0x03B710EA`, and
+terminates a block when `(header_byte_at_0x6 | 1) == 0xFF`. It advances the
+logical block at `0x03B71114` and compares against the descriptor's physical
+block count minus one at `0x03B71120`. The supplied native descriptor specifies
+`0x36` physical blocks of `0x20000` bytes. Static header/trailer metadata
+contains `0x35` valid logical blocks and 6,718 header reads including erased
+terminators. The observed position accounts for 3,316 of those reads, leaving
+3,402 in this pass. This bounded metadata analysis does not dump file payloads.
+
+**STRONG INFERENCE:** the final native scan is making finite progress; the
+captured tail does not indicate an HLE return-status or cursor loop defect.
+A larger bounded run is justified to finish this pass, but cannot establish
+what later firmware initialization requires. The trace retains only 100 import
+events, while the summary retains the last 32; neither is a complete import
+history. Ignored `fs-scan-analysis.json` records this distinction and the
+calculation. A future comparison at the same natural budget boundary can
+compare observable summaries and LCD RGB, but run 003 has no complete RAM or
+banked-register hash for a claim of full-state equivalence.
+
+## Original-reset observation 004
+
+The host-only immutable backing cache passes the comparison proposed above.
+On executable/test fingerprint
+`a195d9675584e4aa0e0108b133dfb9d606b9a2cdc7d95a33af1c2a5b2a4c25bd`,
+run 004 starts from original reset, captures the ordinary 10,000-quanta budget
+boundary, and matches run 003's observed summaries and logical RGB exactly.
+The comparison excludes CLI result/capture metadata and the isolated storage
+path; it makes no full-RAM or banked-state equivalence claim. No guest state or
+time is changed by capture. The same live machine then continues normally.
+
+At 17,966 quanta / 17,966,000 requested instructions / 5,076,336 entries,
+original Thumb SVC code reads halfword `0x0600E810` at `0x03B24E1E`,
+LR `0x03B24E1D`, SP `0x2A2C`, CPSR `0x40000033`. This new unimplemented
+transaction stops the run with diagnostic exit 1. The helper has completed
+15,160 calls / 236,400 bytes, with 12,341 NOR-source candidates observed.
+Only bootstrap-current publication is recorded; no regular context frame,
+enqueue, native dispatch, IRQ entry or observer error is observed. Fresh
+writable storage has no completed or pending NOR operation and no delta file.
+The native startup logo remains visible. Source fingerprints before/after
+match; no reset, manual PC entry or fixture is used between the prefix and stop.
+Full reports remain ignored under `m3-context-observation-004/`.

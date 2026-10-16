@@ -3,6 +3,7 @@ from collections import deque
 from copy import deepcopy
 from dataclasses import replace
 import json
+from types import SimpleNamespace
 import zipfile
 
 import pytest
@@ -11,8 +12,10 @@ from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_SPSR
 from ot756.machine import COPY_RANGES, MAIN_RAM_END, OT756Machine
 from ot756.flash import BASE as NOR_BASE, BANK_SIZE, NorFlash, SECTOR_SIZE
 from ot756.profile import OT756Profile
-from ot756.rom_library import NOR_SOURCE_READ_WIDTH, POLICY, ZERO_COPY_CALLER
+from ot756.rom_library import (NOR_SOURCE_READ_WIDTH, POLICY, ZERO_COPY_CALLER,
+                               INSERT_COPY_CALLER, DELETE_COPY_CALLER)
 from phoneemu.errors import Trap
+from phoneemu.firmware import FirmwareImage
 from phoneemu.savestates import export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
 
@@ -549,14 +552,81 @@ def test_nor_source_history_and_exact_owner_roundtrip_without_persistence(contro
         restored.rom_library.validate_state()
 
 
+def seed_table_pool(machine, table=0x030025D0):
+    """Construct original allocator metadata, not a successful allocation call."""
+    image = machine.firmware.data
+    classes, pool, pool_end = 28, 0x03002324, 0x0312EEA8
+    cursor = pool+classes*0x14
+    selected = None
+    for index in range(classes):
+        capacity = int.from_bytes(image[0xB83E90+index*4:0xB83E94+index*4], 'little')
+        quantity = image[0xB83F00+index]
+        if (cursor+4 <= table < cursor+quantity*(capacity+4)
+                and (table-cursor-4) % (capacity+4) == 0):
+            selected = index, capacity, quantity, (table-cursor-4)//(capacity+4)
+        cursor += quantity*(capacity+4)
+    assert cursor+4 == pool_end and selected is not None
+    index, capacity, quantity, slot = selected
+    descriptor = pool+index*0x14
+    machine.w32(0x03169D98, pool)
+    machine.w32(0x03169D9C, pool_end)
+    machine.w32(0x03169DA0+index*4, descriptor)
+    metadata = bytearray(0x14)
+    metadata[:3] = bytes((quantity, 1, 1))  # Native total/used/high-water.
+    metadata[8:12] = capacity.to_bytes(4, 'little')
+    metadata[16:20] = (0x03B83F1C).to_bytes(4, 'little')
+    machine.write(descriptor, metadata)
+    machine.write(table-4, (((index ^ 0x3BAA) & 0xFFFE) | 1).to_bytes(2, 'little')
+                  + index.to_bytes(2, 'little'))
+    next_index = index if slot+1 < quantity else index+1
+    machine.write(table+capacity, ((next_index ^ 0x3BAA) & 0xFFFE).to_bytes(2, 'little')
+                  + next_index.to_bytes(2, 'little'))
+    return dict(table=table, capacity=capacity, index=index, descriptor=descriptor,
+                quantity=quantity, slot=slot)
+
+
+def enter_table_copy(machine, operation='insert', entries=3, index=None,
+                     table=0x030025D0, growth=False):
+    """Controlled import boundary and original native table/frame ownership."""
+    if index is None:
+        index = entries if operation == 'insert' else entries-1
+    cursor = table+index*4
+    if operation == 'insert':
+        source, destination, count = cursor, cursor+4, 4*(entries-index)
+        caller, mode = INSERT_COPY_CALLER, 0
+    else:
+        source, destination, count = cursor+4, cursor, 4*(entries-index-1)
+        caller, mode = DELETE_COPY_CALLER, 1
+    site = enter(machine, 'copy8', destination=destination, source=source, count=count)
+    machine.cpu.set_reg(13, 0x291C)
+    machine.cpu.set_reg(14, caller+5)
+    machine.cpu.set_reg(4, 0x03042E58)
+    machine.cpu.set_reg(5, 7)
+    machine.cpu.set_reg(6, 7 if mode else 0x38)
+    machine.cpu.set_reg(7, 0x38 if mode else cursor)
+    machine.write(0x291C, bytes(0x28))
+    allocation = seed_table_pool(machine, table)
+    machine.write(table, bytes(range(allocation['capacity'])))
+    machine.write(0x03042E58, table.to_bytes(4, 'little')+entries.to_bytes(2, 'little'))
+    machine.w32(0x2920, table if growth else 7)
+    machine.w32(0x2924, 16 if growth else allocation['capacity'] if not mode else 0)
+    machine.w32(0x2940, mode)
+    # Empty first allocation follows the same original growth branch as reset.
+    if growth and entries == 0:
+        machine.w32(0x2924, 0)
+    return site, allocation
+
+
 def enter_zero_sentinel(machine, destination=0x030025D0):
     """Controlled original table-growth ABI; no allocation or boot claim."""
     site = enter(machine, 'copy8', destination=destination, source=0xFFFFFFFF, count=0)
     machine.cpu.set_reg(13, 0x291C)
     machine.cpu.set_reg(14, ZERO_COPY_CALLER+5)
     machine.cpu.set_reg(4, 0x03042E58)
+    machine.write(0x291C, bytes(0x28))  # Full native frame; insertion mode0.
     machine.write(0x03042E58, b'\xFF\xFF\xFF\xFF\x00\x00')
     machine.w32(0x2920, destination)
+    seed_table_pool(machine)
     return site
 
 
@@ -672,3 +742,374 @@ def test_zero_sentinel_history_survives_save_load_without_owning_future_record_c
     assert restored.rom_library.summary() == machine.rom_library.summary()
     assert restored.rom_library.bytes_written == 0 and restored.rom_library.calls == 1
     assert restored.rom_library.history[-1]['caller'] == ZERO_COPY_CALLER
+
+
+@pytest.mark.parametrize('operation,entries,table,growth', (
+    ('insert', 0, 0x030025D0, True),
+    ('insert', 3, 0x030025D0, False),
+    ('insert', 4, 0x03002F80, True),  # Capacity20, old capacity16.
+    ('delete', 1, 0x030025D0, False),
+    ('delete', 4, 0x030025D0, False),
+))
+def test_table_tail_zero_reads_only_ownership_metadata_and_preserves_payload_and_trailer(
+        controlled_library, monkeypatch, operation, entries, table, growth):
+    machine = controlled_library
+    site, allocation = enter_table_copy(machine, operation, entries, table=table, growth=growth)
+    capacity = allocation['capacity']
+    original_read = machine.read
+    before = original_read(table-4, capacity+8)
+    owner_before = original_read(0x03042E58, 6)
+    frame_before = original_read(0x291C, 0x28)
+    metadata_reads = []
+
+    def ownership_read(address, size):
+        assert size > 0
+        # A zero append's destination or delete's source can equal this shared
+        # trailer. It is read only as a complete allocation metadata header.
+        if table-4 <= address < table+capacity+4:
+            assert (address, size) in ((table-4, 4), (table+capacity, 4))
+            metadata_reads.append((address, size))
+        return original_read(address, size)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('zero table copy performed a payload/device/cache transaction')
+
+    monkeypatch.setattr(machine, 'read', ownership_read)
+    monkeypatch.setattr(machine.memory, 'write', forbidden)
+    monkeypatch.setattr(machine.memory, 'write_code', forbidden)
+    for name in ('read', 'write', 'advance', '_persist'):
+        monkeypatch.setattr(machine.flash, name, forbidden)
+    prepared = assert_success_preserves_call_state(machine, site)
+    assert prepared['size'] == prepared['count'] == 0
+    assert metadata_reads
+    assert original_read(table-4, capacity+8) == before
+    assert original_read(0x03042E58, 6) == owner_before
+    assert original_read(0x291C, 0x28) == frame_before
+    assert machine.rom_library.bytes_written == 0
+    machine.rom_library.validate_state()
+
+
+@pytest.mark.parametrize('operation,entries', (('insert', 3), ('delete', 4)))
+def test_only_original_table_callers_preserve_both_overlapping_suffix_directions(
+        controlled_library, operation, entries):
+    machine = controlled_library
+    site, allocation = enter_table_copy(machine, operation, entries, index=0)
+    table, capacity = allocation['table'], allocation['capacity']
+    initial = machine.read(table-4, capacity+8)
+    source, destination, count = [machine.cpu.reg(n) for n in (1, 0, 2)]
+    expected = bytearray(initial)
+    expected[destination-table+4:destination-table+4+count] = initial[source-table+4:source-table+4+count]
+    owner, frame = machine.read(0x03042E58, 6), machine.read(0x291C, 0x28)
+    prepared = assert_success_preserves_call_state(machine, site)
+    assert prepared['size'] == 12
+    assert machine.read(table-4, capacity+8) == expected
+    assert machine.read(0x03042E58, 6) == owner  # Native code owns count/publication.
+    assert machine.read(0x291C, 0x28) == frame
+    machine.rom_library.validate_state()
+
+
+@pytest.mark.parametrize('corruption', (
+    'mode', 'frame-key', 'scratch-pointer', 'scratch-wrong-capacity',
+    'cursor', 'source', 'destination', 'byte-count', 'record-count',
+    'free-header', 'header-tag', 'header-class', 'interior-slot',
+    'descriptor-pointer', 'descriptor-capacity', 'descriptor-owner',
+    'descriptor-quantity', 'descriptor-used', 'descriptor-highwater',
+    'pool-start', 'pool-end', 'trailer-tag', 'trailer-class',
+    'query-code', 'initializer-code', 'allocate-code', 'free-code', 'profile-code',
+))
+def test_table_overlap_rejects_unowned_records_frames_and_native_pool_metadata(
+        controlled_library, corruption):
+    machine = controlled_library
+    site, allocation = enter_table_copy(machine, 'insert', 3, index=0)
+    table, descriptor = allocation['table'], allocation['descriptor']
+    if corruption == 'mode': machine.w32(0x2940, 1)
+    elif corruption == 'frame-key': machine.w32(0x2920, 8)
+    elif corruption == 'scratch-pointer': machine.w32(0x2924, table)
+    elif corruption == 'scratch-wrong-capacity': machine.w32(0x2924, 20)
+    elif corruption == 'cursor': machine.cpu.set_reg(7, table+4)
+    elif corruption == 'source': machine.cpu.set_reg(1, table+4)
+    elif corruption == 'destination': machine.cpu.set_reg(0, table+8)
+    elif corruption == 'byte-count': machine.cpu.set_reg(2, 10)
+    elif corruption == 'record-count': machine.write(0x03042E5C, b'\x04\x00')
+    elif corruption == 'free-header': machine.write(table-4, b'\xAA\x3B')
+    elif corruption == 'header-tag': machine.write(table-4, b'\xAD\x3B')
+    elif corruption == 'header-class': machine.write(table-2, b'\x01\x00')
+    elif corruption == 'interior-slot':
+        machine.write(table, b'\xAB\x3B\x00\x00')
+        machine.w32(0x03042E58, table+4)
+        machine.cpu.set_reg(7, table+4)
+        machine.cpu.set_reg(1, table+4)
+        machine.cpu.set_reg(0, table+8)
+    elif corruption == 'descriptor-pointer': machine.w32(0x03169DA0, descriptor+0x14)
+    elif corruption == 'descriptor-capacity': machine.w32(descriptor+8, 20)
+    elif corruption == 'descriptor-owner': machine.w32(descriptor+16, 0x03B83F20)
+    elif corruption == 'descriptor-quantity': machine.write(descriptor, b'\x81')
+    elif corruption == 'descriptor-used': machine.write(descriptor+1, b'\x00')
+    elif corruption == 'descriptor-highwater': machine.write(descriptor+2, b'\x00')
+    elif corruption == 'pool-start': machine.w32(0x03169D98, 0x03002328)
+    elif corruption == 'pool-end': machine.w32(0x03169D9C, 0x0312EEAC)
+    elif corruption == 'trailer-tag': machine.write(table+16, b'\xAC\x3B')
+    elif corruption == 'trailer-class': machine.write(table+18, b'\x01\x00')
+    else:
+        address = {'query-code': 0x03B7CE90, 'initializer-code': 0x03B7D060,
+                   'allocate-code': 0x1B580, 'free-code': 0x1B5D4,
+                   'profile-code': 0x03B83E90}[corruption]
+        machine.write(address, bytes(value ^ 1 for value in machine.read(address, 2)))
+    before = architectural_state(machine), machine.read(table-4, 24), machine.flash.snapshot()
+    with pytest.raises(Trap, match='ROM HLE guard'):
+        machine.rom_library.prepare(site, 2)
+    assert (architectural_state(machine), machine.read(table-4, 24), machine.flash.snapshot()) == before
+    assert machine.rom_library.calls == 0
+
+
+@pytest.mark.parametrize('corruption', ('mode', 'key', 'cached-key', 'cached-halfword',
+                                      'scratch', 'entries', 'source', 'destination'))
+def test_delete_tail_zero_requires_native_mode_key_and_exact_tail_ownership(
+        controlled_library, corruption):
+    machine = controlled_library
+    site, allocation = enter_table_copy(machine, 'delete', 4)
+    table = allocation['table']
+    if corruption == 'mode': machine.w32(0x2940, 0)
+    elif corruption == 'key': machine.w32(0x2920, 8)
+    elif corruption == 'cached-key': machine.cpu.set_reg(6, 8)
+    elif corruption == 'cached-halfword': machine.cpu.set_reg(7, 0x10000)
+    elif corruption == 'scratch': machine.w32(0x2924, 16)
+    elif corruption == 'entries': machine.write(0x03042E5C, bytes(2))
+    elif corruption == 'source': machine.cpu.set_reg(1, table+12)
+    else: machine.cpu.set_reg(0, table+8)
+    with pytest.raises(Trap, match='ROM HLE guard'):
+        machine.rom_library.prepare(site, 2)
+    assert machine.rom_library.calls == 0
+
+
+@pytest.mark.parametrize('owner', ('record', 'frame'))
+def test_unused_allocation_capacity_cannot_own_record_or_full_active_frame(controlled_library, owner):
+    machine = controlled_library
+    site, allocation = enter_table_copy(machine, 'insert', 0, growth=True)
+    table = allocation['table']
+    if owner == 'record':
+        machine.cpu.set_reg(4, table+4)  # Outside required4, inside capacity16.
+        machine.write(table+4, table.to_bytes(4, 'little')+bytes(2))
+    else:
+        machine.cpu.set_reg(13, table+4)
+        machine.w32(table+8, table)
+        machine.w32(table+12, 0)
+        machine.w32(table+0x28, 0)
+    with pytest.raises(Trap, match='allocation overlaps live record/frame/code'):
+        machine.rom_library.prepare(site, 2)
+
+
+@pytest.mark.parametrize('table', (0x03002F6C, 0x03002F80))
+@pytest.mark.parametrize('next_allocated', (False, True))
+def test_slot_boundary_trailer_belongs_to_following_class_and_independent_allocation(
+        controlled_library, table, next_allocated):
+    machine = controlled_library
+    site, allocation = enter_table_copy(machine, 'insert', 0, table=table, growth=True)
+    trailer = table+allocation['capacity']
+    tag = int.from_bytes(machine.read(trailer, 2), 'little')
+    machine.write(trailer, (tag | int(next_allocated)).to_bytes(2, 'little'))
+    assert_success_preserves_call_state(machine, site)
+
+
+def test_freed_native_allocation_between_prepare_and_apply_rejects_atomically(controlled_library):
+    machine = controlled_library
+    site, allocation = enter_table_copy(machine, 'insert', 3, index=0)
+    prepared = machine.rom_library.prepare(site, 2)
+    table = allocation['table']
+    machine.write(table-4, b'\xAA\x3B')
+    before = architectural_state(machine), machine.read(table, 16)
+    with pytest.raises(Trap, match='native allocation ownership'):
+        machine.rom_library.apply(prepared)
+    assert (architectural_state(machine), machine.read(table, 16)) == before
+    assert machine.rom_library.calls == 0
+
+
+@pytest.mark.parametrize('operation,entries', (('insert', 3), ('delete', 4)))
+def test_table_overlap_history_survives_state_after_native_owner_changes(
+        controlled_library, tmp_path, operation, entries):
+    machine = controlled_library
+    site, _ = enter_table_copy(machine, operation, entries, index=0)
+    machine.rom_library.apply(machine.rom_library.prepare(site, 2))
+    machine.write(0x03042E58, b'\xFF\xFF\xFF\xFF\x00\x00')
+    path = tmp_path/'table-overlap.ppst'
+    save_state(machine, path)
+    restored = load_state(machine, path)
+    assert restored.rom_library.summary() == machine.rom_library.summary()
+    restored.rom_library.validate_state()
+    row = restored.rom_library.history[-1]
+    row['caller'] = 0x03B296D6
+    row['return_address'] = row['caller']+4
+    with pytest.raises(ValueError, match='history record'):
+        restored.rom_library.validate_state()
+
+
+def count_image_hashes(monkeypatch):
+    import ot756.rom_library as module
+    original, calls = module.sha256, []
+
+    def counted(data):
+        calls.append((id(data), len(data)))
+        return original(data)
+
+    monkeypatch.setattr(module, 'sha256', counted)
+    return calls
+
+
+def test_immutable_image_hashes_once_but_original_copied_code_is_checked_each_time(
+        controlled_library, monkeypatch):
+    machine = controlled_library
+    hashes = count_image_hashes(monkeypatch)
+    for _ in range(3):
+        site = enter(machine)
+        assert_success_preserves_call_state(machine, site)
+    assert hashes == [(id(machine.firmware.file_data), 0x1000000)]
+    cache = machine.rom_library.firmware
+    assert cache[:3] == (machine.firmware, machine.firmware.data, machine.firmware.file_data)
+    assert cache[5] is True
+    site = enter(machine)
+    machine.write(0x10EB8, bytes(4))
+    before = architectural_state(machine), machine.read(DESTINATION, 8)
+    with pytest.raises(Trap, match='copied veneer'):
+        machine.rom_library.prepare(site, 2)
+    assert (architectural_state(machine), machine.read(DESTINATION, 8)) == before
+    assert len(hashes) == 1 and machine.rom_library.calls == 3
+
+
+@pytest.mark.parametrize('change', ['owner', 'data', 'file-data', 'both-raw-fields', 'mutable-both'])
+def test_cached_image_rejects_owner_or_either_original_raw_reference_change(
+        controlled_library, monkeypatch, change):
+    machine = controlled_library
+    hashes = count_image_hashes(monkeypatch)
+    site = enter(machine)
+    prepared = machine.rom_library.prepare(site, 2)
+    original = machine.firmware
+    if change == 'owner':
+        machine.firmware = replace(original)  # Byte-identical image is a foreign owner.
+    else:
+        same_bytes = bytes(bytearray(original.file_data))
+        if change == 'data': object.__setattr__(original, 'data', same_bytes)
+        elif change == 'file-data': object.__setattr__(original, 'file_data', same_bytes)
+        else:
+            backing = bytearray(same_bytes) if change == 'mutable-both' else same_bytes
+            object.__setattr__(original, 'data', backing)
+            object.__setattr__(original, 'file_data', backing)
+    before = architectural_state(machine), machine.read(DESTINATION, 8), machine.flash.snapshot()
+    with pytest.raises(Trap, match='external image owner/raw backing changed'):
+        machine.rom_library.apply(prepared)
+    assert (architectural_state(machine), machine.read(DESTINATION, 8), machine.flash.snapshot()) == before
+    assert len(hashes) == 1 and machine.rom_library.calls == 0
+
+
+@pytest.mark.parametrize('kind', ['fake', 'subclass', 'mutable-exact'])
+def test_noncanonical_image_objects_rehash_actual_bytes_for_every_guard(
+        controlled_library, monkeypatch, kind):
+    machine = controlled_library
+    raw = bytearray(machine.firmware.file_data)
+    if kind == 'fake':
+        image = SimpleNamespace(data=raw, file_data=raw, sha256=machine.firmware.sha256)
+    else:
+        class DerivedImage(FirmwareImage):
+            pass
+        cls = DerivedImage if kind == 'subclass' else FirmwareImage
+        image = cls(raw, raw, 0x30000000, 0, 'ot756-raw', machine.firmware.path)
+    machine.firmware = image
+    hashes = count_image_hashes(monkeypatch)
+    site = enter(machine)
+    prepared = machine.rom_library.prepare(site, 2)
+    machine.rom_library.apply(prepared)
+    machine.rom_library.prepare(enter(machine), 2)
+    assert len(hashes) == 3 and machine.rom_library.firmware[5] is False
+    # Keep owner and both references unchanged, and leave the fake declaration
+    # alone: only a fresh full-file SHA can see this unrelated data mutation.
+    raw[0x10000] ^= 1
+    before = architectural_state(machine), machine.read(DESTINATION, 8)
+    with pytest.raises(Trap, match='unsupported external image/raw backing identity'):
+        machine.rom_library.prepare(site, 2)
+    assert (architectural_state(machine), machine.read(DESTINATION, 8)) == before
+    assert len(hashes) == 4 and machine.rom_library.calls == 1
+
+
+def test_initial_exact_image_requires_one_raw_object_and_the_supported_full_hash(controlled_library):
+    machine = controlled_library
+    original = machine.firmware
+    site = enter(machine)
+    # The supported raw parser uses the same immutable object for both views.
+    machine.firmware = replace(original, data=bytes(bytearray(original.data)))
+    with pytest.raises(Trap, match='unsupported external image/raw backing identity'):
+        machine.rom_library.prepare(site, 2)
+    assert machine.rom_library.firmware is None
+    corrupt = bytes([original.file_data[0] ^ 1])+original.file_data[1:]
+    machine.firmware = replace(original, data=corrupt, file_data=corrupt)
+    with pytest.raises(Trap, match='unsupported external image/raw backing identity'):
+        machine.rom_library.prepare(site, 2)
+    assert machine.rom_library.firmware is None and machine.rom_library.calls == 0
+
+
+def test_nor_cache_keeps_live_array_data_and_commands_outside_the_identity_proof(
+        controlled_library, monkeypatch):
+    machine = controlled_library
+    hashes = count_image_hashes(monkeypatch)
+    source = NOR_BASE+0x1FFF8
+    site = enter(machine, 'copy8', source=source, count=8)
+    assert_success_preserves_call_state(machine, site)
+    cache = machine.rom_library.firmware
+    assert cache[3] is machine.flash and cache[4] is machine.flash._baseline
+    delta = bytearray(machine.flash._baseline[:SECTOR_SIZE])
+    delta[0x1FFF8:0x20000] = b'newarray'
+    machine.flash.sectors[0] = bytes(delta)  # Controlled completed-array fixture.
+    site = enter(machine, 'copy8', source=source, count=8)
+    assert_success_preserves_call_state(machine, site)
+    assert machine.read(DESTINATION, 8) == b'newarray'
+    assert machine.rom_library.firmware is cache
+    assert len(hashes) == 1 and not machine.flash.path.exists()
+
+
+@pytest.mark.parametrize('change', ['same-baseline', 'different-baseline', 'mutable-baseline',
+    'both-nor-owners', 'hash', 'status', 'program-phase', 'erase-suspended', 'bus-write'])
+def test_primed_nor_cache_rechecks_all_live_ownership_and_transaction_guards(
+        controlled_library, change):
+    machine = controlled_library
+    site = enter(machine, 'copy8', source=NOR_BASE, count=8)
+    assert_success_preserves_call_state(machine, site)
+    if change == 'same-baseline':
+        machine.flash._baseline = bytes(bytearray(machine.flash._baseline))
+    elif change == 'different-baseline':
+        machine.flash._baseline = bytes([machine.flash._baseline[0] ^ 1])+machine.flash._baseline[1:]
+    elif change == 'mutable-baseline':
+        machine.flash._baseline = bytearray(machine.flash._baseline)
+    elif change == 'both-nor-owners':
+        machine.flash = NorFlash(machine.firmware.data, read_only=True)
+        machine.rom_library.nor = machine.flash
+    else:
+        set_nor_blocker(machine, 'image' if change == 'hash' else change)
+    site = enter(machine, 'copy8', source=NOR_BASE, count=8)
+    before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
+    with pytest.raises(Trap, match='NOR source'):
+        machine.rom_library.prepare(site, 2)
+    assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before
+    assert machine.rom_library.calls == 1
+
+
+def test_backing_cache_is_omitted_and_recreated_for_the_fresh_restored_owner(
+        controlled_library, tmp_path, monkeypatch):
+    machine = controlled_library
+    site = enter(machine, 'copy8', source=NOR_BASE, count=8)
+    assert_success_preserves_call_state(machine, site)
+    old_cache = machine.rom_library.firmware
+    path = tmp_path/'cached-import.ppst'
+    save_state(machine, path)
+    with zipfile.ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+    node = next(row for row in manifest['graph']['nodes'] if row.get('cls') == 'ot756.rom_library.RomLibrary')
+    assert 'firmware' not in node['attrs']
+    hashes = count_image_hashes(monkeypatch)
+    restored = load_state(machine, path)
+    assert getattr(restored.rom_library, 'firmware', None) is None and hashes == []
+    assert_success_preserves_call_state(restored, enter(restored, 'copy8', source=NOR_BASE, count=8))
+    cache = restored.rom_library.firmware
+    assert cache[0] is restored.firmware and cache[0] is not old_cache[0]
+    assert cache[3] is restored.flash and cache[3] is not old_cache[3]
+    assert cache[4] is restored.flash._baseline and cache[4] is not old_cache[4]
+    assert len(hashes) == 1
+    reset = restored.reset()
+    assert reset.rom_library.firmware is None and reset.rom_library.nor is reset.flash

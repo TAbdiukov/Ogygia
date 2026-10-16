@@ -4,17 +4,20 @@ The imported instructions are absent. Contracts come from original callers;
 this is HLE, not a recovered ROM mapping. See rom-library.md for ABI limits.
 """
 from collections import deque
+from hashlib import sha256
 
 from phoneemu.errors import Trap
+from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-memory-imports-thumb-status-nor-array-zero-v3'
+POLICY = 'ot756-memory-imports-thumb-status-nor-array-tablecopy-v4'
 # Virtual source-read policy only: the missing imported instructions do not
 # establish physical NOR access widths. Byte reads preserve arbitrary extents
 # and every byte remains owned by NorFlash's ARRAY/transaction semantics.
 NOR_SOURCE_READ_WIDTH = 1
 ZERO_COPY_CALLER = 0x03B729F6
 ZERO_COPY_ROUTINE_START, ZERO_COPY_ROUTINE_SIZE = 0x03B72978, 0x1A0
+INSERT_COPY_CALLER, DELETE_COPY_CALLER = 0x03B72A38, 0x03B72A8A
 # Original copied BX, imported Thumb pointer, operation, high bridge.
 IMPORTS = {
     0x10E8E: (0x0400E769, 'copy8', 0x03AEEF40),
@@ -28,6 +31,9 @@ class RomLibrary:
     def __init__(self, machine):
         self.machine = machine
         self.nor = machine.flash
+        # Host-only proof/cache. StateGraph omits fields named firmware;
+        # restored objects acquire fresh ownership lazily on their next call.
+        self.firmware = None
         self.calls = 0
         self.bytes_written = 0
         self.history = deque(maxlen=32)
@@ -36,6 +42,34 @@ class RomLibrary:
         machine = self.machine
         raise Trap(f'OT756 ROM HLE guard: {reason}; {machine.context()}; '
                    f'r0-r3={[machine.cpu.reg(n) for n in range(4)]}')
+
+    def _image(self):
+        """Pin backing identity; only canonical immutable raw bytes skip SHA."""
+        image = getattr(self.machine, 'firmware', None)
+        data, raw = getattr(image, 'data', None), getattr(image, 'file_data', None)
+        immutable = (type(image) is FirmwareImage and type(data) is bytes
+                     and type(raw) is bytes and data is raw)
+        cached = getattr(self, 'firmware', None)
+        if cached is not None:
+            if (type(cached) is not tuple or len(cached) != 6
+                    or image is not cached[0] or data is not cached[1]
+                    or raw is not cached[2] or immutable is not cached[5]):
+                self._fail('external image owner/raw backing changed')
+            if immutable:
+                return cached
+        # Alternate mutable/test image objects never inherit the immutable
+        # proof. Rehash their actual file bytes on every prepare/completion.
+        if (type(data) not in (bytes, bytearray) or type(raw) not in (bytes, bytearray)
+                or type(image) is FirmwareImage and type(data) is bytes
+                    and type(raw) is bytes and data is not raw
+                or sha256(raw).hexdigest() != IMAGE_SHA256
+                or data is not raw and data != raw
+                or not immutable and getattr(image, 'sha256', None) != IMAGE_SHA256):
+            self._fail('unsupported external image/raw backing identity')
+        if cached is None:
+            cached = (image, data, raw, None, None, immutable)
+            self.firmware = cached
+        return cached
 
     def _original(self, address, size):
         """Translate only verified original code or individually copied ranges."""
@@ -70,37 +104,133 @@ class RomLibrary:
         machine, nor = self.machine, self.nor
         if (type(nor) is not NorFlash or nor is not machine.flash
                 or nor.firmware_sha256 != IMAGE_SHA256
-                or type(nor._baseline) is not bytes
-                or nor._baseline != machine.firmware.data[:BANK_SIZE]):
+                or type(nor._baseline) is not bytes):
             self._fail('NOR source image/backing ownership')
         if not BASE <= address < address + size <= BASE + BANK_SIZE:
             self._fail(f'outside bounded NOR source: {address:#x}+{size:#x}')
         if (nor.mode != 'array' or nor.phase is not None or nor.phase_address is not None
                 or nor.pending is not None or machine.device_transaction is not None):
             self._fail('NOR source requires idle ARRAY mode without command/pending ownership')
+        cached = self.firmware  # prepare has verified the current image first.
+        if cached[3] is not None and (nor is not cached[3] or nor._baseline is not cached[4]):
+            self._fail('NOR source immutable backing ownership changed')
+        if (cached[3] is None or not cached[5]) and nor._baseline != machine.firmware.data[:BANK_SIZE]:
+            self._fail('NOR source image/backing ownership')
+        if cached[3] is None:
+            self.firmware = (*cached[:3], nor, nor._baseline, cached[5])
 
-    def _zero_copy(self, operation, caller, destination, source, sp):
-        # Native table growth copies its existing 4-byte records even when the
-        # first allocation has count0 and the old pointer is the -1 sentinel.
-        # Allocation, replacement publication and cleanup remain native code.
-        if operation != 'copy8' or caller != ZERO_COPY_CALLER or source != 0xFFFFFFFF:
-            self._fail('zero-count import contract is unproved for this caller/source')
+    def _table_allocation(self, pointer, required, record, sp):
+        """Validate a live native pool slot without allocating or reading payload."""
+        # Original query/initializer and copied allocate/free bodies establish
+        # the descriptor schema, exact slots and header bit0 allocation lifetime.
+        for address, size in ((0x03B7CE88, 0x58), (0x03B7CFE8, 0xE8),
+                              (0x1B4E8, 0xA4), (0x1B5A0, 0x98),
+                              (0x03B83E90, 0xBC)):
+            self._original(address, size)
+        image = self.machine.firmware.data
+        profile = image[0xB83F1C:0xB83F3C]
+        classes = profile[2]
+        pool = int.from_bytes(profile[0x14:0x18], 'little')
+        end = pool + int.from_bytes(profile[0x18:0x1C], 'little')
+        capacities = int.from_bytes(profile[8:12], 'little')-0x03000000
+        quantities = int.from_bytes(profile[12:16], 'little')-0x03000000
+        cursor, selected = pool + classes*0x14, None
+        for index in range(classes):
+            capacity = int.from_bytes(image[capacities+index*4:capacities+index*4+4], 'little')
+            quantity = image[quantities+index]
+            first = cursor + 4
+            if (first <= pointer < cursor+quantity*(capacity+4)
+                    and (pointer-first) % (capacity+4) == 0):
+                selected = index, capacity, quantity, (pointer-first)//(capacity+4)
+            cursor += quantity*(capacity+4)
+        if selected is None or cursor+4 != end:
+            self._fail('table-copy native allocation slot')
+        index, capacity, quantity, slot = selected
+        if required > capacity:
+            self._fail('table-copy native allocation capacity')
+        self._ram(pointer-4, capacity+8, 'table-copy native allocation')
+        self._ram(0x03169D98, 8, 'table-copy pool bounds')
+        self._ram(0x03169DA0+index*4, 4, 'table-copy class owner')
+        descriptor = pool+index*0x14
+        self._ram(descriptor, 0x14, 'table-copy native descriptor')
+        actual = self.machine.read(descriptor, 0x14)
+        header = self.machine.read(pointer-4, 4)
+        trailer = self.machine.read(pointer+capacity, 4)
+        next_index = index if slot+1 < quantity else index+1
+        tag = (index ^ 0x3BAA) & 0xFFFE
+        if (self.machine.read(0x03169D98, 8) != pool.to_bytes(4, 'little')+end.to_bytes(4, 'little')
+                or int.from_bytes(self.machine.read(0x03169DA0+index*4, 4), 'little') != descriptor
+                or actual[0] != quantity or not 1 <= actual[1] <= actual[2] <= quantity
+                or int.from_bytes(actual[8:12], 'little') != capacity
+                or int.from_bytes(actual[16:20], 'little') != 0x03B83F1C
+                or int.from_bytes(header[:2], 'little') != (tag | 1)
+                or int.from_bytes(header[2:], 'little') != index
+                or int.from_bytes(trailer[:2], 'little') & 0xFFFE != (next_index ^ 0x3BAA) & 0xFFFE
+                or int.from_bytes(trailer[2:], 'little') != next_index):
+            self._fail('table-copy native allocation ownership')
+        # A table cannot own its caller's frame, owner record or executable
+        # scatter backing. Check the whole allocation, including unused capacity.
+        from .machine import COPY_RANGES
+        exclusions = [(record, record+6), (sp, sp+0x28)]
+        exclusions += [(start, start+size) for start, _, size in COPY_RANGES]
+        if any(pointer < last and first < pointer+capacity for first, last in exclusions):
+            self._fail('table-copy allocation overlaps live record/frame/code')
+        return capacity
+
+    def _table_copy(self, operation, caller, destination, source, count, sp):
+        # Only this original native table routine establishes the zero routes
+        # and the two directional byte-overlap requirements. Sorting, allocation,
+        # replacement publication, entry writes and retirement remain native.
+        if operation != 'copy8' or caller not in (ZERO_COPY_CALLER, INSERT_COPY_CALLER, DELETE_COPY_CALLER):
+            self._fail('zero-count or overlapping import contract is unproved for this caller/source')
         self._original(ZERO_COPY_ROUTINE_START, ZERO_COPY_ROUTINE_SIZE)
-        self._ram(sp, 8, 'zero-copy frame')
+        self._ram(sp, 0x28, 'table-copy frame')
         record = self.machine.cpu.reg(4)
         if record & 3:
-            self._fail('zero-copy native record alignment')
-        self._ram(record, 6, 'zero-copy native record')
-        if (self.machine.read(record, 6) != b'\xFF\xFF\xFF\xFF\x00\x00'
-                or int.from_bytes(self.machine.read(sp+4, 4), 'little') != destination):
-            self._fail('zero-copy native record/frame ownership')
+            self._fail('table-copy native record alignment')
+        self._ram(record, 6, 'table-copy native record')
+        owner = self.machine.read(record, 6)
+        table, entries = int.from_bytes(owner[:4], 'little'), int.from_bytes(owner[4:], 'little')
+        cell = int.from_bytes(self.machine.read(sp+4, 4), 'little')
+        scratch = int.from_bytes(self.machine.read(sp+8, 4), 'little')
+        mode = int.from_bytes(self.machine.read(sp+0x24, 4), 'little')
+        if caller == ZERO_COPY_CALLER:
+            if (count != 0 or source != 0xFFFFFFFF or table != source or entries != 0
+                    or cell != destination or scratch != 0 or mode != 0):
+                self._fail('zero-copy native record/frame ownership')
+            self._table_allocation(destination, 4, record, sp)
+            return
+        if table & 3 or table in (0xFFFFFFFF, 0xFFFFFFF0):
+            self._fail('table-copy native table pointer')
+        if caller == INSERT_COPY_CALLER:
+            required = 4*(entries+1)
+            capacity = self._table_allocation(table, required, record, sp)
+            old_capacities = [0] + [int.from_bytes(self.machine.firmware.data[offset:offset+4], 'little')
+                                    for offset in range(0xB83E90, 0xB83F00, 4)]
+            if (mode != 0 or self.machine.cpu.reg(7) != source
+                    or destination != source+4 or not table <= source <= table+4*entries
+                    or (source-table) & 3 or count != table+4*entries-source
+                    or scratch not in old_capacities
+                    or (scratch < required and cell != table)
+                    or (scratch >= required and (scratch != capacity or cell != self.machine.cpu.reg(5)))):
+                self._fail('table-copy native insertion ownership')
+        else:
+            self._table_allocation(table, 4*entries, record, sp)
+            if (mode != 1 or entries == 0 or scratch != 0
+                    or source != destination+4 or not table <= destination < table+4*entries
+                    or (destination-table) & 3 or count != table+4*entries-source
+                    or cell != self.machine.cpu.reg(5)
+                    or self.machine.cpu.reg(5) != self.machine.cpu.reg(6)
+                    or self.machine.cpu.reg(5) > 0xFF or self.machine.cpu.reg(7) > 0xFFFF):
+                self._fail('table-copy native deletion ownership')
 
     def prepare(self, address, width):
         machine, cpu = self.machine, self.machine.cpu
         if address not in IMPORTS or not machine.profile.rom_library_hle:
             return None
+        self._image()
         target, operation, bridge = IMPORTS[address]
-        if (machine.firmware.sha256 != IMAGE_SHA256 or not machine.remapped
+        if (not machine.remapped
                 or width != 2 or cpu.cpsr & 0x3F != 0x33 or cpu.reg(15) != address
                 or cpu.reg(3) != target):
             self._fail('image, copied-code lifetime, Thumb SVC or target register')
@@ -125,7 +255,7 @@ class RomLibrary:
         self._ram(sp, 4, 'stack')
         destination, source, count = (cpu.reg(n) for n in range(3))
         if not count:
-            self._zero_copy(operation, caller, destination, source, sp)
+            self._table_copy(operation, caller, destination, source, count, sp)
         size = count * (2 if operation == 'move16' else 1)
         # Even a no-op retains the conservative destination backing/lifetime
         # guard. It never reads or writes that destination byte.
@@ -138,7 +268,7 @@ class RomLibrary:
             if destination < end and start < destination + guarded_size:
                 self._fail('destination overlaps live copied code/current stack')
         if not size:
-            pass  # The one guarded -1 sentinel is deliberately not a source.
+            pass  # No zero-length source argument is a data transaction.
         elif operation == 'fill8':
             if source > 255:
                 self._fail('fill byte truncation is unproved')
@@ -152,7 +282,7 @@ class RomLibrary:
                 self._fail('halfword copy alignment')
             if (operation == 'copy8'
                     and destination < source + size and source < destination + size):
-                self._fail('byte copy overlap contract is unproved')
+                self._table_copy(operation, caller, destination, source, count, sp)
         return dict(cpu=cpu.snapshot(), address=address, operation=operation,
                     destination=destination, source=source, count=count, size=size, caller=caller)
 
@@ -202,8 +332,16 @@ class RomLibrary:
                     for name in fields - {'operation'}) or record['status'] != 0
                     or record['size'] != record['count'] * (2 if record['operation'] == 'move16' else 1)
                     or not 0 <= record['size'] < 1 << 32
-                    or record['size'] == 0 and not (record['operation'] == 'copy8'
-                        and record['caller'] == ZERO_COPY_CALLER and record['source'] == 0xFFFFFFFF)
+                    or record['size'] == 0 and not (record['operation'] == 'copy8' and (
+                        record['caller'] == ZERO_COPY_CALLER and record['source'] == 0xFFFFFFFF
+                        or record['caller'] == INSERT_COPY_CALLER and record['destination'] == record['source']+4
+                        or record['caller'] == DELETE_COPY_CALLER and record['source'] == record['destination']+4))
+                    or record['operation'] == 'copy8' and record['size'] > 0
+                        and record['destination'] < record['source']+record['size']
+                        and record['source'] < record['destination']+record['size']
+                        and not (record['size'] % 4 == 0 and (
+                            record['caller'] == INSERT_COPY_CALLER and record['destination'] == record['source']+4
+                            or record['caller'] == DELETE_COPY_CALLER and record['source'] == record['destination']+4))
                     or any(record[name] >= 1 << 32 for name in
                            ('destination', 'source', 'caller', 'return_address'))
                     or record['return_address'] != record['caller'] + 4):

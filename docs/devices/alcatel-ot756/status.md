@@ -11,7 +11,7 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Native resource `1A` open/get/close, startup admission and LCD initialization pass under guarded memory-import HLE. A bounded NOR ARRAY source is supported; the latest run stops at an unproved zero-length append contract, original caller `03B72A38`, LR `03B72A3D`. Physical library backing remains UNKNOWN. |
+| M2 | IN PROGRESS / BLOCKED | Guarded memory HLE handles native table zero-copy/overlap routes and NOR directory reads. Original-reset run 004 reaches an unimplemented halfword read at `0x0600E810`, PC `0x03B24E1E`, LR `0x03B24E1D`, SP `0x2A2C`, CPSR `0x40000033`. Physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
@@ -19,9 +19,117 @@ captures or saved phone data belong in commits.
 | M7 | NOT_RUN | Selected software family/volume and durable NOR primitives implemented; native settings commits and independent cold-reader proof unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
-| M10 / G3 | PARTIAL / NOT_RUN | Foundation wheel/debug-package checks are historical. Current HLE packaging is recorded below; complete handset acceptance and G3 have not passed. |
+| M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Current LCD-startup checkpoint
+## Current cache and native continuation 004
+
+The executable/test fingerprint is
+`a195d9675584e4aa0e0108b133dfb9d606b9a2cdc7d95a33af1c2a5b2a4c25bd`.
+The host-only immutable-image/NOR verification cache avoids repeated full-image
+hashing for canonical immutable backing. Owner references, copied/current code,
+caller/frame/allocation constraints, NOR mode/pending transactions and bounds
+remain checked live; mutable/noncanonical image fixtures retain full checks.
+The cache is excluded from save-state serialization and rebuilt lazily after
+restore. Guest memory operations, virtual time and policy
+`ot756-memory-imports-thumb-status-nor-array-tablecopy-v4` are unchanged.
+
+With the supported external image configured, the changed module command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_rom_library.py --junitxml=artifacts/shared/ot756-port/cache-design/unit-file.xml
+```
+
+Result: **197 passed**, 43.31 seconds. The separately selected 21 cache cases
+are included in those 197, not additional passes. The whole original table/
+allocator fixture was rerun on this cached tree:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -s -p no:faulthandler tests/test_ot756_table_native.py --junitxml=artifacts/shared/ot756-port/tablecopy-native-cached.xml
+```
+
+Result: **1 passed**, 37.36 seconds. This controlled routine fixture uses native
+heap initialization then manually enters the table API; it is not boot, Home or
+scheduler evidence. Cache design and exact identities are retained in
+`artifacts/shared/ot756-port/cache-design/run-manifest.json` and
+`tablecopy-native-cached-manifest.json`.
+
+The independent original-reset continuation command was:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/observe_m3.py $env:OT756_FIRMWARE --output artifacts/devices/alcatel-ot756/m3-context-observation-004 --counter-ticks 32 --max-quanta 30000 --lcd-capture --writable --prefix-quanta 10000 --compare-prefix artifacts/devices/alcatel-ot756/m3-context-observation-003/summary.json
+```
+
+At 10,000 quanta, all compared summary fields and logical RGB match run 003;
+the same live machine then continues. This prefix comparison is **PASS** for
+those observations only: run 003 has no complete RAM/banked-register hash, so
+full-state equivalence is not proved. Source fingerprints before/after are the
+same `a195d967…` identity. The native startup PNG retains SHA-256
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+
+Run 004 is **FAIL**, diagnostic exit 1 at halfword MMIO read `0x0600E810`:
+Thumb SVC PC `0x03B24E1E`, LR `0x03B24E1D`, SP `0x2A2C`, CPSR
+`0x40000033`. It records 17,966 quanta, 17,966,000 requested
+instructions and 5,076,336 pre-instruction entries; completed instructions remain
+unmeasured. The memory HLE records 15,160 calls / 236,400 bytes and the passive
+observer sees 12,341 NOR-source candidates. Only bootstrap-current TCB publication
+is observed: no regular context construction, enqueue, native dispatch, IRQ
+entry or observer error. Fresh writable NOR has zero completed/pending operations
+and no saved delta. Reset, admission and startup-LCD milestones recur; M2/M3
+and Home do not pass. See [native context evidence](native-contexts.md).
+
+No current-tree package rebuild or full suite was run. Full regressions remain
+deferred by the operator for **this and the next milestone**. The older wheel
+below is tied to its `aaef77…` source and does not validate this newer HLE tree.
+
+## Earlier table-copy continuation 003
+
+Policy `ot756-memory-imports-thumb-status-nor-array-tablecopy-v4` implements
+the native table routine's append/deletion no-ops and two opposite overlapping
+suffix moves. The complete routine, frame, native pool slot, allocated header,
+class descriptor and shared trailer are checked before completion. Allocation,
+search, pointer/entry publication, counts and free remain original instructions.
+See [ROM-library contracts](rom-library.md).
+
+The changed memory-import module passed **176 tests**, 45.37 seconds, with
+the supported external image. Its production SHA-256 was
+`c29a8ab5de2d1fef73b731e80c2ccac71d7f840fe2d4d8301789705659c889f8`;
+the checked unit file SHA-256 was
+`ebc0fa5e3f68d915dcb8df0843829336188d1db72713566aecf3e211b62d5fa0`.
+The independent whole original table/allocator fixture then passed **1 test**,
+32.78 seconds. It observes genuine heap publication, then manually enters the
+original routine with controlled arguments and stack. Native growth, both
+overlap directions, full-capacity append, count updates and cleanup pass without
+manufactured heap metadata. This is a routine fixture, not boot or dispatch.
+Exact commands and setup corrections are in the linked contract; copied JUnit
+results are `artifacts/shared/ot756-port/tablecopy-focused.xml` and
+`tablecopy-native-fixture.xml`.
+
+Original-reset continuation `m3-context-observation-003/` uses the executable/test
+fingerprint `51d85577d6cea212df72de1a364036947c64ee3080837da8e31180aacd33ec14`,
+unchanged before/after, fresh writable NOR and the same explicit startup profile:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/observe_m3.py $env:OT756_FIRMWARE --output artifacts/devices/alcatel-ot756/m3-context-observation-003 --counter-ticks 32 --max-quanta 10000 --lcd-capture --writable
+```
+
+Result: **BUDGET_EXHAUSTED**, exit 2, after 10,000 quanta, 10,000,000 requested
+instructions and 3,561,120 pre-instruction entries. The helper completed 7,507
+calls / 177,643 bytes; 6,065 NOR-source candidates were observed. Only bootstrap
+context publication was seen, with no regular frame, enqueue, dispatch or IRQ
+entry and no observer errors. All reset/admission/startup-LCD boundaries recur;
+the same logo is captured. There are no completed/pending NOR operations or
+saved deltas. This is not a completed M2/M3 boot.
+
+The budget ends at Thumb SVC `PC=0x13AAE`, `LR=0x13AAF`, `SP=0x2934`,
+`CPSR=0x33`, just after the original copied 8-byte NOR read wrapper. Recent
+sources advance by eight bytes to `0x029C0278`, record 79 in physical block 14
+(native logical block 24). Binary termination and image metadata independently
+show a bounded directory walk; this is progress, not an observed infinite loop.
+Repeated full-image checks made this diagnostic replay expensive. The cache and
+larger bounded continuation are validated separately in run 004 above.
+Full regression testing remains deferred for this and the next milestone.
+
+## LCD-startup checkpoint (`dc3bede`)
 
 The executable/test fingerprint is
 `aaef77e86ce2cffcf1423eb37f83c6a382c24cf7800c2ede0a9a9eb6544f4bc7`.
@@ -69,9 +177,9 @@ The original BL is at `0x03B72A38`. This checkpoint has no implemented contract
 for that zero-length append. Only bootstrap-current publication at `0x03B80138` was observed:
 TCB `0x1A3C` has zero saved SP/stack base, with no initialized application
 frame, enqueue, dispatch or trampoline event. See [native contexts](native-contexts.md).
-This is the current blocked M2/M3 boundary, not a completed scheduler milestone.
+This was that checkpoint's blocked M2/M3 boundary, not a completed scheduler milestone.
 
-The current wheel was built using `pip wheel . --no-deps --no-build-isolation
+The LCD-checkpoint wheel was built using `pip wheel . --no-deps --no-build-isolation
 --no-index --no-cache-dir`, installed into a separate ignored prefix and run
 from outside the checkout in Python isolated mode. It has 198 members,
 186 project Python files, six data files and all 17 OT-756 modules; all audited
