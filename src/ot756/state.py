@@ -7,6 +7,7 @@ MODEL, VERSION = 'alcatel-ot756', 2
 CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Board',
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
+           'ot756.nor_byte_tail.NorByteTail',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
            'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort',
            'ot756.channel_config.ChannelConfig',
@@ -28,6 +29,7 @@ def configuration(machine):
     from .timers import POLICY as TIMER_POLICY
     from .flash import POLICY as FLASH_POLICY
     from .rom_library import POLICY as ROM_LIBRARY_POLICY
+    from .nor_byte_tail import POLICY as NOR_BYTE_TAIL_POLICY
     from .serial_fifo import POLICY as SERIAL_POLICY
     from .serial_rx_error import POLICY as SERIAL_RX_ERROR_POLICY
     from .board import POLICY as BOARD_POLICY
@@ -47,6 +49,7 @@ def configuration(machine):
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
+                nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
                 keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
@@ -62,7 +65,7 @@ def configuration(machine):
 
 def before_save(machine):
     machine.flash_execute.assert_clean()
-    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry'):
+    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
 
 
@@ -88,8 +91,8 @@ def new_object(cls, machine):
 
 def after_load(machine):
     from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE
-    if machine.pending and machine.pending[0] == 'nor_execute_retry':
-        raise ValueError('OT756 archive contains an unfinished host NOR retry')
+    if machine.pending and machine.pending[0] in ('nor_execute_retry', 'nor_byte_tail'):
+        raise ValueError('OT756 archive contains unfinished host NOR work')
     if (type(machine.milestones) is not dict or set(machine.milestones) - set(MILESTONES)
             or any(value is not True for value in machine.milestones.values())):
         raise ValueError('Invalid OT756 saved milestones')
@@ -135,6 +138,11 @@ def after_load(machine):
     if machine.rom_library.machine is not machine:
         raise ValueError('OT756 ROM HLE ownership mismatch')
     machine.rom_library.validate_state()
+    from .nor_byte_tail import NorByteTail
+    if type(machine.nor_byte_tail) is not NorByteTail or machine.nor_byte_tail.machine is not machine:
+        raise ValueError('OT756 discarded NOR-tail load ownership mismatch')
+    machine.nor_byte_tail.firmware = None
+    machine.nor_byte_tail.validate_state()
     if machine.board.serial.machine is not machine:
         raise ValueError('OT756 serial FIFO ownership mismatch')
     # Reconstruct the excluded immutable-image cache after archive identity has

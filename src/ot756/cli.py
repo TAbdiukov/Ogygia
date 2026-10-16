@@ -159,6 +159,7 @@ def main(argv=None):
             firmware=dict(sha256=image.sha256, size=len(image.data)),
             profile=profile.snapshot(), policy=summary['policy'],
             rom_library=summary['rom_library'],
+            nor_byte_tail=summary['nor_byte_tail'],
             serial_fifo=summary['serial_fifo'],
             free_counter_alarm=summary['free_counter_alarm'],
             board_policy=summary['board_policy'], power=summary['power'], keypad=summary['keypad'],

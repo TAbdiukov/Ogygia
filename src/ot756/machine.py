@@ -14,6 +14,7 @@ from .flash import NorFlash
 from .flash_execute import FlashExecute
 from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import RomLibrary
+from .nor_byte_tail import NorByteTail
 from .runtime_overlay import map_overlay
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
@@ -70,6 +71,7 @@ class OT756Machine(CoreMachine):
         self.flash_execute = FlashExecute(self)
         self.board = Board(self)
         self.rom_library = RomLibrary(self)
+        self.nor_byte_tail = NorByteTail(self)
         if self.profile.hold_startup_contact:
             self.board.keypad.set_contact(4, 2, True)
         # The mapped status page is still strict per address/access context.
@@ -173,6 +175,11 @@ class OT756Machine(CoreMachine):
             self.pending = ('rom_hle', prepared)
             uc.emu_stop()
             return
+        prepared = self.nor_byte_tail.prepare(address, width)
+        if prepared is not None:
+            self.pending = ('nor_byte_tail', prepared)
+            uc.emu_stop()
+            return
         self.instruction_entries += 1
         self.last_instruction = (address, width)
         self.recent_instructions.append(dict(address=address, width=width,
@@ -266,6 +273,9 @@ class OT756Machine(CoreMachine):
                 if kind == 'rom_hle':
                     self.rom_library.apply(value)
                     continue
+                if kind == 'nor_byte_tail':
+                    self.nor_byte_tail.apply(value)
+                    continue
                 if kind == 'remap':
                     self.remap()
                     continue
@@ -299,6 +309,7 @@ class OT756Machine(CoreMachine):
                     interrupts=self.board.interrupts.snapshot(), irq_entries=self.irq_entries,
                     free_counter_alarm=self.board.free_counter_alarm.summary(),
                     rom_library=self.rom_library.summary(),
+                    nor_byte_tail=self.nor_byte_tail.summary(),
                     serial_fifo=self.board.serial.summary(),
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
                     power=self.board.power.summary(),

@@ -1231,3 +1231,48 @@ NOR has0 completed/no pending operation/no delta, and the native128×160 logo
 is unchanged. Ignored artifacts remain under`m3-context-observation-027/`.
 M3 stays partial/blocked at this strict access; Home/game/settings, current
 packaging and full regressions remain unpassed/deferred.
+
+## Original-reset observation 028
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** unchanged fingerprint
+`1a519c409ea36cb1bdea6e9bdcd1f41509be49fab82497b53fd69ba9f4d68f81`
+adds the [one-byte NOR-tail boundary](nor-byte-tail.md);196 selected checks
+pass with zero skips in106.57s. Fresh writable NOR/source16/contact/32virtual
+ticks and60,000 requested quanta are the same diagnostic choices.027 remains
+the historical strict-stop proof at3C57A, without its full runtime-copy hash.
+
+All seven028 events pass separately: candidate, virtual result0/PC+2 effect,
+original merge, count/source stores,40 command, program data and original POP
+return. ActualF7 payload, full copied[3C418,3C964)/raw[7FF844,7FFD90)
+SHA-256`dade76be69ddd41bcd87549bcb2a494f1e668cfa67d63b2468f109d4caeff2d7`,
+0x55C allocation header, self pointer, successor backlink and all four published function pointers agree.
+The assist does not read the odd operand's padding or execute the LDRH.
+
+Subsequent original instructions mergeFFF7 and issue halfword40/data1417 to
+02E30DBC. A pending program3rawticks completes under existing virtual NOR
+timing, native polling restores ARRAY/status80 and original POP returns0 at
+03B70346. One operation completes, no operation remains pending and a delta
+file is present. An ignored byte audit finds only02E30DBC changed1F→17 in
+sector49; the delta SHA-256 is
+`4ff3440a7a42212b51c580bf81cf884b784e8c74804dc11d6ec16d05e4f2be4b`.
+A separate host process reopens only the delta read-only, with no CPU or
+save-state, and confirms halfword1F14→1714/neighbor14 while the file remains
+unchanged. This durable boot-metadata primitive is not a user settings change.
+Native reply/queue retirement and native NOR-only cold restart remain unproved;
+M7 does not pass. No host program/data/status/native return is supplied.
+
+Whole028 is **FAILexit1** at a different ThumbLDRH0003C54A/opcode8BC9,
+effective address0300608F/width2, LR03B70347/SP0314DCD8/CPSR20000033.
+The shared strict ARM7 policy rejects that unscoped load before execution.
+There are43 initialized newTCBs/68 runnable publications/84 queue entries
+(one head/83 tail)/42 creator returns/40 selectors/90 switch-restore paths.
+41 first entries plus next remain unchanged;49 noninitial resumes plus next
+execute across32 contexts. IRQ entries/causes are0; transformed-overlay RAM execution
+remains unobserved. Far alarm generation1 remains armed at finalticks977024.
+
+All1,713 events fit below4,096 with zero observer errors; archived observer
+SHA-256 is`e6813a7724639570a0ca0cd3fb71b420fddac8c167e8d7b23e8dc0e7dda92dc5`.
+Work30,532 returned quanta/30,541,000 requested instructions/10,393,873
+pre-instruction entries; imports23,370calls/978,409bytes. Logo is unchanged.
+Artifacts remain ignored under`m3-context-observation-028/`; M3/Home/game/
+settings/current packaging/full regression acceptance remains unpassed/deferred.

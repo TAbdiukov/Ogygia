@@ -652,6 +652,22 @@
       "runtime_context": "Unchangedab2b76c9df512f767acf751e5c99cb67753a215bab96b49983405067afaa9f42/225selectedPASS. Sevenalarmretirementsincludingnative6026=1andPOPB5E432;virtualarmedgen1,target0116E3C8,parts0/29156/139,programmed976416/deadline598911221760/finalticks976960.8002initializerreturnsandentersbarrier.43initializedTCBs/68publications/84queue/42creatorreturns/40selectors/90switches/41firstentry+next/49resumes+next.1706events<4096/0errors;30530returnedQ/30539000requested/10392648entries,23370imports978409bytes.",
       "limitations": "WholeFAILexit1atThumbLDRH8800PC3C57A/address314DD9D/width2/LR3B70347/SP314DCD8/CPSR33;loadnotcompleted. CopiedNORprogramroleSTRONGINFERENCEfromstatic/trace,notfullruntimecopyidentity. Alarmfar-futureexpiry/ACK/naturalIRQ/wakeupNOT_OBSERVED;IRQcausesentries0. NOR0complete/pending/delta,logounchanged. Observer890f81792d1c29bb549a26cb99e80520812ce797013ae68801987add75b203e2. M3partial;Home/game/settings/currentpackaging/fullregressionsunpassed/deferred;controlledIRQfixturesarenotnativebootwakeproof."
 
+    },
+    {
+      "claim": "One guarded count1 NOR-tail odd LDRH receives a discarded virtual zero while the original NOR routine remains native",
+      "confidence": "TENTATIVE",
+      "evidence_kind": "BINARY; MODEL_POLICY; FIXTURE; CONTROLLED_ORIGINAL_MERGE_AND_LOCKED_ERROR; SAVE_RESTORE",
+      "source": "nor-byte-tail.md; src/ot756/nor_byte_tail.py; original raw7FF844..7FFD90/copied3C418..3C964 andB6DE32/B70284/B70304; tests/test_ot756_nor_byte_tail.py",
+      "runtime_context": "Policyot756-count1-nor-tail-discarded-ldrh-zero-v1 ownsThumbSVC3C57A/8800, count1/mode1/7F-F7/dynamicTCBprofile100Astack and0x68frame-read/0xC8extent, selected0x54Ccopy/native0x55Calloc/fourpointers/geometry/idleARRAY/liveNOR-FXcanonical/no-lease guards. Prepare/applytypedrevalidation changesonlyr0=0/PC+2,nopadding/NORreadsorwrites. NativefollowingORFF00discardsalltemporarybits;originalmerge/program/poll/returnremaininstructions.",
+      "limitations": "ARM7oddLDRHUNPREDICTABLE;virtual0isnotrecoveredloadbehavior/statussuccess. Focused196PASS0FAIL0SKIP106.57satunchanged1a519c409ea36cb1bdea6e9bdcd1f41509be49fab82497b53fd69ba9f4d68f81;62new+20NOR+51execute+36machine+20lifecycle+7tool. Syntheticowner/native-fragmentfixturesarenotboot. Guardedpublichandoffcannotbesavedunfinished;retiredscalarhistorydoesnotrereadexpiredframes;oldpolicyrejects. SharedCPUstrictbehaviorunchanged. No genericoddload/unlock/flashcompletion/settings/queueendpoint."
+    },
+    {
+      "claim": "Original-reset028 completes the owned byte-tail continuation and one boot-metadata NOR program before another strict odd load",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER; SAVED_NOR_DELTA_BYTE_AUDIT; HOST_NOR_DELTA_REOPEN",
+      "source": "nor-byte-tail.md; native-contexts.md; status.md; ignored m3-context-observation-028/",
+      "runtime_context": "Unchanged1a519c409ea36cb1bdea6e9bdcd1f41509be49fab82497b53fd69ba9f4d68f81/196selectedPASS. Sevencandidate/virtualeffect/originalmerge/countsource/40/data/POPeach1,0errors. ActualpayloadF7/copySHA256dade76be69ddd41bcd87549bcb2a494f1e668cfa67d63b2468f109d4caeff2d7/allocation55C/pointersconfirmed. Original40/data1417at2E30DBC,pending3ticks→complete1/status80/ARRAY/nativePOPreturn0. Deltaonebyte1F→17sector49,hash4ff3440a7a42212b51c580bf81cf884b784e8c74804dc11d6ec16d05e4f2be4b.Separateread-onlyhostprocessreopensonlyunchangeddelta,noCPU/state,confirms1F14→1714/neighbor14.1713events<4096;30532returnedQ/30541000requested/10393873entries;23370imports978409bytes.",
+      "limitations": "WholeFAILexit1newThumbLDRH3C54A/8BC9/address300608F/width2/LR3B70347/SP314DCD8/CPSR20000033;newloadnotexecuted. Bootfilesystemmetadataisnotsettings;nativereply/queueretirement/nativeNOR-onlycoldrestartunproved.41firstentry+next/49resumes+next/90switches,IRQentriescauses0;faralarmstillarmedgen1/final977024,logounchanged. Observere6813a7724639570a0ca0cd3fb71b420fddac8c167e8d7b23e8dc0e7dda92dc5. M3partial/M7notpassed/Home/game/settings/fullregressions/currentpackagingunpassed/deferred."
     }
   ]
 }
