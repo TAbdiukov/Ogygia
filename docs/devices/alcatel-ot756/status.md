@@ -11,15 +11,67 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Run014 completes the native interrupt-setup stores, E2 initializer and command/sample path. Next stop is halfword write `0x06004800=0x11`, `PC=0x03BB9174`, `LR=0x03B4D31D`, `SP=0x29D4`, `CPSR=0x20000033`. The enclosing platform return remains unexecuted; physical library backing remains UNKNOWN. |
-| M3 | NOT PASSED | A controlled source-19 native vector/handler/return fixture passes with both CPSR.F states. Original reset still observes only bootstrap-current publication; initialized application frames, enqueue, scheduler dispatch and timer wakeup remain unobserved. |
-| G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
+| M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
+| M3 | PARTIAL / BLOCKED | Run015 initializes a new task frame, directly admits/switches it, restores native context and executes saved entry03B7FE1D before its public creator returns. No natural IRQ/wakeup, task resumption or ready-queue enqueue is observed. Next stop is protected instruction fetch02EF2F58, LR03B5D563/SP19EC/CPSR20000033. Two observer width errors are preserved and scoped below. |
+| G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 wake/resume acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Selected software family/volume and durable NOR primitives implemented; native settings commits and independent cold-reader proof unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Native window configuration and first dispatch
+
+The [window component](window-config.md) supplies only resource-derived
+configuration and one explicit virtual stored-bit baseline. Original resource
+open/get/close, provider allocation, callback registration, RAM updates and
+returns execute as instructions. With all three external firmware variables
+configured, the focused command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_window_config.py tests/test_ot756_interrupt_setup.py tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_board_identity.py --junitxml=artifacts/shared/ot756-port/window-config-v1-focused-001.xml -q
+```
+
+Result: **199 passed, one failed, zero skipped**, 175.79 seconds, unchanged
+fingerprint `895e4576e3f9b6bb3ac53e3012062510cb13fc6ec07e626570fe6a5ad3069ea7`.
+The sole failure was the new native fixture counting two shared branch PCs as
+unique store-retirement markers. Both controlled fragments had actually
+returned successfully. The corrected observer distinguishes flags1/2 and also
+asserts the appropriate untouched/completed backing at the shared points.
+No substantive resource/store/return assertion or production code changed.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_window_config.py::test_original_platform_calls_allocate_register_and_store_window_fields_from_reset_lcd --junitxml=artifacts/shared/ot756-port/window-config-v1-repair-001.xml -q
+```
+
+Result: **one passed**, 24.15 seconds, unchanged final fingerprint
+`6adb553e3dd23ad10927ac65f29ca95c677ca99c13aaf64010b46864e10106d7`.
+Only that test file differs. Together the runs cover200 distinct passing
+cases:72 window,53 setup,36 machine,20 lifecycle and19 board; this is not one
+all-green200-case invocation. The native fixture executes two explicit original
+platform-call fragments from a real reset/LCD seed; it remains controlled
+routine evidence rather than a boot.
+
+Independent original-reset run015 on895e4576 passes all11 window boundaries
+and both enclosing platform returns. Original native task creation then directly
+admits and dispatches a new initialized frame through ARM restore, trampoline,
+saved entry and its next instruction. This is direct admission; there is no
+ready-queue enqueue or returned public creator handle. Two passive observer
+checks incorrectly expected two-byte widths at Thumb BLsB80F22/B80EEE; original
+code/state identities match, but those two intermediate events are unrecorded.
+Their errors remain archived; the future observer now accepts their actual
+four-byte widths. [The run context](native-contexts.md#original-reset-observation-015)
+separates these observations from complete M3 acceptance.
+
+The next stop is an original constructor-table target backed by protected lower
+NOR, currently not executable. It is not the missing0400 library. Overall status
+remains **FAIL**, exit1, after19,535 returned quanta /19,536,000 requested
+instructions /6,491,573 pre-instruction entries. No natural IRQ or saved NOR
+delta occurs; the logo is unchanged. M2 passes only its essential-startup scope
+with existing resource/physical/HLE limitations. M3/Home/settings remain
+incomplete. Full regressions stay deferred for this and the next milestone;
+current packaging is NOT_RUN. No native rerun followed the fixture-only repair.
 
 ## Native interrupt-setup checkpoint
 

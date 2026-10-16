@@ -544,3 +544,49 @@ events remain the execution evidence. This diagnostic correction writes no
 guest state. Physical mappings/peripheral values remain virtual or UNKNOWN;
 M2/M3, Home and native settings acceptance remain incomplete. Full regressions
 remain deferred for this and the next milestone.
+
+## Original-reset observation 015
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged fingerprint
+`895e4576e3f9b6bb3ac53e3012062510cb13fc6ec07e626570fe6a5ad3069ea7`
+passes all11 separate [window-configuration boundaries](window-config.md),
+including native resource consumption, callback token0 in the original
+five-record provider, guest state update, address-field stores and RMW.
+The original enclosing platform and wrapper return atB5D5B4/B7FC7C.
+No configuration transfer, IRQ, handler or application is called by the host.
+
+The original creator constructs TCB`0x1A7C`, distinct from bootstrap`0x1A3C`,
+with stack`[0x163C,0x1A3C)` and initialized frameSP`0x1A14`. Native direct
+runnable-state publication and context switch occur before the creator's
+public API returns. Original ARM code saves/restores registers, then the
+trampoline reaches saved entry`0x03B7FE1D` and its next original instruction.
+There is no pending-node or ready-queue enqueue event, public creator return,
+natural IRQ or wakeup/resumption proof. These are separate coverage facts;
+M3 acceptance remains incomplete.
+
+Two passive intermediate guards have errors: `0x03B80F22` and`0x03B80EEE`
+are four-byte Thumb BLs, while the observer expected two. Their full original
+code identities and Thumb/SVC state match. The archived errors remain; do not
+count switch-arguments-ready or saved-entry-loaded events in this run. Other
+frame/restore/trampoline/entry guards are separate and pass. The future observer
+corrects those exact widths and captures a bounded raw terminal stack when
+execution has left the bootstrap stack. Run015 itself has no terminal-frame
+capture because its old bootstrap-bound calculation no longer applies.
+
+The strict stop is fetch-protected`0x02EF2F58`, Thumb SVC,
+`LR=0x03B5D563`, `SP=0x19EC`, `CPSR=0x20000033`. It is backed by raw
+`0x6F2F58` in lower NOR, not raw`0xEF2F58` or an invented address alias.
+The original relative constructor table`[0x03C0141C,0x03C014C8)` contains43
+entries; its final five point at this and four adjacent lower-code entries.
+Bytes there decode as original Thumb code, but the current NOR device mapping
+is not executable. Terminal ARRAY mode was not captured; zero completed NOR
+operations alone cannot establish it. A future execute view must verify live
+ARRAY mode and preserve bus-owned command/status semantics before execution.
+
+Overall status is **FAIL**, exit1, after19,535 returned quanta /19,536,000
+requested instructions /6,491,573 pre-instruction entries. The requested last
+slice raised before returning; completed instructions remain unmeasured.
+NOR has no completed/pending operation or delta, and the same logo remains.
+Run artifacts are ignored under`m3-context-observation-015/`. This establishes
+essential platform startup under named virtual/HLE policies and partial native
+dispatch, not Home, completed M3 or settings. Full regressions remain deferred.

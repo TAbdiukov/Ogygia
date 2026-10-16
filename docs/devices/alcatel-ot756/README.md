@@ -6,8 +6,9 @@ This is an **incomplete instruction-level bring-up**, not a playable phone port.
 Original reset, scatterload/clear, banked stack initialization and entry to the
 native kernel execute on the shared ARM/Thumb engine. Original startup now
 produces a headless LCD capture of the ALCATEL logo through native display
-instructions and an explicit virtual logical projection. Native Home, task
-dispatch, interactive input, games and settings persistence have not passed.
+instructions and an explicit virtual logical projection. A first initialized
+task now executes through native direct admission/context restore/trampoline;
+IRQ wakeup/resumption, Home, interactive input, games and settings remain unproved.
 The supplied decompiler C is investigation evidence only; it is never compiled.
 The original ROM contains the identified GulosTale MIDlet and executable frame,
 input and cleanup callbacks; native VM/game execution remains NOT_RUN.
@@ -177,11 +178,11 @@ depend on neither the supplied C nor the external vector scanner.
 
 Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
 or wrong image fails. The focused HLE checkpoint configures the locally
-available LG and OT-715 images as well as OT-756. The latest interrupt-setup
-checkpoint covers328 distinct passing cases across a failed initial batch and
-the new test file's repaired run, on equivalent production code. Original reset
-completes channel configuration, native handle creation, interrupt setup and
-the E2/command/sample path before the next strict hardware write. The operator
+available LG and OT-715 images as well as OT-756. The latest window
+checkpoint covers200 distinct passing cases across an initial batch
+and one repaired native-fixture observer, on identical production code.
+Original reset completes essential platform startup and directly dispatches
+the first native task before a protected lower-NOR instruction fetch. The operator
 postponed full regressions for this checkpoint and the
 next milestone. Remaining conditional skips
 cannot establish coverage of their skipped scenarios.
@@ -208,6 +209,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Bounded serial and board configuration](serial-evidence.md).
 - [Startup external-port configuration and native failure boundary](external-port.md).
 - [Native sparse channel configuration and shared E800 ownership](channel-config.md).
+- [Native startup address-field configuration and bounds](window-config.md).
 - [Bounded E2 initialization and explicit virtual startup sample](platform-services.md).
 - [Additional native configuration and LCD dependencies](board-config.md).
 - [Native startup-contact admission and cold OFF](startup-inputs.md).
