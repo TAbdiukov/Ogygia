@@ -17,7 +17,9 @@ from test_ot756_rom_library import controlled_library  # noqa: F401
 
 RAM, RETURN, STACK = 0x50000, 0x50100, 0x2A34
 TARGET, LEAF, OBJECT = 0x02EF2F58, 0x02EF2F78, 0x033C11BC
-PAGES = (0x02ED1000, 0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
+PAGES = (0x02ED1000, 0x02ED4000, 0x02ED6000, 0x02ED8000, 0x02EDC000,
+         0x02EDD000, 0x02EE4000, 0x02EE5000, 0x02EE6000, 0x02EEB000,
+         0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
 CODE_RANGES = ((0x02EEEB34, 0x02EEEB62), (0x02EEFAA8, 0x02EEFACC),
                (0x02EF111C, 0x02EF1170), (0x02EF2F58, 0x02EF2F6A),
                (0x02EF2F70, 0x02EF2F72), (0x02EF2F74, 0x02EF2F76),
@@ -66,7 +68,7 @@ def stopped_before_instruction(machine):
         assert machine.pending and machine.pending[0] == 'trap'
 
 
-def test_six_exact_pages_retain_the_eight_original_constructor_bodies(controlled_library):
+def test_exact_pages_retain_the_eight_original_constructor_bodies(controlled_library):
     machine = controlled_library
     assert tuple(execute_module.PAGES) == PAGES
     assert all(any(start <= a and z <= end for start, end in execute_module.CODE_RANGES)

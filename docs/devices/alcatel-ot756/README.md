@@ -7,9 +7,10 @@ Original reset, scatterload/clear, banked stack initialization and entry to the
 native kernel execute on the shared ARM/Thumb engine. Original startup now
 produces a headless LCD capture of the ALCATEL logo through native display
 instructions and an explicit virtual logical projection. Native queues now select initialized
-tasks and21 distinct saved entries execute through original context restore/trampoline;
-nine noninitial frame resumes also continue. The C000 worker initializer and
-two native directory-list operations return. Natural IRQ wakeup/resumption, Home,
+tasks and24 distinct saved entries execute through original context restore/trampoline;
+17 noninitial frame resumes also continue. The C000 initializer, two directory
+operations and six native3001 initializers return; the25th loaded entry remains
+blocked before its first instruction. Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
 The supplied decompiler C is investigation evidence only; it is never compiled.
 The original ROM contains the identified GulosTale MIDlet and executable frame,
@@ -180,11 +181,11 @@ depend on neither the supplied C nor the external vector scanner.
 
 Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
 or wrong image fails. The focused HLE checkpoint configures the locally
-available LG and OT-715 images as well as OT-756. The current directory-prefix
-selection passes272 cases with zero skips. Original reset021 independently
-confirms two owned empty-prefix imports and actual native free/publication
-returns, then stops at a protected lower-NOR fetch. It observes21 initial
-entries and nine noninitial frame continuations; these are not30 distinct task
+available LG and OT-715 images as well as OT-756. The current lower-initializer
+selection passes239 cases with zero skips. Original reset022 independently
+confirms the six sequential native3001 initialization calls and returns. It
+executes24 first entries and17 noninitial frame continuations, then stops
+before the25th loaded task entry can execute. These are not41 distinct task
 starts or proof of IRQ wakeup. Worker readiness/wait and natural IRQ resumption
 remain unobserved. The operator
 postponed full regressions for this checkpoint and the
@@ -210,6 +211,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [NOR software family and durable primitive operations](storage-evidence.md).
 - [Original protected lower-NOR execution and bus coherence](flash-execute.md).
 - [C000 lower-NOR worker, interworking and current permission boundary](lower-worker.md).
+- [Native3001 sequential lower initializers and v3 contract](lower-initializers.md).
 - [Native copied and transformed code RAM](runtime-overlay.md).
 - [Two resource-backed initialized-data fields and owned v7 contract](copied-data.md).
 - [One empty directory-list prefix and owned v8 contract](directory-prefix.md).

@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Run021 completes two owned empty directory-prefix imports, original temporary frees and native list/count publication returns. It observes43 initialized contexts,48 runnable publications,84 queue entries,42 creator returns,21 distinct first-entry-plus-next paths and nine noninitial saved-frame resumes with following instructions. Natural IRQ/wakeup and generated-RAM execution remain unobserved; C000 readiness/wait is not proved. All980 events fit below1024 with zero errors; next protected fetch02ED6D28 remains blocked. |
+| M3 | PARTIAL / BLOCKED | Run022 completes all six sequential3001 initializer entries/PUSHes/returns, five native pointer publications and the original3018 selector/handle route. It records43 initialized TCBs,52 runnable publications,84 queue entries,42 creator returns,24 executed first-entry-plus-next paths and17 noninitial resumes with following instructions. The25th loaded target02EC09D0 stops before execution. Natural IRQ/wakeup/generated-RAM entry and C000 readiness/wait remain unproved. All1136 events fit below2048 with zero errors. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains blocked. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -20,6 +20,53 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Native3001 sequential initializer checkpoint
+
+The [v3 protected execution contract](lower-initializers.md) adds ten exact
+Thumb bodies and four ARMv4T bridges for sequential3018/3019/301A/301B/301C
+initialization. The original caller also executes unchanged upper301E between
+3019 and301A. The corrected C823BC literal selects02ED4B1C, while neighboring
+02ED6D56 and other message handlers stay strict. No HLE/handle/status endpoint
+is added; previous NOR repair/protection and memory-import contracts remain.
+
+The [exact focused command](lower-initializers.md#focused-validation) passes
+**239 cases, zero failed, zero skipped**,125.38 pytest seconds/126.13 host,
+on unchanged fingerprint
+`b749899d0f6b47f5bab3aa7d2807122226f02698d8ea284cebe0c8fe2a345358`,
+base604e8b31354da499598bad72de4213a32e38a4eb. Counts are26 new initializer,
+34 worker,51 execute-view,20 NOR,36 machine,20 lifecycle,10 selection and42
+prefix cases. Its controlled bridges stop before callee bodies and do not
+stand in for reset-to-initializer execution.
+
+Independent original-reset022 on the same fingerprint passes the full six-call
+sequence:6 entry+6 PUSH retirements+5 pointer-store retirements+6 original
+returns+7 separate first3018 bridge/leaf/handle events. The native return values
+are3018=032E6428,3019=032E6418,301E=032F29C0,301A=032E6FD8,301B=0,301C=2.
+They are not normalized to a fabricated success result. Native selector3018 and
+actual handle59 are observed through the original store/slot-claim path; the
+host supplies neither. All30 initializer observations pass with zero errors.
+
+There are43 initialized new TCBs,52 runnable publications (including readmissions),
+84 queue entries (one head/83 tail),42 creator returns,24 selectors and42
+switch/save/restore paths. Twenty-five trampolines load saved targets, but only
+**24 distinct first entries and their following instructions execute**.
+Seventeen noninitial saved-frame continuations plus next instructions occur
+across13 previously started contexts, at original scheduler returnB80F26.
+No natural IRQ or wakeup causality follows; IRQ entries/causes are0. C000
+readiness/wait and generated-RAM entry remain unobserved. M3 stays partial.
+
+Whole022 is **FAIL**, exit1, before the25th task's first instruction:
+`PC=0x02EC09D0`, raw `0x6C09D0`, width2, Thumb SVC
+`CPSR=0x20000033`, `LR=0x03B80EF3`, `SP=0x03157578`, TCB22FC,
+loaded odd target02EC09D1. Terminal NOR mode/complete ABI are uncaptured.
+All1136 detailed events fit below2048 without truncation or observer errors;
+12,697 NOR-source candidates are a separate counter-only census. Work is23,419
+returned quanta /23,420,000 requested instructions /8,911,010 entries; imports
+17,224 calls/416,577 bytes. NOR has no completed/pending operation or delta,
+view repair/retry is empty and the native128×160 logo is unchanged. See
+[the detailed native022 record](native-contexts.md#original-reset-observation-022).
+Full regressions stay deferred; current packaging remains NOT_RUN.
 
 ## Owned empty directory-prefix checkpoint
 

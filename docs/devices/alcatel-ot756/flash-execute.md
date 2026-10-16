@@ -2,10 +2,23 @@
 
 `FlashExecute` supplies original protected lower-NOR bytes under exact image,
 instruction-state and live idle-ARRAY guards. Current policy
-`ot756-protected-nor-c000-interworking-idle-array-retry-v2` lists 57 Thumb and
+`ot756-protected-nor-startup-interworking-idle-array-retry-v3` lists71 Thumb
+and25 ARM intervals in15 backend pages, adding the actual3001 worker
+sequential3018–301C initializer closure. This is **CONFIRMED — BINARY / MODEL
+POLICY**, with239 selected checks passing/zero skips/125.38s. Original-reset022
+separately completes all six native3001 initializer calls and returns, including
+upper301E, before another task's protected first fetch. The whole run remains
+FAIL; this does not pass Home or natural IRQ/wakeup.
+[Lower initializers](lower-initializers.md) records exact bodies/bridges,
+nonexecutable pools and the corrected C823BC→02ED4B1C target. No new HLE or
+service/result endpoint is added.
+
+## Earlier C000 and constructor coverage
+
+Policy `ot756-protected-nor-c000-interworking-idle-array-retry-v2` lists57 Thumb and
 21 ARM intervals in six backend pages, adding the original C000 worker's
 initialization and empty-queue path. That extension is **CONFIRMED — BINARY**
-and **MODEL POLICY**, with 251 current selected cases passing across the
+and **MODEL POLICY**, with251 selected cases passing across the
 initial and fixture-repair batches. Original-reset020 executes the C000
 entry/interworking path and returns from its initializer before another strict
 zero-count import. [The C000 worker](lower-worker.md) records the exact commands, retained
@@ -26,7 +39,7 @@ sources belong to the existing lower-bank mapping at `0x02800000`; they must
 not be confused with similarly numbered upper-image offsets or translated C
 labels. Backing is original protected NOR for the supported image's lifetime.
 
-## Initial v1 constructor intervals retained by v2
+## Initial v1 constructor intervals retained by later policies
 
 | Raw instruction interval | C/decompiler entry label | Runtime instruction interval | State |
 | --- | --- | --- | --- |
@@ -47,7 +60,9 @@ rather than being calculated from a global address difference.
 
 The initial containing pages begin at
 `0x02EEE000/0x02EEF000/0x02EF1000/0x02EF2000`; v2 adds
-`0x02ED1000/0x02EF3000`. Each spans `0x1000` bytes. Data pools, padding and
+`0x02ED1000/0x02EF3000`. V3 adds the nine exact pages listed in
+[lower initializers](lower-initializers.md), for15 total. Each spans `0x1000`
+bytes. Data pools, padding and
 unlisted code remain excluded from the instruction allowlists. ARM bridges
 have separate code and target-word intervals, not whole-bridge execution
 permission. All other lower-bank addresses retain their existing MMIO-backed
@@ -123,7 +138,7 @@ transaction. Both crossing directions retain a diagnostic and repair backing.
 The fixed mappings and hook object are host resources reconstructed by a fresh
 machine, with callbacks resolving through its current execute-view owner.
 Archives retain normal NOR mode/phase/pending state and the mapped page bytes;
-identity includes the separate execute policy. Before adoption, all six page
+identity includes the separate execute policy. Before adoption, all15 page
 contents and mapping descriptors must match protected image backing. Modified
 saved code is rejected, rather than silently overwritten. Saving during an
 unflushed repair, host retry or unfinished common device transaction is rejected.
@@ -141,8 +156,12 @@ selection passes across two batches. Original-reset020 independently reaches
 the worker entry, Thumb-to-ARM bridge, original upper zero-return stub and
 initializer return. Its following readiness return and queue wait are not
 observed; the whole run fails at the next unsupported zero-copy caller. These
-results remain separate from earlier v1 coverage; full regressions remain
-deferred.
+results remain separate from earlier v1 coverage. V3 changes only listed code
+permissions/pages and policy identity; all earlier bus/repair contracts remain.
+Its239 selected checks pass; native022 separately completes the original
+sequential initializer calls, pointer stores and native returns with unchanged
+real return values. The whole run fails at another task's first protected fetch.
+V2 states reject under the new policy. Full regressions remain deferred.
 
 This is a bounded mapping/backend integration policy, not a physical flash clock,
 new hardware alias or completed Home/game/settings milestone.

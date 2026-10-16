@@ -937,3 +937,75 @@ Artifacts remain ignored under `m3-context-observation-021/`. Component PASS
 covers both owned zero-prefix imports and original free/publication returns.
 M3 natural IRQ/wakeup, Home/game/settings, full regressions and current
 packaging acceptance remain unpassed.
+
+## Original-reset observation 022
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** unchanged fingerprint
+`b749899d0f6b47f5bab3aa7d2807122226f02698d8ea284cebe0c8fe2a345358`
+continues original reset with fresh writable NOR under the source16/contact/
+32-virtual-tick profile. The [v3 lower initializer view](lower-initializers.md)
+permits only the exact original code/state intervals. It supplies no new HLE
+service, result, native object, handle or task routine.
+
+Original task3001/TCB21FC calls3018,3019,upper301E,301A,301B and301C in order.
+All six pre-PUSH entries have SP03150548, r10/stack-base03150180 and original
+caller/bridge/code identity. Five original PUSH frames are18h bytes;301B's is10h.
+Five pointer stores separately publish the passed object. Native POPs restore
+SP03150548 and return through C4E8FC/C4E902/C4E908/C4E90E/C4E914/C4E91A.
+Observed r0 returns are respectively032E6428/032E6418/032F29C0/032E6FD8/0/2.
+The3019 route confirms the actual C823BC literal targetED4B1C; adjacentED6D56
+is not called. At301C's after-store pointEE6260 the next instruction is an
+original four-byte BL; its corrected width and byte identity pass.
+
+The first3018 route has seven additional distinct observations: lower Thumb
+bridgeEEB744, ARM entryEEB748, ARM literal-load retirementEEB74C, original upper
+selector leafC83788, selector STRH retiredC8378A, native leaf returnED6D34 and
+native handle-call returnED6D3C. The native selector local becomes3018 and the
+slot-claim routine returns status0 with actual handle59. Earlier local residue
+is not mistaken for a handle/result supplied by the host. The30 initializer
+events are6 entries+6 PUSH+5 stores+6 returns+7 bridge/leaf/handle stages, all
+retained with no observer error. Existing guarded memory primitives remain
+separate; no original allocator, claim routine, diagnostic or return is replaced.
+
+There are43 distinct initialized new TCBs and52 runnable-state publications,
+including readmissions. Native ready-list processing records84 entries,
+one head/83 tail link stores,42 public creator returns and24 selectors.
+All42 switch/current-publication/ARM save-restore paths pass. Twenty-five
+initial trampolines load targets, but **24 distinct first saved entries and24
+following instructions execute**. Seventeen noninitial restored-frame resumes
+and17 following instructions span13 previously started contexts, each reaching
+original scheduler return03B80F26 with matching captured CPU expectation.
+Those continuations are not new task starts or proof of IRQ-caused wakeup.
+The first creator is still unfinished; natural pending-list publication and
+IRQ entries/causes remain absent, as does generated-RAM entry. C000 readiness/
+group/context returns and native wait remain unobserved; M3 is partial.
+
+The25th loaded entry is odd02EC09D1 for TCB22FC, with stack
+[03156D80,03157580) and restored SP03157578. Protected fetch at02EC09D0,
+raw6C09D0,width2, Thumb SVC `CPSR=0x20000033`, LR03B80EF3, stops before that
+first instruction executes or reaches the dynamic entry observer. Do not count
+25 executed entries. Terminal NOR mode and complete new-task ABI are not
+captured; the128-byte terminal frame is bounded diagnostic data, not another
+permission/mapping contract.
+
+All1136 detailed events fit below the new2048 limit, without truncation or
+observer errors. The12,697 NOR-source candidates remain a separate counter-only
+census. The022 observer adds host-only phase deduplication for repeated delayed
+IRQ prehooks; current natural IRQ count is0 and provides no IRQ validation.
+Its archived script SHA-256 is
+`f50db11ebb8017d3c8dcaec2db88e7ac364171c473d4bdf570beb48cd8781af8`;
+future ignored-harness changes do not alter this run. Prior native021 evidence/
+limits and fingerprints remain unchanged. The ordinary CLI manifest's generic
+no-task-dispatch-pass limitation stays archived; the passive observer establishes
+only these scoped initialization/entry/continuation paths, not complete M3.
+
+Overall022 is **FAIL**, exit1, after23,419 returned quanta /23,420,000 requested
+instructions /8,911,010 pre-instruction entries; completed instructions remain
+unmeasured. Memory imports total17,224 calls/416,577 bytes. Fresh writable NOR
+has0 completed operations, no pending operation or saved delta; execute-view
+repair/retry is empty. The native128×160 logo retains SHA-256
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+Ignored artifacts are under `m3-context-observation-022/`. Component PASS covers
+the original3001 sequential initialization calls/returns under named policies;
+Home/game/settings, natural IRQ wakeup, full regressions and current packaging
+acceptance remain unpassed.

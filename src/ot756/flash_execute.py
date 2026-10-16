@@ -9,9 +9,10 @@ from phoneemu.memory import MemoryRegion
 from .firmware import IMAGE_SHA256
 from .flash import BASE, BANK_SIZE, SECTOR_COUNT, VOLUME_END, NorFlash
 
-POLICY = 'ot756-protected-nor-c000-interworking-idle-array-retry-v2'
-# Original lower constructors plus the C000 startup/empty-queue closure.
-# Recursive status-2 cleanup and application payload targets stay unlisted.
+POLICY = 'ot756-protected-nor-startup-interworking-idle-array-retry-v3'
+# Original constructors, C000 empty-queue startup, and the native3001
+# sequential initializers3018..301C. Adjacent message dispatch remains unlisted.
+# C4E8FE calls C823BC -> ED4B1C, not the neighboring ED6D56 handler.
 CODE_RANGES = (
     (0x02ED1A34, 0x02ED1A38),
     (0x02ED1A64, 0x02ED1A68),
@@ -24,6 +25,20 @@ CODE_RANGES = (
     (0x02ED1BAC, 0x02ED1BB0),
     (0x02ED1CB4, 0x02ED1CB8),
     (0x02ED1D5C, 0x02ED1D60),
+    (0x02ED4B1C, 0x02ED4B4A),
+    (0x02ED6D28, 0x02ED6D56),
+    (0x02ED88F8, 0x02ED8920),
+    (0x02EDC8D0, 0x02EDC8FE),
+    (0x02EDD17E, 0x02EDD1A2),
+    (0x02EE4856, 0x02EE48B4),
+    (0x02EE49C8, 0x02EE49D4),
+    (0x02EE5226, 0x02EE522C),
+    (0x02EE5230, 0x02EE5240),
+    (0x02EE6234, 0x02EE6266),
+    (0x02EEB744, 0x02EEB748),
+    (0x02EEB754, 0x02EEB758),
+    (0x02EEB764, 0x02EEB768),
+    (0x02EEB894, 0x02EEB898),
     (0x02EEE994, 0x02EEE9B2),
     (0x02EEE9B2, 0x02EEEA28),
     (0x02EEEA28, 0x02EEEA4C),
@@ -84,6 +99,10 @@ ARM_CODE_RANGES = (
     (0x02ED1BB0, 0x02ED1BB8),
     (0x02ED1CB8, 0x02ED1CC0),
     (0x02ED1D60, 0x02ED1D68),
+    (0x02EEB748, 0x02EEB750),
+    (0x02EEB758, 0x02EEB760),
+    (0x02EEB768, 0x02EEB770),
+    (0x02EEB898, 0x02EEB8A0),
     (0x02EF3000, 0x02EF3008),
     (0x02EF3010, 0x02EF3018),
     (0x02EF3030, 0x02EF3038),
@@ -95,7 +114,23 @@ ARM_CODE_RANGES = (
     (0x02EF3090, 0x02EF3098),
     (0x02EF30A0, 0x02EF30A8),
 )
-PAGES = (0x02ED1000, 0x02EEE000, 0x02EEF000, 0x02EF1000, 0x02EF2000, 0x02EF3000)
+PAGES = (
+    0x02ED1000,
+    0x02ED4000,
+    0x02ED6000,
+    0x02ED8000,
+    0x02EDC000,
+    0x02EDD000,
+    0x02EE4000,
+    0x02EE5000,
+    0x02EE6000,
+    0x02EEB000,
+    0x02EEE000,
+    0x02EEF000,
+    0x02EF1000,
+    0x02EF2000,
+    0x02EF3000,
+)
 PAGE_SIZE = 0x1000
 
 
