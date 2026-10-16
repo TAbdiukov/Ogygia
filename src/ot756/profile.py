@@ -15,8 +15,11 @@ class OT756Profile:
     startup_latch: int = 0
     reset_cause: int = 1
     counter_ticks_per_opportunity: int = 1
+    virtual_startup_sample: bool = True
 
     def __post_init__(self):
+        if type(self.virtual_startup_sample) is not bool:
+            raise ValueError('OT756 virtual_startup_sample must be boolean')
         if self.machine != 'alcatel-ot756':
             raise ValueError('OT756 profile must select alcatel-ot756')
         if type(self.quantum) is not int or not 1 <= self.quantum <= 1000000:

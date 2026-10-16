@@ -10,7 +10,7 @@ from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from .serial_rx_error import ReceiveError
 
-POLICY = 'ot756-tx-token-fifo-platform-e0-f0-error-v3'
+POLICY = 'ot756-tx-token-fifo-platform-finite-ea-error-v5'
 BASE, CAPACITY, COMPLETION_TICKS = 0x06009800, 7, 1
 ROUTINE_START, ROUTINE_RAW, ROUTINE_SIZE = 0x16410, 0xFD596C, 0x114
 DESCRIPTOR = 0x03168314
@@ -139,6 +139,18 @@ class SerialFIFO:
             if pc in (0x03B7563C, 0x16504):
                 if value != 0x200:
                     self._fail('unsupported reset/control command')
+                if pc == 0x16504 and self.phase == 'complete':
+                    record = self.history[-1] if self.history else None
+                    if (record is None or record['sp'] != self.owner['sp']
+                            or record['source'] != self.owner['source']
+                            or record['count'] != self.owner['count']
+                            or record['cleanup_ticks'] is not None):
+                        self._fail('native cleanup does not own the completed final TX chunk')
+                    # This is the original controller-reset boundary. Later
+                    # EA admission also checks its caller frame and the native
+                    # clock-clear path; this event alone is not a guest return.
+                    record['cleanup_ticks'] = self.elapsed_ticks
+                    record['cleanup_epoch'] = self.epochs
                 self.cancelled_transfers += self.pending is not None
                 self.initialized = True
                 self.phase = 'idle'
@@ -199,7 +211,7 @@ class SerialFIFO:
         record = dict(data=list(data), count=len(data), source=self.owner['source'],
                       sp=self.owner['sp'], started_epoch=self.pending['started_epoch'],
                       started_ticks=self.pending['started_ticks'], completed_epoch=self.epochs,
-                      completed_ticks=self.elapsed_ticks)
+                      completed_ticks=self.elapsed_ticks, cleanup_ticks=None, cleanup_epoch=None)
         self.rx_tokens = [None] * len(data)
         self.tx_queue.clear()
         self.pending = None
@@ -272,10 +284,10 @@ class SerialFIFO:
         previous_epoch = -1
         history_bytes = 0
         fields = {'data', 'count', 'source', 'sp', 'started_epoch', 'started_ticks',
-                  'completed_epoch', 'completed_ticks'}
+                  'completed_epoch', 'completed_ticks', 'cleanup_epoch', 'cleanup_ticks'}
         for record in self.history:
             if (type(record) is not dict or set(record) != fields or type(record['data']) is not list
-                    or any(not integer(record[name]) for name in fields - {'data'})
+                    or any(not integer(record[name]) for name in fields - {'data','cleanup_epoch','cleanup_ticks'})
                     or not integer(record['count'], 1, CAPACITY)
                     or len(record['data']) != record['count']
                     or any(not integer(value, 0, 255) for value in record['data'])
@@ -286,6 +298,12 @@ class SerialFIFO:
                     or not integer(record['started_ticks'], 0, record['completed_ticks']-1)
                     or not integer(record['completed_ticks'], 0, self.elapsed_ticks)):
                 raise ValueError('Invalid OT756 serial FIFO history record')
+            if (record['cleanup_ticks'] is None) != (record['cleanup_epoch'] is None) or (
+                    record['cleanup_ticks'] is not None and
+                    (not integer(record['cleanup_ticks'], record['completed_ticks'], self.elapsed_ticks)
+                     or not integer(record['cleanup_epoch'], record['completed_epoch'], self.epochs)
+                     or record['cleanup_epoch'] > record['cleanup_ticks'])):
+                raise ValueError('Invalid OT756 native serial FIFO cleanup proof')
             previous_epoch = record['completed_epoch']
             history_bytes += record['count']
         if (self.total_bytes < history_bytes

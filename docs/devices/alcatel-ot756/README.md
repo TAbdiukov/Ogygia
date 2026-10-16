@@ -77,7 +77,8 @@ Home, and a captured startup logo does not change that result.
 
 The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `rom_library_hle`,
 `virtual_revision_id`, `hold_startup_contact`, `startup_latch`,
-`reset_cause` and `counter_ticks_per_opportunity`; unknown fields and wrong types fail. The default quantum is
+`reset_cause`, `counter_ticks_per_opportunity` and `virtual_startup_sample`;
+unknown fields and wrong types fail. The default quantum is
 1,000 requested instructions, a diagnostic budget with no physical MHz meaning.
 The startup latch defaults to virtual cold zero; optional `0x10` is an explicit
 virtual source choice, without an automatic startup-key admission claim.
@@ -104,6 +105,12 @@ window later in startup. JSON `null` restores a strict unresolved-identity stop.
 The [serial and board evidence](serial-evidence.md) separates these choices from
 observed instructions and hardware facts.
 
+`virtual_startup_sample` defaults to `true`, selecting a bounded delayed
+command-80 completion and type-one/payload-zero sample for one original startup
+caller. These are virtual inputs; physical hardware values are UNKNOWN. Setting
+it to `false` restores a strict diagnostic at that caller. See
+[platform services](platform-services.md) for its guards and validation limits.
+
 ## Controls and host features
 
 Only headless diagnostics and native LCD captures are exposed. A window, interactive host keys, direct
@@ -118,7 +125,8 @@ language instructions, Cyberpoint option or media paths are imported.
 | CPU/bootstrap | Original reset, native relocation/clears, banked stacks, kernel entry | Native task dispatch and Home |
 | Resources | Native reset-path `1A` open/get/close, metadata inspection and ABI fixtures | Complete resource/startup acceptance; native length API not observed in that run |
 | IRQ/time | Counted gate, owned causes, native vector delivery boundary, coherent free counter | Native timer IRQ/wake, calibrated clocks, FIQ routing |
-| Serial transport | Guarded native channel-1 TX loop; exact startup E0 error path with native cleanup and no reply | Physical protocol/peer, successful RX, other F0/EA query routes |
+| Serial transport | Guarded native channel-1 TX loop; initial E0/F0 and twelve EA error paths with native cleanup and no reply | Physical protocol/peer, successful RX and the later queued-query consumer |
+| Platform initialization | Bounded E2 initializer and explicit delayed virtual type-one/payload-zero input, validated with controlled original instructions | Reset-to-E2/sample route, physical identity/readings and IRQ11 acknowledgement |
 | External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
@@ -186,7 +194,7 @@ and read that setting natively. No successful procedure is claimed today.
 
 - [Reset, vectors and mapping](reset-evidence.md).
 - [Resource ABI and native record inventory](resources.md).
-- [Native bootstrap context observations and current append blocker](native-contexts.md).
+- [Native bootstrap context observations and startup continuations](native-contexts.md).
 - [Bundled GulosTale identity and original VM callbacks](games-evidence.md).
 - [IRQ gate and owned causes](irq-evidence.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
@@ -195,6 +203,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Guarded virtual memory imports](rom-library.md).
 - [Bounded serial and board configuration](serial-evidence.md).
 - [Startup external-port configuration and native failure boundary](external-port.md).
+- [Bounded E2 initialization and explicit virtual startup sample](platform-services.md).
 - [Additional native configuration and LCD dependencies](board-config.md).
 - [Native startup-contact admission and cold OFF](startup-inputs.md).
 - [Binary keypad matrix, numeric codes and unresolved IRQ routing](keypad-evidence.md).

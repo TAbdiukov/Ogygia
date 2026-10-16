@@ -339,6 +339,38 @@
       "source": "native-contexts.md; status.md; ignored m3-context-observation-008/m3-observer.json and summary.json",
       "runtime_context": "Unchanged fingerprint4084089a0e133a527dc9516b7f900d611f429114be930ec0ebc84b8195d2d38a. Separate events observe F0 controller-reset retirement, transport and both wrapper returns, fallback-store retirement and consumer return. Native returns0, outputword0 and unchanged reply scratch; original03B395EE stores1 to031629D5. E0/F0 attempts/errors/cleanups2/2/2, no pending error/token.19439 returned quanta/19439000 requested/6413367 preinstruction entries;15336 memory imports282525 bytes. The next EA STRH0 at06009800 stops at1632A/LR16327/SP29CC/CPSR40000033, with fullC8 frame, native outputword0315F460 and savedloopcount10.",
       "limitations": "Overall diagnosticFAIL exit1, scopedF0PASS only. No RX reply/result or flag written by host. No regular task frame/enqueue/dispatch or IRQ, no observer errors, no completed/pending NOR operation/delta; native logo unchanged. EA remains unsupported, M2/M3/Home/settings incomplete. Full regressions deferred by user."
+    },
+    {
+      "claim": "E2 startup has an exact ordered zero-store initializer whose only hardware read result is locally discarded",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; MODEL_POLICY; FIXTURE; CONTROLLED_ORIGINAL_INSTRUCTION_FIXTURE",
+      "source": "platform-services.md; tests/test_ot756_platform_services.py; ignored platform-e2-sample/binary-identities.json and artifacts/shared/ot756-port/startup-services-v4-focused-001.json",
+      "runtime_context": "Original03BBA032 performs18 halfwordzero stores to0600E298/E29C then E258+4*n n[0,16), followed by soleE210read atBBA050/LR03B376A9. Policy ot756-e2-init-only-discard-no-event-v1 provides virtual0 only for this unconsumed read. OriginalB376A0 clearsRAMarrays, installs03B3768D at3C334 and unmasks source11. All72 platform cases pass on frozen e9cc448443ca7a4d96b8b29e6f65fe07b8a95e37f28f41bd4e1891fcaffdc4d9; entire624-case batch is623PASS/1separateEAfixtureFAIL/0SKIP,369.62s.",
+      "limitations": "Physical E2 role/reset/IRQ11 cause/ACK are UNKNOWN; handler reads remain unsupported. The original-instruction fixture explicitly host-remaps/copies original bytes and seeds frames/manual entry without executing reset. It does not prove reset-to-E2, scheduler dispatch, Home or boot. Full regressions deferred by user."
+    },
+    {
+      "claim": "The exact initial command80/sample caller has no error exit and can decode a separately named causal virtual sample through original stores",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; MODEL_POLICY; FIXTURE; CONTROLLED_ORIGINAL_INSTRUCTION_FIXTURE",
+      "source": "platform-services.md; tests/test_ot756_platform_services.py; ignored artifacts/shared/ot756-port/startup-services-v4-focused-001.json",
+      "runtime_context": "OriginalB46824 writes halfword80 to06000800 then polls0804bit0; B72358 requests6048=1, polls6028bit15, clears6048=0, and decodes retainedr1 to byte0/type and halfword2/payload without touchingbyte1. Policy ot756-initial-command80-delayed-type1-payload0-v1 supplies two positive-epoch completions and coherent9000 sample only to this exact type-only caller, after E2/native handler installation. Native decode/configRMW/return pass in the controlled original-instruction fixture; pending/ready/decode/lifecycle/malformed-state/profile guards are among72 passed platform cases.",
+      "limitations": "Ready bits, type1, payload0, one-raw-tick delays and initial0814configuration0 are explicit virtual policy, not recovered hardware/factory readings. No host RAM/result/flag/PC write or IRQ is supplied. Other payload consumers remain strict; virtual_startup_sample=false disables this policy. Manually installed original copied bytes and frames are not reset-to-milestone evidence. Native Home/task dispatch/settings and full regressions remain unverified."
+    },
+    {
+      "claim": "A finite initial E0/F0/ten-EA/two-later-EA chain can retire native error returns and cleanup without receiving peer data",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; MODEL_POLICY; FIXTURE; CONTROLLED_NATIVE_ROUTINE_FIXTURE_WITH_HLE; NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "serial-evidence.md; native-contexts.md; tests/test_ot756_serial_ea_error.py; ignored artifacts/shared/ot756-port/startup-services-v5-serial-repair-002.json and m3-context-observation-010/m3-observer.json",
+      "runtime_context": "Parentpolicyv5/helperv4 require typed finite route/ordinal/sharedplatform stack, exact live native frame/output, original copied/caller/literal identities and precise completed/cleaned interveningTX. Correct laterliteralAC4C points0315F57B; nativeCEE0 replaces earlierneighborCCFF/DED5 assumptions. Finalfingerprint8bf6648b56a0fc82b81869e685fbd65137d25027ca271e46a65f559c6ea4f483 passes245serial cases,0skip,241.63s after initiale9cc batch623P/1correctedEAfixtureF. Natural010 separately records12EA candidates/resets/transport/wrapper/consumerreturns plusoriginal loopreturn/bit3clear; outputs60/12 unchanged,14attempts/errors/cleanups retired. No peer payload/output/global/result injected. Typed retired TXproof may outlive32entryjournal; activeadmission remainsretained-record strict.",
+      "limitations": "Bit11 meaning/peer/physicaltiming remain UNKNOWN or virtual policy. Controlled manual entries are not boot. Originalreset010 has0observererrors but diagnosticFAIL atnewqueued EAconsumer;009 preserved2terminalcapture-scope diagnostics. No regular task/IRQ/Home/settings proof or NOR completion. Full regressions deferred by user; initial624cases were not rerun or added tooverlapping245cases."
+    },
+    {
+      "claim": "After fourteen supported queries original reset reaches a distinct deeper EA caller with native pointer-derived query local and initialized result",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE; PASSIVE_BOUNDED_STACK_CAPTURE",
+      "source": "native-contexts.md; status.md; ignored m3-context-observation-010/m3-observer.json terminal_frame and summary.json",
+      "runtime_context": "Same8bf tree/profile/freshwritableNOR beforeafter. New copiedSTRH0 at1632A/06009800/LR16327/SP2984/CPSR40000033; full110byteframe. SavedconsumerLRAD7F, querywordS50=03B4AC85, resultS98=03FF, outputpointersS28=S80/S2C=S98; platformSP=S+C0. NinthordinaryTX CEF2 uses0315F57B/SP2974.19474returnedquanta/19474000requested/6448397preinstructionentries.010summaryagrees009 excludingonlystorage.path, with0currentobservererrors.",
+      "limitations": "Entry is strict and unsupported; no queued-operation completion or CF0/platformreturn is claimed. Frame/source/return differ from the finite EA ABI and do not authorize global failure or ready responses. Physical queued-service role remains UNKNOWN. No fullRAM/banked-state equivalence, M2/M3/Home/settings or E2/sample native-route pass."
     }
   ]
 }

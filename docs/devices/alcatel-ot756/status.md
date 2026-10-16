@@ -11,7 +11,7 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Run 008 passes native E0/F0 error cleanup and the original F0 fallback store without a reply. Next stop is the first EA query: halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x29CC`, `CPSR=0x40000033`. Physical library backing remains UNKNOWN. |
+| M2 | IN PROGRESS / BLOCKED | Run 010 passes native E0/F0 and twelve guarded EA query errors/cleanup without replies. Next stop is another EA consumer: halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x2984`, `CPSR=0x40000033`. E2/sample startup has not been reached; physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
@@ -21,7 +21,97 @@ captures or saved phone data belong in commits.
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Serial F0 checkpoint and native continuation 008
+## Startup services and finite EA verification
+
+The new model-owned services add init-only E2 configuration and a separately
+named virtual command/sample input; see [their contracts](platform-services.md).
+The serial extension is limited to the original E0/F0/ten-EA/two-later-EA chain.
+Original instructions still own resource access, queues, cleanup, outputs,
+fallback flags and returns. These are bring-up dependencies, not Home or M3.
+
+With all three external firmware variables configured, the first focused batch was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_serial_ea_error.py tests/test_ot756_serial_f0_error.py tests/test_ot756_serial_rx_error.py tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py tests/test_ot756_platform_services.py tests/test_ot756_power.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_board_identity.py tests/test_ot756_signal_config.py tests/test_ot756_machine.py tests/test_ot756_machine_selection.py tests/test_machine_selection.py tests/test_device_definitions.py --junitxml=artifacts/shared/ot756-port/startup-services-v4-focused-001.xml -q
+```
+
+Result: **623 passed, one failed, zero skipped**, 369.62 seconds, on unchanged
+executable/test fingerprint
+`e9cc448443ca7a4d96b8b29e6f65fe07b8a95e37f28f41bd4e1891fcaffdc4d9`.
+All 72 platform cases pass, including original E2/command/sample instructions
+on explicitly host-installed original copy bytes and synthetic frames. That
+fixture executes neither reset nor a reset-to-LCD prefix. Serial routine
+fixtures use a real reset-to-LCD seed followed by manual original routine
+entry; they likewise do not establish reset-to-EA or Home.
+
+The sole failure was the multi-query EA fixture at the later transmit proof.
+**CONFIRMED — BINARY:** Thumb `LDR` at `0x03B4AAFE` uses aligned PC
+`0x03B4AB00` plus `0x14C`, giving literal `0x03B4AC4C` and source
+`0x0315F57B`. It does not use neighboring literal `0x03B4AC50`.
+Native initialization gives bytes `CE A0`; original `0x03B4AAF8(0xC0)`
+retains the low six bits and produces `CE E0`. Earlier `CC FF`/`DE D5`
+guesses belonged to neighboring records. The repair preserves exact width,
+stack, packet, ownership and chronology checks while correcting that address
+and packet. It also adds relevant wrapper/literal identities and a bounded
+retired-proof lifetime fix; active admissions and the 14-query cap stay strict.
+
+The affected serial repair batch is recorded separately; the 624-case batch
+was not rerun. Canonical source/report hashes and configured image paths remain
+in ignored `artifacts/shared/ot756-port/startup-services-*.json`. Full repository
+regressions remain deferred for this and the next milestone by user instruction.
+
+The repair command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_serial_ea_error.py tests/test_ot756_serial_f0_error.py tests/test_ot756_serial_rx_error.py tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py --junitxml=artifacts/shared/ot756-port/startup-services-v5-serial-repair-002.xml -q
+```
+
+Result: **245 passed, zero skipped**, 241.63 seconds, on unchanged fingerprint
+`8bf6648b56a0fc82b81869e685fbd65137d25027ca271e46a65f559c6ea4f483`.
+There are 79 EA, 43 F0, 72 E0, 38 TX and 13 serial-state cases. The combined
+original-routine fixture now completes all 14 query errors and native returns,
+preserves output bytes `0x60`/`0x12`, observes both original consumer branches,
+and retains all non-time NOR fields. Evicted historical proofs, pending ordinary
+TX restoration and strict active admissions are also checked. Only the two
+serial production modules and the new EA test file differ from the first
+batch; platform/board/profile/state source and all other test files are unchanged.
+
+Original-reset run 009 then naturally passes those same 14 query errors and
+cleanup boundaries, stopping at the new EA caller in the milestone table.
+Its two observer diagnostics occur only at that new context: the old generic
+frame-capture bound was `0x100` bytes but this frame requires `0x110`, and the
+finite EA observer mistakenly tried to classify an out-of-scope thirteenth EA.
+Both original diagnostics are preserved. Earlier twelve-candidate/transport/
+wrapper/consumer events and the native bit-three-clear branch pass independently.
+The observer is corrected separately for the next bounded run; no production
+guard is relaxed and no whole-run success is claimed.
+
+The corrected observer's independent run 010 uses the same original-reset
+command as run 009, changing only the fresh output directory:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/observe_m3.py $env:OT756_FIRMWARE --output artifacts/devices/alcatel-ot756/m3-context-observation-010 --counter-ticks 32 --max-quanta 30000 --lcd-capture --writable
+```
+
+It retains fingerprint `8bf664…` before/after, records all twelve EA candidate,
+controller-reset, transport-return, wrapper-return and consumer-return events,
+and both native consumer branches. E0/F0 plus EA attempts/errors/cleanups total
+14/14/14, idle with no pending error/token. There are no observer errors.
+The complete observable summary agrees with run 009 after excluding only the
+isolated storage path; this is not full-RAM or complete banked-state equivalence.
+
+The overall result remains **FAIL**, diagnostic exit 1, at the new caller.
+Its full `0x110`-byte terminal frame is captured: saved EA consumer return
+`0x03B4AD7F`, native query word `0x03B4AC85`, result initialized to `0x03FF`,
+and the shared original platform caller. A ninth ordinary TX is `CE F2`,
+distinct from the earlier `CE E0`. There are 19,474 returned quanta /
+19,474,000 requested instructions / 6,448,397 pre-instruction entries. No
+regular task frame/enqueue/dispatch, IRQ or NOR completion/pending operation
+is observed; no delta is saved. The native logo is unchanged. E2/sample
+remain **NOT_RUN** in the reset route, despite passing their controlled
+instruction fixtures. M2/M3, Home and settings remain incomplete.
+
+## Earlier serial F0 checkpoint and native continuation 008
 
 The parent policy is now `ot756-tx-token-fifo-platform-e0-f0-error-v3`;
 its child is `ot756-platform-e0-f0-serial-virtual-error-v2`. Only the initial

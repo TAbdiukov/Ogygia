@@ -280,6 +280,139 @@ scope and XML/log hashes are retained in
 `artifacts/shared/ot756-port/serial-f0-v3-validation-001.json`.
 This is a focused component batch, not the repository's full suite.
 
+## Finite startup EA queries
+
+**CONFIRMED — NATIVE RESET-TO-ENTRY UNDER VIRTUAL POLICIES:** natural run
+`m3-context-observation-008` reaches the first EA queue command at copied
+`0x1632A`, Thumb SVC, SP `0x29CC`. Its complete 200-byte caller frame agrees
+with the independently decoded original prologues. E0 and F0 both completed
+their native error returns before this entry. The intervening original TX
+completed and cleaned packet `C6 1C`, source `0x0315F577`, copied TX SP
+`0x29EC`; totals are seven TX transfers and 15 bytes. This observes the first
+EA entry, not its completion or any later EA caller.
+
+The implementation now admits a finite prefix: one initial E0, one initial F0,
+ten EA calls from `0x03B39578`, then two distinct EA calls in `0x03B47CF0`.
+All use the same **virtual policy** of a one-raw-tick delayed bit-11 error and
+one discarded TX token. No peer byte, native output, global, return register,
+loop counter or PC is supplied. Other callers, packets, repeated F0 and an
+additional EA attempt remain diagnostic. The preceding E0/F0-only sections
+describe their earlier validation checkpoints; this section expands that scope.
+
+For the first ten EA calls, scratch is `S+0x40`, the preserved output word is
+`[S+0x54]=0x0315F460`, and the live caller extent is `[S,S+0xC8)`. Original
+normal TX cleanup calls `0x03BB9050`, which loads that value into r3; the
+consumer's PUSH owns the output word. No intervening instruction replaces r3.
+Saved returns at offsets `0x34/0x3C/0x4C/0x5C/0x74` are respectively
+`0x03B4A5B3/0x03B4ABA5/0x03B39583/0x03B47D19/0x03B48D33`.
+The saved native counter is exactly `10 - ordinal`; ordinals zero through nine
+must follow the completed E0/F0 history. The preserved output byte `0x60`
+has bit zero clear, so ten native failures skip the consumer's conditional
+additional queries. **CONFIRMED — BINARY:** this is the original failure path,
+not a synthesized false reply. The physical EA byte schema remains unknown.
+
+The later calls are individually identified by saved returns `0x03B47D25`
+and `0x03B47D2B`, with extent `[S,S+0xB8)`. Their output word is the native
+saved resource-offset argument `0x12` at `S+0x50`; both failures preserve it.
+Its bit three is clear, so original code skips `0x03B47D32..0x03B47D40`
+and retains r4 equal to one. Admission requires all ten earlier EA errors and
+exactly one intervening original TX packet `CE E0` from `0x0315F57B`.
+These later frames and packet are also validated by the controlled original
+routine case below; no later original-reset milestone is claimed here.
+
+EA owners and history retain a typed caller family, ordinal, shared platform
+SP and a copy of the specific completed TX record. Normal TX history now stores
+nullable cleanup ticks/epoch, stamped only at its original `0x16504` controller
+reset after a completed final chunk. This stamp alone does not prove a guest
+return: EA admission also checks the complete original TX/clock-clear code,
+current native frame and preserved words, idle empty transport, packet/source/SP,
+and chronology. Extra, missing, changed or uncleaned intervening TXs fail.
+Historical E0/F0 frames are already reused and are never reread as old frames.
+
+Parent policy is `ot756-tx-token-fifo-platform-finite-ea-error-v5`; the helper
+policy is `ot756-platform-finite-e0-f0-ea-serial-virtual-error-v4`. These identities
+separate the new finite ABI and TX cleanup-history schema from older archives.
+Queue, pending, error, drained and native cleanup intervals retain their own
+state validation. Reset discards unfinished events and finite lineage. Focused
+guard/state and controlled original multi-query cases are in
+`tests/test_ot756_serial_ea_error.py`; their results follow below. No full
+regression or original-reset-to-EA completion is asserted by these fixtures.
+
+The first combined focused run on frozen source/test fingerprint
+`e9cc448443ca7a4d96b8b29e6f65fe07b8a95e37f28f41bd4e1891fcaffdc4d9`
+reported **623 passed, one failed, zero skipped, 369.62 s**.
+The failure occurred after all ten initial EA errors completed: the later TX
+proof incorrectly used neighboring literal `0x03B4AC50` and packet `CC FF`.
+Original LDR at `0x03B4AAFE` uses aligned PC `0x03B4AB00 + 0x14C`, selecting
+**`0x03B4AC4C = 0x0315F57B`**. Original `0x03B4A55E/560` initializes command
+`CE`; cumulative pointer stores in `0x03BB9358` initialize its second byte to
+`A0`. The later original `(old & 0x3F) | 0xC0` yields `E0`. This corrects the
+static neighboring-buffer assumption while preserving the TX SP, count, cleanup
+and chronology guards. Exact wrapper, bridge, source-initializer and relevant
+literal identities are now guarded. The affected native case passes in the
+repair batch below.
+
+That frozen implementation also required every captured TX proof to remain in
+the parent's 32-record history, so enough later TXs could evict a completed
+startup proof and reject an otherwise valid state. The repair retains the exact
+retained-record requirement for all active admissions. Only a fully retired EA
+event may use its independently captured typed copy after its global TX index
+strictly predates the retained window. Its complete packet/source/SP, family,
+ordinal and chronology remain checked, including retirement before the oldest
+retained TX starts. A retained-window mismatch is still rejected. This cannot
+reopen the finite sequence or admit a new EA with an expired proof. Focused
+eviction, pending ordinary TX and negative archive/lineage cases pass in that
+repair batch. This remains a scoped startup contract, not a
+claim of general host lifecycle completion.
+
+The exact initial focused command, with the supported external firmware in
+`OT756_FIRMWARE`, was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_serial_ea_error.py tests/test_ot756_serial_f0_error.py tests/test_ot756_serial_rx_error.py tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py tests/test_ot756_platform_services.py tests/test_ot756_power.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_board_identity.py tests/test_ot756_signal_config.py tests/test_ot756_machine.py tests/test_ot756_machine_selection.py tests/test_machine_selection.py tests/test_device_definitions.py --junitxml=artifacts/shared/ot756-port/startup-services-v4-focused-001.xml -q
+```
+
+The affected serial repair command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_serial_ea_error.py tests/test_ot756_serial_f0_error.py tests/test_ot756_serial_rx_error.py tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py --junitxml=artifacts/shared/ot756-port/startup-services-v5-serial-repair-002.xml -q
+```
+
+It reports **245 passed, zero skipped, 241.63 s** on unchanged frozen
+source/test fingerprint
+`8bf6648b56a0fc82b81869e685fbd65137d25027ca271e46a65f559c6ea4f483`:
+79 EA cases, 43 F0 cases, 72 E0 cases, 38 TX cases and 13 serial-state cases.
+The two named shared manifests retain exact argv, environment identities,
+before/after fingerprints, per-file SHA-256 values, totals and hashed logs/XML.
+This is the initial batch followed by its affected repair batch; neither is the
+repository's full regression suite. Full regressions remain postponed for this
+and the next milestone at the user's instruction.
+
+**CONFIRMED — CONTROLLED ORIGINAL ROUTINES:** the repaired multi-query case
+starts with original reset to the LCD seed, then explicitly enters original E0
+and `0x03B47CF0` manually. All 14 native queries take original zero-received
+returns and cleanup. Ten EA helper returns preserve byte `0x60`; the two later
+returns preserve `0x12`. Reply scratch bytes remain unchanged. Original branch
+`0x03B47D42` is reached with r4 one; the fixture stops there before the next
+unexecuted calls. Native normal TX history records `C6 1C` and corrected
+`CE E0`, both cleaned, increasing six/13 seed totals to eight/17. Descriptor and
+global owner clear, pins deselect and clock four clears at true service returns.
+Non-time NOR fields remain equal while elapsed device time increases. No host
+query result or global write is injected. This validates the original routines
+and bounded error ABI, not a full boot, regular task dispatch, Home or the
+separate fresh reset run.
+
+**CONFIRMED — NATIVE RESET RUN WITH HLE:** independent runs 009/010 on the
+same frozen final code complete these fourteen query errors naturally. Run 010
+has no observer errors, and separately records all twelve EA cleanup/transport/
+wrapper/consumer returns, the original loop return and bit-three-clear branch.
+The next deeper queued EA caller remains strict at `0x1632A`, SP `0x2984`.
+Its preceding packet is `CE F2`; it is outside this finite ABI. Run 009 retains
+two observer-bound diagnostics at that new context; the corrected passive
+capture in 010 confirms identical observable summaries except storage path.
+Neither run completes the outer platform call or reaches E2/sample service.
+See [the native timeline](native-contexts.md) for complete scope and counters.
+
 ## Stored clock and PWM configuration
 
 Original Thumb read/modify/write sequences use halfword `0x06000004` at

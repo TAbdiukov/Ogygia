@@ -11,6 +11,7 @@ from .interrupts import InterruptController
 from .keypad import Keypad
 from .lcd import LCDController
 from .power import PowerControl
+from .platform_services import E2Initialization, StartupSample
 from .pwm import PwmConfig
 from .serial_fifo import SerialFIFO
 from .timers import Timers
@@ -73,6 +74,8 @@ class Board:
         self.power = PowerControl(machine)
         self.pwm = PwmConfig(machine)
         self.external_port = ExternalPort(machine)
+        self.e2_init = E2Initialization(machine)
+        self.startup_sample = StartupSample(machine)
 
     def _record(self, operation, address, width, value=None):
         record = dict(operation=operation, address=address, width=width,
@@ -166,6 +169,10 @@ class Board:
         self._record('read', address, width)
         if self.external_port.handles(address):
             return self.external_port.read(address, width)
+        if self.e2_init.handles(address):
+            return self.e2_init.read(address,width)
+        if self.startup_sample.owns_site(address):
+            return self.startup_sample.read(address,width)
         if self.lcd.handles(address):
             return self.lcd.read(address, width)
         if address == PIN_MODE:
@@ -252,6 +259,10 @@ class Board:
         self._record('write', address, width, value)
         if self.external_port.handles(address):
             return self.external_port.write(address, width, value)
+        if self.e2_init.handles(address):
+            return self.e2_init.write(address,width,value)
+        if self.startup_sample.owns_site(address):
+            return self.startup_sample.write(address,width,value)
         if self.lcd.handles(address):
             return self.lcd.write(address, width, value)
         if address == PIN_MODE:

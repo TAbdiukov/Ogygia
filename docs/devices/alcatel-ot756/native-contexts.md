@@ -367,3 +367,55 @@ There are no observer errors or completed/pending NOR operations or delta file.
 The native logo is unchanged; M2/M3, Home and settings remain incomplete.
 Captured scripts and bounded frames remain ignored under
 `m3-context-observation-008/`. Full regressions remain deferred by the user.
+
+## Original-reset observations 009 and 010
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged executable/test fingerprint
+`8bf6648b56a0fc82b81869e685fbd65137d25027ca271e46a65f559c6ea4f483`
+passes the [finite serial-query route](serial-evidence.md). Original E0/F0 and
+ten loop EA plus two later EA transactions fail through the bounded virtual
+error endpoint without receiving payloads. Twelve separate EA candidates,
+controller-reset retirements, transport returns, wrapper returns and consumer
+returns are recorded. Native return values are zero, output bytes `0x60` and
+`0x12` remain unchanged, and the original loop return and bit-three-clear branch
+execute. The later native packet is `CE E0` from `0x0315F57B`; this resolves the
+earlier neighboring-buffer assumption. All 14 attempts/errors/cleanups are
+retired with no pending work or token. No guest result or cleanup is injected.
+
+The next EA caller is outside that finite contract. It stops before halfword
+store `0x06009800=0` at copied `0x1632A`, LR `0x16327`, SP `0x2984`,
+CPSR `0x40000033`. Original blocks include `0x03B3962C`, `0x03B4AD36`,
+`0x03B4ACD8`, `0x03B415F2` and `0x03B4AD70`. Its preceding ninth ordinary
+TX is `CE F2`, from the same source but at a distinct native TX SP `0x2974`.
+That transaction does not authorize another generic EA error response.
+
+Run 009 preserves two observer diagnostics only at this new context: the
+bounded stack capture allowed `0x100` bytes while its full platform extent is
+`0x110`, and the finite observer tried to classify an out-of-scope thirteenth
+EA candidate. Those errors do not invalidate the separate earlier return
+events; they are not removed from the original report. No guest state was
+changed by either observation.
+
+Run 010 corrects only the ignored passive observer: the capture bound becomes
+`0x200`, and unknown post-sequence candidates remain separately captured. It
+starts independently from original reset on the same frozen code, profile and
+fresh storage policy. There are no observer errors. Its complete observable
+summary matches 009 after excluding only the isolated storage path. Neither
+run contains complete RAM or all banked-register hashes, so this is observable
+agreement rather than full-state equivalence.
+
+The new terminal frame confirms saved returns at offsets
+`0x34/0x3C/0x4C/0x64/0x94/0xA4/0xBC` of
+`0x03B4A5B3/0x03B4ABA5/0x03B4AD7F/0x03B415FF/0x03B3EA9D/0x03B47D4B/0x03B48D33`.
+The query word at `S+0x50` is native `0x03B4AC85`, and the result at `S+0x98`
+is initialized to `0x03FF`. Arguments at `S+0x28/0x2C` point to `S+0x80/0x98`.
+This is captured entry evidence, not a completed queued operation.
+
+Both runs are overall **FAIL**, diagnostic exit 1, after 19,474 returned
+quanta / 19,474,000 requested instructions / 6,448,397 pre-instruction entries.
+Imports remain 15,336 calls / 282,525 bytes, with 12,503 NOR-source candidates.
+Nine TX transfers total 19 bytes. Only bootstrap-current publication is observed;
+there is no regular frame, enqueue, dispatch or IRQ. No completed/pending NOR
+operation or delta file occurs; the native logo is unchanged. The implemented
+E2/sample services have not been reached naturally. M2/M3, Home and settings
+remain incomplete; full regressions stay deferred by user instruction.

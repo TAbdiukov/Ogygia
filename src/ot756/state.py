@@ -9,7 +9,8 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
            'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort',
-           'ot756.serial_rx_error.ReceiveError')
+           'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
+           'ot756.platform_services.StartupSample')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before',), 'NorFlash': ('path', 'read_only', '_baseline')}
 
 
@@ -30,12 +31,14 @@ def configuration(machine):
     from .pwm import POLICY as PWM_POLICY
     from .lcd import POLICY as LCD_POLICY
     from .external_port import POLICY as EXTERNAL_PORT_POLICY
+    from .platform_services import E2_POLICY,SAMPLE_POLICY
     return dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
                 keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
-                lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY)
+                lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
+                e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
 
 
 def before_save(machine):
@@ -111,6 +114,11 @@ def after_load(machine):
     machine.board.power.firmware = machine.firmware
     machine.board.keypad.validate_state()
     machine.board.power.validate_state()
+    if machine.board.e2_init.machine is not machine or machine.board.startup_sample.machine is not machine:
+        raise ValueError('OT756 platform-service ownership mismatch')
+    machine.board.e2_init.firmware=machine.board.startup_sample.firmware=None
+    machine.board.e2_init.validate_state()
+    machine.board.startup_sample.validate_state()
     if machine.board.pwm.machine is not machine:
         raise ValueError('OT756 PWM configuration ownership mismatch')
     machine.board.pwm.firmware = machine.firmware

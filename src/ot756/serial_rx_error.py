@@ -1,12 +1,13 @@
-"""Virtual transport errors for the original initial platform E0/F0 queries."""
+"""Finite original platform queries with virtual errors and no RX payload."""
 from collections import deque
+from copy import deepcopy
 from hashlib import sha256
 
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-platform-e0-f0-serial-virtual-error-v2'
+POLICY = 'ot756-platform-finite-e0-f0-ea-serial-virtual-error-v4'
 BASE, DESCRIPTOR, ERROR_TICKS = 0x06009800, 0x03168314, 1
 READ_SITES = {BASE+4: (0x16332,0x1634C,0x16366,0x16394,0x1639A,0x163DA),
               BASE+0x14: (0x16330,0x163BE)}
@@ -18,11 +19,21 @@ CODE_SPANS = ((0x162D8,0x138), (0x03B6B1BC,0x10), (0x03B4A59C,0x22),
               (0x11AD4,8), (0x11F00,0x20),
               (0x03B4A5D0,0x2C), (0x03B4A652,0x1A),
               (0x03B395CA,0x28), (0x03B39670,4),
-              (0x03B47CF0,0x8C), (0x03B48E6C,4))
+              (0x03B47CF0,0x8C), (0x03B48E6C,4),
+              (0x03B4AB92,0x24), (0x03B39578,0x52),
+              (0x03B4A89E,0x26), (0x03B4AAF8,0x26),
+              (0x16410,0x114), (0x03BB9050,0x1C), (0x03BB90B8,4),
+              (0x03B4A57C,0x20), (0x03B6B03C,0x10),
+              (0x03B4AA34,4), (0x03B4AA44,4), (0x03B4AC40,4), (0x03B4AC4C,4),
+              (0x03B4A538,0x2A), (0x03B4A670,0x1C), (0x03BB9358,0x34))
 CONTRACTS = {0xE0: dict(buffer=0x40,output=0x88,size=0xA0,caller=0x03B4A5B3),
              0xF0: dict(buffer=0x38,output=0x50,size=0xC0,caller=0x03B4A5EB)}
 HISTORY_FIELDS = {'sp','request','queued','discarded','started_ticks','started_epoch',
                   'error_ticks','error_epoch','cleanup_ticks','cleanup_epoch','predecessor'}
+EA_FIELDS = {'route','ordinal','platform_sp','tx_proof'}
+EA_ROUTES = ('ea-loop','ea-later-first','ea-later-second')
+TX_FIELDS = {'data','count','source','sp','started_epoch','started_ticks',
+             'completed_epoch','completed_ticks','cleanup_epoch','cleanup_ticks'}
 
 
 class ReceiveError:
@@ -48,7 +59,103 @@ class ReceiveError:
         return address in (BASE,BASE+4,BASE+8,BASE+0x14) and 0x162D8 <= self.machine.context()['pc'] < 0x16410
 
     def _fail(self, reason):
-        raise Trap(f'OT756 E0/F0 serial error: {reason}; {self.machine.context()}')
+        raise Trap(f'OT756 E0/F0/EA serial error: {reason}; {self.machine.context()}')
+
+    @staticmethod
+    def _contract(request, route=None):
+        if type(request) is not int:return None
+        if request in CONTRACTS:
+            return CONTRACTS[request]
+        if request == 0xEA and route in EA_ROUTES:
+            return dict(buffer=0x40, output=0x54 if route=='ea-loop' else 0x50,
+                        size=0xC8 if route=='ea-loop' else 0xB8, caller=0x03B4A5B3)
+        return None
+
+    def _position(self, index):
+        if (any(type(v) is not int for v in (index,self.attempt_count,self.error_count,self.cleanup_count))
+                or not 0<=index<14 or self.cleanup_count!=index
+                or self.attempt_count!=index+(self.phase in ('busy','error'))
+                or self.error_count!=index+(self.phase=='error')
+                or len(self.history)!=self.error_count):
+            self._fail('only the finite initial E0/F0/twelve-EA sequence is supported')
+
+    def _tx_proof(self, proof, platform_sp, *, later, after, before, retired=None):
+        integer=lambda value:type(value) is int and value>=0
+        if (type(proof) is not dict or set(proof)!={'transfer_count','record'}
+                or not integer(proof['transfer_count']) or not 0<proof['transfer_count']<=self.transport.transfer_count):
+            self._fail('missing typed intervening native TX proof')
+        record=proof['record']
+        if (type(record) is not dict or set(record)!=TX_FIELDS
+                or any(not integer(record[k]) for k in TX_FIELDS-{'data'})
+                or type(record['data']) is not list or any(type(v) is not int for v in record['data'])
+                or record['data']!=([0xCE,0xE0] if later else [0xC6,0x1C])
+                or record['count']!=2 or record['source']!=(0x0315F57B if later else 0x0315F577)
+                or record['sp']!=platform_sp-0x58 or not self._ram(record['sp'],0x30)
+                or not after['cleanup_ticks']<=record['started_ticks']<record['completed_ticks']<=record['cleanup_ticks']<=before[0]
+                or not after['cleanup_epoch']<=record['started_epoch']<record['completed_epoch']<=record['cleanup_epoch']<=before[1]
+                or any(record[k+'epoch']>record[k+'ticks'] for k in ('started_','completed_','cleanup_'))):
+            detail={k:record.get(k) for k in ('source','sp','count','started_ticks','completed_ticks',
+                    'cleanup_ticks','started_epoch','completed_epoch','cleanup_epoch')} if type(record) is dict else {}
+            source=detail.get('source')
+            detail['current_packet']=(self.machine.read(source,2).hex()
+                                      if type(source) is int and self._ram(source,2) else None)
+            detail['record_packet']=(bytes(record['data']).hex() if type(record) is dict
+                and type(record.get('data')) is list and len(record['data'])==2
+                and all(type(v) is int and 0<=v<=255 for v in record['data']) else None)
+            self._fail(f'intervening original TX packet/frame/completion/cleanup chronology; '
+                       f'EA route={"later" if later else "loop"}, platform_sp={platform_sp:#x}, TX={detail}')
+        index=proof['transfer_count']-(self.transport.transfer_count-len(self.transport.history))-1
+        if index<0 and retired is not None and self.transport.history:
+            # Only an already retired EA event may use its independently
+            # captured typed copy after the bounded TX journal evicts it.
+            # Active admission always uses the strict retained-record branch.
+            oldest=self.transport.history[0]
+            if (len(retired)!=2 or any(not integer(v) for v in retired)
+                    or not record['cleanup_ticks']<=retired[0]<=oldest['started_ticks']
+                    or not record['cleanup_epoch']<=retired[1]<=oldest['started_epoch']):
+                self._fail('aged completed TX/EA proof is newer than retained transport history')
+            return record
+        if not 0<=index<len(self.transport.history) or self.transport.history[index]!=record:
+            self._fail('intervening native TX proof is absent from retained transport history')
+        if any(r['started_epoch']>=after['cleanup_epoch'] or r['completed_epoch']>after['cleanup_epoch']
+               for r in list(self.transport.history)[:index]):
+            self._fail('more than one TX intervened after the native query predecessor')
+        return record
+
+    def _ea_lineage(self, sp, route, ordinal):
+        self._position(2+ordinal)
+        if self.owner is not None and (type(self.owner) is not dict
+                or not EA_FIELDS<=set(self.owner) or type(self.owner['ordinal']) is not int
+                or type(self.owner['platform_sp']) is not int):
+            self._fail('invalid active EA family metadata')
+        try:self._validate_history()
+        except ValueError as error:self._fail(f'invalid finite query prefix: {error}')
+        platform_sp=sp+(0x78 if route=='ea-loop' else 0x68)
+        if (len(self.history)<2 or self.history[0]['sp']!=platform_sp-0x50
+                or self.history[1]['sp']!=platform_sp-0x70):
+            self._fail('EA requires the same completed E0/F0 platform frame')
+        if ordinal in (0,10):
+            proof=(self.owner['tx_proof'] if self.owner is not None else
+                   dict(transfer_count=self.transport.transfer_count,
+                        record=deepcopy(self.transport.history[-1]) if self.transport.history else None))
+        else:
+            proof=self.history[2 if ordinal<10 else 12]['tx_proof']
+        after=self.history[1 if ordinal<10 else 11]
+        record=self._tx_proof(proof,platform_sp,later=ordinal>=10,after=after,
+                              before=(self.transport.elapsed_ticks,self.transport.epochs))
+        if (proof['transfer_count']!=self.transport.transfer_count
+                or not self.transport.history or self.transport.history[-1]!=record
+                or self.machine.read(record['source'],2)!=bytes(record['data'])):
+            self._fail('extra or changed native TX between exact EA callers')
+        if ordinal>=10:
+            first=self.history[2]['tx_proof']
+            if (proof['transfer_count']!=first['transfer_count']+1
+                    or len(self.transport.history)<2 or self.transport.history[-2]!=first['record']):
+                self._fail('later EA requires exactly one intervening original CE/E0 transmit')
+        if self.owner is not None and (self.owner['route']!=route or self.owner['ordinal']!=ordinal
+                or self.owner['platform_sp']!=platform_sp or self.owner['tx_proof']!=proof):
+            self._fail('active EA family/ordinal/platform/TX ownership changed')
+        return platform_sp,deepcopy(proof)
 
     def _ram(self, address, size):
         from .machine import COPY_RANGES
@@ -126,13 +233,27 @@ class ReceiveError:
         return dict(p)
 
     def _frame(self, sp, *, cleanup=False, advancing=False, restoring=False):
-        if (type(sp) is not int or sp&3 or not self._ram(sp,0x38)
+        if (type(sp) is not int or sp&3 or not self._ram(sp,0x50)
                 or not self._ram(DESCRIPTOR,0x2C)):
             self._fail('bounded native query frame/descriptor')
-        caller=int.from_bytes(self.machine.read(sp+0x34,4),'little')
-        request=next((key for key,c in CONTRACTS.items() if c['caller']==caller),None)
+        head=self.machine.read(sp,0x50)
+        word_head=lambda offset:int.from_bytes(head[offset:offset+4],'little')
+        caller=word_head(0x34)
+        route=ordinal=None
+        if caller==0x03B4A5B3 and word_head(0x3C)==0x03B4ABA5:
+            request=0xEA
+            consumer=word_head(0x4C)
+            if consumer==0x03B39583:
+                route='ea-loop';ordinal=10-word_head(0x44)
+                if not 0<=ordinal<10:self._fail('native EA loop counter outside its ten attempts')
+            elif consumer in (0x03B47D25,0x03B47D2B):
+                ordinal=10+(consumer==0x03B47D2B)
+                route=EA_ROUTES[1+(consumer==0x03B47D2B)]
+            else:self._fail('unsupported EA consumer return')
+        else:
+            request=next((key for key,c in CONTRACTS.items() if c['caller']==caller),None)
         if request is None:self._fail('unsupported original count-wrapper return')
-        c=CONTRACTS[request]
+        c=self._contract(request,route)
         if not self._ram(sp,c['size']):self._fail('complete native query caller frame extent')
         frame=self.machine.read(sp,c['size'])
         word=lambda offset:int.from_bytes(frame[offset:offset+4],'little')
@@ -141,15 +262,27 @@ class ReceiveError:
                 or word(0xC)!=1 or word(0x10)!=1 or frame[c['buffer']]!=request):
             self._fail('original platform query caller/frame/buffer ownership')
         if request==0xE0:
+            self._position(0)
             if (word(0x3C)!=0x03B4A905 or word(0x4C)!=0x03B48D11
                     or word(0x38)!=sp+0x88 or frame[0x88]!=0):
                 self._fail('original platform E0 caller/frame/output ownership')
-        else:
+        elif request==0xF0:
             if (word(0x24)!=sp+0x50 or word(0x44)!=0x03B4A661 or word(0x4C)!=0x03B395D3
                     or word(0x54)!=0x03B47CFB or word(0x58)!=0x12 or word(0x6C)!=0x03B48D33
                     or word(0x50)!=0 or frame[0xA8]!=0):
                 self._fail('original initial F0 caller/native zero output/shared platform frame')
             self._f0_predecessor(sp)
+        else:
+            if word(0x24)!=1 or word(0x38)!=sp+c['output']:
+                self._fail('original EA count/output-pointer ownership')
+            if route=='ea-loop':
+                if (word(0x54)!=0x0315F460 or word(0x5C)!=0x03B47D19
+                        or word(0x60)!=0x12 or word(0x74)!=0x03B48D33 or frame[0xB0]!=0):
+                    self._fail('native EA loop preserved output/shared platform frame')
+            elif (word(0x44)!=1 or word(0x50)!=0x12
+                    or word(0x64)!=0x03B48D33 or frame[0xA0]!=0):
+                self._fail('native later EA preserved output/shared platform frame')
+            self._ea_lineage(sp,route,ordinal)
         if self.owner is not None and (self.owner['sp']!=sp or self.owner['request']!=request
                 or self.owner['buffer']!=sp+c['buffer'] or self.owner['output']!=sp+c['output']
                 or frame[c['buffer']+1]!=self.owner['reply_before']):
@@ -170,7 +303,7 @@ class ReceiveError:
             pin_values=(3,0x8003)
         if self.machine.board.configuration.get(0x06002024)!=0x8A6A or self.machine.board.configuration.get(0x060080AC) not in pin_values:
             self._fail('original native pin selection/cleanup configuration')
-        return frame,record,request
+        return frame,record,request,route,ordinal
 
     def _context(self,address,width,operation):
         context=self.machine.context();pc=context['pc']
@@ -183,20 +316,21 @@ class ReceiveError:
         self._code();self._lease()
         sp=context['sp']
         if self.owner is not None and self.owner['sp']!=sp:self._fail('foreign active native stack')
-        frame,record,request=self._frame(sp,cleanup=cleanup,advancing=pc==0x16344)
+        frame,record,request,route,ordinal=self._frame(sp,cleanup=cleanup,advancing=pc==0x16344)
+        c=self._contract(request,route)
         if (self.machine.cpu.reg(4)!=DESCRIPTOR or self.machine.cpu.reg(7)!=1
                 or self.machine.cpu.reg(6)!=(BASE if pc in (0x163DA,0x163EE) else 1)
-                or self.machine.cpu.reg(5)!=(sp+CONTRACTS[request]['buffer']+1 if pc==0x16344 else 0 if pc==0x1635E
+                or self.machine.cpu.reg(5)!=(sp+c['buffer']+1 if pc==0x16344 else 0 if pc==0x1635E
                                              else 1 if pc in (0x163BE,0x163DA,0x163EE) else DESCRIPTOR)
                 or (self.machine.board.interrupts.depth!=0 if pc in (0x16394,0x1639A)
                     else self.machine.board.interrupts.depth<=0)):
             self._fail('native query descriptor/count registers')
         if pc in (0x16394,0x1639A,0x163BE,0x163DA,0x163EE) and not 1<=int.from_bytes(record[0x24:0x28],'little')<=0x8000:
             self._fail('native timeout count already exhausted or unproved')
-        return context,frame,record,request
+        return context,frame,record,request,route,ordinal
 
     def read(self,address,width):
-        context,_,_,_=self._context(address,width,'read');pc=context['pc']
+        context,*_=self._context(address,width,'read');pc=context['pc']
         if self.phase=='idle':self._fail('read without an owned query attempt')
         if address==BASE+4:
             if pc==0x16394 and self.phase=='error':self.error_observed=True
@@ -210,14 +344,18 @@ class ReceiveError:
         return 0  # Original163BE discards this byte; no RX payload is supplied.
 
     def write(self,address,width,value):
-        context,frame,record,request=self._context(address,width,'write');pc=context['pc']
+        context,frame,record,request,route,ordinal=self._context(address,width,'write');pc=context['pc']
         if type(value) is not int or not 0<=value<=0xFFFF:self._fail('original halfword value')
         if pc==0x1632A:
             if value!=0 or self.machine.cpu.reg(0)!=0 or self.phase!='idle':self._fail('overlapping/unproved query command')
             sp=context['sp']
-            c=CONTRACTS[request]
+            c=self._contract(request,route)
+            if request==0xEA:
+                platform_sp,proof=self._ea_lineage(sp,route,ordinal)
             self.owner=dict(sp=sp,request=request,buffer=sp+c['buffer'],output=sp+c['output'],
                 reply_before=frame[c['buffer']+1],predecessor=self._f0_predecessor(sp) if request==0xF0 else None)
+            if request==0xEA:
+                self.owner.update(route=route,ordinal=ordinal,platform_sp=platform_sp,tx_proof=proof)
             self.phase='queue';return
         if pc in (0x16344,0x1635E):
             expected=request if pc==0x16344 else 0
@@ -254,6 +392,8 @@ class ReceiveError:
             started_ticks=self.pending['started_ticks'],started_epoch=self.pending['started_epoch'],
             error_ticks=self.transport.elapsed_ticks,error_epoch=self.transport.epochs,
             cleanup_ticks=None,cleanup_epoch=None,predecessor=self.owner['predecessor']))
+        if self.owner['request']==0xEA:
+            self.history[-1].update({key:deepcopy(self.owner[key]) for key in EA_FIELDS})
         self.pending=None;self.phase='error';self.rx_tokens=[None];self.error_count+=1
         self.machine.trace('serial_fifo','virtual_query_unavailable',policy=POLICY,sp=self.owner['sp'],request=self.owner['request'],
                            elapsed_ticks=self.transport.elapsed_ticks,epochs=self.transport.epochs)
@@ -265,7 +405,7 @@ class ReceiveError:
         if set(vars(self))!=fields:raise ValueError('Invalid OT756 E0 serial error fields')
         integer=lambda value:type(value) is int and value>=0
         if (self.phase not in ('idle','queue','busy','error') or type(self.error_observed) is not bool
-                or type(self.tx_bytes) is not list or self.tx_bytes not in ([],[0xE0],[0xE0,0],[0xF0],[0xF0,0])
+                or type(self.tx_bytes) is not list or self.tx_bytes not in ([],[0xE0],[0xE0,0],[0xF0],[0xF0,0],[0xEA],[0xEA,0])
                 or any(type(value) is not int for value in self.tx_bytes)
                 or type(self.rx_tokens) is not list or self.rx_tokens not in ([],[None])
                 or any(not integer(getattr(self,key)) for key in ('attempt_count','error_count','cleanup_count'))
@@ -278,13 +418,19 @@ class ReceiveError:
                 or self.phase=='idle' and (self.owner is not None or self.tx_bytes or self.pending is not None)):
             raise ValueError('Invalid OT756 E0 serial error phase/counters/queues')
         if self.active:
-            if (type(self.owner) is not dict or set(self.owner)!={'sp','request','buffer','output','reply_before','predecessor'}
-                    or type(self.owner['request']) is not int or self.owner['request'] not in CONTRACTS
-                    or not integer(self.owner['sp']) or not self._ram(self.owner['sp'],CONTRACTS[self.owner['request']]['size'])
+            c=self._contract(self.owner.get('request'),self.owner.get('route')) if type(self.owner) is dict else None
+            expected_owner={'sp','request','buffer','output','reply_before','predecessor'}
+            if type(self.owner) is dict and self.owner.get('request')==0xEA:expected_owner|=EA_FIELDS
+            if (type(self.owner) is not dict or set(self.owner)!=expected_owner
+                    or type(self.owner['request']) is not int or c is None
+                    or not integer(self.owner['sp']) or not self._ram(self.owner['sp'],c['size'])
                     or type(self.owner['buffer']) is not int or type(self.owner['output']) is not int
-                    or self.owner['buffer']!=self.owner['sp']+CONTRACTS[self.owner['request']]['buffer']
-                    or self.owner['output']!=self.owner['sp']+CONTRACTS[self.owner['request']]['output']
-                    or self.owner['request']==0xE0 and self.owner['predecessor'] is not None
+                    or self.owner['buffer']!=self.owner['sp']+c['buffer']
+                    or self.owner['output']!=self.owner['sp']+c['output']
+                    or self.owner['request'] in (0xE0,0xEA) and self.owner['predecessor'] is not None
+                    or self.owner['request']==0xEA and
+                       (type(self.owner['ordinal']) is not int or type(self.owner['platform_sp']) is not int
+                        or self.owner['route'] not in EA_ROUTES)
                     or self.tx_bytes and self.tx_bytes[0]!=self.owner['request']
                     or type(self.owner['reply_before']) is not int or not 0<=self.owner['reply_before']<=255):
                 raise ValueError('Invalid OT756 E0 serial error owner')
@@ -310,15 +456,23 @@ class ReceiveError:
                     or type(p['started_ticks']) is not int or p['started_ticks']!=self.transport.elapsed_ticks
                     or type(p['started_epoch']) is not int or p['started_epoch']!=self.transport.epochs):
                 raise ValueError('Invalid OT756 E0 serial error pending epoch')
-        if not isinstance(self.history,deque) or self.history.maxlen!=32 or len(self.history)!=min(self.error_count,32):
+        self._validate_history()
+
+    def _validate_history(self):
+        integer=lambda value:type(value) is int and value>=0
+        if (not isinstance(self.history,deque) or self.history.maxlen!=32
+                or not 0<=self.error_count<=14 or len(self.history)!=self.error_count):
             raise ValueError('Invalid OT756 E0 serial error history')
         previous=-1
         previous_cleanup_ticks=previous_cleanup_epoch=0
         for index,h in enumerate(self.history):
-            if (type(h) is not dict or set(h)!=HISTORY_FIELDS
-                    or type(h['request']) is not int or h['request'] not in CONTRACTS or type(h['queued']) is not int or h['queued']!=2
+            expected=0xE0 if index==0 else 0xF0 if index==1 else 0xEA
+            c=self._contract(h.get('request'),h.get('route')) if type(h) is dict else None
+            if (type(h) is not dict or set(h)!=(HISTORY_FIELDS|EA_FIELDS if expected==0xEA else HISTORY_FIELDS)
+                    or type(h['request']) is not int or h['request']!=expected or c is None
+                    or type(h['queued']) is not int or h['queued']!=2
                     or type(h['discarded']) is not bool or not integer(h['sp']) or h['sp']&3
-                    or not self._ram(h['sp'],CONTRACTS[h['request']]['size']) or any(not integer(h[k]) for k in ('started_ticks','started_epoch','error_ticks','error_epoch'))
+                    or not self._ram(h['sp'],c['size']) or any(not integer(h[k]) for k in ('started_ticks','started_epoch','error_ticks','error_epoch'))
                     or not h['started_ticks']<h['error_ticks']<=self.transport.elapsed_ticks
                     or not previous<h['error_epoch']<=self.transport.epochs or h['started_epoch']>=h['error_epoch']
                     or h['started_epoch']>h['started_ticks'] or h['error_epoch']>h['error_ticks']
@@ -326,18 +480,41 @@ class ReceiveError:
                 raise ValueError('Invalid OT756 E0 serial error history record')
             if h['request']==0xE0:
                 if h['predecessor'] is not None:raise ValueError('Invalid OT756 E0 predecessor')
-            else:
+            elif h['request']==0xF0:
                 try:p=self._predecessor_record(h['predecessor'],h['sp'])
                 except Trap as error:raise ValueError('Invalid OT756 F0 history predecessor') from error
                 if (p['cleanup_ticks']>h['started_ticks'] or p['cleanup_epoch']>h['started_epoch']
                         or index>0 and self.history[index-1]!=p
                         or index==0 and self.error_count<=32):
                     raise ValueError('Invalid OT756 F0 predecessor chronology/history')
+            else:
+                ordinal=index-2
+                route='ea-loop' if ordinal<10 else EA_ROUTES[ordinal-9]
+                platform_sp=self.history[0]['sp']+0x50
+                if (h['predecessor'] is not None or type(h['ordinal']) is not int or h['ordinal']!=ordinal
+                        or h['route']!=route or type(h['platform_sp']) is not int or h['platform_sp']!=platform_sp
+                        or h['sp']!=platform_sp-(0x78 if ordinal<10 else 0x68)
+                        or self.history[1]['sp']!=platform_sp-0x70):
+                    raise ValueError('Invalid OT756 finite EA family/ordinal/platform lineage')
+                try:
+                    proof=h['tx_proof']
+                    self._tx_proof(proof,platform_sp,later=ordinal>=10,
+                        after=self.history[1 if ordinal<10 else 11],before=(h['started_ticks'],h['started_epoch']),
+                        retired=(h['cleanup_ticks'],h['cleanup_epoch'])
+                            if not (self.phase=='error' and index==len(self.history)-1) else None)
+                    first=self.history[2]['tx_proof']
+                    if ordinal<10:
+                        if proof!=first:self._fail('EA loop TX proof changed')
+                    elif (proof['transfer_count']!=first['transfer_count']+1
+                            or index==13 and proof!=self.history[12]['tx_proof']):
+                        self._fail('later EA TX proof sequence changed')
+                except Trap as error:raise ValueError('Invalid OT756 EA intervening TX history proof') from error
             current=self.phase=='error' and index==len(self.history)-1
             if current:
                 if (h['cleanup_ticks'] is not None or h['cleanup_epoch'] is not None
                         or h['sp']!=self.owner['sp'] or h['request']!=self.owner['request']
                         or h['predecessor']!=self.owner['predecessor'] or h['discarded']!=(not self.rx_tokens)
+                        or h['request']==0xEA and any(h[k]!=self.owner[k] for k in EA_FIELDS)
                         or h['discarded'] and not self.error_observed):
                     raise ValueError('Invalid OT756 active E0 error/discard history')
             elif (not h['discarded'] or not integer(h['cleanup_ticks']) or not integer(h['cleanup_epoch'])
@@ -353,4 +530,4 @@ class ReceiveError:
                     queued_bytes=list(self.tx_bytes),discard_tokens=len(self.rx_tokens),
                     error_observed=self.error_observed,attempt_count=self.attempt_count,
                     error_count=self.error_count,cleanup_count=self.cleanup_count,history=list(self.history),
-                    coverage='virtual delayed initial E0/F0 transport errors; no peer response, RX payload or IRQ')
+                    coverage='finite initial E0/F0/ten loop EA/two later EA virtual errors; no peer response, RX payload or IRQ')
