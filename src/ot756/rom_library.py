@@ -10,7 +10,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-memory-imports-thumb-status-nor-array-tablecopy-v4'
+POLICY = 'ot756-memory-imports-thumb-status-nor-array-pairtable-v5'
 # Virtual source-read policy only: the missing imported instructions do not
 # establish physical NOR access widths. Byte reads preserve arbitrary extents
 # and every byte remains owned by NorFlash's ARRAY/transaction semantics.
@@ -18,6 +18,8 @@ NOR_SOURCE_READ_WIDTH = 1
 ZERO_COPY_CALLER = 0x03B729F6
 ZERO_COPY_ROUTINE_START, ZERO_COPY_ROUTINE_SIZE = 0x03B72978, 0x1A0
 INSERT_COPY_CALLER, DELETE_COPY_CALLER = 0x03B72A38, 0x03B72A8A
+PAIR_ZERO_CALLER, PAIR_OWNER = 0x03B74CD8, 0x0315FB50
+PAIR_CALLER_RETURNS = (0x03B2FC5F, 0x03B2FE59)
 # Original copied BX, imported Thumb pointer, operation, high bridge.
 IMPORTS = {
     0x10E8E: (0x0400E769, 'copy8', 0x03AEEF40),
@@ -181,6 +183,8 @@ class RomLibrary:
         # Only this original native table routine establishes the zero routes
         # and the two directional byte-overlap requirements. Sorting, allocation,
         # replacement publication, entry writes and retirement remain native.
+        if operation == 'copy8' and caller == PAIR_ZERO_CALLER:
+            return self._pair_initial_copy(destination, source, count, sp)
         if operation != 'copy8' or caller not in (ZERO_COPY_CALLER, INSERT_COPY_CALLER, DELETE_COPY_CALLER):
             self._fail('zero-count or overlapping import contract is unproved for this caller/source')
         self._original(ZERO_COPY_ROUTINE_START, ZERO_COPY_ROUTINE_SIZE)
@@ -223,6 +227,68 @@ class RomLibrary:
                     or self.machine.cpu.reg(5) != self.machine.cpu.reg(6)
                     or self.machine.cpu.reg(5) > 0xFF or self.machine.cpu.reg(7) > 0xFFFF):
                 self._fail('table-copy native deletion ownership')
+
+    def _pair_initial_copy(self, destination, source, count, sp):
+        """One original empty eight-byte pair-table allocation, not generic zero."""
+        # The routine, its literal pool, complete common native caller and its
+        # relevant trailing pool retain identity. Native heap publication,
+        # allocator wrapper, and low allocate/free are independent evidence.
+        for address, size in ((0x03B74C98, 0x74), (0x03B2F8A4, 0x722),
+                              (0x03B30084, 0x50), (0x03B7CEF4, 0x40),
+                              (0x03B6B07C, 0x10), (0x1B58C, 0x14)):
+            self._original(address, size)
+        # Callee PUSH is0x18 bytes; its original caller has a0x68-byte frame.
+        # Do not let the allocation own either frame, including unused slots.
+        self._ram(sp, 0x80, 'pair-table callee/caller frames')
+        self._ram(PAIR_OWNER, 0x6C, 'pair-table owner')
+        frame = self.machine.read(sp, 0x18)
+        owner = self.machine.read(PAIR_OWNER, 0x6C)
+        saved_return = int.from_bytes(frame[0x14:0x18], 'little')
+        if (self.machine.cpu.reg(4) != PAIR_OWNER or source != 0 or count != 0
+                or owner[:4] != bytes(4) or owner[0x68:0x6C] != bytes(4)
+                or int.from_bytes(owner[8:12], 'little') != 0x03B83F1C
+                or int.from_bytes(frame[:4], 'little') != destination
+                or frame[4:8] != bytes(4) or saved_return not in PAIR_CALLER_RETURNS):
+            self._fail('pair-table initial zero owner/frame/arguments')
+        call = saved_return-5
+        original = self._original(call, 4)
+        first, second = int.from_bytes(original[:2], 'little'), int.from_bytes(original[2:], 'little')
+        displacement = ((first & 0x7FF) << 12) | ((second & 0x7FF) << 1)
+        if first & 0x400:
+            displacement -= 1 << 23
+        if (first & 0xF800 != 0xF000 or second & 0xF800 != 0xF800
+                or call+4+displacement != 0x03B74C98):
+            self._fail('pair-table original enclosing caller')
+        capacity = self._table_allocation(destination, 0x50, PAIR_OWNER, sp)
+        if capacity != 84:
+            # Only this first observed fitting class is established. Possible
+            # larger-class fallback remains diagnostic rather than guessed.
+            self._fail('pair-table initial allocation class is unproved')
+        if saved_return == PAIR_CALLER_RETURNS[0]:
+            offset = self.machine.cpu.reg(7)
+            if int.from_bytes(frame[8:12], 'little') != PAIR_OWNER or offset % 0x5C or offset > 0xFFFF*0x5C:
+                self._fail('pair-table first caller saved record/index')
+            arguments = int.from_bytes(owner[0xC:0x10], 'little')+offset+8
+        else:
+            offset = int.from_bytes(frame[8:12], 'little')
+            if offset % 0x4C or offset > 0xFFFF*0x4C:
+                self._fail('pair-table second caller saved record/index')
+            arguments = int.from_bytes(self.machine.read(sp+0x58, 4), 'little')+offset+8
+        from .machine import COPY_RANGES
+        exclusions = [(PAIR_OWNER, PAIR_OWNER+0x6C), (sp, sp+0x80)]
+        exclusions += [(start, start+size) for start, _, size in COPY_RANGES]
+        if any(destination < end and start < destination+capacity for start, end in exclusions):
+            self._fail('pair-table allocation overlaps full owner/caller frames/code')
+        self._ram(arguments, 8, 'pair-table original argument record')
+        if (arguments < destination+capacity and destination < arguments+8
+                or any(arguments < end and start < arguments+8 for start, end in exclusions)):
+            self._fail('pair-table original argument record overlaps allocation/owner/frames/code')
+        # This is original caller-argument ownership metadata, not a read of the
+        # zero-length null source or the newly allocated destination payload.
+        expected = (self.machine.cpu.reg(5).to_bytes(4, 'little')
+                    + self.machine.cpu.reg(6).to_bytes(4, 'little'))
+        if self.machine.read(arguments, 8) != expected:
+            self._fail('pair-table original caller argument tuple')
 
     def prepare(self, address, width):
         machine, cpu = self.machine, self.machine.cpu
@@ -334,6 +400,7 @@ class RomLibrary:
                     or not 0 <= record['size'] < 1 << 32
                     or record['size'] == 0 and not (record['operation'] == 'copy8' and (
                         record['caller'] == ZERO_COPY_CALLER and record['source'] == 0xFFFFFFFF
+                        or record['caller'] == PAIR_ZERO_CALLER and record['source'] == 0
                         or record['caller'] == INSERT_COPY_CALLER and record['destination'] == record['source']+4
                         or record['caller'] == DELETE_COPY_CALLER and record['source'] == record['destination']+4))
                     or record['operation'] == 'copy8' and record['size'] > 0

@@ -275,3 +275,35 @@ Fresh writable NOR has no completed/pending operation or saved delta. The native
 startup logo remains visible. This is progress through a native error path,
 not completed M2/M3 or Home. The before/after executable fingerprints match;
 bounded evidence remains under ignored `m3-context-observation-005/`.
+
+## Original-reset observation 006
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged executable/test fingerprint
+`bc86c2fa95330ac60deeae045f1ce0768aaab937d7ff8caf0d4b7cb7784cf34d`
+passes the pair-table boundary during original startup. Separate passive events
+record the zero call at `0x10E8E`, virtual completion at `0x03B74CDC`, native
+pointer-store retirement at `0x03B74CEA`, count-store retirement at
+`0x03B74D02`, and native return to `0x03B2FC5E`. Allocation `0x03008948`
+contains native pair `0x80000001 / 0x80010000`; owner count is 1.
+The HLE supplies no allocation, table publication or pair/count store.
+
+Observer script SHA-256 is
+`fea5a035f5d4615ca3c88a6e8bcddb23102427c4ddeb7138707ca717fb80cfd3`.
+Its span list checks the original pair body/pool and enclosing caller body;
+the extra caller literal pool is checked by production HLE guards rather than
+independently repeated in this observer. All recorded identities match and no
+observer error is seen. The external-port native failure/continuation events
+also recur.
+
+The next strict stop is halfword store `0x06009800=0` at copied `0x1632A`,
+LR `0x16327`, SP `0x29F4`, CPSR `0x40000033`. Live `r4=r5=0x03168314`,
+`r6=r7=1`, and six earlier transmit-only transfers total 13 bytes. The separate
+receive routine's data/cleanup protocol is outside that existing FIFO policy.
+This is diagnostic **FAIL**, exit 1, after 19,436 returned quanta / 19,436,000
+requested instructions / 6,410,559 pre-instruction entries. Imports complete
+15,336 calls / 282,525 bytes, with 12,503 NOR-source candidates observed.
+
+Only bootstrap-current TCB publication is observed. There is no regular frame,
+enqueue, dispatch, IRQ or completed/pending NOR operation, and no saved delta.
+The same native startup logo remains visible. This is not complete M2/M3 or
+Home. Full evidence is ignored under `m3-context-observation-006/`.

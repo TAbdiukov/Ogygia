@@ -63,6 +63,18 @@ instructions; logical LCD wrapping and RGB channel projection remain virtual
 policy, with physical panel orientation/wiring UNKNOWN. This gate establishes
 the startup frame, not Home or interactive menus.
 
+To continue original startup beyond that capture boundary, use a fresh isolated
+output directory and omit the named stop:
+
+```powershell
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 30000 --lcd-capture
+```
+
+This diagnostic currently reaches a strict unsupported-service boundary.
+Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
+a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes
+Home, and a captured startup logo does not change that result.
+
 The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `rom_library_hle`,
 `virtual_revision_id`, `hold_startup_contact`, `startup_latch`,
 `reset_cause` and `counter_ticks_per_opportunity`; unknown fields and wrong types fail. The default quantum is

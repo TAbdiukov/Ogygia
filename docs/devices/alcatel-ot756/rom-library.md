@@ -296,3 +296,93 @@ or success response cannot supply actual parsed tables, decoded rows, native
 allocations, callback completion or cleanup. Any later endpoint needs its own
 bounded contract, guards and execution evidence; no whole-library success
 fallback is authorized by these findings.
+
+## Initial eight-byte pair-table copy
+
+Policy `ot756-memory-imports-thumb-status-nor-array-pairtable-v5` additionally
+owns the initial zero-length byte-copy call at `0x03B74CD8`, returning to
+`0x03B74CDC`. This is a separate eight-byte pair table; the preceding four-byte
+table's guards and overlap policies remain unchanged. Previous policy states
+are incompatible with this extended ABI identity.
+
+**CONFIRMED — BINARY:** original `sub_30B74C98` has a `0x18`-byte frame and
+appends two words to the table owned by global `0x0315FB50`, with a 32-bit count
+at owner offset `0x68`. On initial allocation it requests `0x50` bytes, then
+calls byte copy with old pointer0 and count0. The allocator writes its new
+pointer into `SP+0`; `SP+4` retains old capacity0. The decompiled C's apparent
+assignment from incoming argument `a3` is misleading: its pushed slot has been
+overwritten by the actual native allocation output.
+
+The native heap API is published at owner offset `0x8` by the original
+`0x03B2F8D0` call to `0x03B7CF20` / `0x03B7CEF4`. The guard requires its
+actual `0x03B83F1C` profile and the existing live native allocation validator.
+Only the observed first fitting class, index7 with capacity `0x54` (84 bytes),
+is supported for this initial copy. A possible larger-class fallback remains
+unproved and stops diagnostically. The supported image's request size and
+geometry establish this restriction; it is not an inherited board constant.
+
+The full pair routine and literal pool `[0x03B74C98, 0x03B74D0C)` correspond to
+raw `[0xB74C98, 0xB74D0C)`. The complete common caller
+`[0x03B2F8A4, 0x03B2FFC6)` and relevant trailing literal pool are independently
+guarded. Its two original calls are `0x03B2FC5A` and `0x03B2FE54`, with saved
+Thumb return pointers `0x03B2FC5F` and `0x03B2FE59`. These are explicit original
+upper-ROM ranges, with no container offset, RX backing and supported-image
+mapping lifetime. The checked allocation wrapper `[0x1B58C, 0x1B5A0)` is native
+scatter RAM backed by raw `[0xFDAAE8, 0xFDAAFC)`, valid only while that copied
+code retains byte identity.
+
+The common caller's `0x68`-byte frame and callee's `0x18` bytes are bounded as
+a complete `0x80`-byte interval. The fixed `0x6C`-byte owner, full frames and
+copied executable ranges cannot overlap the new allocation, including unused
+capacity. The guard requires empty owner pointer/count, old capacity0, matching
+stack allocation output and the appropriate saved native caller. It also
+checks the native input pair against preserved `r5/r6`: the first caller uses
+the source record at `u32(owner+0xC)+r7+0x8`; the second uses
+`u32(SP+0x58)+u32(SP+0x8)+0x8`. Their native index strides are respectively
+`0x5C` and `0x4C`. These ownership reads cannot overlap the allocation, owner,
+frames or copied code. They are distinct from reading the zero-length null
+source or destination, which the no-op never accesses.
+
+**CONFIRMED — BINARY:** the first original instruction after the import loads
+the old pointer into `r0`, discarding the import status. Native code then
+optionally frees the old buffer, publishes the new pointer at `0x03B74CE8`,
+writes the pair at `0x03B74CF0` and `0x03B74CFA`, and publishes the incremented
+count at `0x03B74D00`. None of these actions is performed by the host.
+
+**CONFIRMED — NATIVE RUN WITH HLE:** original-reset observation005 reaches
+this new guard with `r0=0x03008948`, `r1=r2=0`, LR `0x03B74CDD`, SP
+`0x29C4`, CPSR `0x40000033` and owner register `r4=0x0315FB50`. That tree
+stops diagnostically before completing the unsupported zero call; it does not
+establish a passed pair allocation, task dispatch or Home. The destination's
+class7/slot23 placement follows the immutable native profile; the saved005
+summary alone does not include its live header/descriptor bytes.
+
+Bounded instructions, raw/runtime mappings, C corrections, run005 context and
+later focused/controlled-native results are retained under ignored
+`hle-investigation/zero-pair-table-routes/`. No general null-source copy,
+pair-table overlap or scheduler service is authorized by this contract.
+
+Focused verification passed **230 tests, no skips, in201.19s** on unchanged
+executable/test fingerprint
+`bc86c2fa95330ac60deeae045f1ce0768aaab937d7ff8caf0d4b7cb7784cf34d`,
+frozen before collection. This comprises33 new pair-table cases and197 existing
+memory-import cases, including the earlier four-byte zero/overlap, NOR ownership
+and cache guards. Canonical logs, XML and the exact command/hash manifest are
+under `artifacts/shared/ot756-port/pair-table-v5-*`.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_pair_table.py tests/test_ot756_rom_library.py -q
+```
+
+**CONFIRMED — CONTROLLED NATIVE ROUTINE FIXTURE WITH HLE:** one case
+(`111.906s`) passively follows original reset through actual publication of this
+pair-table provider to its first natural routine entry. It then lets that
+original call complete, checking the zero-copy return, native allocation,
+pointer/count publication and both native word stores. Ten subsequent manual
+entries append the same original input pair and exercise native growth,
+80-byte copying and old-buffer retirement. Native free and original
+initialization-store fragments then release the isolated fixture's allocation;
+class usage counters return to their starting values. No allocator metadata or
+provider/global pointer is manufactured for this native case. Those final
+fragments are not an identified whole shutdown/clear API. The controlled entries
+establish neither complete boot, scheduler dispatch, Home nor persistence.

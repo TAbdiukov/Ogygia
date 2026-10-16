@@ -273,7 +273,7 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; FIXTURE; MODEL_POLICY; NATIVE_RUN_WITH_HLE",
       "source": "external-port.md; tests/test_ot756_external_port.py; ignored e810-routes/evidence.json and m3-context-observation-005/m3-observer.json",
-      "runtime_context": "Halfword0600E810 at03B24E1E/03B24E28 computes(old&C7FF)+2000;0600E800 at03B24E2A/03B24E34 computes(old&FF7F)+80. ThumbSVC initializer owns the complete18byte frame and saved caller03B48C5B; source10 remains masked. Policyot756-external-port-startup-virtual-unavailable-v1 returns status0 only at03BBA1E6/LR03B24E6B after exact configuration and pin prerequisites.",
+      "runtime_context": "Halfword 0x0600E810 at 0x03B24E1E/0x03B24E28 computes (old & 0xC7FF) + 0x2000; 0x0600E800 at 0x03B24E2A/0x03B24E34 computes (old & 0xFF7F) + 0x80. Thumb SVC initializer owns the complete 0x18-byte frame and saved caller 0x03B48C5B; source10 remains masked. Policy ot756-external-port-startup-virtual-unavailable-v1 returns status0 only at 0x03BBA1E6/LR 0x03B24E6B after exact configuration and pin prerequisites.",
       "limitations": "Initial configuration0 and unavailable status0 are virtual policy, not recovered physical values or proof of absence. Physical peripheral identity/clock, commands, uploads, replies and IRQ10 semantics remain UNKNOWN or unsupported; no ready/readback shortcut."
     },
     {
@@ -281,16 +281,32 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
       "source": "external-port.md; native-contexts.md; ignored m3-context-observation-005/m3-observer.json and summary.json",
-      "runtime_context": "Unchanged fingerprint23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd; original reset with source16/contactheld/32virtualticks. One unavailable probe leads to native11001020 return at03B48C5A; separate guarded events observe entry03B4790C and retirement at03B4790E, where original LDR overwritesr0. No observer errors or guest return injection.",
-      "limitations": "Continuation through this boundary does not passM2/M3 or boot. Only bootstrapTCB publication; no created task, native enqueue/dispatch or IRQ entry, no NOR write/completed operation/delta. All documented reset/time/HLE/serial/LCD and unavailable-input policies remain active."
+      "runtime_context": "Unchanged fingerprint 23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd; original reset with source16, held contact and32 virtual ticks/opportunity. One unavailable probe leads to native 0x11001020 return at 0x03B48C5A; separate guarded events observe entry 0x03B4790C and retirement at 0x03B4790E, where original LDR overwrites r0. No observer errors or guest return injection.",
+      "limitations": "Continuation through this boundary does not pass M2/M3 or boot. Only bootstrap TCB publication; no created task, native enqueue/dispatch or IRQ entry, no NOR write/completed operation/delta. All documented reset/time/HLE/serial/LCD and unavailable-input policies remain active."
     },
     {
       "claim": "The next native stop is an unsupported zero-count byte-copy import with null source at caller03B74CDD",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN_WITH_HLE",
       "source": "status.md; native-contexts.md; ignored m3-context-observation-005/summary.json and m3-observer.json",
-      "runtime_context": "Fingerprint23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd;18067returnedquanta/18068000requested instructions/5112276pre-instruction entries. Strict guard at copiedBX10E8E,LR03B74CDD,SP29C4,CPSR40000033; r003008948,r10,r20,r30400E769; diagnostic exit1.",
+      "runtime_context": "Fingerprint 23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd; 18067 returned quanta / 18068000 requested instructions / 5112276 pre-instruction entries. Strict guard at copied BX 0x10E8E, LR 0x03B74CDD, SP 0x29C4, CPSR 0x40000033; r0=0x03008948, r1=0, r2=0, r3=0x0400E769; diagnostic exit1.",
       "limitations": "This caller is outside the three verified native table-copy exceptions. No zero-length operation or generic success is supplied. Native Home, regular task dispatch, animation, applications and settings durability remain unverified; full regressions deferred by user."
+    },
+    {
+      "claim": "The initial empty eight-byte pair table requires a scoped zero-copy contract while native code owns allocation and publication",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; CONTROLLED_NATIVE_ROUTINE_FIXTURE_WITH_HLE",
+      "source": "rom-library.md; tests/test_ot756_pair_table.py; ignored zero-pair-table-routes/evidence.json and artifacts/shared/ot756-port/pair-table-v5-validation-001.json",
+      "runtime_context": "Policy ot756-memory-imports-thumb-status-nor-array-pairtable-v5 admits only original 0x03B74CD8 with null source/count, empty owner 0x0315FB50, heap profile 0x03B83F1C and a live native84-byte allocation. Full owner/callee/caller frames, original caller returns and input pair are guarded; zero data/cache transactions occur. Frozen fingerprint bc86c2fa95330ac60deeae045f1ce0768aaab937d7ff8caf0d4b7cb7784cf34d passes230 focused cases:33 new pair cases and197 prior import cases. One controlled native case follows the natural first call, then exercises append/growth/retirement with original instructions.",
+      "limitations": "Status0 and preserved scratch state remain virtual policy; absent library instructions do not execute. Later manual entries and native free/store fragments are controlled fixtures, not a whole identified cleanup API or boot. Other null-source/zero/overlap contexts remain strict; complete M2/M3 and Home are not passed."
+    },
+    {
+      "claim": "Original reset completes the pair zero import, natively publishes its first pair and returns before a new strict serial-control stop",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "native-contexts.md; status.md; ignored m3-context-observation-006/m3-observer.json and summary.json",
+      "runtime_context": "Unchanged fingerprint bc86c2fa95330ac60deeae045f1ce0768aaab937d7ff8caf0d4b7cb7784cf34d. Separate candidate/completion events at 0x10E8E/0x03B74CDC precede native pointer-store retirement at 0x03B74CEA, count-store retirement at 0x03B74D02 and return at 0x03B2FC5E; pointer 0x03008948, pair 0x80000001/0x80010000, count1. No observer errors. At19436 returned quanta/19436000 requested instructions/6410559 entries, original STRH0 to 0x06009800 stops at copied PC 0x1632A/LR 0x16327/SP 0x29F4/CPSR 0x40000033; diagnostic exit1.",
+      "limitations": "Observer identities cover pair body/literals and common caller body but omit caller pool [0x03B30084,0x03B300D4); production guards verify that pool. Only bootstrap TCB publication, no task creation/enqueue/dispatch or IRQ entry, no completed/pending NOR operation or saved delta. New serial route is unsupported; complete M2/M3, Home and persistence remain unverified. Full regressions deferred by user."
     }
   ]
 }

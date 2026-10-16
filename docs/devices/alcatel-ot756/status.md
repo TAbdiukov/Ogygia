@@ -11,7 +11,7 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Run 005 passes the guarded external-port unavailable route natively, then stops at an unproved zero-byte copy: `PC=0x10E8E`, `LR=0x03B74CDD`, `SP=0x29C4`, `CPSR=0x40000033`, destination `0x03008948`, source/count zero. Physical library backing remains UNKNOWN. |
+| M2 | IN PROGRESS / BLOCKED | Run 006 passes the empty pair-table copy boundary and observes original pointer/pair/count publication. Next stop: halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x29F4`, `CPSR=0x40000033`, at a separate native serial receive path. Physical library backing remains UNKNOWN. |
 | M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
@@ -21,7 +21,59 @@ captures or saved phone data belong in commits.
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## External-port checkpoint and native continuation 005
+## Pair-table checkpoint and native continuation 006
+
+Policy `ot756-memory-imports-thumb-status-nor-array-pairtable-v5` adds only
+the original pair table's initial null-source, zero-byte copy. Full original
+caller/code, both frames, fixed table owner, input tuple and live native pool
+allocation must agree. It reads no zero-length payload, writes no destination
+and invalidates no code cache. Native allocation, pointer publication, pair
+stores, count updates and cleanup remain instructions. Older policy states
+reject before session replacement. See [the contract](rom-library.md).
+
+The frozen executable/test fingerprint is
+`bc86c2fa95330ac60deeae045f1ce0768aaab937d7ff8caf0d4b7cb7784cf34d`.
+With `OT756_FIRMWARE` configured, the focused command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_pair_table.py tests/test_ot756_rom_library.py -q --junitxml=artifacts/devices/alcatel-ot756/hle-investigation/zero-pair-table-routes/focused-001.xml
+```
+
+Result: **230 passed**, zero skips, 201.19 seconds, unchanged source/test tree
+from before collection through completion. This comprises 33 new cases and
+197 existing memory-import/table/NOR/cache cases. The one natural-seed then
+controlled native append/growth/retirement fixture (111.906 seconds) is included,
+not an additional pass. Manual later entries and free/clear fragments are
+routine evidence, not a complete lifecycle API or boot. Canonical reports and
+exact identities are `artifacts/shared/ot756-port/pair-table-v5-*`.
+
+The independent original-reset run was:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/observe_m3.py $env:OT756_FIRMWARE --output artifacts/devices/alcatel-ot756/m3-context-observation-006 --counter-ticks 32 --max-quanta 30000 --lcd-capture --writable
+```
+
+Run 006 retains the same fingerprint before/after. Separate passive events
+record the zero-copy candidate, its virtual completion, original pointer-store
+retirement, original pair/count publication and the original return to
+`0x03B2FC5E`. The native tuple is `0x80000001 / 0x80010000` at allocation
+`0x03008948`, with global count 1. Production guards include the complete
+caller literal pool; the observer's independent span list covers the pair
+routine/pool and caller body, omitting that additional caller pool.
+
+The overall result is **FAIL**, diagnostic exit 1 at the serial transaction in
+the milestone table. There are 19,436 returned quanta, 19,436,000 requested
+instructions, 6,410,559 pre-instruction entries and 15,336 completed memory
+imports / 282,525 bytes. No completed-instruction count is claimed. Serial is
+idle after six earlier transmit-only transfers / 13 bytes; its existing
+discarded-token contract does not authorize this new receive path. No regular
+context, enqueue, dispatch, IRQ or observer error is observed. Fresh writable
+NOR has no completed/pending operation or saved delta. The native logo remains
+unchanged. M2/M3, Home, gameplay and native settings durability remain incomplete.
+Full regressions remain deferred for this and the next milestone; current-tree
+package rebuild and G1/G2/G3 are not passed.
+
+## Earlier external-port checkpoint and native continuation 005
 
 The executable/test fingerprint is
 `23a2b8beb9e7c820b4b2e6951a4485b7f2596cac02323d3327cfb4991781edcd`.
