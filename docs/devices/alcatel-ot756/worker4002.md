@@ -144,7 +144,7 @@ The first explicit selection, `worker4002-v4-focused-001`, reports
 `ca5c66a1a69a19b32d51211edfae63649968fdb1e1775fbd5b5fe062d1cbd4c9`:
 
 ```powershell
-$env:OT756_FIRMWARE = 'C:/firmware/OT756/TH4_010_KT18EK00_355178001642896_TH42V-3EALRU1_full.bin'
+$env:OT756_FIRMWARE = 'C:/firmware/OT756/ot756-full.bin' # Set your external image path.
 .\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_worker4002.py tests/test_ot756_lower_initializer.py tests/test_ot756_lower_worker.py tests/test_ot756_flash_execute.py tests/test_ot756_flash.py tests/test_ot756_machine.py tests/test_ot756_startup_lifecycle.py tests/test_ot756_machine_selection.py tests/test_ot756_directory_prefix.py --junitxml=artifacts/shared/ot756-port/worker4002-v4-focused-001.xml -q
 ```
 
