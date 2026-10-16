@@ -379,6 +379,22 @@
       "source": "serial-evidence.md; native-contexts.md; tests/test_ot756_queued_query.py; ignored artifacts/shared/ot756-port/queued-query-v6-focused-001.json and m3-context-observation-011/m3-observer.json",
       "runtime_context": "Unchanged executable/test fingerprint3e896ada3691a2e7674196eca52ecdae7045cde7ce9a1c1348eb078e05f186ca passes213focused cases/0skip/152.15s,83queued+79EA+38TX+13state. Exact original queued frame, single ring owner/control2, completedCEF2 versus liveCEE2, captured uninitialized flag and halfword03FF result are guarded. Originalreset011 independently records candidate/reset/transport/wrapper/consumer/tail/result-flag/busy/client/outer boundaries with0observererrors. All15attempts/errors/cleanups retire; no payload or host output/queue/return injection.19476returnedquanta/19476000requested/6450409preinstructionentries.",
       "limitations": "Virtual controller bit11/error timing are not physical hardware facts. Controlled routine entry is not a boot. Originalreset011 is diagnosticFAIL atsecond queued job, same copiedPC1632A/LR16327 butSP297C/CPSR40000033/control0, savedouterB4011D/B47D5F/B48D33 and TXCEF0/liveCEE0. No regular task/IRQ/Home/settings/E2sample or NOR completion; native logo unchanged. Full regressions remain postponed by user."
+    },
+    {
+      "claim": "Two observed direct native query callers can share a bounded owned transport-error contract without replacing native job cleanup",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; MODEL_POLICY; CONTROLLED_NATIVE_ROUTINE_FIXTURE_WITH_HLE; NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "serial-evidence.md; native-contexts.md; tests/test_ot756_queued_query.py; ignored owned-query-v7-focused-001.json and m3-context-observation-012/",
+      "runtime_context": "Unchanged fingerprint393d2494297d7f269191b838fa08c239061485877765e485695750f0b98777e7 passes369focused cases/3redundantnativecasesdeselected/0skip/340.40s. Fixed14prefix plus32queued-leasejournal/firstretiredanchor, exactcallerEA9D/control2 or4011D/control0, commonframe/resultS98, distinctlive/requestpacket, freshconsumedTX ownership and typedhistory/restoreguards. CombinedmanualE0/CF0fixture reaches16errors andbothnativejobs; independentoriginalreset012 observesall20queuedboundaries plusCF0returnB48D32 with0observererrors.19515returnedquanta/19515000requested/6470958preinstructionentries,15361memoryimports282684bytes,11normalTX24bytes.",
+      "limitations": "The total selector-table extent is UNKNOWN; only examined indices0/4 are admitted. Controllererrorbit/ACKtiming/peerremainvirtualorUNKNOWN. No hostpayload/result/flag/ring/busy/return injection. Originalreset012 remainsdiagnosticFAIL at060068C0halfwordread/PC03B2BC78/LR03B2BCA7/SP2A34/CPSR40000033, beforeE2/sample/fullplatformreturn. No naturalregularTCB/IRQ/Home/settings orNORcompletion; logo unchanged. Fullregressionspostponedbyuser."
+    },
+    {
+      "claim": "Native source19 producer, vectors, callback and banked IRQ return compose correctly with either CPSR.F value in a controlled fixture",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; CONTROLLED_ORIGINAL_INSTRUCTION_IRQ_FIXTURE_WITH_ORIGINAL_RESET_SEED; SAVE_RESTORE",
+      "source": "irq-evidence.md; tests/test_ot756_irq_dispatch.py; ignored owned-query-v7-focused-001.json",
+      "runtime_context": "Two selectedcases pass within369focused batch on393d2494297d7f269191b838fa08c239061485877765e485695750f0b98777e7. NaturalresettoLCDseed thenmanualoriginalB76B1Cproducerentry preservingnativeSP/LR. OriginalB8request→eligibleIRQbeforeproducerPOP→vector18/ARM40→SVC/copied13924→nativeB8ack/queuedBXlrcallbackB5D59E→214/218/2B4/2B8→interruptedPOP. Fullbanks/GPR/CPSRaccountfornativeIRQLRscratchandSPSRs; FIQbankpreserved. SavedpostIRQmachinecloneindependentlyexecutesoriginalPOP, withsamearchitecturalresult. Cause/mask/gate/queue andnon-timeNORfieldsbalance.",
+      "limitations": "Manualproducerentry/testcookieoriginalno-opcallbackarecontrolledfixturecontext, notnaturalreset-toIRQ/taskdispatch/wakeup/M3. Active-handler save/load, source7ACK/periodicexpiries andFIQsource-routingremainunverified. No sharedCPUimplementationchange orwhole-regressionclaim."
     }
   ]
 }

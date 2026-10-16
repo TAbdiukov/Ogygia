@@ -7,8 +7,8 @@ native query-error routes described below. Physical
 protocol, attached peer, electrical timing and actual received bytes remain
 **UNKNOWN**. The register pattern alone does not establish SPI or a slave reply.
 `ot756.serial_fifo.SerialFIFO` owns policy
-`ot756-tx-token-fifo-startup-and-queued-ea-error-v6`. Its separate query-error component
-uses `ot756-platform-finite-startup-and-queued-ea-virtual-error-v5`; both identities participate
+`ot756-tx-token-fifo-owned-native-query-error-v7`. Its separate query-error component
+uses `ot756-finite-startup-and-owned-native-query-error-v6`; both identities participate
 in save-state compatibility.
 
 ## Virtual revision selection
@@ -426,12 +426,12 @@ subsequently restore the live second source byte to `E2`. Completed-history
 `CE F2` and current-RAM `CE E2` therefore have distinct guards. This is not
 another instance of the earlier `CE E0` packet contract.
 
-The new **virtual policy** admits only this fifteenth query, after all fourteen
+That checkpoint's **virtual policy** admits only this fifteenth query, after all fourteen
 earlier errors have retired and exactly one further completed, cleaned normal
 TX. It retains the same delayed bit-11 error and single discard token. It
 supplies no payload, result, flag, queue mutation, register return or PC change.
 Another poll, repeated queued job, different pending job or unrelated EA caller
-remains diagnostic. The focused verification below establishes its controlled
+remains diagnostic in that historical policy. The focused verification below establishes its controlled
 original-routine cleanup; reset-to-entry observation 010 alone does not
 establish native continuation.
 
@@ -505,6 +505,94 @@ byte is zero and whose outer saved return is `0x03B4011D`. Its tenth ordinary
 TX is `CE F0` from `0x0315F57B`, with live bytes subsequently restored to
 `CE E0`. This second job is not admitted by the first-job contract. The run
 remains overall diagnostic **FAIL**, exit 1; see [the timeline](native-contexts.md).
+
+## Owned synchronous query API
+
+The current **virtual policy**, parent v7/helper v6, parameterizes the two
+observed direct callers of the original `0x03B41522 -> 0x03B4AD70` API.
+Saved caller `0x03B3EA9D` selects native table control two; saved caller
+`0x03B4011D` selects control zero. Both original caller bodies pass their own
+SP as the u16 output pointer. Their original direct Thumb BL pair must target
+`0x03B41522`, and complete caller/API/queue/poll/bridge/literal identities
+remain guarded. Other callers stay diagnostic. Focused validation passes in
+the checkpoint below; original-reset continuation is recorded separately.
+
+The shared inner frame is `[S,S+0x98)`, with separate result extent
+`[S+0x98,S+0x9A)`. Saved flag pointer `S+0x28` must equal `S+0x80`;
+saved result pointers at `S+0x2C` and `S+0x54` must both equal `S+0x98`.
+Only the original low u16 result seed `0x03FF` is constrained. The flag's
+incidental byte is captured unchanged, without a factory value. Stack/output
+extents exclude executable copied backing, MMIO and controller ownership
+RAM, including ring, descriptor and active handle, and the distinct native
+TX-template interval `[0x0315F570,0x0315F580)`. Unconsumed outer platform
+words and result upper half remain guest-owned.
+
+The five selector records required by these callers occupy
+runtime `[0x03B86350,0x03B86378)`, backed by raw
+`[0xB86350,0xB86378)`. Controls at record offset five are `0,0,3,1,2`;
+the supported immediate arguments zero and five map to indices zero and four.
+This guarded prefix does not establish the complete table extent. The policy admits only the
+two observed caller/control pairs, rather than inferring an original argument
+uniquely from a control byte or enabling dynamic wrapper callers.
+
+Each queued job owns one native ring entry and a new latest completed normal
+TX record: count two, source `0x0315F57B`, copied TX SP `S-0x10`.
+For control `c`, accepted history is `CE (0xF0|c)`, while native-restored
+live bytes are `CE (0xE0|c)`. Thus the two observed variants are `CE F2/E2`
+and `CE F0/E0`. Replaying a consumed TX record cannot admit a new job.
+Additional ordinary transmissions before a later job do not authorize it:
+its own latest record, frame, ring, empty transport and chronology must agree.
+The first job retains its exact completed fourteen-query platform lineage.
+
+The initial fourteen events remain a separate fixed prefix. Queued jobs use a
+bounded journal of the latest 32 records, with monotonic job indices and a
+separate immutable copy of the first retired queued transport lease. Summary history is
+explicitly this prefix plus the bounded queued journal, not a complete log of
+arbitrarily old jobs. Active ownership requires the retained latest TX proof;
+completed transport proofs may age without rereading reused guest frames, ring entries
+or outputs. This retirement is the original bus cleanup, before native queue,
+result, flag and busy stores and API returns. Reset cancels both event families. Policy identities distinguish
+this state schema from first-job-only archives.
+
+No per-instance error allowance or application result is supplied. The same
+causal bit-11 failure causes native `0x03B4AD90/92` to leave its poll after the
+first zero-received return, independently of the untouched query byte's bit
+zero. Native tail, result, flag and busy stores still execute afterward.
+Repeated successful-not-ready polling, RX payloads, asynchronous API callers
+and physical peer behavior remain unsupported or **UNKNOWN**.
+
+The focused command, with all three external firmware variables configured, was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_queued_query.py tests/test_ot756_serial_ea_error.py tests/test_ot756_serial_f0_error.py tests/test_ot756_serial_rx_error.py tests/test_ot756_serial_fifo.py tests/test_ot756_serial_state.py tests/test_ot756_irq_dispatch.py tests/test_ot756_interrupts.py -k 'not test_original_e0_routine_uses_delayed_error_and_native_cleanup and not test_original_f0_consumer_sets_native_flag_after_exact_error_and_cleanup and not test_original_multi_query_startup_keeps_native_fallbacks_and_cleanup' --junitxml=artifacts/shared/ot756-port/owned-query-v7-focused-001.xml -q
+```
+
+Result: **369 passed, three deselected, zero skipped**, 340.40 seconds, on
+unchanged executable/test fingerprint
+`393d2494297d7f269191b838fa08c239061485877765e485695750f0b98777e7`.
+The selected counts are 111 queued, 78 EA, 42 F0, 71 E0, 38 TX, 13 serial-state,
+two native IRQ-dispatch and 14 interrupt-controller cases. The three older
+original E0/F0/EA cases are replaced here by the combined sixteen-query native
+fixture; their other guard/state cases remain selected. This is a focused
+component batch, not a full repository regression.
+
+**CONFIRMED — CONTROLLED ORIGINAL ROUTINES:** after a natural reset-to-LCD
+seed, manual original E0/CF0 entry reaches both queued jobs through original
+instructions. All sixteen transport errors, native F0 fallback, ten loop and
+two later EA values pass. Both jobs execute the original tail/result/flag/busy
+stores and public API returns, with save/load checks at distinct store intervals.
+Repeated synthetic jobs, fresh-TX/replay rejection, the 32-entry journal and
+older proof/anchor lifetime are separately covered. Neither these fixtures nor
+the IRQ fixtures establish native Home or a complete M3 reset-to-wakeup run.
+Full regressions remain postponed for this and the next milestone by the user.
+
+**CONFIRMED — NATIVE RESET RUN WITH HLE:** independent run 012 naturally
+executes both queued jobs' native cleanup/store/API-return boundaries and the
+outer query routine return at `0x03B48D32`. All sixteen errors retire with no
+observer diagnostics or pending token. Its next stop is a distinct halfword
+board read at `0x060068C0`, before E2/sample initialization. Overall diagnostic
+**FAIL** remains separate from these scoped passes; see the
+[native timeline](native-contexts.md).
 
 ## Stored clock and PWM configuration
 

@@ -10,7 +10,7 @@ from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from .serial_rx_error import ReceiveError
 
-POLICY = 'ot756-tx-token-fifo-startup-and-queued-ea-error-v6'
+POLICY = 'ot756-tx-token-fifo-owned-native-query-error-v7'
 BASE, CAPACITY, COMPLETION_TICKS = 0x06009800, 7, 1
 ROUTINE_START, ROUTINE_RAW, ROUTINE_SIZE = 0x16410, 0xFD596C, 0x114
 DESCRIPTOR = 0x03168314

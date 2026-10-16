@@ -7,7 +7,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-platform-finite-startup-and-queued-ea-virtual-error-v5'
+POLICY = 'ot756-finite-startup-and-owned-native-query-error-v6'
 BASE, DESCRIPTOR, ERROR_TICKS = 0x06009800, 0x03168314, 1
 READ_SITES = {BASE+4: (0x16332,0x1634C,0x16366,0x16394,0x1639A,0x163DA),
               BASE+0x14: (0x16330,0x163BE)}
@@ -29,15 +29,17 @@ CODE_SPANS = ((0x162D8,0x138), (0x03B6B1BC,0x10), (0x03B4A59C,0x22),
               (0x03B4ABE6,0x3C), (0x03B395FA,0x38), (0x03B39670,0x10),
               (0x03B4AC84,0x148), (0x03B4AFA8,0x14),
               (0x03B41522,0xDE), (0x03B4172C,0xC),
-              (0x03B3EA90,0x2C), (0x03B3EE4C,8), (0x03B86370,8))
+              (0x03B3EA90,0x2C), (0x03B3EE4C,8), (0x03B86350,0x28),
+              (0x03B4010E,0x74), (0x03B40254,0x30))
 CONTRACTS = {0xE0: dict(buffer=0x40,output=0x88,size=0xA0,caller=0x03B4A5B3),
              0xF0: dict(buffer=0x38,output=0x50,size=0xC0,caller=0x03B4A5EB)}
 HISTORY_FIELDS = {'sp','request','queued','discarded','started_ticks','started_epoch',
                   'error_ticks','error_epoch','cleanup_ticks','cleanup_epoch','predecessor'}
 EA_FIELDS = {'route','ordinal','platform_sp','tx_proof'}
-QUEUED_ROUTE = 'ea-queued-first'
-EA_ROUTES = ('ea-loop','ea-later-first','ea-later-second',QUEUED_ROUTE)
-QUEUED_FIELDS = {'queued_ring','flag_before'}
+QUEUED_ROUTE = 'ea-queued-api'
+EA_ROUTES = ('ea-loop','ea-later-first','ea-later-second')
+QUEUED_FIELDS = {'route','job_index','tx_proof','queued_ring','flag_before','api_caller','result_pointer'}
+API_CALLERS = {0x03B3EA9D:2, 0x03B4011D:0}
 RING_HEADER, RING_ENTRIES = 0x03168308, 0x03168268
 TX_FIELDS = {'data','count','source','sp','started_epoch','started_ticks',
              'completed_epoch','completed_ticks','cleanup_epoch','cleanup_ticks'}
@@ -55,6 +57,8 @@ class ReceiveError:
         self.error_observed = False
         self.attempt_count = self.error_count = self.cleanup_count = 0
         self.history = deque(maxlen=32)
+        self.queued_history = deque(maxlen=32)
+        self.queued_first = None
 
     @property
     def active(self):
@@ -73,15 +77,15 @@ class ReceiveError:
         if type(request) is not int:return None
         if request in CONTRACTS:
             return CONTRACTS[request]
-        if request == 0xEA and route in EA_ROUTES:
+        if request == 0xEA and route in EA_ROUTES+(QUEUED_ROUTE,):
             return dict(buffer=0x40, output=0x54 if route=='ea-loop' else 0x50,
-                        size=0x110 if route==QUEUED_ROUTE else 0xC8 if route=='ea-loop' else 0xB8,
+                        size=0x9A if route==QUEUED_ROUTE else 0xC8 if route=='ea-loop' else 0xB8,
                         caller=0x03B4A5B3)
         return None
 
     @staticmethod
     def _platform_delta(route):
-        return 0xC0 if route==QUEUED_ROUTE else 0x78 if route=='ea-loop' else 0x68
+        return 0x78 if route=='ea-loop' else 0x68
 
     def _ring_record(self, proof):
         fields={'head','tail','callback','control','full','busy'}
@@ -89,7 +93,7 @@ class ReceiveError:
                 or any(type(proof[k]) is not int for k in fields)
                 or not 0<=proof['head']<20 or not 0<=proof['tail']<20
                 or proof['head']!=(proof['tail']+1)%20 or proof['full']!=0 or proof['busy']!=1
-                or proof['callback']!=0x03B4AC85 or proof['control']!=2):
+                or proof['callback']!=0x03B4AC85 or proof['control'] not in API_CALLERS.values()):
             self._fail('single native queued operation ownership')
         return proof
 
@@ -106,13 +110,16 @@ class ReceiveError:
 
     def _position(self, index):
         if (any(type(v) is not int for v in (index,self.attempt_count,self.error_count,self.cleanup_count))
-                or not 0<=index<15 or self.cleanup_count!=index
+                or not 0<=index<14 or self.cleanup_count!=index
                 or self.attempt_count!=index+(self.phase in ('busy','error'))
                 or self.error_count!=index+(self.phase=='error')
                 or len(self.history)!=self.error_count):
-            self._fail('only the finite initial E0/F0/twelve-EA/single-queued-EA sequence is supported')
+            self._fail('only the finite initial E0/F0/twelve-EA sequence is supported')
 
-    def _tx_proof(self, proof, platform_sp, *, later, after, before, retired=None, queued=False):
+    def _tx_proof(self, proof, stack_sp, *, later, after, before, retired=None, queued_control=None, single=True):
+        # Legacy queries bind the platform SP; a queued job binds its own RX
+        # SP and its native table-selected control, independent of callers.
+        queued=queued_control is not None
         integer=lambda value:type(value) is int and value>=0
         if (type(proof) is not dict or set(proof)!={'transfer_count','record'}
                 or not integer(proof['transfer_count']) or not 0<proof['transfer_count']<=self.transport.transfer_count):
@@ -121,9 +128,9 @@ class ReceiveError:
         if (type(record) is not dict or set(record)!=TX_FIELDS
                 or any(not integer(record[k]) for k in TX_FIELDS-{'data'})
                 or type(record['data']) is not list or any(type(v) is not int for v in record['data'])
-                or record['data']!=([0xCE,0xF2] if queued else [0xCE,0xE0] if later else [0xC6,0x1C])
+                or record['data']!=([0xCE,0xF0|queued_control] if queued else [0xCE,0xE0] if later else [0xC6,0x1C])
                 or record['count']!=2 or record['source']!=(0x0315F57B if later or queued else 0x0315F577)
-                or record['sp']!=platform_sp-(0xD0 if queued else 0x58) or not self._ram(record['sp'],0x30)
+                or record['sp']!=stack_sp-(0x10 if queued else 0x58) or not self._ram(record['sp'],0x30)
                 or not after['cleanup_ticks']<=record['started_ticks']<record['completed_ticks']<=record['cleanup_ticks']<=before[0]
                 or not after['cleanup_epoch']<=record['started_epoch']<record['completed_epoch']<=record['cleanup_epoch']<=before[1]
                 or any(record[k+'epoch']>record[k+'ticks'] for k in ('started_','completed_','cleanup_'))):
@@ -136,7 +143,7 @@ class ReceiveError:
                 and type(record.get('data')) is list and len(record['data'])==2
                 and all(type(v) is int and 0<=v<=255 for v in record['data']) else None)
             self._fail(f'intervening original TX packet/frame/completion/cleanup chronology; '
-                       f'EA route={"queued" if queued else "later" if later else "loop"}, platform_sp={platform_sp:#x}, TX={detail}')
+                       f'EA route={"queued" if queued else "later" if later else "loop"}, owner_sp={stack_sp:#x}, TX={detail}')
         index=proof['transfer_count']-(self.transport.transfer_count-len(self.transport.history))-1
         if index<0 and retired is not None and self.transport.history:
             # Only an already retired EA event may use its independently
@@ -150,7 +157,7 @@ class ReceiveError:
             return record
         if not 0<=index<len(self.transport.history) or self.transport.history[index]!=record:
             self._fail('intervening native TX proof is absent from retained transport history')
-        if any(r['started_epoch']>=after['cleanup_epoch'] or r['completed_epoch']>after['cleanup_epoch']
+        if single and any(r['started_epoch']>=after['cleanup_epoch'] or r['completed_epoch']>after['cleanup_epoch']
                for r in list(self.transport.history)[:index]):
             self._fail('more than one TX intervened after the native query predecessor')
         return record
@@ -167,28 +174,88 @@ class ReceiveError:
         if (len(self.history)<2 or self.history[0]['sp']!=platform_sp-0x50
                 or self.history[1]['sp']!=platform_sp-0x70):
             self._fail('EA requires the same completed E0/F0 platform frame')
-        if ordinal in (0,10,12):
+        if ordinal in (0,10):
             proof=(self.owner['tx_proof'] if self.owner is not None else
                    dict(transfer_count=self.transport.transfer_count,
                         record=deepcopy(self.transport.history[-1]) if self.transport.history else None))
         else:
             proof=self.history[2 if ordinal<10 else 12]['tx_proof']
-        after=self.history[13 if route==QUEUED_ROUTE else 1 if ordinal<10 else 11]
+        after=self.history[1 if ordinal<10 else 11]
         record=self._tx_proof(proof,platform_sp,later=ordinal>=10,after=after,
-                              before=(self.transport.elapsed_ticks,self.transport.epochs),queued=route==QUEUED_ROUTE)
+                              before=(self.transport.elapsed_ticks,self.transport.epochs))
         if (proof['transfer_count']!=self.transport.transfer_count
                 or not self.transport.history or self.transport.history[-1]!=record
-                or self.machine.read(record['source'],2)!=(b'\xCE\xE2' if route==QUEUED_ROUTE else bytes(record['data']))):
+                or self.machine.read(record['source'],2)!=bytes(record['data'])):
             self._fail('extra or changed native TX between exact EA callers')
         if ordinal>=10:
-            previous=self.history[12 if route==QUEUED_ROUTE else 2]['tx_proof']
+            previous=self.history[2]['tx_proof']
             if (proof['transfer_count']!=previous['transfer_count']+1
                     or len(self.transport.history)<2 or self.transport.history[-2]!=previous['record']):
-                self._fail('later/queued EA requires exactly one specific intervening original transmit')
+                self._fail('later EA requires exactly one specific intervening original transmit')
         if self.owner is not None and (self.owner['route']!=route or self.owner['ordinal']!=ordinal
                 or self.owner['platform_sp']!=platform_sp or self.owner['tx_proof']!=proof):
             self._fail('active EA family/ordinal/platform/TX ownership changed')
         return platform_sp,deepcopy(proof)
+
+    def _queued_extent(self, sp):
+        # The two admitted callers pass their own SP as the result pointer.
+        # The result's two bytes follow the API frame; the flag is its local
+        # byte at +80. Neither may alias the controller's native ownership RAM.
+        return (type(sp) is int and sp&3==0 and self._ram(sp,0x9A)
+                and not any(sp<end and start<sp+0x9A for start,end in
+                            ((0x03168244,DESCRIPTOR+0x2C),(0x0315F570,0x0315F580))))
+
+    def _api_callsite(self, caller):
+        if type(caller) is not int or caller not in API_CALLERS:
+            self._fail('unsupported original native query API caller')
+        address=(caller&~1)-4
+        code=self.machine.read(address,4)
+        first,second=int.from_bytes(code[:2],'little'),int.from_bytes(code[2:],'little')
+        delta=((first&0x7FF)<<12)|((second&0x7FF)<<1)
+        if delta&0x400000:delta-=0x800000
+        if (first&0xF800!=0xF000 or second&0xF800!=0xF800
+                or (address+4+delta)&0xFFFFFFFF!=0x03B41522):
+            self._fail('original Thumb BL must call the guarded native query API')
+
+    def _queued_lineage(self, sp, caller, ring):
+        if any(type(v) is not int for v in (self.attempt_count,self.error_count,self.cleanup_count)):
+            self._fail('invalid native query counters')
+        index=self.cleanup_count-14
+        if (index<0 or self.attempt_count!=14+index+(self.phase in ('busy','error'))
+                or self.error_count!=14+index+(self.phase=='error') or len(self.history)!=14):
+            self._fail('queued API requires the completed finite initial fourteen-query prefix')
+        try:self._validate_history()
+        except ValueError as error:self._fail(f'invalid native query lineage: {error}')
+        if ring['control']!=API_CALLERS[caller]:
+            self._fail('native immediate API selector/table control ownership')
+        previous=(next((h for h in reversed(self.queued_history) if h['job_index']==index-1),None)
+                  if index else self.history[13])
+        if previous is None:self._fail('missing immediately preceding retired queued transport lease')
+        if not index and (caller!=0x03B3EA9D or sp+0xC0!=self.history[0]['sp']+0x50):
+            self._fail('first queued API requires the original supported platform lineage')
+        proof=(self.owner['tx_proof'] if self.owner is not None else
+               dict(transfer_count=self.transport.transfer_count,
+                    record=deepcopy(self.transport.history[-1]) if self.transport.history else None))
+        record=self._tx_proof(proof,sp,later=True,after=previous,
+            before=(self.transport.elapsed_ticks,self.transport.epochs),
+            queued_control=ring['control'],single=not index)
+        if (proof['transfer_count']!=self.transport.transfer_count
+                or not self.transport.history or self.transport.history[-1]!=record
+                or self.machine.read(record['source'],2)!=bytes([0xCE,0xE0|ring['control']])):
+            self._fail('native queued API requires its latest completed TX and original packet restore')
+        old_proof=previous['tx_proof']
+        if (proof['transfer_count']<=old_proof['transfer_count']
+                or not index and (proof['transfer_count']!=old_proof['transfer_count']+1
+                    or len(self.transport.history)<2 or self.transport.history[-2]!=old_proof['record'])):
+            self._fail('finite native job ownership requires a new consumed original TX proof')
+        if self.owner is not None and (self.owner.get('route')!=QUEUED_ROUTE
+                or self.owner.get('job_index')!=index or self.owner.get('api_caller')!=caller
+                or self.owner.get('result_pointer')!=sp+0x98 or self.owner.get('tx_proof')!=proof):
+            self._fail('active native query API job/caller/TX ownership changed')
+        return index,deepcopy(proof)
+
+    def _events(self):
+        return self.queued_history if self.owner is not None and self.owner.get('route')==QUEUED_ROUTE else self.history
 
     def _ram(self, address, size):
         from .machine import COPY_RANGES
@@ -283,7 +350,7 @@ class ReceiveError:
                 ordinal=10+(consumer==0x03B47D2B)
                 route=EA_ROUTES[1+(consumer==0x03B47D2B)]
             elif consumer==0x03B4AD7F:
-                route=QUEUED_ROUTE;ordinal=12
+                route=QUEUED_ROUTE
             else:self._fail('unsupported EA consumer return')
         else:
             request=next((key for key,c in CONTRACTS.items() if c['caller']==caller),None)
@@ -315,14 +382,13 @@ class ReceiveError:
                         or word(0x60)!=0x12 or word(0x74)!=0x03B48D33 or frame[0xB0]!=0):
                     self._fail('native EA loop preserved output/shared platform frame')
             elif route==QUEUED_ROUTE:
-                if (word(0x28)!=sp+0x80 or word(0x2C)!=sp+0x98
+                if (not self._queued_extent(sp) or word(0x28)!=sp+0x80 or word(0x2C)!=sp+0x98
                         or word(0x40)!=0x03B4ACEA or word(0x44)!=0x7FF
                         or word(0x50)!=0x03B4AC85 or word(0x54)!=sp+0x98
-                        or word(0x64)!=0x03B415FF or word(0x94)!=0x03B3EA9D
-                        or int.from_bytes(frame[0x98:0x9A],'little')!=0x3FF
-                        or word(0xA4)!=0x03B47D4B or word(0xA8)!=0x12
-                        or word(0xBC)!=0x03B48D33 or frame[0xF8]!=0):
-                    self._fail('native initial queued EA poll/output/shared platform frame')
+                        or word(0x64)!=0x03B415FF or word(0x94) not in API_CALLERS
+                        or int.from_bytes(frame[0x98:0x9A],'little')!=0x3FF):
+                    self._fail('native bounded query API poll/output/frame')
+                self._api_callsite(word(0x94))
                 ring=self._live_ring()
                 if self.owner is not None and (self.owner.get('queued_ring')!=ring
                         or type(self.owner.get('flag_before')) is not int
@@ -331,7 +397,8 @@ class ReceiveError:
             elif (word(0x44)!=1 or word(0x50)!=0x12
                     or word(0x64)!=0x03B48D33 or frame[0xA0]!=0):
                 self._fail('native later EA preserved output/shared platform frame')
-            self._ea_lineage(sp,route,ordinal)
+            if route==QUEUED_ROUTE:self._queued_lineage(sp,word(0x94),ring)
+            else:self._ea_lineage(sp,route,ordinal)
         if self.owner is not None and (self.owner['sp']!=sp or self.owner['request']!=request
                 or self.owner['buffer']!=sp+c['buffer'] or self.owner['output']!=sp+c['output']
                 or frame[c['buffer']+1]!=self.owner['reply_before']):
@@ -389,7 +456,7 @@ class ReceiveError:
             return 0  # Immediately overwritten by status; not a peer response.
         if (self.phase!='error' or not self.error_observed or self.rx_tokens!=[None]):
             self._fail('only the single completed TX token can be discarded')
-        self.rx_tokens.clear();self.history[-1]['discarded']=True
+        self.rx_tokens.clear();self._events()[-1]['discarded']=True
         return 0  # Original163BE discards this byte; no RX payload is supplied.
 
     def write(self,address,width,value):
@@ -400,13 +467,18 @@ class ReceiveError:
             sp=context['sp']
             c=self._contract(request,route)
             if request==0xEA:
-                platform_sp,proof=self._ea_lineage(sp,route,ordinal)
+                if route==QUEUED_ROUTE:
+                    caller=int.from_bytes(frame[0x94:0x98],'little')
+                    ring=self._live_ring()
+                    job_index,proof=self._queued_lineage(sp,caller,ring)
+                else:platform_sp,proof=self._ea_lineage(sp,route,ordinal)
             self.owner=dict(sp=sp,request=request,buffer=sp+c['buffer'],output=sp+c['output'],
                 reply_before=frame[c['buffer']+1],predecessor=self._f0_predecessor(sp) if request==0xF0 else None)
             if request==0xEA:
-                self.owner.update(route=route,ordinal=ordinal,platform_sp=platform_sp,tx_proof=proof)
                 if route==QUEUED_ROUTE:
-                    self.owner.update(queued_ring=deepcopy(self._live_ring()),flag_before=frame[0x80])
+                    self.owner.update(route=route,job_index=job_index,api_caller=caller,result_pointer=sp+0x98,
+                        tx_proof=proof,queued_ring=deepcopy(ring),flag_before=frame[0x80])
+                else:self.owner.update(route=route,ordinal=ordinal,platform_sp=platform_sp,tx_proof=proof)
             self.phase='queue';return
         if pc in (0x16344,0x1635E):
             expected=request if pc==0x16344 else 0
@@ -423,9 +495,11 @@ class ReceiveError:
             self.pending=dict(remaining_ticks=ERROR_TICKS,started_ticks=self.transport.elapsed_ticks,started_epoch=self.transport.epochs)
             self.phase='busy';return
         if (value!=0x200 or self.machine.cpu.reg(0)!=0x200 or self.phase!='error' or not self.error_observed or self.rx_tokens
-                or not self.history[-1]['discarded']):
+                or not self._events()[-1]['discarded']):
             self._fail('cleanup requires causal error observation and native TX discard')
-        self.history[-1].update(cleanup_ticks=self.transport.elapsed_ticks,cleanup_epoch=self.transport.epochs)
+        event=self._events()[-1]
+        event.update(cleanup_ticks=self.transport.elapsed_ticks,cleanup_epoch=self.transport.epochs)
+        if route==QUEUED_ROUTE and event['job_index']==0:self.queued_first=deepcopy(event)
         self.cleanup_count+=1
         self.phase='idle';self.owner=None;self.tx_bytes=[];self.pending=None;self.error_observed=False
 
@@ -439,20 +513,21 @@ class ReceiveError:
         self._code();self._lease();self._frame(self.owner['sp'])
         self.pending['remaining_ticks']=max(0,self.pending['remaining_ticks']-ticks)
         if self.pending['remaining_ticks']:return
-        self.history.append(dict(sp=self.owner['sp'],request=self.owner['request'],queued=2,discarded=False,
+        events=self._events()
+        events.append(dict(sp=self.owner['sp'],request=self.owner['request'],queued=2,discarded=False,
             started_ticks=self.pending['started_ticks'],started_epoch=self.pending['started_epoch'],
             error_ticks=self.transport.elapsed_ticks,error_epoch=self.transport.epochs,
             cleanup_ticks=None,cleanup_epoch=None,predecessor=self.owner['predecessor']))
         if self.owner['request']==0xEA:
-            fields=EA_FIELDS|(QUEUED_FIELDS if self.owner['route']==QUEUED_ROUTE else set())
-            self.history[-1].update({key:deepcopy(self.owner[key]) for key in fields})
+            fields=QUEUED_FIELDS if self.owner['route']==QUEUED_ROUTE else EA_FIELDS
+            events[-1].update({key:deepcopy(self.owner[key]) for key in fields})
         self.pending=None;self.phase='error';self.rx_tokens=[None];self.error_count+=1
         self.machine.trace('serial_fifo','virtual_query_unavailable',policy=POLICY,sp=self.owner['sp'],request=self.owner['request'],
                            elapsed_ticks=self.transport.elapsed_ticks,epochs=self.transport.epochs)
 
     def validate_state(self):
         fields={'machine','transport','firmware','phase','owner','tx_bytes','rx_tokens','pending',
-                'error_observed','attempt_count','error_count','cleanup_count','history'}
+                'error_observed','attempt_count','error_count','cleanup_count','history','queued_history','queued_first'}
         if not hasattr(self,'firmware'):self.firmware=None
         if set(vars(self))!=fields:raise ValueError('Invalid OT756 E0 serial error fields')
         integer=lambda value:type(value) is int and value>=0
@@ -472,8 +547,8 @@ class ReceiveError:
         if self.active:
             c=self._contract(self.owner.get('request'),self.owner.get('route')) if type(self.owner) is dict else None
             expected_owner={'sp','request','buffer','output','reply_before','predecessor'}
-            if type(self.owner) is dict and self.owner.get('request')==0xEA:expected_owner|=EA_FIELDS
-            if type(self.owner) is dict and self.owner.get('route')==QUEUED_ROUTE:expected_owner|=QUEUED_FIELDS
+            if type(self.owner) is dict and self.owner.get('request')==0xEA:
+                expected_owner|=QUEUED_FIELDS if self.owner.get('route')==QUEUED_ROUTE else EA_FIELDS
             if (type(self.owner) is not dict or set(self.owner)!=expected_owner
                     or type(self.owner['request']) is not int or c is None
                     or not integer(self.owner['sp']) or not self._ram(self.owner['sp'],c['size'])
@@ -481,9 +556,13 @@ class ReceiveError:
                     or self.owner['buffer']!=self.owner['sp']+c['buffer']
                     or self.owner['output']!=self.owner['sp']+c['output']
                     or self.owner['request'] in (0xE0,0xEA) and self.owner['predecessor'] is not None
-                    or self.owner['request']==0xEA and
+                    or self.owner['request']==0xEA and self.owner.get('route')!=QUEUED_ROUTE and
                        (type(self.owner['ordinal']) is not int or type(self.owner['platform_sp']) is not int
                         or self.owner['route'] not in EA_ROUTES)
+                    or self.owner.get('route')==QUEUED_ROUTE and
+                       (not integer(self.owner['job_index']) or type(self.owner['api_caller']) is not int
+                        or self.owner['api_caller'] not in API_CALLERS or type(self.owner['result_pointer']) is not int
+                        or self.owner['result_pointer']!=self.owner['sp']+0x98)
                     or self.tx_bytes and self.tx_bytes[0]!=self.owner['request']
                     or type(self.owner['reply_before']) is not int or not 0<=self.owner['reply_before']<=255):
                 raise ValueError('Invalid OT756 E0 serial error owner')
@@ -518,14 +597,14 @@ class ReceiveError:
     def _validate_history(self):
         integer=lambda value:type(value) is int and value>=0
         if (not isinstance(self.history,deque) or self.history.maxlen!=32
-                or not 0<=self.error_count<=15 or len(self.history)!=self.error_count):
+                or not integer(self.error_count) or len(self.history)!=min(self.error_count,14)):
             raise ValueError('Invalid OT756 E0 serial error history')
         previous=-1
         previous_cleanup_ticks=previous_cleanup_epoch=0
         for index,h in enumerate(self.history):
             expected=0xE0 if index==0 else 0xF0 if index==1 else 0xEA
             c=self._contract(h.get('request'),h.get('route')) if type(h) is dict else None
-            expected_fields=HISTORY_FIELDS|(EA_FIELDS if expected==0xEA else set())|(QUEUED_FIELDS if index==14 else set())
+            expected_fields=HISTORY_FIELDS|(EA_FIELDS if expected==0xEA else set())
             if (type(h) is not dict or set(h)!=expected_fields
                     or type(h['request']) is not int or h['request']!=expected or c is None
                     or type(h['queued']) is not int or h['queued']!=2
@@ -557,30 +636,23 @@ class ReceiveError:
                 try:
                     proof=h['tx_proof']
                     self._tx_proof(proof,platform_sp,later=ordinal>=10,
-                        after=self.history[13 if route==QUEUED_ROUTE else 1 if ordinal<10 else 11],
-                        before=(h['started_ticks'],h['started_epoch']),queued=route==QUEUED_ROUTE,
+                        after=self.history[1 if ordinal<10 else 11],
+                        before=(h['started_ticks'],h['started_epoch']),
                         retired=(h['cleanup_ticks'],h['cleanup_epoch'])
-                            if not (self.phase=='error' and index==len(self.history)-1) else None)
+                            if not (self.phase=='error' and self.error_count<=14 and index==len(self.history)-1) else None)
                     first=self.history[2]['tx_proof']
                     if ordinal<10:
                         if proof!=first:self._fail('EA loop TX proof changed')
-                    elif route==QUEUED_ROUTE:
-                        if proof['transfer_count']!=self.history[12]['tx_proof']['transfer_count']+1:
-                            self._fail('queued EA TX proof sequence changed')
-                        self._ring_record(h['queued_ring'])
-                        if type(h['flag_before']) is not int or not 0<=h['flag_before']<=255:
-                            self._fail('invalid historical queued flag byte')
                     elif (proof['transfer_count']!=first['transfer_count']+1
                             or index==13 and proof!=self.history[12]['tx_proof']):
                         self._fail('later EA TX proof sequence changed')
                 except Trap as error:raise ValueError('Invalid OT756 EA intervening TX history proof') from error
-            current=self.phase=='error' and index==len(self.history)-1
+            current=self.phase=='error' and self.error_count<=14 and index==len(self.history)-1
             if current:
                 if (h['cleanup_ticks'] is not None or h['cleanup_epoch'] is not None
                         or h['sp']!=self.owner['sp'] or h['request']!=self.owner['request']
                         or h['predecessor']!=self.owner['predecessor'] or h['discarded']!=(not self.rx_tokens)
                         or h['request']==0xEA and any(h[k]!=self.owner[k] for k in EA_FIELDS)
-                        or index==14 and any(h[k]!=self.owner[k] for k in QUEUED_FIELDS)
                         or h['discarded'] and not self.error_observed):
                     raise ValueError('Invalid OT756 active E0 error/discard history')
             elif (not h['discarded'] or not integer(h['cleanup_ticks']) or not integer(h['cleanup_epoch'])
@@ -590,10 +662,83 @@ class ReceiveError:
                 raise ValueError('Invalid OT756 retired E0 serial error history')
             previous=h['error_epoch']
             if not current:previous_cleanup_ticks,previous_cleanup_epoch=h['cleanup_ticks'],h['cleanup_epoch']
+        self._validate_queued_history()
+
+    def _queued_event(self, h, after, *, current=False):
+        integer=lambda value:type(value) is int and value>=0
+        if (type(h) is not dict or set(h)!=HISTORY_FIELDS|QUEUED_FIELDS
+                or type(h['request']) is not int or h['request']!=0xEA or h['route']!=QUEUED_ROUTE
+                or not integer(h['job_index']) or type(h['api_caller']) is not int or h['api_caller'] not in API_CALLERS
+                or not self._queued_extent(h['sp']) or type(h['result_pointer']) is not int
+                or h['result_pointer']!=h['sp']+0x98 or h['predecessor'] is not None
+                or type(h['queued']) is not int or h['queued']!=2 or type(h['discarded']) is not bool
+                or type(h['flag_before']) is not int or not 0<=h['flag_before']<=255
+                or any(not integer(h[k]) for k in ('started_ticks','started_epoch','error_ticks','error_epoch'))
+                or not after['cleanup_ticks']<=h['started_ticks']<h['error_ticks']<=self.transport.elapsed_ticks
+                or not after['cleanup_epoch']<=h['started_epoch']<h['error_epoch']<=self.transport.epochs
+                or any(h[k+'epoch']>h[k+'ticks'] for k in ('started_','error_'))):
+            raise ValueError('Invalid OT756 native query API history record')
+        try:
+            ring=self._ring_record(h['queued_ring'])
+            if ring['control']!=API_CALLERS[h['api_caller']]:self._fail('captured native API caller/control mismatch')
+            self._tx_proof(h['tx_proof'],h['sp'],later=True,after=after,
+                before=(h['started_ticks'],h['started_epoch']),queued_control=ring['control'],single=not h['job_index'],
+                retired=None if current else (h['cleanup_ticks'],h['cleanup_epoch']))
+            if h['job_index']==0:
+                if (h['api_caller']!=0x03B3EA9D or h['sp']+0xC0!=self.history[0]['sp']+0x50
+                        or h['tx_proof']['transfer_count']!=self.history[12]['tx_proof']['transfer_count']+1):
+                    self._fail('first owned native query API platform/TX lineage')
+            elif h['tx_proof']['transfer_count']<=after['tx_proof']['transfer_count']:
+                self._fail('native queued job reused an already consumed TX proof')
+        except Trap as error:raise ValueError('Invalid OT756 native query API proof') from error
+        if current:
+            if (type(self.owner) is not dict or h['cleanup_ticks'] is not None or h['cleanup_epoch'] is not None
+                    or h['sp']!=self.owner['sp'] or h['discarded']!=(not self.rx_tokens)
+                    or any(h[k]!=self.owner.get(k) for k in QUEUED_FIELDS)
+                    or h['discarded'] and not self.error_observed):
+                raise ValueError('Invalid OT756 active native query API history')
+        elif (not h['discarded'] or not integer(h['cleanup_ticks']) or not integer(h['cleanup_epoch'])
+                or not h['error_ticks']<=h['cleanup_ticks']<=self.transport.elapsed_ticks
+                or not h['error_epoch']<=h['cleanup_epoch']<=self.transport.epochs
+                or h['cleanup_epoch']>h['cleanup_ticks']):
+            raise ValueError('Invalid OT756 retired native query API history')
+
+    def _validate_queued_history(self):
+        total=max(0,self.error_count-14)
+        retired=max(0,self.cleanup_count-14)
+        if (not isinstance(self.queued_history,deque) or self.queued_history.maxlen!=32
+                or len(self.queued_history)!=min(total,32)
+                or (self.queued_first is not None)!=(retired>0)):
+            raise ValueError('Invalid OT756 bounded native query API journal/anchor')
+        if not total:
+            return
+        if len(self.history)!=14:
+            raise ValueError('Native query API journal lacks the complete startup prefix')
+        initial=self.history[13]
+        if self.queued_first is not None:
+            self._queued_event(self.queued_first,initial)
+            if self.queued_first['job_index']!=0:raise ValueError('Invalid OT756 native query API first-job anchor')
+        previous=initial
+        offset=total-len(self.queued_history)
+        for index,h in enumerate(self.queued_history):
+            job=offset+index
+            if job and index==0:previous=self.queued_first
+            if type(h) is not dict or h.get('job_index')!=job:
+                raise ValueError('Invalid OT756 native query API journal index')
+            current=self.phase=='error' and job==total-1
+            self._queued_event(h,previous,current=current)
+            if (job==0 and self.queued_first is not None and h!=self.queued_first
+                    or job and (self.queued_first is None
+                        or h['tx_proof']['transfer_count']<self.queued_first['tx_proof']['transfer_count']+job)):
+                raise ValueError('Invalid OT756 native query API anchor/monotonic TX lineage')
+            previous=h
 
     def summary(self):
         return dict(policy=POLICY,phase=self.phase,owner=self.owner,pending=self.pending,
                     queued_bytes=list(self.tx_bytes),discard_tokens=len(self.rx_tokens),
                     error_observed=self.error_observed,attempt_count=self.attempt_count,
-                    error_count=self.error_count,cleanup_count=self.cleanup_count,history=list(self.history),
-                    coverage='finite initial E0/F0/ten loop EA/two later EA/one queued EA virtual errors; no peer response, RX payload or IRQ')
+                    error_count=self.error_count,cleanup_count=self.cleanup_count,
+                    history=list(self.history)+list(self.queued_history),
+                    startup_history=list(self.history),queued_history=list(self.queued_history),queued_first=self.queued_first,
+                    history_scope='immutable fourteen-query startup prefix plus latest32 owned native API transport leases; first retired lease retained separately',
+                    coverage='finite initial E0/F0/ten loop EA/two later EA; owned direct native API callers/control2 or0; no peer response, RX payload or IRQ')

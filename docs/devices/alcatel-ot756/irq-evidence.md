@@ -58,3 +58,34 @@ CPSR.F while testing IRQ eligibility before and after the actual native release.
 This result does not pass M3: native
 IRQ/timer delivery, initialized task frames and actual dispatch still need a
 reset-to-milestone run.
+
+## Controlled native source-19 delivery and return
+
+**CONFIRMED — CONTROLLED ORIGINAL-INSTRUCTION IRQ FIXTURE:** the focused
+batch documented in [serial evidence](serial-evidence.md) passes both cases in
+`tests/test_ot756_irq_dispatch.py`, on fingerprint
+`393d2494297d7f269191b838fa08c239061485877765e485695750f0b98777e7`.
+It first executes original reset to the LCD boundary, then manually enters
+original producer `0x03B76B1C` with an original no-op callback and test cookie.
+The native stack/LR, vector, handler table and queue initialization are retained;
+the host creates neither a queue record nor an exception frame.
+
+The producer's original halfword request at `0x03B76B46` triggers arbitration
+before its next POP at `0x03B76B48`. Execution reaches original vector `0x18`,
+ARM entry `0x40`, the SVC dispatcher and copied Thumb handler `0x13924`.
+The handler's own `B8=0` deasserts the cause, switches/drains its native queue,
+and dispatches original callback `0x03B5D59E` through the original copied and
+upper-ROM bridges. Native `0x214/0x218/0x2B4/0x2B8` returns to the interrupted
+POP. No host handler call, return, queue mutation or scheduler substitute is used.
+
+Both CPSR.F states pass with CPSR.I clear. Full architectural comparisons
+account for the original IRQ-LR scratch value and retained IRQ/SVC SPSRs;
+GPRs, SVC SP/LR, CPSR and the FIQ bank otherwise restore as expected. The
+post-IRQ stopped machine saves/loads, and its restored copy independently
+executes the same original POP. Causes, masks and gate nesting balance, both
+queue counts clear, and NOR fields other than elapsed time remain unchanged.
+
+This is a controlled producer/IRQ composition fixture. It establishes neither
+natural reset-to-source-19 execution, timer expiry, task dispatch/wakeup nor
+active-handler save/load. Those remain separate M3/M8 requirements; source-7
+acknowledgement and FIQ-source routing remain unresolved.

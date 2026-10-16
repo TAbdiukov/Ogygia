@@ -452,3 +452,34 @@ E2/sample startup, native Home and settings are unverified. Full regressions
 remain deferred by the user. Run manifests, copied passive observer, bounded
 stack/serial context and LCD capture remain ignored under
 `m3-context-observation-011/`.
+
+## Original-reset observation 012
+
+**CONFIRMED — NATIVE RUN WITH HLE:** unchanged executable/test fingerprint
+`393d2494297d7f269191b838fa08c239061485877765e485695750f0b98777e7`
+passes both observed [synchronous query API callers](serial-evidence.md).
+Each job has separate candidate, controller-reset, transport/wrapper/consumer
+return, tail advancement, result/flag stores, busy clearing and public-return
+events. The second return reaches `0x03B4011C`; the surrounding original
+query routine returns at `0x03B48D32`. All sixteen error transports retire,
+with no pending error, token or host payload/result/queue store. There are no
+observer errors. Native E0/F0/twelve-EA and earlier pair/external boundaries recur.
+
+The next strict boundary is a halfword read of `0x060068C0`, original Thumb
+`PC=0x03B2BC78`, `LR=0x03B2BCA7`, `SP=0x2A34`, `CPSR=0x40000033`.
+Its bounded `0x60`-byte terminal frame includes saved return
+`0x03B48D91` at `S+0x0C`. This is evidence for the next board-service
+investigation, not permission to make the aperture readable. Full platform
+return and E2/sample remain unexecuted.
+
+Overall **FAIL**, diagnostic exit 1, follows 19,515 returned quanta /
+19,515,000 requested instructions / 6,470,958 pre-instruction entries.
+Memory imports complete 15,361 calls / 282,684 bytes; 12,514 NOR-source
+candidates are observed. Eleven ordinary TXs total 24 bytes. There is no
+regular initialized task/enqueue/dispatch or natural IRQ. Fresh writable NOR
+has no completed/pending operation or saved delta. The same native logo remains
+visible. The separate controlled source-19 fixture is documented in
+[IRQ evidence](irq-evidence.md); it does not change this run's coverage.
+Manifests, copied passive observer, bounded terminal context and LCD capture
+remain ignored under `m3-context-observation-012/`. Full regressions remain
+postponed for this and the next milestone.

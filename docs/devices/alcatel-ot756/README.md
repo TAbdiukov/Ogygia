@@ -122,10 +122,10 @@ language instructions, Cyberpoint option or media paths are imported.
 
 | Service | Implemented scope | Unavailable or unverified |
 | --- | --- | --- |
-| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, kernel entry | Native task dispatch and Home |
+| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, kernel entry; controlled native IRQ/return fixture | Natural task dispatch/wakeup and Home |
 | Resources | Native reset-path `1A` open/get/close, metadata inspection and ABI fixtures | Complete resource/startup acceptance; native length API not observed in that run |
 | IRQ/time | Counted gate, owned causes, native vector delivery boundary, coherent free counter | Native timer IRQ/wake, calibrated clocks, FIQ routing |
-| Serial transport | Guarded native channel-1 TX loop; initial E0/F0, twelve EA and first queued-EA errors with native cleanup and no reply | Physical protocol/peer, successful RX and subsequent queued callers |
+| Serial transport | Guarded native channel-1 TX loop; initial E0/F0/twelve-EA errors and two proven synchronous API caller/control pairs with native cleanup | Physical protocol/peer, successful RX and other API callers |
 | Platform initialization | Bounded E2 initializer and explicit delayed virtual type-one/payload-zero input, validated with controlled original instructions | Reset-to-E2/sample route, physical identity/readings and IRQ11 acknowledgement |
 | External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |

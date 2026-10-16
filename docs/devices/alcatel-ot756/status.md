@@ -11,8 +11,8 @@ captures or saved phone data belong in commits.
 | --- | --- | --- |
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
-| M2 | IN PROGRESS / BLOCKED | Run 011 passes E0/F0, twelve EA queries and the first queued-EA job, including native result/flag/ring cleanup. The next queued job stops before halfword `0x06009800=0`, `PC=0x1632A`, `LR=0x16327`, `SP=0x297C`, `CPSR=0x40000033`. E2/sample startup has not been reached; physical library backing remains UNKNOWN. |
-| M3 | NOT PASSED | Original bootstrap-current TCB publication observed; initialized application frames, enqueue, scheduler dispatch and timer wakeup have not been observed. |
+| M2 | IN PROGRESS / BLOCKED | Run 012 completes both queued jobs and the surrounding startup-query routine. Next stop is halfword read `0x060068C0`, `PC=0x03B2BC78`, `LR=0x03B2BCA7`, `SP=0x2A34`, `CPSR=0x40000033`. E2/sample startup has not been reached; physical library backing remains UNKNOWN. |
+| M3 | NOT PASSED | A controlled source-19 native vector/handler/return fixture passes with both CPSR.F states. Original reset still observes only bootstrap-current publication; initialized application frames, enqueue, scheduler dispatch and timer wakeup remain unobserved. |
 | G1 | NOT PASSED | Foundation acceptance remains blocked at M2/M3; the partial tree's full regression results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -20,6 +20,37 @@ captures or saved phone data belong in commits.
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the newer table-copy/cache tree is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Owned query API and native IRQ checkpoint
+
+The shared bounded query contract covers the two observed direct callers, with
+the original fourteen-query prefix retained separately from later queued
+transport leases. Its focused batch passes **369 cases, three deselected,
+zero skipped**, 340.40 seconds, on unchanged executable/test fingerprint
+`393d2494297d7f269191b838fa08c239061485877765e485695750f0b98777e7`.
+The exact command, selected per-file counts and redundant-fixture exclusions
+are in [serial evidence](serial-evidence.md). The combined original-routine
+fixture reaches both jobs and all sixteen error cleanups through original
+instructions; manual entry remains controlled-routine evidence.
+
+The two new [source-19 fixtures](irq-evidence.md) prove original producer,
+vector/handler, callback and IRQ return with FIQ masked or unmasked. Full banked
+state comparisons and a restored original POP pass. These are neither natural
+reset-to-IRQ nor task/wakeup acceptance. No shared CPU implementation changed.
+
+Independent original-reset run 012 then naturally completes both jobs' native
+tail, result, flag, busy and API-return boundaries, plus the original outer
+query routine's return. All sixteen error leases have retired, with no payload
+or host output/queue store. There are no observer errors. The next strict read
+is the `0x060068C0` boundary in the milestone table.
+
+The overall run remains **FAIL**, diagnostic exit 1, after 19,515 returned
+quanta / 19,515,000 requested instructions / 6,470,958 pre-instruction entries.
+Memory imports complete 15,361 calls / 282,684 bytes; eleven ordinary TXs total
+24 bytes. No regular task or IRQ is observed naturally. E2/sample remain in
+reset state, NOR has no completed/pending operation or saved delta, and the
+native logo is unchanged. Full regressions remain postponed for this and the
+next milestone by the user. Earlier checkpoints below retain their own trees.
 
 ## Startup services and finite EA verification
 
