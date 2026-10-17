@@ -70,6 +70,8 @@ class LCDController:
         self.projection_invalidations = 0
         # A paired pixel commits only after both native nine-bit samples arrive.
         self.pending_sample = self.pending_entry = None
+        # Host-only RGB normalization cache; excluded/rebuilt by state adapter.
+        self._projection_cache = None
 
     @staticmethod
     def handles(address):
@@ -171,6 +173,7 @@ class LCDController:
         self._record('write', address, width, value, context)
 
     def _invalidate_projection(self, reason):
+        self._projection_cache = None
         if self.gram_written_count or self.projection_issue != reason:
             self.projection_invalidations += 1
         if self.gram_written_count:
@@ -216,10 +219,15 @@ class LCDController:
         x, y = self.gram_cursor
         for sample, source_format in decoded:
             destination = y*WIDTH+x
-            if self.gram_pixels[destination] is None:
+            old_sample = self.gram_pixels[destination]
+            if old_sample is None:
                 self.gram_written_count += 1
-            self.gram_pixels[destination] = sample
-            self.gram_formats[destination] = source_format
+            if old_sample != sample or self.gram_formats[destination] != source_format:
+                self.gram_pixels[destination] = sample
+                self.gram_formats[destination] = source_format
+                self._projection_cache = None
+            # A repeated value remains a real native pixel/bus write. Cursor,
+            # coverage and diagnostics do not depend on host normalization work.
             self.gram_pixel_writes += 1
             # Virtual logical orientation/wrap, supported by native source
             # order/window fixtures; physical panel scanout remains unknown.
@@ -237,7 +245,7 @@ class LCDController:
         available = (self.gram_written_count == WIDTH*HEIGHT
                      and self.projection_issue is None and self.pending_sample is None)
         rgb = None
-        if available:
+        if available and getattr(self, '_projection_cache', None) is None:
             buffer = bytearray(WIDTH*HEIGHT*3)
             for index, sample in enumerate(self.gram_pixels):
                 if self.gram_formats[index] == 16:
@@ -247,7 +255,9 @@ class LCDController:
                     c0, c1, c2 = sample >> 12, (sample >> 6) & 63, sample & 63
                     parts = c0 << 2 | c0 >> 4, c1 << 2 | c1 >> 4, c2 << 2 | c2 >> 4
                 buffer[index*3:index*3+3] = bytes(parts)
-            rgb = bytes(buffer)
+            self._projection_cache = bytes(buffer)
+        if available:
+            rgb = self._projection_cache
         reason = self.projection_issue or ('incomplete packed wire sample' if self.pending_sample is not None else None)
         return dict(available=available, reason=reason,
                     kind='hardware-emulation logical GRAM projection under explicit virtual policy',

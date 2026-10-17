@@ -111,7 +111,7 @@ def main(argv=None):
                           capture=summary.get('lcd_capture'))
         if args.scenario == 'cold-home':
             report.update(status='BUDGET_EXHAUSTED' if status == 2 else 'STOPPED' if status == 130 else 'FAIL',
-                          scope='Native startup/Home acceptance; Home is not yet validated', blocked_milestone='M2',
+                          scope='Native startup/Home acceptance; Home is not yet validated', blocked_milestone='M4',
                           reason=summary.get('result', 'Native startup has not reached Home'))
         if args.scenario == 'native-m3':
             from hashlib import sha256

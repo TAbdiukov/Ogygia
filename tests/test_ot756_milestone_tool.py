@@ -77,6 +77,7 @@ def test_interrupted_home_attempt_retains_stop_status_and_exit_code(tool, tmp_pa
     assert module.main([str(firmware), '--scenario', 'cold-home', '--output', str(output)]) == 130
     report = json.loads((output / 'milestone-report.json').read_text())
     assert report['status'] == 'STOPPED' and report['exit_status'] == 130
+    assert report['blocked_milestone'] == 'M4'
 
 
 @pytest.mark.parametrize('captured', [False,True])

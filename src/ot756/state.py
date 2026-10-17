@@ -7,7 +7,9 @@ MODEL, VERSION = 'alcatel-ot756', 2
 CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Board',
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
+           'ot756.serial_material_reply.SerialMaterialReply',
            'ot756.nor_byte_tail.NorByteTail',
+           'ot756.nor_property.NorPropertyService',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
            'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort',
            'ot756.channel_config.ChannelConfig',
@@ -17,13 +19,18 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.free_counter_alarm.FreeCounterAlarm',
            'ot756.frame_clock.Source1PeriodicClock',
            'ot756.frame_snapshot.Source1FrameSnapshot',
+           'ot756.log_timestamp.LogFrameTimestamp',
+           'ot756.property_word.PropertyWordInput',
            'ot756.deadline_timer.DeadlineTimerCounter18',
            'ot756.queued_timer.QueuedTimerCounter',
            'ot756.source0_timer.Source0TimerIRQ',
            'ot756.frame_power.Source1PowerCommand',
+           'ot756.source1_sample.Source1Sample',
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
-EXCLUDED = {'OT756Machine': ('_last_cpu_before', 'flash_execute'), 'NorFlash': ('path', 'read_only', '_baseline')}
+EXCLUDED = {'LCDController': ('_projection_cache',),
+            'OT756Machine': ('_last_cpu_before', 'flash_execute'),
+            'NorFlash': ('path', 'read_only', '_baseline')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
 INCLUDED = {'Source1PeriodicClock': ('frames',)}
@@ -39,8 +46,10 @@ def configuration(machine):
     from .flash import POLICY as FLASH_POLICY
     from .rom_library import POLICY as ROM_LIBRARY_POLICY
     from .nor_byte_tail import POLICY as NOR_BYTE_TAIL_POLICY
+    from .nor_property import POLICY as NOR_PROPERTY_POLICY
     from .serial_fifo import POLICY as SERIAL_POLICY
     from .serial_rx_error import POLICY as SERIAL_RX_ERROR_POLICY
+    from .serial_material_reply import POLICY as SERIAL_MATERIAL_POLICY
     from .board import POLICY as BOARD_POLICY
     from .keypad import POLICY as KEYPAD_POLICY
     from .power import POLICY as POWER_POLICY
@@ -54,10 +63,13 @@ def configuration(machine):
     from .free_counter_alarm import POLICY as FREE_COUNTER_ALARM_POLICY
     from .frame_clock import POLICY as FRAME_CLOCK_POLICY
     from .frame_snapshot import POLICY as FRAME_SNAPSHOT_POLICY
+    from .log_timestamp import POLICY as LOG_TIMESTAMP_POLICY
+    from .property_word import POLICY as PROPERTY_WORD_POLICY
     from .deadline_timer import POLICY as DEADLINE_TIMER_POLICY
     from .queued_timer import POLICY as QUEUED_TIMER_POLICY
     from .source0_timer import POLICY as SOURCE0_TIMER_POLICY
     from .frame_power import POLICY as FRAME_POWER_POLICY
+    from .source1_sample import POLICY as SOURCE1_SAMPLE_POLICY
     from .flash_execute import POLICY as FLASH_EXECUTE_POLICY
     from .runtime_overlay import POLICY as RUNTIME_OVERLAY_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
@@ -65,7 +77,9 @@ def configuration(machine):
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
                 nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
+                nor_property_policy=NOR_PROPERTY_POLICY,
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
+                serial_material_policy=SERIAL_MATERIAL_POLICY,
                 keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
                 channel_config_policy=CHANNEL_CONFIG_POLICY,
@@ -75,10 +89,13 @@ def configuration(machine):
                 free_counter_alarm_policy=FREE_COUNTER_ALARM_POLICY,
                 frame_clock_policy=FRAME_CLOCK_POLICY,
                 frame_snapshot_policy=FRAME_SNAPSHOT_POLICY,
+                log_timestamp_policy=LOG_TIMESTAMP_POLICY,
+                property_word_policy=PROPERTY_WORD_POLICY,
                 deadline_timer_policy=DEADLINE_TIMER_POLICY,
                 queued_timer_policy=QUEUED_TIMER_POLICY,
                 source0_timer_policy=SOURCE0_TIMER_POLICY,
                 frame_power_policy=FRAME_POWER_POLICY,
+                source1_sample_policy=SOURCE1_SAMPLE_POLICY,
                 flash_execute_policy=FLASH_EXECUTE_POLICY,
                 runtime_overlay_policy=RUNTIME_OVERLAY_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
@@ -86,7 +103,7 @@ def configuration(machine):
 
 def before_save(machine):
     machine.flash_execute.assert_clean()
-    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail'):
+    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
 
 
@@ -112,7 +129,7 @@ def new_object(cls, machine):
 
 def after_load(machine):
     from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE
-    if machine.pending and machine.pending[0] in ('nor_execute_retry', 'nor_byte_tail'):
+    if machine.pending and machine.pending[0] in ('nor_execute_retry', 'nor_byte_tail', 'nor_property'):
         raise ValueError('OT756 archive contains unfinished host NOR work')
     if (type(machine.milestones) is not dict or set(machine.milestones) - set(MILESTONES)
             or any(value is not True for value in machine.milestones.values())):
@@ -130,6 +147,16 @@ def after_load(machine):
                 or record['state'] not in ('ARM', 'Thumb')):
             raise ValueError('Invalid OT756 saved instruction record')
     machine.board.validate_state()
+    from .property_word import PropertyWordInput
+    if (type(machine.board.property_word) is not PropertyWordInput
+            or machine.board.property_word.machine is not machine):
+        raise ValueError('OT756 property-word input ownership mismatch')
+    machine.board.property_word.validate_state()
+    from .nor_property import NorPropertyService
+    if (type(machine.nor_property) is not NorPropertyService
+            or machine.nor_property.machine is not machine):
+        raise ValueError('OT756 NOR-property input ownership mismatch')
+    machine.nor_property.validate_state()
     if machine.read(ROM_BASE, ROM_SIZE) != machine.firmware.data[ROM_OFFSET:]:
         raise ValueError('OT756 state modifies protected original NOR')
     if machine.flash.firmware_sha256 != machine.firmware.sha256:
@@ -195,6 +222,7 @@ def after_load(machine):
     if machine.board.lcd.machine is not machine:
         raise ValueError('OT756 LCD probe ownership mismatch')
     machine.board.lcd.firmware = machine.firmware
+    machine.board.lcd._projection_cache = None
     machine.board.lcd.validate_state()
     if machine.board.external_port.machine is not machine:
         raise ValueError('OT756 external port ownership mismatch')
@@ -216,9 +244,9 @@ def after_load(machine):
         raise ValueError('OT756 periodic clock ownership mismatch')
     machine.board.frame_clock.firmware = None
     machine.board.frame_clock.validate_state()
-    # The shared timestamp leaf may belong to source0. Its exact pending-owner
-    # proof can run during source1 validation, so reconstruct both peer caches
-    # before validating either component's pending transaction.
+    # The shared timestamp leaf may belong to source0 or the task1002
+    # logger. Their exact pending-owner proofs can run during source1
+    # validation; reconstruct typed peer caches before that proof.
     from .queued_timer import QueuedTimerCounter
     from .source0_timer import Source0TimerIRQ
     if (type(machine.board.queued_timer) is not QueuedTimerCounter
@@ -227,6 +255,11 @@ def after_load(machine):
             or machine.board.source0_timer.machine is not machine):
         raise ValueError('OT756 queued timer/source0 ownership mismatch')
     machine.board.queued_timer.firmware = machine.board.source0_timer.firmware = None
+    from .log_timestamp import LogFrameTimestamp
+    if (type(machine.board.log_timestamp) is not LogFrameTimestamp
+            or machine.board.log_timestamp.machine is not machine):
+        raise ValueError('OT756 task1002 log timestamp ownership mismatch')
+    machine.board.log_timestamp.firmware = None
     from .frame_snapshot import Source1FrameSnapshot
     if (type(machine.board.frame_snapshot) is not Source1FrameSnapshot
             or machine.board.frame_snapshot.machine is not machine):
@@ -252,6 +285,12 @@ def after_load(machine):
         raise ValueError('OT756 source1 power-command ownership mismatch')
     machine.board.frame_power.firmware = None
     machine.board.frame_power.validate_state()
+    from .source1_sample import Source1Sample
+    if (type(machine.board.source1_sample) is not Source1Sample
+            or machine.board.source1_sample.machine is not machine):
+        raise ValueError('OT756 source1 sample ownership mismatch')
+    machine.board.source1_sample.validate_state()
+    machine.board.log_timestamp.validate_state()
     from .window_config import WindowConfig
     if type(machine.board.window_config) is not WindowConfig or machine.board.window_config.machine is not machine:
         raise ValueError('OT756 address-field configuration ownership mismatch')

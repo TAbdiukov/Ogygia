@@ -108,6 +108,51 @@ assertions require firmware-originated score PCM and native completion rather
 than accepting a host key click as melody playback. Use `--loop-audition`,
 `--preview`, `--stop-first` and `--listen-count 2` for the full lifecycle run.
 
+### Deterministic Composer regression
+
+The validator's optional `--deterministic` mode uses the existing one-tick-per-
+quantum test profile and ordinary `Machine.run(..., realtime=False)`. Key holds
+and route dwells use native virtual ticks: the configured rational650/3 rate
+gives22 ticks for100ms and325 ticks for1500ms. A host scheduling pause cannot
+advance those input decisions or add timer work. This changes the validation
+harness only; interactive emulator timing and the default real-time validator's
+75-second wall budget remain unchanged.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/validate_composer_ui.py $env:W5200_FIRMWARE --output artifacts/devices/lg-w5200/composer-deterministic --preview --stop-first --loop-audition --listen-count 2 --deterministic --max-quanta 20000 --watchdog-seconds 1800
+```
+
+The20,000-quantum guest-work bound remains finite even if readiness never
+arrives. A separate1800-second host watchdog guards liveness; the subprocess
+test allows1830 seconds for final diagnostics. These are separate failure
+reasons. The watchdog does not admit incomplete menus, shorten score durations
+or supply firmware callbacks. All12 original steps/24 key callbacks, repeat
+rollover, preview/Stop/replay, firmware PCM and native ownership cleanup remain
+required. The test also verifies the actual snapshot is deterministic, has no
+host clock and uses one quantum per tick. Four host-only cases cover stalled
+host scheduling, independent failure bounds, rational rounding and unchanged
+default real-time behavior.
+
+The provisional300-second-watchdog closure passes81 checks (4 new timing,
+1 external-firmware Composer,34 shared timing and42 score-device) at fingerprint
+`e02fd2591a4bc265c83decd3014ba63de8e4e8c343d1fdd51b5dbc8fac2a6d61`:
+296.38 pytest-console/297.1448218 host seconds. Its native child completes
+13371 quanta/13370 ticks in286.8549523 wall seconds, all lifecycle assertions
+passing and neither budget exhausted. That leaves little host margin for a
+parallel full suite. The final1800-second watchdog changes only liveness
+metadata; pacing, guest-work bound and native success assertions are unchanged.
+The final80 host checks pass with zero failures/errors/skips in1.26
+pytest-console/1.9852622 host seconds at unchanged fingerprint
+`79f21aa680bbde418a39d65ec808b926a8a6dd073562a552d6124ba6f8f00c8b`.
+This is a separate closure from the provisional81. Full004 was stopped by the
+user's explicit request to skip testing and commit; it supplies no completed
+full-suite result or final-tree native Composer claim. G1 remains NOT_PASSED.
+See the ignored
+[provisional focused report](../../../artifacts/shared/ot756-port/day-wrap-composer-deterministic-focused-001.json),
+[bounded native-child summary](../../../artifacts/shared/ot756-port/composer-wall-budget-review/deterministic-focused-001/summary.json),
+[final host-check report](../../../artifacts/shared/ot756-port/day-wrap-composer-watchdog-focused-001.json)
+and [day-wrap gate record](../alcatel-ot756/day-wrap.md#one-requested-full-suite-gate).
+
 At the Composer implementation checkpoint, both rebuilt executables passed
 the original Composer Listen path with all 12 physical press/release callbacks, nonzero score PCM, original completion,
 freed native handles and no audio/ownership diagnostic. Their existing

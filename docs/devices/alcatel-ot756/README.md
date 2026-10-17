@@ -2,105 +2,69 @@
 
 ## Status and scope
 
-This is an **incomplete instruction-level bring-up**, not a playable phone port.
-Original reset, scatterload/clear, banked stack initialization and entry to the
-native kernel execute on the shared ARM/Thumb engine. Original startup now
-produces a headless LCD capture of the ALCATEL logo through native display
-instructions and an explicit virtual logical projection. Native queues now select initialized
-tasks and all43 observer-recorded created contexts enter through original
-context restore/trampoline plus a next instruction;53 noninitial frame resumes
-also continue. The C000 initializer, two directory
-operations and six native3001 initializers return; worker4002 executes its
-entry and reaches the original group-barrier indefinite wait. Its initializer
-has not returned. Native1007 auxiliary configuration/cache/callback work and
-both wrapper returns complete. Native8001 entry/list/heap/barrier stages are
-observed. A separate corrected-observer run accepts its barrier wait and bounded
-8002 filesystem progress. Native027 completes seven original alarm-programming
-stages under explicit virtual policy, then8002's initializer returns/barrier entry;
-Native033's scoped byte-lane assists let original instructions complete144
-boot-metadata NOR operations and11 requests' native queue retirements, then
-stop on an unimplemented halfword MMIO read. Independent035 loads only those
-completed NOR deltas into a new reset session and passes the native command012B
-stored-control RMW through original POP and followup timer call. It exhausts
-its budget polling a zero native flag, with IRQ/causes0. Seven of nine EC40
-caller families execute; EE5D/EEF3 remain unobserved. Startup barriers are still incomplete.
-The prior budget run and its observer error remain preserved; no boot pass follows.
-Native043 passes the scoped M3 scenario: a timer IRQ reaches original deferred
-work, native waiter resumption, callback/free/poll and architectural IRQ return.
-Supporting IRQ contracts have an unchanged source closure. Full G1 regression
-is deferred; Home, interactive input, games and settings remain unproved.
-The separate [opt-in source1 diagnostic](frame-clock.md) has81 new plus190
-retained selected checks PASS after a model-only saved-count repair. Fresh
-original-reset036 executes the original vector, handler, first status load and
-shadow store under its explicit1024-tick virtual cause. Whole036 FAILS at the
-strict6006004 read; no final ACK poll, full handler return or task wake follows.
-The new [coherent frame snapshot](frame-snapshot.md) has34 focused plus101
-retained current checks PASS after a fixture-only in-service mask repair.
-Original-reset037 then retires both reads, native cache1/flag2→0 and wrapper
-return under virtual FN1, before strict6006014=0 at176BE. The18-bit write is
-not accepted; complete timer service, final ACK poll and wake remain unproved.
-The separate [disabled18](deadline-timer.md)/[known-disabled25](queued-timer.md)
-contracts have201 selected checks PASS. Native038 completes both empty pairs,
-known25 readback and sampled original handler POP→214, then FAILS at the first
-active25 write601C=9. This establishes scoped disabled operation and handler
-return under virtual policy, not expiry, callback/task wake, startup release or
-complete M3. The current increment is held for milestone acceptance.
-The [active queued25/source0 increment](source0-timer.md) has390 OT756 plus22
-shared/existing-device synthetic IRQ checks PASS on one unchanged tree.
-Seeded original-reset039 accepts native low9/high0 and updater POP; deadline
-1031296 is later than finalticks1021120. WholeFAIL at strict halfword06000800=
-0080/PC03B429EE occurs before source0 service, deferred callback or causal wake.
-M3 stays partial and the milestone-only commit requirement remains in force.
-The subsequent [source1 command80 component](frame-power.md) has127 selected
-checks PASS on cbb5e0c2…. Observation040 stops on a passive-emitter field
-collision, with no final guest outcome or command80/M3 proof. Separate041
-observes native command80/flag/delay/gate/POP, then the source0→source19→1003
-resume/callback/free/1002-poll chain. Whole041 FAILS at a later frame-snapshot
-caller, PC03B72062/LR03B5CFB5. Two passive return-site predecessor expectations
-are preserved; the scoped chain is observed, while production scenario checking
-and current supporting IRQ contracts remain pending. M3 stays partial.
-The preceding412 selected checks and039 result remain historical a75c… evidence.
-The [production native-M3 scenario](native-m3.md) now **PASSES** on fresh-NOR043,
-with99 current host/tool checks and20 earlier supporting contracts whose
-hardware/test closure is unchanged. All eight native criteria pass. The
-pre-instruction diagnostic boundary is STOPPED0/`native_m3_observed`, with no
-guest-completion status. Composite M3 passes under the named virtual policies;
-G1 remains deferred and this is not Home. Historical042 still FAILS on ten
-mislabelled getter returns; its failed journal is never relabelled as043.
-The supplied decompiler C is investigation evidence only; it is never compiled.
+This is an **incomplete instruction-level bring-up**. Original reset,
+scatterload, native allocation/resource work, initialized task entry and
+scheduler dispatch execute on the shared ARM/Thumb engine. The scoped M3
+acceptance run043 also joins timer IRQ, native deferred work, waiter resumption,
+callback/free/poll and architectural IRQ return. The first requested repository-wide
+wrap-up suite preserves11 failures; three test-only repairs pass all215 checks
+in the four affected modules. Full002 preserves one LG Composer failure after
+12070 passes/34 skips; the unchanged-code isolated recheck passes. Full003 was
+stopped before the user-requested deterministic LG Composer harness repair.
+Its provisional81 checks and separate final80 host checks pass. Full004 was
+stopped by the user's explicit request to skip testing and commit. G1 remains
+NOT_PASSED; no current full-regression pass is claimed.
 
-The new [v5 protected-tail execute policy](flash-execute.md#v5-virtual-permission-contract)
-permits original ARM/Thumb bytes throughout the existing protected lower-NOR
-tail under explicit virtual permissions. Exact image/idle-ARRAY/store-repair,
-MMIO and memory-import guards remain. Its351 selected checks pass with zero
-skips. The new [free-counter alarm](free-counter-alarm.md) has225 selected checks
-PASS and scoped original-reset027 programming proof. The separately guarded
-[NOR byte lanes](nor-byte-tail.md) preserve196 v1 checks/028 proof; v2 has53
-affected checks PASS plus118 unchanged risk checks on its prior tree, with the
-initial167PASS/4FAIL fixture result retained. Native029 completes the bulk
-writer/seven total NOR operations. Historical pre-repair030 adds new/old markers
-and first-request retirement, then FAILS at54A/next odd-target count1 request.
-The current v6 contract has58 focused plus273 retained checks PASS
-on unchangedba1006d1… and native033 evidence for128 CPU effects,
-144 completed NOR operations and11 count/free/return sequences. Detailed tail
-captures hit their cap; all128 scalar policy events remain in the bounded trace.
-V5's273 selected checks/native032, V4's223 selected
-checks/native031 and V3's99
-coherence checks and historical170/native030 retain their separate identities.
-The default-route runs do not establish expiry or IRQ wakeup; opt-in036's
-native IRQ entry is the separate partial diagnostic described above.
-026's earlier D018 stop and025's BUDGET_EXHAUSTED evidence/error remain
-preserved. No Home or IRQ acceptance follows.
-The original ROM contains the identified GulosTale MIDlet and executable frame,
-input and cleanup callbacks; native VM/game execution remains NOT_RUN.
+Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.
+The logical projection uses documented virtual panel policy. Home, interactive
+menus, animation/gameplay and durable native settings remain unproved. A native
+No-SIM screen is an authorized partial criterion and has not yet been observed.
+The historical captures and exact validation scopes are in [status](status.md).
 
-The supported external raw image is 16,777,216 bytes, SHA-256
-`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
-Other images are rejected. Filenames and extensions do not authorize execution.
-Automatic selection is disabled. An exact OT-756 image selected as another
-registered model fails before launch; unrecognized images retain the existing
-loader behavior. A modified/unsupported OT-756 image must not be assumed safe
-for any other model's loader.
+Explicit [property-word](property-word.md), [serial-material](serial-material.md)
+and [NOR-property](nor-property.md) inputs preserve native correction, hashing
+and comparison. The corrected [source1 quiet sample](source1-sample.md) has42
+selected checks PASS. Restored continuation002 completes six samples and the
+second material initializer: four serial transactions and two NOR-entry calls
+are retained across the checkpoint lineage, and native CD683A is reached.
+Later restored continuations execute the [fixed-global SDK allocator/name
+imports](fixed-global-fill.md#reusable-native-sdk-ownership-and-restored006)
+from native task5001, then the [task2001 frame-field getter](task-frame-fields.md).
+Resume007 stops at the separate deadline18 configuration read. The new
+[deadline18/source0 V2 contracts](deadline-timer.md#active-v2-and-source0-selection)
+have38 core checks and10 new active fixtures PASS, with a separately repaired
+aged-history fixture. A fresh V2 checkpoint continuation programs native
+target407 at frame405. Later [native task configuration](startup-task-config.md)
+continues through task1007 fields, task1005 E000 stores and task1008's0810 RMW;
+resume004 then FAILS at a new serial-query context. The later fresh v7
+checkpoint's resume001 completes the first new error tail (cleanup17), then
+FAILS at a [distinct mode80 logger timestamp](log-timestamp.md#latest-task1008-mode80-boundary).
+At terminal frame407 the modeled18 due event latches, but native18 status,
+collector and ACK are not observed. These
+diagnostic continuations are not fresh cold boots or readiness/GUI acceptance.
+Native No-SIM, Home and SIM insertion remain unobserved; configured inputs are
+not recovered physical identity.
+Earlier guarded failures remain in their component evidence.
+Two additional [finite task1008 error queries](serial-evidence.md#task1008-finite-e0-tail-extension)
+have selected validation; only the first completes in native continuation.
+The [day-wrap record](day-wrap.md) separates the native limit, initial full-suite
+failures, selected repair/recheck validation and stopped003/004 closures.
+
+The [performance investigation](performance.md) covers native-hook filtering,
+quiet-source IRQ prechecking, unchanged-pixel assignment and RGB projection
+caching. An early original-reset comparison is 1.68× faster with equal complete
+state; this is not native display FPS or a timer calibration. The requested
+full-suite wrap-up remains NOT_PASSED after full002's one failure and
+stopped003/004, separately from those selected checks.
+
+Use explicit `--machine alcatel-ot756`; automatic detection is disabled. The
+supported external image is hash-checked independently of its filename.
+Explicit mismatching/ambiguous models fail before launch; existing devices and
+nonmatching-image loader behavior retain their own contracts. OT-756 owns its
+board, defaults, policies, output and `ot756.nv` storage. Host UI controls, SIM,
+audio, AT, typing and radio remain unavailable. The default no-contact cold
+profile follows the native power-off path; diagnostic startup and source1 time
+inputs must be explicitly configured.
 
 ## Run and configuration
 
@@ -169,7 +133,8 @@ Home, and a captured startup logo does not change that result.
 The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `rom_library_hle`,
 `virtual_revision_id`, `hold_startup_contact`, `startup_latch`,
 `reset_cause`, `counter_ticks_per_opportunity`, `virtual_startup_sample` and
-`virtual_periodic_clock`;
+`virtual_periodic_clock`, `virtual_property_word`, `virtual_property_pair` and
+`virtual_nor_property`;
 unknown fields and wrong types fail. The default quantum is
 1,000 requested instructions, a diagnostic budget with no physical MHz meaning.
 The startup latch defaults to virtual cold zero; optional `0x10` is an explicit
@@ -177,8 +142,8 @@ virtual source choice, without an automatic startup-key admission claim.
 Reset cause bit zero defaults to one as a virtual cold-reset policy, separately
 from that latch. The free counter advances one raw tick per returned CPU
 opportunity by default; this explicit diagnostic policy is neither a completed
-instruction count nor a physical work/clock ratio. Timer-bank status/countdown
-and bank IRQs remain unsupported. The new bounded free-counter/source7 alarm
+instruction count nor a physical work/clock ratio. Timer apertures beyond the
+documented queued25/deadline18/source0 contracts remain strict. The bounded free-counter/source7 alarm
 uses explicit virtual staging/ACK policy;225 selected checks pass and native027
 completes original programming. Natural expiry/task wakeup remain unproved.
 Host elapsed timing is unavailable. OT-715 polling/odd-load/store assists and
@@ -216,10 +181,10 @@ language instructions, Cyberpoint option or media paths are imported.
 
 | Service | Implemented scope | Unavailable or unverified |
 | --- | --- | --- |
-| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, initialized tasks, native ready queues and first task dispatch; controlled native IRQ/return fixture | Natural IRQ wake/resumption and Home |
+| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, initialized tasks, native ready queues/dispatch and scoped M3 waiter/IRQ return | Complete boot and Home |
 | Resources | Native reset-path open/get/close and essential startup, metadata inspection and ABI fixtures | Unconsumed catalogue paths; native public length API remains fixture-only |
-| IRQ/time | Counted gate, owned causes, native vector delivery boundary, coherent free counter | Native timer IRQ/wake, calibrated clocks, FIQ routing |
-| Serial transport | Guarded native channel-1 TX loop; initial E0/F0/twelve-EA errors and two proven synchronous API caller/control pairs with native cleanup | Physical protocol/peer, successful RX and other API callers |
+| IRQ/time | Counted gate, owned causes, native vector delivery, scoped queued25 wake and coherent virtual frame inputs;18 due scalar latched | Native18 status/collector/ACK, calibrated clocks, FIQ routing |
+| Serial transport | Guarded native channel-1 TX loop; finite initial/queued errors; first task1008 E0 tail cleaned up; separate material-reply policy | Physical protocol/peer and unrelated API callers; second task1008 tail not reached |
 | Platform initialization | Native reset-to-E2/sample startup under bounded E2 and delayed virtual type-one/payload-zero policies | Physical identity/readings, IRQ11 causes and acknowledgement |
 | External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
@@ -279,11 +244,12 @@ before the25th loaded task entry can execute. These are not41 distinct task
 starts or proof of IRQ wakeup. Later031 has41 first entries and49 noninitial
 resumes across32 contexts, with natural IRQ/causes still0. Historical v4
 passes203 focused plus20 disjoint lifecycle checks on its unchanged tree.
-Current v6 passes58 new plus273 retained cases in two batches. Its144
+Historical v6 passes58 new plus273 retained cases in two batches. Its144
 boot-metadata NOR operations and11 request retirements do not pass
-Home, native settings or NOR-only cold restart. The operator
-postponed full regressions for this checkpoint and the
-next milestone. Remaining conditional skips
+Home, native settings or NOR-only cold restart. Full regression was postponed
+at that checkpoint; the latest wrap-up004 was stopped at the user's request,
+so no current full-suite pass is claimed.
+Remaining conditional skips
 cannot establish coverage of their skipped scenarios.
 See [milestones and validation](status.md) for exact commands, results and blockers.
 
@@ -304,10 +270,18 @@ and read that setting natively. No successful procedure is claimed today.
 - [Native command012B stored mailbox control](mailbox-control.md).
 - [Opt-in source1 periodic clock diagnostic](frame-clock.md).
 - [Source1 coherent frame-number snapshot and native037 boundary](frame-snapshot.md).
+- [Task1002 coherent log timestamp and native M4 observation001](log-timestamp.md).
+- [Disjoint task1002 native material hash-tail contract](task1002-hash-tail.md).
+- [Optional property-word input](property-word.md).
+- [Native serial-material transactions](serial-material.md).
+- [Bounded NOR-property entry HLE](nor-property.md).
+- [Host performance measurements and limits](performance.md).
 - [Disabled18 deadline pair and native038 return](deadline-timer.md).
 - [Known-disabled25 queued pair and active-write boundary](queued-timer.md).
 - [Owned source0 timer IRQ and coherent frame fields, native validation pending](source0-timer.md).
 - [Source1 command80 observation and historical039 pre-store boundary](frame-power.md).
+- [Separate source1 quiet-sample policy and selected validation](source1-sample.md).
+- [Task3003 fixed-global constructor and first-free slot fills](fixed-global-fill.md).
 - [Native M3 validation scenario, explicit profile and evidence limits](native-m3.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
 - [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).

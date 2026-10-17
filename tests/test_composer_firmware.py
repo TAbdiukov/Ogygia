@@ -26,16 +26,28 @@ def test_original_composer_preview_stop_repeat_and_native_cleanup(tmp_path):
     output.mkdir()
     process_log = output / 'process.txt'
     with process_log.open('w', encoding='utf-8') as log:
+        # Finite guest work determines failure even on a busy test host. The
+        # outer deadline only lets the separate child watchdog finalize its
+        # diagnostics; it cannot admit an incomplete native route.
         process = subprocess.run([
             sys.executable, str(ROOT / 'scripts/validate_composer_ui.py'), firmware,
             '--output', str(output), '--preview', '--stop-first', '--loop-audition',
-            '--listen-count', '2',
-        ], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=90)
+            '--listen-count', '2', '--deterministic', '--max-quanta', '20000',
+            '--watchdog-seconds', '1800',
+        ], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=1830)
     report = output / 'validation.json'
     assert report.is_file(), process_log.read_text(encoding='utf-8')[-5000:]
     result = json.loads(report.read_text(encoding='utf-8'))
     assert process.returncode == 0, result
     assert result['reason'] == 'composer_sequence_completed' and result['error'] is None
+    assert result['timing'] == dict(mode='deterministic', pacing_unit='virtual_ticks',
+                                    tick_hz='650/3', quanta_per_tick=1, max_quanta=20000,
+                                    host_watchdog_seconds=1800, key_hold=22, route_dwell=325,
+                                    budget_exhaustion=None)
+    assert 0 < result['quanta'] <= result['timing']['max_quanta']
+    snapshot = json.loads((output / 'snapshot.json').read_text(encoding='utf-8'))
+    assert snapshot['timing'] == dict(mode='deterministic', host_clock=None)
+    assert snapshot['config']['timer']['quanta_per_tick'] == 1
     assert len(result['steps']) == result['expected_steps'] == 12
     assert result['callbacks']['completed_key_callbacks'] == 24
     assert [playback['kind'] for playback in result['playbacks']] == ['preview', 'listen', 'listen', 'listen']

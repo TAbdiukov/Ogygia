@@ -313,14 +313,14 @@ class FlashExecute:
             return
         try:
             self._idle()
-            c = self.machine.context()
-            if c['state'] == 'Thumb':
+            # Success admission consumes only CPSR; diagnostic PC/LR/SP
+            # remain read lazily by _fail on an actual failure.
+            cpsr = self.machine.cpu.cpsr
+            if cpsr & 0x20:
                 valid_width_alignment = width in (2, 4) and not address & 1
-            elif c['state'] == 'ARM':
-                valid_width_alignment = width == 4 and not address & 3
             else:
-                valid_width_alignment = False
-            if (c['mode'] not in MODES or not valid_width_alignment
+                valid_width_alignment = width == 4 and not address & 3
+            if (cpsr & 0x1F not in MODES or not valid_width_alignment
                     or address < EXEC_BASE or address+width > EXEC_END):
                 self._fail(f'invalid original code/state/width at {address:#x} width={width}')
             if self._pending or self._ram_pending or self._retry is not None:

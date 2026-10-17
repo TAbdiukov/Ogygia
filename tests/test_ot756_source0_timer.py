@@ -249,10 +249,10 @@ def test_aged_scalar_grammar_rejects_more_services_than_program_generations(sour
     for index,generation in enumerate(range(9,41)):
         ticks=start_ticks+2*index;epoch=start_epoch+2*index
         frame=(ticks-machine.board.frame_clock.arm['ticks'])//1024
-        records.append(dict(generation=generation,tcb=0x1B7C,frame_count=frame,
+        records.append(dict(kind='queued25',deadline_generation=0,generation=generation,tcb=0x1B7C,frame_count=frame,
             frame_number=frame%0x297000,first_ticks=ticks,first_epoch=epoch,
             retired_ticks=ticks+1,retired_epoch=epoch+1,status_first=8,status_final=0x8000))
-    c.phase='idle';c.event=c.handler=c.inputs=c.ack=c.receipt=None
+    c.phase='idle';c.kind=None;c.counter_program=None;c.event=c.handler=c.inputs=c.ack=c.receipt=None
     c.generation=40;c.serviced=33;c.history=deque(records,maxlen=32)
     machine.board.interrupts.set_source(0,False,owner=source0_module.OWNER)
     c._structure()

@@ -8,8 +8,52 @@ protocol, attached peer, electrical timing and actual received bytes remain
 **UNKNOWN**. The register pattern alone does not establish SPI or a slave reply.
 `ot756.serial_fifo.SerialFIFO` owns policy
 `ot756-tx-token-fifo-owned-native-query-error-v7`. Its separate query-error component
-uses `ot756-finite-startup-and-owned-native-query-error-v6`; both identities participate
+uses `ot756-finite-startup-and-owned-native-query-error-v7`; both identities participate
 in save-state compatibility.
+
+## Task1008 finite E0 tail extension
+
+The current helper adds only two ordered E0 queries after the existing
+fourteen-query platform prefix and two proven queued jobs. Their typed route
+names are `task1008-e0-first` and `task1008-e0-second`; they occupy the existing
+supplemental journal. The class/field graph is unchanged, but the new helper
+policy rejects v6 archives before replacement construction. It does not reset
+the finite counters, remove the cap or admit arbitrary later queries.
+
+Both require current native task1008 entryB476DD/profileB8492C,
+stack0314C524/3E8h, exact image/copied receiver/wrapper code and original sparse
+callers. First receiver SP=end−C0h; the second is10h higher. The first follows
+B499EC→B4A8EE; the second B4A822 from the same original B4A24A parent. The first
+wrapper's output byte is initialized by native instructions; the second's
+uninitialized output and opaque reply scratch are not admission inputs.
+
+**TENTATIVE — virtual error policy:** these queries reuse the existing causal
+receive-error path after a later existing epoch, with no RX payload. Native
+request, poll, discard, cleanup and negative wrapper returns execute. No serial
+reply, generic readiness or SIM result is supplied. Active leases retain their
+own live task/frame; retired route/generation/TCB chronology is scalar-only and
+must not reopen expired task RAM. Saved native pending/error contexts restore
+returned replacement machines; malformed owner/type/policy states reject.
+
+`m4-task1008-error-tail-focused-001` passes **12/0FAIL/0SKIP**,26.866 JUnit
+seconds/27.6453267 host seconds:8 new controlled tail cases plus4 selected
+unchanged serial-risk checks. The same8 new cases are then rerun in
+`m4-task1008-error-tail-explicit-seed-001`: **8/0FAIL/0SKIP**,6.690 JUnit
+seconds/7.558039 host seconds. Both reports pin the same9c1ddd23… test file,
+which already declares synthetic handle publication/idle descriptor inputs,
+and the same production hashes. No intervening fixture change or failed run is
+established; these are not20 distinct cases or a full regression. The recorded
+fingerprint is `280c5d3cefda80d375eb13a09d9e01e3c4f14dd857cb605f4269023ef8da3a5f`.
+See [the controlled cases](../../../tests/test_ot756_serial_task1008_tail.py).
+
+The preceding restored native004 remains wholeFAIL at the first new task1008
+query. Fresh `first-boot-serial-v7-checkpoint-001` now saves a diagnostic
+checkpoint; its resume001 completes **only the first** new tail, with
+attempts/errors/cleanups17 and route`task1008-e0-first`, then FAILS at a new
+logger timestamp caller. The second tail is **NOT_REACHED**. No successful
+reply, Home, No-SIM or SIM insertion follows. [Day-wrap](day-wrap.md) keeps the
+native blocker and single full-suite result separate. The older v6 sections retain their original
+validation and runtime scope.
 
 ## Virtual revision selection
 
@@ -508,7 +552,7 @@ remains overall diagnostic **FAIL**, exit 1; see [the timeline](native-contexts.
 
 ## Owned synchronous query API
 
-The current **virtual policy**, parent v7/helper v6, parameterizes the two
+The historical **virtual policy**, parent v7/helper v6, parameterizes the two
 observed direct callers of the original `0x03B41522 -> 0x03B4AD70` API.
 Saved caller `0x03B3EA9D` selects native table control two; saved caller
 `0x03B4011D` selects control zero. Both original caller bodies pass their own

@@ -4,6 +4,7 @@ Installer/task/IRQ records below are explicit synthetic prerequisites. Only the
 last fixture executes the original vector and first source1 LDRH, and it stops
 before native shadow publication or the unsupported timer-counter services.
 """
+from collections import deque
 from copy import deepcopy
 from dataclasses import replace
 import json
@@ -611,7 +612,19 @@ def test_original_vector_and_first_status_load_only_with_fiq_masked(clock, tmp_p
     machine.cpu.branch(0x03B5E5E9)
     before_shadow = machine.read(SHADOW, 2)
     seen, captured = [], {}
+    # Independent direct-backend state oracle. It observes the same admitted
+    # instructions as model history, including the real ARM IRQ vector and
+    # native ARM-to-Thumb dispatcher; it does not infer state from width.
+    history_reference = deque(machine.recent_instructions, maxlen=32)
+    history_seen = []
     def observe(uc, address, width, data):
+        if machine.pending is None:
+            cpsr = uc.reg_read(UC_ARM_REG_CPSR)
+            entry = dict(address=address, width=width,
+                         state='Thumb' if cpsr & 32 else 'ARM')
+            history_reference.append(entry); history_seen.append(entry)
+            assert list(machine.recent_instructions) == list(history_reference)
+            assert width != 2 or cpsr & 32
         if address in (0x18, 0x16E34, FIRST, FIRST+2): seen.append(address)
         if address == FIRST:
             assert machine.cpu.reg(13) == HANDLER_SP and machine.u32(HANDLER_SP+12) == 0x214
@@ -623,6 +636,11 @@ def test_original_vector_and_first_status_load_only_with_fiq_masked(clock, tmp_p
     try: assert machine.run(80, quantum=32) == 'CONTROLLED_SOURCE1_FIRST_NATIVE_LDRH'
     finally: machine.uc.hook_del(hook)
     assert seen == [0x18, 0x16E34, FIRST, FIRST+2]
+    assert dict(address=0x18, width=4, state='ARM') in history_seen
+    assert dict(address=0x16E34, width=2, state='Thumb') in history_seen
+    assert dict(address=FIRST, width=2, state='Thumb') in history_seen
+    assert dict(address=FIRST+2, width=2, state='Thumb') in history_seen
+    assert list(machine.recent_instructions) == list(history_reference)
     assert captured == {'r1': 1, 'r0': 0, 'sp': HANDLER_SP}
     assert component(machine).phase in ('ack-pending', 'ack-ready')
     assert machine.read(SHADOW, 2) == before_shadow and machine.irq_entries == 1

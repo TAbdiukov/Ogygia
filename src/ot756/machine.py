@@ -15,6 +15,7 @@ from .flash_execute import FlashExecute
 from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import RomLibrary
 from .nor_byte_tail import NorByteTail
+from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
@@ -52,7 +53,7 @@ class OT756Machine(CoreMachine):
         self._last_cpu_before = None
         super().__init__(CPUModel('TI925T', clock_hz=None),
             reset_state=ResetState(cpsr=0xD3, registers=(None,) * 15 + (0,)),
-            trace=trace, native_hooks='python', stop_at=stop_at)
+            trace=trace, native_hooks='auto', stop_at=stop_at)
         self.load_image(firmware, loader=load_ot756)
         if storage_path.resolve() == self.firmware.path.resolve() or (
                 storage_path.exists() and storage_path.samefile(self.firmware.path)):
@@ -72,6 +73,7 @@ class OT756Machine(CoreMachine):
         self.board = Board(self)
         self.rom_library = RomLibrary(self)
         self.nor_byte_tail = NorByteTail(self)
+        self.nor_property = NorPropertyService(self)
         if self.profile.hold_startup_contact:
             self.board.keypad.set_contact(4, 2, True)
         # The mapped status page is still strict per address/access context.
@@ -139,7 +141,10 @@ class OT756Machine(CoreMachine):
             self.pending = ('stop', 'POWER_OFF')
             uc.emu_stop()
             return
-        if self.board.interrupts.eligible_irq(self.cpu.cpsr):
+        # Pending causes and gate depth are plain board data. Avoid a backend
+        # CPSR read on the common quiet path; still arbitrate every instruction.
+        if (self.board.interrupts.depth == 0 and self.board.interrupts.pending_irq
+                and self.board.interrupts.eligible_irq(self.cpu.cpsr)):
             self.pending = ('irq', None)
             uc.emu_stop()
             return
@@ -170,6 +175,12 @@ class OT756Machine(CoreMachine):
                 self.pending = ('remap', None)
             uc.emu_stop()
             return
+        if address == NOR_PROPERTY_SITE:
+            prepared = self.nor_property.prepare(address, width)
+            if prepared is not None:
+                self.pending = ('nor_property', prepared)
+                uc.emu_stop()
+                return
         prepared = self.rom_library.prepare(address, width)
         if prepared is not None:
             self.pending = ('rom_hle', prepared)
@@ -182,8 +193,10 @@ class OT756Machine(CoreMachine):
             return
         self.instruction_entries += 1
         self.last_instruction = (address, width)
+        # ARMv4T two-byte instructions are Thumb; four-byte Thumb BL and
+        # unknown hook widths still require the live CPSR for this label.
         self.recent_instructions.append(dict(address=address, width=width,
-                                             state='Thumb' if self.cpu.cpsr & 32 else 'ARM'))
+                                             state='Thumb' if width == 2 or self.cpu.cpsr & 32 else 'ARM'))
         if address == 0:
             self.mark('RESET_VECTOR', evidence='native reset instruction', virtual_policy=POLICY)
         elif address == 0x03C005AC:
@@ -264,6 +277,8 @@ class OT756Machine(CoreMachine):
             self.board.timers.advance(self.profile.counter_ticks_per_opportunity)
             self.board.free_counter_alarm.observe_epoch()
             self.board.frame_clock.observe_epoch()
+            self.board.source1_sample.observe_epoch()
+            self.board.deadline_timer.observe_epoch()
             self.board.queued_timer.observe_epoch()
             self.board.source0_timer.observe_epoch()
             self.flash.advance(self.profile.counter_ticks_per_opportunity)
@@ -278,6 +293,9 @@ class OT756Machine(CoreMachine):
                     continue
                 if kind == 'nor_byte_tail':
                     self.nor_byte_tail.apply(value)
+                    continue
+                if kind == 'nor_property':
+                    self.nor_property.finish(value)
                     continue
                 if kind == 'remap':
                     self.remap()
@@ -313,12 +331,15 @@ class OT756Machine(CoreMachine):
                     free_counter_alarm=self.board.free_counter_alarm.summary(),
                     frame_clock=self.board.frame_clock.summary(),
                     frame_snapshot=self.board.frame_snapshot.summary(),
+                    log_timestamp=self.board.log_timestamp.summary(),
+                    property_word=self.board.property_word.summary(),
                     deadline_timer=self.board.deadline_timer.summary(),
                     queued_timer=self.board.queued_timer.summary(),
                     source0_timer=self.board.source0_timer.summary(),
                     frame_power=self.board.frame_power.summary(),
                     rom_library=self.rom_library.summary(),
                     nor_byte_tail=self.nor_byte_tail.summary(),
+                    nor_property=self.nor_property.summary(),
                     serial_fifo=self.board.serial.summary(),
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
                     power=self.board.power.summary(),
@@ -329,6 +350,7 @@ class OT756Machine(CoreMachine):
                     window_config=self.board.window_config.summary(),
                     flash_execute=self.flash_execute.summary(),
                     e2_init=self.board.e2_init.summary(),startup_sample=self.board.startup_sample.summary(),
+                    source1_sample=self.board.source1_sample.summary(),
                     pwm=self.board.pwm.summary(), board_policy=BOARD_POLICY,
                     lcd=self.board.lcd.summary(),
                     storage=dict(path=str(self.flash.path), read_only=self.flash.read_only,

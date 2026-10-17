@@ -13,13 +13,129 @@ captures or saved phone data belong in commits.
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
-| G1 | DEFERRED / NOT PASSED | M2/M3 scoped acceptance passes under named policies. The user postponed full regressions; G1 has not passed. Current selected evidence and older fingerprints remain separately attributed. |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
+| G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Later restored startup continues through both material initializers, SDK/task fields and configuration. Fresh serial-v7 checkpoint resume001 cleans only the first new E0 tail (17), then FAILS at task1008 mode80 timestamp HIGH/B72062/LRCF41. At terminal frame407 the modeled18 due event latches, but no native18 STATUS/collector/ACK executes. Second tail NOT_REACHED. Checkpoint continuation is not fresh boot; No-SIM/Home/new LCD surface remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
-| M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
+| M9 | NOT_RUN | No-SIM and SIM insertion are current targets; OT756 SIM transport remains unavailable pending its own native proof. Audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## Latest bounded continuation and timer V2 checkpoint
+
+The reusable [SDK memory guard](fixed-global-fill.md#reusable-native-sdk-ownership-and-restored006)
+has41 selected checks PASS/0skip. Restored006 executes task5001's original
+slot/name path, then whole-run FAIL1 is the separately owned task2001 getter
+at15538. The [task2001 frame-field contract](task-frame-fields.md) has12 selected
+checks PASS/0skip; restored007 proceeds past that getter and FAILS at the
+source1 deadline18 CONFIG604C halfword read17698, frame405. Neither failure is
+converted into a whole-run pass.
+
+[Deadline18 V2](deadline-timer.md#active-v2-and-source0-selection) retains native
+absolute-target arithmetic and adds separate source0 status4 selection while
+queued25 keeps status8. Its core selection has38 PASS/0skip. All10 new active
+fixtures pass; the same11-case selection preserves one aged-history fixture
+failure, followed by one corrected affected PASS with production unchanged.
+These are separate reports, not11 freshly rerun passes. A fresh V2 run saves
+`first-boot-deadline18-checkpoint-001` before native B72364 in generation396.
+This is an exit0 diagnostic STOPPED checkpoint, not guest completion. It has
+only the previously native disabled18 backing; active18 programming, expiry
+and acknowledgement remain unobserved at that saved point. Its later resumed
+lineage programs active18 target407 at frame405. [Task configuration](startup-task-config.md)
+then continues through task1007 fields and task1005/task1008 stores; latest
+resume004 FAILS at a new task1008 serial-query context at frame406. The18-bit
+deadline is not yet due. Native No-SIM, Home and SIM insertion remain unobserved.
+The initial requested full suite failed11 checks; all215 checks in the four
+affected modules pass after three test-only repairs. Production remains
+unchanged. Full002 preserves one separate LG Composer failure; its unchanged-code
+isolated recheck passes. Full003 was stopped for the requested deterministic
+Composer validator repair. Final80 host checks pass; full004 was stopped by the
+explicit user instruction to skip testing and commit, as recorded in the
+[day-wrap record](day-wrap.md#one-requested-full-suite-gate).
+
+The later [ReceiveError v7 tail extension](serial-evidence.md#task1008-finite-e0-tail-extension)
+has12 selected checks PASS, followed by the same8 new cases PASS. Both reports
+pin identical test/production hashes and explicit synthetic handle/descriptor
+seeds; no intervening fixture change or failed run is established. It admits
+only two ordered task1008 E0 error contexts,
+not a successful reply or a generic later-query allowance. Its fresh
+`first-boot-serial-v7-checkpoint-001` now STOPPED/SAVED/exit0 before the source1
+request, with archive SHAe2f66e86… . Its resume001 cleans the first new E0 tail
+only (17), then FAILS at [task1008 mode80 timestamp](log-timestamp.md#latest-task1008-mode80-boundary)
+B72062/HIGH/LR03B5CF41/SP0314C864. The second tail is NOT_REACHED.
+At returned terminal epoch/frame407, due2 is latched and source0 is due with
+handlerNone; no native18 STATUS/collector/ACK is observed. No-SIM/SIM remain
+unobserved; the previous004 wholeFAIL and earlier limits are preserved.
+
+## M4 property continuation002: first input returns, serial route blocked
+
+The [optional property-word input](property-word.md), policy
+`ot756-task1002-owned-f804-input-v1`, defaults to disabled. An explicit exact
+16-bit profile value is virtual data, not status/ready or recovered identity.
+Only the original guarded task1002 LDRH atCDA1D4 is admitted; native correction,
+allocation, hashing and later decisions are preserved. The component is
+stateless, with profile/policy archive compatibility and no expired-frame lease.
+
+Thirty new component plus7 selected integration cases PASS/0skip in23.206
+JUnit seconds/24.0845639 host seconds, unchanged fingerprint
+`5368bb0c9be9509f7f5e8c3a3c68f50a08445783315320fa56c38b14d283d741`.
+Fresh writable NOR/original reset/no seed002 uses P1024/ticks32/Q1000/max40000
+and one explicit encoder-compatible candidate. Twelve identity-matching stages
+confirm native LDRH/STRH, allocation/factory loading/correction, cleanup and
+property return in TCB1FFC. This does not establish physical value recovery,
+later material inputs, a digest/comparison or native integrity success.
+
+Whole002 **FAILS exit1** when the older E0/F0/EA serial owner rejects an
+unsupported count-wrapper return at halfword06009800=0,
+PC0001632A/LR00016327/SP0314F468/CPSR40000033. No reply or ready value is
+supplied. Work32,179returnedQ/32,187,000requested/11,506,687entries;
+23,418imports/984,623bytes; NOR144completed/noPending. Closed-run audit
+PASS_INTEGRITY preserves native FAIL; Home NOT_PROVED/No-SIM NOT_OBSERVED.
+The startup logo remains unchanged. M3 stays the committed043 result. At this
+historical002 closure, G1 was deferred and no M4 endpoint-only milestone commit
+followed; the current G1 rerun is tracked in the [day-wrap record](day-wrap.md).
+
+The subsequent [performance investigation](performance.md) implements and
+checks native-hook filtering, a quiet IRQ precheck, unchanged-pixel assignment
+and RGB projection caching. The73 selected checks and equal-state early-boot
+comparison are attributed to their own tested fingerprint; no whole-boot FPS or
+timer-rate conclusion follows.001/002 each write every logo cell once, so a
+duplicate-pixel skip would not fire there.002's concurrent GPU work precludes a
+clean wall-time comparison. A later sparse observer-filter experiment was
+slower on the measured early path and is not enabled for continuation004.
+Save-state continuation may be used for later development, but is distinct
+from original-reset evidence; a native No-SIM partial criterion is permitted
+and remains unobserved here. Historical001 and all prior hashes/statuses below
+remain preserved.
+
+## M4 continuation observation001: log calls complete, hash property blocked
+
+Fresh writable NOR/original CPU reset/no seed uses opt-in P1024/ticks32/
+Q1000/max40000 and unchanged fingerprint
+`c2f0a846719facf6099d66be3cc4df95f32709e832b651473417501c9b398568`.
+Two guarded [log timestamp](log-timestamp.md) calls complete at frame395 in
+task1002, with18 matching native stages/no omissions. Native instructions store
+the timestamp, advance ring index/count0→1→2, release the gate and POP.
+
+Whole001 **FAILS exit1** at halfword read0600F804,
+PC03CDA1D4/LR03CD7ED1/SP0314F4C8/CPSR40000033/currentTCB1FFC. The material
+wrapper callCD7064 is observed, but the first property has not returned and
+the new [hash zero-tail](task1002-hash-tail.md) is NOT_REACHED. Its two
+controlled native SHA/oracle/wipe fixtures use explicitly synthetic property
+results; they do not replace natural property or initialization evidence.
+GUI continuation is not observed and the captured128×160 startup logo is
+unchanged. All2,898 detailed records fit below4096 with zero observer errors.
+Work32,176returnedQ/32,184,000requested/11,506,068instruction entries;
+23,415imports/981,575bytes; NOR144completed/noPending is boot metadata.
+
+Initial54-case validation preserves52PASS/2FAIL; an intermediate fixture run
+preserves1PASS/1FAIL. Final20 selected checks pass: two repaired native hash
+fixtures plus18 retained integration checks. Only the hash test's import and
+native fixture function change; recorded production sources and other tests
+match. The52 prior passes and20 current passes are separate fingerprints,
+not a72-case final-tree run or full regression. Prior M3 acceptance remains
+the committed043 result; G1 was deferred at this historical001 closure and no
+M4 milestone commit followed. The current G1 status is in the table above.
 
 ## M3 acceptance: production native043 plus supporting contracts
 
@@ -47,8 +163,11 @@ whose hardware/test closure is unchanged except the collector and its host
 test. The99 current host/tool cases pass separately on f75f6da5… . No119-case
 current-tree execution or historical412/127 rerun is claimed. See
 [the native-M3 guide](native-m3.md) for profile, joins, statuses and limits.
-Full G1 regression stays deferred; Home/M4 completion, settings and current
-packaging remain unproved. Historical040/041/042 outcomes remain intact.
+G1 regression was deferred at this historical043 closure; full002's current
+failure, isolated PASS, stopped003 and later harness validation are separate.
+Home/M4 completion and settings remain unproved. Later
+runtime changes have no new package-build proof. Historical040/041/042 outcomes
+remain intact.
 
 ## Historical production native-M3 attempt042
 
@@ -1738,6 +1857,9 @@ Its focused-test, package and native-run manifests remain in
 
 The results below precede the guarded-HLE checkpoint. Their source fingerprints
 and package hashes describe those older trees, not the current HLE implementation.
+In particular, fingerprints `583267e5…` and `22b667ca…` below are historical
+foundation/package closures, not today's G1 baseline `79f21aa6…`. Current
+gate status is in the table above and the [day-wrap record](day-wrap.md).
 
 The initial targeted baseline command was:
 
@@ -1854,7 +1976,9 @@ and eight Windows symlink-privilege cases (including two OT-756 cases). None is
 a firmware-input skip: all three external images were configured. Unexecuted
 optional analysis and skipped scenarios remain unverified. Full results and
 stop records are retained under `artifacts/shared/ot756-port/`.
-A repository regression pass would not pass blocked M2/M3 or G1.
+At that historical closure, a repository regression pass alone did not satisfy
+the then-blocked native M2/M3 acceptance. Their later scoped results and the
+current G1 status are recorded separately above.
 
 Native observer source SHA-256:
 `33c427756e2ab8858e297d831af494de272a39130620e706f9829c9f46fbfc44`.
@@ -1878,21 +2002,24 @@ found no supplied firmware/C/scanner/handoff, phone state, runtime captures or
 development compiler. This is a debug diagnostic package; a release build and
 complete phone-feature acceptance remain NOT_RUN.
 
-Both wheel and debug-package checks were repeated after the lifecycle repair
-on source fingerprint `583267e5222e539fedde7ab752d7bda3a805085e46e976e3e2e3d5476fb45822`.
-The later VOX fixture-only repair changes no production/runtime file, so those
-package results retain their runtime scope. The wheel SHA-256 is
+Both historical wheel and debug-package checks were repeated after that
+lifecycle repair on source fingerprint
+`583267e5222e539fedde7ab752d7bda3a805085e46e976e3e2e3d5476fb45822`.
+The subsequent VOX fixture-only repair changed no production/runtime file in
+that closure. These package results do not cover the later startup/runtime
+changes or today's G1 baseline. A new package build is NOT_RUN. The wheel SHA-256 is
 `7318ba4cb0057a6416fb0fa138c6a288562f8040b4950b72f4e051a5ac238595`;
 the debug executable SHA-256 is
 `43691a65201dca3c9fd207ad031d26f9b25dd3ff99b25b9917055955a66ba9e7`.
 Reports are under `artifacts/shared/ot756-port/lifecycle-freeze-package/`;
 model run manifests remain under the OT-756 artifact directory.
 
-The tested source fingerprint for the final repair batch is
+The tested source fingerprint for that historical foundation repair batch is
 `22b667ca086aaddf811745e7273b5ce764b3916ded8df58da96b7e1a059a1bba`.
 It covers Python, JSON, PowerShell and project configuration in the source/test
 tree; native component hashes are recorded separately above and in the ignored
-gate manifest. Documentation changes do not change that executable fingerprint.
+gate manifest. It is not today's G1 fingerprint. Documentation changes do not
+change executable fingerprints; their own audit identity is recorded separately.
 
 ## Memory and virtual policy decisions
 
@@ -1910,8 +2037,9 @@ gate manifest. Documentation changes do not change that executable fingerprint.
 
 Virtual policies are explicit: ARM SVC reset with IRQ/FIQ masked, fresh zeroed
 RAM, cold cause bit zero set, startup source latch zero, counted gate initial
-depth zero with post-increment acquire return, and one raw free-counter/NOR tick
-per returned CPU opportunity. NOR's 3/20-tick program/erase delays, instantaneous
+depth zero with post-increment acquire return, and a default of one raw
+free-counter/NOR tick per returned CPU opportunity. The explicit diagnostic
+profile uses32; neither rate is physical calibration. NOR's 3/20-tick program/erase delays, instantaneous
 unlock configuration and reset cancellation are virtual. None establishes
 factory clock rates, electrical reset values or physical remap control.
 Banked stacks are installed by original instructions. IRQ exceptions use native
@@ -1951,8 +2079,12 @@ window and separate calibration-record window described in reset evidence.
 Mutable scatterload RAM has independent backing. Ordinary guest writes cannot
 change executable NOR or calibration records.
 
-Factory fields are present. No synthetic factory data, manufactured resource
-handles, GUI replacement, scheduler HLE or task/GUI function replacement exists.
+Factory fields are present. The optional [property-word](property-word.md),
+[serial-material](serial-material.md) and [NOR-property](nor-property.md)
+contracts supply explicit virtual hardware inputs; native correction, hashing
+and comparison remain unchanged. They do not recover physical identity or
+replace factory-record bytes. No manufactured resource handles, GUI replacement,
+scheduler HLE or task/GUI function replacement exists.
 NOR program/erase is restricted to the binary-derived software volume and
 owned commands; code/metadata remain protected. Manufacturer/CFI identity remains
 unresolved. The selected LCD dialect and packing have bounded native validation;

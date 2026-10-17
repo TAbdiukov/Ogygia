@@ -14,10 +14,13 @@ from .aux_serial_config import AuxSerialConfig
 from .free_counter_alarm import FreeCounterAlarm, SOURCE as ALARM_SOURCE, OWNER as ALARM_OWNER
 from .frame_clock import Source1PeriodicClock, SOURCE as FRAME_SOURCE, OWNER as FRAME_OWNER
 from .frame_snapshot import Source1FrameSnapshot
+from .log_timestamp import LogFrameTimestamp
+from .property_word import PropertyWordInput
 from .deadline_timer import DeadlineTimerCounter18
 from .queued_timer import QueuedTimerCounter
 from .source0_timer import Source0TimerIRQ, SOURCE as QUEUED_SOURCE, OWNER as QUEUED_OWNER
 from .frame_power import Source1PowerCommand
+from .source1_sample import Source1Sample
 from .interrupts import InterruptController
 from .keypad import Keypad
 from .lcd import LCDController
@@ -26,6 +29,7 @@ from .platform_services import E2Initialization, StartupSample
 from .pwm import PwmConfig
 from .serial_fifo import SerialFIFO
 from .timers import Timers
+from . import e000_config, pin810_config
 
 # Binary reset 03C005AC..03C007C4 writes these halfword registers. Their
 # downstream physical effects remain unknown; none is readable by default.
@@ -84,6 +88,8 @@ class Board:
         self.interrupts.register_source(FRAME_SOURCE, FRAME_OWNER)
         self.frame_clock = Source1PeriodicClock(machine)
         self.frame_snapshot = Source1FrameSnapshot(machine)
+        self.log_timestamp = LogFrameTimestamp(machine)
+        self.property_word = PropertyWordInput(machine)
         self.deadline_timer = DeadlineTimerCounter18(machine)
         self.queued_timer = QueuedTimerCounter(machine)
         self.interrupts.register_source(QUEUED_SOURCE, QUEUED_OWNER)
@@ -101,6 +107,7 @@ class Board:
         self.aux_serial_config = AuxSerialConfig(machine)
         self.e2_init = E2Initialization(machine)
         self.startup_sample = StartupSample(machine)
+        self.source1_sample = Source1Sample(machine)
 
     def _record(self, operation, address, width, value=None):
         record = dict(operation=operation, address=address, width=width,
@@ -117,11 +124,13 @@ class Board:
                 or self.signal_pin_mode not in (0, 3, 6)):
             raise ValueError('Invalid OT756 saved signal pin mode')
         allowed = {address for address in RESET_CONFIG
-                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES)
+                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS}
         if (type(self.configuration) is not dict
                 or 0x06000004 not in self.configuration
                 or any(type(address) is not int or address not in allowed
                        or type(value) is not int or not 0 <= value <= 0xFFFF
+                       or address in e000_config.ADDRESSES and value != 0
+                       or address == pin810_config.ADDRESS and value not in (0, 1)
                        or address == 0x06000800 and value != 0x14
                        or address == 0x06000000 and value & 0x8000
                        or address in WRITE_ONLY_PIN_SITES and value not in (3, 0x8003)
@@ -192,6 +201,10 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if pin810_config.owns_site(self.machine,address):
+            return pin810_config.read(self.machine,address,width)
+        if self.property_word.handles(address):
+            return self.property_word.read(address, width)
         if self.window_config.handles(address):
             return self.window_config.read(address, width)
         if self.interrupt_setup.handles(address):
@@ -202,6 +215,8 @@ class Board:
             return self.external_port.read(address, width)
         if self.e2_init.handles(address):
             return self.e2_init.read(address,width)
+        if self.source1_sample.owns_site(address):
+            return self.source1_sample.read(address,width)
         if self.startup_sample.owns_site(address):
             return self.startup_sample.read(address,width)
         if self.lcd.handles(address):
@@ -224,10 +239,22 @@ class Board:
             return self.free_counter_alarm.read(address, width)
         if self.frame_clock.handles(address):
             return self.frame_clock.read(address, width)
+        from . import task_frame_fields
+        if task_frame_fields.owns_site(self.machine, address):
+            return task_frame_fields.read(self.machine, address, width)
+        from . import task_header_fields
+        if task_header_fields.owns_site(self.machine, address):
+            return task_header_fields.read(self.machine, address, width)
         if self.source0_timer.owns_site(address):
             return self.source0_timer.read(address, width)
+        log = getattr(self, 'log_timestamp', None)
+        if (type(log) is LogFrameTimestamp and log.machine is self.machine
+                and log.handles(address) and log.owns_site()):
+            return log.read(address, width)
         if self.frame_snapshot.handles(address):
             return self.frame_snapshot.read(address, width)
+        if self.deadline_timer.owns_site(address):
+            return self.deadline_timer.read(address,width)
         if self.deadline_timer.handles(address):
             return self.deadline_timer.read(address, width)
         if self.queued_timer.handles(address):
@@ -303,6 +330,12 @@ class Board:
 
     def write(self, address, width, value):
         self._record('write', address, width, value)
+        if e000_config.owns_site(self.machine,address):
+            return e000_config.write(self.machine,address,width,value)
+        if pin810_config.owns_site(self.machine,address):
+            return pin810_config.write(self.machine,address,width,value)
+        if self.property_word.handles(address):
+            return self.property_word.write(address, width, value)
         if self.window_config.handles(address):
             return self.window_config.write(address, width, value)
         if self.interrupt_setup.handles(address):
@@ -313,6 +346,8 @@ class Board:
             return self.external_port.write(address, width, value)
         if self.e2_init.handles(address):
             return self.e2_init.write(address,width,value)
+        if self.source1_sample.owns_site(address):
+            return self.source1_sample.write(address,width,value)
         if self.startup_sample.owns_site(address):
             return self.startup_sample.write(address,width,value)
         if self.lcd.handles(address):
@@ -345,8 +380,14 @@ class Board:
             return self.frame_clock.write(address, width, value)
         if self.source0_timer.owns_site(address):
             return self.source0_timer.write(address, width, value)
+        log = getattr(self, 'log_timestamp', None)
+        if (type(log) is LogFrameTimestamp and log.machine is self.machine
+                and log.handles(address) and log.owns_site()):
+            return log.write(address, width, value)
         if self.frame_snapshot.handles(address):
             return self.frame_snapshot.write(address, width, value)
+        if self.deadline_timer.owns_site(address):
+            return self.deadline_timer.write(address,width,value)
         if self.deadline_timer.handles(address):
             return self.deadline_timer.write(address, width, value)
         if self.queued_timer.handles(address):

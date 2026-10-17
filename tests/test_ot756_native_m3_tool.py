@@ -203,8 +203,8 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
         def run(self, quanta):
             calls.append(('ordinary_run', quanta)); return 'RUNTIME_RELOCATION'
         def summary(self):
-            keys = ('policy','rom_library','nor_byte_tail','serial_fifo','free_counter_alarm',
-                'frame_clock','frame_snapshot','deadline_timer','queued_timer','source0_timer',
+            keys = ('policy','rom_library','nor_byte_tail','nor_property','serial_fifo','free_counter_alarm',
+                'frame_clock','frame_snapshot','log_timestamp','property_word','deadline_timer','queued_timer','source0_timer',
                 'frame_power','board_policy','power','keypad','pwm','lcd','storage','board_time')
             return dict({key:{} for key in keys}, startup_contact_phase='idle',
                 requested_instructions=0, instruction_entries=0, completed_instructions=0)

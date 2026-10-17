@@ -210,10 +210,13 @@ def main(argv=None, *, observer_factory=None):
             profile=profile.snapshot(), policy=summary['policy'],
             rom_library=summary['rom_library'],
             nor_byte_tail=summary['nor_byte_tail'],
+            nor_property=summary['nor_property'],
             serial_fifo=summary['serial_fifo'],
             free_counter_alarm=summary['free_counter_alarm'],
             frame_clock=summary['frame_clock'],
             frame_snapshot=summary['frame_snapshot'],
+            log_timestamp=summary['log_timestamp'],
+            property_word=summary['property_word'],
             deadline_timer=summary['deadline_timer'],
             queued_timer=summary['queued_timer'],
             source0_timer=summary['source0_timer'],
@@ -232,7 +235,7 @@ def main(argv=None, *, observer_factory=None):
             status=('STOPPED' if status == 0 else 'BUDGET_EXHAUSTED' if status == 2
                     else 'STOPPED' if status == 130 else 'FAIL'), exit_status=status,
             evidence_paths=['trace.jsonl', 'summary.json'] + (['lcd.png'] if capture['status'] == 'CAPTURED' else []),
-            limitations=['No reset-to-Home, task dispatch, interactive keypad, game or native settings persistence pass',
+            limitations=['No reset-to-Home, interactive keypad, game or native settings persistence pass',
                          'LCD GRAM projection is virtual policy; physical panel orientation/color wiring unresolved'])
         if native_report is not None:
             manifest['native_m3'] = native_report

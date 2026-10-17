@@ -1,7 +1,7 @@
 """Owned source0 timer-only IRQ and coherent virtual frame inputs.
 
 No callback, RAM write, packet, task dispatch or physical frequency is supplied.
-IRQ0 belongs to one accepted queued25 due generation. Other source0 status bits,
+IRQ0 owns one selected queued25/status8 or deadline18/status4 generation. Other bits,
 nested IRQs and nonquiet mailbox work remain diagnostic. Intended ot756 module.
 """
 from collections import deque
@@ -12,7 +12,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-owned-queued25-source0-status-frame-packet-v1'
+POLICY = 'ot756-owned-dual-timer-source0-status-frame-packet-v2'
 SOURCE, OWNER, STATUS = 0, 'queued-timer-expiry', 0x0600400C
 FIRST, POLL, HANDLER_SP, DISPATCH = 0x16BD8, 0x16BEE, 0x3C2E8, 0x3C2FC
 SHADOW, BUSY, SAVED30 = 0x03166B1C, 0x03166ADC, 0x03166AEA
@@ -22,7 +22,7 @@ FLAG, CACHE, POWER_FLAG = 0x03167EA4, 0x03167EA8, 0x03163DCE
 BODY_SP, HEADER_SP, HEADER_OUTPUT = 0x3C2C8, 0x3C2A0, 0x3C2A8
 STAMP_ORIGINS = {'power': (0x03B78523, 0x3C2D8), 'body': (0x03B7885F, 0x3C2C0)}
 CODE_SPANS = ((0, 0xC00000, 0x4F4), (0x16BD4, 0xFD6130, 0x260),
-    (0x155C0, 0xFD4B1C, 0x94), (0x11FC0, 0xFD151C, 0x20),
+    (0x17540,0xFD6A9C,0x118),(0x11FF0,0xFD154C,0x10),(0x155C0, 0xFD4B1C, 0x94), (0x11FC0, 0xFD151C, 0x20),
     (0x11E04, 0xFD1360, 0x10), (0x12030, 0xFD158C, 0x30),
     (0x03B42752, 0xB42752, 0x1A), (0x03B42814, 0xB42814, 4),
     (0x03B78514, 0xB78514, 0x20), (0x03B78850, 0xB78850, 0x1C),
@@ -36,6 +36,8 @@ class Source0TimerIRQ:
         self.last_ticks = self.last_epoch = self.generation = self.serviced = 0
         self.phase = 'idle'; self.event = self.handler = self.inputs = self.ack = None
         self.receipt = None
+        self.kind = self.counter_program = None
+        self.counter_generation = self.counter_serviced = self.counter_acknowledged_generation = 0
         self.history = deque(maxlen=32)
 
     def _fail(self, reason):
@@ -82,11 +84,13 @@ class Source0TimerIRQ:
         from .frame_clock import Source1PeriodicClock
         from .interrupts import InterruptController, SOURCE_MASK
         from .queued_timer import QueuedTimerCounter
+        from .deadline_timer import DeadlineTimerCounter18
         b = self.machine.board; irq = b.interrupts; clock = b.frame_clock; q = b.queued_timer
         if (getattr(b, 'source0_timer', None) is not self or b.machine is not self.machine
                 or self.machine.device_transaction is not None
                 or type(clock) is not Source1PeriodicClock or clock.machine is not self.machine
                 or type(q) is not QueuedTimerCounter or q.machine is not self.machine
+                or type(b.deadline_timer) is not DeadlineTimerCounter18 or b.deadline_timer.machine is not self.machine
                 or type(irq) is not InterruptController or type(irq.owners) is not dict
                 or irq.owners.get(SOURCE) != OWNER or irq.owners.get(1) != 'periodic-frame-clock'
                 or type(irq.configuration) is not list or len(irq.configuration) != 28
@@ -96,6 +100,8 @@ class Source0TimerIRQ:
         except ValueError as error: self._fail(f'invalid independent frame clock: {error}')
         try: q.validate_state()
         except ValueError as error: self._fail(f'invalid queued25 program provenance: {error}')
+        try: b.deadline_timer.validate_state()
+        except ValueError as error: self._fail(f'invalid deadline18 program provenance: {error}')
         if armed and (clock.arm is None or self.machine.profile.virtual_periodic_clock is not True
                 or type(irq.configuration[0]) is not int or irq.configuration[0] != 0xB
                 or irq.initialization_control != 0 or type(irq.initialization_control) is not int
@@ -104,20 +110,39 @@ class Source0TimerIRQ:
             self._fail('opted-in arm grid required')
         return clock, q
 
-    def _event(self, event=None, generation=None, ticks=None, epoch=None):
-        q = self.machine.board.queued_timer
-        e = self.event if event is None else event
-        g = self.generation if generation is None else generation
-        ticks = self.last_ticks if ticks is None else ticks
-        epoch = self.last_epoch if epoch is None else epoch
-        keys = {'generation', 'due_frame', 'due_ticks', 'observed_ticks', 'observed_epoch'}
-        a = getattr(q, 'active', None)
-        if (type(e) is not dict or set(e) != keys or any(not self._int(v) for v in e.values())
-                or not e['generation'] == g > 0 or q.due != e
-                or type(a) is not dict or a.get('generation') != e['generation']
-                or a.get('due_frame') != e['due_frame'] or a.get('due_ticks') != e['due_ticks']
-                or not e['due_ticks'] <= e['observed_ticks'] <= ticks
-                or not 0 < e['observed_epoch'] <= epoch): self._fail('one exact queued25 due generation required')
+    def _status_word(self):
+        return 4 if self.kind == 'deadline18' else 8
+
+    def _selected_generation(self):
+        return self.counter_generation if self.kind == 'deadline18' else self.generation
+
+    def _any_due(self):
+        b=self.machine.board
+        return b.queued_timer.due is not None or b.deadline_timer.due is not None
+
+    def _other_due(self):
+        b=self.machine.board
+        return (b.queued_timer.due is not None if self.kind=='deadline18'
+                else b.deadline_timer.due is not None)
+
+    def _event(self,event=None,generation=None,ticks=None,epoch=None,kind=None,program=None):
+        b=self.machine.board
+        k=self.kind if kind is None else kind
+        e=self.event if event is None else event
+        g=self._selected_generation() if generation is None else generation
+        ticks=self.last_ticks if ticks is None else ticks
+        epoch=self.last_epoch if epoch is None else epoch
+        peer=b.deadline_timer if k=='deadline18' else b.queued_timer
+        a=(self.counter_program if program is None else program) if k=='deadline18' else peer.active
+        keys={'generation','due_frame','due_ticks','observed_ticks','observed_epoch'}
+        if (k not in ('queued25','deadline18') or type(e) is not dict or set(e)!=keys
+                or any(not self._int(v) for v in e.values()) or not e['generation']==g>0
+                or peer.due!=e or type(a) is not dict or a.get('generation')!=g
+                or a.get('due_frame')!=e['due_frame'] or a.get('due_ticks')!=e['due_ticks']
+                or not e['due_ticks']<=e['observed_ticks']<=ticks
+                or not 0<e['observed_epoch']<=epoch
+                or k=='deadline18' and a!=peer.counter_event):
+            self._fail('selected timer requires its exact retained due/program generation')
 
     def _capture(self, clock):
         tcb = self._word(0x2D30); interrupted = self._word(DISPATCH+0xFC)
@@ -128,7 +153,7 @@ class Source0TimerIRQ:
             first_epoch=self.last_epoch, frame_count=clock.frames, frame_number=clock.frames % MODULUS,
             power_before=self._read(POWER_FLAG, 1)[0], flag_before=self._half(FLAG))
 
-    def _handler(self, clock, owner=None):
+    def _handler(self, clock, owner=None, *, deadline_write=False):
         h = self.handler if owner is None else owner
         keys = {'tcb', 'stack_kind', 'stack_base', 'stack_size', 'interrupted_sp', 'interrupted_frame',
                 'frame', 'first_ticks', 'first_epoch', 'frame_count', 'frame_number', 'power_before', 'flag_before'}
@@ -148,7 +173,11 @@ class Source0TimerIRQ:
                 or h['flag_before'] > 0xFFFF): self._fail('captured source0 IRQ/task/frame ownership changed')
         b = self.machine.board
         if (clock.handler is not None or b.frame_snapshot.pending is not None
-                or b.deadline_timer.pending is not None or b.queued_timer.pending is not None
+                or b.deadline_timer.pending is not None and not (self.kind=='deadline18'
+                    and self.machine.cpu.reg(15)==0x17630 and type(b.deadline_timer.pending) is dict
+                    and b.deadline_timer.pending.get('origin')=='source0'
+                    and b.deadline_timer.pending.get('sp')==0x3C2B0)
+                or b.queued_timer.pending is not None
                 or b.free_counter_alarm.handler is not None):
             self._fail('overlapping IRQ or partial counter/snapshot lease is unsupported')
 
@@ -162,9 +191,9 @@ class Source0TimerIRQ:
             self._fail('exact native Thumb/SVC source0 context changed')
 
     def _body(self):
-        if (self._word(BODY_SP+4) != 0 or self._word(BODY_SP+0xC) != 0x06004000
+        if (self._word(BODY_SP+4) not in ((0,1) if self.kind == 'deadline18' else (0,)) or self._word(BODY_SP+0xC) != 0x06004000
                 or self._word(BODY_SP+0x10) != SHADOW or self._word(BODY_SP+0x1C) != 0x16BEF
-                or self._half(SHADOW) != 8 or self._read(0x03166AEC, 1) != b'\0'
+                or self._half(SHADOW) != self._status_word() or self._read(0x03166AEC, 1) != b'\0'
                 or self._read(0x03167ACF, 1) != b'\0'): self._fail('quiet native timer-only body is not owned')
 
     def _power_required(self):
@@ -222,71 +251,145 @@ class Source0TimerIRQ:
         self._context(POLL, HANDLER_SP, 0x16DC9)
         if (self.machine.cpu.reg(4), self.machine.cpu.reg(5)) != (0x06004000, SHADOW): self._fail('native poll bases')
         if (not self.inputs['last30'] or self.inputs['stamp'] is not None or self._read(BUSY, 1) != b'\0'
-                or self._half(SHADOW) != 8): self._fail('poll precedes original timer body completion')
+                or self._half(SHADOW) != self._status_word()): self._fail('poll precedes original timer body completion')
 
-    def _ack_proof(self, generation, event):
-        self._structure(); self._code(); clock, _ = self._hardware(); self._event(); self._handler(clock); self._poll()
-        if type(generation) is not int or generation != self.generation or event != self.event or self.phase != 'ack-ready':
-            self._fail('final native poll does not own this queued25 acknowledgement')
+    def _ack_proof(self,generation,event):
+        self._structure(); self._code(); clock,_=self._hardware(); self._event(); self._handler(clock); self._poll()
+        if (self.kind!='queued25' or type(generation) is not int or generation!=self.generation
+                or event!=self.event or self.phase!='ack-ready'):
+            self._fail('final native poll does not own queued25 acknowledgement')
+
+    def _deadline_reprogram_proof(self):
+        # Pure recursion boundary: the counter validates its own live write
+        # packet. Do not call deadline.validate_state from this peer proof.
+        self._structure(); self._code(); board=self.machine.board;clock=board.frame_clock
+        pc=self.machine.cpu.reg(15);lease=self.machine.device_transaction
+        writes={0x17612:0x0600604C,0x1762E:0x06006014,0x17630:0x06006018}
+        if lease is not None:
+            address=writes.get(pc)
+            if (address is None or type(lease) is not tuple or len(lease)!=3
+                    or lease[0] is not board or type(lease[1]) is not int or type(lease[2]) is not int
+                    or (lease[1],lease[2])!=(address,address+2)):
+                self._fail('collector accepts only its exact current Board write lease')
+        # DeadlineTimerCounter18 validates its complete current hardware/lease
+        # before entering this peer. Recheck pure clock ownership, timeline,
+        # code/setup and retained frames without a no-lease validator here.
+        from .frame_clock import Source1PeriodicClock
+        if (type(clock) is not Source1PeriodicClock or clock.machine is not self.machine
+                or board.machine is not self.machine or board.source0_timer is not self):
+            self._fail('collector peer has a foreign Board/clock owner')
+        clock._structure();clock._clock();clock._code();clock._setup()
+        self._event(); self._handler(clock,deadline_write=True); self._body()
+        if (self.kind!='deadline18' or self.phase not in ('ack-pending','ack-ready')
+                or self.machine.cpu.reg(15) not in (0x17604,0x17612,0x1762E,0x17630)
+                or self.machine.cpu.reg(13)!=0x3C2B0 or self.machine.cpu.reg(14) not in (0x16D0B,0x1761F)
+                or not self.inputs['header']==3 or self.inputs['last30']
+                or self.inputs['stamp'] is not None or self._word(BODY_SP+4)!=1):
+            self._fail('deadline reprogram requires original owned17540 collector')
+        self._context(self.machine.cpu.reg(15),0x3C2B0,self.machine.cpu.reg(14))
+        return deepcopy(self.counter_program)
+
+    def _deadline_collected(self):
+        p=self.counter_program
+        if (type(p) is not dict or type(p.get('index')) is not int
+                or not 0<=p['index']<44 or p.get('node')!=0x03167C60+12*p['index']):
+            self._fail('only ordinary native deadline-list slots are supported')
+        node=self._read(p['node'],3); control=self._read(0x03167EA0,2)
+        if (node[0]!=0 or node[1]!=0xFF or node[2]!=1
+                or self._word(p['node']+4)!=0 or self._word(p['node']+8)!=0
+                or control[0]==p['index'] or control[1]>44
+                or (control[0]==0xFF)!=(control[1]==0)):
+            self._fail('native17540 must retire the selected expired node before ACK')
+
+    def _ack_deadline_proof(self,generation,event):
+        self._structure(); self._code(); clock,_=self._hardware(); self._event(); self._handler(clock); self._poll()
+        if (self.kind!='deadline18' or type(generation) is not int
+                or generation!=self.counter_generation or event!=self.event or self.phase!='ack-ready'):
+            self._fail('final native poll does not own deadline18 acknowledgement')
+        self._deadline_collected()
 
     def _accepted(self, value, register):
         c = self.machine.context()
-        self.receipt = dict(generation=self.generation, pc=c['pc'], sp=c['sp'], lr=c['lr'],
+        self.receipt = dict(kind=self.kind, generation=self._selected_generation(), pc=c['pc'], sp=c['sp'], lr=c['lr'],
             register=register, value=value, ticks=self.last_ticks, epoch=self.last_epoch)
         return value
 
     def observe_epoch(self):
-        self._structure()
-        q = self.machine.board.queued_timer
-        clock, q = self._hardware(armed=self.phase != 'idle' or q.due is not None)
-        if (clock.last_ticks, clock.last_epoch) == (self.last_ticks, self.last_epoch): return
-        if (clock.last_ticks <= self.last_ticks or clock.last_epoch <= self.last_epoch
-                or self.phase != 'idle' and clock.last_epoch != self.last_epoch+1):
-            self._fail('positive active epochs must be consumed once; idle may catch up without effects')
-        trace_event = None
-        if self.phase == 'idle' and q.due is not None:
-            event = deepcopy(q.due)
-            self._event(event, event.get('generation') if type(event) is dict else None, clock.last_ticks, clock.last_epoch)
-            if event['generation'] <= self.generation: self._fail('already consumed queued due generation')
-            self.event = event; self.generation = event['generation']; self.phase = 'due'
-            self.machine.board.interrupts.set_source(SOURCE, True, owner=OWNER)
-            trace_event = 'owned_queued_generation_due'
-        elif self.phase != 'idle':
+        self._structure(); b=self.machine.board
+        clock,q=self._hardware(armed=self.phase!='idle' or self._any_due())
+        if (clock.last_ticks,clock.last_epoch)==(self.last_ticks,self.last_epoch): return
+        if (clock.last_ticks<=self.last_ticks or clock.last_epoch<=self.last_epoch
+                or self.phase!='idle' and clock.last_epoch!=self.last_epoch+1):
+            self._fail('positive active epochs must be consumed once')
+        trace_event=None
+        if self.phase=='idle' and self._any_due():
+            if q.due is not None and b.deadline_timer.due is not None:
+                self._fail('simultaneous timers before first-status selection remain unsupported')
+            kind='deadline18' if b.deadline_timer.due is not None else 'queued25'
+            peer=b.deadline_timer if kind=='deadline18' else q
+            event=deepcopy(peer.due)
+            program=deepcopy(peer.counter_event) if kind=='deadline18' else None
+            generation=event.get('generation') if type(event) is dict else None
+            self._event(event,generation,clock.last_ticks,clock.last_epoch,kind,program)
+            previous=self.counter_generation if kind=='deadline18' else self.generation
+            if generation<=previous: self._fail('already consumed selected timer generation')
+            self.event=event; self.kind=kind; self.counter_program=program
+            if kind=='deadline18': self.counter_generation=generation
+            else: self.generation=generation
+            self.phase='due';b.interrupts.set_source(SOURCE,True,owner=OWNER)
+            trace_event='owned_'+kind+'_generation_due'
+        elif self.phase!='idle':
             self._event()
             if self.handler is not None: self._handler(clock)
-            if self.phase == 'ack-pending':
-                self.machine.board.interrupts.set_source(SOURCE, False, owner=OWNER)
-                self.phase = 'ack-ready'; self.ack = None
-                trace_event = 'positive_epoch_acknowledgement_ready'
-        self.last_ticks, self.last_epoch = clock.last_ticks, clock.last_epoch
-        if trace_event is not None: self._trace(trace_event)
+            if self.phase=='ack-pending':
+                self.phase='ack-ready';self.ack=None
+                trace_event='positive_epoch_acknowledgement_ready'
+            # An unrelated newly due peer remains pending under the source0
+            # mask and is delivered in a later IRQ. Never acknowledge it here.
+            if self.phase=='ack-ready':b.interrupts.set_source(SOURCE,self._other_due(),owner=OWNER)
+        self.last_ticks,self.last_epoch=clock.last_ticks,clock.last_epoch
+        if trace_event is not None:self._trace(trace_event)
 
     def read(self, address, width):
         if type(address) is not int or type(width) is not int or width != 2: self._fail('only original halfword inputs')
         self._structure(); self._code(); clock, q = self._hardware(); self._event()
         cpu = self.machine.cpu; pc = cpu.reg(15)
         if address == STATUS and pc == FIRST:
-            if self.phase != 'due' or self.handler is not None or clock.handler is not None: self._fail('firststatus needs one idle owned due generation')
+            if self.phase != 'due' or self.handler is not None or clock.handler is not None or self._other_due(): self._fail('firststatus needs one idle owned due generation')
             owner = self._capture(clock); self._handler(clock, owner); self._context(FIRST, HANDLER_SP, 0x214, owner)
             if cpu.reg(4) != 0x06004000: self._fail('firststatus base')
             self.handler = owner
             self.inputs = dict(power_done=False, first30=False, body_done=False, header=0, header_frame=None, last30=False, stamp=None)
             self.ack = dict(ticks=self.last_ticks, epoch=self.last_epoch); self.phase = 'ack-pending'
-            self._trace('native_first_status_accepted', returned=8)
-            return self._accepted(8, 0)
+            self._trace('native_first_status_accepted', returned=self._status_word())
+            return self._accepted(self._status_word(), 0)
         self._handler(clock)
         if address == STATUS:
             self._poll()
-            if self.phase == 'ack-pending': return self._accepted(8, 0)
-            self._ack_proof(self.generation, self.event)
-            record = dict(generation=self.generation, tcb=self.handler['tcb'], frame_count=self.handler['frame_count'],
+            if self.phase == 'ack-pending': return self._accepted(self._status_word(), 0)
+            kind=self.kind; generation=self._selected_generation()
+            if kind == 'deadline18': self._ack_deadline_proof(generation,self.event)
+            else: self._ack_proof(generation,self.event)
+            record = dict(kind=kind,generation=generation,deadline_generation=generation if kind=='deadline18' else 0,
+                tcb=self.handler['tcb'], frame_count=self.handler['frame_count'],
                 frame_number=self.handler['frame_number'], first_ticks=self.handler['first_ticks'], first_epoch=self.handler['first_epoch'],
-                retired_ticks=self.last_ticks, retired_epoch=self.last_epoch, status_first=8, status_final=0x8000)
-            q.acknowledge_due(self.generation)  # All fallible proof precedes the atomic peer handoff.
-            self.history.append(record); self.serviced += 1
-            self.phase = 'idle'; self.event = self.handler = self.inputs = self.ack = None
-            self._trace('native_final_poll_retired', returned=0x8000)
-            return self._accepted(0x8000, 0)
+                retired_ticks=self.last_ticks, retired_epoch=self.last_epoch,status_first=self._status_word(),status_final=0x8000)
+            if kind == 'deadline18':
+                self.machine.board.deadline_timer.acknowledge_due(generation)
+                self.counter_serviced += 1
+                self.counter_acknowledged_generation = generation
+            else:
+                q.acknowledge_due(generation)
+                self.serviced += 1
+            # Save the receipt BEFORE retiring the selected kind. It retains
+            # scalars only; the old collector/task frame is no longer owned.
+            result=self._accepted(0x8000,0)
+            self.history.append(record)
+            self.phase='idle'; self.kind=self.counter_program=None
+            self.event=self.handler=self.inputs=self.ack=None
+            self.machine.board.interrupts.set_source(SOURCE,self._any_due(),owner=OWNER)
+            self._trace('native_final_poll_retired',returned=0x8000,kind=kind)
+            return result
         if address in (HIGH, LOW):
             if address == LOW:
                 self._stamp(); origin = self.inputs['stamp']['origin']
@@ -338,12 +441,18 @@ class Source0TimerIRQ:
         self._fail('source0 inputs have no verified write protocol')
 
     def _structure(self):
-        if (set(vars(self)) != {'machine','firmware','last_ticks','last_epoch','generation','serviced','phase','event','handler','inputs','ack','history','receipt'}
-                or any(not self._int(getattr(self,k)) for k in ('last_ticks','last_epoch','generation','serviced'))
-                or self.serviced > self.generation or self.phase != 'idle' and self.serviced >= self.generation
+        if (set(vars(self)) != {'machine','firmware','last_ticks','last_epoch','generation','serviced','phase','event','handler','inputs','ack','history','receipt','kind','counter_program','counter_generation','counter_serviced','counter_acknowledged_generation'}
+                or any(not self._int(getattr(self,k)) for k in ('last_ticks','last_epoch','generation','serviced','counter_generation','counter_serviced','counter_acknowledged_generation'))
+                or self.serviced>self.generation or self.counter_serviced>self.counter_generation
+                or self.counter_acknowledged_generation>self.counter_generation
+                or (self.counter_acknowledged_generation==0)!=(self.counter_serviced==0)
+                or self.kind not in (None,'queued25','deadline18')
+                or (self.kind is None)!=(self.phase=='idle')
+                or (self.counter_program is not None)!=(self.kind=='deadline18')
+                or self.phase!='idle' and (self.counter_serviced>=self.counter_generation if self.kind=='deadline18' else self.serviced>=self.generation)
                 or self.last_epoch > self.last_ticks or (self.last_epoch == 0) != (self.last_ticks == 0)
                 or type(self.phase) is not str or self.phase not in ('idle','due','ack-pending','ack-ready')
-                or type(self.history) is not deque or self.history.maxlen != 32 or len(self.history) != min(self.serviced,32)
+                or type(self.history) is not deque or self.history.maxlen != 32 or len(self.history) != min(self.serviced+self.counter_serviced,32)
                 or (self.event is None) != (self.phase == 'idle')
                 or (self.handler is not None) != (self.phase in ('ack-pending','ack-ready'))
                 or (self.inputs is not None) != (self.handler is not None)
@@ -360,7 +469,9 @@ class Source0TimerIRQ:
                     or p['body_done'] and not p['first30']
                     or p['last30'] and p['header'] != 3): self._fail('invalid native input progress packet')
         cause = bool(self.machine.board.interrupts.causes & 1)
-        if cause != (self.phase in ('due','ack-pending')): self._fail('owned cause0 differs from status phase')
+        if (self.phase in ('due','ack-pending') and not cause
+                or self.phase not in ('due','ack-pending') and cause and not (self._other_due() if self.kind else self._any_due())):
+            self._fail('owned cause0 differs from selected status or retained peer cause')
         if self.ack is not None and (type(self.ack) is not dict or set(self.ack) != {'ticks','epoch'}
                 or any(not self._int(v) for v in self.ack.values())
                 or self.handler is None or self.ack['ticks'] != self.handler.get('first_ticks')
@@ -375,8 +486,10 @@ class Source0TimerIRQ:
             r = self.receipt
             sites = {FIRST:0,POLL:0,HIGH_PC:1,LOW_PC:0,0x16C48:0,0x16DE2:0,
                      0x03B7248C:3,0x03B7248E:1,0x03B72494:2}
-            if (type(r) is not dict or set(r) != {'generation','pc','sp','lr','register','value','ticks','epoch'}
-                    or any(not self._int(v) for v in r.values()) or not 0 < r['generation'] <= self.generation
+            if (type(r) is not dict or set(r) != {'kind','generation','pc','sp','lr','register','value','ticks','epoch'}
+                    or r.get('kind') not in ('queued25','deadline18')
+                    or any(not self._int(v) for k,v in r.items() if k!='kind')
+                    or not 0<r['generation']<=(self.counter_generation if r['kind']=='deadline18' else self.generation)
                     or r['pc'] not in sites or r['register'] != sites[r['pc']] or r['value'] > 0xFFFF
                     or not 0 < r['epoch'] <= self.last_epoch or not r['epoch'] <= r['ticks'] <= self.last_ticks):
                 self._fail('invalid typed last-read receipt')
@@ -387,35 +500,56 @@ class Source0TimerIRQ:
             if (expected is not None and (r['sp'],r['lr']) != expected
                     or expected is None and (r['lr'],r['sp']) not in STAMP_ORIGINS.values()):
                 self._fail('read receipt has a foreign native frame/caller')
-        prior = None
-        keys = {'generation','tcb','frame_count','frame_number','first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'}
+        prior = None; by_kind={}
+        keys = {'kind','deadline_generation','generation','tcb','frame_count','frame_number','first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'}
         for r in self.history:
             clock = self.machine.board.frame_clock; arm = clock.arm
-            if (type(r) is not dict or set(r) != keys or any(not self._int(v) for v in r.values())
-                    or not 0 < r['generation'] <= self.generation or not 0x1A3C <= r['tcb'] < 0x26BC or (r['tcb']-0x1A3C)%0x40
-                    or r['frame_number'] != r['frame_count'] % MODULUS or (r['status_first'],r['status_final']) != (8,0x8000)
+            if (type(r) is not dict or set(r)!=keys or r.get('kind') not in ('queued25','deadline18')
+                    or any(not self._int(v) for k,v in r.items() if k!='kind')
+                    or not 0<r['generation']<=(self.counter_generation if r['kind']=='deadline18' else self.generation)
+                    or r['deadline_generation']!=(r['generation'] if r['kind']=='deadline18' else 0) or not 0x1A3C <= r['tcb'] < 0x26BC or (r['tcb']-0x1A3C)%0x40
+                    or r['frame_number'] != r['frame_count'] % MODULUS or (r['status_first'],r['status_final']) != (4 if r['kind']=='deadline18' else 8,0x8000)
                     or not 0 < r['first_ticks'] < r['retired_ticks'] <= self.last_ticks
                     or not 0 < r['first_epoch'] < r['retired_epoch'] <= self.last_epoch
                     or type(arm) is not dict or type(arm.get('ticks')) is not int
                     or r['frame_count'] != (r['first_ticks']-arm['ticks'])//1024
                     or type(clock.frames) is not int
                     or r['frame_count'] > clock.frames
-                    or prior is not None and (r['generation'] <= prior['generation'] or r['first_ticks'] < prior['retired_ticks']
+                    or prior is not None and (r['generation']<=by_kind.get(r['kind'],0) or r['first_ticks']<prior['retired_ticks']
                         or r['first_epoch'] < prior['retired_epoch'])):
                 self._fail('invalid retired scalar service history')
-            prior = r
-        if self.phase == 'idle' and self.generation != (self.history[-1]['generation'] if self.history else 0):
-            self._fail('idle source0 generation lacks retired proof')
+            prior=r;by_kind[r['kind']]=r['generation']
+        if self.serviced+self.counter_serviced<=32:
+            for kind,count in (('queued25',self.serviced),('deadline18',self.counter_serviced)):
+                if sum(r['kind']==kind for r in self.history)!=count:self._fail('retired per-counter service accounting')
+        if 'deadline18' in by_kind and self.counter_acknowledged_generation!=by_kind['deadline18']:
+            self._fail('last retired deadline ACK scalar disagrees with retained history')
+        for kind,generation,count in (('queued25',self.generation,self.serviced),('deadline18',self.counter_generation,self.counter_serviced)):
+            if self.kind!=kind and (generation>0 and count==0 or kind in by_kind and generation!=by_kind[kind]):
+                self._fail('retained counter generation lacks completed scalar service')
+        if self.phase!='idle' and self.kind=='deadline18':
+            p=self.counter_program
+            fields={'generation','loaded','absolute_fn','native_frame','decrement','kind','origin','commit_frame','commit_ticks','commit_epoch','due_frame','due_ticks','arm_ticks','arm_epoch','node','index','tcb','sp','source1_generation'}
+            if (type(p) is not dict or set(p)!=fields or p.get('origin') not in ('source0','source1')
+                    or any(not self._int(v) for k,v in p.items() if k!='origin')
+                    or p['generation']!=self.counter_generation or not 0<=p['loaded']<=0x3FFFF
+                    or p['kind'] not in (0,1) or p['decrement'] not in (0,1) or p['origin']=='source0' and p['decrement']!=1
+                    or not 0<=p['absolute_fn']<MODULUS or not 0<=p['native_frame']<MODULUS
+                    or (p['absolute_fn']-p['native_frame'])%MODULUS!=p['loaded']+p['decrement']
+                    or p['node']!=0x03167C60+12*p['index'] or not 0<=p['index']<44
+                    or p['due_frame']%MODULUS!=p['absolute_fn'] or not 0<=p['due_frame']-p['commit_frame']<=0x3FFFF
+                    or p['due_ticks']!=p['arm_ticks']+p['due_frame']*1024):
+                self._fail('typed immutable selected deadline program')
 
     def validate_state(self):
         try:
-            self._structure(); clock, _ = self._hardware(armed=self.phase != 'idle' or self.serviced > 0)
+            self._structure(); clock, _ = self._hardware(armed=self.phase != 'idle' or self.serviced+self.counter_serviced > 0)
             if (self.last_ticks > clock.last_ticks or self.last_epoch > clock.last_epoch
                     or self.phase != 'idle' and (self.last_ticks,self.last_epoch) != (clock.last_ticks,clock.last_epoch)
-                    or self.phase == 'idle' and self.machine.board.queued_timer.due is not None):
+                    or self.phase == 'idle' and self._any_due()):
                 self._fail('unobserved active source0 clock epoch or queued due event')
             c = self.machine.context()
-            if self.receipt is not None and self.receipt['generation'] == self.generation:
+            if self.receipt is not None and self.receipt['generation'] == (self.counter_generation if self.receipt['kind']=='deadline18' else self.generation):
                 r = self.receipt
                 if c['state'] == 'Thumb' and c['mode'] == 0x13 and c['pc'] == r['pc']:
                     self._fail('unretired host input callback cannot resume its original LDRH')
@@ -426,7 +560,7 @@ class Source0TimerIRQ:
             if self.handler is not None:
                 self._handler(clock)
                 if c['pc'] == FIRST: self._fail('unretired host FIRST read')
-                if c['pc'] == FIRST+2 and (self.machine.cpu.reg(0) != 8 or c['sp'] != HANDLER_SP): self._fail('native FIRST result')
+                if c['pc'] == FIRST+2 and (self.machine.cpu.reg(0) != self._status_word() or c['sp'] != HANDLER_SP): self._fail('native FIRST result')
                 if self.inputs['stamp'] is not None: self._stamp()
                 if self.inputs['header'] in (1,2):
                     if self._header_frame() != self.inputs['header_frame']: self._fail('pending header frame changed')
@@ -453,13 +587,15 @@ class Source0TimerIRQ:
             return None if p is None else {k:(v.hex() if type(v) is bytes else deepcopy(v)) for k,v in p.items()}
         inputs = packet(self.inputs)
         if inputs is not None: inputs['stamp'] = packet(self.inputs['stamp'])
-        return dict(policy=POLICY,source=SOURCE,phase=self.phase,generation=self.generation,serviced=self.serviced,
+        return dict(policy=POLICY,source=SOURCE,phase=self.phase,kind=self.kind,generation=self.generation,serviced=self.serviced,
+            counter_generation=self.counter_generation,counter_serviced=self.counter_serviced,counter_acknowledged_generation=self.counter_acknowledged_generation,counter_program=deepcopy(self.counter_program),
             last_ticks=self.last_ticks,last_epoch=self.last_epoch,event=deepcopy(self.event),handler=packet(self.handler),
             inputs=inputs,ack=deepcopy(self.ack),history=deepcopy(list(self.history)),
             receipt=deepcopy(self.receipt),
-            virtual='due-only status8 then positive-epoch8000; one coherent framepacket; physical phase/rate UNKNOWN',
+            virtual='selected due-only status4/8 then positive-epoch8000; one coherent framepacket; physical phase/rate UNKNOWN',
             effects='no RAM writes, callback, message packet, scheduler action or time advance')
 
     def _trace(self, event, **fields):
         self.machine.trace('source0_timer', event, phase=self.phase, generation=self.generation,
-            ticks=self.last_ticks, epoch=self.last_epoch, **fields)
+            ticks=self.last_ticks, epoch=self.last_epoch, counter_generation=self.counter_generation,
+            counter_acknowledged_generation=self.counter_acknowledged_generation, **fields)

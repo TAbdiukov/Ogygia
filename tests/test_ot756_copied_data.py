@@ -60,15 +60,26 @@ def test_owned_two_byte_copy_changes_mutated_data_only_and_preserves_cpu_nor_and
     site, descriptor = enter_data(machine, row, handle)
     selector, destination, source, unused_return = ROWS[row]
     before = protected(machine, descriptor)
-    reads, original_read = [], machine.flash.read
+    bus_reads, span_reads = [], []
+    original_read, original_span = machine.flash.read, machine.flash.read_array_bytes
+    # Independent legacy byte-ARRAY oracle; sampling this idle source changes
+    # neither bus time nor NOR state. The optimized import must use exactly2B.
+    expected_source = bytes(original_read(source+i, 1) for i in range(2))
     def read(address, width):
-        reads.append((address, width))
+        bus_reads.append((address, width))
         return original_read(address, width)
+    def read_array_bytes(address, size):
+        span_reads.append((address, size))
+        assert (address, size) == (source, 2), 'resource read widened beyond its two owned bytes'
+        data = original_span(address, size)
+        assert type(data) is bytes and data == expected_source
+        return data
     monkeypatch.setattr(machine.flash, 'read', read)
+    monkeypatch.setattr(machine.flash, 'read_array_bytes', read_array_bytes)
     prepared = machine.rom_library.prepare(site, 2)
-    assert not reads and protected(machine, descriptor) == before
+    assert not bus_reads and not span_reads and protected(machine, descriptor) == before
     machine.rom_library.apply(prepared)
-    assert reads == [(source, 1), (source+1, 1)]
+    assert span_reads == [(source, 2)] and not bus_reads
     expected_cpu = deepcopy(before[0]); expected_cpu['shared'][0] = 0; expected_cpu['pc'] = CALLER+4
     expected_data = bytearray(before[1]); offset = destination-(TABLE-2)
     expected_data[offset:offset+2] = machine.firmware.data[source-0x02800000:source-0x02800000+2]

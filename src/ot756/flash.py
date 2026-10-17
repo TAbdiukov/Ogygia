@@ -70,6 +70,41 @@ class NorFlash:
             raise Trap('OT756 NOR status read outside its halfword transaction owner')
         return self.status
 
+    def read_array_bytes(self, address, size):
+        """Batch side-effect-free bytes after the ROM import's live NOR guard.
+
+        This is not a bus read or a wider physical access. It is equivalent to
+        the import's previous sequence of byte ARRAY reads while guest CPU/time
+        are paused. Status, command phases and pending operations stay strict.
+        """
+        if (type(address) is not int or type(size) is not int or size <= 0
+                or address < BASE or address + size > BASE + BANK_SIZE):
+            raise Trap(f'OT756 invalid NOR ARRAY span address={address!r} size={size!r}')
+        if (self.mode != 'array' or self.phase is not None or self.phase_address is not None
+                or self.pending is not None):
+            raise Trap('OT756 NOR ARRAY span requires idle ARRAY without phase/pending work')
+        if (type(self._baseline) is not bytes or len(self._baseline) != BANK_SIZE
+                or type(self.sectors) is not dict):
+            raise Trap('OT756 NOR ARRAY span has invalid committed backing')
+        offset, remaining = address - BASE, size
+        parts = []
+        while remaining:
+            sector, within = divmod(offset, SECTOR_SIZE)
+            take = min(remaining, SECTOR_SIZE - within)
+            data = self.sectors.get(sector)
+            if data is None:
+                part = self._baseline[offset:offset + take]
+            else:
+                if type(data) is not bytes or len(data) != SECTOR_SIZE:
+                    raise Trap('OT756 NOR ARRAY span has invalid committed sector')
+                part = data[within:within + take]
+            if len(part) != take:
+                raise Trap('OT756 NOR ARRAY span lost committed extent')
+            parts.append(part)
+            offset += take
+            remaining -= take
+        return b''.join(parts)
+
     def _error(self, kind, address):
         self.status = 0x80 | (0x20 if kind == 'erase' else 0x10) | 2
         self.mode, self.status_address = 'status', address

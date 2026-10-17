@@ -1,4 +1,75 @@
-# Source1 disabled18 deadline pair
+# Native deadline18 counter
+
+## Active V2 and source0 selection
+
+`ot756.deadline_timer.DeadlineTimerCounter18` now uses policy
+`ot756-owned-native-deadline18-absolute-frame-program-v2`. The earlier
+disabled-pair evidence below remains historical. Source1's original17658
+updater and source0's original17540 collector retain their own finite callers,
+frames, gate depths1/0 and original configuration604C RMW sites. The admitted
+604C backing must already be initialized by the native configuration owner;
+there is no fabricated reset read value. Current image/copied-code identities,
+clock/TCB/stack ownership and the selected native record are rechecked.
+
+**TENTATIVE — virtual policy:** low/high stores commit the native loaded value
+and absolute target frame on the existing opted-in frame grid. The observed
+source1 case is frame405, native cache404, target407, prior remaining3 and
+native decrement to loaded2. No frequency is recovered. At the target, the
+counter latches an immutable scalar due/program record; only the separate
+[source0 owner](source0-timer.md#dual-timer-v2) controls IRQ0. Native list unlink,
+record clear, callback and any replacement/disable stores remain instructions.
+The old due record survives a native replacement until its own final poll ACK.
+
+Pending low stores retain only the current caller/controller/frame lease.
+Actual post-store boundaries can restore; unretired host stores cannot.
+Committed and acknowledged history is bounded and scalar-only. Old policy
+archives reject before replacement construction; expiry does not reopen a
+retired record. There are no initial counter reads or generic active modes.
+
+Core `m4-deadline18-v2-core-focused-001` passes **38/0FAIL/0SKIP** in16.248
+JUnit seconds/17.1148665 host seconds on unchanged fingerprint
+`1244f4ba1b0d130215b08c337708240f109194ff31d4945a61ee9952b9c2d4d0`:
+33 retained deadline checks and5 selected source0 checks. This is not active
+native expiry proof or a full regression.
+
+The new active/collector selection records **10 new PASS plus1 aged-history
+fixture FAIL**,0skip, in6.131 JUnit seconds on fingerprint5a26f4ca… . The old
+artificial idle fixture lacked typed kind/generation fields and did not clear
+kind/counter_program. Its corrected affected case then PASSes0.795s onfc19f453…;
+only `tests/test_ot756_source0_timer.py` changes between the report closures.
+Production and all10 new checks are byte-identical; this is not11 newly rerun
+passes. Controlled original17658 and source0 collector17540 execute through
+the native stores/clear/disable. Remaining final-ACK protocol staging is
+explicitly synthetic and does not substitute a native notification return.
+
+Fresh original-reset `first-boot-deadline18-checkpoint-001` uses the V2 tree
+and saves before B72364/6048 REQUEST1 at generation396. The normal returned
+opportunity advances board ticks1030080→1030112; saved CPU is unchanged at
+the pre-instruction diagnostic boundary. The manifest is STOPPED/exit0,
+archive status SAVED, with restore validation explicitly NOT_RUN. Deadline
+backing has only the earlier native0/8000 pair, no active/due event. This is a
+new original-reset checkpoint, not native active18 success or Home/No-SIM.
+Summary SHA-256:
+`0c09ffdaa43a196c0c8da7368a91c1551b4dd1f5bd145a9009a36ca60971da9b`.
+
+The checkpoint's restored resume001 then observes native active programming:
+generation2/index8/type0, cache404, target407, prior remaining3 becomes loaded2
+at frame405. Commit ticks1039296 gives due ticks1041312. Original604C RMW and
+the native low/high stores retain that absolute target. Whole resume001 FAILS
+at the separate task1007 header getter1565C in frame406; it is not an expiry
+failure. Later resume004 ends at ticks1041280/frame406, before the deadline,
+so due remainsNone and native18 expiry/collector/ACK remain NOT_OBSERVED.
+Its summary is pinned in [the task continuation guide](startup-task-config.md).
+
+The later serial-v7 checkpoint's resume001 reaches terminal frame407 at
+ticks1041312. The existing positive returned-opportunity epoch latches due
+generation2 for the programmed target407; source0 becomes due/kinddeadline18,
+counter_generation2, handlerNone. This is **modeled due provenance**, not a
+native18 interrupt-service observation. Guest execution is already blocked at
+the unrelated mode80 timestamp read: no native18 STATUS4, collector or ACK has
+executed. Earlier004's pre-deadline dueNone remains historical, not contradicted.
+
+## Historical disabled-only V1 contract
 
 **201 selected checks PASS; native038 disabled-pair component PASS; M3 PARTIAL.** The model-owned
 `ot756.deadline_timer.DeadlineTimerCounter18` (`Board.deadline_timer`) records

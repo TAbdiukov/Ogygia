@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from ot756.firmware import IMAGE_SHA256
+from ot756.profile import OT756Profile
+from ot756.rom_library import RomLibrary
 from ot756.serial_fifo import BASE, CAPACITY, DESCRIPTOR, ROUTINE_RAW, ROUTINE_SIZE, ROUTINE_START, SerialFIFO
 from phoneemu.errors import Trap
 
@@ -22,7 +24,12 @@ class SerialMachine:
         self.low = bytearray(0x60000)
         self.main = bytearray(0x3CEBB8)
         self.low[ROUTINE_START:ROUTINE_START+ROUTINE_SIZE] = routine
-        self.board = SimpleNamespace(requested_clock_mask=0x10)
+        self.board = SimpleNamespace(machine=self, requested_clock_mask=0x10)
+        self.profile = OT756Profile()  # Dormant new material-input endpoint.
+        self.device_transaction = None
+        self.instruction_entries = 0
+        self.flash = None
+        self.rom_library = RomLibrary(self)
         self.memory = SimpleNamespace(descriptors=(
             SimpleNamespace(base=0, size=len(self.low), permissions='rwx'),
             SimpleNamespace(base=0x03000000, size=len(self.main), permissions='rwx')))
@@ -63,7 +70,10 @@ class SerialMachine:
 
 @pytest.fixture
 def serial():
-    return SerialFIFO(SerialMachine())
+    machine = SerialMachine()
+    serial = SerialFIFO(machine)
+    machine.board.serial = serial
+    return serial
 
 
 def write(serial, pc, address, value, width=2):

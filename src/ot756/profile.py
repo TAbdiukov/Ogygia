@@ -17,8 +17,24 @@ class OT756Profile:
     counter_ticks_per_opportunity: int = 1
     virtual_startup_sample: bool = True
     virtual_periodic_clock: bool = False
+    virtual_property_word: int | None = None
+    virtual_property_pair: int | None = None
+    virtual_nor_property: str | None = None
 
     def __post_init__(self):
+        if self.virtual_nor_property is not None and (
+                type(self.virtual_nor_property) is not str
+                or len(self.virtual_nor_property) != 16
+                or any(c not in '0123456789abcdefABCDEF' for c in self.virtual_nor_property)):
+            raise ValueError('OT756 virtual_nor_property must be null or exactly eight hex-encoded bytes')
+        if self.virtual_property_pair is not None and (
+                type(self.virtual_property_pair) is not int
+                or not 0 <= self.virtual_property_pair <= 0xFFFFFFFF):
+            raise ValueError('OT756 virtual_property_pair must be null or an exact 32-bit integer')
+        if self.virtual_property_word is not None and (
+                type(self.virtual_property_word) is not int
+                or not 0 <= self.virtual_property_word <= 0xFFFF):
+            raise ValueError('OT756 virtual_property_word must be null or an exact 16-bit integer')
         if type(self.virtual_periodic_clock) is not bool:
             raise ValueError('OT756 virtual_periodic_clock must be boolean')
         if type(self.virtual_startup_sample) is not bool:

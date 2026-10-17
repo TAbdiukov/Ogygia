@@ -1,7 +1,8 @@
 """Bounded virtual transport for the native channel-one transmit routine.
 
-Receive tokens model transport occupancy only. Their byte values are unknown;
-only the original discarded read is supported. No peripheral reply is invented.
+Ordinary receive tokens model occupancy and discarded bytes only. The separate
+material endpoint admits two guarded startup replies under explicit virtual
+data input; it supplies no general peripheral or SIM/RF service.
 """
 from collections import deque
 
@@ -9,8 +10,9 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from .serial_rx_error import ReceiveError
+from .serial_material_reply import SerialMaterialReply
 
-POLICY = 'ot756-tx-token-fifo-owned-native-query-error-v7'
+POLICY = 'ot756-tx-token-fifo-owned-material-replies-v8'
 BASE, CAPACITY, COMPLETION_TICKS = 0x06009800, 7, 1
 ROUTINE_START, ROUTINE_RAW, ROUTINE_SIZE = 0x16410, 0xFD596C, 0x114
 DESCRIPTOR = 0x03168314
@@ -40,6 +42,14 @@ class SerialFIFO:
         self.cancelled_transfers = 0
         self.history = deque(maxlen=32)
         self.receive_error = ReceiveError(machine,self)
+        self.material_reply = SerialMaterialReply(machine,self)
+
+    def _material(self):
+        reply = self.material_reply
+        if (type(reply) is not SerialMaterialReply or reply.machine is not self.machine
+                or reply.transport is not self):
+            self._fail('material-reply endpoint ownership changed')
+        return reply
 
     @staticmethod
     def handles(address):
@@ -107,6 +117,9 @@ class SerialFIFO:
         return context
 
     def read(self, address, width):
+        reply = self._material()
+        if reply.owns_site(address):
+            return reply.read(address,width)
         if self.receive_error.owns_site(address):
             return self.receive_error.read(address,width)
         if self.receive_error.active:
@@ -127,6 +140,9 @@ class SerialFIFO:
         return 0
 
     def write(self, address, width, value):
+        reply = self._material()
+        if reply.owns_site(address):
+            return reply.write(address,width,value)
         if self.receive_error.owns_site(address):
             return self.receive_error.write(address,width,value)
         if self.receive_error.active:
@@ -195,11 +211,14 @@ class SerialFIFO:
             raise ValueError('OT756 serial FIFO ticks must be a nonnegative integer')
         if not ticks:
             return
-        if (self.pending is not None or self.receive_error.pending is not None) and not self.machine.board.requested_clock_mask & 0x10:
+        reply = self._material()
+        if (self.pending is not None or self.receive_error.pending is not None
+                or reply.pending is not None) and not self.machine.board.requested_clock_mask & 0x10:
             self._fail('pending transfer lost its native clock request')
         self.elapsed_ticks += ticks
         self.epochs += 1
         self.receive_error.advance(ticks)
+        reply.observe_epoch()
         if self.pending is None:
             return
         self.pending['remaining_ticks'] = max(0, self.pending['remaining_ticks'] - ticks)
@@ -317,6 +336,7 @@ class SerialFIFO:
         if self.receive_error.machine is not self.machine or self.receive_error.transport is not self:
             raise ValueError('Invalid OT756 E0 serial error transport ownership')
         self.receive_error.validate_state()
+        self._material().validate_state()
 
     def summary(self):
         return dict(policy=POLICY, phase=self.phase, initialized=self.initialized,
@@ -327,4 +347,5 @@ class SerialFIFO:
                     total_bytes=self.total_bytes, cancelled_transfers=self.cancelled_transfers,
                     history=list(self.history),
                     receive_error=self.receive_error.summary(),
-                    coverage='virtual transmit transport; discarded RX tokens have no reply-byte identity')
+                    material_reply=self._material().summary(),
+                    coverage='virtual transmit/error transport and optional finite B4/B2 startup data; other replies unknown')

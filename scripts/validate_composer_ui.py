@@ -34,6 +34,39 @@ from validate_language_ui import NativeMenuProbe
 MENU_COUNTS = {'menu': 8, 'fun_7': 7}
 
 
+class ComposerTiming:
+    """Keep deterministic acceptance independent of host scheduling delays.
+
+    The existing packaged Composer check uses one tick per CPU quantum. This
+    validator can use that same explicit test profile; it does not change the
+    interactive timer policy or shorten native score durations.
+    """
+    def __init__(self, *, deterministic, tick_hz, max_quanta, wall_seconds):
+        if type(deterministic) is not bool or type(max_quanta) is not int or max_quanta <= 0:
+            raise ValueError('Expected a timing mode and a positive guest-work bound')
+        self.deterministic = deterministic
+        self.rate = Fraction(str(tick_hz))
+        if self.rate <= 0 or not 0 < wall_seconds < float('inf'):
+            raise ValueError('Expected positive tick rate and finite host watchdog')
+        self.max_quanta, self.wall_seconds = max_quanta, wall_seconds
+
+    def position(self, ticks, wall_seconds):
+        return ticks if self.deterministic else wall_seconds
+
+    def duration(self, milliseconds):
+        if not self.deterministic:
+            return milliseconds / 1000
+        ticks = milliseconds * self.rate / 1000
+        return (ticks.numerator + ticks.denominator - 1) // ticks.denominator
+
+    def exhausted(self, quanta, wall_seconds):
+        if self.deterministic and quanta >= self.max_quanta:
+            return 'guest_work_budget'
+        if wall_seconds >= self.wall_seconds:
+            return 'host_watchdog' if self.deterministic else 'wall_budget'
+        return None
+
+
 class ComposerTrace(Trace):
     def __init__(self, directory):
         self.machine = None
@@ -159,7 +192,14 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--nvram', type=Path)
     parser.add_argument('--profile', type=Path)
-    parser.add_argument('--seconds', type=float, default=75)
+    parser.add_argument('--seconds', type=float, default=75,
+                        help='Wall budget for the default real-time validation')
+    parser.add_argument('--deterministic', action='store_true',
+                        help='Use the existing one-tick-per-quantum test profile and virtual-tick input pacing')
+    parser.add_argument('--max-quanta', type=int, default=20000,
+                        help='Finite guest-work bound in deterministic mode (default: 20000)')
+    parser.add_argument('--watchdog-seconds', type=float, default=1800,
+                        help='Separate host liveness watchdog in deterministic mode (default: 1800)')
     parser.add_argument('--preview', action='store_true', help='Enter a C4 editor note and verify its preview before Listen')
     parser.add_argument('--listen-count', type=int, default=1, help='Repeat the verified Options/Listen route after completion')
     parser.add_argument('--stop-first', action='store_true',
@@ -169,10 +209,19 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.listen_count <= 5 or not 1 <= args.seconds <= 300:
         parser.error('Use one through five listens and a one through 300 second wall budget')
+    if not 1 <= args.max_quanta <= 1000000 or not 1 <= args.watchdog_seconds <= 3600:
+        parser.error('Use one through 1000000 guest quanta and a one through 3600 second host watchdog')
     config = load_config(args.profile)
     config['sim']['inserted'] = True
     config['audio'].update(playback=False, keyclick_fallback=False)
     config['input']['numpad_arrangement'] = 'phone'
+    if args.deterministic:
+        # Reuse the documented deterministic Composer-package profile. Host
+        # contention can delay execution but cannot create extra timer work.
+        config['timer']['quanta_per_tick'] = 1
+    timing = ComposerTiming(deterministic=args.deterministic,
+                            tick_hz=config['timer']['tick_hz'], max_quanta=args.max_quanta,
+                            wall_seconds=args.watchdog_seconds if args.deterministic else args.seconds)
     args.output.mkdir(parents=True, exist_ok=True)
     state = args.output / 'phone.nv'
     source_hash = None
@@ -195,6 +244,7 @@ def main():
     idle_ready = None
     error, reason = None, 'wall_budget'
     started = time.monotonic()
+    budget_exhaustion = None
 
     def capture(name):
         frame = machine.display.frames['main']
@@ -206,9 +256,13 @@ def main():
         assert config['audio'].get('smaf_scores', False), 'Profile must enable audio.smaf_scores'
         assert config['audio']['enabled'] and config['audio']['volume'] > 0, 'Profile must enable audible/captured output'
         assert machine.audio.score_device is not None, 'Native Composer score device is unavailable'
-        while time.monotonic() - started < args.seconds:
-            machine.run(1, ui=ui, realtime=True)
-            now = time.monotonic() - started
+        while True:
+            budget_exhaustion = timing.exhausted(machine.quanta, time.monotonic() - started)
+            if budget_exhaustion is not None:
+                break
+            machine.run(1, ui=ui, realtime=not args.deterministic)
+            wall_elapsed = time.monotonic() - started
+            now = timing.position(machine.virtual_ticks, wall_elapsed)
             if release is not None and now >= release[1]:
                 ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYUP, scancode=release[0],
                                                    key=ui.pg.K_z, unicode=''))
@@ -261,7 +315,8 @@ def main():
                       elapsed_ticks=elapsed_ticks, cleanup=awaiting['cleanup'])), flush=True)
                 awaiting = None
             if pending is not None:
-                if now < pending['seconds'] + 1.5 or machine.callbacks.completed_keys < pending['callbacks_before'] + 2:
+                if (now < pending['pacing_position'] + timing.duration(1500)
+                        or machine.callbacks.completed_keys < pending['callbacks_before'] + 2):
                     continue
                 if pending['name'] in MENU_COUNTS:
                     rendered = menu.ready_after(pending['render_before'], MENU_COUNTS[pending['name']])
@@ -356,7 +411,7 @@ def main():
                 continue
             # Composer widgets can own keys without a matrix row. Record that
             # observation; require the original completed callbacks and route.
-            pending = dict(item, seconds=now, tick=machine.virtual_ticks,
+            pending = dict(item, seconds=wall_elapsed, tick=machine.virtual_ticks, pacing_position=now,
                            sequence_before=trace.seq, descriptor=descriptor,
                            render_before=menu.serial, frame_before=machine.display.counts['main'],
                            callbacks_before=machine.callbacks.completed_keys,
@@ -366,12 +421,14 @@ def main():
             scan = getattr(ui.pg, 'KSCAN_' + item['key'])
             ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, scancode=scan,
                                                key=ui.pg.K_z, unicode='z'))
-            release = (scan, now + 0.1)
+            release = (scan, now + timing.duration(100))
         if reason != 'composer_sequence_completed':
             missing = 'automatic audition native repeat' if awaiting_loop else (
                 awaiting['name'] + ' native completion/cleanup' if awaiting else (
                 pending['name'] + ' original route/audio' if pending else 'firmware/menu readiness'))
-            raise AssertionError('Wall budget expired waiting for ' + missing)
+            budget_name = {'guest_work_budget': 'Guest-work budget',
+                           'host_watchdog': 'Host watchdog', 'wall_budget': 'Wall budget'}[budget_exhaustion]
+            raise AssertionError(budget_name + ' expired waiting for ' + missing)
     except Exception as exception:
         reason, error = 'diagnostic', str(exception)
     finally:
@@ -406,6 +463,14 @@ def main():
                       source_nvram_preserved=preserved, source_nvram_sha256=source_hash,
                       profile=str(args.profile) if args.profile else None,
                       wall_seconds=time.monotonic() - started,
+                      timing=dict(mode='deterministic' if args.deterministic else 'realtime',
+                                  pacing_unit='virtual_ticks' if args.deterministic else 'host_seconds',
+                                  tick_hz=config['timer']['tick_hz'],
+                                  quanta_per_tick=config['timer']['quanta_per_tick'],
+                                  max_quanta=args.max_quanta if args.deterministic else None,
+                                  host_watchdog_seconds=timing.wall_seconds,
+                                  key_hold=timing.duration(100), route_dwell=timing.duration(1500),
+                                  budget_exhaustion=budget_exhaustion),
                       input='normal SDL scancodes; original press/release callbacks and audio boundaries verified')
         (args.output / 'validation.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
         print('COMPOSER_RESULT', json.dumps({key: result[key] for key in

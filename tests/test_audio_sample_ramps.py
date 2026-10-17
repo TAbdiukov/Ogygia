@@ -258,7 +258,9 @@ def test_real_manager_holds_native_userdata_until_eof_done_and_reap(native,real_
         reference=weakref.ref(owner.ramp)
         del owner
         assert reference() is not None
-        wait_until(lambda: not channel.get_busy())
+        # SDL publishes channel idle before its effects' Done callbacks run.
+        # Wait for actual native detachment without forcing it through reap.
+        wait_until(lambda: not channel.get_busy() and reference().complete==1)
         assert not channel.get_busy() and reference().complete==1
         # SDL detached the native pointer; only then may its Python owner go.
         manager.reap()

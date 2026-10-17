@@ -7,7 +7,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-finite-startup-and-owned-native-query-error-v6'
+POLICY = 'ot756-finite-startup-and-owned-native-query-error-v7'
 BASE, DESCRIPTOR, ERROR_TICKS = 0x06009800, 0x03168314, 1
 READ_SITES = {BASE+4: (0x16332,0x1634C,0x16366,0x16394,0x1639A,0x163DA),
               BASE+0x14: (0x16330,0x163BE)}
@@ -40,6 +40,11 @@ QUEUED_ROUTE = 'ea-queued-api'
 EA_ROUTES = ('ea-loop','ea-later-first','ea-later-second')
 QUEUED_FIELDS = {'route','job_index','tx_proof','queued_ring','flag_before','api_caller','result_pointer'}
 API_CALLERS = {0x03B3EA9D:2, 0x03B4011D:0}
+TAIL_ROUTES,TAIL_FIELDS=('task1008-e0-first','task1008-e0-second'),{'route','tail_index','tcb'}
+TAIL_STACK,TAIL_SIZE,TAIL_ENTRY=0x0314C524,0x3E8,0x03B476DD
+TAIL_SP=TAIL_STACK+TAIL_SIZE-0xC0
+CODE_SPANS+=((0x03B499EC,0x32),(0x03B4A24A,0x30),(0x03B4A822,0x28),
+             (0x03B476DC,0xC4),(0x03B8492C,0x10))
 RING_HEADER, RING_ENTRIES = 0x03168308, 0x03168268
 TX_FIELDS = {'data','count','source','sp','started_epoch','started_ticks',
              'completed_epoch','completed_ticks','cleanup_epoch','cleanup_ticks'}
@@ -76,6 +81,8 @@ class ReceiveError:
     def _contract(request, route=None):
         if type(request) is not int:return None
         if request in CONTRACTS:
+            if request==0xE0 and route in TAIL_ROUTES:
+                return dict(buffer=0x40,output=0x50,size=0xC0-0x10*TAIL_ROUTES.index(route),caller=0x03B4A5B3)
             return CONTRACTS[request]
         if request == 0xEA and route in EA_ROUTES+(QUEUED_ROUTE,):
             return dict(buffer=0x40, output=0x54 if route=='ea-loop' else 0x50,
@@ -228,7 +235,7 @@ class ReceiveError:
         except ValueError as error:self._fail(f'invalid native query lineage: {error}')
         if ring['control']!=API_CALLERS[caller]:
             self._fail('native immediate API selector/table control ownership')
-        previous=(next((h for h in reversed(self.queued_history) if h['job_index']==index-1),None)
+        previous=(next((h for h in reversed(self.queued_history) if h.get('job_index')==index-1),None)
                   if index else self.history[13])
         if previous is None:self._fail('missing immediately preceding retired queued transport lease')
         if not index and (caller!=0x03B3EA9D or sp+0xC0!=self.history[0]['sp']+0x50):
@@ -255,7 +262,43 @@ class ReceiveError:
         return index,deepcopy(proof)
 
     def _events(self):
-        return self.queued_history if self.owner is not None and self.owner.get('route')==QUEUED_ROUTE else self.history
+        return self.queued_history if self.owner is not None and self.owner.get('route') in (QUEUED_ROUTE,*TAIL_ROUTES) else self.history
+
+    def _tail_scope(self,sp,route,*,access=False):
+        m=self.machine;u32=m.u32
+        ordinal=TAIL_ROUTES.index(route)
+        if sp!=TAIL_SP+0x10*ordinal or not self._ram(TAIL_STACK,TAIL_SIZE):self._fail('finite task1008 E0 stack extent')
+        tcb=self.owner['tcb'] if self.owner is not None and self.owner.get('route') in TAIL_ROUTES else u32(0x2D30)
+        returns=((0x4C,0x03B499F7),(0x5C,0x03B4A251),(0x6C,0x03B47757),(0xB4,0x03B80EF3)) if not ordinal else (
+                 (0x4C,0x03B4A261),(0x5C,0x03B47757),(0xA4,0x03B80EF3))
+        if (not self._ram(0x660,12) or not self._ram(0x2D30,8)
+                or (u32(0x660),u32(0x664),u32(0x668))!=(0x1A3C,50,0x40)
+                or type(tcb) is not int or not 0x1A3C<=tcb<0x26BC or (tcb-0x1A3C)%0x40
+                or not self._ram(tcb,0x40) or u32(tcb+0x18)!=TAIL_STACK
+                or u32(tcb+0x1C)!=TAIL_SIZE or u32(TAIL_STACK)!=TAIL_ENTRY
+                or any(u32(sp+o)!=v for o,v in returns)):
+            self._fail('native task1008 E0 profile/sparse initialized caller ownership')
+        if access and (u32(0x2D30)!=tcb or m.cpu.reg(10)!=TAIL_STACK or m.read(0x2D35,1)!=b'\0'):
+            self._fail('task1008 E0 access must be in its ordinary current task')
+        return tcb
+
+    def _tail_lineage(self,sp,route):
+        ordinal=TAIL_ROUTES.index(route);baseline=16+ordinal;tcb=self._tail_scope(sp,route)
+        if self.owner is not None and (self.owner.get('route')!=route
+                or type(self.owner.get('tail_index')) is not int or self.owner['tail_index']!=ordinal):
+            self._fail('active task1008 E0 route/ordinal changed')
+        if ((self.attempt_count,self.error_count,self.cleanup_count)!=(
+                baseline+(self.phase in ('busy','error')),baseline+(self.phase=='error'),baseline)
+                or len(self.history)!=14 or len(self.queued_history)!=2+ordinal+(self.phase=='error')):
+            self._fail('only two ordered task1008 E0 after exact fourteen plus two retired queries')
+        try:self._validate_history()
+        except ValueError as error:self._fail('invalid completed prefix before task1008 E0: '+str(error))
+        previous=self.queued_history[1+ordinal]
+        if (previous.get('route')!=(TAIL_ROUTES[0] if ordinal else QUEUED_ROUTE)
+                or previous.get('tail_index' if ordinal else 'job_index')!=(0 if ordinal else 1)
+                or previous.get('cleanup_epoch') is None):
+            self._fail('task1008 E0 requires its exact completed predecessor')
+        return tcb
 
     def _ram(self, address, size):
         from .machine import COPY_RANGES
@@ -336,7 +379,10 @@ class ReceiveError:
         if (type(sp) is not int or sp&3 or not self._ram(sp,0x50)
                 or not self._ram(DESCRIPTOR,0x2C)):
             self._fail('bounded native query frame/descriptor')
-        head=self.machine.read(sp,0x50)
+        if sp in (TAIL_SP,TAIL_SP+0x10):
+            head=bytearray(0x50)
+            for offset in (0x34,0x3C,0x44,0x4C):head[offset:offset+4]=self.machine.read(sp+offset,4)
+        else:head=self.machine.read(sp,0x50)
         word_head=lambda offset:int.from_bytes(head[offset:offset+4],'little')
         caller=word_head(0x34)
         route=ordinal=None
@@ -354,19 +400,34 @@ class ReceiveError:
             else:self._fail('unsupported EA consumer return')
         else:
             request=next((key for key,c in CONTRACTS.items() if c['caller']==caller),None)
+            if request==0xE0:
+                route=next((r for i,r in enumerate(TAIL_ROUTES)
+                    if (word_head(0x3C),word_head(0x4C))==((0x03B4A905,0x03B499F7) if i==0 else (0x03B4A835,0x03B4A261))),None)
         if request is None:self._fail('unsupported original count-wrapper return')
         c=self._contract(request,route)
         if not self._ram(sp,c['size']):self._fail('complete native query caller frame extent')
-        frame=self.machine.read(sp,c['size'])
+        if route in TAIL_ROUTES:
+            # The second wrapper does not initialize its caller's output on
+            # failure. Do not read that byte or normalize it into a fake value.
+            frame=bytearray(c['size'])
+            for offset in (0xC,0x10,0x14,0x18,0x1C,0x20,0x34,0x38,0x3C,0x4C):
+                frame[offset:offset+4]=self.machine.read(sp+offset,4)
+            # The dummy TX is literal0 and error discards RX. Reply scratch
+            # +41 is neither initialized nor consumed in this negative path.
+            frame[0x40:0x41]=self.machine.read(sp+0x40,1)
+            if route==TAIL_ROUTES[0]:frame[0x50:0x51]=self.machine.read(sp+0x50,1)
+        else:frame=self.machine.read(sp,c['size'])
         word=lambda offset:int.from_bytes(frame[offset:offset+4],'little')
         pointer = sp+c['buffer']+bool(advancing or self.tx_bytes)
         if (word(0x14)!=1 or word(0x18)!=pointer or word(0x1C)!=1 or word(0x20)!=1
                 or word(0xC)!=1 or word(0x10)!=1 or frame[c['buffer']]!=request):
             self._fail('original platform query caller/frame/buffer ownership')
         if request==0xE0:
-            self._position(0)
-            if (word(0x3C)!=0x03B4A905 or word(0x4C)!=0x03B48D11
-                    or word(0x38)!=sp+0x88 or frame[0x88]!=0):
+            if route in TAIL_ROUTES:self._tail_lineage(sp,route)
+            else:self._position(0)
+            if (word(0x3C)!=(0x03B4A835 if route==TAIL_ROUTES[1] else 0x03B4A905)
+                    or word(0x4C)!=(0x03B499F7 if route==TAIL_ROUTES[0] else 0x03B4A261 if route==TAIL_ROUTES[1] else 0x03B48D11)
+                    or word(0x38)!=sp+c['output'] or route!=TAIL_ROUTES[1] and frame[c['output']]!=0):
                 self._fail('original platform E0 caller/frame/output ownership')
         elif request==0xF0:
             if (word(0x24)!=sp+0x50 or word(0x44)!=0x03B4A661 or word(0x4C)!=0x03B395D3
@@ -434,6 +495,7 @@ class ReceiveError:
         if self.owner is not None and self.owner['sp']!=sp:self._fail('foreign active native stack')
         frame,record,request,route,ordinal=self._frame(sp,cleanup=cleanup,advancing=pc==0x16344)
         c=self._contract(request,route)
+        if route in TAIL_ROUTES:self._tail_scope(sp,route,access=True)
         if (self.machine.cpu.reg(4)!=DESCRIPTOR or self.machine.cpu.reg(7)!=1
                 or self.machine.cpu.reg(6)!=(BASE if pc in (0x163DA,0x163EE) else 1)
                 or self.machine.cpu.reg(5)!=(sp+c['buffer']+1 if pc==0x16344 else 0 if pc==0x1635E
@@ -479,6 +541,7 @@ class ReceiveError:
                     self.owner.update(route=route,job_index=job_index,api_caller=caller,result_pointer=sp+0x98,
                         tx_proof=proof,queued_ring=deepcopy(ring),flag_before=frame[0x80])
                 else:self.owner.update(route=route,ordinal=ordinal,platform_sp=platform_sp,tx_proof=proof)
+            if route in TAIL_ROUTES:self.owner.update(route=route,tail_index=TAIL_ROUTES.index(route),tcb=self._tail_scope(sp,route))
             self.phase='queue';return
         if pc in (0x16344,0x1635E):
             expected=request if pc==0x16344 else 0
@@ -518,6 +581,7 @@ class ReceiveError:
             started_ticks=self.pending['started_ticks'],started_epoch=self.pending['started_epoch'],
             error_ticks=self.transport.elapsed_ticks,error_epoch=self.transport.epochs,
             cleanup_ticks=None,cleanup_epoch=None,predecessor=self.owner['predecessor']))
+        if self.owner.get('route') in TAIL_ROUTES:events[-1].update({key:deepcopy(self.owner[key]) for key in TAIL_FIELDS})
         if self.owner['request']==0xEA:
             fields=QUEUED_FIELDS if self.owner['route']==QUEUED_ROUTE else EA_FIELDS
             events[-1].update({key:deepcopy(self.owner[key]) for key in fields})
@@ -547,6 +611,7 @@ class ReceiveError:
         if self.active:
             c=self._contract(self.owner.get('request'),self.owner.get('route')) if type(self.owner) is dict else None
             expected_owner={'sp','request','buffer','output','reply_before','predecessor'}
+            if type(self.owner) is dict and self.owner.get('route') in TAIL_ROUTES:expected_owner|=TAIL_FIELDS
             if type(self.owner) is dict and self.owner.get('request')==0xEA:
                 expected_owner|=QUEUED_FIELDS if self.owner.get('route')==QUEUED_ROUTE else EA_FIELDS
             if (type(self.owner) is not dict or set(self.owner)!=expected_owner
@@ -703,6 +768,33 @@ class ReceiveError:
                 or h['cleanup_epoch']>h['cleanup_ticks']):
             raise ValueError('Invalid OT756 retired native query API history')
 
+    def _tail_event(self,h,after,*,current=False):
+        integer=lambda value:type(value) is int and value>=0
+        if (type(h) is not dict or set(h)!=HISTORY_FIELDS|TAIL_FIELDS
+                or type(h.get('tail_index')) is not int or h['tail_index'] not in (0,1)
+                or h.get('route')!=TAIL_ROUTES[h['tail_index']]
+                or type(h['request']) is not int or h['request']!=0xE0
+                or not integer(h['sp']) or h['sp']!=TAIL_SP+0x10*h['tail_index']
+                or type(h['tcb']) is not int or not 0x1A3C<=h['tcb']<0x26BC or (h['tcb']-0x1A3C)%0x40
+                or type(h['queued']) is not int or h['queued']!=2 or type(h['discarded']) is not bool
+                or h['predecessor'] is not None
+                or after.get('route')!=(TAIL_ROUTES[0] if h['tail_index'] else QUEUED_ROUTE)
+                or after.get('tail_index' if h['tail_index'] else 'job_index')!=(0 if h['tail_index'] else 1)
+                or any(not integer(h[k]) for k in ('started_ticks','started_epoch','error_ticks','error_epoch'))
+                or not after['cleanup_ticks']<=h['started_ticks']<h['error_ticks']<=self.transport.elapsed_ticks
+                or not after['cleanup_epoch']<=h['started_epoch']<h['error_epoch']<=self.transport.epochs
+                or h['started_epoch']>h['started_ticks'] or h['error_epoch']>h['error_ticks']):
+            raise ValueError('Invalid finite task1008 E0 scalar lineage')
+        if current:
+            if (type(self.owner) is not dict or h['cleanup_ticks'] is not None or h['cleanup_epoch'] is not None
+                    or h['sp']!=self.owner.get('sp') or any(h[k]!=self.owner.get(k) for k in TAIL_FIELDS)
+                    or h['discarded']!=(not self.rx_tokens) or h['discarded'] and not self.error_observed):
+                raise ValueError('Invalid active task1008 E0 event')
+        elif (not h['discarded'] or not integer(h['cleanup_ticks']) or not integer(h['cleanup_epoch'])
+                or not h['error_ticks']<=h['cleanup_ticks']<=self.transport.elapsed_ticks
+                or not h['error_epoch']<=h['cleanup_epoch']<=self.transport.epochs
+                or h['cleanup_epoch']>h['cleanup_ticks']):raise ValueError('Invalid retired task1008 E0 event')
+
     def _validate_queued_history(self):
         total=max(0,self.error_count-14)
         retired=max(0,self.cleanup_count-14)
@@ -722,6 +814,12 @@ class ReceiveError:
         offset=total-len(self.queued_history)
         for index,h in enumerate(self.queued_history):
             job=offset+index
+            if type(h) is dict and h.get('route') in TAIL_ROUTES:
+                if job not in (2,3) or h.get('tail_index')!=job-2 or total>4:
+                    raise ValueError('Task1008 E0 is two bounded final supplemental queries')
+                self._tail_event(h,previous,current=self.phase=='error' and job==total-1)
+                previous=h
+                continue
             if job and index==0:previous=self.queued_first
             if type(h) is not dict or h.get('job_index')!=job:
                 raise ValueError('Invalid OT756 native query API journal index')

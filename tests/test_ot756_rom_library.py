@@ -387,7 +387,7 @@ def test_nor_array_source_uses_only_owned_virtual_byte_reads_without_storage_eff
     nor.sectors[sector] = bytes(delta)
     expected = bytes(nor.read(source+index, 1) for index in range(size))
     before_nor = nor.snapshot()
-    reads, original_read, original_machine_read = [], nor.read, machine.read
+    reads, original_read, original_machine_read = [], nor.read_array_bytes, machine.read
 
     def source_read(address, width):
         reads.append((address, width))
@@ -400,14 +400,14 @@ def test_nor_array_source_uses_only_owned_virtual_byte_reads_without_storage_eff
     def forbidden(*args, **kwargs):
         pytest.fail('read-only import attempted a NOR write, completion or persistence')
 
-    monkeypatch.setattr(nor, 'read', source_read)
+    monkeypatch.setattr(nor, 'read_array_bytes', source_read)
     for method in ('write', 'advance', '_persist'):
         monkeypatch.setattr(nor, method, forbidden)
     monkeypatch.setattr(machine, 'read', ordinary_read)
     site = enter(machine, operation, source=source, count=size//2 if operation == 'move16' else size)
     prepared = assert_success_preserves_call_state(machine, site)
     assert prepared['source'] == source and prepared['size'] == size
-    assert reads == [(source+index, 1) for index in range(size)]
+    assert reads == [(source, size)]  # Same virtual byte stream, batched host assembly.
     assert NOR_SOURCE_READ_WIDTH == 1
     assert machine.read(DESTINATION-1, size+2) == b'G' + expected + b'G'
     assert nor.snapshot() == before_nor and not nor.path.exists()
@@ -521,14 +521,14 @@ def test_nor_read_failure_cannot_publish_a_partial_destination_or_success(contro
     site = enter(machine, 'copy8', source=NOR_BASE, count=8)
     prepared = machine.rom_library.prepare(site, 2)
     before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
-    original_read = machine.flash.read
+    original_read = machine.flash.read_array_bytes
 
     def interrupted_read(address, width):
-        if address == NOR_BASE+3:
+        if address == NOR_BASE:
             raise Trap('controlled NOR source read failure')
         return original_read(address, width)
 
-    monkeypatch.setattr(machine.flash, 'read', interrupted_read)
+    monkeypatch.setattr(machine.flash, 'read_array_bytes', interrupted_read)
     with pytest.raises(Trap, match='controlled NOR source read failure'):
         machine.rom_library.apply(prepared)
     assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before

@@ -35,8 +35,15 @@ class ClockMachine:
         self.live_code.update({pc: bytes.fromhex(code) for pc, code in extra_code.items()})
         self.live_selector_code = bytes(data[0xBBAE9C:0xBBAEBA])
         self.pc, self.cpsr = 0x03BB904A, 0x33
+        # The dormant material-query router first reads the current PC.
+        # This clock fixture models no copied-service registers or ownership.
+        self.cpu = SimpleNamespace(reg=self._cpu_reg)
         self.remapped = True
         self.events = []
+
+    def _cpu_reg(self, index):
+        assert index == 15, 'Clock fixture exposes only PC for endpoint dispatch'
+        return self.pc
 
     def trace(self, *args, **kwargs):
         self.events.append((args, kwargs))

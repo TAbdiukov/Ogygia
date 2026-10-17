@@ -1,5 +1,43 @@
 # Owned source0 timer IRQ
 
+## Dual timer V2
+
+Current policy is `ot756-owned-dual-timer-source0-status-frame-packet-v2`.
+One exact due owner is selected: [deadline18](deadline-timer.md#active-v2-and-source0-selection)
+returns status4, while the existing [queued25](queued-timer.md) returns8.
+Both use the original handler, coherent virtual frame fields and a later
+positive-epoch8000 ACK. IRQ0 is owned here; neither producer directly asserts
+it. A simultaneous pair before first-status selection stays diagnostic and
+preserves both due records. A queued due arising during an18 service keeps
+its cause through that service's ACK for later native admission.
+
+For deadline18, the selected immutable program survives native17540 collector
+clears and native disable/reprogram stores. Final ACK requires the original
+expired node cleared/unlinked and acknowledges only that retained generation.
+The host performs no native record/list/callback/task write. Mixed retired
+history retains typed counter kind/generation scalars and never reopens old
+frames or records. Original source1/source0 native body work and source19
+scheduling remain separately observed, not supplied by the endpoint.
+
+Core selected validation has38 PASS/0skip on the fingerprint documented in
+[deadline18](deadline-timer.md#active-v2-and-source0-selection). The new
+original-reset checkpoint reaches generation396 with the prior queued25
+service retained as kind`queued25`, but no deadline18 service. Later restored
+resume001 observes original active18 programming for frame407; resume004 ends
+at frame406 before that deadline. Native18 expiry/collector/ACK remain
+NOT_OBSERVED. All10 new active/collector controlled cases pass; the separate
+aged-history fixture failure/one-case repair is preserved in [deadline18](deadline-timer.md#active-v2-and-source0-selection).
+No Home/No-SIM or full-suite result follows. The historical V1 results below keep their original
+fingerprints and scopes.
+
+Latest serial-v7 resume001 ends at frame407 with modeled deadline due2 and
+source0 phase`due`/kind`deadline18`/counter_generation2, handlerNone. The cause
+is retained, but the native18 handler STATUS/collector/final ACK remain
+**NOT_OBSERVED** because a task1008 mode80 timestamp read has stopped the guest.
+This scalar transition must not be reported as native18 service or a task wake.
+
+## Historical queued25-only V1 contract
+
 **412 selected checks PASS; native039 source0 service NOT_OBSERVED.**
 `ot756.source0_timer.Source0TimerIRQ` uses policy
 `ot756-owned-queued25-source0-status-frame-packet-v1`. It accepts only one due

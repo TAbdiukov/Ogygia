@@ -7,6 +7,7 @@ SP/LR and does not inject a vector, handler, queue record or exception return.
 The original producer's POP may return to the *already present* native LR; the
 test stops before executing that unrelated instruction. This is not M3/Home.
 """
+from collections import deque
 from copy import deepcopy
 import pytest
 from unicorn import UC_HOOK_CODE
@@ -82,8 +83,19 @@ def test_original_source19_producer_vectors_and_returns_with_native_banked_frame
     capture = {}
     events = []
     phase = {'resumed': False, 'returned': False}
+    # Reference the backend's actual pre-instruction state across the complete
+    # original IRQ entry/dispatcher/exception-return path, independently of
+    # the model's width-aware history label. Existing bank/frame assertions
+    # below remain the architectural oracle.
+    history_reference = deque(machine.recent_instructions, maxlen=32)
 
     def observe(uc, address, width, data):
+        if machine.pending is None:
+            cpsr = uc.reg_read(UC_ARM_REG_CPSR)
+            history_reference.append(dict(address=address, width=width,
+                state='Thumb' if cpsr & 32 else 'ARM'))
+            assert list(machine.recent_instructions) == list(history_reference)
+            assert width != 2 or cpsr & 32
         if address == REQUEST:
             assert width == 2 and machine.cpu.reg(0) == 2
             assert irq.causes == 0 and irq.depth == 0

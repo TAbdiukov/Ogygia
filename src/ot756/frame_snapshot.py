@@ -215,8 +215,13 @@ class Source1FrameSnapshot:
                     and context['state']=='Thumb' and context['mode']==0x13):
                 from .source0_timer import Source0TimerIRQ
                 peer=getattr(self.machine.board,'source0_timer',None)
-                if (type(peer) is not Source0TimerIRQ or peer.machine is not self.machine
-                        or not peer.owns_timestamp_low()):
+                source0_owned=(type(peer) is Source0TimerIRQ and peer.machine is self.machine
+                               and peer.owns_timestamp_low())
+                from .log_timestamp import LogFrameTimestamp
+                log=getattr(self.machine.board,'log_timestamp',None)
+                log_owned=(type(log) is LogFrameTimestamp and log.machine is self.machine
+                           and log.owns_timestamp_low())
+                if not (source0_owned or log_owned):
                     self._fail('unretired or unowned low read cannot resume a consumed native LDRH')
             if self.pending is not None:
                 self._code()

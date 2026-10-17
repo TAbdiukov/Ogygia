@@ -9,9 +9,9 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
-from . import copied_data, directory_prefix, hash_tail
+from . import copied_data, directory_prefix, hash_tail, task1002_hash_tail, fixed_global_fill, fixed_module_copy
 
-POLICY = 'ot756-memory-imports-owned-directory-prefix-v8'
+POLICY = 'ot756-memory-imports-owned-task1002-hash-tail-v9'
 # Virtual source-read policy only: the missing imported instructions do not
 # establish physical NOR access widths. Byte reads preserve arbitrary extents
 # and every byte remains owned by NorFlash's ARRAY/transaction semantics.
@@ -79,6 +79,23 @@ class RomLibrary:
         from .machine import COPY_RANGES, ROM_BASE, ROM_OFFSET, ROM_SIZE
         if ROM_BASE <= address and address + size <= ROM_BASE + ROM_SIZE:
             offset = address - ROM_BASE + ROM_OFFSET
+        elif 0x02EC0000 <= address < address+size <= 0x03000000:
+            # Protected lower code has a real idle-ARRAY owner and canonical
+            # execute view. This is code identity, never a generic caller ABI.
+            from .flash_execute import FlashExecute
+            view = getattr(self.machine, 'flash_execute', None)
+            if (type(view) is not FlashExecute or view.machine is not self.machine
+                    or view._mapped_flash is not self.nor or view.flash is not self.nor
+                    or view._canonical is not self.nor._baseline
+                    or view._pending or view._ram_pending or view._crossing or view._retry is not None):
+                self._fail('protected original-code execute/backing ownership')
+            self._image()
+            view._idle()
+            self._nor(address, size)
+            offset = address - 0x02800000
+            expected = self.machine.firmware.data[offset:offset+size]
+            if self.nor.read_array_bytes(address, size) != expected:
+                self._fail('protected original-code committed ARRAY bytes changed')
         else:
             match = next(((destination, source) for destination, source, length in COPY_RANGES
                           if destination <= address and address + size <= destination + length), None)
@@ -187,6 +204,10 @@ class RomLibrary:
         if operation == 'copy8' and caller == PAIR_ZERO_CALLER:
             return self._pair_initial_copy(destination, source, count, sp)
         if caller == hash_tail.CALLER:
+            # Separate fixed-object ownership; an invalid owner never falls back.
+            if destination == task1002_hash_tail.BLOCK:
+                return task1002_hash_tail.validate(
+                    self, operation, destination, source, count, sp)
             return hash_tail.validate(self, operation, destination, source, count, sp)
         if caller == directory_prefix.CALLER:
             return directory_prefix.validate(self, operation, destination, source, count, sp)
@@ -313,18 +334,30 @@ class RomLibrary:
         if not lr & 1:
             self._fail('only evidenced Thumb BL callers are supported')
         caller = (lr & ~1) - 4
+        fixed_fill = operation == 'fill8' and caller in fixed_global_fill.CALLERS
+        fixed_copy = operation == 'copy8' and caller == fixed_module_copy.CALLER
+        owned_lower = fixed_fill or fixed_copy
+        if 0x02EC0000 <= caller < 0x03000000 and not owned_lower:
+            self._fail('protected lower import caller lacks a bounded native contract')
+        call_bridge = fixed_global_fill.BRIDGE if fixed_fill else fixed_module_copy.BRIDGE if fixed_copy else bridge
+        if owned_lower:
+            self._original(call_bridge, 16)
         call = self._original(caller, 4)
         first, second = int.from_bytes(call[:2], 'little'), int.from_bytes(call[2:], 'little')
         displacement = ((first & 0x7FF) << 12) | ((second & 0x7FF) << 1)
         if first & 0x400:
             displacement -= 1 << 23
         if (first & 0xF800 != 0xF000 or second & 0xF800 != 0xF800
-                or caller + 4 + displacement not in (bridge, address - 2)):
+                or caller + 4 + displacement not in ((call_bridge,) if owned_lower else (bridge, address - 2))):
             self._fail(f'original caller/return does not call this import at {caller:#x}')
         if sp & 3:
             self._fail('unaligned native stack')
         self._ram(sp, 4, 'stack')
         destination, source, count = (cpu.reg(n) for n in range(3))
+        if fixed_fill:
+            fixed_global_fill.validate(self, operation, caller, destination, source, count, sp)
+        if fixed_copy:
+            fixed_module_copy.validate(self, operation, destination, source, count, sp)
         if not count:
             self._table_copy(operation, caller, destination, source, count, sp)
         size = count * (2 if operation == 'move16' else 1)
@@ -379,8 +412,10 @@ class RomLibrary:
                 # Never use the CPU's host-side raw MMIO backing for array data.
                 # The source is a read-only service transaction; it cannot change
                 # commands, advance busy work, acknowledge status or persist data.
-                data = bytes(self.nor.read(source + offset, NOR_SOURCE_READ_WIDTH)
-                             for offset in range(size))
+                # _nor was revalidated by prepare immediately above. The
+                # paused import can assemble those exact committed bytes in
+                # sector spans; it does not widen the virtual bus transaction.
+                data = self.nor.read_array_bytes(source, size)
             else:
                 data = machine.read(source, size)
             machine.memory.write_code(prepared['destination'], data)
@@ -413,6 +448,7 @@ class RomLibrary:
                         record['caller'] == ZERO_COPY_CALLER and record['source'] == 0xFFFFFFFF
                         or record['caller'] == PAIR_ZERO_CALLER and record['source'] == 0
                         or hash_tail.valid_history(record)
+                        or task1002_hash_tail.valid_history(record)
                         or directory_prefix.valid_history(record)
                         or record['caller'] == INSERT_COPY_CALLER and record['destination'] == record['source']+4
                         or record['caller'] == DELETE_COPY_CALLER and record['source'] == record['destination']+4))

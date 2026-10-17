@@ -1,0 +1,181 @@
+# OT-756 host performance
+
+## Status and scope
+
+The implemented changes reduce host observation work while retaining original
+guest instructions, bus transactions and the existing virtual timing policy.
+An original-reset comparison reaches the native `KERNEL_ENTRY` boundary with
+identical complete state in all four variants. This is early-boot evidence,
+not a whole-boot speed or display-FPS result. No timer misconfiguration,
+physical clock rate or MHz value has been established.
+
+## Implemented changes
+
+The OT-756 machine now selects the shared native-hook provider with
+`native_hooks='auto'`. When the existing compatible helper is available, it
+filters ordinary aligned reads and inactive instruction-boundary work before
+entering Python, and records block history natively. Otherwise it retains the
+Python fallback. The model's original instruction hook, protected-NOR guards
+and command repair/retry rules remain active. This does not enable OT-715's
+exact-PC polling, odd-load or repeated-store permissions, nor its elapsed-time
+pacing; those require their own device contracts.
+
+IRQ arbitration still occurs at every original instruction boundary. A cheap
+check for an open inhibit gate and an unmasked pending cause now precedes the
+CPSR read. When no eligible source can exist, this avoids an unnecessary
+backend register read. Pending sources still use the original CPSR.I test;
+CPSR.F does not mask IRQ. Instruction histories and work counters retain the
+same entries.
+
+History labels now use the ARMv4T instruction-size contract: a two-byte
+instruction is Thumb. Four-byte Thumb BL and unknown widths still read live
+CPSR, as do eligible IRQ and device guards. This avoids one unused backend
+query per admitted two-byte history entry. Fifteen focused cases pass on
+fingerprint `33f6e8f3a425ddd3ce8efe638adeeef57e94617f3a93dc4458a3f178f372e41a`.
+They include an independent backend-state oracle across original ARM BX/Thumb
+BL, actual source1 vector entry and full source19 exception return, including
+banked frames and CPSR.F-masked IRQ delivery.
+
+The separate synthetic Thumb-loop benchmark runs300,000 instructions per
+trial in previous/current/current/previous order. Median host time falls from
+1.303 to0.5804 seconds, about2.24×, with equal complete architectural, memory,
+device, history, work and time state. This deliberately synthetic loop is
+neither original boot nor native FPS; it isolates history-query cost. The
+model-owned report is
+`artifacts/devices/alcatel-ot756/thumb-history-host-ab-001/result.json`.
+
+The OT-756 LCD controller avoids assigning a raw cell again when both its
+sample and source-format tag are unchanged. Every native wire write still
+advances the cursor and updates its pixel, wire and diagnostic counts.
+Previously unknown zero remains new coverage. A complete validated plane can
+reuse immutable normalized RGB bytes; changed samples/formats or projection
+invalidation clear that host cache. An incomplete packed pair still withholds
+the image. The model state adapter excludes the cache and rebuilds it after
+loading the returned replacement machine; native GRAM data remain authoritative.
+
+## Measurements
+
+The clean early-boot benchmark uses four independent original resets, the same
+profile, work budget and board-time policy, no Trace or detailed observer, and
+the existing native `KERNEL_ENTRY` stop. Construction and state hashing are
+outside the measured run interval.
+
+| Hook provider / IRQ check | Host run seconds |
+| --- | ---: |
+| Python / original | 3.1416763 |
+| Python / quiet-source precheck | 2.3361020 |
+| Auto-native / original | 2.6874088 |
+| Auto-native / quiet-source precheck | 1.8680034 |
+
+All four results have semantic hash
+`6f38629d8b72ef5057900f3ec9de4c4f8df5a173c2cdc0239a9812d6cb2d0d23`.
+The comparison covers all ARM register banks and CP15, CPU compatibility data,
+the typed device graph and data blobs, every backed memory region, histories,
+milestones, work counters and board time. No MMIO aperture is bulk-read. The
+combined change is about **1.68× faster on this early path**, from one ordered
+trial. Repeated trials and later IRQ/rendering intervals are needed for broader
+speed estimates. The result is retained at
+`artifacts/shared/ot756-port/hotpath-kernel-ab-001/result.json`.
+
+The separate LCD benchmark uses synthetic host metadata and no guest CPU. Its
+three alternating samples compare equal complete logical/wire state and RGB
+output. Duplicate wire processing changes from a 0.1202-second median to
+0.1145 seconds, about 5%; that small difference is noisy. Twenty repeated
+normalizations of the same complete plane change from 0.2903 seconds to
+18.5 microseconds using the cache. Duplicate writes plus projection are about
+1.265× faster in that workload. These are component costs, not native FPS.
+The model-owned result is
+`artifacts/devices/alcatel-ot756/hle-investigation/lcd-host-performance/host-benchmark-001.json`.
+
+Native M4 observation001 wrote 20,480 pixels into 20,480 previously unknown
+cells, with no projection invalidation, before its strict property-read stop.
+Each cell was written exactly once: an unchanged-pixel skip could not have
+helped that run. The normal headless capture requests one final projection.
+Repeated host snapshots or a later live display have a different workload.
+
+## Validation and limits
+
+The subsequent NOR changes retain the existing bus and storage policies.
+An already guarded, paused memory import assembles committed idle-ARRAY bytes
+in sector slices instead of calling the byte reader repeatedly. It still
+rejects command phases, status mode, pending work, changed ownership and foreign
+transactions before publishing any destination bytes. Native physical accesses
+keep their original widths. Protected instruction fetches still check actual
+opcode bytes and idle backing; their successful checks now read only CPSR,
+avoiding unused PC/LR/SP queries and a context dictionary. Failure diagnostics
+still obtain the complete context. Command-write restoration and retry paths
+are unchanged.
+
+`m4-nor-performance-focused-001` passes **120 checks, zero failures/skips** on
+fingerprint `fcb1e6564bc75e49772a12033fdf411316ce2f40fc8710d5e3aa440b71a43ad9`.
+It includes56 new batching/fetch checks,20 retained import cases,18 protected
+store/fetch/state cases and26 unchanged OT-715 FlashBus supporting cases.
+Two existing spies target the new helper boundary; their byte, CPU, history,
+storage and failure assertions remain, with two additional tests for failure
+after an earlier valid sector slice. This is focused verification, not G1.
+
+A separate host-only benchmark loads completed NOR deltas from native004 and
+compares three alternating trials with the previous byte-reader oracle:
+
+| Paused ARRAY workload | Byte-loop median | Sector-span median |
+| --- | ---: | ---: |
+| Native factory record,1,523 bytes | 0.974 ms | 0.0065 ms |
+| Crossing committed sectors,262,163 bytes | 199.5 ms | 0.0796 ms |
+| One MiB | 814.9 ms | 0.6177 ms |
+
+Every byte digest and complete NOR state agrees; storage remains unchanged.
+No CPU, guest instructions, time or persistence operations run in this
+benchmark. Its large helper speedup does not quantify native FPS or explain
+the entire boot delay. The result is
+`artifacts/devices/alcatel-ot756/nor-array-host-benchmark-001.json`.
+
+OT-715's native ARRAY-read filter was inspected. Applying it directly would
+skip OT-756 transaction records and backing-tamper checks, so that larger
+optimization remains deferred. Ordinary exact-PC observer hooks are retained:
+the separate early-kernel experiment measured2.2379 seconds with63 ordinary
+hooks versus3.3964 seconds with the shared sparse filter, with equal complete
+state. One ordered trial establishes no whole-boot attribution. Its result is
+`artifacts/devices/alcatel-ot756/sparse-observer-kernel-ab-001/result.json`.
+
+`m4-host-performance-focused-001` records **73 passed, zero failed, zero skipped**
+on unchanged executable/test fingerprint
+`851e4c30362fa34e27e16e2b59cbc1dec61b040394b495fdc2fed2fb03a18cc1`.
+The selection includes eight LCD/cache checks, seven counted-CPSR host mocks,
+30 existing property-input checks, original LCD fixtures, partial/packed GRAM
+archive continuations, native source19/FIQ-masked IRQ cases, source0 input
+archives, protected-NOR repair/finally cases and shared native-hook/exception
+contracts. The mocks construct no CPU; the native and archive fixtures supply
+separate evidence. The exact command, roster and source hashes are retained in
+`artifacts/shared/ot756-port/m4-host-performance-focused-001.json` and its XML/log.
+This is selected validation, not a full regression run. The full-regression
+gate was deferred at that historical focused closure. The current
+[day-wrap G1 closure](day-wrap.md#one-requested-full-suite-gate) preserves
+full002's one failure and unchanged-code isolated PASS; full003 was stopped
+for a deterministic LG Composer validator repair. Final80 host checks pass;
+full004 was stopped at the user's explicit request to skip testing and commit.
+G1 remains NOT_PASSED. These changes alone establish no new native milestone.
+
+Source1's [virtual periodic clock](frame-clock.md) counts periods of 1,024 raw
+board ticks. At the diagnostic profile's 32 ticks per normal run opportunity,
+that is 32 opportunities per period. HLE/IRQ boundaries can shorten the number
+of guest instructions in an opportunity. Source1 frames therefore do not mean
+LCD updates or host seconds. No quantum, tick increment, period, IRQ deadline
+or host catch-up policy was changed for performance.
+
+Native property continuation002 took 267.6 host seconds, but overlapped GPU
+work and used a different, narrow observer. It is not a clean performance
+baseline. The older investigation observer's per-instruction dispatch and
+trace bookkeeping are also separate from the model's runtime cost. A later
+matched, quiet continuation can measure remaining host costs without changing
+guest timing. A first-boot save-state continuation must be labelled as such;
+native No-SIM rendering or Home requires its own original-firmware evidence.
+
+## Evidence and ownership
+
+The implementations are [the model instruction hook](../../../src/ot756/machine.py),
+[LCD controller](../../../src/ot756/lcd.py) and
+[state adapter](../../../src/ot756/state.py). The performance-specific checks are
+[IRQ precheck mocks](../../../tests/test_ot756_instruction_irq_precheck.py) and
+[LCD projection-cache checks](../../../tests/test_ot756_lcd_projection_cache.py).
+Phone-specific constants, source formats and unchanged-pixel rules remain
+OT-756-owned. The shared native helper supplies execution infrastructure only.
