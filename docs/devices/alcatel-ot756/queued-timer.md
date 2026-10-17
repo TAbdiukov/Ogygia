@@ -1,0 +1,186 @@
+# Queued25 frame-grid counter
+
+## Active v2: scoped contract and native programming
+
+**412 selected checks PASS; native039 programming PASS; M3 PARTIAL.** The active policy is
+`ot756-source1-inclusive-framegrid-queued25-counter-v2`. The historical
+disabled-v1 evidence below remains pinned to FP9642…/201 selected passes and
+native038; none is a test or reset-run pass for the new active behavior.
+
+**CONFIRMED — BINARY / native038 candidate:** active halfwords are written by
+original1BD0E/1BD16 through the same source1 caller/frame as the disabled pair.
+The accepted context additionally binds head geometry within43 native32-byte
+slots`[0x58E8,0x5E48)`, handle/index/allocation byte, native controller cache,
+and full original source r6. Native slot initialization/allocation/free code
+identities are separate from scalar controller addresses. Original038 showed
+head58E8/count9/prior10 but stopped before accepting that low store.
+
+**TENTATIVE — virtual timing:** loaded L is`max(prior_delta-1,0)` with
+`0 <= L <= 0x1FFFFFF`. At the high-half commit, retain the source1 arm and
+current frame grid F. Duration is inclusive`L+1` frames; due_frame is`F+L+1`
+and due_ticks is`arm_ticks + due_frame*1024`. Neither read nor write creates
+time. A getter latches`max(0,due_frame-sampled_frame-1)` at its low read and
+retains both halves across later epochs. This is explicit virtual policy,
+not physical calibration or a new reset value.
+
+The counter latches one scalar due generation; it does not assert an IRQ.
+Only [Source0TimerIRQ](source0-timer.md) owns line0 and may acknowledge that
+exact event after its native final poll. Reprogramming before due replaces the
+owned program. Reprogramming/disable after an unacknowledged due, expiry during
+a staged reprogram, unknown active callers and unsupported nested IRQ ownership
+remain strict diagnostics. No host node edit, callback, queue/task call or
+guest RAM write substitutes for original timer work.
+
+Typed active packets retain exact native CPU continuation sites and live
+frame/slot/controller ownership until the second half. A real Core STRH keeps
+its exact Board lease. Completed scalar program/history survives guest frame
+reuse; archived counts, sample times and acknowledgement provenance must agree
+with the retained clock/peer. Unretired host half callbacks cannot be restored
+to repeat consumed operations. Old policies reject before live adoption.
+
+Combined `queued-source0-v2-focused-001` passes **70/0FAIL/0SKIP**,103.64s,
+on unchanged fingerprint
+`a75c1b9dda90a7a049f99afa750dcde1d2b66c7d3556fcb29a60148c34d9e107`:
+33 active-counter checks and37 source0 checks. They use controlled native
+fragments and explicit synthetic task/controller prerequisites; their result
+does not establish reset-route expiry or wake. Retained
+`queued-source0-v2-risk-002` passes **320/0FAIL/0SKIP**,513.02s, on the same
+fingerprint; its eight-file roster is disjoint from the focused70, giving
+**390 current OT756 selected passes across two runs**. A disjoint22 shared/
+existing-device synthetic IRQ checks pass1.41s on the same tree, giving412
+selected passes; they are not existing-device firmware boots. Native039 starts from
+original reset with only the completed038 NOR seed, not CPU or RAM state.
+The seed SHA-256 is
+`5daee8c0c9b5a98af3820eba32d1b114100bcb72093dc197614ebf4453be9a28`;
+the opted-in P1024/ticks32/quantum1000/max40000 profile is unchanged.
+Five passive boundaries observe original low9/high0 stores and updater POP
+1BD18→16EE6 with SP3C2D0→3C2E0. All code identities and both applicable store
+predecessors match. Owned head58E8/handle0100 retains prior10/loaded9 and an
+inclusive10-frame program: commit frame387/ticks1021088, due frame397/
+ticks1031296. Finalticks1021120 precede due; dueNone/source0generation0 is no
+expiry or wake proof.
+
+Whole039 **FAILS exit1** at subsequent halfword write06000800=0080,
+PC03B429EE/LR16EEB/SP3C2D8/CPSR33. No source0 handler or final source1 poll/
+POP for generation387 is observed. No callback/task wake or complete M3
+acceptance follows. Full regressions remain deferred and
+the user requires milestones for the next four commits; the038 endpoint audit
+is preserved and no such commit has been used.
+
+## Historical known-disabled v1 contract
+
+**201 selected checks PASS; native038 disabled-pair/readback PASS; M3 PARTIAL.** Model-owned
+`ot756.queued_timer.QueuedTimerCounter` (`Board.queued_timer`) owns only native
+source1 empty-list disabled stores and later readback of its own completed
+pair. Policy is`ot756-source1-known-disabled-queued25-pair-v1`. It does not
+initialize an empty list's read value, count down, advance time, assert source0
+or any other cause, call callbacks, write guest RAM or modify scheduling.
+The [18-bit deadline pair](deadline-timer.md) is independent.
+
+## Original route and distinct fields
+
+**CONFIRMED — BINARY:** source1 BL16EE2 enters copied updater1BCDC with
+LR16EE7/SP3C2D0, Thumb/SVC, active IRQ/current TCB and gate depth0. Complete
+code/pools`[0x1BCDC,0x1BD40)` are backed by raw`[0xFDB238,0xFDB29C)`.
+Helper`[0x16ECC,0x16F68)` is separately backed by`[0xFD6428,0xFD64C4)`.
+The code and pools retain their original identities after native copy/remap;
+the ranges do not authorize other callers or timer apertures.
+
+The16-byte pushed frame binds native source1 bases/saved return, preserving
+opaque saved r6, plus the following parent helper words. The existing clock
+independently owns the outer handler/interrupted frame and current TCB. The
+consumed controller03169D40 must be head0/dirty0. Before empty-branch stores,
+native cancellation byte0 and cache sentinel01FFFFFF must already have been
+published. No slot is dereferenced with head0; no synthetic allocation or task
+is fabricated. Unconsumed pending bytes are not frozen as extra zeros.
+
+## Write, known readback and lifecycle
+
+**TENTATIVE — virtual backing:** initial`completed=None` supplies no read value.
+Exact native low0 at1BD1E→0600601C stages a typed owner; high8000 at1BD20→
+06006020 revalidates and commits known backing0/8000. Full original source/
+base registers and exact halfword bus values are checked. Core writes retain
+only their exact typed Board halfword transaction; foreign tuples reject and
+the common lease is never cleared. Reads/state validation require no tuple.
+
+Only after a completed pair may getter1BD24 then1BD26 return0 then8000. Its
+typed low-read packet retains the original clock generation/TCB/frame/consumed
+controller across epochs and checks the original low result before high.
+Readback uses stored backing, not a generic ready value or initial reset
+assumption. Original instructions mask high to nine bits and change controller
+cache from01FFFFFF to0; the getter does not consume the old cache, so repeated
+known readback must not require that expired sentinel. The endpoint never
+writes that cache.
+
+Pending save/load requires actual adjacent instruction retirement: low-store
+post-PC1BD20 or low-read post-PC1BD26; high callbacks still at their unretired
+PCs reject. Native post-high results at1BD22/1BD28 remain typed. Completed
+backing and bounded32 scalar records release stack/controller ownership;
+validation must not reopen reused RAM. Reset removes backing, and policy
+mismatch must reject before adopting a live session.
+
+## Validation pending and unknowns
+
+Promoted source and33 new checks are frozen with the independent18-bit pair
+at fingerprint`9642de663ff6f8f45d2459ba18920b9bf5948bdc3b3a26cbb54b7f8b67c9c127`.
+Source SHA-256 is`b91decdf0b5a5aa9f1313e4cb4e6c94861ae140e0f0d2882f08008f4766413b1`;
+test SHA-256 is`09ab6aac018a681cb3c6a81c8a8eeb49d3d01ef4e8ff4d2a6a93b7c40166990b`.
+Combined `disabled-timers-v1-focused-001` passes **66/0FAIL/0SKIP**,49.96s,
+with33 queued25/33 deadline18 checks. The source1 task/controller inputs are
+synthetic. Original empty-updater/getter fixtures construct poisoned frames,
+publish their own cancellation/dirty/cache fields, execute both pairs and POP,
+and resume real adjacent archives without CPU repair; these are controlled
+fragments, not reset runs. Retained135 checks pass113.80s/0SKIP on the same
+tree; the two disjoint rosters give201 current selected passes. Native038 uses
+the same period1024/ticks32/quantum1000 and a larger40,000-quanta work budget.
+Native037 remains historical evidence stopping in the separate18-bit routine
+before this caller. Physical disabled/count/read/ACK behavior, clock ratios
+and source0 delivery remain UNKNOWN. No complete source1 handler, timer expiry,
+callback/task wake, startup release/Home/settings or full-regression/current
+packaging acceptance is inferred from a proposed pair or an initially empty list.
+
+## Original-reset038: disabled backing, readback and active-write stop
+
+Fresh reset first executes native empty low0/high8000, native controller
+sentinel publication and updater POP to16EE6. The next generation executes
+known low0/high8000 readback, original high mask/cache0 store and updater POP.
+Those first-generation write and second-generation getter predecessor/source
+joins match. Final endpoint counters are writes1/reads383/pendingNone, with
+both backing words unchanged; its last32 retired records remain in the journal.
+No initial read value is invented. The source1 clock records384 final-status
+transactions out of385 generations; original POP16E60→214 is independently
+captured for two bounded generations. These are handler returns, not task-wake
+or timer-expiry proof.
+
+Whole038 **FAILS exit1** before accepting the first active low write601C=9:
+PC`0x1BD0E`, LR`0x16EE7`, SP`0x3C2D0`, CPSR`0x33` (Thumb/SVC),
+r0=head58E8/r1=9/r2=06006020/r3=06006000/r4=03169D40/r5=8000/r6=10,
+r8=3C2FC/r10=0314E948. The stopped raw controller68B/head-slot32B snapshot
+contains slot handle0100/callback03CD66CB. This is bounded byte/slot geometry,
+not allocation, list ownership, callback execution or active-countdown proof.
+The disabled backing remains intact and supplies no fallback for value9.
+
+Work31,839 returned quanta/31,847,000 requested/11,181,763 instruction entries;
+memory imports23,411calls/978,497bytes. All2,772 detailed events fit below4,096,
+with zero observer errors. Source1 detail cap64 is reached; four later shortcut
+predecessor mismatches remain preserved, so no all-stages-match claim follows.
+Repeating trace events contain100 samples each, fewer than the final384/383
+counters; journals retain32 records, not all operations. IRQentries385,
+NORcompleted144/pendingNone/deltaTRUE and unchanged logo are not settings or
+cold-restart verification. Archived observer SHA-256 is
+`c807479e56b121747886373a6d8c534d4a3ef0401b1da419f2dca1d66d145707`.
+M3 stays partial. No source0 expiry/callback/causal wake, startup release/Home
+or milestone acceptance follows; full regressions/current packaging remain deferred/not run.
+
+## Original-reset041: generation2 expiry acknowledged
+
+On the later cbb5e0c2… tree, native low9/high0/POP creates generation2 at
+frame387 with duration10/dueframe397. Source0's exact native final8000 poll
+acknowledges it; final queued due isNone, acknowledged_generation2. Detailed
+source19/waiter/pending-dispatch/restore/resume/callback/free/poll joins are
+observed separately in [native041](native-contexts.md#original-reset-observation-041).
+Final writes2/reads395 are bounded scalar totals, not395 detailed traces.
+The endpoint itself still asserts no IRQ or task action. Whole041 FAILS at a
+later frame-snapshot caller, while complete M3/current supporting contracts and
+Home/settings remain pending. Earlier201/412 results retain their historical
+fingerprints; current command80 validation is127 selected checks.

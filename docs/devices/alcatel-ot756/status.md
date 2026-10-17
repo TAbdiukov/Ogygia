@@ -12,8 +12,8 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL | Independent035 passes nine native mailbox stages then BUDGET_EXHAUSTED at zero-flag wait. Separate opt-in037 completes original source1 high/low frame input, native cache/flag stores and wrapper return, then FAILS at strict6006014=0 write. No final ACK poll, full handler return or causal task wake. Default clock remains disabled; startup barriers remain incomplete. |
-| G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains unproved. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
+| M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
+| G1 | DEFERRED / NOT PASSED | M2/M3 scoped acceptance passes under named policies. The user postponed full regressions; G1 has not passed. Current selected evidence and older fingerprints remain separately attributed. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
@@ -21,7 +21,146 @@ captures or saved phone data belong in commits.
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Source1 frame snapshot and original-reset037
+## M3 acceptance: production native043 plus supporting contracts
+
+Fresh writable NOR/original CPU reset043 passes the production`native-m3`
+scenario and all eight native criteria on unchanged fingerprint
+`f75f6da54961f7c943d97230f3c98ec306eb21d9f722f4eef2961f54d37f6112`.
+It uses the explicit P1024/ticks32/Q1000/max40000 profile, without a NOR seed
+or CPU/RAM state. Original source0 generation2 expiry reaches source19's exact
+1003 waiter, pending direct selection, saved-frame restore/resume/next,
+relative work/head-delta0/callback/free and1002 poll exit. Actual architectural
+IRQ return and its next instruction are separately verified.
+
+The diagnostic stop is pre-instruction03CD673C/LR03B5D635/SP0314F580/
+CPSR20000033. The scenario passes with exit0/result`native_m3_observed`;
+the ordinary manifest records STOPPED/exit0 at the host diagnostic boundary,
+and guest completion/result/status remain unset. The stop changes
+no CPU/RAM/milestone or timer state; the existing run opportunity advances
+once from ticks1029152 to1029184. Work32,162returnedQ/32,170,000requested/
+11,494,236entries;1,396 detailed records/zero errors/124 background omissions.
+All43 created tasks enter plus next;53 scalar resumes/46 retained details,
+96 switches; NOR144completed/noPending remains boot-metadata scope.
+
+M3 acceptance combines the live native PASS with20 supporting cases at31e56b38…
+whose hardware/test closure is unchanged except the collector and its host
+test. The99 current host/tool cases pass separately on f75f6da5… . No119-case
+current-tree execution or historical412/127 rerun is claimed. See
+[the native-M3 guide](native-m3.md) for profile, joins, statuses and limits.
+Full G1 regression stays deferred; Home/M4 completion, settings and current
+packaging remain unproved. Historical040/041/042 outcomes remain intact.
+
+## Historical production native-M3 attempt042
+
+The [production scenario](native-m3.md) has93 host/tool PASS16.24s plus20
+disjoint supporting IRQ/timer contracts PASS99.11s, on unchanged fingerprint
+`31e56b38aced8051920c22f192475d6f8bffa8b9b96df05c166b82baf43683fe`.
+Fresh writable NOR/original CPU reset uses the explicit P1024/ticks32/Q1000
+profile, without CPU/RAM restoration or the earlier seed.
+
+Whole042 and scenario **FAIL exit1**. Ten getter returns at16EE6/previous1BD30
+are wrongly labelled program returns/expected1BD18. The strict classifier
+rejects record1335; the journal is preserved with `stop=None`. The actual
+first program return is valid, and all28 timer/worker route stages plus native
+architectural IRQ-return candidate/entered/next records are present. They are
+observations, not a retroactive PASS. A dedicated head-delta-zero witness is
+also missing because of a collector register mismatch. A fresh043 run must
+validate both repairs.
+All1,405 records fit below4096;124 background omissions/zero observer_errors.
+The ordinary guest later stops at06006004, PC03B72062/LR03B5CFB5/SP0314F538/
+CPSR40000033. Work32,162returnedQ/32,170,000requested/11,494,542entries;
+NOR144complete/noPending. At this historical checkpoint, completeM3/Home/settings remained unpassed, full
+regressions deferred and the milestone-only commit rule remains in force.
+
+## Source1 command and native timer-worker chain:041
+
+The [command80 endpoint](frame-power.md) has42 focused PASS29.09s plus85
+disjoint selected risk PASS69.27s, unchanged executable/test fingerprint
+`cbb5e0c236359fa2f6e4626cd558dcafe24960f3530264d50d381d3a284159ae`.
+Historical039's412 checks are not added to these127 current checks.
+Observation040 remains STOPPED/INSTRUMENTATION_FAILURE with unknown guest CPU
+and exit status; its passive emitter collision is not a firmware failure.
+
+Separate041 resets the original CPU using only completed038 NOR deltas, the
+same P1024/ticks32/quantum1000/max40000 profile, and no CPU/RAM state. Eleven
+command-route points independently observe flag14→4, gate1, STRH80, native
+delay(0x40,0), gate0 and POP16EEA. Queued generation2 then expires at frame397.
+Source0 status8/coherent header/notification/final8000/POP214 and source19's
+type2 event1 record lead to the exact1003 waiter/TCB1DBC being admitted, restored
+and resumed plus next instruction. Native relative work invokes CD66CB,
+publishes flag1, frees head58E8/handle0100, and1002 leaves its poll.
+
+This is **scoped native timer-worker-chain evidence**, with two preserved
+observer return-site predecessor mistakes; it is not full architectural IRQ
+return capture or complete M3 acceptance. All43 created TCBs enter plus next;
+53 noninitial resumes across35 contexts/96 switches/69 direct publications+
+one pending publication/84 queue links/42 creator returns. All2,928 detailed
+events fit below4096 with zero observer_errors. Work32,233returnedQ/
+32,241,000requested/11,546,902entries; imports23,424/978,550bytes.
+Source1 serviced397/generation397; source0 serviced1/generation2; NOR154
+completed/noPending/delta,11 request retirements and unchanged logo.
+
+Whole041 **FAILS exit1** at a later06006004 halfword snapshot read,
+PC03B72062/LR03B5CFB5/SP0314F538/CPSR40000033. The caller falls outside the
+current source1-origin snapshot contract. Production scenario checking and
+current supporting IRQ contracts remain pending. No Home/settings/physical
+clock claim or endpoint-only commit follows. See [native041](native-contexts.md#original-reset-observation-041).
+
+## Historical active queued25 programming and seeded original-reset039
+
+The [active queued25](queued-timer.md) and [source0](source0-timer.md) increment
+has70 focused PASS103.64s and320 disjoint retained PASS513.02s. Another22 shared/
+existing-device synthetic IRQ checks pass1.41s. These **412 selected passes**
+(390 OT756 plus22 shared) use unchanged executable/test fingerprint
+`a75c1b9dda90a7a049f99afa750dcde1d2b66c7d3556fcb29a60148c34d9e107`;
+they are not a full regression, existing-device boot or packaging result.
+
+039 starts at original CPU reset with only completed038 NOR deltas, SHA-256
+`5daee8c0c9b5a98af3820eba32d1b114100bcb72093dc197614ebf4453be9a28`,
+without CPU/RAM state. P1024/ticks32/quantum1000/max40000 remains explicit.
+Five boundaries confirm low9/high0 stores and updater POP1BD18→16EE6,
+SP3C2D0→3C2E0; identities and both applicable store predecessors match.
+Owned head58E8/handle0100 retains prior10/loaded9/duration10 at frame387/
+ticks1021088, due frame397/ticks1031296. Finalticks1021120 precede due;
+source0 stays idle/generation0 with no source19 timer-join route.
+
+Whole039 **FAILS exit1** at unsupported halfword06000800=0080,
+PC03B429EE/LR16EEB/SP3C2D8/CPSR33. No source0 handler, callback, causal waiter
+resume or M3 pass follows. Source1 has387 IRQ entries/386 serviced statuses;
+generation387 is ack-ready without its final native poll/POP. All43 created
+contexts enter plus next;51 noninitial resumes across33 contexts,94 switches/
+69 publications/84 queue links/42 creator returns/42 selectors. All2,829
+detailed events fit below4096 with zero errors. Work31,910returnedQ/
+31,918,000requested/11,234,145entries; imports23,423/978,538bytes. NOR154
+completed/noPending/delta and11 request retirements remain boot-metadata work,
+not native settings durability. Logo and startup-barrier counters are unchanged.
+Archived observer SHA-256
+`16077be2de000dd99633866289c9c49a7f227f19d7873d7acdc0cc628a6d3f54`.
+See [native039](native-contexts.md#original-reset-observation-039).
+The next four commits remain milestone-only; this endpoint result is not a
+milestone commit. Historical038/FP9642/201 and its audit remain separate.
+
+## Historical disabled timer pairs and original-reset038
+
+The independent [deadline18](deadline-timer.md) and [queued25](queued-timer.md)
+contracts have66 focused PASS49.96s plus135 disjoint retained PASS113.80s,
+unchanged fingerprint`9642de663ff6f8f45d2459ba18920b9bf5948bdc3b3a26cbb54b7f8b67c9c127`.
+Fresh opt-in038 accepts one0/8000 pair per component;25 then records383 known
+readbacks. First-generation native stores/gate/POP and second-generation getter/
+cache0/POP joins match. Two detailed source1 POP16E60→214 returns are observed;
+the clock records384 final-status transactions/385 generations, not384 detailed
+return captures. Its detail cap64 and repeating trace100/journals32 limit coverage.
+Four later shortcut predecessor mismatches are preserved, with zero observer errors.
+
+WholeFAILexit1 is the rejected first active25 write601C=9 at1BD0E/LR16EE7/
+SP3C2D0/CPSR33. Raw head58E8/handle0100/callbackCD66CB identifies bounded
+bytes, not a completed expiry or callback. Work31,839returnedQ/31,847,000requested/
+11,181,763entries;385 IRQentries/144 NORcompleted/noPending/delta, logo unchanged.
+All2,772 detailed events fit below4096. Full M3/causal wake/startup/Home/settings
+and current packaging remain unproved; full regressions stay deferred. Per user
+instruction, endpoint evidence alone is not a milestone commit.
+
+## Historical source1 frame snapshot and original-reset037
 
 The [coherent two-read snapshot](frame-snapshot.md) has34 focused PASS23.48s
 plus101 disjoint retained PASS90.78s at unchanged fingerprint

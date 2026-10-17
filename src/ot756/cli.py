@@ -69,11 +69,21 @@ def tree_identity():
                 code_fingerprint=digest.hexdigest())
 
 
-def validate_paths(firmware, output, nvram, config=None, host_config=None, *, capture=False):
+def validate_paths(firmware, output, nvram, config=None, host_config=None, *, capture=False, validation=False):
     inputs = [Path(path) for path in (firmware, nvram, config, host_config) if path is not None]
     generated = [output / name for name in ('trace.jsonl', 'summary.json', 'run-manifest.json')]
     if capture:
         generated.append(output / 'lcd.png')
+    if validation:
+        generated += [output / 'native-m3-events.json', output / 'native-m3-report.json',
+                      output / 'milestone-report.json']
+        # A final report must not overwrite its own earlier evidence, including
+        # through preexisting generated-file hardlinks or symlinks.
+        for index,path in enumerate(generated):
+            for other in generated[index+1:]:
+                if path.resolve() == other.resolve() or (
+                        path.exists() and other.exists() and path.samefile(other)):
+                    raise ValueError('OT756 native-M3 output artifacts must be separate')
     for index, path in enumerate(inputs):
         for other in inputs[index+1:]:
             if path.resolve() == other.resolve() or path.exists() and other.exists() and path.samefile(other):
@@ -83,12 +93,14 @@ def validate_paths(firmware, output, nvram, config=None, host_config=None, *, ca
                 raise ValueError('OT756 generated output aliases an input or storage path')
 
 
-def main(argv=None):
+def main(argv=None, *, observer_factory=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     from phoneemu.at_interfaces import at_requests, list_channels
     from phoneemu.device_definition import load_host_settings
-    machine = trace = None
+    machine = trace = observer = None
+    native_report = None
+    observer_close_attempted = False
     status, result = 1, 'initialization failed'
     try:
         at_requests(args, 'alcatel-ot756', headless=args.headless)
@@ -112,7 +124,8 @@ def main(argv=None):
             raise ValueError('OT756 diagnostics require a positive --max-quanta budget')
         output = Path(args.output)
         nvram = Path(args.nvram) if args.nvram else output / 'ot756.nv'
-        validate_paths(args.firmware, output, nvram, args.config, args.host_config, capture=args.lcd_capture)
+        validate_paths(args.firmware, output, nvram, args.config, args.host_config,
+                       capture=args.lcd_capture, validation=observer_factory is not None)
         # Validate image and profile before creating output or touching storage.
         from .firmware import load_ot756
         image = load_ot756(args.firmware)
@@ -127,14 +140,49 @@ def main(argv=None):
         trace = Trace(output, args.trace)
         machine = OT756Machine(image.path, profile, trace=trace, output=output,
             nvram=nvram, fresh=args.fresh_nvram, read_only=args.read_only_nvram, stop_at=args.stop_at)
+        if observer_factory is not None:
+            observer = observer_factory(machine)
         try:
-            result = machine.run(args.max_quanta)
+            result = (machine.run(args.max_quanta) if observer is None else
+                      observer.run(args.max_quanta))
             status = 2 if result == 'budget_exhausted' else 0
         except KeyboardInterrupt:
             result, status = 'interrupted', 130
         except (Trap, ValueError, OSError) as error:
             result, status = str(error), 1
             trace('cpu', 'trap', reason=result)
+        except Exception as error:
+            if observer is None:
+                raise
+            observer.error('Unexpected validation/execution exception',
+                           error_type=type(error).__name__, detail=str(error))
+            result, status = 'unexpected validation/execution error: '+type(error).__name__+': '+str(error), 1
+            trace('cpu', 'validation_error', reason=result)
+        finally:
+            if observer is not None:
+                # Finalize the bounded evidence even if observation/execution failed.
+                # The collector is a launcher local, never machine/archive state.
+                observer_close_attempted = True
+                cleanup_error = None
+                try:
+                    observer.close()
+                except Exception as error:
+                    cleanup_error = type(error).__name__+': '+str(error)
+                actual_host_stop = status == 0 and result == 'native_m3_observed'
+                execution = dict(
+                    original_reset=True, run_result=result, run_exit_status=status,
+                    validation_host_stop=actual_host_stop,
+                    guest_result=None if actual_host_stop else result,
+                    guest_exit_status=None if actual_host_stop else status,
+                    observer_cleanup_error=cleanup_error,
+                    code_fingerprint_before=identity.get('code_fingerprint'),
+                    code_fingerprint_after=tree_identity().get('code_fingerprint'))
+                try:
+                    from .validation.m3_report import write_native_m3_reports
+                    native_report = write_native_m3_reports(output, observer.report(), execution)
+                except Exception as error:
+                    native_report = dict(status='FAIL', complete_m3=False,
+                        execution=execution, finalization_error=type(error).__name__+': '+str(error))
         summary = dict(machine.summary(), result=result, exit_status=status)
         capture = dict(requested=args.lcd_capture, status='NOT_REQUESTED')
         if args.lcd_capture:
@@ -152,6 +200,8 @@ def main(argv=None):
                 # image must not appear to be this run's withheld projection.
                 target.unlink(missing_ok=True)
         summary['lcd_capture'] = capture
+        if native_report is not None:
+            summary['native_m3'] = native_report
         (output / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf8')
         observed = [name for name in MILESTONES if machine.milestones.get(name)]
         manifest = dict(schema_version=1, **identity, start_utc=started,
@@ -164,6 +214,10 @@ def main(argv=None):
             free_counter_alarm=summary['free_counter_alarm'],
             frame_clock=summary['frame_clock'],
             frame_snapshot=summary['frame_snapshot'],
+            deadline_timer=summary['deadline_timer'],
+            queued_timer=summary['queued_timer'],
+            source0_timer=summary['source0_timer'],
+            frame_power=summary['frame_power'],
             board_policy=summary['board_policy'], power=summary['power'], keypad=summary['keypad'],
             pwm=summary['pwm'], lcd=summary['lcd'], lcd_capture=capture,
             startup_contact_phase=summary['startup_contact_phase'],
@@ -180,6 +234,12 @@ def main(argv=None):
             evidence_paths=['trace.jsonl', 'summary.json'] + (['lcd.png'] if capture['status'] == 'CAPTURED' else []),
             limitations=['No reset-to-Home, task dispatch, interactive keypad, game or native settings persistence pass',
                          'LCD GRAM projection is virtual policy; physical panel orientation/color wiring unresolved'])
+        if native_report is not None:
+            manifest['native_m3'] = native_report
+            manifest['evidence_paths'] += ['native-m3-events.json', 'native-m3-report.json']
+            if native_report.get('status') == 'PASS':
+                manifest['limitations'][0] = ('Native M3 causal scenario only; focused IRQ contracts/G1 remain separate; '
+                    'no reset-to-Home, interactive keypad, game or native settings persistence pass')
         (output / 'run-manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf8')
         print(json.dumps(dict(machine=machine.model_id, result=result, exit_status=status,
                               observed_milestones=observed, output=str(output)), indent=2))
@@ -188,5 +248,11 @@ def main(argv=None):
         print('[emulator] ' + str(error), flush=True)
         return 1
     finally:
+        if observer is not None and not observer_close_attempted:
+            try:
+                observer.close()
+            except Exception as error:
+                if trace is not None:
+                    trace('cpu','validation_cleanup_error',error_type=type(error).__name__,detail=str(error))
         if trace is not None:
             trace.close()

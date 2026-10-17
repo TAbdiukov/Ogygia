@@ -17,6 +17,10 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.free_counter_alarm.FreeCounterAlarm',
            'ot756.frame_clock.Source1PeriodicClock',
            'ot756.frame_snapshot.Source1FrameSnapshot',
+           'ot756.deadline_timer.DeadlineTimerCounter18',
+           'ot756.queued_timer.QueuedTimerCounter',
+           'ot756.source0_timer.Source0TimerIRQ',
+           'ot756.frame_power.Source1PowerCommand',
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before', 'flash_execute'), 'NorFlash': ('path', 'read_only', '_baseline')}
@@ -50,6 +54,10 @@ def configuration(machine):
     from .free_counter_alarm import POLICY as FREE_COUNTER_ALARM_POLICY
     from .frame_clock import POLICY as FRAME_CLOCK_POLICY
     from .frame_snapshot import POLICY as FRAME_SNAPSHOT_POLICY
+    from .deadline_timer import POLICY as DEADLINE_TIMER_POLICY
+    from .queued_timer import POLICY as QUEUED_TIMER_POLICY
+    from .source0_timer import POLICY as SOURCE0_TIMER_POLICY
+    from .frame_power import POLICY as FRAME_POWER_POLICY
     from .flash_execute import POLICY as FLASH_EXECUTE_POLICY
     from .runtime_overlay import POLICY as RUNTIME_OVERLAY_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
@@ -67,6 +75,10 @@ def configuration(machine):
                 free_counter_alarm_policy=FREE_COUNTER_ALARM_POLICY,
                 frame_clock_policy=FRAME_CLOCK_POLICY,
                 frame_snapshot_policy=FRAME_SNAPSHOT_POLICY,
+                deadline_timer_policy=DEADLINE_TIMER_POLICY,
+                queued_timer_policy=QUEUED_TIMER_POLICY,
+                source0_timer_policy=SOURCE0_TIMER_POLICY,
+                frame_power_policy=FRAME_POWER_POLICY,
                 flash_execute_policy=FLASH_EXECUTE_POLICY,
                 runtime_overlay_policy=RUNTIME_OVERLAY_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
@@ -204,12 +216,42 @@ def after_load(machine):
         raise ValueError('OT756 periodic clock ownership mismatch')
     machine.board.frame_clock.firmware = None
     machine.board.frame_clock.validate_state()
+    # The shared timestamp leaf may belong to source0. Its exact pending-owner
+    # proof can run during source1 validation, so reconstruct both peer caches
+    # before validating either component's pending transaction.
+    from .queued_timer import QueuedTimerCounter
+    from .source0_timer import Source0TimerIRQ
+    if (type(machine.board.queued_timer) is not QueuedTimerCounter
+            or machine.board.queued_timer.machine is not machine
+            or type(machine.board.source0_timer) is not Source0TimerIRQ
+            or machine.board.source0_timer.machine is not machine):
+        raise ValueError('OT756 queued timer/source0 ownership mismatch')
+    machine.board.queued_timer.firmware = machine.board.source0_timer.firmware = None
     from .frame_snapshot import Source1FrameSnapshot
     if (type(machine.board.frame_snapshot) is not Source1FrameSnapshot
             or machine.board.frame_snapshot.machine is not machine):
         raise ValueError('OT756 frame snapshot ownership mismatch')
     machine.board.frame_snapshot.firmware = None
     machine.board.frame_snapshot.validate_state()
+    from .deadline_timer import DeadlineTimerCounter18
+    if (type(machine.board.deadline_timer) is not DeadlineTimerCounter18
+            or machine.board.deadline_timer.machine is not machine):
+        raise ValueError('OT756 deadline timer ownership mismatch')
+    machine.board.deadline_timer.firmware = None
+    machine.board.deadline_timer.validate_state()
+    from .queued_timer import QueuedTimerCounter
+    if (type(machine.board.queued_timer) is not QueuedTimerCounter
+            or machine.board.queued_timer.machine is not machine):
+        raise ValueError('OT756 queued timer ownership mismatch')
+    machine.board.queued_timer.firmware = None
+    machine.board.queued_timer.validate_state()
+    machine.board.source0_timer.validate_state()
+    from .frame_power import Source1PowerCommand
+    if (type(machine.board.frame_power) is not Source1PowerCommand
+            or machine.board.frame_power.machine is not machine):
+        raise ValueError('OT756 source1 power-command ownership mismatch')
+    machine.board.frame_power.firmware = None
+    machine.board.frame_power.validate_state()
     from .window_config import WindowConfig
     if type(machine.board.window_config) is not WindowConfig or machine.board.window_config.machine is not machine:
         raise ValueError('OT756 address-field configuration ownership mismatch')

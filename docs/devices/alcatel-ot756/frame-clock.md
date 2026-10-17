@@ -13,6 +13,11 @@ missed-frame coalescing and delayed acknowledgement remain UNKNOWN. The period
 is not derived from a CPU quantum or tuned to a startup deadline. `Timers`
 remains the sole counter owner; status reads never create time.
 
+Later [native038](queued-timer.md#original-reset038-disabled-backing-readback-and-active-write-stop)
+observes disabled timer service and sampled original handler POP→214 under this
+cause. The historical036 stop below is preserved; active countdown, expiry,
+causal wake and complete M3 remain unproved.
+
 ## Original instructions and scope
 
 The supported external raw16MiB image has SHA-256

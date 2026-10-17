@@ -8,7 +8,7 @@ native kernel execute on the shared ARM/Thumb engine. Original startup now
 produces a headless LCD capture of the ALCATEL logo through native display
 instructions and an explicit virtual logical projection. Native queues now select initialized
 tasks and all43 observer-recorded created contexts enter through original
-context restore/trampoline plus a next instruction;51 noninitial frame resumes
+context restore/trampoline plus a next instruction;53 noninitial frame resumes
 also continue. The C000 initializer, two directory
 operations and six native3001 initializers return; worker4002 executes its
 entry and reaches the original group-barrier indefinite wait. Its initializer
@@ -25,8 +25,10 @@ stored-control RMW through original POP and followup timer call. It exhausts
 its budget polling a zero native flag, with IRQ/causes0. Seven of nine EC40
 caller families execute; EE5D/EEF3 remain unobserved. Startup barriers are still incomplete.
 The prior budget run and its observer error remain preserved; no boot pass follows.
-Natural IRQ wakeup/resumption, Home,
-interactive input, games and settings remain unproved.
+Native043 passes the scoped M3 scenario: a timer IRQ reaches original deferred
+work, native waiter resumption, callback/free/poll and architectural IRQ return.
+Supporting IRQ contracts have an unchanged source closure. Full G1 regression
+is deferred; Home, interactive input, games and settings remain unproved.
 The separate [opt-in source1 diagnostic](frame-clock.md) has81 new plus190
 retained selected checks PASS after a model-only saved-count repair. Fresh
 original-reset036 executes the original vector, handler, first status load and
@@ -37,6 +39,34 @@ retained current checks PASS after a fixture-only in-service mask repair.
 Original-reset037 then retires both reads, native cache1/flag2→0 and wrapper
 return under virtual FN1, before strict6006014=0 at176BE. The18-bit write is
 not accepted; complete timer service, final ACK poll and wake remain unproved.
+The separate [disabled18](deadline-timer.md)/[known-disabled25](queued-timer.md)
+contracts have201 selected checks PASS. Native038 completes both empty pairs,
+known25 readback and sampled original handler POP→214, then FAILS at the first
+active25 write601C=9. This establishes scoped disabled operation and handler
+return under virtual policy, not expiry, callback/task wake, startup release or
+complete M3. The current increment is held for milestone acceptance.
+The [active queued25/source0 increment](source0-timer.md) has390 OT756 plus22
+shared/existing-device synthetic IRQ checks PASS on one unchanged tree.
+Seeded original-reset039 accepts native low9/high0 and updater POP; deadline
+1031296 is later than finalticks1021120. WholeFAIL at strict halfword06000800=
+0080/PC03B429EE occurs before source0 service, deferred callback or causal wake.
+M3 stays partial and the milestone-only commit requirement remains in force.
+The subsequent [source1 command80 component](frame-power.md) has127 selected
+checks PASS on cbb5e0c2…. Observation040 stops on a passive-emitter field
+collision, with no final guest outcome or command80/M3 proof. Separate041
+observes native command80/flag/delay/gate/POP, then the source0→source19→1003
+resume/callback/free/1002-poll chain. Whole041 FAILS at a later frame-snapshot
+caller, PC03B72062/LR03B5CFB5. Two passive return-site predecessor expectations
+are preserved; the scoped chain is observed, while production scenario checking
+and current supporting IRQ contracts remain pending. M3 stays partial.
+The preceding412 selected checks and039 result remain historical a75c… evidence.
+The [production native-M3 scenario](native-m3.md) now **PASSES** on fresh-NOR043,
+with99 current host/tool checks and20 earlier supporting contracts whose
+hardware/test closure is unchanged. All eight native criteria pass. The
+pre-instruction diagnostic boundary is STOPPED0/`native_m3_observed`, with no
+guest-completion status. Composite M3 passes under the named virtual policies;
+G1 remains deferred and this is not Home. Historical042 still FAILS on ten
+mislabelled getter returns; its failed journal is never relabelled as043.
 The supplied decompiler C is investigation evidence only; it is never compiled.
 
 The new [v5 protected-tail execute policy](flash-execute.md#v5-virtual-permission-contract)
@@ -274,6 +304,11 @@ and read that setting natively. No successful procedure is claimed today.
 - [Native command012B stored mailbox control](mailbox-control.md).
 - [Opt-in source1 periodic clock diagnostic](frame-clock.md).
 - [Source1 coherent frame-number snapshot and native037 boundary](frame-snapshot.md).
+- [Disabled18 deadline pair and native038 return](deadline-timer.md).
+- [Known-disabled25 queued pair and active-write boundary](queued-timer.md).
+- [Owned source0 timer IRQ and coherent frame fields, native validation pending](source0-timer.md).
+- [Source1 command80 observation and historical039 pre-store boundary](frame-power.md).
+- [Native M3 validation scenario, explicit profile and evidence limits](native-m3.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
 - [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).

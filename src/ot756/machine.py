@@ -264,6 +264,8 @@ class OT756Machine(CoreMachine):
             self.board.timers.advance(self.profile.counter_ticks_per_opportunity)
             self.board.free_counter_alarm.observe_epoch()
             self.board.frame_clock.observe_epoch()
+            self.board.queued_timer.observe_epoch()
+            self.board.source0_timer.observe_epoch()
             self.flash.advance(self.profile.counter_ticks_per_opportunity)
             self.board.serial.advance(self.profile.counter_ticks_per_opportunity)
             self.board.power.advance(self.profile.counter_ticks_per_opportunity)
@@ -311,6 +313,10 @@ class OT756Machine(CoreMachine):
                     free_counter_alarm=self.board.free_counter_alarm.summary(),
                     frame_clock=self.board.frame_clock.summary(),
                     frame_snapshot=self.board.frame_snapshot.summary(),
+                    deadline_timer=self.board.deadline_timer.summary(),
+                    queued_timer=self.board.queued_timer.summary(),
+                    source0_timer=self.board.source0_timer.summary(),
+                    frame_power=self.board.frame_power.summary(),
                     rom_library=self.rom_library.summary(),
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     serial_fifo=self.board.serial.summary(),

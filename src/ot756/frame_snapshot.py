@@ -213,7 +213,11 @@ class Source1FrameSnapshot:
             context=self.machine.context()
             if (self.pending is None and context['pc']==LOW_PC
                     and context['state']=='Thumb' and context['mode']==0x13):
-                self._fail('unretired host low read cannot resume an already consumed native LDRH')
+                from .source0_timer import Source0TimerIRQ
+                peer=getattr(self.machine.board,'source0_timer',None)
+                if (type(peer) is not Source0TimerIRQ or peer.machine is not self.machine
+                        or not peer.owns_timestamp_low()):
+                    self._fail('unretired or unowned low read cannot resume a consumed native LDRH')
             if self.pending is not None:
                 self._code()
                 clock=self._source()

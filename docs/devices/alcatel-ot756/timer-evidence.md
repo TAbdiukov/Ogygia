@@ -38,6 +38,19 @@ shadow publication, then FAILS at strict6006004 read. Its final ack-ready/cause0
 comes from the positive post-trap epoch, with no native8000 poll or return.
 Complete handler, queued-timer consumption/wakeup and physical frequency remain unproved.
 
+The later [disabled18](deadline-timer.md)/[known-disabled25](queued-timer.md)
+increment separately passes201 selected checks and native038 empty-pair,
+known-readback and sampled source1 POP→214 joins. Historical038 rejects active25
+write601C=9 before programming; source0 expiry/callback/task wake remains unproved.
+These are independent stored disabled contracts, not general timer apertures.
+
+The separately [owned active25/source0 contract](source0-timer.md) has390 OT756
+plus22 shared/existing-device synthetic IRQ checks PASS. Seeded039 accepts
+low9/high0 and updater POP with an inclusive10-frame deadline1031296, still
+later than finalticks1021120. WholeFAIL at strict06000800=0080 precedes source0
+service; no native due/ACK/callback/causal wake follows. Virtual frame timing is
+not physical calibration or complete M3 acceptance.
+
 ## Code backing and lifetime
 
 All intervals are half-open. Container-relative offsets equal raw offsets.

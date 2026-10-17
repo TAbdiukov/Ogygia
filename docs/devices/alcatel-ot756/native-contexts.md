@@ -1650,3 +1650,282 @@ IRQentries1, no NOR completed/pending/delta, logo unchanged. Archived observer
 SHA-256`d2a492abeec2d7878b0fbde6f2caf51d2eb29834b7f30d2608bfe183a9874eeb`.
 Full M3/startup release/Home/settings/M7, physical timing, current packaging
 and full regressions remain unproved/deferred.
+
+## Original-reset observation 038
+
+Fresh writable-NOR reset explicitly opts into the unchanged P1024/ticks32/
+quantum1000 policy, with max40,000 requested quanta. Source/test fingerprint is
+`9642de663ff6f8f45d2459ba18920b9bf5948bdc3b3a26cbb54b7f8b67c9c127`;
+66 focused plus135 disjoint retained checks pass. Both independent disabled
+components now have natural reset-route evidence, distinct from their controlled
+native fragments and from earlier037's unaccepted first18-bit store.
+
+Generation1 executes native18 low0/high8000, gate release and POP16EE2; native25
+low0/high8000, sentinel publication and POP16EE6. Generation2 executes known25
+low0/high8000 readback, original mask/cache0 store and POP. Those bounded joins
+match predecessors/source identities. Final18 writes1 and25 writes1/reads383
+have no pending packet. Source1 status retires384 times across385 generations;
+two detailed native POP16E60→214 returns are observed. This proves handler
+return under the explicit virtual cause, not callback delivery or task wake.
+
+Whole038 **FAILS exit1** before accepting active25 low601C=9 at1BD0E,
+LR16EE7/SP3C2D0/CPSR33. Registers r0=58E8/r1=9/r2=06006020/r3=06006000/
+r4=03169D40/r5=8000/r6=10/r8=3C2FC/r10=0314E948 match the stopped context.
+Raw controller68B/headslot32B captures handle0100/callback03CD66CB; the audit
+does not convert those bytes into allocation/list ownership, expiry or callback
+proof. Existing disabled backing remains intact; no active fallback is supplied.
+
+Source1 details hit64 events:57 predecessor matches, four later shortcut
+mismatches and three vector predecessors unspecified; observer_errors is empty.
+Repeating trace events stop at100 samples and scalar journals retain32, so the
+384/383 totals are not complete detailed traces. All2,772 global detailed events
+fit below4096. Work31,839returnedQ/31,847,000requested/11,181,763entries;
+imports23,411calls/978,497bytes. IRQentries385/NORcompleted144/pendingNone/
+deltaTRUE/logo unchanged. Archived observer SHA-256
+`c807479e56b121747886373a6d8c534d4a3ef0401b1da419f2dca1d66d145707`.
+M3 remains partial: no active source0 expiry/callback/causal wake, startup
+release/Home/settings/M7, full regression or current packaging acceptance.
+
+## Original-reset observation 039
+
+This separate run resets the original CPU with only completed038 NOR deltas,
+SHA-256`5daee8c0c9b5a98af3820eba32d1b114100bcb72093dc197614ebf4453be9a28`,
+not CPU/RAM state. Opt-in P1024/ticks32/quantum1000/max40000 is unchanged.
+Source/test fingerprint
+`a75c1b9dda90a7a049f99afa750dcde1d2b66c7d3556fcb29a60148c34d9e107`
+has70 focused plus320 retained OT756 checks and22 disjoint shared/existing-device
+synthetic IRQ checks PASS. These412 selected cases do not establish old-device
+firmware boots, a full regression or packaging.
+
+Five detailed points observe low candidate1BD0E, retired low1BD10, high
+candidate1BD16, retired high1BD18 and updater return16EE6. Identities all match;
+both applicable store predecessors are true. Original low9/high0 stores and
+POP1BD18→16EE6 change SP3C2D0→3C2E0. Live head58E8/handle0100 and native
+controller ownership pass the active guard. The retained program has prior10,
+loaded9, inclusive duration10, commit frame387/ticks1021088 and due frame397/
+ticks1031296. Final ticks1021120 precede due; no due event is expected yet.
+
+Whole039 **FAILS exit1** at unsupported halfword write06000800=0080,
+PC03B429EE/LR16EEB/SP3C2D8/CPSR33 (Thumb/SVC). Source0 remains idle/
+generation0/serviced0; its five observer points are programming only. No source0
+handler/header/status8 event occurs and the source19 timer-join route isNone/
+events0. Source1 generation387 becomes ack-ready in the existing post-trap
+epoch, while serviced386 remains unchanged: its final native poll/POP is absent.
+This is native active-program evidence, not timer expiry, callback or wake.
+
+All43 created-context keys exactly equal the43 started TCBs, with entry plus
+next instructions. There are51 noninitial resumes plus next across33 contexts,
+94 switches/69 runnable publications/84 queue links (one head/83 tail)/42
+creator returns/42 selectors. These resumes are not attributed to a timer.
+Source1 has387 IRQ entries; full bank/FIQ-mask preservation remains separately
+covered by controlled current fixtures, rather than full bank capture for every
+reset-run IRQ. Source1 detailed samples reach64 (57 predecessor matches/four
+later shortcut mismatches/three unspecified), with zero observer errors. Only
+two detailed source1 handler POP→214 samples exist;386 serviced statuses are
+not386 detailed return proofs. Generic passive trace copies cap at100; the
+2,829 detailed JSON events fit below4096 and govern later causal joins.
+
+Work31,910returnedQ/31,918,000requested/11,234,145entries; imports23,423calls/
+978,538bytes. NOR154 completed/noPending/delta and11 request retirements are
+boot-metadata scope; the seed contained144 completed operations. Final NV
+SHA-256`4227ddf2f39e2fbec9d5ef024063533efd25358f281c0703d0ea83887e242b8c`.
+The logo remains SHA-256
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+Startup group counts remain11/12 and12/13, with event614/624flags0. Archived
+observer SHA-256
+`16077be2de000dd99633866289c9c49a7f227f19d7873d7acdc0cc628a6d3f54`.
+Native source0 expiry, source19 timer work, causal task resumption, startup
+release/Home/settings/M7 and complete M3 remain unproved. Full regressions
+are deferred; the next four commits require milestones, so no endpoint-only
+commit follows this result.
+
+## Observation 040: instrumentation failure
+
+The new command80 component has42 focused and85 disjoint selected retained
+checks PASS on fingerprint
+`cbb5e0c236359fa2f6e4626cd558dcafe24960f3530264d50d381d3a284159ae`.
+Observation040 starts from original CPU reset with the same completed038 NOR
+seed only, without CPU/RAM state, opted-in P1024/ticks32/max40000.
+
+The process stops with an uncaught passive observer`TypeError`: its power
+helper supplied`current_tcb` while the real emitter also adds that field.
+This is **STOPPED / INSTRUMENTATION_FAILURE**, not a firmware failure or a
+completed native scenario. No final summary/observer report exists; actual
+guest CPU context and guest exit status are UNKNOWN. In particular, no new
+command80 store/delay/POP, source0 handler or M3 acceptance is established.
+The earlier039 result remains unchanged. The preserved interruption manifest
+pins the remaining file hashes and host traceback; last progress is not final
+guest state. The validated127 checks are not renamed as040
+boot evidence. Full regressions and milestone-only commit limits remain.
+
+## Original-reset observation 041
+
+After an observer-only reserved-field repair,041 starts separately at original
+CPU reset using only the same completed038 NOR seed/profile as040. The tested
+executable fingerprint remains cbb5e0c2…/127 selected passes; no pytest rerun is
+claimed for the observer-only change. Archived observer SHA-256
+`dfa8547b1a08db0b1828a1b47009858b7f4d381194da03ae9ba18d838dd6a562`.
+The ordinary CLI result is **FAIL exit1**, distinct from the scoped command
+and timer-worker chain observed before that stop. Eleven command80-route points
+observe native flag0x14→0x04, acquisition to gate1, accepted STRH80 at03B429EE,
+original BB9BEE delay(0x40,0), gate0 and POP16EEA/SP3C2E0. One receipt belongs
+to source1 generation387/TCB1FFC. All eleven identities/applicable predecessors
+match; a separate four-point no-flag shortcut returns without a command.
+
+Queued program2 retains node58E8/handle0100, prior10/loaded9/duration10,
+commit frame387/ticks1021088 and due frame397/ticks1031296. Source0 enters
+16BD4 through original dispatcher210/4 with the same interrupted TCB1FFC.
+Status8 retires at16BDA, original instructions assemble the coherent header
+and call the native producer; final8000 retires at16BF0 and original POP
+16BF4→214 completes. Source0 cause0 clears while queued source19 remains
+pending. These sources may share the common ARM IRQ dispatch window; an extra
+vector entry per handler is not required.
+
+The detailed route id11545200/generation2 binds record031667CC, kind2,
+event03169D70/mask1 to1003's wait node/TCB1DBC. Its blocked bit2 clears and
+native admission publishes that exact owner as a pending node. The pending
+dispatcher selects it directly; no intervening ready-queue insertion for this
+worker is observed or required. Switch11545710 restores its saved words,
+original BX reaches03B80F26 at11545729 and the next original instruction is
+observed at11545730. The wait returns at03B7E26C/11545908 on the same worker
+without an intervening different-task switch. Relative work follows at11545920,
+head delta becomes0, and native callback CD66CB stores flag1 at11546059.
+The one-shot free store retires at11546081;1002 exits its flag poll at11546595.
+This is a **scoped native timer→source19→waiter resume→callback/free/poll chain**.
+
+Two passive predecessor predictions are wrong and remain preserved: the
+wait-owner-loaded point B7F986 returns from ARM035C/4 rather than the preceding
+BL B7F982/4; the relative-work-call point B7E27C returns from C0096C/2 rather
+than BL B7E278/4. Their identities, exact owner snapshots and later native
+effects remain available, but no all-predecessors-match claim is made.
+The28 route events fit below64; global detail contains2,928 events below4096,
+with zero observer_errors. Generic passive trace copies cap at100; late joins
+use the detailed JSON. This observer does not capture the complete architectural
+IRQ return/banked CPU state. Complete M3 awaits production scenario checking
+and current supporting masked-pending/ACK/gate/FIQ-mask contracts.
+
+All43 created-context keys exactly equal the43 started TCBs, each with entry
+plus next. There are53 noninitial resumes plus next across35 contexts,
+96 switches,69 direct runnable publications plus one pending publication,
+84 queue links (one head/83 tail),42 creator returns and42 selectors.
+Final source1 is armed/frames397/generation397/serviced397; source0 is
+idle/generation2/serviced1 and queued generation2 is acknowledged/dueNone.
+The final counter is1031456. Work32,233returnedQ/32,241,000requested/
+11,546,902instruction entries; imports23,424calls/978,550bytes.
+NOR154completed/noPending/delta and11 request retirements remain boot metadata.
+The unchanged logo SHA-256 is
+`a5c99fe332bed92c99cb0d902b12d7d209e3fa4b65aabeae744fde6996c65d7d`.
+
+The later strict stop is a halfword read06006004 at03B72062,
+LR03B5CFB5/SP0314F538/CPSR40000033, currentTCB1FFC. This caller is outside
+the implemented source1-origin frame-snapshot contract. It does not undo the
+earlier observed callback chain or establish Home/settings/full boot.
+Observation040 remains a distinct instrumentation failure. M3 stays partial;
+the next four commits remain milestone-only and full regressions stay deferred.
+
+## Production native-M3 observation 042
+
+This run uses the ordinary production scenario, original CPU reset and fresh
+writable NOR, not the completed038 seed. Explicit profile SHA-256
+`9a06ca23c90cfb5e9478281932776158f962b7e17decc170e82519afb586c35d`
+opts into P1024/ticks32/quantum1000/max40000. Fingerprint
+`31e56b38aced8051920c22f192475d6f8bffa8b9b96df05c166b82baf43683fe`
+has93 synthetic host/tool plus20 disjoint supporting contracts PASS.
+
+Whole run, scenario status and join_status are **FAIL exit1**. The first
+active-program return at record1334 follows1BD18/2 correctly. Later getter
+returns1335..1344 follow1BD30/2, but the collector wrongly assigns the program
+return label/expected1BD18/2. The strict checker reports the first contradiction
+at1335; `stop` remainsNone. All ten false assertions stay in the original
+journal. Empty observer_errors does not mean all assertions passed.
+
+The28 owned timer-route records bind generation2/node58E8/handle0100 and
+record031667CC/event03169D70/mask1 to workerTCB1DBC. Program frame385/
+ticks1018816/duration10 gives dueframe395/ticks1029024. Source0 status8,
+native notification/final8000/POP, source19 record/dispatch, exact waiter
+admission/pending selection, native restore/resume/next, CD66CB flag1/free and
+1002 poll exit are recorded. Unlike041, architectural IRQ-return candidate1402,
+entered1403 and next1404 retain the actual saved0x34-byte frame, generation2
+vector window and matching visible CPU state. This bounded evidence does not
+override the scenario failure or supply a fresh successful validator result.
+The dedicated head-delta-zero record is missing because the collector checks
+r4 instead of the retired store's r0/node. That observer coverage gap also
+prevents a complete join; the original journal is never filtered into a PASS.
+
+All1,405 detailed records fit below4096 with zero observer_errors and124
+background omissions. All43 created-context keys equal the43 retained task
+entry owners, with next instructions. Counts report53 resumes, but only46
+resume records across35 contexts remain in the bounded detail;96 switches,
+69 direct/one pending publication and84 queue links are scalar totals.
+Source1 serviced395/generation395; source0 serviced1/generation2 and queued
+generation2 acknowledged. Work32,162returnedQ/32,170,000requested/
+11,494,542entries; imports23,412calls/978,509bytes; finalticks1029184.
+NOR144completed/noPending/delta remains boot-metadata scope. Final NV digest
+equals the earlier seed digest, but the manifest proves no seed was loaded.
+
+The later strict snapshot read is06006004 at03B72062/LR03B5CFB5/
+SP0314F538/CPSR40000033. Ordinary run and guest statuses remain1; this is not
+a diagnostic host success stop. Fresh043 validation after the collector-only
+repair is pending. M3 remains partial; no Home/settings/physical timing/full
+regression/current packaging or endpoint-only milestone commit is claimed.
+
+## Production native-M3 observation043 and composite acceptance
+
+Fresh writable NOR/original CPU reset, no seed or saved CPU/RAM state, uses
+the same explicit profile SHA-256
+`9a06ca23c90cfb5e9478281932776158f962b7e17decc170e82519afb586c35d`
+and P1024/ticks32/quantum1000/max40000. Executable/test fingerprint
+`f75f6da54961f7c943d97230f3c98ec306eb21d9f722f4eef2961f54d37f6112`
+is unchanged before/after. Run UUID is
+`e5ec77cd4193477d86f63c77e6863ead`.
+
+The production scenario, join and all eight native criteria **PASS exit0**,
+result`native_m3_observed`. The ordinary manifest records STOPPED/exit0 for
+the pre-instruction host diagnostic boundary; guest result and guest exit
+status are unset. This is successful scoped validation, not guest completion
+or Home. Original042 remains FAIL with its ten mislabels and missing witness.
+
+The owned program is generation2/node58E8/handle0100: commit frame385/
+ticks1018816/epoch31838, loaded9/duration10, dueframe395/ticks1029024.
+Source0 status8/notification/final8000/POP leads to the original type2/source19
+record031667CC, event03169D70/mask1 and exact1003 waiterTCB1DBC. Pending
+publication1364, native pending selection1367/switch1368 and frame restore1374
+lead to actual resume1375/next1376. Native wait return1377, relative work1379,
+head-delta0 witness1380, callback1381/flag-store1382 and one-shot free1383
+belong to that same route. No ready-queue hop is required for this selection.
+The callback sets1002's flag;1002 subsequently exits its busy poll at1396.
+It is1003's blocked waiter, not1002, whose native admission/resume is joined.
+
+Architectural IRQ-return entered1394/next1395 retains the actual0x34-byte
+saved frame, expected visible CPU and generation/vector window. A common
+IRQ dispatch window can service multiple sources; this evidence does not
+require a separate vector entry for each handler. Distinct FIQ/banked-state
+contracts are separate controlled supporting evidence.
+
+Final record1396 binds a diagnostic stop before03CD673C executes,
+LR03B5D635/SP0314F580/CPSR20000033. The receipt's CPU before/after equals
+the ordinary summary CPU. Stop sampling is ticks1029152/epoch32161; the same
+ordinary run opportunity advances once to1029184/32162. No observer writes
+CPU/RAM/milestones, calls a guest handler/scheduler or adds elapsed time.
+
+All1,396 detailed records fit below4096, with zero observer errors,124
+background omissions, no critical omission and no false predecessor assertion.
+All43 created-context keys equal the43 started TCBs, each with entry plus next.
+There are53 scalar noninitial resumes versus46 retained detail records across
+35 contexts,96 switches,69 direct/one pending runnable publication,84 queue
+links,42 creator returns and42 selectors. Work32,162returnedQ/
+32,170,000requested/11,494,236instruction entries; imports23,412calls/
+978,509bytes. Source1 serviced395, source0 serviced1/generation2, queued
+generation2 acknowledged/dueNone. Fresh NOR completes144 boot-metadata
+operations/noPending. Its final digest equals the old seed digest, but no
+seed was loaded; this is not settings persistence or a new Home image.
+
+Composite **M3 PASS under the named virtual policies** joins this live native
+PASS to20 earlier IRQ/timer supporting contracts at31e56b38… . Their recorded
+hardware/test closure is unchanged: only the passive collector and its host
+tool test differ among101 recorded paths. The99 current synthetic host/tool
+checks pass on f75f6da5… . These are distinct evidence kinds/fingerprints,
+not119 cases executed on the current tree. The native scenario deliberately
+keeps`complete_m3=false` because it does not itself execute supporting tests.
+Full G1 regression is deferred by the user; physical timing, Home/M4, settings
+and current packaging remain unproved. Historical040/041/042 are preserved.

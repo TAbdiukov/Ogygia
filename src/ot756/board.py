@@ -14,6 +14,10 @@ from .aux_serial_config import AuxSerialConfig
 from .free_counter_alarm import FreeCounterAlarm, SOURCE as ALARM_SOURCE, OWNER as ALARM_OWNER
 from .frame_clock import Source1PeriodicClock, SOURCE as FRAME_SOURCE, OWNER as FRAME_OWNER
 from .frame_snapshot import Source1FrameSnapshot
+from .deadline_timer import DeadlineTimerCounter18
+from .queued_timer import QueuedTimerCounter
+from .source0_timer import Source0TimerIRQ, SOURCE as QUEUED_SOURCE, OWNER as QUEUED_OWNER
+from .frame_power import Source1PowerCommand
 from .interrupts import InterruptController
 from .keypad import Keypad
 from .lcd import LCDController
@@ -80,6 +84,11 @@ class Board:
         self.interrupts.register_source(FRAME_SOURCE, FRAME_OWNER)
         self.frame_clock = Source1PeriodicClock(machine)
         self.frame_snapshot = Source1FrameSnapshot(machine)
+        self.deadline_timer = DeadlineTimerCounter18(machine)
+        self.queued_timer = QueuedTimerCounter(machine)
+        self.interrupts.register_source(QUEUED_SOURCE, QUEUED_OWNER)
+        self.source0_timer = Source0TimerIRQ(machine)
+        self.frame_power = Source1PowerCommand(machine)
         self.serial = SerialFIFO(machine)
         self.keypad = Keypad(machine)
         self.lcd = LCDController(machine)
@@ -215,8 +224,14 @@ class Board:
             return self.free_counter_alarm.read(address, width)
         if self.frame_clock.handles(address):
             return self.frame_clock.read(address, width)
+        if self.source0_timer.owns_site(address):
+            return self.source0_timer.read(address, width)
         if self.frame_snapshot.handles(address):
             return self.frame_snapshot.read(address, width)
+        if self.deadline_timer.handles(address):
+            return self.deadline_timer.read(address, width)
+        if self.queued_timer.handles(address):
+            return self.queued_timer.read(address, width)
         if self.interrupts.handles(address):
             return self.interrupts.read(address, width)
         if self.timers.handles(address):
@@ -314,6 +329,8 @@ class Board:
             return self.aux_serial_config.write(address, width, value)
         if self.power.handles(address):
             self.aux_serial_config.cold_access()
+        if self.frame_power.owns_site(address):
+            return self.frame_power.write(address, width, value)
         if self.power.handles(address) and not (address == 0x06000800 and value == 0x14):
             # Original startup command14 remains the separate guarded init;
             # the power endpoint owns only the cold shutdown command10/1 path.
@@ -326,8 +343,14 @@ class Board:
             return self.free_counter_alarm.write(address, width, value)
         if self.frame_clock.handles(address):
             return self.frame_clock.write(address, width, value)
+        if self.source0_timer.owns_site(address):
+            return self.source0_timer.write(address, width, value)
         if self.frame_snapshot.handles(address):
             return self.frame_snapshot.write(address, width, value)
+        if self.deadline_timer.handles(address):
+            return self.deadline_timer.write(address, width, value)
+        if self.queued_timer.handles(address):
+            return self.queued_timer.write(address, width, value)
         if self.interrupts.handles(address):
             return self.interrupts.write(address, width, value)
         if self.timers.handles(address):
