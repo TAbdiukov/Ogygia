@@ -38,8 +38,10 @@ including keypad pacing12120→B47F5A. Captured bit0 gates17658,1BCDC and
 
 This endpoint does not implement those services' counter registers.17658 uses
 the separate18-bit6014/6018 pair; queued-timer updater1BCDC uses25-bit601C/
-6020. Frame snapshots6006000/4 remain strict too. None is an alias or ready-value
-aperture. Newly reached accesses must diagnose their original caller/transaction.
+6020. Frame snapshots6006000/4 have a separate bounded
+[source1 high/low contract](frame-snapshot.md); other origins remain strict.
+None is an alias or ready-value aperture. Newly reached accesses must diagnose
+their original caller/transaction.
 
 ## Owned virtual event and lifecycle
 

@@ -163,6 +163,7 @@ def main(argv=None):
             serial_fifo=summary['serial_fifo'],
             free_counter_alarm=summary['free_counter_alarm'],
             frame_clock=summary['frame_clock'],
+            frame_snapshot=summary['frame_snapshot'],
             board_policy=summary['board_policy'], power=summary['power'], keypad=summary['keypad'],
             pwm=summary['pwm'], lcd=summary['lcd'], lcd_capture=capture,
             startup_contact_phase=summary['startup_contact_phase'],

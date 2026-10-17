@@ -1617,3 +1617,36 @@ pending/delta, logo unchanged. Archived observer SHA-256
 `81f347d05f947ac0a89b025d8c03fa85cb6c01d3e4e6092dbd9df199ecc06234`.
 Full timer apertures, startup-barrier release/Home/settings/M7, current
 packaging and full regressions remain unproved/deferred.
+
+## Original-reset observation 037
+
+Fresh writable-NOR original reset explicitly enables the same periodic-clock
+profile as036 (counter32/max22,000). Executable/test fingerprint remains
+`e70efc3539c3f3e6cda15ab83be6d88efabf1db9954514be0a504a2e5cbe68d3`.
+The new34 checks pass23.48s plus101 disjoint retained checks90.78s; initial
+31PASS/3FAIL is preserved with its fixture-only in-service-mask correction.
+
+All13 passive source1 observations match source identity, with12 applicable
+predecessors true. Seven new timestamp points join HIGH candidateB72062,
+retired HIGHB72064, retired LOWB72066, leaf returnB7887A, cache-store followup
+B7887E, flag-clear followupB78882 and original wrapper return16ED2. At625600/
+epoch19550, virtual FN1 loads high0/low1; original combine returns1, cache
+03167EA8 changes0→1 and flag03167EA4 changes2→0. POP reaches16ED2 with
+SP3C2E0/r4=06004000. The owned packet completes once/pendingNone with matching
+sample time/generation1/currentTCB1ABC. This is scoped native snapshot/cache/
+flag/wrapper-return proof, not an entire source1 handler.
+
+Bounded raw18-byte bookkeeping shows headFF/count0, cache1/pendingAC1/AD0,
+no selected record. It does not prove a timer-list allocation or readiness.
+Whole037 **FAILS exit1** at unimplemented halfword write06006014=0,
+PC176BE/LR1765F/SP3C2C8/CPSR33 (Thumb/SVC). No18-bit store is accepted;
+25-bit updater, final status poll and handler return are unreached. Existing
+post-trap time reaches625632/19551, making the clock ack-ready/cause0 while
+serviced0/historyempty/poll samples0. That is not native ACK or task wake.
+
+All336 detailed events fit below4096 with zero observer errors. Work19,551
+returnedQ/19,559,000requested/6,505,523entries; imports15,362calls/282,687bytes.
+IRQentries1, no NOR completed/pending/delta, logo unchanged. Archived observer
+SHA-256`d2a492abeec2d7878b0fbde6f2caf51d2eb29834b7f30d2608bfe183a9874eeb`.
+Full M3/startup release/Home/settings/M7, physical timing, current packaging
+and full regressions remain unproved/deferred.

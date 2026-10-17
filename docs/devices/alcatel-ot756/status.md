@@ -12,7 +12,7 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL | Independent035 passes nine native mailbox stages then BUDGET_EXHAUSTED at zero-flag wait. Separate opt-in036 proves original source1 vector/handler/status-load/shadow under a virtual cause, then FAILS at strict6006004 read; no final ACK poll, full handler return or causal task wake. Default clock remains disabled; startup barriers remain incomplete. |
+| M3 | PARTIAL | Independent035 passes nine native mailbox stages then BUDGET_EXHAUSTED at zero-flag wait. Separate opt-in037 completes original source1 high/low frame input, native cache/flag stores and wrapper return, then FAILS at strict6006014=0 write. No final ACK poll, full handler return or causal task wake. Default clock remains disabled; startup barriers remain incomplete. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains unproved. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
@@ -21,7 +21,28 @@ captures or saved phone data belong in commits.
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Opt-in source1 clock and original-reset036
+## Source1 frame snapshot and original-reset037
+
+The [coherent two-read snapshot](frame-snapshot.md) has34 focused PASS23.48s
+plus101 disjoint retained PASS90.78s at unchanged fingerprint
+`e70efc3539c3f3e6cda15ab83be6d88efabf1db9954514be0a504a2e5cbe68d3`.
+Initial31PASS/3FAIL21.30s is preserved: controlled helper fixtures omitted
+native in-service mask bit1. Three fixture-only lines repair that prerequisite;
+production bytes and expected native assertions do not change.
+
+Fresh opt-in037 records all13 source1 points/12 applicable predecessors true,
+including seven timestamp candidate/load/return/cache/flag stages. Original
+HIGH0/LOW1 combines FN1, publishes native cache1, clears flag2→0 and POPs to
+16ED2. WholeFAILexit1 is a new strict halfword6006014=0 write at176BE/
+LR1765F/SP3C2C8/CPSR33. Bounded18-byte header values headFF/count0/pending1/0
+do not establish timer-list ownership or an accepted write. No25-bit updater,
+native final ACK poll, handler return or causal wake is observed. Final virtual
+ack-ready/cause0 follows the post-trap epoch, not a native poll.336events0errors/
+IRQentries1/NOR0completed/noPending/noDelta/logo unchanged. Work19,551returnedQ/
+19,559,000requested/6,505,523entries. M3 remains partial; no Home/settings or
+full-regression/current-packaging acceptance follows.
+
+## Historical opt-in source1 clock and original-reset036
 
 The [fixed1024-tick virtual clock](frame-clock.md) is disabled by default.
 Initial81 checks preserve76PASS/5FAIL from an omitted saved guest`frames` count;

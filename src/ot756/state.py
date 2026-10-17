@@ -16,6 +16,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.aux_serial_config.AuxSerialConfig',
            'ot756.free_counter_alarm.FreeCounterAlarm',
            'ot756.frame_clock.Source1PeriodicClock',
+           'ot756.frame_snapshot.Source1FrameSnapshot',
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
 EXCLUDED = {'OT756Machine': ('_last_cpu_before', 'flash_execute'), 'NorFlash': ('path', 'read_only', '_baseline')}
@@ -48,6 +49,7 @@ def configuration(machine):
     from .aux_serial_config import POLICY as AUX_SERIAL_CONFIG_POLICY
     from .free_counter_alarm import POLICY as FREE_COUNTER_ALARM_POLICY
     from .frame_clock import POLICY as FRAME_CLOCK_POLICY
+    from .frame_snapshot import POLICY as FRAME_SNAPSHOT_POLICY
     from .flash_execute import POLICY as FLASH_EXECUTE_POLICY
     from .runtime_overlay import POLICY as RUNTIME_OVERLAY_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
@@ -64,6 +66,7 @@ def configuration(machine):
                 aux_serial_config_policy=AUX_SERIAL_CONFIG_POLICY,
                 free_counter_alarm_policy=FREE_COUNTER_ALARM_POLICY,
                 frame_clock_policy=FRAME_CLOCK_POLICY,
+                frame_snapshot_policy=FRAME_SNAPSHOT_POLICY,
                 flash_execute_policy=FLASH_EXECUTE_POLICY,
                 runtime_overlay_policy=RUNTIME_OVERLAY_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
@@ -201,6 +204,12 @@ def after_load(machine):
         raise ValueError('OT756 periodic clock ownership mismatch')
     machine.board.frame_clock.firmware = None
     machine.board.frame_clock.validate_state()
+    from .frame_snapshot import Source1FrameSnapshot
+    if (type(machine.board.frame_snapshot) is not Source1FrameSnapshot
+            or machine.board.frame_snapshot.machine is not machine):
+        raise ValueError('OT756 frame snapshot ownership mismatch')
+    machine.board.frame_snapshot.firmware = None
+    machine.board.frame_snapshot.validate_state()
     from .window_config import WindowConfig
     if type(machine.board.window_config) is not WindowConfig or machine.board.window_config.machine is not machine:
         raise ValueError('OT756 address-field configuration ownership mismatch')

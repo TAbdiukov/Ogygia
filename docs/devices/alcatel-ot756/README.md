@@ -32,6 +32,11 @@ retained selected checks PASS after a model-only saved-count repair. Fresh
 original-reset036 executes the original vector, handler, first status load and
 shadow store under its explicit1024-tick virtual cause. Whole036 FAILS at the
 strict6006004 read; no final ACK poll, full handler return or task wake follows.
+The new [coherent frame snapshot](frame-snapshot.md) has34 focused plus101
+retained current checks PASS after a fixture-only in-service mask repair.
+Original-reset037 then retires both reads, native cache1/flag2→0 and wrapper
+return under virtual FN1, before strict6006014=0 at176BE. The18-bit write is
+not accepted; complete timer service, final ACK poll and wake remain unproved.
 The supplied decompiler C is investigation evidence only; it is never compiled.
 
 The new [v5 protected-tail execute policy](flash-execute.md#v5-virtual-permission-contract)
@@ -268,6 +273,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Native interrupt-initializer configuration pair](irq-setup.md).
 - [Native command012B stored mailbox control](mailbox-control.md).
 - [Opt-in source1 periodic clock diagnostic](frame-clock.md).
+- [Source1 coherent frame-number snapshot and native037 boundary](frame-snapshot.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
 - [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).

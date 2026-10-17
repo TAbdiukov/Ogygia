@@ -310,6 +310,7 @@ class OT756Machine(CoreMachine):
                     interrupts=self.board.interrupts.snapshot(), irq_entries=self.irq_entries,
                     free_counter_alarm=self.board.free_counter_alarm.summary(),
                     frame_clock=self.board.frame_clock.summary(),
+                    frame_snapshot=self.board.frame_snapshot.summary(),
                     rom_library=self.rom_library.summary(),
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     serial_fifo=self.board.serial.summary(),
