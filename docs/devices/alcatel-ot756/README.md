@@ -16,11 +16,11 @@ both wrapper returns complete. Native8001 entry/list/heap/barrier stages are
 observed. A separate corrected-observer run accepts its barrier wait and bounded
 8002 filesystem progress. Native027 completes seven original alarm-programming
 stages under explicit virtual policy, then8002's initializer returns/barrier entry;
-Native031's scoped byte-lane assists let original instructions complete19
-boot-metadata programs and three requests' native queue retirements, then stop
-at an excluded relocation caller. All four queued source families execute,
-with both target parities across the run; the consumed-upper-byte lane remains
-fixture-only. Initial-marker full-Q admission is odd-target, its even route legacy.
+Native032's scoped byte-lane assists let original instructions complete62
+boot-metadata NOR operations and nine requests' native queue retirements, then
+stop at a different stack/frame ownership boundary. Nine of ten direct relocation
+caller families execute; E277 is unobserved. Four actual consumed-upper-byte
+effects now execute through the native header8 path.
 The prior budget run and its observer error remain preserved; no boot pass follows.
 Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
@@ -37,9 +37,10 @@ affected checks PASS plus118 unchanged risk checks on its prior tree, with the
 initial167PASS/4FAIL fixture result retained. Native029 completes the bulk
 writer/seven total NOR operations. Historical pre-repair030 adds new/old markers
 and first-request retirement, then FAILS at54A/next odd-target count1 request.
-The current v4 contract has203 focused plus20 separate lifecycle checks PASS
-on unchanged571c74f6… and native031 evidence for19 completed programs,
-12 matching outer returns and three count/free/return sequences. V3's99
+The current v5 contract has50 focused plus223 retained checks PASS
+on unchanged74e315d7… and native032 evidence for62 completed NOR operations,
+35 matching outer returns and nine count/free/return sequences. V4's223 selected
+checks/native031 and V3's99
 coherence checks and historical170/native030 retain their separate identities.
 No expiry or natural IRQ is observed.
 026's earlier D018 stop and025's BUDGET_EXHAUSTED evidence/error remain
@@ -105,10 +106,11 @@ output directory and omit the named stop:
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 60000 --lcd-capture
 ```
 
-The latest diagnostic031 rejects the excluded E031 relocation caller at copied
-3C57A after19 native boot-metadata programs and three request retirements.
-Its source is local0314DDBA/count1/7F, target02E202B6, SP0314DCD8 and
-LR03B70347. Earlier smaller-budget runs can exhaust work during initialization.
+The latest diagnostic032 rejects a different full-frame extent at copied3C57A
+after62 native NOR operations and nine request retirements. Its source is
+local0314DDC6/count1/7F, target02E202BE, SP0314DD38, LR03B70347 and
+saved source-family returnED0B. Earlier smaller-budget runs can exhaust work
+during initialization.
 Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
 a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes
 Home, and a captured startup logo does not change that result.
@@ -223,9 +225,10 @@ confirms the six sequential native3001 initialization calls and returns. It
 executes24 first entries and17 noninitial frame continuations, then stops
 before the25th loaded task entry can execute. These are not41 distinct task
 starts or proof of IRQ wakeup. Later031 has41 first entries and49 noninitial
-resumes across32 contexts, with natural IRQ/causes still0. The current FT17
-selection passes203 focused plus20 disjoint lifecycle checks on one unchanged
-tree. Its19 boot-metadata programs and three request retirements do not pass
+resumes across32 contexts, with natural IRQ/causes still0. Historical v4
+passes203 focused plus20 disjoint lifecycle checks on its unchanged tree.
+Current v5 passes50 new plus223 retained cases in two batches. Its62
+boot-metadata NOR operations and nine request retirements do not pass
 Home, native settings or NOR-only cold restart. The operator
 postponed full regressions for this checkpoint and the
 next milestone. Remaining conditional skips

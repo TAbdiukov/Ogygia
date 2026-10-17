@@ -1,15 +1,17 @@
 # NOR byte-tail compatibility boundaries
 
-The validated v1 checkpoint below covers only3C57A/count1. The implemented v2
-extension at the end has separate validation; it does not expand the scope
+The validated v1 checkpoint below covers only3C57A/count1. The historical v2
+extension has separate validation; it does not expand the scope
 of the196 selected checks or original-reset028. Sections through028 retain
 their v1 policy/hashes. Historical v2/native029 completes the bulk writer, then
 fails at a different count1 caller/payload rejected by the retained guard.
 Historical v3 adds marker and request-coherence guards with separately qualified
-validation; its repaired original-reset route is NOT_RUN. The pending v4
+validation; its repaired original-reset route is NOT_RUN. The historical v4
 contract below separates source ownership from the byte lane supplied;203
 focused and20 lifecycle checks pass. Original-reset031 completes19 native
 programs and three request retirements, then stops at an excluded caller family.
+Current v5 has273 selected passes and native032 evidence for62 NOR operations,
+nine request retirements and a different strict frame-boundary stop.
 
 This OT-756-owned compatibility contract addresses one original copied
 ThumbLDRH at0003C57A. It does not relax the shared ARM7 odd-halfword boundary,
@@ -304,7 +306,7 @@ settings/full regression/current packaging acceptance remains unpassed/deferred.
 
 ## V3: later even-target markers and request coherence
 
-Current repaired v3 has99 affected checks PASS; its original-reset route is
+The repaired v3 checkpoint has99 affected checks PASS; its original-reset route is
 **NOT_RUN**. Historical pre-repair v3 has35+135 selected passes and scoped
 native030 completion, recorded separately below. V1/v2 retain their own
 policies, fingerprints and limits; none is a completed phone boot.
@@ -414,7 +416,7 @@ already agree, but this read-only comparison does not execute the repaired code.
 `nor-markers-v3-q-binding-003` passes **99 cases /0 FAIL /0 SKIP**,
 48.01pytest seconds(48.75host), on unchanged current fingerprint
 `95daf1944830e1fa070c8ab02f9131d93053426a50bfac031924993fc96327ba`:
-58 packed-write and41 marker cases. Current source SHA-256 is
+58 packed-write and41 marker cases. That repaired v3 source SHA-256 is
 `9ddcca756778abc6611c5ee4a16caef97ccf9179c07594a79b8c156b62252098`;
 packed-test SHA-256 is
 `068f52d0b10444fce89f954ad8af894d87c5d71e5f23204ddb1531ad9006bc93`
@@ -556,3 +558,147 @@ RAM entry remains unobserved and the startup logo is unchanged. Archived observe
 SHA-256 is`86e15fbc666e84d1700f576bfc44f991dea28a4d06a13a4a7e9dd206ebf91e9c`.
 See [native031](native-contexts.md#original-reset-observation-031). M3 natural
 IRQ/wakeup, Home, settings, native NOR-only cold restart and M7 remain unproved.
+
+## V5: finite direct relocation-writer source contracts
+
+Policy`ot756-owned-ft17-byte-lanes-relocation-v5` is implemented;50 focused
+and223 retained risk checks pass. Original-reset032 completes the scoped
+continuations below; the whole run remains **FAILexit1**. The passed v4 checks/native031
+remain under their own fingerprint. Native031 establishes the stopped E031
+source byte/count/target/frame, but did not capture that request's live pool
+ownership and did not execute this new guard.
+
+**CONFIRMED — BINARY:** ten direct Thumb BLs in original DDCC call B70284
+with an initialized source object. The guard decodes each actual BL and checks
+the full original caller/wrapper/selected-copy identity; delegated scratch or
+mode2 writers are outside this table. This is an owned source-object contract,
+not a host implementation of filesystem allocation, relocation or success.
+
+| Saved return | Original source relative to selected-writer SP(S) | Call count/value |
+|---|---|---|
+| B6E031 | S+E2 | 1 byte,7F |
+| B6E073 | S+DC | 8 bytes of the natively initialized header |
+| B6E08F | S+E2 | 1 byte,FE |
+| B6E0F1 | S+C4 | 1 byte,7F |
+| B6E12D | Live queued payload | Original queued countN |
+| B6E17B | S+C4 | 1 byte,1F |
+| B6E193 | S+E2 | 1 byte,3F |
+| B6E1D7 | S+E2 | 1 byte,03 |
+| B6E219 | S+E2 | 1 byte,1F |
+| B6E277 | S+E2 | 1 byte,03 |
+
+The source descriptor owns the call's initial buffer/count separately from the
+backing queued buffer/count. Both share the unchanged live H/head/Q/allocation/
+node proof, four consumed Q-argument bindings, exact100A task/stack/native frame,
+selected FT17 code/cache/geometry and idle ARRAY/no-foreign-transaction guards.
+Original call target and bounded writable-volume extent remain guest arguments;
+no filesystem index/allocation formula or native return is replaced. Only these
+ten saved returns select the new guard. A failed v4 or legacy guard cannot
+fall through to it.
+
+Only initialized ownership words are captured, while current source bytes are
+read separately. In particular, E031's one byte atS+E2 must not read its unused
+neighborE3. After original header construction, E073 owns all eight bytes
+[S+DC,S+E4), includingE3. Marker slots atC4 likewise exclude their padding;
+Q+E/F and payload bytes beyond the call extent are not inputs. These are
+admitted-context guarantees; unknown rejected contexts are not assigned a
+source layout by analogy.
+
+The four v4 lane effects are retained as **TENTATIVE virtual compatibility**:
+zero only for a lane discarded by the following instructions, actual single
+payload byte for a consumed lane, and original execution for aligned loads.
+Progress uses this call's original count, remaining count, source and target
+parity; it does not substitute the backing queued length for a one-byte marker
+or an eight-byte header. Prepare/apply revalidate the typed packet before
+changing only the named temporary and ThumbPC+2. Native merges, flags, NOR
+commands/status/completion, returns, queue retirement and scheduling remain
+instructions.
+
+Retired records add the exact direct caller, source-family name and original
+call buffer/count to typed owner/progress scalars. They do not reopen an expired
+stack, queue or pool lease. V4 state identities reject before constructing a
+replacement session. The source contracts alone establish no native completion,
+settings, cold restart, IRQ/wakeup, Home or M3 acceptance claim; actual scoped
+native032 observations are recorded separately below.
+
+### V5 focused validation
+
+`ft17-relocation-v5-focused-001` passes **50 cases /0 FAIL /0 SKIP**,
+24.81pytest seconds(25.52host), on unchanged fingerprint
+`74e315d758987d50a601de8ece0b34a04b8aa51f81a75ec41a8bf48c070e864e`.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_relocation.py --junitxml=artifacts/shared/ot756-port/ft17-relocation-v5-focused-001.xml -q
+```
+
+The checks distinguish queued count from header8/call1, sparse initialized
+source objects, actual consumed bytes, failed-old-family rejection and typed
+retired state. Controlled original fragments poison marker source bytes before
+native construction, compare an independently derived header and verify original
+program/poll/return with the queue still linked. Synthetic allocator outputs,
+task and request ownership are explicit prerequisites; the fixtures do not
+execute filesystem allocation or claim a phone boot.
+
+`ft17-relocation-v5-risk-002` separately passes **223 cases /0 FAIL /0 SKIP**,
+133.56pytest seconds(134.31host), on the same unchanged fingerprint: the four
+retained NOR files contribute203 cases and startup lifecycle contributes20.
+Its node IDs are disjoint from the new50:273 selected cases pass across two
+batches. No full regression/current packaging claim
+follows.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_byte_tail.py tests/test_ot756_nor_packed_write.py tests/test_ot756_nor_markers.py tests/test_ot756_ft17_lanes.py tests/test_ot756_startup_lifecycle.py --junitxml=artifacts/shared/ot756-port/ft17-relocation-v5-risk-002.xml -q
+```
+
+### Native032: relocation source objects and nine request retirements
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** fresh writable
+original-reset032 uses unchanged74e315d7… and the same explicit startup/clock
+profile. Nine of the ten new caller families occur; E277 remains unobserved.
+E031's call1/7F source, E073's initialized header8 and E08F's call1/FE are
+distinct from their backing queued count8. The later E0F1/E12D/E17B/E193/
+E1D7/E219 paths also execute. The source controller, queue/node/allocation and
+copied-code guards validate in the live run; this is no longer an ownership
+inference from031's terminal frame alone.
+
+The58 effects comprise20 discarded count1 upper lanes,20 discarded prefixes,
+14 consumed lower bytes and four actual consumed upper bytes. All four lane
+kinds now have native-run evidence; those four upper effects belong to the
+header8 caller. The tail observer counts24 effects including those four;
+24 is not the number of discarded-tail effects. The bounded endpoint journal
+retains the final32 records, while all58 effects have separate detailed events.
+Original instructions complete62 NOR operations, including aligned load paths
+that need no assist. No operation remains pending and a delta is written.
+
+Nine native queue-free/count/return sequences match, with outstanding count
+11→10→9→8→7→6→5→4→3→2 and each free returning0.35 outer returns are
+observed: the relocation request has three, the other eight requests four each.
+All62 request-boundary matches are true. The new passive software-unlock
+observer records nine final-release calls, implementation entries, lock-byte
+clears and returns(36 events, all predecessors match). It observes no waiter
+removal, ready admission or event8 route. A lock clear/return alone does not
+establish a task wake; optional reply, settings and native cold restart remain
+unproved.
+
+Whole032 is **FAILexit1** at3C57A/8800, ThumbSVC/CPSR33,
+LR03B70347/SP0314DD38. The exact failure is the current100A task/profile/full
+frame ownership guard. Current source0314DDC6 contains7F, r0=0314DDC7,
+remaining1 and NOR target02E202BE; the passive frame records saved return
+03B6ED0B, outside the ten direct callers. The full0x224-byte(548-byte) extent
+from this different SP would end0x0314DF5C, past the task's0x0314DF20 bound. No effect is
+supplied to this candidate, and it does not authorize truncating/reusing a
+different caller's frame. Its raw diagnostic bytes are not an initialized
+source-object or padding proof.
+
+All2,199 detailed events fit below4,096 with zero observer errors or reached
+lane caps. Work30,849returnedQ/30,858,000requested/10,632,499entries;
+memory imports23,409calls/978,487bytes. Counts remain43 initializedTCBs/
+68 runnable publications/84 ready entries/42 creator returns/40 selectors/
+90 switches,41 first entries plus next and49 resumes plus next across32
+contexts. IRQ entries/causes0; far alarm generation1 is still armed at
+finalcounter987168. The startup logo is unchanged; transformed-overlay RAM
+entry is unobserved. Archived observer SHA-256 is
+`18fde4001e486d66d4988800d821a2e5e475b60ae71b82129010a188577f6ed9`.
+See [native032](native-contexts.md#original-reset-observation-032). M3 natural
+IRQ/wakeup, Home, native settings/NOR-only cold restart and M7 remain unproved.

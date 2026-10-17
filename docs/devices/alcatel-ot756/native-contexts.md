@@ -1411,3 +1411,52 @@ Archived observer SHA-256 is
 Artifacts remain ignored under`m3-context-observation-031/`. M3 natural
 IRQ/wakeup, Home, games, native settings/cold restart, current packaging and
 full regression acceptance remain unpassed/deferred.
+
+## Original-reset observation 032
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** fresh writable
+original reset uses unchanged fingerprint
+`74e315d758987d50a601de8ece0b34a04b8aa51f81a75ec41a8bf48c070e864e`.
+New50 selected checks pass24.81s; retained223 pass133.56s in a disjoint batch,
+all0SKIP. These273 cases are not a full regression.
+
+Nine of ten direct DDCC caller families execute; E277 remains unobserved.
+The initial E0317F/call1, E073 header8 and E08FFE/call1 have distinct native
+source objects although their queued request count is8. Later E0F1/E12D/
+E17B/E193/E1D7/E219 also occur, with live Q/pool/code guards. There are58
+separate effects:20 discarded tails,20 prefixes,14 actual lower bytes and
+four actual upper bytes in the header8 path. The24 tail-observer effects include
+those four uppers; native discarded-tail count is20. The journal retains the
+final32 entries, while all58 effects are captured as detailed events.
+
+Original instructions complete62 NOR operations, including aligned paths with
+no assist; no pending operation remains and a delta is written.35 outer returns
+and nine native request-free/count/return sequences match. Outstanding count
+falls11→10→9→8→7→6→5→4→3→2, all free returns are0 and all62
+request-boundary matches are true. The relocation Q has three outer returns;
+the other eight have four each. Nine software-unlock calls/entries/lock clears/
+returns add36 passive events with matching predecessors, but no waiter removal,
+ready admission or event8 route occurs. Neither unlock nor retirement alone
+proves recipient wakeup, optional reply, native settings or cold restart.
+
+Whole032 is **FAILexit1** at ThumbLDRH3C57A/8800,
+CPSR33/LR03B70347/SP0314DD38. The task/profile/full-frame ownership guard
+rejects this different SP: a0x224-byte(548-byte) extent would end0x0314DF5C
+past the profile's0x0314DF20 end. Current source0314DDC6 contains7F, r0=0314DDC7,
+remaining1 and NOR target02E202BE. Passive saved-return fieldS+64 is
+03B6ED0B, outside the ten direct callers. No new effect is supplied. Raw
+diagnostic bytes do not prove an initialized layout for this rejected context.
+
+Counts remain43 initializedTCBs/68 publications/84 ready entries(one head/
+83 tail)/42 creator returns/40 selectors/90 switches;41 first entries plus next
+and49 resumes plus next across32 contexts. IRQ entries/causes0, far alarm
+generation1 armed/finalcounter987168; no transformed-overlay RAM entry and
+the startup logo is unchanged. All2,199 detailed events fit below4,096 with
+zero observer errors; lane caps are not reached. Work30,849returnedQ/
+30,858,000requested/10,632,499entries; imports23,409calls/978,487bytes.
+Archived observer SHA-256 is
+`18fde4001e486d66d4988800d821a2e5e475b60ae71b82129010a188577f6ed9`.
+Its software-unlock observer uses9 of32 route slots, no pending route, and
+does not assert an automatic wake or Home pass. Artifacts stay ignored under
+`m3-context-observation-032/`; M3/IRQ-wakeup/Home/settings/M7/full regression/
+current packaging acceptance remain unpassed/deferred.

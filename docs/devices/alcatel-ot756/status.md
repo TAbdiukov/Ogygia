@@ -12,18 +12,44 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Native031 completes19 NOR programs,12 outer returns and three native queue-free/count/return sequences(11→10→9→8). WholeFAILexit1 at57A under excluded source-family returnE031.1,856events/zeroerrors;41firstentries/49resumes, no naturalIRQ/wakeup. Current v4 has203 focused+20 lifecycle checks PASS on the same tree. |
+| M3 | PARTIAL / BLOCKED | Native032 completes62 NOR operations,35 outer returns and nine native queue-free/count/return sequences(11→...→2). WholeFAILexit1 at57A under a different SP/full-frame ownership boundary, savedreturnED0B.2,199events/zeroerrors;41firstentries/49resumes, no naturalIRQ/wakeup. Current v5 has50 focused+223 retained selected checks PASS on the same tree. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains unproved. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
-| M7 | NOT_RUN | Native031 completes19 boot-metadata programs and three native request retirements;028 has a separate no-CPU host delta-reopen proof. Native settings commits and native NOR-only cold restart remain unresolved. |
+| M7 | NOT_RUN | Native032 completes62 boot-metadata NOR operations and nine native request retirements;028 has a separate no-CPU host delta-reopen proof. Native settings commits and native NOR-only cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## V4 structured FT17 lanes and native031
+## V5 direct relocation callers and native032
 
-The [current contract](nor-byte-tail.md#v4-structured-ft17-source-ownership-and-byte-lanes)
+The [current contract](nor-byte-tail.md#v5-finite-direct-relocation-writer-source-contracts)
+has50 focused PASS/0SKIP/24.81s plus223 retained PASS/0SKIP/133.56s on
+unchanged fingerprint
+`74e315d758987d50a601de8ece0b34a04b8aa51f81a75ec41a8bf48c070e864e`.
+These273 selected cases span two disjoint batches; full regressions remain deferred.
+
+Original-reset032 executes nine of ten new caller families(E277 unobserved),
+58 effects(20 discarded-tail/20 prefix/14 low-byte/four consumed-upper) and
+62 native NOR operations. Nine requests retire through native count/free/return,
+outstanding11→...→2, with35 outer returns and all62 request-boundary matches
+true. The bounded journal retains32 records; detailed events cover all58 effects.
+Software unlock has nine call/entry/lock-clear/return traces, but no waiter pop,
+ready admission or event8 route. No native wake/settings/cold-restart claim follows.
+
+Whole032 is **FAILexit1** at3C57A/8800/CPSR33/LR03B70347,
+SP0314DD38: the task/profile/full-frame guard rejects this different frame.
+Source0314DDC6=7F, odd operand0314DDC7, remaining1, target02E202BE,
+savedreturnED0B; requiredS+0x224(548 bytes) ends0x0314DF5C past profile end0x0314DF20.
+All2,199events<4,096/zeroerrors; work30,849Q/30,858,000requested/
+10,632,499entries, imports23,409/978,487bytes. IRQ/causes0, far alarm
+armed/finalcounter987168, logo unchanged;41 first entries and49 resumes across32
+contexts remain unchanged. See [native032](native-contexts.md#original-reset-observation-032).
+M3/Home/game/settings/current packaging/full regression remain unpassed/deferred.
+
+## Historical v4 structured FT17 lanes and native031
+
+The [historical contract](nor-byte-tail.md#v4-structured-ft17-source-ownership-and-byte-lanes)
 has203 focused checks PASS/0SKIP/98.45s and20 disjoint lifecycle checks
 PASS/0SKIP/34.51s on unchanged fingerprint
 `571c74f68fd614cb892e3e042de760441efd5acfeca3a3be8b840dd4ec9dee22`.

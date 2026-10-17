@@ -12,7 +12,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-owned-ft17-byte-lanes-v4'
+POLICY = 'ot756-owned-ft17-byte-lanes-relocation-v5'
 PC, OPCODE, CALLER = 0x3C57A, 0x8800, 0x03B70342
 PREFIX_PC, PREFIX_OPCODE = 0x3C54A, 0x8BC9
 PAYLOAD_PC, PAYLOAD_OPCODE = 0x3C580, 0x8809
@@ -64,6 +64,29 @@ BULK_HISTORY_FIELDS = {'initial_buffer', 'original_count', 'remaining', 'origina
                        'handle', 'operation'}
 META_HISTORY_FIELDS = {'old_index', 'new_index', 'table_offset', 'item_bytes',
                        'nibble_count', 'request_offset', 'outer_return', 'selected_index'}
+# Exact original DDCC direct BLs to B70284. The source offset is relative to
+# the selected writer's SP. None denotes the backing queued payload/count.
+# These are instruction-initialized sources, not fabricated FS results.
+RELOCATION_CASES = {
+    0x03B6E031: ('ddcc-marker-e031', 0xE2, 1, 0x7F),
+    0x03B6E073: ('ddcc-header-e073', 0xDC, 8, None),
+    0x03B6E08F: ('ddcc-marker-e08f', 0xE2, 1, 0xFE),
+    0x03B6E0F1: ('ddcc-marker-e0f1', 0xC4, 1, 0x7F),
+    0x03B6E12D: ('ddcc-payload-e12d', None, None, None),
+    0x03B6E17B: ('ddcc-marker-e17b', 0xC4, 1, 0x1F),
+    0x03B6E193: ('ddcc-marker-e193', 0xE2, 1, 0x3F),
+    0x03B6E1D7: ('ddcc-marker-e1d7', 0xE2, 1, 0x03),
+    0x03B6E219: ('ddcc-marker-e219', 0xE2, 1, 0x1F),
+    0x03B6E277: ('ddcc-marker-e277', 0xE2, 1, 0x03),
+}
+RELOCATION_FAMILIES = {case[0]: caller for caller, case in RELOCATION_CASES.items()}
+RELOCATION_HISTORY_FIELDS = {'outer_return', 'call_original_buffer', 'call_original_count'}
+# Snapshot only consumed ownership words. Local payloads are read separately,
+# one consumed byte at a time: E031 must not sample uninitialized E3 padding.
+RELOCATION_FRAME_WORDS = (0x0C, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0x34,
+                        0x38, 0x3C, 0x40, 0x4C, 0x50, 0x54, 0x60, 0x64,
+                        0x114, 0x120, 0x134, 0x138, 0x13C, 0x148,
+                        0x1E0, 0x1E4, 0x204, 0x220)
 
 
 class NorByteTail:
@@ -382,6 +405,95 @@ class NorByteTail:
                     table_offset=base, item_bytes=item, nibble_count=nibbles,
                     request_offset=offset, outer_return=outer, selected_index=selected, **source)
 
+    def _relocation_frame(self, address):
+        """Finite original DDCC sources, independent of FS allocator decisions."""
+        machine, cpu = self.machine, self.machine.cpu
+        sp, tcb = self._task_owner(BULK_FRAME_SIZE)
+        for runtime, raw, size in BULK_CODE_SPANS:
+            if machine.read(runtime, size) != machine.firmware.data[raw:raw+size]:
+                self._fail(f'original queued caller/receiver identity at {runtime:#x}')
+        frame = bytearray(BULK_FRAME_SIZE)
+        for offset in RELOCATION_FRAME_WORDS:
+            frame[offset:offset+4] = machine.read(sp+offset, 4)
+        frame[0x21C:0x21E] = machine.read(sp+0x21C, 2)
+        frame = bytes(frame)
+        word = lambda offset: int.from_bytes(frame[offset:offset+4], 'little')
+        outer = word(0x64)
+        case = RELOCATION_CASES.get(outer)
+        initial, count, queue = word(0x114), word(0x13C), word(0x220)
+        if (case is None
+                or any(word(k) != value for k, value in BULK_FRAME_WORDS.items() if k != 0x64)
+                or word(0x20) != 0 or initial & 3 or queue != initial-0x10
+                or not 1 <= count <= 0xFFEF
+                or int.from_bytes(frame[0x21C:0x21E], 'little') != count
+                or word(0x4C) != word(0x120)
+                or word(0x50) != sp+0xE2 or word(0x60) != sp+0xE2
+                or cpu.reg(6) != 1 or cpu.reg(7) != 0):
+            self._fail(f'DDCC direct-source frame: S={sp:#x}, return={outer:#x}, '
+                       f'B0={initial:#x}, N={count:#x}, Q={queue:#x}, '
+                       f'saved source pointer={word(0x60):#x}')
+        family, source_offset, fixed_count, fixed_byte = case
+        # Check the actual original Thumb BL, in addition to the full caller
+        # identity. Delegated mode2/scratch writers have different call frames.
+        call = (outer & ~1)-4
+        first = int.from_bytes(machine.read(call, 2), 'little')
+        second = int.from_bytes(machine.read(call+2, 2), 'little')
+        displacement = ((first & 0x7FF) << 12) | ((second & 0x7FF) << 1)
+        if displacement & 0x400000:
+            displacement -= 0x800000
+        if (first & 0xF800 != 0xF000 or second & 0xF800 != 0xF800
+                or call+4+displacement != 0x03B70284):
+            self._fail(f'DDCC source return is not its original direct BL at {call:#x}')
+        original_buffer = initial if source_offset is None else sp+source_offset
+        call_count = count if fixed_count is None else fixed_count
+        original, buffer, remaining = word(0x1C), word(0x24), word(0x28)
+        target = cpu.reg(5)
+        from .flash import BASE, VOLUME_END
+        if (word(0x30) != original or word(0x38) != original_buffer
+                or not 1 <= remaining <= call_count
+                or not BASE <= original < original+call_count <= VOLUME_END
+                or not self._ram(original_buffer, call_count)):
+            self._fail(f'DDCC original transaction family={family}, '
+                       f'B/T/N={original_buffer:#x}/{original:#x}/{call_count:#x}, '
+                       f'observed B/R/P={buffer:#x}/{remaining:#x}/{target:#x}')
+        consumed = call_count-remaining
+        if address == PREFIX_PC:
+            if (not original & 1 or consumed != 0 or buffer != original_buffer
+                    or target != original-1 or word(0xC) != 0xFFFFFFFF
+                    or cpu.reg(14) != CALLER+5 or cpu.reg(1) != buffer-0x1F
+                    or cpu.reg(2) != 0 or cpu.reg(3) != 1 or cpu.reg(4) != 0xFFFF):
+                self._fail('DDCC original first odd-target prefix registers/progress')
+        elif (buffer != original_buffer+consumed or target != original+consumed
+                or target & 1 or (consumed & 1) != (original & 1)
+                or original & 1 and consumed == 0 or word(0xC) != consumed
+                or cpu.reg(14) not in ((CALLER+5,) if consumed == 0 else PAYLOAD_LRS)
+                or address == PC and cpu.reg(0) != buffer+1
+                or address == PAYLOAD_PC and cpu.reg(1) != buffer):
+            self._fail(f'DDCC original lane progress family={family}, C={consumed:#x}, '
+                       f'B/R/P={buffer:#x}/{remaining:#x}/{target:#x}, LR={cpu.reg(14):#x}')
+        source = self._bulk_source(sp, tcb, frame, initial, count, queue)
+        payload = machine.read(buffer, 1)[0]
+        if fixed_byte is not None and payload != fixed_byte:
+            self._fail(f'DDCC initialized source family={family}: '
+                       f'saw {payload:#x}, expected {fixed_byte:#x}')
+        if address == PREFIX_PC:
+            kind, register, result = PREFIX_KIND, 1, 0
+            if cpu.reg(0) != payload << 8:
+                self._fail('DDCC preceding original prefix payload formation changed')
+        elif address == PC:
+            kind, register = (TAIL_KIND if remaining == 1 else UPPER_KIND), 0
+            result = 0 if remaining == 1 else machine.read(buffer+1, 1)[0]
+        else:
+            kind, register, result = PAYLOAD_KIND, 1, payload
+            if (cpu.reg(0) & 0xFFFFFF
+                    or remaining > 1 and cpu.reg(0) != machine.read(buffer+1, 1)[0] << 24):
+                self._fail('DDCC preceding original retained upper payload lane changed')
+        return dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=frame, payload=payload,
+                    kind=kind, family=family, register=register, result=result,
+                    initial_buffer=initial, original_count=count, remaining=remaining,
+                    original_target=original, queue=queue, outer_return=outer,
+                    call_original_buffer=original_buffer, call_original_count=call_count, **source)
+
     def prepare(self, address, width):
         if type(address) not in (int, float) or address not in CASES:
             return None
@@ -426,7 +538,8 @@ class NorByteTail:
             context = dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=frame,
                            payload=payload, kind=TAIL_KIND, family=LEGACY_FAMILY, register=0, result=0)
         else:
-            context = self._source_frame(address)
+            context = (self._relocation_frame(address)
+                       if self._word(sp+0x64) in RELOCATION_CASES else self._source_frame(address))
             target = context['target']
         from .flash import BASE, VOLUME_END
         geometry = self._word(0x502C)
@@ -465,10 +578,64 @@ class NorByteTail:
                                                'buffer', 'payload', 'result')}
         record.update(pc=current['pc'], next_pc=current['pc']+2, caller=CALLER)
         if current['family'] != LEGACY_FAMILY:
-            record.update((key, current[key]) for key in BULK_HISTORY_FIELDS | META_HISTORY_FIELDS)
+            fields = (RELOCATION_HISTORY_FIELDS if current['family'] in RELOCATION_FAMILIES
+                      else META_HISTORY_FIELDS)
+            record.update((key, current[key]) for key in BULK_HISTORY_FIELDS | fields)
         self.history.append(record)
         self.machine.trace('nor_byte_tail', 'discarded_load_completed' if current['family'] == LEGACY_FAMILY
                            else 'packed_load_completed', policy=POLICY, **record)
+
+    def _validate_relocation_record(self, record):
+        """Typed scalar proof only; never reopen a retired frame or queue."""
+        from .flash import BASE, VOLUME_END
+        family, kind = record['family'], record['kind']
+        outer = RELOCATION_FAMILIES[family]
+        _, source_offset, fixed_count, fixed_byte = RELOCATION_CASES[outer]
+        n, remaining = record['original_count'], record['remaining']
+        initial, original = record['initial_buffer'], record['original_target']
+        call_buffer = initial if source_offset is None else record['sp']+source_offset
+        call_count = n if fixed_count is None else fixed_count
+        if (initial & 3 or not 1 <= n <= 0xFFEF or record['outer_return'] != outer
+                or record['call_original_buffer'] != call_buffer
+                or record['call_original_count'] != call_count
+                or record['queue'] != initial-0x10 or record['allocation'] != initial-0x18
+                or not 0 <= record['allocation'] < record['allocation']+record['capacity'] <= 0x100000000
+                or record['capacity'] < 0x18+n or record['node_capacity'] < 0xC
+                or self._slot_capacity(record['allocation']) != record['capacity']
+                or self._slot_capacity(record['node']) != record['node_capacity']
+                or record['operation'] not in (2, 8)
+                or any(record[key] & 3 for key in ('allocation', 'node', 'handle'))
+                or not all(0x03002324 <= record[key] < 0x0312EEA8 for key in ('allocation', 'node'))
+                or not (0 <= record['handle'] < record['handle']+0x24 <= 0x60000
+                        or 0x03000000 <= record['handle'] < record['handle']+0x24 <= 0x033CEBB8)
+                or not BASE <= original < original+call_count <= VOLUME_END
+                or not 1 <= remaining <= call_count
+                or fixed_byte is not None and record['payload'] != fixed_byte):
+            raise ValueError('Invalid OT756 retired DDCC transaction/source/slot scalars')
+        overlap = lambda a, b: a[0] < b[1] and b[0] < a[1]
+        a = record['allocation'], record['allocation']+record['capacity']
+        node = record['node'], record['node']+record['node_capacity']
+        h = record['handle'], record['handle']+0x24
+        if overlap(a, node) or overlap(a, h) or overlap(node, h):
+            raise ValueError('Invalid OT756 retired DDCC owner extents')
+        consumed = call_count-remaining
+        buffer = record['buffer']
+        if kind == PREFIX_KIND:
+            valid = (original & 1 and consumed == 0 and buffer == call_buffer
+                     and record['target'] == original-1 and record['result'] == 0)
+        else:
+            valid = (buffer == call_buffer+consumed
+                     and record['target'] == original+consumed
+                     and (consumed & 1) == (original & 1)
+                     and not (original & 1 and consumed == 0))
+            if kind == TAIL_KIND:
+                valid = valid and remaining == 1 and not buffer & 1 and record['result'] == 0
+            elif kind == UPPER_KIND:
+                valid = valid and remaining > 1 and not buffer & 1
+            else:
+                valid = valid and buffer & 1 and record['result'] == record['payload']
+        if not valid:
+            raise ValueError('Invalid OT756 retired DDCC byte-lane progress/result')
 
     def validate_state(self):
         keys = {'kind', 'family', 'pc', 'next_pc', 'caller', 'sp', 'tcb', 'target',
@@ -483,11 +650,14 @@ class NorByteTail:
             if (type(record) is not dict or type(record.get('kind')) is not str
                     or record['kind'] not in (TAIL_KIND, PREFIX_KIND, PAYLOAD_KIND, UPPER_KIND)
                     or type(record.get('family')) is not str
-                    or record['family'] not in (LEGACY_FAMILY, BULK_FAMILY, *MARKER_FAMILIES)):
+                    or record['family'] not in (LEGACY_FAMILY, BULK_FAMILY, *MARKER_FAMILIES,
+                                                *RELOCATION_FAMILIES)):
                 raise ValueError('Invalid OT756 retired byte-lane family/kind')
             family, kind = record['family'], record['kind']
             legacy = family == LEGACY_FAMILY
-            expected_keys = keys if legacy else keys | BULK_HISTORY_FIELDS | META_HISTORY_FIELDS
+            fields = (RELOCATION_HISTORY_FIELDS if family in RELOCATION_FAMILIES
+                      else META_HISTORY_FIELDS)
+            expected_keys = keys if legacy else keys | BULK_HISTORY_FIELDS | fields
             size = FRAME_SIZE if legacy else BULK_FRAME_SIZE
             pc = PREFIX_PC if kind == PREFIX_KIND else PAYLOAD_PC if kind == PAYLOAD_KIND else PC
             if (set(record) != expected_keys
@@ -503,6 +673,9 @@ class NorByteTail:
                 if (kind != TAIL_KIND or record['result'] != 0 or record['payload'] not in (0x7F, 0xF7)
                         or record['buffer'] != record['sp']+BUFFER_OFFSET):
                     raise ValueError('Invalid OT756 historical count1-tail record')
+                continue
+            if family in RELOCATION_FAMILIES:
+                self._validate_relocation_record(record)
                 continue
             n, remaining = record['original_count'], record['remaining']
             initial, original = record['initial_buffer'], record['original_target']
@@ -569,6 +742,6 @@ class NorByteTail:
 
     def summary(self):
         return dict(policy=POLICY, calls=self.calls, history=[dict(record) for record in self.history],
-                    scope='four original FT17 queued source families plus the exact historical count1 fallback',
+                    scope='four FT17 queued families, ten direct DDCC relocation callers and the exact historical count1 fallback',
                     effects='one temporary and Thumb successor only; native merge/program/status/return remain guest instructions',
                     physical_odd_ldrh='UNPREDICTABLE; virtual discarded0 or actual consumed byte only')

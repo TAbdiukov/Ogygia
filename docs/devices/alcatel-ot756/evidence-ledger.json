@@ -716,6 +716,22 @@
       "source": "native-contexts.md; status.md; nor-byte-tail.md; ignored m3-context-observation-031/",
       "runtime_context": "Unchanged571c74f68fd614cb892e3e042de760441efd5acfeca3a3be8b840dd4ec9dee22/203+20selectedPASS.19effects=6tail/6prefix/7consumedlowbyte;familieslegacy2/payload10/initial1/new3/normalold3;bothoriginaltargetparitiesinaggregate(initialfullQodd/legacyeven).19nativeNORprograms,pendingNone/deltaTRUE;12outerreturns+3freeentry/count/freeReturn0all21matchestrue,outstanding11→10→9→8. PayloadQ3006080/N0A,Q3005884/N01,Q30058A8/N04;markerlocalsseparatecount1.1856events<4096/0errors;30640returnedQ/30649000requested/10478963entries;23381imports978437bytes.",
       "limitations": "WholeFAILexit1excludedsourcefamilyE031at3C57A/8800/CPSR33/LR3B70347/SP314DCD8,source314DDBA=7F/r0odd314DDBB/remaining1/target2E202B6/backingQ30058CCcount8;noeffectorfallback. Consumed-upper-byteR>1NOT_OBSERVEDnative,fixtureonly.41firstentries/49resumesacross32/90switches,IRQcausesentries0/faralarmarmedgen1/final980480/logounchanged/nooverlayentry. Nooptionalreply/lockwaiterwake/nativecoldrestart/settings/Home/M7/fullregression/currentpackagingpass. Observer86e15fbc666e84d1700f576bfc44f991dea28a4d06a13a4a7e9dd206ebf91e9c."
+    },
+    {
+      "claim": "V5 adds ten finite original DDCC direct-call source contracts without replacing filesystem allocation or native writer behavior",
+      "confidence": "TENTATIVE",
+      "evidence_kind": "BINARY; MODEL_POLICY; CONTROLLED_ORIGINAL_SOURCE_CONSTRUCTION_AND_WRITER; FIXTURE; SAVE_RESTORE",
+      "source": "nor-byte-tail.md V5; src/ot756/nor_byte_tail.py; tests/test_ot756_nor_relocation.py",
+      "runtime_context": "Policyot756-owned-ft17-byte-lanes-relocation-v5 decodestenoriginalBLstoB70284andselectssparseinitializedsourceobjects: E031/E08F/E193/E1D7/E219/E277S+E2call1,E073S+DCheader8,E0F1/E17BS+C4call1,E12DownedqueuedN. Callbuffer/countremainseparatefromqueuedbuffer/N. Exactimage/copy/task/frame/code/progress/volume/liveQ-H-head-node-poolandfourQargumentbindingsretained;failedv4/legacycontextcannotfallback. E031doesnotreadunusedE3;E073consumesE3onlyaspartofinitializedheader8. Typedretiredsource-descriptorscalarsneverreopenexpiredRAM.",
+      "limitations": "ExplicitvirtualoddLDRHcompatibility,notrecoveredsilicon;onlytemporary+ThumbPC2changes.50focusedPASS24.81s+223retainedPASS133.56s/0skipdisjointatunchanged74e315d758987d50a601de8ece0b34a04b8aa51f81a75ec41a8bf48c070e864e. Poisoned-source/native-constructorfixturesuseexplicitsyntheticallocationoutputs/queue/taskprerequisites,noFSallocationorbootreplacement. Native032observesninecallers;E277unobserved. No delegatedmode2/scratch/genericrelocationadmission;priorstatepolicyrejects. No fullregression/currentpackaging/Home/settingspass."
+    },
+    {
+      "claim": "Original-reset032 executes initialized relocation source objects, all four byte lanes and nine native request retirements before a different full-frame boundary",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER; BOUNDED_SOFTWARE_UNLOCK_OBSERVER",
+      "source": "native-contexts.md; status.md; nor-byte-tail.md; ignored m3-context-observation-032/",
+      "runtime_context": "Unchanged74e315d758987d50a601de8ece0b34a04b8aa51f81a75ec41a8bf48c070e864e/50+223selectedPASS.58effects=20discardedtail/20prefix/14low/fouractualupperinE073header8;24tail-observereffectsincludefouruppers. NineoftennewDDCCfamiliesobserved(E277not),E031/E073/E08Fcallcounts1/8/1vsqueuedN8.62nativeNORoperations/pendingNone/deltaTRUE;35outerreturns+ninefree/count/freeReturn0,all62requestmatchestrue,outstanding11→...→2.36mutexcall/entry/lockclear/returnobservationsallpredecessorstrue,noevent8/waiterpop/admission.2199events<4096/0errors;30849returnedQ/30858000requested/10632499entries;23409imports978487bytes.",
+      "limitations": "WholeFAILexit1task/profile/full0x224-byte(548-byte)frameguardat3C57A/8800/CPSR33/LR3B70347/SP314DD38;source314DDC6=7F/r0odd314DDC7/R1/target2E202BE;passivesavedreturnED0Boutside10callers,S+0x224=0x0314DF5Cpastprofileend0x0314DF20. No effect/fallback orinitialized-layoutclaimforthatrawsnapshot. Journalretains32butalleffectscapturedseparately;lane/routecapsnotreached.41firstentries/49resumesacross32/90switches,IRQcausesentries0/faralarmarmedgen1/final987168/logounchanged/nooverlayentry. No optionalreply/waiterwake/nativecoldrestart/settings/Home/M7/fullregression/currentpackagingpass. Observer18fde4001e486d66d4988800d821a2e5e475b60ae71b82129010a188577f6ed9."
     }
   ]
 }
