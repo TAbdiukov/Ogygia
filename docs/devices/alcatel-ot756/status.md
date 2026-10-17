@@ -12,18 +12,46 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Native033 completes144 NOR operations and11 native request retirements(outstanding0). All43 recorded created contexts enter plus next;51 resumes across33 contexts, but startup barriers remain incomplete and IRQ/causes0. WholeFAILexit1 at halfword read06004008/PC03B726C6. Current v6 has58+273 selected checks PASS on the same tree; detailed tail captures hit their cap. |
+| M3 | PARTIAL / BUDGET_EXHAUSTED | Independent035 uses completed033 NOR deltas only, then passes nine native command012B stored-control stages. WholeBUDGET_EXHAUSTEDexit2 at native zero-flag wait03CD6736. All43 recorded created contexts enter plus next;51 resumes across33 contexts/94 switches, but startup barriers remain incomplete and IRQ/causes0. Current mailbox v2 has54+73 selected checks PASS on the same tree. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains unproved. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
-| M7 | NOT_RUN | Native033 completes144 boot-metadata NOR operations and11 native request retirements;028 has a separate no-CPU host delta-reopen proof. Native settings commits and native NOR-only cold restart remain unresolved. |
+| M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## V6 EC40 ownership and native033
+## Mailbox control v2 and seeded original-reset035
 
-The [current contract](nor-byte-tail.md#v6-separate-ec40-record8-frame-and-source-contracts)
+The [stored command012B contract](mailbox-control.md) has54 new PASS/0SKIP/
+29.82s and73 retained PASS/0SKIP/111.71s, disjoint at unchanged fingerprint
+`df7d861d9ca161b17b7b63cc22a5c73fe51e5152bd7b35d0053efae9e11424ce`.
+These127 selected checks are not a full regression. Observation034 remains
+STOPPED before mailbox evidence, with unknown final guest exit/CPU context.
+
+Independent035 starts at original CPU reset with completed033 NOR deltas only,
+SHA-256 `5daee8c0c9b5a98af3820eba32d1b114100bcb72093dc197614ebf4453be9a28`;
+no CPU/RAM snapshot is restored. Nine passive native stages confirm actual
+ring012B/metadata/counts, LDRH1, original AND/STRH0, software OR4, gate release0,
+POP return and followup timer10/unit1 before the native flag wait. All eight
+applicable predecessors match; the wait has no fixed predecessor assertion.
+The component is a scoped native PASS under virtual stored-readback policy.
+
+Whole035 is **BUDGET_EXHAUSTED exit2**, terminalPC03CD6736/LR03B5D635/
+SP0314F580/CPSR60000033/TCB1FFC, with the last native flag reads stillzero.
+Its154 completed NOR operations/noPending/delta and11 native request retirements
+do not identify a settings commit. All43 created contexts enter plus next;
+51 resumes across33 contexts,94 switches/69 publications/42 selectors. IRQ/
+causes0 and unchanged startup barriers/logo do not establish native wake or Home.
+All2,760 detailed events<4,096/zeroerrors; work31,992returnedQ/
+32,000,000requested/11,695,400entries, imports23,423/978,538bytes.
+See [native035](native-contexts.md#original-reset-observation-035).
+Source1 periodic clock remains unimplemented in this checkpoint; no timer
+callback, mailbox consumption, global startup release or full boot is claimed.
+
+## Historical v6 checkpoint and native033
+
+The [historical checkpoint](nor-byte-tail.md#v6-separate-ec40-record8-frame-and-source-contracts)
 has58 focused PASS/0SKIP/27.43s plus273 retained PASS/0SKIP/160.50s on
 unchanged fingerprint
 `ba1006d1f6deba33313f6a52508ce81a42a701c93aaaeec6ab8d6ff1b97f850a`.
@@ -45,7 +73,7 @@ The logo is unchanged; no Home, natural IRQ/wakeup or settings proof follows.
 
 Whole033 is **FAILexit1** at halfword read06004008,
 PC03B726C6/opcode0A89/LR03B726B9/SP0314F558/CPSR40000033.
-Readback/status remains outside the write-only interrupt-setup contract.
+Readback/status was outside that run's write-only interrupt-setup contract.
 Work31,051Q/31,059,000requested/10,770,012entries;imports23,411/978,497bytes,
 far alarm armed/finalcounter993632. See
 [native033](native-contexts.md#original-reset-observation-033). M3/Home/game/

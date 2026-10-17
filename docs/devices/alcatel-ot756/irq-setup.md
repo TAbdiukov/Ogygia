@@ -1,6 +1,16 @@
 # Native interrupt-initializer configuration
 
-`InterruptSetup` implements policy
+The current `InterruptSetup` policy is
+`ot756-native-interrupt-setup-mailbox-rmw-v2`. It preserves the two initializer
+stores below and adds one exact, separately owned stored-control read/AND/write
+for native command `0x012B`. See [mailbox control](mailbox-control.md) for its
+guards, controlled-instruction evidence and limits. The v2 selected checks pass;
+observation034 was **STOPPED** before mailbox evidence. Independent original-
+reset035 passes the scoped nine-stage stored-RMW route, using only completed033
+NOR deltas as its storage seed, with no CPU/RAM state restored. Its whole result
+is **BUDGET_EXHAUSTED exit2** at the later native flag wait, not completed boot.
+
+The historical v1 contract below used policy
 `ot756-native-interrupt-setup-write-pair-v1`: two ordered write-only halfword
 stores from the original initializer. Their physical purpose and downstream
 effects remain **UNKNOWN**. The implementation supplies no reset register
@@ -71,7 +81,9 @@ handler. Native queued work and scheduler dispatch remain separate milestones.
 mailbox/software-flow gating: original routines clear it while changing queue
 state, and copied `0x16CE0/0x16CEA` restores it when native RAM
 `0x03166B22` becomeszero. This does not prove ready or interrupt-acknowledgement
-semantics. Those later RMW callers and all reads remain unsupported.
+semantics. Under v1 those later RMW callers and all reads remained unsupported.
+V2 admits only the single command012B caller described separately; other
+readback/status and RMW callers remain strict.
 
 Neighboring source handlers read `0x0600400C/10/18/24/28`; several poll bit15.
 Their physical completion/clear protocols remain **UNKNOWN**. The separate

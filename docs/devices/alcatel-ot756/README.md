@@ -19,8 +19,11 @@ observed. A separate corrected-observer run accepts its barrier wait and bounded
 stages under explicit virtual policy, then8002's initializer returns/barrier entry;
 Native033's scoped byte-lane assists let original instructions complete144
 boot-metadata NOR operations and11 requests' native queue retirements, then
-stop on an unimplemented halfword MMIO read. Seven of nine EC40 caller families
-execute; EE5D/EEF3 remain unobserved. Startup barriers are still incomplete.
+stop on an unimplemented halfword MMIO read. Independent035 loads only those
+completed NOR deltas into a new reset session and passes the native command012B
+stored-control RMW through original POP and followup timer call. It exhausts
+its budget polling a zero native flag, with IRQ/causes0. Seven of nine EC40
+caller families execute; EE5D/EEF3 remain unobserved. Startup barriers are still incomplete.
 The prior budget run and its observer error remain preserved; no boot pass follows.
 Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
@@ -108,10 +111,15 @@ output directory and omit the named stop:
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 60000 --lcd-capture
 ```
 
-The latest diagnostic033 rejects halfword read06004008 at native
+The latest original-reset diagnostic033 rejects halfword read06004008 at native
 PC03B726C6/LR03B726B9/SP0314F558/CPSR40000033, after144 NOR
-operations and11 request retirements. The write-only interrupt-setup component
-supplies no unsupported readback/status value. Earlier smaller-budget runs can
+operations and11 request retirements. That historical run supplied no readback
+value. The new [stored mailbox-control RMW](mailbox-control.md) has54 new and73
+retained selected checks PASS. Observation034 was STOPPED before mailbox
+evidence; independent035 starts from reset with only completed033 NOR deltas
+and no CPU/RAM state restored. Its nine mailbox stages pass, but the whole
+run is BUDGET_EXHAUSTED exit2 at native flag wait03CD6736, with no IRQ or
+delivery observed. No Home or later boot result follows. Earlier smaller-budget runs can
 exhaust work during initialization.
 Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
 a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes
@@ -251,6 +259,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Bundled GulosTale identity and original VM callbacks](games-evidence.md).
 - [IRQ gate and owned causes](irq-evidence.md).
 - [Native interrupt-initializer configuration pair](irq-setup.md).
+- [Native command012B stored mailbox control](mailbox-control.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
 - [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).

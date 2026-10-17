@@ -1,11 +1,11 @@
-"""Exact native interrupt-initializer stores, without status/IRQ effects."""
+"""Exact native setup stores and one stored mailbox-control RMW, without IRQ effects."""
 from hashlib import sha256
 
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-native-interrupt-setup-write-pair-v1'
+POLICY = 'ot756-native-interrupt-setup-mailbox-rmw-v2'
 CONTROL, GATE = 0x06006010, 0x06004008
 VALUES = ((CONTROL, 0x60), (GATE, 1))
 SITES = (0x03B76A74, 0x03B76A7A)
@@ -17,6 +17,23 @@ UNMASKED = 0xCB
 CODE_SPANS = ((0x03B76A1C, 0xB76A1C, 0x8C), (0x03B48D98, 0xB48D98, 0xC))
 # Individually backed source0/1/3/6/7 wrappers, their helpers and literal pools.
 COPIED_START, COPIED_RAW, COPIED_SIZE = 0x16BD4, 0xFD6130, 0x3E0
+MAILBOX_READ, MAILBOX_WRITE, MAILBOX_LR = 0x03B726C6, 0x03B726CE, 0x03B726B9
+MAILBOX_RETURN, TASK_RETURN = 0x03CD671F, 0x03B80EF3
+STACK_BASE, STACK_SIZE, ENTRY = 0x0314E948, 0xC80, 0x03CD66DB
+MAILBOX_FRAME_SIZE = 0x68
+MAILBOX_FRAME_WORDS = (0, 4, 8, 0xC, 0x10, 0x24, 0x64)
+MAILBOX_COMMAND_OFFSET = 0x38
+MAILBOX_RESUME_PCS = (0x03B726C8, 0x03B726CA, 0x03B726CC, 0x03B726CE)
+RING_BASE, RING_END = 0x03166B30, 0x03166E28
+RING_METADATA, RING_METADATA_SIZE = 0x03166E28, 0x12
+MAILBOX_CODE_SPANS = (
+    (0x03B72620, 0xB72620, 0xE0),  # Complete enqueue body and literal pool.
+    (0x03CD66DA, 0xCD66DA, 0x44),  # Original task entry through command BL.
+    (0x03CD69FC, 0xCD69FC, 0xC),   # Task context/callback literals.
+    (0x03B8499C, 0xB8499C, 0x10), # Original profile1002.
+    (0x03B486E8, 0xB486E8, 4),    # Original task-record entry literal.
+    (0x03C00960, 0xC00960, 0x10), (0x03C009F8, 0xC009F8, 8),
+)
 
 
 class InterruptSetup:
@@ -28,6 +45,9 @@ class InterruptSetup:
         self.step = 0
         self.owner = None
         self.retired_sp = None
+        self.mailbox_phase = 'idle'
+        self.mailbox_owner = None
+        self.mailbox_record = None
 
     @staticmethod
     def handles(address):
@@ -99,10 +119,195 @@ class InterruptSetup:
                 or quiet and (irq.depth != 0 or irq.mask & UNMASKED or irq.causes != 0)):
             self._fail('native controller configuration/unmask/gate/cause ownership')
 
+    def _ram_extent(self, address, size):
+        from .machine import COPY_RANGES, LOW_RAM_END, MAIN_RAM_END
+        return (type(address) is int and type(size) is int and size > 0
+                and any(start <= address and address+size <= end for start, end in
+                        ((0, LOW_RAM_END), (0x03000000, MAIN_RAM_END)))
+                and any(region.base <= address and address+size <= region.base+region.size
+                        and 'r' in region.permissions and 'w' in region.permissions
+                        for region in self.machine.memory.descriptors)
+                and not any(address < start+count and start < address+size
+                            for start, _, count in COPY_RANGES))
+
+    def _word(self, address):
+        if not self._ram_extent(address, 4):
+            self._fail(f'mailbox ownership word outside ordinary RAM at {address:#x}')
+        return int.from_bytes(self.machine.read(address, 4), 'little')
+
+    def _mailbox_code(self):
+        self._code()
+        data = self.machine.firmware.data
+        for address, offset, size in MAILBOX_CODE_SPANS:
+            original = data[offset:offset+size]
+            if len(original) != size or self.machine.read(address, size) != original:
+                self._fail(f'original mailbox caller/profile/literal identity at {address:#x}')
+
+    def _mailbox_hardware(self, *, write=False):
+        board, lease = self.machine.board, self.machine.device_transaction
+        owned = (write and type(lease) is tuple and len(lease) == 3
+                 and lease[0] is board and type(lease[1]) is int and lease[1] == GATE
+                 and type(lease[2]) is int and lease[2] == GATE+2)
+        if (getattr(board, 'interrupt_setup', None) is not self or board.machine is not self.machine
+                or not self.machine.remapped or lease is not None and not owned):
+            self._fail('mailbox board/remap or foreign bus transaction ownership')
+        self._installed()
+        self._controller(quiet=False)
+
+    def _mailbox_task(self, tcb, sp):
+        if (type(tcb) is not int or type(sp) is not int or sp & 3
+                or self._word(0x660) != 0x1A3C or self._word(0x664) != 0x32
+                or self._word(0x668) != 0x40
+                or not 0x1A3C <= tcb < 0x1A3C+0x32*0x40 or (tcb-0x1A3C) % 0x40
+                or not self._ram_extent(tcb, 0x40)
+                or self._word(tcb+0x18) != STACK_BASE or self._word(tcb+0x1C) != STACK_SIZE
+                or not self._ram_extent(STACK_BASE, STACK_SIZE)
+                or self._word(STACK_BASE) != ENTRY
+                or sp != STACK_BASE+STACK_SIZE-0x70
+                or not self._ram_extent(sp, MAILBOX_FRAME_SIZE)):
+            self._fail(f'native1002 mailbox TCB/profile/frame ownership: tcb={tcb!r}, sp={sp!r}')
+
+    def _mailbox_frame(self, sp):
+        # The full extent is owned, but unrelated task locals/padding are not
+        # inputs. Keep a canonical packet with zero holes, not a RAM dump.
+        frame = bytearray(MAILBOX_FRAME_SIZE)
+        words = {}
+        for offset in MAILBOX_FRAME_WORDS:
+            field = self.machine.read(sp+offset, 4)
+            frame[offset:offset+4] = field
+            words[offset] = int.from_bytes(field, 'little')
+        command = self.machine.read(sp+MAILBOX_COMMAND_OFFSET, 2)
+        frame[MAILBOX_COMMAND_OFFSET:MAILBOX_COMMAND_OFFSET+2] = command
+        expected = {0: 2, 4: RING_BASE+2, 8: RING_END, 0xC: sp+0x38,
+                    0x10: 1, 0x24: MAILBOX_RETURN, 0x64: TASK_RETURN}
+        if words != expected or command != b'\x2b\x01':
+            self._fail(f'original012B mailbox caller/frame changed: {words}')
+        return bytes(frame)
+
+    def _mailbox_ring(self):
+        if (not self._ram_extent(RING_BASE, 2)
+                or not self._ram_extent(RING_METADATA, RING_METADATA_SIZE)):
+            self._fail('native mailbox ring/metadata extent')
+        metadata = self.machine.read(RING_METADATA, RING_METADATA_SIZE)
+        words = tuple(int.from_bytes(metadata[offset:offset+4], 'little')
+                      for offset in (0, 4, 8, 12))
+        payload = self.machine.read(RING_BASE, 2)
+        if (words != (RING_BASE+2, RING_BASE, RING_BASE+2, RING_END)
+                or metadata[16:18] != b'\x01\x00' or payload != b'\x2b\x01'):
+            self._fail(f'first native012B mailbox ring ownership: words={words}, '
+                       f'counts={metadata[16:18].hex()}, payload={payload.hex()}')
+        return metadata, payload
+
+    def _mailbox_owner(self, owner):
+        if (type(owner) is not dict or set(owner) != {'sp', 'tcb', 'frame', 'metadata', 'payload'}
+                or type(owner['sp']) is not int or type(owner['tcb']) is not int
+                or type(owner['frame']) is not bytes or len(owner['frame']) != MAILBOX_FRAME_SIZE
+                or type(owner['metadata']) is not bytes or len(owner['metadata']) != RING_METADATA_SIZE
+                or type(owner['payload']) is not bytes or len(owner['payload']) != 2):
+            self._fail('invalid captured mailbox RMW lease')
+        self._mailbox_task(owner['tcb'], owner['sp'])
+        frame = self._mailbox_frame(owner['sp'])
+        metadata, payload = self._mailbox_ring()
+        if (owner['frame'] != frame or owner['metadata'] != metadata or owner['payload'] != payload):
+            self._fail('captured native mailbox frame/ring changed')
+
+    def _mailbox_context(self, address, width, pc, *, write=False):
+        c, cpu = self.machine.context(), self.machine.cpu
+        if (address != GATE or type(width) is not int or width != 2
+                or c['pc'] != pc or c['lr'] != MAILBOX_LR
+                or c['state'] != 'Thumb' or c['mode'] != 0x13
+                or cpu.reg(1) != 0x06004000
+                or tuple(cpu.reg(r) for r in (4, 5, 6, 7, 10))
+                   != (RING_BASE, RING_BASE+0x300, RING_BASE+0x2C0, RING_BASE+2, STACK_BASE)
+                or self.machine.board.interrupts.depth != 1):
+            self._fail(f'unsupported mailbox halfword RMW context at {address:#x} width={width}')
+        self._mailbox_hardware(write=write)
+        self._mailbox_code()
+        self._mailbox_task(self._word(0x2D30), c['sp'])
+        return c
+
+    def _mailbox_structure(self):
+        if type(self.mailbox_phase) is not str or self.mailbox_phase not in ('idle', 'read', 'done'):
+            raise ValueError('Invalid OT756 mailbox RMW phase')
+        if self.mailbox_phase == 'idle':
+            if self.mailbox_owner is not None or self.mailbox_record is not None:
+                raise ValueError('Unexpected OT756 initial mailbox lease/record')
+            return
+        if self.step != 2 or self.owner is not None:
+            raise ValueError('OT756 mailbox RMW overlaps unfinished initializer')
+        if self.mailbox_phase == 'read':
+            if self.mailbox_record is not None or self.mailbox_owner is None:
+                raise ValueError('Invalid OT756 pending mailbox lease/record')
+            return
+        record = self.mailbox_record
+        if (self.mailbox_owner is not None or type(record) is not dict
+                or set(record) != {'sp', 'tcb', 'old', 'new', 'command', 'read_pc', 'write_pc'}
+                or any(type(value) is not int for value in record.values())
+                or record['sp'] != STACK_BASE+STACK_SIZE-0x70
+                or not 0x1A3C <= record['tcb'] < 0x1A3C+0x32*0x40
+                or (record['tcb']-0x1A3C) % 0x40
+                or (record['old'], record['new'], record['command'], record['read_pc'], record['write_pc'])
+                   != (1, 0, 0x12B, MAILBOX_READ, MAILBOX_WRITE)):
+            raise ValueError('Invalid OT756 retired mailbox scalar record')
+
+    def _mailbox_validate(self):
+        self._mailbox_structure()
+        if self.mailbox_phase == 'read':
+            pc, cpu = self.machine.context()['pc'], self.machine.cpu
+            if (pc not in MAILBOX_RESUME_PCS
+                    or cpu.reg(2) != (0 if pc == MAILBOX_WRITE else 1)
+                    or pc == 0x03B726CA and cpu.reg(3) != 1
+                    or pc in (0x03B726CC, MAILBOX_WRITE) and cpu.reg(3) != 0xFFFFFFFE):
+                self._fail('pending mailbox read is outside original native RMW continuation')
+            context = self._mailbox_context(GATE, 2, pc)
+            self._mailbox_owner(self.mailbox_owner)
+            if (context['sp'] != self.mailbox_owner['sp']
+                    or self._word(0x2D30) != self.mailbox_owner['tcb']):
+                self._fail('pending mailbox CPU/task is not the captured gated owner')
+
     def read(self, address, width):
-        self._fail(f'readback/status unimplemented at {address:#x} width={width}')
+        if address != GATE or self.machine.context()['pc'] != MAILBOX_READ:
+            self._fail(f'readback/status unimplemented at {address:#x} width={width}')
+        try:
+            self.validate_state()
+        except ValueError as error:
+            self._fail(f'invalid mailbox state before read: {error}')
+        if self.step != 2 or self.mailbox_phase != 'idle' or self.configuration.get(GATE) != 1:
+            self._fail('mailbox read lacks completed native setup or repeats original012B route')
+        c = self._mailbox_context(address, width, MAILBOX_READ)
+        frame = self._mailbox_frame(c['sp'])
+        metadata, payload = self._mailbox_ring()
+        self.mailbox_owner = dict(sp=c['sp'], tcb=self._word(0x2D30), frame=frame,
+                                  metadata=metadata, payload=payload)
+        self.mailbox_phase = 'read'
+        return self.configuration[GATE]
+
+    def _mailbox_write(self, address, width, value):
+        try:
+            self._mailbox_structure()
+        except ValueError as error:
+            self._fail(f'invalid mailbox state before store: {error}')
+        if (type(self.step) is not int or self.step != 2 or self.owner is not None
+                or not self._ram(self.retired_sp) or self.mailbox_phase != 'read'
+                or type(self.configuration) is not dict or self.configuration != dict(VALUES)
+                or any(type(a) is not int or type(v) is not int for a, v in self.configuration.items())
+                or type(value) is not int or value != 0
+                or self.machine.cpu.reg(2) != value or self.machine.cpu.reg(3) != 0xFFFFFFFE):
+            self._fail('mailbox store lacks native read lease or exact old&~1 result')
+        c = self._mailbox_context(address, width, MAILBOX_WRITE, write=True)
+        owner = self.mailbox_owner
+        self._mailbox_owner(owner)
+        if owner['sp'] != c['sp'] or owner['tcb'] != self._word(0x2D30):
+            self._fail('mailbox writer does not own the captured frame/task')
+        self.configuration[GATE] = value
+        self.mailbox_record = dict(sp=owner['sp'], tcb=owner['tcb'], old=1, new=0,
+                                   command=0x12B, read_pc=MAILBOX_READ, write_pc=MAILBOX_WRITE)
+        self.mailbox_owner = None
+        self.mailbox_phase = 'done'
 
     def write(self, address, width, value):
+        if address == GATE and self.machine.context()['pc'] == MAILBOX_WRITE:
+            return self._mailbox_write(address, width, value)
         c = self.machine.context()
         board = getattr(self.machine, 'board', None)
         if (type(self.step) is not int or not 0 <= self.step < 2
@@ -124,7 +329,9 @@ class InterruptSetup:
                 or any(type(a) is not int or type(v) is not int for a, v in self.configuration.items())
                 or self.retired_sp is not None
                 or self.step == 0 and self.owner is not None
-                or self.step == 1 and self.owner is None):
+                or self.step == 1 and self.owner is None
+                or self.mailbox_phase != 'idle' or self.mailbox_owner is not None
+                or self.mailbox_record is not None):
             self._fail('stored pair stage/lease changed')
         if self.owner is None:
             self.owner = {'sp': c['sp'], 'frame': frame}
@@ -135,11 +342,18 @@ class InterruptSetup:
             self.owner = None
 
     def validate_state(self):
-        if (set(vars(self)) != {'machine', 'firmware', 'configuration', 'step', 'owner', 'retired_sp'}
+        if (set(vars(self)) != {'machine', 'firmware', 'configuration', 'step', 'owner', 'retired_sp',
+                               'mailbox_phase', 'mailbox_owner', 'mailbox_record'}
                 or type(self.step) is not int or not 0 <= self.step <= 2
-                or type(self.configuration) is not dict or self.configuration != dict(VALUES[:self.step])
+                or type(self.configuration) is not dict
                 or any(type(a) is not int or type(v) is not int for a, v in self.configuration.items())):
             raise ValueError('Invalid OT756 interrupt setup saved pair')
+        self._mailbox_structure()
+        expected = dict(VALUES[:self.step])
+        if self.mailbox_phase == 'done':
+            expected[GATE] = 0
+        if self.configuration != expected:
+            raise ValueError('Invalid OT756 shared interrupt/mailbox configuration')
         if self.step == 0:
             if self.owner is not None or self.retired_sp is not None:
                 raise ValueError('Unexpected OT756 initial interrupt setup lease')
@@ -147,6 +361,10 @@ class InterruptSetup:
         if self.step == 2:
             if self.owner is not None or not self._ram(self.retired_sp):
                 raise ValueError('Invalid OT756 retired interrupt setup lease')
+            try:
+                self._mailbox_validate()
+            except Trap as error:
+                raise ValueError('Invalid OT756 live mailbox RMW ownership') from error
             return
         if (self.retired_sp is not None or type(self.owner) is not dict
                 or set(self.owner) != {'sp', 'frame'} or not self._ram(self.owner['sp'])
@@ -162,6 +380,13 @@ class InterruptSetup:
 
     def summary(self):
         owner = None if self.owner is None else dict(sp=self.owner['sp'], frame_hex=self.owner['frame'].hex())
+        mailbox_owner = None if self.mailbox_owner is None else dict(
+            sp=self.mailbox_owner['sp'], tcb=self.mailbox_owner['tcb'],
+            frame_encoding='sparse-native-words-and-command',
+            frame_hex=self.mailbox_owner['frame'].hex(),
+            metadata_hex=self.mailbox_owner['metadata'].hex(), payload_hex=self.mailbox_owner['payload'].hex())
         return dict(policy=POLICY, step=self.step, configuration=dict(self.configuration),
                     owner=owner, retired_sp=self.retired_sp,
-                    coverage='original initialization stores only; physical purpose, readback and IRQ/status effects UNKNOWN')
+                    mailbox_phase=self.mailbox_phase, mailbox_owner=mailbox_owner,
+                    mailbox_record=None if self.mailbox_record is None else dict(self.mailbox_record),
+                    coverage='original setup stores and one virtual stored012B mailbox RMW; physical purpose, timing and IRQ/status effects UNKNOWN')

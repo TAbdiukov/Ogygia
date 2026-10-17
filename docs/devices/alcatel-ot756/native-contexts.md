@@ -1517,3 +1517,68 @@ Archived observer SHA-256 is
 Artifacts stay ignored under`m3-context-observation-033/`; native M3 IRQ/wakeup,
 Home, settings/NOR-only cold restart/M7, current packaging and full regression
 acceptance remain unpassed/deferred.
+
+## Original-reset observation 034 (stopped)
+
+Observation034 used the mailbox-v2 tree but was interrupted by the host during
+earlier EC40 NOR work. Its interruption manifest records **STOPPED**, unknown
+final guest exit status, no final CPU context/report and zero mailbox
+observations.348 flushed scalar trace rows remain; they do not establish a
+completed boot or mailbox proof. Interrupted034 storage is not used as the next
+run's seed. Historical033's strict read failure remains unchanged.
+
+## Original-reset observation 035
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** independent035 begins
+with a new CPU/RAM reset session on unchanged fingerprint
+`df7d861d9ca161b17b7b63cc22a5c73fe51e5152bd7b35d0053efae9e11424ce`.
+Only completed033 NOR deltas are loaded, SHA-256
+`5daee8c0c9b5a98af3820eba32d1b114100bcb72093dc197614ebf4453be9a28`;
+there is no CPU/RAM save-state restoration. The seed's source run completed144
+NOR operations with no pending operation and retired all11 requests. The
+changed storage baseline is explicit.54 new selected checks pass29.82s and73
+retained pass111.71s, disjoint/0SKIP; these127 passes are not a full regression.
+
+All nine [mailbox-control](mailbox-control.md) stages are observed, with eight
+applicable predecessor matches true and one deliberately unspecified. Native
+TCB1FFC/profile1002 reaches read06004008 at03B726C6 with SP0314F558,
+LR03B726B9/CPSR40000033. Its command/ring halfwords are012B; metadata words
+are `(03166B32,03166B30,03166B32,03166E28)`, with queued/pending bytes1/0.
+This captures the live ring values omitted by033, independently of the fixture.
+
+Original LDRH returns the setup's stored1. Original MOVS/MVNS/ANDS and STRH
+publish stored0; native OR4 changes software byte03166B22 from0 to4; native
+gate release returns0. Original POP reaches03CD671E with SP0314F580/r0=0.
+The following original B7D944 call receives10/unit1, then returns to the task's
+03CD6736 flag wait. The nine-stage component is a scoped native PASS under
+the virtual stored-configuration policy. The host does not manufacture the
+command, ring, software flag, timer record, callback result or guest return.
+
+Whole035 is **BUDGET_EXHAUSTED exit2**, terminal PC03CD6736,
+LR03B5D635/SP0314F580/CPSR60000033, currentTCB1FFC. The last native
+LDR/CMP/BEQ iterations read zero at03162BE0; no callback delivery or flag-poll
+exit is observed. This is a work-budget endpoint, not a new strict MMIO failure
+or completed startup. No source1 cause/handler is implemented on this tree.
+
+The seeded process completes154 native NOR operations, no pending operation,
+deltaSHA256`4227ddf2f39e2fbec9d5ef024063533efd25358f281c0703d0ea83887e242b8c`.
+Eleven requests retire; this does not identify a native settings change.
+All43 recorded created contexts enter plus a next instruction, with43 frame
+initializations/69 runnable publications/84 ready entries(one head,83 tail)/
+42 creator returns/42 selectors/94 switches.51 noninitial resumes plus next
+span33 contexts. These are entry/resume witnesses, not43 completed initializers.
+
+All2,760 detailed events fit below4,096 with zero observer errors. The raised
+tail cap128 does not truncate this run's109 candidates; the scalar lane
+journal still retains only32 of136 effects. IRQ entries/causes0, far alarm
+generation1 remains armed/finalcounter1023744. Startup-barrier counters remain
+group0ready11/expected12, group1ready12/expected13, event614/624flags0;
+no coordinator/global release, keypad installer or GUI wait return is observed.
+The logo is unchanged and no transformed-overlay RAM entry is observed.
+
+Work31,992 returned quanta/32,000,000 requested/11,695,400 instruction entries;
+imports23,423calls/978,538bytes. Archived observer SHA-256 is
+`4625090aea4cb7fba61c4a0945f8c6ba10ec192e2032a6d77de89c2dc5e56e71`.
+Artifacts stay ignored under`m3-context-observation-035/`. Native mailbox
+consumption, IRQ wakeup, full M3/startup release/Home, settings verification after
+cold restart/M7, current packaging and full regression remain unpassed/deferred.
