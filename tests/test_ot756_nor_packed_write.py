@@ -51,12 +51,18 @@ def seed_bulk(machine, *, pc=PREFIX, count=10, consumed=1, allocation=ALLOCATION
     machine.write(S, b'\xCC' * 0x224)
     remaining = count if pc == PREFIX else count - consumed
     current = initial if pc == PREFIX else initial + consumed
+    # V4 also verifies the native DDCC table that produced the same
+    # original target. These are synthetic consumed metadata, not a
+    # factory header or new physical backing.
+    item_bytes = max(count + request_offset, 10)
+    table_offset = ODD_TARGET - 0x02800000 - 1 - item_bytes - request_offset
     words = {0: 0, 4: 1, 8: 1, 0xC: 0xFFFFFFFF if pc == PREFIX else consumed,
              0x10: 0, 0x14: 0, 0x18: 0, 0x1C: ODD_TARGET, 0x20: 0,
              0x24: current, 0x28: remaining, 0x2C: 0x3C501, 0x30: ODD_TARGET,
              0x34: 0x0316154C, 0x38: initial, 0x3C: SAVED_LR,
              0x40: 1, 0x44: 0x20000, 0x4C: request_offset, 0x50: 1, 0x54: 0x03B702B7,
-             0x60: 1, 0x64: 0x03B6DEFD, 0x10C: request_offset,
+             0x58: 0, 0x5C: 0, 0x60: 1, 0x64: 0x03B6DEFD,
+             0xC8: 1, 0xCC: 0, 0x10C: request_offset, 0x11C: table_offset,
              0x114: initial, 0x120: request_offset, 0x128: flags,
              0x134: 0x03B6FD79, 0x138: identifier, 0x13C: count,
              0x148: flags, 0x1E0: operation, 0x1E4: 0x03B7F3D7,
@@ -64,6 +70,7 @@ def seed_bulk(machine, *, pc=PREFIX, count=10, consumed=1, allocation=ALLOCATION
              0x220: queue}
     for offset, value in words.items(): machine.w32(S + offset, value)
     machine.write(S + 0x21C, count.to_bytes(2, 'little'))
+    machine.write(S + 0xD8, item_bytes.to_bytes(2, 'little') + b'\x02\0')
     for reg, value in ((0, data[0] << 8 if pc == PREFIX else (
                             data[consumed + 1] << 24 if remaining > 1 else 0xA5000000)),
                        (1, initial - 0x1F if pc == PREFIX else current),
@@ -234,6 +241,10 @@ def test_unowned_bulk_request_rejects_before_cpu_ram_nor_or_journal_mutation(con
     elif changed == 'source-outside-allocation':
         machine.w32(S + 0x28, 0x12); machine.w32(S + 0x13C, 0x12)
         machine.write(S + 0x21C, b'\x12\0'); machine.write(ALLOCATION + 4, b'\x22\0')
+        # Keep table/target coherent: this negative still tests the
+        # allocation capacity, rather than failing the table first.
+        machine.write(S + 0xD8, b'\x12\0')
+        machine.w32(S + 0x11C, machine.u32(S + 0x11C) - 8)
     elif changed == 'code': machine.memory.write_code(0x03B6DEF8, bytes(4))
     else: machine.device_transaction = (machine.board, ODD_TARGET, ODD_TARGET + 2)
     before = protected(machine, fixture)

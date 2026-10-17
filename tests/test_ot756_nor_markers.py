@@ -84,8 +84,10 @@ def test_marker_lane_reads_only_consumed_stack_byte_and_sparse_live_metadata(
     assert protected(machine, fixture)[1:6] == before[1:6]
     assert machine.flash.snapshot() == before[8] and machine.rom_library.summary() == before[7]
     record = machine.nor_byte_tail.history[-1]
-    assert record['kind'] == kind and record['result'] == 0 and record['payload'] == fixture['payload']
-    assert record['marker_index'] == fixture['marker_index']
+    assert record['family'] == ('new-marker' if kind == NEW_KIND else 'old-marker-normal')
+    assert record['kind'] == 'count1-tail-discard' and record['result'] == 0
+    assert record['payload'] == fixture['payload']
+    assert record['selected_index'] == fixture['marker_index']
     assert record['old_index'] == old_index and record['new_index'] == new_index
     machine.nor_byte_tail.validate_state(); json.dumps(machine.nor_byte_tail.summary())
 
@@ -168,7 +170,7 @@ def test_marker_prepare_apply_rechecks_exact_live_owner_before_cpu_effect(contro
     if changed == 'payload': machine.write(S + 0xC4, b'\x1F')
     elif changed == 'index': machine.w32(S + 0x60, 4)
     elif changed == 'queue': machine.w32(NODE + 4, ALLOCATION + 4)
-    else: prepared['marker_index'] = float(prepared['marker_index'])
+    else: prepared['selected_index'] = float(prepared['selected_index'])
     before = protected(machine, fixture)
     with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
     assert protected(machine, fixture) == before
@@ -198,12 +200,13 @@ def test_original_new_and_old_caller_instructions_construct_and_program_their_ma
     assert machine.flash.completed_operations == 2 and machine.nor_byte_tail.calls == 2
     assert machine.read(S + 0xC4, 1) == b'\x0F' and machine.u32(S + 0x64) == OLD_RETURN
     assert machine.flash._array(fixture['target'], 2) == bytes((before[0] & 0x01, before[1]))
-    assert [r['kind'] for r in machine.nor_byte_tail.history] == [NEW_KIND, OLD_KIND]
+    assert [r['family'] for r in machine.nor_byte_tail.history] == ['new-marker', 'old-marker-normal']
+    assert [r['kind'] for r in machine.nor_byte_tail.history] == ['count1-tail-discard'] * 2
     assert machine.u32(HANDLE + 0x10) == NODE and machine.u32(NODE + 4) == ALLOCATION
     assert machine.read(HANDLE + 0x1C, 2) == b'\x01\0'  # Q has not retired.
 
 
-@pytest.mark.parametrize('field,value', (('marker_index', 1.0), ('outer_return', NEW_RETURN + 2),
+@pytest.mark.parametrize('field,value', (('selected_index', 1.0), ('outer_return', NEW_RETURN + 2),
                                          ('table_offset', 0x6C0000)))
 def test_marker_retired_history_requires_typed_scalar_relationships(controlled_library, field, value):
     machine = controlled_library

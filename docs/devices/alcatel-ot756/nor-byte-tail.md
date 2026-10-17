@@ -5,8 +5,11 @@ extension at the end has separate validation; it does not expand the scope
 of the196 selected checks or original-reset028. Sections through028 retain
 their v1 policy/hashes. Historical v2/native029 completes the bulk writer, then
 fails at a different count1 caller/payload rejected by the retained guard.
-Current v3 adds marker and request-coherence guards with separately qualified
-validation; its repaired original-reset route is NOT_RUN.
+Historical v3 adds marker and request-coherence guards with separately qualified
+validation; its repaired original-reset route is NOT_RUN. The pending v4
+contract below separates source ownership from the byte lane supplied;203
+focused and20 lifecycle checks pass. Original-reset031 completes19 native
+programs and three request retirements, then stops at an excluded caller family.
 
 This OT-756-owned compatibility contract addresses one original copied
 ThumbLDRH at0003C57A. It does not relax the shared ARM7 odd-halfword boundary,
@@ -425,3 +428,131 @@ and marker-test SHA-256 is
 The170 earlier cases and native030 remain historical pre-repair evidence.
 No current170-pass/full-suite or repaired native-reset pass is claimed. Native
 cold restart, settings/Home, natural IRQ/wakeup and M7 acceptance remain unproved.
+
+## V4: structured FT17 source ownership and byte lanes
+
+Policy`ot756-owned-ft17-byte-lanes-v4` is implemented;203 focused and20 separate
+lifecycle checks pass. Native031 establishes the scoped completion below;
+the whole run remains **FAILexit1**.
+Native030 remains historical evidence from the
+pre-coherence-repair tree. In particular, its next odd-target initial marker
+is a stopped candidate, not a completed v4 operation.
+
+**CONFIRMED — BINARY:** the selected original writer uses the same three load
+sites for different source/count/parity combinations. V4 records source family
+separately from the supplied lane. The four supported saved returns atS+64 are
+B6DEC3(initial marker), B6DEFD(queued payload), B6DF55(new marker) and the
+normal old-index B6DF81 path. Other caller families remain strict. The exact
+historical even-target B6DEC3/count1 proof retains priority and its narrower
+ownership contract; failure of that proof does not fall back to a different one.
+
+The full queued proof retains all four request-to-frame bindings, the original
+100A task/frame/caller/code identity, live H/head/Q/node/pool allocation and
+selected NOR-copy/idle-ARRAY ownership. Native table dimensions, old/new indices,
+request offset, selected target and parity mask must agree. Positive request
+counts are bounded to1..FFEF and by the native allocation and table field; no
+arbitrary even-count requirement remains. For current remaining countR,
+consumed=N-R, source=B0+consumed and the current NOR halfword target must match
+the original native progress and target parity. Marker calls separately own one
+stack-local byte, while their backing queued request remains live.
+
+The compatibility effects are **TENTATIVE virtual policies**, not recovered
+ARM7 odd-LDRH results:
+
+| Original load | Supplied temporary | Consuming native instructions |
+|---|---|---|
+| 3C54A, speculative prefix | r1=0; no operand read | ORFF discards that lane before the prefix program. |
+| 3C57A, R=1 | r0=0; no upper-byte read | ORFF00 discards that lane before the last-byte program. |
+| 3C57A, R>1 | r0=actual byte[B+1] | The original shifts retain this upper payload byte. |
+| 3C580 | r1=actual byte[B] | The original shifts retain this lower payload byte. |
+
+Only odd effective addresses are assisted; aligned instances execute the
+original load. Each effect changes its one temporary and advances ThumbPC by2,
+preserving CPSR and all other registers/banks. Original merges, flags, NOR
+commands/status/completion and returns still execute. For the four admitted
+source families, no source padding, Q+E/F or unused marker-local padding is read
+by the assist; the full frame is captured sparsely around that local slot.
+This does not promise a precise padding classification for rejected unknown
+callers: the E031 rejection captures raw ancestor bytes before classifying them.
+Prepare/apply revalidate the complete
+typed packet before the CPU effect. No flash, queue, native result, scheduler
+or readiness write is synthesized.
+
+Retired records distinguish lane kind from source family and retain typed
+count/progress/target/metadata/immutable-slot scalars. Restoring a retired record
+does not reopen its expired frame, queue or allocation. The policy change
+rejects prior state identities before replacement construction. Native writer
+return, request retirement, independent cold restart, settings and Home remain
+separate acceptance boundaries. The scoped native evidence below does not
+establish a completed boot, settings or native cold restart.
+
+### V4 focused validation
+
+`ft17-lanes-v4-focused-001` passes **203 cases /0 FAIL /0 SKIP**,
+98.45pytest seconds(99.18host), on unchanged executable/test fingerprint
+`571c74f68fd614cb892e3e042de760441efd5acfeca3a3be8b840dd4ec9dee22`:
+62 retained tail,58 packed-write,41 marker and42 new structured-lane checks.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_byte_tail.py tests/test_ot756_nor_packed_write.py tests/test_ot756_nor_markers.py tests/test_ot756_ft17_lanes.py --junitxml=artifacts/shared/ot756-port/ft17-lanes-v4-focused-001.xml -q
+```
+
+Controlled original caller/writer fragments cover counts1/2/3/10 under both
+target parities and all three marker callers. They compare native AND-programmed
+bytes and neighbors, completed operation counts, original returns and the
+still-linked request. Separate cases exercise consumed upper-byte dependence,
+dead-lane equivalence, bounded no-padding reads, malformed ownership/progress,
+prepare/apply changes and expired-record restoration. These are controlled
+native-routine fixtures with synthetic request/pool ownership, not reset runs.
+`ft17-lanes-v4-lifecycle-002` separately passes **20 cases /0 FAIL /0 SKIP**,
+34.51pytest seconds(35.19host), on the same unchanged fingerprint. Its node IDs
+are disjoint from the four-file batch:223 selected cases pass across two runs.
+No full regression or new packaged-executable validation is claimed.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_startup_lifecycle.py --junitxml=artifacts/shared/ot756-port/ft17-lanes-v4-lifecycle-002.xml -q
+```
+
+### Native031: three requests retire before an excluded relocation caller
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** a fresh writable
+original-reset run executes the same571c74f6… tree. Its19 effects comprise
+six discarded count1 upper lanes, six discarded prefixes and seven consumed
+lower bytes. All four full-Q source families and the retained legacy proof
+occur, with both original target parities across the aggregate. Initial-marker
+full-Q admission occurs only at the odd target; its even-target case uses the
+retained legacy proof. No `consumed-upper-byte` effect
+(57A withR>1) occurs; that lane remains controlled-fixture coverage only.
+
+The three payload requests have counts0A/01/04 at Q03006080/03005884/030058A8.
+Their payload bytes and the separate one-byte initial/new/old markers must not
+be combined into a claimed19-byte payload. Original instructions complete19
+NOR halfword programs, no operation remains pending and a delta is written.
+Twelve outer returns and three native queue-free/count/return sequences match;
+outstanding count falls11→10→9→8 and each free returns0. All21 request-boundary
+matches are true. Optional reply and a waiting recipient's wakeup are not
+observed. Three retired requests do not mean the queue is empty or settings
+have committed.
+
+Whole031 is **FAILexit1** before another odd load at3C57A/opcode8800,
+ThumbSVC/CPSR33/LR03B70347/SP0314DCD8. Saved source-family returnS+64 is
+03B6E031, outside the four-family contract. The current local source0314DDBA
+contains7F, r0 points to its odd next byte0314DDBB, remaining count is1 and
+the NOR halfword target is02E202B6. Its backing request Q030058CC has count8.
+This is an excluded relocation-family candidate, not evidence of corrupt
+metadata or an authorized fallback. Its raw ancestor snapshot includes
+uninterpreted bytes; the admitted-family no-padding guarantee does not extend
+to that rejected context.
+
+All1,856 detailed events fit below4,096 with zero observer errors and no lane
+candidate cap reached. Work30,640returnedQ/30,649,000requested/
+10,478,963pre-instruction entries; memory imports23,381calls/978,437bytes.
+Counts remain43 initializedTCBs/68 runnable publications/84 ready-queue
+entries/42 creator returns/40 selectors/90 switches, with41 first entries plus
+next and49 noninitial resumes plus next across32 contexts. IRQ entries/causes0;
+far alarm generation1 remains armed at finalcounter980480. Transformed-overlay
+RAM entry remains unobserved and the startup logo is unchanged. Archived observer
+SHA-256 is`86e15fbc666e84d1700f576bfc44f991dea28a4d06a13a4a7e9dd206ebf91e9c`.
+See [native031](native-contexts.md#original-reset-observation-031). M3 natural
+IRQ/wakeup, Home, settings, native NOR-only cold restart and M7 remain unproved.

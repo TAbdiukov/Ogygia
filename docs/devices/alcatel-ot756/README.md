@@ -16,10 +16,11 @@ both wrapper returns complete. Native8001 entry/list/heap/barrier stages are
 observed. A separate corrected-observer run accepts its barrier wait and bounded
 8002 filesystem progress. Native027 completes seven original alarm-programming
 stages under explicit virtual policy, then8002's initializer returns/barrier entry;
-Historical030's scoped marker assists let original instructions complete nine
-boot-metadata programs and the first request's native queue retirement before
-the next odd-target/count1 request stops. Current request-coherence guard
-checks pass separately; its reset route is not yet run.
+Native031's scoped byte-lane assists let original instructions complete19
+boot-metadata programs and three requests' native queue retirements, then stop
+at an excluded relocation caller. All four queued source families execute,
+with both target parities across the run; the consumed-upper-byte lane remains
+fixture-only. Initial-marker full-Q admission is odd-target, its even route legacy.
 The prior budget run and its observer error remain preserved; no boot pass follows.
 Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
@@ -36,8 +37,10 @@ affected checks PASS plus118 unchanged risk checks on its prior tree, with the
 initial167PASS/4FAIL fixture result retained. Native029 completes the bulk
 writer/seven total NOR operations. Historical pre-repair030 adds new/old markers
 and first-request retirement, then FAILS at54A/next odd-target count1 request.
-Current v3 has99 affected coherence checks PASS; its original-reset route is
-NOT_RUN, with170 earlier checks/native030 retained under their historical tree.
+The current v4 contract has203 focused plus20 separate lifecycle checks PASS
+on unchanged571c74f6… and native031 evidence for19 completed programs,
+12 matching outer returns and three count/free/return sequences. V3's99
+coherence checks and historical170/native030 retain their separate identities.
 No expiry or natural IRQ is observed.
 026's earlier D018 stop and025's BUDGET_EXHAUSTED evidence/error remain
 preserved. No Home or IRQ acceptance follows.
@@ -102,10 +105,10 @@ output directory and omit the named stop:
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 60000 --lcd-capture
 ```
 
-The latest historical diagnostic030 rejected the next odd-target/count1 request
-after nine native boot-metadata programs and first-request retirement. The
-current request-coherence repair has not run from original reset; earlier
-smaller-budget runs can exhaust their work budget during native initialization.
+The latest diagnostic031 rejects the excluded E031 relocation caller at copied
+3C57A after19 native boot-metadata programs and three request retirements.
+Its source is local0314DDBA/count1/7F, target02E202B6, SP0314DCD8 and
+LR03B70347. Earlier smaller-budget runs can exhaust work during initialization.
 Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
 a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes
 Home, and a captured startup logo does not change that result.
@@ -214,13 +217,16 @@ depend on neither the supplied C nor the external vector scanner.
 
 Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
 or wrong image fails. The focused HLE checkpoint configures the locally
-available LG and OT-715 images as well as OT-756. The current lower-initializer
+available LG and OT-715 images as well as OT-756. The historical lower-initializer
 selection passes239 cases with zero skips. Original reset022 independently
 confirms the six sequential native3001 initialization calls and returns. It
 executes24 first entries and17 noninitial frame continuations, then stops
 before the25th loaded task entry can execute. These are not41 distinct task
-starts or proof of IRQ wakeup. Worker readiness/wait and natural IRQ resumption
-remain unobserved. The operator
+starts or proof of IRQ wakeup. Later031 has41 first entries and49 noninitial
+resumes across32 contexts, with natural IRQ/causes still0. The current FT17
+selection passes203 focused plus20 disjoint lifecycle checks on one unchanged
+tree. Its19 boot-metadata programs and three request retirements do not pass
+Home, native settings or NOR-only cold restart. The operator
 postponed full regressions for this checkpoint and the
 next milestone. Remaining conditional skips
 cannot establish coverage of their skipped scenarios.

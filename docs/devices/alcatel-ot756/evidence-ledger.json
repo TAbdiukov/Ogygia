@@ -700,6 +700,22 @@
       "source": "native-contexts.md; status.md; nor-byte-tail.md; ignored m3-context-observation-030/ and pre-Q-binding snapshot",
       "runtime_context": "Historical7fb08a8d087ef932d2f7708b76c60cb2162ae753a83d7998e8b617fb9d1fb115/170selectedPASS. Three57AeffectsF7/F1DF55/0FDF81plusprefix1/payload5,9NORcompleted/pendingNone/delta. Fourouterreturns/Qfreeentry/count11→10/nativefreeReturn0allmatchestrue;optionalreplyunobserved.1773events<4096/0errors;30563returnedQ/30572000requested/10415617entries;23373imports978415bytes.",
       "limitations": "WholeFAILexit1next54A/op8BC9/CPSR20000033/LR3B70347/SP314DCD8;Q3005884/id2D,N1,B03005894,DEC3stacklocalF7,originaloddtarget2AA989D/current2AA989Coutsideguard. Sourceec6ahistoricalprecoherencerepair;current95daf99checksnotnative-run. FirstQretirementnotnextQcompletion;nodecrement→IRQwakeassumption.41firstentries/49resumesacross32/90switches,IRQ0/faralarmarmedgen1/final978016/logounchanged. Observere23da7d995d19e60bd4900bfd5d668a8018579f20600800a3b35df6233a27693. No nativecoldrestart/settings/Home/M7/fullregression/currentpackagingpass."
+    },
+    {
+      "claim": "V4 separates four original FT17 queued source families from discarded and consumed byte lanes under one coherent live request contract",
+      "confidence": "TENTATIVE",
+      "evidence_kind": "BINARY; MODEL_POLICY; CONTROLLED_ORIGINAL_CALLERS_AND_WRITER; FIXTURE; SAVE_RESTORE",
+      "source": "nor-byte-tail.md V4; src/ot756/nor_byte_tail.py; tests/test_ot756_ft17_lanes.py and retained tail/packed/marker files",
+      "runtime_context": "Policyot756-owned-ft17-byte-lanes-v4 retains exactlegacyDEC3/57Apriority;fullQfamiliesDEC3/DEFD/DF55/normalDF81requireimage/copy/task/frame/table/target/mask/progress/livepoolandfourQargumentbindings. PositiveN1..FFEFboundedbyallocation/table. Odd54Adeadprefixr1=0;odd57AR1deadr0=0;odd57AR>1r0=actualB+1;odd580r1=actualB. Alignedloadsnative;admittedfourfamiliesusesparseframes/noQEF/localpaddingread;unknownE031rejectioncapturesuninterpretedrawancestorbytesbeforeclassification. Typedprepare/applyrevalidationandretiredscalarswithoutliveRAMrereads.",
+      "limitations": "Explicitvirtualcompatibility,notrecoveredARM7oddLDRHbehavior.203focusedPASS98.45s+20disjointlifecyclePASS34.51s/0skiponunchanged571c74f68fd614cb892e3e042de760441efd5acfeca3a3be8b840dd4ec9dee22;controlledoriginalfragmentsusesyntheticowners,noresetclaim. Noautomaticflashcompletion/queue/scheduler/hostresultwrite;oldpolicyrejects. No fullregression/currentpackaging/Home/settingspass."
+    },
+    {
+      "claim": "Original-reset031 executes all four supported source families and retires three native requests before an excluded relocation caller",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_RUN_WITH_HLE; PASSIVE_OBSERVER",
+      "source": "native-contexts.md; status.md; nor-byte-tail.md; ignored m3-context-observation-031/",
+      "runtime_context": "Unchanged571c74f68fd614cb892e3e042de760441efd5acfeca3a3be8b840dd4ec9dee22/203+20selectedPASS.19effects=6tail/6prefix/7consumedlowbyte;familieslegacy2/payload10/initial1/new3/normalold3;bothoriginaltargetparitiesinaggregate(initialfullQodd/legacyeven).19nativeNORprograms,pendingNone/deltaTRUE;12outerreturns+3freeentry/count/freeReturn0all21matchestrue,outstanding11→10→9→8. PayloadQ3006080/N0A,Q3005884/N01,Q30058A8/N04;markerlocalsseparatecount1.1856events<4096/0errors;30640returnedQ/30649000requested/10478963entries;23381imports978437bytes.",
+      "limitations": "WholeFAILexit1excludedsourcefamilyE031at3C57A/8800/CPSR33/LR3B70347/SP314DCD8,source314DDBA=7F/r0odd314DDBB/remaining1/target2E202B6/backingQ30058CCcount8;noeffectorfallback. Consumed-upper-byteR>1NOT_OBSERVEDnative,fixtureonly.41firstentries/49resumesacross32/90switches,IRQcausesentries0/faralarmarmedgen1/final980480/logounchanged/nooverlayentry. Nooptionalreply/lockwaiterwake/nativecoldrestart/settings/Home/M7/fullregression/currentpackagingpass. Observer86e15fbc666e84d1700f576bfc44f991dea28a4d06a13a4a7e9dd206ebf91e9c."
     }
   ]
 }

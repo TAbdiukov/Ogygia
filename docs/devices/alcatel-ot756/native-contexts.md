@@ -1347,8 +1347,8 @@ Whole030 is **FAILexit1** at next ThumbLDRH3C54A/opcode8BC9,
 CPSR20000033/LR03B70347/SP0314DCD8. The next Q03005884/id2D has count1,
 initial source03005894 and DEC3 stack-localF7 marker0314DD9C. Odd original
 target02AA989D/currenthalfword02AA989C selects the unsupported prefix path;
-no further effect executes. Current evidence does not authorize a generic
-count/parity or odd-target marker policy.
+no further effect executes. That historical evidence alone did not authorize
+a generic count/parity or odd-target marker policy.
 
 Counts remain43 initializedTCBs/68 publications/84 queue entries/42 creator
 returns/40 selectors/90 switch-restore paths.41 first entries plus next execute;
@@ -1361,3 +1361,53 @@ Work30,563returnedQ/30,572,000requested/10,415,617entries;imports23,373calls/
 Q+4/Q+8/Q+C/Q+D guard repair and99 affected results are detailed in
 [the contract](nor-byte-tail.md#historical-native030-and-current-coherence-repair);
 historical170/native030 are not final-tree coverage or a full suite.
+
+## Original-reset observation 031
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** original reset with
+fresh writable NOR, source16/startup contact and32 virtual counter ticks uses
+unchanged fingerprint
+`571c74f68fd614cb892e3e042de760441efd5acfeca3a3be8b840dd4ec9dee22`.
+Its203 focused and20 disjoint lifecycle checks pass in separate batches,
+98.45s and34.51s respectively; no full regression is claimed.
+
+The typed journal records19 effects: six discarded count1 upper lanes,
+six discarded prefixes and seven consumed lower bytes. All four supported
+queued source families(initial marker/payload/new marker/normal old marker)
+and the narrower legacy proof occur, under both original target parities in
+aggregate. Full-Q initial-marker admission is odd-target only; the even-target
+initial marker uses the legacy proof.
+No consumed-upper-byte57A/R>1 effect occurs; its coverage remains a controlled
+routine fixture. The three queued payloads have counts0A/01/04 at
+Q03006080/03005884/030058A8. Markers separately own count1 calls, rather than
+inheriting those payload lengths.
+
+Original instructions complete19 NOR programs; no operation remains pending
+and a delta is written. Twelve outer returns and three native queue-free,
+outstanding-count and return paths match. Count falls11→10→9→8; each free
+returns0. All21 request-boundary observations match. Optional replies, a lock
+waiter wake and native cold restart are unobserved; this is not settings/M7.
+Native queue unlock or count changes alone do not prove IRQ/wakeup causality.
+
+Whole031 is **FAILexit1** before oddLDRH3C57A/8800,
+ThumbSVC/CPSR33/LR03B70347/SP0314DCD8. The source-family saved return is
+03B6E031, an excluded relocation caller. Current source0314DDBA contains7F,
+remaining count1, r0=0314DDBB and NOR halfword target02E202B6; backing
+Q030058CC has count8. This candidate receives no effect, and its fields must
+not be interpreted under the regular DDCC source schema. Its raw ancestor
+snapshot contains uninterpreted bytes, without the admitted four-family
+no-padding guarantee.
+
+Counts remain43 initializedTCBs/68 runnable publications/84 ready entries
+(one head/83 tail)/42 creator returns/40 selectors/90 switches.41 first
+entries plus next and49 noninitial resumes plus next across32 contexts execute.
+IRQ entries/causes0, far alarm generation1 armed/finalcounter980480;
+transformed-overlay RAM entry remains unobserved and the logo is unchanged.
+All1,856 detailed events fit below4,096 with zero observer errors; lane candidate
+caps are not reached. Work30,640returnedQ/30,649,000requested/
+10,478,963pre-instruction entries; imports23,381calls/978,437bytes.
+Archived observer SHA-256 is
+`86e15fbc666e84d1700f576bfc44f991dea28a4d06a13a4a7e9dd206ebf91e9c`.
+Artifacts remain ignored under`m3-context-observation-031/`. M3 natural
+IRQ/wakeup, Home, games, native settings/cold restart, current packaging and
+full regression acceptance remain unpassed/deferred.

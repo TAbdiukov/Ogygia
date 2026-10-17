@@ -12,22 +12,51 @@ captures or saved phone data belong in commits.
 | M0 | PASS | Repository/input audit, exact-image explicit registration, independent parser/profile/state identity and repeatable diagnostics. |
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
-| M3 | PARTIAL / BLOCKED | Historical pre-Q-repair030 completes new/old marker programs, nine NOR operations and first-request native queue-free/count11→10/return. WholeFAILexit1 at54A under the next count1/odd-target DEC3 request.1,773events/zeroerrors;41entries/49resumes, no naturalIRQ/wakeup. Current Q-coherence guard has99 affected checks PASS; its original-reset route is NOT_RUN. |
+| M3 | PARTIAL / BLOCKED | Native031 completes19 NOR programs,12 outer returns and three native queue-free/count/return sequences(11→10→9→8). WholeFAILexit1 at57A under excluded source-family returnE031.1,856events/zeroerrors;41firstentries/49resumes, no naturalIRQ/wakeup. Current v4 has203 focused+20 lifecycle checks PASS on the same tree. |
 | G1 | DEFERRED / NOT PASSED | M2 essential startup passes with named policies; M3 natural IRQ/wakeup acceptance remains unproved. The user postponed full regressions for this and the next milestone. Older partial-tree results are recorded separately below. |
 | M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native ALCATEL logo pixels and explicit virtual logical projection. Native Home remains unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
-| M7 | NOT_RUN | Historical030 completes nine boot-metadata programs and one native request retirement;028 has a separate no-CPU host delta-reopen proof. Native settings commits and native NOR-only cold restart remain unresolved. |
+| M7 | NOT_RUN | Native031 completes19 boot-metadata programs and three native request retirements;028 has a separate no-CPU host delta-reopen proof. Native settings commits and native NOR-only cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | SCOPED OUT | SIM/audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## V3 current coherence guard and historical native030
+## V4 structured FT17 lanes and native031
+
+The [current contract](nor-byte-tail.md#v4-structured-ft17-source-ownership-and-byte-lanes)
+has203 focused checks PASS/0SKIP/98.45s and20 disjoint lifecycle checks
+PASS/0SKIP/34.51s on unchanged fingerprint
+`571c74f68fd614cb892e3e042de760441efd5acfeca3a3be8b840dd4ec9dee22`.
+These223 selected cases span two batches; full regressions remain deferred.
+
+Original-reset031 reaches all four queued source families plus the exact
+legacy proof, with both original target parities in aggregate. Initial-marker
+full-Q admission is odd-target; its even-target route uses legacy ownership.
+Nineteen effects(six tail,
+six prefix, seven actual low-byte) are followed by19 native NOR programs.
+The consumed-upper-byte lane remains controlled-fixture-only. Three requests
+with payload counts0A/01/04 retire through12 matching outer returns and three
+native free/count/return sequences, outstanding11→10→9→8. No pending NOR work
+remains and a delta is present; optional reply/settings/cold restart are unproved.
+
+Whole031 is **FAILexit1** at3C57A/opcode8800/CPSR33,
+LR03B70347/SP0314DCD8: saved returnE031 is an excluded relocation source
+family. Local source0314DDBA contains7F, odd operand0314DDBB, remaining1,
+current NOR target02E202B6; backing Q030058CC has count8. No fallback executes.
+All1,856events<4,096/zeroerrors; work30,640Q/30,649,000requested/
+10,478,963entries, imports23,381/978,437bytes.41 firstentries plus next and49
+resumes plus next across32 contexts remain unchanged, with IRQ/causes0,
+far alarm armed/finalcounter980480 and unchanged logo. See
+[native031](native-contexts.md#original-reset-observation-031). M3/Home/game/
+settings/current packaging/full regression remain unpassed/deferred.
+
+## Historical v3 coherence guard and native030
 
 The [marker/coherence contract](nor-byte-tail.md#v3-later-even-target-markers-and-request-coherence)
-has99 affected checks PASS/0SKIP/48.01s on current fingerprint
+has99 affected checks PASS/0SKIP/48.01s on its historical repaired fingerprint
 `95daf1944830e1fa070c8ab02f9131d93053426a50bfac031924993fc96327ba`.
 It adds four Q-to-native-argument bindings and coherent synthetic fixtures.
-The current guard's original-reset path is **NOT_RUN**. Prior35+135 checks
+That v3 guard's original-reset path is **NOT_RUN**. Prior35+135 checks
 and native030 belong to historical7fb08a8d…; there is no current170-pass claim.
 
 Historical030 completesF7/F1/0F tail effects, one prefix/five payload effects,
