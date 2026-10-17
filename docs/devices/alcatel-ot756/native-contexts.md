@@ -1460,3 +1460,60 @@ Its software-unlock observer uses9 of32 route slots, no pending route, and
 does not assert an automatic wake or Home pass. Artifacts stay ignored under
 `m3-context-observation-032/`; M3/IRQ-wakeup/Home/settings/M7/full regression/
 current packaging acceptance remain unpassed/deferred.
+
+## Original-reset observation 033
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** fresh writable
+original reset uses unchanged fingerprint
+`ba1006d1f6deba33313f6a52508ce81a42a701c93aaaeec6ab8d6ff1b97f850a`.
+New58 selected checks pass27.43s; retained273 pass160.50s in a disjoint
+batch, all0SKIP.331 selected passes do not establish a full regression.
+
+Seven of nine EC40 caller families execute(ED0B/ED49/ED65/EDD5/EE21/
+EE83/EE9B); EE5D zero-word/op8 and EEF3 remain controlled-fixture-only.
+The distinct0x1C8-byte(456-byte) frame fits the actual100A stack, without
+shrinking old DDCC ownership. Each of the two EC40 payload requests has count
+0x34, independently of its marker call1/header8. There are128 CPU effects:
+30 discarded tails/20 discarded prefixes/14 actual lower bytes/64 actual upper
+bytes. Original instructions complete144 NOR operations, including aligned
+paths with no assist. No operation remains pending and a delta is written.
+
+All11 requests pass native free/count/return, outstanding11→...→0, with41
+outer returns and all74 request-boundary matches true. The software-unlock
+observer records11 call/entry/lock-clear/return paths(44 matching predecessor
+events), but no waiter removal/admission or event8 route. Neither an empty
+queue nor unlock alone proves a recipient wakeup, settings or cold restart.
+
+The tail candidate cap64 is reached, omitting30 later candidates. Detailed
+pre/post CPU pairs cover only the first98 effects(64 tail-site,20 prefix,
+14 lower-site); the endpoint journal retains the final32. Separately, all128
+scalar policy events remain in `trace.jsonl`. Those scalars do not provide
+missing full CPU-transition captures. All2,514 observer events fit below4,096
+with zero observer errors. No whole uncapped execution-trace claim is made.
+
+The startup-barrier observer captures two actual old wait frames at the
+original ARM save boundary. TCB1BBC's GUI event614/list618 chain and
+TCB1F7C's1007 semaphore033C9B5C chain both match every static return word and
+typed predecessor; a third event records one filesystem-unlock snapshot.
+Its identity proof therefore succeeds after native scatter, rather than being
+cached false before copied code exists. Terminal group0 counters are11/12,
+group1 counters12/13; event614/624 flags0 and waiters remain. No coordinator
+release, keypad-installer or GUI wait-return boundary is observed.
+
+All43 observer-recorded created contexts have original first-entry-plus-next
+witnesses, with43 initialized/69 runnable publications/84 ready entries(one
+head/83 tail)/42 creator returns/42 selectors/94 switches. There are51
+noninitial resumes plus next across33 contexts. This is not43 completed task
+initializers or IRQ wakeup proof. IRQ entries/causes0, far alarm generation1
+armed/finalcounter993632, no transformed-overlay RAM entry and unchanged logo.
+
+Whole033 is **FAILexit1** on halfword MMIO read06004008 at original
+LDRH r2,[r1,#8], opcode0A89, PC03B726C6/LR03B726B9/
+SP0314F558/CPSR40000033. r1=06004000; the write-only interrupt-setup
+component supplies no unsupported readback/status value. Work31,051returnedQ/
+31,059,000requested/10,770,012entries;imports23,411calls/978,497bytes.
+Archived observer SHA-256 is
+`a9f53473d3411e2f8166d8ee06f96c5cd3373afd1f4dcbc5e52ba960aebed7e6`.
+Artifacts stay ignored under`m3-context-observation-033/`; native M3 IRQ/wakeup,
+Home, settings/NOR-only cold restart/M7, current packaging and full regression
+acceptance remain unpassed/deferred.

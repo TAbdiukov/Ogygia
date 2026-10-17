@@ -12,7 +12,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-owned-ft17-byte-lanes-relocation-v5'
+POLICY = 'ot756-owned-ft17-byte-lanes-ec40-v6'
 PC, OPCODE, CALLER = 0x3C57A, 0x8800, 0x03B70342
 PREFIX_PC, PREFIX_OPCODE = 0x3C54A, 0x8BC9
 PAYLOAD_PC, PAYLOAD_OPCODE = 0x3C580, 0x8809
@@ -87,6 +87,27 @@ RELOCATION_FRAME_WORDS = (0x0C, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0x34,
                         0x38, 0x3C, 0x40, 0x4C, 0x50, 0x54, 0x60, 0x64,
                         0x114, 0x120, 0x134, 0x138, 0x13C, 0x148,
                         0x1E0, 0x1E4, 0x204, 0x220)
+# EC40 is a different parent/frame, entered only by the original record8
+# FCB8 branch. Direct sources are initialized by this exact original body.
+EC40_CASES = {
+    0x03B6ED0B: ('ec40-marker-ed0b', 0x8E, 1, 0x7F),
+    0x03B6ED49: ('ec40-header-ed49', 0x88, 8, None),
+    0x03B6ED65: ('ec40-marker-ed65', 0x8E, 1, 0xFE),
+    0x03B6EDD5: ('ec40-payload-edd5', None, None, None),
+    0x03B6EE21: ('ec40-marker-ee21', 0x8E, 1, 0x3F),
+    0x03B6EE5D: ('ec40-zero-ee5d', 0x7C, 4, 0),
+    0x03B6EE83: ('ec40-marker-ee83', 0x8E, 1, 0x03),
+    0x03B6EE9B: ('ec40-marker-ee9b', 0x8E, 1, 0x1F),
+    0x03B6EEF3: ('ec40-marker-eef3', 0x8E, 1, 0x03),
+}
+EC40_FAMILIES = {case[0]: caller for caller, case in EC40_CASES.items()}
+EC40_FRAME_SIZE = 0x1C8
+EC40_CODE_SPANS = ((0x03B6EC40, 0xB6EC40, 0x2C8),)
+EC40_FRAME_WORDS = (0x0C, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0x34,
+                    0x38, 0x3C, 0x40, 0x4C, 0x50, 0x54, 0x60, 0x64,
+                    0xB4, 0xB8, 0xC8, 0xCC, 0xD4, 0xD8, 0xDC, 0xE0,
+                    0xE4, 0xEC, 0xF0, 0x164, 0x168, 0x16C, 0x170,
+                    0x184, 0x188, 0x18C, 0x1A4, 0x1A8, 0x1AC, 0x1C0, 0x1C4)
 
 
 class NorByteTail:
@@ -237,7 +258,7 @@ class NorByteTail:
             self._fail(f'only original nibble-tail masks7F/F7 are owned, saw {payload:#x}')
         return sp, tcb, target, buffer, frame, payload
 
-    def _bulk_source(self, sp, tcb, frame, initial, count, queue):
+    def _bulk_source(self, sp, tcb, frame, initial, count, queue, native_args=None):
         """Prove the still-linked request and native pool slots; no payload read."""
         machine = self.machine
         from .rom_library import RomLibrary
@@ -269,7 +290,11 @@ class NorByteTail:
         frame_word = lambda offset: int.from_bytes(frame[offset:offset+4], 'little')
         request_args = (int.from_bytes(header[4:8], 'little'),
                         int.from_bytes(header[8:10], 'little'), operation, header[0xD])
-        native_args = tuple(frame_word(offset) for offset in (0x120, 0x138, 0x1E0, 0x148))
+        if native_args is None:
+            native_args = tuple(frame_word(offset) for offset in (0x120, 0x138, 0x1E0, 0x148))
+        elif (type(native_args) is not tuple or len(native_args) != 4
+                or any(type(value) is not int for value in native_args)):
+            self._fail('bulk explicit original request arguments')
         if (int.from_bytes(node_data[4:8], 'little') != allocation
                 or body_length != 0x10+count or operation not in (2, 8)
                 or request_args != native_args):
@@ -494,6 +519,115 @@ class NorByteTail:
                     original_target=original, queue=queue, outer_return=outer,
                     call_original_buffer=original_buffer, call_original_count=call_count, **source)
 
+    def _ec40_frame(self, address):
+        """Record8 parent: distinct initialized sources and native ancestry."""
+        machine, cpu = self.machine, self.machine.cpu
+        sp, tcb = self._task_owner(EC40_FRAME_SIZE)
+        for runtime, raw, size in BULK_CODE_SPANS + EC40_CODE_SPANS:
+            if machine.read(runtime, size) != machine.firmware.data[raw:raw+size]:
+                self._fail(f'original EC40 caller/receiver identity at {runtime:#x}')
+        # Exclude the source objects at7C..80 and88..90 from the ownership
+        # snapshot. In particular initial7F never samples unused byte8F.
+        frame = bytearray(EC40_FRAME_SIZE)
+        for offset in EC40_FRAME_WORDS:
+            frame[offset:offset+4] = machine.read(sp+offset, 4)
+        frame[0x162] = machine.read(sp+0x162, 1)[0]
+        frame[0x1BC:0x1BE] = machine.read(sp+0x1BC, 2)
+        frame = bytes(frame)
+        word = lambda offset: int.from_bytes(frame[offset:offset+4], 'little')
+        outer = word(0x64)
+        case = EC40_CASES.get(outer)
+        initial, count, queue = word(0xB4), word(0xE0), word(0x1C0)
+        operation = word(0x1AC)
+        mode = 8 if operation == 8 else 0
+        units = word(0xE4)
+        expected_r7 = units if outer == 0x03B6ED0B else sp+0xA0
+        inner = {0x20: 0, 0x2C: 0x3C501, 0x34: 0x0316154C,
+                 0x3C: 0x03B70347, 0x40: 1, 0x54: 0x03B702B7,
+                 0xD4: 0x03B6FDA1, 0x184: 0x03B7F3D7, 0x1A4: 0x03B6F121}
+        if (case is None or any(word(k) != value for k, value in inner.items())
+                or not 1 <= count <= 0xFFEF or not 1 <= units <= 0xFFFF
+                or initial & 3 or queue != initial-0x10
+                or word(0x164) != initial or word(0x1C4) != initial
+                or word(0x170) != count
+                or int.from_bytes(frame[0x1BC:0x1BE], 'little') != count
+                or word(0xB8) != sp+0xF8 or frame[0x162] & 0xF != 8
+                or word(0xD8) != word(0x168)
+                or word(0xDC) != word(0x16C) or word(0xDC) != word(0xCC)
+                or any(word(k) != word(0xEC) for k in (0xC8, 0x188, 0x1A8))
+                or operation not in (2, 8) or word(0xF0) != mode or word(0x18C) != mode
+                or word(0x4C) != sp+0x8E
+                or word(0x50) != expected_r7 or word(0x60) != expected_r7
+                or cpu.reg(6) != 1 or cpu.reg(7) != 0):
+            self._fail(f'EC40 record8 source/frame: S={sp:#x}, return={outer:#x}, '
+                       f'B0={initial:#x}, N={count:#x}, Q={queue:#x}, '
+                       f'operation={operation:#x}, units={units:#x}')
+        family, source_offset, fixed_count, fixed_byte = case
+        call = (outer & ~1)-4
+        first = int.from_bytes(machine.read(call, 2), 'little')
+        second = int.from_bytes(machine.read(call+2, 2), 'little')
+        displacement = ((first & 0x7FF) << 12) | ((second & 0x7FF) << 1)
+        if displacement & 0x400000:
+            displacement -= 0x800000
+        if (first & 0xF800 != 0xF000 or second & 0xF800 != 0xF800
+                or call+4+displacement != 0x03B70284
+                or outer == 0x03B6EE5D and operation != 8):
+            self._fail(f'EC40 original direct call/conditional source at {call:#x}')
+        original_buffer = initial if source_offset is None else sp+source_offset
+        call_count = count if fixed_count is None else fixed_count
+        original, buffer, remaining = word(0x1C), word(0x24), word(0x28)
+        target = cpu.reg(5)
+        from .flash import BASE, VOLUME_END
+        if (word(0x30) != original or word(0x38) != original_buffer
+                or not 1 <= remaining <= call_count
+                or not BASE <= original < original+call_count <= VOLUME_END
+                or not self._ram(original_buffer, call_count)):
+            self._fail(f'EC40 original transaction family={family}, '
+                       f'B/T/N={original_buffer:#x}/{original:#x}/{call_count:#x}, '
+                       f'observed B/R/P={buffer:#x}/{remaining:#x}/{target:#x}')
+        consumed = call_count-remaining
+        if address == PREFIX_PC:
+            if (not original & 1 or consumed != 0 or buffer != original_buffer
+                    or target != original-1 or word(0xC) != 0xFFFFFFFF
+                    or cpu.reg(14) != CALLER+5 or cpu.reg(1) != buffer-0x1F
+                    or cpu.reg(2) != 0 or cpu.reg(3) != 1 or cpu.reg(4) != 0xFFFF):
+                self._fail('EC40 original first odd-target prefix registers/progress')
+        elif (buffer != original_buffer+consumed or target != original+consumed
+                or target & 1 or (consumed & 1) != (original & 1)
+                or original & 1 and consumed == 0 or word(0xC) != consumed
+                or cpu.reg(14) not in ((CALLER+5,) if consumed == 0 else PAYLOAD_LRS)
+                or address == PC and cpu.reg(0) != buffer+1
+                or address == PAYLOAD_PC and cpu.reg(1) != buffer):
+            self._fail(f'EC40 original lane progress family={family}, C={consumed:#x}, '
+                       f'B/R/P={buffer:#x}/{remaining:#x}/{target:#x}, LR={cpu.reg(14):#x}')
+        source = self._bulk_source(sp, tcb, frame, initial, count, queue,
+                                   (word(0xD8), word(0xDC), operation, word(0xEC)))
+        payload = machine.read(buffer, 1)[0]
+        if fixed_byte is not None and payload != fixed_byte:
+            self._fail(f'EC40 initialized source family={family}: '
+                       f'saw {payload:#x}, expected {fixed_byte:#x}')
+        if address == PREFIX_PC:
+            kind, register, result = PREFIX_KIND, 1, 0
+            if cpu.reg(0) != payload << 8:
+                self._fail('EC40 preceding original prefix payload formation changed')
+        elif address == PC:
+            kind, register = (TAIL_KIND if remaining == 1 else UPPER_KIND), 0
+            result = 0 if remaining == 1 else machine.read(buffer+1, 1)[0]
+            if fixed_byte is not None and remaining > 1 and result != fixed_byte:
+                self._fail('EC40 original initialized upper source byte changed')
+        else:
+            kind, register, result = PAYLOAD_KIND, 1, payload
+            upper = machine.read(buffer+1, 1)[0] if remaining > 1 else None
+            if (cpu.reg(0) & 0xFFFFFF
+                    or remaining > 1 and (cpu.reg(0) != upper << 24
+                        or fixed_byte is not None and upper != fixed_byte)):
+                self._fail('EC40 preceding original retained upper payload lane changed')
+        return dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=frame, payload=payload,
+                    kind=kind, family=family, register=register, result=result,
+                    initial_buffer=initial, original_count=count, remaining=remaining,
+                    original_target=original, queue=queue, outer_return=outer,
+                    call_original_buffer=original_buffer, call_original_count=call_count, **source)
+
     def prepare(self, address, width):
         if type(address) not in (int, float) or address not in CASES:
             return None
@@ -538,8 +672,10 @@ class NorByteTail:
             context = dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=frame,
                            payload=payload, kind=TAIL_KIND, family=LEGACY_FAMILY, register=0, result=0)
         else:
-            context = (self._relocation_frame(address)
-                       if self._word(sp+0x64) in RELOCATION_CASES else self._source_frame(address))
+            outer = self._word(sp+0x64)
+            context = (self._ec40_frame(address) if outer in EC40_CASES else
+                       self._relocation_frame(address) if outer in RELOCATION_CASES else
+                       self._source_frame(address))
             target = context['target']
         from .flash import BASE, VOLUME_END
         geometry = self._word(0x502C)
@@ -578,19 +714,20 @@ class NorByteTail:
                                                'buffer', 'payload', 'result')}
         record.update(pc=current['pc'], next_pc=current['pc']+2, caller=CALLER)
         if current['family'] != LEGACY_FAMILY:
-            fields = (RELOCATION_HISTORY_FIELDS if current['family'] in RELOCATION_FAMILIES
+            fields = (RELOCATION_HISTORY_FIELDS
+                      if current['family'] in RELOCATION_FAMILIES or current['family'] in EC40_FAMILIES
                       else META_HISTORY_FIELDS)
             record.update((key, current[key]) for key in BULK_HISTORY_FIELDS | fields)
         self.history.append(record)
         self.machine.trace('nor_byte_tail', 'discarded_load_completed' if current['family'] == LEGACY_FAMILY
                            else 'packed_load_completed', policy=POLICY, **record)
 
-    def _validate_relocation_record(self, record):
+    def _validate_relocation_record(self, record, cases=RELOCATION_CASES, families=RELOCATION_FAMILIES):
         """Typed scalar proof only; never reopen a retired frame or queue."""
         from .flash import BASE, VOLUME_END
         family, kind = record['family'], record['kind']
-        outer = RELOCATION_FAMILIES[family]
-        _, source_offset, fixed_count, fixed_byte = RELOCATION_CASES[outer]
+        outer = families[family]
+        _, source_offset, fixed_count, fixed_byte = cases[outer]
         n, remaining = record['original_count'], record['remaining']
         initial, original = record['initial_buffer'], record['original_target']
         call_buffer = initial if source_offset is None else record['sp']+source_offset
@@ -610,7 +747,8 @@ class NorByteTail:
                         or 0x03000000 <= record['handle'] < record['handle']+0x24 <= 0x033CEBB8)
                 or not BASE <= original < original+call_count <= VOLUME_END
                 or not 1 <= remaining <= call_count
-                or fixed_byte is not None and record['payload'] != fixed_byte):
+                or fixed_byte is not None and record['payload'] != fixed_byte
+                or family == 'ec40-zero-ee5d' and record['operation'] != 8):
             raise ValueError('Invalid OT756 retired DDCC transaction/source/slot scalars')
         overlap = lambda a, b: a[0] < b[1] and b[0] < a[1]
         a = record['allocation'], record['allocation']+record['capacity']
@@ -632,6 +770,8 @@ class NorByteTail:
                 valid = valid and remaining == 1 and not buffer & 1 and record['result'] == 0
             elif kind == UPPER_KIND:
                 valid = valid and remaining > 1 and not buffer & 1
+                if fixed_byte is not None:
+                    valid = valid and record['result'] == fixed_byte
             else:
                 valid = valid and buffer & 1 and record['result'] == record['payload']
         if not valid:
@@ -651,14 +791,15 @@ class NorByteTail:
                     or record['kind'] not in (TAIL_KIND, PREFIX_KIND, PAYLOAD_KIND, UPPER_KIND)
                     or type(record.get('family')) is not str
                     or record['family'] not in (LEGACY_FAMILY, BULK_FAMILY, *MARKER_FAMILIES,
-                                                *RELOCATION_FAMILIES)):
+                                                *RELOCATION_FAMILIES, *EC40_FAMILIES)):
                 raise ValueError('Invalid OT756 retired byte-lane family/kind')
             family, kind = record['family'], record['kind']
             legacy = family == LEGACY_FAMILY
-            fields = (RELOCATION_HISTORY_FIELDS if family in RELOCATION_FAMILIES
+            fields = (RELOCATION_HISTORY_FIELDS
+                      if family in RELOCATION_FAMILIES or family in EC40_FAMILIES
                       else META_HISTORY_FIELDS)
             expected_keys = keys if legacy else keys | BULK_HISTORY_FIELDS | fields
-            size = FRAME_SIZE if legacy else BULK_FRAME_SIZE
+            size = FRAME_SIZE if legacy else EC40_FRAME_SIZE if family in EC40_FAMILIES else BULK_FRAME_SIZE
             pc = PREFIX_PC if kind == PREFIX_KIND else PAYLOAD_PC if kind == PAYLOAD_KIND else PC
             if (set(record) != expected_keys
                     or any(type(value) is not int for key, value in record.items() if key not in ('kind', 'family'))
@@ -676,6 +817,9 @@ class NorByteTail:
                 continue
             if family in RELOCATION_FAMILIES:
                 self._validate_relocation_record(record)
+                continue
+            if family in EC40_FAMILIES:
+                self._validate_relocation_record(record, EC40_CASES, EC40_FAMILIES)
                 continue
             n, remaining = record['original_count'], record['remaining']
             initial, original = record['initial_buffer'], record['original_target']
@@ -742,6 +886,6 @@ class NorByteTail:
 
     def summary(self):
         return dict(policy=POLICY, calls=self.calls, history=[dict(record) for record in self.history],
-                    scope='four FT17 queued families, ten direct DDCC relocation callers and the exact historical count1 fallback',
+                    scope='four FT17 queued families, ten DDCC/nine EC40 direct callers and the exact historical count1 fallback',
                     effects='one temporary and Thumb successor only; native merge/program/status/return remain guest instructions',
                     physical_odd_ldrh='UNPREDICTABLE; virtual discarded0 or actual consumed byte only')

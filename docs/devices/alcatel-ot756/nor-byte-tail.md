@@ -10,8 +10,10 @@ validation; its repaired original-reset route is NOT_RUN. The historical v4
 contract below separates source ownership from the byte lane supplied;203
 focused and20 lifecycle checks pass. Original-reset031 completes19 native
 programs and three request retirements, then stops at an excluded caller family.
-Current v5 has273 selected passes and native032 evidence for62 NOR operations,
-nine request retirements and a different strict frame-boundary stop.
+Historical v5 has273 selected passes and native032 evidence for62 NOR operations,
+nine request retirements and a different strict frame-boundary stop. Current v6
+has331 selected passes and native033 evidence for144 NOR operations and11
+request retirements, before an unimplemented halfword MMIO read.
 
 This OT-756-owned compatibility contract addresses one original copied
 ThumbLDRH at0003C57A. It does not relax the shared ARM7 odd-halfword boundary,
@@ -702,3 +704,136 @@ entry is unobserved. Archived observer SHA-256 is
 `18fde4001e486d66d4988800d821a2e5e475b60ae71b82129010a188577f6ed9`.
 See [native032](native-contexts.md#original-reset-observation-032). M3 natural
 IRQ/wakeup, Home, native settings/NOR-only cold restart and M7 remain unproved.
+
+## V6: separate EC40 record8 frame and source contracts
+
+Policy`ot756-owned-ft17-byte-lanes-ec40-v6` is implemented. Its58 new focused
+and273 retained risk checks pass. Native033 has the scoped evidence below;
+the whole run remains **FAILexit1**.
+V5/native032 keeps its separate tested identity and whole failure.
+That run establishes the stopped source0314DDC6/7F/call1 and the EC40
+argument chain, but did not capture its live Q/node/pool allocation metadata.
+No native v6 admission or completed operation is claimed from that snapshot.
+
+**CONFIRMED — BINARY:** EC40 is a separate original record8 parent, not the
+DDCC0x224-byte layout. It owns[S,S+0x1C8),456 bytes, which fits actual032's
+SP0x0314DD38 within the100A stack. The guard selects only these nine direct
+BLs to B70284, checks original code/pools[03B6EC40,03B6EF08), and retains
+the unchanged selected FT17 code/cache/task/NOR/volume conditions:
+
+| Saved return | Call source relative to selected-writer SP(S) | Call count/value |
+|---|---|---|
+| B6ED0B | S+8E | 1 byte,7F |
+| B6ED49 | S+88 | 8-byte initialized header |
+| B6ED65 | S+8E | 1 byte,FE |
+| B6EDD5 | Live queued payload | Queued countN |
+| B6EE21 | S+8E | 1 byte,3F |
+| B6EE5D | S+7C | 4-byte zero word,operation8 only |
+| B6EE83 | S+8E | 1 byte,03 |
+| B6EE9B | S+8E | 1 byte,1F |
+| B6EEF3 | S+8E | 1 byte,03 |
+
+The sparse owner snapshot excludes local source objects[7C,80) and[88,90);
+only the currently consumed bytes are read separately. Initial ED0B must not
+sample unused8F, while the initialized header later owns all eight bytes.
+Remaining/count/source/target parity follow the same native writer progress
+as v5, using the call's source/count separately from the queued request.
+EE5D additionally checks operation8 and each consumed lower/upper byte is0;
+its retired consumed-upper result must remain0. Discarded lanes still receive
+virtual0 and aligned original loads still execute without assistance.
+
+Thirteen recovered native argument comparisons bind the new frame's payload,
+count, offset, identifier, flags, operation/mode and record8 fields across its
+caller chain. Q+4/+8/+C/+D are checked against this layout's native arguments
+through an exact typed tuple; the shared helper's old default offsets remain
+unchanged. The saved parent r7 is positive units at ED0B, and S+A0 at later
+calls. Full live H/head/Q/request/node allocation, allocated bits, immutable
+slot geometry, bounds and code ownership are still required. Known EC40
+callers select this guard before the larger DDCC parser; no failed old guard
+falls through or shrinks its own required extent.
+
+These are **TENTATIVE virtual byte-lane policies**, not recovered odd-LDRH
+hardware semantics or a filesystem rewrite. Only one temporary and ThumbPC+2
+change after typed prepare/apply revalidation. Original source construction,
+merges, flags, commands/status/completion, returns, queues and scheduling remain
+instructions. Typed retired records use the family's0x1C8-byte extent and
+source/count scalars without reopening expired RAM. V5 state identities reject
+before replacement construction. Broader handset acceptance remains unproved.
+
+### V6 focused validation
+
+`ft17-ec40-v6-focused-001` passes **58 cases /0 FAIL /0 SKIP**,
+27.43pytest seconds(28.15host), on unchanged fingerprint
+`ba1006d1f6deba33313f6a52508ce81a42a701c93aaaeec6ab8d6ff1b97f850a`.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_ec40.py --junitxml=artifacts/shared/ot756-port/ft17-ec40-v6-focused-001.xml -q
+```
+
+The checks cover the disjoint frame/source table, all four byte-lane effects,
+zero-word consumed lanes, live Q arguments, nonmutation on guard failures,
+prepare/apply changes and expired-record/state-policy boundaries. Controlled
+original fragments use synthetic native-shaped task/request/pool prerequisites;
+they do not prove original reset or filesystem allocation.
+
+`ft17-ec40-v6-risk-002` separately passes **273 cases /0 FAIL /0 SKIP**,
+160.50pytest seconds(161.31host), on the same unchanged fingerprint. These
+retained node IDs are disjoint from the new58:331 selected cases pass across
+two batches. No full regression/current packaging claim
+follows.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_nor_byte_tail.py tests/test_ot756_nor_packed_write.py tests/test_ot756_nor_markers.py tests/test_ot756_ft17_lanes.py tests/test_ot756_nor_relocation.py tests/test_ot756_startup_lifecycle.py --junitxml=artifacts/shared/ot756-port/ft17-ec40-v6-risk-002.xml -q
+```
+
+### Native033: EC40 completion, empty request queue and remaining barriers
+
+**CONFIRMED — NATIVE RUN WITH HLE / PASSIVE OBSERVER:** fresh writable
+original-reset033 uses unchangedba1006d1… . Seven of nine EC40 caller families
+occur: ED0B/ED49/ED65/EDD5/EE21/EE83/EE9B. EE5D(operation8 zero-word)
+and EEF3 remain controlled-fixture-only. The live EC40 code,0x1C8-byte frame,
+native arguments and Q/node/pool guards accept without shrinking the old DDCC
+extent. The two EC40 queued payloads each have count0x34; marker calls remain
+count1 and header calls8.
+
+There are128 CPU effects:30 discarded tails,20 discarded prefixes,14 consumed
+lower bytes and64 consumed upper bytes. Original instructions complete144 NOR
+operations; aligned paths need no assist, so these counts differ. All11 requests
+reach native free/count/return, outstanding11→...→0, with41 outer returns and
+all74 request-boundary matches true. No NOR operation remains pending and a
+delta is written. The11 software-unlock call/entry/lock-clear/return sequences
+have matching predecessors, but no waiter removal/admission or event8 route
+is observed. Queue exhaustion is not a native settings or cold-restart proof.
+
+Capture limits are explicit. Detailed pre/post CPU pairs cover the first98
+effects(64 upper/tail-site,20 prefix,14 lower-site). The tail candidate cap64
+then omits30 later tail-site candidates; the endpoint journal retains the final32
+records. The separate bounded `trace.jsonl` retains all128 scalar policy events,
+not full CPU-transition captures for those30 omissions. All2,514 retained
+observer events fit below4,096 with zero observer errors.
+
+Both captured old wait frames match their static return chains and actual
+predecessors: GUI context1BBC waits at event614/list618;1007 context1F7C
+waits on033C9B5C. The startup observer's three events are those two frames and
+one filesystem-unlock snapshot. Terminal group0 counters are11/12, group1
+12/13; direct event614/624 flags remain0. Global-release, keypad-installer and
+GUI-barrier return boundaries are unobserved. Thus first-task execution and an
+empty filesystem queue do not establish release of the startup barriers.
+
+Every one of the43 observer-recorded created contexts now has an original
+first-entry-plus-next witness. Counts are43 initialized/69 runnable publications/
+84 ready entries/42 creator returns/42 selectors/94 switches, with51 noninitial
+resumes plus next across33 contexts. Natural IRQ entries/causes remain0, far
+alarm generation1 remains armed/finalcounter993632, transformed-overlay RAM
+entry is unobserved and the startup logo is unchanged.
+
+Whole033 is **FAILexit1** at original LDRH r2,[r1,#8], opcode0A89,
+PC03B726C6/LR03B726B9/SP0314F558/CPSR40000033. r1=06004000;
+the halfword read06004008 is outside the implemented write-only interrupt-setup
+contract. No status/readback value is supplied. Work31,051returnedQ/
+31,059,000requested/10,770,012entries; imports23,411calls/978,497bytes.
+Archived observer SHA-256 is
+`a9f53473d3411e2f8166d8ee06f96c5cd3373afd1f4dcbc5e52ba960aebed7e6`.
+See [native033](native-contexts.md#original-reset-observation-033). M3 natural
+IRQ/wakeup, Home, settings/native NOR-only cold restart and M7 remain unproved.

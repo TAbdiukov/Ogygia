@@ -7,8 +7,9 @@ Original reset, scatterload/clear, banked stack initialization and entry to the
 native kernel execute on the shared ARM/Thumb engine. Original startup now
 produces a headless LCD capture of the ALCATEL logo through native display
 instructions and an explicit virtual logical projection. Native queues now select initialized
-tasks and41 distinct saved entries execute through original context restore/trampoline;
-49 noninitial frame resumes also continue. The C000 initializer, two directory
+tasks and all43 observer-recorded created contexts enter through original
+context restore/trampoline plus a next instruction;51 noninitial frame resumes
+also continue. The C000 initializer, two directory
 operations and six native3001 initializers return; worker4002 executes its
 entry and reaches the original group-barrier indefinite wait. Its initializer
 has not returned. Native1007 auxiliary configuration/cache/callback work and
@@ -16,11 +17,10 @@ both wrapper returns complete. Native8001 entry/list/heap/barrier stages are
 observed. A separate corrected-observer run accepts its barrier wait and bounded
 8002 filesystem progress. Native027 completes seven original alarm-programming
 stages under explicit virtual policy, then8002's initializer returns/barrier entry;
-Native032's scoped byte-lane assists let original instructions complete62
-boot-metadata NOR operations and nine requests' native queue retirements, then
-stop at a different stack/frame ownership boundary. Nine of ten direct relocation
-caller families execute; E277 is unobserved. Four actual consumed-upper-byte
-effects now execute through the native header8 path.
+Native033's scoped byte-lane assists let original instructions complete144
+boot-metadata NOR operations and11 requests' native queue retirements, then
+stop on an unimplemented halfword MMIO read. Seven of nine EC40 caller families
+execute; EE5D/EEF3 remain unobserved. Startup barriers are still incomplete.
 The prior budget run and its observer error remain preserved; no boot pass follows.
 Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
@@ -37,9 +37,11 @@ affected checks PASS plus118 unchanged risk checks on its prior tree, with the
 initial167PASS/4FAIL fixture result retained. Native029 completes the bulk
 writer/seven total NOR operations. Historical pre-repair030 adds new/old markers
 and first-request retirement, then FAILS at54A/next odd-target count1 request.
-The current v5 contract has50 focused plus223 retained checks PASS
-on unchanged74e315d7… and native032 evidence for62 completed NOR operations,
-35 matching outer returns and nine count/free/return sequences. V4's223 selected
+The current v6 contract has58 focused plus273 retained checks PASS
+on unchangedba1006d1… and native033 evidence for128 CPU effects,
+144 completed NOR operations and11 count/free/return sequences. Detailed tail
+captures hit their cap; all128 scalar policy events remain in the bounded trace.
+V5's273 selected checks/native032, V4's223 selected
 checks/native031 and V3's99
 coherence checks and historical170/native030 retain their separate identities.
 No expiry or natural IRQ is observed.
@@ -106,11 +108,11 @@ output directory and omit the named stop:
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 60000 --lcd-capture
 ```
 
-The latest diagnostic032 rejects a different full-frame extent at copied3C57A
-after62 native NOR operations and nine request retirements. Its source is
-local0314DDC6/count1/7F, target02E202BE, SP0314DD38, LR03B70347 and
-saved source-family returnED0B. Earlier smaller-budget runs can exhaust work
-during initialization.
+The latest diagnostic033 rejects halfword read06004008 at native
+PC03B726C6/LR03B726B9/SP0314F558/CPSR40000033, after144 NOR
+operations and11 request retirements. The write-only interrupt-setup component
+supplies no unsupported readback/status value. Earlier smaller-budget runs can
+exhaust work during initialization.
 Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
 a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes
 Home, and a captured startup logo does not change that result.
@@ -227,8 +229,8 @@ before the25th loaded task entry can execute. These are not41 distinct task
 starts or proof of IRQ wakeup. Later031 has41 first entries and49 noninitial
 resumes across32 contexts, with natural IRQ/causes still0. Historical v4
 passes203 focused plus20 disjoint lifecycle checks on its unchanged tree.
-Current v5 passes50 new plus223 retained cases in two batches. Its62
-boot-metadata NOR operations and nine request retirements do not pass
+Current v6 passes58 new plus273 retained cases in two batches. Its144
+boot-metadata NOR operations and11 request retirements do not pass
 Home, native settings or NOR-only cold restart. The operator
 postponed full regressions for this checkpoint and the
 next milestone. Remaining conditional skips
