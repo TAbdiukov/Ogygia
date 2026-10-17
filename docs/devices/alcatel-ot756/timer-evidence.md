@@ -28,6 +28,16 @@ programmer staging/commit, causal source7 and guarded delayed virtual ACK under
 virtual hardware policy with225 selected checks passed/native027 programming observed, not recovered ACK/clock
 semantics or a native expiry/wakeup pass. `Timers` remains the sole counter owner.
 
+The independent [source1 periodic diagnostic](frame-clock.md) is available only
+with explicit `virtual_periodic_clock: true`(defaultfalse). Fixed1024 raw ticks
+and status1/positive-epoch8000 ACK are virtual policy; it owns no6014/18/1C/20
+counter aperture. After a model-only saved-count inclusion repair,81 focused
+and190 disjoint retained checks pass on the repaired fingerprint. Opt-in
+original-reset036 reaches the original vector/handler, status1 load and native
+shadow publication, then FAILS at strict6006004 read. Its final ack-ready/cause0
+comes from the positive post-trap epoch, with no native8000 poll or return.
+Complete handler, queued-timer consumption/wakeup and physical frequency remain unproved.
+
 ## Code backing and lifetime
 
 All intervals are half-open. Container-relative offsets equal raw offsets.

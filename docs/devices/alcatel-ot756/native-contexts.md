@@ -1582,3 +1582,38 @@ imports23,423calls/978,538bytes. Archived observer SHA-256 is
 Artifacts stay ignored under`m3-context-observation-035/`. Native mailbox
 consumption, IRQ wakeup, full M3/startup release/Home, settings verification after
 cold restart/M7, current packaging and full regression remain unpassed/deferred.
+
+## Original-reset observation 036
+
+This separate fresh-NOR reset run enables experimental`virtual_periodic_clock`
+explicitly, with counter32/max22,000 quanta. Source/test fingerprint remains
+`5de61fa1cceb7d05b9c012414e2ff96c9adc161e7ebff30b0fdf1fa12b1257e4`;
+81 clock checks and190 disjoint retained checks pass after the preserved
+76PASS/5FAIL saved-count repair. The period1024 and status/ACK protocol are
+virtual policy, not recovered physical frequency or board arming.
+
+Six passive observations follow vector0x18→handler16E34→first LDRH16E3A→
+retired-load16E3C→retired-shadow16E40→periodic-helper-call16E52. All five
+applicable predecessors and source identities match. Original instructions
+load status1 and publish native shadow03166B1E=1. TCB1ABC owns ordinary
+stack`[0x0314DF20,0x0314E308)` and interrupted frame0314E24C; shared handler
+SP3C2E8/savedreturn214 matches. The bootstrap base-zero exception is unused.
+
+Trace arms at624544/epoch19517 and asserts source1 at625568/19549. Native IRQ
+entry/read occurs at625600/19550. Whole036 **FAILS exit1** at strict halfword
+read06006004, PC03B72062/LR03B7887B/SP3C2D8/CPSR60000033 (Thumb/SVC).
+The machine's existing positive epoch after the CPU trap reaches625632/19551,
+clears the owned cause and exposes ack-ready. No poll16E5A occurs: serviced0,
+poll samples0/historyempty. This establishes native vector/status-load/shadow
+progress under a virtual cause, not native ACK, complete handler return, timer
+consumption or task wake. A later periodic-helper call is entry only.
+
+All329 detailed events fit below4096 with zero observer errors.15 created/
+initialized/runnable contexts, two first-entry+next witnesses and two switches
+are earlier progress than the separate default035 route, not a failed full
+task-start comparison. Work19,551returnedQ/19,559,000requested/6,505,464entries;
+imports15,362calls/282,687bytes. One IRQ entry, finalcauses0, no NOR completed/
+pending/delta, logo unchanged. Archived observer SHA-256
+`81f347d05f947ac0a89b025d8c03fa85cb6c01d3e4e6092dbd9df199ecc06234`.
+Full timer apertures, startup-barrier release/Home/settings/M7, current
+packaging and full regressions remain unproved/deferred.

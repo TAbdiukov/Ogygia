@@ -16,8 +16,11 @@ class OT756Profile:
     reset_cause: int = 1
     counter_ticks_per_opportunity: int = 1
     virtual_startup_sample: bool = True
+    virtual_periodic_clock: bool = False
 
     def __post_init__(self):
+        if type(self.virtual_periodic_clock) is not bool:
+            raise ValueError('OT756 virtual_periodic_clock must be boolean')
         if type(self.virtual_startup_sample) is not bool:
             raise ValueError('OT756 virtual_startup_sample must be boolean')
         if self.machine != 'alcatel-ot756':

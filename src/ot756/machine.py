@@ -263,6 +263,7 @@ class OT756Machine(CoreMachine):
             # instruction count or physical work ratio is inferred from this.
             self.board.timers.advance(self.profile.counter_ticks_per_opportunity)
             self.board.free_counter_alarm.observe_epoch()
+            self.board.frame_clock.observe_epoch()
             self.flash.advance(self.profile.counter_ticks_per_opportunity)
             self.board.serial.advance(self.profile.counter_ticks_per_opportunity)
             self.board.power.advance(self.profile.counter_ticks_per_opportunity)
@@ -308,6 +309,7 @@ class OT756Machine(CoreMachine):
                     recent_transactions=list(self.board.transactions),
                     interrupts=self.board.interrupts.snapshot(), irq_entries=self.irq_entries,
                     free_counter_alarm=self.board.free_counter_alarm.summary(),
+                    frame_clock=self.board.frame_clock.summary(),
                     rom_library=self.rom_library.summary(),
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     serial_fifo=self.board.serial.summary(),

@@ -12,6 +12,7 @@ from .interrupt_setup import InterruptSetup
 from .window_config import WindowConfig
 from .aux_serial_config import AuxSerialConfig
 from .free_counter_alarm import FreeCounterAlarm, SOURCE as ALARM_SOURCE, OWNER as ALARM_OWNER
+from .frame_clock import Source1PeriodicClock, SOURCE as FRAME_SOURCE, OWNER as FRAME_OWNER
 from .interrupts import InterruptController
 from .keypad import Keypad
 from .lcd import LCDController
@@ -75,6 +76,8 @@ class Board:
         self.timers = Timers(trace=machine.trace)
         self.interrupts.register_source(ALARM_SOURCE, ALARM_OWNER)
         self.free_counter_alarm = FreeCounterAlarm(machine)
+        self.interrupts.register_source(FRAME_SOURCE, FRAME_OWNER)
+        self.frame_clock = Source1PeriodicClock(machine)
         self.serial = SerialFIFO(machine)
         self.keypad = Keypad(machine)
         self.lcd = LCDController(machine)
@@ -208,6 +211,8 @@ class Board:
             return self.serial.read(address, width)
         if self.free_counter_alarm.handles(address):
             return self.free_counter_alarm.read(address, width)
+        if self.frame_clock.handles(address):
+            return self.frame_clock.read(address, width)
         if self.interrupts.handles(address):
             return self.interrupts.read(address, width)
         if self.timers.handles(address):
@@ -315,6 +320,8 @@ class Board:
             return self.serial.write(address, width, value)
         if self.free_counter_alarm.handles(address):
             return self.free_counter_alarm.write(address, width, value)
+        if self.frame_clock.handles(address):
+            return self.frame_clock.write(address, width, value)
         if self.interrupts.handles(address):
             return self.interrupts.write(address, width, value)
         if self.timers.handles(address):

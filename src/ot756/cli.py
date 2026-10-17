@@ -162,6 +162,7 @@ def main(argv=None):
             nor_byte_tail=summary['nor_byte_tail'],
             serial_fifo=summary['serial_fifo'],
             free_counter_alarm=summary['free_counter_alarm'],
+            frame_clock=summary['frame_clock'],
             board_policy=summary['board_policy'], power=summary['power'], keypad=summary['keypad'],
             pwm=summary['pwm'], lcd=summary['lcd'], lcd_capture=capture,
             startup_contact_phase=summary['startup_contact_phase'],

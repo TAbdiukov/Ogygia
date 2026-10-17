@@ -27,6 +27,11 @@ caller families execute; EE5D/EEF3 remain unobserved. Startup barriers are still
 The prior budget run and its observer error remain preserved; no boot pass follows.
 Natural IRQ wakeup/resumption, Home,
 interactive input, games and settings remain unproved.
+The separate [opt-in source1 diagnostic](frame-clock.md) has81 new plus190
+retained selected checks PASS after a model-only saved-count repair. Fresh
+original-reset036 executes the original vector, handler, first status load and
+shadow store under its explicit1024-tick virtual cause. Whole036 FAILS at the
+strict6006004 read; no final ACK poll, full handler return or task wake follows.
 The supplied decompiler C is investigation evidence only; it is never compiled.
 
 The new [v5 protected-tail execute policy](flash-execute.md#v5-virtual-permission-contract)
@@ -47,7 +52,8 @@ captures hit their cap; all128 scalar policy events remain in the bounded trace.
 V5's273 selected checks/native032, V4's223 selected
 checks/native031 and V3's99
 coherence checks and historical170/native030 retain their separate identities.
-No expiry or natural IRQ is observed.
+The default-route runs do not establish expiry or IRQ wakeup; opt-in036's
+native IRQ entry is the separate partial diagnostic described above.
 026's earlier D018 stop and025's BUDGET_EXHAUSTED evidence/error remain
 preserved. No Home or IRQ acceptance follows.
 The original ROM contains the identified GulosTale MIDlet and executable frame,
@@ -127,7 +133,8 @@ Home, and a captured startup logo does not change that result.
 
 The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `rom_library_hle`,
 `virtual_revision_id`, `hold_startup_contact`, `startup_latch`,
-`reset_cause`, `counter_ticks_per_opportunity` and `virtual_startup_sample`;
+`reset_cause`, `counter_ticks_per_opportunity`, `virtual_startup_sample` and
+`virtual_periodic_clock`;
 unknown fields and wrong types fail. The default quantum is
 1,000 requested instructions, a diagnostic budget with no physical MHz meaning.
 The startup latch defaults to virtual cold zero; optional `0x10` is an explicit
@@ -260,6 +267,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [IRQ gate and owned causes](irq-evidence.md).
 - [Native interrupt-initializer configuration pair](irq-setup.md).
 - [Native command012B stored mailbox control](mailbox-control.md).
+- [Opt-in source1 periodic clock diagnostic](frame-clock.md).
 - [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
 - [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).

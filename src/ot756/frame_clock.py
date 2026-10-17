@@ -1,0 +1,402 @@
+"""Opt-in native source1 status with an explicit virtual clock.
+
+PERIOD=1024 raw existing-counter ticks is chosen before execution. Neither that
+period, setup-pair arming, coalescing nor delayed bit15 ACK is recovered hardware.
+No timer counter aperture, native RAM write, handler call or scheduler assist.
+The diagnostic requires profile.virtual_periodic_clock=True; defaultFalse only
+consumes epochs and cannot arm, assert a cause or supply status.
+
+Integration: Board.frame_clock; register SOURCE/OWNER with its controller,
+then call observe_epoch after each positive Timers epoch. Constructor/reset has
+no hooks and needs no Board while Board is being constructed. Firmware cache is
+host-only and must be None after hydration, like the other model-owned services.
+"""
+from collections import deque
+from copy import deepcopy
+from hashlib import sha256
+
+from phoneemu.errors import Trap
+from phoneemu.firmware import FirmwareImage
+from .firmware import IMAGE_SHA256
+
+POLICY = 'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v1'
+STATUS, SOURCE, OWNER, PERIOD = 0x06004010, 1, 'periodic-frame-clock', 1024
+FIRST, POLL = 0x16E3A, 0x16E5A
+HANDLER_SP, DISPATCH_RETURN, DISPATCH_R8 = 0x3C2E8, 0x214, 0x3C2FC
+BOOTSTRAP_TCB, BOOTSTRAP_BASE, BOOTSTRAP_SIZE = 0x1A3C, 0x26CC, 0x400
+CODE_SPANS = (
+    (0, 0xC00000, 0x4F4),                    # Original native vector/dispatcher.
+    (0x16E34, 0xFD6390, 0x38),               # Source1 body and both literals.
+    (0x16ECC, 0xFD6428, 0x9C),               # Periodic helper and literal pools.
+    (0x12060, 0xFD15BC, 0x100),              # Its original mixed-state bridges.
+    (0x03B4276C, 0xB4276C, 0x24),
+    (0x03B38DDA, 0xB38DDA, 2),
+    (0x03B76A1C, 0xB76A1C, 0x8C),         # Exact native setup/installation.
+    (0x03B48D98, 0xB48D98, 0xC),
+    (0x03B80E30, 0xB80E30, 0x94),         # IRQ-active admission defers dispatch.
+)
+BOOTSTRAP_SPANS = (
+    (0x03B69FD8, 0xB69FD8, 0x28),         # ARM SP init and its actual literals.
+    (0x03B800F0, 0xB800F0, 0x68),         # Original bootstrap TCB constructor.
+    (0x3260, 0xFEFFB4, 4),                 # Only the consumed fixed size cell.
+)
+
+
+class Source1PeriodicClock:
+    def __init__(self, machine):
+        self.machine = machine
+        self.firmware = None
+        self.last_ticks = self.last_epoch = 0
+        self.phase = 'unarmed'
+        self.arm = self.next_due = None
+        self.generation = self.frames = self.coalesced = self.serviced = 0
+        self.handler = self.ack = None
+        self.history = deque(maxlen=32)
+
+    @staticmethod
+    def handles(address):
+        return address == STATUS
+
+    def _fail(self, reason):
+        raise Trap(f'OT756 source1 virtual clock: {reason}; {self.machine.context()}')
+
+    def _enabled(self):
+        value=getattr(self.machine.profile,'virtual_periodic_clock',False)
+        if type(value) is not bool:
+            self._fail('virtual_periodic_clock requires an explicit boolean')
+        return value
+
+    @staticmethod
+    def _integer(value):
+        return type(value) is int and value >= 0
+
+    def _ram(self, address, size):
+        from .machine import COPY_RANGES, LOW_RAM_END, MAIN_RAM_END
+        return (type(address) is int and type(size) is int and size > 0
+                and any(start <= address < address+size <= end for start,end in
+                        ((0,LOW_RAM_END),(0x03000000,MAIN_RAM_END)))
+                and any(r.base <= address and address+size <= r.base+r.size
+                        and 'r' in r.permissions and 'w' in r.permissions
+                        for r in self.machine.memory.descriptors)
+                and not any(address < start+count and start < address+size
+                            for start,_,count in COPY_RANGES))
+
+    def _word(self, address):
+        if not self._ram(address,4): self._fail('ordinary RAM ownership word extent')
+        return int.from_bytes(self.machine.read(address,4),'little')
+
+    def _code(self, *, bootstrap=False):
+        image = getattr(self.machine,'firmware',None)
+        data,raw = getattr(image,'data',None),getattr(image,'file_data',None)
+        immutable = type(image) is FirmwareImage and type(data) is bytes and type(raw) is bytes and data is raw
+        cache = getattr(self,'firmware',None)
+        if cache is not None and (type(cache) is not tuple or len(cache)!=4
+                or image is not cache[0] or data is not cache[1] or raw is not cache[2]
+                or immutable is not cache[3]):
+            self._fail('image/raw backing owner changed')
+        if cache is None or not immutable:
+            if (type(data) not in (bytes,bytearray) or type(raw) not in (bytes,bytearray)
+                    or type(image) is FirmwareImage and type(data) is bytes and type(raw) is bytes and data is not raw
+                    or sha256(raw).hexdigest()!=IMAGE_SHA256 or data is not raw and data!=raw
+                    or not immutable and getattr(image,'sha256',None)!=IMAGE_SHA256):
+                self._fail('unsupported actual image identity')
+            self.firmware=(image,data,raw,immutable)
+        if self.machine.remapped is not True: self._fail('native copy lifetime ended')
+        spans=CODE_SPANS+(BOOTSTRAP_SPANS if bootstrap else ())
+        for address,offset,size in spans:
+            original=data[offset:offset+size]
+            if len(original)!=size or self.machine.read(address,size)!=original:
+                self._fail(f'original vector/handler/helper/literal identity at {address:#x}')
+
+    def _hardware(self, *, armed):
+        from .interrupts import InterruptController,SOURCE_MASK
+        from .timers import Timers
+        b=self.machine.board; irq=b.interrupts
+        if (getattr(b,'frame_clock',None) is not self or b.machine is not self.machine
+                or type(b.timers) is not Timers or type(irq) is not InterruptController
+                or self.machine.device_transaction is not None
+                or type(irq.owners) is not dict or irq.owners.get(SOURCE)!=OWNER
+                or type(irq.depth) is not int or not 0<=irq.depth<=0xFFFF
+                or any(type(v) is not int or not 0<=v<=SOURCE_MASK for v in (irq.mask,irq.causes))
+                or type(irq.configuration) is not list or len(irq.configuration)!=28):
+            self._fail('board/counter/source1/foreign bus ownership')
+        if armed and (type(irq.configuration[SOURCE]) is not int or irq.configuration[SOURCE]!=0x13
+                or type(irq.initialization_control) is not int or irq.initialization_control!=0
+                or type(irq.fiq_selection) is not int or irq.fiq_selection!=0
+                or self._word(0x3C30C)!=0x16E35):
+            self._fail('original source1 installation/controller configuration changed')
+
+    def _setup(self, *, capture=False):
+        from .interrupt_setup import InterruptSetup,CONTROL,GATE
+        if not capture and self.arm is None:
+            self._fail('status read precedes the native-pair positive-epoch arm event')
+        s=getattr(self.machine.board,'interrupt_setup',None)
+        if type(s) is not InterruptSetup or s.machine is not self.machine or type(s.step) is not int or not 0<=s.step<=2:
+            self._fail('native setup-pair ownership changed')
+        if s.step!=2:
+            if capture: return None
+            self._fail('armed clock lost original setup pair')
+        if (s.owner is not None or not self._ram(s.retired_sp,8) or s.retired_sp&3
+                or type(s.configuration) is not dict or set(s.configuration)!={CONTROL,GATE}
+                or any(type(a) is not int or type(v) is not int for a,v in s.configuration.items())
+                or s.configuration[CONTROL]!=0x60
+                or type(s.mailbox_phase) is not str or s.mailbox_phase not in ('idle','read','done')
+                or s.configuration[GATE]!=(0 if s.mailbox_phase=='done' else 1)):
+            self._fail('completed setup-pair scalar proof changed')
+        if capture:
+            # The first observed epoch may follow a valid mailbox RMW when a
+            # large CPU slice executes both. Arm from the original pair, not
+            # from its later shared stored value or the slice boundary.
+            try:
+                s.validate_state()
+            except ValueError as error:
+                self._fail(f'invalid completed setup/mailbox witness: {error}')
+            return dict(retired_sp=s.retired_sp,control=0x60,gate=1)
+        if s.retired_sp!=self.arm['retired_sp']:
+            self._fail('armed setup-pair witness changed')
+
+    def _clock(self):
+        c=self.machine.board.timers
+        if (not self._integer(c.elapsed_ticks) or not self._integer(c.epochs)
+                or c.elapsed_ticks!=self.last_ticks or c.epochs!=self.last_epoch
+                or type(c.counter) is not int or c.counter!=c.elapsed_ticks&c.COUNTER_MASK):
+            self._fail('existing time epoch was not consumed coherently')
+
+    def _stack(self,tcb,sp):
+        if (self._word(0x660)!=0x1A3C or self._word(0x664)!=0x32 or self._word(0x668)!=0x40
+                or type(tcb) is not int or not 0x1A3C<=tcb<0x26BC or (tcb-0x1A3C)%0x40
+                or not self._ram(tcb,0x40) or type(sp) is not int or sp&3):
+            self._fail('native TCB pool/interrupted frame ownership')
+        base,size=self._word(tcb+0x18),self._word(tcb+0x1C)
+        if base==0:
+            # Native B800F0 stores the initial bottom-stack WORD zero in +18.
+            # It does not give the bootstrap a [0,400) execution stack.
+            if tcb!=BOOTSTRAP_TCB or size!=BOOTSTRAP_SIZE:
+                self._fail('unproved base-zero bootstrap TCB')
+            self._code(bootstrap=True)
+            # This fixed copied layout cell is intentionally not ordinary RAM.
+            # Its exact independent-copy identity was checked immediately above.
+            if int.from_bytes(self.machine.read(0x3260,4),'little')!=BOOTSTRAP_SIZE:
+                self._fail('native bootstrap size/global lifetime changed')
+            base,kind=BOOTSTRAP_BASE,'bootstrap'
+        else:
+            kind='task'
+        if (base&3 or size&3 or not self._ram(base,size)
+                or not base<=sp<sp+0x34<=base+size
+                or base<tcb+0x40 and tcb<base+size):
+            self._fail('original interrupted stack extent changed')
+        return kind,base,size
+
+    def _handler(self,owner):
+        keys={'generation','sp','frame','tcb','stack_kind','stack_base','stack_size',
+              'interrupted_sp','interrupted_frame','read_ticks','read_epoch'}
+        if (type(owner) is not dict or set(owner)!=keys
+                or any(not self._integer(owner[k]) for k in keys-{'frame','interrupted_frame','stack_kind'})
+                or type(owner['stack_kind']) is not str or owner['stack_kind'] not in ('task','bootstrap')
+                or owner['generation']!=self.generation or owner['sp']!=HANDLER_SP
+                or type(owner['frame']) is not bytes or len(owner['frame'])!=16
+                or int.from_bytes(owner['frame'][12:16],'little')!=DISPATCH_RETURN
+                or type(owner['interrupted_frame']) is not bytes or len(owner['interrupted_frame'])!=0x34
+                or int.from_bytes(owner['interrupted_frame'][:4],'little')&31!=0x13
+                or (owner['stack_kind'],owner['stack_base'],owner['stack_size'])!=self._stack(owner['tcb'],owner['interrupted_sp'])
+                or not self._ram(HANDLER_SP,16) or self.machine.read(HANDLER_SP,16)!=owner['frame']
+                or self._word(0x3C3F8)!=owner['interrupted_sp']
+                or not self._ram(0x2D35,1) or self.machine.read(0x2D35,1)!=b'\x01'
+                or self._word(0x2D30)!=owner['tcb']
+                or self.machine.read(owner['interrupted_sp'],0x34)!=owner['interrupted_frame']
+                or not self.arm['ticks']+PERIOD<=owner['read_ticks']<=self.last_ticks
+                or not self.arm['epoch']<=owner['read_epoch']<=self.last_epoch
+                or owner['read_epoch']>owner['read_ticks']):
+            self._fail('captured native source1 handler/interrupted frame changed')
+
+    def _capture(self):
+        tcb,interrupted=self._word(0x2D30),self._word(0x3C3F8)
+        kind,base,size=self._stack(tcb,interrupted)
+        result=dict(generation=self.generation,sp=HANDLER_SP,frame=self.machine.read(HANDLER_SP,16),
+                    tcb=tcb,stack_kind=kind,stack_base=base,stack_size=size,interrupted_sp=interrupted,
+                    interrupted_frame=self.machine.read(interrupted,0x34),read_ticks=self.last_ticks,read_epoch=self.last_epoch)
+        self._handler(result)
+        return result
+
+    def _context(self,owner=None):
+        c,cpu=self.machine.context(),self.machine.cpu
+        first=owner is None
+        if (c['state']!='Thumb' or c['mode']!=0x13 or c['pc']!=(FIRST if first else POLL)
+                or c['sp']!=HANDLER_SP or c['lr']!=(DISPATCH_RETURN if first else 0x16E5B)
+                or cpu.reg(4)!=0x06004000 or cpu.reg(8)!=DISPATCH_R8
+                or self.machine.board.interrupts.depth!=0
+                or not self._ram(0x2D35,1) or self.machine.read(0x2D35,1)!=b'\x01'
+                or not first and (cpu.reg(5)!=0x03166B1E or self._word(0x2D30)!=owner['tcb']
+                    or self.machine.read(0x03166B1E,2)!=b'\x01\x00')):
+            self._fail('original native source1 first-read/poll context')
+
+    def read(self,address,width):
+        if type(address) is not int or address!=STATUS or type(width) is not int or width!=2:
+            self._fail('only original source1 halfword status is owned')
+        if not self._enabled():
+            self._fail('experimental source1 status unavailable while virtual_periodic_clock is disabled')
+        self._structure(); self._hardware(armed=True); self._code(); self._setup(); self._clock()
+        if self.machine.context()['pc']==FIRST:
+            if self.phase!='due': self._fail('first status needs one owned due generation')
+            self._context(); owner=self._capture()
+            self.handler=owner
+            self.ack=dict(generation=self.generation,started_ticks=self.last_ticks,
+                          started_epoch=self.last_epoch,due_ticks=self.last_ticks+1)
+            self.phase='ack-pending'
+            self._trace('native_status_started',returned=1)
+            return 1
+        if self.handler is None: self._fail('unowned source1 poll')
+        self._handler(self.handler); self._context(self.handler)
+        if self.phase=='ack-pending': return 1
+        if self.phase!='ack-ready': self._fail('stale source1 poll phase')
+        h=self.handler
+        record={k:h[k] for k in ('generation','tcb','stack_kind','stack_base','stack_size','interrupted_sp','sp')}
+        record.update(first_ticks=h['read_ticks'],first_epoch=h['read_epoch'],
+                      retired_ticks=self.last_ticks,retired_epoch=self.last_epoch,status_first=1,status_final=0x8000)
+        self.serviced+=1; self.history.append(record)
+        self.handler=None; self.phase='armed'
+        self._trace('native_status_retired',returned=0x8000)
+        return 0x8000
+
+    def observe_epoch(self):
+        """Consume one existing positive epoch; no synthetic time or guest calls."""
+        self._structure(); self._hardware(armed=self.arm is not None)
+        c=self.machine.board.timers; ticks,epoch=c.elapsed_ticks,c.epochs
+        if (not self._integer(ticks) or not self._integer(epoch) or ticks<self.last_ticks or epoch<self.last_epoch
+                or type(c.counter) is not int or c.counter!=ticks&c.COUNTER_MASK):
+            self._fail('existing counter moved backwards or changed backing')
+        if (ticks,epoch)==(self.last_ticks,self.last_epoch): return
+        if ticks<=self.last_ticks or epoch!=self.last_epoch+1:
+            self._fail('each positive existing epoch must be observed exactly once')
+        if not self._enabled():
+            self.last_ticks,self.last_epoch=ticks,epoch
+            return
+        if self.arm is None:
+            witness=self._setup(capture=True)
+            if witness is not None:
+                self._hardware(armed=True); self._code()
+                witness.update(ticks=ticks,epoch=epoch)
+                self.arm=witness; self.next_due=ticks+PERIOD; self.phase='armed'
+                self.last_ticks,self.last_epoch=ticks,epoch
+                self._trace('armed_from_native_pair',armed_ticks=ticks,period_raw_ticks=PERIOD)
+            self.last_ticks,self.last_epoch=ticks,epoch
+            return
+        self._code(); self._setup()
+        if self.handler is not None: self._handler(self.handler)
+        crossed=(ticks-self.arm['ticks'])//PERIOD-self.frames
+        self.last_ticks,self.last_epoch=ticks,epoch
+        if crossed:
+            self.frames+=crossed; self.next_due=self.arm['ticks']+(self.frames+1)*PERIOD
+            if self.phase=='armed':
+                self.generation+=1; self.phase='due'
+                self.coalesced=self.frames-self.generation
+                self.machine.board.interrupts.set_source(SOURCE,True,owner=OWNER)
+                self._trace('frame_cause_due',crossed_frames=crossed)
+            self.coalesced=self.frames-self.generation
+        if self.phase=='ack-pending':
+            # This branch runs only on a later positive epoch, even if no raw
+            # period boundary has been crossed during original housekeeping.
+            self.machine.board.interrupts.set_source(SOURCE,False,owner=OWNER)
+            self.ack=None; self.phase='ack-ready'
+            self._trace('virtual_acknowledgement_completed')
+
+    def write(self,address,width,value):
+        self._fail(f'source1 status writes unimplemented at {address!r} width={width!r} value={value!r}')
+
+    def _structure(self):
+        fields={'machine','firmware','last_ticks','last_epoch','phase','arm','next_due',
+                'generation','frames','coalesced','serviced','handler','ack','history'}
+        causes=self.machine.board.interrupts.causes
+        if (set(vars(self))!=fields or not self._enabled() and self.phase!='unarmed'
+                or type(causes) is not int or not 0<=causes<(1<<28)
+                or any(not self._integer(getattr(self,k)) for k in
+                ('last_ticks','last_epoch','generation','frames','coalesced','serviced'))
+                or self.last_epoch>self.last_ticks or (self.last_epoch==0)!=(self.last_ticks==0)
+                or type(self.phase) is not str or self.phase not in ('unarmed','armed','due','ack-pending','ack-ready')
+                or (self.arm is None)!=(self.phase=='unarmed')
+                or (self.handler is not None)!=(self.phase in ('ack-pending','ack-ready'))
+                or (self.ack is not None)!=(self.phase=='ack-pending')
+                or self.generation-self.serviced!=(1 if self.phase in ('due','ack-pending','ack-ready') else 0)
+                or self.coalesced!=self.frames-self.generation or self.generation>self.frames
+                or type(self.history) is not deque or self.history.maxlen!=32
+                or len(self.history)!=min(self.serviced,32)
+                or bool(causes&(1<<SOURCE))!=(self.phase in ('due','ack-pending'))):
+            self._fail('invalid periodic phase/count/owned cause structure')
+        if self.arm is None:
+            if self.next_due is not None or any((self.frames,self.generation,self.coalesced,self.serviced)):
+                self._fail('unarmed clock carries a deadline or delivery')
+        else:
+            a=self.arm
+            if (type(a) is not dict or set(a)!={'retired_sp','control','gate','ticks','epoch'}
+                    or any(not self._integer(v) for v in a.values()) or a['control']!=0x60 or a['gate']!=1
+                    or not self._ram(a['retired_sp'],8) or a['retired_sp']&3
+                    or not 0<a['epoch']<=a['ticks']<=self.last_ticks or a['epoch']>self.last_epoch
+                    or self.frames!=(self.last_ticks-a['ticks'])//PERIOD
+                    or type(self.next_due) is not int or self.next_due!=a['ticks']+(self.frames+1)*PERIOD
+                    or self.next_due<=self.last_ticks):
+                self._fail('invalid arm witness/absolute deadline')
+        if self.ack is not None:
+            a=self.ack
+            if (type(a) is not dict or set(a)!={'generation','started_ticks','started_epoch','due_ticks'}
+                    or any(not self._integer(v) for v in a.values()) or a['generation']!=self.generation
+                    or a['started_ticks']!=self.last_ticks or a['started_epoch']!=self.last_epoch
+                    or a['due_ticks']!=self.last_ticks+1 or type(self.handler) is not dict
+                    or a['started_ticks']!=self.handler.get('read_ticks') or a['started_epoch']!=self.handler.get('read_epoch')):
+                self._fail('invalid positive-epoch acknowledgement owner')
+        if self.phase=='ack-ready' and (type(self.handler) is not dict
+                or type(self.handler.get('read_ticks')) is not int or type(self.handler.get('read_epoch')) is not int
+                or self.handler['read_ticks']>=self.last_ticks or self.handler['read_epoch']>=self.last_epoch):
+            self._fail('ack-ready state lacks a positive epoch after read')
+        previous=None
+        keys={'generation','tcb','stack_kind','stack_base','stack_size','interrupted_sp','sp',
+              'first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'}
+        for index,r in enumerate(self.history,self.serviced-len(self.history)+1):
+            if (type(r) is not dict or set(r)!=keys or type(r['stack_kind']) is not str
+                    or r['stack_kind'] not in ('task','bootstrap')
+                    or any(not self._integer(r[k]) for k in keys-{'stack_kind'})
+                    or r['generation']!=index or r['sp']!=HANDLER_SP
+                    or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
+                    or not self._ram(r['stack_base'],r['stack_size'])
+                    or not r['stack_base']<=r['interrupted_sp']<r['interrupted_sp']+0x34<=r['stack_base']+r['stack_size']
+                    or r['stack_kind']=='bootstrap' and (r['tcb'],r['stack_base'],r['stack_size'])!=(BOOTSTRAP_TCB,BOOTSTRAP_BASE,BOOTSTRAP_SIZE)
+                    or not self.arm['ticks']+PERIOD<=r['first_ticks']<r['retired_ticks']<=self.last_ticks
+                    or not self.arm['epoch']<=r['first_epoch']<r['retired_epoch']<=self.last_epoch
+                    or r['first_epoch']>r['first_ticks'] or r['retired_epoch']>r['retired_ticks']
+                    or (r['status_first'],r['status_final'])!=(1,0x8000)
+                    or previous is not None and (r['first_ticks']<previous['retired_ticks'] or r['first_epoch']<previous['retired_epoch'])):
+                self._fail('invalid retired scalar generation/history')
+            previous=r
+
+    def validate_state(self):
+        try:
+            self._structure(); self._hardware(armed=self.arm is not None); self._clock()
+            if self.arm is not None: self._code(); self._setup()
+            if self.handler is not None:
+                self._handler(self.handler)
+                c=self.machine.context()
+                if c['pc']==FIRST:
+                    self._fail('unretired host status read cannot resume the first native LDRH')
+                # A known immediately-post-LDRH boundary has a precise result;
+                # arbitrary nested native work still has no current PC/SP rule.
+                if c['pc']==FIRST+2 and (c['state']!='Thumb' or c['mode']!=0x13
+                        or c['sp']!=HANDLER_SP or c['lr']!=DISPATCH_RETURN
+                        or self.machine.cpu.reg(1)!=1 or self.machine.cpu.reg(4)!=0x06004000
+                        or self.machine.cpu.reg(8)!=DISPATCH_R8):
+                    self._fail('saved immediately-post-LDRH CPU context/result changed')
+        except Trap as error:
+            raise ValueError('Invalid OT756 source1 virtual clock state') from error
+
+    def _trace(self,event,**fields):
+        self.machine.trace('source1_clock',event,phase=self.phase,generation=self.generation,
+                           enabled=self._enabled(),frames=self.frames,coalesced=self.coalesced,
+                           ticks=self.last_ticks,epoch=self.last_epoch,**fields)
+
+    def summary(self):
+        handler=None if self.handler is None else {k:(v.hex() if type(v) is bytes else deepcopy(v))
+                                                    for k,v in self.handler.items()}
+        return dict(policy=POLICY,source=SOURCE,enabled=self._enabled(),period_raw_ticks=PERIOD,phase=self.phase,
+                    last_ticks=self.last_ticks,last_epoch=self.last_epoch,arm=deepcopy(self.arm),next_due=self.next_due,
+                    generation=self.generation,frames=self.frames,coalesced=self.coalesced,serviced=self.serviced,
+                    handler=handler,ack=deepcopy(self.ack),history=deepcopy(list(self.history)),
+                    timing='virtual1024rawticks/period; no physical frequency or arming recovered',
+                    acknowledgement='virtual firststatus1 then positive-epoch poll8000; no timer aperture/ready/host task writes')

@@ -63,6 +63,7 @@ def component(machine):
 def advance(machine, ticks):
     machine.board.timers.advance(ticks)
     component(machine).observe_epoch()
+    machine.board.frame_clock.observe_epoch()
 
 
 def at(machine, step, *, target=None, interval=None):
