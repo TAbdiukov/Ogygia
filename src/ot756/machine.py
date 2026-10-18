@@ -17,7 +17,7 @@ from .rom_library import RomLibrary
 from .nor_byte_tail import NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
-from . import debug_channel
+from . import debug_channel, card_channel_pulse
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -286,6 +286,7 @@ class OT756Machine(CoreMachine):
             self.board.source1_sample.observe_epoch()
             self.board.deadline_timer.observe_epoch()
             self.board.queued_timer.observe_epoch()
+            self.board.dsp_mailbox.observe_epoch()
             self.board.source0_timer.observe_epoch()
             self.flash.advance(self.profile.counter_ticks_per_opportunity)
             self.board.serial.advance(self.profile.counter_ticks_per_opportunity)
@@ -349,7 +350,9 @@ class OT756Machine(CoreMachine):
                     frame_power=self.board.frame_power.summary(),
                     rom_library=self.rom_library.summary(),
                     debug_channel=dict(policy=debug_channel.POLICY, stateless=True,
-                        scope='guarded initializer and finite native task5001 stream; virtual immediate drain; no RX'),
+                        scope='original output leaf and native BL provenance; virtual immediate drain; no RX'),
+                    card_channel_pulse=dict(policy=card_channel_pulse.POLICY, stateless=True,
+                        scope='one original channel-zero prefix write; hardware effect unknown; no SIM input'),
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     nor_property=self.nor_property.summary(),
                     serial_fifo=self.board.serial.summary(),

@@ -1,7 +1,7 @@
-"""Owned source0 timer-only IRQ and coherent virtual frame inputs.
+"""Owned source0 timer/mailbox-ready IRQ and coherent virtual frame inputs.
 
 No callback, RAM write, packet, task dispatch or physical frequency is supplied.
-IRQ0 owns one selected queued25/status8 or deadline18/status4 generation. Other bits,
+IRQ0 owns one selected queued25/status8, deadline18/status4 or mailbox/status1 generation. Other bits,
 nested IRQs and unowned mailbox work remain diagnostic. The optional typed
 mailbox retains its own native TX proof; callbacks remain original firmware.
 """
@@ -13,7 +13,9 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-owned-dual-timer-source0-status-frame-packet-v3'
+POLICY = 'ot756-owned-timers-mailbox-ready-source0-status-frame-v4'
+KINDS = ('queued25', 'deadline18', 'mailbox-tx')
+STATUS_WORDS = {'queued25':8, 'deadline18':4, 'mailbox-tx':1}
 SOURCE, OWNER, STATUS = 0, 'queued-timer-expiry', 0x0600400C
 FIRST, POLL, HANDLER_SP, DISPATCH = 0x16BD8, 0x16BEE, 0x3C2E8, 0x3C2FC
 SHADOW, BUSY, SAVED30 = 0x03166B1C, 0x03166ADC, 0x03166AEA
@@ -29,6 +31,7 @@ CODE_SPANS = ((0, 0xC00000, 0x4F4), (0x16BD4, 0xFD6130, 0x260),
     (0x03B78514, 0xB78514, 0x20), (0x03B78850, 0xB78850, 0x1C),
     (0x03B72060, 0xB72060, 0x10), (0x03B72488, 0xB72488, 0x64),
     (0x03B72308, 0xB72308, 0x40), (0x03BB9184, 0xBB9184, 0x9C))
+READY_CODE_SPANS = ((0x12020,0xFD157C,0x10),)
 
 
 class Source0TimerIRQ:
@@ -39,6 +42,7 @@ class Source0TimerIRQ:
         self.receipt = None
         self.kind = self.counter_program = None
         self.counter_generation = self.counter_serviced = self.counter_acknowledged_generation = 0
+        self.mailbox_generation = self.mailbox_serviced = self.mailbox_acknowledged_generation = 0
         self.history = deque(maxlen=32)
 
     def _fail(self, reason):
@@ -77,7 +81,7 @@ class Source0TimerIRQ:
         elif self.firmware != (image, data) or self.firmware[0] is not image or self.firmware[1] is not data:
             self._fail('image/raw backing owner changed')
         if self.machine.remapped is not True: self._fail('copied handler lifetime ended')
-        for address, offset, size in CODE_SPANS:
+        for address, offset, size in CODE_SPANS+(READY_CODE_SPANS if self.kind=='mailbox-tx' else ()):
             if self.machine.read(address, size) != data[offset:offset+size]:
                 self._fail(f'original dispatcher/helper/literal identity at {address:#x}')
 
@@ -111,20 +115,44 @@ class Source0TimerIRQ:
             self._fail('opted-in arm grid required')
         return clock, q
 
+    def _mailbox(self):
+        # Attachment/scalars only: never enter a full mailbox validator here.
+        from .dsp_mailbox import DspMailbox
+        peer=getattr(self.machine.board,'dsp_mailbox',None)
+        if (type(peer) is not DspMailbox or peer.machine is not self.machine
+                or self.machine.board.machine is not self.machine
+                or any(not self._int(getattr(peer,k,None)) for k in ('ready_generation','ready_serviced'))
+                or not 0<=peer.ready_serviced<=peer.ready_generation<=1):
+            self._fail('foreign or invalid independent mailbox-ready owner')
+        return peer
+
+    def _kind_generation(self,kind):
+        if kind not in KINDS:self._fail('unowned source0 event kind')
+        return {'queued25':self.generation,'deadline18':self.counter_generation,
+                'mailbox-tx':self.mailbox_generation}[kind]
+
+    def _kind_serviced(self,kind):
+        if kind not in KINDS:self._fail('unowned source0 service kind')
+        return {'queued25':self.serviced,'deadline18':self.counter_serviced,
+                'mailbox-tx':self.mailbox_serviced}[kind]
+
     def _status_word(self):
-        return 4 if self.kind == 'deadline18' else 8
+        if self.kind not in KINDS:self._fail('no selected source0 status')
+        return STATUS_WORDS[self.kind]
 
     def _selected_generation(self):
-        return self.counter_generation if self.kind == 'deadline18' else self.generation
+        return self._kind_generation(self.kind)
+
+    def _due_events(self):
+        b=self.machine.board
+        return (('queued25',b.queued_timer.due),('deadline18',b.deadline_timer.due),
+                ('mailbox-tx',self._mailbox().ready_event))
 
     def _any_due(self):
-        b=self.machine.board
-        return b.queued_timer.due is not None or b.deadline_timer.due is not None
+        return any(event is not None for _,event in self._due_events())
 
     def _other_due(self):
-        b=self.machine.board
-        return (b.queued_timer.due is not None if self.kind=='deadline18'
-                else b.deadline_timer.due is not None)
+        return any(event is not None for kind,event in self._due_events() if kind!=self.kind)
 
     def _event(self,event=None,generation=None,ticks=None,epoch=None,kind=None,program=None):
         b=self.machine.board
@@ -133,6 +161,16 @@ class Source0TimerIRQ:
         g=self._selected_generation() if generation is None else generation
         ticks=self.last_ticks if ticks is None else ticks
         epoch=self.last_epoch if epoch is None else epoch
+        if k=='mailbox-tx':
+            peer=self._mailbox()
+            keys={'generation','due_frame','due_ticks','observed_ticks','observed_epoch'}
+            if (type(e) is not dict or set(e)!=keys or any(not self._int(v) for v in e.values())
+                    or not e['generation']==g==peer.ready_generation>0
+                    or peer.ready_event!=e or not e['due_ticks']<=e['observed_ticks']<=ticks
+                    or not 0<e['observed_epoch']<=epoch
+                    or peer._ready_event_proof(e) is not True):
+                self._fail('selected mailbox event lacks independent retained trigger provenance')
+            return
         peer=b.deadline_timer if k=='deadline18' else b.queued_timer
         a=(self.counter_program if program is None else program) if k=='deadline18' else peer.active
         keys={'generation','due_frame','due_ticks','observed_ticks','observed_epoch'}
@@ -326,6 +364,16 @@ class Source0TimerIRQ:
             self._fail('final native poll does not own deadline18 acknowledgement')
         self._deadline_collected()
 
+    def _ack_mailbox_proof(self,generation,event):
+        # Mailbox acknowledgement re-enters only this pure Source0 proof.
+        # Its published proof is scalar-only and never calls Source0 again.
+        self._structure(); self._code(); clock,_=self._hardware(); self._event(); self._handler(clock); self._poll()
+        if (self.kind!='mailbox-tx' or type(generation) is not int
+                or generation!=self.mailbox_generation or event!=self.event or self.phase!='ack-ready'
+                or self._mailbox()._ready_published_proof(generation) is not True):
+            self._fail('final native poll does not own published mailbox-ready service')
+        return True
+
     def _accepted(self, value, register):
         c = self.machine.context()
         self.receipt = dict(kind=self.kind, generation=self._selected_generation(), pc=c['pc'], sp=c['sp'], lr=c['lr'],
@@ -341,19 +389,20 @@ class Source0TimerIRQ:
             self._fail('positive active epochs must be consumed once')
         trace_event=None
         if self.phase=='idle' and self._any_due():
-            if q.due is not None and b.deadline_timer.due is not None:
-                self._fail('simultaneous timers before first-status selection remain unsupported')
-            kind='deadline18' if b.deadline_timer.due is not None else 'queued25'
-            peer=b.deadline_timer if kind=='deadline18' else q
-            event=deepcopy(peer.due)
-            program=deepcopy(peer.counter_event) if kind=='deadline18' else None
+            events=[(kind,event) for kind,event in self._due_events() if event is not None]
+            if len(events)!=1:
+                self._fail('simultaneous timer/mailbox events before first-status selection remain unsupported')
+            kind,source_event=events[0]
+            event=deepcopy(source_event)
+            program=deepcopy(b.deadline_timer.counter_event) if kind=='deadline18' else None
             generation=event.get('generation') if type(event) is dict else None
             self._event(event,generation,clock.last_ticks,clock.last_epoch,kind,program)
-            previous=self.counter_generation if kind=='deadline18' else self.generation
+            previous=self._kind_generation(kind)
             if generation<=previous: self._fail('already consumed selected timer generation')
             self.event=event; self.kind=kind; self.counter_program=program
             if kind=='deadline18': self.counter_generation=generation
-            else: self.generation=generation
+            elif kind=='queued25': self.generation=generation
+            else:self.mailbox_generation=generation
             self.phase='due';b.interrupts.set_source(SOURCE,True,owner=OWNER)
             trace_event='owned_'+kind+'_generation_due'
         elif self.phase!='idle':
@@ -374,6 +423,8 @@ class Source0TimerIRQ:
         cpu = self.machine.cpu; pc = cpu.reg(15)
         if address == STATUS and pc == FIRST:
             if self.phase != 'due' or self.handler is not None or clock.handler is not None or self._other_due(): self._fail('firststatus needs one idle owned due generation')
+            if self.kind=='mailbox-tx' and self._mailbox()._ready_first_proof() is not True:
+                self._fail('first mailbox status lacks current original selector queue proof')
             owner = self._capture(clock); self._handler(clock, owner); self._context(FIRST, HANDLER_SP, 0x214, owner)
             if cpu.reg(4) != 0x06004000: self._fail('firststatus base')
             self.handler = owner
@@ -387,7 +438,8 @@ class Source0TimerIRQ:
             if self.phase == 'ack-pending': return self._accepted(self._status_word(), 0)
             kind=self.kind; generation=self._selected_generation()
             if kind == 'deadline18': self._ack_deadline_proof(generation,self.event)
-            else: self._ack_proof(generation,self.event)
+            elif kind == 'queued25': self._ack_proof(generation,self.event)
+            else:self._ack_mailbox_proof(generation,self.event)
             record = dict(kind=kind,generation=generation,deadline_generation=generation if kind=='deadline18' else 0,
                 tcb=self.handler['tcb'], frame_count=self.handler['frame_count'],
                 frame_number=self.handler['frame_number'], first_ticks=self.handler['first_ticks'], first_epoch=self.handler['first_epoch'],
@@ -396,9 +448,13 @@ class Source0TimerIRQ:
                 self.machine.board.deadline_timer.acknowledge_due(generation)
                 self.counter_serviced += 1
                 self.counter_acknowledged_generation = generation
-            else:
+            elif kind == 'queued25':
                 q.acknowledge_due(generation)
                 self.serviced += 1
+            else:
+                self._mailbox().acknowledge_ready(generation)
+                self.mailbox_serviced+=1
+                self.mailbox_acknowledged_generation=generation
             # Save the receipt BEFORE retiring the selected kind. It retains
             # scalars only; the old collector/task frame is no longer owned.
             result=self._accepted(0x8000,0)
@@ -459,22 +515,29 @@ class Source0TimerIRQ:
         self._fail('source0 inputs have no verified write protocol')
 
     def _structure(self):
-        if (set(vars(self)) != {'machine','firmware','last_ticks','last_epoch','generation','serviced','phase','event','handler','inputs','ack','history','receipt','kind','counter_program','counter_generation','counter_serviced','counter_acknowledged_generation'}
-                or any(not self._int(getattr(self,k)) for k in ('last_ticks','last_epoch','generation','serviced','counter_generation','counter_serviced','counter_acknowledged_generation'))
+        if (set(vars(self)) != {'machine','firmware','last_ticks','last_epoch','generation','serviced','phase','event','handler','inputs','ack','history','receipt','kind','counter_program','counter_generation','counter_serviced','counter_acknowledged_generation','mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation'}
+                or any(not self._int(getattr(self,k)) for k in ('last_ticks','last_epoch','generation','serviced','counter_generation','counter_serviced','counter_acknowledged_generation','mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation'))
                 or self.serviced>self.generation or self.counter_serviced>self.counter_generation
                 or self.counter_acknowledged_generation>self.counter_generation
                 or (self.counter_acknowledged_generation==0)!=(self.counter_serviced==0)
-                or self.kind not in (None,'queued25','deadline18')
+                or not 0<=self.mailbox_serviced<=self.mailbox_generation<=1
+                or self.mailbox_acknowledged_generation>self.mailbox_generation
+                or (self.mailbox_acknowledged_generation==0)!=(self.mailbox_serviced==0)
+                or self.kind not in (None,*KINDS)
                 or (self.kind is None)!=(self.phase=='idle')
                 or (self.counter_program is not None)!=(self.kind=='deadline18')
-                or self.phase!='idle' and (self.counter_serviced>=self.counter_generation if self.kind=='deadline18' else self.serviced>=self.generation)
+                or self.phase!='idle' and self._kind_serviced(self.kind)>=self._selected_generation()
                 or self.last_epoch > self.last_ticks or (self.last_epoch == 0) != (self.last_ticks == 0)
                 or type(self.phase) is not str or self.phase not in ('idle','due','ack-pending','ack-ready')
-                or type(self.history) is not deque or self.history.maxlen != 32 or len(self.history) != min(self.serviced+self.counter_serviced,32)
+                or type(self.history) is not deque or self.history.maxlen != 32 or len(self.history) != min(self.serviced+self.counter_serviced+self.mailbox_serviced,32)
                 or (self.event is None) != (self.phase == 'idle')
                 or (self.handler is not None) != (self.phase in ('ack-pending','ack-ready'))
                 or (self.inputs is not None) != (self.handler is not None)
                 or (self.ack is not None) != (self.phase == 'ack-pending')): self._fail('invalid source0 typed phase structure')
+        mailbox=self._mailbox()
+        if (self.mailbox_generation>mailbox.ready_generation or self.mailbox_serviced!=mailbox.ready_serviced
+                or self.mailbox_acknowledged_generation!=(self.mailbox_generation if self.mailbox_serviced else 0)):
+            self._fail('independent mailbox service/ACK scalars disagree')
         if self.handler is not None and type(self.handler) is not dict: self._fail('invalid handler packet type')
         if self.inputs is not None:
             p = self.inputs
@@ -505,9 +568,9 @@ class Source0TimerIRQ:
             sites = {FIRST:0,POLL:0,HIGH_PC:1,LOW_PC:0,0x16C48:0,0x16DE2:0,
                      0x03B7248C:3,0x03B7248E:1,0x03B72494:2}
             if (type(r) is not dict or set(r) != {'kind','generation','pc','sp','lr','register','value','ticks','epoch'}
-                    or r.get('kind') not in ('queued25','deadline18')
+                    or r.get('kind') not in KINDS
                     or any(not self._int(v) for k,v in r.items() if k!='kind')
-                    or not 0<r['generation']<=(self.counter_generation if r['kind']=='deadline18' else self.generation)
+                    or not 0<r['generation']<=self._kind_generation(r['kind'])
                     or r['pc'] not in sites or r['register'] != sites[r['pc']] or r['value'] > 0xFFFF
                     or not 0 < r['epoch'] <= self.last_epoch or not r['epoch'] <= r['ticks'] <= self.last_ticks):
                 self._fail('invalid typed last-read receipt')
@@ -524,11 +587,11 @@ class Source0TimerIRQ:
         keys = {'kind','deadline_generation','generation','tcb','frame_count','frame_number','first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'}
         for r in self.history:
             clock = self.machine.board.frame_clock; arm = clock.arm
-            if (type(r) is not dict or set(r)!=keys or r.get('kind') not in ('queued25','deadline18')
+            if (type(r) is not dict or set(r)!=keys or r.get('kind') not in KINDS
                     or any(not self._int(v) for k,v in r.items() if k!='kind')
-                    or not 0<r['generation']<=(self.counter_generation if r['kind']=='deadline18' else self.generation)
+                    or not 0<r['generation']<=self._kind_generation(r['kind'])
                     or r['deadline_generation']!=(r['generation'] if r['kind']=='deadline18' else 0) or not 0x1A3C <= r['tcb'] < 0x26BC or (r['tcb']-0x1A3C)%0x40
-                    or r['frame_number'] != r['frame_count'] % MODULUS or (r['status_first'],r['status_final']) != (4 if r['kind']=='deadline18' else 8,0x8000)
+                    or r['frame_number'] != r['frame_count'] % MODULUS or (r['status_first'],r['status_final']) != (STATUS_WORDS[r['kind']],0x8000)
                     or not 0 < r['first_ticks'] < r['retired_ticks'] <= self.last_ticks
                     or not 0 < r['first_epoch'] < r['retired_epoch'] <= self.last_epoch
                     or type(arm) is not dict or type(arm.get('ticks')) is not int
@@ -539,12 +602,14 @@ class Source0TimerIRQ:
                         or r['first_epoch'] < prior['retired_epoch'])):
                 self._fail('invalid retired scalar service history')
             prior=r;by_kind[r['kind']]=r['generation']
-        if self.serviced+self.counter_serviced<=32:
-            for kind,count in (('queued25',self.serviced),('deadline18',self.counter_serviced)):
+        if self.serviced+self.counter_serviced+self.mailbox_serviced<=32:
+            for kind,count in (('queued25',self.serviced),('deadline18',self.counter_serviced),('mailbox-tx',self.mailbox_serviced)):
                 if sum(r['kind']==kind for r in self.history)!=count:self._fail('retired per-counter service accounting')
         if 'deadline18' in by_kind and self.counter_acknowledged_generation!=by_kind['deadline18']:
             self._fail('last retired deadline ACK scalar disagrees with retained history')
-        for kind,generation,count in (('queued25',self.generation,self.serviced),('deadline18',self.counter_generation,self.counter_serviced)):
+        if 'mailbox-tx' in by_kind and self.mailbox_acknowledged_generation!=by_kind['mailbox-tx']:
+            self._fail('last retired mailbox ACK scalar disagrees with retained history')
+        for kind,generation,count in (('queued25',self.generation,self.serviced),('deadline18',self.counter_generation,self.counter_serviced),('mailbox-tx',self.mailbox_generation,self.mailbox_serviced)):
             if self.kind!=kind and (generation>0 and count==0 or kind in by_kind and generation!=by_kind[kind]):
                 self._fail('retained counter generation lacks completed scalar service')
         if self.phase!='idle' and self.kind=='deadline18':
@@ -564,23 +629,23 @@ class Source0TimerIRQ:
         if self.receipt is not None and self.receipt['lr']==0x03B76B43:
             from .dsp_mailbox import DspMailbox
             mailbox=getattr(self.machine.board,'dsp_mailbox',None);r=self.receipt
-            if self.kind=='deadline18' and self.counter_generation==r['generation'] and self.handler is not None:
-                service=dict(generation=self.counter_generation,**{k:self.handler.get(k) for k in ('tcb','frame_count','frame_number')})
+            if self.kind==r['kind'] and self._selected_generation()==r['generation'] and self.handler is not None:
+                service=dict(kind=self.kind,generation=self._selected_generation(),**{k:self.handler.get(k) for k in ('tcb','frame_count','frame_number')})
             else:
                 service=next((record for record in reversed(self.history)
-                    if record['kind']=='deadline18' and record['generation']==r['generation']),None)
+                    if record['kind']==r['kind'] and record['generation']==r['generation']),None)
             if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
                     or mailbox.owns_source0_tail_receipt(r,service) is not True):self._fail('mailbox tail receipt lacks scalar publication/service proof')
 
     def validate_state(self):
         try:
-            self._structure(); clock, _ = self._hardware(armed=self.phase != 'idle' or self.serviced+self.counter_serviced > 0)
+            self._structure(); clock, _ = self._hardware(armed=self.phase != 'idle' or self.serviced+self.counter_serviced+self.mailbox_serviced > 0)
             if (self.last_ticks > clock.last_ticks or self.last_epoch > clock.last_epoch
                     or self.phase != 'idle' and (self.last_ticks,self.last_epoch) != (clock.last_ticks,clock.last_epoch)
                     or self.phase == 'idle' and self._any_due()):
                 self._fail('unobserved active source0 clock epoch or queued due event')
             c = self.machine.context()
-            if self.receipt is not None and self.receipt['generation'] == (self.counter_generation if self.receipt['kind']=='deadline18' else self.generation):
+            if self.receipt is not None and self.receipt['generation'] == self._kind_generation(self.receipt['kind']):
                 r = self.receipt
                 if c['state'] == 'Thumb' and c['mode'] == 0x13 and c['pc'] == r['pc']:
                     self._fail('unretired host input callback cannot resume its original LDRH')
@@ -620,13 +685,17 @@ class Source0TimerIRQ:
         if inputs is not None: inputs['stamp'] = packet(self.inputs['stamp'])
         return dict(policy=POLICY,source=SOURCE,phase=self.phase,kind=self.kind,generation=self.generation,serviced=self.serviced,
             counter_generation=self.counter_generation,counter_serviced=self.counter_serviced,counter_acknowledged_generation=self.counter_acknowledged_generation,counter_program=deepcopy(self.counter_program),
+            mailbox_generation=self.mailbox_generation,mailbox_serviced=self.mailbox_serviced,
+            mailbox_acknowledged_generation=self.mailbox_acknowledged_generation,
             last_ticks=self.last_ticks,last_epoch=self.last_epoch,event=deepcopy(self.event),handler=packet(self.handler),
             inputs=inputs,ack=deepcopy(self.ack),history=deepcopy(list(self.history)),
             receipt=deepcopy(self.receipt),
-            virtual='selected due-only status4/8 then positive-epoch8000; one coherent framepacket; physical phase/rate UNKNOWN',
+            virtual='selected owned status1/4/8 then positive-epoch8000 after native body; one coherent framepacket; physical phase/rate UNKNOWN',
             effects='no RAM writes, callback, message packet, scheduler action or time advance')
 
     def _trace(self, event, **fields):
         self.machine.trace('source0_timer', event, phase=self.phase, generation=self.generation,
             ticks=self.last_ticks, epoch=self.last_epoch, counter_generation=self.counter_generation,
-            counter_acknowledged_generation=self.counter_acknowledged_generation, **fields)
+            counter_acknowledged_generation=self.counter_acknowledged_generation,
+            mailbox_generation=self.mailbox_generation,
+            mailbox_acknowledged_generation=self.mailbox_acknowledged_generation, **fields)

@@ -24,6 +24,8 @@ Active menus and gameplay remain unverified. LCD policy identity is checked
 before live replacement; older projection policies are incompatible.
 Version-1 OT-756 diagnostic states are incompatible. OT-specific application and peripheral examples
 below describe OT-715. See [OT-756 scope](../devices/alcatel-ot756/README.md).
+The OT-756 adapter also declares [restricted idle-mailbox compatibility](../devices/alcatel-ot756/saved-boot-progress.md)
+for one older version-2 policy pair, preserving saved boot progress while rejecting active older transactions.
 
 ## Captured guest state
 

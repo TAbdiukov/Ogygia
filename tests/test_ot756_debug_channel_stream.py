@@ -104,27 +104,21 @@ def test_stream_actual_pre_post_mcr_archives_continue_the_returned_machine(
 
 
 @pytest.mark.parametrize('call',(0x03FC9596,0x03FC9572))
-def test_prepare_reads_only_consumed_header_and_the_already_loaded_current_byte(
-        controlled_library,monkeypatch,call):
-    m=pre_mcr(sender(controlled_library),call);current=m.cpu.reg(6)-1
-    read=m.read;u32=m.u32;seen=[]
-    allowed={(BUFFER+6,2),(BUFFER+8,2),(current,1)}
-    def checked(address,count):
-        if address<BUFFER+16 and BUFFER<address+count:
-            assert (address,count) in allowed;seen.append((address,count))
+def test_sender_hardware_write_reads_no_packet_frame_or_current_byte(controlled_library,monkeypatch,call):
+    m=pre_mcr(sender(controlled_library),call);read=m.read;before=protected(m)
+    def code_only(address,count):
+        assert 0x03800000<=address<address+count<=0x04000000
         return read(address,count)
-    def checked_word(address):
-        assert not (address<BUFFER+16 and BUFFER<address+4)
-        return u32(address)
+    def no_data_word(address):raise AssertionError('Hardware write must not read sender data')
     with monkeypatch.context() as patch:
-        patch.setattr(m,'read',checked);patch.setattr(m,'u32',checked_word)
-        packet=debug.prepare(m,debug.SITE,4)
-    assert set(seen)==allowed and len(seen)==3
-    assert packet['registers'][0]==(0xFFFFFF80 if call==0x03FC9596 else 0x10)
+        patch.setattr(m,'read',code_only);patch.setattr(m,'u32',no_data_word)
+        debug.apply(m,debug.prepare(m,debug.SITE,4))
+    expected=deepcopy(before[0]);expected['pc']=debug.SITE+4
+    assert protected(m)==(expected,*before[1:])
 
 
 @pytest.mark.parametrize('changed',('remaining','next-byte','parent','filter','length','allocation-local','value','code'))
-def test_stream_ownership_and_byte_provenance_reject_without_mutation(controlled_library,changed):
+def test_hardware_write_is_independent_of_already_executed_sender_context(controlled_library,changed):
     m=pre_mcr(sender(controlled_library),0x03FC9596)
     if changed=='remaining':m.cpu.set_reg(4,0)
     elif changed=='next-byte':m.cpu.set_reg(6,m.cpu.reg(6)+1)
@@ -132,8 +126,11 @@ def test_stream_ownership_and_byte_provenance_reject_without_mutation(controlled
     elif changed=='filter':m.write(BUFFER+8,b'\xBC\x0A')
     elif changed=='length':m.write(BUFFER+6,b'\x14\0')
     elif changed=='allocation-local':m.w32(S+0x28,BUFFER+4)
-    elif changed=='value':m.cpu.set_reg(0,0x80)  # Native LDRSB sign extension matters.
+    elif changed=='value':m.cpu.set_reg(0,0x80)  # The hardware consumes an opaque32-bit word.
     else:m.write(0x03CEF06E,b'\0'*4)
     before=protected(m)
-    with pytest.raises(Trap):debug.prepare(m,debug.SITE,4)
-    assert protected(m)==before
+    # This unit applies only the MCR. It does not resume a mutated native caller
+    # or claim that its filter, count, allocator or signed-byte logic succeeded.
+    debug.apply(m,debug.prepare(m,debug.SITE,4))
+    expected=deepcopy(before[0]);expected['pc']=debug.SITE+4
+    assert protected(m)==(expected,*before[1:])

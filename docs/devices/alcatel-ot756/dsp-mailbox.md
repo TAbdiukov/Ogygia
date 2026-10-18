@@ -316,3 +316,87 @@ new status cause or receive ACK is currently enabled. Actual publication,
 registration/filter/queue ownership and a native waiting/RX context must be
 proved before choosing any named virtual delivery policy. Physical reply,
 latency/parity, No-SIM/SIM and Home remain UNKNOWN or unobserved.
+
+## One bounded selector TXready service
+
+The opt-in mailbox v2 policy is
+`ot756-native-resource-and-selector-txready-mailbox-v2`; Source0 uses
+`ot756-owned-timers-mailbox-ready-source0-status-frame-v4`.
+The first045D native publication retains its preceding proof and history.
+Only the exact task2001 selector F6 store of already-backed4008=0 can retain
+one ready trigger, after proving the native012B/027C/FF06 RAM queue. Default
+`virtual_dsp_mailbox=false` retains the original stored-value behavior.
+
+The virtual ready event becomes due only after that native store retires and
+an existing time opportunity advances both tick and epoch. Its named minimum
+is trigger tick+1; it does not advance time or infer physical DSP latency.
+Source0 alone asserts line0. FIRST returns status1 only for this independent
+generation and the current native flag mask04/queue proof. Original
+`16D66 ->12020 ->B72134` drains the three words, followed by the original bank
+readback, header0301, sequence2 and strobe0102. Native code clears only mask04;
+the host does not clear/rearm it or consume the queue.
+
+Final8000 requires a later epoch, the original body/tail and exact publication2.
+Mailbox generation/service/ACK counters are independent from queued25 and
+deadline18; mixed history selects each kind separately. Pure peer proofs avoid
+validator recursion and preserve the exact live Board STRH lease. Retired
+scalar joins reopen no expired TX/readback/trigger frame. Simultaneous events
+before FIRST remain a diagnostic boundary; newly due other causes are retained.
+This does not claim arbitrary simultaneous service. Completed DSP operations0,
+RX replies0: no DSP firmware/result/version packet or native No-SIM/UI result
+is invented by the ready service.
+
+Three separate selections at unchanged `c049e428f7c9cbefb6490139a42e8f73ae95760ce10cc4c4d2fbe8ead3607888`:
+
+| Report suffix | Result | Console / host seconds | SHA-256 |
+| --- | --- | --- | --- |
+| mailbox-txready-fragment-001 | 22PASS,0FAIL/ERROR/SKIP | 24.74 /26.3514492 | d4df23c9844398da45fc566d5e8e0a71bfa89c1d440d54453520fcd67fec8cb8 |
+| mailbox-txready-retained-001 | 86PASS,0FAIL/ERROR/SKIP | 62.74 /63.4998077 | f0f5c556b52bb018329d6b7cc3b6877dd82eeb90003e9da089c33f5c30199657 |
+| mailbox-txready-registry-001 | 5PASS,0FAIL/ERROR/SKIP | 0.81 /2.0521648 | 965b77e76a23fea1b15b925b38b9547d52cf240e9893289cf9f8c8df38eb5f2f |
+
+The prefix is `ot756-20261018-`, under ignored `artifacts/shared/ot756-port/`.
+These are113 disjoint selected checks on that tree, not a full suite. The22
+controlled cases build real accepted timer programs/ACKs and execute native
+045D and selector fragments with explicit outer task/IRQ prerequisites.
+The86 roster includes26 old mailbox,9 tail,11 selector,37 Source0,2 mixed ACK
+and one clearly synthetic retired-mailbox-journal grammar unit; the latter
+claims no globally valid Source0/mailbox state, archive or native publication.
+Later state-compatibility changes need their own attribution.
+
+### Native ready transmission and flag correction
+
+Restored `first-boot-mailbox-v2-resume-001` stopped at FIRST `16BD8`: the
+original queue and all pointers still matched, but the flag was04 rather than
+the fixture's24. Read-only probe028 preserves all three unchanged CPU/queue
+observations. Original `B725F8..B72600` ORs mask04 before releasing the gate;
+`16D5C` consumes mask04 and `16D8E` clears only that mask. Mask20's meaning
+is UNKNOWN in this bounded path. This was an over-specific byte comparison,
+not an early IRQ or a missing queue. The corrected guard tests the consumed
+mask without writing any flag or relaxing packet/trigger ownership.
+
+`ot756-20261018-mailbox-ready-flag-001` has **41PASS/0FAIL/0ERROR/0SKIP**:
+31 ready-route cases plus10 legacy-state cases. The sixteen native archive
+continuations cover both controlled00→04→00 and20→24→20 flag paths;
+another case rejects FIRST with the required04 bit absent. Its unchanged
+fingerprint is `1d9d76b4cf5d10d710a7346dcadc6313e53f4e6f963613c0aa5682d80e82fb51`,
+46.72 console/47.9825064 host seconds; report SHA-256
+`1513f83d89662f835856eef5189a03041f5f16ec5de0997fe338b7d4ea3d3c79`.
+This later selection supersedes the flag assumption in the earlier22 cases,
+without turning the earlier native failure into a pass.
+
+On that tested tree, restored `first-boot-mailbox-v2-resume-002` completes the
+native selector publication: packet012B/027C/FF06, header0301, strobe0102,
+publication sequence2, mailbox generation1 serviced/acknowledged once.
+The native flag is04 before dispatch, and the native queue drain/flag stores,
+readback, header, strobe, body/tail and final8000 poll execute. No host callback
+or receive packet is supplied. Whole-run **FAIL1** later remains at a distinct
+CP14 debug-output guard. Completed DSP operations and RX replies remain0.
+Summary/manifest SHA-256 values are
+`eca073b5215a8ddf83a42e1d4aa500d0020c7d32827009778edf3998fcc6da28` /
+`b977eb13774c019c7b88765221ac7062b61bc2e087b36229e34b82140f2b9536`.
+No-SIM/Home/new LCD pixels, physical DSP timing and complete boot remain unproved.
+
+[Restricted idle-state compatibility](saved-boot-progress.md) permits the old
+pre-DSP checkpoint through the normal loader. New progress archives preserve
+the native publication, retired timer history and the complete guest state;
+they are not NOR-only persistence tests. Full regression is still deferred.

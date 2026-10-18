@@ -20,14 +20,33 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, native mailbox publication, deadline18 ACK/source19 and both native E0 cleanups. The field/selector/header selections retain separate fingerprints. Historical three-profile header selection has32 passes; same-tree resume008 passes task5000, then wholeFAIL1 is timestampB72062/LRB5CF41/SP315F510 in Thumb/UND (CPSRBB). Later exception tracing identifies an unimplemented CP14 write atFC967C. The initializer's21 selected passes and009 stream stop are preserved. The finite stream extension has31 selected passes; same-tested010 emits24 guarded words, then fails at a separate task5001 header query1565C/LR1BF83/SP3154B00. Latest four-profile header selection has38 passes; same-tested011 passes5001 then fails at a different20-byte CP14 sender FC967C/LRFC9543/SP3154B58. Timestamp permissions stay strict. No full callback/DSP completion/reply, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
+| M4 | PARTIAL | Native logo remains the latest display result. Restored002 completes both mailbox TX publications and independent ready ACK; common CP14 output leaf passes67 selected checks. Card-prefix selection passes68; same-tested005 executes its native pulse/delay/release/return, then wholeFAIL1 at C300=A352, PC03BB9A26/LR03B46241/SP0314C164. No No-SIM/Home, SIM insertion, new pixels or complete boot. See [card-channel boundary](card-channel.md); historical failures remain below. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | NOT_RUN | No-SIM and SIM insertion are current targets; OT756 SIM transport remains unavailable pending its own native proof. Audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
-## Latest bounded continuation and timer V2 checkpoint
+## Latest saved continuation
+
+[Saved progress](saved-boot-progress.md) now carries the native startup investigation;
+a fresh guest reset is deferred until boot works. Restricted old idle-mailbox
+compatibility has13 selected passes. The ready-route correction has41 (31 route
++10 compatibility); [common DCC output](debug-channel.md) has67 and the
+[card-channel prefix](card-channel.md) has68 (15 new+52 old power+registry1).
+These are separate overlapping selections with their own fingerprints, not one
+whole-suite count or a complete-port claim. The current executable fingerprint
+is 5f9fa515beb2c8c0e2c82f448807475567fbdc96ed7a49fe111e7db810f0f179.
+
+Native005 loads the closest ordinary progress checkpoint and passes the prefix,
+then stops at halfword C300=A352, PC03BB9A26/LR03B46241/SP0314C164/CPSR60000033.
+The next work is live C300 configuration/reset/readback and state ownership,
+separate from the retired initial29-step snapshot. No new status/ready/SIM data
+is supplied. No-SIM and insertion remain unfinished; G1 remains NOT_PASSED,
+G2/G3 NOT_RUN and full regression is user-deferred. Existing-device native
+firmware regression and current packaging are NOT_RUN in this batch.
+
+## Historical bounded continuation and timer V2 checkpoint
 
 The fourth [finite task5001 header caller](startup-task-config.md#finite-task5001-header-field-caller)
 has38 selected checks PASS at9dc60595… (new6+retained5000/1008/1007=32).

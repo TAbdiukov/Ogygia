@@ -50,9 +50,12 @@ def start(m, pc, sp, lr, registers=()):
     m.board.interrupts.depth = 0
 
 
-def seed(m, *, enabled=True):
+def seed(m, *, enabled=True, prepared=False):
     m.profile = replace(m.profile, virtual_dsp_mailbox=enabled)
-    due(m)  # Real frame405 program and expiry at407; no forged due dictionary.
+    if not prepared: due(m)  # Real frame405 program and expiry at407; no forged due dictionary.
+    else:
+        assert m.board.deadline_timer.due is not None
+        assert m.board.source0_timer.kind=='deadline18' and m.board.source0_timer.event==m.board.deadline_timer.due
     # A different ordinary task may be interrupted after the original program.
     # Current1008 ownership is synthetic and installed before source0 FIRST.
     m.write(TCB, bytes(0x40)); m.w32(TCB+0x18, STACK); m.w32(TCB+0x1C, SIZE)

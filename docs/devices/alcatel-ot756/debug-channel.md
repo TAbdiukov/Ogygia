@@ -1,5 +1,63 @@
 # Native CP14 debug output
 
+## Current bounded output-leaf contract
+
+Policy `ot756-original-cp14-output-leaf-immediate-drain-v3` models the hardware
+write at the original MCR rather than recognizing application packets. The
+endpoint verifies the canonical supported image, original12-byte
+BXPC/MCR/BXLR wrapper, ARM/SVC state, one of nine original Thumb BL return
+addresses and that call's decoded target. SP must be aligned ordinary writable
+RAM outside copied executable ranges. Foreign pending work or a bus lease is
+rejected. Preparation/application revalidate the typed CPU context and advance
+only PC+4. R0 is an opaque32-bit output word; native MRC polls and returns execute.
+
+No packet bytes, filter selectors, TCB, task profile, caller-frame contents,
+channel globals or gate depth are inputs to this hardware write. Native code
+continues to own all those application decisions. The endpoint provides no RX
+word, function result, status-register override, callback or physical completion.
+The immediate debugger drain is **virtual policy**, not recovered link timing.
+It has no persistent queue or new serialized fields; compatible quiescent states
+remain loadable, while unfinished host assists remain unsaveable.
+
+This explicitly replaces the historical v1/v2 task/packet admission guards
+described below. Resume003 had passed both16/20-byte receive streams, then
+encountered the same native output leaf from SP `00036BC8`. Repeatedly adding
+task-stack and packet-length exceptions was the wrong boundary for a
+coprocessor write. The common leaf still accepts only its exact original
+instruction/call sites; other coprocessor sites remain unsupported.
+
+The tests deliberately change contract with the implementation. Original
+initializer, sender, receiver, framing, sign extension, escaping, native return
+and pre/post-write archive checks remain. Former packet/frame/TCB/value
+rejections become apply-only independence checks, with no continuation of a
+mutated native caller. Code-only read spies prove that the endpoint reads no
+application data. Wrong opcode, width, mode, caller/BL, stack, foreign lease,
+pending work and stale prepared CPU still reject. The old selected reports
+remain historical; they are not described as unchanged regression coverage.
+
+`ot756-20261018-dcc-leaf-hardware-001` passed **67 checks, zero failures/errors/skips**:
+initializer/hardware20, sender15, receiver30 and two shared undefined-instruction
+cases. Console/host times are65.46/66.3793442 seconds. The unchanged tested
+fingerprint is `d210232776efd8aa6b64e28556a37082d568dcff3abfede2c69ff1bbbf411176`;
+report SHA-256 `49c2aebd9693c5adf4468bec42c6d6fb487d87dbdb345b1c42b8ce2b813e0188`.
+The module SHA-256 is `4d8d66c1a484b840e412d5568f8a79e30c9dd51bf481b11659a22e9392a0ed08`.
+The preceding finite16/20-byte selection remains separately recorded as61PASS,
+47.73 console/48.6117066 host seconds, fingerprint
+`2cf69a8fc19adfccacaeefc675f636656bd5dc13987e5c7b9c68300c87f456f0`,
+report `7e97ecacb125a78fcdf9d7c7202ab07ac329c56e60190a0ec903d017d3a020ab`.
+
+Same-tested restored resume004 passes the previously unsupported worker output
+and reaches a different native card-channel write: `06000800`, width2, value0200,
+PC `03BB9524`, LR `03B46237`, SP `0314C170`, Thumb/SVC CPSR33. Whole-run **FAIL1**
+is preserved there, with33092 quanta,33100000 requested instructions,
+11848822 entries and1058944 raw board ticks/epoch33092. Summary/manifest hashes
+are `1a47873ff809bf020e721dda43395b5db7ec39b96e18126aa2ca2ca4ebfc60ee` /
+`6e880b74b6dddc8fee7f889eaed19e7187b60a5309ae9ab0e7baa7836a04badf`.
+This is additional native progression, not No-SIM/Home, new pixels or a completed
+boot. Full regression remains deferred.
+
+## Historical finite caller scopes
+
 **CONFIRMED — binary and restored native execution:** original Thumb BXPC at
 `03FC9678` enters ARM at `03FC967C`. Word `EE010E10` is
 `MCR p14,0,r0,c1,c0,0`, an ARM7TDMI DCC data write. The neighboring native
@@ -96,3 +154,59 @@ Evidence pins: probe025 `9b927b4a5c9decd74a12044b02d61f8f6639b27d602d1d2104c77ef
 annotation correction `9e5606cd895bb7ecf3e0f0f21ef343f838debd894e6f6481c1794572ec2f8f6d`;
 initial report `0f35cda99c6b2cf89100fa7274ddbf44d824f5ccf2dba499083a61ca4ddd6923`;
 repair report `1487e4916644fe1449aec9d09e71377e8a21a1f16da7b7046f922a71db2a926c`.
+
+## Finite task5001 receive logger
+
+The next native stream has a separate receive ancestry. Read-only probe027
+captures task5001 at SP `03154B58` (stack end minus60h), with a20-byte stream,
+saved parent `FC9633` and outer return `CEEFAF`. Original `CEEF8A` passes a local
+output to the native queue receiver. Its dequeue at `1B91A` writes the removed
+packet pointer to local+4, now S+2Ch. Original `CEEFA8` reloads that pointer and
+calls `FC95EE`. The live packet joins saved S+4/S+2Ch; S+28h is opaque saved
+scratch and is not an allocation pointer. The consumed queue/list is not reopened.
+
+`FC95EE` selects the filter from packet+Ah. This differs from the earlier
+`FC95A2` sender's packet+8 rule. Probe027's captured +8 value is read-only
+header data, not the selected receive filter; the actual +Ah value was not
+captured. Its old S+28h “allocation” label is also incorrect. A separate
+annotation correction preserves the closed raw capture and its unchanged
+CPU/stack integrity result.
+
+The [assist](../../../src/ot756/debug_channel.py) retains the initializer and
+16-byte sender scopes and adds only this finite receive caller, declared task
+profile, sparse native return chain and ordinary writable20-byte packet extent.
+Length+6, selected filter+Ah and the single already-loaded payload byte are its
+packet inputs. Native framing, signed LDRSB, escaped10 bytes, MRC polling,
+locking, BXLR and receive-wrapper POP remain original instructions. Preparation
+and application revalidate the full CPU packet and change only PC+4. There are
+no new state fields, profile settings, incoming debugger data or physical
+completion claims.
+
+The15 [receive tests](../../../tests/test_ot756_debug_channel_receive.py) enter
+original `CEEFA8` with explicit synthetic outer callers and an already-received
+packet/local. They do not execute the native queue dequeue or prove allocation
+or boot. Original filtering/framing/return reaches `CF0714`; their test packet
+emits24 writes, and the bounded28-opportunity fixture includes the native epilogue.
+Four actual pre/post MCR archives resume the returned replacement. Other cases
+cover current-byte-only reads, opaque S+28h/unselected+8 independence and strict
+caller, receive-local, length, filter, pointer, signed-value and code rejection.
+
+Selected ot756-20261018-debug-channel-receive-001: **46PASS/0FAIL/0ERROR/0SKIP**
+(receive15 + sender15 + initializer16), 37.51 console / 38.3902106 host seconds.
+The tree stayed unchanged at 2c083df0b6b1f7853cd0baa37dab908b0d0e3103c8a967ea5bec8d0e79c75f4d; report SHA-256
+443eae05e1bdd325834923ec458585d7e52a0c3d62853d20f1dc41b3e14df8f0. Native continuation after the receive assist is reported separately. Probe027
+is boundary evidence from the still-failing native path, distinct from these
+controlled tests. No new No-SIM/Home/SIM-insertion, DSP RX/completion, complete
+cold boot, M4 or G1 result follows from this extension. Full regression remains
+user-deferred for the next two milestones.
+
+Evidence pins: probe027
+`68fe5607f81a0845c7982c931ca0ae4899422a318b545a21e099500caf0f0344`;
+annotation correction
+`5750a88854380c9fc98ed06d268f91a6962fef7187a114efa2b6ad4e3f3a7911`;
+reviewed source candidate
+`0bcd05faddab69bcfd41f3dd96719cee7b7ace522ed4c882f5626dc8ad2db7fa`;
+promoted source (title only removed)
+`ab8dd536f530383c96ebf97f23e51e5508ff3e5041b3042064e6ef43a07bcde6`;
+receive test
+`bb8bf556ecb994002ad550b87210c4cb4149503a653f6011b09122b40e601188`.

@@ -1,8 +1,8 @@
 """Native task2001 selector enqueue RMW of already-backed4008 zero.
 
-Stateless alias of InterruptSetup.configuration: no reset input, ready bit,
-new class/field/policy, timing or IRQ effect. Original mask/store/flag/release
-and function return execute. The retired012B setup record is never replaced.
+Shared InterruptSetup backing remains unchanged. With explicit DSP opt-in,
+the exact original F6 store records one independent positive-epoch TXready
+trigger. Native flag/release/return instructions still execute.
 """
 ADDRESS, BASE = 0x06004008, 0x06004000
 READ, WRITE, LR = 0x03B725EE, 0x03B725F6, 0x03B725E1
@@ -86,4 +86,10 @@ def write(machine,address,width,value):
     setup=_source(machine,WRITE,write=True)
     if (machine.cpu.reg(2),machine.cpu.reg(3))!=(0,0xFFFFFFFE):
         raise Trap('OT756 selector4008 native mask/result registers changed')
-    setup.configuration[ADDRESS]=value  # Idempotent backing write; record/phase remain untouched.
+    if getattr(machine.profile,'virtual_dsp_mailbox',False) is True:
+        from .dsp_mailbox import DspMailbox
+        peer=machine.board.dsp_mailbox
+        if type(peer) is not DspMailbox or peer.machine is not machine:
+            raise Trap('OT756 selector4008 requires its typed independent mailbox owner')
+        peer.accept_ready_trigger()  # All proofs precede trigger/backing mutation.
+    setup.configuration[ADDRESS]=value  # Shared idempotent backing; native flag follows.

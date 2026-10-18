@@ -7,12 +7,12 @@ native CP14 status reads, four Thumb calls and ARM BXLRs remain original.
 from copy import deepcopy
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_CP_REG
 
 from ot756 import debug_channel as debug
 from ot756 import state as state_module
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context, load_state, save_state
+from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_frame_clock import seed, arm, PERIOD
@@ -24,7 +24,10 @@ S, STACK, SIZE, ENTRY, TCB = 0x03152430, 0x03150D38, 0x1770, 0x03CE1347, 0x227C
 CALLS=((0x03FC94C0,0x4D),(0x03FC94EC,0x41),(0x03FC94FA,0x59),(0x03FC9508,0x4F))
 
 
-def architecture(m): return export_context(m.cpu.save(), m.cpu)
+def architecture(m):
+    result=export_context(m.cpu.save())
+    result['cp15']={name:m.uc.reg_read(UC_ARM_REG_CP_REG,reg) for name,reg in CP15.items()}
+    return result
 
 
 def protected(m):
@@ -100,20 +103,48 @@ def test_actual_pre_post_mcr_archives_resume_returned_replacement(controlled_lib
     assert protected(old)==before
 
 
-@pytest.mark.parametrize('changed',('width','mode','return','word','code','frame','task','lease'))
-def test_init_write_guard_rejects_without_mutation(controlled_library,changed):
-    m=pre_mcr(initializer(controlled_library)); width=4
+@pytest.mark.parametrize('changed',('width','mode','return','opcode','caller-code','stack','lease','pending'))
+def test_hardware_write_boundary_rejects_without_mutation(controlled_library,changed):
+    m=pre_mcr(initializer(controlled_library));width=4
     if changed=='width':width=2
     elif changed=='mode':m.uc.reg_write(UC_ARM_REG_CPSR,m.cpu.cpsr|0x20)
     elif changed=='return':m.cpu.set_reg(14,0x03FC94C7)
-    elif changed=='word':m.cpu.set_reg(0,0x4E)
-    elif changed=='code':m.write(debug.SITE,b'\0'*4)
-    elif changed=='frame':m.w32(S+0x54,0x03CE13FD)
-    elif changed=='task':m.w32(TCB+0x1C,SIZE+4)
-    else:m.device_transaction=(m.board,0x06004008,0x0600400A)
+    elif changed=='opcode':m.write(debug.SITE,b'\0'*4)
+    elif changed=='caller-code':m.write(0x03FC94C0,b'\0'*4)
+    elif changed=='stack':m.cpu.set_reg(13,0x06004000)
+    elif changed=='lease':m.device_transaction=(m.board,0x06004008,0x0600400A)
+    else:m.pending=('stop','UNRELATED_PENDING')
     before=protected(m)
     with pytest.raises(Trap):debug.prepare(m,debug.SITE,width)
     assert protected(m)==before
+
+
+def test_hardware_write_does_not_consume_task_frames_or_channel_configuration(controlled_library,monkeypatch):
+    m=pre_mcr(initializer(controlled_library))
+    # These previously rejected task/profile/ancestry/configuration inputs are
+    # deliberately irrelevant to the output hardware, after the native BL.
+    m.w32(S+0x54,0x03CE13FD);m.w32(TCB+0x1C,SIZE+4)
+    m.w32(0x2D30,0);m.cpu.set_reg(10,0xDEADBEEF)
+    m.write(0x5640,bytes(0x24));m.board.interrupts.depth=3
+    before=protected(m);read=m.read
+    def code_only(address,count):
+        assert 0x03800000<=address<address+count<=0x04000000
+        return read(address,count)
+    def no_data_word(address):raise AssertionError('DCC hardware must not read task/packet data')
+    with monkeypatch.context() as patch:
+        patch.setattr(m,'read',code_only);patch.setattr(m,'u32',no_data_word)
+        debug.apply(m,debug.prepare(m,debug.SITE,4))
+    expected=deepcopy(before[0]);expected['pc']=debug.SITE+4
+    assert protected(m)==(expected,*before[1:])
+
+
+@pytest.mark.parametrize('word',(0,0x80000000,0xFFFFFFFF))
+def test_hardware_write_accepts_opaque_words_on_bounded_low_ram_stack(controlled_library,word):
+    m=pre_mcr(initializer(controlled_library));m.cpu.set_reg(13,0x36BC8);m.cpu.set_reg(0,word)
+    before=protected(m);stack=m.read(0x36BC8,4)
+    debug.apply(m,debug.prepare(m,debug.SITE,4))
+    expected=deepcopy(before[0]);expected['pc']=debug.SITE+4
+    assert protected(m)==(expected,*before[1:]) and m.read(0x36BC8,4)==stack
 
 
 @pytest.mark.parametrize('changed',('packet-type','live-register'))

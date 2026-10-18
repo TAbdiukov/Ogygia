@@ -60,9 +60,9 @@
     {
       "name": "Owned native DSP mailbox transmit storage",
       "confidence": "STRONG INFERENCE",
-      "evidence_kind": "BINARY; FIXTURE; NATIVE_GUARD_STOP",
+      "evidence_kind": "BINARY; FIXTURE; RESTORED_NATIVE_TX_PUBLICATION",
       "virtual_policy": true,
-      "limits": "Opt-in first045D four-word TX storage/readback/header/strobe only; one controlled fragment passes, native publication pending. No DSP execution/completion, incoming reply, IRQ, general mailbox command or SIM/RF service.",
+      "limits": "Explicit opt-in original045D publication and one bounded012B/027C queue-drain transaction. Positive-epoch TX-ready delivery is virtual. No DSP execution/completion, incoming reply, general mailbox command or SIM/RF service.",
       "implementation": "src/ot756/dsp_mailbox.py:DspMailbox",
       "evidence": ["docs/devices/alcatel-ot756/dsp-mailbox.md", "docs/devices/alcatel-ot756/task-query-status.md"]
     },

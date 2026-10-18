@@ -123,7 +123,99 @@ def construct(machine):
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
 
 
+_MAILBOX_OLD_POLICIES={
+    'dsp_mailbox_policy':'ot756-source0-native-resource-mailbox-tx-v1',
+    'source0_timer_policy':'ot756-owned-dual-timer-source0-status-frame-packet-v3'}
+_MAILBOX_CURRENT_POLICIES={
+    'dsp_mailbox_policy':'ot756-native-resource-and-selector-txready-mailbox-v2',
+    'source0_timer_policy':'ot756-owned-timers-mailbox-ready-source0-status-frame-v4'}
+_DSP_OLD_FIELDS={'machine','phase','owner','staged','read_cursor','header','control',
+                 'sequence','published','history','receipt'}
+_DSP_ADDED_FIELDS={'ready_generation','ready_serviced','ready_trigger','ready_event','ready_history'}
+_SOURCE0_OLD_FIELDS={'machine','last_ticks','last_epoch','generation','serviced','phase','event',
+    'handler','inputs','ack','history','receipt','kind','counter_program','counter_generation',
+    'counter_serviced','counter_acknowledged_generation'}
+_SOURCE0_ADDED_FIELDS={'mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation'}
+
+
+def configuration_variants(machine):
+    """One declared old policy pair; every other current option stays exact."""
+    current=configuration(machine)
+    if any(current.get(k)!=v for k,v in _MAILBOX_CURRENT_POLICIES.items()):return ()
+    legacy=dict(current);legacy.update(_MAILBOX_OLD_POLICIES)
+    return (legacy,)
+
+
+def _mailbox_saved_schema(manifest,*,legacy):
+    """Check old missing fields before remap; full runtime validators follow."""
+    graph=manifest.get('graph')
+    if (type(graph) is not dict or set(graph)!={'root','nodes'} or type(graph['nodes']) is not list
+            or any(type(n) is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 mailbox state graph')
+    nodes=graph['nodes']
+    def ref(value):
+        if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 mailbox attachment reference')
+        return value['ref']
+    def obj(index,cls,path):
+        n=nodes[index]
+        if (set(n)!={'kind','cls','path','attrs'} or n['kind']!='object' or n['cls']!=cls
+                or n['path']!=path or type(n['attrs']) is not dict
+                or sum(x.get('cls')==cls for x in nodes)!=1
+                or sum(x.get('path')==path for x in nodes)!=1):
+            raise ValueError('OT756 mailbox state has foreign or aliased object ownership')
+        return n['attrs']
+    root=ref(graph['root']);machine=obj(root,'ot756.machine.OT756Machine',[])
+    board=obj(ref(machine.get('board')),'ot756.board.Board',[['attr','board']])
+    if ref(board.get('machine'))!=root:raise ValueError('OT756 saved Board has a foreign machine')
+    dsp_path=[['attr','board'],['attr','dsp_mailbox']]
+    s0_path=[['attr','board'],['attr','source0_timer']]
+    dsp=obj(ref(board.get('dsp_mailbox')),'ot756.dsp_mailbox.DspMailbox',dsp_path)
+    source=obj(ref(board.get('source0_timer')),'ot756.source0_timer.Source0TimerIRQ',s0_path)
+    if (set(dsp)!=(_DSP_OLD_FIELDS if legacy else _DSP_OLD_FIELDS|_DSP_ADDED_FIELDS)
+            or set(source)!=(_SOURCE0_OLD_FIELDS if legacy else _SOURCE0_OLD_FIELDS|_SOURCE0_ADDED_FIELDS)
+            or ref(dsp.get('machine'))!=root or ref(source.get('machine'))!=root):
+        raise ValueError('OT756 mailbox policy and serialized component fields disagree')
+    if not legacy:return
+    if (machine.get('pending') is not None or machine.get('device_transaction') is not None
+            or dsp['phase']!='idle' or any(dsp[k] is not None for k in ('owner','header','control','receipt'))
+            or any(type(dsp[k]) is not int or dsp[k]!=0 for k in ('read_cursor','sequence','published'))
+            or source['phase']!='idle'
+            or any(source[k] is not None for k in ('kind','event','handler','inputs','ack','counter_program'))):
+        raise ValueError('Legacy OT756 mailbox compatibility requires inactive DSP and source0')
+    def references(value,index):
+        if type(value) is dict:
+            if set(value)=={'ref'}:return int(type(value['ref']) is int and value['ref']==index)
+            return sum(references(v,index) for v in value.values())
+        if type(value) is list:return sum(references(v,index) for v in value)
+        return 0
+    for field,kind in (('staged','dict'),('history','deque')):
+        index=ref(dsp[field]);node=nodes[index]
+        expected=dict(kind=kind,path=dsp_path+[['attr',field]],items=[])
+        if kind=='deque':expected['maxlen']=32
+        if (node!=expected or any(type(v) is not int for v in ([node['maxlen']] if kind=='deque' else []))
+                or sum(references(n.get('attrs',n.get('items')),index) for n in nodes)!=1):
+            raise ValueError('Legacy OT756 DSP containers must be dedicated, empty and correctly typed')
+    # Preserve the old timer counters, receipt and history verbatim. Their
+    # ordinary validators prove queued/deadline chronology after hydration.
+    # Constructor-owned ready_history and all eight new idle fields are
+    # retained only because the exact legacy schema excludes all of them.
+
+
+def _mailbox_prepare_schema(machine,manifest):
+    from hashlib import sha256
+    from phoneemu.savestates import _json
+    saved=manifest.get('identity',{}).get('configuration_sha256')
+    current=sha256(_json(configuration(machine))).hexdigest()
+    variants=configuration_variants(machine)
+    legacy=bool(variants and saved==sha256(_json(variants[0])).hexdigest())
+    if not legacy and saved!=current:raise ValueError('Unrecognized OT756 saved mailbox policy pair')
+    _mailbox_saved_schema(manifest,legacy=legacy)
+
+
 def prepare_memory(machine, manifest):
+    _mailbox_prepare_schema(machine, manifest)
     regions = manifest.get('memory', [])
     low = [region for region in regions if region.get('base') == 0]
     if len(low) != 1:

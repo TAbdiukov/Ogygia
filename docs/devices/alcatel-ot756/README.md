@@ -15,7 +15,7 @@ Its provisional81 checks and separate final80 host checks pass. Full004 was
 stopped by the user's explicit request to skip testing and commit. G1 remains
 NOT_PASSED; no current full-regression pass is claimed.
 
-Work now resumes from `948ae86` toward native SIM-unavailable output and then
+Work continues toward native SIM-unavailable output and then
 local SIM insertion. Focused validation and completed incremental commits are
 authorized; full repository regression runs are deferred for the next two
 milestones. That scheduling instruction does not change the closed G1 results.
@@ -26,13 +26,22 @@ menus, animation/gameplay and durable native settings remain unproved. A native
 No-SIM screen is an authorized partial criterion and has not yet been observed.
 The historical captures and exact validation scopes are in [status](status.md).
 
-The fourth [finite header caller](startup-task-config.md#finite-task5001-header-field-caller)
+Boot investigation now uses [saved progress](saved-boot-progress.md), deferring
+a new cold run until boot works. The optional mailbox completes both native
+transmissions, including012B/027C and the native ACK. The [common CP14 output
+endpoint](debug-channel.md#current-bounded-output-leaf-contract) has67 selected
+passes; the [card-channel prefix](card-channel.md) has68. Latest restored005
+executes the prefix/delay/return, then stops at the next C300 write:
+`03BB9A26`, halfwordA352 to `0600C300`. No-SIM and SIM insertion are unfinished.
+
+The historical fourth [finite header caller](startup-task-config.md#finite-task5001-header-field-caller)
 has38 selected checks PASS (new5001 six+retained32). Same-tested resume011
 passes that native header query, then wholeFAIL1 is a different20-byte CP14
-sender atFC967C/LRFC9543/SP3154B58. That stream remains unsupported; no new
+sender atFC967C/LRFC9543/SP3154B58. That former scope is superseded by the
+common output endpoint above; no new
 LCD/No-SIM/Home or completed boot is established.
 
-The preceding guarded [CP14 debug sender](debug-channel.md#finite-task5001-sender) has
+The historical guarded [CP14 debug sender](debug-channel.md#finite-task5001-sender) has
 31 selected checks passing (stream15+initializer16); its initial31PASS/2FAIL
 fixture run remains preserved. Same-tested restored010 emits four native marker
 words and20 stream words, then wholeFAIL1 is a separate task5001 header query
@@ -391,6 +400,8 @@ and read that setting natively. No successful procedure is claimed today.
 - [Shared device contracts](../../shared/device-contracts.md).
 - [Shared CPU limits](../../shared/cpu-backend.md).
 - [Shared state container](../../shared/save-states.md).
+- [Saved boot progress and restricted older-checkpoint compatibility](saved-boot-progress.md).
+- [Native card-channel prefix and next configuration boundary](card-channel.md).
 
 Evidence labels distinguish CONFIRMED, STRONG INFERENCE, TENTATIVE and UNKNOWN.
 Evidence kind (C, BINARY, FIXTURE, NATIVE_RUN) is recorded separately. Physical

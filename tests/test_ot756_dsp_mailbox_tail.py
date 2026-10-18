@@ -22,8 +22,8 @@ CALLBACKS, ACTIVE_QUEUE, QUEUE_BUFFER = 0x031667B0, 0x03166AD0, 0x031667C8
 SOURCE19 = 1 << 19
 
 
-def native_tail(m):
-    seed(m); tx_done(m)
+def native_tail(m, *, prepared=False):
+    seed(m, prepared=prepared); tx_done(m)
     # These are independent original initializer fragments. Their ancestry is
     # synthetic; neither supplies a callback result or deferred-queue record.
     sp = STACK+SIZE-0x20
