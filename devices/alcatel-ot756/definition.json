@@ -58,6 +58,15 @@
       "evidence": ["docs/devices/alcatel-ot756/serial-evidence.md", "docs/devices/alcatel-ot756/serial-material.md", "docs/devices/alcatel-ot756/task-query-status.md"]
     },
     {
+      "name": "Owned native DSP mailbox transmit storage",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_GUARD_STOP",
+      "virtual_policy": true,
+      "limits": "Opt-in first045D four-word TX storage/readback/header/strobe only; one controlled fragment passes, native publication pending. No DSP execution/completion, incoming reply, IRQ, general mailbox command or SIM/RF service.",
+      "implementation": "src/ot756/dsp_mailbox.py:DspMailbox",
+      "evidence": ["docs/devices/alcatel-ot756/dsp-mailbox.md", "docs/devices/alcatel-ot756/task-query-status.md"]
+    },
+    {
       "name": "Virtual 0773 LCD with native wire capture and logical GRAM projection",
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",

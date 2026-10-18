@@ -212,6 +212,7 @@ def main(argv=None, *, observer_factory=None):
             nor_byte_tail=summary['nor_byte_tail'],
             nor_property=summary['nor_property'],
             serial_fifo=summary['serial_fifo'],
+            dsp_mailbox=summary['dsp_mailbox'],
             free_counter_alarm=summary['free_counter_alarm'],
             frame_clock=summary['frame_clock'],
             frame_snapshot=summary['frame_snapshot'],

@@ -37,6 +37,15 @@ status/collection/disable now run, then wholeFAIL stops at a distinct mailbox
 write06003804/045D before final ACK. No SIM/No-SIM result follows from the
 virtual bits or this bounded progress.
 
+The opt-in [native mailbox TX owner](dsp-mailbox.md) models only the first
+resource-pointer bank writes, readback, header and strobe. Final38 checks PASS;
+earlier30/37 and registry5 retain separate scopes, including the30-run
+metadata-only fingerprint change. Final resume003 repeats native publication,
+retires deadline18 ACK and reaches task2001's callback-drain clock query.
+WholeFAIL1 there (`15538`, SP314FDF8) remains a separate guarded frame. DSP
+completion/replies, callback completion, second-query RX/cleanup and No-SIM
+remain unobserved; this restored progress is not a complete cold boot.
+
 Explicit [property-word](property-word.md), [serial-material](serial-material.md)
 and [NOR-property](nor-property.md) inputs preserve native correction, hashing
 and comparison. The corrected [source1 quiet sample](source1-sample.md) has42

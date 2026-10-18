@@ -342,6 +342,7 @@ class OT756Machine(CoreMachine):
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     nor_property=self.nor_property.summary(),
                     serial_fifo=self.board.serial.summary(),
+                    dsp_mailbox=self.board.dsp_mailbox.summary(),
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
                     power=self.board.power.summary(),
                     aux_serial_config=self.board.aux_serial_config.summary(),

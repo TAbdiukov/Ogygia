@@ -16,6 +16,7 @@ from .frame_clock import Source1PeriodicClock, SOURCE as FRAME_SOURCE, OWNER as 
 from .frame_snapshot import Source1FrameSnapshot
 from .log_timestamp import LogFrameTimestamp
 from .error_log_timestamp import ErrorLogFrameTimestamp
+from .dsp_mailbox import DspMailbox
 from .property_word import PropertyWordInput
 from .deadline_timer import DeadlineTimerCounter18
 from .queued_timer import QueuedTimerCounter
@@ -98,6 +99,7 @@ class Board:
         self.source0_timer = Source0TimerIRQ(machine)
         self.frame_power = Source1PowerCommand(machine)
         self.serial = SerialFIFO(machine)
+        self.dsp_mailbox = DspMailbox(machine)
         self.keypad = Keypad(machine)
         self.lcd = LCDController(machine)
         self.power = PowerControl(machine)
@@ -119,6 +121,9 @@ class Board:
 
     def validate_state(self):
         """Saved data cannot authorize new registers or break the next access."""
+        if (type(getattr(self, 'dsp_mailbox', None)) is not DspMailbox
+                or self.dsp_mailbox.machine is not self.machine):
+            raise ValueError('Invalid OT756 DSP mailbox ownership')
         if (type(getattr(self, 'requested_clock_mask', None)) is not int
                 or not 0 <= self.requested_clock_mask <= 0xFFFF):
             raise ValueError('Invalid OT756 saved requested clock mask')
@@ -247,6 +252,12 @@ class Board:
         from . import task_header_fields
         if task_header_fields.owns_site(self.machine, address):
             return task_header_fields.read(self.machine, address, width)
+        if DspMailbox.handles(address):
+            mailbox = self.dsp_mailbox
+            if type(mailbox) is not DspMailbox or mailbox.machine is not self.machine:
+                raise Trap('OT756 DSP mailbox ownership changed')
+            if mailbox.owns_site(address):
+                return mailbox.read(address, width)
         if self.source0_timer.owns_site(address):
             return self.source0_timer.read(address, width)
         error_log = getattr(self, 'error_log_timestamp', None)
@@ -384,6 +395,12 @@ class Board:
             return self.free_counter_alarm.write(address, width, value)
         if self.frame_clock.handles(address):
             return self.frame_clock.write(address, width, value)
+        if DspMailbox.handles(address):
+            mailbox = self.dsp_mailbox
+            if type(mailbox) is not DspMailbox or mailbox.machine is not self.machine:
+                raise Trap('OT756 DSP mailbox ownership changed')
+            if mailbox.owns_site(address):
+                return mailbox.write(address, width, value)
         if self.source0_timer.owns_site(address):
             return self.source0_timer.write(address, width, value)
         error_log = getattr(self, 'error_log_timestamp', None)

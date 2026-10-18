@@ -9,6 +9,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.serial_material_reply.SerialMaterialReply',
            'ot756.serial_query_reply.SerialQueryReply',
+           'ot756.dsp_mailbox.DspMailbox',
            'ot756.nor_byte_tail.NorByteTail',
            'ot756.nor_property.NorPropertyService',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
@@ -53,6 +54,7 @@ def configuration(machine):
     from .serial_rx_error import POLICY as SERIAL_RX_ERROR_POLICY
     from .serial_material_reply import POLICY as SERIAL_MATERIAL_POLICY
     from .serial_query_reply import POLICY as SERIAL_QUERY_POLICY
+    from .dsp_mailbox import POLICY as DSP_MAILBOX_POLICY
     from .board import POLICY as BOARD_POLICY
     from .keypad import POLICY as KEYPAD_POLICY
     from .power import POLICY as POWER_POLICY
@@ -85,6 +87,7 @@ def configuration(machine):
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
                 serial_material_policy=SERIAL_MATERIAL_POLICY,
                 serial_query_policy=SERIAL_QUERY_POLICY,
+                dsp_mailbox_policy=DSP_MAILBOX_POLICY,
                 keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
                 channel_config_policy=CHANNEL_CONFIG_POLICY,
@@ -192,6 +195,12 @@ def after_load(machine):
     if machine.rom_library.machine is not machine:
         raise ValueError('OT756 ROM HLE ownership mismatch')
     machine.rom_library.validate_state()
+    from .dsp_mailbox import DspMailbox
+    if (type(machine.board.dsp_mailbox) is not DspMailbox
+            or machine.board.dsp_mailbox.machine is not machine):
+        raise ValueError('OT756 DSP mailbox ownership mismatch')
+    # No independent image cache: the mailbox uses the restored RomLibrary.
+    # Establish its typed graph before source0 can delegate a nonquiet body.
     from .nor_byte_tail import NorByteTail
     if type(machine.nor_byte_tail) is not NorByteTail or machine.nor_byte_tail.machine is not machine:
         raise ValueError('OT756 discarded NOR-tail load ownership mismatch')
@@ -291,6 +300,7 @@ def after_load(machine):
     machine.board.queued_timer.firmware = None
     machine.board.queued_timer.validate_state()
     machine.board.source0_timer.validate_state()
+    machine.board.dsp_mailbox.validate_state()
     from .frame_power import Source1PowerCommand
     if (type(machine.board.frame_power) is not Source1PowerCommand
             or machine.board.frame_power.machine is not machine):

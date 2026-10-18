@@ -1,0 +1,238 @@
+# OT756 native mailbox TX
+
+The final opt-in mailbox/tail selection has38 checks PASS. Earlier30/37 and
+registry5 results retain separate provenance. A fresh-policy original-reset
+checkpoint is saved; final resume003 publishes the native words/readback/
+header/strobe and retires deadline18 ACK. Whole-run FAIL1 then occurs at a
+different task2001 clock-query frame before callback drain. This does not
+establish DSP execution, a reply, No-SIM, SIM insertion, Home or M4 acceptance.
+
+## Evidence and boundary
+
+**CONFIRMED native boundary:** query-status resume002 completes the first
+task1008 E0 reply/cleanup, then its second transaction is preempted before RX
+or cleanup. Native deadline18 STATUS4, index8 collection and disabled0/8000
+programming execute. The original index8 callback reaches the first mailbox
+halfword write, `06003804=045D` at `03B5D1FE`, LR `03CD22E5`, SP `3C270`.
+That write was rejected by the earlier model. Whole-run FAIL1 and the
+uncompleted final timer ACK remain preserved in [the query-status guide](task-query-status.md).
+
+Read-only corrected probe018 captures this unexecuted instruction under the
+same restored checkpoint. Its SHA-256 is
+`19d98ea1a401589f4ca540a4d0ceb8906911ae5d447bceb6484a03384930402d`.
+It confirms the original sparse copy ancestry, current interrupted task1008,
+payload pointer/word count, descriptor index1 and code identities. Earlier
+incorrect descriptor offsets were discarded before this accepted capture.
+
+**BINARY:** the native producer builds four words: command045D, count4 and
+the two halves of its original firmware resource pointer. Allocation through
+`1CA32 ->125CC ->CD22B8 ->B72700` increments native mailbox-word and packet
+counts. The copied callback invokes original `B5D1F8` to write four halfwords
+at stride4 to `3804/3808/380C/3810`. No host code chooses the pointer, consumes
+the queue, changes the callback, or substitutes a function return.
+
+## Opt-in contract
+
+`OT756Profile.virtual_dsp_mailbox` is an exact Boolean, default `false`.
+Enabling it in a complete external diagnostic profile admits only this first
+owned resource-pointer TX. It is a virtual mailbox-storage policy; physical
+DSP operation and timing are UNKNOWN. OT715's offline DSP service supplies no
+OT756 ABI, command result, native PC permission or reply bytes.
+
+`ot756.dsp_mailbox.DspMailbox`, owned by `Board.dsp_mailbox`, progresses through
+idle/staging/staged/readback/header/published. It retains only words written
+through the original guarded STRH loop. Original `B5D20A` reads the same bank
+back into the software header/payload ring; each read must match a previously
+written slot. The native ring stores, header `0400` at `06003800`, native
+sequence increment, and `0101` strobe at `06004000` all remain firmware
+instructions. The live LR at the strobe is `B720BD`, the last nested readback
+BL return; `16DB7` is its enclosing saved return.
+
+Publication records TX only: completed DSP operations0, replies0. No epoch
+hook, DSP firmware execution, ready/status result, receive packet, host audio
+or IRQ cause is generated. Unknown initial reads, incoming RX, different
+packets, wrong counts/strides/widths and unsupported consumers remain strict.
+The 127-word hardware-bank bound is not permission to accept127 arbitrary
+words; this first contract owns exactly four.
+
+## Ownership and source0
+
+The component checks actual image/copied bytes, typed source0 deadline event,
+current IRQ/task/stack ownership, original descriptor/payload/native allocated
+count and sparse initialized caller words. The active Board STRH tuple remains
+live and must match the exact current halfword write. No validator clears that
+lease. The Source0/Mailbox peer proof is pure and does not recurse through the
+full source0 body validator.
+
+Mailbox word count is byte `03166AEC`; packet count is `03167ACD`.
+`03167ACF` is a distinct overflow flag and its existing zero guard stays intact.
+The native TX/readback/header/strobe leave the counts4/1. The next native
+source0 body clears word count at `16C9A`, then packet count at `16CA0`.
+Header publication itself clears neither count.
+
+Source0's quiet0/0 path retains its existing behavior. Nonquiet counts require
+the exact typed mailbox proof; all other status/frame/header/overflow, native
+collector/index8 callback and final timer-poll guards remain. Published history
+may authorize the finite next-body input prefix before its original counter
+reset without rereading expired TX or readback frames. This creates no general
+nonquiet IRQ permission and performs no timer acknowledgement itself.
+
+## State and validation scope
+
+The new allowed state class, independent `dsp_mailbox_policy`, strict profile
+field and Source0 policyv3 enter configuration identity. Use a **fresh original
+reset/checkpoint**; older query-only archives are rejected before replacement
+construction. No migration, archive editing, saved-CPU repair or policy-digest
+bypass is supported. This new transactional state differs from the earlier
+unused query-guard correction, which changed no fields or policy.
+
+An active TX frame lease expires after the fourth native payload store;
+readback ownership expires after header publication. The final scalar record
+and four known bank words survive normal reuse of old guest RAM. Immediate
+instruction receipts distinguish actual retired stores/loads from direct host
+callbacks, and pending header archives account for the original `B720C6`
+software count store before the hardware header write. State reconstruction
+uses the typed RomLibrary proof and has no independent firmware cache.
+
+**FIXTURE:** one controlled original packet/queue/allocator/copy/readback/
+header/strobe fragment check passes, with explicit synthetic task/IRQ and
+transport prerequisites. It verifies the native four-word bank, header0400,
+strobe0101, sequence1, native counts4/1 and released owner; DSP completed0/
+replies0 and the still-unacknowledged deadline event are asserted. It is not
+an original-reset or architectural IRQ-return test.
+
+Report `artifacts/shared/ot756-port/ot756-20261018-mailbox-fragment-001.json`
+records **1PASS/0FAIL/0ERROR/0SKIP**, 1.17 console/2.535452 host seconds, unchanged
+fingerprint `e74c6318c83ba755c72772f2a441e8d189525f3b46d87154e048cacad7cf51e4`.
+Report SHA-256 is
+`2aff679bc204aa3331bf3a988a09896f055a0516f235bbfb246f15eb72052061`.
+The subsequent selected batch records **30PASS/0FAIL/0ERROR/0SKIP**:
+26 mailbox cases plus four retained deadline18/source0/machine checks,
+22.36 console/23.0914277 host seconds. It covers original fragments,
+replacement archives, the actual post-read/pre-STRH boundary, the native
+software count store before the hardware header, strict ownership and
+unwritten/unsupported accesses. The earlier single fragment overlaps this
+batch and is not added as a31st distinct case.
+
+`ot756-20261018-mailbox-focused-001.json` preserves `tree_unchanged=false`:
+fingerprint `f78b1ce28231837ded26a9866d6da5fb2551b52c9a8a854f061ab594a8cebe7c`
+changed to `1f12a25ab596d7bc6909eb1955a8b8b85b38a6c8026e058f3f397e8a205a0df9`
+during the authorized descriptive mailbox-row addition to the device
+definition. All141 captured production/test hashes remain unchanged, checked
+against the current files. The entrypoints, backend, state adapter and
+profile/default metadata are unchanged. This is not described as an
+unchanged-fingerprint run.
+
+The separate registry report `ot756-20261018-mailbox-registry-001.json` has
+**5PASS/0FAIL/0ERROR/0SKIP**, 0.55 console/1.2481128 host seconds, at the stable
+final `1f12a25a…` fingerprint. These reports and the attribution note are under
+`artifacts/shared/ot756-port/`; SHA-256 values are respectively
+`984b72adc2fb3f08dfb50c4e1f81e0c89aff8a876344b55a8fb153e73e44edad`,
+`de0f25e13d9f6bf5f93f91196126707ccaa488411924c531e8b5df38f3a6f122` and
+`16e3659b59ddd0007a85fca2860dfdc2ef5ce21f3d72e9690a3c75b72a2b21f0`
+(`ot756-20261018-mailbox-focused-001-tree-note.json`).
+
+## Fresh checkpoint and native publication
+
+`first-boot-mailbox-v1-checkpoint-001` is **STOPPED/exit0, SAVED**, 227.2678786
+host seconds, at the stable `1f12a25a…` fingerprint. The 6,806,856-byte archive
+has SHA-256 `4dd6fff5c73c9169ff2a0dedf63faee27937dd1aaac774a4d5435dc1e7948811`,
+configuration identity
+`a70caf47996e37a4fb0541fb1020871d8975e0e1924caace464f5810fe27ed82`
+and checkpoint metadata SHA-256
+`e76e09c7e23f2a644dff90a303bf05acd000331cfa6a77864aad2514136744dc`.
+It saves the original cold prefix before the later mailbox transaction;
+checkpoint exit0 is not whole-boot completion.
+
+**CONFIRMED native execution with virtual storage:** ordinary returned-
+replacement `first-boot-mailbox-v1-resume-001` writes all four packet words,
+executes all four same-bank readback loads and the original software-ring
+stores, then publishes header0400/strobe0101/sequence1. The scalar publication
+record is generation2/TCB1EFC/frame407, ticks1041440/epoch32545. The owner is
+released and phasepublished/read_cursor4; completed DSP operations0/replies0
+remain explicit. No external DSP result or receive packet is supplied.
+
+Whole-run **FAIL1** occurs later at the original source0 timing LDRH `16DE2`,
+SP `3C2C8`, LR `03B76B43`, CPSR `33`. A native R6=1 deferred-request branch
+has changed the live LR from the quiet-path assumption `16DC9`. This guard
+boundary is preserved as the resume001 failure; no return is fabricated. Final
+deadline18 ACK is not retired: source0 stays ack-ready/counter_serviced0,
+inputs.last30false. The second task1008 query still has two RX tokens and has
+not performed its native RX/cleanup.
+
+The run keeps fingerprint `1f12a25ab596d7bc6909eb1955a8b8b85b38a6c8026e058f3f397e8a205a0df9`
+before/after. Work is32547 quanta/32555000 requested instructions/11722478
+instruction entries, final1041504ticks/32547epoch, 9.134864 host seconds,
+with no diagnostic finalization errors. Summary SHA-256 is
+`b105ba6cb9cd2fab5785602e7a58babbc5ec909d732911ada95adb179d0c081e`;
+run-manifest SHA-256 is
+`c5bf93ccc320c2d3ef94578cd6302f988ed47ce5dfab197757acf1e8be011f72`.
+These are restored-segment observations, not a fresh completed boot or a new
+display/readiness milestone. The device metadata remains the frozen pre-run
+description; this section records the later scoped native publication.
+Earlier query29 and whole resume002 FAIL belong to their unchanged historical
+fingerprint, not validation of this new mailbox tree. Full regressions remain
+deferred by the user for two milestones; prior G1 failures/stops stay closed.
+
+## Narrow native return-path correction
+
+The subsequent guard correction admits `B76B43` only after this same typed
+mailbox publication and source0 deadline service. At the final timing read it
+requires the original Thumb/SVC/R8/R10/gate context, native R4/R6 branch values,
+masked source19 cause and the native queued kind0/callback1576D/argument0
+record, alongside the pinned original code. The final status poll joins
+the already accepted timing receipt; it does not reread a consumed queue.
+Retired receipt validation joins scalar publication and service records without
+reopening old IRQ/TX frames.
+
+There are no new state fields, wire values, profile inputs or policy-version
+changes in this correction. The existing idle mailbox-v1 checkpoint retains
+its exact configuration identity and can be restored normally; no archive
+mutation or migration is needed. The earlier query-only policy still requires
+the fresh mailbox checkpoint described above. The first repair selection
+passes37 cases at `9123a092…` (22.35 console/23.1052114 host seconds); its
+separate resume002 reaches the later worker query. The final revision removes
+the passive instruction-history suffix condition: restoring an unexecuted
+instruction legitimately repeats that history entry. Exact native code,
+context, publication, queue and cause proofs remain; no observer history is a
+guest-state permission. An added actual pre-LDRH archive checks this boundary
+without CPU or RAM repair.
+
+Final `ot756-20261018-mailbox-tail-archives-001.json` records
+**38PASS/0FAIL/0ERROR/0SKIP** (tail9, mailbox26, retained3), 33.42 console/
+34.2856272 host seconds, unchanged fingerprint
+`e9098a0d430867e1d90bbb9f24e315e6373b6fde56a4fb4209236644166490ce`.
+It includes three actual timing/poll archive boundaries and negative
+R8/R10/gate/queue/cause/code cases. Report SHA-256 is
+`f2bc29d380247109ea35aebe2c30a3e7f3177a753370536136281433c7c805c4`.
+Earlier `ot756-20261018-mailbox-tail-001.json` SHA-256 is
+`384ba39a4706b3457730dae380b715f3db0ab91335e7f0057188c998e519994c`.
+These overlapping selections are not added together.
+
+## Final restored proof and next boundary
+
+`first-boot-mailbox-v1-resume-003` uses that same unchanged `e9098a0d…` tree
+and untouched saved checkpoint. It repeats native publication, then retires
+the original source0 final8000 poll for deadline generation2 at1041472ticks/
+32546epoch. Source0 is idle/counter_serviced1/counter_acknowledged_generation2;
+the deadline due/counter-event witnesses are cleared through the owned ACK.
+Native source19 service deasserts its cause. This is native timer/deferred-work
+progress; no callback completion is claimed.
+
+Whole-run **FAIL1** is now the separate task2001 field getter at `15538`,
+LR `1D303`, SP `0314FDF8`, CPSR `20000033`. Its callback-drain caller uses a
+different frame from the earlier admitted task2001 route; the original guard
+stays strict. The second task1008 query remains complete/RX2/calls1. Mailbox
+published1/completed0/replies0, and no DSP receive/result is invented.
+
+Resume003 records32548 quanta/32556000 requested instructions/11723626 entries,
+1041536ticks/32548epoch, host8.0266168 seconds, no finalization errors.
+Summary SHA-256 is
+`4b7d786e8d9ccd5524261cdcb5d5617facadcd5d62281a6ed202e2fff4bc3e55`;
+manifest SHA-256 is
+`1b89fac8dc2e1cc0978791622757f1df2a9a401f4b60f249b448e05f36e5f62d`.
+Earlier resume002 is a distinct unchanged `9123a092…` run with the same work
+and terminal boundary, host6.4517341 seconds; its summary/manifest hashes are
+`1b2b6b9439f6d1a63c5f924c843ab90904e4ee918d75a463d90f3dbdc01483db`/
+`11f6cf9bd974e973605f3c69628c7e2085c9285d2248f599ac2a6304f75f1d02`.
+Neither restored run is a fresh completed boot, No-SIM/SIM/Home or M4/G1 pass.

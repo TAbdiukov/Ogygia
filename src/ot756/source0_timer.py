@@ -2,7 +2,8 @@
 
 No callback, RAM write, packet, task dispatch or physical frequency is supplied.
 IRQ0 owns one selected queued25/status8 or deadline18/status4 generation. Other bits,
-nested IRQs and nonquiet mailbox work remain diagnostic. Intended ot756 module.
+nested IRQs and unowned mailbox work remain diagnostic. The optional typed
+mailbox retains its own native TX proof; callbacks remain original firmware.
 """
 from collections import deque
 from copy import deepcopy
@@ -12,7 +13,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-owned-dual-timer-source0-status-frame-packet-v2'
+POLICY = 'ot756-owned-dual-timer-source0-status-frame-packet-v3'
 SOURCE, OWNER, STATUS = 0, 'queued-timer-expiry', 0x0600400C
 FIRST, POLL, HANDLER_SP, DISPATCH = 0x16BD8, 0x16BEE, 0x3C2E8, 0x3C2FC
 SHADOW, BUSY, SAVED30 = 0x03166B1C, 0x03166ADC, 0x03166AEA
@@ -193,8 +194,17 @@ class Source0TimerIRQ:
     def _body(self):
         if (self._word(BODY_SP+4) not in ((0,1) if self.kind == 'deadline18' else (0,)) or self._word(BODY_SP+0xC) != 0x06004000
                 or self._word(BODY_SP+0x10) != SHADOW or self._word(BODY_SP+0x1C) != 0x16BEF
-                or self._half(SHADOW) != self._status_word() or self._read(0x03166AEC, 1) != b'\0'
+                or self._half(SHADOW) != self._status_word()
                 or self._read(0x03167ACF, 1) != b'\0'): self._fail('quiet native timer-only body is not owned')
+        mec = self._read(0x03166AEC, 1)[0]
+        packet_count = self._read(0x03167ACD, 1)[0]
+        if (mec, packet_count) != (0, 0):
+            from .dsp_mailbox import DspMailbox
+            mailbox = getattr(self.machine.board, 'dsp_mailbox', None)
+            # Pure peer proof: never re-enter this body or clear a live lease.
+            if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
+                    or mailbox.owns_source0_body(mec, packet_count) is not True):
+                self._fail('nonquiet native mailbox body has no typed TX owner')
 
     def _power_required(self):
         h = self.handler; p = h['power_before']
@@ -247,8 +257,16 @@ class Source0TimerIRQ:
         # Only initialized PUSH words; exclude output and dead +10/+11 bytes.
         return self._read(HEADER_SP, 8)+self._read(HEADER_OUTPUT+0xC, 0x14)
 
+    def _tail_context(self,pc,sp):
+        if self.machine.cpu.reg(14)==0x16DC9:
+            self._context(pc,sp,0x16DC9);return
+        from .dsp_mailbox import DspMailbox
+        mailbox=getattr(self.machine.board,'dsp_mailbox',None)
+        if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
+                or mailbox.owns_source0_tail(pc,sp) is not True):self._fail('native mailbox tail/deferred owner changed')
+
     def _poll(self):
-        self._context(POLL, HANDLER_SP, 0x16DC9)
+        self._tail_context(POLL, HANDLER_SP)
         if (self.machine.cpu.reg(4), self.machine.cpu.reg(5)) != (0x06004000, SHADOW): self._fail('native poll bases')
         if (not self.inputs['last30'] or self.inputs['stamp'] is not None or self._read(BUSY, 1) != b'\0'
                 or self._half(SHADOW) != self._status_word()): self._fail('poll precedes original timer body completion')
@@ -431,7 +449,7 @@ class Source0TimerIRQ:
                 self._trace('native_header_input_fields_retired')
             return self._accepted((h30,h38,h40)[index], (3,1,2)[index])
         if address == H30 and pc == 0x16DE2:
-            self._context(pc, BODY_SP, 0x16DC9); self._body()
+            self._tail_context(pc, BODY_SP); self._body()
             if (self.inputs['header'] != 3 or self.inputs['last30'] or cpu.reg(0) != 0x06006020
                     or self._half(SAVED30) != h30): self._fail('final timing read/nativefirstsample')
             self.inputs['last30'] = True; return self._accepted(h30, 0)
@@ -497,6 +515,8 @@ class Source0TimerIRQ:
                 0x16C48:(BODY_SP,0x16BEF),0x16DE2:(BODY_SP,0x16DC9),
                 0x03B7248C:(HEADER_SP,0x155D1),0x03B7248E:(HEADER_SP,0x155D1),0x03B72494:(HEADER_SP,0x155D1)}
             expected = fixed.get(r['pc'])
+            if r['pc'] in (POLL,0x16DE2) and r['lr']==0x03B76B43:
+                expected=(HANDLER_SP if r['pc']==POLL else BODY_SP,0x03B76B43)
             if (expected is not None and (r['sp'],r['lr']) != expected
                     or expected is None and (r['lr'],r['sp']) not in STAMP_ORIGINS.values()):
                 self._fail('read receipt has a foreign native frame/caller')
@@ -540,6 +560,17 @@ class Source0TimerIRQ:
                     or p['due_frame']%MODULUS!=p['absolute_fn'] or not 0<=p['due_frame']-p['commit_frame']<=0x3FFFF
                     or p['due_ticks']!=p['arm_ticks']+p['due_frame']*1024):
                 self._fail('typed immutable selected deadline program')
+
+        if self.receipt is not None and self.receipt['lr']==0x03B76B43:
+            from .dsp_mailbox import DspMailbox
+            mailbox=getattr(self.machine.board,'dsp_mailbox',None);r=self.receipt
+            if self.kind=='deadline18' and self.counter_generation==r['generation'] and self.handler is not None:
+                service=dict(generation=self.counter_generation,**{k:self.handler.get(k) for k in ('tcb','frame_count','frame_number')})
+            else:
+                service=next((record for record in reversed(self.history)
+                    if record['kind']=='deadline18' and record['generation']==r['generation']),None)
+            if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
+                    or mailbox.owns_source0_tail_receipt(r,service) is not True):self._fail('mailbox tail receipt lacks scalar publication/service proof')
 
     def validate_state(self):
         try:

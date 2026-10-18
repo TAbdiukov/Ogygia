@@ -5,6 +5,15 @@ Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
 logo remains the only established display surface. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
+The later [mailbox TX contract](dsp-mailbox.md) has final38 selected passes on
+the final e9098a0d… tree. Earlier30 metadata-only transition,37 and registry5
+closures remain separate. A fresh checkpoint is STOPPED/exit0 and SAVED.
+Historical resume001 publishes then fails at16DE2; repaired final resume003
+repeats native words/readback/header0400/strobe0101 and retires deadline18 ACK.
+Native source19 cause clears, then wholeFAIL1 is task2001's distinct15538/
+SP314FDF8 callback-drain clock query. No callback completion, second-query RX/
+cleanup, DSP reply/result, No-SIM or complete cold boot is established.
+
 The later [optional task1008 query-status input](task-query-status.md) is now
 implemented with a fresh-reset policy boundary. Initial20 checks preserve
 19PASS/1FAIL;4 revised archive cases PASS with production unchanged and16

@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Later restored startup continues through both material initializers, SDK/task fields and configuration. Explicit query-status resume002 completes the first native E0 reply/cleanup; the second transport completes but is preempted before RX/cleanup. Native18 STATUS/collector/disable execute, then wholeFAIL1 at mailbox06003804=045D/PC B5D1FE prevents final ACK. No-SIM/Home/new LCD surface or complete cold boot is established. Earlier guard and diagnostic failures remain preserved. |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, first positive E0 cleanup and native mailbox publication. Final mailbox resume003 retires deadline18 ACK and native source19 cause, then wholeFAIL1 is task2001's distinct callback-drain clock-query frame15538/SP314FDF8. No callback/DSP completion/reply, second-query cleanup, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -28,6 +28,22 @@ unpassed history.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest bounded continuation and timer V2 checkpoint
+
+The new opt-in [mailbox TX owner](dsp-mailbox.md) has final38 selected checks
+PASS (tail9, mailbox26, retained3) at unchanged e9098a0d… . Earlier37 and30
+PASS plus separate registry5 keep their own scopes. The30-case report
+retains `tree_unchanged=false`: the descriptive device-row update changes
+fingerprint f78b1ce2… to1f12a25a…, with all141 captured production/test hashes
+unchanged. Registry5 uses the stable final fingerprint. A fresh-policy
+original-reset checkpoint is STOPPED/exit0 and SAVED. Historical resume001
+publishes TX then stops at16DE2/LRB76B43. A narrow compatible guard repair and
+actual pre-LDRH archive check preserve all native code/context/queue/cause
+proofs while removing a passive-history suffix condition. Final resume003
+matches the38-tested tree, repeats publication and retires generation2 ACK
+at1041472/32546: source0idle/counter_serviced1, deadline due/counter_eventNone.
+Native source19 service clears its cause. WholeFAIL1 is now15538/LR1D303/
+SP314FDF8/CPSR20000033 in task2001 before callback drain. Second query RX2
+remains pending. No DSP execution/reply or No-SIM/Home acceptance is supplied.
 
 The optional [task1008 query-status endpoint](task-query-status.md) admits only
 the two original E0 transactions with an explicit `0/0x40/0x80/0xC0` input;
