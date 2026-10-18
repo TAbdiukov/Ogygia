@@ -65,6 +65,14 @@ moves to task1008's distinct header read1565C/LR1BF83/SP314C81C. Both virtual
 replies0 are data, not SIM presence. No new LCD surface, full callback or
 No-SIM/SIM/Home/M4/G1 acceptance is established.
 
+The [finite task1008 header reader](startup-task-config.md#finite-task1008-header-field-caller)
+has24 selected checks PASS and preserves the original task1007 route. It owns
+only the last native24-byte direct-arena allocation and initialized4016 prefix,
+not either optional-ring flag. Same-tree resume007 passes the1008 header path,
+then wholeFAIL1 is the same1565C helper under a different task/frame,
+SP031523D0/R1003150D38. That caller remains strict and its task identity is
+not yet established here. This is bounded progress, not No-SIM/Home/M4/G1.
+
 Explicit [property-word](property-word.md), [serial-material](serial-material.md)
 and [NOR-property](nor-property.md) inputs preserve native correction, hashing
 and comparison. The corrected [source1 quiet sample](source1-sample.md) has42

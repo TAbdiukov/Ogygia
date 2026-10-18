@@ -72,3 +72,98 @@ Its summary SHA-256 is
 At ticks1041280/frame406, active18 target407/ticks1041312 has not expired;
 due remainsNone. No18 IRQ/collector/ACK, new LCD surface, Home, No-SIM or SIM
 insertion follows from these configuration transactions.
+
+## Finite task1008 header-field caller
+
+This extension adds one task1008 caller to the existing stateless
+[task-header reader](../../../src/ot756/task_header_fields.py); the earlier task1007 route and its evidence
+remain unchanged. It supplies only H38/H30/H40/H38 at original
+`1565C/1565E/15660/15662`, LR `1BF83`, using the existing opted-in frame grid.
+Native repeated-H38 comparison, byte stores, gate release and enclosing calls
+remain original instructions. No packet, task result, clock advance, IRQ or
+guest-RAM write is supplied by the adapter. Physical phase/frequency and RF
+meaning remain **TENTATIVE/UNKNOWN**.
+
+**CONFIRMED — preserved native boundary and passive capture:** mailbox
+resume006 completes both finite E0 reply cleanups, then whole FAIL1 is the
+first header-field read in task1008. Probe022 is **CAPTURED**, SHA-256
+`dc2d63054ae4c7fc404a01a733c024f676a24662d0c9b88ce23b72be7371dbbf`.
+It stops before the original LDRH at `1565C`, LR `1BF83`, SP `0314C81C`,
+CPSR `20000033`, R10 `0314C524`, packet `033C1330` and output packet+9.
+All ten sampled original-code identities and initialized sparse ancestry
+match; CPU, sampled stack and initialized packet fields remain unchanged.
+The existing queued program is active but not due, source0 is idle, counted
+gate depth is1 and native IRQ nesting is0. This observes inputs, not a returned
+header or completion of the new reader.
+
+**CONFIRMED — binary allocation and finite guard:** task1008 entry
+`03B476DD` has stack `[0314C524,0314C90C)`. Its selected sampler SP is
+end−0xF0; the saved task trampoline at S+0xE4 is initialized and bounded.
+The shared low sampler/parent returns and additional original1008
+profile/entry/direct-allocation code must match. Only the consumed initialized
+saved words and caller relationships are checked; opaque saved registers and
+future output are not frozen as additional zeros.
+
+The original direct route `12490 -> B7E8D8 -> B6B25C -> 1C164` requests
+0x16 bytes and rounds the reservation to0x18 bytes. The native arena is
+`[033C1300,033C1940)`, with u16 cursor/free cells `031699F0/031699F2`.
+Both normal and wrap allocation branches preserve aligned
+`cursor + remaining == 0x640`; the admitted packet is the most recent block,
+`arena + cursor - 0x18`. Probe022 records cursor0x48/free0x5F8, yielding
+packet033C1330. This is a bounded native-arena proof, not an arbitrary heap
+descriptor or pool-header interpretation.
+
+The direct wrapper initializes prefix bytes `40 16`; this prefix alone is
+read as packet-content admission evidence. Probe022 also records an
+initialized word4 of0, but the guard does not consume it. Packet+2..3,
+packet+8..0x11 and future output packet+9..0xC are not read before the native
+stores. The existing ordinary readable/writable header/output bounds and
+nonoverlap with declared task stack/copied code remain mandatory.
+
+The allocator annotation is corrected without rewriting probe022. Its field
+named `native_optional_ring_flag` sampled **031658D9**; that remains only a
+raw observation with unestablished native consumption. The separate C060
+optional-ring branch actually uses **000058D9**, whose live value was not
+captured. The observed direct tag40 path consumes neither address, so neither
+flag supplies a guard or grants optional-ring ownership. This distinction is
+recorded in `native-header-fallback-allocation-static-r2.json`, SHA-256
+`ed6219de20bcb6e9c73710528e22f2a0eee47bc67d9c92b4c2308ecf97039f0b`;
+the preceding annotation artifact and probe remain preserved.
+
+The endpoint adds no class, serialized field, profile input or state-policy
+version. Existing independent clock/counter/source0 validators and absence of
+partial MMIO/active native IRQ leases remain required. An already due scalar
+may coexist under the native counted gate without servicing or acknowledging
+it; it is never converted into a native handler by the reader. Compatible
+checkpoint restoration needs no archive rewrite or digest bypass.
+
+The production reader SHA-256 is
+`7ece64d49d00757aecab904330ee82095a839053e0fc70a02f5b5af8b61e2f97`.
+`ot756-20261018-task1008-header-focused-001` records
+**24PASS/0FAIL/0ERROR/0SKIP**, 12.57 console/13.2600981 host seconds, unchanged
+fingerprint `496d80a0f586948e20c208376e403bc9e8f3d0756e4bddd188fcad8dc670c5c5`.
+Its roster is14 [task1008 cases](../../../tests/test_ot756_task_header_fields_task1008.py), eight retained task1007 cases and two mixed-ACK
+regressions. The ignored JSON report under `artifacts/shared/ot756-port/`
+has SHA-256
+`29169224079e723bb0b62bb2e8d3926c011e33c1af40d19c5a51a2b9b79e64fe`.
+Historical task1007 selected10 and resume002 evidence remain separate;24 is
+neither24 new cases nor a full regression.
+
+**CONFIRMED — restored native continuation:** same-tree
+`first-boot-mailbox-v1-resume-007` passes this finite task1008 header path and
+continues to later native work. Whole **FAIL1** then occurs at the same
+original `1565C` helper under a different task/frame: LR `1BF83`,
+SP `031523D0`, R10 `03150D38`, CPSR `20000033`, packet `033C1378`,
+output packet+9. That task's ownership is not covered by this extension;
+the new caller is rejected before receiving its first header field. No
+successful result is inferred for it.
+
+Resume007 uses the unchanged selected fingerprint, with32567 quanta/
+32575000 requested/11742713 instruction entries, final1042144ticks/32567epoch,
+7.2843862 host seconds and no diagnostic finalization errors. Summary/manifest
+SHA-256 values are
+`95910c4405007237a95afe9859c72c80a3995f1ac8d327d42c8a045dc746e34c`/
+`785b413ee47a49e861143916d5420fa8c58462a51b5722851a2389a089601232`.
+This is bounded acceptance of the named1008 caller, not a generic task header
+service, complete cold boot, callback completion, No-SIM/SIM insertion, Home,
+new LCD surface, M4 or G1 pass. Full regressions remain deferred by the user.

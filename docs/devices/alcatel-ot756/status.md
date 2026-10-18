@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, native mailbox publication and deadline18 ACK/source19. The field reader has27 selected passes; the later selector-gate alias has17 passes. Same-tree resume006 passes the control boundary and completes both native E0 reply cleanups, then wholeFAIL1 is task1008's distinct header read1565C/LR1BF83/SP314C81C. No full callback/DSP completion/reply, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, native mailbox publication, deadline18 ACK/source19 and both native E0 cleanups. The field/selector/header selections have27/17/24 passes with separate fingerprints. Same-tree resume007 passes the finite task1008 header reader, then wholeFAIL1 is the same1565C helper under a different task/frame, SP031523D0/R1003150D38. No full callback/DSP completion/reply, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -28,6 +28,17 @@ unpassed history.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest bounded continuation and timer V2 checkpoint
+
+The [finite task1008 header route](startup-task-config.md#finite-task1008-header-field-caller)
+has24 selected checks PASS at496d80a0… (1008new14+1007old8+mixedACK2).
+Probe022 and the corrected static allocator evidence bind the last native
+24-byte direct allocation and initialized4016 prefix; no future output or
+optional-ring flag is an admission input. The raw031658D9 sample is distinct
+from the separate native000058D9 branch, and the actual direct route uses
+neither. Same-tree resume007 passes the1008 path and then wholeFAIL1 is1565C/
+LR1BF83/SP031523D0/R1003150D38/CPSR20000033, packet033C1378/output+9.
+That different task/frame is not admitted or identified here. No No-SIM/Home
+or complete callback/boot follows; the24-case result is selected validation.
 
 The finite [selector gate alias](mailbox-control.md#finite-task2001-selector-gate-alias)
 has17 selected checks PASS at c035ab71… (new11+retained012B4+mixedACK2).

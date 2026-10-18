@@ -5,7 +5,16 @@ Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
 logo remains the only established display surface. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
-The latest [finite selector gate alias](mailbox-control.md#finite-task2001-selector-gate-alias)
+The latest [finite task1008 header route](startup-task-config.md#finite-task1008-header-field-caller)
+passes24 selected checks on496d80a0… . Same-tree resume007 proceeds past its
+native header path, then wholeFAIL1 is1565C/LR1BF83 under a different task/frame
+atSP031523D0/R1003150D38. No task identity or header result is supplied for that
+new caller. The direct native24-byte allocation/4016 guard does not read
+future output or either optional-ring flag;022's raw high-address flag label
+and the corrected low-address static annotation remain separate evidence.
+No No-SIM/new LCD/Home/M4/G1 acceptance follows.
+
+The preceding [finite selector gate alias](mailbox-control.md#finite-task2001-selector-gate-alias)
 passes17 selected checks, and native resume006 uses that same c035ab71… tree.
 It proceeds beyond stored0/AND0/write0 control ownership without replacing the
 retired012B record. Both task1008 E0 native RX/cleanup paths now retire
