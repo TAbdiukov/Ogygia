@@ -5,6 +5,16 @@ Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
 logo remains the only established display surface. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
+The latest [task2001 callback-drain reader](task-frame-fields.md#finite-callback-drain-caller)
+has27 selected checks PASS. Initial22PASS/2FAIL, repaired24 and the prior
+wrong-B5 diagnostic remain preserved. Resume004 rejects before the first read
+because the separate queued timer is active and not due. A callback-only
+coexistence guard leaves the original producer scope strict. Resume005 on that
+production guard, before the three new tests, progresses into native callback
+selector enqueue and then wholeFAIL1 at06004008/2, PCB725EE/LRB725E1/
+SP314FDB8/CPSR40000033. Final27 and native005 use distinct full fingerprints;
+neither is a full regression, complete callback, No-SIM/SIM/Home or M4/G1 pass.
+
 The later [mailbox TX contract](dsp-mailbox.md) has final38 selected passes on
 the final e9098a0d… tree. Earlier30 metadata-only transition,37 and registry5
 closures remain separate. A fresh checkpoint is STOPPED/exit0 and SAVED.

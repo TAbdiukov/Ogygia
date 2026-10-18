@@ -46,6 +46,16 @@ WholeFAIL1 there (`15538`, SP314FDF8) remains a separate guarded frame. DSP
 completion/replies, callback completion, second-query RX/cleanup and No-SIM
 remain unobserved; this restored progress is not a complete cold boot.
 
+The finite [task2001 callback-drain field reader](task-frame-fields.md#finite-callback-drain-caller)
+now has27 selected checks PASS. Probe019's wrong expected return and the
+initial22PASS/2FAIL expired-frame fixture assertions remain preserved; repaired24
+and final27 selections are separate. Resume004 still FAILS before its first
+clock read because an independent, non-due queued program is active. A narrow
+callback-only coexistence guard preserves the old producer scope. Resume005
+then advances into the native callback selector-enqueue path and wholeFAIL1
+moves to the separate control read06004008 atB725EE/LRB725E1/SP314FDB8.
+It does not complete the callback or establish No-SIM/SIM/Home/M4/G1.
+
 Explicit [property-word](property-word.md), [serial-material](serial-material.md)
 and [NOR-property](nor-property.md) inputs preserve native correction, hashing
 and comparison. The corrected [source1 quiet sample](source1-sample.md) has42

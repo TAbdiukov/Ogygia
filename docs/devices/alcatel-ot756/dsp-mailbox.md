@@ -236,3 +236,51 @@ and terminal boundary, host6.4517341 seconds; its summary/manifest hashes are
 `1b2b6b9439f6d1a63c5f924c843ab90904e4ee918d75a463d90f3dbdc01483db`/
 `11f6cf9bd974e973605f3c69628c7e2085c9285d2248f599ac2a6304f75f1d02`.
 Neither restored run is a fresh completed boot, No-SIM/SIM/Home or M4/G1 pass.
+
+## Ordinary diagnostic reproduction
+
+Use the external supported firmware and an external material-input JSON
+containing the three explicitly chosen `virtual_property_word`,
+`virtual_property_pair` and `virtual_nor_property` fields described in
+[property input](property-word.md), [serial material](serial-material.md)
+and [NOR property](nor-property.md). Those chosen values remain outside
+commits and make no physical-identity claim. The following constructs the
+complete effective mailbox diagnostic profile, including current defaults;
+the three material inputs must have the exact types and bounds in those
+guides. Query status0 is explicit virtual data, not a recovered SIM status.
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\external-firmware\ot756.bin'
+$material = Get-Content -Raw 'C:\external-config\ot756-material.json' | ConvertFrom-Json
+$mailboxConfig = 'C:\external-config\ot756-mailbox.json'
+$mailboxProfile = [ordered]@{
+    machine = 'alcatel-ot756'
+    quantum = 1000
+    virtual_reset_remap = $true
+    rom_library_hle = $true
+    virtual_revision_id = 8387
+    hold_startup_contact = $true
+    startup_latch = 16
+    reset_cause = 1
+    counter_ticks_per_opportunity = 32
+    virtual_startup_sample = $true
+    virtual_periodic_clock = $true
+    virtual_property_word = $material.virtual_property_word
+    virtual_property_pair = $material.virtual_property_pair
+    virtual_nor_property = $material.virtual_nor_property
+    virtual_task_query_status = 0
+    virtual_dsp_mailbox = $true
+}
+[IO.File]::WriteAllText($mailboxConfig, ($mailboxProfile | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config $mailboxConfig --fresh-nvram --output artifacts/devices/alcatel-ot756/mailbox-cold-check --max-quanta 40000 --lcd-capture --trace bootstrap,assertion,cpu
+```
+
+Use a new output directory for an independent run. This ordinary original-reset
+command needs no investigation observer or checkpoint launcher. It is a
+bounded diagnostic command, not a command that promises whole-boot success;
+the restored runs above retain their own exact origins and outcomes.
+Controlled replacement archives test component state lifetime. Independent
+native persistence/reopen or cold restart after publication is **NOT_RUN**;
+settings persistence, DSP completion and native No-SIM/SIM output remain
+unproved. Source1's P1024 and the32 raw ticks per opportunity are named virtual
+policies, not recovered physical rates.
