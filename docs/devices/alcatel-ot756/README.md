@@ -26,7 +26,13 @@ menus, animation/gameplay and durable native settings remain unproved. A native
 No-SIM screen is an authorized partial criterion and has not yet been observed.
 The historical captures and exact validation scopes are in [status](status.md).
 
-The guarded [CP14 debug sender](debug-channel.md#finite-task5001-sender) has
+The fourth [finite header caller](startup-task-config.md#finite-task5001-header-field-caller)
+has38 selected checks PASS (new5001 six+retained32). Same-tested resume011
+passes that native header query, then wholeFAIL1 is a different20-byte CP14
+sender atFC967C/LRFC9543/SP3154B58. That stream remains unsupported; no new
+LCD/No-SIM/Home or completed boot is established.
+
+The preceding guarded [CP14 debug sender](debug-channel.md#finite-task5001-sender) has
 31 selected checks passing (stream15+initializer16); its initial31PASS/2FAIL
 fixture run remains preserved. Same-tested restored010 emits four native marker
 words and20 stream words, then wholeFAIL1 is a separate task5001 header query

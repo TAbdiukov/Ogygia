@@ -250,3 +250,44 @@ finalization errors. **No CP14 assist is implemented yet**; guarded entry
 capture is pending. No new timestamp endpoint or relaxed timestamp permission
 is needed to explain this exception path. Header acceptance and all previous
 failure artifacts remain unchanged; this diagnosis is not a boot/No-SIM pass.
+
+## Finite task5001 header-field caller
+
+The fourth finite scope uses immutable profile5001 at `B84A3C`, entry
+`03CF05EB` through `CF0694`, stack `[031524A8,03154BB8)` (size0x2710).
+Sampler SP is end−0xB8=`03154B00`; initialized S+0xAC holds the task
+trampoline. Descriptor S+0x48 and saved header return `1C1E1` select the same
+original0x18-byte request/`40 18` path as5000. Probe026 is **CAPTURED**,
+SHA-256 `a630bec08b5d6f473bfefc5cacbbd628ca97b37225f5e4094d77f7f5d4feb8a4`:
+all nine sparse ancestry and fourteen original-code identities match, with
+CPU, sampled sparse stack and initialized packet fields unchanged. Cursor0xF0/
+free0x550 select the last0x18-byte native arena block at `033C13D8`.
+Only its initialized two-byte prefix is read; no future output, padding,
+word4 or optional-ring flag is an admission input. Native four LDRHs/H38 retry,
+byte stores and gate release retain the existing virtual frame-grid semantics.
+No class, fields, profile setting or state-policy version changes.
+
+`ot756-20261018-task5001-header-focused-001` has **38PASS/0FAIL/0ERROR/0SKIP**,
+31.99console/33.6028343host seconds, unchanged fingerprint
+`9dc605957fae25f7ae58044f0bb9374133393034cc044077c8b302d147fd1c55`:
+six [new5001 cases](../../../tests/test_ot756_task_header_fields_task5001.py),
+ten retained5000, fourteen1008 and eight1007. These controlled original
+allocation/getter and actual replacement-archive fixtures declare outer task,
+initial arena cursor and eligibility prerequisites. Reader/test SHA-256 values
+are `552541cd704506696f8f335d358b2223254fbb51308e8a70309ac7b3b9ac926f`/
+`450867ff762dbdb249f9f8ba67bedbc0da0ccef89cc4a943f80690116a64b195`;
+report SHA-256 is `f71a469ade1c1ca4c0aa41ceb28561f923cdf39336d3b3faa4eb4f0601f0e686`.
+Earlier10/24/32 selections are separate, not a combined full-regression run.
+
+Same-tested restored `first-boot-mailbox-v1-resume-011` passes the named5001
+header query. Whole **FAIL1** then occurs at the CP14 writer `03FC967C`,
+LR `03FC9543`, SP `03154B58`, R10 `031524A8`, ARM/SVC CPSR `20000013`:
+a different native20-byte (`0x14`) sender scope is not admitted by the existing
+16-byte CP14 contract. No new stream word is supplied at that boundary.
+Work is32655 quanta/32664000 requested/11777626 instruction entries, final
+1044960ticks/32655epoch,13.5746681host seconds, no finalization errors.
+Summary/manifest SHA-256 values are
+`f7ae9ba9754d6ec0e9851b21d7e28b5865240813c0a2c45d6a41d285ea67c0b6`/
+`d9cc6dcc6452d4be071af5b93556a76f4a038045f99a11731190a8f1be90b53f`.
+The LCD remains the native logo. This finite header acceptance is not generic
+header/CP14 permission, complete boot, No-SIM/SIM/Home, DSP RX, M4 or G1 pass.

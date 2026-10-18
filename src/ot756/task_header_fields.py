@@ -1,4 +1,4 @@
-"""Three finite native task header-field callers on the existing virtual frame grid.
+"""Four finite native task header-field callers on the existing virtual frame grid.
 
 Stateless MMIO inputs only. The original four LDRHs, H38 retry, byte stores,
 gate release and all native callers remain executable firmware instructions.
@@ -11,16 +11,21 @@ TASK1008_STACK,TASK1008_SIZE,TASK1008_ENTRY=0x0314C524,0x3E8,0x03B476DD
 TASK1008_SP=TASK1008_STACK+TASK1008_SIZE-0xF0
 TASK5000_STACK,TASK5000_SIZE,TASK5000_ENTRY=0x03150D38,0x1770,0x03CE1347
 TASK5000_SP=TASK5000_STACK+TASK5000_SIZE-0xD8
+TASK5001_STACK,TASK5001_SIZE,TASK5001_ENTRY=0x031524A8,0x2710,0x03CF05EB
+TASK5001_SP=TASK5001_STACK+TASK5001_SIZE-0xB8
 # stack,size,entry,outer-return offset,descriptor offset,header caller,request
 SCOPES={SP:(STACK,SIZE,ENTRY,0xF4,0x4C,0x03B7E92D,0x16),
         TASK1008_SP:(TASK1008_STACK,TASK1008_SIZE,TASK1008_ENTRY,0xE4,0x4C,0x03B7E92D,0x16),
-        TASK5000_SP:(TASK5000_STACK,TASK5000_SIZE,TASK5000_ENTRY,0xCC,0x48,0x1C1E1,0x18)}
+        TASK5000_SP:(TASK5000_STACK,TASK5000_SIZE,TASK5000_ENTRY,0xCC,0x48,0x1C1E1,0x18),
+        TASK5001_SP:(TASK5001_STACK,TASK5001_SIZE,TASK5001_ENTRY,0xAC,0x48,0x1C1E1,0x18)}
 ARENA,ARENA_SIZE,CURSOR,REMAINING=0x033C1300,0x640,0x031699F0,0x031699F2
 PACKET_LENGTH,ALLOCATION=0x16,0x18
 TASK1008_CODE=((0x03B476DC,0xC4),(0x03B8492C,0x10),
     (0x12490,0x10),(0x03B7E8D8,0x1A),(0x03B6B25C,0x10),(0x1C164,0x4C))
 TASK5000_CODE=TASK1008_CODE[2:]+((0x03CE1346,0xBA),(0x03B84A2C,0x10),
     (0x03CF0698,4),(0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
+TASK5001_CODE=TASK1008_CODE[2:]+((0x03CF05EA,0xA4),(0x03B84A3C,0x10),
+    (0x03CF0694,4),(0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
 CODE=((0x15654,0x38),(0x1BF6C,0x50),(0x1C204,0x4C),
       (0x11724,0x20),(0x03C00960,0x10),(0x03B7E908,0x3E),
       (0x03B3D6A0,4),(0x03B8490C,0x10))
@@ -53,7 +58,7 @@ def read(machine,address,width):
         fail('exact original gated ThumbSVC halfword query')
     lib._image()
     proof=CODE if sp==SP else (CODE[:-2]+TASK1008_CODE if sp==TASK1008_SP
-                              else CODE[:5]+TASK5000_CODE)
+                              else CODE[:5]+(TASK5000_CODE if sp==TASK5000_SP else TASK5001_CODE))
     for a,n in proof:lib._original(a,n)
     if (type(clock) is not Source1PeriodicClock or clock.machine is not m
             or m.profile.virtual_periodic_clock is not True or clock.arm is None
