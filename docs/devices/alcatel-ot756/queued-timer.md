@@ -184,3 +184,63 @@ The endpoint itself still asserts no IRQ or task action. Whole041 FAILS at a
 later frame-snapshot caller, while complete M3/current supporting contracts and
 Home/settings remain pending. Earlier201/412 results retain their historical
 fingerprints; current command80 validation is127 selected checks.
+
+## Mixed timer ACK provenance
+
+The source0 service journal contains independently numbered `queued25` and
+`deadline18` records. Their generation values need not agree: a later
+deadline18 ACK must not replace the proof of an earlier queued25 ACK. The
+queued counter's validator now selects the latest retained **queued25**
+record and requires its exact acknowledged generation and native status
+`8 -> 8000`. It still checks the typed source0 owner, bounded journal and
+service/generation counts. It neither changes an ACK nor edits old records.
+The deadline counter keeps its independent generation and ACK provenance.
+
+If no queued record remains in the full32-entry journal, validation permits
+only the bounded aged-history case: total completed services must exceed32
+and the stable source0 queued generation must equal the retained ACK scalar.
+No expired IRQ, task, collector or controller frame is reread. A newly
+selected queued generation after the previous queued ACK has completely aged
+out remains a strict unsupported boundary; this repair does not invent an
+old receipt or broaden that fallback.
+
+The change adds no state fields, profile input, wire value or policy version.
+Ordinary compatible archives retain their identity; there is no archive
+rewrite, migration or bypass. Existing pending/active program and final-poll
+ownership checks remain unchanged. Physical timer/ACK behavior is not inferred
+from this typed scalar join.
+
+Two controlled regression fixtures use accepted programming to create queued
+generation2 and deadline generation1, execute original source0 inputs/collector
+and final ACK loads, then check the returned save/load replacement. Their
+remaining notification/tail setup is explicitly a protocol prerequisite;
+there is no callback/task-wake or complete IRQ-return claim. A wrong queued
+ACK scalar equal to the independent deadline generation must reject without
+mutation.
+
+`ot756-20261018-mixed-ack-before-001` preserves **0PASS/2FAIL/0ERROR/0SKIP**
+at unchanged fingerprint
+`603ef05d92b9a68003ff1674aa477121261de0b7f7e844d873ade7dcec892f07`.
+Both fixtures reach the original final deadline ACK load and reproduce the old
+validator's use of the last mixed record instead of the last queued record.
+The run takes1.80 console/2.6864206 host seconds; report SHA-256 is
+`e4786d6a2f21a37199a31dc1b7bc580d6f85a928ecfc0d94f02af9c560a58b81`.
+
+With only the scalar-proof repair applied,
+`ot756-20261018-mixed-ack-focused-001` records
+**13PASS/0FAIL/0ERROR/0SKIP**, 14.41 console/15.2545104 host seconds, unchanged
+fingerprint `99366435b72a95565baddd428f8134e7b78fef43c3d76f22561c03e72ac8fe65`.
+The roster is two new mixed-ACK cases, three active-program/getter cases,
+one retired queued-counter check, five native pair archive boundaries,
+one retired source0 check and one original deadline collector/ACK check.
+The queued source SHA-256 is
+`731ae02258ef44546a64e216108adf1a9a5d4a8df3d0434a09f2ab5ddc72d988`;
+report SHA-256 is
+`eb0676472a7c12fa8c89d0d6b499dda5406254f606c7c4a2ca18263e909d71b9`.
+Both ignored reports are under `artifacts/shared/ot756-port/`.
+
+These are controlled regression results, not new original-reset or restored
+native progress. Mailbox resume005's existing failure at06004008 is unchanged
+by this evidence; it does not become a callback, No-SIM/SIM/Home or milestone
+pass. Earlier selected runs and native039/041 observations above retain their
+own historical fingerprints. Full regression remains deferred.

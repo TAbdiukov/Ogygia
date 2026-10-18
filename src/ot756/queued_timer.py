@@ -397,11 +397,24 @@ class QueuedTimerCounter:
             from .source0_timer import Source0TimerIRQ
             peer=getattr(self.machine.board,'source0_timer',None)
             if (type(peer) is not Source0TimerIRQ or peer.machine is not self.machine
-                    or type(peer.history) is not deque or not peer.history
-                    or type(peer.history[-1]) is not dict
-                    or type(peer.history[-1].get('generation')) is not int
-                    or peer.history[-1]['generation']!=self.acknowledged_generation):
-                self._fail('counter acknowledgement lacks retired source0 scalar proof')
+                    or type(peer.history) is not deque or peer.history.maxlen!=32 or not peer.history
+                    or not self._integer(peer.generation) or not self.acknowledged_generation<=peer.generation<=self.writes
+                    or not self._integer(peer.serviced) or not 0<peer.serviced<=peer.generation
+                    or not self._integer(peer.counter_serviced)
+                    or any(type(r) is not dict or r.get('kind') not in ('queued25','deadline18')
+                        or not self._integer(r.get('generation')) for r in peer.history)):
+                self._fail('counter acknowledgement lacks typed source0 scalar proof')
+            # The mixed journal may end in an independent deadline18 ACK.
+            # Select only the latest queued25 service; never reread old frames.
+            queued=next((r for r in reversed(peer.history) if r['kind']=='queued25'),None)
+            if queued is not None:
+                if (queued['generation']!=self.acknowledged_generation
+                        or type(queued.get('status_first')) is not int or queued['status_first']!=8
+                        or type(queued.get('status_final')) is not int or queued['status_final']!=0x8000):
+                    self._fail('counter acknowledgement differs from latest retired queued25 service')
+            elif (len(peer.history)!=32 or peer.serviced+peer.counter_serviced<=32
+                    or peer.generation!=self.acknowledged_generation):
+                self._fail('aged queued25 acknowledgement lacks its stable source0 generation')
 
     def _scalar_record(self, r, clock):
         if type(r) is dict and type(r.get('operation')) is str and r['operation'] in ('active-write','active-read'):

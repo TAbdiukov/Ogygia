@@ -15,6 +15,14 @@ selector enqueue and then wholeFAIL1 at06004008/2, PCB725EE/LRB725E1/
 SP314FDB8/CPSR40000033. Final27 and native005 use distinct full fingerprints;
 neither is a full regression, complete callback, No-SIM/SIM/Home or M4/G1 pass.
 
+The subsequent [mixed timer ACK proof](queued-timer.md#mixed-timer-ack-provenance)
+preserves a two-case failure reproducing the old last-mixed-record bug, then
+passes13 selected cases after selecting the latest queued25 receipt by kind.
+Queued generation2 and deadline generation1 remain independent; no record,
+state field, wire value or policy version is rewritten. The aged fallback is
+bounded and scalar-only. This controlled validation supplies no new native
+progress beyond resume005's06004008 stop and does not alter G1 or M4 status.
+
 The later [mailbox TX contract](dsp-mailbox.md) has final38 selected passes on
 the final e9098a0d… tree. Earlier30 metadata-only transition,37 and registry5
 closures remain separate. A fresh checkpoint is STOPPED/exit0 and SAVED.
