@@ -174,7 +174,11 @@ class ExternalPort:
         expected = ({FIELD: 0, CONTROL: 0} if self.stage in ('reset', 'field-read') else
                     {FIELD: 0x2000, CONTROL: 0} if self.stage in ('field-written', 'control-read') else
                     {FIELD: 0x2000, CONTROL: 0x80})
-        if values != expected:
+        # The separately owned native B27D2E/B27D3A pair sets only bit13
+        # after the unavailable startup route. This is stored configuration,
+        # not an availability, completion or interrupt input.
+        if values != expected and not (self.stage=='unavailable'
+                and values=={FIELD:0x2000,CONTROL:0x2080}):
             raise ValueError('Invalid OT756 external port stage-specific configuration')
         if self.stage == 'reset':
             if values != {FIELD: 0, CONTROL: 0} or self.owner_sp is not None:
@@ -195,4 +199,4 @@ class ExternalPort:
         return dict(policy=POLICY, stage=self.stage, configuration=dict(self.configuration),
                     owner_sp=self.owner_sp, probe_count=self.probe_count,
                     availability='virtual-unavailable; physical peripheral identity/absence UNKNOWN',
-                    coverage='startup configuration and native failure input only; commands, replies and IRQ10 unsupported')
+                    coverage='startup and owned post-A8 bit13 configuration; native failure input; commands, replies and IRQ10 unsupported')

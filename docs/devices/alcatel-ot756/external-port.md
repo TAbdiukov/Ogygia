@@ -94,8 +94,9 @@ read; other addresses in it remain strict diagnostic stops.
 State identity includes the component policy before any replacement machine is
 constructed or adopted. The class allowlist, live machine ownership, typed
 fields, exact per-stage configuration and full active frame are validated.
-Reachable saved values are only `{0,0}`, `{0x2000,0}` and `{0x2000,0x80}` in
-their corresponding RMW stages. Unknown attributes cannot introduce stale
+Reachable saved values are `{0,0}`, `{0x2000,0}` and `{0x2000,0x80}` in
+their corresponding RMW stages. The separately guarded post-A8 configuration
+also permits `{0x2000,0x2080}` only in the unavailable stage. Unknown attributes cannot introduce stale
 channels, pending replies or other services. Restoration reconstructs the
 excluded host-only image cache and preserves probe count.
 
@@ -144,3 +145,42 @@ The ignored validation manifest records exact commands, XML/log hashes, file
 hashes and the small saved-field diagnostic tightening made during the first
 batch. These are focused checks and controlled fixtures; no full repository
 suite or original-reset result is claimed by these test totals.
+
+## Native post-A8 stored configuration
+
+**CONFIRMED — BINARY / PASSIVE CAPTURE / CONTROLLED FIXTURE:** the native
+`0x1928` branch reads E800 at `0x03B27D2E` and stores
+`(old & 0xDFFF) + 0x2000` at `0x03B27D3A`. The
+[stateless endpoint](../../../src/ot756/external_port_completion.py) shares the
+existing halfword: `0x0080` becomes `0x2080`, and repeats are idempotent. It
+supplies no readiness, reply, callback, RAM write, IRQ or time advance. Physical
+peripheral identity and bit13 purpose remain **UNKNOWN**.
+
+Capture029 identifies task1007/TCB`0x1F7C`, stack`0x0314BC28+0x640`,
+SP`0x0314C178`, original entry`0x03B3D6A1` and initialized saved return
+`SP+0x14=0x03B27E25`. Admission requires original code/literals, exact native
+register/mask operands, Thumb SVC/gate0, completed unavailable port and inactive
+validated ChannelConfig0 or9. Opaque PUSH fields and the retired startup frame
+are not reopened. The existing policy/class/schema is unchanged, so ordinary
+progress archives remain compatible.
+
+**CONFIRMED — SELECTED TESTS:** `external-port-completion-focused-001` passed
+227/0FAIL/0ERROR/0SKIP:12 new original-RMW/archive/negative cases,103 retained
+external-port and112 channel-configuration cases (`122.63s` console,
+`123.5242967s` host), unchanged fingerprint
+`499733caa6b0781c8ff9f536e8497869d536fbfca2c2cbf93277de2eff4d59b9`.
+This selected batch repeats earlier scopes; it is not a full suite.
+
+**CONFIRMED — RESTORED NATIVE CONTINUATION WITH HLE:** ordinary run030 restores
+028 progress9 (`8d4cb9d7…2295ac`) through the normal returned replacement. The
+native RMW leaves FIELD`0x2000`/CONTROL`0x2080`, stage unavailable/probe1, while
+both prior TX/RX journals remain unchanged. Completed NOR operations increase
+144→154 with no pending operation; `native_settings_verified` remains false.
+LCD counters remain10,240 wire words/20,480 pixels. The whole run is **FAIL1**
+at the next selector read (`PC03B725EE/LR03B725E1/SP0314C168`,
+R10`0314BC28`, CPSR`40000033`) after81,668 opportunities. This does not prove
+whole callback completion, settings transaction/reopen durability, NoSIM/Home
+or M4 completion. Full regression remains user-deferred.
+
+Ignored closure evidence: `host-performance/native030-port-completion-closure-review.json`;
+controlled tests: [test_ot756_external_port_completion.py](../../../tests/test_ot756_external_port_completion.py).

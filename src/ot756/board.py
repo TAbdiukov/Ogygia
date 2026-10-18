@@ -7,6 +7,7 @@ from collections import deque
 from phoneemu.errors import Trap
 from .firmware import IMAGE_SHA256
 from .external_port import ExternalPort
+from . import external_port_completion
 from .channel_config import ChannelConfig
 from .interrupt_setup import InterruptSetup
 from .window_config import WindowConfig
@@ -228,6 +229,8 @@ class Board:
             return self.interrupt_setup.read(address, width)
         if self.channel_config.owns_site(address):
             return self.channel_config.read(address,width)
+        if external_port_completion.owns_site(self.machine,address):
+            return external_port_completion.read(self.machine,address,width)
         if self.external_port.handles(address):
             return self.external_port.read(address, width)
         if self.e2_init.handles(address):
@@ -375,6 +378,8 @@ class Board:
             return self.interrupt_setup.write(address, width, value)
         if self.channel_config.owns_site(address):
             return self.channel_config.write(address,width,value)
+        if external_port_completion.owns_site(self.machine,address):
+            return external_port_completion.write(self.machine,address,width,value)
         if self.external_port.handles(address):
             return self.external_port.write(address, width, value)
         if self.e2_init.handles(address):
