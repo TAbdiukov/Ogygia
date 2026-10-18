@@ -86,9 +86,9 @@ save/load flags or five-slot window controls. Full regression remains deferred.
 
 ## Declared pre-bank compatibility
 
-The current version-2 adapter records an independent
-`card_channel_config_policy`. In addition to the exact current configuration,
-three explicit historical compositions are declared:
+The first live-bank revision records an independent
+`card_channel_config_policy`. In addition to its exact current configuration,
+three explicit historical compositions were declared:
 
 | Card-bank schema | Mailbox / Source0 policy pair |
 | --- | --- |
@@ -127,3 +127,23 @@ loads the original saved33071 progress and passes the native configuration/reset
 helpers, then stops at a distinct later activation store. This result is separate
 from earlier mailbox compatibility13 and pulse68 evidence. No fresh reset or boot acceptance
 is implied.
+
+## Four-register v1 to five-register v2
+
+The live bank's v2 policy stores C30C in addition to its previous four registers.
+A fourth historical composition is declared: old card-bank v1 with the exact
+current mailbox/Source0 pair. Its unique three-field component and four typed
+registers must be explicit; an initialized bank additionally requires a valid,
+fully retired Aux29 snapshot. No old-card/old-mailbox extra combination is added.
+
+Only the newly constructed replacement may receive an excluded host-only restore
+receipt after pre-memory schema validation. That receipt is unsaveable and grants
+no bus access. After the original auxiliary validator, restoration derives only
+C30C from its unchanged A000 snapshot and preserves every saved live value.
+Dormant old banks remain empty. The receipt is consumed before normal validators
+and adoption. No archived bytes, CPU, guest RAM, NOR, device clocks or old snapshot
+are rewritten. Current v2 states must carry all five keys; missing keys and
+serialized receipts reject. Ten focused controls include full-state replacement
+loads/resaves and malformed/current/foreign rejection; see the122-check result
+in [card-channel](card-channel.md#native-no-byte-cleanup). Probe034 actually loads
+033's unmodified v1 state through this path and advances its native cleanup.

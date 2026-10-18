@@ -139,3 +139,54 @@ cleanup caller chain and unchanged CPU/stack/TCB/shadows, SHA-256
 `3c26791d415774def69d1fb3d1be3b93d19bab825e39a438ad2151372e2bb3a6`.
 Cleanup power pulses and live C30C require their own bounded contracts before
 native code can send its final status. No-SIM/Home/insertion remain unobserved.
+
+## Native no-byte cleanup
+
+The live-bank v2 policy adds C30C (`0600C30C`) from the immutable Aux29
+snapshot. It owns only three additional original STRH sites in BB9602/BB9572;
+the stateless command-pulse v2 policy observes their three BASE0200/0100 writes.
+The first actual caller is probe033's task1007, with SP=end−D0 and gate1;
+the original nested PUSH creates SP=end−E0 and saves channel0 before using
+that register as a gate/counter pointer. Exact image/code, initialized sparse
+callers, channel provenance, gate and Board transaction ownership are required.
+No status, FIFO, RX/IRQ, incoming ATR or card-presence response is supplied.
+Physical electrical effects and timing remain **UNKNOWN**; this is bounded
+stored configuration and **virtual policy** command observation.
+
+`card-channel-cleanup-focused-001` passes **122/0/0/0**: new cleanup8 and
+four-to-five compatibility10, retained pre-bank state12, mailbox compatibility10,
+prefix15, bank10, activation5 and cold-power52. Original no-first-byte predicate,
+six stores/four delay calls and nested returns execute in a controlled callback
+fragment; four actual store/archive boundaries resume replacement machines.
+The explicit fixture ancestry is separate from native boot acceptance. Hardware
+C300=A350 is deliberately distinct from native logical shadow56DC=A250;
+the host does not rewrite either to match the other.
+
+Console/host times72.93/73.7645452 seconds; unchanged executable fingerprint
+`5eca7c86c7ed2ea45562dc59792184fea256843529073f42fc294a6523e9768a`.
+Report SHA-256 `491a2995d00fb99b83e87f37feebb3d0340a2b71cbd64685cfa3832af78c557f`.
+The compatibility oracle normalizes only scalar dictionary item ordering;
+all five values, other graph data, banked CPU, blobs and backed memory remain
+exact. Current v2 states missing C30C reject; old v1 admits only the declared
+current-mailbox configuration and derives only C30C from validated Aux29.
+
+**CONFIRMED — passive restored native execution:** probe034 normally restores
+033/progress1 through that exact four-register compatibility path. All six
+cleanup stores execute in order:200/A400/200/A350/A200/100 at native gate depths
+1/0/1/0/0/1. Three native attempts produce18 observations with unchanged guest
+CPU/stack/TCB/shadows around the host callbacks. Probe SHA-256
+`c86c437ab7d712bde9aff95e8ab87b3fb99c0435d7080ff55c8ff7322ec6bb84`.
+Whole-run **BUDGET_EXHAUSTED2**, not boot success:35561 quanta,35569000 requested,
+12273563 entries,1137952 ticks/epoch35561. Ten newer ordinary checkpoints exist.
+No errors occur during finalization. LCD remains the original logo with20480
+pixel writes; no native No-SIM/Home/SIM insertion is established.
+
+Normal resume008 loads034/progress10 and advances to GUI task6000 initialization.
+Its whole-run **FAIL1** is a separate finite clock-header caller at1565C/LR1BF83/
+SP00036A90/CPSR20000033, with native packet033C1738/output+9. Work37371quanta/
+37379000requested/12819212entries,1195872ticks/epoch37371. Two native GUI
+observer points execute; the display has not yet changed. PC16122 in034 is
+inside the original copy/initializer return, not proof of a wait loop. Neither
+bounded elapsed work nor repeated cleanup is used as boot or No-SIM acceptance.
+Summary/manifest SHA-256 `6646a356b97fb547b6f666de62ab37a9d511d00f48a05c7c6ef09d0a7bb461a3` /
+`a48cc5f367b9cd78069642e59863bdfc7ad1fd16f512fb6f0428c0c9fabe27b9`.

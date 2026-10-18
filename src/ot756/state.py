@@ -33,6 +33,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
 EXCLUDED = {'LCDController': ('_projection_cache',),
+            'CardChannelConfig': ('_restore_c30c',),
             'OT756Machine': ('_last_cpu_before', 'flash_execute'),
             'NorFlash': ('path', 'read_only', '_baseline')}
 # This is a device clock count, rather than the host captures excluded by the
@@ -148,7 +149,7 @@ _SOURCE0_ADDED_FIELDS={'mailbox_generation','mailbox_serviced','mailbox_acknowle
 
 
 def configuration_variants(machine):
-    """Three bounded schema compositions; all other options remain exact."""
+    """Existing three compositions plus one exact old four-register bank."""
     current=configuration(machine)
     if any(current.get(k)!=v for k,v in _MAILBOX_CURRENT_POLICIES.items()):return ()
     legacy=dict(current);legacy.update(_MAILBOX_OLD_POLICIES)
@@ -156,7 +157,9 @@ def configuration_variants(machine):
     del pre_card['card_channel_config_policy']
     pre_card_legacy = dict(pre_card)
     pre_card_legacy.update(_MAILBOX_OLD_POLICIES)
-    return (legacy, pre_card, pre_card_legacy)
+    old_four = dict(current)
+    old_four['card_channel_config_policy'] = 'ot756-native-card-channel-stored-bank-v1'
+    return (legacy, pre_card, pre_card_legacy, old_four)
 
 
 def _mailbox_saved_schema(manifest,*,legacy):
@@ -225,7 +228,17 @@ def _mailbox_prepare_schema(machine,manifest):
     if matched is None:raise ValueError('Unrecognized OT756 saved component configuration')
     legacy = all(matched.get(k) == v for k, v in _MAILBOX_OLD_POLICIES.items())
     _mailbox_saved_schema(manifest,legacy=legacy)
-    _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched)
+    old_four = matched.get('card_channel_config_policy') == 'ot756-native-card-channel-stored-bank-v1'
+    _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched, old_four=old_four)
+    if old_four:
+        from .card_channel_config import CardChannelConfig
+        card = machine.board.card_channel_config
+        if (type(card) is not CardChannelConfig or card.machine is not machine
+                or card.initialized is not False or card.configuration != {} or card._restore_c30c is not False):
+            raise ValueError('Legacy card-bank receipt requires a pristine replacement')
+        # The archive cannot supply this excluded host-only marker. It remains
+        # unsaveable until after_load consumes it following normal Aux validation.
+        card._restore_c30c = True
 
 
 # Missing new constructor data is admitted only for the declared pre-bank
@@ -239,7 +252,7 @@ _CARD_OLD_BOARD_FIELDS = frozenset(('machine', 'configuration', 'requested_clock
     'e2_init', 'startup_sample', 'source1_sample'))
 
 
-def _card_saved_schema(manifest, *, legacy):
+def _card_saved_schema(manifest, *, legacy, old_four=False):
     from .aux_serial_config import AuxSerialConfig, OPERATIONS, PRIMARY_SP, OUTER_SP
     graph = manifest.get('graph')
     if (type(graph) is not dict or set(graph) != {'root', 'nodes'}
@@ -323,9 +336,22 @@ def _card_saved_schema(manifest, *, legacy):
             or sum(count_refs(x.get('attrs', x.get('items')), index) for x in nodes) != 1):
         raise ValueError('Invalid OT756 card-channel component schema')
     registers = dedicated_dict(card['configuration'], card_path + [['attr', 'configuration']])
-    expected_keys = {0x0600C300, 0x0600C310, 0x0600C31C, 0x06000008} if card['initialized'] else set()
+    keys = {0x0600C300, 0x0600C310, 0x0600C31C, 0x06000008}
+    if not old_four: keys.add(0x0600C30C)
+    expected_keys = keys if card['initialized'] else set()
     if set(registers) != expected_keys:
         raise ValueError('OT756 card-channel initialization disagrees with its stored bank')
+    if old_four and card['initialized']:
+        aux_path = [['attr', 'board'], ['attr', 'aux_serial_config']]
+        aux = obj(ref(board.get('aux_serial_config')), 'ot756.aux_serial_config.AuxSerialConfig', aux_path)
+        if (set(aux) != {'machine', 'configuration', 'step', 'owner', 'retired_primary_sp', 'retired_outer_sp'}
+                or ref(aux.get('machine')) != root or type(aux['step']) is not int
+                or aux['step'] != len(OPERATIONS) or aux['owner'] is not None
+                or type(aux['retired_primary_sp']) is not int or aux['retired_primary_sp'] != PRIMARY_SP
+                or type(aux['retired_outer_sp']) is not int or aux['retired_outer_sp'] != OUTER_SP
+                or dedicated_dict(aux['configuration'], aux_path + [['attr', 'configuration']])
+                    != AuxSerialConfig.expected_configuration(len(OPERATIONS))):
+            raise ValueError('Initialized four-register bank requires the completed auxiliary snapshot')
 
 
 def prepare_memory(machine, manifest):
@@ -437,6 +463,9 @@ def after_load(machine):
     card = machine.board.card_channel_config
     if type(card) is not CardChannelConfig or card.machine is not machine:
         raise ValueError('OT756 live card-channel configuration ownership mismatch')
+    # Restore only the new register default after the original Aux validator;
+    # the saved four live values and all guest CPU/memory/time remain untouched.
+    card._complete_legacy_restore()
     card.validate_state()
     if machine.board.e2_init.machine is not machine or machine.board.startup_sample.machine is not machine:
         raise ValueError('OT756 platform-service ownership mismatch')

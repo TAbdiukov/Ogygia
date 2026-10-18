@@ -21,7 +21,7 @@ from test_ot756_aux_serial_config import seed, stop
 
 CARD = 'ot756.card_channel_config.CardChannelConfig'
 CARD_KEY = 'card_channel_config_policy'
-REGS = (0x0600C300, 0x0600C310, 0x0600C31C, 0x06000008)
+REGS = (0x0600C300, 0x0600C30C, 0x0600C310, 0x0600C31C, 0x06000008)
 
 
 def object_node(graph, name):
