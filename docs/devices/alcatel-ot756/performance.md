@@ -172,6 +172,26 @@ native No-SIM rendering or Home requires its own original-firmware evidence.
 
 ## Evidence and ownership
 
+The later200-opportunity restored comparison015/016 measures host function
+costs inside ordinary `Machine.run` only. The unprofiled and cProfile runs have
+exactly equal full saved graphs, banked CPU/CP15, all11 blob members and work/
+time at53286Q/14878256entries/1705152ticks. Only archive creation time differs.
+The ignored equivalence report SHA-256 is
+`b1f9943ead1dd5f18b825df11cb5719ff441df3289657d1a3309776ea8d31887`.
+This is instrumentation equivalence, not a benchmark or a boot pass.
+
+In that profiled sample, repeated source1 structure validation accounts for
+2.337 cumulative seconds of the5.057-second ordinary run; its RAM extent
+predicate executes103082 times. Queued-timer structure validation also costs
+0.751 cumulative seconds. These overlapping costs must not be summed as
+independent percentages. Guard validation is a measured host hotspot;
+physical timer misconfiguration and LCD FPS do not follow. The LCD equality
+and RGB projection caches and NOR bulk ARRAY copy path already exist.
+No timing policy or guest work was changed for this measurement. Native013/
+014's advancing voice-reference searches explain repeated copy imports;
+neither the mailbox summary's zero reply count nor the unchanged logo proves
+an external-device wait.
+
 The implementations are [the model instruction hook](../../../src/ot756/machine.py),
 [LCD controller](../../../src/ot756/lcd.py) and
 [state adapter](../../../src/ot756/state.py). The performance-specific checks are

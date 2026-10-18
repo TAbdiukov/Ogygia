@@ -33,7 +33,7 @@ from .platform_services import E2Initialization, StartupSample
 from .pwm import PwmConfig
 from .serial_fifo import SerialFIFO
 from .timers import Timers
-from . import e000_config, pin810_config
+from . import e000_config, pin810_config, card_pin_mode
 
 # Binary reset 03C005AC..03C007C4 writes these halfword registers. Their
 # downstream physical effects remain unknown; none is readable by default.
@@ -214,6 +214,8 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if card_pin_mode.owns_site(self.machine,address):
+            return card_pin_mode.read(self.machine,address,width)
         if pin810_config.owns_site(self.machine,address):
             return pin810_config.read(self.machine,address,width)
         if self.property_word.handles(address):
@@ -357,6 +359,8 @@ class Board:
 
     def write(self, address, width, value):
         self._record('write', address, width, value)
+        if card_pin_mode.owns_site(self.machine,address):
+            return card_pin_mode.write(self.machine,address,width,value)
         if e000_config.owns_site(self.machine,address):
             return e000_config.write(self.machine,address,width,value)
         if pin810_config.owns_site(self.machine,address):

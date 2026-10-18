@@ -190,3 +190,86 @@ inside the original copy/initializer return, not proof of a wait loop. Neither
 bounded elapsed work nor repeated cleanup is used as boot or No-SIM acceptance.
 Summary/manifest SHA-256 `6646a356b97fb547b6f666de62ab37a9d511d00f48a05c7c6ef09d0a7bb461a3` /
 `a48cc5f367b9cd78069642e59863bdfc7ad1fd16f512fb6f0428c0c9fabe27b9`.
+
+## Native idempotent PIN81C setter
+
+**CONFIRMED — original instructions, passive capture and native continuation:**
+the status handler copies native channel0/status7, then calls B44B44 before
+examining the status. This is a configuration setter, not a presence query.
+AtB44B4A it reads0600081C, clears bit3, shifts argument1 by3, ORs and writes
+8 back atB44B66. Incoming R3=700 is overwritten; it is not a presence mask.
+The completed Aux29 snapshot already stores8, and no later changed PIN write
+is admitted. Original arguments, mask/shift/store and returnB43324 remain guest
+instructions. Probe037 SHA-256
+`251adcdbae689c4926f72c74818567f7571c56abfffddc8f43185eadfc2dc85d`
+confirms task1007/gate0/SP0314C1A8/LR03B43325 and the five initialized returns,
+with CPU, stack, TCB and sampled fields unchanged.
+
+The [stateless pair](../../../src/ot756/card_pin_mode.py) uses policy
+`ot756-native-channel0-pin81c-idempotent8-v1`. Exact image/code/literal, original
+read/write registers, mode, task/profile, sparse callers, typed Aux29 snapshot,
+consumed copied channel0 and current Board transaction lease are required.
+Read8/write8 changes no backing or old snapshot. Other arguments/selectors,
+non-idempotent stores and the separate bit3 getter remain strict. No card status,
+presence, voltage, IRQ, completion or physical insertion effect is supplied.
+The preserved configuration baseline remains **virtual policy**.
+
+`card-pin-mode-focused-002` passes **72/0/0/0**: new PIN9, oldAux62 and registry1.
+Four actual pre/post read/store archives continue returned replacements; negative
+code/frame/argument checks and a consumed-channel-only spy prevent reading the
+future copied status, upstream slot or uninitialized fields. The fixture declares
+its callback ancestry and input; it stops before native status handling, not at
+boot. Console/host times42.90/43.6772165 seconds.
+Unchanged executable fingerprint `a351697b0cacf21476f6374ac697f84c9b5535b110604b6bf020620e992927be`;
+report SHA-256 `961f00f8a2cd6503badb3e7af68c5516f6b0bba264d1d8338e42f50a42c631b3`.
+Selection001 collected zero tests: a frozen draft hash changed during promotion,
+so the hash guard stopped before Board/fixture installation. It is preserved;
+selection002 validates the completed exact promotion.
+
+Normal resume011 loads037/progress2 and completes the native idempotent PIN
+pair/status handling. Whole **FAIL1** is then CLOCK8 read06000008 at03B42AEC,
+LR03B42B79/SP0314C180/CPSR33, task1007. This native manager RMW clears bit15;
+it needs a separate live-bank caller contract. Work38088Q/38096000requested/
+12955928entries,1218816ticks/epoch38088. Probe038 corroborates the new gate0
+caller without guest repair (SHA-256
+`bc803082821fc829be2d27be400312d843a38fee114c8c79d49f0bead9dcb61b`).
+No No-SIM/Home/new LCD or insertion is established; full regression stays deferred.
+
+## Terminal clock clear and command pulse
+
+**CONFIRMED — binary, passive boundary and restored native continuation:**
+task1007's terminal manager reads CLOCK8 atB42AEC and writes its original
+clear-bit15 result atB42AF2. The live bank changes8000 to0; this is stored
+configuration, not a physical clock-disable model. Probe038 owns the exact
+seven initialized returns, gate0, LR B42B79 and SP=end−E8.
+`card-clock-clear-focused-001` passes **26/0/0/0** (clock7, bank10, PIN9),
+24.49 console /25.5116906 host seconds, unchanged fingerprint
+`70049ab5082cd533e9ab2f54a995376386d9eeea0f6c67e265af3d2240935f3a`.
+Report SHA-256 `305dfcebc878e1e08f3a33c1d3e82d70d14e3fa1fb4b25db20255395c3b41c39`.
+
+Normal012 passes that RMW, then stops at the original BASE0100 command at
+BB953E, LR B44B97/SP0314C180/CPSR33. Probe039 observes its native gate1 and
+nine initialized frame words without repair (SHA-256
+`c22773b3065b0772b189529e494a1827131d61a9dea780ead87119bb51448c94`).
+The existing stateless pulse policy now observes only this additional exact
+store. Native PUSH, gate, store, counter delay, release and POP execute.
+No power transition, time advance, status, IRQ or card-presence effect is added;
+the physical command remains **UNKNOWN**, command observation **virtual policy**.
+
+`card-terminal-pulse-focused-001` passes **87/0/0/0**: terminal5, prefix15,
+cleanup8, cold-power52 and clock7. Controlled original fragments and actual
+pre/post-store replacement archives are separate from native boot evidence.
+Console/host times32.46/33.5147310 seconds; unchanged fingerprint
+`65732377a5d3b465b81c6a17209e5513e56660923cd269e3c329e7a4402746b3`.
+Report SHA-256 `22632e28b8548b94f80e554b17479422cbe1d302a9b1118f76ff15c437279c59`.
+
+Normal013 passes the terminal pulse and normal014 continues another10000
+ordinary opportunities. Both end **BUDGET_EXHAUSTED2**, without an unsupported
+access or finalization error. Latest014 work is53086Q/53094000requested/
+14855419 entries,1698752 raw ticks/epoch53086. Native task5001 is scanning
+real directory records for voice-reference initialization; sampled paths advance.
+The77-record catalogue copies match their sources. GUI6000 is suspended in
+native wake/dispatch handoff to that higher-priority worker, not a demonstrated
+DSP-reply wait. The inner WID loop has50 probes; the complete outer-work bound
+is still under investigation. No resource result or GUI screen is synthesized.
+LCD remains20480 original logo writes; No-SIM/Home/insertion remain unobserved.

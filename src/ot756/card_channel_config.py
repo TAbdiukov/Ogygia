@@ -1,4 +1,4 @@
-"""Native C300 configuration/reset/activation/cleanup register bank; physical role unknown.
+"""Native card-channel configuration and clock-clear register bank; physical role unknown.
 
 Seed once from the completed auxiliary initializer's immutable scalar snapshot.
 Original helpers compute every store and the CLOCK8 read/mask/store. This bank
@@ -14,8 +14,11 @@ STACK,SIZE,ENTRY=0x0314BC28,0x640,0x03B3D6A1
 CONFIG_SP,RESET_SP=STACK+SIZE-0x104,STACK+SIZE-0x100
 ACTIVATE_SP=STACK+SIZE-0xB8
 CLEANUP_SP,NESTED_SP=STACK+SIZE-0xD0,STACK+SIZE-0xE0
+CLOCK_CLEAR_SP=STACK+SIZE-0xE8
 # kind, address, liveLR, SP, address-base register/value, source register
 OPERATIONS={
+    0x03B42AEC:('read',CLOCK8,0x03B42B79,CLOCK_CLEAR_SP,0,0x06000000,None),
+    0x03B42AF2:('write',CLOCK8,0x03B42B79,CLOCK_CLEAR_SP,0,0x06000000,1),
     0x03BB962E:('write',C30C,0x03BB9C01,CLEANUP_SP,1,C300,0),
     0x03BB95DC:('write',C300,0x03BB9C01,NESTED_SP,3,C300,0),
     0x03BB95EE:('write',C30C,0x03BB9C01,NESTED_SP,3,C300,0),
@@ -32,7 +35,8 @@ OPERATIONS={
     0x03BB94E2:('write',CLOCK8,0x03BB9C01,RESET_SP,1,0x06000000,0),
     0x03BB94FC:('write',C31C,0x03BB9C01,RESET_SP,4,C300,0),
 }
-CODE=((0x03BB9764,8),(0x03BB9602,0x36),(0x03BB9572,0x90),(0x03B45410,0x50),
+CODE=((0x03B42AB8,0x3E),(0x03B42AF6,0x84),(0x03B42DD4,0x18),
+      (0x03B4328A,0xD2),(0x03BB9764,8),(0x03BB9602,0x36),(0x03BB9572,0x90),(0x03B45410,0x50),
       (0x03B45564,0x40),(0x03B456E0,8),
       (0x03BB9500,0x18),(0x03B454DE,0x1A),(0x03B456E0,4),
       (0x03B7C828,0xE),(0x03B6AD7C,6),(0x123F0,0x10),(0x1B24C,8),
@@ -148,7 +152,9 @@ class CardChannelConfig:
                 or not 0x1A3C<=tcb<0x26BC or (tcb-0x1A3C)%0x40 or m.read(0x2D35,1)!=b'\0'):
             self._fail('initialized current TCB outside native IRQ')
         lib._ram(tcb,0x40,'card-bank current TCB');lib._ram(STACK,SIZE,'card-bank native task1007 stack')
-        words={CONFIG_SP:((0,0),(0x10,0x03B46241),(0x20,0x03B453CD)),
+        words={CLOCK_CLEAR_SP:((0xC,0x03B42B79),(0x24,0x03B4335B),(0x44,0x03B7C835),
+                              (0x4C,0x1B251),(0x64,0x1B37B),(0x7C,0x03B5D6B5),(0x84,0x03B3D7E3)),
+               CONFIG_SP:((0,0),(0x10,0x03B46241),(0x20,0x03B453CD)),
                RESET_SP:((0,0),(0xC,0x03B46247),(0x1C,0x03B453CD)),
                ACTIVATE_SP:((0x14,0x03B7C835),(0x1C,0x1B251),(0x34,0x1B37B),
                             (0x4C,0x03B5D6B5),(0x54,0x03B3D7E3)),
@@ -179,4 +185,4 @@ class CardChannelConfig:
 
     def summary(self):
         return dict(policy=POLICY,initialized=self.initialized,configuration=dict(self.configuration),
-                    coverage='native configuration/reset/activation/cleanup halfwords only; no status, FIFO, IRQ or SIM result')
+                    coverage='native configuration/reset/activation/cleanup and clock-clear halfwords only; no status, FIFO, IRQ or SIM result')

@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. Restored002 completes both mailbox TX publications and independent ready ACK; common CP14 output leaf passes67 selected checks. Card-prefix selection passes68; focused bank/state165 passes; restored006 executes configuration/reset and returns, cleanup122 passes; restored034 executes three native cleanup attempts, GUI header ABI52 passes; restored010 passes both observed GUI call depths and reaches native status7 processing before a distinct pin-configuration RMW guard atB44B4A. No No-SIM/Home, SIM insertion, new pixels or complete boot. See [card-channel boundary](card-channel.md); historical failures remain below. |
+| M4 | PARTIAL | Native logo remains the latest display result. Restored002 completes both mailbox TX publications and independent ready ACK; common CP14 output leaf passes67 selected checks. Card-prefix selection passes68; focused bank/state165 passes; restored006 executes configuration/reset and returns, cleanup122 passes; restored034 executes three native cleanup attempts, GUI header ABI52 passes; restored010 passes both observed GUI call depths and reaches native status7 processing PIN setter72, CLOCK clear26 and terminal pulse87 pass separate focused selections; native013/014 continue directory initialization without an unsupported access, both BUDGET_EXHAUSTED2. No No-SIM/Home, SIM insertion, new pixels or complete boot. See [card-channel boundary](card-channel.md); historical failures remain below. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -43,13 +43,25 @@ owned bus boundaries. Cleanup selection122 has zero failures/errors/skips.
 The bounded GUI6000 header ABI then passes52 at
 ad305fc3c9ada9abea0f1570e324c15bc7890f1fc18b6ad6dcf0ae8f0861bdb5,
 including both passive native call depths and full replacement-archive cases.
-Normal010 continues036/progress4 through those reads and reaches native copied
-status7 processing. WholeFAIL1 is a distinct pin-configuration RMW read0600081C
-at03B44B4A/LR03B43325/SP0314C1A8/CPSR60000033. Probe037 captures that ordinary
-task1007/gate0 boundary without guest repair. LCD remains the logo; no No-SIM/
-Home or insertion is claimed. Existing G1 failures are retained; G2/G3 NOT_RUN,
-full regression user-deferred. Existing-device native firmware regression and
-current packaging are NOT_RUN in this batch.
+Normal010 continues036/progress4 through those reads into native copiedstatus7.
+The idempotent PIN81C setter passes72 focused checks. The terminal CLOCK8
+clear has26 and the terminal command pulse87, each a separate overlapping
+selection. Normal013 passes those boundaries; normal014 continues native
+voice-reference directory initialization to53086Q/14855419entries. Both end
+BUDGET_EXHAUSTED2, without an unsupported access or finalization error.
+The current tested executable fingerprint is
+65732377a5d3b465b81c6a17209e5513e56660923cd269e3c329e7a4402746b3.
+Sampled paths advance and copied catalogue records match their native sources.
+GUI6000 is suspended in native wake/dispatch handoff to the higher-priority
+worker; a missing mailbox reply is not demonstrated as its blocker.
+Normal017 then advances to60630Q/15685730entries and stops at a new strict
+fill-import caller guard: veneer10E9A, original caller03E83230, LR03E83235,
+SP0315BFFC/CPSR33, destination032FC408/byte0/count38h. Static instructions
+identify an alternate canonical bridge at03EA5748; its bounded runtime
+contract is not enabled in this tested tree. Whole017 is FAIL1, not boot PASS.
+LCD remains the logo; no No-SIM/Home/insertion is claimed. Existing G1 failures
+are retained; G2/G3 NOT_RUN, full regression user-deferred. Existing-device native
+firmware regression and current packaging are NOT_RUN in this batch.
 
 ## Historical bounded continuation and timer V2 checkpoint
 
