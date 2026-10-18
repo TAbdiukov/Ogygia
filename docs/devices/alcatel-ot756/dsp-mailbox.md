@@ -608,3 +608,28 @@ The roster is12 second-transaction,14 RX,10 state,31 TXready,37 Source0,
 these reports are not additive. See the [second-transaction fixtures](../../../tests/test_ot756_dsp_mailbox_second_transaction.py),
 [RX fixtures](../../../tests/test_ot756_dsp_mailbox_rx.py) and [evidence ledger](evidence-ledger.json).
 This is selected validation, not full regression or No-SIM/Home/insertion acceptance.
+
+## Third native transmission
+
+**CONFIRMED — binary/native032:** the original1928 timer handler calls
+B27D1E in mode192A. Its table/shadow stores and B2BEF6 builder enqueue
+035E/0300/0000 atRING+A. Native TXready3, bank copy/readback, header0305,
+wire6, strobe0101 and final ACK execute. At the TX copy liveR6 is2; its saved
+parent register remains0. Original code retains countdown2/flag08 and schedules
+192A; no third reply or extra status1 event is supplied. Physical DSP behavior
+remains UNKNOWN. Fields/profile/policy identity are unchanged.
+
+The third scope pins task1007/TCB1F7C/SP0314C168, three initialized saved
+returns, six original payload bytes and exact allocated queue/cursors/count.
+Native032 restores031p5 normally, retains both earlier RX journals and completes
+24 more NOR operations before a separate writer-parent stop. Whole032 is FAIL1,
+not boot completion. See the [single startup look-ahead](startup-lookahead.md).
+
+Selected `mailbox-third-tx-focused-002` passes **63/0/0/0** in54.88 console /
+55.6092320 host seconds:14 new native fragment/archive/negative cases,12 second
+transaction and37 Source0 cases. The unchanged tested fingerprint is
+`b959780067d32aee3428bedb255846e876ac87cb4d778e9f632ee85963a5eced`.
+This overlaps previous selections. The initial one-case fixture used mode1929;
+the corrected original AFD2 entry selects192A and passes the complete14.
+Native032 predates the new fixture; its production sources are unchanged.
+Full regression remains deferred. No-SIM/Home and SIM insertion remain unproved.

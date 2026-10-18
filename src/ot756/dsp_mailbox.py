@@ -1,4 +1,4 @@
-"""Native resource TX and two bounded selector/A8 receive transactions.
+"""Native resource TX, three bounded TXready drains and two A8 replies.
 
 The first supported request publishes the original 045D resource-pointer
 packet. Native bank readback, software-ring stores, header and strobe execute.
@@ -14,6 +14,8 @@ HEADER,WINDOW,CONTROL,MAX_WORDS=0x06003800,0x06003804,0x06004000,127
 PACKET=(0x045D,4,0x03BE,0xB000)
 SELECTOR_PACKET=(0x012B,0x027C,0xFF06)
 SECOND_SELECTOR_PACKET=(0x027C,0xFF06)
+THIRD_SELECTOR_PACKET=(0x035E,0x0300,0x0000)
+PUBLICATION_WIRE=(0,1,2,4,6)
 SECOND_SELECTOR_STACK,SECOND_SELECTOR_SP,SECOND_SELECTOR_TCB=0x0314BC28,0x0314C180,0x1F7C
 RING,META,GATE,TRIGGER_PC=0x03166B30,0x03166E28,0x06004008,0x03B725F6
 SELECTOR_SP,SELECTOR_STACK,SELECTOR_TCB=0x0314FDB8,0x0314FA78,0x1AFC
@@ -22,7 +24,9 @@ SELECTOR_CATALOG={
  1:dict(packet=SELECTOR_PACKET,source=0x03166B30,commands=2,before=1,publication=2,
         stack=SELECTOR_STACK,sp=SELECTOR_SP),
  2:dict(packet=SECOND_SELECTOR_PACKET,source=0x03166B36,commands=1,before=3,publication=3,
-        stack=SECOND_SELECTOR_STACK,sp=SECOND_SELECTOR_SP)}
+        stack=SECOND_SELECTOR_STACK,sp=SECOND_SELECTOR_SP),
+ 3:dict(packet=THIRD_SELECTOR_PACKET,source=0x03166B3A,commands=1,before=5,publication=4,
+        stack=SECOND_SELECTOR_STACK,sp=0x0314C168)}
 SOURCE,QUEUE,VM=0x03298292,0x0329B0AC,0x0329B7EC
 MEC,COMMANDS,SEQUENCE=0x03166AEC,0x03167ACD,0x03167ACC
 STACK,SIZE,ENTRY=0x0314C524,0x3E8,0x03B476DD
@@ -80,7 +84,7 @@ class DspMailbox:
 
     def _selector_spec(self,generation):
         if type(generation) is not int or generation not in SELECTOR_CATALOG:
-            self._fail('only two native selector transactions are supported')
+            self._fail('only three finite native TXready transactions are supported')
         return SELECTOR_CATALOG[generation]
 
     def _selector_generation(self):
@@ -120,13 +124,15 @@ class DspMailbox:
         c._structure();c._clock();c._code();c._setup()
         generation=self.ready_generation+1;spec=self._selector_spec(generation)
         if (self.phase!='published' or self.published!=spec['publication']-1
-                or self.sequence!=(1 if generation==1 else 2) or self.ready_serviced!=generation-1
+                or self.sequence!=PUBLICATION_WIRE[spec['publication']-1] or self.ready_serviced!=generation-1
                 or self.ready_trigger is not None or self.ready_event is not None
                 or type(s) is not Source0TimerIRQ or s.machine is not m or s.phase!='idle' or s.handler is not None
                 or c.handler is not None or type(c.arm) is not dict
                 or self._byte(SEQUENCE)!=spec['before']
-                or generation==2 and (self.rx_serviced!=1 or self.rx_phase!='retired'
-                    or self._byte(0x5038)!=1 or self._byte(0x031697CE)!=6 or self._byte(0x031697CF)!=0)):
+                or generation>1 and (self.rx_serviced!=generation-1 or self.rx_phase!='retired'
+                    or self._byte(0x5038)!=(1 if generation==2 else 0)
+                    or self._byte(0x031697CE)!=6
+                    or self._byte(0x031697CF)!=(0 if generation==2 else 1))):
             self._fail('selector trigger requires its prior native publication/ACK and idle owners')
         self._ready_queue(generation=generation)
         trigger=dict(generation=generation,tcb=self._word(0x2D30),sp=m.cpu.reg(13),lr=m.cpu.reg(14),
@@ -295,7 +301,7 @@ class DspMailbox:
                 or value!=packet[index]):self._fail('ordered native TX bank word/value')
         if selector:
             if ((cpu.reg(0),cpu.reg(1),cpu.reg(2),cpu.reg(3),cpu.reg(4),cpu.reg(5),cpu.reg(6),cpu.reg(7))!=
-                    (address,spec['source']+2*(index+1),n-1-index,value,n,WINDOW,0,RING+0x300)
+                    (address,spec['source']+2*(index+1),n-1-index,value,n,WINDOW,2 if s.mailbox_generation==3 else 0,RING+0x300)
                     or (self._byte(MEC),self._byte(COMMANDS))!=(0,spec['commands'])
                     or tuple(self._word(META+o) for o in (0,4,8,12))!=(spec['source']+2*n,spec['source'],spec['source']+2*n,META)
                     or self.machine.read(META+16,2)!=b'\0\0'):
@@ -392,7 +398,7 @@ class DspMailbox:
         expected_sequence=self._tx_before()
         previous_publications=self._selector_spec(s.mailbox_generation)['publication']-1 if s.kind=='mailbox-tx' else 0
         if (self.phase!='header' or value!=(0x100|commands) or self.header!=((n<<8)|expected_sequence)
-                or self.sequence!=(0,1,2)[previous_publications] or self.published!=previous_publications
+                or self.sequence!=PUBLICATION_WIRE[previous_publications] or self.published!=previous_publications
                 or (cpu.reg(0),cpu.reg(1),cpu.reg(2),cpu.reg(6))!=(value,0x100,CONTROL,1)
                 or (self._byte(MEC),self._byte(COMMANDS),self._byte(SEQUENCE))!=(n,commands,expected_sequence+1)):
             self._fail('original publish strobe/count/header/sequence')
@@ -932,7 +938,7 @@ class DspMailbox:
 
     def _ready_structure(self):
         c=self.machine.board.frame_clock
-        if (not integer(self.ready_generation,high=2) or not integer(self.ready_serviced,high=self.ready_generation)
+        if (not integer(self.ready_generation,high=3) or not integer(self.ready_serviced,high=self.ready_generation)
                 or self.ready_generation-self.ready_serviced>1
                 or type(self.ready_history) is not deque or self.ready_history.maxlen!=32
                 or len(self.ready_history)!=self.ready_serviced
@@ -952,8 +958,9 @@ class DspMailbox:
                     or not 0<t['epoch']<=t['ticks'] or t['instruction_entries']>self.machine.instruction_entries
                     or self.published<spec['publication']-1
                     or t['ticks']<prior['published_ticks'] or t['epoch']<prior['published_epoch']
-                    or self.ready_generation==2 and (self.rx_serviced<1
-                        or t['ticks']<self.rx_history[0]['retired_ticks'] or t['epoch']<self.rx_history[0]['retired_epoch'])):
+                    or self.ready_generation>1 and (self.rx_serviced<self.ready_generation-1
+                        or t['ticks']<self.rx_history[self.ready_generation-2]['retired_ticks']
+                        or t['epoch']<self.rx_history[self.ready_generation-2]['retired_epoch'])):
                 raise ValueError('Invalid scalar native F6 trigger')
             if self.ready_event is not None:
                 e=self.ready_event
@@ -982,9 +989,9 @@ class DspMailbox:
                     or p['first_ticks']<=r['trigger_ticks'] or p['first_epoch']<=r['trigger_epoch']
                     or r['trigger_ticks']<self.history[spec['publication']-2]['published_ticks']
                     or r['trigger_epoch']<self.history[spec['publication']-2]['published_epoch']
-                    or index==2 and (self.rx_serviced<1
-                        or r['trigger_ticks']<self.rx_history[0]['retired_ticks']
-                        or r['trigger_epoch']<self.rx_history[0]['retired_epoch'])):
+                    or index>1 and (self.rx_serviced<index-1
+                        or r['trigger_ticks']<self.rx_history[index-2]['retired_ticks']
+                        or r['trigger_epoch']<self.rx_history[index-2]['retired_epoch'])):
                 raise ValueError('Invalid retired scalar TXready acknowledgement')
         if self.ready_serviced:
             peer=self.machine.board.source0_timer
@@ -998,8 +1005,8 @@ class DspMailbox:
                 'rx_generation','rx_serviced','rx_phase','rx_trigger','rx_event','rx_owner','rx_cursor','rx_receipt','rx_history'}
         if (set(vars(self))!=fields or type(self.phase) is not str
                 or self.phase not in ('idle','staging','staged','readback','header','published')
-                or type(self.staged) is not dict or not integer(self.published,high=3)
-                or not integer(self.sequence,high=4) or self.sequence!=(0,1,2,4)[self.published]
+                or type(self.staged) is not dict or not integer(self.published,high=4)
+                or not integer(self.sequence,high=6) or self.sequence!=PUBLICATION_WIRE[self.published]
                 or type(self.history) is not deque or self.history.maxlen!=32 or len(self.history)!=self.published
                 or (self.owner is not None)!=(self.phase not in ('idle','published'))):
             raise ValueError('Invalid OT756 DSP mailbox phase/counters')
@@ -1012,7 +1019,7 @@ class DspMailbox:
         if (any(type(k) is not int or not 0<=k<n or not integer(v,high=0xFFFF) or v!=packet[k] for k,v in self.staged.items())
                 or set(self.staged)!=set(range(len(self.staged))) or not integer(self.read_cursor,high=n)
                 or self.phase=='idle' and (self.published or self.staged or self.read_cursor or self.header is not None or self.control is not None or self.receipt is not None)
-                or self.phase=='published' and self.published not in (1,2,3)
+                or self.phase=='published' and self.published not in (1,2,3,4)
                 or self.phase=='staging' and not 1<=len(self.staged)<n
                 or self.phase in ('staged','readback','header','published') and len(self.staged)!=n
                 or self.phase in ('idle','staging','staged') and self.read_cursor
@@ -1150,7 +1157,7 @@ class DspMailbox:
             rx_generation=self.rx_generation,rx_serviced=self.rx_serviced,rx_phase=self.rx_phase,
             rx_cursor=self.rx_cursor,rx_trigger=deepcopy(self.rx_trigger),rx_event=deepcopy(self.rx_event),
             rx_owner=deepcopy(self.rx_owner),rx_history=deepcopy(list(self.rx_history)),
-            scope='original045D TX and two owned selector TXready/A8 transactions; native copy/ACK/parser; physical DSP execution UNKNOWN')
+            scope='original045D TX, three finite TXready publications and two A8 replies; native035E countdown unchanged; physical DSP execution UNKNOWN')
 
     def _trace(self,event,**fields):
         c=self.machine.board.frame_clock

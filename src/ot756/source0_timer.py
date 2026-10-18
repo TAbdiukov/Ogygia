@@ -123,7 +123,7 @@ class Source0TimerIRQ:
         if (type(peer) is not DspMailbox or peer.machine is not self.machine
                 or self.machine.board.machine is not self.machine
                 or any(not self._int(getattr(peer,k,None)) for k in ('ready_generation','ready_serviced'))
-                or not 0<=peer.ready_serviced<=peer.ready_generation<=2
+                or not 0<=peer.ready_serviced<=peer.ready_generation<=3
                 or any(not self._int(getattr(peer,k,None)) for k in ('rx_generation','rx_serviced'))
                 or not 0<=peer.rx_serviced<=peer.rx_generation<=2):
             self._fail('foreign or invalid independent mailbox-ready owner')
@@ -561,7 +561,7 @@ class Source0TimerIRQ:
                 or self.serviced>self.generation or self.counter_serviced>self.counter_generation
                 or self.counter_acknowledged_generation>self.counter_generation
                 or (self.counter_acknowledged_generation==0)!=(self.counter_serviced==0)
-                or not 0<=self.mailbox_serviced<=self.mailbox_generation<=2
+                or not 0<=self.mailbox_serviced<=self.mailbox_generation<=3
                 or self.mailbox_acknowledged_generation>self.mailbox_generation
                 or (self.mailbox_acknowledged_generation==0)!=(self.mailbox_serviced==0)
                 or not 0<=self.rx_serviced<=self.rx_generation<=2
@@ -578,7 +578,7 @@ class Source0TimerIRQ:
                 or (self.handler is not None) != (self.phase in ('ack-pending','ack-ready'))
                 or (self.inputs is not None) != (self.handler is not None)
                 or (self.ack is not None) != (self.phase == 'ack-pending')): self._fail('invalid source0 typed phase structure')
-        # These two catalogued transport generations are sequential. Their
+        # The three TXready and two RX catalogue generations are sequential. Their
         # completed count is the stable last ACK; selected generation2 may be
         # active while generation1 remains the last completed transaction.
         mailbox=self._mailbox()
