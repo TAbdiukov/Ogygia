@@ -5,7 +5,13 @@ Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
 logo remains the only established display surface. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
-The latest [finite task5000 header caller](startup-task-config.md#finite-task5000-header-field-caller)
+Latest009 passes the [four guarded CP14 marker writes](debug-channel.md)
+after21 selected checks PASS at32e9dfa6… . WholeFAIL1 is the next, unimplemented
+native stream caller atFC967C/LRFC9543/SP3154AC0 in ARM/SVC. Original status
+polls/interworking/returns execute, and the exception timestamp guard remains
+unchanged. No new LCD or No-SIM screen follows.
+
+The preceding [finite task5000 header caller](startup-task-config.md#finite-task5000-header-field-caller)
 passes32 selected cases at5845c693… . Its original descriptor/4018 direct
 allocation proof preserves023's three prior-annotation mismatches. Same-tree
 resume008 passes the5000 header route but wholeFAIL1 is timestampB72062/
@@ -13,8 +19,8 @@ LRB5CF41/SP315F510/CPSRBB, in Thumb/UND rather than the admitted SVC context.
 Cause was UNKNOWN at008 closure. Later same-tree exception tracing records
 vector4 at the originalARM CP14 debug-data writeFC967C after valid Thumb
 interworking; it is an unimplemented coprocessor transfer, not evidence of a
-native task fatal condition. No assist or new timestamp input is implemented
-and the guard stays strict. No new LCD/No-SIM/Home/M4/G1 follows.
+native task fatal condition. No assist or new timestamp input was implemented
+at that stage. The timestamp guard stays strict; no new LCD/No-SIM/Home/M4/G1 follows.
 
 The preceding [finite task1008 header route](startup-task-config.md#finite-task1008-header-field-caller)
 passes24 selected checks on496d80a0… . Same-tree resume007 proceeds past its

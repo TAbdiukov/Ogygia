@@ -17,6 +17,7 @@ from .rom_library import RomLibrary
 from .nor_byte_tail import NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
+from . import debug_channel
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -175,6 +176,11 @@ class OT756Machine(CoreMachine):
                 self.pending = ('remap', None)
             uc.emu_stop()
             return
+        if address == debug_channel.SITE:
+            prepared = debug_channel.prepare(self, address, width)
+            self.pending = ('debug_channel', prepared)
+            uc.emu_stop()
+            return
         if address == NOR_PROPERTY_SITE:
             prepared = self.nor_property.prepare(address, width)
             if prepared is not None:
@@ -291,6 +297,9 @@ class OT756Machine(CoreMachine):
                 if kind == 'rom_hle':
                     self.rom_library.apply(value)
                     continue
+                if kind == 'debug_channel':
+                    debug_channel.apply(self, value)
+                    continue
                 if kind == 'nor_byte_tail':
                     self.nor_byte_tail.apply(value)
                     continue
@@ -339,6 +348,8 @@ class OT756Machine(CoreMachine):
                     source0_timer=self.board.source0_timer.summary(),
                     frame_power=self.board.frame_power.summary(),
                     rom_library=self.rom_library.summary(),
+                    debug_channel=dict(policy=debug_channel.POLICY, stateless=True,
+                        scope='four guarded native initializer writes; virtual immediate drain; no RX'),
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     nor_property=self.nor_property.summary(),
                     serial_fifo=self.board.serial.summary(),

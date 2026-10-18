@@ -112,7 +112,7 @@ def configuration(machine):
 
 def before_save(machine):
     machine.flash_execute.assert_clean()
-    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property'):
+    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
 
 
@@ -140,6 +140,8 @@ def after_load(machine):
     from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE
     if machine.pending and machine.pending[0] in ('nor_execute_retry', 'nor_byte_tail', 'nor_property'):
         raise ValueError('OT756 archive contains unfinished host NOR work')
+    if machine.pending and machine.pending[0] == 'debug_channel':
+        raise ValueError('OT756 archive contains unfinished host debug-channel work')
     if (type(machine.milestones) is not dict or set(machine.milestones) - set(MILESTONES)
             or any(value is not True for value in machine.milestones.values())):
         raise ValueError('Invalid OT756 saved milestones')

@@ -26,6 +26,11 @@ menus, animation/gameplay and durable native settings remain unproved. A native
 No-SIM screen is an authorized partial criterion and has not yet been observed.
 The historical captures and exact validation scopes are in [status](status.md).
 
+The guarded [CP14 debug initializer](debug-channel.md) has21 selected checks
+passing. Restored continuation009 sends its four native marker words, then
+stops at a distinct unimplemented debug-stream caller. Mailbox RX replies and
+No-SIM/SIM insertion remain unimplemented.
+
 The optional [task1008 query-status input](task-query-status.md) now admits
 exactly two E0 wire replies; default `null` preserves the negative route.
 Initial19PASS/1FAIL, repaired4 archive passes, retained51 and registry5 retain
