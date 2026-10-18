@@ -17,6 +17,7 @@ from hashlib import sha256
 
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
+from phoneemu.memory import MemoryRegion
 from .firmware import IMAGE_SHA256
 
 POLICY = 'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v1'
@@ -40,6 +41,19 @@ BOOTSTRAP_SPANS = (
     (0x03B800F0, 0xB800F0, 0x68),         # Original bootstrap TCB constructor.
     (0x3260, 0xFEFFB4, 4),                 # Only the consumed fixed size cell.
 )
+
+
+# Immutable validation grammar; no cached guest data or saved instance fields.
+_STRUCTURE_FIELDS = frozenset(('machine','firmware','last_ticks','last_epoch','phase','arm','next_due',
+    'generation','frames','coalesced','serviced','handler','ack','history'))
+_ARM_FIELDS = frozenset(('retired_sp','control','gate','ticks','epoch'))
+_ACK_FIELDS = frozenset(('generation','started_ticks','started_epoch','due_ticks'))
+_HANDLER_FIELDS = frozenset(('generation','sp','frame','tcb','stack_kind','stack_base','stack_size',
+    'interrupted_sp','interrupted_frame','read_ticks','read_epoch'))
+_HANDLER_INTEGERS = tuple(sorted(_HANDLER_FIELDS-{'frame','interrupted_frame','stack_kind'}))
+_HISTORY_FIELDS = frozenset(('generation','tcb','stack_kind','stack_base','stack_size','interrupted_sp','sp',
+    'first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'))
+_HISTORY_INTEGERS = tuple(sorted(_HISTORY_FIELDS-{'stack_kind'}))
 
 
 class Source1PeriodicClock:
@@ -188,10 +202,9 @@ class Source1PeriodicClock:
         return kind,base,size
 
     def _handler(self,owner):
-        keys={'generation','sp','frame','tcb','stack_kind','stack_base','stack_size',
-              'interrupted_sp','interrupted_frame','read_ticks','read_epoch'}
+        keys=_HANDLER_FIELDS
         if (type(owner) is not dict or set(owner)!=keys
-                or any(not self._integer(owner[k]) for k in keys-{'frame','interrupted_frame','stack_kind'})
+                or any(type(owner[k]) is not int or owner[k]<0 for k in _HANDLER_INTEGERS)
                 or type(owner['stack_kind']) is not str or owner['stack_kind'] not in ('task','bootstrap')
                 or owner['generation']!=self.generation or owner['sp']!=HANDLER_SP
                 or type(owner['frame']) is not bytes or len(owner['frame'])!=16
@@ -304,8 +317,7 @@ class Source1PeriodicClock:
         self._fail(f'source1 status writes unimplemented at {address!r} width={width!r} value={value!r}')
 
     def _structure(self):
-        fields={'machine','firmware','last_ticks','last_epoch','phase','arm','next_due',
-                'generation','frames','coalesced','serviced','handler','ack','history'}
+        fields=_STRUCTURE_FIELDS
         causes=self.machine.board.interrupts.causes
         if (set(vars(self))!=fields or not self._enabled() and self.phase!='unarmed'
                 or type(causes) is not int or not 0<=causes<(1<<28)
@@ -327,8 +339,8 @@ class Source1PeriodicClock:
                 self._fail('unarmed clock carries a deadline or delivery')
         else:
             a=self.arm
-            if (type(a) is not dict or set(a)!={'retired_sp','control','gate','ticks','epoch'}
-                    or any(not self._integer(v) for v in a.values()) or a['control']!=0x60 or a['gate']!=1
+            if (type(a) is not dict or set(a)!=_ARM_FIELDS
+                    or any(type(v) is not int or v<0 for v in a.values()) or a['control']!=0x60 or a['gate']!=1
                     or not self._ram(a['retired_sp'],8) or a['retired_sp']&3
                     or not 0<a['epoch']<=a['ticks']<=self.last_ticks or a['epoch']>self.last_epoch
                     or self.frames!=(self.last_ticks-a['ticks'])//PERIOD
@@ -337,8 +349,8 @@ class Source1PeriodicClock:
                 self._fail('invalid arm witness/absolute deadline')
         if self.ack is not None:
             a=self.ack
-            if (type(a) is not dict or set(a)!={'generation','started_ticks','started_epoch','due_ticks'}
-                    or any(not self._integer(v) for v in a.values()) or a['generation']!=self.generation
+            if (type(a) is not dict or set(a)!=_ACK_FIELDS
+                    or any(type(v) is not int or v<0 for v in a.values()) or a['generation']!=self.generation
                     or a['started_ticks']!=self.last_ticks or a['started_epoch']!=self.last_epoch
                     or a['due_ticks']!=self.last_ticks+1 or type(self.handler) is not dict
                     or a['started_ticks']!=self.handler.get('read_ticks') or a['started_epoch']!=self.handler.get('read_epoch')):
@@ -348,15 +360,26 @@ class Source1PeriodicClock:
                 or self.handler['read_ticks']>=self.last_ticks or self.handler['read_epoch']>=self.last_epoch):
             self._fail('ack-ready state lacks a positive epoch after read')
         previous=None
-        keys={'generation','tcb','stack_kind','stack_base','stack_size','interrupted_sp','sp',
-              'first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'}
+        keys=_HISTORY_FIELDS
+        # This synchronous scalar scan performs no guest calls/reads or writes.
+        # Reuse only positive mapping proofs for exact frozen descriptors, and
+        # only until this call returns. Custom descriptor objects retain every
+        # original _ram call; the next validation always starts with no memo.
+        checked_extents=None
+        if self.history:
+            descriptors=self.machine.memory.descriptors
+            checked_extents=(set() if type(descriptors) is list
+                and all(type(region) is MemoryRegion and type(region.base) is int
+                    and type(region.size) is int and type(region.permissions) is str
+                    for region in descriptors) else None)
         for index,r in enumerate(self.history,self.serviced-len(self.history)+1):
             if (type(r) is not dict or set(r)!=keys or type(r['stack_kind']) is not str
                     or r['stack_kind'] not in ('task','bootstrap')
-                    or any(not self._integer(r[k]) for k in keys-{'stack_kind'})
+                    or any(type(r[k]) is not int or r[k]<0 for k in _HISTORY_INTEGERS)
                     or r['generation']!=index or r['sp']!=HANDLER_SP
                     or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
-                    or not self._ram(r['stack_base'],r['stack_size'])
+                    or ((checked_extents is None or (r['stack_base'],r['stack_size']) not in checked_extents)
+                        and not self._ram(r['stack_base'],r['stack_size']))
                     or not r['stack_base']<=r['interrupted_sp']<r['interrupted_sp']+0x34<=r['stack_base']+r['stack_size']
                     or r['stack_kind']=='bootstrap' and (r['tcb'],r['stack_base'],r['stack_size'])!=(BOOTSTRAP_TCB,BOOTSTRAP_BASE,BOOTSTRAP_SIZE)
                     or not self.arm['ticks']+PERIOD<=r['first_ticks']<r['retired_ticks']<=self.last_ticks
@@ -365,6 +388,7 @@ class Source1PeriodicClock:
                     or (r['status_first'],r['status_final'])!=(1,0x8000)
                     or previous is not None and (r['first_ticks']<previous['retired_ticks'] or r['first_epoch']<previous['retired_epoch'])):
                 self._fail('invalid retired scalar generation/history')
+            if checked_extents is not None: checked_extents.add((r['stack_base'],r['stack_size']))
             previous=r
 
     def validate_state(self):

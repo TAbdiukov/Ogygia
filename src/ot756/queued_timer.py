@@ -22,9 +22,17 @@ CODE_SPANS = ((0x1BCDC, 0xFDB238, 0x64),)
 ACTIVE_LOW, ACTIVE_HIGH = 0x1BD0E, 0x1BD16
 MAX_LOADED, SLOT_BASE, SLOT_END, SLOT_SIZE = 0x1FFFFFF, 0x58E8, 0x5E48, 0x20
 SLOT_CODE_SPANS = ((0x03B7DC98,0xB7DC98,0x40), (0x03B7E0B8,0xB7E0B8,0x80))
-PROGRAM_KEYS = {'generation','loaded','prior_delta','commit_frame','commit_ticks','commit_epoch',
+PROGRAM_KEYS = frozenset(('generation','loaded','prior_delta','commit_frame','commit_ticks','commit_epoch',
                 'duration_frames','due_frame','due_ticks','arm_ticks','arm_epoch','node','handle',
-                'tcb','sp','source1_generation'}
+                'tcb','sp','source1_generation'))
+# Retired scalar grammar is immutable; values are still checked on every call.
+_LEGACY_RECORD_FIELDS = frozenset(('sequence','operation','write_sequence','generation','tcb','sp',
+    'first_ticks','first_epoch','retired_ticks','retired_epoch','low','high'))
+_LEGACY_RECORD_INTEGERS = tuple(sorted(_LEGACY_RECORD_FIELDS-{'operation'}))
+_ACTIVE_WRITE_FIELDS = _LEGACY_RECORD_FIELDS|{'program'}
+_ACTIVE_READ_FIELDS = _ACTIVE_WRITE_FIELDS|{'sampled_frame','sampled_word'}
+_ACTIVE_WRITE_INTEGERS = tuple(sorted(_ACTIVE_WRITE_FIELDS-{'operation','program'}))
+_ACTIVE_READ_INTEGERS = tuple(sorted(_ACTIVE_READ_FIELDS-{'operation','program'}))
 
 
 class QueuedTimerCounter:
@@ -205,11 +213,10 @@ class QueuedTimerCounter:
 
     def _legacy_record(self, record, clock):
         from .frame_clock import PERIOD
-        keys={'sequence','operation','write_sequence','generation','tcb','sp','first_ticks','first_epoch',
-              'retired_ticks','retired_epoch','low','high'}
+        keys=_LEGACY_RECORD_FIELDS
         if (type(record) is not dict or set(record)!=keys or type(record['operation']) is not str
                 or record['operation'] not in ('write','read')
-                or any(not self._integer(record[k]) for k in keys-{'operation'})
+                or any(type(record[k]) is not int or record[k]<0 for k in _LEGACY_RECORD_INTEGERS)
                 or not 0<record['sequence']<=self.writes+self.reads
                 or not 0<record['write_sequence']<=self.writes
                 or not 0<record['generation']<=clock.generation or record['sp']!=SP
@@ -355,7 +362,7 @@ class QueuedTimerCounter:
 
     def _program(self, p, clock):
         from .frame_clock import PERIOD
-        if (type(p) is not dict or set(p)!=PROGRAM_KEYS or any(not self._integer(v) for v in p.values())
+        if (type(p) is not dict or set(p)!=PROGRAM_KEYS or any(type(v) is not int or v<0 for v in p.values())
                 or not 0<p['generation']<=self.writes or not 0<=p['loaded']<=MAX_LOADED
                 or not 0<=p['prior_delta']<=MAX_LOADED+1 or p['loaded']!=max(p['prior_delta']-1,0)
                 or p['duration_frames']!=p['loaded']+1 or not 1<=p['duration_frames']<=0x2000000
@@ -420,10 +427,9 @@ class QueuedTimerCounter:
     def _scalar_record(self, r, clock):
         if type(r) is dict and type(r.get('operation')) is str and r['operation'] in ('active-write','active-read'):
             from .frame_clock import PERIOD
-            common={'sequence','operation','write_sequence','generation','tcb','sp','first_ticks','first_epoch',
-                    'retired_ticks','retired_epoch','low','high','program'}
-            keys=common if r['operation']=='active-write' else common|{'sampled_frame','sampled_word'}
-            if (set(r)!=keys or any(not self._integer(r[k]) for k in keys-{'operation','program'})
+            keys=_ACTIVE_WRITE_FIELDS if r['operation']=='active-write' else _ACTIVE_READ_FIELDS
+            integers=_ACTIVE_WRITE_INTEGERS if r['operation']=='active-write' else _ACTIVE_READ_INTEGERS
+            if (set(r)!=keys or any(type(r[k]) is not int or r[k]<0 for k in integers)
                     or not 0<r['sequence']<=self.writes+self.reads or not 0<r['write_sequence']<=self.writes
                     or not 0<r['generation']<=clock.generation or r['sp']!=SP
                     or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40

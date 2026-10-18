@@ -5,7 +5,7 @@ The OT-715 `c37d8b3` reference is historical and was not used to replace the
 current code. No supplied binary, C, bulk excerpts, private resources, runtime
 captures or saved phone data belong in commits.
 
-Current instruction after `948ae86`: continue toward native SIM-unavailable
+Current instruction: continue toward native SIM-unavailable
 output and then local SIM insertion. Focused checks and completed incremental
 commits are authorized. Full repository regression runs are deferred for the
 next two milestones; G1's earlier failures and stopped runs remain closed,
@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. Restored002 completes both mailbox TX publications and independent ready ACK; common CP14 output leaf passes67 selected checks. Card-prefix selection passes68; focused bank/state165 passes; restored006 executes configuration/reset and returns, cleanup122 passes; restored034 executes three native cleanup attempts, GUI header ABI52 passes; restored010 passes both observed GUI call depths and reaches native status7 processing PIN setter72, CLOCK clear26 and terminal pulse87 pass separate focused selections; native013/014 continue directory initialization without an unsupported access, both BUDGET_EXHAUSTED2. No No-SIM/Home, SIM insertion, new pixels or complete boot. See [card-channel boundary](card-channel.md); historical failures remain below. |
+| M4 | PARTIAL | Native logo remains the latest display result. C300 configuration/reset/activation/timeout cleanup, PIN and terminal clock/pulse paths execute. GUI6000/task9000 header ABIs and equivalent memory bridges pass273 current focused checks. Restored022 advances to61717Q, then stops at the task5001 hardware-property caller guard. No No-SIM/Home, SIM insertion or new pixels. See [card channel](card-channel.md), [memory imports](rom-library.md) and [task headers](startup-task-config.md). |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -39,29 +39,34 @@ whole-suite count or a complete-port claim. That historical pulse selection fing
 is5f9fa515beb2c8c0e2c82f448807475567fbdc96ed7a49fe111e7db810f0f179.
 
 C300 configuration/reset, activation and native no-byte cleanup pass their
-owned bus boundaries. Cleanup selection122 has zero failures/errors/skips.
-The bounded GUI6000 header ABI then passes52 at
-ad305fc3c9ada9abea0f1570e324c15bc7890f1fc18b6ad6dcf0ae8f0861bdb5,
-including both passive native call depths and full replacement-archive cases.
-Normal010 continues036/progress4 through those reads into native copiedstatus7.
-The idempotent PIN81C setter passes72 focused checks. The terminal CLOCK8
-clear has26 and the terminal command pulse87, each a separate overlapping
-selection. Normal013 passes those boundaries; normal014 continues native
-voice-reference directory initialization to53086Q/14855419entries. Both end
-BUDGET_EXHAUSTED2, without an unsupported access or finalization error.
-The current tested executable fingerprint is
-65732377a5d3b465b81c6a17209e5513e56660923cd269e3c329e7a4402746b3.
-Sampled paths advance and copied catalogue records match their native sources.
-GUI6000 is suspended in native wake/dispatch handoff to the higher-priority
-worker; a missing mailbox reply is not demonstrated as its blocker.
-Normal017 then advances to60630Q/15685730entries and stops at a new strict
-fill-import caller guard: veneer10E9A, original caller03E83230, LR03E83235,
-SP0315BFFC/CPSR33, destination032FC408/byte0/count38h. Static instructions
-identify an alternate canonical bridge at03EA5748; its bounded runtime
-contract is not enabled in this tested tree. Whole017 is FAIL1, not boot PASS.
-LCD remains the logo; no No-SIM/Home/insertion is claimed. Existing G1 failures
-are retained; G2/G3 NOT_RUN, full regression user-deferred. Existing-device native
-firmware regression and current packaging are NOT_RUN in this batch.
+owned boundaries. PIN, terminal CLOCK8 and command pulses also continue normally.
+The native GUI6000 and task9000 header callers retain original allocation,
+clock reads, stores and returns. Three pairs of byte-identical original memory
+bridges now share the existing bounded copy/fill/move contracts.
+
+`memory-bridges-header-scalar-focused-001` passes273 checks with zero failures,
+errors or skips (memory bridges38, prior imports197, task9000ten, GUI14 and
+scalar/descriptor14). Its unchanged executable fingerprint is
+894ed1aef54de7917dc745750cfe8ce476ed41a38024887217449686aa365c9a.
+The earlier339/76 selections are separate overlapping historical runs; the
+uncommitted fixed-global fill restriction was superseded after the shared-ABI
+proof, with original fragment/archive positives retained.
+
+Restored022 reaches61717Q/61726000requested/15988038entries and1974944 raw
+counter ticks. It passes the new memory/header paths and observes three native
+service-send entries. WholeFAIL1 is the separately guarded hardware-property
+entry03B4D664/LR03D47E23/SP03154A78/CPSR33 under native task5001. Read-only042
+captures that context and saves four closer ordinary progress states; its latest
+archive is `native-task5001-nor-property-probe-042/progress-0004.ppst`.
+No saved state, guest register or output is repaired.
+
+The timer validation optimization preserves exact full saved CPU/graph/blob
+state in a matched200-opportunity comparison; its bounded profiled run cost is
+5.0568→4.2226 seconds, not an LCD FPS or physical timing claim. See
+[performance evidence](performance.md). LCD remains the logo; No-SIM/Home and
+insertion remain unobserved. G1's failures remain retained; G2/G3 NOT_RUN and
+full regression user-deferred. Existing-device native regression and current
+packaging are NOT_RUN in this batch.
 
 ## Historical bounded continuation and timer V2 checkpoint
 

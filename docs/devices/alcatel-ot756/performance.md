@@ -192,6 +192,26 @@ No timing policy or guest work was changed for this measurement. Native013/
 neither the mailbox summary's zero reply count nor the unchanged logo proves
 an external-device wait.
 
+The implementation now reuses positive stack-extent checks only within one
+synchronous source1 history scan. Every new validation starts empty. Only exact
+frozen memory descriptors with plain integer extents and string permissions
+qualify; custom descriptors retain every original check. Scalar schemas are
+immutable constants, while record types, values, chronology and bounds are
+still checked on every call. No saved fields, live code checks, guest reads,
+timing settings or IRQ deadlines change.
+
+Optimized019 saves exactly the same full graph, CPU and11 blobs as015/016.
+The independent comparison report SHA-256 is
+`47c88b4af88f2469d11682334784265b077f5d99f8e99a7f474f8c414fd9be0b`.
+In this single profiled200-opportunity sample, source1 structure calls remain
+2354, extent checks fall103082→30108, and native memory reads remain47775.
+Run cost is5.0568→4.2226 seconds; source1 structure cost2.3370→1.3123 seconds.
+This bounded instrumentation result is not an LCD FPS or general benchmark.
+Thirteen host-only scalar cases plus the custom-permissions callback case
+check memo lifetime and unchanged rejection behavior. Native IRQ/archive
+coverage is separately recorded with the focused selections, not inferred
+from those synthetic scalar journals. Full regression remains deferred.
+
 The implementations are [the model instruction hook](../../../src/ot756/machine.py),
 [LCD controller](../../../src/ot756/lcd.py) and
 [state adapter](../../../src/ot756/state.py). The performance-specific checks are

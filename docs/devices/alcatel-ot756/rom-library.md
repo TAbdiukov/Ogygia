@@ -550,3 +550,45 @@ fetch. No output/free is injected; M3 and IRQ-wakeup acceptance remain partial. 
 [directory-prefix evidence](directory-prefix.md) for exact mapping, consumed
 fields, uncertainty and required native observations. Historical v4–v7 results
 above retain their original fingerprints and scope.
+
+## Equivalent upper-ROM import bridges
+
+**CONFIRMED — binary:** the original upper-ROM bridges have three exact
+16-byte pairs: copy8 AEEF40/EA572C, fill8 AEEF50/EA5748 and move16
+B1B1C8/EA5B08. Each pair has identical Thumb-to-ARM instructions and the same
+copied low-veneer pointer. EA5738 is a literal, not the copy entry. This
+establishes equivalent paths to the existing missing-ROM imports, not new
+physical aliases or recovered code at0400xxxx.
+
+The import service selects only this finite per-operation bridge catalogue,
+from an actual original upper-ROM Thumb BL. It validates both complete original
+bridge identities and equality, the copied veneer/pool, exact image, CPU mode,
+stack and bounded memory arguments; prepare/apply reproof remains mandatory.
+Protected lower callers retain their separate ownership contracts. Unknown
+bridges, copied-code destinations, unsupported overlap, zero routes and device
+sources remain rejected. Native caller argument setup, allocation, publication
+and returns continue as instructions.
+
+The same explicit virtual zero-status return remains. An immutable-image
+syntactic BL census finds241 copy,127 fill and one move caller; bounded
+control-flow and direct-caller closure review finds the return discarded before
+use. This supports the image-specific policy, not a recovered physical return
+or clobber convention. The independent static review SHA-256 is
+`877ce8f468bb64ee6b9916190f6b2a24fb3b97b4d0fc014f79744d75446e275e`.
+Earlier uncommitted fixed-global argument restrictions were superseded by this
+verified shared ABI; their original native-fragment/archive positives remain
+in the catalogue checks. No application function is replaced.
+
+Restored022 passes the newly reached fill/copy paths and advances to61717Q/
+15988038entries, then wholeFAIL1 is a separate hardware-property caller guard.
+Three native service-send entries are observed; receiver completion and new
+LCD pixels remain unobserved. This does not establish No-SIM, insertion or Home.
+
+`memory-bridges-header-scalar-focused-001` passes **273/0/0/0**, including
+38 new memory-bridge cases and197 retained import cases, ten task9000,
+14 GUI and14 scalar/descriptor cases. Console/host times134.79/135.5682329
+seconds. Original argument/veneer fragments and ten pre/post replacement
+archives are controlled routine evidence; restored022 supplies the separate
+native continuation. No full regression is implied.
+Tested executable fingerprint `894ed1aef54de7917dc745750cfe8ce476ed41a38024887217449686aa365c9a`;
+report SHA-256 `f498652f10df0db51acdfe4cfc5263267f0c9608579ff9f0df5742a43a110eb1`.

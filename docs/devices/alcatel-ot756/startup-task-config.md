@@ -341,3 +341,30 @@ SP0314C1A8/CPSR60000033 in task1007's native status handler. Work38088quanta/
 38096000requested/12955278entries,1218816ticks/epoch38088. Native status7 was
 copied before this pin-configuration RMW; it is not a host-supplied SIM result.
 No No-SIM/Home or new LCD pixels are observed. Full regression remains deferred.
+
+## Native task9000 header ABI
+
+**CONFIRMED — original binary and passive restored boundary:** profileB84AFC
+declares task9000, stack0315913C+2EE0h and entry03E82DDD. Probe041 records
+SP0315BF3C=end−E0, gate1, currentTCB1CBC, all eight initialized header-frame
+words, absolute end−C trampolineB80EF3 and latest native packet033C18F4 with
+prefix4018/cursor060C/free0034. CPU, stack and sampled metadata remain unchanged
+(probe SHA-256 `c50fd8d330df93e8bb6afa0e043980c0648997b46f9411e015d79aada7c646e4`).
+Its historical artifact directory says7000; the actual profile establishes9000.
+
+The bounded ABI catalogue now contains exactly GUI6000 and task9000. Each has
+its own immutable entry/profile code proof; the four older fixed scopes remain
+unchanged. Stack bounds, initialized callers, newest arena allocation and all
+independent clock/IRQ leases retain the same checks. Original allocation,
+four clock reads, retry, stores and returns execute. Physical frame timing
+remains virtual policy. Additional task9000 depths are **STRONG INFERENCE**
+from this ABI; only the captured geometry and an explicitly synthetic geometry
+are exercised by its four replacement-archive cases.
+
+`task9000-scalar-descriptor-focused-001` passes76 checks, zero failures/errors/
+skips: new9000ten, prior header52 and scalar/descriptor14. Console/host times
+52.10/53.0484778 seconds; unchanged fingerprint
+`4aab04078a8b7b6f0e24d142fa17365462daf8cba2a6d004f22270ff1a23176f`.
+Normal020 passes these native reads and later stops at a separate memory-import
+bridge. Neither this fixture nor that whole-run failure establishes a GUI
+event, visible No-SIM, SIM insertion or Home.

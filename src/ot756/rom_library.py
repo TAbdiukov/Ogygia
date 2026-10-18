@@ -28,6 +28,14 @@ IMPORTS = {
     0x10EA6: (0x0400ECE1, 'move16', 0x03B1B1C8),
 }
 VENEER_START, VENEER_RAW, VENEER_SIZE = 0x10E8C, 0xFD03E8, 0x3C
+# Original upper-ROM Thumb/ARM interworking entries for the same three imports.
+# The selected complete 16-byte bridge must equal its operation's canonical
+# bridge. Existing bounded arguments and the virtual zero-status return remain.
+IMPORT_BRIDGES = {
+    'copy8': (0x03AEEF40, 0x03EA572C),
+    'fill8': (0x03AEEF50, 0x03EA5748),
+    'move16': (0x03B1B1C8, 0x03EA5B08),
+}
 
 
 class RomLibrary:
@@ -329,7 +337,7 @@ class RomLibrary:
         expected = machine.firmware.data[VENEER_RAW:VENEER_RAW+VENEER_SIZE]
         if machine.read(VENEER_START, VENEER_SIZE) != expected:
             self._fail('copied veneer/literal pool identity')
-        self._original(bridge, 16)
+        original_bridge = self._original(bridge, 16)
         lr, sp = cpu.reg(14), cpu.reg(13)
         if not lr & 1:
             self._fail('only evidenced Thumb BL callers are supported')
@@ -339,7 +347,8 @@ class RomLibrary:
         owned_lower = fixed_fill or fixed_copy
         if 0x02EC0000 <= caller < 0x03000000 and not owned_lower:
             self._fail('protected lower import caller lacks a bounded native contract')
-        call_bridge = fixed_global_fill.BRIDGE if fixed_fill else fixed_module_copy.BRIDGE if fixed_copy else bridge
+        call_bridge = (fixed_global_fill.BRIDGE if fixed_fill else fixed_module_copy.BRIDGE if fixed_copy
+                       else bridge)
         if owned_lower:
             self._original(call_bridge, 16)
         call = self._original(caller, 4)
@@ -347,9 +356,18 @@ class RomLibrary:
         displacement = ((first & 0x7FF) << 12) | ((second & 0x7FF) << 1)
         if first & 0x400:
             displacement -= 1 << 23
+        call_target = caller + 4 + displacement
+        allowed = (call_bridge,) if owned_lower else (bridge, address - 2)
+        from .machine import ROM_BASE, ROM_SIZE
+        upper_bridge = (not owned_lower
+                        and ROM_BASE <= caller < caller + 4 <= ROM_BASE + ROM_SIZE
+                        and call_target in IMPORT_BRIDGES[operation])
         if (first & 0xF800 != 0xF000 or second & 0xF800 != 0xF800
-                or caller + 4 + displacement not in ((call_bridge,) if owned_lower else (bridge, address - 2))):
+                or call_target not in allowed and not upper_bridge):
             self._fail(f'original caller/return does not call this import at {caller:#x}')
+        if (upper_bridge and call_target != bridge
+                and self._original(call_target, 16) != original_bridge):
+            self._fail('alternate bridge differs from the canonical import ABI')
         if sp & 3:
             self._fail('unaligned native stack')
         self._ram(sp, 4, 'stack')

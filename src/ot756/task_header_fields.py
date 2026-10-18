@@ -1,4 +1,4 @@
-"""Four fixed task frames and the native GUI header ABI on the virtual frame grid.
+"""Four fixed task frames and two native task header ABIs on the virtual frame grid.
 
 Stateless MMIO inputs only. The original four LDRHs, H38 retry, byte stores,
 gate release and all native callers remain executable firmware instructions.
@@ -15,6 +15,8 @@ TASK5001_STACK,TASK5001_SIZE,TASK5001_ENTRY=0x031524A8,0x2710,0x03CF05EB
 TASK5001_SP=TASK5001_STACK+TASK5001_SIZE-0xB8
 TASK6000_STACK,TASK6000_SIZE,TASK6000_ENTRY=0x34CF8,0x1F40,0x03E3D585
 TASK6000_SP=TASK6000_STACK+TASK6000_SIZE-0x1A8  # first observed GUI frame, not an admission key
+TASK9000_STACK,TASK9000_SIZE,TASK9000_ENTRY=0x0315913C,0x2EE0,0x03E82DDD
+TASK9000_SP=TASK9000_STACK+TASK9000_SIZE-0xE0  # first observed9000 frame, not an admission key
 # stack,size,entry,outer-return offset,descriptor offset,header caller,request
 SCOPES={SP:(STACK,SIZE,ENTRY,0xF4,0x4C,0x03B7E92D,0x16),
         TASK1008_SP:(TASK1008_STACK,TASK1008_SIZE,TASK1008_ENTRY,0xE4,0x4C,0x03B7E92D,0x16),
@@ -30,6 +32,11 @@ TASK5001_CODE=TASK1008_CODE[2:]+((0x03CF05EA,0xA4),(0x03B84A3C,0x10),
     (0x03CF0694,4),(0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
 TASK6000_CODE=TASK1008_CODE[2:]+((0x03E3D584,0x30),(0x03B84A5C,0x10),
     (0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
+TASK9000_CODE=TASK1008_CODE[2:]+((0x03E82DDC,0xC4),(0x03B84AFC,0x10),
+    (0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
+# Exact immutable task profiles; only their native S48/header18 ABI is variable-depth.
+ABI_PROFILES={TASK6000_STACK:(TASK6000_SIZE,TASK6000_ENTRY,TASK6000_CODE),
+              TASK9000_STACK:(TASK9000_SIZE,TASK9000_ENTRY,TASK9000_CODE)}
 CODE=((0x15654,0x38),(0x1BF6C,0x50),(0x1C204,0x4C),
       (0x11724,0x20),(0x03C00960,0x10),(0x03B7E908,0x3E),
       (0x03B3D6A0,4),(0x03B8490C,0x10))
@@ -50,12 +57,12 @@ def read(machine,address,width):
     m=machine;c=m.cpu;lib=m.rom_library;b=m.board;clock=b.frame_clock
     fail=lambda why:lib._fail('finite native task header fields '+why)
     sp=c.reg(13)
-    gui=c.reg(10)==TASK6000_STACK
-    if gui:
-        end=TASK6000_STACK+TASK6000_SIZE
-        if type(sp) is not int or sp&3 or not TASK6000_STACK+4<=sp or sp+0x60>end-0xC:
-            fail('GUI native header ABI exceeds its declared stack')
-        stack,size,entry=TASK6000_STACK,TASK6000_SIZE,TASK6000_ENTRY
+    abi=ABI_PROFILES.get(c.reg(10))
+    if abi is not None:
+        stack=c.reg(10);size,entry,profile_code=abi
+        end=stack+size
+        if type(sp) is not int or sp&3 or not stack+4<=sp or sp+0x60>end-0xC:
+            fail('native header ABI exceeds its exact declared task stack')
         outer_return,descriptor,header_return,request=end-0xC-sp,0x48,0x1C1E1,0x18
     else:
         if sp not in SCOPES:fail('no exact declared caller stack/frame profile')
@@ -69,7 +76,7 @@ def read(machine,address,width):
             or type(b.interrupts.depth) is not int or b.interrupts.depth!=1):
         fail('exact original gated ThumbSVC halfword query')
     lib._image()
-    proof=CODE[:5]+TASK6000_CODE if gui else (CODE if sp==SP else (CODE[:-2]+TASK1008_CODE if sp==TASK1008_SP
+    proof=CODE[:5]+profile_code if abi is not None else (CODE if sp==SP else (CODE[:-2]+TASK1008_CODE if sp==TASK1008_SP
                               else CODE[:5]+(TASK5000_CODE if sp==TASK5000_SP else
                                   TASK5001_CODE)))
     for a,n in proof:lib._original(a,n)
