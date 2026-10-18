@@ -14,8 +14,10 @@ from .firmware import IMAGE_SHA256
 
 POLICY = 'ot756-owned-ft17-byte-lanes-ec40-v6'
 PC, OPCODE, CALLER = 0x3C57A, 0x8800, 0x03B70342
+FIRST_PC, FIRST_OPCODE = 0x3C540, 0x8800
 PREFIX_PC, PREFIX_OPCODE = 0x3C54A, 0x8BC9
 PAYLOAD_PC, PAYLOAD_OPCODE = 0x3C580, 0x8809
+FIRST_KIND = 'odd-target-first-payload-byte'
 TAIL_KIND = 'count1-tail-discard'
 PREFIX_KIND = 'odd-target-prefix-discard'
 PAYLOAD_KIND = 'odd-buffer-payload-byte'
@@ -29,7 +31,8 @@ SOURCE_RETURNS = {0x03B6DEC3: INITIAL_FAMILY, 0x03B6DEFD: BULK_FAMILY,
                   0x03B6DF55: NEW_FAMILY, 0x03B6DF81: OLD_FAMILY}
 MARKER_FAMILIES = (INITIAL_FAMILY, NEW_FAMILY, OLD_FAMILY)
 CASES = {PC: (OPCODE, TAIL_KIND, 0), PREFIX_PC: (PREFIX_OPCODE, PREFIX_KIND, 1),
-         PAYLOAD_PC: (PAYLOAD_OPCODE, PAYLOAD_KIND, 1)}
+         PAYLOAD_PC: (PAYLOAD_OPCODE, PAYLOAD_KIND, 1),
+         FIRST_PC: (FIRST_OPCODE, FIRST_KIND, 0)}
 COPY_BASE, COPY_RAW, COPY_SIZE = 0x3C418, 0x7FF844, 0x54C
 ALLOC_HEADER, ALLOC_SIZE = COPY_BASE-0x10, COPY_SIZE+0x10
 STACK_BASE, STACK_SIZE, ENTRY, PROFILE = 0x0314DB38, 0x3E8, 0x03B6EFBD, 0x03B8496C
@@ -108,6 +111,38 @@ EC40_FRAME_WORDS = (0x0C, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0x34,
                     0xB4, 0xB8, 0xC8, 0xCC, 0xD4, 0xD8, 0xDC, 0xE0,
                     0xE4, 0xEC, 0xF0, 0x164, 0x168, 0x16C, 0x170,
                     0x184, 0x188, 0x18C, 0x1A4, 0x1A8, 0x1AC, 0x1C0, 0x1C4)
+
+
+RECORD_C_FRAME_SIZE = 0x278
+RECORD_C_PARENT_OFFSET = 0x68
+RECORD_C_CODE_SPANS = ((0x03B6E288, 0xB6E288, 0x9B8),)
+# return: (family, source offset relative writer SP or None, count or None, fixed byte or None, target formula)
+RECORD_C_CASES = {
+    0x03b6e32d: ('record-c-marker-e32d', 0xe6, 0x1, 0x7f, 'old-marker'),
+    0x03b6e37f: ('record-c-header-e37f', 0xe0, 0x8, None, 'old-header'),
+    0x03b6e39b: ('record-c-marker-e39b', 0xe6, 0x1, 0xfe, 'old-marker'),
+    0x03b6e53b: ('record-c-record-e53b', 0xd8, 0x6, None, 'old-record'),
+    0x03b6e66d: ('record-c-marker-e66d', 0xe6, 0x1, 0x7f, 'new-marker'),
+    0x03b6e6a7: ('record-c-header-e6a7', 0xe0, 0x8, None, 'new-header'),
+    0x03b6e6c3: ('record-c-marker-e6c3', 0xe6, 0x1, 0xfe, 'new-marker'),
+    0x03b6e7d9: ('record-c-payload-e7d9', None, None, None, 'payload-head'),
+    0x03b6e815: ('record-c-payload-e815', None, None, None, 'payload-short'),
+    0x03b6e845: ('record-c-payload-e845', None, None, None, 'payload-cross'),
+    0x03b6e883: ('record-c-payload-e883', None, None, None, 'payload-full'),
+    0x03b6e8a7: ('record-c-marker-e8a7', 0xe6, 0x1, 0x3f, 'new-marker'),
+    0x03b6e8d3: ('record-c-record-e8d3', 0xd0, 0x6, None, 'old-record'),
+    0x03b6e907: ('record-c-marker-e907', 0xe6, 0x1, 0x3f, 'old-marker'),
+    0x03b6e98d: ('record-c-marker-e98d', 0xe6, 0x1, 0x3, 'indexed-marker'),
+    0x03b6e9fd: ('record-c-marker-e9fd', 0xe6, 0x1, 0x1f, 'new-marker'),
+    0x03b6ea8d: ('record-c-marker-ea8d', 0xe6, 0x1, 0x3, 'original-marker'),
+    0x03b6eabb: ('record-c-marker-eabb', 0xe6, 0x1, 0x1f, 'old-marker'),
+    0x03b6eae5: ('record-c-marker-eae5', 0xe6, 0x1, 0x3, 'new-marker'),
+    0x03b6eb89: ('record-c-marker-eb89', 0xe6, 0x1, 0x3, 'new-marker'),
+    0x03b6ec27: ('record-c-marker-ec27', 0xe6, 0x1, 0x3, 'old-marker'),
+}
+RECORD_C_FAMILIES = {case[0]: caller for caller, case in RECORD_C_CASES.items()}
+RECORD_C_HISTORY_FIELDS = {'outer_return', 'call_original_buffer', 'call_original_count', 'original_target', 'remaining', 'target_base', 'target_offset'}
+RECORD_C_REQUEST_FIELDS = {'initial_buffer', 'original_count', 'queue', 'allocation', 'capacity', 'node', 'node_capacity', 'handle', 'operation', 'source_offset'}
 
 
 class NorByteTail:
@@ -628,6 +663,134 @@ class NorByteTail:
                     original_target=original, queue=queue, outer_return=outer,
                     call_original_buffer=original_buffer, call_original_count=call_count, **source)
 
+    def _record_c_frame(self, address):
+        """Native record-C locals or a proved live request slice; no FS result HLE."""
+        machine, cpu = self.machine, self.machine.cpu
+        sp, tcb = self._task_owner(RECORD_C_FRAME_SIZE)
+        for runtime, raw, size in BULK_CODE_SPANS + RECORD_C_CODE_SPANS:
+            if machine.read(runtime, size) != machine.firmware.data[raw:raw+size]:
+                self._fail(f'original record-C parent/router identity at {runtime:#x}')
+        # Only consumed initialized fields enter the prepare/apply lease. In
+        # particular the marker's unused high byte and other local records
+        # remain unread until their own original calls consume them.
+        frame = bytearray(RECORD_C_FRAME_SIZE)
+        fields = {}
+        def value(offset, size=4):
+            key = offset, size
+            if key not in fields:
+                raw = machine.read(sp+offset, size)
+                frame[offset:offset+size] = raw
+                fields[key] = int.from_bytes(raw, 'little')
+            return fields[key]
+        def parent(offset, size=4):
+            return value(RECORD_C_PARENT_OFFSET+offset, size)
+        inner = {0x20: 0, 0x2C: 0x3C501, 0x34: 0x0316154C,
+                 0x3C: 0x03B70347, 0x40: 1, 0x54: 0x03B702B7,
+                 0x164: 0x03B6FDC9, 0x214: 0x03B7F3D7,
+                 0x234: 0x03B6F121}
+        outer = value(0x64)
+        case = RECORD_C_CASES.get(outer)
+        if (case is None or any(value(k) != v for k, v in inner.items())
+                or value(0x1F2, 1) & 0xF != 0xC
+                or cpu.reg(6) != 1 or cpu.reg(7) != 0):
+            self._fail(f'record-C direct source/native ancestry at {sp:#x}, return={outer:#x}')
+        call = (outer & ~1)-4
+        first, second = (int.from_bytes(machine.read(call+o, 2), 'little') for o in (0, 2))
+        displacement = ((first & 0x7FF) << 12) | ((second & 0x7FF) << 1)
+        if displacement & 0x400000:
+            displacement -= 0x800000
+        if (first & 0xF800 != 0xF000 or second & 0xF800 != 0xF800
+                or call+4+displacement != 0x03B70284):
+            self._fail(f'record-C return is not its original direct BL at {call:#x}')
+        family, source_at, fixed_count, fixed_byte, target_mode = case
+        source_offset, source = 0, {}
+        if target_mode in ('old-marker', 'old-header', 'new-marker', 'new-header'):
+            old = target_mode.startswith('old-')
+            target_base = parent(0x80 if old else 0x84)
+            target_offset = parent(0x96 if old else 0x98, 2)
+            if target_mode.endswith('-marker'):
+                target_offset += 6
+        elif target_mode == 'old-record':
+            target_base, target_offset = parent(0x80), parent(0x8C)+parent(0x30)
+        elif target_mode == 'indexed-marker':
+            target_base, target_offset = parent(0x5C), 8*parent(0x74, 2)+6
+        elif target_mode == 'original-marker':
+            target_base, target_offset = parent(0xE4), parent(0x110, 2)+6
+        else:
+            initial, count, queue = parent(0xDC), parent(0x108), parent(0x1E8)
+            if parent(0x1EC) != initial:
+                self._fail('record-C original request/payload arguments differ')
+            target_base = parent(0x54)
+            if target_mode in ('payload-head', 'payload-short'):
+                target_offset = parent(0x38)
+                call_count = count if target_mode == 'payload-head' else (parent(0x3C)-target_offset) & 0xFFFF
+            elif target_mode in ('payload-cross', 'payload-full'):
+                target_offset = 0
+                source_offset = parent(0x60)-parent(0x100)
+                call_count = ((parent(0xC4)-parent(0x60)) & 0xFFFF
+                              if target_mode == 'payload-cross' else parent(0x3C))
+            else:
+                self._fail('unknown record-C source formula')
+            if (not 1 <= count <= 0xFFEF or not 0 <= source_offset
+                    or not 1 <= call_count <= count-source_offset):
+                self._fail('record-C live request source slice outside its declared extent')
+            source = self._bulk_source(sp, tcb, bytes(frame), initial, count, queue,
+                       (parent(0x100), parent(0x104), parent(0x1D4), parent(0x114)))
+            source.update(initial_buffer=initial, original_count=count, queue=queue,
+                          source_offset=source_offset)
+        if source_at is not None:
+            original_buffer, call_count = sp+source_at, fixed_count
+        else:
+            original_buffer = initial+source_offset
+        from .flash import BASE, VOLUME_END
+        original = BASE+target_base+target_offset
+        buffer, remaining, target = value(0x24), value(0x28), cpu.reg(5)
+        if (not 0 <= target_base <= 0xFFFFFFFF or not 0 <= target_offset <= 0xFFFFFFFF
+                or not BASE <= original < original+call_count <= VOLUME_END
+                or value(0x1C) != original or value(0x30) != original
+                or value(0x38) != original_buffer or not 1 <= remaining <= call_count
+                or not self._ram(original_buffer, call_count)):
+            self._fail(f'record-C original source/target/count tuple for {family}')
+        consumed = call_count-remaining
+        if address in (PREFIX_PC, FIRST_PC):
+            if (not original & 1 or consumed != 0 or buffer != original_buffer
+                    or target != original-1 or value(0xC) != 0xFFFFFFFF
+                    or cpu.reg(14) != CALLER+5
+                    or address == PREFIX_PC and cpu.reg(1) != buffer-0x1F
+                    or address == FIRST_PC and (cpu.reg(0) != buffer or cpu.reg(1) != 0 or not buffer & 1)
+                    or cpu.reg(2) != 0 or cpu.reg(3) != 1 or cpu.reg(4) != 0xFFFF):
+                self._fail('record-C first odd-target byte registers/progress')
+        elif (buffer != original_buffer+consumed or target != original+consumed
+                or target & 1 or (consumed & 1) != (original & 1)
+                or original & 1 and consumed == 0 or value(0xC) != consumed
+                or cpu.reg(14) not in ((CALLER+5,) if consumed == 0 else PAYLOAD_LRS)
+                or address == PC and cpu.reg(0) != buffer+1
+                or address == PAYLOAD_PC and cpu.reg(1) != buffer):
+            self._fail('record-C original lane progress changed')
+        payload = machine.read(buffer, 1)[0]
+        if fixed_byte is not None and payload != fixed_byte:
+            self._fail(f'record-C initialized marker changed for {family}')
+        if address == FIRST_PC:
+            kind, register, result = FIRST_KIND, 0, payload
+        elif address == PREFIX_PC:
+            kind, register, result = PREFIX_KIND, 1, 0
+            if cpu.reg(0) != payload << 8:
+                self._fail('record-C preceding original prefix payload formation changed')
+        elif address == PC:
+            kind, register = (TAIL_KIND if remaining == 1 else UPPER_KIND), 0
+            result = 0 if remaining == 1 else machine.read(buffer+1, 1)[0]
+        else:
+            kind, register, result = PAYLOAD_KIND, 1, payload
+            if (cpu.reg(0) & 0xFFFFFF
+                    or remaining > 1 and cpu.reg(0) != machine.read(buffer+1, 1)[0] << 24):
+                self._fail('record-C preceding original retained upper payload lane changed')
+        return dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=bytes(frame),
+                    payload=payload, kind=kind, family=family, register=register, result=result,
+                    outer_return=outer, call_original_buffer=original_buffer,
+                    call_original_count=call_count, original_target=original,
+                    remaining=remaining, target_base=target_base, target_offset=target_offset,
+                    **source)
+
     def prepare(self, address, width):
         if type(address) not in (int, float) or address not in CASES:
             return None
@@ -638,7 +801,7 @@ class NorByteTail:
                 or machine.read(address, 2) != opcode.to_bytes(2, 'little')
                 or getattr(machine, 'nor_byte_tail', None) is not self):
             self._fail('only the original Thumb/SVC byte-lane PC/opcode is owned')
-        operand = cpu.reg(0) if address == PC else cpu.reg(1)+(0x1E if address == PREFIX_PC else 0)
+        operand = cpu.reg(0) if address in (PC, FIRST_PC) else cpu.reg(1)+(0x1E if address == PREFIX_PC else 0)
         if not operand & 1:
             return None  # Ordinary aligned original instructions remain native.
         try:
@@ -661,6 +824,8 @@ class NorByteTail:
         except ValueError as error:
             self._fail(f'existing counter ownership changed: {error}')
         sp, _ = self._task_owner(FRAME_SIZE)
+        if address == FIRST_PC and self._word(sp+0x64) not in RECORD_C_CASES:
+            return None  # Unowned callers retain the shared strict CPU odd-load path.
         if address == PC and self._word(sp+0x64) == 0x03B6DEC3:
             # Historical exact v1 route, not a generic live-Q proof. New
             # prefix/parity or other source-family paths use full ownership.
@@ -673,7 +838,8 @@ class NorByteTail:
                            payload=payload, kind=TAIL_KIND, family=LEGACY_FAMILY, register=0, result=0)
         else:
             outer = self._word(sp+0x64)
-            context = (self._ec40_frame(address) if outer in EC40_CASES else
+            context = (self._record_c_frame(address) if outer in RECORD_C_CASES else
+                       self._ec40_frame(address) if outer in EC40_CASES else
                        self._relocation_frame(address) if outer in RELOCATION_CASES else
                        self._source_frame(address))
             target = context['target']
@@ -713,7 +879,11 @@ class NorByteTail:
         record = {key: current[key] for key in ('kind', 'family', 'sp', 'tcb', 'target',
                                                'buffer', 'payload', 'result')}
         record.update(pc=current['pc'], next_pc=current['pc']+2, caller=CALLER)
-        if current['family'] != LEGACY_FAMILY:
+        if current['family'] in RECORD_C_FAMILIES:
+            case = RECORD_C_CASES[RECORD_C_FAMILIES[current['family']]]
+            fields = RECORD_C_HISTORY_FIELDS | (RECORD_C_REQUEST_FIELDS if case[1] is None else set())
+            record.update((key, current[key]) for key in fields)
+        elif current['family'] != LEGACY_FAMILY:
             fields = (RELOCATION_HISTORY_FIELDS
                       if current['family'] in RELOCATION_FAMILIES or current['family'] in EC40_FAMILIES
                       else META_HISTORY_FIELDS)
@@ -777,6 +947,85 @@ class NorByteTail:
         if not valid:
             raise ValueError('Invalid OT756 retired DDCC byte-lane progress/result')
 
+    def _validate_record_c_record(self, record):
+        """Scalar record-C provenance; never reopen retired locals or requests."""
+        from .flash import BASE, VOLUME_END
+        family, kind = record['family'], record['kind']
+        outer = RECORD_C_FAMILIES[family]
+        _, source_at, fixed_count, fixed_byte, target_mode = RECORD_C_CASES[outer]
+        call_buffer, call_count = record['call_original_buffer'], record['call_original_count']
+        original, remaining = record['original_target'], record['remaining']
+        target_base, target_offset = record['target_base'], record['target_offset']
+        if (record['outer_return'] != outer
+                or not 0 <= target_base <= 0xFFFFFFFF or not 0 <= target_offset <= 0xFFFFFFFF
+                or original != BASE+target_base+target_offset
+                or not 1 <= call_count <= 0xFFEF or not 1 <= remaining <= call_count
+                or not BASE <= original < original+call_count <= VOLUME_END
+                or fixed_byte is not None and record['payload'] != fixed_byte):
+            raise ValueError('Invalid OT756 retired record-C call/target scalars')
+        # Preserve the exact width/form of the consumed native offset formula.
+        # The live proof derives its operands; the journal retains only their
+        # resulting base/offset, never a stale parent-frame or table lease.
+        if ((target_mode.endswith('-marker') and target_mode != 'indexed-marker'
+                and not 6 <= target_offset <= 0x10005)
+                or target_mode.endswith('-header') and not 0 <= target_offset <= 0xFFFF
+                or target_mode == 'indexed-marker'
+                    and (not 6 <= target_offset <= 8*0xFFFF+6 or (target_offset-6) % 8)
+                or target_mode in ('payload-cross', 'payload-full') and target_offset != 0):
+            raise ValueError('Invalid OT756 retired record-C target offset formula')
+        if source_at is not None:
+            if call_buffer != record['sp']+source_at or call_count != fixed_count:
+                raise ValueError('Invalid OT756 retired record-C initialized local source')
+        else:
+            initial, count = record['initial_buffer'], record['original_count']
+            source_offset = record['source_offset']
+            if (initial & 3 or not 1 <= count <= 0xFFEF
+                    or not 0 <= source_offset < count
+                    or not 1 <= call_count <= count-source_offset
+                    or call_buffer != initial+source_offset
+                    or target_mode == 'payload-head' and (source_offset != 0 or call_count != count)
+                    or target_mode == 'payload-short' and source_offset != 0
+                    or record['queue'] != initial-0x10 or record['allocation'] != initial-0x18
+                    or not 0 <= record['allocation'] < record['allocation']+record['capacity'] <= 0x100000000
+                    or record['capacity'] < 0x18+count or record['node_capacity'] < 0xC
+                    or self._slot_capacity(record['allocation']) != record['capacity']
+                    or self._slot_capacity(record['node']) != record['node_capacity']
+                    or record['operation'] not in (2, 8)
+                    or any(record[key] & 3 for key in ('allocation', 'node', 'handle'))
+                    or not all(0x03002324 <= record[key] < 0x0312EEA8 for key in ('allocation', 'node'))
+                    or not (0 <= record['handle'] < record['handle']+0x24 <= 0x60000
+                            or 0x03000000 <= record['handle'] < record['handle']+0x24 <= 0x033CEBB8)):
+                raise ValueError('Invalid OT756 retired record-C request/slice/slot scalars')
+            overlap = lambda a, b: a[0] < b[1] and b[0] < a[1]
+            allocation = record['allocation'], record['allocation']+record['capacity']
+            node = record['node'], record['node']+record['node_capacity']
+            handle = record['handle'], record['handle']+0x24
+            if overlap(allocation, node) or overlap(allocation, handle) or overlap(node, handle):
+                raise ValueError('Invalid OT756 retired record-C request owner extents')
+        consumed, buffer = call_count-remaining, record['buffer']
+        if kind == FIRST_KIND:
+            valid = (original & 1 and consumed == 0 and buffer == call_buffer
+                     and buffer & 1 and record['target'] == original-1
+                     and record['result'] == record['payload'])
+        elif kind == PREFIX_KIND:
+            valid = (original & 1 and consumed == 0 and buffer == call_buffer
+                     and record['target'] == original-1 and record['result'] == 0)
+        else:
+            valid = (buffer == call_buffer+consumed
+                     and record['target'] == original+consumed
+                     and (consumed & 1) == (original & 1)
+                     and not (original & 1 and consumed == 0))
+            if kind == TAIL_KIND:
+                valid = valid and remaining == 1 and not buffer & 1 and record['result'] == 0
+            elif kind == UPPER_KIND:
+                valid = valid and remaining > 1 and not buffer & 1
+                if fixed_byte is not None:
+                    valid = valid and record['result'] == fixed_byte
+            else:
+                valid = valid and buffer & 1 and record['result'] == record['payload']
+        if not valid:
+            raise ValueError('Invalid OT756 retired record-C byte-lane progress/result')
+
     def validate_state(self):
         keys = {'kind', 'family', 'pc', 'next_pc', 'caller', 'sp', 'tcb', 'target',
                 'buffer', 'payload', 'result'}
@@ -788,19 +1037,28 @@ class NorByteTail:
             raise ValueError('Invalid OT756 byte-lane count/history')
         for record in self.history:
             if (type(record) is not dict or type(record.get('kind')) is not str
-                    or record['kind'] not in (TAIL_KIND, PREFIX_KIND, PAYLOAD_KIND, UPPER_KIND)
+                    or record['kind'] not in (TAIL_KIND, PREFIX_KIND, PAYLOAD_KIND, UPPER_KIND, FIRST_KIND)
                     or type(record.get('family')) is not str
                     or record['family'] not in (LEGACY_FAMILY, BULK_FAMILY, *MARKER_FAMILIES,
-                                                *RELOCATION_FAMILIES, *EC40_FAMILIES)):
+                                                *RELOCATION_FAMILIES, *EC40_FAMILIES, *RECORD_C_FAMILIES)
+                    or record['kind'] == FIRST_KIND and record['family'] not in RECORD_C_FAMILIES):
                 raise ValueError('Invalid OT756 retired byte-lane family/kind')
             family, kind = record['family'], record['kind']
             legacy = family == LEGACY_FAMILY
             fields = (RELOCATION_HISTORY_FIELDS
                       if family in RELOCATION_FAMILIES or family in EC40_FAMILIES
                       else META_HISTORY_FIELDS)
-            expected_keys = keys if legacy else keys | BULK_HISTORY_FIELDS | fields
-            size = FRAME_SIZE if legacy else EC40_FRAME_SIZE if family in EC40_FAMILIES else BULK_FRAME_SIZE
-            pc = PREFIX_PC if kind == PREFIX_KIND else PAYLOAD_PC if kind == PAYLOAD_KIND else PC
+            if family in RECORD_C_FAMILIES:
+                case = RECORD_C_CASES[RECORD_C_FAMILIES[family]]
+                expected_keys = keys | RECORD_C_HISTORY_FIELDS
+                if case[1] is None:
+                    expected_keys |= RECORD_C_REQUEST_FIELDS
+                size = RECORD_C_FRAME_SIZE
+            else:
+                expected_keys = keys if legacy else keys | BULK_HISTORY_FIELDS | fields
+                size = FRAME_SIZE if legacy else EC40_FRAME_SIZE if family in EC40_FAMILIES else BULK_FRAME_SIZE
+            pc = (FIRST_PC if kind == FIRST_KIND else PREFIX_PC if kind == PREFIX_KIND
+                  else PAYLOAD_PC if kind == PAYLOAD_KIND else PC)
             if (set(record) != expected_keys
                     or any(type(value) is not int for key, value in record.items() if key not in ('kind', 'family'))
                     or record['pc'] != pc or record['next_pc'] != pc+2 or record['caller'] != CALLER
@@ -814,6 +1072,9 @@ class NorByteTail:
                 if (kind != TAIL_KIND or record['result'] != 0 or record['payload'] not in (0x7F, 0xF7)
                         or record['buffer'] != record['sp']+BUFFER_OFFSET):
                     raise ValueError('Invalid OT756 historical count1-tail record')
+                continue
+            if family in RECORD_C_FAMILIES:
+                self._validate_record_c_record(record)
                 continue
             if family in RELOCATION_FAMILIES:
                 self._validate_relocation_record(record)
@@ -886,6 +1147,6 @@ class NorByteTail:
 
     def summary(self):
         return dict(policy=POLICY, calls=self.calls, history=[dict(record) for record in self.history],
-                    scope='four FT17 queued families, ten DDCC/nine EC40 direct callers and the exact historical count1 fallback',
+                    scope='four FT17 queued families, ten DDCC/nine EC40/twenty-one record-C direct callers and the exact historical count1 fallback',
                     effects='one temporary and Thumb successor only; native merge/program/status/return remain guest instructions',
                     physical_odd_ldrh='UNPREDICTABLE; virtual discarded0 or actual consumed byte only')

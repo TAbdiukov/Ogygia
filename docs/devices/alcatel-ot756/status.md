@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. C300 configuration/reset/activation/timeout cleanup, PIN and terminal clock/pulse paths execute. Native024/027 service both queued DSP selector transactions and registered A8 parsers clear5038. Native030 passes the stored E800 configuration and completes ten further NOR operations. Native032 also drains035E and retires ready3; the next guard is the record-C NOR packed-lane parent. See [look-ahead](startup-lookahead.md). No No-SIM/Home, SIM insertion or new pixels. See [card channel](card-channel.md) and [DSP mailbox](dsp-mailbox.md#second-queued-selector-transaction). |
+| M4 | PARTIAL | Native logo remains the latest display result. C300, queued A8 replies, stored E800 configuration,035E TX, record-C NOR and both9800 descriptors now execute. Native039 reaches4526 completed NOR operations, then stops at distinct byte status read0600A818/PC03B71A18. See [look-ahead](startup-lookahead.md). No No-SIM/Home, SIM insertion or new pixels. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -28,6 +28,17 @@ unpassed history.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest saved continuation
+
+Current [record-C and descriptor checks](nor-byte-tail.md#record-c-native-parent-and-first-consumed-byte)
+pass68 cases, with a separate26 retained NOR passes, on unchanged fingerprint
+27d71a59f1af22fa977fcb654ada62854c2b7c1ee20526862ac423db9c77ce72.
+The earlier fixture/dispatcher failures remain documented. Native037/038 are
+budget closures;039 is wholeFAIL1 at A818, with no finalization errors and
+the logo unchanged. Its latest safe039p3 state is recorded in
+[saved progress](saved-boot-progress.md#record-c-and-descriptor-continuation).
+The current blocker is the A800 channel, not the resolved NOR parent. These
+focused checks establish no full-suite or existing-device native regression
+pass; full regression remains deferred.
 
 [Saved progress](saved-boot-progress.md) now carries the native startup investigation;
 a fresh guest reset is deferred until boot works. Restricted old idle-mailbox

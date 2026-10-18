@@ -219,3 +219,23 @@ The implementations are [the model instruction hook](../../../src/ot756/machine.
 [LCD projection-cache checks](../../../tests/test_ot756_lcd_projection_cache.py).
 Phone-specific constants, source formats and unchanged-pixel rules remain
 OT-756-owned. The shared native helper supplies execution infrastructure only.
+
+## Storage-initialization diagnostics
+
+Closed native037 writes13,488,899 trace bytes/59,423 rows;59,383 rows are MMIO
+(13,420,208 bytes). Sampling keys include exact addresses, so each new NOR
+halfword receives another first100 allowance. The recent transaction buffer
+is bounded64, but the file and per-key maps are not globally bounded.
+This establishes trace volume, not CPU-time attribution or measured FPS.
+
+Native039 uses the existing launcher option
+`--trace bootstrap,assertion,cpu,rom_hle,serial_fifo`, omitting routine MMIO
+file output. Recent transactions and trace bookkeeping remain available;
+guest work, device clocks and IRQ policy are unchanged. The run still reaches
+the next actual channel read. No matched speedup claim follows.
+
+The thousands of completed NOR operations in037-039 are productive native
+programming, not thousands of fresh requests. OT-715's cooperative NOR-wait
+yield is not enabled here: skipping polling instructions would require separate
+CPU/IRQ/clock and work-accounting proof. LCD unchanged-pixel/projection caching
+is already implemented; no further LCD frame has been emitted in these runs.

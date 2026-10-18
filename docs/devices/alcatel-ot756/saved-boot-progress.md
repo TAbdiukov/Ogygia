@@ -172,3 +172,23 @@ older mailbox/card state checks alongside transport/timer cases. Full CPU,
 graph/blob/backing comparisons and rejection assertions are retained. Its
 command, fingerprint, native evidence and historical failures are recorded in
 [DSP mailbox evidence](dsp-mailbox.md#controlled-checks-and-native-continuation).
+
+## Record-C and descriptor continuation
+
+Native035 preserves its whole FAIL at the second9800 descriptor after11 more
+NOR programs. Passive036 captures the original channel2 frame without guest
+writes. Normal restored037/038 then complete823/2364 further NOR operations;
+both are **BUDGET_EXHAUSTED2**, not boot passes. Native039 adds1150 programs
+before **FAIL1** at byte read0600A818, PC03B71A18/LR03B71A0D/SP0314C804,
+CPSR60000033. Final work is87555Q/40077984 instruction entries/2801760 virtual
+ticks;4526 NOR operations are complete with none pending. No new LCD pixels,
+No-SIM/Home or durable settings are observed. All finalization error lists are
+empty. These runs precede the final unowned-3C540 dispatcher correction and
+have separately recorded fingerprints; they are not relabeled final-tree runs.
+
+Latest ordinary safe state is
+`first-boot-quiet-nor-resume-039/progress-0003.ppst`,87386Q/39977068 entries,
+archive SHA256 `5964ebf6a67eba9a9dc1c013059566de6e212531e074fcc685f65deb6b8f70df`,
+sidecar `22009e6c385dbe9c339827e7ba5c023d2716f81c73b2aca75edda0074c9eecd6`.
+Its next standard restore is NOT_RUN until continued. Original CPU/work/time
+are unchanged by saves; no state or firmware input is rewritten.

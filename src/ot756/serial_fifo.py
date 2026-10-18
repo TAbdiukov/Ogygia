@@ -1,4 +1,4 @@
-"""Bounded virtual transport for the native channel-one transmit routine.
+"""Bounded virtual transport for the native two-descriptor transmit routine.
 
 Ordinary receive tokens model occupancy and discarded bytes only. Separate
 finite material/task-query endpoints require explicit virtual inputs; they
@@ -17,6 +17,16 @@ POLICY = 'ot756-tx-token-fifo-owned-material-task-query-replies-v9'
 BASE, CAPACITY, COMPLETION_TICKS = 0x06009800, 7, 1
 ROUTINE_START, ROUTINE_RAW, ROUTINE_SIZE = 0x16410, 0xFD596C, 0x114
 DESCRIPTOR = 0x03168314
+# Native16284 allocates either16-byte slot. Both share the physical FIFO and
+# the arbitration/countdown words at DESCRIPTOR+20/+24/+28; slot2 is not a
+# second UART or a receive service. Exact callbacks were installed natively.
+DESCRIPTORS = {DESCRIPTOR: (0x03BBA965, 0x03BBA983),
+               DESCRIPTOR+0x10: (0x03B2BC11, 0x03B2BC09)}
+CHANNEL_TWO_CODE_SPANS = ((0x16284, 0xFD57E0, 0x54),
+                          (0x03B2BC08, 0xB2BC08, 0x2C),
+                          (0x03B2BFAC, 0xB2BFAC, 0x18),
+                          (0x03B6B09C, 0xB6B09C, 0x10),
+                          (0x03B851E4, 0xB851E4, 5))
 READ_SITES = {BASE + 4: frozenset((0x16488, 0x164A6, 0x164D4, 0x164DA)),
               BASE + 0x14: frozenset((0x16486,))}
 WRITE_SITES = {BASE: frozenset((0x03B7563C, 0x16480, 0x164B4, 0x16504)),
@@ -76,6 +86,35 @@ class SerialFIFO:
                         and 'r' in region.permissions and 'w' in region.permissions
                         for region in self.machine.memory.descriptors))
 
+    def _descriptor_valid(self, sp, selected, stacks):
+        """Live native arbitration proof; never called for retired history."""
+        callbacks = DESCRIPTORS.get(selected)
+        if callbacks is None or not self._ram(sp, 0x30) or not self._ram(selected, 16):
+            return False
+        # Original16410 PUSH/SUB retains channel R0 at SP+10. Bind both
+        # directions: selecting slot1 must not hide a live slot2 frame.
+        # Zero remains the historical controlled channel1 fixture grammar;
+        # real channel1/2 entries save1/2. No third descriptor is admitted.
+        channel = int.from_bytes(self.machine.read(sp+0x10, 4), 'little')
+        expected = DESCRIPTOR if channel in (0, 1) else DESCRIPTOR+0x10 if channel == 2 else None
+        if selected != expected:
+            return False
+        if selected != DESCRIPTOR:
+            firmware = self.firmware
+            if firmware is None:
+                return False
+            for runtime, raw, size in CHANNEL_TWO_CODE_SPANS:
+                original = firmware.data[raw:raw+size]
+                if len(original) != size or self.machine.read(runtime, size) != original:
+                    return False
+        record = self.machine.read(selected, 16)
+        return (int.from_bytes(record[:4], 'little') in stacks
+                and int.from_bytes(record[4:8], 'little') == callbacks[0]
+                and int.from_bytes(record[8:12], 'little') == callbacks[1]
+                and int.from_bytes(record[12:14], 'little') == 1
+                and record[14] == 7
+                and int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little') == selected)
+
     def _context(self, address, width, operation):
         context = self.machine.context()
         pc = context['pc']
@@ -104,22 +143,17 @@ class SerialFIFO:
             self._fail('copied transmit routine/literal pool lifetime or identity')
         sp = context['sp']
         if (sp & 3 or not self._ram(sp, 0x30)
-                or self.machine.cpu.reg(4) != DESCRIPTOR
+                or self.machine.cpu.reg(4) not in DESCRIPTORS
                 or self.machine.cpu.reg(6) != DESCRIPTOR
                 or self.machine.cpu.reg(7) != 0x060028C0):
-            self._fail('native channel-one descriptor or stack ownership')
-        record = self.machine.read(DESCRIPTOR, 16)
+            self._fail('native selected descriptor or stack ownership')
+        selected = self.machine.cpu.reg(4)
         # Original 164FC clears descriptor[0] immediately before the cleanup
         # reset at16504. Retain the independently captured owner across that
         # native store; other transmit accesses still require descriptor[0]=SP.
         expected_stack = 0 if pc == 0x16504 else sp
         if (pc == 0x16504 and (self.owner is None or self.owner['sp'] != sp)
-                or int.from_bytes(record[:4], 'little') != expected_stack
-                or int.from_bytes(record[4:8], 'little') != 0x03BBA965
-                or int.from_bytes(record[8:12], 'little') != 0x03BBA983
-                or int.from_bytes(record[12:14], 'little') != 1
-                or record[14] != 7
-                or int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little') != DESCRIPTOR):
+                or not self._descriptor_valid(sp, selected, (expected_stack,))):
             self._fail('unsupported descriptor control/flags/callbacks or active transaction')
         if self.owner is not None and self.owner['sp'] != sp:
             self._fail('foreign native transaction stack')
@@ -304,16 +338,12 @@ class SerialFIFO:
             firmware = getattr(self.machine, 'firmware', None)
             if self.firmware is None and firmware is not None and firmware.sha256 == IMAGE_SHA256:
                 self.firmware = firmware
-            record = self.machine.read(DESCRIPTOR, 16)
+            selected = int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little')
             if (firmware is not self.firmware or firmware is None or not self.machine.remapped
                     or self.machine.read(ROUTINE_START, ROUTINE_SIZE) !=
                        firmware.data[ROUTINE_RAW:ROUTINE_RAW+ROUTINE_SIZE]
-                    or int.from_bytes(record[:4], 'little') not in
-                       ((self.owner['sp'], 0) if self.phase == 'complete' else (self.owner['sp'],))
-                    or int.from_bytes(record[4:8], 'little') != 0x03BBA965
-                    or int.from_bytes(record[8:12], 'little') != 0x03BBA983
-                    or int.from_bytes(record[12:14], 'little') != 1 or record[14] != 7
-                    or int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little') != DESCRIPTOR):
+                    or not self._descriptor_valid(self.owner['sp'], selected,
+                        (self.owner['sp'], 0) if self.phase == 'complete' else (self.owner['sp'],))):
                 raise ValueError('Invalid OT756 saved serial FIFO code/descriptor ownership')
         if (not isinstance(self.history, deque) or self.history.maxlen != 32
                 or len(self.history) != min(self.transfer_count, 32)):

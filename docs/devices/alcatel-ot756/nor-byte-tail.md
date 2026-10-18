@@ -837,3 +837,42 @@ Archived observer SHA-256 is
 `a9f53473d3411e2f8166d8ee06f96c5cd3373afd1f4dcbc5e52ba960aebed7e6`.
 See [native033](native-contexts.md#original-reset-observation-033). M3 natural
 IRQ/wakeup, Home, settings/native NOR-only cold restart and M7 remain unproved.
+
+## Record-C native parent and first consumed byte
+
+**CONFIRMED — binary and controlled original routines:** parent B6E288 has
+21 writer calls: 17 consume initialized stack locals and four consume bounded
+queued-request slices. Its separate 278h frame proof reads consumed fields;
+local history has seven provenance scalars, while request history also retains
+the actual allocation, queue and slice. Retired validation reopens no expired
+frame or allocation. Existing v6 policy, fields and prior families are retained.
+
+Original odd LDRH at 3C540 can supply the first consumed byte only for this
+parent, with original odd source/target, zero progress, code/caller/frame and
+live byte proofs. Native LSL24/LSR16, merge, program, poll and return execute.
+This remains **virtual compatibility policy** for ARM7 UNPREDICTABLE behavior.
+Unowned callers return to the shared strict CPU path; no new odd-load semantics
+are enabled globally. No filesystem result or host NOR write is supplied.
+
+`nor-serial-corrected-fragments-006` passes **68/0 FAIL/0 ERROR/0 SKIP**:
+36 record-C, nine first-byte, 17 descriptor and six retained serial checks.
+Console/host time is 58.89/59.8584192 seconds. Separately,
+`nor-record-c-retained-007` passes **26/0/0/0**, 23.00/23.8333002 seconds,
+covering prior byte lanes, DDCC/EC40, property and archive ownership. Both
+unchanged trees have fingerprint
+`27d71a59f1af22fa977fcb654ada62854c2b7c1ee20526862ac423db9c77ce72`.
+Their exact selected commands and hashes are in the corresponding ignored
+`artifacts/shared/ot756-port/*.json` reports. These are focused checks.
+
+Historical fragment001 ran zero tests;002 has 19 PASS/one constructor-fixture
+FAIL (MOV then STRB require two instructions);003 has 24 PASS/one genuine
+unhandled 3C540 boundary.004 passes45 on the earlier source. Retained005 has
+four PASS/one FAIL because the new dispatcher intercepted a legacy caller;
+the correction preserves that unchanged old test and strict CPU behavior.
+
+**CONFIRMED — restored native continuation with HLE:**035 passes four actual
+record-C families, then stops at the second serial descriptor.037/038/039
+advance completed NOR operations189 -> 1012 -> 3376 -> 4526, pending none.
+These are program operations, not request counts or settings durability.
+039 ends FAIL at a distinct A800 channel; see [saved progress](saved-boot-progress.md#record-c-and-descriptor-continuation).
+No-SIM/Home and M4 completion remain unproved; full regression is deferred.

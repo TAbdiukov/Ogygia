@@ -7,7 +7,7 @@ native query-error routes described below. Physical
 protocol, attached peer, electrical timing and actual received bytes remain
 **UNKNOWN**. The register pattern alone does not establish SPI or a slave reply.
 `ot756.serial_fifo.SerialFIFO` owns policy
-`ot756-tx-token-fifo-owned-native-query-error-v7`. Its separate query-error component
+`ot756-tx-token-fifo-owned-material-task-query-replies-v9`. Its separate query-error component
 uses `ot756-finite-startup-and-owned-native-query-error-v7`; both identities participate
 in save-state compatibility.
 
@@ -659,3 +659,30 @@ lead to stored channel-2 duty `0x03FF` and period `0x332B` (11 reads, three
 writes). This is **CONFIRMED — NATIVE_RUN under memory HLE and virtual board
 policies**. It stops next at unmodeled `0x0600D800`, before LCD output or Home.
 Binary/resource details remain in ignored `hle-investigation/pwm-evidence.json`.
+
+## Two native descriptors on the existing FIFO
+
+**CONFIRMED — binary and passive native036 capture:** original16284 allocates
+two 16-byte slots at03168314/03168324 on the existing06009800 FIFO. Native
+B2BC18 opens slot2, callbacks B2BC11/B2BC09, control1/flags7. Original16410
+PUSH/SUB saves channel2 at SP+10; the shared arbitration word selects slot2.
+The guard joins saved channel and selected slot in both directions, with exact
+allocation/callback/configuration code. Unknown channel3 rejects. Historical
+controlled slot1 zero remains supported alongside native channel1.
+
+Native chunking, polling, cleanup and return execute. Capacity, completion
+delay, class/state fields, policy and receive contracts are unchanged. The
+existing **virtual** completion supplies discarded occupancy tokens; no peer
+reply is invented. Retired state never reopens expired descriptors or frames.
+Native037 completes its actual byte20, retires chunk23/byte52 and returns idle.
+This is distinct from the conditional A800 serial channel, now reached by039.
+
+The corrected [68-case selection](nor-byte-tail.md#record-c-native-parent-and-first-consumed-byte)
+includes17 original two-slot fragment/archive cases and six retained serial
+cases; it is the same selection, not an additional68 passes. Five native
+save/load boundaries use returned replacement machines. Coordinated slot
+swaps, saved-channel/code/configuration/width corruption and expired reads
+reject. Initial serial001 preserves15 PASS/one fixture FAIL: the existing API
+can save malformed serial state, then rejects it during replacement loading.
+The corrected fixture checks direct validation and restore rejection with
+unchanged live state/storage. Full regression remains deferred.

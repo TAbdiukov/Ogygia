@@ -1,19 +1,20 @@
 # Remaining startup work
 
-This is one bounded look-ahead from the restored031 checkpoint and native032,
-not a complete reachability proof or a promise of three remaining fixes.
+This is one bounded look-ahead from restored031 and native032, updated after
+native039. It is not a complete reachability proof or a fixed number of fixes.
 The supported image is the16MiB image identified in the [evidence ledger](evidence-ledger.json).
 No-SIM/Home and SIM insertion have not been observed. Full regression remains
 explicitly deferred.
 
 | Family | Evidence and current decision |
 | --- | --- |
-| Record-C NOR writer | **CONFIRMED — native032:** the next stop is copied PC`0x3C57A`, outer return`0x03B6E32D`, task1002/SP`0x0314DCA8`. The existing packed-lane assist recognizes other parents. **CONFIRMED — binary:** parent`0x03B6E288` has21 writer calls with a different frame. Recover these together, preserving original program/poll/merge instructions and live source ownership. |
-| Pin/reset configuration and mixed input | **CONFIRMED — binary; conditional execution:** the1981→1982 route can access another80xx register family. Its stored fields and mixed input require a separate contract if reached; no ready input is authorized by the static call graph. |
-| Secondary serial channel | **CONFIRMED — binary; conditional execution:** B77D18→B719A0/copied140xx uses the distinct A800 channel, outside the implemented transport. Initialization/status/receive should be investigated together. No incoming packet is inferred. |
+| Record-C NOR writer | **Resolved within scope:** all21 original call sites have controlled coverage; native035-039 execute original programming and reach4526 completed NOR operations. This does not prove settings durability. See [NOR evidence](nor-byte-tail.md#record-c-native-parent-and-first-consumed-byte). |
+| Pin/reset configuration and mixed input | **Correction:** initialized80xx fields already have Board stored-register support; they were overstated as a missing endpoint in the initial shortlist. Conditional mixed-input semantics still need evidence if reached. No ready input is authorized. |
+| Secondary serial channel | **CONFIRMED — native039:** byte read0600A818 at B71A18 stops. This distinct A800 bank remains unimplemented. Investigate initialization/status/transmit/receive together; no incoming packet is inferred. |
 
-Thus the shortlist is **one current family plus two conditional families**.
-Those branches may not run before No-SIM; unexamined branches may add work.
+There is now **one confirmed hardware-family blocker**, plus the unresolved
+GUI service handoff below. This is not an upper bound; unexamined branches may
+add work. The second descriptor on9800 is resolved separately and is not A800.
 SIM insertion later needs its own C300/source8/ATR/APDU transport, beyond the
 already implemented stored C300 bank.
 
@@ -38,3 +39,9 @@ remove those artificial stops; it would still need live producer/queue,
 instruction, width, publication and ACK proofs. Receive success remains a
 separate evidence-gated contract. Save-state progression retains executed work;
 it does not repair guest state or count as a new cold boot.
+
+Saved037p3-p10 retain the same1881-byte native relocation, with remaining bytes
+1760 -> 448. By038p6 it has completed and the original request has advanced.
+Thus tiny requests can trigger kilobytes of copying; NOR operations are not
+request counts. No total startup-work estimate is established. See
+[diagnostic volume](performance.md#storage-initialization-diagnostics).
