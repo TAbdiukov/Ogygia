@@ -17,6 +17,7 @@ from .frame_snapshot import Source1FrameSnapshot
 from .log_timestamp import LogFrameTimestamp
 from .error_log_timestamp import ErrorLogFrameTimestamp
 from .dsp_mailbox import DspMailbox
+from . import mailbox_selector_gate
 from .property_word import PropertyWordInput
 from .deadline_timer import DeadlineTimerCounter18
 from .queued_timer import QueuedTimerCounter
@@ -214,6 +215,8 @@ class Board:
             return self.property_word.read(address, width)
         if self.window_config.handles(address):
             return self.window_config.read(address, width)
+        if mailbox_selector_gate.owns_site(self.machine, address):
+            return mailbox_selector_gate.read(self.machine, address, width)
         if self.interrupt_setup.handles(address):
             return self.interrupt_setup.read(address, width)
         if self.channel_config.owns_site(address):
@@ -355,6 +358,8 @@ class Board:
             return self.property_word.write(address, width, value)
         if self.window_config.handles(address):
             return self.window_config.write(address, width, value)
+        if mailbox_selector_gate.owns_site(self.machine, address):
+            return mailbox_selector_gate.write(self.machine, address, width, value)
         if self.interrupt_setup.handles(address):
             return self.interrupt_setup.write(address, width, value)
         if self.channel_config.owns_site(address):

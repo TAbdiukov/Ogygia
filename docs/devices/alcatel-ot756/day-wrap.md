@@ -5,7 +5,17 @@ Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
 logo remains the only established display surface. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
-The latest [task2001 callback-drain reader](task-frame-fields.md#finite-callback-drain-caller)
+The latest [finite selector gate alias](mailbox-control.md#finite-task2001-selector-gate-alias)
+passes17 selected checks, and native resume006 uses that same c035ab71… tree.
+It proceeds beyond stored0/AND0/write0 control ownership without replacing the
+retired012B record. Both task1008 E0 native RX/cleanup paths now retire
+(querycalls2/idle); virtual0 still has no recovered SIM meaning. WholeFAIL1
+moves to task1008's different header-field read1565C/LR1BF83/SP314C81C,
+gate1/causes0. There is no complete callback, new LCD/No-SIM surface, complete
+cold boot or M4/G1 pass. Exact selector flag/POP assertions remain controlled
+fixture evidence rather than a complete native per-instruction trace.
+
+The preceding [task2001 callback-drain reader](task-frame-fields.md#finite-callback-drain-caller)
 has27 selected checks PASS. Initial22PASS/2FAIL, repaired24 and the prior
 wrong-B5 diagnostic remain preserved. Resume004 rejects before the first read
 because the separate queued timer is active and not due. A callback-only

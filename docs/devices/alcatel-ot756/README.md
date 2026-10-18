@@ -42,9 +42,9 @@ resource-pointer bank writes, readback, header and strobe. Final38 checks PASS;
 earlier30/37 and registry5 retain separate scopes, including the30-run
 metadata-only fingerprint change. Final resume003 repeats native publication,
 retires deadline18 ACK and reaches task2001's callback-drain clock query.
-WholeFAIL1 there (`15538`, SP314FDF8) remains a separate guarded frame. DSP
-completion/replies, callback completion, second-query RX/cleanup and No-SIM
-remain unobserved; this restored progress is not a complete cold boot.
+WholeFAIL1 there (`15538`, SP314FDF8) remains a separate guarded frame. At that
+boundary DSP completion/replies, callback completion, second-query RX/cleanup
+and No-SIM remained unobserved; this restored progress is not a complete cold boot.
 
 The finite [task2001 callback-drain field reader](task-frame-fields.md#finite-callback-drain-caller)
 now has27 selected checks PASS. Probe019's wrong expected return and the
@@ -55,6 +55,15 @@ callback-only coexistence guard preserves the old producer scope. Resume005
 then advances into the native callback selector-enqueue path and wholeFAIL1
 moves to the separate control read06004008 atB725EE/LRB725E1/SP314FDB8.
 It does not complete the callback or establish No-SIM/SIM/Home/M4/G1.
+
+The later [finite selector gate alias](mailbox-control.md#finite-task2001-selector-gate-alias)
+has17 selected checks PASS on the same tree used by resume006. It reuses
+stored4008=0 through the original AND/zero store and preserves the old012B
+record; no ready or DSP-result input is created. Resume006 passes that control
+boundary and completes both native task1008 E0 reply cleanups, then wholeFAIL1
+moves to task1008's distinct header read1565C/LR1BF83/SP314C81C. Both virtual
+replies0 are data, not SIM presence. No new LCD surface, full callback or
+No-SIM/SIM/Home/M4/G1 acceptance is established.
 
 Explicit [property-word](property-word.md), [serial-material](serial-material.md)
 and [NOR-property](nor-property.md) inputs preserve native correction, hashing

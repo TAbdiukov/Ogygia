@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, first positive E0 cleanup, native mailbox publication and deadline18 ACK/source19. The finite callback-drain field reader has27 selected passes; resume005 progresses beyond it into native callback selector enqueue, then wholeFAIL1 is the new06004008 read atB725EE/LRB725E1/SP314FDB8. No callback/DSP completion/reply, second-query cleanup, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, native mailbox publication and deadline18 ACK/source19. The field reader has27 selected passes; the later selector-gate alias has17 passes. Same-tree resume006 passes the control boundary and completes both native E0 reply cleanups, then wholeFAIL1 is task1008's distinct header read1565C/LR1BF83/SP314C81C. No full callback/DSP completion/reply, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -28,6 +28,17 @@ unpassed history.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest bounded continuation and timer V2 checkpoint
+
+The finite [selector gate alias](mailbox-control.md#finite-task2001-selector-gate-alias)
+has17 selected checks PASS at c035ab71… (new11+retained012B4+mixedACK2).
+It exposes only already-stored4008=0 to the native mask/zero store and leaves
+the retired012B record unchanged. Probe021 independently captures selector06,
+the original sparse frame and unchanged CPU/stack/payload. Same-tree resume006
+advances past that former control stop and completes the second original E0
+RX/cleanup at1041568/32549: querycalls2/idle/pendingNone, both virtual replies0.
+WholeFAIL1 then occurs at task1008 header1565C/LR1BF83/SP314C81C/CPSR20000033,
+packet033C1330/output+9, gate1/causes0. Detailed selector per-instruction flags
+remain fixture evidence; no complete callback or No-SIM/Home surface is claimed.
 
 The [task2001 callback-drain getter](task-frame-fields.md#finite-callback-drain-caller)
 has final27 selected checks PASS at60adb612… (active3+drain14+producer7+tail3).

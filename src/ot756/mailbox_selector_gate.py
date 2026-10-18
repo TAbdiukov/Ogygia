@@ -1,0 +1,89 @@
+"""Native task2001 selector enqueue RMW of already-backed4008 zero.
+
+Stateless alias of InterruptSetup.configuration: no reset input, ready bit,
+new class/field/policy, timing or IRQ effect. Original mask/store/flag/release
+and function return execute. The retired012B setup record is never replaced.
+"""
+ADDRESS, BASE = 0x06004008, 0x06004000
+READ, WRITE, LR = 0x03B725EE, 0x03B725F6, 0x03B725E1
+STACK, SIZE, ENTRY, SP = 0x0314FA78, 0x3E8, 0x03CC6E75, 0x0314FDB8
+RING, END, META = 0x03166B30, 0x03166E28, 0x03166E28
+PAYLOAD = b'\x7C\x02\x06\xFF'
+FRAME = {4:SP+0x20, 8:2, 0x1C:0x03B4D259, 0x34:0x03B4D0B5,
+         0x4C:0x03B4D13F, 0x5C:0x03CB1C03, 0x64:0x1C5B3}
+CODE = ((0x03B7255C,0xC4), (0x03B4D218,0x88), (0x03B4D08A,0xB6),
+        (0x03CB1BFC,8), (0x1C59E,0x20), (0x1C3BC,0x31C),
+        (0x03CCC89C,0x20), (0x03CCAB4C,0x10), (0x03CC6E74,0x48),
+        (0x03B849DC,0x10), (0x03C00960,0x10), (0x03C009F8,8))
+
+
+def owns_site(machine,address):
+    return (type(address) is int and address==ADDRESS
+            and machine.cpu.reg(15) in (READ,WRITE))
+
+
+def _source(machine,pc,*,write=False):
+    from phoneemu.errors import Trap
+    from .board import Board
+    from .interrupt_setup import InterruptSetup
+    from .interrupts import InterruptController
+    from .rom_library import RomLibrary
+    from .machine import COPY_RANGES
+    m=machine;b=m.board;c=m.cpu;lib=m.rom_library;setup=b.interrupt_setup;irq=b.interrupts
+    def fail(reason):raise Trap(f'OT756 native selector stored4008 RMW {reason}; {m.context()}')
+    if (type(b) is not Board or b.machine is not m or type(lib) is not RomLibrary or lib.machine is not m
+            or type(setup) is not InterruptSetup or setup.machine is not m
+            or type(irq) is not InterruptController):fail('typed Board/library/shared setup ownership')
+    lease=m.device_transaction
+    if lease is not None and (not write or type(lease) is not tuple or len(lease)!=3
+            or lease[0] is not b or type(lease[1]) is not int or type(lease[2]) is not int
+            or (lease[1],lease[2])!=(ADDRESS,ADDRESS+2)):
+        fail('no foreign transaction; exact original Board STRH lease only')
+    # The done012B branch is scalar-only and accepts an unrelated exact write
+    # lease. Do not clear the lease or reopen its expired task/frame/ring.
+    try:setup.validate_state()
+    except ValueError as error:fail(f'invalid original shared setup: {error}')
+    if (setup.step!=2 or setup.owner is not None or setup.mailbox_phase!='done'
+            or setup.mailbox_owner is not None or type(setup.configuration.get(ADDRESS)) is not int
+            or setup.configuration[ADDRESS]!=0):fail('completed012B scalar ownership and stored0 required')
+    if (m.remapped is not True or c.cpsr&0x3F!=0x33
+            or (c.reg(15),c.reg(14),c.reg(13),c.reg(10),c.reg(1))!=(pc,LR,SP,STACK,BASE)
+            or (c.reg(4),c.reg(5),c.reg(6),c.reg(7))!=(RING+2,META+8,RING+0x2C0,RING)
+            or type(irq.depth) is not int or irq.depth!=1):
+        fail('exact native task2001 selector ThumbSVC frame/base/gate')
+    lib._image()
+    for address,size in CODE:lib._original(address,size)
+    lib._ram(0x660,12,'selector native TCB geometry');lib._ram(0x2D30,8,'selector current task')
+    lib._ram(STACK,SIZE,'selector declared task stack');lib._ram(SP,0x68,'selector sparse ancestry')
+    lib._ram(RING,6,'selector allocated012B plus027C queue');lib._ram(META,0x12,'selector cursor/count metadata')
+    u32=m.u32;tcb=u32(0x2D30)
+    if ((u32(0x660),u32(0x664),u32(0x668))!=(0x1A3C,50,0x40)
+            or not 0x1A3C<=tcb<0x26BC or (tcb-0x1A3C)%0x40 or m.read(0x2D35,1)!=b'\0'):
+        fail('initialized ordinary current TCB')
+    lib._ram(tcb,0x40,'selector current TCB')
+    if (u32(tcb+0x18)!=STACK or u32(tcb+0x1C)!=SIZE or u32(STACK)!=ENTRY
+            or any(STACK<a+n and a<STACK+SIZE for a,_,n in COPY_RANGES)
+            or any(u32(SP+offset)!=value for offset,value in FRAME.items())
+            or m.read(SP+0x20,4)!=PAYLOAD):fail('native selector06 packet and initialized sparse caller ancestry')
+    if (tuple(u32(META+o) for o in (0,4,8,12))!=(RING+6,RING,RING+6,END)
+            or m.read(META+16,2)!=b'\2\0' or m.read(RING,6)!=b'\x2B\x01'+PAYLOAD):
+        fail('native contiguous allocated input queue/cursors/two packet counts')
+    return setup
+
+
+def read(machine,address,width):
+    from phoneemu.errors import Trap
+    if type(address) is not int or type(width) is not int or (address,width)!=(ADDRESS,2):
+        raise Trap('OT756 selector4008 requires exact original halfword read')
+    return _source(machine,READ).configuration[ADDRESS]
+
+
+def write(machine,address,width,value):
+    from phoneemu.errors import Trap
+    if (type(address) is not int or type(width) is not int or (address,width)!=(ADDRESS,2)
+            or type(value) is not int or value!=0):
+        raise Trap('OT756 selector4008 requires original stored0&~1 halfword')
+    setup=_source(machine,WRITE,write=True)
+    if (machine.cpu.reg(2),machine.cpu.reg(3))!=(0,0xFFFFFFFE):
+        raise Trap('OT756 selector4008 native mask/result registers changed')
+    setup.configuration[ADDRESS]=value  # Idempotent backing write; record/phase remain untouched.
