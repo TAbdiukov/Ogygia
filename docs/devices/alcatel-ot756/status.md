@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. Restored002 completes both mailbox TX publications and independent ready ACK; common CP14 output leaf passes67 selected checks. Card-prefix selection passes68; same-tested005 executes its native pulse/delay/release/return, then wholeFAIL1 at C300=A352, PC03BB9A26/LR03B46241/SP0314C164. No No-SIM/Home, SIM insertion, new pixels or complete boot. See [card-channel boundary](card-channel.md); historical failures remain below. |
+| M4 | PARTIAL | Native logo remains the latest display result. Restored002 completes both mailbox TX publications and independent ready ACK; common CP14 output leaf passes67 selected checks. Card-prefix selection passes68; focused bank/state165 passes; restored006 executes configuration/reset and returns, activation15 passes; restored007 advances through native timer expiry to cleanup BASE0200 at03BB9612/LR03B4541D/SP0314C198 (wholeFAIL1). No No-SIM/Home, SIM insertion, new pixels or complete boot. See [card-channel boundary](card-channel.md); historical failures remain below. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -35,16 +35,21 @@ compatibility has13 selected passes. The ready-route correction has41 (31 route
 +10 compatibility); [common DCC output](debug-channel.md) has67 and the
 [card-channel prefix](card-channel.md) has68 (15 new+52 old power+registry1).
 These are separate overlapping selections with their own fingerprints, not one
-whole-suite count or a complete-port claim. The current executable fingerprint
-is 5f9fa515beb2c8c0e2c82f448807475567fbdc96ed7a49fe111e7db810f0f179.
+whole-suite count or a complete-port claim. That historical pulse selection fingerprint
+is5f9fa515beb2c8c0e2c82f448807475567fbdc96ed7a49fe111e7db810f0f179.
 
-Native005 loads the closest ordinary progress checkpoint and passes the prefix,
-then stops at halfword C300=A352, PC03BB9A26/LR03B46241/SP0314C164/CPSR60000033.
-The next work is live C300 configuration/reset/readback and state ownership,
-separate from the retired initial29-step snapshot. No new status/ready/SIM data
-is supplied. No-SIM and insertion remain unfinished; G1 remains NOT_PASSED,
-G2/G3 NOT_RUN and full regression is user-deferred. Existing-device native
-firmware regression and current packaging are NOT_RUN in this batch.
+Restored006 passes the native C300 configuration/reset. Activation selection15
+then passes at cf3f0a5a70553a3a0404a54a054c2bded92f673a0fbec9ed37eccfc59a8c67d9;
+restored007 passes its activation write and native timer dispatch, then reaches
+no-byte cleanup. WholeFAIL1 is the next BASE0200 halfword at03BB9612/
+LR03B4541D/SP0314C198/CPSR33. A closer checkpoint and passive probe033 retain
+that ordinary task1007/gate1 caller. The bank leaves the retired Aux29 snapshot
+intact. Focused bank/state165 and activation15 have zero failures/errors/skips
+within their distinct overlapping selections. Cleanup pulses and live C30C are
+next; no status/ready/SIM data is supplied. No-SIM and insertion remain unfinished.
+G1 remains NOT_PASSED, G2/G3 NOT_RUN and full regression is user-deferred.
+Existing-device native firmware regression and current packaging are NOT_RUN
+in this batch.
 
 ## Historical bounded continuation and timer V2 checkpoint
 

@@ -59,3 +59,83 @@ not the old proposal's `06000808`: instructions `BB94DA..BB94E2` and the C agree
 The historical proposal is retained; its address label is corrected here.
 Ready/FIFO/source8 delivery, missing-card detection, SIM insertion and physical
 timing remain unresolved. Full regression stays deferred.
+
+## Live configuration bank
+
+
+The [live bank](../../../src/ot756/card_channel_config.py) has the independent
+policy `ot756-native-card-channel-stored-bank-v1`. Eleven finite original
+halfword sites in `BB98D4` configuration and `BB948C` reset helpers own C300,
+C310, C31C and CLOCK8 (`06000008`). Original instructions compute each value,
+perform the CLOCK8 read/mask/store, wait and return. The bank checks canonical
+image/code, task1007 geometry, initialized sparse callers, Thumb/SVC, gate0,
+idle cold power and the exact current Board STRH lease.
+
+`Board.card_channel_config` starts uninitialized with an empty dictionary. Its
+first accepted access copies four values from the exact typed, completed Aux29
+snapshot, then changes only its own bank. The old six-register auxiliary
+snapshot remains an immutable initializer record. Loading, validating or saving
+a dormant component does not seed it; initialized-state validation reads no
+expired initializer or current task frame. The next native access reconstructs
+its own frame proof. Idempotent stored reads/writes need no retained bus lease,
+receipt or guest repair to resume a pre/post-access archive.
+
+This is stored configuration, not an inferred C300 reset completion, C314
+ready flag, C318 receive byte, C320 count, source8 IRQ, ATR or card-presence
+input. Unknown callers and all unowned status/FIFO/reset accesses stay strict.
+The physical purpose and timing remain UNKNOWN. The controlled and restored-native results below establish these accesses;
+native005's A352 write remains a preserved pre-implementation failure. No-SIM, insertion,
+Home and M4 completion are not established; full regression remains deferred.
+
+Selected `card-channel-bank-focused-002` passes **165 checks, zero failures,
+errors or skips**: new bank10/state12, existing mailbox compatibility10,
+auxiliary initialization62, prefix15 and device-definition56. The original
+configuration/reset helpers compute all eleven accesses and both native delays;
+four actual pre/post-store/read archives continue returned replacements. The
+compatibility cases cover Aux0/2/29 and full banked CPU, prior graph/blob and
+backed-memory equality. Console/host times are81.11/81.8986002 seconds.
+The unchanged executable fingerprint is
+`9ff9fa298e736427a889a1ecd18bd6ccfa08c546e26cf4c569fab596f9261024`;
+report SHA-256 `cd4517395c8dc382eea726fc29714dc600a69bc77eb66efb1c9e10b4fd71c778`.
+Selection001 failed before collection because a registry test pathname did not
+exist; zero tests ran. Corrected selection002 is a focused check, not a full gate.
+
+**CONFIRMED — restored native execution:** resume006 normally loads probe030's
+progress0003 with the declared pre-bank schema, executes the eleven configuration/
+reset accesses and returns to native task1007. Its retained live bank is
+C300=A343, C310=3000, C31C=031F, CLOCK8=8000. The old Aux29 snapshot stays intact.
+Whole-run **FAIL1** is a later C300=A34B store at03BB9514/LR03B454F9/SP0314C1B0,
+CPSR33; quanta33219/requested33227000/entries11865032. Two closer progress states
+are saved. Summary/manifest SHA-256:
+`2c179527f2bcb27a12833ed9bc0002048ab3f3b20212718d6bb3aece45b7d8b6` /
+`f0be06bc8bd7da23f0b0db074a53fd33e180f592b11e0fb8c99f43c261f86b49`.
+Probe032 confirms the latter boundary without changing CPU/stack/TCB/shadows
+(SHA-256 `230a95ad4ff2cdc3a07fda781720d40462a5a77759e2e1760b88928957570373`).
+The native activation leaf has already computed A34B in RAM56DC; gate depth0,
+TCB1F7C and idle cold-power state are observed. No SIM outcome is inferred.
+
+## Activation and native timeout progression
+
+The same-policy finite activation site03BB9514 follows the initialized state1 /
+message1A0E handler. Original BB9500 clears bit3, adds8, updates RAM56DC and
+writes C300; host code only stores its low halfword. Probe032 establishes the
+ordinary task1007 caller chain. The five activation controls execute the original
+B454F0 fragment with explicit synthetic outer ancestry, stop before native timer
+allocation and cover pre/post-store replacement archives plus caller/gate rejection.
+They are not boot acceptance.
+
+`card-channel-activation-focused-001` passes **15/0/0/0** (activation5 + bank10),
+15.80 console /16.5996477 host seconds, unchanged executable fingerprint
+`cf3f0a5a70553a3a0404a54a054c2bded92f673a0fbec9ed37eccfc59a8c67d9`.
+Report SHA-256 `f474270008d1d2511d2d7d64a737a318f95cddb4002e19103f4aa22b31763c96`.
+
+**CONFIRMED — restored native continuation:** resume007 loads probe032/progress4,
+passes activation, schedules and dispatches its own later timer message, and enters
+the native no-byte timeout cleanup B45580→B45410→BB9602. It supplies no incoming
+card byte or source8 interrupt. Whole-run **FAIL1** is BASE0200 at03BB9612,
+LR03B4541D/SP0314C198/CPSR33; quanta33603/requested33611000/entries11954548,
+raw1075296ticks/epoch33603. Passive probe033 confirms gate1, the initialized
+cleanup caller chain and unchanged CPU/stack/TCB/shadows, SHA-256
+`3c26791d415774def69d1fb3d1be3b93d19bab825e39a438ad2151372e2bb3a6`.
+Cleanup power pulses and live C30C require their own bounded contracts before
+native code can send its final status. No-SIM/Home/insertion remain unobserved.

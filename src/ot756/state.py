@@ -18,6 +18,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.interrupt_setup.InterruptSetup',
            'ot756.window_config.WindowConfig',
            'ot756.aux_serial_config.AuxSerialConfig',
+           'ot756.card_channel_config.CardChannelConfig',
            'ot756.free_counter_alarm.FreeCounterAlarm',
            'ot756.frame_clock.Source1PeriodicClock',
            'ot756.frame_snapshot.Source1FrameSnapshot',
@@ -65,6 +66,7 @@ def configuration(machine):
     from .interrupt_setup import POLICY as INTERRUPT_SETUP_POLICY
     from .window_config import POLICY as WINDOW_CONFIG_POLICY
     from .aux_serial_config import POLICY as AUX_SERIAL_CONFIG_POLICY
+    from .card_channel_config import POLICY as CARD_CHANNEL_CONFIG_POLICY
     from .free_counter_alarm import POLICY as FREE_COUNTER_ALARM_POLICY
     from .frame_clock import POLICY as FRAME_CLOCK_POLICY
     from .frame_snapshot import POLICY as FRAME_SNAPSHOT_POLICY
@@ -94,6 +96,7 @@ def configuration(machine):
                 interrupt_setup_policy=INTERRUPT_SETUP_POLICY,
                 window_config_policy=WINDOW_CONFIG_POLICY,
                 aux_serial_config_policy=AUX_SERIAL_CONFIG_POLICY,
+                card_channel_config_policy=CARD_CHANNEL_CONFIG_POLICY,
                 free_counter_alarm_policy=FREE_COUNTER_ALARM_POLICY,
                 frame_clock_policy=FRAME_CLOCK_POLICY,
                 frame_snapshot_policy=FRAME_SNAPSHOT_POLICY,
@@ -114,6 +117,12 @@ def before_save(machine):
     machine.flash_execute.assert_clean()
     if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
+    from .card_channel_config import CardChannelConfig
+    card = machine.board.card_channel_config
+    if type(card) is not CardChannelConfig or card.machine is not machine:
+        raise ValueError('OT756 live card-channel configuration ownership mismatch')
+    # This validates scalar bank state without seeding it or reopening a frame.
+    card.validate_state()
 
 
 def construct(machine):
@@ -139,11 +148,15 @@ _SOURCE0_ADDED_FIELDS={'mailbox_generation','mailbox_serviced','mailbox_acknowle
 
 
 def configuration_variants(machine):
-    """One declared old policy pair; every other current option stays exact."""
+    """Three bounded schema compositions; all other options remain exact."""
     current=configuration(machine)
     if any(current.get(k)!=v for k,v in _MAILBOX_CURRENT_POLICIES.items()):return ()
     legacy=dict(current);legacy.update(_MAILBOX_OLD_POLICIES)
-    return (legacy,)
+    pre_card = dict(current)
+    del pre_card['card_channel_config_policy']
+    pre_card_legacy = dict(pre_card)
+    pre_card_legacy.update(_MAILBOX_OLD_POLICIES)
+    return (legacy, pre_card, pre_card_legacy)
 
 
 def _mailbox_saved_schema(manifest,*,legacy):
@@ -207,11 +220,112 @@ def _mailbox_prepare_schema(machine,manifest):
     from hashlib import sha256
     from phoneemu.savestates import _json
     saved=manifest.get('identity',{}).get('configuration_sha256')
-    current=sha256(_json(configuration(machine))).hexdigest()
-    variants=configuration_variants(machine)
-    legacy=bool(variants and saved==sha256(_json(variants[0])).hexdigest())
-    if not legacy and saved!=current:raise ValueError('Unrecognized OT756 saved mailbox policy pair')
+    matched = next((c for c in (configuration(machine), *configuration_variants(machine))
+                    if saved == sha256(_json(c)).hexdigest()), None)
+    if matched is None:raise ValueError('Unrecognized OT756 saved component configuration')
+    legacy = all(matched.get(k) == v for k, v in _MAILBOX_OLD_POLICIES.items())
     _mailbox_saved_schema(manifest,legacy=legacy)
+    _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched)
+
+
+# Missing new constructor data is admitted only for the declared pre-bank
+# configuration. Current archives must carry the component explicitly.
+_CARD_OLD_BOARD_FIELDS = frozenset(('machine', 'configuration', 'requested_clock_mask',
+    'signal_pin_mode', 'transactions', 'interrupts', 'timers', 'free_counter_alarm',
+    'frame_clock', 'frame_snapshot', 'log_timestamp', 'error_log_timestamp',
+    'property_word', 'deadline_timer', 'queued_timer', 'source0_timer', 'frame_power',
+    'serial', 'dsp_mailbox', 'keypad', 'lcd', 'power', 'pwm', 'external_port',
+    'channel_config', 'interrupt_setup', 'window_config', 'aux_serial_config',
+    'e2_init', 'startup_sample', 'source1_sample'))
+
+
+def _card_saved_schema(manifest, *, legacy):
+    from .aux_serial_config import AuxSerialConfig, OPERATIONS, PRIMARY_SP, OUTER_SP
+    graph = manifest.get('graph')
+    if (type(graph) is not dict or set(graph) != {'root', 'nodes'}
+            or type(graph['nodes']) is not list or any(type(n) is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 card-channel state graph')
+    nodes = graph['nodes']
+    def ref(value):
+        if (type(value) is not dict or set(value) != {'ref'} or type(value['ref']) is not int
+                or not 0 <= value['ref'] < len(nodes)):
+            raise ValueError('Invalid OT756 card-channel reference')
+        return value['ref']
+    def obj(index, cls, path):
+        n = nodes[index]
+        if (set(n) != {'kind', 'cls', 'path', 'attrs'} or n['kind'] != 'object'
+                or n['cls'] != cls or n['path'] != path or type(n['attrs']) is not dict
+                or sum(x.get('cls') == cls for x in nodes) != 1
+                or sum(x.get('path') == path for x in nodes) != 1):
+            raise ValueError('OT756 card-channel object is foreign or aliased')
+        return n['attrs']
+    def count_refs(value, index):
+        if type(value) is dict:
+            if set(value) == {'ref'}:return int(type(value['ref']) is int and value['ref'] == index)
+            return sum(count_refs(v, index) for v in value.values())
+        if type(value) is list:return sum(count_refs(v, index) for v in value)
+        return 0
+    def dedicated_dict(value, path):
+        index = ref(value); n = nodes[index]
+        if (set(n) != {'kind', 'path', 'items'} or n['kind'] != 'dict' or n['path'] != path
+                or type(n['items']) is not list
+                or any(type(pair) is not list or len(pair) != 2 for pair in n['items'])
+                or sum(count_refs(x.get('attrs', x.get('items')), index) for x in nodes) != 1):
+            raise ValueError('OT756 card-channel configuration has foreign/aliased storage')
+        keys = [pair[0] for pair in n['items']]
+        if (any(type(k) is not int for k in keys) or len(set(keys)) != len(keys)
+                or any(type(v) is not int or not 0 <= v <= 0xFFFF for _, v in n['items'])):
+            raise ValueError('Invalid OT756 card-channel stored register types')
+        return dict(n['items'])
+    root = ref(graph['root']); machine = obj(root, 'ot756.machine.OT756Machine', [])
+    board = obj(ref(machine.get('board')), 'ot756.board.Board', [['attr', 'board']])
+    expected = _CARD_OLD_BOARD_FIELDS if legacy else _CARD_OLD_BOARD_FIELDS | {'card_channel_config'}
+    if set(board) != expected or ref(board.get('machine')) != root:
+        raise ValueError('OT756 card-channel policy and Board schema disagree')
+    card_cls = 'ot756.card_channel_config.CardChannelConfig'
+    card_path = [['attr', 'board'], ['attr', 'card_channel_config']]
+    if legacy:
+        if (any(n.get('cls') == card_cls or type(n.get('path')) is list and n['path'][:2] == card_path for n in nodes)
+                or machine.get('pending') is not None or machine.get('device_transaction') is not None):
+            raise ValueError('Pre-bank OT756 state must have no card-channel object or live bus lease')
+        aux_path = [['attr', 'board'], ['attr', 'aux_serial_config']]
+        aux = obj(ref(board.get('aux_serial_config')), 'ot756.aux_serial_config.AuxSerialConfig', aux_path)
+        if (set(aux) != {'machine', 'configuration', 'step', 'owner', 'retired_primary_sp', 'retired_outer_sp'}
+                or ref(aux.get('machine')) != root or type(aux['step']) is not int
+                or not 0 <= aux['step'] <= len(OPERATIONS)
+                or dedicated_dict(aux['configuration'], aux_path + [['attr', 'configuration']])
+                    != AuxSerialConfig.expected_configuration(aux['step'])):
+            raise ValueError('Pre-bank OT756 state has an invalid auxiliary snapshot schema')
+        step = aux['step']
+        if step == 0:
+            valid = all(aux[k] is None for k in ('owner', 'retired_primary_sp', 'retired_outer_sp'))
+        elif step < 26:
+            ref(aux['owner'])
+            valid = aux['retired_primary_sp'] is None and aux['retired_outer_sp'] is None
+        elif step < len(OPERATIONS):
+            ref(aux['owner'])
+            valid = (type(aux['retired_primary_sp']) is int and aux['retired_primary_sp'] == PRIMARY_SP
+                     and aux['retired_outer_sp'] is None)
+        else:
+            valid = (aux['owner'] is None and type(aux['retired_primary_sp']) is int
+                     and aux['retired_primary_sp'] == PRIMARY_SP
+                     and type(aux['retired_outer_sp']) is int and aux['retired_outer_sp'] == OUTER_SP)
+        if not valid:
+            raise ValueError('Pre-bank OT756 auxiliary retirement disagrees with its phase')
+        # Active old leases are not promoted into bank ownership. The unchanged
+        # AuxSerialConfig validator proves their full live frames after hydration.
+        # Hydration leaves only the new constructor's pristine bank attached.
+        # No archive bytes, guest memory, CPU, clock or old snapshot are changed.
+        return
+    index = ref(board['card_channel_config']); card = obj(index, card_cls, card_path)
+    if (set(card) != {'machine', 'initialized', 'configuration'} or ref(card.get('machine')) != root
+            or type(card['initialized']) is not bool
+            or sum(count_refs(x.get('attrs', x.get('items')), index) for x in nodes) != 1):
+        raise ValueError('Invalid OT756 card-channel component schema')
+    registers = dedicated_dict(card['configuration'], card_path + [['attr', 'configuration']])
+    expected_keys = {0x0600C300, 0x0600C310, 0x0600C31C, 0x06000008} if card['initialized'] else set()
+    if set(registers) != expected_keys:
+        raise ValueError('OT756 card-channel initialization disagrees with its stored bank')
 
 
 def prepare_memory(machine, manifest):
@@ -319,6 +433,11 @@ def after_load(machine):
         raise ValueError('OT756 auxiliary configuration ownership mismatch')
     machine.board.aux_serial_config.firmware = None
     machine.board.aux_serial_config.validate_state()
+    from .card_channel_config import CardChannelConfig
+    card = machine.board.card_channel_config
+    if type(card) is not CardChannelConfig or card.machine is not machine:
+        raise ValueError('OT756 live card-channel configuration ownership mismatch')
+    card.validate_state()
     if machine.board.e2_init.machine is not machine or machine.board.startup_sample.machine is not machine:
         raise ValueError('OT756 platform-service ownership mismatch')
     machine.board.e2_init.firmware=machine.board.startup_sample.firmware=None

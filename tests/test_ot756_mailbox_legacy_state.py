@@ -60,7 +60,11 @@ def test_only_the_joint_old_policy_pair_is_an_identity_variant():
     m=SimpleNamespace(profile=OT756Profile(),firmware=SimpleNamespace(sha256='a'*64),
                       cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     current=state.configuration(m);legacy=state.configuration_variants(m)
-    assert len(legacy)==1
+    assert len(legacy)==3
+    pre_card=dict(current);del pre_card['card_channel_config_policy']
+    assert legacy[1]==pre_card
+    old_pre_card=dict(pre_card);old_pre_card.update(state._MAILBOX_OLD_POLICIES)
+    assert legacy[2]==old_pre_card
     assert {k:v for k,v in current.items() if k not in state._MAILBOX_OLD_POLICIES}=={
         k:v for k,v in legacy[0].items() if k not in state._MAILBOX_OLD_POLICIES}
     expected=_identity(m,state)

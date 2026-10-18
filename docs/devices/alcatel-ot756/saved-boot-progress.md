@@ -5,7 +5,7 @@ run is deferred until the native startup path works. A restored run retains its
 original-reset lineage; it does not establish a new cold boot, durable settings,
 Home or SIM behavior.
 
-The model's version-2 state adapter accepts one historical configuration pair:
+The earlier mailbox-only revision accepted the historical configuration pair:
 mailbox `ot756-source0-native-resource-mailbox-tx-v1` and Source0
 `ot756-owned-dual-timer-source0-status-frame-packet-v3`. Every other policy,
 profile option, firmware hash, CPU and backend identity must still match.
@@ -83,3 +83,47 @@ progress checkpoint belongs under ignored model artifacts, with its image,
 profile, code fingerprint, saved CPU/work/time, parent archive identity and
 outcome recorded separately. The diagnostic launcher currently has no public
 save/load flags or five-slot window controls. Full regression remains deferred.
+
+## Declared pre-bank compatibility
+
+The current version-2 adapter records an independent
+`card_channel_config_policy`. In addition to the exact current configuration,
+three explicit historical compositions are declared:
+
+| Card-bank schema | Mailbox / Source0 policy pair |
+| --- | --- |
+| Explicit current component | Old v1 / v3 pair |
+| Pre-bank: component wholly absent | Current v2 / v4 pair |
+| Pre-bank: component wholly absent | Old v1 / v3 pair |
+
+Every other profile, policy, firmware, CPU and backend identity stays exact.
+The prior old-mailbox idle/empty-schema restrictions still apply to its old
+pair; its retired timer history is preserved.
+
+Before remapping or restoring memory, pre-bank admission requires the exact old
+Board/Aux fields and attachment references, a dedicated typed phase-specific
+Aux register dictionary, and no pending host work or live bus transaction. No
+Card class, orphaned bank node or Board attribute may be smuggled into that old
+schema. Valid Aux reset0, active1–28 and retired29 phases remain representable;
+the unchanged complete auxiliary validator proves any retained live lease after
+hydration. The shared loader leaves only the new constructor's pristine bank
+attached. It does not rewrite an archive or adjust CPU, RAM, NOR, timers or the
+old auxiliary snapshot.
+
+Current-configuration archives must explicitly include the unique typed Card
+component, its machine back-reference and its own configuration dictionary.
+The exact fields are `machine`, `initialized` and `configuration`: false means
+an empty bank; true means exactly four uint16 register values. Missing current
+fields, mixed schema/policy presence, aliased storage and foreign identities
+reject. Full current validators run before the returned replacement is adopted.
+Ordinary re-saving records the current schema. Saving or loading never seeds
+the bank; a later owned native access alone may copy completed Aux29.
+
+The controlled compatibility selection covers Aux0/2/29 replacement
+loads, current re-saves, full banked CPU/prior graph/blob/backed-memory equality
+and nine schema/identity/storage rejections. All twelve new cases pass within the165-check selection documented in
+[card-channel](card-channel.md#live-configuration-bank). Resume006 normally
+loads the original saved33071 progress and passes the native configuration/reset
+helpers, then stops at a distinct later activation store. This result is separate
+from earlier mailbox compatibility13 and pulse68 evidence. No fresh reset or boot acceptance
+is implied.

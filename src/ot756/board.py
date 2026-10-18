@@ -11,6 +11,7 @@ from .channel_config import ChannelConfig
 from .interrupt_setup import InterruptSetup
 from .window_config import WindowConfig
 from .aux_serial_config import AuxSerialConfig
+from .card_channel_config import CardChannelConfig
 from .free_counter_alarm import FreeCounterAlarm, SOURCE as ALARM_SOURCE, OWNER as ALARM_OWNER
 from .frame_clock import Source1PeriodicClock, SOURCE as FRAME_SOURCE, OWNER as FRAME_OWNER
 from .frame_snapshot import Source1FrameSnapshot
@@ -110,6 +111,7 @@ class Board:
         self.interrupt_setup = InterruptSetup(machine)
         self.window_config = WindowConfig(machine)
         self.aux_serial_config = AuxSerialConfig(machine)
+        self.card_channel_config = CardChannelConfig(machine)
         self.e2_init = E2Initialization(machine)
         self.startup_sample = StartupSample(machine)
         self.source1_sample = Source1Sample(machine)
@@ -122,6 +124,9 @@ class Board:
 
     def validate_state(self):
         """Saved data cannot authorize new registers or break the next access."""
+        if (type(getattr(self, 'card_channel_config', None)) is not CardChannelConfig
+                or self.card_channel_config.machine is not self.machine):
+            raise ValueError('Invalid OT756 live card-channel configuration ownership')
         if (type(getattr(self, 'dsp_mailbox', None)) is not DspMailbox
                 or self.dsp_mailbox.machine is not self.machine):
             raise ValueError('Invalid OT756 DSP mailbox ownership')
@@ -236,6 +241,8 @@ class Board:
             return self.signal_pin_mode
         if self.keypad.handles(address):
             return self.keypad.read(address, width)
+        if self.card_channel_config.owns_site(address):
+            return self.card_channel_config.read(address, width)
         if self.aux_serial_config.owns_site(address):
             return self.aux_serial_config.read(address, width)
         if self.power.handles(address):
@@ -382,6 +389,8 @@ class Board:
             return self._write_only_pin(address, width, value)
         if self.keypad.handles(address):
             return self.keypad.write(address, width, value)
+        if self.card_channel_config.owns_site(address):
+            return self.card_channel_config.write(address, width, value)
         if self.aux_serial_config.owns_site(address):
             return self.aux_serial_config.write(address, width, value)
         if self.power.handles(address):
