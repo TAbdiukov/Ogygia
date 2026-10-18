@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, native mailbox publication, deadline18 ACK/source19 and both native E0 cleanups. The field/selector/header selections retain separate fingerprints. Latest three-profile header selection has32 passes; same-tree resume008 passes task5000, then wholeFAIL1 is timestampB72062/LRB5CF41/SP315F510 in Thumb/UND (CPSRBB). Later exception tracing identifies an unimplemented CP14 write atFC967C. The guarded initializer now has21 selected passes; same-tree009 emits its four marker words, then fails at a distinct native stream caller. Timestamp permissions stay strict. No full callback/DSP completion/reply, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, native mailbox publication, deadline18 ACK/source19 and both native E0 cleanups. The field/selector/header selections retain separate fingerprints. Latest three-profile header selection has32 passes; same-tree resume008 passes task5000, then wholeFAIL1 is timestampB72062/LRB5CF41/SP315F510 in Thumb/UND (CPSRBB). Later exception tracing identifies an unimplemented CP14 write atFC967C. The initializer's21 selected passes and009 stream stop are preserved. The finite stream extension has31 selected passes; same-tested010 emits24 guarded words, then fails at a separate task5001 header query1565C/LR1BF83/SP3154B00. Timestamp permissions stay strict. No full callback/DSP completion/reply, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -29,11 +29,19 @@ unpassed history.
 
 ## Latest bounded continuation and timer V2 checkpoint
 
-The [CP14 initializer assist](debug-channel.md) has21 selected checks PASS at
-32e9dfa6… . Same-tree resume009 emits all four native marker words under the
-named immediate-drain virtual policy, then wholeFAIL1 is a distinct stream
-MCR caller atFC967C/LRFC9543/SP3154AC0/R1031524A8 in ARM/SVC. No timestamp
-permission was widened. No-SIM/Home/new LCD pixels remain unobserved.
+The [finite CP14 sender](debug-channel.md#finite-task5001-sender) has31 selected
+checks PASS at16ea749a… (stream15+initializer16). Initial33 preserves31PASS/
+2FAIL: twenty MCR opportunities left no fixture budget for the native epilogue;
+only the bounded fixture budget changed to24, with production unchanged.
+Probe025's wrong+Ah consumed-field annotation is preserved and separately
+corrected to the original filter+8/length+6. Same-tested resume010 emits24
+guarded words (initializer4+stream20) before wholeFAIL1 at a separate task5001
+header query1565C/LR1BF83/SP03154B00/R10031524A8/CPSR20000033, packet033C13D8/
+output+9. Work32655Q/32663000requested/11777446entries, final1044960ticks/
+32655epoch; no finalization errors. Original stream framing, signed-byte loads,
+escaping, polling and return remain native; no future payload bytes are read
+by the host assist. Historical009/21-check evidence remains unchanged. No
+timestamp permission was widened; No-SIM/Home/new LCD pixels remain unobserved.
 
 The third [finite task5000 header caller](startup-task-config.md#finite-task5000-header-field-caller)
 has32 selected checks PASS at5845c693… (5000new10+1008old14+1007old8).

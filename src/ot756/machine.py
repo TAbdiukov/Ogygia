@@ -349,7 +349,7 @@ class OT756Machine(CoreMachine):
                     frame_power=self.board.frame_power.summary(),
                     rom_library=self.rom_library.summary(),
                     debug_channel=dict(policy=debug_channel.POLICY, stateless=True,
-                        scope='four guarded native initializer writes; virtual immediate drain; no RX'),
+                        scope='guarded initializer and finite native task5001 stream; virtual immediate drain; no RX'),
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     nor_property=self.nor_property.summary(),
                     serial_fifo=self.board.serial.summary(),

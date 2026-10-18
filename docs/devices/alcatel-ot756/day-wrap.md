@@ -5,7 +5,12 @@ Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
 logo remains the only established display surface. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
-Latest009 passes the [four guarded CP14 marker writes](debug-channel.md)
+Latest010 passes the [finite task5001 CP14 stream](debug-channel.md#finite-task5001-sender)
+after31 selected checks PASS. Native framing, signed bytes and escaping run;
+24 writes include the four initializer markers. WholeFAIL1 is the separate
+task5001 header caller1565C/LR1BF83/SP3154B00. No-SIM remains unobserved.
+
+Preceding009 passes the [four guarded CP14 marker writes](debug-channel.md)
 after21 selected checks PASS at32e9dfa6… . WholeFAIL1 is the next, unimplemented
 native stream caller atFC967C/LRFC9543/SP3154AC0 in ARM/SVC. Original status
 polls/interworking/returns execute, and the exception timestamp guard remains
