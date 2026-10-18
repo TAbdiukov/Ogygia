@@ -123,9 +123,9 @@ class Source0TimerIRQ:
         if (type(peer) is not DspMailbox or peer.machine is not self.machine
                 or self.machine.board.machine is not self.machine
                 or any(not self._int(getattr(peer,k,None)) for k in ('ready_generation','ready_serviced'))
-                or not 0<=peer.ready_serviced<=peer.ready_generation<=1
+                or not 0<=peer.ready_serviced<=peer.ready_generation<=2
                 or any(not self._int(getattr(peer,k,None)) for k in ('rx_generation','rx_serviced'))
-                or not 0<=peer.rx_serviced<=peer.rx_generation<=1):
+                or not 0<=peer.rx_serviced<=peer.rx_generation<=2):
             self._fail('foreign or invalid independent mailbox-ready owner')
         return peer
 
@@ -561,10 +561,10 @@ class Source0TimerIRQ:
                 or self.serviced>self.generation or self.counter_serviced>self.counter_generation
                 or self.counter_acknowledged_generation>self.counter_generation
                 or (self.counter_acknowledged_generation==0)!=(self.counter_serviced==0)
-                or not 0<=self.mailbox_serviced<=self.mailbox_generation<=1
+                or not 0<=self.mailbox_serviced<=self.mailbox_generation<=2
                 or self.mailbox_acknowledged_generation>self.mailbox_generation
                 or (self.mailbox_acknowledged_generation==0)!=(self.mailbox_serviced==0)
-                or not 0<=self.rx_serviced<=self.rx_generation<=1
+                or not 0<=self.rx_serviced<=self.rx_generation<=2
                 or self.rx_acknowledged_generation>self.rx_generation
                 or (self.rx_acknowledged_generation==0)!=(self.rx_serviced==0)
                 or self.kind not in (None,*KINDS)
@@ -578,12 +578,15 @@ class Source0TimerIRQ:
                 or (self.handler is not None) != (self.phase in ('ack-pending','ack-ready'))
                 or (self.inputs is not None) != (self.handler is not None)
                 or (self.ack is not None) != (self.phase == 'ack-pending')): self._fail('invalid source0 typed phase structure')
+        # These two catalogued transport generations are sequential. Their
+        # completed count is the stable last ACK; selected generation2 may be
+        # active while generation1 remains the last completed transaction.
         mailbox=self._mailbox()
         if (self.mailbox_generation>mailbox.ready_generation or self.mailbox_serviced!=mailbox.ready_serviced
-                or self.mailbox_acknowledged_generation!=(self.mailbox_generation if self.mailbox_serviced else 0)):
+                or self.mailbox_acknowledged_generation!=self.mailbox_serviced):
             self._fail('independent mailbox service/ACK scalars disagree')
         if (self.rx_generation>mailbox.rx_generation or self.rx_serviced!=mailbox.rx_serviced
-                or self.rx_acknowledged_generation!=(self.rx_generation if self.rx_serviced else 0)):
+                or self.rx_acknowledged_generation!=self.rx_serviced):
             self._fail('independent RX service/ACK scalars disagree')
         if self.handler is not None and type(self.handler) is not dict: self._fail('invalid handler packet type')
         if self.inputs is not None:

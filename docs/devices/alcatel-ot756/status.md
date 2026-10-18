@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. C300 configuration/reset/activation/timeout cleanup, PIN and terminal clock/pulse paths execute. Native024 receives the first DSP A8 reply and its registered parser clears5038. The next queued selector request reaches a separate task1007 mailbox guard. First RX and affected saved-state/TX/timer checks pass161. No No-SIM/Home, SIM insertion or new pixels. See [card channel](card-channel.md) and [DSP mailbox](dsp-mailbox.md#one-bounded-native-a8-receive-transaction). |
+| M4 | PARTIAL | Native logo remains the latest display result. C300 configuration/reset/activation/timeout cleanup, PIN and terminal clock/pulse paths execute. Native024/027 service both queued DSP selector transactions and registered A8 parsers clear5038. The next guard is external CONTROL E800 in the task1007 completion path. No No-SIM/Home, SIM insertion or new pixels. See [card channel](card-channel.md) and [DSP mailbox](dsp-mailbox.md#second-queued-selector-transaction). |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -85,6 +85,27 @@ It covers14 RX,10 new state,31 TXready,37 Source0,26 prior mailbox,9 tail,
 2 mixed ACK and32 historical mailbox/card state checks. Native024/025 and the
 earlier state10 selection use cb43202b…; only the new RX fixture differs,
 adding its missing original slot1 initializer. Production sources are identical.
+
+The later bounded two-transaction extension passes12 new original fragment/
+archive checks. Native027 normally restores025's latest state, publishes the
+second027C/FF06 with header0203/strobe0101, retires ready2/RX2 and executes
+the registered parser's second native5038 clear. It reaches81615Q/35067254
+entries/2611680ticks before wholeFAIL1 at external CONTROL0600E800 halfword
+read, B27D2E/LRB27E25/SP0314C178/R100314BC28/CPSR60000033. No new pixels,
+complete callback, NOR program or GUI acceptance follows that boundary.
+Ordinary028 ends81614Q in BUDGET_EXHAUSTED2, latest progress0009 SHA
+8d4cb9d73709376180f709339dd36d0e97afa773bd05924a1d5c1f8f0d2295ac.
+Read-only029 normally restores it and preserves that port guard. Wire sequence
+and publication counts are independently modeled; fields/profile/policies
+remain compatible with the single-transaction archives. See
+[the second transaction](dsp-mailbox.md#second-queued-selector-transaction).
+
+Selected retained `mailbox-selector-second-retained-003.json` passes
+**143/0/0/0** (PASS/FAIL/ERROR/SKIP),170.79 console/171.6120422 host seconds,
+on unchanged `d2a784a191038721ee84cc8ba843a7ce3cef841a91c0e335e80c65a28735c074`.
+It includes the earlier12 and retained scopes; totals are not additive.
+See [validation scope and native limits](dsp-mailbox.md#second-queued-selector-transaction)
+and the [evidence ledger](evidence-ledger.json). Full regression remains deferred.
 
 The timer validation optimization preserves exact full saved CPU/graph/blob
 state in a matched200-opportunity comparison; its bounded profiled run cost is

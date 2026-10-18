@@ -538,3 +538,73 @@ sidecarSHA `f3d8f8af9d2d76e829ebb7985971ab91d8ed7d57d2fc03dd3555879756d62328`.
 Its whole result is **BUDGET_EXHAUSTED2**, not a boot pass. Read-only026 normally
 restores that state and preserves the next guard failure while capturing its
 fresh frame/queue. No-SIM/Home/new LCD pixels and SIM insertion remain unobserved.
+
+## Second queued selector transaction
+
+**CONFIRMED — binary and passive native026:** the first A8 parser's completion
+callback invokes B4D02A→B4D08A→B4D218→B7255C to enqueue another027C/FF06.
+This is native task1007, TCB1F7C, declared stack0314BC28+640, entryB3D6A1,
+SP0314C180=end−E8, gate1. Its initialized saved returns are S1C=B4D259,
+S34=B4D0B5, S4C=B4D089, S64=B4D29F, S74=B4D4ED, with S4=S20 and S8=2.
+S5C is opaque, not the earlier task2001 return. The native source is RING+6,
+four bytes027C/FF06; read cursor is RING+6, write/end RING+A, packet count1.
+The existing4008 RMW still reads stored0 and clears only bit0 with its original
+mask/store. It supplies no status or reply.
+
+The v3/v5 contract now contains exactly two finite selector transactions.
+The first catalogue retains012B+027C, its original task2001 frame and packet
+count2. The second admits only the captured1007 completion frame, after native
+RX1 retirement. It has its own trigger, positive later ready event, native
+two-word drain/readback/publication, positive later RX2 and original ACK/parser.
+No selected PC or old publication alone authorizes a new response. All previous
+scalar journals are preserved; no expired enqueue/receive stack is reopened.
+
+Publication count and wire sequence are distinct: the three outgoing records
+have wire1,2,4, because native RX1 already advanced the wire2→3. TX2 writes
+header0203 then native sequence4, with strobe0101 from one packet—not0104
+from wire sequence. RX2 returns frozen hardware0204 while native sequence
+advances4→5. Native software header+C remains0202, the two-word count pair,
+independent of wire sequence. Each generation's last completed ACK stays1
+while generation2 is active, then becomes2 on its own final retirement.
+
+These are compatible extensions of the existing field shapes and virtual
+settings; no new state field, adapter/policy key, profile setting or archive
+normalization is introduced. Older valid single-transaction states remain
+valid. Both success replies and delays retain their explicit virtual policy;
+physical DSP execution, clock, status and latency remain UNKNOWN.
+
+The12 new controlled checks execute original mutex initialization, raw receive
+extraction, application-ring copy, registered A8 parser and its actual no-op
+client to build all five second-caller returns. They continue through TX2/RX2,
+eight returned-replacement boundaries and three pre-effect rejection cases.
+Outer task, two-client request queue and source1 mask are declared synthetic
+fixture inputs; no native task dispatch or boot is claimed by them. Initial
+selection002 passes12/0/0/0 in20.65 console/21.7299264 host seconds.
+
+**CONFIRMED — native027:** normal restoration of025/progress0010 continues
+through TX2 header0203/strobe0101, ready2 and RX2/status2→8000. The registered
+parser natively clears5038 again and sets availability1. Prior records are
+unchanged. Independent closureSHA
+`0069ea32ea62bf6152a448e8b0c41635e0599f5aa6a459c0f75130ed2842a849`
+has33 passed integrity checks and +19Q/+12210 entries/+608 ticks/+2IRQ.
+Whole027 remains **FAIL1**, now at external CONTROL0600E800 halfword read,
+B27D2E/LRB27E25/SP0314C178/R100314BC28/CPSR60000033. This is later native
+completion work; the whole callback and a completed NOR program are unproved.
+
+Ordinary028 saves nine closer budget states, ending81614Q/35067145 entries/
+2611648 ticks. Latest `first-boot-mailbox-second-progress-028/progress-0009.ppst`
+SHA-256 `8d4cb9d73709376180f709339dd36d0e97afa773bd05924a1d5c1f8f0d2295ac`,
+sidecarSHA `570ef521b2985eee3cdf18baea6df3fcec39e632be40a11e225351179508536a`.
+Whole028 is **BUDGET_EXHAUSTED2**, not boot completion. Read-only029 normally
+loads it and captures the next port context without guest/time changes.
+LCD remains the20480-cell logo; No-SIM/Home, insertion and settings durability
+are unobserved. Full regression remains explicitly deferred.
+
+Selected retained validation `mailbox-selector-second-retained-003.json` passes
+**143PASS/0FAIL/0ERROR/0SKIP** in170.79 console/171.6120422 host seconds on
+unchanged fingerprint `d2a784a191038721ee84cc8ba843a7ce3cef841a91c0e335e80c65a28735c074`.
+The roster is12 second-transaction,14 RX,10 state,31 TXready,37 Source0,
+11 selector-gate,2 mixed-ACK and26 mailbox cases. This repeats the earlier12;
+these reports are not additive. See the [second-transaction fixtures](../../../tests/test_ot756_dsp_mailbox_second_transaction.py),
+[RX fixtures](../../../tests/test_ot756_dsp_mailbox_rx.py) and [evidence ledger](evidence-ledger.json).
+This is selected validation, not full regression or No-SIM/Home/insertion acceptance.

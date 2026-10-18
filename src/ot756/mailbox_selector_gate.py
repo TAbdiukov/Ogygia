@@ -1,12 +1,17 @@
-"""Native task2001 selector enqueue RMW of already-backed4008 zero.
+"""Two original selector enqueue scopes share already-backed4008 zero.
 
 Shared InterruptSetup backing remains unchanged. With explicit DSP opt-in,
-the exact original F6 store records one independent positive-epoch TXready
+the exact original F6 store records one of two bounded positive-epoch TXready
 trigger. Native flag/release/return instructions still execute.
 """
 ADDRESS, BASE = 0x06004008, 0x06004000
 READ, WRITE, LR = 0x03B725EE, 0x03B725F6, 0x03B725E1
 STACK, SIZE, ENTRY, SP = 0x0314FA78, 0x3E8, 0x03CC6E75, 0x0314FDB8
+SECOND_STACK,SECOND_SIZE,SECOND_ENTRY,SECOND_SP,SECOND_TCB=0x0314BC28,0x640,0x03B3D6A1,0x0314C180,0x1F7C
+SECOND_FRAME={4:SECOND_SP+0x20,8:2,0x1C:0x03B4D259,0x34:0x03B4D0B5,
+              0x4C:0x03B4D089,0x64:0x03B4D29F,0x74:0x03B4D4ED}
+SECOND_CODE=((0x03B4D02A,0x60),(0x03B4D260,0xA0),(0x03B4D4AA,0x62),
+             (0x03B4D1C8,0x18),(0x03B8490C,0x10),(0x03B3D6A0,0x44))
 RING, END, META = 0x03166B30, 0x03166E28, 0x03166E28
 PAYLOAD = b'\x7C\x02\x06\xFF'
 FRAME = {4:SP+0x20, 8:2, 0x1C:0x03B4D259, 0x34:0x03B4D0B5,
@@ -46,27 +51,31 @@ def _source(machine,pc,*,write=False):
     if (setup.step!=2 or setup.owner is not None or setup.mailbox_phase!='done'
             or setup.mailbox_owner is not None or type(setup.configuration.get(ADDRESS)) is not int
             or setup.configuration[ADDRESS]!=0):fail('completed012B scalar ownership and stored0 required')
+    second=c.reg(10)==SECOND_STACK
+    stack,size,entry,sp,frame=(SECOND_STACK,SECOND_SIZE,SECOND_ENTRY,SECOND_SP,SECOND_FRAME) if second else (STACK,SIZE,ENTRY,SP,FRAME)
+    source=RING+6 if second else RING+2
+    start,end,commands=(RING+6,RING+10,1) if second else (RING,RING+6,2)
     if (m.remapped is not True or c.cpsr&0x3F!=0x33
-            or (c.reg(15),c.reg(14),c.reg(13),c.reg(10),c.reg(1))!=(pc,LR,SP,STACK,BASE)
-            or (c.reg(4),c.reg(5),c.reg(6),c.reg(7))!=(RING+2,META+8,RING+0x2C0,RING)
+            or (c.reg(15),c.reg(14),c.reg(13),c.reg(10),c.reg(1))!=(pc,LR,sp,stack,BASE)
+            or (c.reg(4),c.reg(5),c.reg(6),c.reg(7))!=(source,META+8,RING+0x2C0,RING)
             or type(irq.depth) is not int or irq.depth!=1):
-        fail('exact native task2001 selector ThumbSVC frame/base/gate')
+        fail('exact native selector ThumbSVC frame/base/gate')
     lib._image()
-    for address,size in CODE:lib._original(address,size)
+    for address,extent in CODE+(SECOND_CODE if second else ()):lib._original(address,extent)
     lib._ram(0x660,12,'selector native TCB geometry');lib._ram(0x2D30,8,'selector current task')
-    lib._ram(STACK,SIZE,'selector declared task stack');lib._ram(SP,0x68,'selector sparse ancestry')
-    lib._ram(RING,6,'selector allocated012B plus027C queue');lib._ram(META,0x12,'selector cursor/count metadata')
+    lib._ram(stack,size,'selector declared task stack');lib._ram(sp,max(frame)+4,'selector sparse ancestry')
+    lib._ram(start,end-start,'selector allocated owned queue');lib._ram(META,0x12,'selector cursor/count metadata')
     u32=m.u32;tcb=u32(0x2D30)
     if ((u32(0x660),u32(0x664),u32(0x668))!=(0x1A3C,50,0x40)
             or not 0x1A3C<=tcb<0x26BC or (tcb-0x1A3C)%0x40 or m.read(0x2D35,1)!=b'\0'):
         fail('initialized ordinary current TCB')
     lib._ram(tcb,0x40,'selector current TCB')
-    if (u32(tcb+0x18)!=STACK or u32(tcb+0x1C)!=SIZE or u32(STACK)!=ENTRY
-            or any(STACK<a+n and a<STACK+SIZE for a,_,n in COPY_RANGES)
-            or any(u32(SP+offset)!=value for offset,value in FRAME.items())
-            or m.read(SP+0x20,4)!=PAYLOAD):fail('native selector06 packet and initialized sparse caller ancestry')
-    if (tuple(u32(META+o) for o in (0,4,8,12))!=(RING+6,RING,RING+6,END)
-            or m.read(META+16,2)!=b'\2\0' or m.read(RING,6)!=b'\x2B\x01'+PAYLOAD):
+    if (u32(tcb+0x18)!=stack or u32(tcb+0x1C)!=size or u32(stack)!=entry or second and tcb!=SECOND_TCB
+            or any(stack<a+n and a<stack+size for a,_,n in COPY_RANGES)
+            or any(u32(sp+offset)!=value for offset,value in frame.items())
+            or m.read(sp+0x20,4)!=PAYLOAD):fail('native selector06 packet and initialized sparse caller ancestry')
+    if (tuple(u32(META+o) for o in (0,4,8,12))!=(end,start,end,END)
+            or m.read(META+16,2)!=bytes((commands,0)) or m.read(start,end-start)!=(PAYLOAD if second else b'\x2B\x01'+PAYLOAD)):
         fail('native contiguous allocated input queue/cursors/two packet counts')
     return setup
 
