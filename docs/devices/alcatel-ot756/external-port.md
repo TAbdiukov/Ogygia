@@ -11,6 +11,33 @@ The version2 extension shares the existing E800 backing with the later
 or unavailable port states. The original configuration/probe lifetime and
 native unavailable route below are unchanged.
 
+## Later limit of the unavailable policy
+
+**CONFIRMED — binary,048p4 saved-state inspection and native049/050:** the
+initial STATUS0 branch skips installing B24CE7 in source10's native slot and
+skips its unmask. The saved slot3C330 remains default C00529 and mask bit10
+is set. The enclosing B48C56/B48C5A caller discards error11001020 and continues.
+Later B2544C still performs pin/reset configuration and waits on event group
+315F6BC/mask1 without checking the earlier availability result. The native
+timeout callback B24F32 wakes that wait with byte315F700=1, leading to the
+original event11/tag9025 error policy. An unavailable peripheral therefore
+does not currently provide a boot-compatible route.
+
+**CONFIRMED — binary:** IRQ10 would defer through B24CE6/B24BC0 into the indexed
+interface. Readiness event1/B24EBB differs from event63/B253C0. The latter
+consumes two halfwords; `[0, mode1..4]` is a consuming-code-compatible success
+shape that can signal this wait. It is **TENTATIVE virtual response policy**,
+not recovered hardware output. Physical identity, timing, further protocol
+and acknowledgement semantics remain **UNKNOWN**. No available endpoint,
+packet, interrupt, reinitialization or callback is supplied by this finding.
+
+Normal completion needs a successful original initializer/reinitialization,
+or an earlier saved-state replay under a separately reviewed available-port
+policy. A late Boolean flip/IRQ would retain a default native vector; changing
+saved vectors, groups, timeout bytes or fatal flags is not an implementation.
+See the [bounded startup look-ahead](startup-lookahead.md) and
+[public logger continuation](error-log-timestamp.md). M4 remains partial.
+
 Evidence refers to the supported 16 MiB external image, SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
 All intervals below are half-open. The image is a raw file, with no container

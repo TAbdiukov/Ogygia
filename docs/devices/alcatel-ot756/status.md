@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. C300, queued A8 replies, stored E800 configuration,035E TX, record-C NOR and both9800 descriptors execute. Native043 completes A800 open/configure/close; final-tree046 reaches9939 NOR operations and exhausts its budget without a new guard. See [look-ahead](startup-lookahead.md). No No-SIM/Home, SIM insertion or new pixels. |
+| M4 | PARTIAL | Native logo remains the latest display result. C300, queued A8 replies, stored E800 configuration,035E TX, record-C NOR and both9800 descriptors execute. Native043 completes A800 open/configure/close. Final-tree050 executes task1007's logger, exposing a genuine external-device wait timeout after the earlier virtual-unavailable route skipped IRQ10 installation; NOR16404/pendingNone. See [look-ahead](startup-lookahead.md). No No-SIM/Home, SIM insertion or new pixels. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -28,6 +28,33 @@ unpassed history.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest saved continuation
+
+The [public logger counter](error-log-timestamp.md) now follows the bounded
+native no-payload ABI across declared tasks, with unchanged old receipts and
+four-entry history. Final selection004 passes56 focused checks (30 new ABI,
+22 legacy,4 registry), zero failures/errors/skips,54.72 console/55.6112889 host
+seconds, unchanged executable/test fingerprint
+`6a42563f7e5e9ed7dc69792b3c7ed39247d1b19028826d70ec24411d99e0a5ca`.
+Earlier00228 and00387 checks have their separate pre-final fingerprint; the
+overlapping results are recorded in the guide, not added as one current run.
+
+Final-tree050 normally restores048p4 and confirms the native timeout callback,
+kernel wait return0/timeout byte1, one native log publication's primary/ring
+HIGH/LOW samples and
+the subsequent error policy. WholeFAIL1 is error cleanup's task-origin write0
+to0600601C, PC1BD1E/LRB7E175/SP314C0A4/CPSR60000033. It ends103012Q/
+53082993 entries/3296384 virtual ticks, with16404 completed NOR operations,
+none pending, no finalization/observer errors and unchanged logo. The latest
+safe state remains [048p4](saved-boot-progress.md#task1007-timeout-and-public-logger).
+
+The [bounded look-ahead](startup-lookahead.md) now isolates one observed
+external-device completion/policy gap plus an unresolved native1003/deferred
+GUI reply join; they may share a cause. IRQ10 remains masked/default because
+the early unavailable probe deliberately skipped its native installer. A late
+IRQ/reply alone cannot fix that lineage. Full regression remains deferred;
+old-device native regressions and current packaging were not run.
+
+### Retained NOR and serial foundation
 
 [A800's disconnected endpoint](a800-serial.md) passes30 focused checks; the
 later [NOR cache batch](performance.md#reusing-compressed-committed-nor-sectors)
@@ -40,7 +67,7 @@ close with no new guard; whole result remains BUDGET_EXHAUSTED2. GUI6000's
 saved service wait is unchanged while higher-priority NOR work remains active.
 No-SIM/Home and insertion are unobserved, and full regression remains deferred.
 
-Final-tree046 normally restores043p20 with the host cache rebuilt, then advances
+Cache-batch046 normally restores043p20 with the host cache rebuilt, then advances
 5000Q to94536Q/45998950 instruction entries/3025152 ticks. NOR6155 -> 9939
 operations complete, pending none. Its BUDGET_EXHAUSTED2 result has no new
 unsupported access or finalization error; the logo and zero notice-observer

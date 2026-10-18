@@ -27,10 +27,17 @@ No-SIM screen is an authorized partial criterion and has not yet been observed.
 The historical captures and exact validation scopes are in [status](status.md).
 
 Boot investigation now uses [saved progress](saved-boot-progress.md), deferring
-a new cold run until boot works. The optional mailbox completes both native
+a new cold run until boot works. Latest050 executes the original task1007
+logger but confirms an external-device initialization timeout; the earlier
+virtual-unavailable route skipped IRQ10 installation. The [bounded look-ahead](startup-lookahead.md)
+separates that completion-policy gap from the pending native GUI handoff and
+later SIM transport. No-SIM remains unobserved. The public-logger repair has56
+final focused passes; full regression stays deferred.
+
+The historical optional mailbox run completes both native
 transmissions, including012B/027C and the native ACK. The [common CP14 output
 endpoint](debug-channel.md#current-bounded-output-leaf-contract) has67 selected
-passes; the [card-channel prefix](card-channel.md) has68. Latest restored005
+passes; the [card-channel prefix](card-channel.md) has68. Historical restored005
 executes the prefix/delay/return, then stops at the next C300 write:
 `03BB9A26`, halfwordA352 to `0600C300`. No-SIM and SIM insertion are unfinished.
 

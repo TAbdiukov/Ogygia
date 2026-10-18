@@ -49,7 +49,7 @@
       "evidence": ["docs/devices/alcatel-ot756/irq-evidence.md"]
     },
     {
-      "name": "Bounded virtual channel-one serial transport",
+      "name": "Bounded virtual 9800 serial transport with two native descriptors",
       "confidence": "STRONG INFERENCE",
       "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
       "virtual_policy": true,
@@ -58,13 +58,22 @@
       "evidence": ["docs/devices/alcatel-ot756/serial-evidence.md", "docs/devices/alcatel-ot756/serial-material.md", "docs/devices/alcatel-ot756/task-query-status.md"]
     },
     {
-      "name": "Owned native DSP mailbox transmit storage",
+      "name": "Owned native DSP mailbox transmit and two selector replies",
       "confidence": "STRONG INFERENCE",
-      "evidence_kind": "BINARY; FIXTURE; RESTORED_NATIVE_TX_PUBLICATION",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
       "virtual_policy": true,
-      "limits": "Explicit opt-in original045D publication and one bounded012B/027C queue-drain transaction. Positive-epoch TX-ready delivery is virtual. No DSP execution/completion, incoming reply, general mailbox command or SIM/RF service.",
+      "limits": "Explicit opt-in original045D,012B/027C and035E publications; two bounded02A8/0006 replies to native selector6 requests. Positive-epoch TX-ready and RX delivery are virtual. No DSP execution, third reply, general mailbox command or SIM/RF service.",
       "implementation": "src/ot756/dsp_mailbox.py:DspMailbox",
       "evidence": ["docs/devices/alcatel-ot756/dsp-mailbox.md", "docs/devices/alcatel-ot756/task-query-status.md"]
+    },
+    {
+      "name": "Disconnected A800 byte serial channel",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
+      "virtual_policy": true,
+      "limits": "Exact native open/configure/transmit/close sites; stored configuration and immediate diagnostic TX sink. STATUS10 is virtual disconnected behavior. No RX bytes, IRQ delivery or external peer.",
+      "implementation": "src/ot756/a800_serial.py",
+      "evidence": ["docs/devices/alcatel-ot756/a800-serial.md"]
     },
     {
       "name": "Virtual 0773 LCD with native wire capture and logical GRAM projection",

@@ -1,4 +1,4 @@
-"""Finite task1008 error-log clock inputs; original instructions own logging.
+"""Native no-payload public logger clock input; original instructions own logging.
 
 The existing opt-in frame count is virtual policy, not a recovered clock rate.
 Native instructions retain primary/ring stores, marker, gates and returns.
@@ -29,6 +29,12 @@ CODE_SPANS = ((0x03B72060,0x10),(0x03B5CF04,0xF2),(0x03B5D0E0,0x18),
 SCALARS = {'sequence','generation','outer_return','tcb','sp','record','index','count',
            'frame_count','frame_number','high','sampled_ticks','sampled_epoch'}
 HISTORY = SCALARS | {'kind','low','completed_ticks','completed_epoch'}
+# Additive public-driver records. Old finite-v1 packets/records remain exact.
+PROFILE,PROFILE_SIZE,PROFILE_HEADER,TASK_RECORDS=0x03B848CC,0x2A0,0x03B84B7C,0x033C9AF8
+DRIVER_FRAME_SIZE=0x48
+DRIVER_WORDS=(0,4,8,0xC,0x10,0x1C,0x20,0x24,0x3C,0x44)
+DRIVER_SCALARS=SCALARS|{'profile_index','entry','tag','event','sampled_entries'}
+DRIVER_HISTORY=HISTORY|{'profile_index','entry','tag','event','sampled_entries','completed_entries'}
 
 
 class ErrorLogFrameTimestamp:
@@ -42,11 +48,15 @@ class ErrorLogFrameTimestamp:
 
     def owns_site(self):
         c=self.machine.context()
-        return (c['pc'] in (HIGH_PC,LOW_PC) and c['lr'] in (SINGLE_LR,RING_LR)
-                and c['sp']==SP)
+        if c['pc'] not in (HIGH_PC,LOW_PC) or c['lr'] not in (SINGLE_LR,RING_LR):return False
+        if self.pending is not None or c['sp']==SP or c['lr']==SINGLE_LR:return True
+        # Ring-mode0 remains with its existing owner. Mode80's second pair is
+        # claimed only after this owner actually retired its primary pair.
+        r=self.history[-1] if self.history else None
+        return type(r) is dict and r.get('kind')=='single' and r.get('sp')==c['sp']
 
     def _fail(self,reason):
-        raise Trap(f'OT756 task1008 error-log timestamp: {reason}; {self.machine.context()}')
+        raise Trap(f'OT756 native public-log timestamp: {reason}; {self.machine.context()}')
 
     @staticmethod
     def _integer(value):
@@ -128,6 +138,186 @@ class ErrorLogFrameTimestamp:
             self._fail('native initialized error tag/event')
         return record,index,count
 
+    def _extent(self,address,size):
+        from .machine import COPY_RANGES
+        self._library()._ram(address,size,'public logger initialized extent')
+        if (not any(r.base<=address and address+size<=r.base+r.size and 'r' in r.permissions
+                    and 'w' in r.permissions for r in self.machine.memory.descriptors)
+                or any(address<a+n and a<address+size for a,_,n in COPY_RANGES)):
+            self._fail('public logger extent aliases copied code or lacks ordinary RW backing')
+
+    def _profiles(self):
+        # The ROM catalog binds selector/base/size/priority, NOT an entry point.
+        # Live ownership also joins the native task record to the current TCB.
+        library=self._library();library._image()
+        return self.machine.firmware.data[PROFILE-0x03000000:PROFILE-0x03000000+PROFILE_SIZE]
+
+    def _profile(self,index):
+        if type(index) is not int or not 0<=index<42:self._fail('original task profile index')
+        table=self._profiles();row=table[index*16:index*16+16]
+        if len(table)!=PROFILE_SIZE:self._fail('original task profile catalog extent')
+        return tuple(int.from_bytes(row[i:i+4],'little') for i in range(0,16,4))
+
+    def _entry(self,entry,live=False):
+        from .machine import COPY_RANGES
+        if type(entry) is not int or not 0<entry<=0xFFFFFFFF:self._fail('native entry pointer')
+        pc=entry&~1;size=2 if entry&1 else 4
+        if pc%size:self._fail('native entry alignment')
+        if not (0x03800000<=pc<pc+size<=0x04000000
+                or 0x02EC0000<=pc<pc+size<=0x03000000
+                or any(a<=pc<pc+size<=a+n for a,_,n in COPY_RANGES)):
+            self._fail('declared native entry lacks original executable backing')
+        if live:self._library()._original(pc,size)
+
+    def _caller(self,returned):
+        if type(returned) is not int or not returned&1:self._fail('public logger Thumb BL return')
+        pc=(returned&~1)-4
+        if not 0x03800000<=pc<pc+4<=0x04000000:
+            self._fail('public logger caller requires original upper ROM backing')
+        code=self._library()._original(pc,4)
+        a,b=int.from_bytes(code[:2],'little'),int.from_bytes(code[2:],'little')
+        delta=((a&0x7FF)<<12)|((b&0x7FF)<<1)
+        if a&0x400:delta-=1<<23
+        if a&0xF800!=0xF000 or b&0xF800!=0xF800 or pc+4+delta!=0x03B7EB14:
+            self._fail('nearest caller must execute its original BL to public logger')
+
+    def _driver_hardware(self):
+        clock=self._hardware();m=self.machine;b=m.board
+        from .frame_snapshot import Source1FrameSnapshot
+        from .log_timestamp import LogFrameTimestamp
+        from .source0_timer import Source0TimerIRQ
+        if (type(b.frame_snapshot) is not Source1FrameSnapshot or b.frame_snapshot.machine is not m
+                or b.frame_snapshot.pending is not None
+                or type(b.log_timestamp) is not LogFrameTimestamp or b.log_timestamp.machine is not m
+                or b.log_timestamp.pending is not None
+                or type(b.source0_timer) is not Source0TimerIRQ or b.source0_timer.machine is not m
+                or b.source0_timer.phase not in ('idle','due') or b.source0_timer.handler is not None):
+            self._fail('another snapshot or native IRQ service owns this clock context')
+        b.source0_timer._structure()  # Pure scalar/peer checks; never service or ACK.
+        library=self._library()
+        library._original(PROFILE,PROFILE_SIZE);library._original(PROFILE_HEADER,24)
+        return clock
+
+    def _task_attachment(self,index):
+        # This single initialized attachment word is native mutable task DATA
+        # inside the scatter range, not executable code or an opaque row read.
+        # PROFILE_HEADER pins the exact catalog/24-byte metadata-table bases.
+        if type(index) is not int or not 0<=index<42:self._fail('native task attachment index')
+        address=TASK_RECORDS+24*index+8
+        self._library()._ram(address,4,'native task attachment word')
+        if not any(r.base<=address and address+4<=r.base+r.size
+                   and 'r' in r.permissions and 'w' in r.permissions
+                   for r in self.machine.memory.descriptors):
+            self._fail('native task attachment ordinary RW backing')
+        return int.from_bytes(self.machine.read(address,4),'little')
+
+    def _driver_task(self,sp):
+        m=self.machine
+        if (type(sp) is not int or sp&3
+                or (self._word(0x660),self._word(0x664),self._word(0x668))!=(0x1A3C,50,0x40)):
+            self._fail('aligned driver stack and initialized native TCB pool')
+        tcb=self._word(0x2D30)
+        if not 0x1A3C<=tcb<0x26BC or (tcb-0x1A3C)%0x40:self._fail('current native TCB')
+        self._extent(tcb,0x40)
+        base,size=self._word(tcb+0x18),self._word(tcb+0x1C)
+        table=self._profiles()
+        matches=[i for i in range(42) if (int.from_bytes(table[i*16+4:i*16+8],'little'),
+                  int.from_bytes(table[i*16+8:i*16+12],'little'))==(size,base)]
+        if len(matches)!=1:self._fail('declared task must match one exact immutable profile')
+        index=matches[0]
+        if (m.cpu.reg(10)!=base or not base+4<=sp<sp+DRIVER_FRAME_SIZE<=base+size
+                or self._task_attachment(index)!=tcb):
+            self._fail('current R10/stack bounds/native task record attachment')
+        self._extent(base,size)
+        if base<tcb+0x40 and tcb<base+size:self._fail('task stack aliases its TCB')
+        entry=self._word(base);self._entry(entry,live=True)
+        return dict(tcb=tcb,sp=sp,profile_index=index,entry=entry)
+
+    def _driver_frame(self,sp):
+        frame=bytearray(DRIVER_FRAME_SIZE)
+        words={}
+        # Saved R4/R5 and other opaque PUSH words are not logger inputs.
+        for offset in DRIVER_WORDS:
+            actual=self._read(sp+offset,4)
+            frame[offset:offset+4]=actual
+            words[offset]=int.from_bytes(actual,'little')
+        if (words[0]!=1 or words[4]>0xFF or not 0x8000<=words[8]<=0xFFFF
+                or words[0xC]!=0 or words[0x10]!=0
+                or words[0x1C]!=words[4] or words[0x20]!=words[8]
+                or words[0x24]!=0x03B5CC0F or words[0x3C]!=0x03B7EB2F):
+            self._fail('initialized public no-payload logger arguments/ancestry')
+        self._caller(words[0x44])
+        return bytes(frame),dict(event=words[4],tag=words[8],outer_return=words[0x44])
+
+    def _driver_context(self,pc,kind):
+        m=self.machine;c=m.context();cpu=m.cpu
+        if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13
+                or c['lr']!=(SINGLE_LR if kind=='single' else RING_LR)
+                or any(cpu.reg(r)!=v for r,v in ((0,BASE),(4,0),(5,0 if kind=='single' else INDEX),
+                    (6,0),(7,SINGLE if kind=='single' else RING)))
+                or m.board.interrupts.depth!=1 or self._read(0x2D35,1)!=b'\0'):
+            self._fail('original gated Thumb/SVC public logger counter context')
+        owner=self._driver_task(c['sp'])
+        frame,args=self._driver_frame(c['sp']);owner.update(args)
+        return owner,frame
+
+    def _driver_record(self,kind,owner):
+        if kind=='single':record,index,count=SINGLE,0,0
+        else:
+            index,count=self._read(INDEX,1)[0],self._read(COUNT,1)[0]
+            if index>=SLOTS or count>SLOTS:self._fail('native log ring geometry')
+            record=RING+index*STRIDE
+            previous=self.history[-1] if self.history else None
+            if (previous is None or previous['kind']!='single'
+                    or any(previous[k]!=owner[k] for k in ('outer_return','tcb','sp'))
+                    or any(k in previous and previous[k]!=owner[k] for k in ('profile_index','entry'))
+                    or previous.get('tag',TAG)!=owner['tag'] or previous.get('event',EVENT)!=owner['event']
+                    or self._word(SINGLE+4)!=previous['frame_number']
+                    or self._read(SINGLE+0xA,3)!=owner['tag'].to_bytes(2,'little')+bytes((owner['event'],))
+                    or self._word(MARKER)!=MARKER_VALUE):
+                self._fail('native primary timestamp/tag/event/marker publication before ring')
+        if self._read(record+0xA,3)!=owner['tag'].to_bytes(2,'little')+bytes((owner['event'],)):
+            self._fail('native initialized selected log record')
+        return record,index,count
+
+    def _driver_sample(self,p,clock,pc=LOW_PC):
+        from .frame_clock import PERIOD
+        if (type(p) is not dict or set(p)!=DRIVER_SCALARS|{'kind','frame'}
+                or any(type(p[k]) is not int or p[k]<0 for k in DRIVER_SCALARS)
+                or p['kind'] not in ('single','ring') or p['sequence']!=self.calls+1):
+            self._fail('typed public logger pending packet')
+        owner,frame=self._driver_context(pc,p['kind'])
+        if (any(p[k]!=v for k,v in owner.items()) or type(p['frame']) is not bytes or p['frame']!=frame
+                or (p['record'],p['index'],p['count'])!=self._driver_record(p['kind'],owner)
+                or not 0<p['generation']<=clock.generation
+                or not p['generation']<=p['frame_count']<=clock.frames
+                or p['frame_number']!=p['frame_count']%MODULUS or p['high']!=p['frame_number']>>16
+                or not clock.arm['ticks']<=p['sampled_ticks']<=clock.last_ticks
+                or not clock.arm['epoch']<=p['sampled_epoch']<=clock.last_epoch
+                or p['sampled_epoch']>p['sampled_ticks']
+                or p['frame_count']!=(p['sampled_ticks']-clock.arm['ticks'])//PERIOD
+                or p['sampled_entries']>self.machine.instruction_entries):
+            self._fail('public logger live owner/latch/clock chronology changed')
+
+    def _driver_scalar(self,r):
+        _,size,base,_=self._profile(r['profile_index'])
+        self._entry(r['entry'])
+        if (r['sp']&3 or not base+4<=r['sp']<r['sp']+DRIVER_FRAME_SIZE<=base+size
+                or r['tag']>0xFFFF or not r['tag']&0x8000 or r['event']>0xFF
+                or not r['outer_return']&1 or not 0<r['sampled_entries']<=r['completed_entries']
+                or r['completed_entries']>self.machine.instruction_entries):
+            self._fail('retired public logger scalar task/argument/entry bounds')
+        # Verify the immutable original BL encoding, never an expired stack.
+        image=self.machine.firmware.data;pc=(r['outer_return']&~1)-4
+        if not 0x03800000<=pc<pc+4<=0x04000000:self._fail('retired original public logger caller backing')
+        code=image[pc-0x03000000:pc-0x03000000+4]
+        a,b=int.from_bytes(code[:2],'little'),int.from_bytes(code[2:],'little')
+        delta=((a&0x7FF)<<12)|((b&0x7FF)<<1)
+        if a&0x400:delta-=1<<23
+        if a&0xF800!=0xF000 or b&0xF800!=0xF800 or pc+4+delta!=0x03B7EB14:
+            self._fail('retired original public logger caller encoding')
+
+
     def _sample(self,p,clock,pc=LOW_PC):
         from .frame_clock import PERIOD
         if (type(p) is not dict or set(p)!=SCALARS|{'kind','frame'}
@@ -149,24 +339,34 @@ class ErrorLogFrameTimestamp:
     def _structure(self):
         from .frame_clock import PERIOD
         if (set(vars(self))!={'machine','pending','calls','history'} or type(self.calls) is not int
-                or not 0<=self.calls<=4 or type(self.history) is not deque
-                or self.history.maxlen!=4 or len(self.history)!=self.calls):self._fail('finite pair journal')
+                or self.calls<0 or type(self.history) is not deque
+                or self.history.maxlen!=4 or len(self.history)!=min(self.calls,4)):
+            self._fail('bounded counter pair journal')
         clock=getattr(self.machine.board,'frame_clock',None);arm=getattr(clock,'arm',None)
         if self.calls and (type(arm) is not dict or set(arm)!={'retired_sp','control','gate','ticks','epoch'}
                 or any(not self._integer(v) for v in arm.values())
                 or any(not self._integer(getattr(clock,k,None)) for k in ('frames','generation','last_ticks','last_epoch'))):
             self._fail('retired pairs lack typed scalar clock provenance')
         previous=None
-        for i,r in enumerate(self.history):
-            kind='single' if i%2==0 else 'ring'
-            if (type(r) is not dict or set(r)!=HISTORY or r.get('kind')!=kind
-                    or any(not self._integer(r[k]) for k in HISTORY-{'kind'})
-                    or r['sequence']!=i+1 or r['outer_return']!=OUTERS[i//2] or r['sp']!=SP
-                    or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
-                    or (kind=='single' and (r['record'],r['index'],r['count'])!=(SINGLE,0,0))
+        for sequence,r in enumerate(self.history,self.calls-len(self.history)+1):
+            if type(r) is not dict or set(r) not in (HISTORY,DRIVER_HISTORY):
+                self._fail('exact legacy or public-driver retired grammar')
+            driver=set(r)==DRIVER_HISTORY
+            keys=DRIVER_HISTORY if driver else HISTORY
+            if (r.get('kind') not in ('single','ring')
+                    or any((type(r[k]) is not int or r[k]<0) if driver else not self._integer(r[k]) for k in keys-{'kind'})
+                    or r['sequence']!=sequence or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40):
+                self._fail('typed retired scalar pair journal')
+            kind=r['kind']
+            if driver:self._driver_scalar(r)
+            elif (not 1<=sequence<=4 or kind!=('single' if sequence%2 else 'ring')
+                    or r['outer_return']!=OUTERS[(sequence-1)//2] or r['sp']!=SP):
+                self._fail('legacy finite pair provenance')
+            if ((kind=='single' and (r['record'],r['index'],r['count'])!=(SINGLE,0,0))
                     or (kind=='ring' and (r['index']>=SLOTS or r['count']>SLOTS
-                        or r['record']!=RING+r['index']*STRIDE or r['tcb']!=previous['tcb']))
-                    or not 0<r['generation']<=clock.generation or not r['generation']<=r['frame_count']<=clock.frames
+                        or r['record']!=RING+r['index']*STRIDE))
+                    or not 0<r['generation']<=clock.generation
+                    or not r['generation']<=r['frame_count']<=clock.frames
                     or r['frame_number']!=r['frame_count']%MODULUS
                     or (r['high'],r['low'])!=(r['frame_number']>>16,r['frame_number']&0xFFFF)
                     or not arm['ticks']<=r['sampled_ticks']<=r['completed_ticks']<=clock.last_ticks
@@ -175,66 +375,111 @@ class ErrorLogFrameTimestamp:
                     or r['frame_count']!=(r['sampled_ticks']-arm['ticks'])//PERIOD
                     or previous is not None and (r['sampled_ticks']<previous['completed_ticks']
                         or r['sampled_epoch']<previous['completed_epoch'] or r['generation']<previous['generation'])):
-                self._fail('typed retired scalar pair journal')
+                self._fail('typed retired scalar pair chronology/record')
+            if previous is not None:
+                if kind=='ring' and (previous['kind']!='single'
+                        or any(previous[k]!=r[k] for k in ('tcb','sp','outer_return'))
+                        or previous.get('tag',TAG)!=r.get('tag',TAG)
+                        or previous.get('event',EVENT)!=r.get('event',EVENT)
+                        or driver and set(previous)==DRIVER_HISTORY and any(previous[k]!=r[k] for k in ('profile_index','entry'))):
+                    self._fail('retired native primary/ring pair provenance')
+                if kind=='single' and previous['kind']!='ring':
+                    self._fail('native mode80 primary pair repeated before its ring')
             previous=r
 
     def read(self,address,width):
         if not self.handles(address) or type(width) is not int or width!=2:self._fail('only original halfword counter input')
-        self._structure();clock=self._hardware()
-        if self.calls>=4:self._fail('only the two finite error logs are supported')
-        kind,outer=('single' if self.calls%2==0 else 'ring'),OUTERS[self.calls//2]
-        tcb=self._context(HIGH_PC if address==HIGH else LOW_PC,kind,outer)
-        if address==HIGH:
-            if self.pending is not None:self._fail('HIGH repeats an unconsumed sample')
+        self._structure()
+        if address==LOW:
+            p=self.pending
+            if type(p) is not dict:self._fail('LOW lacks its owned HIGH latch')
+            driver=set(p)==DRIVER_SCALARS|{'kind','frame'}
+            clock=self._driver_hardware() if driver else self._hardware()
+            if driver:self._driver_sample(p,clock)
+            else:self._sample(p,clock)
+            if self.machine.cpu.reg(1)!=p['high']:self._fail('original HIGH result changed')
+            r={k:v for k,v in p.items() if k!='frame'}
+            r.update(low=p['frame_number']&0xFFFF,completed_ticks=clock.last_ticks,completed_epoch=clock.last_epoch)
+            if driver:r['completed_entries']=self.machine.instruction_entries
+            self.calls+=1;self.history.append(r);self.pending=None
+            return r['low']
+        if self.pending is not None:self._fail('HIGH repeats an unconsumed sample')
+        clock=self._hardware();c=self.machine.context()
+        # Keep initial v1 receipts unchanged; later calls require the full ABI.
+        legacy=(self.calls<4 and c['sp']==SP and self._word(SP+0x44) in OUTERS
+            and not any(set(r)==DRIVER_HISTORY for r in self.history))
+        if legacy:
+            kind,outer=('single' if self.calls%2==0 else 'ring'),OUTERS[self.calls//2]
+            tcb=self._context(HIGH_PC,kind,outer)
             record,index,count=self._record(kind,outer,tcb)
             p=dict(sequence=self.calls+1,generation=clock.generation,outer_return=outer,tcb=tcb,sp=SP,
                 kind=kind,record=record,index=index,count=count,frame=self._frame(outer),frame_count=clock.frames,
                 frame_number=clock.frames%MODULUS,high=(clock.frames%MODULUS)>>16,
                 sampled_ticks=clock.last_ticks,sampled_epoch=clock.last_epoch)
             self._sample(p,clock,HIGH_PC)
-            self.pending=p
-            return p['high']
-        self._sample(self.pending,clock);p=self.pending
-        if self.machine.cpu.reg(1)!=p['high']:self._fail('original HIGH result changed')
-        r={k:v for k,v in p.items() if k!='frame'}
-        r.update(low=p['frame_number']&0xFFFF,completed_ticks=clock.last_ticks,completed_epoch=clock.last_epoch)
-        self.calls+=1;self.history.append(r);self.pending=None
-        return r['low']
+        else:
+            clock=self._driver_hardware()
+            if c['lr'] not in (SINGLE_LR,RING_LR):self._fail('original logger counter return')
+            kind='single' if c['lr']==SINGLE_LR else 'ring'
+            if self.history and (self.history[-1]['kind']=='single')==(kind=='single'):
+                self._fail('native primary/ring pair order')
+            owner,frame=self._driver_context(HIGH_PC,kind)
+            record,index,count=self._driver_record(kind,owner)
+            p=dict(sequence=self.calls+1,generation=clock.generation,**owner,
+                kind=kind,record=record,index=index,count=count,frame=frame,frame_count=clock.frames,
+                frame_number=clock.frames%MODULUS,high=(clock.frames%MODULUS)>>16,
+                sampled_ticks=clock.last_ticks,sampled_epoch=clock.last_epoch,
+                sampled_entries=self.machine.instruction_entries)
+            self._driver_sample(p,clock,HIGH_PC)
+        self.pending=p
+        return p['high']
 
     def write(self,address,width,value):self._fail('counter writes are unimplemented')
 
     def owns_timestamp_low(self):
         try:
-            self._structure();clock=self._hardware();self._sample(self.pending,clock)
-            return self.machine.cpu.reg(1)==self.pending['high']
+            self._structure();p=self.pending
+            driver=type(p) is dict and set(p)==DRIVER_SCALARS|{'kind','frame'}
+            clock=self._driver_hardware() if driver else self._hardware()
+            if driver:self._driver_sample(p,clock)
+            else:self._sample(p,clock)
+            return self.machine.cpu.reg(1)==p['high']
         except (Trap,ValueError):return False
 
     def owns_post_low(self):
-        """Exact retired LDRH receipt, with no expired frame/record reads."""
+        """Immediate retired LDRH receipt; no expired frame/record is read."""
         try:
             self._structure();c=self.machine.context()
             r=self.history[-1] if self.history else None
             if (r is None or self.pending is not None or c['pc']!=POST_LOW
-                    or c['state']!='Thumb' or c['mode']!=0x13 or c['sp']!=SP
+                    or c['state']!='Thumb' or c['mode']!=0x13 or c['sp']!=r['sp']
                     or c['lr']!=(SINGLE_LR if r['kind']=='single' else RING_LR)):
                 return False
-            self._hardware()
-            return (self._word(0x2D30)==r['tcb'] and self.machine.cpu.reg(10)==STACK_BASE
+            driver=set(r)==DRIVER_HISTORY
+            if driver:
+                self._driver_hardware()
+                _,_,base,_=self._profile(r['profile_index'])
+                if not r['completed_entries']<=self.machine.instruction_entries<=r['completed_entries']+1:return False
+            else:
+                self._hardware();base=STACK_BASE
+            return (self._word(0x2D30)==r['tcb'] and self.machine.cpu.reg(10)==base
                     and self.machine.cpu.reg(0)==r['low'] and self.machine.cpu.reg(1)==r['high'])
         except (Trap,ValueError):return False
 
     def validate_state(self):
         try:
             self._structure();c=self.machine.context()
-            owned=c['state']=='Thumb' and c['mode']==0x13 and c['sp']==SP and c['lr'] in (SINGLE_LR,RING_LR)
+            last=self.history[-1] if self.history else None
+            owned=(c['state']=='Thumb' and c['mode']==0x13 and c['lr'] in (SINGLE_LR,RING_LR)
+                and (c['sp']==SP or type(last) is dict and last['sp']==c['sp']))
             if self.pending is not None and not self.owns_timestamp_low():self._fail('pending archive must resume actual post-HIGH LOW')
             if self.pending is None and owned and c['pc']==LOW_PC:self._fail('unretired host LOW cannot be replayed')
             if self.pending is None and owned and c['pc']==POST_LOW:
                 if not self.owns_post_low():self._fail('post-LOW scalar receipt/CPU mismatch')
-        except (Trap,ValueError) as error:raise ValueError('Invalid OT756 task1008 error-log timestamp') from error
+        except (Trap,ValueError) as error:raise ValueError('Invalid OT756 native public log timestamp') from error
 
     def summary(self):
         p=None if self.pending is None else {k:v.hex() if type(v) is bytes else deepcopy(v) for k,v in self.pending.items()}
         return dict(policy=POLICY,calls=self.calls,pending=p,history=deepcopy(list(self.history)),
             input='Existing opt-in frame clock modulo297000h; physical phase/rate UNKNOWN',
-            coverage='Two task1008 mode80 error logs; native single/ring stores, marker, cleanup and returns retained')
+            coverage='Original no-payload mode80 public logger ABI on declared tasks; legacy finite1008 records retained; native stores/returns unchanged')

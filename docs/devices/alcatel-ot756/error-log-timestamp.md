@@ -1,4 +1,90 @@
-# Task1008 error-log timestamp
+# Native public-logger timestamp
+
+Current coverage supplies the existing opted-in frame clock to the original
+no-payload mode80 public logger on declared native tasks. It preserves native
+allocation, primary/ring stores, marker, gates, logging policy and returns.
+Physical counter rate/phase remain **UNKNOWN**; the input is **virtual policy**.
+Native049/050 confirm one task1007 log publication with separate primary and
+ring HIGH/LOW samples, then enter a genuine timeout/error
+path. No-SIM/Home/new LCD output and SIM insertion remain unobserved.
+
+## Public logger ABI and bounded state
+
+**CONFIRMED — binary / controlled original instructions / restored native049:**
+B7EB14 calls B5CD70, which zeroes both payload arguments before B5CC04/CF04.
+The counter leaf at B72060 reads HIGH/LOW at06006004/06006000. Admission checks
+the exact supported image and current original code/literals, Thumb SVC,
+gate1, initialized TCB, R10 and bounded aligned stack. The42-row immutable
+catalog binds selector/size/base/priority. It does not contain task entries.
+The native mutable24-byte task record's exact +8 word must point to the current
+TCB; entry code must have verified original backing. This one copied-data
+word has its own bounded read; other copied backing stays excluded from
+ordinary logger data.
+
+Only initialized argument/saved-return words are read. The nearest original
+Thumb BL must target B7EB14, both forwarded payload arguments must be zero,
+and the tag/event must match the selected native record. Each ring sample
+requires the preceding primary receipt and native primary timestamp/tag/event/
+marker publication. HIGH latches one coherent frame number through LOW across
+epochs. A merely due Source0 event can coexist; active handlers and other
+pending timestamp owners remain excluded. No cause is acknowledged by a read.
+
+The existing class, four fields, deque capacity4 and legacy policy string
+`ot756-task1008-two-error-log-frame-pairs-v1` remain. Exact old packet/record
+grammars are accepted unchanged. New driver records add profile index, entry,
+tag/event and instruction-entry receipts. Calls can exceed four while history
+retains exactly `min(calls,4)` records, including an aged window starting with
+a ring. After generic logging starts or the initial legacy window ends,
+later live old-wrapper calls use the same generic ABI. Old scalar records
+are not rewritten. Missing/partial new
+metadata and malformed legacy records reject.
+
+Pending archives require the actual post-HIGH LOW instruction and retained
+HIGH result. Immediate post-LOW receipts bind CPU/TCB/SP/R10 and completion
+entry count. Retired validation uses scalar chronology and immutable image
+data, leaving expired frames, task records and log RAM unread. Source0,
+Source1 and the existing task1002 mode0 logger keep their own owners.
+
+Focused fragment002 passes **28/0FAIL/0ERROR/0SKIP** in28.78 console/
+29.6313593 host seconds. Retained clock003 passes **87/0/0/0** in72.96/
+73.8783505 seconds:22 legacy error-log,25 mode0,34 Source1 and6 Source0 cases.
+Both validate unchanged executable/test fingerprint
+`b94b8d627f2b363f481d5be06bce12f2aef2356bacad699936476dde20013f88`.
+
+The final legacy-window repair removes a remaining live-call ceiling after
+the initial legacy receipts. Final selection004 passes **56/0/0/0** in54.72
+console/55.6112889 host seconds:30 public-ABI,22 legacy and4 registry checks,
+unchanged final fingerprint
+`6a42563f7e5e9ed7dc69792b3c7ed39247d1b19028826d70ec24411d99e0a5ca`.
+These overlap the earlier batches. The65 mode0/Source1/Source0 cases from003
+were not repeated after this legacy-route-only change; no final117-case run
+or full regression is claimed.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_error_log_native_abi.py -q
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_error_log_timestamp.py tests/test_ot756_log_timestamp.py tests/test_ot756_frame_snapshot.py tests/test_ot756_source0_timer.py::test_foreign_low_leaf_has_no_source0_archive_ownership tests/test_ot756_source0_timer.py::test_original_input_boundaries_archive_and_resume_without_cpu_repairs -q
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_error_log_native_abi.py tests/test_ot756_error_log_timestamp.py tests/test_device_definitions.py::test_bundled_models_and_entrypoints_are_discoverable_and_immutable tests/test_device_definitions.py::test_state_adapter_is_selected_by_the_bundled_contract --maxfail=1 -q
+```
+
+The [new30 fixtures](../../../tests/test_ot756_error_log_native_abi.py) execute
+actual B24F90 and a second declared task's original caller, repeated pairs,
+actual HIGH/LOW/post-LOW replacement archives, later-epoch latching, mixed
+legacy/driver history, strict rejection and sparse/expired-read checks. They
+stop after the native logger body returns, before its separate error policy;
+controlled re-entry is not application/boot evidence. Fragment001's initial
+failure exposed the copied-data attachment exclusion and remains preserved.
+
+Native049 and final-tree050 normally restore048p4, sample frame2609 twice, and let original
+stores/gate release execute. The passive observer records the prior timeout
+callback, kernel wait return and error-policy branch, with no observation
+errors or guest changes. Both whole runs are **FAIL1**, not boot passes; see
+[the current completion blocker](startup-lookahead.md#current-completion-failure).
+The four registry metadata checks also have a separate earlier54c8c4b8... run;
+that overlapping result is not added to the final56. Full regression and
+current packaging remain deferred/NOT_RUN.
+
+## Historical finite task1008 contract
 
 Status: **22 controlled checks PASS**, with a separate **59 retained checks
 PASS**. The new-policy checkpoint is **STOPPED/SAVED**; its restored

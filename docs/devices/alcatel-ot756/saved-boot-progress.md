@@ -220,5 +220,58 @@ BUDGET_EXHAUSTED2; the logo remains the only LCD output. Final work is94536Q/
 `first-boot-cache-a800-resume-046/progress-0010.ppst`, SHA256
 e97bba65d1631330aa482723143d45343a50706bf981672998917acade216bea,
 sidecar80617b5a6993da1ec9e4309abd23a86938520c4af37ea5be878327e2931471eb.
-It has not yet been independently restored. A completed NOR operation is not
+It is normally restored by047. A completed NOR operation is not
 a request retirement, native settings proof or screen milestone.
+
+## Task1007 timeout and public logger
+
+Native047 restores046p10 and reaches16404 completed NOR operations before
+FAIL1 at task1007's first logger HIGH read. Passive048 reproduces that stop
+and captures its original event11/tag9025 frame without changing guest state.
+Its latest ordinary safe archive is
+`native-task1007-logger-frame-probe-048/progress-0004.ppst`,102936Q/
+53012385 instruction entries/3293952 virtual ticks, SHA256
+`48a18b5f27ba6256692ab52f2f84a61b8039e31a826ba4a09a9de76e8c512763`;
+sidecar `25ad68ceadd4a6994899a9cf49491a64db1b47daf4243171eecaba097c9dc196`.
+It contains16340 completed NOR operations with none pending. ZIP-only
+allocation/queue proof finds3 accepted requests including the active head.
+The later fault-instant queue count was not captured.
+
+Native049 normally restores that unmodified state through the returned
+replacement, under the additive [public logger contract](error-log-timestamp.md).
+It executes one native log publication with primary and ring HIGH/LOW samples,
+both preserving frame2609,
+then reaches error cleanup's unsupported task-origin queued-timer disable.
+The passive wait/logger observer confirms the timeout callback at103009Q and
+the task1007 kernel wait return0 with timeout byte1 at103010Q. All observer
+errors are empty and read-only checks pass. Whole result is FAIL1 with no
+finalization errors; final work103012Q/53082993 entries/3296384 ticks,
+NOR16404/pendingNone. LCD remains the logo with10240 wire words; No-SIM/Home
+and SIM insertion are unobserved.
+
+049's executable/test fingerprint is
+`b94b8d627f2b363f481d5be06bce12f2aef2356bacad699936476dde20013f88`;
+manifest SHA256 `d3ebe1eae97258a02a82090e18a7017d92026eb2f4c7d533282826b295fa78e8`,
+passive report `9215688ff8040b9373e76ab6003ae7b526395afd68f8857d27b43ff84301d1cd`.
+It fails before its first100-opportunity checkpoint, so048p4 remains the
+latest safe state. Neither error flags, CPU state, vectors nor archives were
+edited. The [look-ahead](startup-lookahead.md) explains why a normal external
+completion needs an earlier successful native initializer, rather than a late
+IRQ injected into this unavailable-port lineage.
+
+Final-tree050 repeats the same short048p4 continuation after the final
+legacy-window correction. It has the same CPU, work/time, two logger receipts,
+recent bus transactions and passive report as049, still wholeFAIL1. Its
+fingerprint is `6a42563f7e5e9ed7dc69792b3c7ed39247d1b19028826d70ec24411d99e0a5ca`;
+manifest SHA256 `efcfaef3ebd2f875b2e496b08242a61c5f61332dea7b187fdd13f1b1899b9db5`.
+No full reset, regression or persistence rerun was performed.
+
+The ignored development wrapper reproduces this boundary from the existing
+local checkpoint. Use a new output directory each time; the saved profile
+remains unchanged, and this command is expected to fail at the documented
+error-cleanup guard. It is not a packaged boot-to-screen command.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/checkpoint_native_wait_logger_observer_candidate.py resume $env:OT756_FIRMWARE --config artifacts/devices/alcatel-ot756/hle-investigation/mailbox-profile-001.json --output artifacts/devices/alcatel-ot756/continuation-new-id --archive artifacts/devices/alcatel-ot756/native-task1007-logger-frame-probe-048/progress-0004.ppst --checkpoint-manifest artifacts/devices/alcatel-ot756/native-task1007-logger-frame-probe-048/progress-0004.json --max-quanta 1000 --progress-every 100 --progress-archive artifacts/devices/alcatel-ot756/continuation-new-id/progress.ppst --trace bootstrap,assertion,cpu,rom_hle,serial_fifo,serial --lcd-capture
+```
