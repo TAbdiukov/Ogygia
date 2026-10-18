@@ -167,3 +167,86 @@ SHA-256 values are
 This is bounded acceptance of the named1008 caller, not a generic task header
 service, complete cold boot, callback completion, No-SIM/SIM insertion, Home,
 new LCD surface, M4 or G1 pass. Full regressions remain deferred by the user.
+
+## Finite task5000 header-field caller
+
+The same stateless reader adds native profile5000 at `B84A2C`, entry
+`03CE1347` through `CF0698`, stack `[03150D38,031524A8)` (size0x1770).
+Its exact sampler SP is end−0xD8=`031523D0`, with the initialized task
+trampoline at S+0xCC. Earlier1007/1008 guards and their historical results
+remain unchanged. This is a third finite caller, not a generic task service.
+
+**CONFIRMED — passive capture and original code:** probe023 is **CAPTURED**,
+SHA-256 `caf578807b05c00d14f6d793c8020925814f02ac969469f19fc784d24d9b787f`.
+CPU, sampled stack and initialized packet fields are unchanged. Its expected
+ancestry annotations retain three mismatches out of nine: actual S+8/S+0x14
+are S+0x48, and actual S+0x44 is `1C1E1`, rather than the prior caller's
+descriptor/return. They are preserved observations, not failed predicates
+silently rewritten into a pass. Original `1C1C4` constructs this different
+descriptor; at `1C1DA` R1=6 leads through `1C1DC ->1C204` to the native
+request0x18 and initialized prefix `40 18`. The new guard pins this code and
+the profile/entry path independently.
+
+The packet is again the most recent native0x18-byte direct-arena allocation:
+cursor0x90/free0x5B0 yields packet `033C1378`. Only its initialized two-byte
+prefix is read; word4, padding and future packet+9 output are not admission
+inputs. The previous022 high/low optional-flag correction above still applies;
+neither flag is consumed by this direct route. Existing clock fields,
+H38 retry, native stores/gate release and state-policy identity are unchanged.
+No archive rewrite, new field or physical timing/input is introduced.
+
+`ot756-20261018-task5000-header-focused-001` records
+**32PASS/0FAIL/0ERROR/0SKIP**, 20.53 console/21.5055589 host seconds, unchanged
+fingerprint `5845c693c6dafc13f00867aeb21831bb4972d3229f8be9138c6c8d2daa70d986`:
+10 [new5000 cases](../../../tests/test_ot756_task_header_fields_task5000.py),
+14 retained1008 and eight retained1007 cases. Original descriptor/allocation/
+getter execution, three actual replacement archive boundaries, sparse reads,
+cross-origin rejection and H38 retry are controlled fixtures with explicit
+outer prerequisites. Reader SHA-256 is
+`4a6fb92d91dbc9ec93a0804546b2c93359b0751bd811fc966010326daf3b1d07`;
+report SHA-256 is
+`b681ac7992703da117fb1ec3953a51f857b84a3eb4c5dcc804e4944ac6ff9be3`.
+
+**CONFIRMED — restored native path:** same-tree mailbox resume008 passes
+the5000 header path. Whole **FAIL1** then occurs at the separate timestamp
+read `B72062`, LR `03B5CF41`, SP `0315F510`, CPSR `BB` (**Thumb/UND**).
+The guard remains strict; the reason for this exception-mode context is
+**UNKNOWN** and is being investigated before any endpoint widening. This is
+neither a timestamp pass nor a diagnosed physical DSP/firmware failure.
+Work is32577 quanta/32585000 requested/11751407 instruction entries, final
+1042464ticks/32577epoch, 12.6003967 host seconds, no diagnostic finalization
+errors. Summary/manifest SHA-256 values are
+`87689312fe3aed769bcf3d1ad730fe4b2bf7aa4864bbb3bf9159dbbddd159299`/
+`121cf7156cb938b47cf48c5854307653ee27512e21569874311e719c2455705c`.
+The32 selected cases and restored segment establish no complete cold boot,
+No-SIM/new LCD surface, SIM insertion, Home, M4 or G1 pass.
+
+### Later exception diagnostic: unimplemented CP14 debug transfer
+
+The008 closure above preserves what was unexplained at that time. Subsequent
+`first-boot-mailbox-v1-exception-diagnostic-001` uses the same `5845c693…`
+executable tree, enables the existing exception trace and bounds the restored
+segment to1000 quanta. It reproduces the same final timestamp guard failure,
+but records the preceding **undefined vector4** at `03FC967C`, saved CPSR
+`20000013` (ARM/SVC), sequence5030. This identifies an unimplemented backend
+coprocessor transfer, rather than a native task fatal-condition branch.
+
+Original Thumb `BX PC` at `03FC9678` validly enters ARM state. The unchanged
+word `EE010E10` at `03FC967C` decodes as
+`MCR p14,0,r0,c1,c0,0`; the neighboring interworked routine at `03FC9688`
+uses `MRC p14,0,r0,c0,c0,0`. Section5.8 of the
+[Arm ARM7TDMI Technical Reference Manual](https://documentation-service.arm.com/static/5e8e1323fd977155116a3129)
+describes the CP14 Debug Communications Channel data-write and control-read
+register convention. It does not establish a physical handset debug link or
+authorize arbitrary coprocessor instructions.
+
+Diagnostic trace/summary SHA-256 values are
+`ab850fe1c08d1f5eabbf45b16a4f13dd3270624a2e4a16142b81c0e0a8c908cd`/
+`a36ee988fd3b0974a6467df9e5af4df085515a7b6560ec3798faadd2ea31dd86`;
+manifest SHA-256 is
+`75a1f4c16cf84047d2383a05a332844dc3a7ba2f0f4927ceba2a6a9df74fce07`.
+The diagnostic stays wholeFAIL1, with the same work/final CPU boundary and no
+finalization errors. **No CP14 assist is implemented yet**; guarded entry
+capture is pending. No new timestamp endpoint or relaxed timestamp permission
+is needed to explain this exception path. Header acceptance and all previous
+failure artifacts remain unchanged; this diagnosis is not a boot/No-SIM pass.

@@ -73,6 +73,17 @@ then wholeFAIL1 is the same1565C helper under a different task/frame,
 SP031523D0/R1003150D38. That caller remains strict and its task identity is
 not yet established here. This is bounded progress, not No-SIM/Home/M4/G1.
 
+The subsequent [finite task5000 header caller](startup-task-config.md#finite-task5000-header-field-caller)
+has32 selected checks PASS (10 new,14 retained1008, eight retained1007).
+Probe023 preserves three mismatched prior-caller annotations; original code
+independently establishes the actual descriptor/4018 prefix. Same-tree
+resume008 passes the5000 header path, then wholeFAIL1 is timestampB72062/
+LRB5CF41/SP315F510 in Thumb/UND mode (CPSRBB). Its cause was UNKNOWN at008
+closure; a later exception trace identifies the original CP14 debug-data write
+atFC967C entering vector4. No assist is implemented and the timestamp guard
+stays strict. No new
+screen, No-SIM/SIM/Home/M4/G1 acceptance follows.
+
 Explicit [property-word](property-word.md), [serial-material](serial-material.md)
 and [NOR-property](nor-property.md) inputs preserve native correction, hashing
 and comparison. The corrected [source1 quiet sample](source1-sample.md) has42

@@ -284,3 +284,35 @@ native persistence/reopen or cold restart after publication is **NOT_RUN**;
 settings persistence, DSP completion and native No-SIM/SIM output remain
 unproved. Source1's P1024 and the32 raw ticks per opportunity are named virtual
 policies, not recovered physical rates.
+
+## Binary receive expectations, not an RX implementation
+
+**CONFIRMED — BINARY:** the045D resource-publication callback can be drained
+through the native completion table even with no incoming packet. It does not
+require a fabricated DSP acknowledgement. The later actual selector request
+`027C/FF06` belongs to a separate native A8 registration/parser path. Parser
+`B4D260` consumes word1 high byte as status and low byte as selector; success
+requires status0 and a match to the previously retained selector. For selector06,
+`02A8/0006` is therefore only a **TENTATIVE virtual reply shape** compatible
+with that consumer. It is neither implemented nor a recovered reply. Echoing
+the outgoing `FF06` would select the native failure result.
+
+Initial012B has a different A1 consumer. Original `CD6794` unconditionally
+reads word10, so even its minimum bounded packet requires11 halfwords,
+header `0BA1`; a one-word A1 “success ACK” cannot satisfy that consumer.
+Word10 low byte1 selects native patch work at `B46A1A`. Conditional native
+version checks and the72 immutable patch-packet extents remain separate work,
+not an excuse to synthesize matching versions or skip the patch branch.
+
+The static consumer evidence records55 exact instruction identities,22
+original spans and72 patch extents, SHA-256
+`fed820d3991810cc638940f38f552e68626f21d46f28d2c89d961cfca7826b6f`.
+The receive proposal r2 is static design only, SHA-256
+`9440bb3659935f31f6aff7c15dfb7d6e8fddb84d252bf856db52b4fd320f642a`.
+Both ignored JSON files are in the model's `hle-investigation/timer-routes/`
+as `mailbox-startup-reply-consumers-static.json` and
+`mailbox-rx-minimal-contract-proposal-r2.json`. No RX delivery, A8/A1 response,
+new status cause or receive ACK is currently enabled. Actual publication,
+registration/filter/queue ownership and a native waiting/RX context must be
+proved before choosing any named virtual delivery policy. Physical reply,
+latency/parity, No-SIM/SIM and Home remain UNKNOWN or unobserved.

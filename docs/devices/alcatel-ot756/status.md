@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, native mailbox publication, deadline18 ACK/source19 and both native E0 cleanups. The field/selector/header selections have27/17/24 passes with separate fingerprints. Same-tree resume007 passes the finite task1008 header reader, then wholeFAIL1 is the same1565C helper under a different task/frame, SP031523D0/R1003150D38. No full callback/DSP completion/reply, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Restored startup executes material initializers, SDK/task fields/configuration, native mailbox publication, deadline18 ACK/source19 and both native E0 cleanups. The field/selector/header selections retain separate fingerprints. Latest three-profile header selection has32 passes; same-tree resume008 passes task5000, then wholeFAIL1 is timestampB72062/LRB5CF41/SP315F510 in Thumb/UND (CPSRBB). Later exception tracing identifies an unimplemented CP14 write atFC967C; no assist or timestamp widening yet. No full callback/DSP completion/reply, No-SIM/Home/new LCD surface or complete cold boot is established. Earlier failures remain preserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -28,6 +28,19 @@ unpassed history.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest bounded continuation and timer V2 checkpoint
+
+The third [finite task5000 header caller](startup-task-config.md#finite-task5000-header-field-caller)
+has32 selected checks PASS at5845c693… (5000new10+1008old14+1007old8).
+Probe023 retains three of nine expected-ancestry mismatches: actual S+8/S+14h
+use S+48h and S+44h is1C1E1. Original1C1C4 and the native profile independently
+establish this distinct4018/last24-byte allocation route; future output and
+both optional flags stay unread. Same-tree resume008 passes that header and
+then wholeFAIL1 isB72062/LRB5CF41/SP315F510/CPSRBB (Thumb/UND). The cause of
+the mode change was not diagnosed at008 closure. A later same-tree exception
+diagnostic identifies vector4 at originalARM MCRp14 FC967C, following valid
+Thumb interworking. No CP14 assist is implemented yet and timestamp permission
+is not widened; see the [diagnostic addendum](startup-task-config.md#later-exception-diagnostic-unimplemented-cp14-debug-transfer).
+No native No-SIM/Home/new LCD or M4/G1 result is inferred.
 
 The [finite task1008 header route](startup-task-config.md#finite-task1008-header-field-caller)
 has24 selected checks PASS at496d80a0… (1008new14+1007old8+mixedACK2).

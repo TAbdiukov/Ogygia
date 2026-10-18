@@ -5,7 +5,18 @@ Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
 logo remains the only established display surface. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
-The latest [finite task1008 header route](startup-task-config.md#finite-task1008-header-field-caller)
+The latest [finite task5000 header caller](startup-task-config.md#finite-task5000-header-field-caller)
+passes32 selected cases at5845c693… . Its original descriptor/4018 direct
+allocation proof preserves023's three prior-annotation mismatches. Same-tree
+resume008 passes the5000 header route but wholeFAIL1 is timestampB72062/
+LRB5CF41/SP315F510/CPSRBB, in Thumb/UND rather than the admitted SVC context.
+Cause was UNKNOWN at008 closure. Later same-tree exception tracing records
+vector4 at the originalARM CP14 debug-data writeFC967C after valid Thumb
+interworking; it is an unimplemented coprocessor transfer, not evidence of a
+native task fatal condition. No assist or new timestamp input is implemented
+and the guard stays strict. No new LCD/No-SIM/Home/M4/G1 follows.
+
+The preceding [finite task1008 header route](startup-task-config.md#finite-task1008-header-field-caller)
 passes24 selected checks on496d80a0… . Same-tree resume007 proceeds past its
 native header path, then wholeFAIL1 is1565C/LR1BF83 under a different task/frame
 atSP031523D0/R1003150D38. No task identity or header result is supplied for that

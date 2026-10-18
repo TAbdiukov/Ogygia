@@ -1,4 +1,4 @@
-"""Two finite native task header-field callers on the existing virtual frame grid.
+"""Three finite native task header-field callers on the existing virtual frame grid.
 
 Stateless MMIO inputs only. The original four LDRHs, H38 retry, byte stores,
 gate release and all native callers remain executable firmware instructions.
@@ -9,12 +9,18 @@ STACK,SIZE,ENTRY=0x0314BC28,0x640,0x03B3D6A1
 SP,LR=STACK+SIZE-0x100,0x1BF83
 TASK1008_STACK,TASK1008_SIZE,TASK1008_ENTRY=0x0314C524,0x3E8,0x03B476DD
 TASK1008_SP=TASK1008_STACK+TASK1008_SIZE-0xF0
-SCOPES={SP:(STACK,SIZE,ENTRY,0xF4),
-        TASK1008_SP:(TASK1008_STACK,TASK1008_SIZE,TASK1008_ENTRY,0xE4)}
+TASK5000_STACK,TASK5000_SIZE,TASK5000_ENTRY=0x03150D38,0x1770,0x03CE1347
+TASK5000_SP=TASK5000_STACK+TASK5000_SIZE-0xD8
+# stack,size,entry,outer-return offset,descriptor offset,header caller,request
+SCOPES={SP:(STACK,SIZE,ENTRY,0xF4,0x4C,0x03B7E92D,0x16),
+        TASK1008_SP:(TASK1008_STACK,TASK1008_SIZE,TASK1008_ENTRY,0xE4,0x4C,0x03B7E92D,0x16),
+        TASK5000_SP:(TASK5000_STACK,TASK5000_SIZE,TASK5000_ENTRY,0xCC,0x48,0x1C1E1,0x18)}
 ARENA,ARENA_SIZE,CURSOR,REMAINING=0x033C1300,0x640,0x031699F0,0x031699F2
 PACKET_LENGTH,ALLOCATION=0x16,0x18
 TASK1008_CODE=((0x03B476DC,0xC4),(0x03B8492C,0x10),
     (0x12490,0x10),(0x03B7E8D8,0x1A),(0x03B6B25C,0x10),(0x1C164,0x4C))
+TASK5000_CODE=TASK1008_CODE[2:]+((0x03CE1346,0xBA),(0x03B84A2C,0x10),
+    (0x03CF0698,4),(0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
 CODE=((0x15654,0x38),(0x1BF6C,0x50),(0x1C204,0x4C),
       (0x11724,0x20),(0x03C00960,0x10),(0x03B7E908,0x3E),
       (0x03B3D6A0,4),(0x03B8490C,0x10))
@@ -36,7 +42,7 @@ def read(machine,address,width):
     fail=lambda why:lib._fail('finite native task header fields '+why)
     sp=c.reg(13)
     if sp not in SCOPES:fail('no exact declared caller stack/frame profile')
-    stack,size,entry,outer_return=SCOPES[sp]
+    stack,size,entry,outer_return,descriptor,header_return,request=SCOPES[sp]
     if (type(lib) is not RomLibrary or lib.machine is not m or type(address) is not int
             or type(width) is not int or width!=2 or c.reg(15) not in READS
             or address!=READS[c.reg(15)] or c.reg(14)!=LR
@@ -46,7 +52,9 @@ def read(machine,address,width):
             or type(b.interrupts.depth) is not int or b.interrupts.depth!=1):
         fail('exact original gated ThumbSVC halfword query')
     lib._image()
-    for a,n in (CODE[:-2]+TASK1008_CODE if sp==TASK1008_SP else CODE):lib._original(a,n)
+    proof=CODE if sp==SP else (CODE[:-2]+TASK1008_CODE if sp==TASK1008_SP
+                              else CODE[:5]+TASK5000_CODE)
+    for a,n in proof:lib._original(a,n)
     if (type(clock) is not Source1PeriodicClock or clock.machine is not m
             or m.profile.virtual_periodic_clock is not True or clock.arm is None
             or clock.handler is not None or clock.phase not in ('armed','due')):
@@ -75,23 +83,23 @@ def read(machine,address,width):
                        and 'r' in r.permissions and 'w' in r.permissions for r in m.memory.descriptors)
             or stack<packet+0x12 and packet<stack+size
             or any(packet<a+n and a<packet+0x12 for a,_,n in COPY_RANGES)
-            or any(u32(sp+o)!=v for o,v in ((0,packet+8),(4,1),(8,sp+0x4C),(0xC,LR),
-                (0x10,packet),(0x14,sp+0x4C),(0x2C,0x1C24B),
-                (0x44,0x03B7E92D),(outer_return,0x03B80EF3)))):
+            or any(u32(sp+o)!=v for o,v in ((0,packet+8),(4,1),(8,sp+descriptor),(0xC,LR),
+                (0x10,packet),(0x14,sp+descriptor),(0x2C,0x1C24B),
+                (0x44,header_return),(outer_return,0x03B80EF3)))):
         fail('exact selected profile and sparse initialized header caller chain')
-    if sp==TASK1008_SP:
+    if sp!=SP:
         lib._ram(ARENA,ARENA_SIZE,'native fallback packet arena')
         lib._ram(CURSOR,4,'native fallback cursor/free halfwords')
         cursor=int.from_bytes(m.read(CURSOR,2),'little')
         remaining=int.from_bytes(m.read(REMAINING,2),'little')
-        # The direct 12490/B7E8D8 wrapper stores tag40 and requested length16h.
-        # 1C164 rounds that request to18h; both its normal and wrap branches
+        # The direct 12490/B7E8D8 wrapper stores tag40 and requested length.
+        # 1C164 rounds either finite request to18h; its normal and wrap branches
         # leave this last allocation ending at cursor. No packet output,
         # padding, word4 or optional-ring flag is an admission input.
         if (cursor&3 or remaining&3 or not ALLOCATION<=cursor<=ARENA_SIZE
                 or cursor+remaining!=ARENA_SIZE or packet!=ARENA+cursor-ALLOCATION
-                or m.read(packet,2)!=bytes((0x40,PACKET_LENGTH))):
-            fail('task1008 exact most recent native fallback allocation/prefix')
+                or m.read(packet,2)!=bytes((0x40,request))):
+            fail('selected exact most recent native fallback allocation/prefix')
     # The native loop compares the two H38 reads. Resample the existing clock
     # at each access rather than latching or advancing any model-owned time.
     frame=clock.frames%0x297000
