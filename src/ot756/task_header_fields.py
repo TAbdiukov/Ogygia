@@ -1,4 +1,4 @@
-"""Four finite native task header-field callers on the existing virtual frame grid.
+"""Four fixed task frames and the native GUI header ABI on the virtual frame grid.
 
 Stateless MMIO inputs only. The original four LDRHs, H38 retry, byte stores,
 gate release and all native callers remain executable firmware instructions.
@@ -13,6 +13,8 @@ TASK5000_STACK,TASK5000_SIZE,TASK5000_ENTRY=0x03150D38,0x1770,0x03CE1347
 TASK5000_SP=TASK5000_STACK+TASK5000_SIZE-0xD8
 TASK5001_STACK,TASK5001_SIZE,TASK5001_ENTRY=0x031524A8,0x2710,0x03CF05EB
 TASK5001_SP=TASK5001_STACK+TASK5001_SIZE-0xB8
+TASK6000_STACK,TASK6000_SIZE,TASK6000_ENTRY=0x34CF8,0x1F40,0x03E3D585
+TASK6000_SP=TASK6000_STACK+TASK6000_SIZE-0x1A8  # first observed GUI frame, not an admission key
 # stack,size,entry,outer-return offset,descriptor offset,header caller,request
 SCOPES={SP:(STACK,SIZE,ENTRY,0xF4,0x4C,0x03B7E92D,0x16),
         TASK1008_SP:(TASK1008_STACK,TASK1008_SIZE,TASK1008_ENTRY,0xE4,0x4C,0x03B7E92D,0x16),
@@ -26,6 +28,8 @@ TASK5000_CODE=TASK1008_CODE[2:]+((0x03CE1346,0xBA),(0x03B84A2C,0x10),
     (0x03CF0698,4),(0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
 TASK5001_CODE=TASK1008_CODE[2:]+((0x03CF05EA,0xA4),(0x03B84A3C,0x10),
     (0x03CF0694,4),(0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
+TASK6000_CODE=TASK1008_CODE[2:]+((0x03E3D584,0x30),(0x03B84A5C,0x10),
+    (0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
 CODE=((0x15654,0x38),(0x1BF6C,0x50),(0x1C204,0x4C),
       (0x11724,0x20),(0x03C00960,0x10),(0x03B7E908,0x3E),
       (0x03B3D6A0,4),(0x03B8490C,0x10))
@@ -46,8 +50,16 @@ def read(machine,address,width):
     m=machine;c=m.cpu;lib=m.rom_library;b=m.board;clock=b.frame_clock
     fail=lambda why:lib._fail('finite native task header fields '+why)
     sp=c.reg(13)
-    if sp not in SCOPES:fail('no exact declared caller stack/frame profile')
-    stack,size,entry,outer_return,descriptor,header_return,request=SCOPES[sp]
+    gui=c.reg(10)==TASK6000_STACK
+    if gui:
+        end=TASK6000_STACK+TASK6000_SIZE
+        if type(sp) is not int or sp&3 or not TASK6000_STACK+4<=sp or sp+0x60>end-0xC:
+            fail('GUI native header ABI exceeds its declared stack')
+        stack,size,entry=TASK6000_STACK,TASK6000_SIZE,TASK6000_ENTRY
+        outer_return,descriptor,header_return,request=end-0xC-sp,0x48,0x1C1E1,0x18
+    else:
+        if sp not in SCOPES:fail('no exact declared caller stack/frame profile')
+        stack,size,entry,outer_return,descriptor,header_return,request=SCOPES[sp]
     if (type(lib) is not RomLibrary or lib.machine is not m or type(address) is not int
             or type(width) is not int or width!=2 or c.reg(15) not in READS
             or address!=READS[c.reg(15)] or c.reg(14)!=LR
@@ -57,8 +69,9 @@ def read(machine,address,width):
             or type(b.interrupts.depth) is not int or b.interrupts.depth!=1):
         fail('exact original gated ThumbSVC halfword query')
     lib._image()
-    proof=CODE if sp==SP else (CODE[:-2]+TASK1008_CODE if sp==TASK1008_SP
-                              else CODE[:5]+(TASK5000_CODE if sp==TASK5000_SP else TASK5001_CODE))
+    proof=CODE[:5]+TASK6000_CODE if gui else (CODE if sp==SP else (CODE[:-2]+TASK1008_CODE if sp==TASK1008_SP
+                              else CODE[:5]+(TASK5000_CODE if sp==TASK5000_SP else
+                                  TASK5001_CODE)))
     for a,n in proof:lib._original(a,n)
     if (type(clock) is not Source1PeriodicClock or clock.machine is not m
             or m.profile.virtual_periodic_clock is not True or clock.arm is None

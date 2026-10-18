@@ -291,3 +291,53 @@ Summary/manifest SHA-256 values are
 `d9cc6dcc6452d4be071af5b93556a76f4a038045f99a11731190a8f1be90b53f`.
 The LCD remains the native logo. This finite header acceptance is not generic
 header/CP14 permission, complete boot, No-SIM/SIM/Home, DSP RX, M4 or G1 pass.
+
+## Native GUI6000 header ABI
+
+**CONFIRMED — binary and restored native boundaries:** GUI profile6000 at
+B84A5C declares stack `[00034CF8,00036C38)`, size1F40, entry03E3D585. Passive
+probe035 captures sampler1565C/LR1BF83 atSP36A90; probe036 captures the same
+native header ABI atSP36A98. Both have currentTCB1BBC, Thumb/SVC and gate1,
+with initialized descriptorS48/headerreturn1C1E1 and task trampolineB80EF3 at
+absolute stack-end−C. Last native arena allocations are033C1738 and033C1828,
+with two-byte prefix4018 and cursor/free0450/01F0 and0540/0100 respectively.
+Probe hashes: `1d9d44b7c224197ec055a7315fd8246ec72eed1aec05cfbc14ad91f4589f8383`
+and `dcc481be191728cb9d340f01061a781002609229109b072d9ebcbddfd9df37de`.
+Both leave CPU, stack, TCB, initialized prefix and allocation cursor unchanged.
+
+The first exact-depth implementation passed44 checks, then native009 reached
+the second call depth and stopped diagnostically (wholeFAIL1). The revised
+[header input](../../../src/ot756/task_header_fields.py) admits the understood
+GUI allocator/header ABI within its exact declared task stack. ExactR10 selects
+GUI6000 before the four unchanged older fixed scopes. SP must be aligned,
+SP>=stack+4 andSP+60<=end−C. All eight initialized common header-frame words,
+the absolute outer trampoline, original image/copied allocator/leaf/entry/profile
+code, current pool/TCB/entry, newest24-byte arena allocation/prefix4018, writable
+extents and independent gate/clock/timer/IRQ ownership are rechecked. It reads
+no future packet output, padding, word4 or optional ring flag.
+
+**STRONG INFERENCE — bounded ABI, supported by original prologues and two native
+frames:** legitimate GUI call depths can share these invariants. Controlled
+coverage includes both captured geometries and one explicitly synthetic bounded
+geometry; it does not assert that every possible GUI caller was observed.
+Original H38/H30/H40/H38 reads, stability retry, byte stores, native gate release
+and application code still execute. Existing virtual frame-grid values remain
+unchanged, with no host clock advance, new state field or compatibility policy.
+Physical clock calibration and unknown calling contexts remain outside scope.
+
+`task6000-header-abi-focused-001` passes **52/0/0/0** (GUI14 plus retained5001six,
+5000ten,1008fourteen,1007eight),49.45console/50.2462052host seconds. It includes
+six replacement-archive cases, stack bounds/alignment/outer-return corruption,
+entry/caller/latest-allocation rejection and a future-field nonread check.
+Unchanged executable fingerprint
+`ad305fc3c9ada9abea0f1570e324c15bc7890f1fc18b6ad6dcf0ae8f0861bdb5`;
+report SHA-256 `99dc58b07d31253be7755784d815991536495ee8b5c7342528ecd493a0ece282`.
+The prior44 selection is preserved at its own ee4cb58d… fingerprint and report
+SHA-256 `581605ffe17da33f7de3cd75763fdb0c9b08e24d3a51a5f6682edc8882314e5b`.
+
+Same-tested normal resume010 loads036/progress4, passes the GUI header ABI, then
+wholeFAIL1 is a separate halfword read0600081C at03B44B4A/LR03B43325/
+SP0314C1A8/CPSR60000033 in task1007's native status handler. Work38088quanta/
+38096000requested/12955278entries,1218816ticks/epoch38088. Native status7 was
+copied before this pin-configuration RMW; it is not a host-supplied SIM result.
+No No-SIM/Home or new LCD pixels are observed. Full regression remains deferred.
