@@ -192,3 +192,33 @@ archive SHA256 `5964ebf6a67eba9a9dc1c013059566de6e212531e074fcc685f65deb6b8f70df
 sidecar `22009e6c385dbe9c339827e7ba5c023d2716f81c73b2aca75edda0074c9eecd6`.
 Its next standard restore is NOT_RUN until continued. Original CPU/work/time
 are unchanged by saves; no state or firmware input is rewritten.
+
+## A800 continuation and host-only compression cache
+
+Passive040 retains039's strict stop and captures its first byte-read context.
+Its safe progress0003 normally loads into043. Original A800 open/configure/
+close execute;043 is BUDGET_EXHAUSTED2 at89536Q/41832233 entries/2865152 ticks,
+with6155 completed NOR operations, no pending NOR operation and no finalization
+error. It adds no GUI/text observer hit or new LCD samples.
+
+Latest043 safe state is `first-boot-a800-resume-043/progress-0020.ppst`, SHA256
+3bea043c797f1a7a1e12948d7e2f2cce2e585f8999cf2093d0c3de7b2e063587;
+sidecar4e0c9be52bd52e5c80b17a84b32a907a1774c4f561e3948f79c14df6cc88075e.
+The host-only NOR compression cache is excluded from the state graph and is
+reconstructed empty; guest state and state identities remain unchanged.
+Its separate native044/045200-opportunity comparison and validation limits are
+recorded in [performance evidence](performance.md#reusing-compressed-committed-nor-sectors).
+Further continuation uses the normal loader, retaining all native CPU/RAM/NOR/
+device work rather than replaying a fresh reset or editing an archive.
+
+Native046 separately restores043p20 on final tested fingerprint
+6ac711c2e80a8b5482cba7e006c6f04fdec09c5cd4aede0651dee4006fc38bd8.
+It advances5000Q, completing3784 more NOR operations (total9939, pending none),
+without an unsupported access or finalization error. Whole result is still
+BUDGET_EXHAUSTED2; the logo remains the only LCD output. Final work is94536Q/
+45998950 entries/3025152 ticks. Latest ordinary state is
+`first-boot-cache-a800-resume-046/progress-0010.ppst`, SHA256
+e97bba65d1631330aa482723143d45343a50706bf981672998917acade216bea,
+sidecar80617b5a6993da1ec9e4309abd23a86938520c4af37ea5be878327e2931471eb.
+It has not yet been independently restored. A completed NOR operation is not
+a request retirement, native settings proof or screen milestone.

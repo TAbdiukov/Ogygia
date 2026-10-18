@@ -35,7 +35,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
 EXCLUDED = {'LCDController': ('_projection_cache',),
             'CardChannelConfig': ('_restore_c30c',),
             'OT756Machine': ('_last_cpu_before', 'flash_execute'),
-            'NorFlash': ('path', 'read_only', '_baseline')}
+            'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
 INCLUDED = {'Source1PeriodicClock': ('frames',)}

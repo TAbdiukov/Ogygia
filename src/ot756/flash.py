@@ -35,6 +35,7 @@ class NorFlash:
         self.path = None if path is None else Path(path)
         self.read_only = read_only
         self.sectors = {}
+        self._compressed_sectors = {}  # Host-only; excluded from state graphs.
         self.elapsed_ticks = 0
         self.completed_operations = 0
         self.reset()
@@ -218,12 +219,27 @@ class NorFlash:
         self.phase = self.phase_address = self.pending = None
         self.unlocked = set()
 
-    def _document(self, sectors):
+    def _document(self, sectors, *, compressed=None):
+        # Only exact immutable committed sector objects can reuse encoded data.
+        # The local next cache is adopted by _persist only after durable success.
+        previous = self._compressed_sectors
+        records = []
+        for index, data in sorted(sectors.items()):
+            eligible = (type(index) is int and 0 <= index < SECTOR_COUNT
+                        and type(data) is bytes and len(data) == SECTOR_SIZE)
+            cached = previous.get(index) if eligible and type(previous) is dict else None
+            if (type(cached) is tuple and len(cached) == 2
+                    and cached[0] is data and type(cached[1]) is str):
+                encoded = cached[1]
+            else:
+                encoded = base64.b64encode(zlib.compress(data)).decode('ascii')
+            records.append(dict(index=index, zlib=encoded))
+            if eligible and compressed is not None:
+                compressed[index] = (data, encoded)
         return dict(format='ot756.nor-deltas', version=1, policy=POLICY,
                     firmware_sha256=self.firmware_sha256, base=BASE,
                     sector_size=SECTOR_SIZE, sector_count=SECTOR_COUNT,
-                    sectors=[dict(index=index, zlib=base64.b64encode(zlib.compress(data)).decode('ascii'))
-                             for index, data in sorted(sectors.items())])
+                    sectors=records)
 
     def _persist(self, sectors):
         if self.path is None:
@@ -232,11 +248,12 @@ class NorFlash:
             raise Trap('OT756 read-only NOR attempted a durable commit')
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
+        compressed = {}
         try:
             with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=self.path.parent,
                                              prefix=self.path.name + '.', suffix='.tmp', delete=False) as stream:
                 temporary = Path(stream.name)
-                json.dump(self._document(sectors), stream, separators=(',', ':'))
+                json.dump(self._document(sectors, compressed=compressed), stream, separators=(',', ':'))
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, self.path)
@@ -245,6 +262,9 @@ class NorFlash:
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
+        # A failed compression/write/flush/fsync/replace/cleanup keeps the
+        # previous cache. Successful commits retain only current sectors.
+        self._compressed_sectors = compressed
 
     def _read_file(self, path):
         if path.stat().st_size > 16 * 1024 * 1024:
@@ -346,3 +366,4 @@ class NorFlash:
         self.pending = None if pending is None else dict(pending)
         self.sectors = dict(state['sectors'])
         self.unlocked = set(state['unlocked'])
+        self._compressed_sectors = {}  # Rebuild lazily from restored bytes.

@@ -1,7 +1,7 @@
 # Remaining startup work
 
 This is one bounded look-ahead from restored031 and native032, updated after
-native039. It is not a complete reachability proof or a fixed number of fixes.
+native043. It is not a complete reachability proof or a fixed number of fixes.
 The supported image is the16MiB image identified in the [evidence ledger](evidence-ledger.json).
 No-SIM/Home and SIM insertion have not been observed. Full regression remains
 explicitly deferred.
@@ -10,11 +10,12 @@ explicitly deferred.
 | --- | --- |
 | Record-C NOR writer | **Resolved within scope:** all21 original call sites have controlled coverage; native035-039 execute original programming and reach4526 completed NOR operations. This does not prove settings durability. See [NOR evidence](nor-byte-tail.md#record-c-native-parent-and-first-consumed-byte). |
 | Pin/reset configuration and mixed input | **Correction:** initialized80xx fields already have Board stored-register support; they were overstated as a missing endpoint in the initial shortlist. Conditional mixed-input semantics still need evidence if reached. No ready input is authorized. |
-| Secondary serial channel | **CONFIRMED — native039:** byte read0600A818 at B71A18 stops. This distinct A800 bank remains unimplemented. Investigate initialization/status/transmit/receive together; no incoming packet is inferred. |
+| Secondary serial channel | **Resolved within scope:**039's A818 stop is preserved. Native043 now executes original open/configure/close with an explicit disconnected [A800 endpoint](a800-serial.md); receive data and hardware IRQs remain unavailable. |
 
-There is now **one confirmed hardware-family blocker**, plus the unresolved
-GUI service handoff below. This is not an upper bound; unexamined branches may
-add work. The second descriptor on9800 is resolved separately and is not A800.
+The examined hardware families now have scoped contracts. The current unknown
+is the GUI service handoff below, while higher-priority native NOR work is still
+active. This does not count or bound future stops. The second descriptor on9800
+is resolved separately and is not A800.
 SIM insertion later needs its own C300/source8/ATR/APDU transport, beyond the
 already implemented stored C300 bank.
 

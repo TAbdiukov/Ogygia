@@ -686,3 +686,7 @@ reject. Initial serial001 preserves15 PASS/one fixture FAIL: the existing API
 can save malformed serial state, then rejects it during replacement loading.
 The corrected fixture checks direct validation and restore rejection with
 unchanged live state/storage. Full regression remains deferred.
+
+The distinct [A800 byte channel](a800-serial.md) now has its own disconnected
+endpoint. Native043 executes its original open/configure/close route; its
+receive side remains empty. This does not extend the9800 peer-reply catalogue.

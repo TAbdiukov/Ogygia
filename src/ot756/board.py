@@ -8,6 +8,7 @@ from phoneemu.errors import Trap
 from .firmware import IMAGE_SHA256
 from .external_port import ExternalPort
 from . import external_port_completion
+from . import a800_serial
 from .channel_config import ChannelConfig
 from .interrupt_setup import InterruptSetup
 from .window_config import WindowConfig
@@ -138,7 +139,7 @@ class Board:
                 or self.signal_pin_mode not in (0, 3, 6)):
             raise ValueError('Invalid OT756 saved signal pin mode')
         allowed = {address for address in RESET_CONFIG
-                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS}
+                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS} | a800_serial.REGISTERS
         if (type(self.configuration) is not dict
                 or 0x06000004 not in self.configuration
                 or any(type(address) is not int or address not in allowed
@@ -148,8 +149,10 @@ class Board:
                        or address == 0x06000800 and value != 0x14
                        or address == 0x06000000 and value & 0x8000
                        or address in WRITE_ONLY_PIN_SITES and value not in (3, 0x8003)
+                       or address in a800_serial.REGISTERS and value > 0xFF
                        for address, value in self.configuration.items())):
             raise ValueError('Invalid OT756 saved board configuration')
+        a800_serial.validate_configuration(self.machine)
         if not isinstance(self.transactions, deque) or self.transactions.maxlen != 64:
             raise ValueError('Invalid OT756 saved transaction history')
         keys = {'operation', 'address', 'width', 'value', 'pc', 'cpsr', 'mode', 'state', 'lr', 'sp'}
@@ -215,6 +218,8 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if a800_serial.owns_site(self.machine,address):
+            return a800_serial.read(self.machine,address,width)
         if card_pin_mode.owns_site(self.machine,address):
             return card_pin_mode.read(self.machine,address,width)
         if pin810_config.owns_site(self.machine,address):
@@ -362,6 +367,8 @@ class Board:
 
     def write(self, address, width, value):
         self._record('write', address, width, value)
+        if a800_serial.owns_site(self.machine,address):
+            return a800_serial.write(self.machine,address,width,value)
         if card_pin_mode.owns_site(self.machine,address):
             return card_pin_mode.write(self.machine,address,width,value)
         if e000_config.owns_site(self.machine,address):

@@ -388,6 +388,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Unbacked library target and mapping audit](mapping-blocker.md).
 - [Guarded virtual memory imports](rom-library.md).
 - [Bounded serial and board configuration](serial-evidence.md).
+- [Secondary byte serial channel with an explicit disconnected peer](a800-serial.md).
 - [Native1007 auxiliary configuration and explicit virtual inputs](aux-serial-config.md).
 - [Startup external-port configuration and native failure boundary](external-port.md).
 - [Native sparse channel configuration and shared E800 ownership](channel-config.md).

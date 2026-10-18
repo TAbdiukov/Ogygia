@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. C300, queued A8 replies, stored E800 configuration,035E TX, record-C NOR and both9800 descriptors now execute. Native039 reaches4526 completed NOR operations, then stops at distinct byte status read0600A818/PC03B71A18. See [look-ahead](startup-lookahead.md). No No-SIM/Home, SIM insertion or new pixels. |
+| M4 | PARTIAL | Native logo remains the latest display result. C300, queued A8 replies, stored E800 configuration,035E TX, record-C NOR and both9800 descriptors execute. Native043 completes A800 open/configure/close; final-tree046 reaches9939 NOR operations and exhausts its budget without a new guard. See [look-ahead](startup-lookahead.md). No No-SIM/Home, SIM insertion or new pixels. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -29,14 +29,31 @@ unpassed history.
 
 ## Latest saved continuation
 
-Current [record-C and descriptor checks](nor-byte-tail.md#record-c-native-parent-and-first-consumed-byte)
+[A800's disconnected endpoint](a800-serial.md) passes30 focused checks; the
+later [NOR cache batch](performance.md#reusing-compressed-committed-nor-sectors)
+passes36, including two repeated A800 archive checks. These are separate
+overlapping selections. The matched200-opportunity cache comparison preserves
+CPU/memory/NOR/work and component values while reducing NOR compression calls
+930 -> 190; every durable sync remains. Total elapsed speedup is not established.
+043 normally restores040p3 and completes native A800 initialization/configuration/
+close with no new guard; whole result remains BUDGET_EXHAUSTED2. GUI6000's
+saved service wait is unchanged while higher-priority NOR work remains active.
+No-SIM/Home and insertion are unobserved, and full regression remains deferred.
+
+Final-tree046 normally restores043p20 with the host cache rebuilt, then advances
+5000Q to94536Q/45998950 instruction entries/3025152 ticks. NOR6155 -> 9939
+operations complete, pending none. Its BUDGET_EXHAUSTED2 result has no new
+unsupported access or finalization error; the logo and zero notice-observer
+hits remain unchanged. Latest046p10 is in [saved progress](saved-boot-progress.md#a800-continuation-and-host-only-compression-cache).
+
+Earlier [record-C and descriptor checks](nor-byte-tail.md#record-c-native-parent-and-first-consumed-byte)
 pass68 cases, with a separate26 retained NOR passes, on unchanged fingerprint
 27d71a59f1af22fa977fcb654ada62854c2b7c1ee20526862ac423db9c77ce72.
 The earlier fixture/dispatcher failures remain documented. Native037/038 are
 budget closures;039 is wholeFAIL1 at A818, with no finalization errors and
 the logo unchanged. Its latest safe039p3 state is recorded in
 [saved progress](saved-boot-progress.md#record-c-and-descriptor-continuation).
-The current blocker is the A800 channel, not the resolved NOR parent. These
+That historical A800 stop is resolved by the scoped contract above. These
 focused checks establish no full-suite or existing-device native regression
 pass; full regression remains deferred.
 

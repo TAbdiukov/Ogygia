@@ -239,3 +239,45 @@ programming, not thousands of fresh requests. OT-715's cooperative NOR-wait
 yield is not enabled here: skipping polling instructions would require separate
 CPU/IRQ/clock and work-accounting proof. LCD unchanged-pixel/projection caching
 is already implemented; no further LCD frame has been emitted in these runs.
+
+## Reusing compressed committed NOR sectors
+
+A bounded200-opportunity profile042 attributes930 compression calls to186
+NOR commits. Each commit re-encoded all five stored sectors. The OT-756 flash
+model now reuses encoded bytes only for the exact same immutable sector object.
+Each changed sector is recompressed; removed/replaced cache entries are pruned.
+Every completed operation still writes the complete same JSON, flushes,
+fsyncs and atomically replaces the file before publishing committed bytes.
+Failed persistence does not publish the new cache or array. There is no write
+batching, changed guest timing, NOR status shortcut or bus-read cache.
+
+The host cache is omitted from save states and rebuilt after restoration.
+`nor-compression-cache-retained-001` passes **36/0 FAIL/0 ERROR/0 SKIP**,
+10.99 console/12.7036087 host seconds:12 new cache,20 retained flash, two A800
+archive and two record-C archive checks. Fingerprint is
+6ac711c2e80a8b5482cba7e006c6f04fdec09c5cd4aede0651dee4006fc38bd8.
+Checks include an independent old-format disk oracle, every durable sync,
+four failure/retry stages, reset/restore, a separate host-process delta reopen
+and host-cache exclusion. The last is not a native settings/M7 proof.
+
+Matched native044/045 each execute200 opportunities from the same checkpoint:
+CPU/banked/CP15 state, CPU adapter, every memory/blob, saved NOR bytes and work
+counts agree exactly. The component graphs differ only in insertion order of
+one scalar NOR-history dictionary; typed keys/values and all other nodes
+agree. The initial literal-graph comparison failure is retained in the report.
+NOR compression calls fall930 -> 190; both still perform186 fsyncs. Including
+the13 checkpoint compression calls gives total943 -> 203. Both guest runs end
+**BUDGET_EXHAUSTED2**, irrespective of the profiler wrapper's exit0.
+
+There is **no demonstrated total elapsed speedup**: profiled host time is
+20.109 -> 40.342 seconds. Source-fingerprint file reads rise0.377 -> 13.106
+seconds for the same call count; their cause is unmeasured. NOR document time
+falls2.959 -> 0.918 seconds. These are elapsed profiler measurements, not CPU
+time or FPS. Future ordinary progress runs use fewer checkpoint audits through
+the existing `--progress-every` option. No source-identity checks are removed.
+Profile041 completed its guest budget but failed to save statistics to a
+missing output directory; it supplies no profile evidence.
+
+Bounded reports and profiles are under ignored model-owned
+`hle-investigation/host-performance/`;044/045 have distinct source fingerprints
+recorded there. Full regression remains deferred; current UI FPS is unmeasured.
