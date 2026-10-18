@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. C300 configuration/reset/activation/timeout cleanup, PIN and terminal clock/pulse paths execute. GUI6000/task9000 header ABIs and equivalent memory bridges pass273 current focused checks. Restored022 advances to61717Q, then stops at the task5001 hardware-property caller guard. No No-SIM/Home, SIM insertion or new pixels. See [card channel](card-channel.md), [memory imports](rom-library.md) and [task headers](startup-task-config.md). |
+| M4 | PARTIAL | Native logo remains the latest display result. C300 configuration/reset/activation/timeout cleanup, PIN and terminal clock/pulse paths execute. GUI6000/task9000 header ABIs and equivalent memory bridges pass273 focused checks; the separate task5001 property route passes50. Restored023 reaches81586Q and waits natively for an unanswered DSP selector reply before NOR programming. No No-SIM/Home, SIM insertion or new pixels. See [card channel](card-channel.md), [memory imports](rom-library.md), [NOR property](nor-property.md) and [task headers](startup-task-config.md). |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -52,13 +52,27 @@ The earlier339/76 selections are separate overlapping historical runs; the
 uncommitted fixed-global fill restriction was superseded after the shared-ABI
 proof, with original fragment/archive positives retained.
 
-Restored022 reaches61717Q/61726000requested/15988038entries and1974944 raw
-counter ticks. It passes the new memory/header paths and observes three native
-service-send entries. WholeFAIL1 is the separately guarded hardware-property
-entry03B4D664/LR03D47E23/SP03154A78/CPSR33 under native task5001. Read-only042
-captures that context and saves four closer ordinary progress states; its latest
-archive is `native-task5001-nor-property-probe-042/progress-0004.ppst`.
+Restored022's task5001 property guard is resolved by its own initialized caller
+proof, retaining task1002's separate contract. The50-case focused check passes
+with zero failures, errors or skips at executable fingerprint
+789a6cecf62e23d332a32ab780be131048c8896c808170f0cf53c6b39f8d8c94.
+Restored023 normally loads read-only042's latest archive and advances20000Q
+to81586Q/81594000requested/35048862entries and2610752 raw counter ticks.
+Its result is **BUDGET_EXHAUSTED2**, with no unsupported access or finalization
+error. Three service-send observations do not establish screen acceptance.
+Latest ordinary save is `first-boot-mailbox-v2-resume-023/progress-0010.ppst`,
+SHA-256 `f69270779e9c77d243c360d27fd6e351972dd4fe8c45ac0e7f05a8eb8eb3beda`.
 No saved state, guest register or output is repaired.
+
+The remaining wait is original copied NOR code at0003C5AE polling RAM005038=1,
+before the original40/data program sequence. Binary caller analysis and bounded
+immutable checkpoint comparison identify the outstanding native027C/FF06 DSP
+request. Native A8 parser B4D260 clears the flag and releases its saved callback;
+no receive packet has arrived. A bounded A8 reply is the next hardware contract
+to implement. The all-zero opcode filter is not a raw-receive prerequisite.
+This is a native software exclusion wait, not evidence of slow flash MMIO or
+lost periodic IRQs. Physical DSP reply/status and timing remain UNKNOWN; a
+success reply would be explicit virtual policy, never recovered hardware data.
 
 The timer validation optimization preserves exact full saved CPU/graph/blob
 state in a matched200-opportunity comparison; its bounded profiled run cost is

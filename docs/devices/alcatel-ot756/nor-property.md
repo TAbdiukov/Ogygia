@@ -182,3 +182,37 @@ the property/NOR passive journal is
 `26369bba957d214bd006d6e8a7394462bf6a02ff57b22cd538140d7ef4e89f9c`.
 The closed integrity audit preserves FAIL1 and is linked from
 [source1 sample evidence](source1-sample.md).
+
+## Task5001 information-query caller
+
+**CONFIRMED — binary and passive restored boundary:** native022 reaches the
+same hardware reader from D06BA2→D0610E(selector82)→D060C4→D36A32→D47E18.
+This is a different caller from the earlier task1002 correction/hash route.
+Read-only042 confirms task5001, stack031524A8+2710h, entryCF05EB, currentTCB1B7C,
+SP03154A78=end−140h and gate0. Its four initialized saved returns are
+P14=D36A3B, P1C=D060D7, P4C=D06163 and P5C=D06BA7; the native outer trampoline
+is at end−C. Probe SHA-256
+`d9d066271a6816b981491ec60f0b22ff2e63e5316dbd321b2f6dca0ff6d1f364`.
+P10, expired P24, R6 and the dynamic object are opaque, not zero prerequisites.
+
+The bounded extension proves this route's own original code/profile/entry,
+TCB and writable stack, four initialized returns and absolute trampoline.
+Material is at P34, independently of task1002's P40/global-object assumptions.
+Only the same configured eight bytes are written to the service scratch P.
+Original D47E18 prefixes08 and copies8 to H+1; the information-query caller
+then formats the data natively. No formatting, object result or GUI function
+is supplied by the host. Physical query meaning, unused tail and chip identity
+remain UNKNOWN; these bytes and the return16 remain explicit virtual policy.
+
+The historical policy identifier contains `task1002`; its input, effects and
+serialized field shape are unchanged. Retired scalar history recognizes the
+two disjoint owned stack ranges and their material offsets without reopening
+RAM, TCBs or expired frames. Current access always rebuilds its live proof.
+
+`nor-property-task5001-focused-001` passes **50/0/0/0** (new10, retained1002forty),
+28.69 console /29.5374633 host seconds. Original argument setup, prefix/copy/
+return and two actual pre/post-entry replacement archives execute; opaque/
+future-field spies and caller rejection remain separate controlled evidence.
+Tested fingerprint `789a6cecf62e23d332a32ab780be131048c8896c808170f0cf53c6b39f8d8c94`;
+report SHA-256 `393a3a7cb953590922770f302bad287066c4b0d9c6f2963da5f6e2b6a749a86f`.
+These checks do not establish No-SIM, insertion, Home or a full regression pass.
