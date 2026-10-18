@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Later restored startup continues through both material initializers, SDK/task fields and configuration. The new error-log checkpoint's resume001 completes the first task1008 log's primary/ring counter pairs, then FAILS at task-origin queued25 write1BD1E/LRB7E175. First E0 cleanup17; second tail/caller NOT_REACHED. At terminal frame407 the modeled18 due event latches, but no native18 STATUS/collector/ACK executes. Checkpoint continuation is not fresh boot; No-SIM/Home/new LCD surface remain unobserved. |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Later restored startup continues through both material initializers, SDK/task fields and configuration. Explicit query-status resume002 completes the first native E0 reply/cleanup; the second transport completes but is preempted before RX/cleanup. Native18 STATUS/collector/disable execute, then wholeFAIL1 at mailbox06003804=045D/PC B5D1FE prevents final ACK. No-SIM/Home/new LCD surface or complete cold boot is established. Earlier guard and diagnostic failures remain preserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -28,6 +28,25 @@ unpassed history.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest bounded continuation and timer V2 checkpoint
+
+The optional [task1008 query-status endpoint](task-query-status.md) admits only
+the two original E0 transactions with an explicit `0/0x40/0x80/0xC0` input;
+default `null` retains negative/error behavior. Initial new validation is
+19PASS/1FAIL, preserving the opaque-scratch fixture failure. Four revised
+archive cases PASS at `a91e6878…`; the other16 passing cases and separate
+retained51 report keep their own provenance. Production is unchanged by the
+fixture repair; registry5 passes separately. The new-policy cold checkpoint
+is STOPPED/exit0 and SAVED (archive `beaddbe8…`, configuration `ebe3f5d3…`).
+Its resume001 guard failure remains historical. Probe017 identifies an unused
+fixture-derived predicate; removing it leaves actual handle/descriptor proofs
+and state policy unchanged. Final21 new plus8 negative cases PASS29 at889efb2e… .
+Resume002 reuses the untouched archive and completes the first native E0
+reply0/cleanup at1041280/32540, negative prefix still16. The second transaction
+has two RX tokens after transport completion but is preempted before RX or
+cleanup. Native18 STATUS/collector/disable execute; wholeFAIL1 is mailbox
+06003804/2=045D atB5D1FE/LRCD22E5/SP3C270/CPSR33. Final ACK is unobserved,
+source0 remains ack-ready with counter_serviced0, and no No-SIM/Home/new pixels
+appear. Physical meaning is UNKNOWN; M4 stays PARTIAL and G1 NOT_PASSED.
 
 The new [task1008 error-log timestamp owner](error-log-timestamp.md) supplies
 only four ordered coherent HIGH/LOW pairs for the two finite mode80 error

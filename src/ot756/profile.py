@@ -20,8 +20,13 @@ class OT756Profile:
     virtual_property_word: int | None = None
     virtual_property_pair: int | None = None
     virtual_nor_property: str | None = None
+    virtual_task_query_status: int | None = None
 
     def __post_init__(self):
+        if self.virtual_task_query_status is not None and (
+                type(self.virtual_task_query_status) is not int
+                or self.virtual_task_query_status not in (0, 0x40, 0x80, 0xC0)):
+            raise ValueError('OT756 virtual_task_query_status must be null or exactly 0, 0x40, 0x80 or 0xC0')
         if self.virtual_nor_property is not None and (
                 type(self.virtual_nor_property) is not str
                 or len(self.virtual_nor_property) != 16

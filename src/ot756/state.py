@@ -8,6 +8,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
            'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.serial_material_reply.SerialMaterialReply',
+           'ot756.serial_query_reply.SerialQueryReply',
            'ot756.nor_byte_tail.NorByteTail',
            'ot756.nor_property.NorPropertyService',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
@@ -51,6 +52,7 @@ def configuration(machine):
     from .serial_fifo import POLICY as SERIAL_POLICY
     from .serial_rx_error import POLICY as SERIAL_RX_ERROR_POLICY
     from .serial_material_reply import POLICY as SERIAL_MATERIAL_POLICY
+    from .serial_query_reply import POLICY as SERIAL_QUERY_POLICY
     from .board import POLICY as BOARD_POLICY
     from .keypad import POLICY as KEYPAD_POLICY
     from .power import POLICY as POWER_POLICY
@@ -82,6 +84,7 @@ def configuration(machine):
                 nor_property_policy=NOR_PROPERTY_POLICY,
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
                 serial_material_policy=SERIAL_MATERIAL_POLICY,
+                serial_query_policy=SERIAL_QUERY_POLICY,
                 keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
                 channel_config_policy=CHANNEL_CONFIG_POLICY,

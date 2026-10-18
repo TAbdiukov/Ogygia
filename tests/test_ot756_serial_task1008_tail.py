@@ -39,8 +39,8 @@ def prefix(m):
 def enter(m,ordinal=0):
     sp=FIRST_SP+ordinal*0x10
     for address,value in ((0x660,0x1A3C),(0x664,50),(0x668,0x40)):m.w32(address,value)
-    # Native handle publication/idle descriptor are synthetic prerequisites;
-    # preceding manual cleanup helpers do not execute these native stores.
+    # Idle descriptor and the unrelated legacy fixture cell are synthetic;
+    # 0315F4E0 is not the query handle (the native handle is at03168244).
     m.w32(0x0315F4E0,1);m.w32(0x03168314+0x20,0)
     m.w32(0x2D30,0x1EFC);m.w32(0x2D34,1)
     m.write(0x1EFC,bytes(0x40));m.w32(0x1EFC+0x18,STACK);m.w32(0x1EFC+0x1C,SIZE)

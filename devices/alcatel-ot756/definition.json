@@ -49,12 +49,13 @@
       "evidence": ["docs/devices/alcatel-ot756/irq-evidence.md"]
     },
     {
-      "name": "Bounded virtual channel-one transmit FIFO",
+      "name": "Bounded virtual channel-one serial transport",
       "confidence": "STRONG INFERENCE",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
       "virtual_policy": true,
-      "limits": "Delayed transport completion and discard-only receive tokens; physical protocol and peripheral reply bytes unknown",
+      "limits": "Delayed virtual transport; generic receive tokens remain discard-only. Optional finite B4/B2 material and two task1008 E0 data-reply routes require explicit profile inputs. No general peripheral, SIM or RF service; physical protocol and latency remain unknown.",
       "implementation": "src/ot756/serial_fifo.py:SerialFIFO",
-      "evidence": ["docs/devices/alcatel-ot756/serial-evidence.md"]
+      "evidence": ["docs/devices/alcatel-ot756/serial-evidence.md", "docs/devices/alcatel-ot756/serial-material.md", "docs/devices/alcatel-ot756/task-query-status.md"]
     },
     {
       "name": "Virtual 0773 LCD with native wire capture and logical GRAM projection",

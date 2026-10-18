@@ -5,6 +5,19 @@ Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
 logo remains the only established display surface. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
+The later [optional task1008 query-status input](task-query-status.md) is now
+implemented with a fresh-reset policy boundary. Initial20 checks preserve
+19PASS/1FAIL;4 revised archive cases PASS with production unchanged and16
+unaffected passing cases retained separately. The earlier51 serial integration
+checks and registry5 are separate reports, not one final combined invocation.
+A fresh-policy cold-prefix checkpoint is STOPPED/exit0 and SAVED. Its first
+guard failure is preserved. Removing one unused fixture-derived condition has
+29 selected checks PASS; resume002 then completes the first native E0 reply0
+and cleanup. The second transport completes but is preempted before RX/cleanup.
+Native18 status/collection/disable execute; wholeFAIL1 is the distinct mailbox
+write06003804=045D atB5D1FE, before final ACK. No No-SIM/Home surface appears.
+The default-negative native limits below remain historical observations.
+
 ## Latest native limit
 
 The fresh timerV2 original-reset run saves a diagnostic checkpoint before the

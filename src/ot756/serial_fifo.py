@@ -1,8 +1,8 @@
 """Bounded virtual transport for the native channel-one transmit routine.
 
-Ordinary receive tokens model occupancy and discarded bytes only. The separate
-material endpoint admits two guarded startup replies under explicit virtual
-data input; it supplies no general peripheral or SIM/RF service.
+Ordinary receive tokens model occupancy and discarded bytes only. Separate
+finite material/task-query endpoints require explicit virtual inputs; they
+supply no general peripheral or SIM/RF service.
 """
 from collections import deque
 
@@ -11,8 +11,9 @@ from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from .serial_rx_error import ReceiveError
 from .serial_material_reply import SerialMaterialReply
+from .serial_query_reply import SerialQueryReply
 
-POLICY = 'ot756-tx-token-fifo-owned-material-replies-v8'
+POLICY = 'ot756-tx-token-fifo-owned-material-task-query-replies-v9'
 BASE, CAPACITY, COMPLETION_TICKS = 0x06009800, 7, 1
 ROUTINE_START, ROUTINE_RAW, ROUTINE_SIZE = 0x16410, 0xFD596C, 0x114
 DESCRIPTOR = 0x03168314
@@ -43,6 +44,14 @@ class SerialFIFO:
         self.history = deque(maxlen=32)
         self.receive_error = ReceiveError(machine,self)
         self.material_reply = SerialMaterialReply(machine,self)
+        self.query_reply = SerialQueryReply(machine,self)
+
+    def _query(self):
+        reply = self.query_reply
+        if (type(reply) is not SerialQueryReply or reply.machine is not self.machine
+                or reply.transport is not self):
+            self._fail('task-query reply endpoint ownership changed')
+        return reply
 
     def _material(self):
         reply = self.material_reply
@@ -117,6 +126,9 @@ class SerialFIFO:
         return context
 
     def read(self, address, width):
+        query = self._query()
+        if query.owns_site(address):
+            return query.read(address,width)
         reply = self._material()
         if reply.owns_site(address):
             return reply.read(address,width)
@@ -140,6 +152,9 @@ class SerialFIFO:
         return 0
 
     def write(self, address, width, value):
+        query = self._query()
+        if query.owns_site(address):
+            return query.write(address,width,value)
         reply = self._material()
         if reply.owns_site(address):
             return reply.write(address,width,value)
@@ -211,14 +226,17 @@ class SerialFIFO:
             raise ValueError('OT756 serial FIFO ticks must be a nonnegative integer')
         if not ticks:
             return
+        query = self._query()
         reply = self._material()
-        if (self.pending is not None or self.receive_error.pending is not None
-                or reply.pending is not None) and not self.machine.board.requested_clock_mask & 0x10:
+        has_pending = (self.pending is not None or self.receive_error.pending is not None
+                       or reply.pending is not None or query.pending is not None)
+        if has_pending and not self.machine.board.requested_clock_mask & 0x10:
             self._fail('pending transfer lost its native clock request')
         self.elapsed_ticks += ticks
         self.epochs += 1
         self.receive_error.advance(ticks)
         reply.observe_epoch()
+        query.observe_epoch()
         if self.pending is None:
             return
         self.pending['remaining_ticks'] = max(0, self.pending['remaining_ticks'] - ticks)
@@ -337,6 +355,7 @@ class SerialFIFO:
             raise ValueError('Invalid OT756 E0 serial error transport ownership')
         self.receive_error.validate_state()
         self._material().validate_state()
+        self._query().validate_state()
 
     def summary(self):
         return dict(policy=POLICY, phase=self.phase, initialized=self.initialized,
@@ -348,4 +367,5 @@ class SerialFIFO:
                     history=list(self.history),
                     receive_error=self.receive_error.summary(),
                     material_reply=self._material().summary(),
-                    coverage='virtual transmit/error transport and optional finite B4/B2 startup data; other replies unknown')
+                    query_reply=self._query().summary(),
+                    coverage='virtual transmit/error transport and optional finite startup/task-query data; other replies unknown')

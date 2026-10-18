@@ -26,6 +26,17 @@ menus, animation/gameplay and durable native settings remain unproved. A native
 No-SIM screen is an authorized partial criterion and has not yet been observed.
 The historical captures and exact validation scopes are in [status](status.md).
 
+The optional [task1008 query-status input](task-query-status.md) now admits
+exactly two E0 wire replies; default `null` preserves the negative route.
+Initial19PASS/1FAIL, repaired4 archive passes, retained51 and registry5 retain
+separate attribution. A later actual-handle guard correction has29 selected
+passes (final21 new plus8 negative-tail cases). Reusing the untouched fresh
+checkpoint, resume002 completes the first native E0 reply/cleanup with byte0;
+the second transport completes but is preempted before RX/cleanup. Native18
+status/collection/disable now run, then wholeFAIL stops at a distinct mailbox
+write06003804/045D before final ACK. No SIM/No-SIM result follows from the
+virtual bits or this bounded progress.
+
 Explicit [property-word](property-word.md), [serial-material](serial-material.md)
 and [NOR-property](nor-property.md) inputs preserve native correction, hashing
 and comparison. The corrected [source1 quiet sample](source1-sample.md) has42
