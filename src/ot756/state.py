@@ -20,6 +20,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.frame_clock.Source1PeriodicClock',
            'ot756.frame_snapshot.Source1FrameSnapshot',
            'ot756.log_timestamp.LogFrameTimestamp',
+           'ot756.error_log_timestamp.ErrorLogFrameTimestamp',
            'ot756.property_word.PropertyWordInput',
            'ot756.deadline_timer.DeadlineTimerCounter18',
            'ot756.queued_timer.QueuedTimerCounter',
@@ -64,6 +65,7 @@ def configuration(machine):
     from .frame_clock import POLICY as FRAME_CLOCK_POLICY
     from .frame_snapshot import POLICY as FRAME_SNAPSHOT_POLICY
     from .log_timestamp import POLICY as LOG_TIMESTAMP_POLICY
+    from .error_log_timestamp import POLICY as ERROR_LOG_TIMESTAMP_POLICY
     from .property_word import POLICY as PROPERTY_WORD_POLICY
     from .deadline_timer import POLICY as DEADLINE_TIMER_POLICY
     from .queued_timer import POLICY as QUEUED_TIMER_POLICY
@@ -90,6 +92,7 @@ def configuration(machine):
                 frame_clock_policy=FRAME_CLOCK_POLICY,
                 frame_snapshot_policy=FRAME_SNAPSHOT_POLICY,
                 log_timestamp_policy=LOG_TIMESTAMP_POLICY,
+                error_log_timestamp_policy=ERROR_LOG_TIMESTAMP_POLICY,
                 property_word_policy=PROPERTY_WORD_POLICY,
                 deadline_timer_policy=DEADLINE_TIMER_POLICY,
                 queued_timer_policy=QUEUED_TIMER_POLICY,
@@ -260,6 +263,12 @@ def after_load(machine):
             or machine.board.log_timestamp.machine is not machine):
         raise ValueError('OT756 task1002 log timestamp ownership mismatch')
     machine.board.log_timestamp.firmware = None
+    from .error_log_timestamp import ErrorLogFrameTimestamp
+    if (type(machine.board.error_log_timestamp) is not ErrorLogFrameTimestamp
+            or machine.board.error_log_timestamp.machine is not machine):
+        raise ValueError('OT756 task1008 error-log timestamp ownership mismatch')
+    # This owner has no separate image cache. Its code proof uses the typed
+    # RomLibrary rebuilt above; register it before the shared LOW-site check.
     from .frame_snapshot import Source1FrameSnapshot
     if (type(machine.board.frame_snapshot) is not Source1FrameSnapshot
             or machine.board.frame_snapshot.machine is not machine):
@@ -291,6 +300,7 @@ def after_load(machine):
         raise ValueError('OT756 source1 sample ownership mismatch')
     machine.board.source1_sample.validate_state()
     machine.board.log_timestamp.validate_state()
+    machine.board.error_log_timestamp.validate_state()
     from .window_config import WindowConfig
     if type(machine.board.window_config) is not WindowConfig or machine.board.window_config.machine is not machine:
         raise ValueError('OT756 address-field configuration ownership mismatch')

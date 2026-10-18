@@ -120,8 +120,10 @@ The actual first outer return is B4A25B. A second original caller B4A26D is
 static evidence only and has not executed. That caller/primary-record/ring
 bridge needs its own typed packet, chronology, archive and retired-lifetime
 contract. Changing a task profile or widening the existing caller set alone
-would not prove those different owners. The prospective extension remains
-unpromoted; the existing guard correctly stays strict.
+would not prove those different owners. At the `948ae86` closure that extension
+was unpromoted. The subsequent separate [error-log timestamp contract](error-log-timestamp.md)
+now supplies the first log's two counter pairs; the existing mode0 guard stays
+strict, and the later whole-run failure remains separate.
 
 At the returned terminal epoch the model reaches frame407 and latches the
 independent18-bit due event, but no native18 STATUS/collector/ACK is observed.

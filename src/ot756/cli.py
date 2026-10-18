@@ -216,6 +216,7 @@ def main(argv=None, *, observer_factory=None):
             frame_clock=summary['frame_clock'],
             frame_snapshot=summary['frame_snapshot'],
             log_timestamp=summary['log_timestamp'],
+            error_log_timestamp=summary['error_log_timestamp'],
             property_word=summary['property_word'],
             deadline_timer=summary['deadline_timer'],
             queued_timer=summary['queued_timer'],

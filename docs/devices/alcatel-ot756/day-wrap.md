@@ -22,9 +22,17 @@ policy. Fresh `first-boot-serial-v7-checkpoint-001` STOPPED/SAVED/exit0 before
 the source1 request. Its resume001 completes only the first tail, taking
 cleanups16→17, then **FAILS exit1** at06006004 HIGH/B72062,
 LR03B5CF41/SP0314C864 in task1008's distinct mode80 logger. The second tail
-is **NOT_REACHED**. This new primary-record/ring timestamp owner needs a
-separate contract; the current mode0/source1 guards are preserved. See
+is **NOT_REACHED**. That historical primary-record/ring timestamp boundary
+required a separate contract; the mode0/source1 guards remain preserved. See
 [the exact logger blocker](log-timestamp.md#latest-task1008-mode80-boundary).
+
+The subsequent [error-log contract](error-log-timestamp.md) has22 controlled
+checks PASS and a separate59 retained checks PASS. A new-policy original-reset
+checkpoint saves the cold prefix, then its restored resume001 completes only
+the first error log's two counter pairs at frame406. Whole-run **FAIL1** moves
+to a task-origin queued25 write0 at0600601C/PC1BD1E/LRB7E175/SP314C870.
+The second error caller is fixture-only; no new native18 service, No-SIM,
+SIM insertion, Home or G1 result is established.
 
 At returned terminal ticks1041312/frame407, the existing virtual timer epoch
 latches deadline18 due2 and source0 becomes due/kinddeadline18, handlerNone.
@@ -204,8 +212,11 @@ closed metadata; the requested wrap-up gate supersedes that scheduling label.
 The full002 failure and isolated PASS must remain separate; the latter does
 not turn full002 into a pass. Full003 stopped for the requested harness repair;
 full004 stopped under the later instruction to skip testing and commit. Neither
-is a completed full-suite result. No further tests or audits are authorized by
-this wrap-up instruction. The
+is a completed full-suite result. At the `948ae86` wrap-up closure, the operator
+had instructed that no further tests or audits run before that commit. This is
+historical scheduling, not the current instruction: subsequent focused checks
+and incremental commits are authorized, with full regressions deferred for the
+next two milestones. The
 provisional81 and final80 are separate fingerprints/rosters. A selected PASS does
 not close G1. M4 remains blocked at the
 distinct task1008 mode80 timestamp owner; No-SIM/SIM/Home are unobserved and

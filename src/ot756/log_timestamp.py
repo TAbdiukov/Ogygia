@@ -243,6 +243,15 @@ class LogFrameTimestamp:
             self._structure()
             c=self.machine.context()
             owned=c['state']=='Thumb' and c['mode']==0x13 and c['lr']==CALLER_LR
+            # Mode80's ring uses the same leaf return as this mode0 logger.
+            # Delegate only a complete typed peer receipt, never the LR alone.
+            if self.pending is None and owned and c['pc'] in (LOW_PC,POST_LOW):
+                from .error_log_timestamp import ErrorLogFrameTimestamp
+                peer=getattr(self.machine.board,'error_log_timestamp',None)
+                if type(peer) is ErrorLogFrameTimestamp and peer.machine is self.machine:
+                    proof=peer.owns_timestamp_low if c['pc']==LOW_PC else peer.owns_post_low
+                    if proof():
+                        return
             if self.pending is not None and not self.owns_timestamp_low():
                 self._fail('pending snapshot cannot resume an unretired HIGH or changed native LOW')
             if self.pending is None and owned and c['pc']==LOW_PC:

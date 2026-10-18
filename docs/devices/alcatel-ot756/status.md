@@ -5,6 +5,12 @@ The OT-715 `c37d8b3` reference is historical and was not used to replace the
 current code. No supplied binary, C, bulk excerpts, private resources, runtime
 captures or saved phone data belong in commits.
 
+Current instruction after `948ae86`: continue toward native SIM-unavailable
+output and then local SIM insertion. Focused checks and completed incremental
+commits are authorized. Full repository regression runs are deferred for the
+next two milestones; G1's earlier failures and stopped runs remain closed,
+unpassed history.
+
 ## Milestones
 
 | Gate | Status | Evidence and limit |
@@ -14,7 +20,7 @@ captures or saved phone data belong in commits.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Later restored startup continues through both material initializers, SDK/task fields and configuration. Fresh serial-v7 checkpoint resume001 cleans only the first new E0 tail (17), then FAILS at task1008 mode80 timestamp HIGH/B72062/LRCF41. At terminal frame407 the modeled18 due event latches, but no native18 STATUS/collector/ACK executes. Second tail NOT_REACHED. Checkpoint continuation is not fresh boot; No-SIM/Home/new LCD surface remain unobserved. |
+| M4 | PARTIAL | Original-reset `LCD_STARTUP_FRAME` PASS with native logo pixels. Later restored startup continues through both material initializers, SDK/task fields and configuration. The new error-log checkpoint's resume001 completes the first task1008 log's primary/ring counter pairs, then FAILS at task-origin queued25 write1BD1E/LRB7E175. First E0 cleanup17; second tail/caller NOT_REACHED. At terminal frame407 the modeled18 due event latches, but no native18 STATUS/collector/ACK executes. Checkpoint continuation is not fresh boot; No-SIM/Home/new LCD surface remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -22,6 +28,24 @@ captures or saved phone data belong in commits.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest bounded continuation and timer V2 checkpoint
+
+The new [task1008 error-log timestamp owner](error-log-timestamp.md) supplies
+only four ordered coherent HIGH/LOW pairs for the two finite mode80 error
+callers. It preserves native primary/ring stores and adds an explicit state
+policy requiring a fresh reset/checkpoint. Focused fixture validation is
+**22PASS/0FAIL/0ERROR/0SKIP** at `e3cba859…`; a separate retained batch has
+**59PASS/0FAIL/0ERROR/0SKIP** at `d4a59b3b…`, with matching production and only
+the added test file different. The new-policy cold checkpoint is
+**STOPPED/exit0, SAVED**, with original reset/admission/logo observed and the
+new owner still calls0/pendingNone. Its ordinary mode80 continuation is
+**FAIL1**, with the first error log's two input pairs now observed at frame406
+under A25B/TCB1EFC, primary503C then ring50A4. The next strict boundary is a
+task1008 queued25 halfword write0 at1BD1E/LRB7E175/SP314C870/CPSR60000033;
+its source1-handler-only guard does not admit this task-origin call. The second
+error caller remains controlled/static only. Returned epoch32541 reaches
+frame407 and latches deadline18 due2; no native18 STATUS/collector/ACK or
+No-SIM/Home success follows. This is neither an81-case final-tree invocation
+nor G1; see the component for exact hashes and scope.
 
 The reusable [SDK memory guard](fixed-global-fill.md#reusable-native-sdk-ownership-and-restored006)
 has41 selected checks PASS/0skip. Restored006 executes task5001's original
@@ -93,7 +117,7 @@ supplied. Work32,179returnedQ/32,187,000requested/11,506,687entries;
 PASS_INTEGRITY preserves native FAIL; Home NOT_PROVED/No-SIM NOT_OBSERVED.
 The startup logo remains unchanged. M3 stays the committed043 result. At this
 historical002 closure, G1 was deferred and no M4 endpoint-only milestone commit
-followed; the current G1 rerun is tracked in the [day-wrap record](day-wrap.md).
+followed; the closed G1 results are tracked in the [day-wrap record](day-wrap.md).
 
 The subsequent [performance investigation](performance.md) implements and
 checks native-hook filtering, a quiet IRQ precheck, unchanged-pixel assignment

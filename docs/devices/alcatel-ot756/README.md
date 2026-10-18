@@ -15,6 +15,11 @@ Its provisional81 checks and separate final80 host checks pass. Full004 was
 stopped by the user's explicit request to skip testing and commit. G1 remains
 NOT_PASSED; no current full-regression pass is claimed.
 
+Work now resumes from `948ae86` toward native SIM-unavailable output and then
+local SIM insertion. Focused validation and completed incremental commits are
+authorized; full repository regression runs are deferred for the next two
+milestones. That scheduling instruction does not change the closed G1 results.
+
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.
 The logical projection uses documented virtual panel policy. Home, interactive
 menus, animation/gameplay and durable native settings remain unproved. A native
@@ -39,6 +44,12 @@ continues through task1007 fields, task1005 E000 stores and task1008's0810 RMW;
 resume004 then FAILS at a new serial-query context. The later fresh v7
 checkpoint's resume001 completes the first new error tail (cleanup17), then
 FAILS at a [distinct mode80 logger timestamp](log-timestamp.md#latest-task1008-mode80-boundary).
+The new [task1008 error-log timestamp contract](error-log-timestamp.md) is
+implemented with a fresh-reset state-policy boundary. Its22 controlled checks
+and separate59 retained checks PASS. A new cold checkpoint saves the original
+prefix with the owner dormant. Its restored continuation completes the first
+error log's two counter pairs, then FAILS at a separate task-origin queued25
+write (`1BD1E`, LR `B7E175`). The second caller remains fixture-only.
 At terminal frame407 the modeled18 due event latches, but native18 status,
 collector and ACK are not observed. These
 diagnostic continuations are not fresh cold boots or readiness/GUI acceptance.
@@ -271,6 +282,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Opt-in source1 periodic clock diagnostic](frame-clock.md).
 - [Source1 coherent frame-number snapshot and native037 boundary](frame-snapshot.md).
 - [Task1002 coherent log timestamp and native M4 observation001](log-timestamp.md).
+- [Task1008 finite primary/ring error-log timestamps and controlled validation](error-log-timestamp.md).
 - [Disjoint task1002 native material hash-tail contract](task1002-hash-tail.md).
 - [Optional property-word input](property-word.md).
 - [Native serial-material transactions](serial-material.md).

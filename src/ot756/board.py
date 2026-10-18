@@ -15,6 +15,7 @@ from .free_counter_alarm import FreeCounterAlarm, SOURCE as ALARM_SOURCE, OWNER 
 from .frame_clock import Source1PeriodicClock, SOURCE as FRAME_SOURCE, OWNER as FRAME_OWNER
 from .frame_snapshot import Source1FrameSnapshot
 from .log_timestamp import LogFrameTimestamp
+from .error_log_timestamp import ErrorLogFrameTimestamp
 from .property_word import PropertyWordInput
 from .deadline_timer import DeadlineTimerCounter18
 from .queued_timer import QueuedTimerCounter
@@ -89,6 +90,7 @@ class Board:
         self.frame_clock = Source1PeriodicClock(machine)
         self.frame_snapshot = Source1FrameSnapshot(machine)
         self.log_timestamp = LogFrameTimestamp(machine)
+        self.error_log_timestamp = ErrorLogFrameTimestamp(machine)
         self.property_word = PropertyWordInput(machine)
         self.deadline_timer = DeadlineTimerCounter18(machine)
         self.queued_timer = QueuedTimerCounter(machine)
@@ -247,6 +249,10 @@ class Board:
             return task_header_fields.read(self.machine, address, width)
         if self.source0_timer.owns_site(address):
             return self.source0_timer.read(address, width)
+        error_log = getattr(self, 'error_log_timestamp', None)
+        if (type(error_log) is ErrorLogFrameTimestamp and error_log.machine is self.machine
+                and error_log.handles(address) and error_log.owns_site()):
+            return error_log.read(address, width)
         log = getattr(self, 'log_timestamp', None)
         if (type(log) is LogFrameTimestamp and log.machine is self.machine
                 and log.handles(address) and log.owns_site()):
@@ -380,6 +386,10 @@ class Board:
             return self.frame_clock.write(address, width, value)
         if self.source0_timer.owns_site(address):
             return self.source0_timer.write(address, width, value)
+        error_log = getattr(self, 'error_log_timestamp', None)
+        if (type(error_log) is ErrorLogFrameTimestamp and error_log.machine is self.machine
+                and error_log.handles(address) and error_log.owns_site()):
+            return error_log.write(address, width, value)
         log = getattr(self, 'log_timestamp', None)
         if (type(log) is LogFrameTimestamp and log.machine is self.machine
                 and log.handles(address) and log.owns_site()):

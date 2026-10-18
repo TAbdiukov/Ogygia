@@ -332,6 +332,7 @@ class OT756Machine(CoreMachine):
                     frame_clock=self.board.frame_clock.summary(),
                     frame_snapshot=self.board.frame_snapshot.summary(),
                     log_timestamp=self.board.log_timestamp.summary(),
+                    error_log_timestamp=self.board.error_log_timestamp.summary(),
                     property_word=self.board.property_word.summary(),
                     deadline_timer=self.board.deadline_timer.summary(),
                     queued_timer=self.board.queued_timer.summary(),

@@ -221,7 +221,12 @@ class Source1FrameSnapshot:
                 log=getattr(self.machine.board,'log_timestamp',None)
                 log_owned=(type(log) is LogFrameTimestamp and log.machine is self.machine
                            and log.owns_timestamp_low())
-                if not (source0_owned or log_owned):
+                from .error_log_timestamp import ErrorLogFrameTimestamp
+                error_log=getattr(self.machine.board,'error_log_timestamp',None)
+                error_log_owned=(type(error_log) is ErrorLogFrameTimestamp
+                                 and error_log.machine is self.machine
+                                 and error_log.owns_timestamp_low())
+                if not (source0_owned or log_owned or error_log_owned):
                     self._fail('unretired or unowned low read cannot resume a consumed native LDRH')
             if self.pending is not None:
                 self._code()
