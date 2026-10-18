@@ -409,7 +409,8 @@ class QueuedTimerCounter:
                     or not self._integer(peer.serviced) or not 0<peer.serviced<=peer.generation
                     or not self._integer(peer.counter_serviced)
                     or not self._integer(peer.mailbox_serviced)
-                    or any(type(r) is not dict or r.get('kind') not in ('queued25','deadline18','mailbox-tx')
+                    or not self._integer(peer.rx_serviced)
+                    or any(type(r) is not dict or r.get('kind') not in ('queued25','deadline18','mailbox-tx','mailbox-rx')
                         or not self._integer(r.get('generation')) for r in peer.history)):
                 self._fail('counter acknowledgement lacks typed source0 scalar proof')
             # The mixed journal may end in an independent deadline18 ACK.
@@ -420,7 +421,7 @@ class QueuedTimerCounter:
                         or type(queued.get('status_first')) is not int or queued['status_first']!=8
                         or type(queued.get('status_final')) is not int or queued['status_final']!=0x8000):
                     self._fail('counter acknowledgement differs from latest retired queued25 service')
-            elif (len(peer.history)!=32 or peer.serviced+peer.counter_serviced+peer.mailbox_serviced<=32
+            elif (len(peer.history)!=32 or peer.serviced+peer.counter_serviced+peer.mailbox_serviced+peer.rx_serviced<=32
                     or peer.generation!=self.acknowledged_generation):
                 self._fail('aged queued25 acknowledgement lacks its stable source0 generation')
 

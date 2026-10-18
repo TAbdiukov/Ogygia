@@ -20,7 +20,7 @@ unpassed history.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. C300 configuration/reset/activation/timeout cleanup, PIN and terminal clock/pulse paths execute. GUI6000/task9000 header ABIs and equivalent memory bridges pass273 focused checks; the separate task5001 property route passes50. Restored023 reaches81586Q and waits natively for an unanswered DSP selector reply before NOR programming. No No-SIM/Home, SIM insertion or new pixels. See [card channel](card-channel.md), [memory imports](rom-library.md), [NOR property](nor-property.md) and [task headers](startup-task-config.md). |
+| M4 | PARTIAL | Native logo remains the latest display result. C300 configuration/reset/activation/timeout cleanup, PIN and terminal clock/pulse paths execute. Native024 receives the first DSP A8 reply and its registered parser clears5038. The next queued selector request reaches a separate task1007 mailbox guard. First RX and affected saved-state/TX/timer checks pass161. No No-SIM/Home, SIM insertion or new pixels. See [card channel](card-channel.md) and [DSP mailbox](dsp-mailbox.md#one-bounded-native-a8-receive-transaction). |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -64,15 +64,27 @@ Latest ordinary save is `first-boot-mailbox-v2-resume-023/progress-0010.ppst`,
 SHA-256 `f69270779e9c77d243c360d27fd6e351972dd4fe8c45ac0e7f05a8eb8eb3beda`.
 No saved state, guest register or output is repaired.
 
-The remaining wait is original copied NOR code at0003C5AE polling RAM005038=1,
-before the original40/data program sequence. Binary caller analysis and bounded
-immutable checkpoint comparison identify the outstanding native027C/FF06 DSP
-request. Native A8 parser B4D260 clears the flag and releases its saved callback;
-no receive packet has arrived. A bounded A8 reply is the next hardware contract
-to implement. The all-zero opcode filter is not a raw-receive prerequisite.
-This is a native software exclusion wait, not evidence of slow flash MMIO or
-lost periodic IRQs. Physical DSP reply/status and timing remain UNKNOWN; a
-success reply would be explicit virtual policy, never recovered hardware data.
+Original copied NOR code at0003C5AE waits on RAM005038 before programming.
+The new bounded A8 reply now passes the native RX/IRQ/registered-parser route:
+024 records5038=1 at B4D260,0 after the original B47C44 STRB and availability1
+before its saved callback. Native task1007 immediately enqueues the second
+027C/FF06 request, so whole024 is FAIL1 at B725EE/LRB725E1/SP0314C180/
+R100314BC28/CPSR40000033. No completed NOR program or GUI result is inferred.
+025's ten ordinary budget saves retain that progress; latest progress0010 is
+81596Q/35055044 entries/2611072 ticks, archiveSHA
+ea353b83ee57148425eac43740e4d01fa3f28f584d1679e080bc928e4c65a03b.
+026 normally restores it and preserves the separate second-request guard.
+The first A8 reply/status0 and its one-positive-epoch delay remain virtual
+policy; physical DSP behavior is UNKNOWN. No flags or callbacks are supplied
+by the host. See [mailbox evidence](dsp-mailbox.md#controlled-checks-and-native-continuation).
+
+`mailbox-a8-rx-retained-focused-004` passes161/0/0/0 in161.02 console /
+161.8259330 host seconds at fingerprint
+cb415657ff42ee3e69d069d62b2c527c6e01d84542b454c57c8bc23b21127a11.
+It covers14 RX,10 new state,31 TXready,37 Source0,26 prior mailbox,9 tail,
+2 mixed ACK and32 historical mailbox/card state checks. Native024/025 and the
+earlier state10 selection use cb43202b…; only the new RX fixture differs,
+adding its missing original slot1 initializer. Production sources are identical.
 
 The timer validation optimization preserves exact full saved CPU/graph/blob
 state in a matched200-opportunity comparison; its bounded profiled run cost is

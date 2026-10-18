@@ -1,4 +1,4 @@
-"""Native resource TX and one bounded selector TXready.
+"""Native resource TX, selector TXready and one bounded A8 RX.
 
 The first supported request publishes the original 045D resource-pointer
 packet. Native bank readback, software-ring stores, header and strobe execute.
@@ -9,7 +9,7 @@ from copy import deepcopy
 
 from phoneemu.errors import Trap
 
-POLICY='ot756-native-resource-and-selector-txready-mailbox-v2'
+POLICY='ot756-native-resource-selector-and-a8-rx-mailbox-v3'
 HEADER,WINDOW,CONTROL,MAX_WORDS=0x06003800,0x06003804,0x06004000,127
 PACKET=(0x045D,4,0x03BE,0xB000)
 SELECTOR_PACKET=(0x012B,0x027C,0xFF06)
@@ -23,6 +23,19 @@ TX_PC,TX_SP,TX_LR=0x03B5D1FE,0x3C270,0x03CD22E5
 READ_PC,READ_SP,READ_LR=0x03B5D20C,0x3C2B0,0x03B720BD
 HEADER_PC,STROBE_PC=0x03B720D4,0x16DC2
 BODY_SP,DISPATCH=0x3C2C8,0x3C2FC
+RX_CONTROL_FIRST,RX_CONTROL_SECOND,RX_ACK=0x16C74,0x16C8A,0x16C94
+RX_HEADER_PCS,RX_SP=(0x15456,0x15474),0x3C2B0
+RX_PACKET,RX_HEADER,RX_CONTROL=(0x02A8,0x0006),0x0202,0x0201
+RX_HANDLER_KEYS=('tcb','stack_base','interrupted_sp','frame_number','frame_count','first_ticks','first_epoch')
+RX_TRIGGER_KEYS={'generation','ticks','epoch','arm_ticks','arm_epoch','instruction_entries',
+ 'publication_sequence','sequence','selector','registration','callback'}
+RX_EVENT_KEYS={'generation','due_frame','due_ticks','observed_ticks','observed_epoch'}
+RX_OWNER_KEYS=set(RX_HANDLER_KEYS)|{'generation','header','output','sequence','header_reads','control_reads','ack_ticks','ack_epoch'}
+RX_HISTORY_KEYS=set(RX_HANDLER_KEYS)|{'generation','trigger_ticks','trigger_epoch','ack_ticks','ack_epoch',
+ 'retired_ticks','retired_epoch','header','output','sequence','packet','hardware_header'}
+RX_CODE_SPANS=((0x15450,0xD4),(0x11DF4,0x10),(0x1C2A0,0x18),
+ (0x03B4D260,0x2A0),(0x03CC8FE4,0x10),(0x1568C,0xC0),(0x1D348,0x50),(0x03B4D4AA,0x60),
+ (0x03B47C2C,0x1C))
 TX_WORDS={0:QUEUE,4:0x1CA53,0xC:4,0x10:WINDOW,0x24:0x1C935,0x54:0x16D2D}
 CODE_SPANS=((0x03B5D1F8,0x24),(0x03CD22D8,0x1C),
  (0x1C7F0,0x410),(0x125CC,0x20),(0x03CD22B8,0x20),(0x03B72700,0x40),
@@ -54,6 +67,9 @@ class DspMailbox:
         self.sequence=self.published=0;self.history=deque(maxlen=32);self.receipt=None
         self.ready_generation=self.ready_serviced=0
         self.ready_trigger=self.ready_event=None;self.ready_history=deque(maxlen=32)
+        self.rx_generation=self.rx_serviced=self.rx_cursor=0;self.rx_phase='idle'
+        self.rx_trigger=self.rx_event=self.rx_owner=self.rx_receipt=None
+        self.rx_history=deque(maxlen=32)
 
     def _packet(self):
         kind=self.owner['kind'] if self.owner is not None else self.history[-1]['kind'] if self.history else 'deadline18'
@@ -98,6 +114,10 @@ class DspMailbox:
                 self._fail('original immediately-post-F6 CPU result changed')
 
     def observe_epoch(self):
+        self._observe_ready_epoch()
+        self._observe_rx_epoch()
+
+    def _observe_ready_epoch(self):
         if self.ready_trigger is None or self.ready_event is not None:return
         self._attachment();self._structure();self._configuration();self._lease()
         c=self.machine.board.frame_clock;t=self.ready_trigger
@@ -145,9 +165,9 @@ class DspMailbox:
             WINDOW<=address<WINDOW+4*MAX_WORDS and (address-WINDOW)%4==0)
 
     def owns_site(self,address):
-        return self.handles(address) and (address!=CONTROL or self.machine.context()['pc']==STROBE_PC)
+        return self.handles(address) and (address!=CONTROL or self.machine.context()['pc'] in (STROBE_PC,RX_CONTROL_FIRST,RX_CONTROL_SECOND,RX_ACK))
 
-    def _fail(self,reason):raise Trap(f'OT756 native DSP mailbox TX: {reason}; {self.machine.context()}')
+    def _fail(self,reason):raise Trap(f'OT756 native DSP mailbox: {reason}; {self.machine.context()}')
 
     def _attachment(self):
         if (type(self) is not DspMailbox or getattr(self.machine.board,'dsp_mailbox',None) is not self
@@ -298,6 +318,8 @@ class DspMailbox:
             ticks=clock.last_ticks,epoch=clock.last_epoch)
 
     def write(self,address,width,value):
+        if address==CONTROL and self.machine.cpu.reg(15)==RX_ACK:
+            return self._write_rx(address,width,value)
         if not self.handles(address) or type(width) is not int or width!=2 or not integer(value,high=0xFFFF):
             self._fail('only exact aligned native halfword stores')
         self._structure();m=self.machine;cpu=m.cpu
@@ -347,6 +369,12 @@ class DspMailbox:
         self._accepted(STROBE_PC,address,value,0,0,c);self._trace('native_oneway_request_published',packet=list(packet))
 
     def read(self,address,width):
+        pc=self.machine.cpu.reg(15)
+        if (address==CONTROL and pc in (RX_CONTROL_FIRST,RX_CONTROL_SECOND)
+                or address==HEADER and pc in RX_HEADER_PCS
+                or WINDOW<=address<WINDOW+4*MAX_WORDS and pc==READ_PC
+                    and self.machine.cpu.reg(14)==0x154BF):
+            return self._read_rx(address,width)
         if (type(width) is not int or width!=2 or not self.handles(address)
                 or not WINDOW<=address<WINDOW+4*MAX_WORDS):self._fail('no initial register or incoming DSP reply read')
         self._structure();s,c,proof,index=self._readback_context(address)
@@ -357,6 +385,8 @@ class DspMailbox:
     def owns_source0_tail_receipt(self,receipt,service):
         """Scalar-only join; neither retired IRQ nor TX frames remain leased."""
         try:
+            if type(receipt) is dict and receipt.get('kind')=='mailbox-rx':
+                return self._rx_tail_receipt(receipt,service)
             self._attachment();self._structure()
             if (self.phase!='published' or type(receipt) is not dict or type(service) is not dict
                     or any(type(receipt.get(k)) is not int for k in ('generation','pc','sp','lr','register','value','ticks','epoch'))
@@ -379,6 +409,7 @@ class DspMailbox:
         """Original deferred1576C request changed LR; no callback is replaced."""
         try:
             from .source0_timer import Source0TimerIRQ
+            if self.machine.board.source0_timer.kind=='mailbox-rx':return self._rx_tail(pc,sp)
             self._structure();self._configuration();s=self.machine.board.source0_timer;c=self.machine.board.frame_clock
             if type(s) is not Source0TimerIRQ or s.machine is not self.machine or s.kind not in ('deadline18','mailbox-tx'):return False
             s._code();s._event();s._handler(c);h=s.handler
@@ -448,6 +479,410 @@ class DspMailbox:
             return True
         except (Trap,ValueError,KeyError,TypeError,AttributeError):return False
 
+    def _rx_configuration(self):
+        library=self._configuration()
+        for address,size in RX_CODE_SPANS:library._original(address,size)
+
+    def _rx_request(self):
+        """Actual retained027C request; no retired producer frame is reopened."""
+        self._rx_configuration()
+        if (self.phase!='published' or self.published!=2 or self.sequence!=2
+                or self.owner is not None or self.ready_serviced!=1
+                or self.ready_trigger is not None or self.ready_event is not None
+                or self._byte(0x5038)!=1 or self._word(0x031697C4)!=0x03B4D02B
+                or self._half_rx(0x031697CC)!=0 or self._byte(0x031697CE)!=6
+                or self._byte(0x031697CF)!=0 or self._byte(SEQUENCE)!=2):
+            self._fail('A8 requires the outstanding published selector6 request')
+        table=self._word(0x0316980C)
+        if table!=0x031697D0:self._fail('native A8 registration table owner')
+        matches=[]
+        for index in range(5):
+            if self._half_rx(table+8*index)==0xA8:
+                matches.append((index,self._word(table+8*index+4)))
+        if matches!=[(0,0x03B4D261)]:self._fail('one actual registered A8 parser required')
+        # No selected-copy filter requirement: native1568C dispatch is separate.
+
+    def _half_rx(self,address):
+        self._ram(address,2)
+        return int.from_bytes(self.machine.read(address,2),'little')
+
+    def _observe_rx_epoch(self):
+        if getattr(getattr(self.machine,'profile',None),'virtual_dsp_mailbox',False) is not True:return
+        if self.rx_serviced:return
+        if self.rx_generation==0 and not (self.published==2 and self.ready_serviced==1):return
+        self._attachment();self._structure();self._rx_configuration();self._lease()
+        m=self.machine;c=m.board.frame_clock;s=m.board.source0_timer
+        c._structure();c._clock();c._code();c._setup()
+        if self.rx_generation==0:
+            if (s.phase!='idle' or s.handler is not None or c.handler is not None
+                    or m.pending is not None or m.read(0x2D35,1)!=b'\0'):
+                return
+            self._rx_request()
+            trigger=dict(generation=1,ticks=c.last_ticks,epoch=c.last_epoch,
+                arm_ticks=c.arm['ticks'],arm_epoch=c.arm['epoch'],
+                instruction_entries=m.instruction_entries,publication_sequence=2,
+                sequence=2,selector=6,registration=0x031697D0,callback=0x03B4D261)
+            self.rx_trigger=trigger;self.rx_generation=1;self.rx_phase='armed'
+            self._trace('virtual_a8_response_armed',generation=1)
+            return  # The arming epoch itself never delivers the response.
+        if self.rx_phase!='armed':return
+        t=self.rx_trigger
+        if c.last_ticks<=t['ticks'] or c.last_epoch<=t['epoch']:return
+        self._rx_request();due=t['ticks']+1
+        event=dict(generation=1,due_frame=(due-t['arm_ticks'])//1024,due_ticks=due,
+            observed_ticks=c.last_ticks,observed_epoch=c.last_epoch)
+        self.rx_event=event;self.rx_phase='due'
+        self._trace('virtual_a8_response_due',generation=1)
+
+    def _rx_event_proof(self,event=None):
+        # Pure scalar boundary: Source0 may call during an exact Board lease.
+        self._attachment();self._structure()
+        e=self.rx_event if event is None else event
+        if self.rx_event is None or type(e) is not dict or e!=self.rx_event:
+            self._fail('exact independent A8 receive event required')
+        return True
+
+    def _rx_first_proof(self):
+        self._rx_event_proof();self._lease();self._rx_request()
+        if self.rx_phase!='due' or self.rx_owner is not None:
+            self._fail('first RX status requires an unconsumed response')
+        return True
+
+    def _rx_service(self,address=None):
+        from .source0_timer import Source0TimerIRQ,SOURCE as LINE,OWNER as IRQ_OWNER
+        from .frame_clock import Source1PeriodicClock
+        from .interrupts import InterruptController
+        self._lease(address);self._rx_configuration();m=self.machine;b=m.board
+        s,c,irq=b.source0_timer,b.frame_clock,b.interrupts
+        if (type(s) is not Source0TimerIRQ or s.machine is not m
+                or type(c) is not Source1PeriodicClock or c.machine is not m
+                or type(irq) is not InterruptController or irq.owners.get(LINE)!=IRQ_OWNER
+                or type(irq.depth) is not int or irq.depth!=0
+                or type(irq.configuration) is not list or len(irq.configuration)!=28
+                or irq.configuration[0]!=0xB or type(irq.configuration[0]) is not int
+                or irq.initialization_control!=0 or type(irq.initialization_control) is not int
+                or irq.fiq_selection!=0 or type(irq.fiq_selection) is not int
+                or self._word(0x3C308)!=0x16BD5):
+            self._fail('typed native RX source0 installation')
+        c._structure();c._clock();c._code();c._setup()
+        s._structure();s._code();s._event();s._handler(c)
+        if (s.kind!='mailbox-rx' or s.rx_generation!=1
+                or s.phase not in ('ack-pending','ack-ready')
+                or s.inputs['header']!=3 or s.inputs['last30'] or s.inputs['stamp'] is not None
+                or s.handler['stack_kind']!='task'
+                or tuple(self._word(BODY_SP+o) for o in (4,0xC,0x10,0x1C))!=(0,CONTROL,0x03166B1C,0x16BEF)
+                or self._half_rx(0x03166B1C)!=2 or self._byte(0x03167ACF)!=0):
+            self._fail('one ordinary native RX body service required')
+        if self.rx_owner is not None:
+            if any(self.rx_owner[k]!=s.handler[k] for k in RX_HANDLER_KEYS):
+                self._fail('fresh RX IRQ/task owner changed')
+        return s,c
+
+    def _rx_ring(self,*,copied=False):
+        header=self._word(0x03166E7C);output=self._word(0x03166E78)
+        if self.rx_owner is not None:
+            if header!=self.rx_owner['header']:self._fail('native RX header owner changed')
+            expected=self.rx_owner['output']+(4 if copied else 0)
+            if output!=expected:self._fail('native RX output cursor changed')
+            output=self.rx_owner['output']
+        if (self._word(0x03166E6C),self._word(0x03166E70))!=(0x03166E88,0x03167AC6):
+            self._fail('native RX software ring bounds')
+        if (header&1 or output!=header+14 or not 0x03166E88<=header<output<output+18<0x03167AC6
+                or self._word(0x03166E54)!=header
+                or self._half_rx(header+0xA)!=0
+                or self._half_rx(header+0xC)!=(0x0202 if copied else 0)):
+            self._fail('one empty-to-two-word native RX header/ring')
+        self._ram(header,18)
+        return header,output
+
+    def _rx_verify_copied(self):
+        if self.rx_cursor!=2 or self.rx_owner is None or self.rx_owner['header_reads']!=2:
+            self._fail('RX copy requires both original header and bank reads')
+        header,output=self._rx_ring(copied=True)
+        if (self.machine.read(output,4)!=b'\xA8\x02\x06\0'
+                or self._word(0x03166E84)!=output or self._byte(SEQUENCE)!=3
+                or self._byte(0x03167ACE)!=0 or self._byte(0x03167ACF)!=0):
+            self._fail('original RX STRHs/header+C/sequence/pointer stores incomplete')
+        return header,output
+
+    def _rx_accept(self,pc,address,value,register,index,c):
+        cpu=self.machine.cpu
+        self.rx_receipt=dict(generation=1,pc=pc,post=pc+2,sp=cpu.reg(13),lr=cpu.reg(14),
+            stack_base=cpu.reg(10),address=address,value=value,register=register,index=index,
+            instruction_entries=self.machine.instruction_entries,ticks=c.last_ticks,epoch=c.last_epoch)
+
+    def _read_rx(self,address,width):
+        if type(width) is not int or width!=2:self._fail('RX original halfword reads only')
+        self._structure();s,c=self._rx_service();cpu=self.machine.cpu;pc=cpu.reg(15)
+        if address==CONTROL and pc==RX_CONTROL_FIRST:
+            s._context(pc,BODY_SP,0x1C2AD)
+            if (self.rx_phase!='due' or self.rx_owner is not None or cpu.reg(2)!=CONTROL
+                    or (cpu.reg(4),cpu.reg(6))!=(0,0)):
+                self._fail('native first CONTROL presence read order/registers')
+            self._rx_request();header,output=self._rx_ring()
+            owner={k:s.handler[k] for k in RX_HANDLER_KEYS}
+            owner.update(generation=1,header=header,output=output,sequence=2,
+                header_reads=0,control_reads=1,ack_ticks=0,ack_epoch=0)
+            self.rx_owner=owner;self.rx_phase='receiving'
+            self._rx_accept(pc,address,RX_CONTROL,0,0,c)
+            return RX_CONTROL
+        o=self.rx_owner
+        if o is None:self._fail('RX hardware access precedes original presence read')
+        if address==HEADER and pc in RX_HEADER_PCS:
+            stage=RX_HEADER_PCS.index(pc)
+            s._context(pc,RX_SP,0x16C87)
+            if (self.rx_phase!='receiving' or o['header_reads']!=stage or self.rx_cursor
+                    or (cpu.reg(4),cpu.reg(5))!=(HEADER,SEQUENCE)
+                    or self._word(RX_SP+0x14)!=0x16C87
+                    or self._byte(SEQUENCE)!=2+stage):
+                self._fail('frozen RX header/native sequence progression')
+            self._rx_ring();o['header_reads']+=1
+            self._rx_accept(pc,address,RX_HEADER,0,stage,c)
+            return RX_HEADER
+        if WINDOW<=address<WINDOW+4*MAX_WORDS and pc==READ_PC:
+            s._context(pc,RX_SP,0x154BF);index=self.rx_cursor
+            if (self.rx_phase!='receiving' or o['header_reads']!=2 or index>=2
+                    or address!=WINDOW+4*index or self._word(RX_SP+0x14)!=0x16C87
+                    or (cpu.reg(0),cpu.reg(1),cpu.reg(2),cpu.reg(4),cpu.reg(5),cpu.reg(6),cpu.reg(7))!=
+                       (o['output']+2*index,address,1-index,o['output'],2,4,0x03167AC8)
+                    or self._byte(SEQUENCE)!=3):
+                self._fail('original RX copy source/destination/count/registers')
+            self._rx_ring()
+            if index and self._half_rx(o['output'])!=RX_PACKET[0]:
+                self._fail('previous native RX STRH did not store its word')
+            value=RX_PACKET[index];self.rx_cursor+=1
+            if self.rx_cursor==2:self.rx_phase='copied'
+            self._rx_accept(pc,address,value,3,index,c)
+            return value
+        if address==CONTROL and pc==RX_CONTROL_SECOND:
+            s._context(pc,BODY_SP,0x154BF)
+            if (self.rx_phase!='copied' or o['control_reads']!=1 or cpu.reg(2)!=CONTROL
+                    or (cpu.reg(4),cpu.reg(6))!=(1,1)):
+                self._fail('second CONTROL follows original native receive return')
+            self._rx_verify_copied();o['control_reads']=2
+            self._rx_accept(pc,address,RX_CONTROL,0,1,c)
+            return RX_CONTROL
+        self._fail('unsupported RX register/read site')
+
+    def _write_rx(self,address,width,value):
+        if (address!=CONTROL or type(width) is not int or width!=2
+                or type(value) is not int or value!=1):self._fail('only original RX bit9 ACK store')
+        self._structure();s,c=self._rx_service(address);cpu=self.machine.cpu;o=self.rx_owner
+        s._context(RX_ACK,BODY_SP,0x154BF)
+        if (self.rx_phase!='copied' or o is None or o['control_reads']!=2
+                or (cpu.reg(0),cpu.reg(1),cpu.reg(2),cpu.reg(4),cpu.reg(6))!=(1,0xFDFF,CONTROL,1,1)):
+            self._fail('native RX ACK mask/source/context')
+        self._rx_verify_copied()
+        other=s._rx_control_ack_proof(1,self.rx_event)
+        # All fallible context/RAM/lease proofs precede these scalar effects.
+        o['ack_ticks']=c.last_ticks;o['ack_epoch']=c.last_epoch
+        self.rx_phase='acknowledged';self._rx_accept(RX_ACK,address,value,0,0,c)
+        s._set_rx_cause_after_ack(other)
+        self._trace('native_a8_rx_control_ack',generation=1)
+
+    def _rx_copied_proof(self,generation):
+        """Scalar receipt after ACK; the15450 PUSH frame has expired."""
+        self._attachment();self._structure()
+        if (type(generation) is not int or generation!=1 or self.rx_phase!='acknowledged'
+                or self.rx_owner is None or self.rx_cursor!=2
+                or self.rx_owner['control_reads']!=2):
+            self._fail('native RX ACK/copy completion required before final poll')
+        return True
+
+    def acknowledge_rx(self,generation):
+        self._rx_event_proof();self._rx_copied_proof(generation)
+        s=self.machine.board.source0_timer
+        if s._ack_rx_proof(generation,self.rx_event) is not True:
+            self._fail('unowned final A8 receive poll')
+        c=self.machine.board.frame_clock;o=self.rx_owner;t=self.rx_trigger
+        record={k:o[k] for k in RX_HANDLER_KEYS}
+        record.update(generation=1,trigger_ticks=t['ticks'],trigger_epoch=t['epoch'],
+            ack_ticks=o['ack_ticks'],ack_epoch=o['ack_epoch'],retired_ticks=c.last_ticks,
+            retired_epoch=c.last_epoch,header=o['header'],output=o['output'],sequence=2,
+            packet=RX_PACKET,hardware_header=RX_HEADER)
+        self.rx_history.append(record);self.rx_serviced=1;self.rx_phase='retired'
+        self.rx_event=self.rx_trigger=self.rx_owner=None
+
+    def _rx_tail_receipt(self,receipt,service):
+        self._attachment();self._structure()
+        if type(receipt) is not dict or type(service) is not dict:return False
+        if (receipt.get('kind')!='mailbox-rx' or receipt.get('generation')!=1
+                or receipt.get('lr')!=0x03B76B43 or receipt.get('pc') not in (0x16DE2,0x16BEE)):
+            return False
+        p=self.rx_owner if self.rx_owner is not None else self.rx_history[-1] if self.rx_history else None
+        if (p is None or any(type(service.get(k)) is not int or service[k]!=p[k]
+                             for k in ('generation','tcb','frame_count','frame_number'))
+                or receipt.get('ticks',-1)<p['ack_ticks'] or receipt.get('epoch',-1)<p['ack_epoch']):
+            return False
+        if receipt['pc']==0x16DE2:
+            return (receipt.get('sp'),receipt.get('register'),receipt.get('value'))==(BODY_SP,0,p['frame_number']//1326)
+        return (receipt.get('sp'),receipt.get('register'))==(0x3C2E8,0) and receipt.get('value') in (2,0x8000)
+
+    def _rx_tail(self,pc,sp):
+        from .source0_timer import Source0TimerIRQ
+        self._attachment();self._structure();self._rx_configuration()
+        s=self.machine.board.source0_timer;c=self.machine.board.frame_clock
+        if type(s) is not Source0TimerIRQ or s.machine is not self.machine or s.kind!='mailbox-rx':return False
+        s._code();s._event();s._handler(c);s._context(pc,sp,0x03B76B43)
+        self._rx_copied_proof(1)
+        service=dict(kind=s.kind,generation=1,**{k:s.handler[k] for k in ('tcb','frame_count','frame_number')})
+        if pc==0x16BEE:
+            return sp==0x3C2E8 and s.inputs['last30'] and self._rx_tail_receipt(s.receipt,service)
+        cpu=self.machine.cpu;irq=self.machine.board.interrupts
+        if (pc!=0x16DE2 or sp!=BODY_SP or s.inputs['header']!=3 or s.inputs['last30']
+                or (cpu.reg(4),cpu.reg(6))!=(1,1)
+                or not irq.causes&(1<<19) or not irq.mask&(1<<19)):
+            return False
+        buffer=self._word(0x03166AD0)
+        if buffer not in (0x031667C8,0x0316694C):return False
+        count=self._byte(buffer)
+        if not 1<=count<=32:return False
+        record=buffer+4+12*(count-1)
+        return (self._byte(record),self._word(record+4),self._word(record+8))==(0,0x1576D,0)
+
+    def _rx_structure(self):
+        """Typed scalar grammar; never enter Source0 or reopen retired RAM."""
+        c=self.machine.board.frame_clock
+        phases=('idle','armed','due','receiving','copied','acknowledged','retired')
+        if (type(self.rx_phase) is not str or self.rx_phase not in phases
+                or not integer(self.rx_generation,high=1)
+                or not integer(self.rx_serviced,high=self.rx_generation)
+                or not integer(self.rx_cursor,high=2)
+                or type(self.rx_history) is not deque or self.rx_history.maxlen!=32
+                or len(self.rx_history)!=self.rx_serviced
+                or (self.rx_phase=='idle')!=(self.rx_generation==0)
+                or (self.rx_phase=='retired')!=(self.rx_serviced==1)
+                or (self.rx_trigger is not None)!=(self.rx_generation>self.rx_serviced)
+                or (self.rx_event is not None)!=(self.rx_phase in ('due','receiving','copied','acknowledged'))
+                or (self.rx_owner is not None)!=(self.rx_phase in ('receiving','copied','acknowledged'))
+                or self.rx_phase in ('idle','armed','due') and (self.rx_cursor or self.rx_receipt is not None)
+                or self.rx_phase=='receiving' and self.rx_cursor>1
+                or self.rx_phase in ('copied','acknowledged','retired') and self.rx_cursor!=2):
+            raise ValueError('Invalid independent A8 RX phase/counters')
+        if not self.rx_generation:return
+        if self.phase!='published' or self.published!=2 or self.sequence!=2 or self.ready_serviced!=1:
+            raise ValueError('A8 RX precedes native selector publication/ready ACK')
+        if self.rx_trigger is not None:
+            t=self.rx_trigger
+            if (type(t) is not dict or set(t)!=RX_TRIGGER_KEYS or any(not integer(v) for v in t.values())
+                    or (t['generation'],t['publication_sequence'],t['sequence'],t['selector'],t['registration'],t['callback'])!=
+                       (1,2,2,6,0x031697D0,0x03B4D261)
+                    or (t['arm_ticks'],t['arm_epoch'])!=(c.arm['ticks'],c.arm['epoch'])
+                    or not t['arm_ticks']<=t['ticks']<=c.last_ticks
+                    or not t['arm_epoch']<=t['epoch']<=c.last_epoch
+                    or t['epoch']>t['ticks'] or t['instruction_entries']>self.machine.instruction_entries
+                    or t['ticks']<self.ready_history[-1]['retired_ticks']
+                    or t['epoch']<self.ready_history[-1]['retired_epoch']):
+                raise ValueError('Invalid native outstanding-selector RX trigger')
+            if self.rx_event is not None:
+                e=self.rx_event
+                if (type(e) is not dict or set(e)!=RX_EVENT_KEYS or any(not integer(v) for v in e.values())
+                        or e['generation']!=1 or e['due_ticks']!=t['ticks']+1
+                        or e['due_frame']!=(e['due_ticks']-t['arm_ticks'])//1024
+                        or not e['due_ticks']<=e['observed_ticks']<=c.last_ticks
+                        or not t['epoch']<e['observed_epoch']<=c.last_epoch
+                        or e['observed_epoch']>e['observed_ticks']):
+                    raise ValueError('Invalid independent positive-epoch A8 receive event')
+        if self.rx_owner is not None:
+            o=self.rx_owner;e=self.rx_event
+            if (type(o) is not dict or set(o)!=RX_OWNER_KEYS or any(not integer(v) for v in o.values())
+                    or (o['generation'],o['sequence'])!=(1,2)
+                    or not 0x1A3C<=o['tcb']<0x26BC or (o['tcb']-0x1A3C)%0x40
+                    or o['stack_base']&3 or o['interrupted_sp']&3
+                    or o['frame_number']!=o['frame_count']%0x297000
+                    or o['frame_count']!=(o['first_ticks']-c.arm['ticks'])//1024
+                    or not e['observed_ticks']<=o['first_ticks']<=c.last_ticks
+                    or not e['observed_epoch']<=o['first_epoch']<=c.last_epoch
+                    or o['first_epoch']>o['first_ticks']
+                    or o['header']&1 or o['output']!=o['header']+14
+                    or not 0x03166E88<=o['header']<o['output']<o['output']+18<0x03167AC6
+                    or not 0<=o['header_reads']<=2 or o['control_reads'] not in (1,2)
+                    or self.rx_cursor and o['header_reads']!=2
+                    or self.rx_phase=='receiving' and o['control_reads']!=1
+                    or self.rx_phase!='acknowledged' and (o['ack_ticks'] or o['ack_epoch'])
+                    or self.rx_phase=='acknowledged' and (o['control_reads']!=2
+                        or not o['first_ticks']<=o['ack_ticks']<=c.last_ticks
+                        or not o['first_epoch']<=o['ack_epoch']<=c.last_epoch
+                        or o['ack_epoch']>o['ack_ticks'])):
+                raise ValueError('Invalid live A8 RX scalar owner/copy progression')
+        for r in self.rx_history:
+            if (type(r) is not dict or set(r)!=RX_HISTORY_KEYS
+                    or any(not integer(v) for k,v in r.items() if k!='packet')
+                    or type(r['packet']) is not tuple or any(type(v) is not int for v in r['packet'])
+                    or (r['generation'],r['sequence'],r['packet'],r['hardware_header'])!=(1,2,RX_PACKET,RX_HEADER)
+                    or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
+                    or r['stack_base']&3 or r['interrupted_sp']&3
+                    or r['frame_number']!=r['frame_count']%0x297000
+                    or r['frame_count']!=(r['first_ticks']-c.arm['ticks'])//1024
+                    or not self.ready_history[-1]['retired_ticks']<=r['trigger_ticks']<r['first_ticks']<=r['ack_ticks']<=r['retired_ticks']<=c.last_ticks
+                    or not self.ready_history[-1]['retired_epoch']<=r['trigger_epoch']<r['first_epoch']<=r['ack_epoch']<=r['retired_epoch']<=c.last_epoch
+                    or r['header']&1 or r['output']!=r['header']+14
+                    or not 0x03166E88<=r['header']<r['output']<r['output']+18<0x03167AC6):
+                raise ValueError('Invalid retired scalar A8 receive/ACK history')
+        if self.rx_serviced and (type(getattr(self.machine.board.source0_timer,'rx_acknowledged_generation',None)) is not int
+                or self.machine.board.source0_timer.rx_acknowledged_generation!=1):
+            raise ValueError('A8 retirement lacks independent Source0 RX ACK scalar')
+        r=self.rx_receipt
+        if self.rx_phase in ('receiving','copied','acknowledged','retired'):
+            if (type(r) is not dict or set(r)!=RECEIPT_KEYS|{'generation'}
+                    or any(not integer(v) for v in r.values()) or r['generation']!=1
+                    or r['post']!=r['pc']+2 or not 0<r['epoch']<=r['ticks']<=c.last_ticks
+                    or r['epoch']>c.last_epoch or r['instruction_entries']>self.machine.instruction_entries):
+                raise ValueError('Invalid native RX instruction receipt')
+            o=self.rx_owner if self.rx_owner is not None else self.rx_history[-1]
+            if r['stack_base']!=o['stack_base'] or r['ticks']<o['first_ticks'] or r['epoch']<o['first_epoch']:
+                raise ValueError('RX receipt differs from captured owner/chronology')
+            if self.rx_phase=='retired' and r['pc']!=RX_ACK:
+                raise ValueError('Retired RX retains only its original CONTROL ACK receipt')
+            expected=None
+            if r['pc']==RX_CONTROL_FIRST:
+                expected=(CONTROL,RX_CONTROL,0,0,BODY_SP,0x1C2AD)
+                if (self.rx_phase,self.rx_cursor,o['header_reads'],o['control_reads'])!=('receiving',0,0,1):
+                    raise ValueError('First RX CONTROL receipt has advanced state')
+            elif r['pc'] in RX_HEADER_PCS:
+                stage=RX_HEADER_PCS.index(r['pc']);expected=(HEADER,RX_HEADER,0,stage,RX_SP,0x16C87)
+                if (self.rx_phase,self.rx_cursor,o['header_reads'],o['control_reads'])!=('receiving',0,stage+1,1):
+                    raise ValueError('RX HEADER receipt differs from header progression')
+            elif r['pc']==READ_PC:
+                index=self.rx_cursor-1
+                if not 0<=index<2:raise ValueError('RX bank receipt lacks a word')
+                expected=(WINDOW+4*index,RX_PACKET[index],3,index,RX_SP,0x154BF)
+                if (self.rx_phase,o['header_reads'],o['control_reads'])!=(('copied' if index==1 else 'receiving'),2,1):
+                    raise ValueError('RX bank receipt differs from cursor/phase')
+            elif r['pc']==RX_CONTROL_SECOND:
+                expected=(CONTROL,RX_CONTROL,0,1,BODY_SP,0x154BF)
+                if (self.rx_phase,o['control_reads'])!=('copied',2):raise ValueError('Second RX CONTROL receipt progression')
+            elif r['pc']==RX_ACK:
+                expected=(CONTROL,1,0,0,BODY_SP,0x154BF)
+                if self.rx_phase not in ('acknowledged','retired'):raise ValueError('RX ACK receipt precedes ACK')
+            if expected is None or tuple(r[k] for k in ('address','value','register','index','sp','lr'))!=expected:
+                raise ValueError('RX receipt differs from original instruction/value/phase')
+
+    def _validate_rx(self):
+        if self.rx_phase in ('idle','retired'):return
+        self._rx_configuration()
+        if self.rx_owner is None:
+            self._rx_request();return
+        s=self.machine.board.source0_timer;c=self.machine.board.frame_clock;o=self.rx_owner
+        # The outer IRQ owner survives;15450's PUSH words do not survive POP.
+        s._structure();s._code();s._event();s._handler(c)
+        if (s.kind!='mailbox-rx' or s.rx_generation!=1
+                or any(o[k]!=s.handler[k] for k in RX_HANDLER_KEYS)):
+            self._fail('active RX lost its fresh Source0 owner')
+        cpu=self.machine.cpu;pc=cpu.reg(15);r=self.rx_receipt
+        recent=r is not None and self.machine.instruction_entries<=r['instruction_entries']+1
+        if recent and pc==r['pc']:self._fail('unretired accepted RX callback')
+        if recent and pc==r['post']:
+            if (cpu.cpsr&0x3F!=0x33 or (cpu.reg(13),cpu.reg(14),cpu.reg(10))!=(r['sp'],r['lr'],r['stack_base'])
+                    or cpu.reg(r['register'])!=r['value']):
+                self._fail('original RX access result/store has not retired')
+        if pc in RX_HEADER_PCS or pc==READ_PC and cpu.reg(14)==0x154BF:
+            s._context(pc,RX_SP,0x16C87 if pc in RX_HEADER_PCS else 0x154BF)
+            if self._word(RX_SP+0x14)!=0x16C87:self._fail('live original15450 return changed')
+        # The final LDRH is captured before its following STRH; do not demand
+        # completed native payload/header stores at that archive boundary.
+        if self.rx_phase=='copied' and o['control_reads']==2:self._rx_verify_copied()
+
     def _ready_structure(self):
         c=self.machine.board.frame_clock
         if (not integer(self.ready_generation,high=1) or not integer(self.ready_serviced,high=self.ready_generation)
@@ -501,7 +936,8 @@ class DspMailbox:
 
     def _structure(self):
         fields={'machine','phase','owner','staged','read_cursor','header','control','sequence','published','history','receipt',
-                'ready_generation','ready_serviced','ready_trigger','ready_event','ready_history'}
+                'ready_generation','ready_serviced','ready_trigger','ready_event','ready_history',
+                'rx_generation','rx_serviced','rx_phase','rx_trigger','rx_event','rx_owner','rx_cursor','rx_receipt','rx_history'}
         if (set(vars(self))!=fields or type(self.phase) is not str
                 or self.phase not in ('idle','staging','staged','readback','header','published')
                 or type(self.staged) is not dict or not integer(self.published,high=2)
@@ -598,10 +1034,12 @@ class DspMailbox:
                 raise ValueError('Mailbox strobe receipt differs from publication')
         elif self.phase!='idle':raise ValueError('Mailbox work lacks native instruction receipt')
         self._ready_structure()
+        self._rx_structure()
 
     def validate_state(self):
         try:
             self._attachment();self._lease();self._structure()
+            self._validate_rx()
             if self.phase=='idle':return
             self._configuration()
             if self.ready_trigger is not None:self._trigger_retired()
@@ -644,12 +1082,15 @@ class DspMailbox:
     def summary(self):
         return dict(policy=POLICY,enabled=getattr(self.machine.profile,'virtual_dsp_mailbox',False),
             phase=self.phase,staged=dict(self.staged),read_cursor=self.read_cursor,header=self.header,
-            control=self.control,sequence=self.sequence,published=self.published,completed=0,replies=0,
+            control=self.control,sequence=self.sequence,published=self.published,completed=0,replies=self.rx_serviced,
             history=deepcopy(list(self.history)),resource_request=None if not self.published else PACKET[1:],
             ready_generation=self.ready_generation,ready_serviced=self.ready_serviced,
             ready_trigger=deepcopy(self.ready_trigger),ready_event=deepcopy(self.ready_event),
             ready_history=deepcopy(list(self.ready_history)),
-            scope='original045D TX then one positive-epoch selector TXready; native012B/027C drain/readback/header/strobe; no DSP execution/completion/RX')
+            rx_generation=self.rx_generation,rx_serviced=self.rx_serviced,rx_phase=self.rx_phase,
+            rx_cursor=self.rx_cursor,rx_trigger=deepcopy(self.rx_trigger),rx_event=deepcopy(self.rx_event),
+            rx_owner=deepcopy(self.rx_owner),rx_history=deepcopy(list(self.rx_history)),
+            scope='original045D TX and selector TXready; one explicit virtual02A8/0006 reply through native RX copy/ACK; physical DSP execution UNKNOWN')
 
     def _trace(self,event,**fields):
         c=self.machine.board.frame_clock

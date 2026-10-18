@@ -1,0 +1,140 @@
+"""Declared pre-RX mailbox schema; no runtime checkpoint or guest is repaired.
+
+The positive cases project only pristine RX defaults from real current saves.
+Full existing state, CPU, RAM and blobs remain unchanged under normal loading.
+The new RX policy may arm later only through its separate native/epoch proof.
+"""
+from copy import deepcopy
+from hashlib import sha256
+import json
+import zipfile
+
+import pytest
+
+from ot756 import state
+from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph,
+                                export_context, load_state, save_state)
+from test_ot756_machine import firmware  # noqa:F401
+from test_ot756_rom_library import controlled_library  # noqa:F401
+from test_ot756_queued_timer_mixed_ack import mixed_retirements
+
+DSP='ot756.dsp_mailbox.DspMailbox'
+SOURCE0='ot756.source0_timer.Source0TimerIRQ'
+
+
+def object_node(graph,cls):
+    found=[n for n in graph['nodes'] if n.get('cls')==cls]
+    assert len(found)==1
+    return found[0]
+
+
+def remove_pristine_rx(graph):
+    """Controlled old-schema fixture projection, never a production migration."""
+    nodes=graph['nodes'];dsp=object_node(graph,DSP)['attrs'];source=object_node(graph,SOURCE0)['attrs']
+    assert all(type(dsp[k]) is int and dsp[k]==0 for k in ('rx_generation','rx_serviced','rx_cursor'))
+    assert dsp['rx_phase']=='idle'
+    assert all(dsp[k] is None for k in ('rx_trigger','rx_event','rx_owner','rx_receipt'))
+    assert all(type(source[k]) is int and source[k]==0 for k in state._SOURCE0_RX_FIELDS)
+    removed=dsp['rx_history']['ref'];node=nodes[removed]
+    assert node==dict(kind='deque',path=[['attr','board'],['attr','dsp_mailbox'],['attr','rx_history']],maxlen=32,items=[])
+    for key in state._DSP_RX_FIELDS:del dsp[key]
+    for key in state._SOURCE0_RX_FIELDS:del source[key]
+    nodes.pop(removed)
+    def renumber(value):
+        if type(value)is dict:
+            if set(value)=={'ref'}:
+                assert value['ref']!=removed
+                if value['ref']>removed:value['ref']-=1
+            else:
+                for item in value.values():renumber(item)
+        elif type(value)is list:
+            for item in value:renumber(item)
+    renumber(graph)
+
+
+def capture(machine,path):
+    save_state(machine,path)
+    with zipfile.ZipFile(path) as z:
+        return json.loads(z.read('manifest.json')),{n:z.read(n) for n in z.namelist() if n!='manifest.json'}
+
+
+def write_fixture(path,manifest,blobs):
+    with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr('manifest.json',_json(manifest))
+        for name,data in blobs.items():z.writestr(name,data)
+
+
+def protected(machine):
+    encoder=StateGraph(state);graph=encoder.capture(machine)
+    return (export_context(machine.cpu.save(),machine.cpu),
+        deepcopy({key:getattr(machine.cpu,key) for key in CPU_FIELDS}),graph,
+        {name:sha256(blob).hexdigest() for name,blob in encoder.blobs.items()},
+        tuple((r.snapshot(),sha256(machine.read(r.base,r.size)).hexdigest()) for r in machine.memory.descriptors))
+
+
+@pytest.mark.parametrize('mixed',(False,True),ids=('pristine','real-queued-and-deadline-retirements'))
+def test_pre_rx_pair_loads_as_replacement_with_zero_rx_and_all_state_preserved(controlled_library,tmp_path,mixed):
+    machine=mixed_retirements(controlled_library) if mixed else controlled_library
+    manifest,blobs=capture(machine,tmp_path/'current.ppst')
+    remove_pristine_rx(manifest['graph'])
+    old=state.configuration_variants(machine)[4]
+    assert all(old[k]==v for k,v in state._MAILBOX_CURRENT_POLICIES.items())
+    manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
+    path=tmp_path/'CONTROLLED-pre-rx.ppst';write_fixture(path,manifest,blobs)
+    before=protected(machine);replacement=load_state(machine,path)
+    assert replacement is not machine and protected(replacement)==before and protected(machine)==before
+    box=replacement.board.dsp_mailbox;source=replacement.board.source0_timer
+    assert box.rx_phase=='idle' and box.rx_history.maxlen==32 and not box.rx_history
+    assert all(type(getattr(box,k)) is int and getattr(box,k)==0 for k in ('rx_generation','rx_serviced','rx_cursor'))
+    assert all(getattr(box,k) is None for k in ('rx_trigger','rx_event','rx_owner','rx_receipt'))
+    assert all(getattr(source,k)==0 for k in state._SOURCE0_RX_FIELDS)
+    assert box.rx_history is not box.history and box.rx_history is not box.ready_history
+    current=tmp_path/'normal-current-resave.ppst';saved=save_state(replacement,current)
+    assert saved['identity']==_identity(replacement,state)
+    assert protected(load_state(replacement,current))==before
+
+
+@pytest.mark.parametrize('changed',('current-missing','old-has-rx','foreign-pair','old-hidden-container',
+    'current-history-alias','old-machine-backref','unfinished-host-work'))
+def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_library,tmp_path,monkeypatch,changed):
+    machine=controlled_library;manifest,blobs=capture(machine,tmp_path/'current.ppst')
+    graph=manifest['graph'];dsp=object_node(graph,DSP)['attrs'];source=object_node(graph,SOURCE0)['attrs']
+    old=state.configuration_variants(machine)[4]
+    if changed=='current-missing':
+        remove_pristine_rx(graph)
+    elif changed=='current-history-alias':
+        dsp['ready_history']=deepcopy(dsp['rx_history'])
+    else:
+        if changed=='old-has-rx':
+            # A pre-RX identity cannot carry even a well-typed RX attribute.
+            remove_pristine_rx(graph);object_node(graph,DSP)['attrs']['rx_cursor']=0
+        elif changed=='old-hidden-container':
+            # An orphan/default-looking RX container is also not old schema.
+            orphan=deepcopy(graph['nodes'][dsp['rx_history']['ref']])
+            remove_pristine_rx(graph);graph['nodes'].append(orphan)
+        else:
+            remove_pristine_rx(graph)
+        if changed=='foreign-pair':
+            old=dict(old);old['source0_timer_policy']=state.configuration(machine)['source0_timer_policy']
+            monkeypatch.setattr(state,'construct',lambda *args:pytest.fail('foreign policy constructed'))
+        elif changed=='old-machine-backref':
+            object_node(graph,DSP)['attrs']['machine']=deepcopy(object_node(graph,'ot756.machine.OT756Machine')['attrs']['board'])
+        elif changed=='unfinished-host-work':
+            object_node(graph,'ot756.machine.OT756Machine')['attrs']['device_transaction']=True
+        manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
+    path=tmp_path/'CONTROLLED-invalid-rx-schema.ppst';write_fixture(path,manifest,blobs)
+    before=protected(machine)
+    with pytest.raises(ValueError):load_state(machine,path)
+    assert protected(machine)==before
+
+
+def test_legacy_variant_catalog_preserves_only_the_five_declared_compositions(controlled_library):
+    machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
+    assert len(configs)==5 and len({_json(c) for c in configs})==5
+    preceding=dict(current);preceding.update(state._MAILBOX_CURRENT_POLICIES)
+    old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
+    precard=dict(preceding);del precard['card_channel_config_policy']
+    old_precard=dict(precard);old_precard.update(state._MAILBOX_OLD_POLICIES)
+    four=dict(preceding);four['card_channel_config_policy']='ot756-native-card-channel-stored-bank-v1'
+    assert configs==(old,precard,old_precard,four,preceding)
+    assert current==state.configuration(machine)

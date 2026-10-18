@@ -400,3 +400,141 @@ No-SIM/Home/new LCD pixels, physical DSP timing and complete boot remain unprove
 pre-DSP checkpoint through the normal loader. New progress archives preserve
 the native publication, retired timer history and the complete guest state;
 they are not NOR-only persistence tests. Full regression is still deferred.
+
+## Native NOR exclusion wait and A8 reply evidence
+
+**CONFIRMED — binary and restored original-reset continuation:** native023
+reaches81586Q but remains in copied NOR code at0003C5AE..3C5B4, polling
+005038=1 before the original40/data programming sequence. This is a RAM
+exclusion loop, not slow NOR command emulation. The original source is
+02FFF9DA/raw7FF9DA. Its task is1DFC, declared stack0314DB38+3E8, entryB6EFBD.
+
+Original B4D218 sets bit0 through B47C2C, takes frame-power8, saves callback
+at0316979C+28 and sends027C with selector/status FF06. Original B4D2A0
+registers A8 with B4D261. Parser B4D260 consumes the second halfword's
+low-byte selector/high-byte status, releases frame-power8, clears bit0 through
+the original setter, marks availability+33 and invokes the saved callback.
+No host write to5038 or callback invocation is justified by this evidence.
+The interpretation as a DSP exclusion/grant protocol is **STRONG INFERENCE**;
+physical DSP implementation, success values and latency remain UNKNOWN.
+
+The earlier prospective r2 report's unpublished-request/no-observed-wait
+limitations are superseded by the accepted selector TX and this native wait.
+Immutable native013→023 comparison retains publication2, ready retirement,
+selector6, availability0, callbackB4D02B, A8 registration and empty TX/RX queues.
+The original045D resource completion already retired at producer/consumer1/1;
+there is no evidence for another resource ACK or an A1 reply here.
+
+**Correction — binary and checkpoint:** all eight031699C4 filter words are
+zero. That filter belongs to the separate selected-forwarding path, not raw
+1568C→1D348→1C3BC→CC8FE4→B4D35C→native task1007 dispatch. It must not be
+required or host-set for raw A8 reception. The older r2 filter prerequisite
+is preserved as superseded investigation history, not a runtime requirement.
+Bounded comparison reports are `native013-023-mailbox-wait-comparison.json`
+(SHA-256 acdd7eb855fb55fe4783ad7c866ccbc5ab5dc4fcfa4e6f915e9660c115d8231f)
+and `native023-immutable-progress-nor-exclusion-review.json`
+(SHA-2568f45fe9c3cdb6a5ae67462f55e362ef309f13e2d50301cb552410a0e65e5b919),
+under ignored model timer-routes/host-performance respectively.
+
+## One bounded native A8 receive transaction
+
+The opt-in mailbox v3 policy is
+`ot756-native-resource-selector-and-a8-rx-mailbox-v3`; Source0 uses
+`ot756-owned-timers-mailbox-tx-rx-source0-status-frame-v5`.
+This adds one explicitly virtual response to the already observed
+027C/FF06 request. It does not execute or recover the separate DSP firmware.
+The reply is the two-halfword packet02A8/0006: matching selector6 with status0.
+Success0 is a consuming-code-compatible **virtual policy**, not recovered
+physical status, SIM presence, radio readiness or a GUI result.
+
+Arming requires the exact image/original and copied code, retired TX2/ready1,
+outstanding5038=1/status0/selector6/availability0, saved callbackB4D02B and
+native A8 registrationB4D261. No expired producer frame or opcode-filter bit
+is consulted. The response becomes due only in a later positive tick/epoch;
+old checkpoints do not receive a packet during loading. Source0 alone owns
+IRQ0 and exposes status2 for this independent receive generation.
+
+The original155C0 header allocation,15450 sequence increment, B5D20C bank
+loads/STRHs and header+C/pointer stores execute. Both header reads return
+the frozen0202 while firmware advances its sequence2→3. The separate virtual
+CONTROL value0201 means available low byte and pending bit9. Original16C94
+acknowledges that bit with1, after all native copies/stores are verified.
+Only this RX cause deasserts; retained other causes survive. Final8000 requires
+that ACK and original body/deferred tail. It can follow ACK in the same epoch;
+older timer/TX services retain their own positive-epoch rule. No application
+callback, message, task, ring cursor or5038 write is performed by the host.
+
+Nine independent DSP receive fields and three Source0 counters are saved,
+including partially read native packets and exact access receipts. After ACK,
+validation uses the accepted scalar copy receipt;15450's popped frame is no
+longer leased. Current archives must contain the complete dedicated RX schema.
+The four earlier historical compositions retain their exact identities/order;
+an exact fifth pre-RX v2/v4 composition permits normal replacement restore
+with constructor-pristine zero/None/empty RX defaults. Foreign, missing, aliased
+or hidden receive data is rejected before live state adoption. No guest or
+archive bytes are repaired. The saved profile and its timing are unchanged.
+
+### Controlled checks and native continuation
+
+The14 receive checks execute original registration/request, retained real TX
+publication, RX/ACK/tail and eight save/returned-replacement boundaries.
+The parser check separately executes native receive-ring copy and registered
+A8 dispatch, stopping before its saved application callback. Outer task/IRQ
+prerequisites remain explicitly synthetic. Initial fixture failures are
+preserved:001 expected an unrelated mask bit;002 omitted native callbackslot1
+initialization and entered the original fatal logger. The corrected fixture
+executes original B46746(1), installing firmware's defaultB46805. No timestamp
+endpoint was widened to hide that logger. Selection003 passes14/0/0/0 in
+19.33 console/20.1726004 host seconds; the separate state selection passes
+10/0/0/0 in20.89/22.6145643 seconds. These are overlapping with later checks,
+not a full regression result.
+
+The final affected-unit selection passes **161/0/0/0** in161.02 console /
+161.8259330 host seconds, at fingerprint
+`cb415657ff42ee3e69d069d62b2c527c6e01d84542b454c57c8bc23b21127a11`.
+ReportSHA `fc72c9dc377543d9030010e858d9a78a43741dcbdfb2603fc8c5166ad18cbadc`.
+It includes14 RX,10 new state,31 TXready,37 Source0,26 prior mailbox,9 tail,
+2 mixed ACK and32 historical mailbox/card state checks. With external
+`OT756_FIRMWARE` configured, the exact selected pytest arguments are:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler `
+  tests/test_ot756_dsp_mailbox_rx.py tests/test_ot756_mailbox_rx_state.py `
+  tests/test_ot756_dsp_mailbox_txready.py tests/test_ot756_source0_timer.py `
+  tests/test_ot756_dsp_mailbox.py tests/test_ot756_dsp_mailbox_tail.py `
+  tests/test_ot756_queued_timer_mixed_ack.py tests/test_ot756_mailbox_legacy_state.py `
+  tests/test_ot756_card_channel_state.py tests/test_ot756_card_channel_five_register_state.py `
+  --junitxml=artifacts/shared/ot756-port/mailbox-a8-rx-retained-focused-004.xml -q
+```
+
+Use a fresh report filename when repeating a check. Current production source
+hashes equal the earlier state10/native024/025 tree; only the new RX fixture's
+missing native callback initializer changed between those fingerprints. Full
+repository regression, existing-device native regression and packaging are
+NOT_RUN in this batch, explicitly user-deferred where applicable.
+
+**CONFIRMED — restored original-reset run:** native024 normally loads
+023/progress0010 and services RX through the original IRQ, raw transport,
+deferred work and task1007 registered parser. The passive observer records
+B4D260 with5038=1, B47C46 immediately after its original STRB with5038=0,
+then B4D296 with availability1. Source0 retains one RX service, first2/final8000;
+TX2 is unchanged. This establishes the native clearing path, beyond a fixture.
+It does not establish a completed NOR program, No-SIM or Home.
+
+Whole024 remains **FAIL1** at the next native task1007 selector RMW,
+B725EE/LRB725E1/SP0314C180/R100314BC28/CPSR40000033. The native A8 callback
+requeues a second027C/FF06 request; its fresh two-word queue has different
+ownership from the earlier012B/027C batch. Supporting that transaction is
+separate work, not permission to reuse the first trigger or mark boot passed.
+Independent closure reviewSHA
+`87d21371cede5cd96afc0cb760064a493f940bd9b2e2b82607079cbbaf538f83`
+records34 passed integrity checks, +11Q/+6205 entries/+352 ticks/+1IRQ,
+unchanged logo20480 cells, no observer error and no host guest/time writes.
+
+Ordinary025 saves ten closer budget states, ending81596Q/35055044 entries/
+2611072 ticks. Latest `first-boot-mailbox-a8-progress-025/progress-0010.ppst`
+SHA-256 is `ea353b83ee57148425eac43740e4d01fa3f28f584d1679e080bc928e4c65a03b`;
+sidecarSHA `f3d8f8af9d2d76e829ebb7985971ab91d8ed7d57d2fc03dd3555879756d62328`.
+Its whole result is **BUDGET_EXHAUSTED2**, not a boot pass. Read-only026 normally
+restores that state and preserves the next guard failure while capturing its
+fresh frame/queue. No-SIM/Home/new LCD pixels and SIM insertion remain unobserved.

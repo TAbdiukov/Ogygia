@@ -147,3 +147,28 @@ serialized receipts reject. Ten focused controls include full-state replacement
 loads/resaves and malformed/current/foreign rejection; see the122-check result
 in [card-channel](card-channel.md#native-no-byte-cleanup). Probe034 actually loads
 033's unmodified v1 state through this path and advances its native cleanup.
+
+## First native A8 receive and the pre-RX composition
+
+Mailbox v3/Source0 v5 add explicit receive state while preserving the same
+profile, CPU, backing and adapter version2. All four older identity variants
+retain their exact position and contents; a fifth admits exactly the former
+v2/v4 mailbox pair with the current five-register card bank. Its old schema
+must omit all9 DSP/3 Source0 RX fields and all hidden RX containers. Only
+constructor-pristine zero/None/empty defaults survive in the new replacement.
+No event, packet, CPU/RAM/NOR write or time advance occurs during loading.
+Current identities must explicitly serialize dedicated RX history and every
+field; missing/aliased/foreign data rejects before adoption.
+
+Native024 normally restores023/progress0010 through this path. Later positive
+epochs arm/deliver the bounded reply, native IRQ/copy/ACK/deferred work runs,
+and the registered parser clears5038. Ordinary025 saves that progressed guest;
+026 normally restores025/progress0010 before preserving the next selector guard.
+Those archives are complete diagnostic state, not durable-settings NOR-only
+restart evidence. No-SIM/Home/new pixels and insertion remain unobserved.
+
+The current focused161 selection covers new10 compatibility cases and all32
+older mailbox/card state checks alongside transport/timer cases. Full CPU,
+graph/blob/backing comparisons and rejection assertions are retained. Its
+command, fingerprint, native evidence and historical failures are recorded in
+[DSP mailbox evidence](dsp-mailbox.md#controlled-checks-and-native-continuation).

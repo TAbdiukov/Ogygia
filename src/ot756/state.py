@@ -139,6 +139,12 @@ _MAILBOX_OLD_POLICIES={
 _MAILBOX_CURRENT_POLICIES={
     'dsp_mailbox_policy':'ot756-native-resource-and-selector-txready-mailbox-v2',
     'source0_timer_policy':'ot756-owned-timers-mailbox-ready-source0-status-frame-v4'}
+_MAILBOX_RX_POLICIES={
+    'dsp_mailbox_policy':'ot756-native-resource-selector-and-a8-rx-mailbox-v3',
+    'source0_timer_policy':'ot756-owned-timers-mailbox-tx-rx-source0-status-frame-v5'}
+_DSP_RX_FIELDS={'rx_generation','rx_serviced','rx_phase','rx_trigger','rx_event','rx_owner',
+                'rx_cursor','rx_receipt','rx_history'}
+_SOURCE0_RX_FIELDS={'rx_generation','rx_serviced','rx_acknowledged_generation'}
 _DSP_OLD_FIELDS={'machine','phase','owner','staged','read_cursor','header','control',
                  'sequence','published','history','receipt'}
 _DSP_ADDED_FIELDS={'ready_generation','ready_serviced','ready_trigger','ready_event','ready_history'}
@@ -149,20 +155,23 @@ _SOURCE0_ADDED_FIELDS={'mailbox_generation','mailbox_serviced','mailbox_acknowle
 
 
 def configuration_variants(machine):
-    """Existing three compositions plus one exact old four-register bank."""
+    """Preserve the four exact pre-RX compositions, plus their current bank."""
     current=configuration(machine)
-    if any(current.get(k)!=v for k,v in _MAILBOX_CURRENT_POLICIES.items()):return ()
-    legacy=dict(current);legacy.update(_MAILBOX_OLD_POLICIES)
-    pre_card = dict(current)
+    if any(current.get(k)!=v for k,v in _MAILBOX_RX_POLICIES.items()):return ()
+    # Historical card projections existed only with the preceding mailbox pair.
+    # Do not synthesize additional RX/pre-card/old-four combinations.
+    preceding=dict(current);preceding.update(_MAILBOX_CURRENT_POLICIES)
+    legacy=dict(preceding);legacy.update(_MAILBOX_OLD_POLICIES)
+    pre_card = dict(preceding)
     del pre_card['card_channel_config_policy']
     pre_card_legacy = dict(pre_card)
     pre_card_legacy.update(_MAILBOX_OLD_POLICIES)
-    old_four = dict(current)
+    old_four = dict(preceding)
     old_four['card_channel_config_policy'] = 'ot756-native-card-channel-stored-bank-v1'
-    return (legacy, pre_card, pre_card_legacy, old_four)
+    return (legacy, pre_card, pre_card_legacy, old_four, preceding)
 
 
-def _mailbox_saved_schema(manifest,*,legacy):
+def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False):
     """Check old missing fields before remap; full runtime validators follow."""
     graph=manifest.get('graph')
     if (type(graph) is not dict or set(graph)!={'root','nodes'} or type(graph['nodes']) is not list
@@ -182,6 +191,12 @@ def _mailbox_saved_schema(manifest,*,legacy):
                 or sum(x.get('path')==path for x in nodes)!=1):
             raise ValueError('OT756 mailbox state has foreign or aliased object ownership')
         return n['attrs']
+    def references(value,index):
+        if type(value) is dict:
+            if set(value)=={'ref'}:return int(type(value['ref']) is int and value['ref']==index)
+            return sum(references(v,index) for v in value.values())
+        if type(value) is list:return sum(references(v,index) for v in value)
+        return 0
     root=ref(graph['root']);machine=obj(root,'ot756.machine.OT756Machine',[])
     board=obj(ref(machine.get('board')),'ot756.board.Board',[['attr','board']])
     if ref(board.get('machine'))!=root:raise ValueError('OT756 saved Board has a foreign machine')
@@ -189,23 +204,43 @@ def _mailbox_saved_schema(manifest,*,legacy):
     s0_path=[['attr','board'],['attr','source0_timer']]
     dsp=obj(ref(board.get('dsp_mailbox')),'ot756.dsp_mailbox.DspMailbox',dsp_path)
     source=obj(ref(board.get('source0_timer')),'ot756.source0_timer.Source0TimerIRQ',s0_path)
-    if (set(dsp)!=(_DSP_OLD_FIELDS if legacy else _DSP_OLD_FIELDS|_DSP_ADDED_FIELDS)
-            or set(source)!=(_SOURCE0_OLD_FIELDS if legacy else _SOURCE0_OLD_FIELDS|_SOURCE0_ADDED_FIELDS)
+    dsp_fields=_DSP_OLD_FIELDS if legacy else _DSP_OLD_FIELDS|_DSP_ADDED_FIELDS
+    source_fields=_SOURCE0_OLD_FIELDS if legacy else _SOURCE0_OLD_FIELDS|_SOURCE0_ADDED_FIELDS
+    if not legacy and not pre_rx:
+        dsp_fields=dsp_fields|_DSP_RX_FIELDS
+        source_fields=source_fields|_SOURCE0_RX_FIELDS
+    if (set(dsp)!=dsp_fields or set(source)!=source_fields
             or ref(dsp.get('machine'))!=root or ref(source.get('machine'))!=root):
         raise ValueError('OT756 mailbox policy and serialized component fields disagree')
-    if not legacy:return
+    # New identities must never fill an omitted RX attribute from defaults.
+    # Old identities must not hide serialized RX containers as orphan nodes.
+    for path,fields in ((dsp_path,_DSP_RX_FIELDS),(s0_path,_SOURCE0_RX_FIELDS)):
+        if legacy or pre_rx:
+            if any(type(n.get('path')) is list and len(n['path'])>len(path)
+                   and n['path'][:len(path)]==path
+                   and n['path'][len(path)] in [['attr',field] for field in fields]
+                   for n in nodes):
+                raise ValueError('Pre-RX OT756 graph contains hidden RX data')
+    if not legacy:
+        if pre_rx:
+            if machine.get('pending') is not None or machine.get('device_transaction') is not None:
+                raise ValueError('Pre-RX compatibility requires a completed core/bus boundary')
+        else:
+            index=ref(dsp['rx_history']);n=nodes[index]
+            expected_path=dsp_path+[['attr','rx_history']]
+            if (set(n)!={'kind','path','items','maxlen'} or n['kind']!='deque'
+                    or n['path']!=expected_path or type(n['maxlen']) is not int or n['maxlen']!=32
+                    or type(n['items']) is not list
+                    or sum(x.get('path')==expected_path for x in nodes)!=1
+                    or sum(references(x.get('attrs',x.get('items')),index) for x in nodes)!=1):
+                raise ValueError('Current OT756 RX history must be explicit, dedicated and correctly typed')
+        return
     if (machine.get('pending') is not None or machine.get('device_transaction') is not None
             or dsp['phase']!='idle' or any(dsp[k] is not None for k in ('owner','header','control','receipt'))
             or any(type(dsp[k]) is not int or dsp[k]!=0 for k in ('read_cursor','sequence','published'))
             or source['phase']!='idle'
             or any(source[k] is not None for k in ('kind','event','handler','inputs','ack','counter_program'))):
         raise ValueError('Legacy OT756 mailbox compatibility requires inactive DSP and source0')
-    def references(value,index):
-        if type(value) is dict:
-            if set(value)=={'ref'}:return int(type(value['ref']) is int and value['ref']==index)
-            return sum(references(v,index) for v in value.values())
-        if type(value) is list:return sum(references(v,index) for v in value)
-        return 0
     for field,kind in (('staged','dict'),('history','deque')):
         index=ref(dsp[field]);node=nodes[index]
         expected=dict(kind=kind,path=dsp_path+[['attr',field]],items=[])
@@ -219,6 +254,25 @@ def _mailbox_saved_schema(manifest,*,legacy):
     # retained only because the exact legacy schema excludes all of them.
 
 
+def _mailbox_pristine_rx_defaults(machine):
+    """Old omitted attributes retain only independent constructor-zero state."""
+    from .dsp_mailbox import DspMailbox
+    from .source0_timer import Source0TimerIRQ
+    box=machine.board.dsp_mailbox;source=machine.board.source0_timer
+    if (type(box) is not DspMailbox or box.machine is not machine
+            or type(source) is not Source0TimerIRQ or source.machine is not machine
+            or set(vars(box))!=_DSP_OLD_FIELDS|_DSP_ADDED_FIELDS|_DSP_RX_FIELDS
+            or set(vars(source))!=_SOURCE0_OLD_FIELDS|_SOURCE0_ADDED_FIELDS|_SOURCE0_RX_FIELDS|{'firmware'}
+            or any(type(getattr(box,k)) is not int or getattr(box,k)!=0
+                   for k in ('rx_generation','rx_serviced','rx_cursor'))
+            or type(box.rx_phase) is not str or box.rx_phase!='idle'
+            or any(getattr(box,k) is not None for k in ('rx_trigger','rx_event','rx_owner','rx_receipt'))
+            or type(box.rx_history) is not deque or box.rx_history.maxlen!=32 or box.rx_history
+            or box.rx_history is box.history or box.rx_history is box.ready_history
+            or any(type(getattr(source,k)) is not int or getattr(source,k)!=0 for k in _SOURCE0_RX_FIELDS)):
+        raise ValueError('Pre-RX OT756 compatibility requires pristine constructor RX state')
+
+
 def _mailbox_prepare_schema(machine,manifest):
     from hashlib import sha256
     from phoneemu.savestates import _json
@@ -227,7 +281,10 @@ def _mailbox_prepare_schema(machine,manifest):
                     if saved == sha256(_json(c)).hexdigest()), None)
     if matched is None:raise ValueError('Unrecognized OT756 saved component configuration')
     legacy = all(matched.get(k) == v for k, v in _MAILBOX_OLD_POLICIES.items())
-    _mailbox_saved_schema(manifest,legacy=legacy)
+    pre_rx = all(matched.get(k) == v for k, v in _MAILBOX_CURRENT_POLICIES.items())
+    _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx)
+    if legacy or pre_rx:
+        _mailbox_pristine_rx_defaults(machine)
     old_four = matched.get('card_channel_config_policy') == 'ot756-native-card-channel-stored-bank-v1'
     _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched, old_four=old_four)
     if old_four:

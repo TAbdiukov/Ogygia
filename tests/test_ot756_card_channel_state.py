@@ -16,6 +16,7 @@ from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph,
                                 export_context, load_state, save_state)
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
+from test_ot756_mailbox_rx_state import remove_pristine_rx
 from test_ot756_aux_serial_config import seed, stop
 
 
@@ -82,9 +83,10 @@ def write_fixture(path, manifest, blobs):
 
 
 def pre_card_identity(machine, manifest):
+    remove_pristine_rx(manifest['graph'])
     config = state.configuration_variants(machine)[1]
     assert CARD_KEY not in config
-    assert all(config[k] == state.configuration(machine)[k] for k in state._MAILBOX_CURRENT_POLICIES)
+    assert all(config[k] == value for k, value in state._MAILBOX_CURRENT_POLICIES.items())
     manifest['identity']['configuration_sha256'] = sha256(_json(config)).hexdigest()
 
 

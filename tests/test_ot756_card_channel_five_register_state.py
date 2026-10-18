@@ -14,6 +14,7 @@ from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph,
                                 export_context, load_state, save_state)
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
+from test_ot756_mailbox_rx_state import remove_pristine_rx
 from test_ot756_aux_serial_config import seed, stop as stop_aux
 from test_ot756_card_channel_config import enter, stop, RETURN
 from test_ot756_card_channel_state import capture, write_fixture, object_node
@@ -44,8 +45,9 @@ def protected(machine):
 
 def old_four_identity(machine, manifest):
     configs = state.configuration_variants(machine)
-    assert len(configs) == 4 and configs[3][KEY] == OLD
-    assert all(configs[3][k] == state.configuration(machine)[k] for k in state._MAILBOX_CURRENT_POLICIES)
+    assert len(configs) == 5 and configs[3][KEY] == OLD
+    assert all(configs[3][k] == value for k, value in state._MAILBOX_CURRENT_POLICIES.items())
+    remove_pristine_rx(manifest['graph'])
     manifest['identity']['configuration_sha256'] = sha256(_json(configs[3])).hexdigest()
 
 
