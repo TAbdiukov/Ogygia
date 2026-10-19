@@ -78,9 +78,9 @@
     {
       "name": "OT756 host keypad and numpad arrangement with polling contacts",
       "confidence": "TENTATIVE",
-      "evidence_kind": "USER_LAYOUT; ORIGINAL_MANUAL; ORIGINAL_BINARY_MATRIX_AND_ROUTING; SOURCE_ONLY",
+      "evidence_kind": "USER_LAYOUT; ORIGINAL_MANUAL; ORIGINAL_BINARY_MATRIX_AND_ROUTING; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement, with an empty center cell between Accept/Deny. Physical wiring remains inferred. New window/input/lifecycle code NOT_RUN by user request; no keypad IRQ or native menu admission claim. SIM/audio/AT/typing remain unavailable.",
+      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement, with an empty center cell between Accept/Deny. Physical wiring remains inferred. Eighteen host-only checks pass; native keypad IRQ/menu admission and windowed reset/save/load remain unverified. SIM/audio/AT/typing remain unavailable. Full-suite and affected-test results are recorded in the guide.",
       "implementation": "src/ot756/window.py:OT756Window",
       "evidence": ["docs/devices/alcatel-ot756/host-window.md", "docs/devices/alcatel-ot756/keypad-evidence.md"]
     },

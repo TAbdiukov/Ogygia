@@ -15,10 +15,12 @@ Its provisional81 checks and separate final80 host checks pass. Full004 was
 stopped by the user's explicit request to skip testing and commit. G1 remains
 NOT_PASSED; no current full-regression pass is claimed.
 
-Work continues toward native SIM-unavailable output and then
-local SIM insertion. Focused validation and completed incremental commits are
-authorized; full repository regression runs are deferred for the next two
-milestones. That scheduling instruction does not change the closed G1 results.
+The user's 2026-10-19 follow-up requests a full regression after the keypad
+layout change, superseding the earlier deferral for this run. The
+[completed attempt and repair check](keypad-regression.md) preserve
+12,678 passes, 5 stale-fixture failures and 34 skips, then all 5 affected cases
+passing after fixture-only repairs. No clean full-suite pass is claimed.
+Work continues toward native SIM-unavailable output and then local SIM insertion.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.
 The logical projection uses documented virtual panel policy. Home, interactive
@@ -32,7 +34,7 @@ logger but confirms an external-device initialization timeout; the earlier
 virtual-unavailable route skipped IRQ10 installation. The [bounded look-ahead](startup-lookahead.md)
 separates that completion-policy gap from the pending native GUI handoff and
 later SIM transport. No-SIM remains unobserved. The public-logger repair has56
-final focused passes; full regression stays deferred.
+final focused passes; the later full-run result is recorded separately above.
 
 The historical optional mailbox run completes both native
 transmissions, including012B/027C and the native ACK. The [common CP14 output
@@ -270,16 +272,16 @@ it to `false` restores a strict diagnostic at that caller. See
 
 ## Controls and host features
 
-An [OT-756 keypad window](host-window.md) is implemented, **untested at the user's
-request**. Explicit selection without `--headless` opens the shared host with
+An [OT-756 keypad window](host-window.md) is implemented, with
+[18 host-only checks passing](keypad-regression.md). Explicit selection without `--headless` opens the shared host with
 the requested physical layout, gray camera/green accept/red deny icons, all 24
 native contacts and Phone/Original numpad arrangement. The manual's combined
 Personal/Camera key stays beside Down; an alternate Call/End contact sits
 below the numeric keypad as host policy, with a gap between Accept/Deny.
 Physical wiring remains inferred;
 native keypad IRQ admission and menu
-interaction remain unverified. Earlier test/boot results do not validate this
-new graphical route. Headless diagnostics and native LCD captures remain.
+interaction remain unverified. The host fixture uses synthetic LCD/matrix
+data and executes no native CPU. Headless diagnostics and native LCD captures remain.
 Direct typing, SIM, audio, AT, radio and ordinary power-key shutdown are unavailable.
 The cold no-admission shutdown route and a polling-only contact matrix are
 implemented separately. AT channel discovery
@@ -296,7 +298,7 @@ language instructions, Cyberpoint option or media paths are imported.
 | External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
-| Display/input | Guarded virtual LCD probe, native startup capture, tagged 16/18-bit GRAM with virtual logical projection; polling contacts and native startup admission; new untested host keypad/numpad window | Host bindings/window lifecycle not runtime-validated; keypad IRQ acknowledgement and interactive menus; physical panel wiring |
+| Display/input | Guarded virtual LCD probe, native startup capture, tagged 16/18-bit GRAM with virtual logical projection; polling contacts and native startup admission; host keypad/numpad window with 18 host-only checks | Native host-key admission, windowed reset/save/load, keypad IRQ acknowledgement and interactive menus; physical panel wiring |
 | SIM/audio/AT/radio/typing | Clear unavailable behavior; no AT channels | All handset service routes |
 
 The independent default storage identity is `ot756.nv` under the selected output

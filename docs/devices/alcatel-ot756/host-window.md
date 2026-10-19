@@ -4,7 +4,10 @@ The OT-756 has its own adapter for the shared emulator window. Its initial
 implementation at `9563ef0` was **NOT_RUN / untested**, at the user's request.
 The 2026-10-19 follow-up moves the alternate key below all buttons, leaves an
 empty cell between Accept/Deny and requests full regression validation.
-That run is pending. No live native key/menu acceptance is established.
+The [completed run](keypad-regression.md) has 12,678 passes, 5 stale-fixture
+failures and 34 skips. All five failures pass after fixture-only repairs.
+The host-only window check passes 18 checks. No live native key/menu
+acceptance is established.
 M4/M5 and the No-SIM/SIM targets remain unchanged.
 
 ## Layout and controls
@@ -64,7 +67,8 @@ Mouse/keyboard owners share a contact; releasing one keeps another held owner
 down. Focus loss, menus, rotation, close and snapshot actions release the
 contacts they actually delivered. The existing scripted startup contact and
 the host Deny key can independently own contact(4,2): either release preserves
-the other owner. These are source-level intentions, not executed validation.
+the other owner. The host-only fixture validates independent ownership,
+focus/close release, layout and numpad behavior; native admission is untested.
 
 ## Provisional physical bindings
 

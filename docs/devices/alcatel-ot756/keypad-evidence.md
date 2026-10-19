@@ -207,6 +207,8 @@ acknowledgement/rearm and source-level lifetime remain **UNKNOWN**. The reviewed
 handler has no explicit status write; `0x03B4276C` performs software wake
 bookkeeping, not a keypad acknowledgement. Neither W1C nor read-clear behavior
 is established. The polling endpoint therefore asserts no source-2 IRQ; IRQ
-enablement awaits a proved protocol. Host-window keys are now implemented as
-provisional polling contacts, **NOT_RUN** at the user's request; causal menus,
-press/release/repeat acceptance and M5 remain unverified.
+enablement awaits a proved protocol. Host-window keys are implemented as
+provisional polling contacts. The later [18 host-only checks](keypad-regression.md)
+validate their host ownership/layout/numpad behavior, using synthetic table/LCD
+data without native CPU execution. Causal menus, native press/release/repeat
+acceptance and M5 remain unverified.

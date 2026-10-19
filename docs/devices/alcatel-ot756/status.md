@@ -7,20 +7,25 @@ captures or saved phone data belong in commits.
 
 Current instruction: continue toward native SIM-unavailable
 output and then local SIM insertion. Focused checks and completed incremental
-commits are authorized. Full repository regression runs are deferred for the
-next two milestones; G1's earlier failures and stopped runs remain closed,
-unpassed history.
+commits are authorized. The user's 2026-10-19 full-run request supersedes the
+earlier deferral for this batch. [Regression closure](keypad-regression.md)
+records 12,678 passes, 5 stale-fixture failures and 34 skips, followed by all
+5 affected cases passing after fixture-only repairs. G1 still has no clean
+full-suite pass; earlier failures/stopped runs retain their original results.
 
-The 2026-10-19 [keypad/window addition](host-window.md) is **NOT_RUN**, at the
-user's explicit request to add it without testing. It includes all 24 native
+The 2026-10-19 [keypad/window addition](host-window.md) initially shipped
+**NOT_RUN** at the user's request; its later host-only check passes 18 checks.
+It includes all 24 native
 contacts, the supplied physical layout and the shared Phone/Original numpad
 arrangement. Native routing identifies a configurable Personal/Camera family
 and an alternate Call/End contact; the latter is now placed below the keypad
 with an empty center cell between Accept/Deny, at the user's request.
-The follow-up full regression run is pending. Physical wiring remains inferred. No automated
-tests, UI launch, firmware replay, state/reset run or package build validates
-this executable tree. The 56 logger checks and native050 below precede it;
-they are not current-tree regression or keypad acceptance.
+Physical wiring remains inferred. The full attempt and five-case repair pass
+are recorded separately; neither establishes native key admission or a new
+boot milestone. Windowed reset/save/load and a new package build remain
+unverified. The 56 logger checks and native050 below precede the window;
+they are not keypad acceptance. Scheduling statements in the historical
+continuations below describe those earlier batches.
 
 ## Milestones
 
@@ -30,7 +35,7 @@ they are not current-tree regression or keypad acceptance.
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
-| G1 | NOT_PASSED | Full001 preserves11FAIL and full0021FAIL;215 repair checks and isolated Composer recheck pass separately. Full003 STOPPED for the requested deterministic Composer harness repair; full004 STOPPED by the later explicit instruction to skip testing and commit. Provisional300-second watchdog81 and separate final1800-second watchdog80 host checks PASS; no current full-suite pass. See [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
+| G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
 | M4 | PARTIAL | Native logo remains the latest display result. C300, queued A8 replies, stored E800 configuration,035E TX, record-C NOR and both9800 descriptors execute. Native043 completes A800 open/configure/close. Final-tree050 executes task1007's logger, exposing a genuine external-device wait timeout after the earlier virtual-unavailable route skipped IRQ10 installation; NOR16404/pendingNone. See [look-ahead](startup-lookahead.md). No No-SIM/Home, SIM insertion or new pixels. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |

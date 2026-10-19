@@ -61,9 +61,15 @@ def test_identity_and_loader_reject_synthetic_wrong_images(tmp_path):
 
 
 def test_strict_board_preserves_width_and_never_uses_write_as_ready():
+    def cpu_register(index):
+        assert index == 15
+        return 0x1234
+
     owner = SimpleNamespace(context=lambda: dict(pc=0x1234, state='ARM', mode=19),
-                            trace=lambda *args, **kwargs: None, profile=OT756Profile())
+                            trace=lambda *args, **kwargs: None, profile=OT756Profile(),
+                            cpu=SimpleNamespace(reg=cpu_register))
     board = Board(owner)
+    mailbox_before = board.dsp_mailbox.summary()
     board.write(0x06002000, 2, 0x8400)
     assert board.configuration[0x06002000] == 0x8400
     with pytest.raises(Trap, match='read.*width=2'):
@@ -78,6 +84,7 @@ def test_strict_board_preserves_width_and_never_uses_write_as_ready():
     for width in (1, 8):
         with pytest.raises(Trap):
             board.read(0x0600080C, width)
+    assert board.dsp_mailbox.summary() == mailbox_before
 
 
 def test_output_and_storage_aliases_fail_before_output_open(tmp_path):

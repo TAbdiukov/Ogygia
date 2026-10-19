@@ -188,6 +188,11 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
     output = tmp_path/'run'
     firmware = tmp_path/'external.bin'; firmware.write_bytes(b'not executable')
     calls = []
+    owner_summaries = {
+        'dsp_mailbox': {'fixture_owner': 'dsp_mailbox'},
+        'card_channel_config': {'fixture_owner': 'card_channel_config'},
+        'error_log_timestamp': {'fixture_owner': 'error_log_timestamp'},
+    }
     class HostTrace:
         def __init__(self, path, categories):
             path.mkdir(exist_ok=True)
@@ -206,7 +211,7 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
             keys = ('policy','rom_library','nor_byte_tail','nor_property','serial_fifo','free_counter_alarm',
                 'frame_clock','frame_snapshot','log_timestamp','property_word','deadline_timer','queued_timer','source0_timer',
                 'frame_power','board_policy','power','keypad','pwm','lcd','storage','board_time')
-            return dict({key:{} for key in keys}, startup_contact_phase='idle',
+            return dict({key:{} for key in keys}, **owner_summaries, startup_contact_phase='idle',
                 requested_instructions=0, instruction_entries=0, completed_instructions=0)
     monkeypatch.setattr(at_module, 'at_requests', lambda *a, **k: None)
     monkeypatch.setattr(host_module, 'load_host_settings', lambda *a, **k:
@@ -239,6 +244,10 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
     assert cli.main([str(firmware), '--headless', '--output', str(output), '--max-quanta', '3'],
                     **options) == exit_code
     summary = json.loads((output/'summary.json').read_text(encoding='utf8'))
+    manifest = json.loads((output/'run-manifest.json').read_text(encoding='utf8'))
+    for key, value in owner_summaries.items():
+        assert summary[key] == value
+        assert manifest[key] == value
     if observer_mode == 'none':
         assert calls[-1] == ('ordinary_run', 3)
         assert not (output/'native-m3-events.json').exists()
