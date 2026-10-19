@@ -15,8 +15,9 @@ The 2026-10-19 [keypad/window addition](host-window.md) is **NOT_RUN**, at the
 user's explicit request to add it without testing. It includes all 24 native
 contacts, the supplied physical layout and the shared Phone/Original numpad
 arrangement. Native routing identifies a configurable Personal/Camera family
-and an alternate Call/End contact; the latter is placed between Accept/Deny
-as host policy. Physical wiring remains inferred. No automated
+and an alternate Call/End contact; the latter is now placed below the keypad
+with an empty center cell between Accept/Deny, at the user's request.
+The follow-up full regression run is pending. Physical wiring remains inferred. No automated
 tests, UI launch, firmware replay, state/reset run or package build validates
 this executable tree. The 56 logger checks and native050 below precede it;
 they are not current-tree regression or keypad acceptance.

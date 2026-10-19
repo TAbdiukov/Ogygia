@@ -1,9 +1,10 @@
 # OT-756 keypad window
 
-The OT-756 now has its own adapter for the shared emulator window. This change
-is **NOT_RUN / untested**, at the user's explicit request on 2026-10-19. No UI,
-firmware, input, reset/save-state, packaging or regression run validates it.
-Earlier boot/test results describe their recorded trees, not this addition.
+The OT-756 has its own adapter for the shared emulator window. Its initial
+implementation at `9563ef0` was **NOT_RUN / untested**, at the user's request.
+The 2026-10-19 follow-up moves the alternate key below all buttons, leaves an
+empty cell between Accept/Deny and requests full regression validation.
+That run is pending. No live native key/menu acceptance is established.
 M4/M5 and the No-SIM/SIM targets remain unchanged.
 
 ## Layout and controls
@@ -17,11 +18,12 @@ receiver in red, independently of platform emoji fonts:
 Left soft       Up       Right soft
 Left            OK       Right
 Camera          Down     C
-Accept call  Call / End (alt)  Deny call
+Accept call              Deny call
 1               2        3
 4               5        6
 7               8        9
 *               0        #
+          Call / End (alt)
 ```
 
 The manual names the pictured camera button **Operator/Personal/Camera key**;
@@ -31,8 +33,9 @@ these are configurable roles of one physical control, beside Down. It shows
 
 The additional logical contact `19h` normally translates like the Call key
 (`18h`) and can translate like End (`17h`) in a native telephony context.
-It is exposed as **Call / End (alt)** between Accept and Deny, a **virtual host
-placement** for this alternate input. Its physical existence/legend/location
+It is exposed as **Call / End (alt)** below the numeric keypad, a **virtual host
+placement** requested by the user. Accept and Deny have an empty center cell.
+Its physical existence/legend/location
 remain **UNKNOWN**. The independent configurable Personal/Camera route is
 contact `0Fh`. The [native routing evidence](keypad-evidence.md#extra-contact-and-personalcamera-identity)
 records the conditions and limits; none of these actions has been tested live.

@@ -275,7 +275,8 @@ request**. Explicit selection without `--headless` opens the shared host with
 the requested physical layout, gray camera/green accept/red deny icons, all 24
 native contacts and Phone/Original numpad arrangement. The manual's combined
 Personal/Camera key stays beside Down; an alternate Call/End contact sits
-between Accept/Deny as host policy. Physical wiring remains inferred;
+below the numeric keypad as host policy, with a gap between Accept/Deny.
+Physical wiring remains inferred;
 native keypad IRQ admission and menu
 interaction remain unverified. Earlier test/boot results do not validate this
 new graphical route. Headless diagnostics and native LCD captures remain.

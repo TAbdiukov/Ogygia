@@ -170,7 +170,8 @@ between Send/End or below the numeric pad. Thus Personal is not evidence for
 naming contact `0x19` a second physical shortcut.
 
 The host arrangement uses `camera=0x0F`, `accept=0x18`, and
-`alternate_phone=0x19`, labelled **Call / End (alt)** between Accept and Deny.
+`alternate_phone=0x19`, labelled **Call / End (alt)** below the numeric keypad,
+with an empty center cell between Accept and Deny at the user's request.
 These are explicit tentative virtual bindings and placement; 24 non-FF firmware
 contacts do not establish 24 fitted handset switches. Native conversion,
 configured actions and client routing remain unchanged.

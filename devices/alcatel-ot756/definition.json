@@ -80,7 +80,7 @@
       "confidence": "TENTATIVE",
       "evidence_kind": "USER_LAYOUT; ORIGINAL_MANUAL; ORIGINAL_BINARY_MATRIX_AND_ROUTING; SOURCE_ONLY",
       "virtual_policy": true,
-      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed between Accept/Deny as virtual host placement. Physical wiring remains inferred. New window/input/lifecycle code NOT_RUN by user request; no keypad IRQ or native menu admission claim. SIM/audio/AT/typing remain unavailable.",
+      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement, with an empty center cell between Accept/Deny. Physical wiring remains inferred. New window/input/lifecycle code NOT_RUN by user request; no keypad IRQ or native menu admission claim. SIM/audio/AT/typing remain unavailable.",
       "implementation": "src/ot756/window.py:OT756Window",
       "evidence": ["docs/devices/alcatel-ot756/host-window.md", "docs/devices/alcatel-ot756/keypad-evidence.md"]
     },

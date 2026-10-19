@@ -17,9 +17,10 @@ KEY_ROWS = (
     ('left_soft', 'up', 'right_soft'),
     ('left', 'select', 'right'),
     ('camera', 'down', 'back'),
-    # Extra logical contact: host placement, not a recovered physical button.
-    ('accept', 'alternate_phone', 'deny'),
+    ('accept', None, 'deny'),
     ('1', '2', '3'), ('4', '5', '6'), ('7', '8', '9'), ('*', '0', '#'),
+    # Extra logical contact: host placement, not a recovered physical button.
+    ('alternate_phone',),
 )
 KEY_LABELS = {
     **{str(n): str(n) for n in range(10)}, '*': '*', '#': '#',
