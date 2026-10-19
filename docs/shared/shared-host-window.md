@@ -50,6 +50,14 @@ a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
+The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) now supplies its
+own 128x160 native LCD projection, requested physical layout, provisional
+contact labels and shared Phone/Original numpad arrangement. This addition is
+untested at the user's request; it does not establish native input admission
+or extend OT-715/LG services. No shared renderer/input-policy code changes
+were needed. The OT-756 exposes Reset/state controls and keeps SIM, typing,
+audio and AT unavailable.
+
 The W5200 wrapper supplies its existing scancode bindings, accessories,
 two-screen descriptors and LG startup animation. Its Emulation menu retains
 secondary-screen visibility, scale, direct typing and numpad layout.

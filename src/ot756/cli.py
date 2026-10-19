@@ -99,6 +99,7 @@ def main(argv=None, *, observer_factory=None):
     from phoneemu.at_interfaces import at_requests, list_channels
     from phoneemu.device_definition import load_host_settings
     machine = trace = observer = None
+    host_window = None
     native_report = None
     observer_close_attempted = False
     status, result = 1, 'initialization failed'
@@ -118,8 +119,8 @@ def main(argv=None, *, observer_factory=None):
             raise ValueError('OT756 realtime device clocks are unverified; use deterministic diagnostics')
         if args.volume is not None:
             raise ValueError('OT756 audio output is unavailable')
-        if not args.headless:
-            raise ValueError('OT756 currently supports --headless diagnostics; LCD/host controls are unavailable')
+        if not args.headless and observer_factory is not None:
+            raise ValueError('OT756 milestone validation requires --headless')
         if args.max_quanta <= 0:
             raise ValueError('OT756 diagnostics require a positive --max-quanta budget')
         output = Path(args.output)
@@ -143,9 +144,15 @@ def main(argv=None, *, observer_factory=None):
         if observer_factory is not None:
             observer = observer_factory(machine)
         try:
-            result = (machine.run(args.max_quanta) if observer is None else
-                      observer.run(args.max_quanta))
-            status = 2 if result == 'budget_exhausted' else 0
+            if not args.headless:
+                from .session import run_windowed
+                machine, result, status, host_window = run_windowed(machine, settings,
+                    max_quanta=args.max_quanta,
+                    protected_inputs=(args.config, args.host_config))
+            else:
+                result = (machine.run(args.max_quanta) if observer is None else
+                          observer.run(args.max_quanta))
+                status = 2 if result == 'budget_exhausted' else 0
         except KeyboardInterrupt:
             result, status = 'interrupted', 130
         except (Trap, ValueError, OSError) as error:
@@ -184,6 +191,8 @@ def main(argv=None, *, observer_factory=None):
                     native_report = dict(status='FAIL', complete_m3=False,
                         execution=execution, finalization_error=type(error).__name__+': '+str(error))
         summary = dict(machine.summary(), result=result, exit_status=status)
+        if host_window is not None:
+            summary['host_window'] = host_window
         capture = dict(requested=args.lcd_capture, status='NOT_REQUESTED')
         if args.lcd_capture:
             projection = machine.board.lcd.projection()
@@ -240,6 +249,8 @@ def main(argv=None, *, observer_factory=None):
             evidence_paths=['trace.jsonl', 'summary.json'] + (['lcd.png'] if capture['status'] == 'CAPTURED' else []),
             limitations=['No reset-to-Home, interactive keypad, game or native settings persistence pass',
                          'LCD GRAM projection is virtual policy; physical panel orientation/color wiring unresolved'])
+        if host_window is not None:
+            manifest['host_window'] = host_window
         if native_report is not None:
             manifest['native_m3'] = native_report
             manifest['evidence_paths'] += ['native-m3-events.json', 'native-m3-report.json']
@@ -249,6 +260,12 @@ def main(argv=None, *, observer_factory=None):
         (output / 'run-manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf8')
         print(json.dumps(dict(machine=machine.model_id, result=result, exit_status=status,
                               observed_milestones=observed, output=str(output)), indent=2))
+        if host_window is not None and host_window['open_firmware_path']:
+            # Retire this window/trace before the shared host launches another image.
+            trace.close()
+            trace = None
+            from phoneemu.host_actions import launch_firmware
+            launch_firmware(host_window['open_firmware_path'])
         return status
     except (ValueError, OSError, Trap) as error:
         print('[emulator] ' + str(error), flush=True)

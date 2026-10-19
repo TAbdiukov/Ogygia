@@ -1,0 +1,212 @@
+"""OT-756 host presentation and physical-contact input over shared chrome.
+
+The window displays the existing native LCD projection and changes only host
+key ownership. It does not publish guest key messages, assert keypad IRQs,
+advance board time or establish a successful menu/Home interaction.
+"""
+from hashlib import sha256
+from types import SimpleNamespace
+
+from phoneemu.display import Frame
+from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
+
+from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
+
+
+KEY_ROWS = (
+    ('left_soft', 'up', 'right_soft'),
+    ('left', 'select', 'right'),
+    ('camera', 'down', 'back'),
+    # Extra logical contact: host placement, not a recovered physical button.
+    ('accept', 'alternate_phone', 'deny'),
+    ('1', '2', '3'), ('4', '5', '6'), ('7', '8', '9'), ('*', '0', '#'),
+)
+KEY_LABELS = {
+    **{str(n): str(n) for n in range(10)}, '*': '*', '#': '#',
+    'left_soft': 'Left soft', 'right_soft': 'Right soft',
+    'up': 'Up', 'left': 'Left', 'select': 'OK', 'right': 'Right',
+    'down': 'Down', 'back': 'C', 'camera': 'Camera',
+    'accept': 'Accept', 'deny': 'Deny', 'alternate_phone': 'Call / End (alt)',
+}
+
+
+def validate_scale(value):
+    if value != 'auto' and (type(value) is not int or not 1 <= value <= 12):
+        raise ValueError('Display scale must be auto or between 1 and 12')
+
+
+class _WindowDisplay:
+    """Launcher-local view; images and preferences never enter phone state."""
+    def __init__(self, machine, scale):
+        self.source = machine.board.lcd
+        self.trace = machine.trace
+        self.config = dict(scale=scale, show_secondary=False, startup_logo=False)
+        self.frames = {}
+        self._rgb = None
+        self._number = 0
+        self.refresh()
+
+    @staticmethod
+    def screen(name='main'):
+        if name != 'main':
+            return None
+        return SimpleNamespace(width=128, height=160, size=(128, 160))
+
+    def refresh(self):
+        projection = self.source.projection()
+        if not projection['available']:
+            self.frames.clear()
+            self._rgb = None
+            return
+        rgb = projection['rgb']
+        if ((projection['width'], projection['height']) != (128, 160)
+                or type(rgb) is not bytes or len(rgb) != 128 * 160 * 3):
+            raise ValueError('Invalid OT756 native LCD projection extent')
+        if rgb is self._rgb:
+            return
+        from PIL import Image
+        image = Image.frombytes('RGB', (128, 160), rgb)
+        digest = sha256(rgb).hexdigest()
+        self._number += 1
+        self.frames['main'] = Frame(image, rgb, digest, self._number, False)
+        self._rgb = rgb
+
+
+OT756_WINDOW = PhoneWindowSpec(
+    title='Alcatel OT-756', keymap_factory=OT756HostKeyMap,
+    rows=KEY_ROWS, labels=KEY_LABELS, validate_scale=validate_scale,
+    menu_names=('scale', 'numpad'), toolbar_actions=('reset',), max_scale=12,
+    device_id='alcatel-ot756', text_input_supported=False,
+    direction_keys=('up', 'right', 'down', 'left'),
+    help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
+)
+
+
+class OT756Window(SharedPhoneWindow):
+    """Shared host controls; the OT-756 keypad retains contact ownership."""
+    def __init__(self, machine, *, host_settings=None, scale='auto'):
+        validate_scale(scale)
+        self.machine = machine
+        self._owners = {}
+        self._action = None
+        self._icons = {}
+        self._resources_closed = False
+        self._view = _WindowDisplay(machine, scale)
+        import pygame
+        try:
+            super().__init__(self._view, spec=OT756_WINDOW,
+                             host_settings=host_settings)
+            self.set_sim_state(False, available=False)
+        except pygame.error as error:
+            pygame.display.quit()
+            raise OSError(f'OT756 display initialization failed: {error}') from error
+
+    @property
+    def lcd_rect(self):
+        return self.main_rect
+
+    def _apply_keys(self, events):
+        names = {code: name for name, code in KEY_LOGICAL_CODES.items()}
+        for code, pressed, owner in events:
+            name = names[code]
+            owners = self._owners.setdefault(name, set())
+            was_down = bool(owners)
+            if pressed:
+                owners.add(owner)
+            else:
+                owners.discard(owner)
+            if was_down != bool(owners):
+                self.machine.board.keypad.set_host_key(name, bool(owners))
+            if not owners:
+                self._owners.pop(name, None)
+
+    def _release_contacts(self):
+        for name in tuple(self._owners):
+            self.machine.board.keypad.set_host_key(name, False)
+            self._owners.pop(name)
+        self.machine.board.keypad.release_host_contacts()
+
+    def _render_key_label(self, key, label):
+        if key == 'alternate_phone':
+            image = super()._render_key_label(key, label)
+            width = min(rect.width for rect, name, _ in self.buttons if name == key) - 8
+            if image.get_width() > width:
+                height = max(1, image.get_height() * width // image.get_width())
+                image = self.pg.transform.smoothscale(image, (width, height))
+            return image
+        if key not in ('camera', 'accept', 'deny'):
+            return super()._render_key_label(key, label)
+        if key not in self._icons:
+            pg, size, factor = self.pg, 26, 4
+            image = pg.Surface((size * factor, size * factor), pg.SRCALPHA)
+            if key == 'camera':
+                gray = (190, 190, 190)
+                pg.draw.rect(image, gray, (3*factor, 7*factor, 20*factor, 15*factor),
+                             width=2*factor, border_radius=2*factor)
+                pg.draw.rect(image, gray, (7*factor, 4*factor, 8*factor, 4*factor),
+                             border_radius=factor)
+                pg.draw.circle(image, gray, (13*factor, 14*factor), 5*factor, 2*factor)
+                pg.draw.circle(image, gray, (20*factor, 10*factor), factor)
+            else:
+                color = (83, 194, 108) if key == 'accept' else (222, 91, 91)
+                points = (((3, 1), (7, 1), (10, 6), (8, 9), (10, 12),
+                           (13, 15), (16, 17), (19, 15), (23, 18), (23, 22),
+                           (21, 24), (17, 23), (12, 20), (7, 15), (3, 10),
+                           (1, 5), (1, 3)) if key == 'accept' else
+                          ((2, 15), (2, 12), (5, 9), (9, 7), (13, 6),
+                           (17, 7), (21, 9), (24, 12), (24, 15), (20, 17),
+                           (17, 16), (17, 13), (13, 12), (9, 13), (9, 16),
+                           (6, 17)))
+                pg.draw.polygon(image, color, [(x*factor, y*factor) for x, y in points])
+            self._icons[key] = pg.transform.smoothscale(image, (size, size))
+        return self._icons[key].copy()
+
+    def pump(self):
+        if self.closed:
+            self.close()
+            return False
+        self._apply_keys(super().poll())
+        while self.host_commands and self._action is None:
+            command = self.host_commands.popleft()
+            action = command if isinstance(command, str) else command[0]
+            if action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
+                self._action = action + '_requested'
+            # Presentation tuples have already applied in SharedPhoneWindow.
+        if self.closed:
+            self.close()
+        else:
+            self.present()
+        return not self.closed
+
+    def take_action(self):
+        action, self._action = self._action, None
+        if action is not None:
+            self.restart_requested = None
+        return action
+
+    def release_state_inputs(self):
+        self._apply_keys(super().release_state_inputs())
+        self._release_contacts()
+        return []
+
+    def rebind(self, machine):
+        self.release_state_inputs()
+        self.machine = machine
+        self._action = None
+        self._view = _WindowDisplay(machine, self.scale_mode)
+        super().rebind_display(self._view, {}, preserve_input_latches=True)
+        self.set_sim_state(False, available=False)
+
+    def present(self):
+        self._view.refresh()
+        super().present()
+
+    def close(self):
+        if not self._resources_closed:
+            try:
+                self.release_state_inputs()
+            finally:
+                try:
+                    super().close()
+                finally:
+                    self._resources_closed = True

@@ -76,6 +76,15 @@
       "evidence": ["docs/devices/alcatel-ot756/a800-serial.md"]
     },
     {
+      "name": "OT756 host keypad and numpad arrangement with polling contacts",
+      "confidence": "TENTATIVE",
+      "evidence_kind": "USER_LAYOUT; ORIGINAL_MANUAL; ORIGINAL_BINARY_MATRIX_AND_ROUTING; SOURCE_ONLY",
+      "virtual_policy": true,
+      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed between Accept/Deny as virtual host placement. Physical wiring remains inferred. New window/input/lifecycle code NOT_RUN by user request; no keypad IRQ or native menu admission claim. SIM/audio/AT/typing remain unavailable.",
+      "implementation": "src/ot756/window.py:OT756Window",
+      "evidence": ["docs/devices/alcatel-ot756/host-window.md", "docs/devices/alcatel-ot756/keypad-evidence.md"]
+    },
+    {
       "name": "Virtual 0773 LCD with native wire capture and logical GRAM projection",
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",

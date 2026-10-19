@@ -11,6 +11,16 @@ commits are authorized. Full repository regression runs are deferred for the
 next two milestones; G1's earlier failures and stopped runs remain closed,
 unpassed history.
 
+The 2026-10-19 [keypad/window addition](host-window.md) is **NOT_RUN**, at the
+user's explicit request to add it without testing. It includes all 24 native
+contacts, the supplied physical layout and the shared Phone/Original numpad
+arrangement. Native routing identifies a configurable Personal/Camera family
+and an alternate Call/End contact; the latter is placed between Accept/Deny
+as host policy. Physical wiring remains inferred. No automated
+tests, UI launch, firmware replay, state/reset run or package build validates
+this executable tree. The 56 logger checks and native050 below precede it;
+they are not current-tree regression or keypad acceptance.
+
 ## Milestones
 
 | Gate | Status | Evidence and limit |
@@ -29,7 +39,7 @@ unpassed history.
 
 ## Latest saved continuation
 
-The [public logger counter](error-log-timestamp.md) now follows the bounded
+On the pre-keypad tree, the [public logger counter](error-log-timestamp.md) follows the bounded
 native no-payload ABI across declared tasks, with unchanged old receipts and
 four-entry history. Final selection004 passes56 focused checks (30 new ABI,
 22 legacy,4 registry), zero failures/errors/skips,54.72 console/55.6112889 host

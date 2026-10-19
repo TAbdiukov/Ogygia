@@ -123,7 +123,9 @@ arguments map them to `14/13/0C/0D`; zero clears translation. GUI/text
 consumer `0x03E3DB74` groups their converted `10..13` values. This supports
 a four-direction family as **STRONG INFERENCE — BINARY**. Individual upright
 Up/Down/Left/Right assignments are **TENTATIVE**, and live client selection
-is **UNKNOWN**. This evidence does not enable named host navigation bindings.
+is **UNKNOWN**. It does not establish upright physical labels. The later
+user-requested [host window](host-window.md) adds explicit tentative virtual
+bindings without upgrading this evidence or asserting IRQ2.
 
 The 25-pair conversion table at raw `[0xE4F274,0xE4F2A6)` contains
 **duplicate input `0x18`**: first `18→0C`, later `18→0F`. Original
@@ -132,6 +134,55 @@ Logical `0x19` also converts to `0x0C`. Preserve these bytes and first-match
 behavior; do not silently deduplicate them or assign OK/Menu names from them.
 OK/Menu and physical key labels remain **UNKNOWN**. MIDP key-name strings
 alone do not establish handset contacts.
+
+## Extra contact and Personal/Camera identity
+
+The additional 2026-10-19 review is **STATIC — ORIGINAL BINARY** for the same
+image identified above; no emulator, tests or native key interaction ran.
+Logical `0x19`, contact `(sense=4,drive=0)`, normally shares logical `0x18`'s
+UI code `0x0C` and native `6100/3C` subcodes `07/08`. It has a distinct branch:
+`[0x03E3DAC8,0x03E3DAEA)` calls `DF4B2C`, tests returned byte `+0xC==0x0D`,
+then calls `E00F28`. If `(result & 0x10802)==0`, it returns UI `0x17` instead,
+whose subcodes are `15/16` (global events 37/38, decimal). The snapshot byte
+belongs to row 2 of twelve native context rows. `E00F28` builds a bitmap with
+**STRONG INFERENCE — BINARY** telephony semantics: native kind 1 with
+secondary states `0/6`, `1/2`, or `3` contributes `2`, `0x800`, or `0x10000`.
+States `4/5` contribute none, so this predicate does not prove every kind 1
+record is absent. The exact physical identity of `0x19` remains **UNKNOWN**;
+an alternate phone/end-family action is **STRONG INFERENCE — BINARY**.
+
+Logical `0x0F` has configurable-shortcut evidence. In the reviewed native
+view 27 callback table, its UI `0x14` subcodes `1D/1E` become global events
+31/32 (decimal) and route through
+`D9132C/D9133A → D90C8C/D90CA4 → E085DA(1/0)`. Native settings
+`0x6032/0x6033` (literal `0x6003` plus `0x2F/0x30`) select the short/long
+action before
+`DEEB10(action,0x14,pressKind)`; fallback action 45 selects context 5/view 102.
+This is a configurable action, not an unconditional camera launch. Ordinary
+`0x18/0x19` instead route through `D912F8/D912F0 → D90652/D90632` to
+context 5/views 133/130.
+
+The [original Alcatel manual](https://www.telefonguru.hu/manuals/alcatel_756_en.pdf),
+printed pages 9–10 and 49, shows 23 front controls. Its Operator/Personal/Camera
+names describe **one** operator-dependent, configurable button with a camera
+icon, below the left softkey and above Send. It shows no separate extra button
+between Send/End or below the numeric pad. Thus Personal is not evidence for
+naming contact `0x19` a second physical shortcut.
+
+The host arrangement uses `camera=0x0F`, `accept=0x18`, and
+`alternate_phone=0x19`, labelled **Call / End (alt)** between Accept and Deny.
+These are explicit tentative virtual bindings and placement; 24 non-FF firmware
+contacts do not establish 24 fitted handset switches. Native conversion,
+configured actions and client routing remain unchanged.
+
+Ignored witnesses under `hle-investigation/keypad-routes/` retain the bounded
+original bytes and hashes: `extra19-native-semantics-static-2026-10-19.json`
+SHA-256 `556427c4f6fbcc6e4312fd08db1be153d8d42997bff70a42c210cf345a9fa25d`,
+`ot756-special-key-shortcut-route-static-2026-10-19.json` SHA-256
+`6be23c0cc2b908f6da169445d83dcc3b127482fab9426216632d5ca9dc7e549b`,
+and the manual review
+`ot756-original-manual-2026-10-19/manual-key-geometry-evidence-2026-10-19.json` SHA-256
+`75e638aa48d8080bec8007e8e86625fa72942dd711a7b1e687517d5121c86b40`.
 
 ## Source 2 status and acknowledgement boundary
 
@@ -155,5 +206,6 @@ acknowledgement/rearm and source-level lifetime remain **UNKNOWN**. The reviewed
 handler has no explicit status write; `0x03B4276C` performs software wake
 bookkeeping, not a keypad acknowledgement. Neither W1C nor read-clear behavior
 is established. The polling endpoint therefore asserts no source-2 IRQ; IRQ
-enablement awaits a proved protocol. Host-window keys, causal menus,
-press/release/repeat acceptance and M5 remain unsupported.
+enablement awaits a proved protocol. Host-window keys are now implemented as
+provisional polling contacts, **NOT_RUN** at the user's request; causal menus,
+press/release/repeat acceptance and M5 remain unverified.

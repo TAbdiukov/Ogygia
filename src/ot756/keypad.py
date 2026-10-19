@@ -58,11 +58,54 @@ class Keypad:
             raise ValueError('OT756 contact requires sense/drive 0..4 and a boolean pressed value')
         self._tables()
         index = 5*sense + drive
+        host = getattr(self, '_host_contacts', {})
+        if index in host:
+            # Scripted startup and a held host key are independent owners.
+            # Native startup release must not release a still-held host key.
+            host[index] = pressed
+            return
         if pressed and index not in self.contacts:
             self.contacts.append(index)
             self.contacts.sort()
         elif not pressed and index in self.contacts:
             self.contacts.remove(index)
+
+    def set_host_contact(self, sense, drive, pressed):
+        """Host-only ownership layered over the existing physical contacts."""
+        if (type(sense) is not int or type(drive) is not int
+                or not 0 <= sense < 5 or not 0 <= drive < 5 or type(pressed) is not bool):
+            raise ValueError('OT756 host contact requires sense/drive 0..4 and a boolean')
+        index = sense*5+drive
+        if self._tables()[2][index] == 0xFF:
+            raise ValueError('OT756 has no native key at this contact')
+        host = getattr(self, '_host_contacts', None)
+        if host is None:
+            host = self._host_contacts = {}
+        if pressed:
+            if index in host:
+                return
+            host[index] = index in self.contacts
+            if index not in self.contacts:
+                self.contacts.append(index)
+                self.contacts.sort()
+        elif index in host:
+            manual = host.pop(index)
+            if not manual and index in self.contacts:
+                self.contacts.remove(index)
+
+    def set_host_key(self, name, pressed):
+        from .input import KEY_LOGICAL_CODES
+        if name not in KEY_LOGICAL_CODES:
+            raise ValueError(f'Unknown OT756 host key: {name!r}')
+        logical = KEY_LOGICAL_CODES[name]
+        keys = self._tables()[2]
+        if keys.count(logical) != 1:
+            raise ValueError('OT756 host key requires one native matrix contact')
+        self.set_host_contact(*divmod(keys.index(logical), 5), pressed)
+
+    def release_host_contacts(self):
+        for index in tuple(getattr(self, '_host_contacts', {})):
+            self.set_host_contact(*divmod(index, 5), False)
 
     def read(self, address, width):
         if address == STATUS:
@@ -97,6 +140,11 @@ class Keypad:
                 or any(type(index) is not int or not 0 <= index < 25 for index in contacts)
                 or contacts != sorted(set(contacts))):
             raise ValueError('Invalid OT756 keypad drive/contact state')
+        host = getattr(self, '_host_contacts', {})
+        if (type(host) is not dict or any(type(index) is not int or not 0 <= index < 25
+                or type(manual) is not bool or index not in contacts
+                for index, manual in host.items())):
+            raise ValueError('Invalid OT756 transient host contact ownership')
 
     def summary(self):
         keys = self._tables()[2] if self.contacts else None

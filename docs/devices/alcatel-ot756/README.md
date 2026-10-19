@@ -270,8 +270,16 @@ it to `false` restores a strict diagnostic at that caller. See
 
 ## Controls and host features
 
-Only headless diagnostics and native LCD captures are exposed. A window, interactive host keys, direct
-typing, SIM, audio, AT, radio and ordinary power-key shutdown are unavailable.
+An [OT-756 keypad window](host-window.md) is implemented, **untested at the user's
+request**. Explicit selection without `--headless` opens the shared host with
+the requested physical layout, gray camera/green accept/red deny icons, all 24
+native contacts and Phone/Original numpad arrangement. The manual's combined
+Personal/Camera key stays beside Down; an alternate Call/End contact sits
+between Accept/Deny as host policy. Physical wiring remains inferred;
+native keypad IRQ admission and menu
+interaction remain unverified. Earlier test/boot results do not validate this
+new graphical route. Headless diagnostics and native LCD captures remain.
+Direct typing, SIM, audio, AT, radio and ordinary power-key shutdown are unavailable.
 The cold no-admission shutdown route and a polling-only contact matrix are
 implemented separately. AT channel discovery
 returns no channels; endpoint requests fail clearly. No OT-715 controls, games,
@@ -287,7 +295,7 @@ language instructions, Cyberpoint option or media paths are imported.
 | External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
-| Display/input | Guarded virtual LCD probe, native startup capture, tagged 16/18-bit GRAM with virtual logical projection; polling contacts and native startup admission | Window, keypad IRQ acknowledgement and interactive menus; physical panel wiring |
+| Display/input | Guarded virtual LCD probe, native startup capture, tagged 16/18-bit GRAM with virtual logical projection; polling contacts and native startup admission; new untested host keypad/numpad window | Host bindings/window lifecycle not runtime-validated; keypad IRQ acknowledgement and interactive menus; physical panel wiring |
 | SIM/audio/AT/radio/typing | Clear unavailable behavior; no AT channels | All handset service routes |
 
 The independent default storage identity is `ot756.nv` under the selected output
@@ -404,6 +412,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Additional native configuration and LCD dependencies](board-config.md).
 - [Native startup-contact admission and cold OFF](startup-inputs.md).
 - [Binary keypad matrix, numeric codes and unresolved IRQ routing](keypad-evidence.md).
+- [Host keypad layout, provisional physical bindings and numpad arrangement](host-window.md).
 - [Milestones, tests and current blocker](status.md).
 - [Shared device contracts](../../shared/device-contracts.md).
 - [Shared CPU limits](../../shared/cpu-backend.md).

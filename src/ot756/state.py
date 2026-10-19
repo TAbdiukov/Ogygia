@@ -33,6 +33,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
 EXCLUDED = {'LCDController': ('_projection_cache',),
+            'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
             'OT756Machine': ('_last_cpu_before', 'flash_execute'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors')}
@@ -116,6 +117,9 @@ def configuration(machine):
 
 def before_save(machine):
     machine.flash_execute.assert_clean()
+    machine.board.keypad.validate_state()
+    if getattr(machine.board.keypad, '_host_contacts', {}):
+        raise ValueError('Release OT756 host keys before saving state')
     if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
     from .card_channel_config import CardChannelConfig
