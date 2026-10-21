@@ -124,6 +124,26 @@ def test_interleaved_read_write_ring_invalidates_repeat_and_keeps_chronology():
     assert bus.last == 7 and bus.repeat == 2
 
 
+def test_accepted_write_is_published_before_later_architectural_observer():
+    bus = Bus()
+    if not getattr(bus.cache._helper.library, '_phoneemu_repeated_at_store', False):
+        pytest.skip('optional architectural repeated-store journal unavailable')
+    bus.store()
+    observed = []
+    def after_store(uc,access,address,width,value,data):
+        bus.flush()
+        observed.append(list(bus.rows))
+        bus.retained = 99
+        bus.cache.revoke_future_repeated_writes()
+    bus.uc.hook_add(UC_HOOK_MEM_WRITE,after_store,begin=WRITE,end=WRITE+1)
+    bus.store()
+    bus.flush()
+    assert observed == [[('write',WRITE-BASE,3)]*2]
+    assert bus.rows == [('write',WRITE-BASE,3)]*2
+    assert bus.retained == 99 and len(bus.slow_writes) == 1
+    assert not bus.cache.repeated.staged and not bus.cache.repeated.fragment_error
+
+
 @pytest.mark.parametrize('change', ['cpsr', 'address', 'value', 'code', 'pending-dsp', 'direct'])
 def test_changed_context_and_direct_mutations_use_original_write_callback(change):
     bus = Bus()

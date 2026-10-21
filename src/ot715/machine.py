@@ -105,7 +105,7 @@ class OT715Machine(CoreMachine):
                                           'OT715 executable alias', 'rwx'), IMAGE_BASE+VECTOR_OFFSET)
         self.memory.map_alias(MemoryRegion(0, 0x1000, 'OT715 boot vector alias', 'rx'), IMAGE_BASE+VECTOR_OFFSET)
         # Original 03c3d2f0 clears through literal 03c485e8 + 0x40 = 0x60000.
-        self.memory.map(MemoryRegion(0x1000, 0x5F000, 'OT715 internal RAM', 'rwx', 0))
+        self.memory.map_shared(MemoryRegion(0x1000, 0x5F000, 'OT715 internal RAM', 'rwx', 0))
         # Original filesystem descriptor and formatter cover exactly fifteen
         # 64-KiB data sectors. Code/resources begin beyond this partition;
         # their erase geometry stays unknown and they remain protected.
@@ -243,7 +243,7 @@ class OT715Machine(CoreMachine):
                   else self.cpu.native_hooks.map_counter_mmio if native_irq_gate
                   else self.cpu.native_hooks.map_mmio)
         cached_bus = self.map_device(0x06000000, 0x10000, self.devices, 'OT715 peripheral bus',
-                                    mapper=mapper)
+                                    mapper=mapper, native_fragments=True)
         self.poll_reads = PollReadCache(self, cached_bus)
         self.poll_reads.enabled = self.poll_reads.supported and native_poll_cache_enabled
         from .irq_gate_reads import IRQGateReads
@@ -255,9 +255,16 @@ class OT715Machine(CoreMachine):
         from .repeated_writes import RepeatedWrites
         self.repeat_writes = RepeatedWrites(self, cached_bus) if native_repeat_writes else None
         self.devices._repeat_writes = self.repeat_writes
+        from .dsp_read_cache import DspReadCache
+        self.dsp_read_cache = DspReadCache(self, cached_bus)
+        from .snapshot_latch import SnapshotLatch
+        self.snapshot_latch = SnapshotLatch(self, cached_bus)
         self.lcd_bus = LCDWriteBus(trace=self.trace, context=self.context)
+        lcd_mappings = []
         for port in (LCD_COMMAND_PORT, LCD_DATA_PORT):
-            self.map_device(port, LCD_PORT_PAGE_SIZE, self.lcd_bus, 'OT715 LCD write port')
+            lcd_mappings.append(self.map_device(port, LCD_PORT_PAGE_SIZE, self.lcd_bus,
+                'OT715 LCD write port', mapper=self.cpu.native_hooks.map_passive_write_mmio,
+                board_callbacks=True, native_fragments=True))
         for pc in BOOT_ENTRIES:
             self._code_hook(self._boot_entry, pc)
         self._code_hook(self._task_create, 0x03C4320C)
@@ -338,6 +345,11 @@ class OT715Machine(CoreMachine):
             self.uc.hook_add(UC_HOOK_BLOCK, self._execution_trace)
         from .text_input import NativeTextInput
         self.text_input = NativeTextInput(self)
+        self.snapshot_latch.finalize_routes()
+        from .mailbox_reads import MailboxReads
+        self.mailbox_reads = MailboxReads(self, cached_bus)
+        from .lcd_writes import LCDWrites
+        self.lcd_writes = LCDWrites(self, lcd_mappings, cached_bus)
         self.trace('bootstrap', 'image', sha256=self.firmware.sha256,
                    bytes=len(data), entry=0, mapping_confidence='STRONG INFERENCE')
 
@@ -348,6 +360,11 @@ class OT715Machine(CoreMachine):
             except Exception as error:
                 self.pending = ('trap', f'OT715 observer {observer.__name__} at {address:#010x}: {error}')
                 uc.emu_stop()
+        # These implementation-owned guards alter guest compatibility data or
+        # host observations, never the DSP/action clock or snapshot registers.
+        # External/debugger observers retain conservative invalidation.
+        if getattr(observer, '__module__', '').startswith('ot715.'):
+            guarded._phoneemu_callback_kind = 'board'
         return self.uc.hook_add(UC_HOOK_CODE, guarded, begin=pc, end=pc)
 
     def _resource_read(self, uc, address, size, data):
@@ -478,7 +495,7 @@ class OT715Machine(CoreMachine):
 
     def _remap_low_ram(self):
         self.memory.unmap(0)
-        self.memory.map(MemoryRegion(0, 0x1000, 'OT715 low executable RAM', 'rwx', 0))
+        self.memory.map_shared(MemoryRegion(0, 0x1000, 'OT715 low executable RAM', 'rwx', 0))
         self.low_boot_alias = False
         self.remaps += 1
         self.trace('bootstrap', 'low_ram_remap', confidence='TENTATIVE', **self.context())
@@ -527,32 +544,67 @@ class OT715Machine(CoreMachine):
             poll_reads.observe(address, size, value)
         if gate_reads is not None and device is self.devices and self.pending is None:
             gate_reads.observe(address, size, value)
+        if device is self.devices and self.pending is None:
+            if (dsp_reads := getattr(self, 'dsp_read_cache', None)) is not None:
+                dsp_reads.observe(address, size, value)
+            if (mailbox_reads := getattr(self, 'mailbox_reads', None)) is not None:
+                mailbox_reads.observe(address, size, value)
         return value
 
     def device_write(self, device, address, size, value):
         if (gate_reads := getattr(self, 'irq_gate_reads', None)) is not None:
-            if device is self.devices:
-                # Publish earlier counter reads before the DSP poll history.
-                # Devices.write invalidates the counter once, immediately
-                # before its actual mutation, including direct bus writes.
-                gate_reads.flush()
-            else:
-                gate_reads.before_write()
+            # Publish earlier reads first. Only Devices.write clears this
+            # bus's diagnostic repetitions; an independent LCD store does
+            # not clear Devices._polls and must retain the same native counts.
+            gate_reads.flush()
         poll_reads = getattr(self, 'poll_reads', None)
         if poll_reads is not None:
             poll_reads.flush()
-        return super().device_write(device, address, size, value)
+        result = super().device_write(device, address, size, value)
+        if self.pending is None and (lcd_writes := getattr(self, 'lcd_writes', None)) is not None:
+            lcd_writes.after_write(device, address, size, value)
+        if poll_reads is not None and device is self.devices and self.pending is None:
+            poll_reads.after_write(address, size, value)
+        if device is self.devices and self.pending is None:
+            if (dsp_reads := getattr(self, 'dsp_read_cache', None)) is not None:
+                dsp_reads.after_write(address, size, value)
+            if (mailbox_reads := getattr(self, 'mailbox_reads', None)) is not None:
+                mailbox_reads.after_write(address, size, value)
+            if (latch := getattr(self, 'snapshot_latch', None)) is not None:
+                latch.observe_write(address, size, value)
+        return result
 
     def _run_cpu(self, instructions):
         boundary = getattr(self, 'irq_boundary', None)
         if boundary is not None:
             boundary.running = True
         gate_reads = getattr(self, 'irq_gate_reads', None)
+        dsp_reads = getattr(self, 'dsp_read_cache', None)
         try:
             if gate_reads is not None:
                 gate_reads.begin_slice()
+            if dsp_reads is not None:
+                dsp_reads.begin_slice()
+            if (mailbox_reads := getattr(self, 'mailbox_reads', None)) is not None:
+                mailbox_reads.before_cpu()
+            if (poll_reads := getattr(self, 'poll_reads', None)) is not None:
+                poll_reads.before_cpu()
+            if (latch := getattr(self, 'snapshot_latch', None)) is not None:
+                latch.before_cpu()
+            if (lcd_writes := getattr(self, 'lcd_writes', None)) is not None:
+                lcd_writes.before_cpu()
             self.cpu.run(instructions)
         finally:
+            if (lcd_writes := getattr(self, 'lcd_writes', None)) is not None:
+                lcd_writes.finish_cpu()
+            if (latch := getattr(self, 'snapshot_latch', None)) is not None:
+                latch.finish_cpu()
+            if (mailbox_reads := getattr(self, 'mailbox_reads', None)) is not None:
+                mailbox_reads.finish_cpu()
+            if (poll_reads := getattr(self, 'poll_reads', None)) is not None:
+                poll_reads.finish_cpu()
+            if dsp_reads is not None:
+                dsp_reads.end_slice()
             if gate_reads is not None:
                 gate_reads.end_slice()
             if (poll_reads := getattr(self, 'poll_reads', None)) is not None:
@@ -593,6 +645,8 @@ class OT715Machine(CoreMachine):
         self._frame_return_gate.disarm()
         self._frame_return_pending = False
         self._frame_service_depth = max(0, self._frame_service_depth - 1)
+
+    _frame_handler_returned._phoneemu_callback_kind = 'board'
 
     def _advance_devices(self, ui):
         from .pacing import PHASE_HZ, bounded_board_ticks

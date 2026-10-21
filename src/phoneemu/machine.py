@@ -36,9 +36,9 @@ class CoreMachine:
         # A model explicitly chooses all pending consumers before subsequent
         # code observers. Default cores retain individual registration order.
         if grouped_pending_hooks:
-            self.cpu.native_hooks.enable_pending_code_group(self.uc)
+            self.cpu.native_hooks.enable_pending_code_group(self.uc, chain_sparse=sparse_code_hooks)
         if sparse_code_hooks:
-            self.cpu.native_hooks.enable_sparse_code_hooks(self.uc)
+            self.cpu.native_hooks.enable_sparse_code_hooks(self.uc, chain_pending=grouped_pending_hooks)
         self.memory = AddressSpace(self.cpu, self.trace, padding_handler=self.padding_access)
         self.regions = self.memory.regions  # Historical snapshot/observer contract.
         self.recent_blocks = deque(maxlen=32)
@@ -70,14 +70,31 @@ class CoreMachine:
         letters = ''.join(letter for letter, bit in [('r', 1), ('w', 2), ('x', 4)] if perms & bit)
         return self.memory.map(MemoryRegion(base, size, kind, letters, poison))
 
-    def map_device(self, base, size, device, name='MMIO', *, mapper=None):
-        """Keep architectural STR width despite backend MMIO fragmentation."""
-        handle = self.memory.map_device(base, size, name,
-            lambda uc, offset, width, data: self.device_read(device, base + offset, width),
-            lambda uc, offset, width, value, data: self.mapped_write(device, base + offset, width, value),
-            mapper=mapper)
+    def map_device(self, base, size, device, name='MMIO', *, mapper=None,
+                   board_callbacks=False, native_fragments=False):
+        """Keep architectural STR width despite backend MMIO fragmentation.
+
+        A board may explicitly assert that these callbacks cannot mutate the
+        clock/latch/routing/trace policies protected by its native observers.
+        Default device and external callbacks retain conservative barriers.
+        """
+        if type(board_callbacks) is not bool:
+            raise ValueError('Device board callback selection must be boolean')
+        if type(native_fragments) is not bool:
+            raise ValueError('Device native fragment selection must be boolean')
+        reader = lambda uc, offset, width, data: self.device_read(device, base+offset, width)
+        mapped = lambda uc, offset, width, value, data: self.mapped_write(device, base+offset, width, value)
         writer = lambda uc, access, address, width, value, data: (
-            self.bus_write(device, address, width, value) if base <= address < base + size else None)
+            self.bus_write(device, address, width, value) if base <= address < base+size else None)
+        if board_callbacks:
+            for callback in (reader, mapped, writer):
+                callback._phoneemu_callback_kind = 'board'
+        handle = self.memory.map_device(base, size, name,
+                                        reader, mapped, mapper=mapper)
+        if native_fragments and getattr(handle, 'fragment_transport_available', False):
+            transaction = self._shared_transactions()
+            self._native_transaction_devices[id(device)] = device
+            handle.install_fragment_transport(transaction, id(device))
         # An explicitly selected mapper may pair a native architectural-store
         # observer with its mapped fragment callback. Ordinary devices retain
         # the original width-preserving Python observer without this protocol.
@@ -87,6 +104,45 @@ class CoreMachine:
         else:
             self.uc.hook_add(UC_HOOK_MEM_WRITE, writer, begin=base, end=base + size - 1)
         return handle
+
+    @property
+    def device_transaction(self):
+        state = getattr(self, '_native_transaction_state', None)
+        if state is None or state.mode == 2:
+            return self.__dict__.get('device_transaction')
+        value = (None if state.mode == 0 else
+                 (self._native_transaction_devices[state.device], state.next, state.end))
+        self.__dict__['device_transaction'] = value
+        return value
+
+    @device_transaction.setter
+    def device_transaction(self, value):
+        self.__dict__['device_transaction'] = value
+        state = getattr(self, '_native_transaction_state', None)
+        if state is None:
+            return
+        # Unrepresentable/malformed observer assignments retain the original
+        # Python unpacking/comparison behavior on their next mapped callback.
+        state.mode = 2
+        if value is None:
+            state.mode = 0
+        elif (type(value) is tuple and len(value) == 3
+                and all(type(bound) is int and 0 <= bound <= 0xFFFFFFFFFFFFFFFF
+                        for bound in value[1:])):
+            device, next_address, end = value
+            token = id(device)
+            self._native_transaction_devices[token] = device
+            state.device, state.next, state.end = token, next_address, end
+            state.mode = 1
+
+    def _shared_transactions(self):
+        state = getattr(self, '_native_transaction_state', None)
+        if state is None:
+            from .native_hooks import MMIOTransactionState
+            self._native_transaction_state = state = MMIOTransactionState()
+            self._native_transaction_devices = {}
+            self.device_transaction = self.__dict__.get('device_transaction')
+        return state
 
     def context(self):
         return {'pc': self.cpu.reg(15)}

@@ -17,6 +17,32 @@ typedef u64 (*mmio_read_callback)(void *, u64, u32, void *);
 typedef void (*mmio_write_callback)(void *, u64, u32, u64, void *);
 typedef int (*register_read)(void *, int, void *);
 typedef int (*memory_read)(void *, u64, void *, u64);
+typedef struct memory_byte_proof {
+    const u8 *actual, *expected;
+    u64 size;
+} memory_byte_proof;
+
+__declspec(dllexport) u32 phoneemu_memory_byte_proof_size(void) {
+    return (u32)sizeof(memory_byte_proof);
+}
+
+/* The address-space owner supplies only complete, live shared allocations.
+ * Read all current bytes on every invocation; never cache a comparison result
+ * or execute supplied data. Return the first unequal span, one based. */
+__declspec(dllexport) u32 phoneemu_memory_first_mismatch(
+    const memory_byte_proof *proofs, u32 count)
+{
+    u32 span;
+    u64 byte;
+    if (!proofs || !count || count > 1024) return count+1;
+    for (span = 0; span < count; ++span) {
+        if (!proofs[span].actual || !proofs[span].expected || !proofs[span].size)
+            return count+1;
+        for (byte = 0; byte < proofs[span].size; ++byte)
+            if (proofs[span].actual[byte] != proofs[span].expected[byte]) return span+1;
+    }
+    return 0;
+}
 typedef struct pending_code_state {
     void *callback;
     volatile u32 active;
@@ -31,6 +57,11 @@ typedef struct pending_code_group {
     u32 reserved;
     void *callbacks[32];
 } pending_code_group;
+typedef struct pending_sparse_state {
+    pending_code_group group;
+    void *tail_callback, *tail_context;
+} pending_sparse_state;
+typedef struct native_code_entry { void *callback, *context; u32 prior_python, reserved; } native_code_entry;
 
 /* Exact-address observers opt in to one sorted lookup. Stable linked nodes
  * retain registration order while callbacks add or remove live consumers. */
@@ -53,6 +84,13 @@ typedef struct sparse_code_state {
     u32 last_seen_size;
     u32 last_seen_admitted;
 } sparse_code_state;
+
+/* Optional lookup extension. Keep the complete sorted-table prefix/layout so
+ * existing helpers and consumers of the admission meter remain compatible. */
+typedef struct sparse_code_hash_state {
+    sparse_code_state sparse;
+    sparse_code_address *buckets;
+} sparse_code_hash_state;
 
 typedef struct cached_mmio_state {
     void *read_callback;
@@ -94,6 +132,43 @@ typedef struct counter_mmio_state {
     counter_poll polls[128];
     counter_record records[64];
 } counter_mmio_state;
+typedef struct mmio_transaction_state {
+    volatile u32 mode;
+    u32 reserved;
+    u64 device, next, end;
+} mmio_transaction_state;
+typedef struct fragment_transport_state {
+    cached_mmio_state *cached;
+    counter_mmio_state *counter;
+    mmio_transaction_state *transaction;
+    void *fallback;
+    u64 device, base, consumed;
+} fragment_transport_state;
+typedef struct transport_cached_state {
+    cached_mmio_state cached;
+    fragment_transport_state *fragment;
+} transport_cached_state;
+
+typedef struct passive_write_rule {
+    i64 addend;
+    u32 pc, cpsr, opcode, code_size, address_register, source_register;
+} passive_write_rule;
+typedef struct passive_write_record {
+    u64 address, time;
+    u32 pc, cpsr, value, width;
+} passive_write_record;
+typedef struct passive_write_state {
+    fragment_transport_state *fragment;
+    counter_mmio_state *peer;
+    void *fallback, *mem_read;
+    const volatile u32 *guard;
+    u64 address, remaining, time, accepted;
+    u32 guard_value;
+    volatile u32 active;
+    u32 rule_count, record_count, peer_suspended, peer_was_active;
+    passive_write_rule rules[16];
+    passive_write_record records[256];
+} passive_write_state;
 
 /* Optional wrapper: caller-proved no-effect stores share the existing ordered
  * transaction ring. A zero repeat marks a write; counter reads always have a
@@ -114,6 +189,60 @@ typedef struct repeated_counter_state {
     volatile u32 staged, fragment_error;
     repeated_write_rule rules[16];
 } repeated_counter_state;
+
+/* Optional stable-value layer. The board proves values for a CPU interval;
+ * every load still executes and rechecks its live original instruction and
+ * effective-address register. Exact contexts survive intervals, values do not.
+ * flags bit0 authorizes this interval; bit1 is an explicit board proof that
+ * all MMIO writes leave this read-only value unchanged within the interval. */
+typedef struct scalar_read_rule {
+    u64 offset;
+    i64 addend;
+    u32 pc, cpsr, opcode, code_size, address_register, value, poll_index, flags;
+} scalar_read_rule;
+typedef struct scalar_repeated_state {
+    repeated_counter_state *repeated;
+    volatile u32 active;
+    u32 rule_count;
+    scalar_read_rule rules[128];
+} scalar_repeated_state;
+/* Optional tail extension; all existing scalar/committed/latch prefixes keep
+ * their ABI. Live reads sample a board-owned scalar only after the ordinary
+ * instruction, context, address and diagnostic proofs have succeeded. */
+typedef struct live_scalar_repeated_state {
+    scalar_repeated_state scalar;
+    volatile u32 *sources[128];
+    u32 shifts[128];
+} live_scalar_repeated_state;
+typedef struct scalar_value { u64 offset; u32 value, reserved; } scalar_value;
+typedef struct committed_poll_state {
+    scalar_repeated_state *scalar;
+    pending_code_group *group;
+    sparse_code_state *sparse;
+    void *stop, *fallback;
+    u32 slot_mask;
+    volatile u32 active, pending, accepted, committed, fallback_used, error;
+    u32 pc, successor, address, address_register;
+    i64 addend;
+    u32 result_register, cpsr_mask, cpsr_value, read_cpsr, code_size, poll_index, write_pending;
+    u8 code[16];
+    u64 epoch, read_epoch, write_next, write_end;
+} committed_poll_state;
+typedef int (*emulator_stop)(void *);
+typedef struct request_latch_values {
+    volatile u32 requested, word, due_valid;
+    u32 reserved;
+    u64 due;
+} request_latch_values;
+typedef struct request_latch_state {
+    committed_poll_state *poll;
+    request_latch_values *values;
+    u64 request_offset, status_offset, ticks, delay;
+    volatile u32 active;
+    u32 allow_wait, rule_count, staged, fragment_error, reserved;
+    u64 staged_offset, staged_value;
+    repeated_write_rule rules[16];
+} request_latch_state;
 
 typedef struct filtered_memory_read_state {
     void *callback;
@@ -159,49 +288,67 @@ __declspec(dllexport) void phoneemu_pending_group_filter(
     void *uc, u64 address, u32 size, void *context)
 {
     pending_code_group *group = (pending_code_group *)context;
-    u32 index;
+    u32 index, python_seen = 0;
     if (!group->active) return;
     group->stopped = 0;
     for (index = 0; index < group->count; ++index) {
         /* Read the live mask: an earlier consumer may arm or disarm a later
          * consumer for this very boundary. Closed slots are never reused. */
         if (group->active & ((u32)1 << index)) {
-            ((code_callback)group->callbacks[index])(uc, address, size, (void *)0);
+            if (group->reserved & ((u32)1 << index)) {
+                native_code_entry *entry = (native_code_entry *)group->callbacks[index];
+                entry->prior_python = python_seen;
+                ((code_callback)entry->callback)(uc, address, size, entry);
+            } else {
+                ((code_callback)group->callbacks[index])(uc, address, size, (void *)0);
+                python_seen = 1;
+            }
             if (group->stopped) return;
         }
     }
+}
+
+/* Explicit consecutive installation only: the original pending dispatcher
+ * still runs before the exact-PC dispatcher. A live tail supports independent
+ * owner closure without removing the remaining owner's Unicorn hook. */
+__declspec(dllexport) u32 phoneemu_pending_sparse_size(void) {
+    return (u32)sizeof(pending_sparse_state);
+}
+__declspec(dllexport) void phoneemu_pending_sparse_filter(
+    void *uc, u64 address, u32 size, void *context)
+{
+    pending_sparse_state *state = (pending_sparse_state *)context;
+    if (state->group.active) {
+        phoneemu_pending_group_filter(uc, address, size, &state->group);
+        if (state->group.stopped) return;
+    }
+    if (state->tail_callback)
+        ((code_callback)state->tail_callback)(uc, address, size, state->tail_context);
 }
 
 __declspec(dllexport) u32 phoneemu_sparse_code_size(void) {
     return (u32)sizeof(sparse_code_state);
 }
 
-__declspec(dllexport) void phoneemu_sparse_code_filter(
-    void *uc, u64 address, u32 size, void *context)
+static void sparse_code_begin(sparse_code_state *state, u64 address, u32 size)
 {
-    sparse_code_state *state = (sparse_code_state *)context;
-    u32 low = 0, high = state->count, middle;
-    sparse_code_node *node;
     state->stopped = 0;
     if (state->meter_enabled) {
         state->last_seen_address = address;
         state->last_seen_size = size;
         state->last_seen_admitted = 0;
     }
-    while (low < high) {
-        middle = low + (high - low) / 2;
-        if (state->addresses[middle].address < address) low = middle + 1;
-        else high = middle;
-    }
-    if (low < state->count && state->addresses[low].address == address) {
-        node = state->addresses[low].head;
-        while (node) {
-            if (node->active) {
-                ((code_callback)node->callback)(uc, address, size, (void *)0);
-                if (state->stopped) return;
-            }
-            node = node->next;
+}
+
+static void sparse_code_dispatch(
+    void *uc, u64 address, u32 size, sparse_code_state *state, sparse_code_node *node)
+{
+    while (node) {
+        if (node->active) {
+            ((code_callback)node->callback)(uc, address, size, (void *)0);
+            if (state->stopped) return;
         }
+        node = node->next;
     }
     /* These are admissions before the instruction, not committed work. Later
      * memory callbacks or CPU corrections may still cancel the instruction. */
@@ -211,6 +358,51 @@ __declspec(dllexport) void phoneemu_sparse_code_filter(
         state->last_size = size;
         state->last_seen_admitted = 1;
     }
+}
+
+__declspec(dllexport) void phoneemu_sparse_code_filter(
+    void *uc, u64 address, u32 size, void *context)
+{
+    sparse_code_state *state = (sparse_code_state *)context;
+    u32 low = 0, high = state->count, middle;
+    sparse_code_node *node = (sparse_code_node *)0;
+    sparse_code_begin(state, address, size);
+    while (low < high) {
+        middle = low + (high - low) / 2;
+        if (state->addresses[middle].address < address) low = middle + 1;
+        else high = middle;
+    }
+    if (low < state->count && state->addresses[low].address == address)
+        node = state->addresses[low].head;
+    sparse_code_dispatch(uc, address, size, state, node);
+}
+
+__declspec(dllexport) u32 phoneemu_sparse_code_hash_size(void) {
+    return (u32)sizeof(sparse_code_hash_state);
+}
+
+__declspec(dllexport) void phoneemu_sparse_code_hash_filter(
+    void *uc, u64 address, u32 size, void *context)
+{
+    sparse_code_hash_state *hash = (sparse_code_hash_state *)context;
+    sparse_code_state *state = &hash->sparse;
+    sparse_code_node *node = (sparse_code_node *)0;
+    u32 index = (u32)(((address >> 1) * (u64)11400714819323198485ULL) >> 53);
+    u32 probes;
+    sparse_code_begin(state, address, size);
+    /* At most 1024 distinct addresses occupy 2048 buckets. A non-null head
+     * marks occupancy, so every u64 address, including zero, is representable.
+     * Nodes are never reclaimed while the dispatcher is installed. */
+    for (probes = 0; probes < 2048; ++probes) {
+        sparse_code_address *bucket = &hash->buckets[index];
+        if (!bucket->head) break;
+        if (bucket->address == address) {
+            node = bucket->head;
+            break;
+        }
+        index = (index + 1) & 2047;
+    }
+    sparse_code_dispatch(uc, address, size, state, node);
 }
 
 /* Optional ABI1 extension. The machine authorizes a stable register value,
@@ -245,7 +437,9 @@ __declspec(dllexport) void phoneemu_cached_mmio_write(
 {
     cached_mmio_state *state = (cached_mmio_state *)context;
     state->active = 0;
-    ((mmio_write_callback)state->write_callback)(uc, offset, width, value, (void *)0);
+    /* Existing guarded Python callbacks ignore userdata and still pass None
+     * to their public callback. The optional transport owns this prefix. */
+    ((mmio_write_callback)state->write_callback)(uc, offset, width, value, state);
 }
 
 __declspec(dllexport) u32 phoneemu_counter_mmio_size(void) {
@@ -259,6 +453,98 @@ __declspec(dllexport) void phoneemu_counter_mmio_clear_polls(void *context) {
     counter_mmio_state *state = (counter_mmio_state *)context;
     u32 index, count = state->poll_count < 128 ? state->poll_count : 128;
     for (index = 0; index < count; ++index) state->polls[index].valid = 0;
+}
+
+__declspec(dllexport) u32 phoneemu_fragment_cached_size(void) {
+    return (u32)sizeof(transport_cached_state);
+}
+__declspec(dllexport) u32 phoneemu_fragment_transport_size(void) {
+    return (u32)sizeof(fragment_transport_state);
+}
+__declspec(dllexport) u32 phoneemu_fragment_transaction_size(void) {
+    return (u32)sizeof(mmio_transaction_state);
+}
+__declspec(dllexport) void phoneemu_fragment_transport_write(
+    void *uc, u64 offset, u32 width, u64 value, void *context)
+{
+    fragment_transport_state *state = ((transport_cached_state *)context)->fragment;
+    mmio_transaction_state *transaction = state->transaction;
+    counter_mmio_state *counter = state->counter;
+    u64 address = state->base+offset;
+    if (transaction->mode == 1 && transaction->device == state->device
+            && address == transaction->next && width && address <= ~(u64)0-width
+            && address+width <= transaction->end && !state->cached->skipped
+            && (!counter || !counter->record_count)) {
+        if (counter) phoneemu_counter_mmio_clear_polls(counter);
+        transaction->next = address+width;
+        if (transaction->next == transaction->end) transaction->mode = 0;
+        ++state->consumed;
+        return;
+    }
+    ((mmio_write_callback)state->fallback)(uc, offset, width, value, (void *)0);
+}
+
+/* Optional bounded transport for a board-proved passive byte sink. The board
+ * owns device validation and replay; this observer only retains the exact
+ * architectural store before its matching mapped fragment and observers.
+ * A peer journal is suspended before a later native transaction can reorder
+ * histories. No device clock, command, framebuffer or phone address is known. */
+__declspec(dllexport) u32 phoneemu_passive_write_size(void) {
+    return (u32)sizeof(passive_write_state);
+}
+__declspec(dllexport) void phoneemu_passive_write_filter(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    passive_write_state *state = (passive_write_state *)context;
+    fragment_transport_state *fragment = state->fragment;
+    counter_mmio_state *peer = state->peer;
+    cached_mmio_state *cached = fragment->cached;
+    mmio_transaction_state *transaction = fragment->transaction;
+    passive_write_rule *rule;
+    passive_write_record *record;
+    u32 pc = 0, cpsr = 0, opcode = 0, operand = 0, source = 0, index;
+    u32 count = state->rule_count < 16 ? state->rule_count : 16;
+    if (state->active && width == 1 && value >= 0 && value <= 255
+            && address == state->address && state->remaining && state->record_count < 256
+            && !transaction->mode && !cached->active && !cached->skipped
+            && peer && !peer->cached->active && !peer->cached->skipped && !peer->record_count
+            && (!state->peer_suspended || !peer->active)
+            && state->guard && *state->guard == state->guard_value
+            && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+            && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0) {
+        for (index = 0; index < count; ++index) {
+            rule = &state->rules[index];
+            if (rule->pc != pc || rule->cpsr != cpsr) continue;
+            if (((memory_read)state->mem_read)(uc, pc, &opcode, rule->code_size) != 0
+                    || opcode != rule->opcode
+                    || ((register_read)cached->reg_read)(uc, (int)rule->address_register, &operand) != 0
+                    || (u32)((u64)operand+(u64)rule->addend) != address
+                    || ((register_read)cached->reg_read)(uc, (int)rule->source_register, &source) != 0
+                    || (source & 255u) != (u32)value) break;
+            if (!state->peer_suspended) {
+                state->peer_was_active = peer->active;
+                state->peer_suspended = 1;
+            }
+            peer->active = 0;
+            peer->cached->active = 0;
+            record = &state->records[state->record_count++];
+            record->address = address;
+            record->time = state->time;
+            record->pc = pc;
+            record->cpsr = cpsr;
+            record->value = (u32)value;
+            record->width = 1;
+            --state->remaining;
+            ++state->accepted;
+            transaction->device = fragment->device;
+            transaction->next = address;
+            transaction->end = address+1;
+            transaction->mode = 1;
+            return;
+        }
+    }
+    state->active = 0;
+    ((memory_callback)state->fallback)(uc, access, address, width, value, (void *)0);
 }
 
 __declspec(dllexport) u64 phoneemu_counter_mmio_read(
@@ -331,6 +617,7 @@ __declspec(dllexport) void phoneemu_counter_mmio_write(
 __declspec(dllexport) u32 phoneemu_repeated_counter_size(void) {
     return (u32)sizeof(repeated_counter_state);
 }
+__declspec(dllexport) u32 phoneemu_repeated_store_publication(void) { return 1; }
 
 __declspec(dllexport) u64 phoneemu_repeated_counter_read(
     void *uc, u64 offset, u32 width, void *context)
@@ -341,7 +628,8 @@ __declspec(dllexport) u64 phoneemu_repeated_counter_read(
 
 /* The architectural memory-write observer precedes backend MMIO fragments.
  * An accepted aligned store skips the redundant bus callback and stages its
- * one expected fragment. No record is published before that fragment arrives.
+ * one expected fragment. Like the ordinary architectural callback, the write
+ * journal and diagnostic poll reset precede all later memory observers.
  * Ordinary writes retain the full architectural-width callback and its guards. */
 __declspec(dllexport) void phoneemu_repeated_store_filter(
     void *uc, int access, u64 address, int width, i64 value, void *context)
@@ -350,6 +638,7 @@ __declspec(dllexport) void phoneemu_repeated_store_filter(
     counter_mmio_state *counter = state->counter;
     cached_mmio_state *cached = counter->cached;
     repeated_write_rule *rule;
+    counter_record *record;
     u64 offset = address - counter->base;
     u32 pc = 0, cpsr = 0, operand = 0, source = 0, opcode = 0, index, candidate = 0;
     u32 count = state->rule_count < 16 ? state->rule_count : 16;
@@ -387,6 +676,14 @@ __declspec(dllexport) void phoneemu_repeated_store_filter(
             state->staged_pc = pc;
             state->staged_cpsr = cpsr;
             state->staged = 1;
+            cached->active = 0;
+            phoneemu_counter_mmio_clear_polls(counter);
+            record = &counter->records[counter->record_count++];
+            record->offset = offset;
+            record->pc = pc;
+            record->cpsr = cpsr;
+            record->value = (u32)value;
+            record->repeat = 0;
             return;
         }
     }
@@ -406,29 +703,412 @@ __declspec(dllexport) void phoneemu_repeated_counter_write(
     repeated_counter_state *state = (repeated_counter_state *)context;
     counter_mmio_state *counter = state->counter;
     cached_mmio_state *cached = counter->cached;
-    counter_record *record;
     u32 pc = 0, cpsr = 0;
     if (state->staged) {
         state->staged = 0;
         if (!state->fragment_error && offset == state->staged_offset
                 && width == 2 && value == state->staged_value
-                && counter->record_count < 64
                 && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
                 && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0
                 && pc == state->staged_pc && cpsr == state->staged_cpsr) {
-            cached->active = 0;
-            phoneemu_counter_mmio_clear_polls(counter);
-            record = &counter->records[counter->record_count++];
-            record->offset = offset;
-            record->pc = pc;
-            record->cpsr = cpsr;
-            record->value = (u32)value;
-            record->repeat = 0;
             return;
         }
         state->fragment_error = 1;
     }
     phoneemu_counter_mmio_write(uc, offset, width, value, counter);
+}
+
+__declspec(dllexport) u32 phoneemu_scalar_repeated_size(void) {
+    return (u32)sizeof(scalar_repeated_state);
+}
+
+__declspec(dllexport) u32 phoneemu_live_scalar_repeated_size(void) {
+    return (u32)sizeof(live_scalar_repeated_state);
+}
+
+__declspec(dllexport) void phoneemu_scalar_begin(void *context) {
+    scalar_repeated_state *state = (scalar_repeated_state *)context;
+    u32 index, count = state->rule_count < 128 ? state->rule_count : 128;
+    for (index = 0; index < count; ++index) state->rules[index].flags &= ~1u;
+    state->active = state->repeated->counter->active != 0;
+}
+
+__declspec(dllexport) void phoneemu_scalar_refresh(void *context, u64 offset, u32 value) {
+    scalar_repeated_state *state = (scalar_repeated_state *)context;
+    u32 index, count = state->rule_count < 128 ? state->rule_count : 128;
+    for (index = 0; index < count; ++index) {
+        if (state->rules[index].offset == offset) {
+            state->rules[index].value = value;
+            state->rules[index].flags |= 1u;
+        }
+    }
+}
+
+__declspec(dllexport) void phoneemu_scalar_publish(void *context, const scalar_value *values, u32 amount) {
+    scalar_repeated_state *state = (scalar_repeated_state *)context;
+    u32 index, item, count = state->rule_count < 128 ? state->rule_count : 128;
+    if (!values || amount > 128) return;
+    for (index = 0; index < count; ++index) {
+        for (item = 0; item < amount; ++item) {
+            if (state->rules[index].offset == values[item].offset) {
+                state->rules[index].value = values[item].value;
+                state->rules[index].flags |= 1u;
+                break;
+            }
+        }
+    }
+}
+
+static void scalar_before_write(scalar_repeated_state *state) {
+    u32 index, count = state->rule_count < 128 ? state->rule_count : 128;
+    for (index = 0; index < count; ++index)
+        if (!(state->rules[index].flags & 2u)) state->rules[index].flags &= ~1u;
+}
+
+static u64 scalar_repeated_read(
+    void *uc, u64 offset, u32 width, scalar_repeated_state *state,
+    live_scalar_repeated_state *live)
+{
+    counter_mmio_state *counter = state->repeated->counter;
+    cached_mmio_state *cached = counter->cached;
+    scalar_read_rule *rule;
+    counter_poll *poll;
+    counter_record *record;
+    u32 index, candidate = 0, pc = 0, cpsr = 0, opcode = 0, operand = 0, repeat, value;
+    u32 count = state->rule_count < 128 ? state->rule_count : 128;
+    if (state->active && counter->active && width == 2 && !(offset & 1)
+            && counter->record_count < 64 && cached->skipped == 0) {
+        for (index = 0; index < count; ++index)
+            if ((state->rules[index].flags & 1u) && state->rules[index].offset == offset) {
+                candidate = 1;
+                break;
+            }
+    }
+    if (candidate && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+            && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0) {
+        for (index = 0; index < count; ++index) {
+            rule = &state->rules[index];
+            if (!(rule->flags & 1u) || rule->offset != offset || rule->pc != pc
+                    || rule->cpsr != cpsr) continue;
+            if (rule->poll_index >= counter->poll_count || rule->poll_index >= 128
+                    || ((memory_read)counter->mem_read)(uc, pc, &opcode, rule->code_size) != 0
+                    || opcode != rule->opcode
+                    || ((register_read)cached->reg_read)(uc, (int)rule->address_register, &operand) != 0
+                    || (u32)((u64)operand + (u64)rule->addend) != counter->base + offset)
+                break;
+            poll = &counter->polls[rule->poll_index];
+            if (poll->offset != offset || poll->pc != pc) break;
+            value = rule->value;
+            if (rule->flags & 4u) {
+                if (!live || !live->sources[index]
+                        || (live->shifts[index] != 0 && live->shifts[index] != 16)) break;
+                value = (*live->sources[index] >> live->shifts[index]) & 0xffffu;
+            }
+            repeat = poll->valid && poll->value == value ? poll->repeat + 1 : 1;
+            if (!repeat || repeat == 4096 || repeat >= 65536) break;
+            cached->active = 0;
+            poll->value = value;
+            poll->repeat = repeat;
+            poll->valid = 1;
+            record = &counter->records[counter->record_count++];
+            record->offset = offset;
+            record->pc = pc;
+            record->cpsr = cpsr;
+            record->value = value;
+            /* Existing poll state keeps its true repetition; only ordered
+             * history reserves bit31 to identify this scalar read kind. */
+            record->repeat = repeat | 0x80000000u;
+            return value;
+        }
+    }
+    return phoneemu_repeated_counter_read(uc, offset, width, state->repeated);
+}
+
+__declspec(dllexport) u64 phoneemu_scalar_repeated_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    return scalar_repeated_read(uc, offset, width, (scalar_repeated_state *)context, 0);
+}
+
+__declspec(dllexport) u64 phoneemu_live_scalar_repeated_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    live_scalar_repeated_state *state = (live_scalar_repeated_state *)context;
+    return scalar_repeated_read(uc, offset, width, &state->scalar, state);
+}
+
+__declspec(dllexport) void phoneemu_scalar_store_filter(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    scalar_repeated_state *state = (scalar_repeated_state *)context;
+    scalar_before_write(state);
+    phoneemu_repeated_store_filter(uc, access, address, width, value, state->repeated);
+}
+
+__declspec(dllexport) void phoneemu_scalar_repeated_write(
+    void *uc, u64 offset, u32 width, u64 value, void *context)
+{
+    scalar_repeated_state *state = (scalar_repeated_state *)context;
+    scalar_before_write(state);
+    phoneemu_repeated_counter_write(uc, offset, width, value, state->repeated);
+}
+
+/* An optional native pending member uses the existing reserved slot mask.
+ * The ABI/layout and ordinary reserved=0 group remain unchanged. Older helpers
+ * do not expose this capability, so they never receive native entry pointers. */
+__declspec(dllexport) u32 phoneemu_native_pending_support(void) { return 2; }
+__declspec(dllexport) u32 phoneemu_committed_poll_size(void) {
+    return (u32)sizeof(committed_poll_state);
+}
+
+static int committed_poll_code(void *uc, committed_poll_state *state, counter_mmio_state *counter) {
+    u8 actual[16];
+    u32 index;
+    if (!state->code_size || state->code_size > 16
+            || ((memory_read)counter->mem_read)(uc, state->pc, actual, state->code_size) != 0)
+        return 0;
+    for (index = 0; index < state->code_size; ++index)
+        if (actual[index] != state->code[index]) return 0;
+    return 1;
+}
+
+static u64 committed_poll_read(
+    void *uc, u64 offset, u32 width, committed_poll_state *state,
+    live_scalar_repeated_state *live)
+{
+    counter_mmio_state *counter = state->scalar->repeated->counter;
+    cached_mmio_state *cached = counter->cached;
+    counter_poll *poll;
+    counter_record *record;
+    u32 pc = 0, cpsr = 0, operand = 0, repeat;
+    if (state->active && state->group && state->slot_mask && !state->pending
+            && counter->active && width == 2 && !(offset & 1)
+            && counter->base + offset == state->address
+            && counter->record_count < 64 && cached->skipped == 0
+            && state->poll_index < counter->poll_count && state->poll_index < 128
+            && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+            && pc == state->pc
+            && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0
+            && (cpsr & state->cpsr_mask) == state->cpsr_value
+            && committed_poll_code(uc, state, counter)
+            && ((register_read)cached->reg_read)(uc, (int)state->address_register, &operand) == 0
+            && (u32)((u64)operand + (u64)state->addend) == state->address) {
+        poll = &counter->polls[state->poll_index];
+        repeat = poll->valid && poll->value == 0 ? poll->repeat + 1 : 1;
+        if (poll->pc == pc && poll->offset == offset && repeat && repeat != 4096 && repeat < 65536) {
+            cached->active = 0;
+            poll->value = 0;
+            poll->repeat = repeat;
+            poll->valid = 1;
+            record = &counter->records[counter->record_count++];
+            record->offset = offset;
+            record->pc = pc;
+            record->cpsr = cpsr;
+            record->value = 0;
+            record->repeat = repeat | 0x40000000u;
+            state->read_cpsr = cpsr;
+            state->read_epoch = state->epoch;
+            state->accepted = state->pending = 1;
+            state->active = 0;
+            state->group->active |= state->slot_mask;
+            return 0;
+        }
+    }
+    return scalar_repeated_read(uc, offset, width, state->scalar, live);
+}
+
+__declspec(dllexport) u64 phoneemu_committed_poll_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    return committed_poll_read(uc, offset, width, (committed_poll_state *)context, 0);
+}
+
+__declspec(dllexport) u64 phoneemu_live_committed_poll_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    committed_poll_state *state = (committed_poll_state *)context;
+    return committed_poll_read(uc, offset, width, state,
+                              (live_scalar_repeated_state *)state->scalar);
+}
+
+__declspec(dllexport) void phoneemu_committed_poll_boundary(
+    void *uc, u64 address, u32 size, void *context)
+{
+    native_code_entry *entry = (native_code_entry *)context;
+    committed_poll_state *state = (committed_poll_state *)entry->context;
+    counter_mmio_state *counter = state->scalar->repeated->counter;
+    cached_mmio_state *cached = counter->cached;
+    u32 pc = 0, cpsr = 0, operand = 0, result = 1;
+    state->group->active &= ~state->slot_mask;
+    if (!state->pending) return;
+    state->pending = 0;
+    if (!entry->prior_python && state->accepted && state->read_epoch == state->epoch
+            && address == state->successor && size == state->successor-state->pc
+            && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+            && pc == state->successor
+            && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0
+            && cpsr == state->read_cpsr && committed_poll_code(uc, state, counter)
+            && ((register_read)cached->reg_read)(uc, (int)state->address_register, &operand) == 0
+            && (u32)((u64)operand + (u64)state->addend) == state->address
+            && ((register_read)cached->reg_read)(uc, (int)state->result_register, &result) == 0
+            && result == 0) {
+        state->committed = 1;
+        state->group->stopped = 1;
+        if (state->sparse && state->sparse->meter_enabled) {
+            state->sparse->last_seen_address = address;
+            state->sparse->last_seen_size = size;
+            state->sparse->last_seen_admitted = 0;
+        }
+        state->error = ((emulator_stop)state->stop)(uc);
+        return;
+    }
+    /* Invoke the original guarded Python pending member at this very boundary.
+     * Its board proof and exception/stop semantics remain the fallback policy. */
+    state->fallback_used = 1;
+    ((code_callback)state->fallback)(uc, address, size, (void *)0);
+}
+
+static void committed_poll_disarm(committed_poll_state *state) {
+    state->active = state->pending = 0;
+    if (state->group) state->group->active &= ~state->slot_mask;
+}
+
+__declspec(dllexport) void phoneemu_committed_poll_store(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    committed_poll_state *state = (committed_poll_state *)context;
+    counter_mmio_state *counter = state->scalar->repeated->counter;
+    committed_poll_disarm(state);
+    state->write_pending = width > 0;
+    state->write_next = address-counter->base;
+    state->write_end = state->write_next+(width > 0 ? (u64)width : 0);
+    phoneemu_scalar_store_filter(uc, access, address, width, value, state->scalar);
+}
+
+__declspec(dllexport) void phoneemu_committed_poll_write(
+    void *uc, u64 offset, u32 width, u64 value, void *context)
+{
+    committed_poll_state *state = (committed_poll_state *)context;
+    /* A normal architectural callback already ran before these fragments and
+     * may have primed a new board predicate. Keep that fresh proof. A direct
+     * host mapped write has no architectural observer and must revoke first. */
+    if (state->write_pending && offset == state->write_next
+            && width && offset+width <= state->write_end) {
+        state->write_next += width;
+        if (state->write_next == state->write_end) state->write_pending = 0;
+    } else {
+        state->write_pending = 0;
+        committed_poll_disarm(state);
+    }
+    phoneemu_scalar_repeated_write(uc, offset, width, value, state->scalar);
+}
+
+/* Optional request/release latch. The board supplies its shared state and
+ * constant clock interval. Original guarded stores perform the same mutation
+ * as the ordinary device at the architectural observer, before any later
+ * Python observer. The ordered row publishes events/diagnostics separately.
+ * No clock advances, ready completion, CPU register or instruction changes. */
+__declspec(dllexport) u32 phoneemu_request_latch_size(void) {
+    return (u32)sizeof(request_latch_state);
+}
+__declspec(dllexport) u32 phoneemu_request_latch_values_size(void) {
+    return (u32)sizeof(request_latch_values);
+}
+__declspec(dllexport) u64 phoneemu_request_latch_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    request_latch_state *state = (request_latch_state *)context;
+    return phoneemu_committed_poll_read(uc, offset, width, state->poll);
+}
+
+__declspec(dllexport) u64 phoneemu_live_request_latch_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    request_latch_state *state = (request_latch_state *)context;
+    return phoneemu_live_committed_poll_read(uc, offset, width, state->poll);
+}
+
+__declspec(dllexport) void phoneemu_request_latch_store(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    request_latch_state *state = (request_latch_state *)context;
+    committed_poll_state *commit = state->poll;
+    scalar_repeated_state *scalar = commit->scalar;
+    repeated_counter_state *repeated = scalar->repeated;
+    counter_mmio_state *counter = repeated->counter;
+    cached_mmio_state *cached = counter->cached;
+    request_latch_values *values = state->values;
+    repeated_write_rule *rule;
+    counter_record *record;
+    u64 offset = address-counter->base;
+    u32 pc = 0, cpsr = 0, operand = 0, source = 0, opcode = 0, index, aborted;
+    u32 count = state->rule_count < 16 ? state->rule_count : 16;
+    if (state->staged) {
+        state->fragment_error = 1;
+        ((memory_callback)repeated->write_observer)(uc, access, address, width, value, (void *)0);
+        return;
+    }
+    if (state->active && values && counter->active && width == 2 && !(offset & 1)
+            && offset == state->request_offset && (value == 0 || value == 1)
+            && !repeated->staged && !commit->write_pending
+            && counter->record_count < 64 && cached->skipped == 0
+            && state->delay && state->ticks <= ~(u64)0-state->delay
+            && (value == 0 || !values->requested)
+            && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+            && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0) {
+        for (index = 0; index < count; ++index) {
+            rule = &state->rules[index];
+            if (!rule->enabled || rule->pc != pc || rule->cpsr != cpsr
+                    || rule->offset != offset || rule->value != (u64)value) continue;
+            if (((memory_read)counter->mem_read)(uc, pc, &opcode, rule->code_size) != 0
+                    || opcode != rule->opcode
+                    || ((register_read)cached->reg_read)(uc, (int)rule->address_register, &operand) != 0
+                    || (u32)((u64)operand+(u64)rule->addend) != address
+                    || ((register_read)cached->reg_read)(uc, (int)rule->source_register, &source) != 0
+                    || source != (u64)value) break;
+            scalar_before_write(scalar);
+            for (index = 0; index < scalar->rule_count && index < 128; ++index)
+                if (scalar->rules[index].offset == state->status_offset)
+                    scalar->rules[index].flags &= ~1u;
+            cached->active = 0;
+            phoneemu_counter_mmio_clear_polls(counter);
+            commit->active = 0;
+            aborted = values->due_valid != 0;
+            values->requested = value != 0;
+            values->word = 0;
+            values->due_valid = value != 0;
+            if (value) values->due = state->ticks+state->delay;
+            record = &counter->records[counter->record_count++];
+            record->offset = offset;
+            record->pc = pc;
+            record->cpsr = cpsr;
+            record->value = (u32)value;
+            record->repeat = 0x20000000u | (!value && aborted ? 0x10000000u : 0);
+            state->staged_offset = offset;
+            state->staged_value = (u64)value;
+            state->staged = 1;
+            /* A prepared board-owned zero proof keeps its existing epoch.
+             * The first request journal row authorizes its newly latched due. */
+            if (value && state->allow_wait && commit->group && commit->slot_mask
+                    && commit->code_size && !commit->accepted && !commit->pending)
+                commit->active = 1;
+            return;
+        }
+    }
+    phoneemu_committed_poll_store(uc, access, address, width, value, commit);
+}
+
+__declspec(dllexport) void phoneemu_request_latch_write(
+    void *uc, u64 offset, u32 width, u64 value, void *context)
+{
+    request_latch_state *state = (request_latch_state *)context;
+    if (state->staged) {
+        state->staged = 0;
+        if (!state->fragment_error && offset == state->staged_offset
+                && width == 2 && value == state->staged_value) return;
+        state->fragment_error = 1;
+    }
+    phoneemu_committed_poll_write(uc, offset, width, value, state->poll);
 }
 
 /* Optional ABI1 extension. The board arms this observer only when mapped
@@ -697,4 +1377,116 @@ __declspec(dllexport) void phoneemu_audio_held_effect(
         if (state->phase >= state->table_frames) state->phase -= state->table_frames;
     }
     phoneemu_audio_ramp_effect(channel, stream, length, &state->ramp);
+}
+
+/* Single producer/main thread, single consumer/SDL thread. This x64 helper
+ * publishes cursors with interlocked operations: buffered bytes become visible
+ * before write_cursor, and cannot be reused before read_cursor is published.
+ * Only transport moves here; the input PCM has its final format and gain. */
+i64 _InterlockedCompareExchange64(volatile i64 *, i64, i64);
+i64 _InterlockedExchange64(volatile i64 *, i64);
+#pragma intrinsic(_InterlockedCompareExchange64)
+#pragma intrinsic(_InterlockedExchange64)
+
+typedef struct audio_pcm {
+    audio_ramp ramp;
+    u8 *data;
+    u64 capacity;
+    volatile i64 read_cursor, write_cursor;
+    u64 underrun_bytes;
+    volatile i64 finished;
+    u64 callback_bytes, startup_silence_bytes;
+    u32 started, reserved;
+} audio_pcm;
+
+static u64 audio_pcm_load(volatile i64 *cursor) {
+    return (u64)_InterlockedCompareExchange64(cursor, 0, 0);
+}
+
+__declspec(dllexport) u32 phoneemu_audio_pcm_size(void) {
+    return (u32)sizeof(audio_pcm);
+}
+
+__declspec(dllexport) i64 phoneemu_audio_pcm_pending(audio_pcm *state) {
+    u64 read, write;
+    if (!state) return -1;
+    read = audio_pcm_load(&state->read_cursor);
+    write = audio_pcm_load(&state->write_cursor);
+    if (write < read || write - read > state->capacity) return -1;
+    return (i64)(write - read);
+}
+
+__declspec(dllexport) void phoneemu_audio_pcm_finish(audio_pcm *state) {
+    if (state) _InterlockedExchange64(&state->finished, 1);
+}
+
+__declspec(dllexport) int phoneemu_audio_pcm_append(
+    audio_pcm *state, const u8 *source, u64 length)
+{
+    u64 read, write, at, first, index;
+    volatile u8 *target;
+    if (!state || !state->data || !state->capacity || !source
+            || !state->ramp.channels || state->ramp.channels > 8
+            || length % (2 * state->ramp.channels)
+            || state->capacity % (2 * state->ramp.channels) || state->ramp.complete)
+        return -1;
+    read = audio_pcm_load(&state->read_cursor);
+    write = audio_pcm_load(&state->write_cursor);
+    if (write < read || write - read > state->capacity
+            || length > state->capacity - (write - read)
+            || write > 0x7fffffffffffffffULL - length) return -1;
+    at = write % state->capacity;
+    first = state->capacity - at;
+    if (first > length) first = length;
+    target = state->data;
+    /* Volatile byte stores keep this CRT-free and bounded. Publication is a
+     * single release operation after both contiguous spans are complete. */
+    for (index = 0; index < first; ++index) target[at + index] = source[index];
+    for (; index < length; ++index) target[index - first] = source[index];
+    _InterlockedExchange64(&state->write_cursor, (i64)(write + length));
+    return 0;
+}
+
+__declspec(dllexport) void phoneemu_audio_pcm_effect(
+    int channel, void *stream, int length, void *userdata)
+{
+    audio_pcm *state = (audio_pcm *)userdata;
+    volatile u8 *target = (volatile u8 *)stream;
+    u64 read, write, available, at, first, index;
+    if (!state || !stream || length <= 0 || state->ramp.complete
+            || !state->ramp.channels || state->ramp.channels > 8
+            || length % (2 * state->ramp.channels) || !state->data || !state->capacity
+            || state->capacity % (2 * state->ramp.channels)) return;
+    if (state->ramp.get_chunk
+            && state->ramp.get_chunk(channel) != state->ramp.expected_chunk) return;
+    read = audio_pcm_load(&state->read_cursor);
+    write = audio_pcm_load(&state->write_cursor);
+    if (write < read || write - read > state->capacity) return;
+    available = write - read;
+    if (!state->started) {
+        if ((u64)length > state->callback_bytes) state->callback_bytes = (u64)length;
+        /* SDL renders a complete callback ahead of playback. Starting with
+         * just one source frame can exhaust it before the next timely frame
+         * arrives. Prime two actual callback extents once; EOF flushes short
+         * streams. Never re-prime after a later underrun or alter its samples. */
+        if (!audio_pcm_load(&state->finished) && available < 2 * state->callback_bytes) {
+            for (index = 0; index < (u64)length; ++index) target[index] = 0;
+            state->startup_silence_bytes += (u64)length;
+            return;
+        }
+        state->started = 1;
+    }
+    if (available > (u64)length) available = (u64)length;
+    at = read % state->capacity;
+    first = state->capacity - at;
+    if (first > available) first = available;
+    for (index = 0; index < first; ++index) target[index] = state->data[at + index];
+    for (; index < available; ++index) target[index] = state->data[index - first];
+    for (; index < (u64)length; ++index) target[index] = 0;
+    state->underrun_bytes += (u64)length - available;
+    _InterlockedExchange64(&state->read_cursor, (i64)(read + available));
+    /* Retain only an explicitly requested existing host attack/release.
+     * Ordinary PCM (including VOX) never performs gain/sample arithmetic. */
+    if (state->ramp.attack_frames > 1 || state->ramp.release_requested)
+        phoneemu_audio_ramp_effect(channel, stream, length, &state->ramp);
 }

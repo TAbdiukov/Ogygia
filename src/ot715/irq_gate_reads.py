@@ -4,9 +4,15 @@ Original aligned LDRH instructions still execute. The native scalar retains
 the existing controller policy; outer releases, uncertain contexts, detailed
 trace and diagnostic thresholds use the original Python/replay route.
 """
+import ctypes
 from unicorn import arm_const
 from phoneemu.native_hooks import CounterMMIORead
 from .factory_resources import EXPECTED_SHA256, EXPECTED_SIZE
+from .interrupts import InterruptController
+
+
+_IRQ_METHODS = (InterruptController.read, InterruptController.write,
+                InterruptController.sync_gate_counter)
 
 
 class IRQGateReads:
@@ -14,6 +20,8 @@ class IRQGateReads:
     OPERATIONS = {0x060028C8: CounterMMIORead.INCREMENT,
                   0x060028C0: CounterMMIORead.DECREMENT,
                   0x060028C4: CounterMMIORead.PEEK}
+    STATUS = (0x060028A8, 0x060028AC)
+    STATUS_SITES = {0x060028A8: (0xD4, 0x248), 0x060028AC: (0xD0, 0x244)}
 
     def __init__(self, machine, cache, *, trace_irq=False, enabled=True):
         if type(enabled) is not bool:
@@ -26,6 +34,10 @@ class IRQGateReads:
         self.enabled = self.supported and enabled
         self.running = False
         self.fast_reads = 0
+        self.status_fast_reads = 0
+        self.status_running = False
+        self.status_source = (ctypes.c_uint32() if self.supported
+            and getattr(cache, 'live_scalar_reads_available', False) else None)
         self._time = 0
         self._elapsed = False
         if isinstance(cache, CounterMMIORead):
@@ -49,7 +61,8 @@ class IRQGateReads:
         self.cache.counter.value = depth
         # Set the scalar before detaching even when a freshly constructed clone
         # still has a bound zero scalar but its restored integer is nonzero.
-        self.machine.irq.bind_gate_counter(self.cache.counter if self.enabled else None)
+        self.machine.irq.bind_gate_counter(self.cache.counter if self.enabled else None,
+            status_source=self.status_source if self.enabled and self._status_bindings_valid() else None)
         if self.enabled:
             state = self.cache.counter
             for poll in state.polls[:state.poll_count]:
@@ -82,17 +95,34 @@ class IRQGateReads:
             return
         if not self.running:
             self.cache.end_counter()
+            self.status_running = False
             return
+        status_running = self.status_source is not None and self._status_bindings_valid()
+        if self.machine.irq._status_source is not None and not status_running:
+            self.cache.clear_scalar_values(tuple(address-self.BASE for address in self.STATUS))
+        self.status_running = status_running
+        self.machine.irq._status_source = self.status_source if status_running else None
         self._time = self.machine.time
         self._elapsed = self.machine.host_clock is not None
         self.machine.irq.sync_gate_counter()
         self.cache.begin_counter()
+
+    def _status_bindings_valid(self):
+        machine, irq = self.machine, self.machine.irq
+        return (type(irq) is InterruptController
+            and all(getattr(getattr(irq, name), '__func__', None) is expected
+                    for name, expected in zip(('read', 'write', 'sync_gate_counter'), _IRQ_METHODS))
+            and all(machine.devices._device(address, 2) is irq for address in self.STATUS)
+            and irq.trace is machine.trace
+            and (getattr(machine, '_input_trace', None) is None
+                 or type(machine.trace).__dict__.get('deferred_events') is True))
 
     def end_slice(self):
         if isinstance(self.cache, CounterMMIORead):
             self.cache.end_counter()
         self.running = False
         self.flush()
+        self.status_running = False
 
     def flush(self):
         """Publish each original transaction before a slow access or observer.
@@ -103,23 +133,38 @@ class IRQGateReads:
         """
         if not self.enabled or not self.cache.pending_transactions:
             return
-        rows = self.cache.drain_counter()
+        rows = self.cache.drain_transactions()
         if rows:
             devices = self.machine.devices
-            for offset, pc, cpsr, value, repeat in rows:
+            for offset, pc, cpsr, value, repeat, kind in rows:
                 address = self.BASE + offset
                 if repeat:
+                    if kind == 'scalar':
+                        if address in self.STATUS:
+                            self._record_status(address, pc, cpsr, value)
+                        elif ((mailbox := getattr(self.machine, 'mailbox_reads', None)) is not None
+                              and mailbox.handles(address)):
+                            mailbox.record(address, pc, cpsr, value)
+                        else:
+                            self.machine.dsp_read_cache.record(address, pc, cpsr, value)
+                    elif kind == 'poll':
+                        self.machine.poll_reads.record(address, pc, cpsr, value)
                     devices._reads += 1
                     devices._polls[(pc, address, 2)] = (value, repeat)
                     devices._recent.append(('read', address, 2, value, repeat, True,
                                             pc, cpsr, self._time, self._elapsed))
-                    self.fast_reads += 1
+                    if kind == 'counter':
+                        self.fast_reads += 1
                 else:
-                    writes = getattr(self.machine, 'repeat_writes', None)
-                    if writes is None:
-                        raise RuntimeError('OT715 counter history has an unauthorized store')
-                    known = writes.record(offset, pc, cpsr, value)
                     devices.__dict__['writes'] += 1
+                    if kind.startswith('latch_'):
+                        known = self.machine.snapshot_latch.record(address, pc, cpsr, value, kind,
+                                                                  ticks=self._time, elapsed=self._elapsed)
+                    else:
+                        writes = getattr(self.machine, 'repeat_writes', None)
+                        if writes is None:
+                            raise RuntimeError('OT715 counter history has an unauthorized store')
+                        known = writes.record(offset, pc, cpsr, value)
                     devices._polls.clear()
                     devices._recent.append(('write', address, 2, value, 1, known,
                                             pc, cpsr, self._time, self._elapsed))
@@ -147,6 +192,9 @@ class IRQGateReads:
         return self.machine.firmware.data[offset:offset + size]
 
     def observe(self, address, width, value):
+        if address in self.STATUS:
+            self._observe_status(address, width, value)
+            return
         if (not self.running or not self.enabled or width != 2
                 or address not in self.OPERATIONS or self.machine.pending is not None
                 or not self.machine.irq_boundary.running or self.machine.irq_boundary.replaying):
@@ -176,6 +224,42 @@ class IRQGateReads:
             code=code, address_register=registers[rn], address_addend=addend,
             operation=self.OPERATIONS[address], value=value, repeat=repeat)
 
+    def _observe_status(self, address, width, value):
+        if (not self.running or not self.status_running or width != 2
+                or self.machine.pending is not None):
+            return
+        cpu = self.machine.cpu
+        pc, cpsr = cpu.execution_position()
+        if cpsr & 32 or pc not in self.STATUS_SITES[address]:
+            return
+        code = self._original_code(pc, 4)
+        if code is None or self.machine.read(pc, 4) != code:
+            return
+        opcode = int.from_bytes(code, 'little')
+        rn, rd = (opcode >> 16) & 15, (opcode >> 12) & 15
+        addend = ((opcode >> 4) & 0xF0) | (opcode & 15)
+        if (opcode & 0xFFF000F0 != 0xE1D000B0 or rn == 15 or rd == 15
+                or cpu.reg(rn)+addend != address):
+            return
+        shift = 16 if address == self.STATUS[1] else 0
+        if value != (self.status_source.value >> shift) & 0xFFFF:
+            return
+        registers = tuple(getattr(arm_const, f'UC_ARM_REG_R{n}') for n in range(13)) + (
+            arm_const.UC_ARM_REG_SP, arm_const.UC_ARM_REG_LR, arm_const.UC_ARM_REG_PC)
+        repeat = self.machine.devices._polls[(pc, address, width)][1]
+        self.cache.learn_scalar_read(offset=address-self.BASE, pc=pc, cpsr=cpsr,
+            code=code, address_register=registers[rn], address_addend=addend,
+            value=value, repeat=repeat, stable_across_writes=True,
+            source=self.status_source, shift=shift)
+
+    def _record_status(self, address, pc, cpsr, value):
+        if (not self.status_running or self.status_source is None or cpsr & 32
+                or pc not in self.STATUS_SITES[address]):
+            raise RuntimeError('OT715 native IRQ status read lost its live controller proof')
+        # The native row owns the value at the actual load, independently of
+        # a later controller update before its diagnostic history is drained.
+        self.status_fast_reads += 1
+
     def close(self):
         self.end_slice()
         if self.enabled:
@@ -187,6 +271,7 @@ class IRQGateReads:
     def snapshot(self):
         self.flush()
         return dict(supported=self.supported, enabled=self.enabled, fast_reads=self.fast_reads,
+                    status_fast_reads=self.status_fast_reads,
                     learned_rules=self.cache.counter.rule_count if self.enabled else 0,
                     poll_sites=self.cache.counter.poll_count if self.enabled else 0,
                     scope='proved original aligned LDRH IRQ-gate transactions')

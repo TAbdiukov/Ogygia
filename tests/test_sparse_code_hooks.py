@@ -153,7 +153,16 @@ def test_regular_handles_wrong_engine_limits_and_close_restoration(pending_backe
     assert 'hook_add' in machine.uc.__dict__ and 'hook_del' in machine.uc.__dict__
     sparse.close(); sparse.close()
     assert not first.active
-    assert 'hook_add' not in machine.uc.__dict__ and 'hook_del' not in machine.uc.__dict__
+    # Restore exactly what preceded this dispatcher. A grouped core may own
+    # an independent callback-publication router which must remain active.
+    if sparse._saved_add is sparse._missing:
+        assert 'hook_add' not in machine.uc.__dict__
+    else:
+        assert machine.uc.__dict__['hook_add'] is sparse._saved_add
+    if sparse._saved_del is sparse._missing:
+        assert 'hook_del' not in machine.uc.__dict__
+    else:
+        assert machine.uc.__dict__['hook_del'] is sparse._saved_del
     with pytest.raises(RuntimeError, match='closed'): sparse.add(0x1000, lambda *args: None)
 
 

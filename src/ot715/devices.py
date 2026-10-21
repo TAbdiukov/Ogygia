@@ -153,7 +153,9 @@ class Devices:
 
     def read(self, address, size):
         self.flush_reads()
-        self.reads += 1
+        # The native journal has just been drained. Internal accounting needs
+        # neither the public pending-read getter nor a second setter drain.
+        self._reads += 1
         try:
             device = self._device(address, size)
         except Trap as error:

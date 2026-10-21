@@ -7,8 +7,10 @@ empty-ring/EOF branch performs completion independently. Codec identification
 is a separate requirement; opaque bytes are never interpreted as SEQ notes.
 """
 import struct
+from functools import lru_cache
 
 from phoneemu.errors import Trap
+from phoneemu.machine import CoreMachine
 from .vox_resources import VoxResources
 from .vox_codec import ENGINE_POLICY, PACKING
 from .vox_cleanup import VoxCleanupGuard
@@ -17,6 +19,53 @@ from . import file_sound_precontrol
 
 
 AUDIO_POLICY = 'native-vox-stream1-framed-v1:' + ENGINE_POLICY + ':' + PACKING
+
+
+def _merged_code_spans(proofs):
+    """Combine exact original byte proofs without adding unproved gap bytes.
+
+    The cache retains only immutable expected bytes, never a successful memory
+    comparison. Every caller still reads and verifies the complete byte union.
+    Its key includes the current proof contents, so restored or replaced lists
+    cannot accidentally reuse a preceding mapping.
+    """
+    try:
+        return _merge_checked_code_spans(proofs)
+    except TypeError:
+        # Runtime proofs are immutable tuples. Normalize list-based diagnostic
+        # inputs before caching; mutable bytes and malformed rows still fail.
+        return _merge_checked_code_spans(_checked_code_proofs(proofs))
+
+
+def _checked_code_proofs(proofs):
+    if not isinstance(proofs, (tuple, list)):
+        raise Trap('OT715 VOX original code proof has malformed bounds or bytes')
+    checked = []
+    for item in proofs:
+        if (not isinstance(item, (tuple, list)) or len(item) != 2
+                or type(item[0]) is not int or not 0 <= item[0] < 1 << 32
+                or not isinstance(item[1], bytes) or not item[1]
+                or item[0] + len(item[1]) > 1 << 32):
+            raise Trap('OT715 VOX original code proof has malformed bounds or bytes')
+        checked.append((item[0], item[1]))
+    return tuple(checked)
+
+
+@lru_cache(maxsize=16)
+def _merge_checked_code_spans(proofs):
+    merged = []
+    for address, expected in sorted(_checked_code_proofs(proofs)):
+        if not merged or address > merged[-1][0] + len(merged[-1][1]):
+            merged.append((address, expected))
+            continue
+        start, previous = merged[-1]
+        offset = address - start
+        overlap = min(len(previous) - offset, len(expected))
+        if previous[offset:offset + overlap] != expected[:overlap]:
+            raise Trap('OT715 VOX original code proofs disagree on overlapping bytes')
+        if len(expected) > overlap:
+            merged[-1] = start, previous + expected[overlap:]
+    return tuple(merged)
 
 
 class VoxStream:
@@ -77,22 +126,30 @@ class VoxStream:
         except ValueError:
             return False
 
-    def _code(self):
-        self.guard.sound_endpoint.validate_code()
-        for address, expected in (self.guard.code + self.guard.boot_stream_code
-                                  + self.guard.stream_data_code + self.guard.stream_stop_code
-                                  + self.guard.stream_release_code):
-            if self.machine.read(address, len(expected)) != expected:
-                raise Trap(f'OT715 VOX original mailbox code changed at {address:#010x}')
-        for start, end in self.RANGES:
-            expected = self.machine.firmware.data[start-0x03A00000:end-0x03A00000]
-            if self.machine.read(start, end-start) != expected:
-                raise Trap(f'OT715 VOX original producer changed at {start:#010x}')
+    def _code_proofs(self):
+        guard = self.guard
+        image = self.machine.firmware.data
         # The native stream1 driver requests activation4/client5, whereas
         # SEQ uses activation5/client6. Bind the copied map and callers too.
-        for address, expected in self.machine.factory_fallback._activation_clock_guards:
+        return (tuple(guard.sound_endpoint.code) + tuple(guard.code)
+                + tuple(guard.boot_stream_code) + tuple(guard.stream_data_code)
+                + tuple(guard.stream_stop_code) + tuple(guard.stream_release_code)
+                + tuple((start, image[start-0x03A00000:end-0x03A00000])
+                        for start, end in self.RANGES)
+                + tuple(self.machine.factory_fallback._activation_clock_guards))
+
+    def _code(self):
+        proofs = _merged_code_spans(self._code_proofs())
+        memory = getattr(self.machine, 'memory', None)
+        compare = getattr(memory, 'first_mismatch', None)
+        if compare is not None and getattr(self.machine.read, '__func__', None) is CoreMachine.read:
+            address = compare(proofs)
+            if address is not None:
+                raise Trap(f'OT715 VOX original code/resource changed at {address:#010x}')
+            return
+        for address, expected in proofs:
             if self.machine.read(address, len(expected)) != expected:
-                raise Trap(f'OT715 VOX original activation mapping changed at {address:#010x}')
+                raise Trap(f'OT715 VOX original code/resource changed at {address:#010x}')
 
     def observe_request(self, uc, address, size, data):
         m, cpu = self.machine, self.machine.cpu

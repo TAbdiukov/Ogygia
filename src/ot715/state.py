@@ -51,9 +51,12 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
             'OT715Machine': ('poll_reads', '_frame_return_gate', 'host_audio', '_audio_resume_pending',
                              'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait',
                              'at_interfaces', 'host_sound_cancel', 'text_input',
-                             'repeat_writes', 'native_repeat_writes'),
+                             'repeat_writes', 'native_repeat_writes', 'dsp_read_cache', 'snapshot_latch',
+                             'mailbox_reads', 'lcd_writes',
+                             '_native_transaction_state', '_native_transaction_devices'),
             'Devices': ('_gate_reads', '_repeat_writes', 'trace_mmio', '_position_supported'),
-            'InterruptController': ('_gate_counter',),
+            'InterruptController': ('_gate_counter', '_status_source'),
+            'DspControl': ('_frame_latch', '_frame_latch_revoke'),
             'FrameTimer': ('command_ready',),
             'OT715Display': ('_gui_pointer_dirty', '_gui_pointer_generation',
                             '_gui_pointer_regions', '_gui_pointer_cached', '_gui_pointer_owner',
@@ -176,10 +179,12 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if getattr(machine, 'lcd_writes', None) is not None: machine.lcd_writes.flush()
     if hasattr(machine, 'before_save_state'): machine.before_save_state()
     if hasattr(machine, 'text_input'): machine.text_input.before_save()
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.flush()
     if hasattr(machine, 'poll_reads'): machine.poll_reads.flush()
+    machine.dsp.sync_frame_latch()
     machine.nor_poll_wait.flush()
     repeated = getattr(machine, 'repeat_writes', None)
     if (repeated is not None and repeated.supported
@@ -224,6 +229,8 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
+    if (latch := getattr(machine, 'snapshot_latch', None)) is not None:
+        latch.rebind(restored=True)
     from .flash_identity import validate_restored_identity
     validate_restored_identity(machine)
     if (machine.serial_accessory_pins is not None) != machine.profile.serial_cable:
@@ -311,6 +318,9 @@ def after_load(machine):
     # scalar first would overwrite a saved nonzero IRQ nesting depth.
     if machine.irq_gate_reads is not None:
         machine.irq_gate_reads.rebind(enabled=machine.native_poll_cache_enabled)
+    machine.dsp_read_cache.rebind()
+    machine.mailbox_reads.rebind()
+    machine.lcd_writes.rebind()
     machine.poll_reads.enabled = (machine.poll_reads.supported
                                  and machine.native_poll_cache_enabled)
     # Write proofs and native callback pointers are host-only. A restored
@@ -391,6 +401,7 @@ def after_load(machine):
 
 
 def dispose(machine):
+    if getattr(machine, 'lcd_writes', None) is not None: machine.lcd_writes.close()
     if hasattr(machine, 'text_input'): machine.text_input.close()
     interfaces = getattr(machine, 'at_interfaces', None)
     if interfaces is not None:
@@ -412,6 +423,9 @@ def dispose(machine):
     if machine.virtual_battery is not None: machine.virtual_battery.close()
     if machine.sound_diagnostics is not None: machine.sound_diagnostics.close()
     if getattr(machine, 'repeat_writes', None) is not None: machine.repeat_writes.close()
+    if getattr(machine, 'snapshot_latch', None) is not None: machine.snapshot_latch.close()
+    if getattr(machine, 'dsp_read_cache', None) is not None: machine.dsp_read_cache.close()
+    if getattr(machine, 'mailbox_reads', None) is not None: machine.mailbox_reads.close()
     if machine.irq_gate_reads is not None: machine.irq_gate_reads.close()
     machine.poll_reads.close()
     machine.nor_poll_wait.close()

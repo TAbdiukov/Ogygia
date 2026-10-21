@@ -5,6 +5,12 @@ from collections import deque, Counter
 from .errors import Trap
 
 class Trace:
+    # Events only record diagnostics; they never mutate guest/device state.
+    # Native producers may journal them until the next Python observation.
+    # Custom trace classes must explicitly declare their own contract rather
+    # than inheriting this promise accidentally.
+    deferred_events = True
+
     def __init__(self, directory, categories=None):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)

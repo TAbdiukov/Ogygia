@@ -88,8 +88,8 @@ class LCDWriteBus:
             raise ValueError('LCD display observer is already attached')
         self.display, self.selected_panel = display, selected_panel
 
-    def _observe_transfer(self, port, width, value):
-        panel = self.selected_panel()
+    def _observe_transfer(self, port, width, value, *, panel=None):
+        panel = self.selected_panel() if panel is None else panel
         if panel != self._panel:
             self._partial.clear()
             self.command = self.cursor = None
@@ -145,6 +145,15 @@ class LCDWriteBus:
                    'no panel status or ID value is established')
 
     def write(self, address, width, value):
+        self._write(address, width, value)
+
+    def _write(self, address, width, value, *, context=None, panel=None):
+        """Apply a port store with its captured architectural observation.
+
+        Native passive transport supplies these only for an already accepted,
+        fully guarded GRAM payload byte. Ordinary writes read current context
+        and panel ownership here, preserving their original error boundaries.
+        """
         if not self.handles(address, width):
             raise Trap(f'Unsupported OT715 LCD write: {address:#010x}, width={width}')
         if type(value) is not int or not 0 <= value < 1 << (8 * width):
@@ -161,7 +170,8 @@ class LCDWriteBus:
             self.data_bytes += width
             count = self.data_writes
         row = dict(address=address, width=width, value=value, port=port,
-                   sequence=self.writes, port_count=count, **self.context())
+                   sequence=self.writes, port_count=count,
+                   **(self.context() if context is None else context))
         self.recent.append(row)
         # Digest records include width/address: two STRB transfers remain
         # distinguishable from one STRH, without retaining an unbounded stream.
@@ -169,7 +179,7 @@ class LCDWriteBus:
         if count <= 8 or count & (count - 1) == 0:
             self.trace('lcd', 'port_write_sample', **row)
         self.trace('lcd_bytes', 'port_write', **row)
-        self._observe_transfer(port, width, value)
+        self._observe_transfer(port, width, value, panel=panel)
 
     def snapshot(self):
         return dict(command_port=LCD_COMMAND_PORT, data_port=LCD_DATA_PORT,

@@ -36,6 +36,63 @@ startup rendering continue through their original implementation. Pure synthesis
 benchmarks and whole-phone measurements are reported separately in
 [OT host audio evidence](../devices/alcatel-ot715/ot715-melody-host-output.md).
 
+## Optional exact host PCM transport
+
+`phoneemu.audio.pcm_stream` can use the optional ABI1
+`phoneemu_audio_pcm_size/effect/append/pending/finish` exports for an already matching
+mono signed16 mixer. Its owned, continuously looping silent Sound supplies
+callback space; a per-channel effect copies final PCM from a bounded FIFO.
+This leaves the independent SDL postmix callback available for capture.
+Neither source decoding, existing host format conversion nor caller gain moves
+into this effect. With `transition_ms=0`, it performs no gain/sample arithmetic,
+filtering or resampling. An explicitly requested nonzero host transition alone
+uses the existing ramp implementation.
+
+The main thread is the only producer and SDL's thread the only consumer.
+Aligned x64 interlocked cursor operations publish complete copied bytes before
+making them readable and prevent reuse until consumption is published. Wraps,
+capacity checks and complete multichannel frame extents are bounded; ordinary
+PCM remains byte-identical across callback partitions. An unavailable suffix
+receives silence, without changing playback speed or concealing producer
+starvation. The sixty-second allocation matches the existing host backlog bound.
+
+Startup alone waits for two actual SDL callback extents, measured by the effect
+rather than inferred from the requested buffer. A timely twenty-millisecond
+producer can otherwise exhaust its first chunk while SDL renders ahead of the
+next arrival. This bounded host lead does not change sample values, rate, guest
+time or guest completion. `finish` explicitly releases a shorter completed
+stream below that threshold. After playback starts, a later underrun receives
+silence immediately; it never resets the startup threshold or hides a sustained
+producer deficit. With no artificial producer lead, native memcpy postmix
+captures of twenty-five timely twenty-millisecond chunks at both 8,000/256 and
+22,050/256 were byte-exact on dummy and WASAPI output. The 8 kHz case previously
+inserted 32 zero samples; the 22.05 kHz dummy case inserted 142. This isolated
+host transport result does not assert whole-emulator realtime capacity.
+
+The adapter uses public `Mix_RegisterEffect`, `Mix_UnregisterEffect` and
+`Mix_GetChunk` APIs. It respects reserved slots, checks current Sound/chunk
+ownership and retains its native state and buffer until SDL confirms detachment.
+Finishing drains accepted bytes; the main thread's stop serializes with the
+callback which mixed the final partial block. Cancellation, replacement and
+close never stop a foreign Sound which recycled the slot. Manager, FIFO,
+callbacks and cursors are host resources excluded from save states. Missing
+exports, unsupported platforms or a mismatched mixer keep the original
+queued-Sound path and SDL format conversion.
+
+This transport avoids pygame's per-Sound finish/promotion race. In pinned
+[pygame-ce 2.5.8](https://github.com/pygame-community/pygame-ce/blob/2.5.8/src_c/mixer.c#L268-L291),
+the finish callback chooses its queue branch before acquiring the GIL; the
+[producer](https://github.com/pygame-community/pygame-ce/blob/2.5.8/src_c/mixer.c#L1075-L1099)
+can publish a new queue against a still-owned Sound after that choice. One
+native Cow capture retained all 126 submitted codec frames but lost one entire
+441-sample host Sound, with only silence between its intact neighbors. The FIFO
+removes those intermediate Sound completions. This does not itself establish
+realtime producer capacity or sufficient startup buffering: those are checked
+separately in the [VOX investigation](../devices/alcatel-ot715/ot715-vox-distortion.md).
+`tests/test_audio_native_pcm_stream.py` covers native byte/frame boundaries,
+wraps, overflow, concurrent publication, ownership, unsupported-helper/format
+fallback and real SDL draining; device captures remain separate evidence.
+
 ## Building
 
 From the project directory:
@@ -111,16 +168,67 @@ handles, active flags and callback storage are transient; complete save-state
 loading constructs fresh observers and rearms work from restored device state.
 No instruction, peripheral deadline, IRQ, or guest clock is advanced by grouping.
 
+## Explicit stable reads and request latches
+
+Optional ABI1 extensions retain original aligned ARM/Thumb LDRH/STRH execution
+while moving proved MMIO callbacks into C. Missing exports retain the ordinary
+Python route. Scalar-read rules verify live instruction bytes, full CPSR, PC,
+effective address and width on every hit. A device publishes current values,
+revokes missing values and refreshes changed values before execution. Reusing
+an identical published value does not cache a successful code check. Ordered
+read/store records retain diagnostic repetitions and the bounded recent ring;
+warning/blocker boundaries use the ordinary callback.
+
+The committed-zero helper executes the original load and observes its real
+successor before stopping. Its native pending member is adjacent to the original
+Python fallback, with the same stop/exception/admission ordering. Unknown CPU or
+code context uses that fallback. An opaque Python observation revokes future
+zero reads and transfers an already accepted load to the original pending
+member, including observations between the load and successor. It never creates
+device time or accounts an unexecuted instruction as work.
+
+The optional request latch shares requested/status/deadline fields with the
+device. A proved original store changes them at the architectural write hook,
+before later write observers; exact mapped fragments only finish the existing
+transaction. It never completes a request. Clock advancement and completion
+remain device operations. Duplicate requests, uncertain stores, ring capacity,
+overflow and unsupported contexts retain original validation and traps.
+
+Python callback barriers publish deferred events before observations. Opaque
+callbacks revoke device/read authorizations. Implementation-owned callbacks may
+explicitly declare `_phoneemu_callback_kind='board'`: they may change CPU or
+compatibility RAM but must not change the published device clock/registers,
+routing or authorization policy. They still publish history and preserve the
+original pending-load fallback. `CoreMachine.map_device(board_callbacks=True)`
+declares this contract for its canonical reader/writer/fragment callbacks;
+the default is opaque. OT's LCD opt-in additionally checks callback identities
+before use, so replacements receive conservative invalidation.
+
+Mutable native latches require passive event delivery. The supplied `Trace`
+declares `deferred_events=True` in its own class: it records diagnostics without
+guest/device effects. Custom trace classes must explicitly declare their own
+promise; it is not inherited implicitly. Immediate custom event callbacks retain
+Python device writes. Host pointers, learned rules and callback barriers are
+excluded from save states; original integer/boolean fields are synchronized and
+rebound to fresh storage on load. See the [OT throughput evidence](../devices/alcatel-ot715/ot715-vox-distortion.md)
+for the device predicates and validation scope.
+
 ## Explicit exact-address dispatch
 
 `CoreMachine(sparse_code_hooks=True)` optionally installs one native code
 observer before later ordinary code observers. Exact `UC_HOOK_CODE` registrations
-with equal integer `begin`/`end` addresses use a sorted native address table,
+with equal integer `begin`/`end` addresses use a native address lookup,
 preserving the original Python callbacks, user data and registration order at
 each PC. Other ranges and hook types still use Unicorn. OT-715 opts in;
 LG W5200 and bare cores retain the default separate registrations. OT's
 `sparse_code_hooks=False` constructor option permits a controlled comparison.
-Older helpers and the Python backend retain separate registrations.
+The optional `phoneemu_sparse_code_hash_size/filter` extension keeps the
+original sparse-state ABI1 prefix and sorted-table exports intact. New helpers
+use 2,048 buckets for at most 1,024 full-width keys, with bounded linear collision
+resolution. A non-null node head marks occupancy, so zero and every u64 address
+remain distinct valid keys. Helpers with only the original sparse exports use
+the sorted table; absent sparse exports or the Python backend retain separate
+registrations. Neither lookup caches instruction results or changes execution.
 
 This is an explicit ordering contract: matching exact-address callbacks run
 before later ordinary code observers. It does not preserve arbitrary
@@ -139,6 +247,12 @@ Unicorn's existing guarded wrapper; persistent method replacements survive
 temporary-wrapper cleanup. Registrations retain callback storage until close;
 limits are 1,024 distinct addresses and 4,096 callbacks per dispatcher lifetime.
 Complete states reconstruct fresh host hooks; no dispatcher state is serialized.
+Live additions at another PC also become visible at its next dispatch. Both
+lookups share the same active-node dispatch, stop and admission-meter code.
+`tests/test_sparse_code_hash.py` compares collisions, zero/full-u64 keys, all
+1,024 address slots, live insertion/deletion, recursive dispatch and the original
+sorted-export fallback; the existing sparse/group tests retain their ordering,
+exception and stop checks.
 
 The optional instruction meter is disabled by default. It records admissions
 after matching callbacks, plus the last seen PC/size and whether that instruction
@@ -148,12 +262,177 @@ aborts and CPU compatibility corrections require separate reconciliation and
 must not be reported blindly as committed instructions. Metering adds no
 Python callback for ordinary instructions.
 
+When a `CoreMachine` explicitly selects both grouped pending hooks and sparse
+code hooks, the optional `phoneemu_pending_sparse_size/filter` extension can
+carry both dispatchers in one Unicorn instruction callback. The original
+pending-group prefix and existing standalone filters retain their ABI. The
+pending consumers run first, including native committed-poll members; their
+stop or exception prevents sparse lookup and admission. Otherwise the live
+sorted/hash sparse tail runs with its original callbacks and meter policy.
+
+Fusion requires an explicit one-shot reservation between consecutive
+`enable_pending_code_group(chain_sparse=True)` and
+`enable_sparse_code_hooks(chain_pending=True)` calls. The core constructor
+makes these calls before any guest execution. An intervening public CODE-hook
+registration, guest execution, or hook/start-method replacement rejects the
+reservation; it never silently moves an observer across another. The temporary
+execution guard is removed before ordinary core execution. Public helper calls
+without these selections keep separate registrations. Helpers lacking an exact
+chain-layout match also retain the existing separate native dispatchers.
+
+The pending group and sparse table remain independent logical owners. Closing
+either disables only its own dispatch; the physical hook stays installed until
+both owners close. Live callback insertion, deletion, arming, stop handling and
+meter admissions keep their original order. Host callback fusion does not merge
+CPU intervals, omit instructions or change the guest's work/timing budget.
+`tests/test_pending_sparse_chain.py` checks these ownership and ordering rules;
+the existing grouped, sparse, committed-poll and work-meter suites also exercise
+the fused core route.
+
 The optional `WorkMeter` reconciles final aborted attempts and completed CPU
 compatibility operations separately. A scoped Thumb BX PC completes without a
 native admission; its completion-counter delta supplies that one retirement.
 An admitted, software-completed unaligned LDR PC remains completed even when
 it branches back to its own address. These counters are diagnostic only and
 neither change CPU execution nor determine a phone's timing budget.
+
+## Optional mapped-fragment transport
+
+`CoreMachine.map_device(native_fragments=True)` can opt a selected mapped bus
+into the optional `phoneemu_fragment_*` ABI1 extension. Architectural stores
+still execute and call the original Python `bus_write`/`device_write` once with
+their original width. Only subsequent matching Unicorn mapped fragments may
+consume that already recorded transaction in C. No device-register semantics,
+instruction completion, deadline or clock policy is supplied by this transport.
+
+`CoreMachine.device_transaction` retains its public `None`/tuple property.
+Native fragment consumption immediately updates shared device/next/end fields,
+so later Python observers see the same pending transaction and may replace or
+clear it. Malformed, unbounded or otherwise unrepresentable observer assignments
+retain the original Python object and its original fallback behavior. Direct
+host writes, mismatched device/address/width and pending deferred history also
+use the ordinary mapped callback. Existing scalar, polling and latch
+invalidation still runs before transport; an owed journal flush is never
+discarded merely to suppress a callback.
+
+The original cached-MMIO struct remains an unchanged ABI1 prefix. Older
+helpers simply do not install the optional fragment callback. Shared storage
+and retained device identities are created lazily for opted-in mappings, and
+device adapters exclude these host fields from complete states. Save preparation
+reads the live property and rejects unfinished transactions; loading reconstructs
+fresh devices, shared storage and callback ownership.
+`tests/test_native_mmio_fragments.py` covers original-width split stores,
+observer transaction mutation, mismatches, direct writes and owed history;
+`tests/test_ot715_native_mmio_fragments.py` checks external-firmware state
+round-trips and native/Python mapped-bus behavior. Other handset buses retain
+their existing default.
+
+## Optional live scalar sources
+
+The additive `phoneemu_live_scalar_*` read exports can load a caller-owned
+`ctypes.c_uint32` source on every original halfword access, selecting its low or
+high half. The owning board updates that scalar through its existing mutation
+path; the helper supplies no interrupt, mailbox, clock or register semantics.
+It retains the ordinary scalar instruction/CPSR/effective-address checks,
+interval authorization, write revocation, warning/blocker thresholds and ordered
+history. The journal records the value at the actual load, independently of a
+later source change. Every relearn replaces the slot's old source/shift, and
+source objects remain owned until detachment. Missing exports retain the
+constant-scalar and ordinary callback paths. `tests/test_live_scalar_mmio.py`
+checks live changes, operand guards, source lifetime and optional-helper fallback;
+OT's IRQ pending and outgoing mailbox adapters separately establish device policy.
+
+## Optional passive byte-store journal
+
+`NativeHooks.map_passive_write_mmio` can opt a proved passive device sink into
+the separate ABI1 `phoneemu_passive_write_size/filter` extension. The board
+must establish a finite byte budget which cannot throw or affect guest
+readback. The helper still executes every original STRB, checking its live
+opcode, complete CPSR, effective-address and source registers, plus an owned
+live shared 32-bit guard on every acceptance. Supported forms are immediate
+Thumb STRB and unconditional pre-indexed ARM STRB without writeback. Unknown
+forms, wider accesses, exhausted budgets and full 256-entry buffers use the
+original architectural callback.
+
+The fixed host journal holds a complete OT LCD row, whose independently proved
+GRAM bounds permit at most 200 byte stores. Increasing host record capacity
+does not change that board-owned limit, instruction work or device timing.
+The exported layout size must match exactly; a helper with the earlier 64-entry
+allocation retains its other native capabilities and uses ordinary mapped
+writes for this optional transport.
+
+Each accepted store records address, byte, original width, PC, CPSR and the
+board-supplied observation time, then publishes the same shared Core fragment
+transaction before later observers. The existing mapped-fragment transport
+consumes it; observer replacements of that transaction retain ordinary
+fallback and error behavior. Revocation and drains preserve accepted history
+and in-flight fragments. The board replays records before every Python
+observation and CPU return, with the captured context rather than the later
+drain context.
+
+A paired counter journal must be empty before acceptance. Acceptance suspends
+its native permission, forcing the next main-bus access through the publication
+barrier and keeping both histories ordered. After replay, `resume_peer` restores
+only the previous counter permission in that same device interval; it never
+restores an old cached read. Guard storage, callbacks and shared transactions
+remain owned until detachment. Missing optional exports retain the complete
+original mapped device. No default device, hardware clock, command decoder or
+framebuffer policy is part of this generic transport.
+`tests/test_passive_write_journal.py` checks instruction/context guards, bounded
+publication, live guest-RAM guards, cross-journal ordering, observer mutation,
+original exceptions and old-helper fallback. Whole-device correctness and
+realtime capacity require separate device captures.
+
+## Optional compiled LCD observation
+
+The separate `ot715_lcd_observer.dll` replays only bytes already accepted by
+the passive journal. Its ABI2 entry point uses Python's stable ABI3.11 and a
+GIL-retaining `PyDLL`; it has no dependency on the generic observer DLL or on
+the GSM-HR decoder. Older Python versions and absent or incompatible libraries
+retain the complete Python controller observer.
+
+This companion performs the same high/low-byte framing, masked GRAM updates,
+coordinate packing, pixel coverage and dirty-row accounting as `LCDWriteBus`.
+It preserves each byte's counters, bounded history, digest and sequential
+trace calls, including the original partial state when a trace raises. It
+neither executes guest code nor invents panel responses. Eligibility requires
+the already established GRAM display, original callbacks, bounded canonical
+state and an existing framebuffer milestone; all commands and uncertain states
+retain ordinary observation. The return value is a plain `Py_ssize_t`, avoiding
+Python-object ownership ambiguity across ctypes.
+
+`scripts/build_ot715_lcd_observer.py` uses local Python headers/import libraries
+and an existing MSVC or explicitly supplied Zig compiler. Its independent
+`lcd-observer-build.json` records exact source/output hashes beside the DLL;
+the loader verifies them and the ABI before loading. Source builds search
+`build/ot715-lcd`; packages use `ot715/native`. An explicit
+`OT715_LCD_OBSERVER_LIBRARY` selects one exact candidate for validation.
+`tests/test_ot715_lcd_observer.py` compares stateful masked rows, hidden edges,
+partial bytes, full histories and trace exceptions against ordinary Python
+observation. Loader tests cover stale identities, incompatible ABI and fallback.
+
+## OT scalar publication setup
+
+The OT adapter reuses derived scalar publications only while freshly read
+clock/count inputs remain equal. Every CPU interval still checks the live bus
+owners, canonical DSP/timer read methods, offline/replay/rollover guards and
+current ready status. Native loads retain their original per-instruction
+code, CPSR and effective-address checks. Real timer programming and snapshot
+requests refresh or revoke their values immediately. A missing owner or
+overridden read method discards learned consumers; restoration relearns the
+current diagnostic repetition through ordinary reads.
+
+The setup avoids rebuilding identical value dictionaries and scanning already
+revoked ready-status rules after a request/release pair. In five alternating
+20,000-interval host-only comparisons, median process time fell from 0.219 to
+0.141 seconds for unchanged inputs, 0.344 to 0.266 for changing counters, and
+1.297 to 0.938 for ready/request/release intervals. These measurements use the
+same real scalar transport and fourteen retained consumers, without running
+guest instructions. Their last saving corresponds to about 78 milliseconds
+over 4,336 intervals; it does not establish whole-phone realtime capacity.
+`tests/test_ot715_dsp_read_publication.py` checks input/owner changes, immediate
+revocation and canonical-method overrides; its external-firmware cases compare
+CPU/device state and full MMIO history after override and restoration.
 
 ## Verification
 

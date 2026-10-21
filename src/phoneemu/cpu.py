@@ -143,6 +143,15 @@ class UnicornCPU:
         self.arm7_unaligned = arm7_unaligned
         mode = UC_MODE_ARM | (UC_MODE_BIG_ENDIAN if self.model.endianness == "big" else 0)
         self.uc = Uc(UC_ARCH_ARM, mode)
+        # Fixed ARM registers need neither generic binding type selection nor
+        # fresh ctypes allocations. These are argument buffers only: every
+        # observation still reads the live backend, including banked SP/LR.
+        self._register_value = ctypes.c_uint32()
+        self._register_pointer = ctypes.byref(self._register_value)
+        self._snapshot_ids = (ctypes.c_int * 17)(*REGS, UC_ARM_REG_CPSR)
+        self._snapshot_values = tuple(ctypes.c_uint32() for _ in range(17))
+        self._snapshot_pointers = (ctypes.c_void_p * 17)(
+            *(ctypes.addressof(value) for value in self._snapshot_values))
         # Fixed-width ARM registers used together by bus diagnostics. Reuse
         # the C API's argument buffers, never the register values: each call
         # below still reads the current architectural PC and full CPSR.
@@ -267,7 +276,13 @@ class UnicornCPU:
         return self._pending_unaligned is not None
 
     @property
-    def cpsr(self): return self.uc.reg_read(UC_ARM_REG_CPSR)
+    def cpsr(self): return self._read_register(UC_ARM_REG_CPSR)
+
+    def _read_register(self, register):
+        error = binding.uclib.uc_reg_read(self.uc._uch, register, self._register_pointer)
+        if error:
+            raise UcError(error, register)
+        return self._register_value.value
     def execution_position(self):
         """Read (PC, CPSR) together without per-poll binding allocations.
 
@@ -281,7 +296,7 @@ class UnicornCPU:
             raise UcError(error)
         return self._position_values[0].value, self._position_values[1].value
 
-    def reg(self, n): return self.uc.reg_read(REGS[n])
+    def reg(self, n): return self._read_register(REGS[n])
     def set_reg(self, n, v): self.uc.reg_write(REGS[n], v & MASK32)
     def branch(self, address):
         self.uc.reg_write(UC_ARM_REG_CPSR, (self.cpsr & ~0x20) | ((address & 1) << 5))
@@ -579,7 +594,8 @@ class UnicornCPU:
         try:
             # Zero is a real ARM reset/vector address, not a stop sentinel.
             # Unicorn accepts the exclusive end of the 32-bit address space.
-            self.uc.emu_start(self.reg(15) | ((self.cpsr >> 5) & 1), 1 << 32, count=count)
+            pc, cpsr = self.execution_position()
+            self.uc.emu_start(pc | ((cpsr >> 5) & 1), 1 << 32, count=count)
         except UcError as error:
             if self._pending_unaligned is not None and error.errno in (UC_ERR_READ_UNMAPPED, UC_ERR_READ_PROT):
                 # Aborted native byte-spanning access may touch the following
@@ -621,4 +637,9 @@ class UnicornCPU:
     def snapshot(self):
         # Callback restoration compares architectural state; compatibility counters
         # are observational and must not change this snapshot's equality contract.
-        return {"registers": [self.reg(i) for i in range(16)], "cpsr": self.cpsr}
+        error = binding.uclib.uc_reg_read_batch(self.uc._uch, self._snapshot_ids,
+                                              self._snapshot_pointers, 17)
+        if error:
+            raise UcError(error)
+        return {"registers": [value.value for value in self._snapshot_values[:16]],
+                "cpsr": self._snapshot_values[16].value}

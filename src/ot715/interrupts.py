@@ -22,6 +22,7 @@ class InterruptController:
         self.config = [0] * self.SOURCE_COUNT
         self.source_qualifier = 0
         self._gate_counter = None
+        self._status_source = None
         self.gate_depth = 0
         self.shadow: dict[int, int] = {}
 
@@ -43,21 +44,26 @@ class InterruptController:
         if counter is not None:
             counter.value = value
 
-    def bind_gate_counter(self, counter):
+    def bind_gate_counter(self, counter, *, status_source=None):
         """Bind an optional host scalar; no serialized ctypes pointer is retained."""
         depth = self.gate_depth
         self._gate_counter = counter
+        self._status_source = status_source
         self.gate_depth = depth
         self.sync_gate_counter()
 
     def sync_gate_counter(self):
         counter = self._gate_counter
+        source = self._status_source
+        if counter is not None or source is not None:
+            irq, fiq = self.irq_pending, self.fiq_pending
+            if source is not None:
+                source.value = irq
         if counter is not None:
             self.__dict__['gate_depth'] = counter.value
             # The generic primitive knows only an opaque clear-bit condition.
             # OT IRQ/FIQ routing and the CPU's I/F eligibility stay local here.
-            counter.release_clear_mask = ((0x80 if self.irq_pending else 0)
-                                          | (0x40 if self.fiq_pending else 0))
+            counter.release_clear_mask = ((0x80 if irq else 0) | (0x40 if fiq else 0))
 
     @staticmethod
     def _access(address: int, width: int) -> tuple[int, int]:

@@ -46,11 +46,17 @@ $taskStageWork = Join-Path $taskStageRoot "work"
 $taskStageSpec = Join-Path $taskStageRoot "spec"
 New-Item -ItemType Directory -Path $taskStageRoot | Out-Null
 New-Item -ItemType Directory -Path $taskStageDist,$taskStageWork,$taskStageSpec | Out-Null
-& ./.venv/Scripts/python.exe scripts/build_native_hooks.py --optional
+$taskNativeArguments = @("scripts/build_native_hooks.py", "--optional")
+if ($Zig) { $taskNativeArguments += @("--zig", $Zig) }
+& ./.venv/Scripts/python.exe @taskNativeArguments
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskVoxArguments = @("scripts/build_ot715_vox_codec.py")
 if ($Zig) { $taskVoxArguments += @("--zig", $Zig) }
 & ./.venv/Scripts/python.exe @taskVoxArguments
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$taskLcdArguments = @("scripts/build_ot715_lcd_observer.py", "--optional")
+if ($Zig) { $taskLcdArguments += @("--zig", $Zig) }
+& ./.venv/Scripts/python.exe @taskLcdArguments
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./.venv/Scripts/python.exe -m compileall -q src
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -73,6 +79,12 @@ $taskVoxLibrary = Join-Path $taskRoot "build/ot715-vox/ot715_vox.dll"
 $taskVoxMetadata = Join-Path $taskRoot "build/ot715-vox/build.json"
 $taskOptions += @("--add-binary", "$taskVoxLibrary;ot715/native",
                   "--add-data", "$taskVoxMetadata;ot715/native")
+$taskLcdLibrary = Join-Path $taskRoot "build/ot715-lcd/ot715_lcd_observer.dll"
+if (Test-Path -LiteralPath $taskLcdLibrary -PathType Leaf) {
+    $taskLcdMetadata = Join-Path $taskRoot "build/ot715-lcd/lcd-observer-build.json"
+    $taskOptions += @("--add-binary", "$taskLcdLibrary;ot715/native",
+                      "--add-data", "$taskLcdMetadata;ot715/native")
+}
 if ($Mode -eq "release") { $taskOptions += @("--optimize","2") }
 & ./.venv/Scripts/python.exe -m PyInstaller @taskOptions (Join-Path $taskRoot "run.py")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

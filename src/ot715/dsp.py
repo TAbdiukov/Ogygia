@@ -52,6 +52,11 @@ class DspControl:
         self.aux_power_running = False
         self.aux_power_due = self.aux_power_target = None
         self.aux_power_transitions = 0
+        # Optional host storage for the existing snapshot latch. Native bus
+        # writes and Python observers share these fields immediately; clocks
+        # and completions remain owned by advance(). Neither handle is saved.
+        self._frame_latch = None
+        self._frame_latch_revoke = None
         self.frame_requested = False
         self.frame_due = None
         self.frame_word = 0
@@ -59,6 +64,98 @@ class DspControl:
         self.idle_request = None
         self.idle_restore = None
         self.shutdown_request = None
+
+    @property
+    def frame_requested(self):
+        latch = self._frame_latch
+        return bool(latch.requested) if latch is not None else self.__dict__['frame_requested']
+
+    @frame_requested.setter
+    def frame_requested(self, value):
+        latch = self.__dict__.get('_frame_latch')
+        if latch is not None:
+            if type(value) is not bool:
+                self.bind_frame_latch(None)
+            else:
+                latch.requested = int(value)
+        self.__dict__['frame_requested'] = value
+
+    @property
+    def frame_word(self):
+        latch = self._frame_latch
+        return latch.word if latch is not None else self.__dict__['frame_word']
+
+    @frame_word.setter
+    def frame_word(self, value):
+        latch = self.__dict__.get('_frame_latch')
+        if latch is not None:
+            if type(value) is not int or not 0 <= value <= 0xffff:
+                self.bind_frame_latch(None)
+            else:
+                latch.word = value
+        self.__dict__['frame_word'] = value
+
+    @property
+    def frame_due(self):
+        latch = self._frame_latch
+        if latch is not None:
+            return latch.due if latch.due_valid else None
+        return self.__dict__['frame_due']
+
+    @frame_due.setter
+    def frame_due(self, value):
+        latch = self.__dict__.get('_frame_latch')
+        if latch is not None:
+            if value is not None and (type(value) is not int or not 0 <= value < 1 << 64):
+                self.bind_frame_latch(None)
+            else:
+                latch.due, latch.due_valid = (0, 0) if value is None else (value, 1)
+        self.__dict__['frame_due'] = value
+
+    def sync_frame_latch(self):
+        """Copy live shared values to the existing serialized field names."""
+        if self._frame_latch is not None:
+            self.__dict__.update(frame_requested=self.frame_requested,
+                                 frame_word=self.frame_word, frame_due=self.frame_due)
+
+    def bind_frame_latch(self, values, *, revoke=None, restored=False):
+        """Bind optional host storage without changing the device state.
+
+        State graphs restore the original dictionary fields directly. Their
+        rebind selects those fields, rather than the constructor's fresh latch.
+        Unrepresentable diagnostic assignments keep ordinary Python storage.
+        """
+        if not restored:
+            self.sync_frame_latch()
+        previous = self._frame_latch_revoke
+        if previous is not None:
+            previous()
+        self._frame_latch = self._frame_latch_revoke = None
+        requested, word, due = (self.__dict__[name] for name in
+                                ('frame_requested', 'frame_word', 'frame_due'))
+        if values is None:
+            return True
+        if (type(requested) is not bool or type(word) is not int or not 0 <= word <= 0xffff
+                or due is not None and (type(due) is not int or not 0 <= due < 1 << 64)):
+            return False
+        values.requested, values.word = int(requested), word
+        values.due, values.due_valid = (0, 0) if due is None else (due, 1)
+        self._frame_latch, self._frame_latch_revoke = values, revoke
+        return True
+
+    def record_frame_latch_write(self, value, *, context, ticks, due=None, aborted=False):
+        """Publish an already applied native store's original diagnostic event.
+
+        The shared latch changed at the architectural store, before any later
+        observer. Replaying write() here would apply it twice. The journal
+        supplies the original context/time even if more instructions ran.
+        """
+        if self.trace:
+            fields = dict(context, ticks=ticks)
+            if value == 1:
+                self.trace('dsp', 'frame_request', **fields, due=due)
+            else:
+                self.trace('dsp', 'frame_release', **fields, aborted=aborted)
 
     @classmethod
     def contains(cls, address):

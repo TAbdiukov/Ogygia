@@ -48,6 +48,8 @@ class HostAudio:
         self._channel_transitions = {}
         self._fading_channels = []
         self._pcm_streams = {}  # Host presentation only; device owns saved PCM/time.
+        self._pcm_output = None
+        self._pcm_output_checked = False
         self.closed = False
         self.backend = 'unopened' if self.config['playback'] else 'headless'
         self.driver = None
@@ -320,7 +322,8 @@ class HostAudio:
             if state is None:
                 self.stop(channel)
                 state = dict(pending=deque(), bytes=0, playing=None, current=None,
-                             queued=None, transition_ms=transition_ms)
+                             queued=None, transition_ms=transition_ms,
+                             transport=self._pcm_stream_manager(), native=None)
                 self._pcm_streams[channel] = state
             if state['bytes'] + len(pcm) > 60 * self.sample_rate * 2:
                 raise ValueError('Host PCM stream backlog exceeds sixty seconds')
@@ -332,7 +335,58 @@ class HostAudio:
             self.backend = 'unavailable'
             self._error('pcm_stream', error)
 
+    def _pcm_stream_manager(self):
+        if not self._pcm_output_checked:
+            from .pcm_stream import create, TransitionUnavailable
+            self._pcm_output_checked = True
+            try:
+                self._pcm_output = create(self._mixer, self.sample_rate)
+            except TransitionUnavailable:
+                # Older helpers and mismatched/unsupported mixers retain SDL's
+                # ordinary queued-Sound path and its existing format conversion.
+                pass
+        return self._pcm_output
+
+    def _pump_native_pcm(self, channel, state):
+        manager, owner = state['transport'], state['native']
+        if owner is not None and not manager._owns(owner):
+            self._pcm_streams.pop(channel, None)
+            self.channels.pop(channel, None)
+            self.finishing.discard(channel)
+            self.counts['pcm_stream_owner_lost'] += 1
+            manager.reap()
+            return
+        if state['pending']:
+            pcm = b''.join(state['pending'])
+            if owner is None:
+                owner = manager.start(pcm, state['transition_ms'])
+                if owner is None:
+                    self.counts['device_busy'] += 1
+                    return
+                state['native'] = owner
+                state['playing'], state['current'] = owner.channel, owner.sound
+                state['transition_ms'] = 0
+                self.channels[channel] = (owner.channel, owner.sound)
+            else:
+                manager.append(owner, pcm)
+            state['pending'].clear()
+            state['bytes'] = 0
+            self.counts['played'] += 1
+        if owner is not None and channel in self.finishing:
+            manager.finish(owner)
+        if owner is not None and channel in self.finishing and manager.pending(owner) == 0:
+            # stop() serializes with SDL's current callback. The final bytes
+            # whose cursor was published inside the effect have mixed before
+            # their owned Sound/context can be detached.
+            owner.channel.stop()
+            manager._detach(owner)
+            self._pcm_streams.pop(channel, None)
+            self.channels.pop(channel, None)
+            self.finishing.discard(channel)
+
     def _pump_pcm_stream(self, channel, state):
+        if state.get('transport') is not None:
+            return self._pump_native_pcm(channel, state)
         playing = state['playing']
         busy = playing is not None and playing.get_busy()
         if playing is not None and not busy and playing.get_sound() is not None:
@@ -601,6 +655,11 @@ class HostAudio:
                 self._retire(previous, transition_ms, immediate=self.closed)
             except Exception as error:
                 self._error('stop', error)
+        if self._pcm_output is not None:
+            try:
+                self._pcm_output.reap()
+            except Exception as error:
+                self._error('pcm_stream_reap', error)
         self.trace('audio', 'stop', channel=channel)
 
     def finish(self, channel):
@@ -612,6 +671,9 @@ class HostAudio:
         """
         if channel in self.channels or channel in self._pcm_streams:
             self.finishing.add(channel)
+            stream = self._pcm_streams.get(channel)
+            if stream is not None and stream.get('native') is not None:
+                stream['transport'].finish(stream['native'])
         self.trace('audio', 'finish', channel=channel, policy='drain queued host PCM')
 
     def stop_finished(self):
@@ -680,6 +742,11 @@ class HostAudio:
                 self._oscillators.close()
             except Exception as error:
                 self._error('oscillator_close', error)
+        if self._pcm_output is not None:
+            try:
+                self._pcm_output.close()
+            except Exception as error:
+                self._error('pcm_stream_close', error)
         if self._writer is not None:
             try:
                 self._writer.close()

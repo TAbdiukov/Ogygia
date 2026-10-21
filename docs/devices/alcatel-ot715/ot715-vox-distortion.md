@@ -49,8 +49,9 @@ No supplied firmware/decompiler C is compiled.
 5. Only delivered DATA supplies PCM to `HostAudio.firmware_pcm_append`.
    Its existing 8,000-to-22,050 Hz host-device conversion produces 441 mixer
    samples per 160-sample frame. Conversion, gain and signed sample handling
-   are unchanged by this fix. A bounded host FIFO feeds SDL's current and one
-   queued Sound. SDL mixes to the selected host audio device; a postmix capture
+   are unchanged by this fix. With the current native helper, a bounded PCM FIFO
+   feeds one continuously owned SDL channel, avoiding per-frame Sound promotion.
+   Older helpers retain the queued-Sound fallback. A postmix capture
    observes this final stream, while `audio.wav` records submissions before
    SDL. A correct submission WAV alone cannot prove correct audible playback.
 6. Original EOF drives STOP (`0225,0`), RELEASE and 1919 cleanup. Natural EOF
@@ -169,7 +170,7 @@ The installed executable also reaches `MILESTONE_OS_BOOTSTRAP` from the external
 image with fresh isolated storage, exit status 0. This is a bootstrap smoke test,
 not a packaged native ringtone replay.
 
-## Remaining live throughput limit
+## Historical live throughput measurements before ARM/MMIO optimization
 
 A final real-time experiment uses the same reset-derived Sounds state, physical
 contacts, production board pacing and final source. Its original C postmix
@@ -224,3 +225,169 @@ Additional live evidence is under `audio-distortion-audit/live-realtime-native-p
 `live-realtime-cow-no-postmix/`, `live-realtime-cow-profile/` and
 `live-realtime-cow-headless-control/`. The original observer C and its generated
 DLL are diagnostic artifacts, separate from the emulator and supplied reference C.
+
+## ARM/MMIO throughput follow-up
+
+The subsequent investigation starts from `e4917db`, after the decoder and initial
+channel-ownership corrections above. All optimization changes preserve the
+configured CPU instruction allowance, board phases, snapshot deadlines, IRQ
+arbitration, 8 kHz decoding and existing host-format conversion. Original guest
+instructions execute; no untransmitted audio is produced ahead of DATA.
+
+The remaining cost is host dispatch. An exact first-to-last Cow attribution
+window contains 4,336 board intervals, 4,758 CPU runs and 3,902,440 native
+preinstruction admissions. Admissions include aborted/retried loads and are not
+committed instructions or physical cycles. Even after earlier native filtering,
+24,724 callbacks still cross into Python. Of 6,580 ordinary device reads, 2,672
+read IRQ pending status and 1,125 read back the just-staged outgoing mailbox.
+The controller methods' arithmetic is cheap; callback routing, barriers,
+register observations and diagnostic publication account for the larger cost.
+Profile timings establish attribution only, not realtime capacity.
+
+After those general dispatch reductions, a WASAPI Cow run delivered its
+2.501538-second first-to-last DATA span in 2.606916 wall seconds, retaining all
+126 chunks but inserting six gaps. Its DATA118-to119 interval alone consumed
+155.787 ms of host time for 19.615 ms of board time. Selective profiling locates
+all 3,990 LCD port stores, including 1,900 GRAM words for a complete 100-by-150
+repaint, inside that interval. Only 36 CPU runs occur there; Python LCD dispatch
+dominates the burst. This is an emulator host-throughput fault caused by a
+screen redraw interrupting timely audio production, independent of sample rate.
+
+The optional native transport removes repeated boundary crossings:
+
+- Original aligned scalar loads check live instruction bytes, full CPSR and
+  effective address. DSP clocks/countdowns are freshly derived at every CPU
+  interval and after actual programming stores. IRQ status reads use a live
+  controller-owned scalar refreshed by existing IRQ mutations. Outgoing mailbox
+  readbacks mirror accepted staging stores; incoming replies keep their original
+  guards and `reply_reads` side effects.
+- Snapshot request/release stores mutate the same immediately shared latch at
+  the architectural store. Existing device advance completes requests. A proved
+  zero poll stops at its committed successor before the original LSRS: it yields
+  CPU execution without changing device time or generating completion.
+- Precisely proved repeated stores retain existing state and publish the same
+  passive events. Ordered read/write history is visible before Python observers;
+  unknown callbacks revoke future authorization. Diagnostic warning and blocker
+  thresholds retain the ordinary callback path.
+- Mapped write fragments consume the original architectural transaction in C.
+  The device receives the original width exactly once. Both peripheral and LCD
+  buses retain direct-host/invalid-fragment fallbacks. Native exact-PC lookup,
+  live shared-memory reads, complete byte-proof batching and register-batch reads
+  reduce transport work without caching guest results. The narrowed watcher
+  registration still covers every overlapping access.
+
+The LCD burst has a separate bounded transport. Only original STRB sites
+`03CF1272` and `03CF127A`, writing data bytes while the original GRAM command,
+mode, mask, selected panel and cursor are valid, can enter its native journal.
+The live panel descriptor is checked from the actual shared guest RAM at each
+store. A byte budget cannot cross the last valid cursor word, including an
+already pending high byte. Every original instruction and mapped store executes.
+Before any Python callback or CPU return, the same LCD write implementation
+applies the captured bytes, original CPU/time context and original panel to its
+port history, digest, partial-word state, GRAM and pixels. The LCD provides no
+guest readback; unsupported reads keep their original trap. The initial pixel
+milestone must already have occurred so its stop boundary cannot be deferred.
+Every Python callback revokes permission; a later ordinary successful LCD write
+must prove a fresh budget. Another native device journal must be empty before
+acceptance and is suspended until LCD publication, preserving cross-bus order.
+Unknown contexts, changed policies, full journals and exhausted budgets execute
+the original writer, including its original exception/fragment behavior.
+
+An optional compiled LCD controller observer applies those accepted payload
+batches with the same high/low assembly, masked GRAM writes, vertical pixel
+coordinates, hidden rows and packed output as the Python implementation. It
+retains each byte's counters, history, digest and trace ordering. It is entered
+only after the original framebuffer milestone and while the canonical
+controller, display, callbacks and bounded integer state are proved. Unbounded
+host-injected values keep Python arithmetic. This moves LCD emulation work to
+compiled code; it does not defer drawing past an observer or substitute guest
+rendering instructions. Its separate Python 3.11 stable-ABI companion is
+optional, source/hash checked and rebuilt independently of firmware inputs.
+
+Ownership/diagnostic checks, code or device replacement, detailed tracing,
+unsupported contexts and older helpers retain conservative fallbacks. Host
+pointers, mirrors and learned contexts are excluded from save states and rebuilt
+around the restored phone. The [shared native contract](../../shared/native-hooks.md)
+describes the primitive boundaries.
+
+A separate paced-SDL test exposed another queued-Sound race: the pinned pygame
+completion callback can choose its no-queue branch before acquiring the GIL,
+while the producer then queues against the old owner. In the recorded Cow run,
+125 of 126 submitted chunks survived; the missing 441-sample chunk was nonzero.
+This differs from the earlier overlapping-channel bug. The native PCM FIFO
+copies already converted PCM directly into callback space and removes per-frame
+promotion. It primes two actual callback extents once; EOF flushes a short
+stream, and later underruns do not restart buffering. VOX takes the byte-copy
+path without gain, smoothing, filtering or resampling. Zero-lead 20 ms producer
+tests preserve all content at 8 kHz and 22.05 kHz on both dummy and WASAPI.
+Prequeued audio is not a throughput test: sustained ARM starvation remains visible.
+
+Final live checks use WASAPI. The pinned SDL dummy driver's integer millisecond
+callback delay runs 256-frame/22.05 kHz callbacks faster than their nominal audio
+clock. This diagnostic limitation does not justify changing guest timing or
+buffering to hide a sustained producer deficit.
+
+`scripts/measure_ot715_vox_throughput.py` records imported source and native
+library identities, resumes the reset-derived Sounds checkpoint and uses only
+original keypad contacts. Controlled elapsed-policy comparisons require
+identical CPU, RAM/NOR, IRQ, timers, DSP, raw/host PCM and clock/work-accounting
+contracts. Realtime checks separately require complete native EOF/cleanup,
+ontime first-to-last DATA and an exact contiguous final postmix stream, allowing
+only leading/trailing presentation silence. The native observer only copies
+bytes and never calls Python. Reports marked attribution-only or
+policy-equivalence do not prove continuous live playback.
+
+Current-run evidence is retained under the ignored
+`artifacts/devices/alcatel-ot715/vox-throughput-20261021/` directory.
+
+### Wrap-up validation and remaining gap
+
+The final frozen V26 runtime preserves Cow's complete controlled elapsed-policy
+contract against the earlier reference: CPU, RAM/NOR, IRQ, timer/DSP state,
+clock/work accounting and raw/host PCM are identical. Its separate complete LCD
+contract also matches the ordinary V22 writer: port counts/history/digest,
+partial bytes, GRAM, packed pixels, coverage and display state. All 3,799
+journaled bytes between first and last DATA use the compiled observer, and the
+journal is empty at completion.
+
+The final quiet WASAPI capture **does not pass continuous realtime playback**:
+
+| Measurement | Final Cow result |
+| --- | ---: |
+| Original native frames / natural EOF | 126 / yes |
+| First-to-last DATA, board time | 2.501538 s |
+| First-to-last DATA, wall / process time | 2.603325 / 2.578125 s |
+| Exact captured chunks | 126/126 |
+| Inserted gaps | 9, totaling 1,679 samples / 76.15 ms at 22.05 kHz |
+| Largest gap | 839 samples / 38.05 ms |
+| Cancellations / output errors | 0 / 0 |
+
+The raw 8 kHz PCM hash remains
+`18afca50c1732576bbfd98320bd681830bea6aacd0da59d9537f8505daff09f3`.
+Source, both native helpers and the measurement tool retain their recorded
+identities throughout each capture. The final reports are
+`optimized-v26-cow-policy-complete/measurement.json` and
+`optimized-v26-cow-wasapi-final/measurement.json` beneath the evidence directory.
+The user requested compilation, commit and push at this point, so further
+throughput investigation stopped. Final-revision continuous Yeah, Cuckoo and
+Bird playback was not subsequently verified. This is validated dispatch work
+and diagnosis, not a claim that the original continuous-playback objective is
+complete. No hardware timing or audio post-processing workaround was added.
+
+The final LCD implementation passes 40 checks with the external firmware and
+compiled helpers, including exact original-loop CPU/controller/display/history
+comparisons, conservative fallbacks, save/load, 190 stateful randomized masked
+row batches and trace-exception publication boundaries. Optional helper fallback
+and shared transport checks are recorded separately; overlapping selections are
+not summed into a complete-suite claim.
+
+After rebuilding both helpers into their normal runtime locations, the final
+focused shared/OT transport selection passes **481 checks with zero skips**
+(external OT and LG firmware paths supplied). It covers the compiled observer's
+loader/provenance fallbacks, pending/sparse ordering and lifetimes, passive
+journals, architectural fragments, callback barriers, scalar/live reads,
+request/poll/latch boundaries, CPU register and memory transport, exact PCM
+transport, IRQ status, DSP reads and mailbox readback. The release package
+compiles successfully and both staged and installed runtime self-tests pass.
+These checks establish implementation/regression behavior; they do not turn
+the failed WASAPI continuity result into a pass.

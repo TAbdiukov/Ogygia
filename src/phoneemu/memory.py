@@ -65,6 +65,10 @@ class AddressSpace:
         self.regions = []
         self.descriptors = []
         self._shared = {}
+        self._shared_read_pages = {}
+        self._byte_proofs = {}
+        self._compare_bytes = getattr(getattr(getattr(cpu, 'native_hooks', None), 'library', None),
+                                      'phoneemu_memory_first_mismatch', None)
         self._region_hooks = {}
         self._alias_dirty = []
         self._alias_flush_hook = None
@@ -99,6 +103,7 @@ class AddressSpace:
         result = self._map_region(region, pointer=pointer)
         self.uc._phoneemu_memory_backings.append(allocation)
         self._shared[region.base] = (region, allocation, pointer, 0, None)
+        self._index_shared_reads(region, pointer)
         return result
 
     def map_alias(self, region, source_address):
@@ -122,10 +127,21 @@ class AddressSpace:
         result = self._map_region(region, pointer=pointer + source_address - source.base)
         self._shared[region.base] = (region, allocation,
             pointer + source_address - source.base, offset, source_address)
+        self._index_shared_reads(region, pointer + source_address - source.base)
         self._refresh_alias_hooks()
         self.trace('cpu', 'alias_mapping', base=region.base, source=source_address,
                    size=region.size, permissions=region.permissions)
         return result
+
+    def _index_shared_reads(self, region, pointer):
+        # mem_map_ptr gives Unicorn this exact allocation. Reading it on the
+        # emulation thread observes live bytes, including guest/alias stores;
+        # this is not a decoded-value or code-validation cache. Only complete
+        # confirmed spans qualify. Device windows retain their callback path.
+        span = (region.base, region.base + region.size, pointer)
+        for page in range(region.base // PAGE_SIZE,
+                          (region.base + region.size - 1) // PAGE_SIZE + 1):
+            self._shared_read_pages[page] = span
 
     def _map_region(self, region, *, pointer=None):
         from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_HOOK_CODE, UC_MEM_FETCH
@@ -136,6 +152,7 @@ class AddressSpace:
             self.uc.mem_map(region.base, extent, permissions(region.permissions))
         else:
             self.uc.mem_map_ptr(region.base, extent, permissions(region.permissions), pointer)
+        self._byte_proofs.clear()
         self.regions.append((region.base, extent, region.name))
         self.descriptors.append(region)
         hooks = self._region_hooks[region.base] = []
@@ -206,12 +223,15 @@ class AddressSpace:
         region = next((item for item in self.descriptors if item.base == base), None)
         if region is None:
             raise ValueError('Unmap requires the base of a complete RAM/alias region')
+        self._byte_proofs.clear()
         self.uc.mem_unmap(base, rounded(region.size))
         for handle in self._region_hooks.pop(base, []):
             self.uc.hook_del(handle)
         self.descriptors.remove(region)
         self.regions[:] = [item for item in self.regions if item[0] != base]
         self._shared.pop(base, None)
+        for page in range(base // PAGE_SIZE, (base + region.size - 1) // PAGE_SIZE + 1):
+            self._shared_read_pages.pop(page, None)
         self._refresh_alias_hooks()
         return region
 
@@ -225,7 +245,58 @@ class AddressSpace:
         return handle
 
     def read(self, address, size):
+        if type(address) is int and type(size) is int and size >= 0:
+            span = self._shared_read_pages.get(address // PAGE_SIZE)
+            if span is not None and span[0] <= address and address + size <= span[1]:
+                return ctypes.string_at(span[2] + address - span[0], size)
         return bytes(self.uc.mem_read(address, size))
+
+    def first_mismatch(self, proofs):
+        """Compare complete live bytes, optionally batching shared spans in C.
+
+        Only pointers/expected bytes are retained, never successful results.
+        Map changes retire every pointer proof before its allocation can change.
+        Nonshared, crossing and MMIO spans retain ordinary read callbacks.
+        """
+        proofs = tuple(proofs)
+        native = self._compare_bytes
+        eligible = (native is not None and 0 < len(proofs) <= 1024
+                    and getattr(self.read, '__func__', None) is AddressSpace.read)
+        retained = self._byte_proofs.get(id(proofs)) if eligible else None
+        entries = retained[1] if retained is not None and retained[0] is proofs else None
+        if entries is None:
+            if any(type(row) is not tuple or len(row) != 2 for row in proofs):
+                raise ValueError('Byte proofs require immutable address/byte pairs')
+            if any(type(address) is not int or address < 0 or type(expected) is not bytes
+                    or not expected or address+len(expected) > ADDRESS_LIMIT
+                    for address, expected in proofs):
+                raise ValueError('Byte proofs require nonempty bytes at bounded guest addresses')
+        if eligible:
+            if entries is None:
+                from .native_hooks import MemoryByteProof
+                rows = []
+                for address, expected in proofs:
+                    span = self._shared_read_pages.get(address // PAGE_SIZE)
+                    if span is None or not span[0] <= address < address+len(expected) <= span[1]:
+                        break
+                    rows.append(MemoryByteProof(span[2]+address-span[0],
+                        ctypes.cast(ctypes.c_char_p(expected), ctypes.c_void_p), len(expected)))
+                else:
+                    entries = (MemoryByteProof * len(rows))(*rows)
+                    if len(self._byte_proofs) == 16:
+                        self._byte_proofs.clear()
+                    # Retain this exact immutable proof tuple and byte storage.
+                    # Its geometry is reusable; its comparison result never is.
+                    self._byte_proofs[id(proofs)] = (proofs, entries)
+            if entries is not None:
+                unequal = native(entries, len(entries))
+                if unequal > len(proofs):
+                    raise RuntimeError('Native byte proof rejected its bounded address-space spans')
+                return proofs[unequal-1][0] if unequal else None
+        for address, expected in proofs:
+            if self.read(address, len(expected)) != expected:
+                return address
+        return None
 
     def write(self, address, data):
         self.uc.mem_write(address, bytes(data))

@@ -6,6 +6,7 @@ The unknown threshold is pointer-cache only: guest value reads are rejected.
 from types import MappingProxyType
 from unicorn import UC_HOOK_MEM_READ
 from phoneemu.errors import Trap
+from phoneemu.memory import MAX_ACCESS_BYTES
 
 WATCHER_FIELDS = MappingProxyType({0x6C: b'\0\0', 0x6D: b'\0\0'})
 WATCHER_INIT_PC, WATCHER_REQUEST_PC = 0x03C1BCA4, 0x03C095A0
@@ -23,7 +24,11 @@ class AnalogWatcherGuard:
         pointer, length = self.fields[0x6C]
         self.hooks = [self.machine._code_hook(self.request, WATCHER_REQUEST_PC),
                       self.machine.uc.hook_add(UC_HOOK_MEM_READ, self.threshold_read,
-                          begin=pointer & ~0xFFF, end=(pointer & ~0xFFF) + 0xFFF)]
+                          # A backend memory hook matches the access start.
+                          # Include every supported overlapping transfer, but
+                          # do not observe unrelated reads of this NOR page.
+                          begin=max(0, pointer-MAX_ACCESS_BYTES+1),
+                          end=pointer+length-1)]
         # ARM7 alignment repair reads through this CPU callback after Unicorn
         # stops, bypassing UC_HOOK_MEM_READ. The callback receives the actual
         # aligned word or bytewise scoped halfword span, not the aborted span.

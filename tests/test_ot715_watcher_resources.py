@@ -62,6 +62,36 @@ def test_external_unknown_threshold_guest_reads_and_overlaps_stop(watcher, opcod
     assert watcher.read(pointer, 2) == b'\0\0'  # host diagnostics remain available
 
 
+def test_external_threshold_hook_does_not_observe_unrelated_reads_in_same_page(firmware,tmp_path):
+    from ot715 import state
+    from ot715.machine import OT715Machine
+    from ot715.profile import OT715Profile
+    from phoneemu.native_hooks import NativeHooks
+    if not NativeHooks('auto').pending_group_available:
+        pytest.skip('optional native callback router unavailable')
+    machine = OT715Machine(firmware,native_hooks='native',output_dir=tmp_path,
+        profile=OT715Profile(auto_power_on=False),audio_config={'enabled':False})
+    try:
+        guard = machine.factory_fallback.analog_watcher
+        pointer, length = guard.fields[0x6C]
+        address = (pointer & ~0xFFF)+0x800
+        assert address > pointer+length and address+4 <= (pointer & ~0xFFF)+0x1000
+        helper = machine.cpu.native_hooks
+        calls = []
+        # A page-wide observer would revoke audio read proofs before its
+        # threshold overlap check returned without performing any operation.
+        helper.set_python_callback_barrier(lambda kind: calls.append(kind))
+        expected = machine.read(address,4)
+        machine.write(0x1200,bytes.fromhex('000091e5'))  # LDR r0,[r1].
+        machine.cpu.set_reg(1,address)
+        machine.cpu.branch(0x1200)
+        machine.cpu.run(1)
+        assert machine.cpu.reg(0) == int.from_bytes(expected,'little')
+        assert calls == []
+    finally:
+        state.dispose(machine)
+
+
 @pytest.mark.parametrize('mutation', ['threshold', 'period', 'code', 'cache', 'active-period', 'descriptor'])
 def test_external_watcher_guard_rejects_changed_data_or_contract(watcher, mutation):
     guard = watcher.factory_fallback.analog_watcher
