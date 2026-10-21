@@ -36,7 +36,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. Original link upload/IRQ/mode waits, ready3/RX2, card reset/timeout and later CC/C8 parameter stores execute. Latest069 stops on the subsequent mailbox enqueue's stored4008 ownership guard. [External link](external-link.md), [mailbox](dsp-mailbox.md) and [channel parameters](channel-config.md#later-native-ccc8-parameter-pair) record exact scopes; No-SIM/Home and insertion remain unobserved. |
+| M4 | PARTIAL | Native logo remains the latest display result. Original link upload/IRQ/mode waits, ready4/RX2, card reset/timeout, CC/C8 and later C0 stores execute. Native073 accepts the next gain035E trigger, then stops when its native queue grows before TXready service. [Mailbox](dsp-mailbox.md#parameterized-native035e-transmission) and [channel helper readback](channel-config.md#later-native-c0c4d0-helper-readback) record the guards and current batching boundary. No-SIM/Home and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -126,6 +126,39 @@ differ. No guest count or time is invented. Main focused010 passes88 checks:
 zero failures/errors/skips, fingerprint
 `f6a0c87447695d1065b572c7bf0373cac2d6e7de7f3d5d627488e7ff1bc6a7b6`.
 This is focused validation, not a full regression or measured UI FPS result.
+
+The parameterized [035E transport](dsp-mailbox.md#parameterized-native035e-transmission)
+now retains bounded native transmissions4..31 without adding RX replies. Native071
+normally restores069p0, executes the fourth TX/ACK (publication5/wire7/ready4),
+then whole **FAIL1** at37958Q/12653043 entries is a new C0 read at03B2BC78.
+Its immutable initializer is retired; passive072 captures the original late
+leaf context. The [separate late C0/C4/D0 backing](channel-config.md#later-native-c0c4d0-helper-readback)
+now lets the original masks and stores run, without reopening that initializer.
+
+Native073 normally restores071p1 and executes C0 plus the direct factory-gain
+035E/0300/00D0 enqueue. Whole **FAIL1** at37959Q/12653252 entries/588 IRQs
+is the host's premature exact-queue check during a later native append:
+PC00010EA6/LR03B7EB09/SP0314C140/CPSR33. The first gain trigger is pending,
+ready4/publication5/wire7 are unchanged, and RX remains retired2. No new LCD
+pixels or finalization errors occur. The next native two-word0243 producer
+is binary-identified, but its batching/transfer has not passed. Latest safe
+ordinary state is `native-channel-gain-resume-073/progress-0004.ppst`,37892Q,
+SHA256 `231a2073ce7c882942f0dd2db4ba935c335d064a1400f58e8b73c1435ff637ba`;
+sidecar `9026f01ebcbcdc1e5a61883681281f4b33dd88349c3ed889888c0d2afdf673af`.
+No guest PC/queue/flag was patched, and the No-SIM partial criterion is still unmet.
+
+Focused011 preserves122PASS/1FAIL: the long controlled fixture filled a native
+deferred queue because it omitted its consumer. The fixture now executes the
+original constructor and source19 consumer; production guards are unchanged.
+Only the failed node reruns in012 and passes. Focused013 separately passes
+54 late/retained channel checks;014 passes42 mailbox checks (13 new gain,
+15 parameter and14 retained third-TX), with zero failures/errors/skips.
+Their exact commands and source hashes are in the three numbered reports under
+`artifacts/shared/ot756-port/`. 011's combined source tree changed during
+unrelated LG work; its recorded204 OT756 source/test hashes are independently
+unchanged. 012/013/014 each have stable executable/test fingerprints. These
+are overlapping focused checks, not a new full-suite gate. Full regression
+remains user-deferred and no old-device regression pass is claimed.
 
 On the pre-keypad tree, the [public logger counter](error-log-timestamp.md) follows the bounded
 native no-payload ABI across declared tasks, with unchanged old receipts and

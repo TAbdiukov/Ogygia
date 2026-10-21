@@ -169,3 +169,73 @@ to an unoptimized run as completed work. There are144 completed native NOR
 operations, none pending, and no new LCD pixels or finalization errors.
 Neither these fixtures nor069 establish No-SIM, Home, SIM insertion or physical
 channel behavior. Full regression remains deferred.
+
+## Later native C0/C4/D0 helper readback
+
+**CONFIRMED — native071/passive072:** after the fourth native mailbox TX,
+the original factory-parameter caller `B27BC0` loads byte10h and calls
+`B2BC76`. Native071 stops at the previously unsupported halfword read
+060068C0, PC03B2BC78/LR03B27BC7/SP0314C180/CPSRA0000033. Passive072 normally
+restores071/progress0001 and preserves that diagnostic trap. It confirms
+current task1007/TCB1F7C, gate0, requested clocks0A00 and the native parameter
+R0=10h. The completed initializer still records C0=0/C4=0/D0=000A; no separate
+current values for these addresses have yet been stored.
+
+The read-only report is
+`artifacts/devices/alcatel-ot756/native-late-channel-probe-072/native-late-channel-probe.json`,
+SHA-256 `aa86cbb2b438137fd4ab9a9e68c1d97aa4f5597554a3f33d70831cbced1dd960`.
+It records errors[], unchanged CPU/work/sampled RAM and restored observation
+method. Its ordinary input archive SHA-256 is
+`eaee4db651f8f978e922e5b68f7ff9ab2420af05fa6e4ac30f929b677ffa28a8`.
+This observation establishes the caller and input, not a successful later store.
+
+**CONFIRMED — BINARY:** the following original leafs perform configuration
+RMW operations and return1 themselves. All bus accesses are halfwords; the
+native arithmetic, RAM flag stores and returns execute without replacement.
+
+| Register | Helper entry | Read/store PC suffixes within `0x03B2xxxx` | Native operation |
+| --- | --- | --- | --- |
+| 060068C0 | BC36 | BC38 / BC3E | `old & 0xFEFF` |
+| 060068C4 | BC4A | BC4C / BC56 | `(old & 0xFFFC) \| low2` |
+| 060068D0 | BC60 | BC64 / BC70 | `(old & 0xFFF8) \| (argument & 7)` |
+| 060068C0 | BC76 | BC78 / BC82 | `(old & 0xFF00) \| byte` |
+| 060068C0 | BDE2 | BDE4 / BDEE | `(old & 0xFEFF) + 0x100` |
+
+The late path in `channel_parameters` retains optional current halfwords in
+Board configuration. A missing key reads the typed completed initializer
+snapshot; a read adds no key and a store updates only the separate current
+backing. The original nine-step record remains immutable. There is no new
+component field, profile option, policy identity, load-time seed or migration;
+older archives without these optional keys retain their previous behavior.
+Saved values must preserve the bits these helpers cannot change.
+
+Admission proves the supported image, original helper intervals
+`[0x03B2BC36, 0x03B2BC88)` and `[0x03B2BDE2, 0x03B2BDF8)`, literals,
+task profile/entry and an original upper-image Thumb BL targeting that exact
+leaf. The current task must be the declared1007/TCB1F7C with an aligned,
+readable/writable owned stack and its absolute end trampoline. Thumb SVC,
+clock9, gate0, no foreign transaction, the original halfword effective address
+and source/mask operands are required. A store rechecks the consumed bits of
+the current backing. The proof reads neither the expired initializer frame,
+opaque caller registers nor factory-resource payload. Other PCs, widths,
+status accesses and tasks remain strict; no waveform, ready bit, transfer,
+response, elapsed time or IRQ follows from this storage policy.
+
+The new35 controlled checks cover the actual byte-load/BL/helper fragment,
+the five-leaf family across two stack depths, four returned-replacement archive
+boundaries, consumed-backing mutation, guard failures, invalid saved values
+and sparse/retired-frame nonreads. Their prerequisites and scalar inputs are
+declared fixture data. Focused013 passes all35 new and19 retained CC/C8 cases:
+**54PASS/0FAIL/0ERROR/0SKIP**,49.26console/50.1521718host seconds. The executable
+and test tree is unchanged across that run, with fingerprint
+`e4c955758f150832010b0679c3136b9d92301b24ce55f1aaef0df9310adba431`.
+The exact command and artifact hashes are retained in
+`artifacts/shared/ot756-port/channel-native-rmw-focused-20261021-013.json`.
+**CONFIRMED — native073:** normal071p1 restoration executes the original C0
+read/mask/store and proceeds to its gain-shadow producer. The current C0 value
+is native byte10hex, while the completed initializer snapshot remains unchanged.
+The following035E/0300/00D0 trigger is accepted; whole **FAIL1** at37959Q is
+a separate mailbox queue-growth check, PC00010EA6/LR03B7EB09/SP0314C140.
+No new LCD samples or finalization errors occur. The other four helpers remain
+controlled-fragment coverage; no native C4/D0 use is claimed by073. No-SIM,
+Home and physical channel behavior remain unverified; full regression remains deferred.

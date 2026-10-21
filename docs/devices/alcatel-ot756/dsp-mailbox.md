@@ -687,3 +687,125 @@ original external reset pin write; it is not a guest mailbox failure. The
 continue through the reset callback and command67 reply. The hardware LCD
 remains the original logo. Full regression remains deferred; No-SIM/Home and
 insertion remain unobserved.
+
+## Parameterized native035E transmission
+
+**CONFIRMED — native069/passive070:** after all four native CC/C8 accesses,
+the original active-mode4 path again enqueues035E/0300/0000. This is a fourth
+transmission, following the already-retired two A8 replies. The producer is
+`B27DBE -> B27D1E -> B2BEF6 -> B7255C`, with the original BF0A enqueue BL.
+At SP0314C0E0 the initialized input is S+20/count3. The new queue owns exactly
+RING+10hex..16hex; copied-end/writer/reader/count and original packet bytes agree.
+The saved returns are BF0F/D59/E25, with F39 in the active-mode4 parent frame.
+
+Passive070 reportSHA-256
+`b2c34480b60907c8c6c5d49211a22a4c5cd0c8fd4f568f9c1ff54e12ffcf1c72`
+has errors[], unchanged CPU/work/sampled RAM and unchanged source archive and
+sidecar. It normally restores069/progress0000 and delegates the original
+rejection. Whole070 remains FAIL1 at B725EE; no fourth publication or screen
+result is claimed by that capture.
+
+**BINARY:** B27D1E selects one of six original four-byte ROM rows at B851EA.
+They contain three distinct pairs:0000/0000,0300/0000 and0304/0000. B2BEF6
+constructs035E followed by the two selected halfwords, sets word-count3 and
+calls the unchanged enqueue helper. The native drain recognizes command low
+byte5E and returns2; its caller retains countdown2/flag08. This does not establish
+a DSP response or completed countdown. The separate B000 helpers and other
+packet formats are outside this contract.
+
+The opt-in transport now admits this producer as a bounded family for TXready
+generations4..31, preserving the exact earlier1..3 records. Each new enqueue
+proves the image/code, original BL target into B27D1E, the BF0A producer frame,
+current task1007/TCB/profile/stack bounds, ROM-row/shadow pair, copied local
+packet, actual contiguous queue/cursors, one command, gate, lease and wire
+chronology. The active-mode4 path additionally retains its initialized mode
+and outer return. Unknown opcodes, rows, callers, wrapping queues, extra
+commands or reordered work remain strict.
+
+Each new trigger captures its immutable three-word packet before the producer
+frame expires. Its retired ready record keeps a separate packet tuple, joined
+to the actual native publication; validation uses these scalar records rather
+than reopening old stacks or queues. These packet fields occur only in the
+new-generation trigger/ready-history shapes. No top-level component field,
+profile option, policy key or constructor graph changes. Older valid1..3
+archives remain valid.
+
+After RX2, generationg uses native wireg+2 before publication andg+3 afterward;
+publication count isg+1. The explicit31-generation limit keeps all32 outgoing
+records retained and avoids ring/sequence wrapping. It is a bring-up bound,
+not a physical hardware limit. RX remains capped at the two previously owned
+A8 replies; no later transmission creates a third reply or new completion.
+
+The15 new controlled cases execute the original fourth producer, a fifth
+different ROM row/depth, native dispatcher/bank/readback/header/strobe/tail,
+six returned-replacement boundaries, six atomic failures, retired no-RAM
+validation and native repeated transactions up to the retained bound. Outer
+mode/task and fragment entries are declared inputs. Selected011 closed
+**122PASS/1FAIL/0ERROR/0SKIP** in215.94 console /219.9416104 host seconds.
+The failed long-loop fixture stopped before draining its native deferred work,
+so the original32-entry queue legitimately overflowed. The production guard
+remains unchanged. That one fixture now runs the original incoming-ring
+constructor before any publications and the full original13924 consumer
+between iterations; queue swap, count clear, source19 deassertion and all1576D
+callbacks execute natively. Source0's separate mixed-kind journal is checked
+against its exact retained suffix after aging; DSP journals retain every record.
+Selected012 reruns only that failed node and passes **1/0/0/0** in5.57 console /
+7.1675454 host seconds on an unchanged tree. These are separate selections,
+not a clean123-case rerun or full regression.
+
+011's global source/test fingerprint changed because unrelated LG work was
+active; its before/after fingerprints are recorded in the report. A separate
+post-run hash audit confirms all204 OT756 source/test files were unchanged,
+with changed[]. Commands and report/XML/log hashes are recorded in
+`artifacts/shared/ot756-port/mailbox-parameter-family-focused-20261021-011.json`,
+`mailbox-parameter-family-011-model-hashes.json` and
+`mailbox-parameter-fixture-repair-20261021-012.json`.
+
+**CONFIRMED — native071:** ordinary069p0 continuation publishes generation4
+as publication5/wire7, hardware header0306/strobe0101 and readyACK4; RX remains
+retired at2. The queue/native producer contract therefore progresses on the
+actual available startup path. Whole071 remains FAIL1 at a later channel C0
+read in B2BC78, with no finalization errors and an unchanged global fingerprint.
+The LCD still shows the original logo. Full regression remains deferred and
+No-SIM/Home/SIM insertion remain unproved.
+
+## Native035E shadow-copy ABI
+
+**BINARY — original B2BEF6:** the packet constructor writes035E and copies two
+halfwords from its input into its own six-byte stack packet, then calls B7255C
+with count3. B27D1E's ROM-row route is one caller. The original gain route
+B27BC8..B27BE6 updates the second shadow halfword from a canonical factory
+byte and invokes the same constructor directly; byte1A yields0300/00D0.
+This is a native outgoing configuration packet, not a DSP result or reply.
+
+The generation4..31 TX contract therefore treats the two tails as exact
+uint16 words, requiring live shadow03163B34 equality with the local packet
+and the native allocated queue copy. The initialized S+2C return must prove
+an immutable original BL into B2BEF6; BF0A, the current1007 owner, bounded
+stack, count3, gate, lease, queue cursors and wire chronology remain required.
+The D59 nested route additionally retains its original BL into B27D1E and
+its deeper parent proof. Direct callers do not borrow unrelated S+44 words.
+Earlier1..3 shapes and the RX2 cap are unchanged. No new fields, response,
+IRQ or countdown completion are added.
+
+The13 new controlled checks execute the original gain-shadow/packet/TX path,
+four returned-replacement archive boundaries, four atomic failures, direct
+caller opaque-frame nonreads and three retired uint16 corruption failures.
+Selected014 passes **42/0/0/0** in79.24 console /80.1272518 host seconds:
+13 new shadow-producer,15 parameter-family and14 third-transaction checks.
+The global tree is unchanged at fingerprint
+`36c878f9e85416dc35dc345b0c9502baf05216347847e8703057eb1eacf61662`.
+Its exact command, source/test hashes and XML/log hashes are recorded in
+`artifacts/shared/ot756-port/mailbox-shadow-producer-focused-20261021-014.json`.
+This overlaps earlier selections; full regression remains deferred.
+
+**CONFIRMED — native073:** ordinary071p1 continuation passes the later channel
+C0 route and accepts native generation5's035E/0300/00D0 trigger. At its stop,
+ready5 is pending, serviced4/publication5/wire7 and RX2 remain unchanged.
+The firmware has started a second producer before that TXready service; the
+model's epoch observer rejects the changing software queue at a native fill
+veneer, before another publication. Whole073 is FAIL1 at Q37959, with no
+finalization errors and an unchanged global fingerprint. This is an in-flight
+queue ownership boundary, not a received DSP reply or completed transmission.
+A separate passive capture will establish the combined native queue lifetime
+before changing that contract. No-SIM/Home/SIM insertion remain unproved.

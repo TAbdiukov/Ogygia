@@ -53,9 +53,12 @@ The later native D140 mailbox caller is now supported without adding a packet
 or response type. Native066 completes ready3/RX2 and card-channel initialization.
 After a trace-only logging repair,067 also completes the original external
 reset/mode1 callback and67 reply. The later CC/C8 parameter pair is now modeled;
-native069 executes its original stores, then stops on the next mailbox enqueue
-at03B725EE/SP0314C0E0. CPU-only popup work is observed, while the LCD remains
-the logo. Latest safe state is067p1; focused010 passes88 selected checks.
+native069 executes its original stores. The parameterized035E transport then
+retires ready4 in071, and073 executes the later C0 setting and gain-packet
+enqueue. The next stop is a queue-ownership check while native code appends
+another command before TXready service. CPU-only popup work is observed, while
+the LCD remains the logo. Latest safe state is073p4; focused013 passes54
+channel checks and014 passes42 mailbox checks, on their recorded trees.
 The bounded polling optimization reduces repeated status reads with equal
 guest state in matched native trials; UI FPS is unmeasured. Validation and
 exact limits are recorded in [status](status.md). No-SIM and insertion remain
