@@ -52,6 +52,7 @@ class OT756Machine(CoreMachine):
         self.last_instruction = None
         self.recent_instructions = deque(maxlen=32)
         self._last_cpu_before = None
+        self._frame_poll_run = None  # Excluded host-only native budget witness.
         super().__init__(CPUModel('TI925T', clock_hz=None),
             reset_state=ResetState(cpsr=0xD3, registers=(None,) * 15 + (0,)),
             trace=trace, native_hooks='auto', stop_at=stop_at)
@@ -152,6 +153,12 @@ class OT756Machine(CoreMachine):
             self.pending = ('irq', None)
             uc.emu_stop()
             return
+        if address in (0x16E5A,0x16E5C,0x16E5E):
+            from .frame_clock import Source1PeriodicClock
+            clock=self.board.frame_clock
+            if type(clock) is Source1PeriodicClock and clock.poll_yield_boundary(address,width):
+                uc.emu_stop()
+                return
         if (address == 0x03B48F5C and not self.milestones.get('STARTUP_ADMISSION')
                 and int.from_bytes(self.read(0x031680BE, 2), 'little') & 1):
             expected = self.firmware.data[0xB48F40:0xB48F60]
@@ -270,6 +277,8 @@ class OT756Machine(CoreMachine):
         quantum = self.profile.quantum if quantum is None else quantum
         if type(max_quanta) is not int or max_quanta <= 0 or type(quantum) is not int or quantum <= 0:
             raise ValueError('OT756 diagnostic run requires positive work budgets')
+        if getattr(self, '_frame_poll_run', None) is not None:
+            raise Trap('OT756 CPU run already has an active frame poll budget')
         if self.halted is not None:
             raise Trap(self.halted)
         if self.milestones.get('POWER_OFF') and self.board.power.phase == 'off':
@@ -277,11 +286,14 @@ class OT756Machine(CoreMachine):
         for _ in range(max_quanta):
             self.pending = None
             self.requested_instructions += quantum
+            self._frame_poll_run = (quantum,self.instruction_entries)
             try:
                 self.cpu.run(quantum)
             except (UcError, Trap) as error:
                 self.halted = f'OT756 CPU stop: {error}; pending={self.pending}; {self.context()}'
                 raise Trap(self.halted) from error
+            finally:
+                self._frame_poll_run = None
             if self.pending and self.pending[0] == 'nor_execute_retry':
                 self.flash_execute.resume_retry()
                 continue

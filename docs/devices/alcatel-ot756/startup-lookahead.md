@@ -130,3 +130,49 @@ bytes or IRQ8 transport. Whether original timeout/error processing suffices
 before another register boundary remains unobserved. No host publication of
 510A, GUI callback, interface flag or byte032CC680 is supplied by this analysis;
 No-SIM rendering and later SIM insertion remain unobserved.
+
+## Initial SIM failure reply and native066 saved state
+
+**CONFIRMED — original binary, static inspection:** for the same supported
+image above, initial failure5163 has a system startup consumer. CE49DE sends
+to the cached halfword033BB6C4; CF057E/CF0584 resolve native endpoint5002
+and retain its handle at033BB44C. CF0706's receive loop routes51xx messages
+through CF0766 to CEC84A. The5163 switch entry at CEC9AA is07AC, selecting
+CED838. That case retains system byte033BB8F3 as1 only when it was already
+nonzero and the reply's first byte is0; a failure byte1 clears it at CED834.
+It does not directly choose a text resource or issue12AE.
+
+This case can still resume native startup work. Its common tail runs through
+CEDD5E and checks the callback FIFO at033BBAAC. If nonempty, CEDE84 through
+CEDF26 removes the first callback record and invokes it through B6AD94.
+The original callback `[CF06A0,CF06BE)` sets033BC4D1 to1 and, if033BC4D0
+is0, calls CE783A with mask0x2000 for framework reevaluation. This is an
+indirect continuation, not proof that5163 itself renders a No-SIM notice.
+
+**CONFIRMED — ZIP-only ordinary saved-state inspection:** native066 progress0005 at
+Q36992 contains manager event1A02/status7, SIM-service state2 at033BB7F0,
+mode4 at033BB6C3 and cached destination005A at033BB6C4. The resolved5002
+handle033BB44C is also005A. System byte033BB8F3 is0; the callback FIFO
+contains one record whose callback is03CF06A1. Class0x12 object's byte+5
+and the interface notification bytes+0xE/+0x11 are still0. The stored C300
+bank is now initialized, so native reset/timeout processing has progressed
+beyond native064's pristine bank. These values are a checkpoint observation;
+they do not establish that a particular5163 delivery or callback has retired.
+
+Evidence is the ignored archive
+`artifacts/devices/alcatel-ot756/native-mailbox-enqueue-resume-066/progress-0005.ppst`
+(SHA256 `6510e5b9f11f10b347c3351bbf1a2d3b9f84b0c1634a03fb4327c4e3746fc99d`)
+and its ordinary-save metadata
+`progress-0005.json` (SHA256
+`ad5ddbadcff70d8e13d61ebdb191b91b61dd354fc2e5a2b62a4e9ab1a64fd6a7`).
+The inspected `memory/03000000.bin` is3992504 bytes, mapped as ordinary
+read/write RAM, SHA256
+`ca2ab998c69d9c26bf4b637a1432816a327118b2160609ae2634527e5ec9d38e`.
+No emulator load, CPU execution or guest mutation was used for this check.
+
+**UNKNOWN — later request and display join:** the native path from this
+initial failure/startup continuation to SIM-service state5 and12AF, or to
+another notice with identifiable text, has not been established. In
+particular, the observed GUI event27/popup-builder call does not identify
+resource1663/2532 or prove No-SIM rendering. No extra card status, IRQ8,
+message, flag or GUI callback is supplied to bridge that gap.

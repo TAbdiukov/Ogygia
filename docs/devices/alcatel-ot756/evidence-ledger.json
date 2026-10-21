@@ -1627,6 +1627,22 @@
       "source": "external-link.md#native-reset-trace-and-later-register-boundary; tests/test_ot756_external_link_reset_trace.py; ignored native-external-reset-resume-067; focused009",
       "runtime_context": "Native066 reset_request journal event63 collided with Trace event argument. Only trace projection now names it firmware_event, preserving serialized event field. Real-Trace fixture executes original enable/low/high fragments, declares excluded kernel sleep/coherent time, checks delayed owned63 and untouched mode before callback. Native067 normally resumes066p4: original63[0,1] callback/wait and67[2,2]/status0 complete, no link packet pending. WholeFAIL1 at37760Q/12636944 entries/580 IRQs is unimplemented060068CC halfword read, PC03B2BD44/LR03B27E1D/SP0314C118/CPSR33.",
       "limitations": "Virtual physical reset response/timing unchanged. CPU-only popup resource2502 observation is not NoSIM resource1663/2532 or visible rendering. Native LCD logo unchanged; no Home, SIM insertion, native settings or full regression claim."
+    },
+    {
+      "claim": "Native task1007 B27DBE/B2BD40 writes a separate stored CC/C8 channel parameter pair",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; PASSIVE_NATIVE_CAPTURE; CONTROLLED_NATIVE_FRAGMENTS; NATIVE_SAVED_CONTINUATION_WITH_VIRTUAL_STORAGE",
+      "source": "channel-config.md#later-native-ccc8-parameter-pair; src/ot756/channel_parameters.py; tests/test_ot756_channel_parameters.py; ignored passive068/native069/focused010",
+      "runtime_context": "Exact fd8c990a image. Original arguments1,1,0,0 discard old060068CC and store0, then RMW060068C8 low13/top fields to6000 under scoped virtual reset0. Exact helper/caller code, current1007/TCB1F7C, bounded sparse native frame, clock9/depth0/source operands and transaction lease guard each access. Optional Board key prefixes empty/CC/CC+C8 validate independently; original nine-step ChannelConfig snapshot remains untouched. All19 cases pass in01088PASS0FAIL0ERROR0SKIP. Native069 normally resumes067p1 and completes all four bus accesses.",
+      "limitations": "Physical channel/reset identity UNKNOWN; zero initial storage is virtual policy, not readiness or data. Other callers/BD72/B000 remain unsupported. Native069 FAIL1 at37763Q/12622018 entries is the next mailbox enqueue B725EE/SP314C0E0. Logo unchanged; no NoSIM/Home/SIM insertion or full regression result."
+    },
+    {
+      "claim": "A bounded native source1 final-status polling yield preserves equal-opportunity guest state while reducing redundant busy reads",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; CONTROLLED_NATIVE_FRAGMENTS; MATCHED_NATIVE_SAVED_CONTINUATIONS; HOST_OPTIMIZATION",
+      "source": "performance.md; src/ot756/frame_clock.py; src/ot756/machine.py; src/ot756/state.py; tests/test_ot756_frame_poll_yield.py; ignored isolated frame-poll paired004 and main focused010",
+      "runtime_context": "Exact16E5A/5C/5E LDRH1/LSLS16/BPL fixed point, full original owner/code/setup/clock/frame/source/IRQ proof, actual predecessor and whole3-instruction remaining-budget residue. Requested work and existing device epochs remain unchanged; actual entries are never fabricated. Pending eligible cause or external completion falls back to native execution; direct CPU runs are untouched. Isolated500Q pair reduces final-status reads3480 to32 and entries69774 to59430, preserving full banked CPU/CP15/adapter/all7 verified blobs and functional563-node graph. Both16 full exception returns match; only root actual-entry count and dedicated Board transaction diagnostics differ.42 strict main cases plus19 parameter/27 retained cases pass010 at f6a0c87447695d1065b572c7bf0373cac2d6e7de7f3d5d627488e7ff1bc6a7b6.",
+      "limitations": "Run-local budget witness is excluded from archives and active saves reject. No global validation cache or firmware/task replacement. Earlier quiet-sample optimization remains unshipped/dormant. No measured total wall-time improvement, UI FPS, physical timing calibration or new LCD frame follows; NoSIM/Home and full regression remain unverified."
     }
   ]
 }

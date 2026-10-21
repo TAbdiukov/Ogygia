@@ -10,6 +10,7 @@ from .external_port import ExternalPort
 from . import external_port_completion
 from . import a800_serial
 from .channel_config import ChannelConfig
+from . import channel_parameters
 from .interrupt_setup import InterruptSetup
 from .window_config import WindowConfig
 from .aux_serial_config import AuxSerialConfig
@@ -153,7 +154,7 @@ class Board:
                 or self.signal_pin_mode not in (0, 3, 6)):
             raise ValueError('Invalid OT756 saved signal pin mode')
         allowed = {address for address in RESET_CONFIG
-                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS} | a800_serial.REGISTERS
+                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS} | a800_serial.REGISTERS | channel_parameters.REGISTERS
         if (type(self.configuration) is not dict
                 or 0x06000004 not in self.configuration
                 or any(type(address) is not int or address not in allowed
@@ -167,6 +168,7 @@ class Board:
                        for address, value in self.configuration.items())):
             raise ValueError('Invalid OT756 saved board configuration')
         a800_serial.validate_configuration(self.machine)
+        channel_parameters.validate_configuration(self.machine)
         if not isinstance(self.transactions, deque) or self.transactions.maxlen != 64:
             raise ValueError('Invalid OT756 saved transaction history')
         keys = {'operation', 'address', 'width', 'value', 'pc', 'cpsr', 'mode', 'state', 'lr', 'sp'}
@@ -246,6 +248,8 @@ class Board:
             return mailbox_selector_gate.read(self.machine, address, width)
         if self.interrupt_setup.handles(address):
             return self.interrupt_setup.read(address, width)
+        if channel_parameters.owns_site(self.machine,address):
+            return channel_parameters.read(self.machine,address,width)
         if self.channel_config.owns_site(address):
             return self.channel_config.read(address,width)
         if external_port_completion.owns_site(self.machine,address):
@@ -411,6 +415,8 @@ class Board:
             return mailbox_selector_gate.write(self.machine, address, width, value)
         if self.interrupt_setup.handles(address):
             return self.interrupt_setup.write(address, width, value)
+        if channel_parameters.owns_site(self.machine,address):
+            return channel_parameters.write(self.machine,address,width,value)
         if self.channel_config.owns_site(address):
             return self.channel_config.write(address,width,value)
         if external_port_completion.owns_site(self.machine,address):

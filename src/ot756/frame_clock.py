@@ -23,6 +23,7 @@ from .firmware import IMAGE_SHA256
 POLICY = 'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v1'
 STATUS, SOURCE, OWNER, PERIOD = 0x06004010, 1, 'periodic-frame-clock', 1024
 FIRST, POLL = 0x16E3A, 0x16E5A
+POLL_LOOP = (POLL, POLL+2, POLL+4)
 HANDLER_SP, DISPATCH_RETURN, DISPATCH_R8 = 0x3C2E8, 0x214, 0x3C2FC
 BOOTSTRAP_TCB, BOOTSTRAP_BASE, BOOTSTRAP_SIZE = 0x1A3C, 0x26CC, 0x400
 CODE_SPANS = (
@@ -270,6 +271,49 @@ class Source1PeriodicClock:
         self.handler=None; self.phase='armed'
         self._trace('native_status_retired',returned=0x8000)
         return 0x8000
+
+    def poll_yield_boundary(self,address,width):
+        """Whole LDRH/LSLS/BPL cycles, without a fabricated instruction/time."""
+        m=self.machine;run=getattr(m,'_frame_poll_run',None)
+        if (run is None or type(address) is not int or address not in POLL_LOOP
+                or type(width) is not int or width!=2 or self.phase!='ack-pending'):
+            return False
+        if (type(run) is not tuple or len(run)!=2
+                or any(type(v) is not int or v<0 for v in run) or run[0]<=0
+                or type(m.instruction_entries) is not int
+                or not run[1]<=m.instruction_entries<=run[1]+run[0]):
+            self._fail('invalid run-local native budget witness')
+        remaining=run[0]-(m.instruction_entries-run[1])
+        if remaining<3 or remaining%3:return False
+        cpu=m.cpu;q=m.board.interrupts;phase=(address-POLL)//2
+        # Busy STATUS is1. LDRH preserves flags; LSLS16 makes10000 with
+        # N/Z/C all zero. V and all other CPSR/register bits are unchanged.
+        if (m.pending is not None or m.device_transaction is not None or m.halted is not None
+                or cpu.reg(15)!=address or cpu.reg(0)!=(1 if phase==1 else 0x10000)
+                or cpu.cpsr&0xE0000000 or cpu.cpsr&0x3F!=0x33
+                or cpu.reg(13)!=HANDLER_SP or cpu.reg(14)!=0x16E5B
+                or cpu.reg(4)!=0x06004000 or cpu.reg(5)!=0x03166B1E
+                or cpu.reg(8)!=DISPATCH_R8 or type(q.depth) is not int or q.depth!=0
+                or type(q.fiq_selection) is not int or q.fiq_selection!=0
+                or q.pending_irq or q.eligible_irq(cpu.cpsr)
+                or m.last_instruction!=((POLL+4,POLL,POLL+2)[phase],2)):
+            return False
+        # Pending indexed replies/events have actual instruction-retirement
+        # fences. Preserve their complete native opportunity rather than
+        # inventing progress or delaying an unrelated notification.
+        if getattr(m.profile,'virtual_external_port',False):
+            from .external_link import ExternalLink
+            link=getattr(m.board,'external_link',None)
+            if (type(link) is not ExternalLink or link.machine is not m
+                    or type(link.pending) is not list or link.pending):return False
+        # Full existing dynamic/code/mapping/source proof, never a trust cache.
+        self._structure();self._hardware(armed=True);self._code();self._setup();self._clock()
+        if self.handler is None:self._fail('busy yield lost the active native handler')
+        self._handler(self.handler)
+        if (cpu.reg(10)!=self.handler['stack_base']
+                or self.machine.read(0x03166B1E,2)!=b'\x01\x00'):
+            return False
+        return True
 
     def observe_epoch(self):
         """Consume one existing positive epoch; no synthetic time or guest calls."""

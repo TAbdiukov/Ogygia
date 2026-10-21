@@ -36,7 +36,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
 EXCLUDED = {'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('_last_cpu_before', 'flash_execute'),
+            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -121,6 +121,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if getattr(machine, '_frame_poll_run', None) is not None:
+        raise ValueError('OT756 cannot save inside an active native frame poll budget')
     machine.flash_execute.assert_clean()
     machine.board.keypad.validate_state()
     if getattr(machine.board.keypad, '_host_contacts', {}):
@@ -466,6 +468,8 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
+    if getattr(machine, '_frame_poll_run', None) is not None:
+        raise ValueError('OT756 archive cannot restore a host frame poll budget')
     from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE
     if machine.pending and machine.pending[0] in ('nor_execute_retry', 'nor_byte_tail', 'nor_property'):
         raise ValueError('OT756 archive contains unfinished host NOR work')

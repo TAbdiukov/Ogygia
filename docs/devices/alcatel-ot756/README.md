@@ -52,10 +52,14 @@ acceptance. Failed runs and prior storage remain preserved.
 The later native D140 mailbox caller is now supported without adding a packet
 or response type. Native066 completes ready3/RX2 and card-channel initialization.
 After a trace-only logging repair,067 also completes the original external
-reset/mode1 callback and67 reply. Its current stop is an unimplemented halfword
-read at060068CC, PC03B2BD44. CPU-only popup work is observed, while the LCD
-remains the logo. Latest safe state is067p1; focused validation and exact limits
-are recorded in [status](status.md). No-SIM and insertion remain unfinished.
+reset/mode1 callback and67 reply. The later CC/C8 parameter pair is now modeled;
+native069 executes its original stores, then stops on the next mailbox enqueue
+at03B725EE/SP0314C0E0. CPU-only popup work is observed, while the LCD remains
+the logo. Latest safe state is067p1; focused010 passes88 selected checks.
+The bounded polling optimization reduces repeated status reads with equal
+guest state in matched native trials; UI FPS is unmeasured. Validation and
+exact limits are recorded in [status](status.md). No-SIM and insertion remain
+unfinished; full regression remains deferred.
 
 The historical optional mailbox run completes both native
 transmissions, including012B/027C and the native ACK. The [common CP14 output

@@ -36,7 +36,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. Fresh-storage053 executes original external-link initialization,2946-word upload, native IRQ10 install/dispatch and startup-ready callback. Later062 completes the91729-word second upload, consumes command62 and its separate causal event63, returns from the native wait and issues66. [External link](external-link.md) records the opt-in virtual policy and limits; No-SIM/Home and insertion remain unobserved. |
+| M4 | PARTIAL | Native logo remains the latest display result. Original link upload/IRQ/mode waits, ready3/RX2, card reset/timeout and later CC/C8 parameter stores execute. Latest069 stops on the subsequent mailbox enqueue's stored4008 ownership guard. [External link](external-link.md), [mailbox](dsp-mailbox.md) and [channel parameters](channel-config.md#later-native-ccc8-parameter-pair) record exact scopes; No-SIM/Home and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -109,6 +109,23 @@ the [external-link guide](external-link.md#native-reset-trace-and-later-register
 The original card reset timeout runs; that does not itself prove GUI No-SIM.
 A CPU-only popup observation requests resource2502. The LCD remains the logo,
 with no new samples or No-SIM/Home/insertion acceptance.
+
+The later [CC/C8 stored parameter contract](channel-config.md#later-native-ccc8-parameter-pair)
+now executes that original helper's four bus accesses. Native069 normally
+restores067p1 and reaches37763Q/12622018 entries, then **FAIL1** at the subsequent
+packet enqueue, PC03B725EE/LR03B725E1/SP0314C0E0/CPSR40000033. All144 native
+NOR operations are complete, none pending. Latest safe ordinary input remains
+067p1 (069p0 is its normally restored resave); no new LCD pixels appear.
+
+The [polling optimization](performance.md) yields only whole fixed-point
+LDRH/LSLS/BPL cycles in the owned final source1 wait. Equal500Q native trials
+preserve full CPU, all memory and functional device state while reducing
+busy reads3480→32; only actual instruction count and dedicated bus diagnostics
+differ. No guest count or time is invented. Main focused010 passes88 checks:
+42 strict optimization,19 parameter and27 existing IRQ/clock/channel cases,
+zero failures/errors/skips, fingerprint
+`f6a0c87447695d1065b572c7bf0373cac2d6e7de7f3d5d627488e7ff1bc6a7b6`.
+This is focused validation, not a full regression or measured UI FPS result.
 
 On the pre-keypad tree, the [public logger counter](error-log-timestamp.md) follows the bounded
 native no-payload ABI across declared tasks, with unchanged old receipts and

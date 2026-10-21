@@ -309,3 +309,68 @@ The native mode-change notification was missing from this historical service
 version, so much of this lineage is an unresolved native wait. A bounded wait
 optimization is being assessed separately. This is hotspot evidence, not an
 FPS measurement, measured improvement or timer calibration.
+
+## Final-status polling trial (2026-10-21)
+
+**Isolated validation; main-tree checks pending.** A separate available-link
+window from062p12 spends most repeated polling in the original final source1
+loop at16E5A, rather than the quiet-sample loop profiled in061. A run-only
+500-opportunity profile records3496 frame-clock reads/4.856s cumulative,
+4528 structure validations/2.858s and3592 handler proofs/1.148s. These costs
+overlap. Observer recording is included, and mainline execution was concurrent;
+the sample establishes host work, not FPS or a speed comparison. Profile JSON
+SHA256 is `b655060422e1a0a6df61d13e376afe7457d6e7c2aae208a1f01d5687039adb30`.
+
+The new trial yields only complete original LDRH/LSLS/BPL busy cycles at one
+of their three exact instruction boundaries. The actual busy word is1;
+phase-specific R0, unchanged flags, native predecessor and remaining budget
+must prove the same architectural end state. Existing image, copied code,
+handler, stack, installation and clock checks still execute. Pending IRQ/FIQ
+or indexed-link completion work keeps the opportunity native. Direct CPU
+stepping remains native. The budget witness exists only inside the model run,
+is excluded from archives, cannot be saved while active and is cleared before
+the unchanged ordinary device-epoch sequence. No completed work is invented.
+
+The isolated R2 fixture selection passes **42/0 FAIL/0 ERROR/0 SKIP**. It covers
+three phases, budget residues, CPU/RAM/device equality, real original polling
+and return instructions, archive replacement and guard failures. Its initial
+predicate-fixture failure is preserved; the correction executes actual earlier
+instructions before declaring a nonnegative budget start. A stricter R3
+comparator now also retains every quiet-sample receipt entry; that fixture is
+awaiting the main-tree focused run, separately from the R2 result.
+
+Matched ordinary500-opportunity baseline/optimized runs both end
+**BUDGET_EXHAUSTED2**. Final-status reads fall3480 ->32 and actual instruction
+entries69774 ->59430, exactly3448 whole three-instruction cycles. Both retain
+500000 requested instructions,16000 virtual ticks,500 epochs and16 IRQs.
+Full banked CPU/CP15, CPU adapter, all seven verified memory/blob records,
+NOR and functional device/journal state agree. Both execute16 checked complete
+native exception returns;96 readiness/return observations agree apart from
+their diagnostic entry counts. Of563 graph nodes, differences are confined to
+the root instruction-entry counter and58 recent Board transaction records.
+Only those exact diagnostic paths and archive creation time are excluded;
+no functional receipt or other field named `entry` is normalized.
+
+The frozen comparison is under ignored
+`artifacts/shared/ot756-poll-yield-trial/artifacts/shared/poll-yield-results/frame-poll-062p12-500q-review.json`,
+SHA256 `414fec19d33919de7a18dd5e78aa15c1e5f211bf22f3b81f25099073fbcc7ce0`.
+The tested isolated fingerprint is
+`f3bdad769515abec71bde69e3c167867a4e532b09aaf483857158aabc4013ba4`.
+The earlier four-instruction quiet-sample proposal remains separate: its
+37 checks passed, but it stayed dormant in the062p12 comparison. Neither trial
+establishes a host elapsed-time improvement, physical timing parity or new LCD
+frames. The narrow three-file change and stricter R3 fixture are now applied
+in the main tree. Focused010 passes **88/0FAIL/0ERROR/0SKIP**, including all42
+strict R3 polling cases,19 new channel-parameter cases and27 selected existing
+IRQ/clock/channel cases. Console time93.70s, host94.6193125s; unchanged code/test
+fingerprint `f6a0c87447695d1065b572c7bf0373cac2d6e7de7f3d5d627488e7ff1bc6a7b6`.
+The strict R3 comparison does not omit any source1 sample receipt field.
+The command/results are in the ignored shared
+`ot756-port/channel-and-frame-poll-focused-20261021-010.json`.
+
+Native069 ordinarily restores067p1 with the optimization active and completes
+the new CC/C8 configuration. Its whole result is FAIL1 at a later mailbox
+enqueue, not a completed boot. It reaches37763Q/12622018 actual entries,
+with board time and requested work separately recorded in its model manifest.
+The LCD remains the startup logo, so no UI FPS measurement or new frame claim
+follows. Full regression remains deferred by the user.

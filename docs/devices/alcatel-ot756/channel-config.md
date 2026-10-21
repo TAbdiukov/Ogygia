@@ -47,7 +47,8 @@ execution of the remaining configuration sequence.
 The five independently owned registers start at0 by **virtual policy**.
 Physical reset values are **UNKNOWN**. This baseline produces C0=0, C4=0,
 D0=10, pin=7 and E808=8 after their original stores. Only these sparse addresses
-are modeled; neighboring C8/CC helpers and other traffic remain strict.
+belong to the initializer. The later scoped C8/CC parameter pair is described
+below; other neighboring traffic remains strict.
 
 E800 has one backing: the [external-port component](external-port.md).
 The later initializer may consume that backing only in the existing nonactive
@@ -108,3 +109,63 @@ external-port/machine/lifecycle/board/signal cases pass on identical production
 code. The initial failed batch, exact commands, fingerprints, test counts and
 coverage limits are recorded in [status](status.md#sparse-channel-configuration-checkpoint).
 Full repository regressions remain postponed by the user.
+
+## Later native CC/C8 parameter pair
+
+**CONFIRMED — binary/native067/passive068:** the available startup path later
+calls `B27DBE -> B2BD40`. At B2BD44 it reads halfword060068CC, then discards
+that old value with MOV0/AND. Original B27E10..18 supplies arguments1,1,0,0;
+the firmware stores CC=0 at B2BD54. It then reads060068C8 at B2BD5A, replaces
+bit13 and the top two bits, and stores at B2BD6C. Under these native inputs
+the operation is `(old & 0x1FFF) | 0x6000`. No returned status, sample, data,
+readiness, completion or IRQ is inferred from these instructions.
+
+Passive068 normally restores067/progress0001 and preserves the unsupported
+read as whole-run FAIL1. Its reportSHA-256 is
+`a3e92f562836dc5174b4ceafb6e7f2931ec89eb027a613326f596cea1669d6b8`:
+errors[], unchanged CPU/work/sampled RAM, and unchanged source archive/sidecar.
+It captures task1007/TCB1F7C, SP0314C118, gate0 and requested clocks0A00.
+The initialized sparse words are S0=4, S+C=B27E1D, S+24=B27F39 and the
+absolute stack-end trampoline B80EF3. The nine-step initializer has already
+retired, retaining its original five values and expired frame metadata.
+
+The stateless `channel_parameters` endpoint separately stores optional CC/C8
+halfwords in the existing Board configuration. Missing backing has virtual
+reset0 only in the exact scoped native read; physical reset values remain
+UNKNOWN. Valid stored prefixes are empty, CC=0, or CC=0/C8=6000. Existing
+archives without either key remain valid. No component field, profile option,
+identity key or initializer snapshot is added or rewritten.
+
+Each access proves the original helper/caller/profile bytes, exact current
+task1007/entry/TCB, aligned bounded stack and its four initialized ownership
+words, requested clock9 and gate0. The write must use the original source and
+mask registers; the C8 store also rechecks the consumed old backing. Original
+register calculations, stores, helper return1 and caller continuation execute
+in firmware. The endpoint never reopens the retired initializer frame or reads
+saved opaque registers. Other callers, C8-clear helper B2BD72 and the separate
+B000 family remain unsupported.
+
+The19 new controlled checks execute the original already-active B27DBE branch
+and complete B2BD40 at two task-stack depths, stopping before unrelated packet
+construction. They cover four pre/post load/store archive boundaries, eight
+atomic guard failures, three invalid saved prefixes, old-value mutation and
+opaque/retired-frame nonreads. Outer task/mode prerequisites are declared
+fixture inputs, and the accepted initializer protocols are retained from the
+existing fixtures. All19 pass in focused010 together with42 strict polling
+optimization checks and27 risk-selected IRQ, clock and initializer checks:
+**88PASS/0FAIL/0ERROR/0SKIP**,93.70console/94.6193125host seconds. The unchanged
+executable/test fingerprint is
+`f6a0c87447695d1065b572c7bf0373cac2d6e7de7f3d5d627488e7ff1bc6a7b6`.
+Exact command, counts and artifact hashes are recorded in
+`artifacts/shared/ot756-port/channel-and-frame-poll-focused-20261021-010.json`.
+
+**CONFIRMED — native069:** normal067p1 restoration executes all four accesses
+and retains CC=0/C8=6000. The old initializer record is unchanged. Whole result
+is **FAIL1**,37763Q/12622018 entries, at the next native packet enqueue's
+stored4008 guard, PC03B725EE/LR03B725E1/SP0314C0E0/CPSR40000033. This is
+separate mailbox ownership, not a failure of the parameter stores. The new
+bounded polling optimization is enabled; actual entry counts are not comparable
+to an unoptimized run as completed work. There are144 completed native NOR
+operations, none pending, and no new LCD pixels or finalization errors.
+Neither these fixtures nor069 establish No-SIM, Home, SIM insertion or physical
+channel behavior. Full regression remains deferred.
