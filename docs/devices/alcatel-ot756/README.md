@@ -8,9 +8,10 @@ allowlists. Memory imports, passive counter fields, stored configuration, PWM
 and CP14 output have been generalized; unsafe memory/protocol use still rejects.
 The [mailbox migration](mailbox-availability.md) now removes producer/callback
 catalogs and supports opaque127-word storage, causal demand and independent
-known replies. Native085 continues beyond the former transfer, timer-node
-reuse and callback-return stops without a new Trap; it exhausts its2000Q
-budget with the logo unchanged. No-SIM and insertion remain unobserved.
+known replies. The [stable queued ACK repair](source0-mailbox-availability.md#a-queued-acknowledgment-survives-journal-aging)
+then passes the aged-history stop in native087. Native088 reaches an unbacked
+GIF-open-shaped library import at0400193C. The logo remains unchanged;
+No-SIM and insertion remain unobserved.
 Selected checks and remaining migration limits are recorded in the guide.
 
 This is an **incomplete instruction-level bring-up**. Original reset,

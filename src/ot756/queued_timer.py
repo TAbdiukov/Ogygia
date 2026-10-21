@@ -12,7 +12,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-source1-inclusive-framegrid-queued25-counter-v2'
+POLICY = 'ot756-source1-inclusive-framegrid-queued25-counter-v3'
 LOW, HIGH = 0x0600601C, 0x06006020
 WRITE_LOW, WRITE_HIGH = 0x1BD1E, 0x1BD20
 READ_LOW, READ_HIGH = 0x1BD24, 0x1BD26
@@ -400,9 +400,15 @@ class QueuedTimerCounter:
                     or not self.active['commit_epoch']<=d['observed_epoch']<=clock.last_epoch
                     or d['observed_epoch']>d['observed_ticks']):
                 self._fail('invalid one-generation scalar due event')
+        from .source0_timer import Source0TimerIRQ
+        peer=getattr(self.machine.board,'source0_timer',None)
+        # Selected generation may advance while its previous final-POLL ACK
+        # has aged out of the shared mixed-kind journal. Preserve the exact
+        # completed generation independently of that new selected event.
+        if (type(peer) is not Source0TimerIRQ or peer.machine is not self.machine
+                or not self._integer(getattr(peer,'queued_acknowledged_generation',None))):
+            self._fail('counter acknowledgement differs from stable source0 queued25 ACK')
         if self.acknowledged_generation:
-            from .source0_timer import Source0TimerIRQ
-            peer=getattr(self.machine.board,'source0_timer',None)
             if (type(peer) is not Source0TimerIRQ or peer.machine is not self.machine
                     or type(peer.history) is not deque or peer.history.maxlen!=32 or not peer.history
                     or not self._integer(peer.generation) or not self.acknowledged_generation<=peer.generation<=self.writes
@@ -421,9 +427,10 @@ class QueuedTimerCounter:
                         or type(queued.get('status_first')) is not int or queued['status_first']!=8
                         or type(queued.get('status_final')) is not int or queued['status_final']!=0x8000):
                     self._fail('counter acknowledgement differs from latest retired queued25 service')
-            elif (len(peer.history)!=32 or peer.serviced+peer.counter_serviced+peer.mailbox_serviced+peer.rx_serviced<=32
-                    or peer.generation!=self.acknowledged_generation):
-                self._fail('aged queued25 acknowledgement lacks its stable source0 generation')
+            elif len(peer.history)!=32 or peer.serviced+peer.counter_serviced+peer.mailbox_serviced+peer.rx_serviced<=32:
+                self._fail('aged queued25 acknowledgement lacks a full mixed service journal')
+        if peer.queued_acknowledged_generation!=self.acknowledged_generation:
+            self._fail('counter acknowledgement differs from stable source0 queued25 ACK')
 
     def _scalar_record(self, r, clock):
         if type(r) is dict and type(r.get('operation')) is str and r['operation'] in ('active-write','active-read'):

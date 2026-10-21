@@ -29,7 +29,7 @@ def protected(m):
 
 
 def old_pair(m,manifest):
-    config=dict(state.configuration(m));config.update(state._MAILBOX_RX_POLICIES)
+    config=dict(state.configuration(m));config.update(state._QUEUED_ACK_OLD_POLICIES);config.update(state._MAILBOX_RX_POLICIES)
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
 
 
@@ -142,8 +142,8 @@ def test_only_joint_old_pair_is_appended_without_new_policy_cross_products(contr
     from dataclasses import replace
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
     current=state.configuration(m);variants=state.configuration_variants(m)
-    old=dict(current);old.update(state._MAILBOX_RX_POLICIES)
-    assert len(variants)==(2 if available else 13) and variants[-1]==old
+    old=dict(current);old.update(state._QUEUED_ACK_OLD_POLICIES);old.update(state._MAILBOX_RX_POLICIES)
+    assert len(variants)==(3 if available else 14) and variants[-2]==old
     identity=_identity(m,state)
     assert _matches_identity(m,state,dict(identity,configuration_sha256=sha256(_json(old)).hexdigest()))
     for key,value in state._MAILBOX_RX_POLICIES.items():

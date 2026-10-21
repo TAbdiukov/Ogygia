@@ -83,6 +83,15 @@ fully retired old transport/Source0 pairs. It preserves the existing historical
 identity order and appends the complete preceding core: thirteen unavailable
 variants and two available variants. Mixed policy pairs remain incompatible.
 
+The later [stable queued ACK repair](source0-mailbox-availability.md#a-queued-acknowledgment-survives-journal-aging)
+adds Source0v7/queued-counterv3 and a mandatory completed-generation scalar.
+It preserves those earlier complete identities and appends the preceding
+v6/v2 core: fourteen unavailable and three available historical variants.
+Old Source0 must be idle, with no queued due/pending owner and matching
+completed generations before the adapter derives the host scalar. Current
+states require the explicit field. Migration changes no guest RAM, CPU, NOR
+or device time.
+
 ## Save states and observed progress
 
 The coordinated current identity uses Board v9, memory-import ABI v10, PWM v3

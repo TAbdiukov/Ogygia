@@ -13,7 +13,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-general-mailbox-source0-status-frame-v6'
+POLICY = 'ot756-general-mailbox-source0-status-frame-v7'
 KINDS = ('queued25', 'deadline18', 'mailbox-tx', 'mailbox-rx')
 STATUS_WORDS = {'queued25':8, 'deadline18':4, 'mailbox-tx':1, 'mailbox-rx':2}
 SOURCE, OWNER, STATUS = 0, 'queued-timer-expiry', 0x0600400C
@@ -38,6 +38,7 @@ class Source0TimerIRQ:
     def __init__(self, machine):
         self.machine = machine; self.firmware = None
         self.last_ticks = self.last_epoch = self.generation = self.serviced = 0
+        self.queued_acknowledged_generation = 0
         self.phase = 'idle'; self.event = self.handler = self.inputs = self.ack = None
         self.receipt = None
         self.kind = self.counter_program = None
@@ -508,6 +509,7 @@ class Source0TimerIRQ:
             elif kind == 'queued25':
                 q.acknowledge_due(generation)
                 self.serviced += 1
+                self.queued_acknowledged_generation = generation
             elif kind=='mailbox-tx':
                 self._mailbox().acknowledge_ready(generation)
                 self.mailbox_serviced+=1
@@ -576,9 +578,12 @@ class Source0TimerIRQ:
         self._fail('source0 inputs have no verified write protocol')
 
     def _structure(self):
-        if (set(vars(self)) != {'machine','firmware','last_ticks','last_epoch','generation','serviced','phase','event','handler','inputs','ack','history','receipt','kind','counter_program','counter_generation','counter_serviced','counter_acknowledged_generation','mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation','rx_generation','rx_serviced','rx_acknowledged_generation'}
-                or any(not self._int(getattr(self,k)) for k in ('last_ticks','last_epoch','generation','serviced','counter_generation','counter_serviced','counter_acknowledged_generation','mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation','rx_generation','rx_serviced','rx_acknowledged_generation'))
-                or self.serviced>self.generation or self.counter_serviced>self.counter_generation
+        if (set(vars(self)) != {'machine','firmware','last_ticks','last_epoch','generation','serviced','queued_acknowledged_generation','phase','event','handler','inputs','ack','history','receipt','kind','counter_program','counter_generation','counter_serviced','counter_acknowledged_generation','mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation','rx_generation','rx_serviced','rx_acknowledged_generation'}
+                or any(not self._int(getattr(self,k)) for k in ('last_ticks','last_epoch','generation','serviced','queued_acknowledged_generation','counter_generation','counter_serviced','counter_acknowledged_generation','mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation','rx_generation','rx_serviced','rx_acknowledged_generation'))
+                or not self.serviced<=self.queued_acknowledged_generation<=self.generation
+                or (self.queued_acknowledged_generation==0)!=(self.serviced==0)
+                or (self.queued_acknowledged_generation<self.generation)!=(self.kind=='queued25')
+                or self.counter_serviced>self.counter_generation
                 or self.counter_acknowledged_generation>self.counter_generation
                 or (self.counter_acknowledged_generation==0)!=(self.counter_serviced==0)
                 or not 0<=self.mailbox_serviced<=self.mailbox_generation
@@ -679,6 +684,8 @@ class Source0TimerIRQ:
         if self.serviced+self.counter_serviced+self.mailbox_serviced+self.rx_serviced<=32:
             for kind,count in (('queued25',self.serviced),('deadline18',self.counter_serviced),('mailbox-tx',self.mailbox_serviced),('mailbox-rx',self.rx_serviced)):
                 if sum(r['kind']==kind for r in self.history)!=count:self._fail('retired per-counter service accounting')
+        if 'queued25' in by_kind and self.queued_acknowledged_generation!=by_kind['queued25']:
+            self._fail('last retired queued25 ACK scalar disagrees with retained history')
         if 'deadline18' in by_kind and self.counter_acknowledged_generation!=by_kind['deadline18']:
             self._fail('last retired deadline ACK scalar disagrees with retained history')
         if 'mailbox-tx' in by_kind and self.mailbox_acknowledged_generation!=by_kind['mailbox-tx']:
@@ -760,6 +767,7 @@ class Source0TimerIRQ:
         inputs = packet(self.inputs)
         if inputs is not None: inputs['stamp'] = packet(self.inputs['stamp'])
         return dict(policy=POLICY,source=SOURCE,phase=self.phase,kind=self.kind,generation=self.generation,serviced=self.serviced,
+            queued_acknowledged_generation=self.queued_acknowledged_generation,
             counter_generation=self.counter_generation,counter_serviced=self.counter_serviced,counter_acknowledged_generation=self.counter_acknowledged_generation,counter_program=deepcopy(self.counter_program),
             mailbox_generation=self.mailbox_generation,mailbox_serviced=self.mailbox_serviced,
             mailbox_acknowledged_generation=self.mailbox_acknowledged_generation,

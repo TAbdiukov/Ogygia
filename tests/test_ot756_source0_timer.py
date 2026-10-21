@@ -253,7 +253,7 @@ def test_aged_scalar_grammar_rejects_more_services_than_program_generations(sour
             frame_number=frame%0x297000,first_ticks=ticks,first_epoch=epoch,
             retired_ticks=ticks+1,retired_epoch=epoch+1,status_first=8,status_final=0x8000))
     c.phase='idle';c.kind=None;c.counter_program=None;c.event=c.handler=c.inputs=c.ack=c.receipt=None
-    c.generation=40;c.serviced=33;c.history=deque(records,maxlen=32)
+    c.generation=c.queued_acknowledged_generation=40;c.serviced=33;c.history=deque(records,maxlen=32)
     machine.board.interrupts.set_source(0,False,owner=source0_module.OWNER)
     c._structure()
     c.serviced=100

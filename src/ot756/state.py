@@ -36,7 +36,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
 EXCLUDED = {'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore'),
+            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -121,6 +121,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if getattr(machine, '_legacy_queued_ack_restore', False) is not False:
+        raise ValueError('OT756 cannot save an unfinished queued ACK schema migration')
     if getattr(machine, '_legacy_dsp_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished mailbox schema migration')
     if getattr(machine, '_frame_poll_run', None) is not None:
@@ -160,6 +162,14 @@ _MAILBOX_RX_POLICIES={
 _MAILBOX_GENERIC_POLICIES={
     'dsp_mailbox_policy':'ot756-general-mailbox-transport-v4',
     'source0_timer_policy':'ot756-general-mailbox-source0-status-frame-v6'}
+_QUEUED_ACK_OLD_POLICIES={
+    'queued_timer_policy':'ot756-source1-inclusive-framegrid-queued25-counter-v2',
+    'source0_timer_policy':'ot756-general-mailbox-source0-status-frame-v6'}
+_QUEUED_ACK_CURRENT_POLICIES={
+    'queued_timer_policy':'ot756-source1-inclusive-framegrid-queued25-counter-v3',
+    'source0_timer_policy':'ot756-general-mailbox-source0-status-frame-v7'}
+_SOURCE0_QUEUED_ACK_FIELD='queued_acknowledged_generation'
+_QUEUED_TIMER_FIELDS={'machine','pending','completed','writes','reads','history','active','due','acknowledged_generation'}
 _DSP_TRANSPORT_FIELDS={'bank','demand_word','demand_pending','legacy_published','legacy_ready','rx_requests'}
 _DSP_RX_FIELDS={'rx_generation','rx_serviced','rx_phase','rx_trigger','rx_event','rx_owner',
                 'rx_cursor','rx_receipt','rx_history'}
@@ -184,18 +194,20 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Admit exact historical compositions, without adding peripheral defaults."""
     current=configuration(machine)
-    old_rx=dict(current);old_rx.update(_MAILBOX_RX_POLICIES)
+    old_transport=dict(current);old_transport.update(_QUEUED_ACK_OLD_POLICIES)
+    old_rx=dict(old_transport);old_rx.update(_MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(_PRE_GENERAL_POLICIES)
     # An available device must start with native reset/initialization. A late
     # unavailable checkpoint can never silently adopt the available policy.
-    if any(current.get(k)!=v for k,v in _MAILBOX_GENERIC_POLICIES.items()):return ()
+    if (current.get('dsp_mailbox_policy')!=_MAILBOX_GENERIC_POLICIES['dsp_mailbox_policy']
+            or any(current.get(k)!=v for k,v in _QUEUED_ACK_CURRENT_POLICIES.items())):return ()
     expected = dict(coverage='reset-scatter-general-services-lcd-probe-v4',
                     board_policy='ot756-general-services-board-storage-v9',
                     rom_library_policy='ot756-memory-imports-general-abi-v10',
                     pwm_policy='ot756-stored-pwm-config-uint16-v3')
     if any(current.get(k) != v for k,v in expected.items()):return ()
     if getattr(machine.profile, 'virtual_external_port', False):
-        return (previous,old_rx)
+        return (previous,old_rx,old_transport)
     # Historical card projections existed only with the preceding mailbox pair.
     # Do not synthesize additional RX/pre-card/old-four combinations.
     preceding=dict(previous);preceding.update(_MAILBOX_CURRENT_POLICIES)
@@ -214,10 +226,10 @@ def configuration_variants(machine):
         candidate = dict(candidate, profile=dict(candidate['profile']))
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
-    return (*variants, *older, previous, old_rx)
+    return (*variants, *older, previous, old_rx, old_transport)
 
 
-def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False,pre_transport=False):
+def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False,pre_transport=False,pre_queued_ack=False):
     """Check old missing fields before remap; full runtime validators follow."""
     graph=manifest.get('graph')
     if (type(graph) is not dict or set(graph)!={'root','nodes'} or type(graph['nodes']) is not list
@@ -246,7 +258,7 @@ def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False,pre_transport=False):
     root=ref(graph['root']);machine=obj(root,'ot756.machine.OT756Machine',[])
     board=obj(ref(machine.get('board')),'ot756.board.Board',[['attr','board']])
     if ref(board.get('machine'))!=root:raise ValueError('OT756 saved Board has a foreign machine')
-    if '_legacy_dsp_restore' in machine:
+    if any(key in machine for key in ('_legacy_dsp_restore','_legacy_queued_ack_restore')):
         raise ValueError('Archive cannot contain a host mailbox migration marker')
     dsp_path=[['attr','board'],['attr','dsp_mailbox']]
     s0_path=[['attr','board'],['attr','source0_timer']]
@@ -258,6 +270,7 @@ def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False,pre_transport=False):
         dsp_fields=dsp_fields|_DSP_RX_FIELDS
         source_fields=source_fields|_SOURCE0_RX_FIELDS
     if not (legacy or pre_rx or pre_transport):dsp_fields=dsp_fields|_DSP_TRANSPORT_FIELDS
+    if not pre_queued_ack:source_fields=source_fields|{_SOURCE0_QUEUED_ACK_FIELD}
     if (set(dsp)!=dsp_fields or set(source)!=source_fields
             or ref(dsp.get('machine'))!=root or ref(source.get('machine'))!=root):
         raise ValueError('OT756 mailbox policy and serialized component fields disagree')
@@ -311,7 +324,7 @@ def _mailbox_pristine_rx_defaults(machine):
     if (type(box) is not DspMailbox or box.machine is not machine
             or type(source) is not Source0TimerIRQ or source.machine is not machine
             or set(vars(box))!=_DSP_OLD_FIELDS|_DSP_ADDED_FIELDS|_DSP_RX_FIELDS|_DSP_TRANSPORT_FIELDS
-            or set(vars(source))!=_SOURCE0_OLD_FIELDS|_SOURCE0_ADDED_FIELDS|_SOURCE0_RX_FIELDS|{'firmware'}
+            or set(vars(source))!=_SOURCE0_OLD_FIELDS|_SOURCE0_ADDED_FIELDS|_SOURCE0_RX_FIELDS|{'firmware',_SOURCE0_QUEUED_ACK_FIELD}
             or any(type(getattr(box,k)) is not int or getattr(box,k)!=0
                    for k in ('rx_generation','rx_serviced','rx_cursor'))
             or type(box.rx_phase) is not str or box.rx_phase!='idle'
@@ -483,6 +496,69 @@ def _complete_legacy_mailbox_restore(machine):
     vars(box).update(values)
     del machine._legacy_dsp_restore
 
+def _legacy_queued_ack_value(source,queued):
+    """The exact closed old owner already stores its completed generation."""
+    ack=queued.get('acknowledged_generation');generation=source.get('generation')
+    serviced=source.get('serviced');writes=queued.get('writes')
+    if (source.get('phase')!='idle'
+            or any(source.get(k) is not None for k in ('event','handler','inputs','ack','kind','counter_program'))
+            or queued.get('pending') is not None or queued.get('due') is not None
+            or any(type(v) is not int or v<0 for v in (ack,generation,serviced,writes))
+            or not serviced<=ack==generation<=writes or (serviced==0)!=(ack==0)):
+        raise ValueError('Legacy queued ACK migration requires closed matching source0/queued owners')
+    return ack
+
+
+def _queued_ack_saved_schema(machine,manifest,*,old):
+    nodes=manifest['graph']['nodes']
+    root=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.machine.OT756Machine')
+    source=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.source0_timer.Source0TimerIRQ')
+    board=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.board.Board')
+    reference=board.get('queued_timer')
+    if (type(reference) is not dict or set(reference)!={'ref'} or type(reference['ref']) is not int
+            or not 0<=reference['ref']<len(nodes)):
+        raise ValueError('Invalid OT756 queued counter attachment')
+    node=nodes[reference['ref']];path=[['attr','board'],['attr','queued_timer']]
+    if (set(node)!={'kind','cls','path','attrs'} or node['kind']!='object'
+            or node['cls']!='ot756.queued_timer.QueuedTimerCounter' or node['path']!=path
+            or type(node['attrs']) is not dict or set(node['attrs'])!=_QUEUED_TIMER_FIELDS
+            or sum(n.get('cls')==node['cls'] for n in nodes)!=1
+            or sum(n.get('path')==path for n in nodes)!=1
+            or type(node['attrs']['machine']) is not dict or set(node['attrs']['machine'])!={'ref'}
+            or type(node['attrs']['machine']['ref']) is not int
+            or node['attrs']['machine']['ref']!=board['machine']['ref']):
+        raise ValueError('OT756 queued counter has a foreign saved schema/owner')
+    if old:
+        if root.get('device_transaction') is not None:
+            raise ValueError('Legacy queued ACK migration cannot own a live bus transaction')
+        _legacy_queued_ack_value(source,node['attrs'])
+        from .source0_timer import Source0TimerIRQ
+        peer=machine.board.source0_timer
+        if (type(peer) is not Source0TimerIRQ or peer.machine is not machine
+                or type(getattr(peer,_SOURCE0_QUEUED_ACK_FIELD,None)) is not int
+                or getattr(peer,_SOURCE0_QUEUED_ACK_FIELD)!=0):
+            raise ValueError('Legacy queued ACK requires a pristine replacement-only scalar')
+    elif type(source[_SOURCE0_QUEUED_ACK_FIELD]) is not int or source[_SOURCE0_QUEUED_ACK_FIELD]<0:
+        raise ValueError('Current queued ACK scalar must be explicit and typed')
+
+
+def _complete_legacy_queued_ack_restore(machine):
+    marker=getattr(machine,'_legacy_queued_ack_restore',False)
+    if marker is False:return
+    if marker is not True:raise ValueError('Invalid host queued ACK migration marker')
+    from .source0_timer import Source0TimerIRQ
+    from .queued_timer import QueuedTimerCounter
+    source=machine.board.source0_timer;queued=machine.board.queued_timer
+    if (type(source) is not Source0TimerIRQ or source.machine is not machine
+            or type(queued) is not QueuedTimerCounter or queued.machine is not machine
+            or type(getattr(source,_SOURCE0_QUEUED_ACK_FIELD,None)) is not int
+            or getattr(source,_SOURCE0_QUEUED_ACK_FIELD)!=0):
+        raise ValueError('Invalid replacement-only queued ACK default/attachment')
+    value=_legacy_queued_ack_value(vars(source),vars(queued))
+    setattr(source,_SOURCE0_QUEUED_ACK_FIELD,value)
+    del machine._legacy_queued_ack_restore
+
+
 def _mailbox_prepare_schema(machine,manifest):
     from hashlib import sha256
     from phoneemu.savestates import _json
@@ -492,8 +568,11 @@ def _mailbox_prepare_schema(machine,manifest):
     if matched is None:raise ValueError('Unrecognized OT756 saved component configuration')
     legacy = all(matched.get(k) == v for k, v in _MAILBOX_OLD_POLICIES.items())
     pre_rx = all(matched.get(k) == v for k, v in _MAILBOX_CURRENT_POLICIES.items())
-    pre_transport=not all(matched.get(k)==v for k,v in _MAILBOX_GENERIC_POLICIES.items())
-    _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx,pre_transport=pre_transport)
+    # DSP schema is unchanged by the independent source0 ACK policy bump.
+    pre_transport=matched.get('dsp_mailbox_policy')!=_MAILBOX_GENERIC_POLICIES['dsp_mailbox_policy']
+    pre_queued_ack=not all(matched.get(k)==v for k,v in _QUEUED_ACK_CURRENT_POLICIES.items())
+    _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx,pre_transport=pre_transport,pre_queued_ack=pre_queued_ack)
+    _queued_ack_saved_schema(machine,manifest,old=pre_queued_ack)
     _mailbox_transport_schema(machine,manifest,old=pre_transport)
     if legacy or pre_rx:
         _mailbox_pristine_rx_defaults(machine)
@@ -502,6 +581,7 @@ def _mailbox_prepare_schema(machine,manifest):
     link_fields = None if link is None else set(vars(link)) - {'firmware'}
     _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched,
                        old_four=old_four, external_link_fields=link_fields)
+    if pre_queued_ack:machine._legacy_queued_ack_restore=True
     if pre_transport:machine._legacy_dsp_restore=True
     if old_four:
         from .card_channel_config import CardChannelConfig
@@ -656,6 +736,8 @@ def new_object(cls, machine):
 
 
 def after_load(machine):
+    # Consume the replacement-local scalar before any peer validator can join it.
+    _complete_legacy_queued_ack_restore(machine)
     if getattr(machine, '_frame_poll_run', None) is not None:
         raise ValueError('OT756 archive cannot restore a host frame poll budget')
     from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE

@@ -36,7 +36,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. [General mailbox availability](mailbox-availability.md) passes080's native013A transfer and subsequent timer-node reuse/callback-return restrictions.085 normally resumes084p20 and exhausts2000Q without another Trap at42992Q/13273378 instruction entries/748 IRQs; native transport has14 publications, ready6/RX2. No-SIM/Home and insertion remain unobserved. |
+| M4 | PARTIAL | Native logo remains the latest display result. [General mailbox availability](mailbox-availability.md) passes080's native013A transfer and subsequent timer-node reuse/callback-return restrictions. The stable queued ACK fix passes086's aged-history stop;087 reaches61992Q/15743738 instruction entries/1344 IRQs with both queued ACKs35. Native category initialization requests Russian Personal/Professional labels.088 next reaches an unbacked GIF-open-shaped internal-ROM import0400193C in ARM state. No-SIM/Home and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -60,6 +60,23 @@ retirement receipts, and permits opaque native callback LR at counter reads.
 Its current-policy checkpoint is085p4; selected checks and earlier intermediate
 failures retain their separate manifests. Full regression remains deferred.
 Older continuation results below are history.
+
+The next [queued ACK repair](source0-mailbox-availability.md#a-queued-acknowledgment-survives-journal-aging)
+uses Source0v7/queued-counterv3 and an explicit completed-generation scalar.
+Old states migrate only closed Source0/queued owners with matching completed
+generations; earlier complete identity catalogs retain their order, with14
+unavailable and3 available historical variants.038 has79 passes plus one
+stale synthetic-grammar fixture failure; its isolated corrected rerun passes.
+039 passes101 state checks, including20 new cases, with scoped source/test
+hashes unchanged. Full regression remains deferred.
+
+Native087 normally loads086p15 and passes the previously blocked generation35.
+Its raw result is BUDGET_EXHAUSTED2; outer status1 records concurrent test-tree
+changes. It has no native Trap.088 normally loads087p8 and reaches62312Q/
+15853712 entries/1354 IRQs, then FAIL1 on ARM fetch0400193C, LR00016785,
+SP00036958, CPSR00000013. The decoder call is the next investigation boundary;
+its error/result and pixels have not been supplied. The two observed text
+requests are category database initialization, not a rendered No-SIM notice.
 
 ## Latest saved continuation
 

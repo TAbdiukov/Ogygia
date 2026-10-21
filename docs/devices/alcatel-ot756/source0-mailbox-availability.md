@@ -67,6 +67,40 @@ with no new Trap: quanta40992, instruction entries13053751, and
 `counter_serviced=23`. Budget exhaustion is not boot acceptance; no No-SIM
 screen is established by this evidence.
 
+## A queued acknowledgment survives journal aging
+
+[Run086](../../../artifacts/devices/alcatel-ot756/native-general-mailbox-resume-086/summary.json)
+exposed a separate scalar-lifetime error at ordinary copy PC `00016122`.
+Queued program35 became due at frame1228 while its last completed ACK was34.
+Source0 correctly selected generation35, but its32 retained service records
+were all later `deadline18` services. The old queued record had aged out; the
+selected generation was no longer an exact witness for the completed ACK.
+
+Source0 policy `ot756-general-mailbox-source0-status-frame-v7` now retains
+`queued_acknowledged_generation`, initialized0 and updated only by the genuine
+queued final POLL alongside the counter's existing ACK. Queued-counter policy
+`ot756-source1-inclusive-framegrid-queued25-counter-v3` validates their exact
+mirror, independently of a newer selected generation. Retained queued records
+still have to agree. No caller whitelist, timer advance, guest RAM write,
+callback, or fabricated acknowledgment is added.
+
+The exact preceding v6/v2 composition can restore only when Source0 is idle,
+queued pending/due are absent, and typed old Source0 generation equals the
+queued ACK, with zero serviced count exactly when ACK is zero. A future active
+program may remain pending. The new scalar is mandatory in current saves;
+old active owners are rejected rather than assigned an unproved completed ACK.
+The ordinary086p15 archive met this proof with selected/ACK34 and future
+program35.
+
+[Run087](../../../artifacts/devices/alcatel-ot756/native-stable-queued-ack-resume-087/run-manifest.json)
+resumed that archive normally, passed the new due event, and retired native
+ACK35 in both components. Its summary ended idle at quanta61992,
+instruction entries15743738 and1344 IRQ entries. The raw runner reached its
+budget with status2 and no new Trap; the outer report returned1 because the
+concurrent test fingerprint changed. This does not establish whole-tree
+stability, boot completion, or a No-SIM screen. Manifest SHA-256:
+`4cafceab836ed9da9644b7fcf242965a8fce1aa9b8fdaf7ad2a43584510f3625`.
+
 ## Focused validation
 
 [Run035](../../../artifacts/shared/ot756-port/mailbox-availability-035.json)
@@ -94,3 +128,35 @@ This closes the86 selected identities across the original run and targeted
 rerun, not a fresh86-case run. The full regression remains deferred.
 Controlled fragments and native continuations above do not establish DSP job
 success, a No-SIM display, or SIM insertion.
+
+[Run038](../../../artifacts/shared/ot756-port/queued-ack-aging-focused-20261021-038.json)
+recorded79 passes and1 failure across80 queued/Source0 checks. All seven new
+cases passed, including a genuine queued ACK followed by32 native empty-TX
+ACKs, a later queued expiry, two returned-replacement archives, and native
+final-POLL retirement. The queued notification tail remains an explicitly
+controlled protocol prerequisite. One older isolated synthetic-history test
+omitted the new scalar; its corrected control input retained the original
+overcount rejection. Only that failed node was rerun in
+[038-r2](../../../artifacts/shared/ot756-port/queued-ack-aged-fixture-20261021-038-r2.json),
+which passed1 with no failures, errors, or skips. This is an80-identity closure
+across the original run and targeted rerun, not a fresh80-case run. The three
+production files and new seven-case fixture remained unchanged during038;
+its global fingerprint changed during concurrent work.
+
+[Run039](../../../artifacts/shared/ot756-port/queued-ack-state-focused-20261021-039.json)
+passed101 state checks, including20 new cases, with no failures, errors or
+skips (156.74 console seconds;158.1286 host seconds). The five interacting
+OT-756 source files and seven selected fixtures were unchanged. The global
+fingerprint changed during unrelated concurrent work, so this is scoped
+validation. Report SHA-256:
+`4774161eca6de18bc67661e455e9902a1d65b16b23cc6597a585b5cb515d1d7b`.
+Its selected-file pin report is
+`f5c09090cba4835555f3e58d896cd6827950f81b9acc87c2e360bcab5e240cd7`.
+
+Native088 normally resumed087p8, passed the same completed-generation
+boundary, then stopped at quanta62312/instruction entries15853712/IRQ1354
+on ARM fetch0400193C, LR16785, SP36958, CPSR13. Original wrapper16714 calls
+this GIF-open-shaped import through11F50 and03C01664. This is the next missing
+library boundary, not a mailbox failure or completed boot. Native087's two
+text requests are Russian Personal/Professional category database labels;
+they do not establish a No-SIM screen. Full regression remains deferred.

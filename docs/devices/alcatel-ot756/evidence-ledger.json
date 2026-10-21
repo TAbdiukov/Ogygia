@@ -1723,6 +1723,14 @@
       "source": "source0-mailbox-availability.md; mailbox-availability.md; src/ot756/source0_timer.py; tests/test_ot756_source0_deadline_rearm.py; tests/test_ot756_dsp_mailbox_tail.py",
       "runtime_context": "Passive082 preserves original ACK Trap and records node6 cleared/unlinked by17540 before callback rearm to frame586/remaining3. Retirement proof now precedes actual collector MMIO commit; final ACK joins its typed counter history within the same IRQ. Native083 retires eight later deadline services before a counter H30 read at16DE2 with callback-residue LR03CD1FA5. That original branch uses R4 callback selection and skips deferred work when R6=0. H30/POLL retain fixed native PC/SP, actual handler/event/frame/progress and timestamp/status receipt bounds while LR remains opaque uint32.",
       "limitations": "No callback, node, queue, PC or time is patched. These counter/IRQ contracts do not recover physical rates or prove GUI rendering. Native085 is BUDGET_EXHAUSTED2 with unchanged logo, not completed boot; full regression remains deferred."
+    },
+    {
+      "claim": "A completed queued ACK remains exact after mixed service history ages out and a new queued generation is selected",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "VIRTUAL_DEVICE_INVARIANT; CONTROLLED_NATIVE_FRAGMENTS_AND_REPLACEMENT_ARCHIVES; NATIVE_SAVED_CONTINUATION",
+      "source": "source0-mailbox-availability.md#a-queued-acknowledgment-survives-journal-aging; src/ot756/source0_timer.py; src/ot756/queued_timer.py; src/ot756/state.py; tests/test_ot756_queued_timer_ack_aging.py; tests/test_ot756_queued_ack_state.py",
+      "runtime_context": "Native086 selected generation35 after queued ACK34 left its32 mixed service records. Source0v7 now retains a completed scalar updated only at genuine queued final POLL and mirrors the existing queued-counterv3 ACK. Current states require the field; exact old compositions derive it only for closed matching Source0/queued owners.03879PASS1FAIL then only failed synthetic fixture repaired and038-r21PASS;039101PASS including20 new state cases with scoped source/test pins stable. Native087 passes the old stop and retires ACK35 in both components, ending61992Q/15743738 entries/1344 IRQs at its budget.088 reaches a distinct unbacked GIF-shaped import0400193C.",
+      "limitations": "Host device invariant is virtual policy; no timer rate, guest queue, callback, CPU, RAM or time adjustment. Native087 outer fingerprint failure preserves concurrent work; raw result BUDGET_EXHAUSTED2. Logo unchanged, No-SIM/Home/insertion and full regression remain unverified."
     }
   ]
 }

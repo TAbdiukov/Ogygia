@@ -29,8 +29,17 @@ def object_node(graph,cls):
 
 
 
+def remove_legacy_queued_ack(graph):
+    """Remove only the redundant ACK scalar from a genuinely closed fixture."""
+    source=object_node(graph,SOURCE0)['attrs']
+    queued=object_node(graph,'ot756.queued_timer.QueuedTimerCounter')['attrs']
+    assert source[state._SOURCE0_QUEUED_ACK_FIELD]==state._legacy_queued_ack_value(source,queued)
+    del source[state._SOURCE0_QUEUED_ACK_FIELD]
+
+
 def remove_pristine_transport(graph):
     """Controlled projection of only six pristine post-v3 constructor fields."""
+    remove_legacy_queued_ack(graph)
     nodes=graph['nodes'];attrs=object_node(graph,DSP)['attrs']
     values={k:state._transport_graph_value(nodes,attrs[k]) for k in state._DSP_TRANSPORT_FIELDS}
     assert values==dict(bank=(0,)*127,demand_word=None,demand_pending=None,
@@ -173,10 +182,11 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
 def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
     machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
     assert current['profile']['virtual_external_port'] is False
-    assert len(configs)==13 and len({_json(c) for c in configs})==13
-    old_rx=dict(current);old_rx.update(state._MAILBOX_RX_POLICIES)
+    assert len(configs)==14 and len({_json(c) for c in configs})==14
+    old_transport=dict(current);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
+    old_rx=dict(old_transport);old_rx.update(state._MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(state._PRE_GENERAL_POLICIES)
-    assert configs[-2]==previous and configs[-1]==old_rx
+    assert configs[-3]==previous and configs[-2]==old_rx and configs[-1]==old_transport
     preceding=dict(previous);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
     precard=dict(preceding);del precard['card_channel_config_policy']
@@ -192,5 +202,5 @@ def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(control
         assert candidate['profile'].pop('virtual_external_port') is False
         assert 'external_link_policy' not in candidate
         omitted.append(candidate)
-    assert configs==(*declared,*omitted,previous,old_rx)
+    assert configs==(*declared,*omitted,previous,old_rx,old_transport)
     assert current==state.configuration(machine)

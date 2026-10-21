@@ -11,6 +11,18 @@ transport owners migrate. Normal075p2 loading is observed in081; later085
 continues normally from083/084 progress and saves a new current-policy archive.
 Historical schema descriptions below apply to their original revisions.
 
+The [stable queued ACK](source0-mailbox-availability.md#a-queued-acknowledgment-survives-journal-aging)
+adds an explicit Source0v7 completed-generation scalar. The latest safe ordinary
+checkpoint is `native-stable-queued-ack-resume-087/progress-0008.ppst`, SHA-256
+`ce125b1b250b8661f8773b0fdb2dd7111cf7785757f27168bf9b51e40d2f2d67`;
+sidecar SHA-256
+`ae98ea5a8effba01327cc0467a0b8a635d4f55d82a69a4133f05b3b8b07a6b88`.
+It retains61992 quanta,15743738 instruction entries and1344 IRQs. Native088
+normally loads it and reaches the missing GIF-open-shaped0400193C import;
+it does not reach No-SIM or new LCD pixels. Old v6/v2 states migrate only
+closed owners with matching completed-generation evidence. No save-state
+snapshot is evidence of settings durability through a NOR-only cold restart.
+
 The earlier mailbox-only revision accepted the historical configuration pair:
 mailbox `ot756-source0-native-resource-mailbox-tx-v1` and Source0
 `ot756-owned-dual-timer-source0-status-frame-packet-v3`. Every other policy,
