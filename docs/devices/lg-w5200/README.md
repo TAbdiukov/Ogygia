@@ -67,6 +67,8 @@ keep their meanings and native captures keep their original orientation.
 Overlapping keyboard/keypad contacts follow the original scanner's single-key
 selection and release ordering, including during boot. See
 [boot key rollover](boot-key-rollover.md) for the firmware evidence and checks.
+The [random boot stress results](random-boot-stress.md) distinguish 21 passing
+physical-key scenarios from the still-unconfirmed cause of the original stall.
 
 **Phone** contains Reset, Delete NVRAM and Change language instructions.
 **SIM** controls card presence. **Interface → Native AT** offers Off, Console,

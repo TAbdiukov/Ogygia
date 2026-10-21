@@ -130,3 +130,12 @@ legacy-state rejection, deferred audio and bundled device contracts. All LG
 firmware checks in this selection ran with `W5200_FIRMWARE` set. The five skips
 were OT-715 save-state checks because `OT715_FIRMWARE` was unset. This was not the
 entire repository suite. Log: `boot-keys/final-verified-tests.log`.
+
+## Random stress follow-up
+
+The [random-key investigation](random-boot-stress.md) subsequently passed 21
+physical-key boots with 2,552 randomized transitions, up to nine simultaneous
+host contacts and two new responsive digit presses per run. Three legacy
+controls also passed, so the original intermittent freeze still lacks a causal
+before/after reproduction. Direct typing passed its separate native SMS checks;
+hack-enabled boot fuzz was left unresolved and excluded at the user's request.

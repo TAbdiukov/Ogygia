@@ -54,15 +54,41 @@ alone is not proof that the current widget accepted or displayed that character.
 
 ## Runtime regression
 
-`scripts/validate_text_input.py FIRMWARE --output DIRECTORY` boots a fresh
-isolated NVRAM image with the local SIM, navigates through original Menu,
+`scripts/validate_text_input.py FIRMWARE --output DIRECTORY` loads the shared
+`allow_any_input=true` host preference, boots a fresh isolated NVRAM image
+with the local SIM, and navigates through original Menu,
 Messages, Write using simulated SDL phone-key events, and types W through
 SDL KEYDOWN/TEXTINPUT/KEYUP in the actual Pygame window path. It checks original
 semantic delivery in order, a changed firmware frame, and the original six
 navigation callbacks; text produces no fabricated physical-key callbacks.
-It then exercises case, Cyrillic, an accented letter and punctuation.
+Before typing, it disables the live setting and verifies that an SDL W produces
+no new semantic events, queued text, or physical callbacks over at least five
+guest timer ticks. It then enables the live setting and exercises case,
+Cyrillic, an accented letter and punctuation. `--start-disabled` uses the
+shared `allow_any_input=false` startup preference and checks the same mapped
+navigation and live-enable route.
 
 The script saves the original blank editor, W frame, final sample frame, host
 window and validation JSON. `tests/test_text_input_firmware.py` runs it when
-`W5200_FIRMWARE` supplies an external image; otherwise it explicitly skips. A skip is not a pass.
+`W5200_FIRMWARE` supplies an external image, covering both startup settings;
+otherwise it explicitly skips. A skip is not a pass.
 Simulated SDL events do not claim a person pressed a physical keyboard.
+
+The 2026-10-21 recheck used emulator revision `b04180d` with the validator
+changes above and external `W5200P16_7_V309_040827.bif`, SHA-256
+`a0314fdbe71140b1553a2681a1a3d40126112deb8ce64e7869bf6db709cb71ed`.
+Both fresh native SMS editor runs passed (**2 passed in 36.17 seconds**).
+The enabled-start run completed in 13.64 seconds and the disabled-start run
+in 20.88 seconds. Each retained six native navigation callbacks, ignored W
+while disabled, then delivered all five `WwЖé!` characters in order after
+live enabling; the final original LCD captures were visually checked. The
+disabled probes left the three existing navigation semantic events unchanged
+and added no text or physical callbacks. The first wrapper run incorrectly
+expected zero preexisting navigation semantic events and failed that assertion
+in both cases, although both native runs completed; the corrected assertion
+checks that disabled input adds none. The clean rerun above passed.
+The related host/text/config/control checks passed **260 tests**. Local
+captures and reports are retained under
+`artifacts/devices/lg-w5200/allow-any-recheck/firmware-rerun/` and remain
+ignored. This checks direct typing in the original SMS editor; widgets still
+decide which characters they accept.

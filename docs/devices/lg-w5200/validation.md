@@ -25,6 +25,15 @@ frame hash. A clean-package audit found no firmware or runtime captures among
 The precise intermittent reported freeze was not consistently reproduced; the
 confirmed scanner-selection defect and the validated scenarios are distinct.
 
+The [random boot follow-up](random-boot-stress.md) then passed 21 physical-key
+runs (2,552 random transitions, up to nine concurrent host keys, two responsive
+later digits each) and 255 focused host/validator checks. The separate native
+Direct typing on/off/toggle/SMS checks passed twice. Three old-input controls
+also remained responsive, so these passes do not causally prove elimination of
+the original intermittent stall. Hack-enabled boot-fuzz budget failures were
+excluded, without calling them passes or changing firmware, at the user's
+direction. The follow-up adds validation tools/tests and evidence only.
+
 ## Recorded bootstrap and input baseline
 
 At the bootstrap/input checkpoint, both Windows x86-64 executables were rebuilt and executed against the external original BIF. Each completed 400 deterministic CPU quanta and 39 virtual ticks, with all 15 reported milestones passing, two completed key callbacks, no active/pending callback, eight main LCD flushes and four changed main frames. The bounded run intentionally returns `budget_exhausted` (CLI status 2); it did not encounter a diagnostic trap.
