@@ -160,3 +160,67 @@ this GIF-open-shaped import through11F50 and03C01664. This is the next missing
 library boundary, not a mailbox failure or completed boot. Native087's two
 text requests are Russian Personal/Professional category database labels;
 they do not establish a No-SIM screen. Full regression remains deferred.
+
+## Simultaneous pending events
+
+Native092 later reaches two genuine timer expiries at the same frame1428,
+ticks2086912/epoch65216: queued39 and deadline396. Source0 is idle after
+queued ACK37/deadline ACK394. No TX/RX mailbox work is pending. Its historical
+single-event guard stops before selection; the generic error wording mentions
+mailbox work but this observed collision contains only timers.
+
+**CONFIRMED — binary:** native16CF6 tests deadline status4 and16D06 calls17540.
+Queued status8 is tested later at16D96, and16DA6 passes their separate flags
+to12030/B7DCD8. A deadline-only service leaves the queued flag and queued
+counter untouched. RX precedes these operations; the TX drain lies between
+deadline and queued handling.
+
+Source0v8 keeps the existing single-selected-service and ACK grammar. Its
+explicit **virtual policy** selects the oldest real due tick, breaking ties
+by native body order RX/deadline/TX/queued. This does not recover physical
+interrupt priority or promise a hardware combined-bit status word. Every
+contender is validated before selection; unselected events and their cause
+survive. FIRST may admit the selected service with a pending peer. Final POLL
+retires only its actual owner; another native IRQ handles the retained peer.
+No event, callback, acknowledgment, guest queue or timer advance is synthesized.
+
+The policy changes no serialized fields. Exact v7 active selected owners
+retain their already selected event and full validators; they are not
+reselected or assigned defaults on load. Prior complete identities stay in
+order, and only the immediately preceding GIF-enabled v7 core is appended
+(16 unavailable/5 available historical variants). Pre-v7 missing-ACK schema
+migration still requires the earlier closed-owner proof.
+
+Native093 normally loads092p0 (the ordinary re-save of091p8), services the
+collision and retires queued ACK39 and deadline ACK396, then reaches later
+deadline ACK408. It ends FAIL1 at66199Q/18119820 instruction entries/1475 IRQs
+on the older NOR-property task/destination restriction: B4D664/LRD47E23,
+SP03154A80, R4=030063FB. The hardware LCD now has40960 cumulative pixel writes
+and displays an original red Russian warning, "Battery discharged! Charge it!"
+This is the first visible GUI beyond the logo, not No-SIM or Home. Its PNG
+SHA-256 is `40a237c7a657753fbb439b8bfdadf10a4666996b93079ab611a343f0478b66e4`.
+The native Trap and concurrent test-fingerprint finalization error are both
+retained. Native rendering was not supplied by the GIF host decoder.
+
+Focused044-r5 passes29 checks (new10, deadline10, rearm7, mixed2), with no
+failures/errors/skips:27.65 console/28.2774 host seconds. It executes both
+original handler bodies, independent native final POLLs, real deferred
+notification enqueues and three returned-replacement archives. Explicit
+fixture prerequisites mask deferred dispatch and initialize original callback
+and queue services. Four preceding first-failure attempts remain preserved:
+constructor preemption, its native mask-shadow interaction, an uninitialized
+default callback, then a CPU-only archive boundary before the next ordinary
+epoch. Repairs affect only that new fixture; the approved runtime arbiter did
+not change. The archive now observes the real next positive epoch and retains
+the peer cause/selection instead of relaxing state validation.044-r5 report
+SHA-256: `deaa40370e72ee9b1acd3f6a2c633c7d59bcdada1f9536ac8a092f5f156f662f`.
+
+State045 initially has2PASS/1FAIL from a fixture expecting ACK-pending after
+an ordinary stop had already advanced the board epoch. Its fixture-only
+repair asserts the real elapsed epoch and ACK-ready state.045-r2 passes123
+explicit state checks (new13 plus retained110), no failures/errors/skips,
+183.50 console/184.3915 host seconds. Its report SHA-256 is
+`78d8f63746a17746882621ade4114ad30d59b762cb55d5134f4aae65b065b746`.
+These separate final selections close152 distinct cases. Both retain original
+global changed-tree flags while scoped model source/fixture pins stay fixed.
+They are not a full repository regression; that remains deferred.

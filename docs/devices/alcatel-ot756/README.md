@@ -12,8 +12,10 @@ known replies. The [stable queued ACK repair](source0-mailbox-availability.md#a-
 then passes the aged-history stop in native087. The [GIF import service](gif-library.md)
 passes088's missing0400193C import. Native091 reads/decodes the image through
 the original callback, row consumers and cleanup.092 next reaches simultaneous
-queued/deadline events that the Source0 model currently rejects. The logo
-remains unchanged; No-SIM and insertion remain unobserved.
+queued/deadline events. Their [arbitration repair](source0-mailbox-availability.md#simultaneous-pending-events)
+lets093 draw a native battery-discharged warning, the first visible GUI beyond
+the logo. Its next stop is an older NOR-property caller restriction. No-SIM
+and insertion remain unobserved.
 Selected checks and remaining migration limits are recorded in the guide.
 
 This is an **incomplete instruction-level bring-up**. Original reset,

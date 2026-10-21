@@ -36,7 +36,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. [General mailbox availability](mailbox-availability.md) passes080's native013A transfer and subsequent timer-node reuse/callback-return restrictions. The stable queued ACK fix passes086's aged-history stop;087 reaches61992Q/15743738 instruction entries/1344 IRQs with both queued ACKs35. Native category initialization requests Russian Personal/Professional labels.088 next reaches an unbacked GIF-open-shaped internal-ROM import0400193C in ARM state. No-SIM/Home and insertion remain unobserved. |
+| M4 | PARTIAL | Native093 displays a red Russian battery-discharged/charge warning beyond the original logo,40960 cumulative LCD writes. The GIF service uses native file/heap/row consumers; Source0v8 separately retires simultaneous queued39/deadline396. Next stop: old NOR-property caller restriction at B4D664/LRD47E23/SP03154A80/R4=030063FB. No-SIM/Home and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -92,6 +92,24 @@ insertion remain unobserved. Pure format39, state24+86 and bridge19 focused
 checks pass in separate runs (168 distinct checks); original changed-tree
 flags and controlled/native coverage remain separate in the guide. No full regression
 has been run for this batch.
+
+The [Source0v8 arbitration](source0-mailbox-availability.md#simultaneous-pending-events)
+passes092's two-timer collision. Native093 retires queued39 and deadline396
+separately, then reaches deadline408 and a new NOR-property caller restriction
+at66199Q/18119820 entries/1475 IRQs (B4D664/LRD47E23/SP03154A80,
+R4=030063FB). **The display now contains a real native GUI:** a Russian red
+battery-discharged/charge warning, with40960 cumulative LCD pixel writes.
+It is the first display beyond the logo and a partial M4 result; No-SIM/Home
+and insertion remain unobserved.093 is FAIL1 at the subsequent service guard,
+with concurrent test-tree changes preserved in finalization metadata. The
+latest useful ordinary checkpoint is093p2. Full regression remains deferred.
+
+Arbitration044-r5 passes29 selected cases and state045-r2 passes123 (152
+distinct final checks across separate runs). Earlier fixture failures and
+concurrent global changed-tree flags remain preserved; scoped files are fixed.
+The battery warning is now being addressed through the modeled battery input,
+using the current OT-715 calibration evidence as a comparison, per the user's
+request for100 percent. No displayed percentage has yet been substituted.
 
 ## Latest saved continuation
 

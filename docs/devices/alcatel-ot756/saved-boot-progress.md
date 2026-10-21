@@ -33,6 +33,12 @@ stop in092. Completed GIF sessions can save/load with native backing proofs;
 an active native GIF callback cannot currently be saved. Exact older states
 retain their complete identities and add only an empty constructor component.
 
+Source0v8 then saves `native-source0-arbitration-resume-093/progress-0002.ppst`,
+SHA-256 `7cae1a3e2ccaf36bf0b8db6391fafff89cf1019bc47925fae2ce14cc566c473c`;
+sidecar `79f2a9021a252c847ddf7b518a4213fe7f7e7497807c44f7e3ab29d60391fd10`.
+It is the latest useful state for the new NOR-property caller stop.093's
+terminal LCD capture contains a native battery warning; this is not yet No-SIM.
+
 The earlier mailbox-only revision accepted the historical configuration pair:
 mailbox `ot756-source0-native-resource-mailbox-tx-v1` and Source0
 `ot756-owned-dual-timer-source0-status-frame-packet-v3`. Every other policy,

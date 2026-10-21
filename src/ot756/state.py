@@ -170,6 +170,9 @@ _QUEUED_ACK_OLD_POLICIES={
 _QUEUED_ACK_CURRENT_POLICIES={
     'queued_timer_policy':'ot756-source1-inclusive-framegrid-queued25-counter-v3',
     'source0_timer_policy':'ot756-general-mailbox-source0-status-frame-v7'}
+_SOURCE0_MULTIPLEX_CURRENT_POLICIES={
+    'queued_timer_policy':'ot756-source1-inclusive-framegrid-queued25-counter-v3',
+    'source0_timer_policy':'ot756-general-mailbox-source0-status-frame-v8'}
 _SOURCE0_QUEUED_ACK_FIELD='queued_acknowledged_generation'
 _QUEUED_TIMER_FIELDS={'machine','pending','completed','writes','reads','history','active','due','acknowledged_generation'}
 _DSP_TRANSPORT_FIELDS={'bank','demand_word','demand_pending','legacy_published','legacy_ready','rx_requests'}
@@ -197,9 +200,12 @@ def configuration_variants(machine):
     """Admit exact historical compositions, without adding peripheral defaults."""
     current=configuration(machine)
     from .rom_gif import POLICY as GIF_LIBRARY_POLICY
-    if current.pop('gif_library_policy',None)!=GIF_LIBRARY_POLICY:return ()
-    # Every older composition predates this component. Preserve its exact
-    # complete configuration and append only the immediately previous core.
+    if (current.get('gif_library_policy')!=GIF_LIBRARY_POLICY
+            or any(current.get(k)!=v for k,v in _SOURCE0_MULTIPLEX_CURRENT_POLICIES.items())):return ()
+    # v8 changes only unselected arbitration. Retain every complete older
+    # composition, then append the immediately preceding v7 GIF-enabled core.
+    previous_gif=dict(current);previous_gif.update(_QUEUED_ACK_CURRENT_POLICIES)
+    current=dict(previous_gif);del current['gif_library_policy']
     old_transport=dict(current);old_transport.update(_QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(_MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(_PRE_GENERAL_POLICIES)
@@ -213,7 +219,7 @@ def configuration_variants(machine):
                     pwm_policy='ot756-stored-pwm-config-uint16-v3')
     if any(current.get(k) != v for k,v in expected.items()):return ()
     if getattr(machine.profile, 'virtual_external_port', False):
-        return (previous,old_rx,old_transport,current)
+        return (previous,old_rx,old_transport,current,previous_gif)
     # Historical card projections existed only with the preceding mailbox pair.
     # Do not synthesize additional RX/pre-card/old-four combinations.
     preceding=dict(previous);preceding.update(_MAILBOX_CURRENT_POLICIES)
@@ -232,7 +238,7 @@ def configuration_variants(machine):
         candidate = dict(candidate, profile=dict(candidate['profile']))
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
-    return (*variants, *older, previous, old_rx, old_transport, current)
+    return (*variants, *older, previous, old_rx, old_transport, current, previous_gif)
 
 
 _GIF_CLASS='ot756.rom_gif.GifLibrary'
@@ -677,7 +683,11 @@ def _mailbox_prepare_schema(machine,manifest):
     pre_rx = all(matched.get(k) == v for k, v in _MAILBOX_CURRENT_POLICIES.items())
     # DSP schema is unchanged by the independent source0 ACK policy bump.
     pre_transport=matched.get('dsp_mailbox_policy')!=_MAILBOX_GENERIC_POLICIES['dsp_mailbox_policy']
-    pre_queued_ack=not all(matched.get(k)==v for k,v in _QUEUED_ACK_CURRENT_POLICIES.items())
+    # v7/v8 share the exact stable ACK scalar and active service grammar;
+    # accepting v7 does not derive, replace or reselect its saved event.
+    pre_queued_ack=not (matched.get('queued_timer_policy')==_QUEUED_ACK_CURRENT_POLICIES['queued_timer_policy']
+        and matched.get('source0_timer_policy') in (_QUEUED_ACK_CURRENT_POLICIES['source0_timer_policy'],
+                                                  _SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy']))
     _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx,pre_transport=pre_transport,pre_queued_ack=pre_queued_ack)
     _gif_saved_schema(machine,manifest,old='gif_library_policy' not in matched)
     _queued_ack_saved_schema(machine,manifest,old=pre_queued_ack)

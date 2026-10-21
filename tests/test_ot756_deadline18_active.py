@@ -205,12 +205,17 @@ def test_original_collector_disable_retains_event_until_positive_epoch_ack(contr
     d(machine).validate_state(); irq0(machine).validate_state(); json.dumps(irq0(machine).summary())
 
 
-def test_simultaneous_due_before_selection_is_strict_and_preserves_both(controlled_library):
+def test_simultaneous_due_selects_deadline_and_preserves_both_real_events(controlled_library):
     machine = due(controlled_library, queued=1, select=False)
     assert d(machine).due is not None and machine.board.queued_timer.due is not None
-    before = protected(machine)
-    with pytest.raises(Trap): irq0(machine).observe_epoch()
-    assert protected(machine) == before
+    before = deepcopy(d(machine).due), deepcopy(machine.board.queued_timer.due)
+    # General availability serializes coincident known causes. The native
+    # deadline branch precedes queued25; neither producer is acknowledged here.
+    irq0(machine).observe_epoch()
+    assert irq0(machine).kind == 'deadline18' and irq0(machine).phase == 'due'
+    assert (d(machine).due, machine.board.queued_timer.due) == before
+    assert d(machine).acknowledged_generation == machine.board.queued_timer.acknowledged_generation == 0
+    assert machine.board.interrupts.causes & 1
 
 
 def test_queued_expiry_during_deadline_service_survives_deadline_ack(controlled_library):

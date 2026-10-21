@@ -13,8 +13,11 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-general-mailbox-source0-status-frame-v7'
+POLICY = 'ot756-general-mailbox-source0-status-frame-v8'
 KINDS = ('queued25', 'deadline18', 'mailbox-tx', 'mailbox-rx')
+# Explicit virtual arbitration: oldest due tick, then complete native body order.
+# Unselected peers retain their event and cause; this is not a physical priority.
+ARBITRATION_ORDER = ('mailbox-rx', 'deadline18', 'mailbox-tx', 'queued25')
 STATUS_WORDS = {'queued25':8, 'deadline18':4, 'mailbox-tx':1, 'mailbox-rx':2}
 SOURCE, OWNER, STATUS = 0, 'queued-timer-expiry', 0x0600400C
 FIRST, POLL, HANDLER_SP, DISPATCH = 0x16BD8, 0x16BEE, 0x3C2E8, 0x3C2FC
@@ -441,16 +444,19 @@ class Source0TimerIRQ:
             self._fail('positive active epochs must be consumed once')
         trace_event=None
         if self.phase=='idle' and self._any_due():
-            events=[(kind,event) for kind,event in self._due_events() if event is not None]
-            if len(events)!=1:
-                self._fail('simultaneous timer/mailbox events before first-status selection remain unsupported')
-            kind,source_event=events[0]
+            candidates=[]
+            for kind,source_event in self._due_events():
+                if source_event is None:continue
+                program=deepcopy(b.deadline_timer.counter_event) if kind=='deadline18' else None
+                generation=source_event.get('generation') if type(source_event) is dict else None
+                # Validate every contender before selecting or changing any owner.
+                self._event(source_event,generation,clock.last_ticks,clock.last_epoch,kind,program)
+                if generation<=self._kind_generation(kind):
+                    self._fail('already consumed selected timer generation')
+                candidates.append((kind,source_event,program,generation))
+            kind,source_event,program,generation=min(candidates,key=lambda row:
+                (row[1]['due_ticks'],ARBITRATION_ORDER.index(row[0])))
             event=deepcopy(source_event)
-            program=deepcopy(b.deadline_timer.counter_event) if kind=='deadline18' else None
-            generation=event.get('generation') if type(event) is dict else None
-            self._event(event,generation,clock.last_ticks,clock.last_epoch,kind,program)
-            previous=self._kind_generation(kind)
-            if generation<=previous: self._fail('already consumed selected timer generation')
             self.event=event; self.kind=kind; self.counter_program=program
             if kind=='deadline18': self.counter_generation=generation
             elif kind=='queued25': self.generation=generation
@@ -477,7 +483,7 @@ class Source0TimerIRQ:
         self._structure(); self._code(); clock, q = self._hardware(); self._event()
         cpu = self.machine.cpu; pc = cpu.reg(15)
         if address == STATUS and pc == FIRST:
-            if self.phase != 'due' or self.handler is not None or clock.handler is not None or self._other_due(): self._fail('firststatus needs one idle owned due generation')
+            if self.phase != 'due' or self.handler is not None or clock.handler is not None: self._fail('firststatus needs one idle owned selected generation')
             if self.kind=='mailbox-tx' and self._mailbox()._ready_first_proof() is not True:
                 self._fail('first mailbox status lacks its retained transport demand')
             if self.kind=='mailbox-rx' and self._mailbox()._rx_first_proof() is not True:
