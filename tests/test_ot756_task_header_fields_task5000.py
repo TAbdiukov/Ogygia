@@ -4,14 +4,18 @@ Task/outer-stack, prior fallback cursor and one native eligibility-table record
 are explicit synthetic prerequisites. Original 1C1C4 constructs the descriptor
 and calls the original selector, allocator and four-read header getter.
 """
+# Counter reads are caller-independent. Altered caller/task/packet metadata
+# below is inspected only by the direct endpoint independence checks;
+# those checks do not resume damaged firmware/frame inputs.
+
 from copy import deepcopy
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_CP_REG
 
 from ot756 import task_header_fields as fields
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context, load_state, save_state
+from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_frame_clock import seed, arm, PERIOD
@@ -25,7 +29,10 @@ ARENA, PACKET = 0x033C1300, 0x033C1378
 CURSOR, REMAINING, ELIGIBILITY = 0x031699F0, 0x031699F2, 0x0315E2E4
 
 
-def architecture(m): return export_context(m.cpu.save(), m.cpu)
+def architecture(m):
+    value=export_context(m.cpu.save())
+    value['cp15']={name:m.uc.reg_read(UC_ARM_REG_CP_REG,reg) for name,reg in CP15.items()}
+    return value
 
 
 def protected(m):
@@ -80,7 +87,7 @@ def test_original_copied_caller_allocates_task5000_header_and_archive(controlled
 
 
 @pytest.mark.parametrize('changed', ('old-caller', 'old-length', 'later-allocation', 'entry', 'code'))
-def test_task5000_header_rejects_cross_origin_or_retired_allocation(controlled_library, changed):
+def test_counter_read_ignores_task5000_caller_entry_and_allocation_history(controlled_library, changed):
     m=query(controlled_library); until(m, 0x1565C, quantum=1000)
     if changed == 'old-caller':
         m.w32(SP+8, SP+0x4C); m.w32(SP+0x14, SP+0x4C); m.w32(SP+0x44, 0x03B7E92D)
@@ -91,7 +98,7 @@ def test_task5000_header_rejects_cross_origin_or_retired_allocation(controlled_l
     else:
         value=m.read(0x1C1DA, 1)[0]; m.write(0x1C1DA, bytes((value^1,)))
     before=protected(m)
-    with pytest.raises(Trap): fields.read(m, fields.H38, 2)
+    assert fields.read(m, fields.H38, 2) == (((407%13)|(((407//13)&1)<<4)|(((407//13)&7)<<8)))
     assert protected(m) == before
 
 

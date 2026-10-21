@@ -6,6 +6,10 @@ a controlled in-bounds ABI geometry, not a third observed application caller.
 Original1C1C4 constructs its descriptor; native allocation/tag/clock reads and
 output stores execute. This does not dispatch a GUI event or render a notice.
 """
+# Counter reads are caller-independent. Altered caller/task/packet metadata
+# below is inspected only by the direct endpoint independence checks;
+# those checks do not resume damaged firmware/frame inputs.
+
 from copy import deepcopy
 
 import pytest
@@ -73,7 +77,7 @@ def test_gui6000_original_allocator_header_and_archive(controlled_library,tmp_pa
 
 
 @pytest.mark.parametrize('changed',('entry','caller','later-allocation','outer-trampoline','below-stack','above-frame','unaligned'))
-def test_gui6000_rejects_foreign_scope_or_earlier_packet(controlled_library,changed):
+def test_counter_read_ignores_gui6000_task_frame_and_allocation(controlled_library,changed):
     m=query(controlled_library);until(m,0x1565C,quantum=1000)
     if changed=='entry':m.w32(STACK,0x03CF05EB)
     elif changed=='caller':
@@ -85,7 +89,7 @@ def test_gui6000_rejects_foreign_scope_or_earlier_packet(controlled_library,chan
     else:
         m.write(CURSOR,(0x468).to_bytes(2,'little'));m.write(REMAINING,(0x1D8).to_bytes(2,'little'))
     before=protected(m)
-    with pytest.raises(Trap):fields.read(m,fields.H38,2)
+    assert fields.read(m, fields.H38, 2) == (((409%13)|(((409//13)&1)<<4)|(((409//13)&7)<<8)))
     assert protected(m)==before
 
 

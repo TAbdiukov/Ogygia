@@ -31,12 +31,53 @@ A PWM/duty-output interpretation is **STRONG INFERENCE — BINARY** from the
 percentage/ramp consumers. Physical waveform, polarity, frequency and pin wiring
 remain **UNKNOWN**.
 
-`PwmConfig` policy `ot756-stored-pwm-config-virtual-reset-v2` owns this word
-alongside the four earlier `0x060088xx` words. Initial zero is **virtual policy**,
-not a recovered factory value. All accesses require exact supported image,
-original complete routine/literal identity, supported Thumb SVC access sites
-and requested clock 11; clock 6 still gates only the earlier words. Stored
-configuration survives clock-clear until reset. Other addresses remain strict.
+`PwmConfig` policy `ot756-stored-pwm-config-uint16-v3` owns this word and
+`0x06008800`, `0x06008804`, `0x06008808`, `0x0600880C`. Each retains a complete
+unsigned halfword, including bits whose physical effects are unknown. Initial
+zero and this storage behavior are **virtual policy**, not recovered factory
+values or a waveform implementation. Known words can be read or written from
+any caller or CPU mode without a requested-clock prerequisite. Native software
+still performs its comparisons, masks and clock requests. Access itself changes
+only storage and diagnostic counts; it supplies no time, IRQ, readiness or
+visible brightness.
+
+The supported image, typed component ownership, halfword width, exact five-word
+address set, uint16 values and complete owned write transaction remain checked.
+Foreign leases or unfinished host assists reject. Saved state keeps the same
+fields with exact integer keys and values; the state adapter declares the older
+v2 policy as a bounded compatibility input. Stored configuration survives clock
+clear until reset.
+
+The external-image selection `general-pwm-debug-focused-20261021-018` passed
+170 checks with zero failures/errors/skips: PWM56, signal/pin80 and debug34 in
+one batch. PWM coverage includes complete uint16 values, absent requested
+clocks, arbitrary caller context, a controlled native STRH/LDRH pair, own versus
+foreign write leases and ordinary save/load/reset. The selected sources/tests
+stayed unchanged; the report's overall tree-change flag records concurrent edits
+to two unrelated test files. The report and exact file-pin note are documented
+in [debug output](debug-channel.md). This is selected validation, not a full
+regression or physical PWM evidence.
+
+Historically v2 required original caller/routine identity, Thumb SVC and clock
+11 for this word (clock 6 for the earlier bank), and restricted some stored bits.
+Those were access restrictions, not additional hardware results; v3 removes
+them. Earlier observations and selected results remain historical evidence.
+
+## Current stored board policy
+
+Board v9 follows [general service availability](hle-availability.md). Known
+reset/platform/clock configuration words, E000 fields and0810 use full halfword
+storage with virtual zero reset/readback. Pin mode C0 retains any uint16 word.
+The8058 display pin remains write-only and accepts any uint16 store; reset
+removes its retained key. No current caller, CPU mode, original BL or copied
+wrapper identity is an admission rule for these stored fields. Supported image,
+width, typed values and nonconflicting bus ownership remain required.
+Clock set/clear records requests only; no ready bit or device completion follows.
+Power/IRQ/timer/mailbox command and status owners retain their own protocols.
+
+Selected017 passes137 checks;018 separately passes170 PWM/debug/signal checks.
+Older v5/v8 descriptions below preserve the historical investigation and its
+binary evidence; their caller restrictions are superseded by v9.
 
 ## Pin-mode configuration
 

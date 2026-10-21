@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import zipfile
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_SPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_SPSR, UC_ARM_REG_CP_REG
 
 from ot756.machine import COPY_RANGES, MAIN_RAM_END, OT756Machine
 from ot756.flash import BASE as NOR_BASE, BANK_SIZE, NorFlash, SECTOR_SIZE
@@ -16,7 +16,7 @@ from ot756.rom_library import (NOR_SOURCE_READ_WIDTH, POLICY, ZERO_COPY_CALLER,
                                INSERT_COPY_CALLER, DELETE_COPY_CALLER)
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
-from phoneemu.savestates import export_context, load_state, save_state
+from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
 
 
@@ -63,7 +63,9 @@ def enter(machine, operation='fill8', destination=DESTINATION, source=0xA5, coun
 
 
 def architectural_state(machine):
-    return export_context(machine.cpu.save(), machine.cpu)
+    result=export_context(machine.cpu.save())
+    result['cp15']={name:machine.uc.reg_read(UC_ARM_REG_CP_REG,reg) for name,reg in CP15.items()}
+    return result
 
 
 def assert_success_preserves_call_state(machine, site):
@@ -155,11 +157,11 @@ def test_machine_applies_prepared_operation_after_cpu_yields_and_clears_pending(
 
 
 @pytest.mark.parametrize('corruption', [
-    'width', 'arm-state', 'irq-mode', 'pc', 'target', 'lifetime', 'copied-pool',
-    'original-bridge', 'original-caller', 'unrelated-caller', 'even-return',
-    'unaligned-stack', 'device-stack', 'padding-stack', 'foreign-image',
+    'width', 'arm-state', 'pc', 'target', 'lifetime', 'copied-pool',
+    'original-bridge', 'even-return',
+    'unaligned-stack', 'device-stack', 'foreign-image',
     'rom-destination', 'device-destination', 'padding-destination', 'wrapped-destination',
-    'copied-code-destination', 'stack-destination', 'wide-fill', 'zero-count',
+    'copied-code-destination',
 ])
 def test_prepare_guard_failures_do_not_mutate_memory_cpu_bus_or_owned_state(
         controlled_library, corruption):
@@ -202,15 +204,13 @@ def test_prepare_guard_failures_do_not_mutate_memory_cpu_bus_or_owned_state(
 
 
 @pytest.mark.parametrize('operation,destination,source,count', [
-    ('copy8', DESTINATION + 1, DESTINATION, 8),
-    ('copy8', DESTINATION, DESTINATION, 8),
     ('copy8', DESTINATION, 0x0600D000, 8),
     ('copy8', DESTINATION, MAIN_RAM_END - 3, 8),
     ('move16', DESTINATION + 1, SOURCE, 4),
     ('move16', DESTINATION, SOURCE + 1, 4),
     ('move16', DESTINATION, SOURCE, 0x80000000),
 ])
-def test_copy_contract_rejects_unproved_overlap_devices_alignment_and_count_wrap(
+def test_copy_contract_rejects_devices_alignment_and_count_wrap(
         controlled_library, operation, destination, source, count):
     machine = controlled_library
     site = enter(machine, operation, destination, source, count)
@@ -353,7 +353,7 @@ def test_malformed_record_with_valid_history_length_is_rejected(controlled_libra
     elif corruption == 'missing-field': record.pop('status')
     else: record['count'] = True
     before = deepcopy(library.summary())
-    with pytest.raises(ValueError, match='history record'):
+    with pytest.raises(ValueError, match='byte accounting' if corruption=='zero-size' else 'history record'):
         library.validate_state()
     assert library.summary() == before
 
@@ -495,7 +495,7 @@ def test_nor_source_never_bypasses_status_busy_suspended_or_foreign_ownership(
     site = enter(machine, 'copy8', source=NOR_BASE, count=8)
     set_nor_blocker(machine, blocker)
     before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
-    with pytest.raises(Trap, match='NOR source'):
+    with pytest.raises(Trap, match='NOR source|pending/device transaction'):
         machine.rom_library.prepare(site, 2)
     assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before
     assert machine.rom_library.calls == 0
@@ -510,7 +510,7 @@ def test_nor_ownership_and_array_phase_are_rechecked_after_cpu_yields(controlled
     prepared = machine.rom_library.prepare(site, 2)
     set_nor_blocker(machine, blocker)
     before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
-    with pytest.raises(Trap, match='NOR source'):
+    with pytest.raises(Trap, match='NOR source|pending/device transaction'):
         machine.rom_library.apply(prepared)
     assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before
     assert machine.rom_library.calls == 0
@@ -670,8 +670,7 @@ def test_original_zero_record_copy_is_a_guarded_noop_without_data_or_cache_acces
 @pytest.mark.parametrize('corruption', ['caller', 'source', 'operation', 'original-routine',
     'record-alignment', 'record-extent', 'record-pointer', 'record-count', 'frame',
     'stack-extent', 'destination-extent', 'destination-code', 'destination-stack'])
-def test_zero_sentinel_noop_rejects_every_unowned_caller_record_frame_and_extent(
-        controlled_library, corruption):
+def test_general_zero_ignores_legacy_caller_record_frame_and_unused_pointer_metadata(controlled_library,corruption):
     machine = controlled_library
     site = enter_zero_sentinel(machine)
     if corruption == 'caller': machine.cpu.set_reg(14, CALLS['copy8'][2])
@@ -693,26 +692,22 @@ def test_zero_sentinel_noop_rejects_every_unowned_caller_record_frame_and_extent
                        'destination-stack': 0x291C}[corruption]
         machine.cpu.set_reg(0, destination)
         machine.w32(0x2920, destination)
-    before = architectural_state(machine), machine.flash.snapshot(), machine.read(0x030025D0, 8)
-    with pytest.raises(Trap, match='ROM HLE guard'):
-        machine.rom_library.prepare(site, 2)
-    assert (architectural_state(machine), machine.flash.snapshot(), machine.read(0x030025D0, 8)) == before
-    assert machine.rom_library.calls == 0
+    before=machine.flash.snapshot(),machine.read(0x030025D0,8)
+    assert_success_preserves_call_state(machine,site)
+    assert (machine.flash.snapshot(),machine.read(0x030025D0,8))==before
+    assert machine.rom_library.calls==1
 
 
-def test_zero_sentinel_frame_is_revalidated_before_returning_success(controlled_library):
-    machine = controlled_library
-    site = enter_zero_sentinel(machine)
-    prepared = machine.rom_library.prepare(site, 2)
-    machine.w32(0x2920, 0x030025D4)
-    before = architectural_state(machine)
-    with pytest.raises(Trap, match='zero-copy native record/frame ownership'):
-        machine.rom_library.apply(prepared)
-    assert architectural_state(machine) == before and machine.rom_library.calls == 0
+def test_zero_noop_completion_does_not_reopen_caller_frame(controlled_library):
+    machine=controlled_library;site=enter_zero_sentinel(machine)
+    prepared=machine.rom_library.prepare(site,2);machine.w32(0x2920,0x030025D4)
+    before=machine.read(0x291C,0x28);machine.rom_library.apply(prepared)
+    assert machine.read(0x291C,0x28)==before and machine.rom_library.calls==1
+    assert machine.cpu.reg(0)==0 and machine.cpu.reg(15)==ZERO_COPY_CALLER+4
 
 
 @pytest.mark.parametrize('corruption', ['caller', 'source', 'operation', 'size-count'])
-def test_zero_history_is_authorized_only_for_the_original_sentinel_context(controlled_library, corruption):
+def test_zero_history_uses_general_scalar_invariants_without_caller_context(controlled_library, corruption):
     machine = controlled_library
     site = enter_zero_sentinel(machine)
     machine.rom_library.apply(machine.rom_library.prepare(site, 2))
@@ -723,8 +718,9 @@ def test_zero_history_is_authorized_only_for_the_original_sentinel_context(contr
     elif corruption == 'source': row['source'] = SOURCE
     elif corruption == 'operation': row['operation'] = 'move16'
     else: row['count'] = 1
-    with pytest.raises(ValueError, match='history record'):
-        machine.rom_library.validate_state()
+    if corruption=='size-count':
+        with pytest.raises(ValueError,match='history record'):machine.rom_library.validate_state()
+    else:machine.rom_library.validate_state()
 
 
 def test_zero_sentinel_history_survives_save_load_without_owning_future_record_contents(
@@ -751,7 +747,7 @@ def test_zero_sentinel_history_survives_save_load_without_owning_future_record_c
     ('delete', 1, 0x030025D0, False),
     ('delete', 4, 0x030025D0, False),
 ))
-def test_table_tail_zero_reads_only_ownership_metadata_and_preserves_payload_and_trailer(
+def test_table_tail_zero_reads_no_pool_metadata_and_preserves_payload_and_trailer(
         controlled_library, monkeypatch, operation, entries, table, growth):
     machine = controlled_library
     site, allocation = enter_table_copy(machine, operation, entries, table=table, growth=growth)
@@ -781,7 +777,7 @@ def test_table_tail_zero_reads_only_ownership_metadata_and_preserves_payload_and
         monkeypatch.setattr(machine.flash, name, forbidden)
     prepared = assert_success_preserves_call_state(machine, site)
     assert prepared['size'] == prepared['count'] == 0
-    assert metadata_reads
+    assert metadata_reads==[]
     assert original_read(table-4, capacity+8) == before
     assert original_read(0x03042E58, 6) == owner_before
     assert original_read(0x291C, 0x28) == frame_before
@@ -790,7 +786,7 @@ def test_table_tail_zero_reads_only_ownership_metadata_and_preserves_payload_and
 
 
 @pytest.mark.parametrize('operation,entries', (('insert', 3), ('delete', 4)))
-def test_only_original_table_callers_preserve_both_overlapping_suffix_directions(
+def test_original_table_calls_preserve_both_overlapping_suffix_directions(
         controlled_library, operation, entries):
     machine = controlled_library
     site, allocation = enter_table_copy(machine, operation, entries, index=0)
@@ -817,7 +813,7 @@ def test_only_original_table_callers_preserve_both_overlapping_suffix_directions
     'pool-start', 'pool-end', 'trailer-tag', 'trailer-class',
     'query-code', 'initializer-code', 'allocate-code', 'free-code', 'profile-code',
 ))
-def test_table_overlap_rejects_unowned_records_frames_and_native_pool_metadata(
+def test_general_overlap_does_not_own_application_records_or_pool_metadata(
         controlled_library, corruption):
     machine = controlled_library
     site, allocation = enter_table_copy(machine, 'insert', 3, index=0)
@@ -855,16 +851,14 @@ def test_table_overlap_rejects_unowned_records_frames_and_native_pool_metadata(
                    'allocate-code': 0x1B580, 'free-code': 0x1B5D4,
                    'profile-code': 0x03B83E90}[corruption]
         machine.write(address, bytes(value ^ 1 for value in machine.read(address, 2)))
-    before = architectural_state(machine), machine.read(table-4, 24), machine.flash.snapshot()
-    with pytest.raises(Trap, match='ROM HLE guard'):
-        machine.rom_library.prepare(site, 2)
-    assert (architectural_state(machine), machine.read(table-4, 24), machine.flash.snapshot()) == before
-    assert machine.rom_library.calls == 0
+    destination,source,count=(machine.cpu.reg(i) for i in (0,1,2))
+    expected=machine.read(source,count);assert_success_preserves_call_state(machine,site)
+    assert machine.read(destination,count)==expected
 
 
 @pytest.mark.parametrize('corruption', ('mode', 'key', 'cached-key', 'cached-halfword',
                                       'scratch', 'entries', 'source', 'destination'))
-def test_delete_tail_zero_requires_native_mode_key_and_exact_tail_ownership(
+def test_general_delete_zero_ignores_retired_native_mode_and_tail_metadata(
         controlled_library, corruption):
     machine = controlled_library
     site, allocation = enter_table_copy(machine, 'delete', 4)
@@ -877,13 +871,13 @@ def test_delete_tail_zero_requires_native_mode_key_and_exact_tail_ownership(
     elif corruption == 'entries': machine.write(0x03042E5C, bytes(2))
     elif corruption == 'source': machine.cpu.set_reg(1, table+12)
     else: machine.cpu.set_reg(0, table+8)
-    with pytest.raises(Trap, match='ROM HLE guard'):
-        machine.rom_library.prepare(site, 2)
-    assert machine.rom_library.calls == 0
+    before=machine.flash.snapshot()
+    assert_success_preserves_call_state(machine,site)
+    assert machine.flash.snapshot()==before and machine.rom_library.bytes_written==0
 
 
 @pytest.mark.parametrize('owner', ('record', 'frame'))
-def test_unused_allocation_capacity_cannot_own_record_or_full_active_frame(controlled_library, owner):
+def test_zero_has_no_implicit_allocation_record_or_stack_payload_lease(controlled_library, owner):
     machine = controlled_library
     site, allocation = enter_table_copy(machine, 'insert', 0, growth=True)
     table = allocation['table']
@@ -895,8 +889,9 @@ def test_unused_allocation_capacity_cannot_own_record_or_full_active_frame(contr
         machine.w32(table+8, table)
         machine.w32(table+12, 0)
         machine.w32(table+0x28, 0)
-    with pytest.raises(Trap, match='allocation overlaps live record/frame/code'):
-        machine.rom_library.prepare(site, 2)
+    before=machine.flash.snapshot()
+    assert_success_preserves_call_state(machine,site)
+    assert machine.flash.snapshot()==before and machine.rom_library.bytes_written==0
 
 
 @pytest.mark.parametrize('table', (0x03002F6C, 0x03002F80))
@@ -911,17 +906,12 @@ def test_slot_boundary_trailer_belongs_to_following_class_and_independent_alloca
     assert_success_preserves_call_state(machine, site)
 
 
-def test_freed_native_allocation_between_prepare_and_apply_rejects_atomically(controlled_library):
-    machine = controlled_library
-    site, allocation = enter_table_copy(machine, 'insert', 3, index=0)
-    prepared = machine.rom_library.prepare(site, 2)
-    table = allocation['table']
-    machine.write(table-4, b'\xAA\x3B')
-    before = architectural_state(machine), machine.read(table, 16)
-    with pytest.raises(Trap, match='native allocation ownership'):
-        machine.rom_library.apply(prepared)
-    assert (architectural_state(machine), machine.read(table, 16)) == before
-    assert machine.rom_library.calls == 0
+def test_copy_completion_does_not_reopen_application_allocator_flags(controlled_library):
+    machine=controlled_library;site,allocation=enter_table_copy(machine,'insert',3,index=0)
+    prepared=machine.rom_library.prepare(site,2);table=allocation['table'];machine.write(table-4,b'\xAA\x3B')
+    expected=machine.read(prepared['source'],prepared['size']);machine.rom_library.apply(prepared)
+    assert machine.read(prepared['destination'],prepared['size'])==expected
+    assert machine.read(table-4,2)==b'\xAA\x3B' and machine.rom_library.calls==1
 
 
 @pytest.mark.parametrize('operation,entries', (('insert', 3), ('delete', 4)))
@@ -939,8 +929,7 @@ def test_table_overlap_history_survives_state_after_native_owner_changes(
     row = restored.rom_library.history[-1]
     row['caller'] = 0x03B296D6
     row['return_address'] = row['caller']+4
-    with pytest.raises(ValueError, match='history record'):
-        restored.rom_library.validate_state()
+    restored.rom_library.validate_state()
 
 
 def count_image_hashes(monkeypatch):
@@ -1084,7 +1073,7 @@ def test_primed_nor_cache_rechecks_all_live_ownership_and_transaction_guards(
         set_nor_blocker(machine, 'image' if change == 'hash' else change)
     site = enter(machine, 'copy8', source=NOR_BASE, count=8)
     before = architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()
-    with pytest.raises(Trap, match='NOR source'):
+    with pytest.raises(Trap, match='NOR source|pending/device transaction'):
         machine.rom_library.prepare(site, 2)
     assert (architectural_state(machine), machine.read(DESTINATION, 16), machine.flash.snapshot()) == before
     assert machine.rom_library.calls == 1
@@ -1113,3 +1102,36 @@ def test_backing_cache_is_omitted_and_recreated_for_the_fresh_restored_owner(
     assert len(hashes) == 1
     reset = restored.reset()
     assert reset.rom_library.firmware is None and reset.rom_library.nor is reset.flash
+
+
+@pytest.mark.parametrize('corruption',('irq-mode','original-caller','unrelated-caller','padding-stack',
+    'stack-destination','wide-fill','zero-count'))
+def test_general_abi_accepts_retired_context_restrictions_explicitly(controlled_library,corruption):
+    machine = controlled_library
+    site = enter(machine)
+    width = 2
+    if corruption == 'width': width = 4
+    elif corruption == 'arm-state': machine.uc.reg_write(UC_ARM_REG_CPSR, 0x60000013)
+    elif corruption == 'irq-mode': machine.uc.reg_write(UC_ARM_REG_CPSR, 0x60000032)
+    elif corruption == 'pc': machine.cpu.branch((site + 2) | 1)
+    elif corruption == 'target': machine.cpu.set_reg(3, 0x0400ECE1)
+    elif corruption == 'lifetime': machine.remapped = False
+    elif corruption == 'copied-pool': machine.write(0x10EB8, bytes(4))
+    elif corruption == 'original-bridge': machine.write(0x03AEEF50, bytes(2))
+    elif corruption == 'original-caller': machine.write(0x03B42292, bytes(4))
+    elif corruption == 'unrelated-caller': machine.cpu.set_reg(14, 0x03B42291)
+    elif corruption == 'even-return': machine.cpu.set_reg(14, 0x03B42296)
+    elif corruption == 'unaligned-stack': machine.cpu.set_reg(13, STACK + 1)
+    elif corruption == 'device-stack': machine.cpu.set_reg(13, 0x0600D000)
+    elif corruption == 'padding-stack': machine.cpu.set_reg(13, MAIN_RAM_END)
+    elif corruption == 'foreign-image': machine.firmware = replace(machine.firmware, file_data=b'foreign')
+    elif corruption == 'rom-destination': machine.cpu.set_reg(0, 0x03B00000)
+    elif corruption == 'device-destination': machine.cpu.set_reg(0, 0x0600D000)
+    elif corruption == 'padding-destination': machine.cpu.set_reg(0, MAIN_RAM_END - 3)
+    elif corruption == 'wrapped-destination': machine.cpu.set_reg(0, 0xFFFFFFFE)
+    elif corruption == 'copied-code-destination': machine.cpu.set_reg(0, 0x10E98)
+    elif corruption == 'stack-destination': machine.cpu.set_reg(0, STACK)
+    elif corruption == 'wide-fill': machine.cpu.set_reg(1, 256)
+    elif corruption == 'zero-count': machine.cpu.set_reg(2, 0)
+    prepared=assert_success_preserves_call_state(machine,site)
+    assert prepared['count']==machine.rom_library.history[-1]['count']

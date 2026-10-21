@@ -85,7 +85,7 @@ def configuration(machine):
     from .runtime_overlay import POLICY as RUNTIME_OVERLAY_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
     result = dict(profile=machine.profile.snapshot(), policy=POLICY,
-                coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
+                coverage='reset-scatter-general-services-lcd-probe-v4', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
                 nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
                 nor_property_policy=NOR_PROPERTY_POLICY,
@@ -167,17 +167,31 @@ _SOURCE0_OLD_FIELDS={'machine','last_ticks','last_epoch','generation','serviced'
 _SOURCE0_ADDED_FIELDS={'mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation'}
 
 
+_PRE_GENERAL_POLICIES = {
+    'coverage': 'reset-scatter-memory-imports-strict-board-lcd-probe-v3',
+    'board_policy': 'ot756-bounded-config-virtual-revision-clock-pin-v8',
+    'rom_library_policy': 'ot756-memory-imports-owned-task1002-hash-tail-v9',
+    'pwm_policy': 'ot756-stored-pwm-config-virtual-reset-v2',
+}
+
+
 def configuration_variants(machine):
-    """Preserve the four exact pre-RX compositions, plus their current bank."""
+    """Admit exact historical compositions, without adding peripheral defaults."""
     current=configuration(machine)
+    previous=dict(current);previous.update(_PRE_GENERAL_POLICIES)
     # An available device must start with native reset/initialization. A late
     # unavailable checkpoint can never silently adopt the available policy.
-    if getattr(machine.profile, 'virtual_external_port', False):
-        return ()
     if any(current.get(k)!=v for k,v in _MAILBOX_RX_POLICIES.items()):return ()
+    expected = dict(coverage='reset-scatter-general-services-lcd-probe-v4',
+                    board_policy='ot756-general-services-board-storage-v9',
+                    rom_library_policy='ot756-memory-imports-general-abi-v10',
+                    pwm_policy='ot756-stored-pwm-config-uint16-v3')
+    if any(current.get(k) != v for k,v in expected.items()):return ()
+    if getattr(machine.profile, 'virtual_external_port', False):
+        return (previous,)
     # Historical card projections existed only with the preceding mailbox pair.
     # Do not synthesize additional RX/pre-card/old-four combinations.
-    preceding=dict(current);preceding.update(_MAILBOX_CURRENT_POLICIES)
+    preceding=dict(previous);preceding.update(_MAILBOX_CURRENT_POLICIES)
     legacy=dict(preceding);legacy.update(_MAILBOX_OLD_POLICIES)
     pre_card = dict(preceding)
     del pre_card['card_channel_config_policy']
@@ -189,11 +203,11 @@ def configuration_variants(machine):
     # The omitted historical option is exactly False. No guest state or
     # hardware result is changed by spelling that default in a newer profile.
     older = []
-    for candidate in (current, *variants):
+    for candidate in (previous, *variants):
         candidate = dict(candidate, profile=dict(candidate['profile']))
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
-    return (*variants, *older)
+    return (*variants, *older, previous)
 
 
 def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False):

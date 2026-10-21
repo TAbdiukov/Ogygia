@@ -1,4 +1,60 @@
-# Task2001 native frame fields
+# Passive native frame-counter fields
+
+The model-owned [header field reader](../../../src/ot756/task_header_fields.py)
+provides halfword reads at `0x06006030`, `0x06006038` and `0x06006040` to
+ordinary callers. The [task-frame module](../../../src/ot756/task_frame_fields.py)
+uses the same service. Task, stack, constructor, packet, register operands,
+CPU mode and caller instruction are not admission lists. This follows the
+user-directed general HLE policy; the narrower historical guards below are
+superseded, while their original observations and validation scopes remain.
+
+**TENTATIVE — virtual counter policy:** for
+`FN = frame_clock.frames % 0x297000`, the three inputs are:
+
+| Halfword address | Returned value |
+| --- | --- |
+| `0x06006030` | `FN // 1326` |
+| `0x06006038` | `(FN % 13) \| (((FN // 13) & 1) << 4) \| (((FN // 13) & 7) << 8)` |
+| `0x06006040` | `FN % 51` |
+
+A coherent unarmed clock returns the frozen reset frame `0`, including when
+`virtual_periodic_clock` is disabled. A read does not arm the clock or create
+an epoch, interrupt cause, receipt, packet or guest write. Armed reads sample
+the existing clock grid; native repeated-H38 comparisons, formatting and
+stores continue. The supported external image and typed clock attachment,
+scalar state, consumed time and owned clock code/setup remain validated.
+Physical phase, frequency and RF meaning are not recovered.
+
+The explicit exception is an active Source0 service (`ack-pending` or
+`ack-ready`, with its captured handler) reading these fields at `0x16C48`,
+`0x03B7248C`, `0x03B7248E`, `0x03B72494` or `0x16DE2`. Those instructions keep
+the existing Source0 receipt protocol, including rejection of a wrong field
+or width; they cannot fall back to a passive result after a failed guard.
+The same helper PCs outside that active owner are ordinary callers. A
+separate queued, deadline or snapshot receipt does not block or get consumed
+by these passive registers. Unknown registers, non-halfword accesses,
+foreign bus transactions, unsupported images and incoherent clock ownership
+remain rejected.
+
+No saved fields, profile inputs or archive identity keys are added. The
+historical task2001 policy-name constant is retained for compatibility;
+it no longer defines a caller restriction. The retained native/archive tests
+now pair ordinary caller independence with width/lease/domain failures.
+
+[Selected validation](../../../artifacts/shared/ot756-port/frame-counter-general-focused-001/scoped-report.json)
+records **163PASS/0FAIL/0ERROR/0SKIP**, 216.05 console/219.7939094 host seconds:
+40 [general service cases](../../../tests/test_ot756_frame_counter_fields.py)
+and 123 retained header/frame cases across twelve files. All fourteen owned
+source/test hashes stayed unchanged during the run. Concurrent Board/state,
+other OT756 and shared changes are listed in the report, so there is no
+whole-tree stability or full-regression claim. The tested header source is
+`2ab2809a68dbc8a784eca811aedc74288e9d201d9b0e5598fb8605e259368b41`;
+post-run cleanup removed duplicate historical declarations and an unused
+catalog helper, with all three runtime-function ASTs unchanged. It did not
+change the counter contract. No new native progress or No-SIM result is
+claimed here.
+
+## Historical task2001 contract and validation
 
 The model-owned [task-frame field reader](../../../src/ot756/task_frame_fields.py)
 supplies only the original task2001 halfword query at15538/1553A/1553C/1553E,
@@ -112,7 +168,7 @@ fingerprint `60adb61293f70e9ecbb73bd8757583d12c4ee59ed042b211f8d76d3cbfb4baa4`.
 The selection comprises three new active-program coexistence cases,14 drain,
 seven producer and three mailbox-tail archive cases. Its recorded reader
 source SHA-256 `81ad1c9d23e2ca2f3d68d3e067332bb78283eea08b560689d075587339e75503`
-matches the current file. Report SHA-256 is
+matched that historical reader revision. Report SHA-256 is
 `f56575993fdca87fac449993ed48d708ea08b5544fd66f6efdffb4358a43756f`.
 Earlier22PASS/2FAIL and repaired24 reports remain distinct and overlapping.
 

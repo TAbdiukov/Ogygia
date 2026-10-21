@@ -86,9 +86,10 @@ def test_original_callback_clock_preserves_an_accepted_non_due_timer_and_archive
         assert (architecture(old), old.read(STACK, SIZE), queue_state(old), old.board.interrupts.snapshot()) == before
 
 
-def test_old_producer_origin_remains_strict_with_the_same_accepted_active_timer(controlled_library):
+def test_producer_origin_also_reads_beside_the_same_accepted_active_timer(controlled_library):
     m = getter(accepted_future_timer(controlled_library), producer=True)
     until(m, 0x15538, quantum=1000)
     before = architecture(m), queue_state(m), m.read(STACK, SIZE), m.board.interrupts.snapshot()
-    with pytest.raises(Trap): fields.read(m, fields.H38, 2)
+    frame=m.board.frame_clock.frames
+    assert fields.read(m,fields.H38,2)==((frame%13)|(((frame//13)&1)<<4)|(((frame//13)&7)<<8))
     assert (architecture(m), queue_state(m), m.read(STACK, SIZE), m.board.interrupts.snapshot()) == before

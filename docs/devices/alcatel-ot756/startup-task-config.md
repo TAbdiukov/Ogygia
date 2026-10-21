@@ -1,5 +1,25 @@
 # Native startup task fields and configuration
 
+## Current passive counter service
+
+The header getter now uses the general halfword counter service described in
+[passive frame fields](task-frame-fields.md). Reads at `0x06006030`,
+`0x06006038` and `0x06006040` do not require a known task, SP, constructor,
+packet allocation, mode or caller. They validate the supported image and
+existing clock domain; a coherent unarmed clock reads the frozen frame `0`.
+The active Source0 receipt instructions remain explicitly owned by Source0.
+Unrelated queued/deadline/snapshot work is independent of passive reads.
+Native allocation, H38 retry, formatting, output stores and task execution
+remain firmware work. No state fields, archive keys or synthetic readiness
+inputs are added. The [selected counter result](task-frame-fields.md) is
+163PASS/0FAIL/0ERROR/0SKIP; native continuation with this general service is
+pending.
+
+The header sections below retain the earlier caller-specific evidence and
+its exact test/run results as history. Their task/stack/constructor admission
+lists no longer apply to these passive registers. Other configuration
+adapters in this guide retain their separately documented contracts.
+
 These finite adapters preserve original instructions and use exact image,
 code, current TCB/profile/R10/stack, sparse initialized caller and gate proofs.
 They add no scheduler/task/callback or GUI writes. All native runs below are
@@ -416,3 +436,40 @@ with NOR19 new +62 retained byte-tail +9 first-byte cases. It is one shared
 NOR/header selection, not127 header cases or a full regression. Full regression
 remains deferred for the next3–4 milestones; no No-SIM, SIM insertion or Home
 acceptance is established here.
+
+## Historical common18 expansion and task2000 observation
+
+[Passive076](../../../artifacts/devices/alcatel-ot756/native-task2000-header-probe-076/native-task2000-header-probe.json)
+(SHA-256 `46a456a9bb131e18a9bc4a69ccb37210c432dab0e8339ed9af9cc658281b83ba`)
+observes selector2000, original profile index16 at `03B849CC`, currentTCB217C,
+stack `[0314F5C8,0314FA78)`, entry `03C9ABA7`, SP `0314F9B8`, and the
+common18 initialized constructor frame. Descriptor S+48, saved S44=`1C1E1`,
+absolute end-C=`B80EF3`, latest packet prefix4018 and all sampled identities
+match. The sixteen-byte ROM profile declares selector, size, stack and
+priority; it does not declare the entry pointer. The capture is read-only,
+with no observation errors or CPU/work/sampled-RAM changes, and delegates the
+original rejection unchanged. The supported image is
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+
+The subsequent common18 revision kept fixed routes first and proved one of
+42 original task geometries plus its current attachment. Its
+[focused016 report](../../../artifacts/shared/ot756-port/common-task-header-focused-20261021-016.json)
+records **69PASS/0FAIL/0ERROR/0SKIP**, 72.91 console/75.1458631 host seconds.
+Concurrent unrelated changes affected the global fingerprint; the separate
+[model hash audit](../../../artifacts/shared/ot756-port/common-header-016-077-model-hashes.json)
+finds all 208 recorded OT756 source/test hashes unchanged across that result
+and native077. This is a model-scoped audit, not all-dependency stability.
+
+[Native077](../../../artifacts/devices/alcatel-ot756/native-common-header-resume-077/summary.json)
+restores the ordinary075 checkpoint, passes the first task2000 common18
+getter, then retains whole **FAIL1** at the next `1565C` read. At Q38156 /
+12,683,167 instruction entries, SP is `0314F9E0`, R10 `0314F5C8`, LR `1BF83`,
+R0 `033C1389` and R1 `0314FA2C`. The differing caller/descriptor layout was
+rejected by the constructor whitelist. No result for that unobserved
+constructor or prefix is inferred. The global finalization also reports
+concurrent fingerprint drift, preserved rather than described as stable.
+The later general service removes this task/constructor admission mechanism;
+it leaves original getter, allocation and output behavior native. The 22
+controlled common18 constructor/archive/retry cases are retained with passive
+caller-independence checks. Logo-only output is not No-SIM, Home or insertion
+acceptance.

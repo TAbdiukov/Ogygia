@@ -89,7 +89,7 @@ def test_original_callback_h38_retry_repeats_all_fields_on_next_existing_frame(c
 
 
 @pytest.mark.parametrize('changed', ('old-B5', 'producer-return', 'outer-entry', 'width', 'task', 'irq'))
-def test_callback_origin_requires_actual_b9_ancestry_and_owned_task_without_mutation(
+def test_callback_counter_read_does_not_require_a_caller_or_task_catalog(
         controlled_library, changed):
     m = drain_query(controlled_library); until(m, 0x15538, quantum=1000)
     width = 2
@@ -100,14 +100,17 @@ def test_callback_origin_requires_actual_b9_ancestry_and_owned_task_without_muta
     elif changed == 'task': m.w32(0x1AFC+0x1C, SIZE+4)
     else: m.write(0x2D35, b'\1')
     before = protected(m)
-    with pytest.raises(Trap): fields.read(m, fields.H38, width)
+    if changed=='width':
+        with pytest.raises(Trap): fields.read(m, fields.H38, width)
+    else:
+        assert fields.read(m,fields.H38,width)==((1327%13)|(((1327//13)&1)<<4)|(((1327//13)&7)<<8))
     assert protected(m) == before
 
 
 @pytest.mark.parametrize('address', (0x1C3BC, 0x03CCC89C, 0x03CCAB4C))
-def test_callback_drain_caller_code_identity_is_independent_of_old_producer(controlled_library, address):
+def test_callback_caller_code_is_not_a_passive_register_requirement(controlled_library, address):
     m = drain_query(controlled_library); until(m, 0x15538, quantum=1000)
     m.memory.write_code(address, b'\0\0')
     before = protected(m)
-    with pytest.raises(Trap): fields.read(m, fields.H38, 2)
+    assert fields.read(m,fields.H38,2)==((1327%13)|(((1327//13)&1)<<4)|(((1327//13)&7)<<8))
     assert protected(m) == before

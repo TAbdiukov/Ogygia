@@ -186,7 +186,7 @@ class OT756Machine(CoreMachine):
                 self.pending = ('remap', None)
             uc.emu_stop()
             return
-        if address == debug_channel.SITE:
+        if width == 4 and debug_channel.recognizes(self, address, width):
             prepared = debug_channel.prepare(self, address, width)
             self.pending = ('debug_channel', prepared)
             uc.emu_stop()

@@ -49,19 +49,24 @@ def test_original_seven_zero_stores_and_native_state_bytes_with_replacement_arch
 
 
 @pytest.mark.parametrize('changed',('value','width','caller','lease'))
-def test_cold_store_requires_exact_native_shape_before_configuration_mutation(controlled_library,changed):
+def test_configuration_values_and_callers_are_general_but_bad_width_and_lease_fail(controlled_library, changed):
     m=enter(controlled_library);until(m,0x03BB9D2A,quantum=1000);width,value=2,0
     if changed=='value':value=1
     elif changed=='width':width=4
     elif changed=='caller':m.w32(config.SP+4,0x03B377A1)
     else:m.device_transaction=(m.board,config.BASE,config.BASE+4)
     before=architecture(m),deepcopy(m.board.configuration),m.read(config.STACK,config.SIZE),m.device_transaction
-    with pytest.raises(Trap):config.write(m,config.BASE,width,value)
-    assert (architecture(m),m.board.configuration,m.read(config.STACK,config.SIZE),m.device_transaction)==before
+    if changed in ('width','lease'):
+        with pytest.raises(Trap):config.write(m,config.BASE,width,value)
+        assert (architecture(m),m.board.configuration,m.read(config.STACK,config.SIZE),m.device_transaction)==before
+    else:
+        config.write(m,config.BASE,width,value)
+        assert m.board.configuration[config.BASE]==value
+        assert (architecture(m),m.read(config.STACK,config.SIZE),m.device_transaction)==(before[0],before[2],before[3])
 
 
-def test_zero_configuration_does_not_add_readback_or_ready_status(controlled_library):
+def test_stored_configuration_readback_does_not_advance_time_or_set_status(controlled_library):
     m=enter(controlled_library);until(m,0x03BB9D4C,quantum=1000)
-    before=architecture(m),deepcopy(m.board.configuration),m.read(config.STATE,4)
-    with pytest.raises(Trap):m.board.read(config.BASE,2)
-    assert (architecture(m),m.board.configuration,m.read(config.STATE,4))==before
+    before=architecture(m),deepcopy(m.board.configuration),m.read(config.STATE,4),m.board.timers.elapsed_ticks,m.board.interrupts.snapshot()
+    assert m.board.read(config.BASE,2)==0
+    assert (architecture(m),m.board.configuration,m.read(config.STATE,4),m.board.timers.elapsed_ticks,m.board.interrupts.snapshot())==before

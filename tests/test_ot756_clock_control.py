@@ -95,28 +95,30 @@ def test_clock_commands_do_not_authorize_reads(clock_board, address):
 
 @pytest.mark.parametrize('width', (1, 4))
 def test_clock_commands_reject_other_access_widths(clock_board, width):
-    with pytest.raises(Trap, match='clock-control context'):
+    with pytest.raises(Trap, match='configuration storage'):
         command(clock_board, 0x06000010, 0x10, width)
     assert clock_board.requested_clock_mask == 0
 
 
 @pytest.mark.parametrize('field,value', (('pc', 0x03BB9048), ('cpsr', 0x13), ('cpsr', 0x32)))
-def test_clock_commands_require_original_thumb_svc_site(clock_board, field, value):
+def test_clock_commands_accept_independent_cpu_context(clock_board, field, value):
     setattr(clock_board.machine, field, value)
-    with pytest.raises(Trap, match='clock-control context'):
-        clock_board.write(0x06000010, 2, 0x10)
-    assert clock_board.requested_clock_mask == 0
+    clock_board.write(0x06000010, 2, 0x10)
+    assert clock_board.requested_clock_mask == 0x10
+    assert clock_board.timers.elapsed_ticks == 0 and clock_board.interrupts.causes == 0
 
 
 @pytest.mark.parametrize('changed', ('image', 'instruction'))
-def test_clock_commands_reject_foreign_or_modified_original_code(clock_board, changed):
+def test_clock_commands_depend_on_image_but_not_callers_code(clock_board, changed):
     if changed == 'image':
         clock_board.machine.firmware.sha256 = '0' * 64
+        with pytest.raises(Trap, match='configuration storage'):
+            clock_board.write(0x06000010, 2, 0x10)
+        assert clock_board.requested_clock_mask == 0
     else:
         clock_board.machine.live_code[0x03BB904A] = bytes.fromhex('c046')
-    with pytest.raises(Trap, match='clock-control context'):
         clock_board.write(0x06000010, 2, 0x10)
-    assert clock_board.requested_clock_mask == 0
+        assert clock_board.requested_clock_mask == 0x10
 
 
 @pytest.mark.parametrize('value', (-1, 0x10000, True))
@@ -178,30 +180,28 @@ def test_initialized_routing_configuration_reads_original_reset_value(clock_boar
     assert clock_board.interrupts.causes == 0
 
 
-def test_configuration_read_requires_initialization_and_does_not_open_bank(clock_board):
-    clock_board.machine.pc = 0x03BBA966
-    with pytest.raises(Trap, match='unimplemented MMIO read'):
-        clock_board.read(0x06002024, 2)
+def test_configuration_reset_zero_and_known_bank_readback(clock_board):
+    assert clock_board.read(0x06002024, 2) == 0
+    assert 0x06002024 not in clock_board.configuration  # Passive virtual reset.
     clock_board.write(0x06002024, 2, 0x8A6A)
-    for address, width in ((0x06002024, 1), (0x06002024, 4), (0x06002020, 2)):
-        with pytest.raises(Trap, match='unimplemented MMIO read'):
-            clock_board.read(address, width)
+    for width in (1, 4):
+        with pytest.raises(Trap, match='configuration storage'):
+            clock_board.read(0x06002024, width)
+    assert clock_board.read(0x06002020, 2) == 0
+    with pytest.raises(Trap):clock_board.read(0x06002034, 2)
 
 
 @pytest.mark.parametrize('changed', ('pc', 'mode', 'image', 'instruction'))
-def test_configuration_read_requires_supported_original_thumb_svc_context(clock_board, changed):
+def test_configuration_read_is_caller_independent_with_model_identity(clock_board, changed):
     clock_board.write(0x06002024, 2, 0x8A6A)
     clock_board.machine.pc = 0x03BBA966
-    if changed == 'pc':
-        clock_board.machine.pc += 2
-    elif changed == 'mode':
-        clock_board.machine.cpsr = 0x32
-    elif changed == 'image':
-        clock_board.machine.firmware.sha256 = '0' * 64
-    else:
-        clock_board.machine.live_code[0x03BBA966] = bytes.fromhex('c046')
-    with pytest.raises(Trap, match='configuration-read context'):
-        clock_board.read(0x06002024, 2)
+    if changed == 'pc':clock_board.machine.pc += 2
+    elif changed == 'mode':clock_board.machine.cpsr = 0x32
+    elif changed == 'image':clock_board.machine.firmware.sha256 = '0' * 64
+    else:clock_board.machine.live_code[0x03BBA966] = bytes.fromhex('c046')
+    if changed == 'image':
+        with pytest.raises(Trap, match='configuration storage'):clock_board.read(0x06002024, 2)
+    else:assert clock_board.read(0x06002024, 2) == 0x8A6A
     assert clock_board.configuration[0x06002024] == 0x8A6A
 
 
@@ -222,54 +222,50 @@ def test_virtual_initial_clock_field_is_storage_without_status_or_time(clock_boa
 
 
 @pytest.mark.parametrize('pc', sorted(CLOCK_CONFIG_WRITE_SITES[0x06000000]))
-def test_native_clock_selector_writes_do_not_authorize_readiness(clock_board, pc):
+def test_native_clock_selector_writes_read_back_storage_without_readiness(clock_board, pc):
     clock_board.machine.pc = pc
-    clock_board.write(0x06000000, 2, 0x646)  # Native row4 field18 masked7FFF.
-    assert clock_board.configuration[0x06000000] == 0x646
-    with pytest.raises(Trap, match='unimplemented MMIO read'):
-        clock_board.read(0x06000000, 2)
+    clock_board.write(0x06000000, 2, 0x646)
+    assert clock_board.configuration[0x06000000] == clock_board.read(0x06000000, 2) == 0x646
+    assert clock_board.timers.elapsed_ticks == 0 and clock_board.interrupts.causes == 0
     clock_board.validate_state()
 
 
 @pytest.mark.parametrize('changed', ('width', 'pc', 'mode', 'image', 'instruction'))
-def test_clock_configuration_reads_require_the_original_halfword_context(clock_board, changed):
+def test_clock_configuration_reads_keep_width_and_image_checks(clock_board, changed):
     clock_board.machine.pc = 0x03B38C30
-    width = 2
-    if changed == 'width':
-        width = 4
-    elif changed == 'pc':
-        clock_board.machine.pc += 2
-    elif changed == 'mode':
-        clock_board.machine.cpsr = 0x32
-    elif changed == 'image':
-        clock_board.machine.firmware.sha256 = '0' * 64
-    else:
-        clock_board.machine.live_code[0x03B38C30] = bytes.fromhex('c046')
-    with pytest.raises(Trap, match='clock-configuration read'):
-        clock_board.read(0x06000004, width)
+    width = 4 if changed == 'width' else 2
+    if changed == 'pc':clock_board.machine.pc += 2
+    elif changed == 'mode':clock_board.machine.cpsr = 0x32
+    elif changed == 'image':clock_board.machine.firmware.sha256 = '0' * 64
+    elif changed == 'instruction':clock_board.machine.live_code[0x03B38C30] = bytes.fromhex('c046')
+    if changed in ('width', 'image'):
+        with pytest.raises(Trap, match='configuration storage'):clock_board.read(0x06000004, width)
+    else:assert clock_board.read(0x06000004, width) == 0
     assert clock_board.configuration[0x06000004] == 0
 
 
 @pytest.mark.parametrize('address,value,width,pc', ((0x06000004, 5, 4, 0x03B38C44),
     (0x06000004, True, 2, 0x03B38C44), (0x06000000, 0x8000, 2, 0x03B38C4C),
     (0x06000000, 0x646, 2, 0x03B38C44)))
-def test_clock_configuration_writes_reject_unproved_forms(clock_board, address, value, width, pc):
+def test_clock_configuration_writes_retain_full_words_and_reject_invalid_bus_values(clock_board, address, value, width, pc):
     clock_board.machine.pc = pc
-    with pytest.raises(Trap, match='clock-configuration write'):
+    if width != 2 or type(value) is not int:
+        with pytest.raises(Trap, match='configuration storage'):clock_board.write(address, width, value)
+        assert clock_board.configuration == {0x06000004: 0}
+    else:
         clock_board.write(address, width, value)
-    assert clock_board.configuration == {0x06000004: 0}
+        assert clock_board.read(address, 2) == value
+        clock_board.validate_state()
 
 
 @pytest.mark.parametrize('changed', ('missing_baseline', 'selector_highbit', 'wide_value'))
 def test_clock_configuration_saved_fields_are_bounded(clock_board, changed):
-    if changed == 'missing_baseline':
-        del clock_board.configuration[0x06000004]
-    elif changed == 'selector_highbit':
-        clock_board.configuration[0x06000000] = 0x8000
+    if changed == 'missing_baseline':del clock_board.configuration[0x06000004]
+    elif changed == 'selector_highbit':clock_board.configuration[0x06000000] = 0x8000
+    else:clock_board.configuration[0x06000004] = 0x10000
+    if changed == 'selector_highbit':clock_board.validate_state()
     else:
-        clock_board.configuration[0x06000004] = 0x10000
-    with pytest.raises(ValueError, match='board configuration'):
-        clock_board.validate_state()
+        with pytest.raises(ValueError, match='board configuration'):clock_board.validate_state()
 
 
 @pytest.mark.parametrize('latch', (0, 0x10))
@@ -298,28 +294,28 @@ def test_unimplemented_power_command_reports_original_transaction_context(clock_
     assert 0x06000800 not in clock_board.configuration
 
 
-def test_original_clock_selector_consumer_reads_initialized_storage_only(clock_board):
+def test_original_clock_selector_consumer_reads_stored_configuration(clock_board):
     board = clock_board
     board.machine.pc = 0x03BBAEA4
-    with pytest.raises(Trap, match='not initialized'):
-        board.read(0x06000000, 2)
+    assert board.read(0x06000000, 2) == 0
+    assert 0x06000000 not in board.configuration
     board.machine.pc = 0x03B38C4C
     board.write(0x06000000, 2, 0x646)
     board.machine.pc = 0x03BBAEA4
-    assert board.read(0x06000000, 2) == 0x646
-    assert board.read(0x06000000, 2) == 0x646
+    assert board.read(0x06000000, 2) == board.read(0x06000000, 2) == 0x646
     assert board.timers.elapsed_ticks == 0 and board.interrupts.causes == 0
 
 
 @pytest.mark.parametrize('changed', ('width', 'mode', 'image', 'code'))
-def test_original_clock_selector_read_requires_complete_native_routine(clock_board, changed):
+def test_clock_selector_read_does_not_validate_callers_routine(clock_board, changed):
     board = clock_board
     board.configuration[0x06000000] = 0x646
     board.machine.pc, width = 0x03BBAEA4, 2
-    if changed == 'width': width = 4
-    elif changed == 'mode': board.machine.cpsr = 0x32
-    elif changed == 'image': board.machine.firmware.sha256 = '0'*64
-    else: board.machine.live_selector_code = b'\x00'*0x1E
-    with pytest.raises(Trap, match='clock-selector read context'):
-        board.read(0x06000000, width)
+    if changed == 'width':width = 4
+    elif changed == 'mode':board.machine.cpsr = 0x32
+    elif changed == 'image':board.machine.firmware.sha256 = '0'*64
+    else:board.machine.live_selector_code = b'\0'*0x1E
+    if changed in ('width', 'image'):
+        with pytest.raises(Trap, match='configuration storage'):board.read(0x06000000, width)
+    else:assert board.read(0x06000000, width) == 0x646
     assert board.configuration[0x06000000] == 0x646

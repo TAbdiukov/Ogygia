@@ -5,6 +5,10 @@ fallback selector are explicit fixture inputs. B2509E builds its descriptor;
 1C060/1C164 allocate/tag the packet, and the four clock reads and formatter run.
 The first geometry matches passive056; the second is an in-bounds ABI fixture.
 """
+# Counter reads are caller-independent. Altered caller/task/packet metadata
+# below is inspected only by the direct endpoint independence checks;
+# those checks do not resume damaged firmware/frame inputs.
+
 from copy import deepcopy
 
 import pytest
@@ -80,7 +84,7 @@ def test_available1007_native_h38_retry_resamples_existing_clock(controlled_libr
 
 
 @pytest.mark.parametrize('changed',('entry','profile','caller','descriptor','prefix','length','later-allocation','outer-trampoline'))
-def test_available1007_rejects_foreign_constructor_or_allocation(controlled_library,changed):
+def test_counter_read_ignores_available1007_constructor_and_allocation(controlled_library,changed):
     m=query(controlled_library);until(m,0x1565C,quantum=1000)
     if changed=='entry':m.w32(STACK,0x03B476DD)
     elif changed=='profile':m.w32(TCB+0x1C,SIZE+4)
@@ -91,7 +95,7 @@ def test_available1007_rejects_foreign_constructor_or_allocation(controlled_libr
     elif changed=='outer-trampoline':m.w32(END-0xC,0x03B80EEF)
     else:m.write(CURSOR,b'\x30\0');m.write(REMAINING,b'\x10\x06')
     before=protected(m)
-    with pytest.raises(Trap):fields.read(m,fields.H38,2)
+    assert fields.read(m, fields.H38, 2) == (((409%13)|(((409//13)&1)<<4)|(((409//13)&7)<<8)))
     assert protected(m)==before
 
 
@@ -113,7 +117,7 @@ def test_available1007_does_not_read_packet_future_fields_or_retired_fixed_frame
     assert m.read(ARENA+2,6)==b'\xA5'*6 and m.read(ARENA+0x12,6)==b'\xA5'*6
 
 
-def test_original1007_fixed16_scope_keeps_priority(controlled_library):
+def test_original1007_fixed16_native_header_remains_executable(controlled_library):
     m=old_query(controlled_library,406);until(m,0x1BF88,quantum=1000)
     assert m.read(ARENA+9,4)==bytes((0,0,406%26,406%51))
     assert m.cpu.reg(13)==fields.SP+0x10 and m.board.interrupts.depth==0

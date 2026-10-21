@@ -91,7 +91,7 @@ def test_actual_C0_load_store_boundaries_restore_returned_replacement(channel,tm
 
 @pytest.mark.parametrize('changed',('width','caller','caller-code','helper-code','current-task',
     'entry','trampoline','clock','clock-type','protection','gate','lease','input','effective','mask','store-source'))
-def test_unknown_native_leaf_access_rejects_before_owned_effects(channel,changed):
+def test_general_native_leaf_storage_ignores_caller_operands_and_retains_real_safety_guards(channel,changed):
     m=configured(channel);write=changed in ('lease','mask','store-source')
     leaf(m,boundary=0x03B2BC82 if write else None)
     if changed=='caller':m.cpu.set_reg(14,0x03B2BCAD)  # Original BL, different leaf.
@@ -111,31 +111,46 @@ def test_unknown_native_leaf_access_rejects_before_owned_effects(channel,changed
     elif changed=='effective':m.cpu.set_reg(2,p.C4)
     elif changed=='mask':m.cpu.set_reg(3,0xFF01)
     before=protected(m)
-    with pytest.raises(Trap):
-        if write:m.board.write(p.C0,2,m.cpu.reg(0)^(1 if changed=='store-source' else 0))
-        else:m.board.read(p.C0,1 if changed=='width' else 2)
-    assert protected(m)==before
+    if changed in ('width','lease'):
+        with pytest.raises(Trap):
+            if write:m.board.write(p.C0,2,m.cpu.reg(0))
+            else:m.board.read(p.C0,1)
+        assert protected(m)==before
+    elif changed=='clock-type':
+        with pytest.raises(ValueError):m.board.validate_state()
+        assert protected(m)==before
+    elif write:
+        value=m.cpu.reg(0)^(1 if changed=='store-source' else 0)
+        m.board.write(p.C0,2,value)
+        assert m.board.read(p.C0,2)==value and old_record(m)==before[2]
+    else:
+        assert m.board.read(p.C0,2)==0 and protected(m)==before
 
 
-def test_native_store_rechecks_only_consumed_current_backing(channel):
+def test_generic_store_does_not_invent_an_atomic_read_modify_write_lease(channel):
     m=configured(channel);leaf(m,'set100');complete(m,'set100')
     leaf(m,boundary=0x03B2BC82)
     assert m.cpu.reg(1)==0x100 and m.cpu.reg(0)==0x110
     m.board.configuration[p.C0]=0  # Legal stored value, changed after native read.
     before=protected(m)
-    with pytest.raises(Trap,match='current consumed backing'):m.board.write(p.C0,2,0x110)
-    assert protected(m)==before
+    m.board.write(p.C0,2,0x110)
+    assert m.board.read(p.C0,2)==0x110 and old_record(m)==before[2]
 
 
 @pytest.mark.parametrize('address,value',((p.C0,False),(p.C0,0x200),(p.C4,4),(p.D0,0)))
-def test_late_saved_backing_rejects_impossible_types_and_preserved_bits(channel,tmp_path,address,value):
+def test_saved_backing_accepts_any_uint16_and_rejects_noninteger(channel,tmp_path,address,value):
     m=configured(channel);m.board.configuration[address]=value
     before=protected(m)
-    with pytest.raises(ValueError):m.board.validate_state()
-    path=tmp_path/f'CONTROLLED-INVALID-LATE-{address:x}-{value}.ppst'
-    # Saving records current state; full validation occurs on replacement load.
-    save_state(m,path)
-    with pytest.raises(ValueError):load_state(m,path)
+    path=tmp_path/f'CONTROLLED-STORED-{address:x}-{value}.ppst'
+    if type(value) is not int:
+        with pytest.raises(ValueError):m.board.validate_state()
+        save_state(m,path)
+        with pytest.raises(ValueError):load_state(m,path)
+    else:
+        m.board.validate_state();save_state(m,path)
+        clone=load_state(m,path)
+        assert clone is not m and protected(clone)==before
+        assert clone.board.read(address,2)==value
     assert protected(m)==before
 
 

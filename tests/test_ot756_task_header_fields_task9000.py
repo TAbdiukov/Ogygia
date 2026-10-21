@@ -6,6 +6,10 @@ the other is a controlled in-bounds geometry for the same immutable9000 profile.
 Original1C1C4 constructs the descriptor/allocation and original clock reads,
 retry/output stores execute. No native callback or API result is supplied.
 """
+# Counter reads are caller-independent. Altered caller/task/packet metadata
+# below is inspected only by the direct endpoint independence checks;
+# those checks do not resume damaged firmware/frame inputs.
+
 from copy import deepcopy
 
 import pytest
@@ -73,7 +77,7 @@ def test_task9000_original_allocator_header_and_archive(controlled_library,tmp_p
 
 
 @pytest.mark.parametrize('changed',('entry','caller','rom-profile','outer-trampoline','declared-size'))
-def test_task9000_rejects_foreign_profile_frame_or_caller(controlled_library,changed):
+def test_counter_read_ignores_task9000_profile_frame_and_caller(controlled_library,changed):
     m=query(controlled_library);until(m,0x1565C,quantum=1000)
     if changed=='entry':m.w32(STACK,0x03CF05EB)
     elif changed=='caller':
@@ -82,7 +86,7 @@ def test_task9000_rejects_foreign_profile_frame_or_caller(controlled_library,cha
     elif changed=='rom-profile':m.memory.write_code(0x03B84AFC,bytes(4))
     else:m.w32(TCB+0x1C,SIZE+4)
     before=protected(m)
-    with pytest.raises(Trap):fields.read(m,fields.H38,2)
+    assert fields.read(m, fields.H38, 2) == (((409%13)|(((409//13)&1)<<4)|(((409//13)&7)<<8)))
     assert protected(m)==before
 
 

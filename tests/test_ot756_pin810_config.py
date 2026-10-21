@@ -91,13 +91,13 @@ def test_actual_native_archive_boundaries_reuse_existing_graph(controlled_librar
 
 
 @pytest.mark.parametrize('changed', ('caller', 'task-profile', 'gate'))
-def test_unrelated_owners_reject_before_configuration_or_architecture_change(controlled_library, changed):
+def test_pin_configuration_read_does_not_depend_on_callers_task_or_gate(controlled_library, changed):
     machine = before_read(controlled_library)
-    if changed == 'caller': machine.cpu.set_reg(14, 0x03B47757)
-    elif changed == 'task-profile': machine.w32(TCB+0x18, STACK+4)
-    else: machine.board.interrupts.depth = 1
+    if changed == 'caller':machine.cpu.set_reg(14, 0x03B47757)
+    elif changed == 'task-profile':machine.w32(TCB+0x18, STACK+4)
+    else:machine.board.interrupts.depth = 1
     before = protected(machine)
-    with pytest.raises(Trap): config.read(machine, ADDRESS, 2)
+    assert config.read(machine, ADDRESS, 2) == 0
     assert protected(machine) == before
 
 

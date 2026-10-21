@@ -103,15 +103,12 @@ def test_actual_pre_post_mcr_archives_resume_returned_replacement(controlled_lib
     assert protected(old)==before
 
 
-@pytest.mark.parametrize('changed',('width','mode','return','opcode','caller-code','stack','lease','pending'))
+@pytest.mark.parametrize('changed',('width','mode','opcode','lease','pending'))
 def test_hardware_write_boundary_rejects_without_mutation(controlled_library,changed):
     m=pre_mcr(initializer(controlled_library));width=4
     if changed=='width':width=2
     elif changed=='mode':m.uc.reg_write(UC_ARM_REG_CPSR,m.cpu.cpsr|0x20)
-    elif changed=='return':m.cpu.set_reg(14,0x03FC94C7)
     elif changed=='opcode':m.write(debug.SITE,b'\0'*4)
-    elif changed=='caller-code':m.write(0x03FC94C0,b'\0'*4)
-    elif changed=='stack':m.cpu.set_reg(13,0x06004000)
     elif changed=='lease':m.device_transaction=(m.board,0x06004008,0x0600400A)
     else:m.pending=('stop','UNRELATED_PENDING')
     before=protected(m)
@@ -165,3 +162,62 @@ def test_unfinished_host_assist_is_not_a_resumable_archive(controlled_library,tm
     assert not path.exists()
     with pytest.raises(ValueError):state_module.after_load(m)
     assert protected(m)==before
+
+
+@pytest.mark.parametrize('changed',('return','stack','caller-code'))
+def test_mcr_does_not_consume_the_caller_return_stack_or_bl_bytes(controlled_library,changed):
+    m=pre_mcr(initializer(controlled_library))
+    if changed=='return':m.cpu.set_reg(14,0xDEADBEEF)
+    elif changed=='stack':m.cpu.set_reg(13,0x06004003)
+    else:m.write(0x03FC94C0,b'\0'*4)
+    before=protected(m);debug.apply(m,debug.prepare(m,debug.SITE,4))
+    expected=deepcopy(before[0]);expected['pc']=debug.SITE+4
+    assert protected(m)==(expected,*before[1:])
+
+
+@pytest.mark.parametrize('mode',sorted(debug.ARM_MODES))
+def test_exact_opcode_in_mapped_ram_accepts_valid_arm_modes_without_stack_data(controlled_library,mode):
+    m=controlled_library;pc=0x50020
+    m.memory.write_code(pc,debug.WORD.to_bytes(4,'little'))
+    m.cpu.branch(pc);m.uc.reg_write(UC_ARM_REG_CPSR,0xA0000000|mode)
+    m.cpu.set_reg(13,3);m.cpu.set_reg(14,0xDEADBEEF);m.cpu.set_reg(0,0xFFFFFFFF)
+    before=architecture(m),m.read(0x50000,0x100)
+    assert debug.recognizes(m,pc,4)
+    debug.apply(m,debug.prepare(m,pc,4))
+    expected=deepcopy(before[0]);expected['pc']=pc+4
+    assert (architecture(m),m.read(0x50000,0x100))==(expected,before[1])
+
+
+def test_normal_run_recognizes_a_ram_mcr_then_executes_the_native_bx(controlled_library,monkeypatch):
+    m=controlled_library;pc=0x50020;words=[]
+    m.memory.write_code(pc,debug.WORD.to_bytes(4,'little')+bytes.fromhex('1eff2fe1'))
+    m.memory.write_code(0x50040,bytes.fromhex('c046'))
+    m.cpu.branch(pc);m.uc.reg_write(UC_ARM_REG_CPSR,0x60000013)
+    m.cpu.set_reg(13,3);m.cpu.set_reg(14,0x50041);m.cpu.set_reg(0,0xFEDCBA98)
+    def trace(category,event,**fields):
+        if category=='debug_channel':words.append(fields['word'])
+    with monkeypatch.context() as patch:
+        patch.setattr(m,'trace',trace)
+        assert m.run(1,quantum=1)=='budget_exhausted' and m.cpu.reg(15)==pc+4
+        assert m.run(1,quantum=1)=='budget_exhausted' and m.cpu.reg(15)==0x50040
+    assert m.cpu.cpsr==0x60000033 and words==[0xFEDCBA98]
+
+
+@pytest.mark.parametrize('changed',('other-cp14','non-executable','unaligned','unmapped','thumb','width'))
+def test_recognition_never_claims_unknown_or_non_executable_instructions(controlled_library,changed):
+    from dataclasses import replace
+    m=controlled_library;pc=0x50020;width=4
+    m.memory.write_code(pc,debug.WORD.to_bytes(4,'little'))
+    m.cpu.branch(pc);m.uc.reg_write(UC_ARM_REG_CPSR,0x13)
+    if changed=='other-cp14':m.write(pc,(debug.WORD^1).to_bytes(4,'little'))
+    elif changed=='non-executable':
+        m.memory.descriptors=[replace(r,permissions='rw') if r.base<=pc<r.base+r.size else r
+                              for r in m.memory.descriptors]
+    elif changed=='unaligned':pc+=2;m.cpu.set_reg(15,pc)
+    elif changed=='unmapped':pc=0x06000000;m.cpu.set_reg(15,pc)
+    elif changed=='thumb':m.uc.reg_write(UC_ARM_REG_CPSR,0x33)
+    else:width=2
+    before=architecture(m),m.read(0x50000,0x100)
+    assert not debug.recognizes(m,pc,width)
+    with pytest.raises(Trap):debug.prepare(m,pc,width)
+    assert (architecture(m),m.read(0x50000,0x100))==before

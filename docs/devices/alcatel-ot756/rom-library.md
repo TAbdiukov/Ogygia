@@ -1,4 +1,79 @@
-# OT-756 guarded memory-import HLE
+# OT-756 memory-import HLE
+
+## Current general ABI
+
+Policy `ot756-memory-imports-general-abi-v10` makes the three understood memory
+imports available in ordinary valid contexts. This is the default when
+`rom_library_hle=true`. Application names, task IDs, original caller lists,
+allocator metadata, hash state and fixed stack frames do not authorize a
+memory operation. The shared policy overview is [HLE availability](hle-availability.md).
+Unknown imports still stop; this does not map executable code at `0x0400xxxx`.
+
+| Known imported Thumb pointer | Original copied BX | Virtual operation |
+| --- | --- | --- |
+| `0x0400E769` | `0x10E8E` | Copy `r2` bytes from `r1` to `r0`, snapshotting overlapping source content. |
+| `0x0400EC11` | `0x10E9A` | Fill `r2` bytes at `r0` with the low eight bits of the full `r1` register. |
+| `0x0400ECE1` | `0x10EA6` | Move `2*r2` bytes from `r1` to `r0`, snapshotting overlapping source content; positive extents require even pointers. |
+
+All three return virtual status `r0=0` through LR and preserve the remaining
+registers, mode, flags and banked state. Low-byte fill, generic byte-copy overlap
+and this clobber convention are explicit virtual ABI choices; the absent import
+bodies do not establish their physical implementation. Zero length performs no
+source/destination read, write or cache operation, including for unused sentinel
+pointers. Counts and multiplication must still fit the 32-bit extent.
+
+Admission retains the supported external image and initialized copied veneer,
+exact operation target/canonical bridge bytes, architectural Thumb execution in
+any valid CPU mode, executable aligned Thumb or ARM return, and an aligned
+ordinary downward stack top. SP may be the exclusive RAM end when SP-4 is
+backed; the leaf uses LR and can operate on an ordinary buffer beginning at SP.
+Return-minus-four remains a journal diagnostic, not a caller or BL proof.
+
+Positive destinations require bounded writable ordinary RAM. Sources require
+bounded readable RAM/ROM, or the existing owned idle ARRAY NOR read endpoint.
+MMIO, extent wrap, copied instruction/vector destinations, modified live import
+code, foreign pending work and active device/NOR transactions remain rejected.
+Copied initialized data is ordinary mutable data, not an executable-code
+blacklist. Preparation is re-proved before any completion effect. NOR reads use
+committed ARRAY bytes and do not issue commands, acknowledge status or advance
+time. No unknown hardware reply or application result is supplied.
+
+The component and journal field shapes are unchanged. V10 validates generic
+scalar records without reopening retired callers, frames or allocator metadata;
+only explicitly declared old configuration identities may restore under the
+shared compatibility adapter.
+
+`rom-general-abi-focused-20261021-001` ran 276 checks: **273 passed, three
+failed, zero errors/skips** (43 new general-ABI cases, 195 core and 38 bridge
+cases). Each failure was an obsolete diagnostic regex: the retained bus-write
+negative was rejected by the new earlier transaction guard. The report is
+`artifacts/shared/ot756-port/rom-general-abi-focused-20261021-001.json`, SHA-256
+`cfe76c8dbb2dae41e235dbc384abaf4620819e513b6b4861902e2f6056df5080`.
+Its global tree fingerprint changed during parallel work; all four selected
+ROM source/test hashes remained identical, recorded in the companion owned-hash
+audit (SHA-256 `4d3a5cd604705c37930311ae6dba3750b05d4ecae344ed6e3e89fb4db1d44536`).
+`rom-general-abi-migration-20261021-002` then passed **256/0/0/0** in
+108.44 console / 109.379204 host seconds: the three repaired core negatives and
+253 ancillary checks. Original native/archive positives remain; obsolete
+application-whitelist negatives now assert the general operation, while real
+memory/transaction guards and malformed service-state checks still reject.
+Two long natural-reset seed cases were explicitly deselected, not skipped or
+claimed passed. Report SHA-256:
+`4ebfbbab72f2b0b2ef7b0c45f4b360f1a50dea8264868c2c41ef7f6190719f36`.
+The global tree again changed during parallel work; the ROM component and all
+11 owned test modules remained identical throughout that selection (companion
+audit SHA-256 `108f36d8e60720e458f389698c567c3e5eecb7f90a8bbde48ca1cbdd0f618e1c`).
+The two selections provide 529 distinct passing checks after those diagnostic
+repairs, not one full regression. These are controlled ABI/native-fragment
+checks, not No-SIM, SIM insertion or Home evidence. Full regression is deferred.
+
+## Historical policies and binary evidence
+
+The following sections preserve earlier caller-scoped contracts, failed/accepted
+native boundaries and validation reports. Their caller, allocation and zero-route
+restrictions are superseded by v10 above; their original instruction and archive
+observations remain historical evidence.
+
 
 The supported external raw image is 16,777,216 bytes, SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
@@ -8,12 +83,12 @@ remains **UNKNOWN**; see the [mapping audit](mapping-blocker.md). No executable
 installed. This model-owned HLE supplies three bounded memory contracts inferred
 from original callers. Missing imported instructions do not execute.
 
-`ot756.rom_library.RomLibrary` implements policy
-`ot756-memory-imports-owned-directory-prefix-v8`. Profile setting `rom_library_hle` defaults
-to `true`; setting it to `false` restores the strict missing-target stop. The
-policy and setting form part of OT-756 state compatibility.
+The earlier v8 implementation used policy
+`ot756-memory-imports-owned-directory-prefix-v8`. Its caller and application
+restrictions below describe historical evidence, not the current v10 admission
+contract.
 
-## Contracts and binary anchors
+### Contracts and binary anchors
 
 All three contracts below are **STRONG INFERENCE — BINARY**, supported by
 independent original callers and their result consumption. Their implementation
@@ -54,7 +129,7 @@ instruction spans, hashes and source-line anchors remain in ignored
 `artifacts/devices/alcatel-ot756/hle-investigation/contracts.md` and
 `validated-callers.json`, rather than copied source excerpts in this guide.
 
-## Execution guards and limits
+### Execution guards and limits
 
 The assist intercepts only the three original copied Thumb `BX` instructions
 at `0x10E8E`, `0x10E9A` and `0x10EA6`, after their native literal loads.
@@ -104,7 +179,7 @@ passes **197 focused tests**, including all previous 176 cases and 21 cache case
 the whole native table fixture also passes on that cached tree. The larger
 original-reset run's observed-state prefix comparison is recorded in [status](status.md).
 
-## Observed continuation and remaining imports
+### Observed continuation and remaining imports
 
 The first policy admitted only ordinary RAM and original upper-ROM copy
 sources. After native LCD initialization, copied caller `0x13AAA` (raw
@@ -173,7 +248,7 @@ and register/flag preservation remain **virtual policy**. These callers overwrit
 the return value before using it, so their immediate path does not distinguish
 synthetic status zero from one; other independent callers establish zero success.
 
-## Native allocator ownership for table-copy exceptions
+### Native allocator ownership for table-copy exceptions
 
 **CONFIRMED — BINARY:** original query `0x03B7CE88` and initializer
 `0x03B7CFE8` establish a four-byte block header, shared following header, and
@@ -297,7 +372,7 @@ allocations, callback completion or cleanup. Any later endpoint needs its own
 bounded contract, guards and execution evidence; no whole-library success
 fallback is authorized by these findings.
 
-## Initial eight-byte pair-table copy
+### Initial eight-byte pair-table copy
 
 Policy `ot756-memory-imports-thumb-status-nor-array-pairtable-v5` additionally
 owns the initial zero-length byte-copy call at `0x03B74CD8`, returning to
@@ -387,7 +462,7 @@ provider/global pointer is manufactured for this native case. Those final
 fragments are not an identified whole shutdown/clear API. The controlled entries
 establish neither complete boot, scheduler dispatch, Home nor persistence.
 
-## Native hash finalizer's zero-byte tail
+### Native hash finalizer's zero-byte tail
 
 Policy `ot756-memory-imports-thumb-status-nor-array-pairtable-sha-tail-v6`
 adds one owned zero-byte call at `0x03CEEA9A`, returning to `0x03CEEA9E`.
@@ -483,7 +558,7 @@ The original update return, final digest stores, context wiping, four byte
 transforms and later RAM-code calls are separate native execution observations.
 Focused and continuation results for this policy are recorded in [status](status.md).
 
-## Two owned resource fields in copied initialized data
+### Two owned resource fields in copied initialized data
 
 Policy `ot756-memory-imports-owned-copied-data-v7` adds an owned exception
 for exactly two two-byte copies into initialized scatter data. Its focused
@@ -517,7 +592,7 @@ lease. Older policy states reject through the changed identity. See
 [copied-data evidence](copied-data.md) for mappings, consumed fields, exact
 test command/fingerprint and the remaining natural-run boundaries.
 
-## One empty directory-list prefix
+### One empty directory-list prefix
 
 Current policy `ot756-memory-imports-owned-directory-prefix-v8` adds only the
 count0 copy8 caller `0x15D26`, after native directory filtering yields `r7=0`.
@@ -551,7 +626,7 @@ fetch. No output/free is injected; M3 and IRQ-wakeup acceptance remain partial. 
 fields, uncertainty and required native observations. Historical v4–v7 results
 above retain their original fingerprints and scope.
 
-## Equivalent upper-ROM import bridges
+### Equivalent upper-ROM import bridges
 
 **CONFIRMED — binary:** the original upper-ROM bridges have three exact
 16-byte pairs: copy8 AEEF40/EA572C, fill8 AEEF50/EA5748 and move16

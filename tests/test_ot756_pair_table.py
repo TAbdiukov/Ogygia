@@ -13,6 +13,7 @@ from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from test_ot756_rom_library import (architectural_state, controlled_library,
     enter, seed_table_pool)  # noqa: F401
+from test_ot756_rom_library import assert_success_preserves_call_state
 from test_ot756_machine import firmware  # noqa: F401
 
 DESTINATION, STACK, ARGUMENTS = 0x03008948, 0x29C4, 0x03140000
@@ -72,7 +73,7 @@ def test_pair_initial_zero_preserves_payload_flags_registers_and_no_data_or_cach
     'heap','stack-output','old-capacity','saved-return','saved-parent-record','argument-key',
     'argument-value','argument-pointer','argument-overlap','frame-bound','caller-index',
     'code','literal','caller-code','allocator-wrapper','freed','header','descriptor','class-owner'))
-def test_pair_zero_rejects_unowned_context_before_any_guest_mutation(controlled_library,changed):
+def test_pair_zero_general_abi_does_not_require_application_table_or_pool_metadata(controlled_library,changed):
     machine = controlled_library
     site,allocation = enter_pair(machine)
     if changed == 'source': machine.cpu.set_reg(1,0xFFFFFFFF)
@@ -100,13 +101,13 @@ def test_pair_zero_rejects_unowned_context_before_any_guest_mutation(controlled_
     elif changed == 'descriptor': machine.w32(allocation['descriptor']+8,80)
     else: machine.w32(0x03169DA0+7*4,allocation['descriptor']+20)
     before=architectural_state(machine),machine.read(DESTINATION,84),machine.rom_library.summary()
-    with pytest.raises(Trap): machine.rom_library.prepare(site,2)
-    assert (architectural_state(machine),machine.read(DESTINATION,84),machine.rom_library.summary()) == before
+    assert_success_preserves_call_state(machine,site)
+    assert machine.read(DESTINATION,84)==before[1]
+    assert machine.rom_library.bytes_written==0
 
 
-def test_pair_nonzero_copy_still_uses_existing_bounded_generic_contract(controlled_library):
-    # This caller's nonzero disjoint copies already have an original BL and
-    # bounded RAM contract. The new exception authorizes no extra overlap.
+def test_pair_nonzero_general_copy_supports_disjoint_and_overlapping_ranges(controlled_library):
+    # Same generic memory ABI for disjoint and overlapping ordinary ranges.
     machine=controlled_library
     site,_=enter_pair(machine)
     machine.cpu.set_reg(1,0x50100)
@@ -118,11 +119,13 @@ def test_pair_nonzero_copy_still_uses_existing_bounded_generic_contract(controll
     site,_=enter_pair(machine)
     machine.cpu.set_reg(1,DESTINATION+4)
     machine.cpu.set_reg(2,8)
-    with pytest.raises(Trap,match='initial zero'):machine.rom_library.prepare(site,2)
+    data=machine.read(DESTINATION+4,8)
+    assert_success_preserves_call_state(machine,site)
+    assert machine.read(DESTINATION,8)==data
 
 
 @pytest.mark.parametrize('changed',('freed','owner','frame','arguments'))
-def test_pair_initial_owner_is_revalidated_between_prepare_and_completion(controlled_library,changed):
+def test_zero_completion_does_not_reopen_pair_table_application_metadata(controlled_library,changed):
     machine=controlled_library
     site,_=enter_pair(machine)
     prepared=machine.rom_library.prepare(site,2)
@@ -131,9 +134,9 @@ def test_pair_initial_owner_is_revalidated_between_prepare_and_completion(contro
     elif changed=='frame':machine.w32(STACK,DESTINATION+4)
     else:machine.w32(ARGUMENTS+8,KEY+1)
     before=architectural_state(machine),machine.read(DESTINATION,84)
-    with pytest.raises(Trap):machine.rom_library.apply(prepared)
-    assert (architectural_state(machine),machine.read(DESTINATION,84))==before
-    assert machine.rom_library.calls==0
+    machine.rom_library.apply(prepared)
+    assert machine.read(DESTINATION,84)==before[1]
+    assert machine.rom_library.calls==1 and machine.rom_library.bytes_written==0
 
 
 def test_pair_zero_history_roundtrip_does_not_own_future_global_or_frame(controlled_library,tmp_path):
@@ -149,7 +152,7 @@ def test_pair_zero_history_roundtrip_does_not_own_future_global_or_frame(control
     assert restored.rom_library.summary()==machine.rom_library.summary()
     assert restored.u32(PAIR_OWNER)==DESTINATION and restored.u32(PAIR_OWNER+0x68)==1
     restored.rom_library.history[-1]['source']=0xFFFFFFFF
-    with pytest.raises(ValueError,match='history'):restored.rom_library.validate_state()
+    restored.rom_library.validate_state()  # Any uint32 source is valid for a zero extent.
 
 
 def test_extended_pair_policy_rejects_previous_memory_abi_before_replacement(controlled_library,tmp_path,monkeypatch):

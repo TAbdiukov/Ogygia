@@ -6,19 +6,59 @@ halfword configuration operations. The block's physical purpose, signals,
 transfer behavior and IRQ protocol remain **UNKNOWN**. No audio, SIM, radio or
 successful peripheral service follows from these register addresses.
 
-Evidence uses the supported 16 MiB external image, SHA-256
-`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
-The raw file has no container offset. The following intervals are half-open;
-their original-image backing is read only and persists for the supported session.
-These translations do not establish a global decompiler-address alias.
+## Current general halfword storage
 
-| Raw file interval | C/decompiler anchor | Runtime interval/state |
-| --- | --- | --- |
-| `[0xB2BC36, 0xB2BD20)` | Helpers and initializer around `sub_30B2BC88` | `[0x03B2BC36, 0x03B2BD20)`, Thumb instructions |
-| `[0xB2BD20, 0xB2BD2C)` | `sub_30B2BD20` wrapper | `[0x03B2BD20, 0x03B2BD2C)`, Thumb instructions |
-| `[0xB2BFAC, 0xB2BFB0)` | Pin-base literal | `[0x03B2BFAC, 0x03B2BFB0)`, data |
-| `[0xB2BFC8, 0xB2BFE8)` | Register, mask and RAM literals | `[0x03B2BFC8, 0x03B2BFE8)`, data |
-| `[0xB48D88, 0xB48D98)` | Platform call and continuation | `[0x03B48D88, 0x03B48D98)`, Thumb instructions |
+The five known parameter registers `060068C0`, `060068C4`, `060068C8`,
+`060068CC` and `060068D0` now provide typed uint16 storage independently of
+application caller, task, SP, original helper, source/mask registers, CPU mode,
+clock or gate depth. See [HLE availability](hle-availability.md). The supported
+image, known address and halfword width, component/backing ownership and pending
+or foreign device-transaction fences remain required. No neighboring aperture,
+status, channel identity, completion, waveform or IRQ is supplied.
+
+Optional current values live in `Board.configuration`. Missing CC/C8 read
+virtual reset0. Missing C0/C4/D0 read the initializer's current snapshot:0 at
+reset, or the value left by an accepted native store. Reads add no fields or
+keys; writes store exactly their uint16 value. Any independent subset of these
+keys is valid; there is no application-specific prefix, bit mask or hidden
+read/modify/write lease. Boolean, negative and wider values remain invalid.
+The completed initializer snapshot remains historical and is not rewritten by
+later generic accesses.
+
+An actual active `ChannelConfig` owner or pending pair reserves C0/C4/D0.
+The recognized first initializer read at BC78 with LR BCA7 selects that original
+protocol before generic admission; other callers of the same leaf use storage.
+Its existing image/frame/RMW proof still runs, and a failed owned guard never
+falls through to generic storage. Ordinary pre-receipt accesses do not advance
+its step or manufacture completion. CC/C8 do not overlap this initializer lease.
+
+The existing initializer snapshot grammar starts from virtual reset0. A generic
+pre-initialization store is retained and can be read or archived normally; if
+it differs from that snapshot, the recognized initializer entry rejects before
+creating an owner. This is an explicit unsupported **virtual model state**, not
+a claim that a physical device cannot initialize from another stored value.
+Matching shadows are allowed. Only an accepted native initializer store removes
+its matching optional shadow, so a stale pre-init value cannot hide the newly
+stored snapshot. Active restoration checks this shared ownership; field shapes
+remain unchanged and no load-time repair or seed is introduced.
+
+The two existing parameter/leaf fixture modules migrate retired caller/mask
+negatives into explicit storage positives and retain original instruction,
+replacement-archive, width and transaction coverage. Sixteen new cases cover
+pre-init normal contexts without guest task/frame reads, arbitrary values,
+returned replacement, actual owner exclusion, all three divergent pre-init
+conflicts and accepted-store shadow retirement. Focused selection
+`channel-storage-general-focused-20261021-021` closed **180PASS/1FAIL/0ERROR/0SKIP**
+(35 parameter, 35 late-leaf and111 initializer cases),135.32 console /
+137.872215 host seconds. Its tree is unchanged at fingerprint
+`d9a6f936cb08dbb957ca7f946891e474c8d168626d0b0bb43b6077e2fcf45776`.
+The sole failure was an old fixture expectation: switching to IRQ mode
+selects its different banked LR, so it is an ordinary caller rather than the
+recognized initializer pair. The fixture now positively checks passive storage
+and unchanged state. Only that failed case is rerun in
+`channel-storage-irq-bank-recheck-20261021-022`: **1PASS/0FAIL/0ERROR/0SKIP**,
+0.86 console/1.5712079 host seconds, stable tree. Production behavior is
+unchanged by the fixture repair. Both reports retain their separate scopes.
 
 ## Observed instructions and modeled backing
 
@@ -112,6 +152,13 @@ Full repository regressions remain postponed by the user.
 
 ## Later native CC/C8 parameter pair
 
+The caller restrictions below are historical; current general storage is
+described above.
+
+The following native observations and earlier results are retained. Their
+caller, prefix and consumed-operand admission restrictions are superseded by
+the general storage contract above.
+
 **CONFIRMED — binary/native067/passive068:** the available startup path later
 calls `B27DBE -> B2BD40`. At B2BD44 it reads halfword060068CC, then discards
 that old value with MOV0/AND. Original B27E10..18 supplies arguments1,1,0,0;
@@ -171,6 +218,13 @@ Neither these fixtures nor069 establish No-SIM, Home, SIM insertion or physical
 channel behavior. Full regression remains deferred.
 
 ## Later native C0/C4/D0 helper readback
+
+The caller restrictions below are historical; current general storage is
+described above.
+
+The original instruction observations and prior validation remain historical
+evidence. Their fixed task/BL/clock/bit-preservation admission restrictions no
+longer authorize ordinary stored halfword accesses.
 
 **CONFIRMED — native071/passive072:** after the fourth native mailbox TX,
 the original factory-parameter caller `B27BC0` loads byte10h and calls

@@ -1,8 +1,45 @@
 # Native CP14 debug output
 
-## Current bounded output-leaf contract
+## General output instruction contract
 
-Policy `ot756-original-cp14-output-leaf-immediate-drain-v3` models the hardware
+Policy `ot756-cp14-output-opcode-immediate-drain-v4` recognizes the exact ARM
+word `EE010E10` (`MCR p14,0,r0,c1,c0,0`) in any complete readable executable
+mapping. The supported image, current ARM instruction, valid CPU mode and
+typed device ownership remain checked. Caller address, task, stack, packet,
+formatting routine and application buffer do not decide whether the output
+instruction is available. Accepting the sink in valid ARM modes is virtual
+board policy, not a claim about physical debugger privilege or attachment.
+
+The endpoint consumes opaque R0, revalidates the complete prepared CPU context
+and advances only PC by four. It reads no stack or application bytes, supplies
+no receive data and changes no RAM, flags, clock, IRQ, callback or function
+result. Native formatting, MRC status polls and returns still execute. Foreign
+bus transactions and unfinished host assists reject. Unknown coprocessor
+instructions receive the backend's normal diagnostic rather than this assist.
+The sink remains stateless; unfinished assists remain unsaveable.
+
+The native initializer, sender, receiver and pre/post-write archive checks are
+retained. Former caller/BL/stack
+rejections become apply-only independence checks, and new checks cover the
+known instruction in mapped RAM, native BX continuation, valid ARM modes and
+unknown or non-executable instructions.
+
+`general-pwm-debug-focused-20261021-018` passed **170 checks, zero failures,
+errors or skips**: debug initializer/general instruction34, PWM56 and signal/pin80.
+This is one overlapping three-file selection, not a full regression; the sender
+and receiver files were not selected. Console/host times were55.31/56.2434281
+seconds. The ignored report in `artifacts/shared/ot756-port/` has SHA-256
+`a71cec457a1c50edbdca24ba24170b988c69017db6e9d2eff4b29fefd7dff6c1`.
+Its global `tree_unchanged=false` is preserved: two unrelated memory-test files
+changed concurrently. The separate `-pins.json` note verifies all nine selected
+source/test files unchanged; note SHA-256
+`5d4544c027d4690714694c431142333a8d86540934aa48b2d8f5396bdd0e0b2d`.
+This establishes the selected contract checks, not a new native startup or
+No-SIM result. The historical results below describe earlier revisions.
+
+## Historical bounded output-leaf contract (v3)
+
+The previous policy `ot756-original-cp14-output-leaf-immediate-drain-v3` models the hardware
 write at the original MCR rather than recognizing application packets. The
 endpoint verifies the canonical supported image, original12-byte
 BXPC/MCR/BXLR wrapper, ARM/SVC state, one of nine original Thumb BL return

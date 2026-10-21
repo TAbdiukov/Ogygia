@@ -131,8 +131,10 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
 def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
     machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
     assert current['profile']['virtual_external_port'] is False
-    assert len(configs)==11 and len({_json(c) for c in configs})==11
-    preceding=dict(current);preceding.update(state._MAILBOX_CURRENT_POLICIES)
+    assert len(configs)==12 and len({_json(c) for c in configs})==12
+    previous=dict(current);previous.update(state._PRE_GENERAL_POLICIES)
+    assert configs[-1]==previous
+    preceding=dict(previous);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
     precard=dict(preceding);del precard['card_channel_config_policy']
     old_precard=dict(precard);old_precard.update(state._MAILBOX_OLD_POLICIES)
@@ -142,10 +144,10 @@ def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(control
     # separately admits each historical profile that omitted the False option.
     # It does not combine policies or enable an available device on restore.
     omitted=[]
-    for composition in (current,*declared):
+    for composition in (previous,*declared):
         candidate=deepcopy(composition)
         assert candidate['profile'].pop('virtual_external_port') is False
         assert 'external_link_policy' not in candidate
         omitted.append(candidate)
-    assert configs==(*declared,*omitted)
+    assert configs==(*declared,*omitted,previous)
     assert current==state.configuration(machine)

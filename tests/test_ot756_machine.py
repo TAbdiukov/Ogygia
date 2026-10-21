@@ -67,14 +67,14 @@ def test_strict_board_preserves_width_and_never_uses_write_as_ready():
 
     owner = SimpleNamespace(context=lambda: dict(pc=0x1234, state='ARM', mode=19),
                             trace=lambda *args, **kwargs: None, profile=OT756Profile(),
-                            cpu=SimpleNamespace(reg=cpu_register))
+                            cpu=SimpleNamespace(reg=cpu_register), firmware=SimpleNamespace(sha256=IMAGE_SHA256))
     board = Board(owner)
     mailbox_before = board.dsp_mailbox.summary()
     board.write(0x06002000, 2, 0x8400)
     assert board.configuration[0x06002000] == 0x8400
-    with pytest.raises(Trap, match='read.*width=2'):
-        board.read(0x06002000, 2)
-    with pytest.raises(Trap, match='write.*width=4'):
+    assert board.read(0x06002000, 2) == 0x8400
+    assert board.timers.elapsed_ticks == 0 and board.interrupts.causes == 0
+    with pytest.raises(Trap, match='configuration storage.*width=4'):
         board.write(0x06002000, 4, 0x8400)
     for address in (0x06000000, 0x06003800, 0x0600FFFF):
         with pytest.raises(Trap):

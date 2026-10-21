@@ -11,6 +11,7 @@ from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from test_ot756_rom_library import (architectural_state, controlled_library,
     enter, seed_table_pool)  # noqa: F401
+from test_ot756_rom_library import assert_success_preserves_call_state
 from test_ot756_machine import firmware  # noqa: F401
 
 
@@ -136,7 +137,7 @@ def test_exact_four_native_records_and_relocated_frame_return_zero_without_paylo
     'history-type', 'history-calls', 'history-bytes',
     'update-code', 'hash-code', 'finalizer-code', 'material-code',
     'loader-code', 'literal', 'copied-code', 'wrong-mode', 'frame-bound', 'foreign-transaction'))
-def test_unproved_hash_context_rejects_before_cpu_payload_or_counters_change(controlled_library, changed):
+def test_zero_hash_tail_uses_general_abi_and_retains_own_state_and_transaction_guards(controlled_library, changed):
     machine = controlled_library
     site, allocations = enter_tail(machine)
     register_changes = {'source': (1, STACK+0x21), 'source-zero': (1, 0),
@@ -189,9 +190,20 @@ def test_unproved_hash_context_rejects_before_cpu_payload_or_counters_change(con
             'loader-code': 0x03CD7570, 'literal': 0x03CD7750,
             'copied-code': 0x10E8C}[changed]
         machine.memory.write_code(address, bytes([machine.read(address, 1)[0] ^ 1]))
-    before = protected(machine)
-    with pytest.raises(Trap): machine.rom_library.prepare(site, 2)
-    assert protected(machine) == before
+    if changed=='wrong-mode':
+        machine.cpu.set_reg(13,STACK);machine.cpu.set_reg(14,CALLER+5)
+    before=protected(machine)
+    if changed in ('copied-code','foreign-transaction'):
+        with pytest.raises(Trap):machine.rom_library.prepare(site,2)
+        assert protected(machine)==before
+    elif changed in ('history-missing','history-type','history-calls','history-bytes'):
+        # Malformed service accounting still fails the service's state validator.
+        with pytest.raises(ValueError):machine.rom_library.validate_state()
+        assert protected(machine)==before
+    else:
+        assert_success_preserves_call_state(machine,site)
+        after=protected(machine)
+        assert after[1:4]==before[1:4] and after[5:]==before[5:]
 
 
 def test_unconsumed_record_padding_and_saved_caller_scratch_are_not_import_abi(controlled_library):
@@ -227,7 +239,7 @@ def test_exact_causal_suffix_composes_with_aged_bounded_import_history(controlle
 
 
 @pytest.mark.parametrize('changed', ('frame', 'allocation', 'history', 'context', 'code'))
-def test_prepare_apply_rechecks_live_finalizer_lease(controlled_library, changed):
+def test_zero_completion_does_not_reopen_finalizer_or_causal_history_metadata(controlled_library, changed):
     machine = controlled_library
     site, unused = enter_tail(machine)
     prepared = machine.rom_library.prepare(site, 2)
@@ -237,8 +249,14 @@ def test_prepare_apply_rechecks_live_finalizer_lease(controlled_library, changed
     elif changed == 'context': machine.w32(STACK+0x94, 0)
     else: machine.memory.write_code(0x03CEEAA0, b'\0\0')
     before = protected(machine)
-    with pytest.raises(Trap): machine.rom_library.apply(prepared)
-    assert protected(machine) == before
+    if changed=='history':
+        with pytest.raises(ValueError):machine.rom_library.validate_state()
+        assert protected(machine)==before
+    else:
+        machine.rom_library.apply(prepared)
+        after=protected(machine)
+        assert after[1:4]==before[1:4] and after[5:]==before[5:]
+        assert machine.rom_library.bytes_written==72
 
 
 def test_zero_tail_history_restores_before_and_after_return_without_owning_reused_frames(controlled_library, tmp_path):
@@ -265,14 +283,17 @@ def test_zero_tail_history_restores_before_and_after_return_without_owning_reuse
 
 @pytest.mark.parametrize('field,value', (('source', 0), ('destination', 0),
     ('count', False), ('caller', CALLER+2), ('operation', 'move16')))
-def test_retired_zero_history_rejects_forged_shape_without_guest_memory_reads(controlled_library, monkeypatch, field, value):
+def test_retired_zero_history_accepts_generic_pointers_and_rejects_malformed_scalars(controlled_library, monkeypatch, field, value):
     machine = controlled_library
     site, unused = enter_tail(machine)
     machine.rom_library.apply(machine.rom_library.prepare(site, 2))
     machine.rom_library.history[-1][field] = value
     def forbidden(*args, **kwargs): pytest.fail('historical record reread expired guest memory')
     monkeypatch.setattr(machine, 'read', forbidden)
-    with pytest.raises(ValueError): machine.rom_library.validate_state()
+    if field in ('source','destination','operation'):
+        machine.rom_library.validate_state()
+    else:
+        with pytest.raises(ValueError):machine.rom_library.validate_state()
 
 
 def test_previous_memory_policy_is_rejected_before_constructing_replacement(controlled_library, tmp_path, monkeypatch):

@@ -61,15 +61,17 @@ def test_only_the_joint_old_policy_pair_is_an_identity_variant():
     m=SimpleNamespace(profile=OT756Profile(),firmware=SimpleNamespace(sha256='a'*64),
                       cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     current=state.configuration(m);legacy=state.configuration_variants(m)
-    assert len(legacy)==11
+    assert len(legacy)==12
+    previous=dict(current);previous.update(state._PRE_GENERAL_POLICIES)
+    assert legacy[-1]==previous
     assert all(c['profile']['virtual_external_port'] is False for c in legacy[:5])
     omitted=[]
-    for c in (current,*legacy[:5]):
+    for c in (previous,*legacy[:5]):
         historical=deepcopy(c)
         assert historical['profile'].pop('virtual_external_port') is False
         omitted.append(historical)
-    assert legacy[5:]==tuple(omitted)
-    preceding=dict(current);preceding.update(state._MAILBOX_CURRENT_POLICIES)
+    assert legacy[5:11]==tuple(omitted)
+    preceding=dict(previous);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     assert legacy[4]==preceding
     old_four=dict(preceding);old_four['card_channel_config_policy']='ot756-native-card-channel-stored-bank-v1'
     assert legacy[3]==old_four
@@ -77,7 +79,7 @@ def test_only_the_joint_old_policy_pair_is_an_identity_variant():
     assert legacy[1]==pre_card
     old_pre_card=dict(pre_card);old_pre_card.update(state._MAILBOX_OLD_POLICIES)
     assert legacy[2]==old_pre_card
-    assert {k:v for k,v in current.items() if k not in state._MAILBOX_OLD_POLICIES}=={
+    assert {k:v for k,v in previous.items() if k not in state._MAILBOX_OLD_POLICIES}=={
         k:v for k,v in legacy[0].items() if k not in state._MAILBOX_OLD_POLICIES}
     expected=_identity(m,state)
     old=dict(expected,configuration_sha256=sha256(_json(legacy[0])).hexdigest())

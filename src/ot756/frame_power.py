@@ -38,7 +38,11 @@ class Source1PowerCommand:
         self.receipt = None
 
     def owns_site(self, address):
-        return type(address) is int and address == BASE and self.machine.context()['pc'] == WRITE
+        from .frame_clock import Source1PeriodicClock
+        clock=getattr(self.machine.board,'frame_clock',None)
+        return (type(address) is int and address==BASE and self.machine.context()['pc']==WRITE
+                and type(clock) is Source1PeriodicClock and clock.machine is self.machine
+                and clock.phase in ('ack-pending','ack-ready') and clock.handler is not None)
 
     def _fail(self, reason):
         raise Trap(f'OT756 source1 command80: {reason}; {self.machine.context()}')

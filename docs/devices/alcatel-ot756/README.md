@@ -2,6 +2,16 @@
 
 ## Status and scope
 
+Known HLE services now follow the [general availability rule](hle-availability.md):
+ordinary new callers use the understood service without application-specific
+allowlists. Memory imports, passive counter fields, stored configuration, PWM
+and CP14 output have been generalized; unsafe memory/protocol use still rejects.
+Normal saved continuation080 passes the two later task2000 header stops and
+the new power command20, then reaches another mailbox caller restriction. Its
+whole result is FAIL1, with the logo unchanged;
+No-SIM and insertion remain unobserved. Selected checks and remaining migration
+limits are recorded in the availability guide.
+
 This is an **incomplete instruction-level bring-up**. Original reset,
 scatterload, native allocation/resource work, initialized task entry and
 scheduler dispatch execute on the shared ARM/Thumb engine. The scoped M3
@@ -68,7 +78,7 @@ unfinished; full regression remains deferred.
 
 The historical optional mailbox run completes both native
 transmissions, including012B/027C and the native ACK. The [common CP14 output
-endpoint](debug-channel.md#current-bounded-output-leaf-contract) has67 selected
+endpoint](debug-channel.md#historical-bounded-output-leaf-contract-v3) has67 selected
 passes; the [card-channel prefix](card-channel.md) has68. Historical restored005
 executes the prefix/delay/return, then stops at the next C300 write:
 `03BB9A26`, halfwordA352 to `0600C300`. No-SIM and SIM insertion are unfinished.

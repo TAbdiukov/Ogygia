@@ -11,6 +11,7 @@ from ot756 import rom_library as library_module
 from ot756 import state as state_module
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
+from test_ot756_rom_library import assert_success_preserves_call_state
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import (
     architectural_state, controlled_library, enter, seed_table_pool,
@@ -108,7 +109,7 @@ def test_owned_zero_prefix_reads_metadata_only_and_preserves_all_payload_and_cpu
     'frame-in-payload', 'output-in-payload', 'wrong-mode', 'copied-body',
     'caller-body', 'caller-veneer', 'unknown-zero-caller',
 ))
-def test_unowned_zero_prefix_rejects_without_cpu_payload_counter_or_nor_mutation(controlled_library, changed):
+def test_zero_prefix_needs_thumb_abi_but_no_directory_or_allocator_context(controlled_library, changed):
     machine = controlled_library
     if changed == 'same-allocation':
         fixture = seed_prefix(machine, destination=DEFAULT_SOURCE)
@@ -144,9 +145,14 @@ def test_unowned_zero_prefix_rejects_without_cpu_payload_counter_or_nor_mutation
         machine.memory.write_code(address, b'\0\0')
     elif changed == 'unknown-zero-caller': machine.cpu.set_reg(14, CALLER + 7)
     before = protected(machine, fixture)
-    with pytest.raises(Trap):
-        machine.rom_library.prepare(fixture['site'], 2)
-    assert protected(machine, fixture) == before
+    if changed=='wrong-mode':
+        with pytest.raises(Trap):machine.rom_library.prepare(fixture['site'],2)
+        assert protected(machine,fixture)==before
+    else:
+        assert_success_preserves_call_state(machine,fixture['site'])
+        after=protected(machine,fixture)
+        assert after[1:6]==before[1:6] and after[7:]==before[7:]
+        assert machine.rom_library.bytes_written==0
 
 
 def test_foreign_mmio_lease_rejects_before_directory_metadata_reads(controlled_library, monkeypatch):
@@ -167,7 +173,7 @@ def test_foreign_mmio_lease_rejects_before_directory_metadata_reads(controlled_l
 
 
 @pytest.mark.parametrize('changed', ('source-freed', 'destination-freed', 'frame', 'cpu'))
-def test_live_prefix_ownership_is_rechecked_before_completion(controlled_library, changed):
+def test_zero_completion_rechecks_cpu_but_not_unused_application_metadata(controlled_library, changed):
     machine = controlled_library
     fixture = seed_prefix(machine)
     prepared = machine.rom_library.prepare(fixture['site'], 2)
@@ -177,9 +183,14 @@ def test_live_prefix_ownership_is_rechecked_before_completion(controlled_library
     elif changed == 'frame': machine.w32(fixture['sp'] + 0x50, DEFAULT_DESTINATION + 4)
     else: machine.cpu.set_reg(7, 1)
     before = protected(machine, fixture)
-    with pytest.raises(Trap):
+    if changed=='cpu':
+        with pytest.raises(Trap):machine.rom_library.apply(prepared)
+        assert protected(machine,fixture)==before
+    else:
         machine.rom_library.apply(prepared)
-    assert protected(machine, fixture) == before
+        after=protected(machine,fixture)
+        assert after[1:6]==before[1:6] and after[7:]==before[7:]
+        assert machine.rom_library.bytes_written==0
 
 
 def test_original_zero_prefix_bl_reaches_its_real_return_before_source_free(controlled_library):
@@ -212,7 +223,7 @@ def test_original_zero_prefix_bl_reaches_its_real_return_before_source_free(cont
     ('caller', CALLER + 4), ('destination', DEFAULT_DESTINATION + 1),
     ('source', 0x06000000), ('status', False), ('count', 0.0), ('return_address', CALLER + 8),
 ))
-def test_retired_zero_prefix_history_rejects_forged_scalar_shapes_without_live_reads(
+def test_retired_zero_prefix_validates_generic_scalars_without_pointer_or_context_reads(
         controlled_library, monkeypatch, field, value):
     machine = controlled_library
     fixture = seed_prefix(machine)
@@ -221,8 +232,10 @@ def test_retired_zero_prefix_history_rejects_forged_scalar_shapes_without_live_r
     machine.rom_library.history = deque((record,), maxlen=32)
     def forbidden(*args): pytest.fail('retired prefix history read live guest memory')
     monkeypatch.setattr(machine, 'read', forbidden)
-    with pytest.raises(ValueError):
-        machine.rom_library.validate_state()
+    if field in ('destination','source'):
+        machine.rom_library.validate_state()  # Zero extents never dereference either pointer.
+    else:
+        with pytest.raises(ValueError):machine.rom_library.validate_state()
 
 
 def test_prefix_state_restores_live_boundary_then_allows_retired_memory_reuse(controlled_library, tmp_path):

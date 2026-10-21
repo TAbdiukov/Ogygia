@@ -17,6 +17,7 @@ from ot756 import task1002_hash_tail as material_module
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from test_ot756_rom_library import architectural_state, controlled_library, enter  # noqa: F401
+from test_ot756_rom_library import assert_success_preserves_call_state
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_flash_execute import until
 
@@ -95,7 +96,7 @@ def test_owned_zero_completes_only_existing_abi_without_memory_cache_nor_or_time
 
 @pytest.mark.parametrize('changed',('task','public-return','encoded-length','material',
     'history-type','foreign-lease','copy-thunk','context'))
-def test_disjoint_context_rejects_without_partial_guest_or_accounting_changes(controlled_library,changed):
+def test_zero_material_tail_ignores_application_context_but_keeps_real_service_guards(controlled_library,changed):
     machine=seed_tail(controlled_library)
     if changed=='task':machine.w32(0x2D30,TCB+0x40)
     elif changed=='public-return':machine.w32(S+0xC4,0x03CD6837)
@@ -106,8 +107,16 @@ def test_disjoint_context_rejects_without_partial_guest_or_accounting_changes(co
     elif changed=='copy-thunk':machine.memory.write_code(0x10E8C,b'\0\0')
     else:machine.cpu.set_reg(5,CONTEXT+4)
     before=protected(machine)
-    with pytest.raises(Trap):machine.rom_library.prepare(SITE,2)
-    assert protected(machine)==before
+    if changed in ('foreign-lease','copy-thunk'):
+        with pytest.raises(Trap):machine.rom_library.prepare(SITE,2)
+        assert protected(machine)==before
+    elif changed=='history-type':
+        with pytest.raises(ValueError):machine.rom_library.validate_state()
+        assert protected(machine)==before
+    else:
+        assert_success_preserves_call_state(machine,SITE)
+        after=protected(machine)
+        assert after[1:4]==before[1:4] and after[5:]==before[5:]
 
 
 def test_sparse_ownership_never_reads_digest_words_retired_compressor_or_stack_padding(
@@ -130,13 +139,15 @@ def test_sparse_ownership_never_reads_digest_words_retired_compressor_or_stack_p
 
 
 @pytest.mark.parametrize('changed',('frame','block'))
-def test_apply_rechecks_active_owner_before_noop_accounting(controlled_library,changed):
+def test_zero_completion_does_not_reopen_task_or_hash_block_metadata(controlled_library,changed):
     machine=seed_tail(controlled_library); prepared=machine.rom_library.prepare(SITE,2)
     if changed=='frame':machine.w32(S+0x2C,0x03CD6FFF)
     else:machine.write(BLOCK,b'!')
     before=protected(machine)
-    with pytest.raises(Trap):machine.rom_library.apply(prepared)
-    assert protected(machine)==before
+    machine.rom_library.apply(prepared)
+    after=protected(machine)
+    assert after[1:4]==before[1:4] and after[5:]==before[5:]
+    assert machine.rom_library.bytes_written==72
 
 
 def test_completed_scalar_history_survives_expired_object_stack_and_task(controlled_library,monkeypatch):

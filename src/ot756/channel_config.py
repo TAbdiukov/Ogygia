@@ -142,6 +142,13 @@ class ChannelConfig:
     def _old(self,address):
         if address==CONTROL:
             return self.machine.board.external_port.channel_control(self)
+        if address in (C0,C4,D0):
+            backing=getattr(self.machine.board,'configuration',None)
+            if type(backing) is not dict:self._fail('invalid current register storage')
+            for register in (C0,C4,D0):
+                current=backing.get(register,self.configuration[register])
+                if type(current) is not int or current!=self.configuration[register]:
+                    self._fail('pre-initializer current storage differs from the modeled reset snapshot')
         return self.configuration[address]
 
     def read(self,address,width):
@@ -167,9 +174,13 @@ class ChannelConfig:
             self._fail('store does not match its owned native RMW/read/source')
         if address==CONTROL:
             self.machine.board.external_port.channel_control(self,value=value)
-        elif self.configuration[address]!=pending['old']:
+        elif type(self.configuration[address]) is not int or self._old(address)!=pending['old']:
             self._fail('stored configuration changed during native RMW')
-        else:self.configuration[address]=value
+        else:
+            self.configuration[address]=value
+            # A prior generic current value must not shadow this accepted store.
+            # The actual store alone changes this transaction's backing.
+            if address in (C0,C4,D0):self.machine.board.configuration.pop(address,None)
         self.pending=None
         self.step+=1
         if self.step==9:
@@ -202,6 +213,11 @@ class ChannelConfig:
                 raise ValueError('Invalid OT756 retired channel configuration lease')
             return
         if self.retired_sp is not None:raise ValueError('Unfinished OT756 configuration has retired owner')
+        if self.owner is not None and any(
+                type(self.machine.board.configuration.get(a,self.configuration[a])) is not int
+                or self.machine.board.configuration.get(a,self.configuration[a])!=self.configuration[a]
+                for a in (C0,C4,D0)):
+            raise ValueError('Invalid OT756 active initializer/current-storage ownership')
         if self.owner is None:
             if self.step!=0 or self.pending is not None:raise ValueError('Missing OT756 configuration owner')
             return

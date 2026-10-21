@@ -36,12 +36,23 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. Original link upload/IRQ/mode waits, ready6/RX2, card reset/timeout, CC/C8 and later C0 stores execute. Native075 handles the in-flight reservation, independently publishes/ACKs035E and0243, then stops at another native task-header caller, PC1565C/SP314F9B8. [Mailbox](dsp-mailbox.md#committed-tx-prefix-and-native0243) records the protocol and limits. No-SIM/Home and insertion remain unobserved. |
+| M4 | PARTIAL | Native logo remains the latest display result. Original link upload/IRQ/mode waits, ready6/RX2, card reset/timeout, CC/C8 and later C0 stores execute. Native075 handles the in-flight reservation, independently publishes/ACKs035E and0243, previously stopped at another native task-header caller; generalized counter reads now pass both later task2000 constructors in079. 080 then executes command20 and stops at the mailbox's older deadline8 callback restriction for a native013A transfer. [Mailbox](dsp-mailbox.md#committed-tx-prefix-and-native0243) records the protocol and limits. No-SIM/Home and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
 | M9 | NOT_RUN | No-SIM and SIM insertion are current targets; OT756 SIM transport remains unavailable pending its own native proof. Audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+
+## General service availability
+
+The [availability change](hle-availability.md) replaces caller catalogs for
+known memory imports, passive counter fields, stored board/PWM fields and the
+understood CP14 output instruction. The exact previous-core save-state identity
+loads without guest changes. Selected validation and historical failures are
+recorded separately; full regression remains deferred. Native080 passes the
+two task2000 header stops and BASE command20, then reaches native013A mailbox
+TX at03B5D1FE/LR03CD22E5/SP3C270,38183Q/12689899 entries/598 IRQs. Result FAIL1; the logo is unchanged. No-SIM/Home and
+SIM insertion remain unobserved. Older continuation results below are history.
 
 ## Latest saved continuation
 

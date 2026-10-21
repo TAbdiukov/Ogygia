@@ -42,10 +42,13 @@ def test_strict_revision_policy_diagnoses_unknown_factory_input():
 
 @pytest.mark.parametrize('options,width', [({'pc': 0x03B4A7B0}, 2), ({'mode': 0x12}, 2),
     ({'state': 'ARM'}, 2), ({'identity': '0'*64}, 2), ({'modified': True}, 2), ({}, 1), ({}, 4)])
-def test_unknown_revision_context_never_returns_a_candidate(options, width):
+def test_revision_service_is_caller_independent_but_width_and_image_are_bounded(options, width):
     board = Board(owner(0x20C3, **options))
-    with pytest.raises(Trap, match='unsupported revision-identity context'):
-        board.read(0x0600403C, width)
+    if width != 2 or 'identity' in options:
+        with pytest.raises(Trap, match='configuration storage'):board.read(0x0600403C, width)
+    else:
+        assert board.read(0x0600403C, width) == 0x20C3
+        assert board.interrupts.causes == 0 and board.timers.elapsed_ticks == 0
 
 
 @pytest.mark.parametrize('value', [True, False, 0, 1, 0xFFFF, '0x20C3', 8387.0])

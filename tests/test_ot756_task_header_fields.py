@@ -59,7 +59,7 @@ def test_original_h38_retry_uses_new_epoch_without_endpoint_clock_effect(control
 
 
 @pytest.mark.parametrize('changed',('width','return','task','irq','lease'))
-def test_header_query_rejects_wrong_owner_without_mutation(controlled_library,changed):
+def test_header_query_preserves_passive_input_across_ordinary_contexts(controlled_library,changed):
     m=query(controlled_library);until(m,0x1565C,quantum=1000);width=2
     if changed=='width':width=4
     elif changed=='return':m.w32(fields.SP+0x2C,0x1C24D)
@@ -67,5 +67,8 @@ def test_header_query_rejects_wrong_owner_without_mutation(controlled_library,ch
     elif changed=='irq':m.write(0x2D35,b'\1')
     else:m.device_transaction=(m.board,fields.H38,fields.H38+2)
     before=export_context(m.cpu.save(),m.cpu),m.read(PACKET,0x12),m.board.interrupts.snapshot(),m.board.timers.elapsed_ticks
-    with pytest.raises(Trap):fields.read(m,fields.H38,width)
+    if changed in ('width','lease'):
+        with pytest.raises(Trap):fields.read(m,fields.H38,width)
+    else:
+        assert fields.read(m,fields.H38,width)==((406%13)|(((406//13)&1)<<4)|(((406//13)&7)<<8))
     assert (export_context(m.cpu.save(),m.cpu),m.read(PACKET,0x12),m.board.interrupts.snapshot(),m.board.timers.elapsed_ticks)==before

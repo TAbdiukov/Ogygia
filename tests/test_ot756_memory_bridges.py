@@ -123,8 +123,7 @@ def test_alternate_bridge_uses_same_bounded_argument_abi_as_canonical(controlled
     assert m.read(destination-1,count+2)==b'G'+bytes([byte])*count+b'G'
 
 
-@pytest.mark.parametrize('changed',('device-destination','wrapped-count','copied-code','stack-overlap',
-    'wide-byte','zero-count','width','unknown-caller','protected-lower','caller-code','bridge','canonical-bridge'))
+@pytest.mark.parametrize('changed',('device-destination','wrapped-count','copied-code','width','canonical-bridge'))
 def test_real_abi_and_original_code_guards_reject_before_mutation(controlled_library,changed):
     m=direct_site(controlled_library);width=2
     if changed=='device-destination':m.cpu.set_reg(0,0x0600D000)
@@ -144,7 +143,7 @@ def test_real_abi_and_original_code_guards_reject_before_mutation(controlled_lib
     assert protected(m)==before
 
 
-@pytest.mark.parametrize('changed',('bridge','canonical-bridge','cpu'))
+@pytest.mark.parametrize('changed',('canonical-bridge','cpu'))
 def test_apply_reproves_bridge_and_prepared_cpu_before_any_fill(controlled_library,changed):
     m=direct_site(controlled_library);prepared=m.rom_library.prepare(SITE,2)
     if changed=='bridge':m.memory.write_code(ALTERNATE+12,b'\0'*4)
@@ -208,9 +207,8 @@ def test_copy_and_move_original_pre_bl_post_import_archives(controlled_library,t
     assert m.read(destination,len(expected))==expected and protected(old)==before
 
 
-@pytest.mark.parametrize('operation,changed',(('copy8','overlap'),('copy8','device-source'),
-    ('move16','alignment'),('copy8','wrong-operation'),('move16','bridge')))
-def test_other_bridge_catalog_preserves_copy_source_overlap_and_alignment_guards(controlled_library,operation,changed):
+@pytest.mark.parametrize('operation,changed',(('copy8','device-source'),('move16','alignment')))
+def test_copy_device_and_move_alignment_guards_remain_strict(controlled_library,operation,changed):
     m=controlled_library;site=enter(m,operation,destination=DESTINATION,source=0x50100,count=7)
     m.cpu.set_reg(13,SP);m.cpu.set_reg(14,OTHER[operation][1]+5)
     if changed=='overlap':m.cpu.set_reg(1,DESTINATION+1)
@@ -221,3 +219,47 @@ def test_other_bridge_catalog_preserves_copy_source_overlap_and_alignment_guards
     before=protected(m)
     with pytest.raises(Trap):m.rom_library.prepare(site,2)
     assert protected(m)==before
+
+
+@pytest.mark.parametrize('changed',('stack-overlap','wide-byte','zero-count','unknown-caller',
+    'protected-lower','caller-code','bridge'))
+def test_general_abi_does_not_authorize_by_prior_caller_or_bridge_route(controlled_library,changed):
+    m=direct_site(controlled_library);width=2
+    if changed=='device-destination':m.cpu.set_reg(0,0x0600D000)
+    elif changed=='wrapped-count':m.cpu.set_reg(2,0xFFFFFFFF)
+    elif changed=='copied-code':m.cpu.set_reg(0,0x10E98)
+    elif changed=='stack-overlap':m.cpu.set_reg(0,SP)
+    elif changed=='wide-byte':m.cpu.set_reg(1,256)
+    elif changed=='zero-count':m.cpu.set_reg(2,0)
+    elif changed=='width':width=4
+    elif changed=='unknown-caller':m.cpu.set_reg(14,0x03E82197)  # Original BL to another service.
+    elif changed=='protected-lower':m.cpu.set_reg(14,0x02ED2205)
+    elif changed=='caller-code':m.memory.write_code(THIRD,b'\0'*4)
+    elif changed=='canonical-bridge':m.memory.write_code(IMPORT_BRIDGES['fill8'][0]+12,b'\0'*4)
+    else:m.memory.write_code(ALTERNATE+12,b'\0'*4)
+    destination,count,byte=(m.cpu.reg(i) for i in (0,2,1))
+    before=architecture(m);prepared=m.rom_library.prepare(SITE,width);m.rom_library.apply(prepared)
+    expected=deepcopy(before);expected['shared'][0]=0;expected['pc']=m.cpu.reg(14)&~1
+    assert architecture(m)==expected and m.read(destination,count)==bytes((byte&255,))*count
+
+
+def test_completion_does_not_reopen_an_unused_alternate_bridge(controlled_library):
+    m=direct_site(controlled_library);prepared=m.rom_library.prepare(SITE,2)
+    m.memory.write_code(ALTERNATE+12,b'\0'*4)
+    m.rom_library.apply(prepared)
+    assert m.read(prepared['destination'],prepared['size'])==bytes(prepared['size'])
+
+
+@pytest.mark.parametrize('operation,changed',(('copy8','overlap'),('copy8','wrong-operation'),('move16','bridge')))
+def test_memory_operation_is_bound_to_current_veneer_not_prior_caller_route(controlled_library,operation,changed):
+    m=controlled_library;site=enter(m,operation,destination=DESTINATION,source=0x50100,count=7)
+    m.cpu.set_reg(13,SP);m.cpu.set_reg(14,OTHER[operation][1]+5)
+    if changed=='overlap':m.cpu.set_reg(1,DESTINATION+1)
+    elif changed=='device-source':m.cpu.set_reg(1,0x0600D000)
+    elif changed=='alignment':m.cpu.set_reg(0,DESTINATION+1)
+    elif changed=='wrong-operation':m.cpu.set_reg(14,OTHER['move16'][1]+5)
+    else:m.memory.write_code(IMPORT_BRIDGES[operation][1]+12,b'\0'*4)
+    source,destination,count=(m.cpu.reg(i) for i in (1,0,2))
+    size=count*(2 if operation=='move16' else 1);data=m.read(source,size)
+    m.rom_library.apply(m.rom_library.prepare(site,2))
+    assert m.read(destination,size)==data

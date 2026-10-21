@@ -3,6 +3,7 @@ import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR
 from phoneemu.errors import Trap
 from ot756 import fixed_global_fill as fill
+from test_ot756_rom_library import assert_success_preserves_call_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_fixed_global_fill import seed,protected
@@ -44,7 +45,7 @@ def test_original_allocator_scan_fill_divide_and_field_stores_keep_owned_slot_ex
 
 
 @pytest.mark.parametrize('changed',('misaligned','count','selected-busy','earlier-free','parent','phase'))
-def test_selected_first_free_slot_geometry_flag_and_parent_reject_before_mutation(controlled_library,changed):
+def test_general_fill_does_not_validate_application_slot_selection(controlled_library,changed):
     m,destination=slot_seed(controlled_library,2)
     if changed=='misaligned':m.cpu.set_reg(0,destination+4);m.cpu.set_reg(4,destination+4)
     elif changed=='count':m.cpu.set_reg(2,fill.SLOT_SIZE-1)
@@ -53,13 +54,18 @@ def test_selected_first_free_slot_geometry_flag_and_parent_reject_before_mutatio
     elif changed=='parent':m.w32(SLOT_SP+0xC,0x02ECA9E1)
     else:m.write(fill.MODULE,b'\0')
     before=protected(m)
-    with pytest.raises(Trap):m.rom_library.prepare(0x10E9A,2)
-    assert protected(m)==before
+    destination,count=m.cpu.reg(0),m.cpu.reg(2)
+    expected=bytearray(before[1]);offset=destination-(fill.MODULE-4)
+    expected[offset:offset+count]=bytes(count)
+    assert_success_preserves_call_state(m,0x10E9A)
+    assert m.read(fill.MODULE-4,len(expected))==bytes(expected)
+    assert protected(m)[5:]==before[5:]
 
 
-def test_selected_slot_flag_is_revalidated_at_apply_without_partial_clear(controlled_library):
+def test_completion_does_not_reopen_application_slot_flag(controlled_library):
     m,destination=slot_seed(controlled_library,1)
     prepared=m.rom_library.prepare(0x10E9A,2)
     m.write(destination+0x2B,b'\xA5');before=protected(m)
-    with pytest.raises(Trap):m.rom_library.apply(prepared)
-    assert protected(m)==before
+    m.rom_library.apply(prepared)
+    assert m.read(destination,fill.SLOT_SIZE)==bytes(fill.SLOT_SIZE)
+    assert m.rom_library.calls==1 and protected(m)[5:]==before[5:]

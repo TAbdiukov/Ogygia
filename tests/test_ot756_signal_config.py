@@ -10,6 +10,8 @@ from ot756.board import (Board, PIN_MODE, WRITE_ONLY_PIN_SITES, WRITE_ONLY_PIN_G
 from ot756.firmware import IMAGE_SHA256, load_ot756
 from ot756.pwm import CODE_GUARDS, READ_SITES, WRITE_SITES, SIGNAL
 from phoneemu.errors import Trap
+from test_ot756_machine import firmware  # noqa:F401
+from test_ot756_rom_library import controlled_library  # noqa:F401
 
 
 @pytest.fixture(scope='module')
@@ -57,8 +59,10 @@ def machine(original_bytes):
 
 
 @pytest.mark.parametrize('pc', tuple(READ_SITES[SIGNAL]))
-def test_only_original_halfword_sites_read_stored_signal_fields(machine, pc):
-    machine.pc = pc
+def test_original_halfword_sites_read_stored_signal_fields(controlled_library, pc):
+    machine = controlled_library
+    machine.cpu.branch(pc | 1)
+    machine.board.requested_clock_mask = 0x800
     assert machine.board.read(SIGNAL, 2) == 0
     machine.board.pwm.registers[SIGNAL] = 0xC140
     assert machine.board.read(SIGNAL, 2) == 0xC140
@@ -69,8 +73,9 @@ def test_only_original_halfword_sites_read_stored_signal_fields(machine, pc):
 
 @pytest.mark.parametrize('pc,value', ((0x03B706C8, 0xC140), (0x03B70702, 0x2080),
     (0x03B4B8E6, 0x80), (0x03B4B8F2, 0x40), (0x03B3BE16, 0xC140)))
-def test_original_signal_stores_are_retained_even_if_clock_later_disabled(machine, pc, value):
-    machine.pc = pc
+def test_original_signal_stores_are_retained_even_if_clock_later_disabled(controlled_library, pc, value):
+    machine = controlled_library
+    machine.cpu.branch(pc | 1)
     machine.board.write(SIGNAL, 2, value)
     assert machine.board.pwm.registers[SIGNAL] == value
     machine.board.requested_clock_mask = 0
@@ -79,21 +84,33 @@ def test_original_signal_stores_are_retained_even_if_clock_later_disabled(machin
     assert machine.board.pwm.registers[SIGNAL] == value
 
 
-@pytest.mark.parametrize('changed', ('width', 'pc', 'mode', 'arm', 'clock', 'image', 'code', 'literal'))
-def test_signal_requires_original_image_mode_site_and_its_own_clock(machine, changed):
+@pytest.mark.parametrize('changed', ('width', 'image'))
+def test_signal_requires_known_width_and_supported_image(controlled_library, changed):
+    machine = controlled_library
     width = 2
     if changed == 'width': width = 4
-    elif changed == 'pc': machine.pc += 2
-    elif changed == 'mode': machine.cpsr = 0x32
-    elif changed == 'arm': machine.cpsr = 0x13
-    elif changed == 'clock': machine.board.requested_clock_mask = 0x40  # Other PWM bank.
-    elif changed == 'image': machine.firmware.sha256 = '0'*64
-    else:
-        address = 0x03B706FC if changed == 'code' else 0x03B70710
-        machine.overrides[address] = machine.read(address, 1)[0] ^ 1
-    with pytest.raises(Trap, match='PWM configuration'):
+    else: machine.firmware = SimpleNamespace(data=b'', file_data=b'', sha256='0'*64)
+    with pytest.raises(Trap):
         machine.board.read(SIGNAL, width)
     assert machine.board.pwm.read_count == 0
+
+
+@pytest.mark.parametrize('changed', ('pc', 'mode', 'arm', 'clock', 'code', 'literal'))
+def test_signal_storage_does_not_admit_callers_or_require_requested_clock(controlled_library, changed):
+    from unicorn.arm_const import UC_ARM_REG_CPSR
+    from test_ot756_pwm import other_state
+    machine = controlled_library
+    if changed == 'pc': machine.cpu.branch(0x50001)
+    elif changed == 'mode': machine.uc.reg_write(UC_ARM_REG_CPSR, 0x32)
+    elif changed == 'arm': machine.uc.reg_write(UC_ARM_REG_CPSR, 0x13)
+    elif changed == 'clock': machine.board.requested_clock_mask = 0
+    else:
+        address = 0x03B706FC if changed == 'code' else 0x03B70710
+        machine.write(address, b'\0' * 4)
+    before = other_state(machine)
+    machine.board.write(SIGNAL, 2, 0xFFFF)
+    assert machine.board.read(SIGNAL, 2) == 0xFFFF
+    assert other_state(machine) == before
 
 
 @pytest.mark.parametrize('value', (-1, 0x10000, True))
@@ -128,32 +145,35 @@ def test_pin_virtual_baseline_and_native_init_shutdown_values_need_no_signal_clo
 
 
 @pytest.mark.parametrize('changed', ('width', 'pc', 'mode', 'image', 'code', 'literal'))
-def test_pin_read_requires_exact_original_context(machine, changed):
-    machine.pc = 0x03B4B900
-    width = 2
-    if changed == 'width': width = 4
-    elif changed == 'pc': machine.pc += 2
-    elif changed == 'mode': machine.cpsr = 0x32
-    elif changed == 'image': machine.firmware.sha256 = '0'*64
+def test_pin_read_is_independent_of_caller_and_instruction_bytes(machine, changed):
+    machine.pc, width = 0x03B4B900, 2
+    if changed == 'width':width = 4
+    elif changed == 'pc':machine.pc += 2
+    elif changed == 'mode':machine.cpsr = 0x32
+    elif changed == 'image':machine.firmware.sha256 = '0'*64
     else:
         address = 0x03B4B908 if changed == 'code' else 0x03B4BAB0
         machine.overrides[address] = machine.read(address, 1)[0] ^ 1
-    with pytest.raises(Trap, match='signal pin'):
-        machine.board.read(PIN_MODE, width)
+    if changed in ('width', 'image'):
+        with pytest.raises(Trap, match='configuration storage'):machine.board.read(PIN_MODE, width)
+    else:assert machine.board.read(PIN_MODE, width) == 0
     assert machine.board.signal_pin_mode == 0
 
 
 @pytest.mark.parametrize('pc,value', ((0x03B4B90C, 3), (0x03B4B92E, 6),
     (0x03B4B900, 6), (0x03B4B90C, True), (0x03B4B900, None)))
-def test_pin_writes_are_limited_to_native_site_value_pairs(machine, pc, value):
+def test_pin_writes_retain_halfword_values_from_new_callers(machine, pc, value):
     machine.pc = pc
-    with pytest.raises(Trap, match='signal pin'):
+    if type(value) is not int:
+        with pytest.raises(Trap, match='configuration storage'):machine.board.write(PIN_MODE, 2, value)
+        assert machine.board.signal_pin_mode == 0
+    else:
         machine.board.write(PIN_MODE, 2, value)
-    assert machine.board.signal_pin_mode == 0
+        assert machine.board.read(PIN_MODE, 2) == value
 
 
-@pytest.mark.parametrize('value', (True, -1, 4, 0x10000))
-def test_pin_saved_policy_rejects_unrecovered_mode_or_invalid_width(machine, value):
+@pytest.mark.parametrize('value', (True, -1, 0x10000))
+def test_pin_saved_policy_rejects_invalid_halfword(machine, value):
     machine.board.signal_pin_mode = value
     with pytest.raises(ValueError, match='signal pin'):
         machine.board.validate_state()
@@ -183,30 +203,32 @@ def test_display_pin_only_records_original_halfword_store_without_readback(machi
 
 
 @pytest.mark.parametrize('changed', ('width', 'pc', 'mode', 'image', 'code', 'literal', 'value'))
-def test_display_pin_unknown_context_and_unimplemented_transfer_toggle_fail(machine, changed):
+def test_display_pin_stores_do_not_inspect_the_callers_code_or_field_value(machine, changed):
     machine.pc, width, value = 0x03B48716, 2, 3
-    if changed == 'width': width = 4
-    elif changed == 'pc': machine.pc += 2
-    elif changed == 'mode': machine.cpsr = 0x32
-    elif changed == 'image': machine.firmware.sha256 = '0'*64
-    elif changed == 'value': value = 0x8003
+    if changed == 'width':width = 4
+    elif changed == 'pc':machine.pc += 2
+    elif changed == 'mode':machine.cpsr = 0x32
+    elif changed == 'image':machine.firmware.sha256 = '0'*64
+    elif changed == 'value':value = 0x8003
     else:
         address = 0x03B48714 if changed == 'code' else 0x03B48AF4
         machine.overrides[address] = machine.read(address, 1)[0] ^ 1
-    with pytest.raises(Trap, match='pin'):
+    if changed in ('width', 'image'):
+        with pytest.raises(Trap, match='configuration storage'):machine.board.write(0x06008058, width, value)
+        assert 0x06008058 not in machine.board.configuration
+    else:
         machine.board.write(0x06008058, width, value)
-    assert 0x06008058 not in machine.board.configuration
+        assert machine.board.configuration[0x06008058] == value
 
 
-def test_display_pin_saved_key_is_bounded_and_new_reset_requires_native_store(machine):
+def test_display_pin_saved_key_is_full_halfword_and_reset_clears_storage(machine):
     machine.pc = 0x03B48716
     machine.board.write(0x06008058, 2, 3)
     assert 0x06008058 not in Board(machine).configuration
-    machine.board.configuration[0x06008058] = 0x8003
-    machine.board.validate_state()  # Native copied wrapper's retained store.
     machine.board.configuration[0x06008058] = 0x4003
-    with pytest.raises(ValueError, match='board configuration'):
-        machine.board.validate_state()
+    machine.board.validate_state()
+    machine.board.configuration[0x06008058] = 0x10000
+    with pytest.raises(ValueError, match='board configuration'):machine.board.validate_state()
 
 
 @pytest.fixture(scope='module')
@@ -235,6 +257,11 @@ def native_signal_fixture(external_image):
         mode=machine.cpu.cpsr & 31, state='Thumb' if machine.cpu.cpsr & 32 else 'ARM',
         lr=machine.cpu.reg(14), sp=machine.cpu.reg(13))
     machine.board = Board(machine)
+    # The general PWM endpoint shares this model's actual image proof only;
+    # this isolated CoreMachine has no NOR device and executes no ROM import.
+    from ot756.rom_library import RomLibrary
+    machine.flash = None
+    machine.rom_library = RomLibrary(machine)
     machine.map_device(0x06000000, 0x10000, machine.board)
     machine.cpu.set_reg(13, 0x3000)
     machine.cpu.set_reg(14, 0x1001)
@@ -319,29 +346,35 @@ def test_external_original_stored_clock_selector_interworks_to_halfword_bus_timi
 
 @pytest.mark.parametrize('pc,value', ((0x13BFC, 3), (0x13C3A, 0x8003),
     (0x13BFE, 0x8003), (0x13BFC, True), (0x13BFC, None)))
-def test_copied_pin_store_requires_exact_native_site_value_pair(machine, pc, value):
+def test_pin_storage_accepts_new_sites_and_rejects_noninteger_values(machine, pc, value):
     machine.pc = pc
-    with pytest.raises(Trap, match='pin'):
+    if type(value) is not int:
+        with pytest.raises(Trap, match='configuration storage'):machine.board.write(0x06008058, 2, value)
+        assert 0x06008058 not in machine.board.configuration
+    else:
         machine.board.write(0x06008058, 2, value)
-    assert 0x06008058 not in machine.board.configuration
+        assert machine.board.configuration[0x06008058] == value
 
 
 @pytest.mark.parametrize('changed', ('width', 'mode', 'arm', 'image', 'remap',
     'body', 'bus_literal', 'mask_literal', 'last_byte'))
-def test_copied_pin_guard_checks_complete_wrapper_and_current_lifetime(machine, changed):
+def test_pin_storage_does_not_depend_on_copied_instruction_lifetime(machine, changed):
     machine.pc, width = 0x13BFC, 2
-    if changed == 'width': width = 4
-    elif changed == 'mode': machine.cpsr = 0x32
-    elif changed == 'arm': machine.cpsr = 0x13
-    elif changed == 'image': machine.firmware.sha256 = '0'*64
-    elif changed == 'remap': machine.remapped = False
+    if changed == 'width':width = 4
+    elif changed == 'mode':machine.cpsr = 0x32
+    elif changed == 'arm':machine.cpsr = 0x13
+    elif changed == 'image':machine.firmware.sha256 = '0'*64
+    elif changed == 'remap':machine.remapped = False
     else:
         address = {'body': COPIED_PIN_START, 'bus_literal': 0x13C48,
                    'mask_literal': 0x13C4C, 'last_byte': 0x13C4F}[changed]
         machine.overrides[address] = machine.read(address, 1)[0] ^ 1
-    with pytest.raises(Trap, match='pin'):
+    if changed in ('width', 'image'):
+        with pytest.raises(Trap, match='configuration storage'):machine.board.write(0x06008058, width, 0x8003)
+        assert 0x06008058 not in machine.board.configuration
+    else:
         machine.board.write(0x06008058, width, 0x8003)
-    assert 0x06008058 not in machine.board.configuration
+        assert machine.board.configuration[0x06008058] == 0x8003
 
 
 @pytest.mark.parametrize('entry,end,expected', ((0x13BF8, 0x13BFE, 0x8003),

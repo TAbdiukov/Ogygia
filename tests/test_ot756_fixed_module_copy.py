@@ -4,6 +4,7 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 from phoneemu.errors import Trap
 from phoneemu.savestates import save_state,load_state
 from ot756 import fixed_global_fill as fill,fixed_module_copy as copy
+from test_ot756_rom_library import assert_success_preserves_call_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_fixed_global_fill import seed,protected
@@ -66,7 +67,7 @@ def test_original_parent_adr_field_load_and_name_setter_truncate_only_at_ten(con
 
 
 @pytest.mark.parametrize('changed',('unallocated','source','count','parent','digits'))
-def test_owned_slot_source_extent_and_family_reject_before_mutation(controlled_library,changed):
+def test_general_copy_does_not_validate_application_setter_metadata(controlled_library,changed):
     m,record,s=local(controlled_library)
     if changed=='unallocated':m.write(record+0x2B,b'\2')
     elif changed=='source':m.cpu.set_reg(1,s+0x19);m.cpu.set_reg(6,s+0x19)
@@ -74,12 +75,15 @@ def test_owned_slot_source_extent_and_family_reject_before_mutation(controlled_l
     elif changed=='parent':m.w32(s+0x14,0x02ED229D)
     else:m.write(s+0x18,b'\x31')
     before=protected(m)
-    with pytest.raises(Trap):m.rom_library.prepare(0x10E8E,2)
-    assert protected(m)==before
+    destination,source,count=(m.cpu.reg(i) for i in range(3));expected=m.read(source,count)
+    assert_success_preserves_call_state(m,0x10E8E)
+    assert m.read(destination,count)==expected and protected(m)[5:]==before[5:]
 
 
-def test_apply_revalidates_allocated_lifetime_before_any_copy(controlled_library):
+def test_completion_uses_memory_ownership_without_application_allocation_lease(controlled_library):
     m,record,s=local(controlled_library);prepared=m.rom_library.prepare(0x10E8E,2)
     m.write(record+0x2B,b'\2');before=protected(m)
-    with pytest.raises(Trap):m.rom_library.apply(prepared)
-    assert protected(m)==before
+    expected=m.read(prepared['source'],prepared['size'])
+    m.rom_library.apply(prepared)
+    assert m.read(record+0x2D,len(expected))==expected
+    assert m.read(record+0x2B,1)==b'\2' and protected(m)[5:]==before[5:]

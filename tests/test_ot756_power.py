@@ -122,9 +122,10 @@ def test_off_rejected_before_prepare_completion_or_zero_busy_observation(machine
 
 @pytest.mark.parametrize('address,width,value', ((BASE, 1, 0x10), (BASE, 4, 0x10),
     (BASE, 2, 0x20), (BASE, 2, True), (STATUS, 2, 1)))
-def test_only_original_halfword_prepare_command_is_owned(machine, address, width, value):
+def test_cold_owner_only_accepts_original_halfword_prepare_command(machine, address, width, value):
     with pytest.raises(Trap, match='cold power'):
-        machine.board.write(address, width, value)
+        # Test the cold protocol itself; Board20 is now a separate pulse.
+        machine.board.power.write(address, width, value)
     assert machine.board.power.phase == 'idle'
 
 

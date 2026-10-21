@@ -59,7 +59,7 @@ def test_original_h38_retry_resamples_after_one_existing_epoch(controlled_librar
 
 
 @pytest.mark.parametrize('changed',('width','frame','task','irq'))
-def test_query_rejects_unowned_width_frame_and_current_task_without_mutation(controlled_library,changed):
+def test_query_preserves_passive_input_across_ordinary_frame_and_task_changes(controlled_library,changed):
     m=query(controlled_library);until(m,0x15538,quantum=1000)
     width=2
     if changed=='width':width=4
@@ -67,5 +67,8 @@ def test_query_rejects_unowned_width_frame_and_current_task_without_mutation(con
     elif changed=='task':m.w32(0x1AFC+0x1C,fields.SIZE+4)
     else:m.write(0x2D35,b'\x01')
     before=export_context(m.cpu.save(),m.cpu),m.read(fields.STACK,fields.SIZE),m.board.interrupts.snapshot(),m.board.timers.elapsed_ticks
-    with pytest.raises(Trap):fields.read(m,fields.H38,width)
+    if changed=='width':
+        with pytest.raises(Trap):fields.read(m,fields.H38,width)
+    else:
+        assert fields.read(m,fields.H38,width)==((1327%13)|(((1327//13)&1)<<4)|(((1327//13)&7)<<8))
     assert (export_context(m.cpu.save(),m.cpu),m.read(fields.STACK,fields.SIZE),m.board.interrupts.snapshot(),m.board.timers.elapsed_ticks)==before

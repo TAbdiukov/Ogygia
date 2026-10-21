@@ -1,4 +1,4 @@
-"""Width-aware early board contracts, recovered from original reset stores.
+"""Width-aware board services available independently of firmware callers.
 
 Write acceptance here records configuration only. It does not manufacture
 status, timer progress, IRQ completion or successful peripheral operations.
@@ -39,7 +39,8 @@ from .timers import Timers
 from . import e000_config, pin810_config, card_pin_mode
 
 # Binary reset 03C005AC..03C007C4 writes these halfword registers. Their
-# downstream physical effects remain unknown; none is readable by default.
+# downstream physical effects remain unknown. Known storage/readback below
+# is virtual policy, separate from command and status owners.
 RESET_CONFIG = frozenset(
     [0x06002898, 0x0600289C, 0x060028D4, 0x060028D8, 0x0600300C]
     + [0x06002000 + offset for offset in
@@ -73,7 +74,13 @@ WRITE_ONLY_PIN_GUARDS = (
     (0x03BBAF6C, 0x03BBAF82, ((0x03BBAF6C, 0x16), (0x03BBAF84, 8))),
     (0x03BBAF90, 0x03BBAFC4, ((0x03BBAF90, 0x34), (0x03BBAFC4, 0xC))),
 )
-POLICY = 'ot756-bounded-config-virtual-revision-clock-pin-v8'
+POLICY = 'ot756-general-services-board-storage-v9'
+# Known configuration endpoints have virtual zero reset storage and full
+# halfword readback. Command/status devices above retain their own protocols.
+# The former caller tables remain as binary-evidence/fixture navigation only.
+STORED_CONFIG = (RESET_CONFIG | frozenset(PLATFORM_CONFIG) |
+                 frozenset(CLOCK_CONFIG_WRITE_SITES))
+WRITE_ONLY_CONFIG = frozenset((0x06000800, *WRITE_ONLY_PIN_SITES))
 
 
 class Board:
@@ -151,7 +158,7 @@ class Board:
                 or not 0 <= self.requested_clock_mask <= 0xFFFF):
             raise ValueError('Invalid OT756 saved requested clock mask')
         if (type(getattr(self, 'signal_pin_mode', None)) is not int
-                or self.signal_pin_mode not in (0, 3, 6)):
+                or not 0 <= self.signal_pin_mode <= 0xFFFF):
             raise ValueError('Invalid OT756 saved signal pin mode')
         allowed = {address for address in RESET_CONFIG
                    if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS} | a800_serial.REGISTERS | channel_parameters.REGISTERS
@@ -159,11 +166,7 @@ class Board:
                 or 0x06000004 not in self.configuration
                 or any(type(address) is not int or address not in allowed
                        or type(value) is not int or not 0 <= value <= 0xFFFF
-                       or address in e000_config.ADDRESSES and value != 0
-                       or address == pin810_config.ADDRESS and value not in (0, 1)
                        or address == 0x06000800 and value != 0x14
-                       or address == 0x06000000 and value & 0x8000
-                       or address in WRITE_ONLY_PIN_SITES and value not in (3, 0x8003)
                        or address in a800_serial.REGISTERS and value > 0xFF
                        for address, value in self.configuration.items())):
             raise ValueError('Invalid OT756 saved board configuration')
@@ -188,46 +191,34 @@ class Board:
                     (type(value) is not int or not 0 <= value < 1 << (8 * record['width']))):
                 raise ValueError('Invalid OT756 saved transaction value')
 
-    def _signal_pin_guard(self, width, *, write=False, value=None):
+    def _storage_guard(self, address, width, *, write=False, value=None):
+        """Reject unsafe bus use, without interpreting the caller's ABI."""
         context = self.machine.context()
-        pc = context['pc']
-        sites = PIN_WRITE_SITES if write else PIN_READ_SITES
         firmware = getattr(self.machine, 'firmware', None)
-        if (width != 2 or pc not in sites or context['state'] != 'Thumb'
-                or context['mode'] != 0x13
-                or write and (type(value) is not int or value != PIN_WRITE_SITES[pc])
+        if (type(address) is not int or type(width) is not int or width != 2
+                or write and (type(value) is not int or not 0 <= value <= 0xFFFF)
                 or firmware is None or firmware.sha256 != IMAGE_SHA256):
-            raise Trap(f'OT756 unsupported signal pin configuration context width={width} '
+            raise Trap(f'OT756 configuration storage {address:#010x} width={width} '
                        f'value={value!r}; {context}')
-        start, size = (0x03B4B854, 0xBC) if pc < 0x03B4B910 else (0x03B4B910, 0x22)
-        for address, count in ((start, size), (0x03B4BAA0, 0x14)):
-            offset = address-0x03000000
-            if self.machine.read(address, count) != firmware.data[offset:offset+count]:
-                raise Trap(f'OT756 signal pin original code/literal identity; {context}')
+        lease = getattr(self.machine, 'device_transaction', None)
+        if (getattr(self.machine, 'pending', None) is not None or
+                lease is not None and (not write or type(lease) is not tuple
+                    or len(lease) != 3 or lease[0] is not self
+                    or type(lease[1]) is not int or type(lease[2]) is not int
+                    or lease[1:] != (address, address+width))):
+            raise Trap(f'OT756 configuration storage conflicting transaction; {context}')
+        if type(self.configuration) is not dict:
+            raise Trap(f'OT756 configuration storage invalid backing; {context}')
+
+    def _stored_read(self, address, width):
+        self._storage_guard(address, width)
+        value = self.configuration.get(address, 0)
+        if type(value) is not int or not 0 <= value <= 0xFFFF:
+            raise Trap(f'OT756 configuration storage invalid halfword {address:#010x}')
+        return value
 
     def _write_only_pin(self, address, width, value):
-        context = self.machine.context()
-        pc = context['pc']
-        firmware = getattr(self.machine, 'firmware', None)
-        sites = WRITE_ONLY_PIN_SITES[address]
-        if (width != 2 or type(value) is not int or pc not in sites
-                or value != sites[pc]
-                or context['state'] != 'Thumb' or context['mode'] != 0x13
-                or firmware is None or firmware.sha256 != IMAGE_SHA256):
-            raise Trap(f'OT756 unsupported write-only pin configuration {address:#010x} '
-                       f'width={width} value={value!r}; {context}')
-        if pc < 0x03000000:
-            if getattr(self.machine, 'remapped', None) is not True:
-                raise Trap(f'OT756 write-only pin copied-code lifetime; {context}')
-            spans = ((COPIED_PIN_START, COPIED_PIN_RAW, COPIED_PIN_SIZE),)
-        else:
-            original_spans = next(spans for start, end, spans in WRITE_ONLY_PIN_GUARDS
-                                  if start <= pc < end)
-            spans = tuple((start, start-0x03000000, size) for start, size in original_spans)
-        for start, offset, size in spans:
-            if (len(firmware.data[offset:offset+size]) != size
-                    or self.machine.read(start, size) != firmware.data[offset:offset+size]):
-                raise Trap(f'OT756 write-only pin original code/literal identity; {context}')
+        self._storage_guard(address, width, write=True, value=value)
         # This records only the native store. It does not select an LCD driver,
         # acknowledge a transfer or authorize register readback / adjacent pins.
         self.configuration[address] = value
@@ -240,6 +231,8 @@ class Board:
             return card_pin_mode.read(self.machine,address,width)
         if pin810_config.owns_site(self.machine,address):
             return pin810_config.read(self.machine,address,width)
+        if e000_config.owns_site(self.machine,address):
+            return e000_config.read(self.machine,address,width)
         if self.property_word.handles(address):
             return self.property_word.read(address, width)
         if self.window_config.handles(address):
@@ -269,7 +262,9 @@ class Board:
         if self.lcd.handles(address):
             return self.lcd.read(address, width)
         if address == PIN_MODE:
-            self._signal_pin_guard(width)
+            self._storage_guard(address, width)
+            if type(self.signal_pin_mode) is not int or not 0 <= self.signal_pin_mode <= 0xFFFF:
+                raise Trap('OT756 configuration storage invalid signal pin halfword')
             return self.signal_pin_mode
         if self.keypad.handles(address):
             return self.keypad.read(address, width)
@@ -330,70 +325,17 @@ class Board:
         if address == 0x06000818 and width == 2:
             # Original 03B4873E tests bit zero separately from the startup latch.
             return self.machine.profile.reset_cause
-        if address == 0x06000000 and self.machine.context()['pc'] in CLOCK_SELECTOR_SPANS:
-            context = self.machine.context()
-            pc = context['pc']
-            start, size = CLOCK_SELECTOR_SPANS[pc]
-            firmware = getattr(self.machine, 'firmware', None)
-            if (width != 2 or context['state'] != 'Thumb' or context['mode'] != 0x13
-                    or firmware is None or firmware.sha256 != IMAGE_SHA256
-                    or self.machine.read(start, size) != firmware.data[start-0x03000000:start-0x03000000+size]):
-                raise Trap(f'OT756 unsupported original clock-selector read context; {context}')
-            if pc == 0x03BBA1D6:
-                link = getattr(self, 'external_link', None)
-                if (not getattr(self.machine.profile, 'virtual_external_port', False)
-                        or link is None or link.machine is not self.machine
-                        or link.phase != 'started' or self.external_port.stage != 'available'
-                        or context['lr'] != 0x03B24EB1 or self.machine.cpu.reg(0) != address
-                        or self.machine.u32(0x3C330) != 0x03B24CE7):
-                    raise Trap(f'OT756 external-link clock selector lacks native initialization; {context}')
-            if address not in self.configuration:
-                raise Trap(f'OT756 clock-selector configuration not initialized; {context}')
-            # Native BBAE9C/BBA1D0 extract stored bits4..6, then interwork to original
-            # ARM STRH bus timing configuration. No ready/status bit is added.
-            return self.configuration[address]
-        if address in CLOCK_CONFIG_READ_SITES:
-            context = self.machine.context()
-            pc = context['pc']
-            if (width != 2 or pc not in CLOCK_CONFIG_READ_SITES[address]
-                    or context['state'] != 'Thumb' or context['mode'] != 0x13
-                    or self.machine.firmware.sha256 != IMAGE_SHA256
-                    or self.machine.read(pc, 2) != self.machine.firmware.data[pc-0x03000000:pc-0x03000000+2]):
-                raise Trap(f'OT756 unsupported clock-configuration read context; {context}')
-            # B38C30 preserves bit8 while replacing other fields from native
-            # resource1A00; B2BD0E explicitly ORs bit8. Neither polls status.
-            return self.configuration[address]
         if address == 0x0600403C:
             context = self.machine.context()
-            pc = context['pc']
             value = self.machine.profile.virtual_revision_id
             if value is None:
                 raise Trap(f'OT756 revision identity unresolved; virtual policy disabled; {context}')
-            if (width != 2 or pc not in REVISION_SITES or context['state'] != 'Thumb'
-                    or context['mode'] != 0x13 or self.machine.firmware.sha256 != IMAGE_SHA256
-                    or self.machine.read(pc, 2) != self.machine.firmware.data[pc-0x03000000:pc-0x03000000+2]):
-                raise Trap(f'OT756 unsupported revision-identity context; {context}')
+            self._storage_guard(address, width)
             # Original full-word comparisons recognize these alternatives.
             # Selecting one is virtual policy; the physical factory ID is unknown.
             return value
-        if address in CONFIG_READ_SITES and address in self.configuration and width == 2:
-            context = self.machine.context()
-            pc = context['pc']
-            offset = pc - 0x03000000
-            if (pc not in CONFIG_READ_SITES[address] or context['state'] != 'Thumb'
-                    or context['mode'] != 0x13
-                    or self.machine.firmware.sha256 != IMAGE_SHA256
-                    or self.machine.read(pc, 2) != self.machine.firmware.data[offset:offset+2]):
-                raise Trap(f'OT756 unimplemented configuration-read context; {context}')
-            # Original ARM reset C00680 writes 8A6A. These Thumb consumers
-            # inspect two-bit routing fields to choose pin-configuration banks;
-            # they do not poll readiness or acknowledge a peripheral cause.
-            return self.configuration[address]
-        # Original 03BBA8C6 performs a halfword read/modify/write on this
-        # initialized pin-configuration bank. This is storage, never ready bits.
-        if (0x06008000 <= address <= 0x060080BC and address in self.configuration
-                and address not in WRITE_ONLY_PIN_SITES and width == 2):
-            return self.configuration[address]
+        if address in STORED_CONFIG and address not in WRITE_ONLY_CONFIG:
+            return self._stored_read(address, width)
         raise Trap(f'OT756 unimplemented MMIO read {address:#010x} width={width}; '
                    f'{self.machine.context()}')
 
@@ -435,7 +377,7 @@ class Board:
         if self.lcd.handles(address):
             return self.lcd.write(address, width, value)
         if address == PIN_MODE:
-            self._signal_pin_guard(width, write=True, value=value)
+            self._storage_guard(address, width, write=True, value=value)
             self.signal_pin_mode = value
             return
         if address in WRITE_ONLY_PIN_SITES:
@@ -450,6 +392,9 @@ class Board:
             self.aux_serial_config.cold_access()
         if self.frame_power.owns_site(address):
             return self.frame_power.write(address, width, value)
+        from . import power_command_pulse
+        if power_command_pulse.owns_site(self.machine,address,value):
+            return power_command_pulse.write(self.machine,address,width,value)
         if self.power.handles(address) and not (address == 0x06000800 and value == 0x14):
             # Original startup command14 remains the separate guarded init;
             # the power endpoint owns only the cold shutdown command10/1 path.
@@ -490,44 +435,19 @@ class Board:
             return self.interrupts.write(address, width, value)
         if self.timers.handles(address):
             return self.timers.write(address, width, value)
-        if address in CLOCK_CONFIG_WRITE_SITES:
-            context = self.machine.context()
-            pc = context['pc']
-            if (width != 2 or type(value) is not int or not 0 <= value <= 0xFFFF
-                    or address == 0x06000000 and value & 0x8000
-                    or pc not in CLOCK_CONFIG_WRITE_SITES[address]
-                    or context['state'] != 'Thumb' or context['mode'] != 0x13
-                    or self.machine.firmware.sha256 != IMAGE_SHA256
-                    or self.machine.read(pc, 2) != self.machine.firmware.data[pc-0x03000000:pc-0x03000000+2]):
-                raise Trap(f'OT756 unsupported clock-configuration write context; {context}')
-            self.configuration[address] = value
-            return
         if address in CLOCK_COMMANDS:
-            context = self.machine.context()
-            pc = CLOCK_COMMANDS[address]
-            offset = pc - 0x03000000
-            if (width != 2 or type(value) is not int or not 0 <= value <= 0xFFFF
-                    or context['pc'] != pc or context['state'] != 'Thumb'
-                    or context['mode'] != 0x13
-                    or self.machine.firmware.sha256 != IMAGE_SHA256
-                    or self.machine.read(pc, 2) != self.machine.firmware.data[offset:offset+2]):
-                raise Trap(f'OT756 unimplemented clock-control context; {context}')
+            self._storage_guard(address, width, write=True, value=value)
             if address == 0x06000010:
                 self.requested_clock_mask |= value
             else:
                 self.requested_clock_mask &= ~value
             return
-        if address in PLATFORM_CONFIG and width == 2:
-            context = self.machine.context()
-            if (context['pc'] != PLATFORM_CONFIG[address] or context['state'] != 'Thumb'
-                    or context['mode'] != 0x13 or address == 0x06000800 and value != 0x14):
-                raise Trap(f'OT756 unimplemented platform-control write {address:#010x} '
-                           f'width={width} value={value:#x}; {context}')
-            self.configuration[address] = value
-            return
-        if address in RESET_CONFIG and width == 2:
+        if address in STORED_CONFIG:
+            self._storage_guard(address, width, write=True, value=value)
+            if address == 0x06000800 and value != 0x14:
+                raise Trap('OT756 configuration storage cannot replace power commands')
             link = getattr(self, 'external_link', None)
-            if link is not None:
+            if link is not None and address in RESET_CONFIG:
                 link.observe_pin_write(address, width, value)
             self.configuration[address] = value
             return

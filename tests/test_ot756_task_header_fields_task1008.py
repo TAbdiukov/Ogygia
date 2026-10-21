@@ -4,14 +4,18 @@ Task/TCB, outer callers and the allocator's prior cursor are synthetic inputs.
 Original B7E8D8/1C164 performs allocation/tag initialization; original 1BF6C
 performs the four header reads, output stores, retry and gate release.
 """
+# Counter reads are caller-independent. Altered caller/task/packet metadata
+# below is inspected only by the direct endpoint independence checks;
+# those checks do not resume damaged firmware/frame inputs.
+
 from copy import deepcopy
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_CP_REG
 
 from ot756 import task_header_fields as fields
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context, load_state, save_state
+from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_frame_clock import seed, arm, PERIOD
@@ -26,7 +30,9 @@ PACKET = ARENA+0x30
 
 
 def architecture(m):
-    return export_context(m.cpu.save(), m.cpu)
+    value=export_context(m.cpu.save())
+    value['cp15']={name:m.uc.reg_read(UC_ARM_REG_CP_REG,reg) for name,reg in CP15.items()}
+    return value
 
 
 def protected(m):
@@ -97,10 +103,10 @@ def test_new_profile_h38_retry_resamples_existing_epoch(controlled_library):
 
 
 @pytest.mark.parametrize('changed', ('last-allocation', 'free', 'prefix', 'profile', 'return', 'width', 'lease'))
-def test_new_header_route_rejects_wrong_owner_before_any_change(controlled_library, changed):
+def test_counter_read_is_independent_of_old_header_owner_except_bus_blacklist(controlled_library, changed):
     m = query(controlled_library); until(m, 0x1565C, quantum=1000); width = 2
     if changed == 'last-allocation':
-        # A coherent later allocation has retired this packet's last-owner proof.
+        # Later allocation history is unrelated to a passive clock register.
         m.write(CURSOR, (0x60).to_bytes(2, 'little'))
         m.write(REMAINING, (0x5E0).to_bytes(2, 'little'))
     elif changed == 'free': m.write(REMAINING, (0x5FC).to_bytes(2, 'little'))
@@ -110,7 +116,10 @@ def test_new_header_route_rejects_wrong_owner_before_any_change(controlled_libra
     elif changed == 'width': width = 4
     else: m.device_transaction = (m.board, fields.H38, fields.H38+2)
     before = protected(m)
-    with pytest.raises(Trap): fields.read(m, fields.H38, width)
+    if changed in ('width', 'lease'):
+        with pytest.raises(Trap): fields.read(m, fields.H38, width)
+    else:
+        assert fields.read(m, fields.H38, width) == (((406%13)|(((406//13)&1)<<4)|(((406//13)&7)<<8)))
     assert protected(m) == before
 
 
@@ -137,9 +146,9 @@ def test_new_route_does_not_read_future_packet_fields_padding_or_ring_flag(contr
 
 
 @pytest.mark.parametrize('address', (0x03B7E8E4, 0x1C168))
-def test_new_origin_pins_its_native_allocation_code(controlled_library, address):
+def test_counter_read_does_not_authorize_by_allocator_instruction_bytes(controlled_library, address):
     m = query(controlled_library); until(m, 0x1565C, quantum=1000)
     original = m.read(address, 1); m.write(address, bytes((original[0]^1,)))
     before = protected(m)
-    with pytest.raises(Trap): fields.read(m, fields.H38, 2)
+    assert fields.read(m, fields.H38, 2) == (((406%13)|(((406//13)&1)<<4)|(((406//13)&7)<<8)))
     assert protected(m) == before

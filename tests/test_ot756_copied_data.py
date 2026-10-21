@@ -13,6 +13,7 @@ from ot756.profile import OT756Profile
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from test_ot756_rom_library import architectural_state, controlled_library, enter  # noqa: F401
+from test_ot756_rom_library import assert_success_preserves_call_state
 from test_ot756_machine import firmware  # noqa: F401
 
 
@@ -101,7 +102,7 @@ def test_owned_two_byte_copy_changes_mutated_data_only_and_preserves_cpu_nor_and
     'copied-veneer', 'mode', 'image', 'frame-resource-controller', 'frame-copied-data',
     'frame-bound', 'current-stack', 'foreign-mmio', 'nor-status', 'nor-phase',
     'nor-pending', 'nor-owner'))
-def test_unknown_copy_context_and_lifetime_fail_before_any_guest_or_service_mutation(controlled_library, changed):
+def test_general_copied_data_abi_retires_resource_whitelists_and_retains_real_safety_guards(controlled_library, changed):
     machine = controlled_library
     site, descriptor = enter_data(machine)
     if changed == 'caller': machine.cpu.set_reg(14, 0x03B296DB)
@@ -158,9 +159,23 @@ def test_unknown_copy_context_and_lifetime_fail_before_any_guest_or_service_muta
         machine.flash.write(NOR_BASE+0x1000, 2, 0xFF)
         assert machine.flash.pending is not None and machine.flash.mode == 'array'
     else: machine.rom_library.nor = NorFlash(machine.firmware.data)
+    if changed=='mode':
+        # User mode has a distinct SP/LR bank; supply an ordinary valid ABI.
+        machine.cpu.set_reg(13,STACK);machine.cpu.set_reg(14,CALLER+5)
     before = protected(machine, descriptor)
-    with pytest.raises(Trap): machine.rom_library.prepare(site, 2)
-    assert protected(machine, descriptor) == before
+    if changed in {'copied-veneer','image','foreign-mmio','nor-status','nor-phase','nor-pending','nor-owner'}:
+        with pytest.raises(Trap):machine.rom_library.prepare(site,2)
+        assert protected(machine,descriptor)==before
+    else:
+        destination,source,count=(machine.cpu.reg(i) for i in range(3))
+        data=(bytes((source&255,))*count if changed=='operation'
+              else machine.flash.read_array_bytes(source,count))
+        expected=bytearray(before[1]);offset=destination-(TABLE-2)
+        expected[offset:offset+count]=data
+        assert_success_preserves_call_state(machine,site)
+        assert machine.read(TABLE-2,len(expected))==bytes(expected)
+        assert protected(machine,descriptor)[2:4]==before[2:4]
+        assert protected(machine,descriptor)[5:]==before[5:]
 
 
 def test_descriptor_auxiliary_bytes_and_preserved_outer_registers_are_not_resource_abi(controlled_library):
@@ -178,7 +193,7 @@ def test_descriptor_auxiliary_bytes_and_preserved_outer_registers_are_not_resour
 
 
 @pytest.mark.parametrize('changed', ('reference', 'frame', 'nor-phase', 'foreign-mmio', 'source'))
-def test_copy_ownership_is_revalidated_before_completion(controlled_library, changed):
+def test_completion_rechecks_memory_and_transaction_safety_without_resource_leases(controlled_library, changed):
     machine = controlled_library
     site, descriptor = enter_data(machine)
     prepared = machine.rom_library.prepare(site, 2)
@@ -188,8 +203,15 @@ def test_copy_ownership_is_revalidated_before_completion(controlled_library, cha
     elif changed == 'foreign-mmio': machine.device_transaction = (machine.flash, NOR_BASE, NOR_BASE+2)
     else: prepared['source'] += 2
     before = protected(machine, descriptor)
-    with pytest.raises(Trap): machine.rom_library.apply(prepared)
-    assert protected(machine, descriptor) == before
+    if changed in ('nor-phase','foreign-mmio','source'):
+        with pytest.raises(Trap):machine.rom_library.apply(prepared)
+        assert protected(machine,descriptor)==before
+    else:
+        data=machine.flash.read_array_bytes(prepared['source'],prepared['size'])
+        machine.rom_library.apply(prepared)
+        assert machine.read(prepared['destination'],len(data))==data
+        assert protected(machine,descriptor)[2:4]==before[2:4]
+        assert protected(machine,descriptor)[5:]==before[5:]
 
 
 def test_mutable_copied_data_and_retired_history_restore_without_expired_resource_or_frame_reads(controlled_library, tmp_path, monkeypatch):

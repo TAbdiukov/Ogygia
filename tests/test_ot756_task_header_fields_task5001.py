@@ -3,14 +3,18 @@
 Task/outer frames, prior arena cursor and eligibility record are synthetic.
 Original 1C1C4 constructs its descriptor and original allocator/getter executes.
 """
+# Counter reads are caller-independent. Altered caller/task/packet metadata
+# below is inspected only by the direct endpoint independence checks;
+# those checks do not resume damaged firmware/frame inputs.
+
 from copy import deepcopy
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_CP_REG
 
 from ot756 import task_header_fields as fields
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context,load_state,save_state
+from phoneemu.savestates import CP15,export_context,load_state,save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_frame_clock import seed,arm,PERIOD
@@ -22,8 +26,14 @@ S,ARENA,PACKET=STACK+SIZE-0xB8,0x033C1300,0x033C13D8
 CURSOR,REMAINING=0x031699F0,0x031699F2
 
 
+def architecture(m):
+    value=export_context(m.cpu.save())
+    value['cp15']={name:m.uc.reg_read(UC_ARM_REG_CP_REG,reg) for name,reg in CP15.items()}
+    return value
+
+
 def protected(m):
-    return (export_context(m.cpu.save(),m.cpu),m.read(STACK,SIZE),m.read(ARENA,0x640),
+    return (architecture(m),m.read(STACK,SIZE),m.read(ARENA,0x640),
             m.read(CURSOR,4),deepcopy(m.board.interrupts.snapshot()),m.board.timers.elapsed_ticks)
 
 
@@ -59,7 +69,7 @@ def test_task5001_original_allocator_header_and_archive(controlled_library,tmp_p
 
 
 @pytest.mark.parametrize('changed',('old-entry','old-family','later-allocation'))
-def test_task5001_rejects_foreign_scope_or_old_packet(controlled_library,changed):
+def test_counter_read_ignores_task5001_scope_and_old_packet(controlled_library,changed):
     m=query(controlled_library);until(m,0x1565C,quantum=1000)
     if changed=='old-entry':m.w32(STACK,0x03CE1347)
     elif changed=='old-family':
@@ -67,7 +77,7 @@ def test_task5001_rejects_foreign_scope_or_old_packet(controlled_library,changed
     else:
         m.write(CURSOR,(0x108).to_bytes(2,'little'));m.write(REMAINING,(0x538).to_bytes(2,'little'))
     before=protected(m)
-    with pytest.raises(Trap):fields.read(m,fields.H38,2)
+    assert fields.read(m, fields.H38, 2) == (((409%13)|(((409//13)&1)<<4)|(((409//13)&7)<<8)))
     assert protected(m)==before
 
 

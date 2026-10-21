@@ -159,14 +159,20 @@ def test_field_algebra_requires_typed_bounded_step_and_halfword(step, old):
 
 
 @pytest.mark.parametrize('index', range(9))
-def test_native_rmw_cannot_write_before_read_or_change_the_retained_value(channel, index):
+def test_active_native_rmw_owns_completion_without_reserving_unstarted_storage(channel, index):
     machine = channel
     reach(machine, index)
     value = STEPS[index][4](0x80 if index == 8 else 2 if index == 2 else 0)
     at(machine, index, write=True, value=value)
     before = protected(machine)
-    with pytest.raises(Trap): machine.board.write(STEPS[index][2], 2, value)
-    assert protected(machine) == before
+    if index==0:
+        # Before any read receipt exists this is an ordinary stored halfword.
+        machine.board.write(STEPS[index][2],2,value)
+        assert machine.board.channel_config.step==0
+        assert machine.board.channel_config.owner is machine.board.channel_config.pending is None
+    else:
+        with pytest.raises(Trap):machine.board.write(STEPS[index][2],2,value)
+        assert protected(machine)==before
     at(machine, index)
     old = machine.board.read(STEPS[index][2], 2)
     value = STEPS[index][4](old) ^ 1
@@ -179,7 +185,7 @@ def test_native_rmw_cannot_write_before_read_or_change_the_retained_value(channe
 @pytest.mark.parametrize('changed', ('pc', 'lr', 'mode', 'state', 'clock', 'gate', 'sp-alignment',
     'saved-inner-return', 'saved-platform-return', 'copied-stack', 'base-register',
     'code', 'literal', 'wrapper-code', 'caller-code', 'image-property', 'wrong-image'))
-def test_channel_context_failures_leave_guest_and_storage_unchanged(channel, changed):
+def test_recognized_initializer_entry_keeps_protocol_guards_while_other_callers_use_storage(channel, changed):
     machine = channel
     if changed == 'pc': machine.cpu.branch(0x03B2BC7B)
     elif changed == 'lr': machine.cpu.set_reg(14, 0x03B2BCA9)
@@ -202,8 +208,14 @@ def test_channel_context_failures_leave_guest_and_storage_unchanged(channel, cha
                    'wrapper-code': 0x03B2BD22, 'caller-code': 0x03B48D8C}[changed]
         machine.memory.write_code(address, bytes([machine.read(address, 1)[0] ^ 1]))
     before = protected(machine)
-    with pytest.raises(Trap): machine.board.read(C0, 2)
-    assert protected(machine) == before
+    # Entering IRQ mode selects its separate LR bank, so this is an ordinary
+    # new caller rather than the recognized initializer PC/LR pair.
+    if changed in ('pc','lr','mode'):
+        assert machine.board.read(C0,2)==0
+        assert machine.board.channel_config.step==0 and machine.board.channel_config.owner is None
+    else:
+        with pytest.raises(Trap):machine.board.read(C0,2)
+    assert protected(machine)==before
 
 
 @pytest.mark.parametrize('index,width', ((0, 1), (0, 4), (1, 1), (6, 4), (7, 1), (8, 4)))
@@ -214,7 +226,7 @@ def test_channel_only_accepts_proven_halfword_bus_transactions(channel, index, w
     assert protected(channel) == before
 
 
-@pytest.mark.parametrize('address', (0x060068C2, 0x060068C8, 0x060068D4, 0x060080C6, 0x0600E80C, 0x02000000))
+@pytest.mark.parametrize('address', (0x060068C2, 0x060068D4, 0x060080C6, 0x0600E80C, 0x02000000))
 def test_channel_configuration_does_not_open_neighbor_or_peer_status_registers(channel, address):
     before = protected(channel)
     with pytest.raises(Trap): channel.board.read(address, 2)

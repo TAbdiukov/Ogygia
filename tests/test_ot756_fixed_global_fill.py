@@ -5,6 +5,7 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 from phoneemu.errors import Trap
 from phoneemu.savestates import export_context,load_state,save_state
 from ot756 import fixed_global_fill as fill
+from test_ot756_rom_library import architectural_state,assert_success_preserves_call_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_flash_execute import until
@@ -34,7 +35,7 @@ def seed(m,caller=0x02ED21AE):
 
 
 def protected(m):
-    return (export_context(m.cpu.save(),m.cpu),m.read(fill.MODULE-4,fill.MODULE_SIZE+8),
+    return (architectural_state(m),m.read(fill.MODULE-4,fill.MODULE_SIZE+8),
             m.rom_library.calls,m.rom_library.bytes_written,deepcopy(m.rom_library.history),
             m.board.interrupts.snapshot(),m.board.timers.elapsed_ticks,m.device_transaction)
 
@@ -67,7 +68,7 @@ def test_original_constructor_builds_frames_fills_and_publishes_actual_allocator
 
 
 @pytest.mark.parametrize('changed',('destination','count','flag','frame','task','entry','bridge','lower-caller','view'))
-def test_exact_native_extent_caller_profile_and_live_owner_rejections(controlled_library,changed):
+def test_general_fill_ignores_retired_constructor_metadata_but_keeps_return_backing_guard(controlled_library,changed):
     m=seed(controlled_library)
     if changed=='destination':m.cpu.set_reg(0,m.cpu.reg(0)+4)
     elif changed=='count':m.cpu.set_reg(2,m.cpu.reg(2)-1)
@@ -79,21 +80,32 @@ def test_exact_native_extent_caller_profile_and_live_owner_rejections(controlled
     elif changed=='lower-caller':m.cpu.set_reg(14,0x02ED2259)
     else:m.flash_execute=object()
     before=protected(m)
-    with pytest.raises(Trap):m.rom_library.prepare(SITE,2)
-    assert protected(m)==before
+    if changed=='view':
+        with pytest.raises(Trap):m.rom_library.prepare(SITE,2)
+        assert protected(m)==before
+    else:
+        destination,count=m.cpu.reg(0),m.cpu.reg(2)
+        expected=bytearray(before[1]);offset=destination-(fill.MODULE-4)
+        expected[offset:offset+count]=bytes(count)
+        assert_success_preserves_call_state(m,SITE)
+        assert m.read(fill.MODULE-4,len(expected))==bytes(expected)
+        assert protected(m)[5:]==before[5:]
 
 
-def test_prepare_apply_rechecks_flag_without_any_partial_destination_write(controlled_library):
+def test_completion_does_not_reopen_constructor_flag(controlled_library):
     m=seed(controlled_library);prepared=m.rom_library.prepare(SITE,2)
     m.write(fill.MODULE,b'\1');before=protected(m)
-    with pytest.raises(Trap):m.rom_library.apply(prepared)
-    assert protected(m)==before
+    m.rom_library.apply(prepared)
+    assert m.read(fill.MODULE,1)==b'\1'
+    assert m.read(prepared['destination'],prepared['size'])==bytes(prepared['size'])
+    assert protected(m)[5:]==before[5:]
 
 
-def test_second_fill_requires_actual_completed_first_import_accounting(controlled_library):
+def test_second_fill_uses_memory_abi_without_requiring_first_constructor_call(controlled_library):
     m=seed(controlled_library,0x02ED21B8);before=protected(m)
-    with pytest.raises(Trap):m.rom_library.prepare(SITE,2)
-    assert protected(m)==before
+    assert_success_preserves_call_state(m,SITE)
+    assert m.read(fill.CALLS[0x02ED21B8][0],0x10)==bytes(0x10)
+    assert m.rom_library.calls==1 and m.rom_library.bytes_written==0x10
 
 
 def test_retired_fill_history_validates_scalars_without_reopening_native_frames(controlled_library,monkeypatch):
