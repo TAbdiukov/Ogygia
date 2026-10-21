@@ -82,6 +82,9 @@ class OT756Machine(CoreMachine):
         for base, size in ((0x02000000, 0x1000), (0x06000000, 0x10000),
                            (0x02400000, 0x1000), (LCD_DATA_BASE, LCD_DATA_SIZE)):
             self.map_device(base, size, self.board, 'OT756 strict board I/O')
+        if self.profile.virtual_external_port:
+            for base in (0x02080000, 0x02100000, 0x02180000):
+                self.map_device(base, 0x1000, self.board, 'OT756 guarded virtual external link')
         self.uc.hook_add(UC_HOOK_CODE, self._instruction)
         self.cpu.enable_exception_vectors()
 
@@ -244,9 +247,14 @@ class OT756Machine(CoreMachine):
         self.trace('bootstrap', 'native_scatter_verified', copies=[dict(
             destination=destination, raw_source=source, size=size) for destination, source, size in COPY_RANGES])
 
-    def reset(self):
-        """Validate/construct a replacement before the caller retires this one."""
-        replacement = OT756Machine(self.firmware.path, self.profile, trace=self.trace,
+    def reset(self, *, profile=None):
+        """Start native reset, optionally with an explicit new virtual policy.
+
+        Policy changes apply only to the new CPU/devices. They cannot promote
+        a restored late boot into an initialization path it never executed.
+        """
+        next_profile = self.profile if profile is None else profile
+        replacement = OT756Machine(self.firmware.path, next_profile, trace=self.trace,
             output=self.output, nvram=self.flash.path, read_only=self.flash.read_only, fresh=True,
             stop_at=self.stop_at)
         # The live committed array is authoritative after a save-state rewind
@@ -287,6 +295,8 @@ class OT756Machine(CoreMachine):
             self.board.deadline_timer.observe_epoch()
             self.board.queued_timer.observe_epoch()
             self.board.dsp_mailbox.observe_epoch()
+            if self.profile.virtual_external_port:
+                self.board.external_link.observe_epoch()
             self.board.source0_timer.observe_epoch()
             self.flash.advance(self.profile.counter_ticks_per_opportunity)
             self.board.serial.advance(self.profile.counter_ticks_per_opportunity)

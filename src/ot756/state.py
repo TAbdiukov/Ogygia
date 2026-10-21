@@ -14,6 +14,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.nor_property.NorPropertyService',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
            'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort',
+           'ot756.external_link.ExternalLink',
            'ot756.channel_config.ChannelConfig',
            'ot756.interrupt_setup.InterruptSetup',
            'ot756.window_config.WindowConfig',
@@ -83,7 +84,7 @@ def configuration(machine):
     from .flash_execute import POLICY as FLASH_EXECUTE_POLICY
     from .runtime_overlay import POLICY as RUNTIME_OVERLAY_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
-    return dict(profile=machine.profile.snapshot(), policy=POLICY,
+    result = dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-memory-imports-strict-board-lcd-probe-v3', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
                 nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
@@ -113,6 +114,10 @@ def configuration(machine):
                 flash_execute_policy=FLASH_EXECUTE_POLICY,
                 runtime_overlay_policy=RUNTIME_OVERLAY_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
+    if getattr(machine.profile, 'virtual_external_port', False):
+        from .external_link import POLICY as EXTERNAL_LINK_POLICY
+        result['external_link_policy'] = EXTERNAL_LINK_POLICY
+    return result
 
 
 def before_save(machine):
@@ -120,6 +125,8 @@ def before_save(machine):
     machine.board.keypad.validate_state()
     if getattr(machine.board.keypad, '_host_contacts', {}):
         raise ValueError('Release OT756 host keys before saving state')
+    if getattr(machine.profile, 'virtual_external_port', False):
+        machine.board.external_link.validate_state()
     if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
     from .card_channel_config import CardChannelConfig
@@ -161,6 +168,10 @@ _SOURCE0_ADDED_FIELDS={'mailbox_generation','mailbox_serviced','mailbox_acknowle
 def configuration_variants(machine):
     """Preserve the four exact pre-RX compositions, plus their current bank."""
     current=configuration(machine)
+    # An available device must start with native reset/initialization. A late
+    # unavailable checkpoint can never silently adopt the available policy.
+    if getattr(machine.profile, 'virtual_external_port', False):
+        return ()
     if any(current.get(k)!=v for k,v in _MAILBOX_RX_POLICIES.items()):return ()
     # Historical card projections existed only with the preceding mailbox pair.
     # Do not synthesize additional RX/pre-card/old-four combinations.
@@ -172,7 +183,15 @@ def configuration_variants(machine):
     pre_card_legacy.update(_MAILBOX_OLD_POLICIES)
     old_four = dict(preceding)
     old_four['card_channel_config_policy'] = 'ot756-native-card-channel-stored-bank-v1'
-    return (legacy, pre_card, pre_card_legacy, old_four, preceding)
+    variants = (legacy, pre_card, pre_card_legacy, old_four, preceding)
+    # The omitted historical option is exactly False. No guest state or
+    # hardware result is changed by spelling that default in a newer profile.
+    older = []
+    for candidate in (current, *variants):
+        candidate = dict(candidate, profile=dict(candidate['profile']))
+        candidate['profile'].pop('virtual_external_port', None)
+        older.append(candidate)
+    return (*variants, *older)
 
 
 def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False):
@@ -290,7 +309,10 @@ def _mailbox_prepare_schema(machine,manifest):
     if legacy or pre_rx:
         _mailbox_pristine_rx_defaults(machine)
     old_four = matched.get('card_channel_config_policy') == 'ot756-native-card-channel-stored-bank-v1'
-    _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched, old_four=old_four)
+    link = getattr(machine.board, 'external_link', None)
+    link_fields = None if link is None else set(vars(link)) - {'firmware'}
+    _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched,
+                       old_four=old_four, external_link_fields=link_fields)
     if old_four:
         from .card_channel_config import CardChannelConfig
         card = machine.board.card_channel_config
@@ -313,7 +335,7 @@ _CARD_OLD_BOARD_FIELDS = frozenset(('machine', 'configuration', 'requested_clock
     'e2_init', 'startup_sample', 'source1_sample'))
 
 
-def _card_saved_schema(manifest, *, legacy, old_four=False):
+def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None):
     from .aux_serial_config import AuxSerialConfig, OPERATIONS, PRIMARY_SP, OUTER_SP
     graph = manifest.get('graph')
     if (type(graph) is not dict or set(graph) != {'root', 'nodes'}
@@ -354,6 +376,20 @@ def _card_saved_schema(manifest, *, legacy, old_four=False):
     root = ref(graph['root']); machine = obj(root, 'ot756.machine.OT756Machine', [])
     board = obj(ref(machine.get('board')), 'ot756.board.Board', [['attr', 'board']])
     expected = _CARD_OLD_BOARD_FIELDS if legacy else _CARD_OLD_BOARD_FIELDS | {'card_channel_config'}
+    link_cls = 'ot756.external_link.ExternalLink'
+    link_path = [['attr', 'board'], ['attr', 'external_link']]
+    if external_link_fields is not None:
+        if legacy or old_four:
+            raise ValueError('Available OT756 link requires its current complete state schema')
+        expected = expected | {'external_link'}
+        link_index = ref(board.get('external_link'))
+        link = obj(link_index, link_cls, link_path)
+        if (set(link) != external_link_fields or ref(link.get('machine')) != root
+                or sum(count_refs(x.get('attrs', x.get('items')), link_index) for x in nodes) != 1):
+            raise ValueError('Invalid OT756 external-link state ownership or fields')
+    elif any(n.get('cls') == link_cls or type(n.get('path')) is list
+             and n['path'][:2] == link_path for n in nodes):
+        raise ValueError('Unavailable OT756 state contains an external-link service')
     if set(board) != expected or ref(board.get('machine')) != root:
         raise ValueError('OT756 card-channel policy and Board schema disagree')
     card_cls = 'ot756.card_channel_config.CardChannelConfig'
@@ -546,6 +582,9 @@ def after_load(machine):
         raise ValueError('OT756 external port ownership mismatch')
     machine.board.external_port.firmware = None
     machine.board.external_port.validate_state()
+    if getattr(machine.profile, 'virtual_external_port', False):
+        machine.board.external_link.firmware = None
+        machine.board.external_link.validate_state()
     from .channel_config import ChannelConfig
     if type(machine.board.channel_config) is not ChannelConfig or machine.board.channel_config.machine is not machine:
         raise ValueError('OT756 channel configuration ownership mismatch')

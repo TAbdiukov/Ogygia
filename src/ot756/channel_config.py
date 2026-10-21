@@ -119,13 +119,16 @@ class ChannelConfig:
         from .external_port import ExternalPort,FIELD
         port=getattr(self.machine.board,'external_port',None)
         if (type(port) is not ExternalPort or port.machine is not self.machine
-                or port.stage not in ('reset','unavailable')
+                or port.stage not in ('reset','unavailable','available')
                 or type(port.configuration) is not dict
                 or any(type(v) is not int for v in port.configuration.values())
                 or port.configuration!=({FIELD:0,CONTROL:0} if port.stage=='reset' else {FIELD:0x2000,CONTROL:0x80})
                 or type(port.probe_count) is not int or not 0<=port.probe_count<=0xFFFFFFFF
                 or port.stage=='reset' and (port.owner_sp is not None or port.probe_count!=0)
-                or port.stage=='unavailable' and (port.probe_count==0 or not port._ram_frame(port.owner_sp))):
+                or port.stage in ('unavailable','available') and (port.probe_count==0 or not port._ram_frame(port.owner_sp))
+                or port.stage == 'available' and (
+                    not getattr(self.machine.profile,'virtual_external_port',False)
+                    or self.machine.u32(0x3C330) != 0x03B24CE7)):
             self._fail('shared external-port configuration has an active/foreign lease')
         return port
 

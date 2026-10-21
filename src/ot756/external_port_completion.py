@@ -37,7 +37,8 @@ def _source(machine,pc,*,write=False):
         fail('no foreign transaction; exact original Board STRH lease only')
     try:port.validate_state();channel.validate_state()
     except ValueError as error:fail(f'invalid shared stored configuration: {error}')
-    if (port.stage!='unavailable' or port.probe_count<=0
+    if (port.stage not in ('unavailable','available') or port.probe_count<=0
+            or port.stage=='available' and (not m.profile.virtual_external_port or m.u32(0x3C330)!=0x03B24CE7)
             or port.configuration not in ({FIELD:0x2000,CONTROL:0x80},{FIELD:0x2000,CONTROL:0x2080})
             or channel.step not in (0,9) or channel.owner is not None or channel.pending is not None):
         fail('completed inactive startup/BC88 register owners')

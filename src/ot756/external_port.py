@@ -20,7 +20,7 @@ CODE_SPANS = ((0x03B24D56, 0xB24D56, 0x164),
               (0x03B48C42, 0xB48C42, 0x1C),
               (0x03BBA1E2, 0xBBA1E2, 0x12))
 STAGES = ('reset', 'field-read', 'field-written', 'control-read',
-          'configured', 'unavailable')
+          'configured', 'unavailable', 'available')
 
 
 class ExternalPort:
@@ -125,6 +125,15 @@ class ExternalPort:
             self._fail('unavailable probe lacks original configuration/pin prerequisites')
         if self.probe_count == 0xFFFFFFFF:
             self._fail('unavailable probe counter exhausted')
+        if getattr(getattr(self.machine, 'profile', None), 'virtual_external_port', False):
+            from .external_link import ExternalLink
+            link = getattr(self.machine.board, 'external_link', None)
+            if type(link) is not ExternalLink or link.machine is not self.machine:
+                self._fail('available virtual policy has no owned external link')
+            value = link.available_probe(self)
+            self.probe_count += 1
+            self.stage = 'available'
+            return value
         self.probe_count += 1
         self.stage = 'unavailable'
         self.machine.trace('external_port', 'virtual_unavailable', policy=POLICY,
@@ -152,7 +161,7 @@ class ExternalPort:
                 or self.machine.board.external_port is not self):
             self._fail('foreign consumer of shared E800 configuration')
         consumer._shared_control_guard(self,write=value is not None)
-        if self.stage not in ('reset','unavailable'):
+        if self.stage not in ('reset','unavailable','available'):
             self._fail('shared E800 configuration is still owned by an unfinished port route')
         old=self.configuration[CONTROL]
         if value is None:return old
@@ -169,7 +178,8 @@ class ExternalPort:
                 or any(type(value) is not int or not 0 <= value <= 0xFFFF for value in values.values())
                 or type(self.stage) is not str or self.stage not in STAGES
                 or type(self.probe_count) is not int or not 0 <= self.probe_count <= 0xFFFFFFFF
-                or (self.stage == 'unavailable') != bool(self.probe_count)):
+                or (self.stage in ('unavailable', 'available')) != bool(self.probe_count)
+                or self.stage == 'available' and not getattr(getattr(self.machine, 'profile', None), 'virtual_external_port', False)):
             raise ValueError('Invalid OT756 external port configuration/stage/probe count')
         expected = ({FIELD: 0, CONTROL: 0} if self.stage in ('reset', 'field-read') else
                     {FIELD: 0x2000, CONTROL: 0} if self.stage in ('field-written', 'control-read') else
@@ -177,7 +187,7 @@ class ExternalPort:
         # The separately owned native B27D2E/B27D3A pair sets only bit13
         # after the unavailable startup route. This is stored configuration,
         # not an availability, completion or interrupt input.
-        if values != expected and not (self.stage=='unavailable'
+        if values != expected and not (self.stage in ('unavailable','available')
                 and values=={FIELD:0x2000,CONTROL:0x2080}):
             raise ValueError('Invalid OT756 external port stage-specific configuration')
         if self.stage == 'reset':
@@ -192,11 +202,17 @@ class ExternalPort:
             raise ValueError('Invalid OT756 external port original code identity') from error
         # A successful unavailable probe is history, not ownership of the freed
         # native caller frame or pin settings after its function returns.
-        if self.stage != 'unavailable' and not self._frame(self.owner_sp):
+        if self.stage not in ('unavailable','available') and not self._frame(self.owner_sp):
             raise ValueError('Invalid OT756 external port live initializer frame')
 
     def summary(self):
-        return dict(policy=POLICY, stage=self.stage, configuration=dict(self.configuration),
+        result = dict(policy=POLICY, stage=self.stage, configuration=dict(self.configuration),
                     owner_sp=self.owner_sp, probe_count=self.probe_count,
                     availability='virtual-unavailable; physical peripheral identity/absence UNKNOWN',
                     coverage='startup and owned post-A8 bit13 configuration; native failure input; commands, replies and IRQ10 unsupported')
+        link = getattr(self.machine.board, 'external_link', None)
+        if link is not None:
+            result.update(availability='virtual available; physical peripheral identity UNKNOWN',
+                          coverage='bounded native configuration and opt-in external-link transactions',
+                          link=link.summary())
+        return result

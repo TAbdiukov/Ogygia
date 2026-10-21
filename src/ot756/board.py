@@ -52,6 +52,8 @@ CLOCK_COMMANDS = {0x06000010: 0x03BB904A, 0x06000014: 0x03BB9066}
 CLOCK_CONFIG_READ_SITES = {0x06000004: frozenset((0x03B38C30, 0x03B2BD0E))}
 CLOCK_CONFIG_WRITE_SITES = {0x06000000: frozenset((0x03B38C4C, 0x03B38C5C)),
                             0x06000004: frozenset((0x03B38C44, 0x03B2BD16))}
+CLOCK_SELECTOR_SPANS = {0x03BBAEA4: (0x03BBAE9C, 0x1E),
+                        0x03BBA1D6: (0x03BBA1D0, 0x12)}
 CONFIG_READ_SITES = {0x06002024: frozenset((0x03BBA912, 0x03BBA936,
                                          0x03BBA94E, 0x03BBA966, 0x03BBA984))}
 REVISION_SITES = frozenset((0x03B4A7B2, 0x03B46868))
@@ -109,6 +111,10 @@ class Board:
         self.power = PowerControl(machine)
         self.pwm = PwmConfig(machine)
         self.external_port = ExternalPort(machine)
+        if getattr(getattr(machine, 'profile', None), 'virtual_external_port', False):
+            from .external_link import ExternalLink, SOURCE, OWNER
+            self.interrupts.register_source(SOURCE, OWNER)
+            self.external_link = ExternalLink(machine)
         self.channel_config = ChannelConfig(machine)
         self.interrupt_setup = InterruptSetup(machine)
         self.window_config = WindowConfig(machine)
@@ -126,6 +132,14 @@ class Board:
 
     def validate_state(self):
         """Saved data cannot authorize new registers or break the next access."""
+        link = getattr(self, 'external_link', None)
+        if getattr(getattr(self.machine, 'profile', None), 'virtual_external_port', False):
+            from .external_link import ExternalLink, SOURCE, OWNER
+            if (type(link) is not ExternalLink or link.machine is not self.machine
+                    or self.interrupts.owners.get(SOURCE) != OWNER):
+                raise ValueError('Invalid OT756 available external-link ownership')
+        elif link is not None or 10 in self.interrupts.owners:
+            raise ValueError('Unavailable OT756 policy cannot own an external-link service')
         if (type(getattr(self, 'card_channel_config', None)) is not CardChannelConfig
                 or self.card_channel_config.machine is not self.machine):
             raise ValueError('Invalid OT756 live card-channel configuration ownership')
@@ -236,6 +250,10 @@ class Board:
             return self.channel_config.read(address,width)
         if external_port_completion.owns_site(self.machine,address):
             return external_port_completion.read(self.machine,address,width)
+        link = getattr(self, 'external_link', None)
+        if link is not None and link.handles(address) and not (
+                address == 0x02000000 and self.external_port.stage != 'available'):
+            return link.read(address, width)
         if self.external_port.handles(address):
             return self.external_port.read(address, width)
         if self.e2_init.handles(address):
@@ -308,16 +326,26 @@ class Board:
         if address == 0x06000818 and width == 2:
             # Original 03B4873E tests bit zero separately from the startup latch.
             return self.machine.profile.reset_cause
-        if address == 0x06000000 and self.machine.context()['pc'] == 0x03BBAEA4:
+        if address == 0x06000000 and self.machine.context()['pc'] in CLOCK_SELECTOR_SPANS:
             context = self.machine.context()
+            pc = context['pc']
+            start, size = CLOCK_SELECTOR_SPANS[pc]
             firmware = getattr(self.machine, 'firmware', None)
             if (width != 2 or context['state'] != 'Thumb' or context['mode'] != 0x13
                     or firmware is None or firmware.sha256 != IMAGE_SHA256
-                    or self.machine.read(0x03BBAE9C, 0x1E) != firmware.data[0xBBAE9C:0xBBAEBA]):
+                    or self.machine.read(start, size) != firmware.data[start-0x03000000:start-0x03000000+size]):
                 raise Trap(f'OT756 unsupported original clock-selector read context; {context}')
+            if pc == 0x03BBA1D6:
+                link = getattr(self, 'external_link', None)
+                if (not getattr(self.machine.profile, 'virtual_external_port', False)
+                        or link is None or link.machine is not self.machine
+                        or link.phase != 'started' or self.external_port.stage != 'available'
+                        or context['lr'] != 0x03B24EB1 or self.machine.cpu.reg(0) != address
+                        or self.machine.u32(0x3C330) != 0x03B24CE7):
+                    raise Trap(f'OT756 external-link clock selector lacks native initialization; {context}')
             if address not in self.configuration:
                 raise Trap(f'OT756 clock-selector configuration not initialized; {context}')
-            # Native BBAE9C extracts stored bits4..6, then interworks to original
+            # Native BBAE9C/BBA1D0 extract stored bits4..6, then interwork to original
             # ARM STRH bus timing configuration. No ready/status bit is added.
             return self.configuration[address]
         if address in CLOCK_CONFIG_READ_SITES:
@@ -387,6 +415,9 @@ class Board:
             return self.channel_config.write(address,width,value)
         if external_port_completion.owns_site(self.machine,address):
             return external_port_completion.write(self.machine,address,width,value)
+        link = getattr(self, 'external_link', None)
+        if link is not None and link.handles(address):
+            return link.write(address, width, value)
         if self.external_port.handles(address):
             return self.external_port.write(address, width, value)
         if self.e2_init.handles(address):
@@ -489,6 +520,9 @@ class Board:
             self.configuration[address] = value
             return
         if address in RESET_CONFIG and width == 2:
+            link = getattr(self, 'external_link', None)
+            if link is not None:
+                link.observe_pin_write(address, width, value)
             self.configuration[address] = value
             return
         raise Trap(f'OT756 unimplemented MMIO write {address:#010x} width={width} '

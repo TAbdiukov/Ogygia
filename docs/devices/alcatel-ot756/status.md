@@ -7,8 +7,8 @@ captures or saved phone data belong in commits.
 
 Current instruction: continue toward native SIM-unavailable
 output and then local SIM insertion. Focused checks and completed incremental
-commits are authorized. The user's 2026-10-19 full-run request supersedes the
-earlier deferral for this batch. [Regression closure](keypad-regression.md)
+commits are authorized. The latest instruction defers full regression for the
+next three to four milestones. The earlier requested [regression closure](keypad-regression.md)
 records 12,678 passes, 5 stale-fixture failures and 34 skips, followed by all
 5 affected cases passing after fixture-only repairs. G1 still has no clean
 full-suite pass; earlier failures/stopped runs retain their original results.
@@ -36,7 +36,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. C300, queued A8 replies, stored E800 configuration,035E TX, record-C NOR and both9800 descriptors execute. Native043 completes A800 open/configure/close. Final-tree050 executes task1007's logger, exposing a genuine external-device wait timeout after the earlier virtual-unavailable route skipped IRQ10 installation; NOR16404/pendingNone. See [look-ahead](startup-lookahead.md). No No-SIM/Home, SIM insertion or new pixels. |
+| M4 | PARTIAL | Native logo remains the latest display result. Fresh-storage053 now executes original external-link initialization,2946-word upload, native IRQ10 install/dispatch and startup-ready callback under opt-in virtual policy.055 consumes02 and duplicate reply clears, then stops at the deeper task1007 header-counter frame before the second upload. [External link](external-link.md) records the precise scope; No-SIM/Home and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -44,6 +44,22 @@ continuations below describe those earlier batches.
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## Latest saved continuation
+
+The opt-in [indexed external link](external-link.md) now has native reset-to-
+initialization evidence: fresh-NOR053 executes all2946 initial upload words,
+installs/unmasks source10, enters its original handler and executes the native
+startup-ready callback. This closes the earlier unavailable-route initialization
+gap, under explicit virtual response policy. Whole053 FAILS at a redundant native
+reply-register clear. The bounded four-callback repair passes23 focused checks;
+055 consumes command02 and both clears, then FAILS at a deeper task1007 header-
+counter frame before the second upload. No-SIM/Home remain unobserved.
+
+The latest available-policy ordinary state is055p1 at22992Q/8733419 instruction
+entries. The original unavailable048p4 remains preserved and cannot acquire
+the new policy by restoring it. Reset retaining its completed NOR also exposes
+a separate bootstrap synchronous writer ownership gap before port initialization;
+fresh storage bypasses that retained-volume path without repairing its data.
+See the linked guide for identities, commands, fixture limits and exact results.
 
 On the pre-keypad tree, the [public logger counter](error-log-timestamp.md) follows the bounded
 native no-payload ABI across declared tasks, with unchanged old receipts and

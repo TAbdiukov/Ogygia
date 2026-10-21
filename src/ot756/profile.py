@@ -22,8 +22,11 @@ class OT756Profile:
     virtual_nor_property: str | None = None
     virtual_task_query_status: int | None = None
     virtual_dsp_mailbox: bool = False
+    virtual_external_port: bool = False
 
     def __post_init__(self):
+        if type(self.virtual_external_port) is not bool:
+            raise ValueError('OT756 virtual_external_port must be boolean')
         if type(self.virtual_dsp_mailbox) is not bool:
             raise ValueError('OT756 virtual_dsp_mailbox must be boolean')
         if self.virtual_task_query_status is not None and (

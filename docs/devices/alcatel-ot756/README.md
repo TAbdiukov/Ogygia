@@ -15,12 +15,14 @@ Its provisional81 checks and separate final80 host checks pass. Full004 was
 stopped by the user's explicit request to skip testing and commit. G1 remains
 NOT_PASSED; no current full-regression pass is claimed.
 
-The user's 2026-10-19 follow-up requests a full regression after the keypad
-layout change, superseding the earlier deferral for this run. The
+The user's earlier 2026-10-19 follow-up requested a full regression after the keypad
+layout change. The
 [completed attempt and repair check](keypad-regression.md) preserve
 12,678 passes, 5 stale-fixture failures and 34 skips, then all 5 affected cases
 passing after fixture-only repairs. No clean full-suite pass is claimed.
 Work continues toward native SIM-unavailable output and then local SIM insertion.
+Full regression is now deferred for the next three to four milestones at the
+user's request; focused changed-unit checks continue.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.
 The logical projection uses documented virtual panel policy. Home, interactive
@@ -28,13 +30,19 @@ menus, animation/gameplay and durable native settings remain unproved. A native
 No-SIM screen is an authorized partial criterion and has not yet been observed.
 The historical captures and exact validation scopes are in [status](status.md).
 
-Boot investigation now uses [saved progress](saved-boot-progress.md), deferring
-a new cold run until boot works. Latest050 executes the original task1007
+Boot investigation uses [saved progress](saved-boot-progress.md). Latest050 executes the original task1007
 logger but confirms an external-device initialization timeout; the earlier
 virtual-unavailable route skipped IRQ10 installation. The [bounded look-ahead](startup-lookahead.md)
 separates that completion-policy gap from the pending native GUI handoff and
 later SIM transport. No-SIM remains unobserved. The public-logger repair has56
 final focused passes; the later full-run result is recorded separately above.
+
+The new opt-in [indexed external link](external-link.md) requires native reset
+and initialization. Fresh-storage053 now executes the original upload, IRQ10
+installation/dispatch and startup-ready callback. Available-policy055 consumes
+the initial command reply, then stops at a deeper task1007 header-counter guard
+before its second upload. Existing checkpoints and retained NOR are preserved;
+No-SIM remains unobserved.
 
 The historical optional mailbox run completes both native
 transmissions, including012B/027C and the native ACK. The [common CP14 output
@@ -409,6 +417,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Secondary byte serial channel with an explicit disconnected peer](a800-serial.md).
 - [Native1007 auxiliary configuration and explicit virtual inputs](aux-serial-config.md).
 - [Startup external-port configuration and native failure boundary](external-port.md).
+- [Opt-in indexed external link, native initialization and GUI continuation](external-link.md).
 - [Native sparse channel configuration and shared E800 ownership](channel-config.md).
 - [Native startup address-field configuration and bounds](window-config.md).
 - [Bounded E2 initialization and explicit virtual startup sample](platform-services.md).
