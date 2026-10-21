@@ -37,12 +37,17 @@ separates that completion-policy gap from the pending native GUI handoff and
 later SIM transport. No-SIM remains unobserved. The public-logger repair has56
 final focused passes; the later full-run result is recorded separately above.
 
-The new opt-in [indexed external link](external-link.md) requires native reset
-and initialization. Fresh-storage053 now executes the original upload, IRQ10
-installation/dispatch and startup-ready callback. Available-policy055 consumes
-the initial command reply, then stops at a deeper task1007 header-counter guard
-before its second upload. Existing checkpoints and retained NOR are preserved;
-No-SIM remains unobserved.
+The opt-in [indexed external link](external-link.md) requires native reset
+and initialization. Fresh-storage053 executes the original upload, IRQ10
+installation/dispatch and startup-ready callback. The bounded loader-header
+contract now admits the later task1007 C017 frame. Available-policy062 executes
+the91729-word second upload, consumes command62's reply and separate causal
+mode-completion event, returns from the native wait and issues66. Its budget
+ends with the logo unchanged; No-SIM remains unobserved. Latest ordinary state
+is062p12. Old post62 checkpoints without the causal event are rejected.
+Retained-storage063 also passes the native bootstrap scanner's three writes
+and reaches link initialization. These metadata writes are not durable-settings
+acceptance. Failed runs and prior storage remain preserved.
 
 The historical optional mailbox run completes both native
 transmissions, including012B/027C and the native ACK. The [common CP14 output

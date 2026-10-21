@@ -95,10 +95,22 @@ def launched(m):
     return m
 
 
+def advance_epoch(m,ticks=1):
+    """Explicit device time in Machine.run order; no CPU or work-counter step."""
+    b=m.board
+    b.timers.advance(ticks)
+    b.free_counter_alarm.observe_epoch();b.frame_clock.observe_epoch()
+    b.source1_sample.observe_epoch();b.deadline_timer.observe_epoch()
+    b.queued_timer.observe_epoch();b.dsp_mailbox.observe_epoch()
+    if m.profile.virtual_external_port:b.external_link.observe_epoch()
+    b.source0_timer.observe_epoch()
+    m.flash.advance(ticks);b.serial.advance(ticks)
+    b.power.advance(ticks);b.startup_sample.advance(ticks)
+
+
 def publish(m):
-    # Explicit board clock API: a read never advances device time.
-    m.board.timers.advance(1)
-    m.board.external_link.observe_epoch()
+    # Explicit coherent clock API: a read never advances device time.
+    advance_epoch(m)
     assert m.board.external_link.event['code']==1
     assert m.board.interrupts.causes&(1<<SOURCE)
     return m
@@ -213,7 +225,7 @@ def test_index_before_native_probe_ack_rejects_without_partial_state(link_machin
     assert protected(m)==before
 
 
-def command_boundary(m,opcode):
+def command_boundary(m,opcode,mode=1):
     """Controlled device boundary, not a bootstrap or second-upload fixture."""
     link=m.board.external_link
     # Complete the native startup event protocol, without its application callback.
@@ -225,7 +237,7 @@ def command_boundary(m,opcode):
     start(m,0x03B252B0,((5,0x3FC0),));until(m,0x03B252BE,budget=10,quantum=20)
     half(m,PACKET+0x40,0)
     start(m,0x03BBA418,((0,PACKET),));until(m,RETURN,budget=10,quantum=100)
-    args={2:[1,0x6651],0x62:[1],0x66:[],0x67:[5,1]}[opcode]
+    args={2:[1,0x6651],0x62:[mode],0x66:[],0x67:[5,1]}[opcode]
     if opcode!=2:
         # Declared post-upload device state; these cases exercise native reply
         # consumption and both clears, not the omitted91729-word transfer.
@@ -233,7 +245,7 @@ def command_boundary(m,opcode):
     half(m,PACKET,opcode);half(m,PACKET+2,0);half(m,PACKET+0x40,len(args))
     for i,v in enumerate(args):half(m,PACKET+4+2*i,v)
     start(m,0x03BBA394,((0,PACKET),));until(m,RETURN,budget=10,quantum=100)
-    m.board.timers.advance(1);link.observe_epoch()
+    advance_epoch(m)
     assert link.reply['code']==opcode
     start(m,0x03B24CE6);until(m,0x03B24D16,budget=10,quantum=50)
     return m
@@ -247,7 +259,10 @@ def test_original_reply_reader_and_parent_both_clear_consumed_packet(link_machin
     if opcode==2:half(m,STACK+0x48,2)
     start(m,entry,((7,FIRMWARE_WORDS),))
     until(m,stop,budget=20,quantum=100)
-    assert link.reply is None and not link.irq_asserted and not link.pending
+    assert link.reply is None and not link.irq_asserted
+    if opcode==0x62:
+        assert [(p['kind'],p['code'],p['words']) for p in link.pending]==[('event',0x63,[0,1])]
+    else:assert not link.pending
     assert link.firmware_words==(0 if opcode==2 else FIRMWARE_WORDS)
     assert int.from_bytes(m.read(m.cpu.reg(13)+(0x44 if opcode==2 else 0x40),2),'little')==(0 if opcode==2 else 1)
     if opcode!=2:assert m.read(m.cpu.reg(13)+4,2)==b'\0\0'

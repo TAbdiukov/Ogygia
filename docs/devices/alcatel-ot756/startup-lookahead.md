@@ -99,3 +99,34 @@ request and two queued requests. These are saved-checkpoint counts, not the
 later fault's exact count or an estimate of future producers. LCD unchanged-pixel
 caching is already present; these runs have emitted only the startup logo, so
 seconds between new frames cannot yet be treated as a measured UI frame rate.
+
+## Static SIM notification producer
+
+**CONFIRMED — original binary, static inspection only (2026-10-21):** image
+SHA256 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+The reference C was used for navigation; the producer, dispatch and publication
+instructions were checked in the original Thumb code. D480AC initializes native
+class0x12 object033BD714 with vtableD496E8. CE5CA0 handles SIM-service replies
+12A9/12AB/12AD/12AF, whose status is decoded by CE622E. Two paths must remain
+distinct:
+
+| Native result path | Publication |
+| --- | --- |
+| Initial12A9 failure | CE6468(operation1, status1) publishes5163; this is not the No-SIM notification. |
+| Later12AF error/default branch | CE6468(operation3, status1) publishes510A with one status byte through CE49DE. |
+
+D27580 accepts510A only while class0x12 is active, then calls
+D2D57A/D2D21E. The latter also requires native interface033BD7D0's bytes+0xE
+and+0x11 both equal1 before publishing subtype83/status at message+0x14 through
+D273D4/CEFEE4; it clears the notification byte afterward. The known GUI mapping
+then selects event01BB/class0x12/sub83, whose DDAC9C consumer requests text
+resource1663 for status1, or2532 for status2.
+
+**UNKNOWN — native reachability:** no new runtime observation establishes that
+the current absent-card path reaches510A with these interface flags armed.
+The E0/A8 virtual status0 replies do not prove that join. The stored C300 bank
+and one discarded C314 read do not implement consumed C314/C320 status, card
+bytes or IRQ8 transport. Whether original timeout/error processing suffices
+before another register boundary remains unobserved. No host publication of
+510A, GUI callback, interface flag or byte032CC680 is supplied by this analysis;
+No-SIM rendering and later SIM insertion remain unobserved.

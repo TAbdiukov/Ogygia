@@ -368,3 +368,51 @@ skips: new9000ten, prior header52 and scalar/descriptor14. Console/host times
 Normal020 passes these native reads and later stops at a separate memory-import
 bridge. Neither this fixture nor that whole-run failure establishes a GUI
 event, visible No-SIM, SIM insertion or Home.
+
+## Task1007 available-path header17 ABI (2026-10-21)
+
+**CONFIRMED — original instructions and passive native056:** the available
+external-link path calls the same four-read clock leaf from task1007, using a
+different header constructor. ProfileB8490C, entry03B3D6A1, currentTCB1F7C and
+stack `[0314BC28,0314C268)` match the existing task. The captured sampler has
+SP0314C070=end−1F8, LR1BF83, Thumb/SVC and gate1. Its descriptor is S+48,
+saved constructor return is **03B250BD**, and the absolute end−C trampoline is
+B80EF3. [Passive056](../../../artifacts/devices/alcatel-ot756/native-external-link-task1007-header-probe-056/native-task1007-header-probe.json)
+has SHA-256 `a8a0925e5e665d68f4ea9da8495984ea4e45e79e4b1e6e4754ce81d0c39f749f`:
+no observation errors, all fifteen sampled code identities match, and CPU,
+work, sampled RAM and source archive/sidecar remain unchanged. The original
+guard still rejects this boundary in that diagnostic.
+
+Original B2509E builds its descriptor and passes length5 through B6AFFC to
+1C204. Adding the common0x12-byte header requests **0x17 bytes**.
+Native1C060 fallback allocation through
+1C164 rounds this to0x18 and writes prefix **C0 17**. The captured packet is
+033C1300, cursor/free0018/0628. The initialized S44/B250BD and prefix distinguish
+this route from the older fixed task1007 S4C/B7E92D/request16 route and the
+S48/1C1E1/request18 families.
+
+The [header reader](../../../src/ot756/task_header_fields.py) now admits this
+specific constructor at bounded, aligned depths within the exact task1007
+stack. Original fixed scopes retain precedence. The new route checks the
+immutable profile/entry/constructor/copied allocation code, current TCB, common
+initialized caller words, end−C trampoline, newest0x18-byte arena allocation
+and C017 prefix. Independent clock, gate and timer leases remain required.
+It reads no future packet fields, word4, optional allocator flag or expired
+fixed-frame words. Clock values, native retry/stores/returns and saved-state
+schema remain unchanged.
+
+[Fifteen new controlled cases](../../../tests/test_ot756_task_header_fields_task1007_available.py)
+run original B2509E allocation/header fragments to B250BC. They declare task,
+outer frame, clock, prior arena cursor and fallback-selector inputs; cover the
+captured and one synthetic bounded depth, four replacement-archive boundaries,
+H38 retry, foreign caller/allocation rejection, nonreads and retained fixed16
+priority. They do not claim complete callback dispatch or startup acceptance.
+
+The [shared focused005 report](../../../artifacts/shared/ot756-port/external-link-startup-compat-20261021-005.json)
+passes **127/0FAIL/0ERROR/0SKIP** in77.6882854host seconds on unchanged fingerprint
+`e290a2216d3b6592fb7a0c2017ddf7a60d3f1e0160ee7417d4b7962dc68eb9e4`.
+This selection comprises header15 new +8 retained1007 +14 GUI cases, together
+with NOR19 new +62 retained byte-tail +9 first-byte cases. It is one shared
+NOR/header selection, not127 header cases or a full regression. Full regression
+remains deferred for the next3–4 milestones; no No-SIM, SIM insertion or Home
+acceptance is established here.

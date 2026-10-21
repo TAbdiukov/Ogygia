@@ -2,7 +2,7 @@
 
 Original instructions upload, install IRQ10, dispatch replies and signal waits.
 The processor identity, physical timing and wire replies are UNKNOWN. Readiness,
-zero-status command replies and reset event63/mode1 are declared virtual policy;
+zero-status replies, requested-mode completion63 and reset63/mode1 are virtual policy;
 this component never writes guest RAM or invokes a firmware callback.
 """
 from copy import deepcopy
@@ -148,6 +148,11 @@ class ExternalLink:
         self.pending.append(dict(kind=kind,code=code,words=list(words),
             ticks=ticks,epoch=epoch,entries=self.machine.instruction_entries,
             pc=self.machine.cpu.reg(15)))
+
+    @staticmethod
+    def _event_words(code,words):
+        return ((code,words)==(1,[0]) or code==0x63 and len(words)==2
+                and words[0]==0 and words[1] in (1,2,3))
 
     def available_probe(self,port):
         if (port is not self.machine.board.external_port or port.machine is not self.machine
@@ -331,8 +336,19 @@ class ExternalLink:
             if value==2 and (self.commands or self.firmware_words):self._fail('second-image command replay')
             if value!=2 and self.firmware_words!=FIRMWARE_WORDS:self._fail('application command before complete second-image upload')
             if value==0x62 and self.arguments[0] not in (1,2,3):self._fail('unsupported processor mode')
+            if value==0x62 and (self.response_code==0x63
+                    or self.event is not None and self.event['code']==0x63
+                    or any(p['code']==0x62 and p['kind']=='reply'
+                           or p['code']==0x63 and p['kind']=='event' for p in self.pending)):
+                self._fail('previous mode completion is unfinished')
+            # Reserve the complete causal batch before either queue append.
+            if len(self.pending)+(2 if value==0x62 else 1)>8:
+                self._fail('bounded completion queue cannot hold the whole command batch')
+            mode=self.arguments[0] if value==0x62 else None
             self._schedule('reply',value,[0]*spec[1])
+            if mode is not None:self._schedule('event',0x63,(0,mode))
             self.commands+=1;self._journal('command',opcode=value,arguments=list(self.arguments))
+            if mode is not None:self._journal('mode_request',mode=mode)
             self.metadata=None;self.arguments=[]
             return
         if self.index in (0x3FA0,0x3FC0):
@@ -343,8 +359,7 @@ class ExternalLink:
             c=self.machine.cpu
             if (packet is None and self.index==0x3FA0 and value==0
                     and c.reg(14)==0x03B2659D and self.phase=='started'
-                    and self.transfer is None and not self.pending
-                    and self.event is None and not self.irq_asserted):
+                    and self.transfer is None):
                 sp=c.reg(13)
                 extent=0x4C if pc==0x03B2534C else 0x44
                 from .machine import COPY_RANGES,LOW_RAM_END,MAIN_RAM_END
@@ -354,21 +369,42 @@ class ExternalLink:
                             and 'r' in r.permissions and 'w' in r.permissions for r in self.machine.memory.descriptors)):
                     self._fail('redundant reply clear lacks its complete ordinary native frame')
                 last=next((h['opcode'] for h in reversed(self.history) if h['kind']=='command'),None)
+                receipt=next((h for h in reversed(self.history) if h['kind']=='reply_consumed'),None)
                 halfword=lambda offset:int.from_bytes(self.machine.read(sp+offset,2),'little')
                 if (pc==0x03B2534C and c.reg(4)==0x3FA0 and c.reg(7)==FIRMWARE_WORDS
                         and self.commands==1 and last==2 and self.firmware_words==0
+                        and (receipt is None or receipt['code']==2 and receipt['words']==[])
                         and halfword(4)==halfword(0x48)==2
                         and halfword(0x44)==0):
                     return
                 opcode=REPLY_RECLEARS.get(pc)
-                if (opcode is not None and last==opcode and c.reg(5)==0x3FA0
+                if (opcode is not None and c.reg(5)==0x3FA0
                         and self.commands>=2 and self.firmware_words==FIRMWARE_WORDS
+                        and receipt is not None and receipt['code']==opcode
+                        and receipt['words']==[0]*COMMANDS[opcode][1]
                         and halfword(0)==opcode
                         and halfword(4)==0 and halfword(0x40)==1):
                     return
             if value!=0 or packet is None or packet['cursor']!=len(packet['words']):
                 self._fail('indexed acknowledgement before complete incoming payload')
-            if self.index==0x3FA0:self.reply=None
+            if self.index==0x3FA0:
+                completion=None
+                if packet['code']==0x62:
+                    request=next((r for r in reversed(self.history) if r['kind']=='mode_request'),None)
+                    matches=[] if request is None else [p for p in self.pending
+                        if p['kind']=='event' and p['code']==0x63 and p['words']==[0,request['mode']]
+                        and p['pc']==0x03BBA3D4
+                        and (p['ticks'],p['epoch'])==(request['ticks'],request['epoch'])]
+                    if len(matches)!=1:self._fail('consumed mode reply lacks its unique causal completion')
+                    completion=matches[0]
+                # The completion cannot publish in this same epoch or before
+                # the original reply-ACK instruction has retired.
+                if completion is not None:
+                    ticks,epoch=self._clock()
+                    completion.update(ticks=ticks,epoch=epoch,
+                        entries=self.machine.instruction_entries,pc=c.reg(15))
+                self.reply=None
+                self._journal('reply_consumed',code=packet['code'],words=list(packet['words']))
             else:
                 if self.response_code is not None:self._fail('previous native event response is unfinished')
                 self.response_code=self.event['code'];self.event=None
@@ -445,7 +481,7 @@ class ExternalLink:
             if packet is self.reply:
                 if packet['code'] not in COMMANDS or packet['words']!=[0]*COMMANDS[packet['code']][1]:
                     self._fail('supported virtual command response grammar')
-            elif (packet['code'],packet['words']) not in ((1,[0]),(0x63,[0,1])):
+            elif not self._event_words(packet['code'],packet['words']):
                 self._fail('supported virtual async event grammar')
         if type(self.pending) is not list or len(self.pending)>8:self._fail('bounded completion queue')
         for p in self.pending:
@@ -458,7 +494,7 @@ class ExternalLink:
             if p['kind']=='reply':
                 if p['code'] not in COMMANDS or p['words']!=[0]*COMMANDS[p['code']][1]:
                     self._fail('pending virtual command response grammar')
-            elif (p['code'],p['words']) not in ((1,[0]),(0x63,[0,1])):
+            elif not self._event_words(p['code'],p['words']):
                 self._fail('pending virtual event grammar')
         if type(self.history) is not list or len(self.history)>32:
             self._fail('bounded protocol history')
@@ -477,7 +513,8 @@ class ExternalLink:
             self._fail('bounded protocol history')
         keys={'available_probe':{'value'},'interrupt_ack':{'command'},
               'notification':{'channel','code','words'},'reset_request':{'event','words'},
-              'processor_start':{'words'},'command':{'opcode','arguments'}}
+              'processor_start':{'words'},'command':{'opcode','arguments'},
+              'mode_request':{'mode'},'reply_consumed':{'code','words'}}
         previous=(0,0)
         for r in self.history:
             if (type(r) is not dict or type(r.get('kind')) is not str or r['kind'] not in keys
@@ -487,15 +524,19 @@ class ExternalLink:
                 self._fail('bounded typed chronological protocol history')
             previous=(r['ticks'],r['epoch'])
             kind=r['kind']
-            if kind in ('reset_request','notification') and (
+            if kind in ('reset_request','notification','reply_consumed') and (
                     type(r['words']) is not list
                     or any(type(v) is not int or not 0<=v<=0xFFFF for v in r['words'])):
                 self._fail('historical exact halfword payload list')
             if (kind=='available_probe' and (type(r['value']) is not int or r['value']!=8)
                     or kind=='interrupt_ack' and (type(r['command']) is not int or r['command']!=0x0909)
                     or kind=='processor_start' and (type(r['words']) is not int or r['words']!=2946)
+                    or kind=='mode_request' and (type(r['mode']) is not int or r['mode'] not in (1,2,3))
                     or kind=='reset_request' and (type(r['event']) is not int or r['event']!=0x63 or r['words']!=[0,1])):
                 self._fail('historical native command grammar')
+            if kind=='reply_consumed' and (type(r['code']) is not int or r['code'] not in COMMANDS
+                    or r['words']!=[0]*COMMANDS[r['code']][1]):
+                self._fail('historical consumed reply receipt')
             if kind=='command':
                 spec=COMMANDS.get(r['opcode']) if type(r['opcode']) is int else None
                 if (spec is None or type(r['arguments']) is not list or len(r['arguments'])!=spec[0]
@@ -509,8 +550,22 @@ class ExternalLink:
                 if r['channel']=='reply':
                     if r['code'] not in COMMANDS or r['words']!=[0]*COMMANDS[r['code']][1]:
                         self._fail('historical virtual reply grammar')
-                elif (r['code'],r['words']) not in ((1,[0]),(0x63,[0,1])):
+                elif not self._event_words(r['code'],r['words']):
                     self._fail('historical virtual event grammar')
+        # Known old post62 archives lack the causal event. Reject that history
+        # rather than creating a completion while loading or observing it.
+        for i,r in enumerate(self.history):
+            if r['kind']!='command' or r['opcode']!=0x62:continue
+            mode=r['arguments'][0]
+            request=self.history[i+1] if i+1<len(self.history) else None
+            if (request is None or request['kind']!='mode_request' or request['mode']!=mode
+                    or (request['ticks'],request['epoch'])!=(r['ticks'],r['epoch'])):
+                self._fail('mode command lacks its causal request receipt')
+            pending=any(p['kind']=='event' and p['code']==0x63 and p['words']==[0,mode] for p in self.pending)
+            active=self.event is not None and self.event['code']==0x63 and self.event['words']==[0,mode]
+            delivered=any(h['kind']=='notification' and h['channel']=='event'
+                and h['code']==0x63 and h['words']==[0,mode] for h in self.history[i+2:])
+            if not (pending or active or delivered):self._fail('mode command lost its causal completion')
 
     def validate_state(self):
         try:
@@ -547,4 +602,4 @@ class ExternalLink:
             probes=self.probes,commands=self.commands,resets=self.resets,
             notifications=self.notifications,acknowledgements=self.acknowledgements,
             history=deepcopy(self.history),
-            scope='virtual startup processor readiness/02/62/66/67 and reset63; original IRQ/dispatcher/waits; physical identity/timing UNKNOWN')
+            scope='virtual readiness/02/62/66/67, requested-mode63 and reset63; original IRQ/dispatcher/waits; physical identity/timing UNKNOWN')

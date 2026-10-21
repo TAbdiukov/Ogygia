@@ -1,4 +1,4 @@
-"""Four fixed task frames and two native task header ABIs on the virtual frame grid.
+"""Four fixed task frames and three native task header ABIs on the virtual frame grid.
 
 Stateless MMIO inputs only. The original four LDRHs, H38 retry, byte stores,
 gate release and all native callers remain executable firmware instructions.
@@ -17,6 +17,7 @@ TASK6000_STACK,TASK6000_SIZE,TASK6000_ENTRY=0x34CF8,0x1F40,0x03E3D585
 TASK6000_SP=TASK6000_STACK+TASK6000_SIZE-0x1A8  # first observed GUI frame, not an admission key
 TASK9000_STACK,TASK9000_SIZE,TASK9000_ENTRY=0x0315913C,0x2EE0,0x03E82DDD
 TASK9000_SP=TASK9000_STACK+TASK9000_SIZE-0xE0  # first observed9000 frame, not an admission key
+TASK1007_HEADER17_SP=STACK+SIZE-0x1F8  # first available-path frame, not an admission key
 # stack,size,entry,outer-return offset,descriptor offset,header caller,request
 SCOPES={SP:(STACK,SIZE,ENTRY,0xF4,0x4C,0x03B7E92D,0x16),
         TASK1008_SP:(TASK1008_STACK,TASK1008_SIZE,TASK1008_ENTRY,0xE4,0x4C,0x03B7E92D,0x16),
@@ -34,9 +35,14 @@ TASK6000_CODE=TASK1008_CODE[2:]+((0x03E3D584,0x30),(0x03B84A5C,0x10),
     (0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
 TASK9000_CODE=TASK1008_CODE[2:]+((0x03E82DDC,0xC4),(0x03B84AFC,0x10),
     (0x1C1C4,0x40),(0x1BFBC,0x64),(0x03B84B7C,0x18))
-# Exact immutable task profiles; only their native S48/header18 ABI is variable-depth.
+TASK1007_HEADER17_CODE=((0x03B3D6A0,0x44),(0x03B8490C,0x10),
+    (0x03B2509E,0x36),(0x03B6AFFC,0x10),(0x1C060,0x68),(0x1C164,0x4C),
+    (0x1BFBC,0x64),(0x03B84B7C,0x18))
+# Exact immutable task profiles and constructors; the original fixed16 route
+# retains precedence over the distinct task1007 S48/header17 constructor.
 ABI_PROFILES={TASK6000_STACK:(TASK6000_SIZE,TASK6000_ENTRY,TASK6000_CODE),
-              TASK9000_STACK:(TASK9000_SIZE,TASK9000_ENTRY,TASK9000_CODE)}
+              TASK9000_STACK:(TASK9000_SIZE,TASK9000_ENTRY,TASK9000_CODE),
+              STACK:(SIZE,ENTRY,TASK1007_HEADER17_CODE)}
 CODE=((0x15654,0x38),(0x1BF6C,0x50),(0x1C204,0x4C),
       (0x11724,0x20),(0x03C00960,0x10),(0x03B7E908,0x3E),
       (0x03B3D6A0,4),(0x03B8490C,0x10))
@@ -57,13 +63,18 @@ def read(machine,address,width):
     m=machine;c=m.cpu;lib=m.rom_library;b=m.board;clock=b.frame_clock
     fail=lambda why:lib._fail('finite native task header fields '+why)
     sp=c.reg(13)
-    abi=ABI_PROFILES.get(c.reg(10))
+    abi=ABI_PROFILES.get(c.reg(10)) if sp not in SCOPES else None
+    prefix=0x40
     if abi is not None:
         stack=c.reg(10);size,entry,profile_code=abi
         end=stack+size
         if type(sp) is not int or sp&3 or not stack+4<=sp or sp+0x60>end-0xC:
             fail('native header ABI exceeds its exact declared task stack')
-        outer_return,descriptor,header_return,request=end-0xC-sp,0x48,0x1C1E1,0x18
+        outer_return,descriptor=end-0xC-sp,0x48
+        if stack==STACK:
+            header_return,request,prefix=0x03B250BD,0x17,0xC0
+        else:
+            header_return,request=0x1C1E1,0x18
     else:
         if sp not in SCOPES:fail('no exact declared caller stack/frame profile')
         stack,size,entry,outer_return,descriptor,header_return,request=SCOPES[sp]
@@ -117,13 +128,13 @@ def read(machine,address,width):
         lib._ram(CURSOR,4,'native fallback cursor/free halfwords')
         cursor=int.from_bytes(m.read(CURSOR,2),'little')
         remaining=int.from_bytes(m.read(REMAINING,2),'little')
-        # The direct 12490/B7E8D8 wrapper stores tag40 and requested length.
-        # 1C164 rounds either finite request to18h; its normal and wrap branches
+        # 12490/B7E8D8 stores tag40; the native1C060 fallback stores tagC0.
+        # 1C164 rounds these finite requests to18h; normal and wrap branches
         # leave this last allocation ending at cursor. No packet output,
         # padding, word4 or optional-ring flag is an admission input.
         if (cursor&3 or remaining&3 or not ALLOCATION<=cursor<=ARENA_SIZE
                 or cursor+remaining!=ARENA_SIZE or packet!=ARENA+cursor-ALLOCATION
-                or m.read(packet,2)!=bytes((0x40,request))):
+                or m.read(packet,2)!=bytes((prefix,request))):
             fail('selected exact most recent native fallback allocation/prefix')
     # The native loop compares the two H38 reads. Resample the existing clock
     # at each access rather than latching or advancing any model-owned time.

@@ -39,7 +39,9 @@ explicit virtual allocations, not ARM pointers or recovered hardware values.
 The command catalog is **02** with two arguments and no reply payload,
 **62** with one argument and one status word, **66** with no arguments and one
 status word, and **67** with two arguments and one status word. Supported
-status words are virtual0. Native reset-pin writes3 then8003 can schedule
+status words are virtual0. Command62 accepts modes1..3 and schedules a separate
+event63 `[0,requested_mode]` after its reply is consumed, as detailed below.
+Native reset-pin writes3 then8003 can separately schedule
 event63 with payload `[0,1]`, declaring virtual success/mode1. Delivery waits
 for a positive later epoch and trigger retirement. These shapes are derived
 from the native consumers; their physical provenance remains unknown.
@@ -112,10 +114,12 @@ Whole053 is **FAIL1**, not a boot pass: at23751Q/9102742 instruction entries/
 134 IRQ entries it stops at B2534C/LRB2659D/SP0314C0E0. Original B26580 calls
 BBA3D8, whose BBA414 clears the consumed command02 reply. The parent B25340..4C
 then clears3FA0 again. Rejecting that second store was an emulator protocol
-error. The repaired no-op is limited to this exact original parent and three
-binary-verified status callbacks: B251E8/62, B2502A/66 and B25F5E/67. All require
-the original code/state/operands, complete ordinary stack receipt, matching
-last command, empty channels and consumed length/status. It does not clear an
+error. That initial no-op repair was limited to this exact original parent and
+three binary-verified status callbacks: B251E8/62, B2502A/66 and B25F5E/67. Its
+guards required the original code/state/operands, complete ordinary stack
+receipt, matching last command, empty channels and consumed length/status.
+The causal extension below replaces the unrelated-channel restrictions with
+an explicit consumed-reply receipt. The no-op does not clear an
 unread packet or change a cause, counter, history or timer.
 
 New focused report003 preserves **30PASS/6FAIL/0ERROR/0SKIP**: the implementation
@@ -136,7 +140,7 @@ LR1BF83/SP0314C070/R10=0314BC28. This is a deeper native1007 packet-header
 caller, before the second upload; its frame is being investigated. LCD output
 still contains only the native logo. No-SIM/Home/SIM insertion remain unobserved.
 
-The latest ordinary available checkpoint is
+The ordinary055 checkpoint before this failure is
 `native-external-link-reply-resume-055/progress-0001.ppst`, SHA256
 `8c724939a882c28e90c297f42b2539b45aebf9dd903c5a2a1bb3e8252c553442`;
 sidecar SHA256
@@ -145,6 +149,123 @@ It is22992Q/8733419 entries and has no completed NOR operations. Preserved
 052/054-R2 instead retain048's committed sectors and stop before initialization
 at the distinct bootstrap B7F17C synchronous NOR writer. No archived data was
 patched or silently discarded to make that route pass.
+
+The [verified loader header](startup-task-config.md#task1007-available-path-header17-abi-2026-10-21)
+now covers its actual C017/B250BD caller, preserving the older fixed16 ABI.
+The shared127-case header/NOR selection passes on fingerprint
+`e290a2216d3b6592fb7a0c2017ddf7a60d3f1e0160ee7417d4b7962dc68eb9e4`;
+see the linked guide for the command, breakdown and fixture limits.
+
+**CONFIRMED — historical native continuation057, reply-only62 policy:** normal restore of055p1 executes the
+full91729-halfword second upload and command62 with argument2/status0 through
+the original reply/IRQ path. Its final state has2 commands,3 notifications,
+no pending transfer/reply/event,144 completed NOR operations and pendingNone.
+Whole result is **BUDGET_EXHAUSTED2**,42992Q/21878631 entries/735 IRQs,
+266.5391340 host seconds. The executable/test fingerprint remains unchanged;
+base and notice observers report no errors. The eight notice points have no
+hits, and LCD remains10240 word writes/20480 samples from the native logo.
+This is successful scoped upload/command execution, not a completed boot.
+
+Latest057p20 archive SHA256 is
+`dd390fae66efd6654d83dc351368308f58d0af0f64fcd2b91fbab5f5ca21d8fc`,
+sidecar SHA256
+`5837f5c4d88fb3429278d5ade3b25568d0eebfeadd1056d6f0fc3dd181b1938f`.
+This is a post62 state under the incomplete reply-only policy. It is preserved
+as evidence and cannot resume under the corrected causal contract below.
+No-SIM/Home and insertion remain unobserved.
+
+## Command62 reply and asynchronous mode completion (2026-10-21)
+
+**BINARY:** B2521E publishes command62 with one requested-mode halfword when
+the native mode at0315F6B0+36 differs. After transport returns, B25252 calls
+B24F46 to wait on group0315F6BC/mask1. The reply callback B251BE consumes its
+one-word status. Status0 reaches B25200, stores result0 and returns **without
+signalling that group**. Its error branches signal the group instead.
+The separate event63 callback B253C0 consumes two halfwords. Status0 with
+mode1..3 stores the native mode at+36, acknowledges/responds to the event and
+reaches the original group signal at B25444. A command reply alone therefore
+does not complete a successful mode change. The later pin-reset63/mode1 route
+is a separate trigger.
+
+The opt-in service now reserves both queue slots before committing command62:
+reply `[0]`, then event63 `[0,requested_mode]`. Delivery of the latter remains
+blocked by the owned reply. Its trigger is rebased when native BBA414 actually
+consumes that reply, requiring a later positive board epoch and instruction
+retirement. One mode change may be outstanding; a second62 fails before any
+queue effect, while unrelated supported command queues remain usable. These
+success payloads and timing are **declared virtual policy**, not physical
+processor identity or measured wire timing. No guest mode, wait, callback,
+readiness flag or GUI result is written by the service.
+
+Native BBA414 records a scalar consumed-reply receipt. The exact parent zero
+stores remain idempotent after that receipt, even when an independent63 packet
+is pending or asserted on IRQ10. They do not alter the independent queue,
+packet or cause. Matching code, operands, complete native frame and consumed
+length/status remain required. The original initial02 frame alone retains a
+bounded legacy receipt-absent case: one committed command, firmware_words0 and its exact saved
+opcode/count/length guards. A present receipt must match.
+
+Class fields, profile identity and default False policy remain unchanged.
+Normal validation rejects known post62 histories lacking the new causal
+request and a corresponding pending/delivered63 receipt; it never creates an
+event during restore. In particular, old057/060 post62 states are not replay
+inputs for this fix. Resume from the unchanged **pre62**055p1 archive identified
+above, using the normal returned replacement. An earlier archive between the
+initial02 helper and its parent clear can still complete that original clear.
+
+[Twenty-one focused cases](../../../tests/test_ot756_external_link_mode_completion.py)
+cover requested modes1..3, original reply/63 consumers, pending and active IRQ
+ownership through both clears, four replacement archives, atomic queue
+capacity/second62 rejection, queued66 preservation, old post62 graph rejection
+and pre62/mid02 compatibility. Their post-upload boundary is explicit; the mode
+callback stops before calling an uninitialized fixture kernel group. Native
+boot, a completed wait and No-SIM are not fixture claims. Source/test SHA-256:
+`2ba273daaa7705026ada6e6a2e6f7ec4533f94543b103cc7cdd211a8b5220eeb` /
+`b8adae6f12114e3dd46427d03f2247f3406883e3a28f92636c6e09829d63a1d2`
+(after the fixture-clock repair below).
+
+The [shared focused006 report](../../../artifacts/shared/ot756-port/external-link-mode-and-bootstrap-20261021-006.json)
+preserves **152PASS/5FAIL/0ERROR/0SKIP** in133.9041441host seconds, unchanged
+fingerprint `42def042d8a30c30a8c9022d2c6d61d955262dc64e94636e9c5c690415c98c5b`.
+Its roster is21 mode +23 transport +13 state, plus19 bootstrap-child +19 marker
+and62 retained NOR cases. All five failures are new archive fixtures whose
+explicit clock step omitted other epoch consumers, exposing the unchanged
+FreeCounterAlarm coherence check. The fixture helper now follows the full
+Machine.run device-clock order without executing CPU or changing work counters;
+production validation is unchanged.
+
+The [affected007 recheck](../../../artifacts/shared/ot756-port/external-link-mode-fixture-repair-20261021-007.json)
+passes **44/0FAIL/0ERROR/0SKIP** (21 mode and23 transport) in51.0882196host
+seconds, unchanged fingerprint
+`6f5e828fa329a03abc666a6acf1df60fe686aa892146e60f7af29934c2edd0c8`.
+The13 state and100 NOR passes in006 retain their separate earlier fingerprint;
+they are not a fresh157-case run on007. Full regression remains deferred.
+
+### Native causal-mode replay and later boundary
+
+**CONFIRMED — NATIVE_SAVED_CONTINUATION_WITH_HLE:**062 normally restores the
+pre62 state055p1 and runs6000 ordinary opportunities. All91729 words of the
+second upload execute. Original IRQ10 enters four times; B253C0 consumes the
+separate63 mode event once, the native wait returns twice across the startup
+sequence, and66 follows. There is no timeout callback or pending link packet
+at the end. The result is **BUDGET_EXHAUSTED2**,28992Q/10027310 entries/299 IRQs,
+80.9526818host seconds under concurrent workload, with the original logo
+unchanged. This proves this causal wait completion, not Home or No-SIM.
+Its latest safe archive is062p12, SHA256
+`c52ae0d035951e573ac28a1f835ea14d5bd37c781c78d928a8fc06fc26d4c2e4`;
+sidecar `2a45f9c2372b7ea55d6bccdf088607fac008e2b13b32896d08099954c4a96994`.
+
+Forward064 normally restores062p12. Whole result **FAIL1** at32264Q/
+11353360 entries: stored4008 selector RMW guard at03B725EE/LR03B725E1,
+SP0314C128/CPSR40000033. The final stored configuration/native caller is a
+separate service boundary under investigation, not a timeout. Latest safe
+064p3 is31992Q/11195078 entries, archive SHA256
+`e32241dbd8d6b61814d9b36d4b3137d1362de7907119a12c62328d40638ace01`,
+sidecar `4790bb9a4a791b442ca21d100f19fb35bfddc0d01efe9c92ddec01dc69bfcf66`.
+Both runs have unchanged executable/test fingerprint007 and no finalization
+or notice-observer errors. Their manifests, summaries, bounded CPU observations
+and captures are under the model's ignored artifact directory. No guest
+register/vector/flag/message or time was changed to make either run progress.
 
 Reproduce the fresh diagnostic launch through `run.py`, with the external image
 and this explicit investigation profile saved outside committed inputs as
@@ -186,7 +307,7 @@ B254C0 to return into B27E28; it does not itself complete the GUI request.
 | BBA0D2/B250D4 | Mode1 reads indices3F00..03. Every mode also reads3F0C,3F10 and3F11 into the native configuration shadow. Modes2/3 read further fields3F04..0F. These are distinct from completion packets. |
 | B260BE | Native mute RMW for indices3F08,3F0A,3F0B,3F09 and3F0C. The value comes from the native shadow, bit15 and the original mask argument. No response packet is consumed. |
 | B25FD6/B27B92 | Native gain RMW of those same five indices. B27B92 selects parameters from original resource6144 and the B85468/B854F6 tables; the host must not replace those native selections. |
-| B25F90 | Command67, metadata0, exactly two arguments. B27E28 chooses either `[5,1]` or a native table selector with2. This is the definite command following the current reset wait. |
+| B25F90 | Command67, metadata0, exactly two arguments. B27E28 chooses either `[5,1]` or a native table selector with2. This is a later B27E28 branch;062 instead issues66 immediately after the requested-mode completion. |
 | B29344/B25C8E, conditional | PCM stream setup selects a mode with command02, then command40 with five arguments: stream selector, high/low native address words,1,2. Stream/DMA completion is a separate causal obligation. |
 | B25DBE/B25E02, conditional | Command44 with one stream-selector argument. A command reply does not establish that all later stream notifications have occurred. |
 

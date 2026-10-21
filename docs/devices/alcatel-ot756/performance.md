@@ -281,3 +281,31 @@ missing output directory; it supplies no profile evidence.
 Bounded reports and profiles are under ignored model-owned
 `hle-investigation/host-performance/`;044/045 have distinct source fingerprints
 recorded there. Full regression remains deferred; current UI FPS is unmeasured.
+## Native available-link continuation profile (2026-10-21)
+
+**CONFIRMED — bounded host profile of native continuation061:** normally restore
+057p20 and execute500 ordinary opportunities, with cProfile enabled only inside
+the delegated machine `run` calls. All500 return normally; whole result remains
+**BUDGET_EXHAUSTED2**. Work advances42992→43492Q,484000 instruction entries,
+16 IRQs and16000 virtual ticks. Code/test fingerprint
+`e290a2216d3b6592fb7a0c2017ddf7a60d3f1e0160ee7417d4b7962dc68eb9e4`,
+input hashes, CPU runner and profiled wrapper stay unchanged. No guest input,
+state patch, clock change or extra guest stop is introduced.
+
+Profiled `run` cumulative host time is22.5786324s (whole25.3457477s). The
+dominant recorded paths are source1 sample reads (2648 calls/9.588s cumulative),
+their source proof (2696/6.108s), frame-clock validation (4196/5.631s), clock
+structure validation (4760/3.469s), and the instruction callback
+(484016/5.080s cumulative,2.236s own). These rows overlap and must not be summed.
+Trace calls consume0.0581s cumulative. NOR remains144 completed operations,
+pendingNone, with zero in-run compression, persistence or fsync calls. NOR I/O
+and diagnostic output therefore do not dominate this particular window.
+
+The ignored `native-external-link-host-profile-061/host-profile-review.json`
+has SHA256 `226a2f225c5890607fadfe23547bd444f2850d14eeae33019c6fcc8602e8d18f`;
+raw `.prof` SHA256 is
+`eea688156c1fd17e8309c663b84e111a3464161cb2111102543c5018044e3f31`.
+The native mode-change notification was missing from this historical service
+version, so much of this lineage is an unresolved native wait. A bounded wait
+optimization is being assessed separately. This is hotspot evidence, not an
+FPS measurement, measured improvement or timer calibration.

@@ -36,7 +36,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. Fresh-storage053 now executes original external-link initialization,2946-word upload, native IRQ10 install/dispatch and startup-ready callback under opt-in virtual policy.055 consumes02 and duplicate reply clears, then stops at the deeper task1007 header-counter frame before the second upload. [External link](external-link.md) records the precise scope; No-SIM/Home and insertion remain unobserved. |
+| M4 | PARTIAL | Native logo remains the latest display result. Fresh-storage053 executes original external-link initialization,2946-word upload, native IRQ10 install/dispatch and startup-ready callback. Later062 completes the91729-word second upload, consumes command62 and its separate causal event63, returns from the native wait and issues66. [External link](external-link.md) records the opt-in virtual policy and limits; No-SIM/Home and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -45,21 +45,50 @@ continuations below describe those earlier batches.
 
 ## Latest saved continuation
 
-The opt-in [indexed external link](external-link.md) now has native reset-to-
-initialization evidence: fresh-NOR053 executes all2946 initial upload words,
-installs/unmasks source10, enters its original handler and executes the native
-startup-ready callback. This closes the earlier unavailable-route initialization
-gap, under explicit virtual response policy. Whole053 FAILS at a redundant native
-reply-register clear. The bounded four-callback repair passes23 focused checks;
-055 consumes command02 and both clears, then FAILS at a deeper task1007 header-
-counter frame before the second upload. No-SIM/Home remain unobserved.
+The opt-in [indexed external link](external-link.md) has original-reset
+initialization evidence in053. Later055 exposed a distinct task1007 C017
+header frame; the [bounded loader-header contract](startup-task-config.md)
+now admits that original allocation. The second upload executes all91729
+halfwords. Historical057/060 exposed a missing mode-completion event: command62's
+status reply alone does not release the native wait. The service now queues
+event63 behind consumption of that reply and a later device epoch. Old post62
+archives lacking this causal transaction are rejected, rather than repaired on load.
 
-The latest available-policy ordinary state is055p1 at22992Q/8733419 instruction
-entries. The original unavailable048p4 remains preserved and cannot acquire
-the new policy by restoring it. Reset retaining its completed NOR also exposes
-a separate bootstrap synchronous writer ownership gap before port initialization;
-fresh storage bypasses that retained-volume path without repairing its data.
-See the linked guide for identities, commands, fixture limits and exact results.
+Fresh062 normally resumes055p1 with that policy. Its6000Q budget ends at28992Q/
+10027310 instruction entries/299 IRQ entries. Original B253C0 consumes the mode
+event, the native wait returns, and command66 follows; there is no timeout or
+pending link transaction. Result **BUDGET_EXHAUSTED2**, not completed boot.
+Latest safe state is `native-external-link-causal-mode-resume-062/progress-0012.ppst`
+under the ignored model artifacts, SHA256
+`c52ae0d035951e573ac28a1f835ea14d5bd37c781c78d928a8fc06fc26d4c2e4`;
+sidecar SHA256 `2a45f9c2372b7ea55d6bccdf088607fac008e2b13b32896d08099954c4a96994`.
+The LCD remains the original logo. No-SIM/Home remain unobserved.
+
+Retained-storage063 independently resumes058p3 through the repaired bootstrap
+child scanner. It completes two further native programs (three total in that
+reset lineage), then reaches original external-link initialization/IRQ10/ready
+callback at25492Q/6017426 entries. Result **BUDGET_EXHAUSTED2**. This is bootstrap
+metadata, not a native settings change or M7. The original unavailable048p4 and
+all failed intermediate runs remain preserved. Neither a late availability
+flip nor a synthetic guest vector/flag/message was used.
+
+Focused005 passes127 selected header/NOR checks. Focused006 preserves152PASS/
+5FAIL: all five failures were archive fixtures omitting other device-clock
+consumers. Their helper now follows Machine.run's clock order; production
+coherence validation is unchanged. Affected007 passes44/0FAIL/0ERROR/0SKIP at
+executable/test fingerprint `6f5e828fa329a03abc666a6acf1df60fe686aa892146e60f7af29934c2edd0c8`.
+The13 state and100 NOR passes in006 retain their earlier fingerprint. These
+overlapping selections are not summed as a full-suite result. Exact commands,
+reports and limitations are in the linked guides. Full regression remains deferred.
+
+Forward064 normally resumes062p12 and reaches32264Q/11353360 entries, then
+**FAIL1** at a later stored4008 selector RMW guard: PC03B725EE/LR03B725E1,
+SP0314C128, Thumb SVC/CPSR40000033. The native caller's frame/gate context
+requires separate validation. Latest safe064p3 is31992Q/11195078 entries,
+archive SHA256 `e32241dbd8d6b61814d9b36d4b3137d1362de7907119a12c62328d40638ace01`,
+sidecar `4790bb9a4a791b442ca21d100f19fb35bfddc0d01efe9c92ddec01dc69bfcf66`.
+No finalization errors or new LCD pixels occur. This later stop does not undo
+the observed mode callback/wait return; it also does not establish No-SIM.
 
 On the pre-keypad tree, the [public logger counter](error-log-timestamp.md) follows the bounded
 native no-payload ABI across declared tasks, with unchanged old receipts and

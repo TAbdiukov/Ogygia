@@ -144,6 +144,35 @@ RECORD_C_FAMILIES = {case[0]: caller for caller, case in RECORD_C_CASES.items()}
 RECORD_C_HISTORY_FIELDS = {'outer_return', 'call_original_buffer', 'call_original_count', 'original_target', 'remaining', 'target_base', 'target_offset'}
 RECORD_C_REQUEST_FIELDS = {'initial_buffer', 'original_count', 'queue', 'allocation', 'capacity', 'node', 'node_capacity', 'handle', 'operation', 'source_offset'}
 
+# Original duplicate-record scanner: both direct calls write its local03 byte.
+# This is a separate bootstrap owner, never a relaxed native100A/queue proof.
+BOOTSTRAP_TCB, BOOTSTRAP_BASE, BOOTSTRAP_SIZE = 0x1A3C, 0x26CC, 0x400
+BOOTSTRAP_FRAME_SIZE = 0xA8
+BOOTSTRAP_CASES = {0x03B7F2AF: 'bootstrap-marker-f2af',
+                   0x03B7F31F: 'bootstrap-marker-f31f'}
+BOOTSTRAP_FAMILIES = {family: caller for caller, family in BOOTSTRAP_CASES.items()}
+BOOTSTRAP_PARENTS = (0x03B70EBD, 0x03B70F05)
+BOOTSTRAP_HISTORY_FIELDS = {'outer_return', 'parent_return', 'sector_base',
+                            'sector_index', 'record_index'}
+BOOTSTRAP_CODE_SPANS = ((0x03B7F17C, 0xB7F17C, 0x1F4),
+                        (0x03B70EB0, 0xB70EB0, 0x54),
+                        (0x03B6B0FC, 0xB6B0FC, 0x10),
+                        (0x15904, 0xFD4E60, 0x2C))
+
+
+# B7F400 is a different child frame. This first captured origin is the direct
+# B70ED0 call; nested scanner calls remain strict until separately proved.
+BOOTSTRAP_CHILD_CASES = {0x03B7F459: ('bootstrap-child-mask-f459', 0x74),
+                         0x03B7F4C1: ('bootstrap-child-final-f4c1', 0x70)}
+BOOTSTRAP_CHILD_FAMILIES = {case[0]: caller for caller, case in BOOTSTRAP_CHILD_CASES.items()}
+BOOTSTRAP_CHILD_FRAME_SIZE = 0x118
+BOOTSTRAP_CHILD_HISTORY_FIELDS = {'outer_return', 'parent_return', 'record_base',
+    'logical_index', 'old_marker', 'record_words', 'table_count', 'completed_operations'}
+BOOTSTRAP_CHILD_CODE_SPANS = ((0x03B7F400, 0xB7F400, 0xD4),
+                              (0x03B6B10C, 0xB6B10C, 0x10),
+                              (0x03B6B14C, 0xB6B14C, 0x10),
+                              (0x15930, 0xFD4E8C, 0x20))
+
 
 class NorByteTail:
     def __init__(self, machine):
@@ -274,6 +303,159 @@ class NorByteTail:
                 or sp < COPY_BASE+COPY_SIZE and COPY_BASE < sp+size):
             self._fail('current native100A TCB/profile/stack/full frame ownership')
         return sp, tcb
+
+    def _bootstrap_marker_frame(self, address):
+        """Only the scanner's native one-byte03 local under the bootstrap TCB."""
+        from .frame_clock import BOOTSTRAP_SPANS
+        from .flash import BASE
+        machine, cpu = self.machine, self.machine.cpu
+        sp, tcb = cpu.reg(13), self._word(0x2D30)
+        if (address != PC or tcb != BOOTSTRAP_TCB or cpu.reg(10) != BOOTSTRAP_BASE
+                or self._word(0x660) != BOOTSTRAP_TCB or self._word(0x664) != 0x32
+                or self._word(0x668) != 0x40 or not self._ram(tcb, 0x40)
+                or self._word(tcb+0x18) != 0 or self._word(tcb+0x1C) != BOOTSTRAP_SIZE
+                or sp & 3 or not self._ram(BOOTSTRAP_BASE, BOOTSTRAP_SIZE)
+                or not BOOTSTRAP_BASE <= sp < sp+BOOTSTRAP_FRAME_SIZE <= BOOTSTRAP_BASE+BOOTSTRAP_SIZE):
+            self._fail('separate native bootstrap TCB/stack/scanner frame ownership')
+        for runtime, raw, size in BOOTSTRAP_SPANS + BOOTSTRAP_CODE_SPANS:
+            if machine.read(runtime, size) != machine.firmware.data[raw:raw+size]:
+                self._fail(f'original bootstrap/scanner/caller identity at {runtime:#x}')
+        # Native B800F0 records the initial zero bottom-word at TCB+18. The
+        # original SP initializer and fixed size cell prove [26CC,2ACC), not
+        # [0,400). The reused stack bottom itself is deliberately not read.
+        if int.from_bytes(machine.read(0x3260, 4), 'little') != BOOTSTRAP_SIZE:
+            self._fail('fixed native bootstrap size changed')
+        frame = bytearray(BOOTSTRAP_FRAME_SIZE)
+        values = {}
+        def value(offset):
+            if offset not in values:
+                raw = machine.read(sp+offset, 4)
+                frame[offset:offset+4] = raw
+                values[offset] = int.from_bytes(raw, 'little')
+            return values[offset]
+        outer, parent = value(0x64), value(0xA4)
+        family = BOOTSTRAP_CASES.get(outer)
+        inner = {0xC: 0, 0x20: 0, 0x28: 1, 0x2C: 0x3C501,
+                 0x34: 0x0316154C, 0x3C: CALLER+5, 0x40: 1,
+                 0x44: 0x20000, 0x54: 0x03B702B7}
+        if (family is None or parent not in BOOTSTRAP_PARENTS
+                or any(value(offset) != expected for offset, expected in inner.items())):
+            self._fail('bootstrap scanner direct caller/native writer ancestry changed')
+        # P=S+68. The original scanner stores sector base at P+C, keeps the
+        # current u16 record index in savedR6, and uses R7=base+8*index.
+        sector, sector_index, record_index = value(0x74), value(0x5C), value(0x4C)
+        relative = sector+8*record_index
+        target, buffer = BASE+relative+6, sp+0x7E
+        if (sector % 0x20000 or not 0 <= sector//0x20000 < 54
+                or not 0 <= sector_index < 53 or not 0 <= record_index < 0x20000//8
+                or value(0x50) != relative or value(0x60) != relative
+                or any(value(offset) != target for offset in (0x1C, 0x30))
+                or any(value(offset) != buffer for offset in (0x24, 0x38, 0x80))
+                or cpu.reg(14) != CALLER+5 or cpu.reg(0) != buffer+1
+                or cpu.reg(1) != 0 or cpu.reg(2) != 0 or cpu.reg(3) != 1
+                or cpu.reg(4) != 0xFFFF or cpu.reg(5) != target
+                or cpu.reg(6) != 1 or cpu.reg(7) != 0):
+            self._fail('bootstrap scanner one-byte source/count/record target progress changed')
+        # B6B0FC -> copied15904 consumes this exact eight-byte mapping entry
+        # and checks XOR(first7)==byte7 before B7F1BC selects its physical block.
+        table = self._word(0x03161590)
+        if table & 3 or not self._ram(table, 53*8):
+            self._fail('bootstrap scanner live sector-table extent changed')
+        entry = machine.read(table+8*sector_index, 8)
+        checksum = 0
+        for byte in entry[:7]:
+            checksum ^= byte
+        if checksum != entry[7] or sector != entry[6]*0x20000:
+            self._fail('bootstrap scanner checked sector mapping differs from its target')
+        payload = machine.read(buffer, 1)[0]
+        if payload != 3:
+            self._fail('bootstrap scanner original local03 marker changed')
+        return dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=bytes(frame),
+                    payload=payload, kind=TAIL_KIND, family=family, register=0, result=0,
+                    outer_return=outer, parent_return=parent, sector_base=sector,
+                    sector_index=sector_index, record_index=record_index,
+                    table=table, table_entry=entry)
+
+    def _bootstrap_child_frame(self, address):
+        """Owned native B7F400 mask/final writes, not a generic bootstrap writer."""
+        from .frame_clock import BOOTSTRAP_SPANS
+        from .flash import BASE, VOLUME_END
+        machine, cpu = self.machine, self.machine.cpu
+        sp, tcb = cpu.reg(13), self._word(0x2D30)
+        if (address != PC or tcb != BOOTSTRAP_TCB or cpu.reg(10) != BOOTSTRAP_BASE
+                or self._word(0x660) != BOOTSTRAP_TCB or self._word(0x664) != 0x32
+                or self._word(0x668) != 0x40 or not self._ram(tcb, 0x40)
+                or self._word(tcb+0x18) != 0 or self._word(tcb+0x1C) != BOOTSTRAP_SIZE
+                or sp & 3 or not self._ram(BOOTSTRAP_BASE, BOOTSTRAP_SIZE)
+                or not BOOTSTRAP_BASE <= sp < sp+BOOTSTRAP_CHILD_FRAME_SIZE <= BOOTSTRAP_BASE+BOOTSTRAP_SIZE):
+            self._fail('separate native bootstrap child frame ownership')
+        for runtime, raw, size in BOOTSTRAP_SPANS + BOOTSTRAP_CODE_SPANS + BOOTSTRAP_CHILD_CODE_SPANS:
+            if machine.read(runtime, size) != machine.firmware.data[raw:raw+size]:
+                self._fail(f'original bootstrap child/caller identity at {runtime:#x}')
+        frame, values = bytearray(BOOTSTRAP_CHILD_FRAME_SIZE), {}
+        def value(offset, size=4):
+            key = offset, size
+            if key not in values:
+                data = machine.read(sp+offset, size)
+                frame[offset:offset+size] = data
+                values[key] = int.from_bytes(data, 'little')
+            return values[key]
+        outer, parent = value(0x64), value(0x8C)
+        case = BOOTSTRAP_CHILD_CASES.get(outer)
+        inner = {0xC: 0, 0x20: 0, 0x28: 1, 0x2C: 0x3C501,
+                 0x34: 0x0316154C, 0x3C: CALLER+5, 0x40: 1,
+                 0x44: 0x20000, 0x4C: 0x03161590, 0x50: 0x502C,
+                 0x54: 0x03B702B7, 0x60: 0x502C}
+        if (case is None or parent != 0x03B70ED5
+                or any(value(offset) != expected for offset, expected in inner.items())):
+            self._fail('bootstrap direct child/native writer ancestry changed')
+        family, offset = case
+        # U=S+68 is the child's28h frame; Q=S+90 is its caller. Original
+        # EC4/EC8/ECC consume Q+7A/+7E/+84, then pass them to B7F400.
+        record, old, count = value(0x114), value(0x10E, 1), value(0x10A, 2)
+        logical, desired, masked = value(0x68, 1), value(0x70, 1), value(0x74, 1)
+        target, buffer = BASE+record+6, sp+offset
+        if (record & 7 or not 0 <= record < record+8 <= VOLUME_END-BASE
+                or value(0x6C) != record or desired != 3 or old | 1 <= 3
+                or masked != old & 0xF3 or value(0x78) != count or value(0x5C) != count
+                or value(0x58) != record+6 or not 0 <= logical < 53
+                or any(value(k) != target for k in (0x1C, 0x30))
+                or any(value(k) != buffer for k in (0x24, 0x38))
+                or cpu.reg(14) != CALLER+5 or cpu.reg(0) != buffer+1
+                or cpu.reg(1) != 0 or cpu.reg(2) != 0 or cpu.reg(3) != 1
+                or cpu.reg(4) != 0xFFFF or cpu.reg(5) != target
+                or cpu.reg(6) != 1 or cpu.reg(7) != 0):
+            self._fail('bootstrap child original record/mask/count/source arguments changed')
+        table = self._word(0x03161590)
+        if table & 3 or not self._ram(table, 53*8):
+            self._fail('bootstrap child sector-table extent changed')
+        entry = machine.read(table+8*logical, 8)
+        checksum = 0
+        for byte in entry[:7]:
+            checksum ^= byte
+        if checksum != entry[7] or entry[6] != record//0x20000:
+            self._fail('bootstrap child checked physical-sector mapping changed')
+        table_count = int.from_bytes(entry[2:4], 'little')
+        nor, operations = machine.flash, machine.flash.completed_operations
+        # The first mask is bound to the byte actually read from this NOR
+        # record, not merely a value satisfying the F3 bit pattern.
+        if nor._array(target, 1)[0] != (old if outer == 0x03B7F459 else masked):
+            self._fail('bootstrap child original/current NOR marker changed')
+        if outer == 0x03B7F4C1:
+            previous = self.history[-1] if self.history else None
+            required = dict(family='bootstrap-child-mask-f459', sp=sp, tcb=tcb,
+                target=target, outer_return=0x03B7F459, parent_return=parent,
+                record_base=record, logical_index=logical, old_marker=old, record_words=count)
+            if (previous is None or any(previous.get(key) != expected for key, expected in required.items())
+                    or operations != previous['completed_operations']+1
+                    or table_count != (previous['table_count']+2+(8*count if not old & 1 else 0)) & 0xFFFF):
+                self._fail('bootstrap child final03 lacks its completed native mask/counter transaction')
+        return dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=bytes(frame),
+            payload=masked if outer == 0x03B7F459 else desired,
+            kind=TAIL_KIND, family=family, register=0, result=0, outer_return=outer,
+            parent_return=parent, record_base=record, logical_index=logical, old_marker=old,
+            record_words=count, table_count=table_count, completed_operations=operations,
+            table=table, table_entry=entry)
 
     def _task_frame(self):
         machine, cpu = self.machine, self.machine.cpu
@@ -823,10 +1005,18 @@ class NorByteTail:
             timer.validate_state()
         except ValueError as error:
             self._fail(f'existing counter ownership changed: {error}')
-        sp, _ = self._task_owner(FRAME_SIZE)
-        if address == FIRST_PC and self._word(sp+0x64) not in RECORD_C_CASES:
+        bootstrap = (self._word(0x2D30) == BOOTSTRAP_TCB and cpu.reg(10) == BOOTSTRAP_BASE)
+        if bootstrap:
+            sp = cpu.reg(13)
+            child = (BOOTSTRAP_BASE <= sp < sp+0x68 <= BOOTSTRAP_BASE+BOOTSTRAP_SIZE
+                     and self._word(sp+0x64) in BOOTSTRAP_CHILD_CASES)
+            context = self._bootstrap_child_frame(address) if child else self._bootstrap_marker_frame(address)
+            target = context['target']
+        else:
+            sp, _ = self._task_owner(FRAME_SIZE)
+        if not bootstrap and address == FIRST_PC and self._word(sp+0x64) not in RECORD_C_CASES:
             return None  # Unowned callers retain the shared strict CPU odd-load path.
-        if address == PC and self._word(sp+0x64) == 0x03B6DEC3:
+        if not bootstrap and address == PC and self._word(sp+0x64) == 0x03B6DEC3:
             # Historical exact v1 route, not a generic live-Q proof. New
             # prefix/parity or other source-family paths use full ownership.
             sp, tcb, target, buffer, frame, payload = self._task_frame()
@@ -836,7 +1026,7 @@ class NorByteTail:
                 self._fail('exact historical count1 even-target native register path')
             context = dict(sp=sp, tcb=tcb, target=target, buffer=buffer, frame=frame,
                            payload=payload, kind=TAIL_KIND, family=LEGACY_FAMILY, register=0, result=0)
-        else:
+        elif not bootstrap:
             outer = self._word(sp+0x64)
             context = (self._record_c_frame(address) if outer in RECORD_C_CASES else
                        self._ec40_frame(address) if outer in EC40_CASES else
@@ -879,7 +1069,11 @@ class NorByteTail:
         record = {key: current[key] for key in ('kind', 'family', 'sp', 'tcb', 'target',
                                                'buffer', 'payload', 'result')}
         record.update(pc=current['pc'], next_pc=current['pc']+2, caller=CALLER)
-        if current['family'] in RECORD_C_FAMILIES:
+        if current['family'] in BOOTSTRAP_CHILD_FAMILIES:
+            record.update((key, current[key]) for key in BOOTSTRAP_CHILD_HISTORY_FIELDS)
+        elif current['family'] in BOOTSTRAP_FAMILIES:
+            record.update((key, current[key]) for key in BOOTSTRAP_HISTORY_FIELDS)
+        elif current['family'] in RECORD_C_FAMILIES:
             case = RECORD_C_CASES[RECORD_C_FAMILIES[current['family']]]
             fields = RECORD_C_HISTORY_FIELDS | (RECORD_C_REQUEST_FIELDS if case[1] is None else set())
             record.update((key, current[key]) for key in fields)
@@ -1040,7 +1234,8 @@ class NorByteTail:
                     or record['kind'] not in (TAIL_KIND, PREFIX_KIND, PAYLOAD_KIND, UPPER_KIND, FIRST_KIND)
                     or type(record.get('family')) is not str
                     or record['family'] not in (LEGACY_FAMILY, BULK_FAMILY, *MARKER_FAMILIES,
-                                                *RELOCATION_FAMILIES, *EC40_FAMILIES, *RECORD_C_FAMILIES)
+                                                *RELOCATION_FAMILIES, *EC40_FAMILIES, *RECORD_C_FAMILIES,
+                                                *BOOTSTRAP_FAMILIES, *BOOTSTRAP_CHILD_FAMILIES)
                     or record['kind'] == FIRST_KIND and record['family'] not in RECORD_C_FAMILIES):
                 raise ValueError('Invalid OT756 retired byte-lane family/kind')
             family, kind = record['family'], record['kind']
@@ -1048,7 +1243,13 @@ class NorByteTail:
             fields = (RELOCATION_HISTORY_FIELDS
                       if family in RELOCATION_FAMILIES or family in EC40_FAMILIES
                       else META_HISTORY_FIELDS)
-            if family in RECORD_C_FAMILIES:
+            child = family in BOOTSTRAP_CHILD_FAMILIES
+            bootstrap = family in BOOTSTRAP_FAMILIES or child
+            if child:
+                expected_keys, size = keys | BOOTSTRAP_CHILD_HISTORY_FIELDS, BOOTSTRAP_CHILD_FRAME_SIZE
+            elif bootstrap:
+                expected_keys, size = keys | BOOTSTRAP_HISTORY_FIELDS, BOOTSTRAP_FRAME_SIZE
+            elif family in RECORD_C_FAMILIES:
                 case = RECORD_C_CASES[RECORD_C_FAMILIES[family]]
                 expected_keys = keys | RECORD_C_HISTORY_FIELDS
                 if case[1] is None:
@@ -1064,10 +1265,40 @@ class NorByteTail:
                     or record['pc'] != pc or record['next_pc'] != pc+2 or record['caller'] != CALLER
                     or not 0 <= record['payload'] <= 0xFF or not 0 <= record['result'] <= 0xFF
                     or record['sp'] & 3
-                    or not STACK_BASE <= record['sp'] < record['sp']+size <= STACK_BASE+STACK_SIZE
+                    or not ((BOOTSTRAP_BASE <= record['sp'] < record['sp']+size <= BOOTSTRAP_BASE+BOOTSTRAP_SIZE
+                             and record['tcb'] == BOOTSTRAP_TCB) if bootstrap else
+                            STACK_BASE <= record['sp'] < record['sp']+size <= STACK_BASE+STACK_SIZE)
                     or not 0x1A3C <= record['tcb'] < 0x1A3C+0x32*0x40 or (record['tcb']-0x1A3C) % 0x40
                     or record['target'] & 1 or not BASE <= record['target'] < record['target']+2 <= VOLUME_END):
                 raise ValueError('Invalid OT756 retired byte-lane record')
+            if child:
+                outer = BOOTSTRAP_CHILD_FAMILIES[family]
+                offset = BOOTSTRAP_CHILD_CASES[outer][1]
+                expected = record['old_marker'] & 0xF3 if outer == 0x03B7F459 else 3
+                if (kind != TAIL_KIND or record['result'] != 0 or record['payload'] != expected
+                        or record['buffer'] != record['sp']+offset or record['outer_return'] != outer
+                        or record['parent_return'] != 0x03B70ED5 or record['record_base'] & 7
+                        or not 0 <= record['record_base'] < record['record_base']+8 <= VOLUME_END-BASE
+                        or not 0 <= record['old_marker'] <= 0xFF or record['old_marker'] | 1 <= 3
+                        or not 0 <= record['logical_index'] < 53
+                        or not 0 <= record['record_words'] <= 0xFFFF
+                        or not 0 <= record['table_count'] <= 0xFFFF
+                        or record['completed_operations'] < (1 if outer == 0x03B7F4C1 else 0)
+                        or record['target'] != BASE+record['record_base']+6):
+                    raise ValueError('Invalid OT756 retired bootstrap child marker scalars')
+                continue
+            if bootstrap:
+                if (kind != TAIL_KIND or record['result'] != 0 or record['payload'] != 3
+                        or record['buffer'] != record['sp']+0x7E
+                        or record['outer_return'] != BOOTSTRAP_FAMILIES[family]
+                        or record['parent_return'] not in BOOTSTRAP_PARENTS
+                        or record['sector_base'] % 0x20000
+                        or not 0 <= record['sector_base']//0x20000 < 54
+                        or not 0 <= record['sector_index'] < 53
+                        or not 0 <= record['record_index'] < 0x20000//8
+                        or record['target'] != BASE+record['sector_base']+8*record['record_index']+6):
+                    raise ValueError('Invalid OT756 retired bootstrap scanner marker scalars')
+                continue
             if legacy:
                 if (kind != TAIL_KIND or record['result'] != 0 or record['payload'] not in (0x7F, 0xF7)
                         or record['buffer'] != record['sp']+BUFFER_OFFSET):
@@ -1147,6 +1378,6 @@ class NorByteTail:
 
     def summary(self):
         return dict(policy=POLICY, calls=self.calls, history=[dict(record) for record in self.history],
-                    scope='four FT17 queued families, ten DDCC/nine EC40/twenty-one record-C direct callers and the exact historical count1 fallback',
+                    scope='four FT17 queued families, ten DDCC/nine EC40/twenty-one record-C direct callers, two bootstrap scanner marker callers, two direct bootstrap child callers and the exact historical count1 fallback',
                     effects='one temporary and Thumb successor only; native merge/program/status/return remain guest instructions',
                     physical_odd_ldrh='UNPREDICTABLE; virtual discarded0 or actual consumed byte only')

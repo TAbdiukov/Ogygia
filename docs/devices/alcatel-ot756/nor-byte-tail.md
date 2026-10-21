@@ -876,3 +876,135 @@ advance completed NOR operations189 -> 1012 -> 3376 -> 4526, pending none.
 These are program operations, not request counts or settings durability.
 039 ends FAIL at a distinct A800 channel; see [saved progress](saved-boot-progress.md#record-c-and-descriptor-continuation).
 No-SIM/Home and M4 completion remain unproved; full regression is deferred.
+
+## Bootstrap scanner: two direct marker callers
+
+**CONFIRMED — original binary and read-only native capture054-R2:** the
+retained-NOR reset lineage reaches copied `3C57A` from the bootstrap context,
+before ordinary task dispatch. Current TCB is `1A3C`, r10 is `26CC`, SP is
+`2894`, source `2912` contains byte `03`, and target is `02AA03BE`.
+Original bootstrap initialization and the fixed copied size word prove stack
+`[26CC,2ACC)`, despite the TCB storing base0/size400. The reused bottom word
+is not an immutable entry marker. The capture reports no observer errors and
+unchanged CPU, work and sampled RAM. Its SHA-256 is
+`b30a4bae9de7dbdddc47c6949ee41124b3ed5da3ce6c452e3abc933e737d9c60`.
+
+On the supported image identified above, scanner `[03B7F17C,03B7F370)` has
+two direct calls to `B70284`: `B7F2AA` and `B7F31A`, with saved returns
+`B7F2AF` and `B7F31F`. Both original constructors store `03` at parent
+local P+16, pass its pointer from P+18 and count1. At the selected writer,
+P=S+68, so the consumed source is S+7E; its unused high byte is not read.
+The guard binds the exact bootstrap owner, sparse A8-byte frame, original
+caller/code identities and immediate parent return `B70EBD` or `B70F05`.
+Existing native100A and queued-request owners remain unchanged.
+
+The native target is NOR base + sector base + 8×record index +6. The current
+eight-byte mapping entry comes from `(*3161590)+8×logical index`;
+`B6B0FC` → copied `15904` checks XOR(first seven bytes) against byte7 before
+byte6 selects the physical sector. Admission preserves that checksum and
+binds sector base to byte6×20000h. Geometry word `0036h` means **54 decimal**
+physical sectors; the scanner's logical index is **less than53 decimal**.
+The captured case maps logical41 to physical21, record119. Ordinary RAM,
+within-sector record and existing writable-volume bounds remain required.
+
+**VIRTUAL COMPATIBILITY POLICY:** only this count1 discarded lane receives
+r0=0 and PC+2 at `3C57A`. Original merge, NOR commands, polls and return still
+execute; no storage, RAM, clock, IRQ or filesystem result is supplied.
+Prepare/apply reprove the current mapping entry before CPU effects. Retired
+history adds five typed provenance scalars to the existing core record and
+never reopens the stack or table. No class fields or policy identity change;
+prior v6 states remain accepted. The conditional `B7F400` child has different
+source provenance and remains unsupported by this family.
+
+The ignored `bootstrap-nor-writer-2026-10-21` investigation records the binary
+contract and capture identity. The shared header/NOR selection005 passes127
+checks (19 new bootstrap,62 retained byte-lane,9 record-C first-byte and37
+header checks),76.76 console/77.6882854 host seconds, unchanged fingerprint
+`e290a2216d3b6592fb7a0c2017ddf7a60d3f1e0160ee7417d4b7962dc68eb9e4`.
+This one shared selection is also recorded in [startup task configuration](startup-task-config.md).
+
+**CONFIRMED — native retained-NOR continuation058:** original bootstrap uses
+the first family once and completes its NOR operation, pendingNone. It then
+stops at a different child writer: PC3C57A/LRB70347/SP28AC,21872Q/
+4737910 instruction entries. Whole result is **FAIL1**,4.8159118 host seconds,
+with no finalization errors. Latest ordinary058p3 remains safe before that
+child. Passive059 identifies B7F459/B70ED5 and sourceS74, preserving the
+original guard and CPU/work/sampled RAM; its report SHA256 is
+`6ff5dcd1182b7922c57bca9fd351d3bae6bee94930505e1c22f92b873fdf58a1`.
+The child needs its own source-mask and transaction proof. No new boot,
+native settings durability or full-regression pass is claimed.
+
+## Bootstrap direct child: masked and final markers
+
+**CONFIRMED — original binary and read-only059 capture:** this is the direct
+`B70ED0` call to child `[03B7F400,03B7F4D4)`, saved return `B70ED5`, rather
+than a nested scanner call. Actual SP is `28AC`. The first writer call at
+`B7F454` returns `B7F459`; source S+74 (`2920`) contains `72` after native
+AND with `F3`. Parent record metadata still contains original byte `7E` and
+u16 record count2. This count feeds native bookkeeping; each writer call itself
+has **count1**. The later call at `B7F4BC`, return `B7F4C1`, uses literal
+`03` at S+70. It had not executed under the extension at capture059;
+native063 below provides the later continuation evidence.
+
+A ZIP-only058p3 check verifies the stored record at `02AA03B0` as
+`7a020200e90e7e0c`, including count2 and marker7E, with logical index41 in
+the sector footer. The sector21 member is131072 bytes with SHA-256
+`807314f9fda518529b981842d757c6ef3fba7f9ba4ac99a058deaed402cba1b5`.
+This agrees with the captured parent inputs and target `02AA03B6`.
+The ignored investigation retains `child-storage-zip-proof.json` separately
+from the059 runtime observer; no emulator load or guest mutation produced
+that storage comparison.
+
+The child has its own90h writer/child frame. Sparse consumed parent metadata
+extends the owned read extent to118h within the same proved bootstrap stack.
+Admission binds the exact direct parent, original code, checked logical-to-
+physical mapping, record base and source offsets. The first mask must equal
+original byte AND F3; that original byte must still match the current ARRAY
+byte before the native write.
+The final03 call requires its matching first receipt, one additional completed
+native NOR operation, the current stored masked byte (`72` here) and the
+original table-counter advance: +2, plus8×record count when the old marker's
+low bit is clear, with u16 wrapping. Native `B6B14C` recomputes the entry
+checksum before that call.
+For the captured inputs the increment is18 decimal; the final native program
+computes `72 AND03 =02`, rather than replacing the byte with03.
+
+**VIRTUAL COMPATIBILITY POLICY:** both calls receive only the discarded r0=0
+lane and PC+2 at `3C57A`. Native merge/program/poll/error/return and metadata
+updates remain instructions. Prepare/apply reprove live ownership; retired
+records add eight typed scalar provenance fields without reopening old RAM
+or NOR. Class fields, policy identity and prior families remain unchanged.
+Nested origins `B7F299`/`B7F309` remain unsupported by this child family.
+
+### Focused006 and native063: scoped child completion
+
+`external-link-mode-and-bootstrap-20261021-006` passes all **100 NOR cases**:
+19 bootstrap marker,19 direct-child and62 retained byte-lane checks. The whole
+157-case selection is **152 PASS /5 FAIL /0 ERROR /0 SKIP**, not a passed
+batch. All five failures are external-link archive fixtures rejected by their
+free-counter clock state; no NOR case fails. The unchanged test fingerprint is
+`42def042d8a30c30a8c9022d2c6d61d955262dc64e94636e9c5c690415c98c5b`.
+The exact command and file hashes are retained in the matching ignored JSON,
+log and JUnit reports. These are focused checks; the earlier127-pass selection
+and historical058 failure retain their own identities and scopes.
+
+**CONFIRMED — restored native continuation063 with HLE:** ordinary loading of
+058p3 preserves the saved CPU, work and committed NOR. Original execution
+passes both child callers and completes two further NOR programs. The total
+is **three completed programs**, including the first marker inherited from058,
+with no pending operation. The endpoint journal records mask72 then final03,
+the same original record count2 and table counter16064→16082 (decimal +18).
+A ZIP-only check of final063p8 confirms record118 now contains
+`7a020200e90e020c`, including the resulting marker02.
+
+Whole063 returns **BUDGET_EXHAUSTED /exit2**, after4000 additional ordinary
+opportunities, at25492Q/6017426 instruction entries. There are no finalization
+errors. Its unchanged fingerprint is
+`6f5e828fa329a03abc666a6acf1df60fe686aa892146e60f7af29934c2edd0c8`.
+The run-manifest SHA-256 is
+`b241d65348ca2d213e06fc6638bb60f7d00f53c24eacef0ec90b12cdc1709fd0`;
+summary SHA-256 is
+`1d4cd90a03ba11e60b1e707bc9eabacf37c4a197dadc1bb77e07e3d8e36b6d75`.
+This validates the scoped retained-state repair, not completed boot, No-SIM,
+native settings, independent fresh-process settings persistence or M7.
+Full regression remains deferred.
