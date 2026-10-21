@@ -633,3 +633,57 @@ This overlaps previous selections. The initial one-case fixture used mode1929;
 the corrected original AFD2 entry selects192A and passes the complete14.
 Native032 predates the new fixture; its production sources are unchanged.
 Full regression remains deferred. No-SIM/Home and SIM insertion remain unproved.
+
+## Available-startup second enqueue ABI
+
+**CONFIRMED — native064/passive065:** the available external-link startup
+path reaches the same second027C/FF06 request after RX1 retirement. Its native
+caller is `B2B292 -> B284A6 -> B4D140 -> B4D08A -> B4D218 -> B7255C`.
+The queue still owns exactly RING+6..A, one command, with native selector6,
+busy5038=1 and availability0. The difference from the earlier callback route
+is its initialized caller ancestry and stack depth: task1007/TCB1F7C,
+SP0314C128, with saved returns D259/D0B5/D1B5/B284C1/B2B299 at offsets
+1C/34/4C/64/74. The original caller/table and packet-constructor instructions
+produce these values; no new DSP request or response format is inferred.
+
+Probe065 normally restores064/progress0003 and delegates the unchanged guard.
+Its reportSHA-256 is
+`4edc7bb57528619a540102f0a5008b8794c6aedc5c6fac7e3d649b1d38f5981c`.
+It records errors[], unchanged CPU/work/sampled RAM and unchanged source
+archive/sidecar. Whole065 preserves the original FAIL1 at B725EE; a passive
+capture is not a completed startup or screen result.
+
+The extension preserves the three existing fixed scopes and additionally
+admits this exact native caller chain at aligned, bounded task1007 depths.
+It requires the exact profile/entry/current TCB, five initialized returns,
+absolute stack-end trampoline, original code, packet, allocated queue and
+cursor/count proof. The scalar gen2 trigger retains the actual accepted SP
+after its frame expires. There are no new component fields, profile keys,
+packets, generations, replies or IRQ semantics; older valid fixed-origin
+archives remain supported. Unknown callers and transaction chronology remain
+strict. The new15 controlled checks cover original parser/client retirement,
+the original producer at two depths, four returned-replacement boundaries,
+eight atomic rejections and opaque-frame nonreads. All15 pass in selected008,
+whose whole result is92PASS/1FAIL/0ERROR/0SKIP in173.2139089host seconds on
+unchanged fingerprint `f1a388b733b09f6d45fd928d66b986c020fc3c225f0441dabbf3ab758e6fb744`.
+The failure is an older state-catalog fixture expecting five identities before
+the explicit False profile option added six omitted-option identities. Its
+exact historical compositions remain checked; fixture-only repairs cover all
+three affected count assumptions. Selected009 passes57/0FAIL/0ERROR/0SKIP in
+65.6638327host seconds at fingerprint
+`ff3103ab3995598df24227c52befe2c0647942f96d5be933b5b417db7fc4ad31`:
+two catalog checks,10 old-four-register archive checks,44 external protocol
+checks and the new real-Trace reset check. These are separate overlapping
+selections, not a93-case rerun or full regression. Exact commands and XML/log
+hashes are in `artifacts/shared/ot756-port/mailbox-native-enqueue-focused-20261021-008.json`
+and `mailbox-and-reset-trace-repair-20261021-009.json`.
+
+**CONFIRMED — native066:** normal064p3 restoration now executes this D140
+enqueue, TXready2/RX2 and the later third TXready transaction. At closure,
+ready3/serviced3 and RX2/serviced2 are retired, and the stored card-channel bank
+has initialized. Whole066 FAILS on a host Trace keyword collision during the
+original external reset pin write; it is not a guest mailbox failure. The
+[trace-only repair and native067](external-link.md#native-reset-trace-and-later-register-boundary)
+continue through the reset callback and command67 reply. The hardware LCD
+remains the original logo. Full regression remains deferred; No-SIM/Home and
+insertion remain unobserved.

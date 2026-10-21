@@ -267,6 +267,35 @@ or notice-observer errors. Their manifests, summaries, bounded CPU observations
 and captures are under the model's ignored artifact directory. No guest
 register/vector/flag/message or time was changed to make either run progress.
 
+### Native reset trace and later register boundary
+
+Native066 passes the [second mailbox producer](dsp-mailbox.md#available-startup-second-enqueue-abi)
+and reaches GUI event27, card-channel initialization and original reset-pin
+low/high stores. Whole066 **FAIL1** is a host logging defect: the historical
+`reset_request` journal's `event` field collided with Trace's argument name.
+Only the trace projection now calls that field `firmware_event`; the saved
+journal and peripheral transaction are unchanged. The real-Trace controlled
+test executes the native enable/low/high fragments with explicitly separated
+device time, verifies the unchanged journal and delayed event63, and does not
+claim a sleep, native callback or boot. Selected009 passes57 checks, including
+this case and44 retained external protocol checks; the other12 checks cover
+repaired historical identity assertions and card archives. See its exact
+command/results in the [mailbox guide](dsp-mailbox.md#available-startup-second-enqueue-abi).
+
+**CONFIRMED — native067:** ordinary restoration of066p4 reexecutes the native
+reset sequence, consumes event63 `[0,1]` through B253C0, returns from the original
+wait and completes command67 `[2,2]`/status0. No link packet is pending. Whole
+result is **FAIL1**,37760Q/12636944 entries/580 IRQs, at a new halfword read of
+060068CC, PC03B2BD44/LR03B27E1D/SP0314C118/CPSR33. The new peripheral is
+unimplemented; no permissive zero read was added. Latest safe067p1 is36992Q,
+archive SHA256
+`d0f6309988bba41eca1367c99ddd8b19ecc50810c3326df59000ea2898383716`,
+sidecar `844887928021d002add3e8009996baa73065d26de0be6250868176039c5e93f7`.
+The bounded CPU-only popup observer sees resource2502 at37394Q, rather than
+the No-SIM candidates1663/2532. It proves the original call arguments only;
+there are no new LCD samples. Both066/067 preserve the logo, without notice,
+Home, insertion or settings acceptance. No full regression was run.
+
 Reproduce the fresh diagnostic launch through `run.py`, with the external image
 and this explicit investigation profile saved outside committed inputs as
 `C:\external-config\ot756-external-link.json`. These are selected virtual

@@ -128,13 +128,24 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
     assert protected(machine)==before
 
 
-def test_legacy_variant_catalog_preserves_only_the_five_declared_compositions(controlled_library):
+def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
     machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
-    assert len(configs)==5 and len({_json(c) for c in configs})==5
+    assert current['profile']['virtual_external_port'] is False
+    assert len(configs)==11 and len({_json(c) for c in configs})==11
     preceding=dict(current);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
     precard=dict(preceding);del precard['card_channel_config_policy']
     old_precard=dict(precard);old_precard.update(state._MAILBOX_OLD_POLICIES)
     four=dict(preceding);four['card_channel_config_policy']='ot756-native-card-channel-stored-bank-v1'
-    assert configs==(old,precard,old_precard,four,preceding)
+    declared=(old,precard,old_precard,four,preceding)
+    # The available-link addition keeps these five exact compositions and
+    # separately admits each historical profile that omitted the False option.
+    # It does not combine policies or enable an available device on restore.
+    omitted=[]
+    for composition in (current,*declared):
+        candidate=deepcopy(composition)
+        assert candidate['profile'].pop('virtual_external_port') is False
+        assert 'external_link_policy' not in candidate
+        omitted.append(candidate)
+    assert configs==(*declared,*omitted)
     assert current==state.configuration(machine)

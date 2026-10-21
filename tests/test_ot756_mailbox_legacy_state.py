@@ -61,7 +61,14 @@ def test_only_the_joint_old_policy_pair_is_an_identity_variant():
     m=SimpleNamespace(profile=OT756Profile(),firmware=SimpleNamespace(sha256='a'*64),
                       cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     current=state.configuration(m);legacy=state.configuration_variants(m)
-    assert len(legacy)==5
+    assert len(legacy)==11
+    assert all(c['profile']['virtual_external_port'] is False for c in legacy[:5])
+    omitted=[]
+    for c in (current,*legacy[:5]):
+        historical=deepcopy(c)
+        assert historical['profile'].pop('virtual_external_port') is False
+        omitted.append(historical)
+    assert legacy[5:]==tuple(omitted)
     preceding=dict(current);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     assert legacy[4]==preceding
     old_four=dict(preceding);old_four['card_channel_config_policy']='ot756-native-card-channel-stored-bank-v1'

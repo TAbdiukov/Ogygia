@@ -140,7 +140,9 @@ class ExternalLink:
         ticks,epoch=self._clock()
         self.history.append(dict(kind=kind,ticks=ticks,epoch=epoch,**fields))
         self.history=self.history[-32:]
-        self.machine.trace('external_link',kind,policy=POLICY,ticks=ticks,epoch=epoch,**fields)
+        trace_fields={('firmware_event' if key=='event' else key):value
+                      for key,value in fields.items()}
+        self.machine.trace('external_link',kind,policy=POLICY,ticks=ticks,epoch=epoch,**trace_fields)
 
     def _schedule(self,kind,code,words):
         if len(self.pending)>=8:self._fail('bounded completion queue full')

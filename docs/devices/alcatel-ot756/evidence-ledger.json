@@ -1611,6 +1611,22 @@
       "source": "nor-byte-tail.md; src/ot756/nor_byte_tail.py; tests/test_ot756_nor_bootstrap_marker.py; tests/test_ot756_nor_bootstrap_child.py; ignored native058/passive059/native063",
       "runtime_context": "Exact fd8c990a image. Bootstrap TCB1A3C/native stack26CC..2ACC; source/table/frame/code/bank ownership proved independently of task100A. Original copied odd discarded LDRH3C57A is assisted only under exact initial marker03 or child72/final03 frame and native program receipt.063 normally resumes058p3, completes two child programs and original link initialization/IRQ10/ready; three total native programs in the reset lineage, pending none. Ends25492Q/6017426 entries BUDGET_EXHAUSTED2.19 marker plus19 child focused cases pass within their recorded selections.",
       "limitations": "Assist defines a discarded unpredictable ARM7 odd-lane value under virtual policy. The program command/data/status/return and metadata updates execute natively. Completed bootstrap metadata is not a native settings change, separate-process NOR-only persistence proof or M7. LCD logo remains unchanged; no full regression claim."
+    },
+    {
+      "claim": "Available-startup task1007 uses the same second mailbox packet from a bounded native D140 producer frame",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; CONTROLLED_NATIVE_FRAGMENTS; PASSIVE_NATIVE_CAPTURE; NATIVE_SAVED_CONTINUATION_WITH_HLE",
+      "source": "dsp-mailbox.md#available-startup-second-enqueue-abi; src/ot756/mailbox_selector_gate.py; src/ot756/dsp_mailbox.py; ignored passive065/native066; focused008/009",
+      "runtime_context": "Exact fd8c990a image. Native B2B292/B284A6/B4D140 builds027C/FF06 after RX1 retirement. Task1007/TCB1F7C, bounded aligned stack, five original returns plus absolute trampoline, exact code/queue/packet/cursors/gate guard live admission; retired trigger retains scalar SP only. All15 new native-fragment checks pass within00892PASS1FAIL; stale identity-count assertions are repaired with exact five policy forms plus six omitted-False profiles, preserving production validators.00957PASS0FAIL0ERROR0SKIP at ff3103ab3995598df24227c52befe2c0647942f96d5be933b5b417db7fc4ad31. Native066 completes ready3/RX2 and card initialization before a separate host Trace defect.",
+      "limitations": "No new packet, RX success shape, generation, field or policy identity. Synthetic outer prerequisites in fixtures are not task creation/dispatch or boot proof. Full008 failure and separate009 selection retain distinct scope/fingerprint. No new LCD pixels, NoSIM/Home, insertion or full regression result."
+    },
+    {
+      "claim": "Original external reset now completes its mode1 event and command67 reply; host trace keyword projection preserves saved transaction history",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; CONTROLLED_NATIVE_FRAGMENT_WITH_REAL_TRACE; NATIVE_SAVED_CONTINUATION_WITH_HLE; EXPLICIT_VIRTUAL_POLICY",
+      "source": "external-link.md#native-reset-trace-and-later-register-boundary; tests/test_ot756_external_link_reset_trace.py; ignored native-external-reset-resume-067; focused009",
+      "runtime_context": "Native066 reset_request journal event63 collided with Trace event argument. Only trace projection now names it firmware_event, preserving serialized event field. Real-Trace fixture executes original enable/low/high fragments, declares excluded kernel sleep/coherent time, checks delayed owned63 and untouched mode before callback. Native067 normally resumes066p4: original63[0,1] callback/wait and67[2,2]/status0 complete, no link packet pending. WholeFAIL1 at37760Q/12636944 entries/580 IRQs is unimplemented060068CC halfword read, PC03B2BD44/LR03B27E1D/SP0314C118/CPSR33.",
+      "limitations": "Virtual physical reset response/timing unchanged. CPU-only popup resource2502 observation is not NoSIM resource1663/2532 or visible rendering. Native LCD logo unchanged; no Home, SIM insertion, native settings or full regression claim."
     }
   ]
 }

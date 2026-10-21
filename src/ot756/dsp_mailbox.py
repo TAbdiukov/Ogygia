@@ -947,11 +947,13 @@ class DspMailbox:
             raise ValueError('Invalid independent TXready phase/counters')
         if self.ready_trigger is not None:
             t=self.ready_trigger;spec=self._selector_spec(self.ready_generation)
+            from .mailbox_selector_gate import ready_trigger_sp
             if self.published<spec['publication']-1:
                 raise ValueError('Ready trigger lacks preceding publication')
             prior=self.history[spec['publication']-2]
             if (type(t) is not dict or set(t)!=TRIGGER_KEYS or any(not integer(v) for v in t.values())
-                    or (t['generation'],t['sp'],t['lr'],t['sequence'])!=(self.ready_generation,spec['sp'],0x03B725E1,spec['before'])
+                    or (t['generation'],t['lr'],t['sequence'])!=(self.ready_generation,0x03B725E1,spec['before'])
+                    or not ready_trigger_sp(self.ready_generation,t['sp'],t['tcb'])
                     or not 0x1A3C<=t['tcb']<0x26BC or (t['tcb']-0x1A3C)%0x40
                     or type(c.arm) is not dict or (t['arm_ticks'],t['arm_epoch'])!=(c.arm['ticks'],c.arm['epoch'])
                     or not t['arm_ticks']<=t['ticks']<=c.last_ticks or not t['arm_epoch']<=t['epoch']<=c.last_epoch

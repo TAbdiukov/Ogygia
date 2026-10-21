@@ -81,7 +81,7 @@ The13 state and100 NOR passes in006 retain their earlier fingerprint. These
 overlapping selections are not summed as a full-suite result. Exact commands,
 reports and limitations are in the linked guides. Full regression remains deferred.
 
-Forward064 normally resumes062p12 and reaches32264Q/11353360 entries, then
+Historical forward064 normally resumes062p12 and reaches32264Q/11353360 entries, then
 **FAIL1** at a later stored4008 selector RMW guard: PC03B725EE/LR03B725E1,
 SP0314C128, Thumb SVC/CPSR40000033. The native caller's frame/gate context
 requires separate validation. Latest safe064p3 is31992Q/11195078 entries,
@@ -89,6 +89,26 @@ archive SHA256 `e32241dbd8d6b61814d9b36d4b3137d1362de7907119a12c62328d40638ace01
 sidecar `4790bb9a4a791b442ca21d100f19fb35bfddc0d01efe9c92ddec01dc69bfcf66`.
 No finalization errors or new LCD pixels occur. This later stop does not undo
 the observed mode callback/wait return; it also does not establish No-SIM.
+
+The [bounded native D140 enqueue](dsp-mailbox.md#available-startup-second-enqueue-abi)
+now admits the same second027C/FF06 packet from this available-startup caller.
+Whole selected008 preserves92PASS/1 stale state-fixture FAIL; the new15 cases
+all pass. The exact-five/omitted-False identity assertions are repaired in
+three old fixtures. Selected009 passes57 checks, including the affected
+catalog/card archives and external-link protocol/real-Trace reset case, with
+zero failures/errors/skips. These are focused selections; full regression is
+still deferred. Native066 completes ready3/RX2 and card-channel configuration,
+then stops on a host Trace keyword collision at the original external reset.
+The trace-only field projection is repaired without altering its saved journal.
+
+Latest067 reexecutes that native reset from066p4, receives63/mode1, returns
+from both waits and consumes67 `[2,2]`/status0. Whole **FAIL1** at37760Q/
+12636944 entries/580 IRQs is the new halfword read060068CC, PC03B2BD44/
+LR03B27E1D/SP0314C118/CPSR33. Latest safe067p1 at36992Q is identified in
+the [external-link guide](external-link.md#native-reset-trace-and-later-register-boundary).
+The original card reset timeout runs; that does not itself prove GUI No-SIM.
+A CPU-only popup observation requests resource2502. The LCD remains the logo,
+with no new samples or No-SIM/Home/insertion acceptance.
 
 On the pre-keypad tree, the [public logger counter](error-log-timestamp.md) follows the bounded
 native no-payload ABI across declared tasks, with unchanged old receipts and

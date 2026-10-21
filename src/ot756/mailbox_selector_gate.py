@@ -1,4 +1,4 @@
-"""Three original queued-packet enqueue scopes share already-backed4008 zero.
+"""Original queued-packet enqueue scopes share already-backed4008 zero.
 
 Shared InterruptSetup backing remains unchanged. With explicit DSP opt-in,
 the exact original F6 store records one of three bounded positive-epoch TXready
@@ -12,6 +12,10 @@ SECOND_FRAME={4:SECOND_SP+0x20,8:2,0x1C:0x03B4D259,0x34:0x03B4D0B5,
               0x4C:0x03B4D089,0x64:0x03B4D29F,0x74:0x03B4D4ED}
 SECOND_CODE=((0x03B4D02A,0x60),(0x03B4D260,0xA0),(0x03B4D4AA,0x62),
              (0x03B4D1C8,0x18),(0x03B8490C,0x10),(0x03B3D6A0,0x44))
+SECOND_NATIVE_RETURNS={0x1C:0x03B4D259,0x34:0x03B4D0B5,
+                       0x4C:0x03B4D1B5,0x64:0x03B284C1,0x74:0x03B2B299}
+SECOND_NATIVE_CODE=((0x03B4D140,0x78),(0x03B284A6,0x36),
+                    (0x03B286B0,4),(0x03B286D0,8),(0x03B2B292,8))
 THIRD_STACK,THIRD_SIZE,THIRD_ENTRY,THIRD_SP,THIRD_TCB=0x0314BC28,0x640,0x03B3D6A1,0x0314C168,0x1F7C
 THIRD_PAYLOAD=bytes.fromhex('5e0300030000')
 THIRD_FRAME={4:THIRD_SP+0x20,8:3,0x1C:0x03B2BF0F,0x2C:0x03B27D59,0x44:0x03B2AFE7}
@@ -27,6 +31,19 @@ CODE = ((0x03B7255C,0xC4), (0x03B4D218,0x88), (0x03B4D08A,0xB6),
         (0x03CB1BFC,8), (0x1C59E,0x20), (0x1C3BC,0x31C),
         (0x03CCC89C,0x20), (0x03CCAB4C,0x10), (0x03CC6E74,0x48),
         (0x03B849DC,0x10), (0x03C00960,0x10), (0x03C009F8,8))
+
+
+def second_native_sp(sp):
+    """Scalar archive bound; live admission additionally proves five returns."""
+    return (type(sp) is int and sp%4==0 and SECOND_STACK+4<=sp
+            and sp+0x78<=SECOND_STACK+SECOND_SIZE-12 and sp!=THIRD_SP)
+
+
+def ready_trigger_sp(generation,sp,tcb):
+    """Accepted origins remain scalar after their native enqueue frame expires."""
+    if generation==1:return sp==SP
+    if generation==2:return sp==SECOND_SP or tcb==SECOND_TCB and second_native_sp(sp)
+    return generation==3 and sp==THIRD_SP
 
 
 def owns_site(machine,address):
@@ -60,8 +77,13 @@ def _source(machine,pc,*,write=False):
             or setup.configuration[ADDRESS]!=0):fail('completed012B scalar ownership and stored0 required')
     third=(c.reg(10),c.reg(13))==(THIRD_STACK,THIRD_SP)
     second=c.reg(10)==SECOND_STACK and not third
+    native_second=second and c.reg(13)!=SECOND_SP
     stack,size,entry,sp,frame=((THIRD_STACK,THIRD_SIZE,THIRD_ENTRY,THIRD_SP,THIRD_FRAME) if third else
         (SECOND_STACK,SECOND_SIZE,SECOND_ENTRY,SECOND_SP,SECOND_FRAME) if second else (STACK,SIZE,ENTRY,SP,FRAME))
+    if native_second:
+        sp=c.reg(13)
+        if not second_native_sp(sp):fail('bounded aligned native D140 enqueue stack')
+        frame={4:sp+0x20,8:2,**SECOND_NATIVE_RETURNS,stack+size-12-sp:0x03B80EF3}
     source=RING+10 if third else RING+6 if second else RING+2
     start,end,commands=(RING+10,RING+16,1) if third else (RING+6,RING+10,1) if second else (RING,RING+6,2)
     payload=THIRD_PAYLOAD if third else PAYLOAD
@@ -71,7 +93,8 @@ def _source(machine,pc,*,write=False):
             or type(irq.depth) is not int or irq.depth!=1):
         fail('exact native selector ThumbSVC frame/base/gate')
     lib._image()
-    for address,extent in CODE+(THIRD_CODE if third else SECOND_CODE if second else ()):lib._original(address,extent)
+    for address,extent in CODE+(THIRD_CODE if third else SECOND_CODE if second else ())+(SECOND_NATIVE_CODE if native_second else ()):
+        lib._original(address,extent)
     lib._ram(0x660,12,'selector native TCB geometry');lib._ram(0x2D30,8,'selector current task')
     lib._ram(stack,size,'selector declared task stack');lib._ram(sp,max(frame)+4,'selector sparse ancestry')
     lib._ram(start,end-start,'selector allocated owned queue');lib._ram(META,0x12,'selector cursor/count metadata')
