@@ -36,7 +36,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
 EXCLUDED = {'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run'),
+            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -121,6 +121,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if getattr(machine, '_legacy_dsp_restore', False) is not False:
+        raise ValueError('OT756 cannot save an unfinished mailbox schema migration')
     if getattr(machine, '_frame_poll_run', None) is not None:
         raise ValueError('OT756 cannot save inside an active native frame poll budget')
     machine.flash_execute.assert_clean()
@@ -155,6 +157,10 @@ _MAILBOX_CURRENT_POLICIES={
 _MAILBOX_RX_POLICIES={
     'dsp_mailbox_policy':'ot756-native-resource-selector-and-a8-rx-mailbox-v3',
     'source0_timer_policy':'ot756-owned-timers-mailbox-tx-rx-source0-status-frame-v5'}
+_MAILBOX_GENERIC_POLICIES={
+    'dsp_mailbox_policy':'ot756-general-mailbox-transport-v4',
+    'source0_timer_policy':'ot756-general-mailbox-source0-status-frame-v6'}
+_DSP_TRANSPORT_FIELDS={'bank','demand_word','demand_pending','legacy_published','legacy_ready','rx_requests'}
 _DSP_RX_FIELDS={'rx_generation','rx_serviced','rx_phase','rx_trigger','rx_event','rx_owner',
                 'rx_cursor','rx_receipt','rx_history'}
 _SOURCE0_RX_FIELDS={'rx_generation','rx_serviced','rx_acknowledged_generation'}
@@ -178,17 +184,18 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Admit exact historical compositions, without adding peripheral defaults."""
     current=configuration(machine)
-    previous=dict(current);previous.update(_PRE_GENERAL_POLICIES)
+    old_rx=dict(current);old_rx.update(_MAILBOX_RX_POLICIES)
+    previous=dict(old_rx);previous.update(_PRE_GENERAL_POLICIES)
     # An available device must start with native reset/initialization. A late
     # unavailable checkpoint can never silently adopt the available policy.
-    if any(current.get(k)!=v for k,v in _MAILBOX_RX_POLICIES.items()):return ()
+    if any(current.get(k)!=v for k,v in _MAILBOX_GENERIC_POLICIES.items()):return ()
     expected = dict(coverage='reset-scatter-general-services-lcd-probe-v4',
                     board_policy='ot756-general-services-board-storage-v9',
                     rom_library_policy='ot756-memory-imports-general-abi-v10',
                     pwm_policy='ot756-stored-pwm-config-uint16-v3')
     if any(current.get(k) != v for k,v in expected.items()):return ()
     if getattr(machine.profile, 'virtual_external_port', False):
-        return (previous,)
+        return (previous,old_rx)
     # Historical card projections existed only with the preceding mailbox pair.
     # Do not synthesize additional RX/pre-card/old-four combinations.
     preceding=dict(previous);preceding.update(_MAILBOX_CURRENT_POLICIES)
@@ -207,10 +214,10 @@ def configuration_variants(machine):
         candidate = dict(candidate, profile=dict(candidate['profile']))
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
-    return (*variants, *older, previous)
+    return (*variants, *older, previous, old_rx)
 
 
-def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False):
+def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False,pre_transport=False):
     """Check old missing fields before remap; full runtime validators follow."""
     graph=manifest.get('graph')
     if (type(graph) is not dict or set(graph)!={'root','nodes'} or type(graph['nodes']) is not list
@@ -239,6 +246,8 @@ def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False):
     root=ref(graph['root']);machine=obj(root,'ot756.machine.OT756Machine',[])
     board=obj(ref(machine.get('board')),'ot756.board.Board',[['attr','board']])
     if ref(board.get('machine'))!=root:raise ValueError('OT756 saved Board has a foreign machine')
+    if '_legacy_dsp_restore' in machine:
+        raise ValueError('Archive cannot contain a host mailbox migration marker')
     dsp_path=[['attr','board'],['attr','dsp_mailbox']]
     s0_path=[['attr','board'],['attr','source0_timer']]
     dsp=obj(ref(board.get('dsp_mailbox')),'ot756.dsp_mailbox.DspMailbox',dsp_path)
@@ -248,6 +257,7 @@ def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False):
     if not legacy and not pre_rx:
         dsp_fields=dsp_fields|_DSP_RX_FIELDS
         source_fields=source_fields|_SOURCE0_RX_FIELDS
+    if not (legacy or pre_rx or pre_transport):dsp_fields=dsp_fields|_DSP_TRANSPORT_FIELDS
     if (set(dsp)!=dsp_fields or set(source)!=source_fields
             or ref(dsp.get('machine'))!=root or ref(source.get('machine'))!=root):
         raise ValueError('OT756 mailbox policy and serialized component fields disagree')
@@ -300,7 +310,7 @@ def _mailbox_pristine_rx_defaults(machine):
     box=machine.board.dsp_mailbox;source=machine.board.source0_timer
     if (type(box) is not DspMailbox or box.machine is not machine
             or type(source) is not Source0TimerIRQ or source.machine is not machine
-            or set(vars(box))!=_DSP_OLD_FIELDS|_DSP_ADDED_FIELDS|_DSP_RX_FIELDS
+            or set(vars(box))!=_DSP_OLD_FIELDS|_DSP_ADDED_FIELDS|_DSP_RX_FIELDS|_DSP_TRANSPORT_FIELDS
             or set(vars(source))!=_SOURCE0_OLD_FIELDS|_SOURCE0_ADDED_FIELDS|_SOURCE0_RX_FIELDS|{'firmware'}
             or any(type(getattr(box,k)) is not int or getattr(box,k)!=0
                    for k in ('rx_generation','rx_serviced','rx_cursor'))
@@ -312,6 +322,167 @@ def _mailbox_pristine_rx_defaults(machine):
         raise ValueError('Pre-RX OT756 compatibility requires pristine constructor RX state')
 
 
+
+def _transport_graph_value(nodes,value,active=()):
+    """Decode only bounded scalar containers, never graph objects or blobs."""
+    if type(value) in (str,int,bool,type(None)):return value
+    if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
+            or not 0<=value['ref']<len(nodes) or value['ref'] in active or len(active)>8):
+        raise ValueError('Invalid OT756 mailbox scalar container reference')
+    index=value['ref'];node=nodes[index];kind=node.get('kind');items=node.get('items')
+    if type(items) is not list or len(items)>256 or kind not in ('dict','deque','tuple'):
+        raise ValueError('Invalid OT756 mailbox scalar container')
+    active=(*active,index)
+    if kind=='dict':
+        result={}
+        for pair in items:
+            if type(pair) is not list or len(pair)!=2 or type(pair[0]) not in (str,int):
+                raise ValueError('Invalid OT756 mailbox scalar dictionary key')
+            if pair[0] in result:raise ValueError('Duplicate OT756 mailbox scalar key')
+            result[pair[0]]=_transport_graph_value(nodes,pair[1],active)
+        return result
+    result=[_transport_graph_value(nodes,item,active) for item in items]
+    return tuple(result) if kind=='tuple' else result
+
+
+def _legacy_mailbox_values(dsp,source):
+    """Replay only a closed old transport; no CPU/RAM/device operation occurs."""
+    integer=lambda v,limit=(1<<63)-1:type(v) is int and 0<=v<=limit
+    published=dsp.get('published');ready=dsp.get('ready_generation',0)
+    history=dsp.get('history');staged=dsp.get('staged')
+    ready_history=dsp.get('ready_history',())
+    rx=dsp.get('rx_generation',0);rx_phase=dsp.get('rx_phase','idle')
+    if (not integer(published,32) or not integer(ready,31)
+            or dsp.get('phase') not in ('idle','published') or dsp.get('owner') is not None
+            or not integer(dsp.get('ready_serviced',0),31) or dsp.get('ready_serviced',0)!=ready
+            or any(dsp.get(k) is not None for k in ('ready_trigger','ready_event','rx_trigger','rx_event','rx_owner'))
+            or type(history) not in (list,deque) or len(history)!=published
+            or type(staged) is not dict or type(ready_history) not in (list,tuple,deque)
+            or len(ready_history)!=ready or (published!=ready+1 if published else ready!=0)
+            or any(not integer(dsp.get(k,0),2) for k in ('rx_generation','rx_serviced'))
+            or dsp.get('rx_serviced',0)!=rx
+            or rx_phase not in ('idle','retired')
+            or rx_phase=='idle' and (rx or dsp.get('rx_cursor',0) or dsp.get('rx_receipt') is not None)
+            or rx_phase=='retired' and (not 1<=rx<=2 or dsp.get('rx_cursor')!=2 or dsp.get('rx_receipt') is None)
+            or type(dsp.get('rx_history',())) not in (list,tuple,deque) or len(dsp.get('rx_history',()))!=rx
+            or source.get('phase')!='idle'
+            or any(source.get(k) is not None for k in ('event','handler','inputs','ack','kind','counter_program'))
+            or any(not integer(source.get(k,0),31) or source.get(k,0)!=ready
+                   for k in ('mailbox_generation','mailbox_serviced','mailbox_acknowledged_generation'))
+            or any(not integer(source.get(k,0),2) or source.get(k,0)!=rx
+                   for k in ('rx_generation','rx_serviced','rx_acknowledged_generation'))):
+        raise ValueError('Legacy OT756 mailbox migration requires fully retired independent owners')
+    bank=[0]*127;requests=[];previous=None
+    keys={'sequence','generation','tcb','frame_number','frame_count','packet','header','control',
+          'first_ticks','first_epoch','published_ticks','published_epoch','kind'}
+    initial=((0x045D,4,0x03BE,0xB000),(0x012B,0x027C,0xFF06),(0x027C,0xFF06),(0x035E,0x0300,0))
+    for index,record in enumerate(history,1):
+        if type(record) is not dict or set(record)!=keys:
+            raise ValueError('Legacy OT756 publication is not the old scalar grammar')
+        packet=record['packet'];before=0 if index==1 else 1 if index==2 else 3 if index==3 else index+1
+        if type(packet) is not tuple or any(not integer(v,0xFFFF) for v in packet):
+            raise ValueError('Invalid legacy OT756 publication payload type')
+        valid=(packet==initial[index-1] if index<=4 else
+               type(packet) is tuple and (len(packet)==3 and packet[0]==0x035E
+                    or len(packet)==2 and packet[0]==0x0243 and packet[1]>>8 in (0xE0,0xE1)))
+        if (type(packet) is not tuple or not 1<=len(packet)<=127
+                or any(not integer(v,0xFFFF) for v in packet) or not valid
+                or any(not integer(record[k]) for k in keys-{'kind','packet'})
+                or record['kind']!=('deadline18' if index==1 else 'mailbox-tx')
+                or record['generation']<=0 or index>1 and record['generation']!=index-1
+                or record['sequence']!=before+1 or record['header']!=(len(packet)<<8)|before
+                or record['control']!=(0x102 if index==2 else 0x101)
+                or not 0<record['first_ticks']<=record['published_ticks']
+                or not 0<record['first_epoch']<=record['published_epoch']<=record['published_ticks']
+                or previous is not None and (record['first_ticks']<previous['published_ticks']
+                                            or record['first_epoch']<previous['published_epoch'])):
+            raise ValueError('Legacy OT756 publication cannot seed the new bank')
+        bank[:len(packet)]=packet
+        if index in (2,3):
+            requests.append(dict(format='legacy-v3',publication=index,header=record['header'],
+                control=record['control'],packet=tuple(v for v in packet),command_index=1 if index==2 else 0,
+                published_ticks=record['published_ticks'],published_epoch=record['published_epoch']))
+        previous=record
+    ready_keys={'generation','trigger_ticks','trigger_epoch','retired_ticks','retired_epoch','publication_sequence'}
+    for generation,r in enumerate(ready_history,1):
+        keys=ready_keys|({'packet'} if generation>=4 else set())
+        publication=history[generation];prior=history[generation-1]
+        if (type(r) is not dict or set(r)!=keys or r['generation']!=generation
+                or any(not integer(r[k]) for k in ready_keys)
+                or r['publication_sequence']!=publication['sequence']
+                or not prior['published_ticks']<=r['trigger_ticks']<r['retired_ticks']
+                or not prior['published_epoch']<=r['trigger_epoch']<r['retired_epoch']
+                or r['retired_ticks']<publication['published_ticks']
+                or r['retired_epoch']<publication['published_epoch']
+                or generation>=4 and r['packet']!=publication['packet']):
+            raise ValueError('Legacy OT756 ready journal disagrees with retired publications')
+    if rx>len(requests):raise ValueError('Legacy OT756 RX retirement lacks its known publication')
+    if (any(type(k) is not int or not 0<=k<127 or not integer(v,0xFFFF) for k,v in staged.items())
+            or set(staged)!=set(range(len(staged)))
+            or published and (dsp.get('phase')!='published'
+                or tuple(staged[k] for k in range(len(staged)))!=history[-1]['packet']
+                or dsp.get('header')!=history[-1]['header'] or dsp.get('control')!=history[-1]['control']
+                or dsp.get('sequence')!=history[-1]['sequence'] or dsp.get('read_cursor')!=len(staged))
+            or not published and (dsp.get('phase')!='idle' or staged or dsp.get('header') is not None
+                or dsp.get('control') is not None or dsp.get('sequence')!=0 or dsp.get('read_cursor')!=0)):
+        raise ValueError('Legacy OT756 staged bank disagrees with its last closed publication')
+    for index,value in staged.items():bank[index]=value
+    return dict(bank=tuple(bank),demand_word=None,demand_pending=None,
+                legacy_published=published,legacy_ready=ready,rx_requests=tuple(requests))
+
+
+def _mailbox_pristine_transport_defaults(machine):
+    from .dsp_mailbox import DspMailbox
+    box=getattr(getattr(machine,'board',None),'dsp_mailbox',None)
+    if (type(box) is not DspMailbox or box.machine is not machine
+            or type(box.bank) is not tuple or len(box.bank)!=127
+            or any(type(v) is not int or v!=0 for v in box.bank)
+            or box.demand_word is not None or box.demand_pending is not None
+            or type(box.legacy_published) is not int or box.legacy_published!=0
+            or type(box.legacy_ready) is not int or box.legacy_ready!=0
+            or type(box.rx_requests) is not tuple or box.rx_requests):
+        raise ValueError('Legacy OT756 transport requires pristine replacement-only defaults')
+
+
+def _mailbox_transport_schema(machine,manifest,*,old):
+    nodes=manifest['graph']['nodes']
+    dsp=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.dsp_mailbox.DspMailbox')
+    source=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.source0_timer.Source0TimerIRQ')
+    root=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.machine.OT756Machine')
+    path=[['attr','board'],['attr','dsp_mailbox']]
+    if old:
+        if (root.get('pending') is not None or root.get('device_transaction') is not None
+                or any(type(n.get('path')) is list and n['path'][:2]==path and len(n['path'])>2
+                       and n['path'][2] in [['attr',field] for field in _DSP_TRANSPORT_FIELDS] for n in nodes)):
+            raise ValueError('Legacy OT756 transport has hidden new fields or unfinished host work')
+        values=dict(dsp)
+        for key in ('staged','history','ready_history','rx_history'):
+            if key in values:values[key]=_transport_graph_value(nodes,values[key])
+        _legacy_mailbox_values(values,source)
+        _mailbox_pristine_transport_defaults(machine)
+        return
+    values={k:_transport_graph_value(nodes,dsp[k]) for k in _DSP_TRANSPORT_FIELDS}
+    if (type(values['bank']) is not tuple or len(values['bank'])!=127
+            or any(type(v) is not int or not 0<=v<=0xFFFF for v in values['bank'])
+            or values['demand_word'] is not None and (type(values['demand_word']) is not int or not 0<=values['demand_word']<=0xFFFF)
+            or values['demand_pending'] is not None and type(values['demand_pending']) is not dict
+            or any(type(values[k]) is not int or values[k]<0 for k in ('legacy_published','legacy_ready'))
+            or type(values['rx_requests']) is not tuple or len(values['rx_requests'])>2):
+        raise ValueError('Invalid OT756 explicit current transport fields')
+
+
+def _complete_legacy_mailbox_restore(machine):
+    marker=getattr(machine,'_legacy_dsp_restore',False)
+    if marker is False:return
+    if marker is not True:raise ValueError('Invalid OT756 host mailbox migration marker')
+    _mailbox_pristine_transport_defaults(machine)
+    box=machine.board.dsp_mailbox;source=machine.board.source0_timer
+    # Both schema and the replacement's typed values are checked before any
+    # derived field is adopted. Old records, CPU, memory and causes are retained.
+    values=_legacy_mailbox_values(vars(box),vars(source))
+    vars(box).update(values)
+    del machine._legacy_dsp_restore
+
 def _mailbox_prepare_schema(machine,manifest):
     from hashlib import sha256
     from phoneemu.savestates import _json
@@ -321,7 +492,9 @@ def _mailbox_prepare_schema(machine,manifest):
     if matched is None:raise ValueError('Unrecognized OT756 saved component configuration')
     legacy = all(matched.get(k) == v for k, v in _MAILBOX_OLD_POLICIES.items())
     pre_rx = all(matched.get(k) == v for k, v in _MAILBOX_CURRENT_POLICIES.items())
-    _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx)
+    pre_transport=not all(matched.get(k)==v for k,v in _MAILBOX_GENERIC_POLICIES.items())
+    _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx,pre_transport=pre_transport)
+    _mailbox_transport_schema(machine,manifest,old=pre_transport)
     if legacy or pre_rx:
         _mailbox_pristine_rx_defaults(machine)
     old_four = matched.get('card_channel_config_policy') == 'ot756-native-card-channel-stored-bank-v1'
@@ -329,6 +502,7 @@ def _mailbox_prepare_schema(machine,manifest):
     link_fields = None if link is None else set(vars(link)) - {'firmware'}
     _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched,
                        old_four=old_four, external_link_fields=link_fields)
+    if pre_transport:machine._legacy_dsp_restore=True
     if old_four:
         from .card_channel_config import CardChannelConfig
         card = machine.board.card_channel_config
@@ -548,6 +722,7 @@ def after_load(machine):
     if (type(machine.board.dsp_mailbox) is not DspMailbox
             or machine.board.dsp_mailbox.machine is not machine):
         raise ValueError('OT756 DSP mailbox ownership mismatch')
+    _complete_legacy_mailbox_restore(machine)
     # No independent image cache: the mailbox uses the restored RomLibrary.
     # Establish its typed graph before source0 can delegate a nonquiet body.
     from .nor_byte_tail import NorByteTail

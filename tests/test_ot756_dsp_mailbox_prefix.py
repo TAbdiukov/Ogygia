@@ -15,7 +15,7 @@ from test_ot756_channel_config import channel  # noqa:F401
 from test_ot756_dsp_mailbox_parameter_tx import (task_entry,irq_entry,old_records,
     assert_old_records,END,RING,META,STATE,READ,WRITE,POST,CONTROL,service,complete)
 from test_ot756_dsp_mailbox_shadow_tx import gain_enqueue,gain_service,gain_complete,RESOURCE
-from test_ot756_dsp_mailbox_second_transaction import protected
+from test_ot756_dsp_mailbox_second_transaction import protected,architecture,STACK,SIZE
 from test_ot756_flash_execute import until
 
 Q=END-0x1B0
@@ -68,16 +68,21 @@ def test_reserved_prefix_archives_resume_returned_irq_replacement(channel,tmp_pa
 
 
 @pytest.mark.parametrize('changed',('prefix','committed-end','writer-odd','writer-limit','commands'))
-def test_actual_first_service_rejects_bad_prefix_or_reservation_before_effects(channel,changed):
+def test_tx_capacity_does_not_interpret_native_queue_fields(channel,changed):
     m,_=reserve(channel);irq_entry(m);until(m,0x16BD8,quantum=1000)
     if changed=='prefix':m.write(RING+0x16,b'\x5F')
     elif changed=='committed-end':m.w32(META,RING+0x1E)
     elif changed=='writer-odd':m.w32(META+8,RING+0x1D)
     elif changed=='writer-limit':m.w32(META+8,META)
     else:m.write(META+16,b'\2')
-    before=protected(m)
-    with pytest.raises(Trap):m.board.read(STATUS,2)
-    assert protected(m)==before
+    # Source0 owns the actual IRQ handler; software cursor and payload values
+    # are not permissions for the understood hardware TX-capacity status.
+    before=architecture(m),m.read(STACK,SIZE),m.read(RING,META+0x12-RING)
+    box_before=m.board.dsp_mailbox.summary()
+    assert m.board.read(STATUS,2)==1
+    assert m.board.source0_timer.phase=='ack-pending'
+    assert m.board.dsp_mailbox.summary()==box_before
+    assert (architecture(m),m.read(STACK,SIZE),m.read(RING,META+0x12-RING))==before
 
 
 def completed_gain(m):
@@ -148,9 +153,9 @@ def test_original0243_archives_keep_bool_and_zero_parser_result(channel,tmp_path
 
 
 @pytest.mark.parametrize('changed',('mode','caller'))
-def test_bool_constructor_mode_and_parent_remain_owned_before_effects(channel,changed):
+def test_demand_read_ignores_bool_constructor_mode_and_parent(channel,changed):
     m,_,_=bool_enqueue(completed_gain(channel),1,boundary=READ)
     m.w32(Q+(0xC if changed=='mode' else 0x24),2 if changed=='mode' else 0x03B27BFD)
     before=protected(m)
-    with pytest.raises(Trap):m.board.read(CONTROL,2)
+    assert m.board.read(CONTROL,2)==0
     assert protected(m)==before

@@ -5,6 +5,12 @@ run is deferred until the native startup path works. A restored run retains its
 original-reset lineage; it does not establish a new cold boot, durable settings,
 Home or SIM behavior.
 
+Current [mailbox availability](mailbox-availability.md) uses explicit31-field
+DSP state and a coordinated Source0 identity. Only quiescent historical
+transport owners migrate. Normal075p2 loading is observed in081; later085
+continues normally from083/084 progress and saves a new current-policy archive.
+Historical schema descriptions below apply to their original revisions.
+
 The earlier mailbox-only revision accepted the historical configuration pair:
 mailbox `ot756-source0-native-resource-mailbox-tx-v1` and Source0
 `ot756-owned-dual-timer-source0-status-frame-packet-v3`. Every other policy,

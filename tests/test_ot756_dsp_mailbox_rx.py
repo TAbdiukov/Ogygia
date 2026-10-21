@@ -157,7 +157,7 @@ def test_actual_receive_boundaries_archive_and_resume_returned_replacement(contr
 
 
 @pytest.mark.parametrize('changed',('sequence','width','window-index','foreign-lease'))
-def test_owned_rx_registers_reject_changed_native_protocol_before_effects(controlled_library,changed):
+def test_generic_rx_registers_keep_bus_fences_without_software_context_permissions(controlled_library,changed):
     m=prefix(controlled_library)
     site=0x15456 if changed=='sequence' else 0x03B5D20C
     receive(m,site)
@@ -166,8 +166,17 @@ def test_owned_rx_registers_reject_changed_native_protocol_before_effects(contro
     elif changed=='foreign-lease':m.device_transaction=(m.board,CONTROL,CONTROL+2)
     address=HEADER if changed=='sequence' else WINDOW
     before=protected(m)
-    with pytest.raises(Trap):m.board.read(address,4 if changed=='width' else 2)
-    assert protected(m)==before
+    if changed in ('width','foreign-lease'):
+        with pytest.raises(Trap):m.board.read(address,4 if changed=='width' else 2)
+        assert protected(m)==before
+    else:
+        # Software sequence/registers are consumers, not hardware permissions.
+        value=m.board.read(address,2)
+        assert value==(0x0202 if changed=='sequence' else WORDS[0])
+        after=protected(m)
+        assert after[0]==before[0] and after[2:]==before[2:]
+        # No native continuation is claimed from these deliberately changed inputs.
+
 
 
 def test_native_registered_parser_clears5038_before_application_callback(controlled_library):

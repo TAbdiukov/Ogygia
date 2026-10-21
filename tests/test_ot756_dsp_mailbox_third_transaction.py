@@ -122,13 +122,15 @@ def test_third_native_boundaries_restore_returned_replacement(controlled_library
 
 
 @pytest.mark.parametrize('changed',('width','packet','ancestor','task'))
-def test_third_gate_rejects_wrong_packet_origin_and_task_before_effects(controlled_library,changed):
+def test_third_demand_accepts_ordinary_contexts_but_rejects_wrong_width(controlled_library,changed):
     m,_=third_enqueue(controlled_library,boundary=READ)
     if changed=='packet':m.write(S+0x20,b'\x5F')
     elif changed=='ancestor':m.w32(S+0x2C,0x03B4D259)
     elif changed=='task':m.w32(0x2D30,0x1EFC)
     before=protected(m)
-    with pytest.raises(Trap):m.board.read(GATE,4 if changed=='width' else 2)
+    if changed=='width':
+        with pytest.raises(Trap):m.board.read(GATE,4)
+    else:assert m.board.read(GATE,2)==0
     assert protected(m)==before
 
 

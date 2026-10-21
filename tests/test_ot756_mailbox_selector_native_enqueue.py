@@ -11,7 +11,7 @@ from phoneemu.savestates import load_state,save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_dsp_mailbox_second_transaction import (first_rx_prefix,first_rx_complete,
-    old_records,assert_old_records,task_entry,raw_receive,irq_entry,finish,protected,
+    old_records,assert_old_records,task_entry,raw_receive,irq_entry,finish,protected,architecture,
     STACK,SIZE,ENTRY,TCB,END,RING,META,REQUESTS,APP,APP_BUFFER,POINTERS,RETURN,WIRE)
 from test_ot756_dsp_mailbox_rx import FLAG,SELECTOR,advance,receive
 from test_ot756_flash_execute import until
@@ -101,7 +101,7 @@ def test_native_enqueue_archives_preserve_returned_replacement(controlled_librar
 
 
 @pytest.mark.parametrize('changed',('width','ancestor','caller-code','trampoline','task','packet','foreign-lease','transaction-fence'))
-def test_native_enqueue_guard_failures_are_atomic(controlled_library,changed):
+def test_generic_demand_ignores_producer_whitelists_and_keeps_real_bus_fences(controlled_library,changed):
     m,_=enqueue(controlled_library,boundary=WRITE if changed in ('foreign-lease','transaction-fence') else READ)
     if changed=='ancestor':m.w32(ACTUAL+0x64,0x03B284C3)
     elif changed=='caller-code':m.write(0x03B2B294,b'\0\0')
@@ -111,10 +111,21 @@ def test_native_enqueue_guard_failures_are_atomic(controlled_library,changed):
     elif changed=='foreign-lease':m.device_transaction=(object(),GATE,GATE+2)
     elif changed=='transaction-fence':m.write(0x03167ACC,b'\4')
     before=protected(m)
-    with pytest.raises(Trap):
-        if changed in ('foreign-lease','transaction-fence'):m.board.write(GATE,2,0)
-        else:m.board.read(GATE,4 if changed=='width' else 2)
-    assert protected(m)==before
+    if changed in ('width','foreign-lease'):
+        with pytest.raises(Trap):
+            if changed=='foreign-lease':m.board.write(GATE,2,0)
+            else:m.board.read(GATE,4)
+        assert protected(m)==before
+    elif changed=='transaction-fence':
+        # Guest sequence is native software state, not demand authorization.
+        # Do not continue the altered native producer after this bus input.
+        before=architecture(m),m.read(STACK,SIZE),m.read(RING,META+0x12-RING),m.read(0x03167ACC,1)
+        m.board.write(GATE,2,0)
+        assert m.board.dsp_mailbox.ready_generation==2
+        assert (architecture(m),m.read(STACK,SIZE),m.read(RING,META+0x12-RING),m.read(0x03167ACC,1))==before
+    else:
+        assert m.board.read(GATE,2)==0
+        assert protected(m)==before
 
 
 def test_native_enqueue_guard_ignores_opaque_stack_and_retired_frames(controlled_library,monkeypatch):

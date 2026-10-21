@@ -28,8 +28,50 @@ def object_node(graph,cls):
     return found[0]
 
 
+
+def remove_pristine_transport(graph):
+    """Controlled projection of only six pristine post-v3 constructor fields."""
+    nodes=graph['nodes'];attrs=object_node(graph,DSP)['attrs']
+    values={k:state._transport_graph_value(nodes,attrs[k]) for k in state._DSP_TRANSPORT_FIELDS}
+    assert values==dict(bank=(0,)*127,demand_word=None,demand_pending=None,
+                        legacy_published=0,legacy_ready=0,rx_requests=())
+    used=set()
+    def visit(value):
+        if type(value) is dict:
+            if set(value)=={'ref'}:
+                index=value['ref']
+                if index not in used:
+                    used.add(index)
+                    for item in nodes[index].values():visit(item)
+            else:
+                for item in value.values():visit(item)
+        elif type(value) is list:
+            for item in value:visit(item)
+    visit(graph['root']);before=set(used)
+    for key in state._DSP_TRANSPORT_FIELDS:del attrs[key]
+    used.clear();visit(graph['root'])
+    # Preserve deliberately orphaned old nodes used by malformed-archive tests.
+    # Only this projection's newly unreachable constructor containers are removed.
+    removed=before-used
+    retained=set(range(len(nodes)))-removed
+    prefix=[['attr','board'],['attr','dsp_mailbox']]
+    assert all(nodes[i]['path'][:2]==prefix and len(nodes[i]['path'])>2
+               and nodes[i]['path'][2] in [['attr',k] for k in state._DSP_TRANSPORT_FIELDS]
+               for i in removed)
+    mapping={old:new for new,old in enumerate(sorted(retained))}
+    graph['nodes']=[nodes[i] for i in sorted(retained)]
+    def renumber(value):
+        if type(value) is dict:
+            if set(value)=={'ref'}:value['ref']=mapping[value['ref']]
+            else:
+                for item in value.values():renumber(item)
+        elif type(value) is list:
+            for item in value:renumber(item)
+    renumber(graph)
+
 def remove_pristine_rx(graph):
     """Controlled old-schema fixture projection, never a production migration."""
+    remove_pristine_transport(graph)
     nodes=graph['nodes'];dsp=object_node(graph,DSP)['attrs'];source=object_node(graph,SOURCE0)['attrs']
     assert all(type(dsp[k]) is int and dsp[k]==0 for k in ('rx_generation','rx_serviced','rx_cursor'))
     assert dsp['rx_phase']=='idle'
@@ -131,9 +173,10 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
 def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
     machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
     assert current['profile']['virtual_external_port'] is False
-    assert len(configs)==12 and len({_json(c) for c in configs})==12
-    previous=dict(current);previous.update(state._PRE_GENERAL_POLICIES)
-    assert configs[-1]==previous
+    assert len(configs)==13 and len({_json(c) for c in configs})==13
+    old_rx=dict(current);old_rx.update(state._MAILBOX_RX_POLICIES)
+    previous=dict(old_rx);previous.update(state._PRE_GENERAL_POLICIES)
+    assert configs[-2]==previous and configs[-1]==old_rx
     preceding=dict(previous);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
     precard=dict(preceding);del precard['card_channel_config_policy']
@@ -149,5 +192,5 @@ def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(control
         assert candidate['profile'].pop('virtual_external_port') is False
         assert 'external_link_policy' not in candidate
         omitted.append(candidate)
-    assert configs==(*declared,*omitted,previous)
+    assert configs==(*declared,*omitted,previous,old_rx)
     assert current==state.configuration(machine)

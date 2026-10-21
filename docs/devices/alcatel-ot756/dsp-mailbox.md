@@ -1,5 +1,11 @@
 # OT756 native mailbox TX
 
+The current contract is [general mailbox availability](mailbox-availability.md):
+127 opaque bank words, caller-independent publication/demand, two bounded
+known replies and native IRQ ownership. The narrow caller/packet contracts
+below record earlier investigation stages and are superseded as runtime
+permissions. Their native instruction observations remain historical evidence.
+
 The final opt-in mailbox/tail selection has38 checks PASS. Earlier30/37 and
 registry5 results retain separate provenance. A fresh-policy original-reset
 checkpoint is saved; final resume003 publishes the native words/readback/

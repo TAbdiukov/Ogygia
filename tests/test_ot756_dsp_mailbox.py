@@ -115,7 +115,7 @@ def begin_tx(m):
 def tx_done(m):
     begin_tx(m)
     until(m, 0x03CD22E4, budget=20, quantum=1000)
-    assert box(m).phase == 'staged' and box(m).staged == dict(enumerate(PACKET))
+    assert box(m).phase == 'staging' and box(m).staged == dict(enumerate(PACKET))
 
 
 def begin_readback(m):
@@ -183,17 +183,27 @@ def test_actual_post_store_read_and_header_archives_resume_replacement_without_r
     assert protected(m) == before
 
 
-@pytest.mark.parametrize('changed', ('packet', 'queue', 'width', 'lease', 'code'))
-def test_unknown_or_unowned_native_request_rejects_before_bus_mutation(controlled_library, changed):
+@pytest.mark.parametrize('changed', ('width', 'lease'))
+def test_unsafe_bus_request_rejects_before_mutation(controlled_library, changed):
     m = seed(controlled_library); begin_tx(m)
     until(m, 0x03B5D1FE, budget=20, quantum=1000)
-    if changed == 'packet': m.write(SOURCE+6, b'\x02\xB0')
-    elif changed == 'queue': m.w32(QUEUE+4, SOURCE+2)
-    elif changed == 'lease': m.device_transaction = (object(), WINDOW, WINDOW+2)
-    elif changed == 'code': m.memory.write_code(0x03B4D026, b'\0\0')
+    if changed == 'lease': m.device_transaction = (object(), WINDOW, WINDOW+2)
     before = protected(m)
     with pytest.raises(Trap): box(m).write(WINDOW, 1 if changed=='width' else 2, PACKET[0])
     assert protected(m) == before
+
+
+@pytest.mark.parametrize('changed', ('packet','queue','code'))
+def test_bus_store_does_not_reopen_producer_payload_queue_or_function(controlled_library,changed):
+    m=seed(controlled_library);begin_tx(m)
+    until(m,0x03B5D1FE,budget=20,quantum=1000)
+    if changed=='packet':m.write(SOURCE+6,b'\x02\xB0')
+    elif changed=='queue':m.w32(QUEUE+4,SOURCE+2)
+    else:m.memory.write_code(0x03B4D026,b'\0\0')
+    cpu=architecture(m);payload=m.read(SOURCE,8);queue=m.read(QUEUE,12)
+    box(m).write(WINDOW,2,0x013A)
+    assert box(m).bank[0]==0x013A
+    assert (architecture(m),m.read(SOURCE,8),m.read(QUEUE,12))==(cpu,payload,queue)
 
 
 def test_native_allocator_enforces_127_word_capacity_before_any_mailbox_store(controlled_library):
@@ -208,9 +218,8 @@ def test_native_allocator_enforces_127_word_capacity_before_any_mailbox_store(co
 
 def test_no_initial_or_published_incoming_reply_is_invented(controlled_library):
     m = seed(controlled_library)
-    before = protected(m)
-    with pytest.raises(Trap): box(m).read(WINDOW, 2)
-    assert protected(m) == before
+    assert box(m).read(WINDOW,2)==0  # Explicit virtual reset bank; no RX event.
+    assert box(m).rx_generation==0
     publish(m)
     before = protected(m)
     with pytest.raises(Trap): box(m).read(HEADER, 2)
@@ -244,20 +253,27 @@ def test_publication_releases_old_tx_and_readback_stack_lifetimes(controlled_lib
     assert box(m).summary()['completed'] == box(m).summary()['replies'] == 0
 
 
-@pytest.mark.parametrize('changed', ('receipt', 'register'))
-def test_actual_post_store_archive_rejects_forged_receipt_or_unretired_result(
-        controlled_library, tmp_path, changed):
+def test_actual_post_store_archive_rejects_forged_bus_receipt(controlled_library,tmp_path):
     m = seed(controlled_library); begin_tx(m)
     until(m, 0x03B5D200, budget=20, quantum=1000)
     assert box(m).receipt['value'] == PACKET[0] and m.cpu.reg(3) == PACKET[0]
-    if changed == 'receipt': box(m).receipt['value'] ^= 1
-    else: m.cpu.set_reg(3, PACKET[0] ^ 1)
+    box(m).receipt['value'] ^= 1
     before = protected(m)
     with pytest.raises(ValueError): box(m).validate_state()
     path = tmp_path/'CONTROLLED-invalid-mailbox-post-store.ppst'
     save_state(m, path)
     with pytest.raises(ValueError): load_state(m, path)
     assert protected(m) == before
+
+
+def test_post_store_cpu_register_changes_do_not_invalidate_hardware_storage(controlled_library,tmp_path):
+    m=seed(controlled_library);begin_tx(m)
+    until(m,0x03B5D200,budget=20,quantum=1000)
+    m.cpu.set_reg(3,PACKET[0]^1)
+    box(m).validate_state()
+    path=tmp_path/'CONTROLLED-hardware-independent-register.ppst';save_state(m,path)
+    restored=load_state(m,path)
+    assert restored.cpu.reg(3)==PACKET[0]^1 and box(restored).bank[0]==PACKET[0]
 
 
 def test_incompatible_mailbox_policy_rejects_before_archive_replacement(controlled_library, tmp_path, monkeypatch):

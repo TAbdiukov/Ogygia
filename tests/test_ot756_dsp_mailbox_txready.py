@@ -11,10 +11,10 @@ from copy import deepcopy
 from dataclasses import replace
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR,UC_ARM_REG_CP_REG
 
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context,load_state,save_state
+from phoneemu.savestates import CP15,export_context,load_state,save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_mailbox_control import seed as initial012b
@@ -32,7 +32,10 @@ WORDS=(0x012B,0x027C,0xFF06)
 WIRE=b'\x2B\x01\x7C\x02\x06\xFF'
 
 
-def architecture(m):return export_context(m.cpu.save(),m.cpu)
+def architecture(m):
+    result=export_context(m.cpu.save())
+    result['cp15']={name:m.uc.reg_read(UC_ARM_REG_CP_REG,reg) for name,reg in CP15.items()}
+    return result
 
 
 def protected(m):
@@ -52,7 +55,8 @@ def accepted_prefix(m,*,pre_flag20=True):
     m.write(FLAG,bytes((0x20 if pre_flag20 else 0,)))
     until(m,0x03B726D0,quantum=1000)  # Real LDRH/mask/STRH, clock still disabled.
     assert m.board.frame_clock.arm is None
-    assert m.board.interrupt_setup.mailbox_phase=='done'
+    assert m.board.interrupt_setup.mailbox_phase=='idle'
+    assert m.board.dsp_mailbox.demand_word==0
     pair=deepcopy(m.board.interrupt_setup.summary())
     m.profile=replace(m.profile,virtual_periodic_clock=True,virtual_dsp_mailbox=True)
     # Declare the established controlled source1 task without reseeding the
@@ -144,7 +148,19 @@ def test_native_selector_trigger_drain_publish_ack_archives(controlled_library,t
     assert tuple(box.staged[i] for i in range(3))==WORDS
     assert box.history[-1]['kind']=='mailbox-tx' and box.history[-1]['packet']==WORDS
     assert (box.ready_generation,box.ready_serviced,s0.mailbox_serviced,s0.mailbox_acknowledged_generation)==(1,1,1,1)
-    assert box.ready_event is box.ready_trigger is None and s0.phase=='idle'
+    assert box.ready_event is box.ready_trigger is None
+    assert s0.history[-1]['kind']=='mailbox-tx' and s0.history[-1]['generation']==1
+    assert box.rx_generation==1 and box.rx_serviced==box.rx_cursor==0
+    assert box.rx_owner is box.rx_receipt is None
+    if s0.phase=='due':
+        # Additional archive/return epochs may expose the independent known
+        # A8 response. TX ACK must preserve it without reading or ACKing RX.
+        assert s0.kind=='mailbox-rx' and s0.rx_generation==1
+        assert box.rx_phase=='due' and s0.event==box.rx_event
+        assert s0.handler is None and restored.board.interrupts.causes&1
+    else:
+        assert s0.phase=='idle' and s0.kind is None
+        assert box.rx_phase=='armed' and box.rx_event is None
     assert s0.history[-1]['status_first']==1 and s0.history[-1]['status_final']==0x8000
     assert restored.board.interrupts.causes&(1<<19) and restored.board.interrupts.mask&(1<<19)
     assert restored.read(FLAG,1)==bytes((0x20 if pre_flag20 else 0,)) and restored.read(META+16,2)==b'\0\0'
@@ -152,14 +168,25 @@ def test_native_selector_trigger_drain_publish_ack_archives(controlled_library,t
     assert (architecture(m),m.board.dsp_mailbox.summary(),m.board.source0_timer.summary())==before
 
 
-def test_unretired_host_f6_is_not_an_archive_or_due_trigger(controlled_library):
+def test_accepted_demand_is_archivable_and_requires_a_later_epoch(controlled_library,tmp_path):
     m=accepted_prefix(controlled_library);box=m.board.dsp_mailbox
     cpu=architecture(m);ram=m.read(S,0x68),m.read(META,0x12),m.read(FLAG,1)
     m.board.write(0x06004008,2,0)
     assert architecture(m)==cpu and (m.read(S,0x68),m.read(META,0x12),m.read(FLAG,1))==ram
     assert box.ready_generation==1 and box.ready_event is None and not m.board.interrupts.causes&1
-    with pytest.raises(ValueError):box.validate_state()
-    with pytest.raises(Trap):box.observe_epoch()
+    box.validate_state();box.observe_epoch()
+    assert box.ready_event is None and not m.board.interrupts.causes&1
+    path=tmp_path/'generic-demand-before-next-epoch.ppst'
+    save_state(m,path);replacement=load_state(m,path)
+    assert replacement is not m and replacement.board.dsp_mailbox.summary()==box.summary()
+    # The ordinary epoch pipeline, not instruction/caller permissions, supplies
+    # causality. Native final-POLL retirement is covered by the archive cases.
+    from test_ot756_frame_clock import advance
+    advance(replacement,1)
+    replacement.board.deadline_timer.observe_epoch();replacement.board.queued_timer.observe_epoch()
+    replacement.board.dsp_mailbox.observe_epoch();replacement.board.source0_timer.observe_epoch()
+    assert replacement.board.dsp_mailbox.ready_event is not None
+    assert replacement.board.interrupts.causes&1
     assert box.ready_event is None and not m.board.interrupts.causes&1
 
 
@@ -167,26 +194,32 @@ def test_disabled_profile_preserves_native_backing_without_ready_event(controlle
     m=accepted_prefix(controlled_library);m.profile=replace(m.profile,virtual_dsp_mailbox=False)
     before=deepcopy(m.board.dsp_mailbox.summary()),deepcopy(m.board.source0_timer.history)
     until(m,0x03B4D258,budget=20,quantum=1000)
-    assert m.read(FLAG,1)==b'\x24' and m.board.interrupt_setup.configuration[0x06004008]==0
+    assert m.read(FLAG,1)==b'\x24' and m.board.interrupt_setup.configuration[0x06004008]==1
+    assert m.board.dsp_mailbox.demand_word==0
     assert m.board.dsp_mailbox.summary()==before[0] and m.board.source0_timer.history==before[1]
     assert m.board.dsp_mailbox.ready_generation==0 and not m.board.interrupts.causes&1
 
 
 @pytest.mark.parametrize('changed',('pc','word','task','prefix','replay'))
-def test_selector_trigger_provenance_rejects_before_device_effects(controlled_library,changed):
+def test_demand_does_not_read_caller_payload_task_or_retired_prefix(controlled_library,changed):
     m=accepted_prefix(controlled_library)
     if changed=='pc':m.cpu.branch(0x03B725F9)
     elif changed=='word':m.write(RING+4,b'\x07\xFF')
     elif changed=='task':m.w32(TCB+0x18,STACK+4)
-    elif changed=='prefix':m.board.interrupt_setup.mailbox_record['command']=0x12C
-    else:m.board.write(0x06004008,2,0)  # Accepted but unretired first host callback; replay stays strict.
+    elif changed=='prefix':m.write(RING,b'\xFF\xFF')
+    else:m.board.write(0x06004008,2,0)  # Repeated level demand coalesces before IRQ selection.
     before=protected(m)
-    with pytest.raises((Trap,ValueError)):m.board.write(0x06004008,2,0)
-    assert protected(m)==before
+    m.board.write(0x06004008,2,0)
+    after=protected(m)
+    assert (after[0],after[1][1:],*after[2:])==(before[0],before[1][1:],*before[2:])
+    allowed={'ready_generation','ready_trigger','demand_word'}
+    assert {k:v for k,v in after[1][0].items() if k not in allowed}=={k:v for k,v in before[1][0].items() if k not in allowed}
+    assert m.board.dsp_mailbox.ready_generation==1 and m.board.dsp_mailbox.ready_event is None
+    assert m.board.dsp_mailbox.demand_word==0 and not m.board.interrupts.causes&1
 
 
-@pytest.mark.parametrize('changed',('queue','code','chronology','flag'))
-def test_ready_first_status_rejects_changed_proof_before_owner_mutation(controlled_library,changed):
+@pytest.mark.parametrize('changed',('queue','code','chronology','flag','handler_code'))
+def test_first_status_preserves_native_owner_but_does_not_inspect_future_queue_work(controlled_library,changed):
     m=service(accepted_prefix(controlled_library),0x03B725F8)
     until(m,0x03B4D258,budget=20,quantum=1000);irq_entry(m)
     until(m,0x16BD8,budget=20,quantum=1000)
@@ -194,19 +227,32 @@ def test_ready_first_status_rejects_changed_proof_before_owner_mutation(controll
     if changed=='queue':m.write(RING+4,b'\x07\xFF')
     elif changed=='code':m.memory.write_code(0x03B72134,b'\0\0')
     elif changed=='flag':m.write(FLAG,b'\x20')  # Native consumer bit4 is absent.
+    elif changed=='handler_code':m.memory.write_code(0x16BD4,b'\0\0')
     else:m.board.dsp_mailbox.ready_trigger['ticks']=m.board.dsp_mailbox.ready_event['observed_ticks']
     before=protected(m)
-    with pytest.raises((Trap,ValueError)):m.board.read(0x0600400C,2)
-    assert protected(m)==before
+    if changed in ('chronology','handler_code'):
+        with pytest.raises((Trap,ValueError)):m.board.read(0x0600400C,2)
+        assert protected(m)==before
+    else:
+        assert m.board.read(0x0600400C,2)==1
+        after=protected(m)
+        assert (after[0],after[1][0],after[1][2:],*after[2:])==(before[0],before[1][0],before[1][2:],*before[2:])
+        assert m.board.source0_timer.handler is not None and m.board.source0_timer.phase=='ack-pending'
 
 
-@pytest.mark.parametrize('changed',('width','payload','stack','kind'))
-def test_first_selector_bank_store_rejects_foreign_access_without_mutation(controlled_library,changed):
+@pytest.mark.parametrize('changed',('width','payload','stack','value'))
+def test_bank_words_are_not_guarded_by_source_payload_or_stack(controlled_library,changed):
     m=service(accepted_prefix(controlled_library),0x03B5D1FE);width=2
     if changed=='width':width=1
     elif changed=='payload':m.write(RING,b'\x2C\1')
     elif changed=='stack':m.cpu.set_reg(13,m.cpu.reg(13)+4)
-    else:m.board.source0_timer.kind='queued25'
+    value=0x10000 if changed=='value' else WORDS[0]
     before=protected(m)
-    with pytest.raises((Trap,ValueError)):m.board.write(WINDOW,width,WORDS[0])
-    assert protected(m)==before
+    if changed in ('width','value'):
+        with pytest.raises((Trap,ValueError)):m.board.write(WINDOW,width,value)
+        assert protected(m)==before
+    else:
+        m.board.write(WINDOW,width,value)
+        after=protected(m)
+        assert (after[0],after[1][1:],*after[2:])==(before[0],before[1][1:],*before[2:])
+        assert m.board.dsp_mailbox.bank[0]==value

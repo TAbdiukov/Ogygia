@@ -1707,6 +1707,22 @@
       "source": "channel-config.md#current-general-halfword-storage; hle-availability.md; ignored channel-storage-general-focused-20261021-021 and channel-storage-irq-bank-recheck-20261021-022",
       "runtime_context": "Generic C0/C4/C8/CC/D0 accesses no longer require original task, SP, masks, caller, CPU mode, clock or gate. Accepted native initializer stores alone retire optional matching current-value shadows; historical snapshot is retained. Recognized first initializer selects ownership before generic admission, with no failed-guard fallback.021180PASS1FAIL then onlyfailed IRQ-banked-LR fixture repaired and0221PASS. Production runtime unchanged by repair.",
       "limitations": "Nonzero pre-init generic storage is retained/readable/archivable, but divergent values cannot enter the existing virtual-zero initializer grammar and reject before owner creation. Physical channel purpose/reset unknown; no status/IRQ/audio/SIM behavior or full-suite claim."
+    },
+    {
+      "claim": "Mailbox transport accepts ordinary opaque transfers without producer, callback, packet or journal-length admission catalogs",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "VIRTUAL_BUS_POLICY; CONTROLLED_NATIVE_FRAGMENTS; SAVE_STATE_FIXTURES; NATIVE_SAVED_CONTINUATION",
+      "source": "mailbox-availability.md; src/ot756/dsp_mailbox.py; src/ot756/dsp_mailbox_rx.py; src/ot756/mailbox_selector_gate.py; src/ot756/state.py",
+      "runtime_context": "Exact supported image;127 uint16 bank slots, native bounded header/strobe, opaque wire sequence, stored demand with positive-epoch readiness and independent actual Source0 ownership. Native081 passes080's013A store and publishes nine words/three commands. Current31-field DSP/Source0v6 archives are explicit; exact historical pairs migrate only fully retired owners by scalar publication replay, retaining CPU/RAM/NOR/time/causes. Only the two established027C/FF06 requests receive virtual02A8/0006 replies; selected RX reads/ACK no longer need application registration or copy-PC admission.",
+      "limitations": "Zero reset bank, incoming-empty status, demand causality and known A8 replies are virtual policy, not recovered DSP execution or physical hardware timing. Unknown commands receive no invented completion. No No-SIM/Home, SIM insertion or full-suite acceptance follows from transport fixtures."
+    },
+    {
+      "claim": "Native callbacks can reuse a retired deadline node and leave a different volatile LR before counter-tail reads",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; PASSIVE_NATIVE_SAVED_CONTINUATION; CONTROLLED_NATIVE_FRAGMENTS",
+      "source": "source0-mailbox-availability.md; mailbox-availability.md; src/ot756/source0_timer.py; tests/test_ot756_source0_deadline_rearm.py; tests/test_ot756_dsp_mailbox_tail.py",
+      "runtime_context": "Passive082 preserves original ACK Trap and records node6 cleared/unlinked by17540 before callback rearm to frame586/remaining3. Retirement proof now precedes actual collector MMIO commit; final ACK joins its typed counter history within the same IRQ. Native083 retires eight later deadline services before a counter H30 read at16DE2 with callback-residue LR03CD1FA5. That original branch uses R4 callback selection and skips deferred work when R6=0. H30/POLL retain fixed native PC/SP, actual handler/event/frame/progress and timestamp/status receipt bounds while LR remains opaque uint32.",
+      "limitations": "No callback, node, queue, PC or time is patched. These counter/IRQ contracts do not recover physical rates or prove GUI rendering. Native085 is BUDGET_EXHAUSTED2 with unchanged logo, not completed boot; full regression remains deferred."
     }
   ]
 }

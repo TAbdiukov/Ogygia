@@ -41,7 +41,7 @@ def native_tail(m, *, prepared=False):
     return m
 
 
-@pytest.mark.parametrize('changed', ('r8', 'r10', 'gate', 'queue', 'cause', 'code'))
+@pytest.mark.parametrize('changed', ('r8', 'r10', 'gate'))
 def test_published_request_does_not_authorize_a_foreign_deferred_return(controlled_library, changed):
     m = native_tail(controlled_library)
     until(m, 0x16DE2, budget=30, quantum=1000)
@@ -56,6 +56,49 @@ def test_published_request_does_not_authorize_a_foreign_deferred_return(controll
     assert box(m).owns_source0_tail(0x16DE2, BODY_SP) is False
     with pytest.raises(Trap): m.board.read(0x06006030, 2)
     assert (protected(m), m.board.source0_timer.summary()) == before
+
+
+@pytest.mark.parametrize('changed',('queue','cause','code','callback-lr'))
+def test_owned_counter_read_does_not_authorize_or_depend_on_deferred_work(controlled_library,changed):
+    m=native_tail(controlled_library);until(m,0x16DE2,budget=30,quantum=1000)
+    if changed=='queue':m.w32(QUEUE_BUFFER+8,0x1576F)
+    elif changed=='cause':m.board.interrupts.causes &= ~SOURCE19
+    elif changed=='code':m.memory.write_code(0x03B76B1C,b'\0\0')
+    else:m.cpu.set_reg(14,0x03CD1FA5)
+    cpu=m.cpu.snapshot();queue=m.read(QUEUE_BUFFER,16);causes=m.board.interrupts.causes
+    assert box(m).owns_source0_tail(0x16DE2,BODY_SP)
+    assert m.board.read(0x06006030,2)==m.board.source0_timer.handler['frame_number']//1326
+    assert (m.cpu.snapshot(),m.read(QUEUE_BUFFER,16),m.board.interrupts.causes)==(cpu,queue,causes)
+
+
+@pytest.mark.parametrize('boundary',(0x16DE4,FIRST_POLL,POST_POLL))
+def test_callback_link_register_is_opaque_across_native_counter_poll_and_restore(controlled_library,tmp_path,boundary):
+    m=native_tail(controlled_library);until(m,0x16DE2,budget=30,quantum=1000)
+    # Controlled callback residue; the native continuation and real counter
+    # LDRH/POLL/return execute. No callback or boot execution is claimed here.
+    m.cpu.set_reg(14,0x03CD1FA5)
+    until(m,boundary,budget=30,quantum=1000)
+    before=protected(m),deepcopy(m.board.source0_timer.summary())
+    path=tmp_path/'CONTROLLED-opaque-callback-lr.ppst';save_state(m,path)
+    restored=load_state(m,path)
+    assert (protected(restored),restored.board.source0_timer.summary())==before
+    until(restored,RETURN,budget=30,quantum=1000)
+    assert restored.board.source0_timer.phase=='idle'
+
+
+@pytest.mark.parametrize('changed',('time-before','time-after','value','sp','register','lr-width'))
+def test_counter_tail_receipt_remains_bound_to_actual_service(controlled_library,changed):
+    m=native_tail(controlled_library);until(m,0x16DE4,budget=30,quantum=1000)
+    s=m.board.source0_timer;r=deepcopy(s.receipt)
+    service=dict(kind=s.kind,generation=s._selected_generation(),**{k:s.handler[k] for k in ('tcb','frame_count','frame_number')})
+    assert box(m).owns_source0_tail_receipt(r,service)
+    if changed=='time-before':r['ticks']=s.handler['first_ticks']-1
+    elif changed=='time-after':r['epoch']=s.last_epoch+1
+    elif changed=='value':r['value']^=1
+    elif changed=='sp':r['sp']+=4
+    elif changed=='register':r['register']=1
+    else:r['lr']=0x100000001
+    assert not box(m).owns_source0_tail_receipt(r,service)
 
 
 @pytest.mark.parametrize('boundary', (0x16DE2, FIRST_POLL, POST_POLL))

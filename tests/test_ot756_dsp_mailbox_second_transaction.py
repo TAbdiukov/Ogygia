@@ -16,7 +16,7 @@ from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_dsp_mailbox_rx import (prefix as first_rx_prefix, complete as first_rx_complete,
     receive, entry, protected as first_protected, advance, FLAG, SELECTOR, AVAILABLE,
-    POINTERS, APP, APP_BUFFER, RETURN, SEQUENCE, WIRE)
+    POINTERS, APP, APP_BUFFER, RETURN, SEQUENCE, WIRE, architecture)
 from test_ot756_flash_execute import until
 
 
@@ -34,13 +34,25 @@ def protected(m):
 
 def old_records(m):
     b=m.board.dsp_mailbox;s=m.board.source0_timer
-    return deepcopy((list(b.history),list(b.ready_history),list(b.rx_history),list(s.history)))
+    totals=(b.published,b.ready_serviced,b.rx_serviced,
+            s.serviced+s.counter_serviced+s.mailbox_serviced+s.rx_serviced)
+    return deepcopy((list(b.history),list(b.ready_history),list(b.rx_history),list(s.history),totals))
 
 
 def assert_old_records(m,records):
     b=m.board.dsp_mailbox;s=m.board.source0_timer
-    for actual,prior in zip((b.history,b.ready_history,b.rx_history,s.history),records):
-        assert list(actual)[:len(prior)]==prior
+    totals=(b.published,b.ready_serviced,b.rx_serviced,
+            s.serviced+s.counter_serviced+s.mailbox_serviced+s.rx_serviced)
+    # Journals are finite diagnostics. Every surviving old field must remain
+    # exact; only the actual number of newly retired entries can evict a row.
+    for actual,prior,previous,total in zip((b.history,b.ready_history,b.rx_history,s.history),
+                                          records[:4],records[4],totals):
+        appended=total-previous
+        assert appended>=0
+        evicted=max(0,len(prior)+appended-actual.maxlen)
+        surviving=max(0,len(prior)-evicted)
+        assert list(actual)[:surviving]==prior[evicted:]
+        assert len(actual)==min(len(prior)+appended,actual.maxlen)
 
 
 def task_entry(m,pc,registers=(),*,sp=END-0x20,lr=RETURN|1):
@@ -189,18 +201,19 @@ def test_second_transaction_actual_boundaries_restore_returned_replacement(contr
 
 
 @pytest.mark.parametrize('changed',('task','count','sequence'))
-def test_second_transaction_rejects_changed_owner_count_and_sequence_before_effects(controlled_library,changed):
+def test_second_demand_does_not_authorize_native_task_queue_or_sequence(controlled_library,changed):
     m,_=second_enqueue(controlled_library,boundary=0x03B725EE)
     if changed=='task':m.w32(TCB+0x1C,SIZE+4)
     elif changed=='count':m.write(META+16,b'\2\0')
     else:m.write(SEQUENCE,b'\4')
-    before=protected(m)
-    with pytest.raises(Trap):
-        if changed=='task':m.board.read(GATE,2)
-        else:
-            # No native progress is claimed by this direct trigger negative.
-            # It retains the genuine pre-F6 caller, changing only the MMIO PC
-            # and its already-computed mask/result prerequisites.
-            m.cpu.branch(0x03B725F7);m.cpu.set_reg(2,0);m.cpu.set_reg(3,0xFFFFFFFE)
-            before=protected(m);m.board.write(GATE,2,0)
-    assert protected(m)==before
+    if changed=='task':
+        before=protected(m)
+        assert m.board.read(GATE,2)==0
+        assert protected(m)==before
+    else:
+        # Explicit bus demand, not continued execution of the changed native
+        # software queue. Demand storage neither repairs nor inspects it.
+        before=architecture(m),m.read(STACK,SIZE),m.read(RING,META+0x12-RING),m.read(SEQUENCE,1)
+        m.board.write(GATE,2,0)
+        assert m.board.dsp_mailbox.ready_generation==2
+        assert (architecture(m),m.read(STACK,SIZE),m.read(RING,META+0x12-RING),m.read(SEQUENCE,1))==before

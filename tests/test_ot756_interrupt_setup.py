@@ -156,16 +156,33 @@ def test_setup_order_and_single_live_initializer_are_not_reusable(setup, kind):
     else:
         complete(machine); at(machine, 0); address, value = CONTROL, 0x60
     before = protected(machine)
-    with pytest.raises(Trap): machine.board.write(address, 2, value)
+    if kind == 'skip-first':
+        # With no active initializer owner this is ordinary demand storage,
+        # not permission to skip the initializer's CONTROL transaction.
+        demand = deepcopy(machine.board.dsp_mailbox.summary())
+        machine.board.write(address, 2, value)
+        demand['demand_word'] = 1
+        assert machine.board.dsp_mailbox.summary() == demand
+        assert machine.board.interrupt_setup.step == 0
+        assert machine.board.interrupt_setup.configuration == {}
+        assert machine.board.interrupt_setup.owner is None
+    else:
+        with pytest.raises(Trap): machine.board.write(address, 2, value)
     assert protected(machine) == before
 
 
 @pytest.mark.parametrize('address,width', ((CONTROL, 2), (GATE, 2), (0x06006014, 2),
     (0x0600400C, 2), (CONTROL, 4), (GATE, 1)))
-def test_write_acceptance_never_makes_status_or_neighbor_reads_available(setup, address, width):
+def test_completed_setup_preserves_passive_gate_storage_but_not_unknown_status_reads(setup, address, width):
     complete(setup)
     before = protected(setup)
-    with pytest.raises(Trap): setup.board.read(address, width)
+    demand = deepcopy(setup.board.dsp_mailbox.summary())
+    if (address, width) == (GATE, 2):
+        assert setup.board.read(address, width) == 1
+        assert setup.board.dsp_mailbox.demand_word is None
+    else:
+        with pytest.raises(Trap): setup.board.read(address, width)
+    assert setup.board.dsp_mailbox.summary() == demand
     assert protected(setup) == before
 
 

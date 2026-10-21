@@ -81,14 +81,14 @@ def test_gain_boundaries_preserve_returned_replacement_and_prior_rows(channel,tm
 
 
 @pytest.mark.parametrize('changed',('caller','shadow','count','packet'))
-def test_direct_shadow_caller_and_owned_copy_fail_before_effects(channel,changed):
+def test_demand_read_is_independent_of_shadow_caller_and_pending_copy(channel,changed):
     m,_=gain_enqueue(channel,boundary=READ)
     if changed=='caller':m.w32(S+0x2C,0x03B27E25)  # Original BL targets D1E, not the producer.
     elif changed=='shadow':m.write(SHADOW+2,b'\xD8')
     elif changed=='count':m.w32(S+8,2)
     else:m.write(S+0x20,b'\x5F')
     before=protected(m)
-    with pytest.raises(Trap):m.board.read(CONTROL,2)
+    assert m.board.read(CONTROL,2)==0
     assert protected(m)==before
 
 
@@ -113,5 +113,5 @@ def test_retired_packet_tail_remains_exact_uint16_without_expired_ram_reads(chan
         return original(a,n)
     with monkeypatch.context() as patch:
         patch.setattr(m,'read',read)
-        with pytest.raises(Trap):b._structure()
+        with pytest.raises(ValueError):b._structure()
     assert protected(m)==before

@@ -40,8 +40,8 @@ def protected(m):
 def enter(m):
     seed012b(m)
     until(m,0x03B726D0,quantum=1000)  # Actual original012B LDRH through STRH.
-    assert m.board.interrupt_setup.mailbox_phase=='done'
-    assert m.board.interrupt_setup.configuration[ADDRESS]==0
+    assert m.board.interrupt_setup.mailbox_phase=='idle'
+    assert m.board.dsp_mailbox.demand_word==0
     m.w32(0x2D30,TCB);m.write(0x2D35,b'\0')
     m.write(TCB,bytes(0x40));m.w32(TCB+0x18,STACK);m.w32(TCB+0x1C,SIZE)
     m.write(STACK,b'\xA5'*SIZE);m.w32(STACK,ENTRY)
@@ -95,8 +95,8 @@ def test_actual_pre_read_post_read_post_store_archive_uses_existing_graph(
     assert protected(m)==before
 
 
-@pytest.mark.parametrize('changed',('width','caller','payload','lease','record','mask'))
-def test_unowned_selector_access_rejects_without_control_or_cpu_mutation(controlled_library,changed):
+@pytest.mark.parametrize('changed',('width','caller','payload','lease','active','mask'))
+def test_selector_storage_ignores_callers_and_preserves_real_ownership(controlled_library,changed):
     m=enter(controlled_library)
     write=changed in ('lease','mask')
     until(m,WRITE if write else READ,quantum=1000)
@@ -105,12 +105,15 @@ def test_unowned_selector_access_rejects_without_control_or_cpu_mutation(control
     elif changed=='caller':m.w32(S+0x1C,0x03B4D25B)
     elif changed=='payload':m.write(S+0x22,b'\7\xFF')
     elif changed=='lease':m.device_transaction=(object(),ADDRESS,ADDRESS+2)
-    elif changed=='record':m.board.interrupt_setup.mailbox_record['command']=0x12C
+    elif changed=='active':m.board.interrupt_setup.mailbox_owner={'foreign':True}
     else:m.cpu.set_reg(3,0)
     before=protected(m)
-    with pytest.raises(Trap):
-        if write:gate.write(m,ADDRESS,width,0)
-        else:gate.read(m,ADDRESS,width)
+    if changed in ('width','lease','active'):
+        with pytest.raises(Trap):
+            if write:gate.write(m,ADDRESS,width,0)
+            else:gate.read(m,ADDRESS,width)
+    elif write:gate.write(m,ADDRESS,width,0)
+    else:assert gate.read(m,ADDRESS,width)==0
     assert protected(m)==before
 
 

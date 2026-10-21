@@ -38,6 +38,16 @@ applications, manufacture a screen, bypass waits or insert native messages.
 - The understood ARM CP14 output opcode is recognized in mapped executable
   code, including RAM. It consumes opaque R0 with virtual immediate drain;
   formatting, buffers and subsequent guest instructions execute normally.
+- The [mailbox transport](mailbox-availability.md) accepts opaque bounded
+  halfword transfers, headers, strobes and stored demand independently of
+  caller/task/packet catalogs. Its bank persists between transfers, and trace
+  eviction does not limit generations or wire-sequence wrap. Known RX remains
+  a separate bounded virtual reply policy. Native IRQ frames, causal events,
+  acknowledgements and transaction ownership remain checked.
+- Counter-tail reads retain their actual native IRQ frame and ordered input
+  protocol while allowing the volatile LR left by any native callback.
+  [Timer retirement](source0-mailbox-availability.md) is witnessed at the
+  collector before callbacks can reuse the expired software node.
 
 See [memory imports](rom-library.md), [counter fields](task-frame-fields.md),
 [board configuration](board-config.md) and [debug output](debug-channel.md).
@@ -60,13 +70,18 @@ completion order remain meaningful. A generic passive read does not consume
 or retire those transactions. Existing exact-instruction CPU optimizations
 still require their demonstrated equivalence conditions.
 
-Some older transactionful services still contain inherited caller/context
+Some other transactionful services still contain inherited caller/context
 checks. They must be assessed against this availability rule, rather than
 expanded into another caller catalog: retain a restriction only for a concrete
 unsafe or unsupported operation, and otherwise generalize the endpoint.
 This batch does not claim every remaining module has completed that migration.
 Existing explicit profile choices for experimental devices and virtual inputs
 remain explicit; no physical values or extra DSP receive replies are invented.
+
+The mailbox migration adds explicit current transport state and accepts only
+fully retired old transport/Source0 pairs. It preserves the existing historical
+identity order and appends the complete preceding core: thirteen unavailable
+variants and two available variants. Mixed policy pairs remain incompatible.
 
 ## Save states and observed progress
 

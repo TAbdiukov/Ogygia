@@ -13,7 +13,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-owned-timers-mailbox-tx-rx-source0-status-frame-v5'
+POLICY = 'ot756-general-mailbox-source0-status-frame-v6'
 KINDS = ('queued25', 'deadline18', 'mailbox-tx', 'mailbox-rx')
 STATUS_WORDS = {'queued25':8, 'deadline18':4, 'mailbox-tx':1, 'mailbox-rx':2}
 SOURCE, OWNER, STATUS = 0, 'queued-timer-expiry', 0x0600400C
@@ -123,7 +123,7 @@ class Source0TimerIRQ:
         if (type(peer) is not DspMailbox or peer.machine is not self.machine
                 or self.machine.board.machine is not self.machine
                 or any(not self._int(getattr(peer,k,None)) for k in ('ready_generation','ready_serviced'))
-                or not 0<=peer.ready_serviced<=peer.ready_generation<=31
+                or not 0<=peer.ready_serviced<=peer.ready_generation
                 or any(not self._int(getattr(peer,k,None)) for k in ('rx_generation','rx_serviced'))
                 or not 0<=peer.rx_serviced<=peer.rx_generation<=2):
             self._fail('foreign or invalid independent mailbox-ready owner')
@@ -348,6 +348,8 @@ class Source0TimerIRQ:
                 or self.inputs['stamp'] is not None or self._word(BODY_SP+4)!=1):
             self._fail('deadline reprogram requires original owned17540 collector')
         self._context(self.machine.cpu.reg(15),0x3C2B0,self.machine.cpu.reg(14))
+        # Prove retirement before a callback can re-arm this software node.
+        self._deadline_collected()
         return deepcopy(self.counter_program)
 
     def _deadline_collected(self):
@@ -360,14 +362,32 @@ class Source0TimerIRQ:
                 or self._word(p['node']+4)!=0 or self._word(p['node']+8)!=0
                 or control[0]==p['index'] or control[1]>44
                 or (control[0]==0xFF)!=(control[1]==0)):
-            self._fail('native17540 must retire the selected expired node before ACK')
+            self._fail('native17540 must retire the selected expired node before collector commit')
+
+    def _deadline_collection_receipt(self):
+        # The native callback engine may immediately re-arm the same software
+        # node. Its old expiration is witnessed by the real counter pair that
+        # the guarded17540 collector committed before those callbacks ran.
+        from .deadline_timer import DeadlineTimerCounter18
+        peer=self.machine.board.deadline_timer;h=self.handler;p=self.counter_program
+        if type(peer) is not DeadlineTimerCounter18 or peer.machine is not self.machine:
+            self._fail('foreign deadline collector receipt owner')
+        peer._structure()
+        for record in reversed(peer.history):
+            if (record['sequence']>p['generation'] and record['sp']==0x3C2B0
+                    and record['gate']==0 and record['tcb']==h['tcb']
+                    and p['source1_generation']<=record['generation']
+                    and h['first_ticks']<=record['first_ticks']<=record['retired_ticks']<=self.last_ticks
+                    and h['first_epoch']<=record['first_epoch']<=record['retired_epoch']<=self.last_epoch):
+                return
+        self._fail('final deadline ACK lacks the native collector counter receipt')
 
     def _ack_deadline_proof(self,generation,event):
         self._structure(); self._code(); clock,_=self._hardware(); self._event(); self._handler(clock); self._poll()
         if (self.kind!='deadline18' or type(generation) is not int
                 or generation!=self.counter_generation or event!=self.event or self.phase!='ack-ready'):
             self._fail('final native poll does not own deadline18 acknowledgement')
-        self._deadline_collected()
+        self._deadline_collection_receipt()
 
     def _ack_mailbox_proof(self,generation,event):
         # Mailbox acknowledgement re-enters only this pure Source0 proof.
@@ -376,18 +396,18 @@ class Source0TimerIRQ:
         if (self.kind!='mailbox-tx' or type(generation) is not int
                 or generation!=self.mailbox_generation or event!=self.event or self.phase!='ack-ready'
                 or self._mailbox()._ready_published_proof(generation) is not True):
-            self._fail('final native poll does not own published mailbox-ready service')
+            self._fail('final native poll does not own the mailbox-ready drain acknowledgement')
         return True
 
     def _rx_control_ack_proof(self,generation,event):
-        # Pure lease-safe boundary: DspMailbox already proved its exact Board
-        # write lease and clock/hardware, so do not enter _hardware here.
+        # Pure lease-safe boundary: the transport proved its Board write lease
+        # and hardware. An ACK may discard unread words; application-copy
+        # progress and the caller of the ACK are not register permissions.
         self._structure();self._code();clock=self.machine.board.frame_clock
-        self._event();self._handler(clock);self._context(0x16C94,BODY_SP,0x154BF)
+        self._event();self._handler(clock)
         if (self.kind!='mailbox-rx' or type(generation) is not int or generation!=self.rx_generation
-                or event!=self.event or self.phase not in ('ack-pending','ack-ready')
-                or self._mailbox().rx_phase!='copied'):
-            self._fail('RX CONTROL ACK lacks selected original receive generation')
+                or event!=self.event or self.phase not in ('ack-pending','ack-ready')):
+            self._fail('RX CONTROL ACK lacks its selected active receive generation')
         return self._other_due()
 
     def _set_rx_cause_after_ack(self,other_due):
@@ -458,7 +478,7 @@ class Source0TimerIRQ:
         if address == STATUS and pc == FIRST:
             if self.phase != 'due' or self.handler is not None or clock.handler is not None or self._other_due(): self._fail('firststatus needs one idle owned due generation')
             if self.kind=='mailbox-tx' and self._mailbox()._ready_first_proof() is not True:
-                self._fail('first mailbox status lacks current original selector queue proof')
+                self._fail('first mailbox status lacks its retained transport demand')
             if self.kind=='mailbox-rx' and self._mailbox()._rx_first_proof() is not True:
                 self._fail('first RX status lacks an outstanding native A8 request')
             owner = self._capture(clock); self._handler(clock, owner); self._context(FIRST, HANDLER_SP, 0x214, owner)
@@ -561,7 +581,7 @@ class Source0TimerIRQ:
                 or self.serviced>self.generation or self.counter_serviced>self.counter_generation
                 or self.counter_acknowledged_generation>self.counter_generation
                 or (self.counter_acknowledged_generation==0)!=(self.counter_serviced==0)
-                or not 0<=self.mailbox_serviced<=self.mailbox_generation<=31
+                or not 0<=self.mailbox_serviced<=self.mailbox_generation
                 or self.mailbox_acknowledged_generation>self.mailbox_generation
                 or (self.mailbox_acknowledged_generation==0)!=(self.mailbox_serviced==0)
                 or not 0<=self.rx_serviced<=self.rx_generation<=2
@@ -578,7 +598,7 @@ class Source0TimerIRQ:
                 or (self.handler is not None) != (self.phase in ('ack-pending','ack-ready'))
                 or (self.inputs is not None) != (self.handler is not None)
                 or (self.ack is not None) != (self.phase == 'ack-pending')): self._fail('invalid source0 typed phase structure')
-        # The three TXready and two RX catalogue generations are sequential. Their
+        # TX-ready services and the two known RX generations are sequential. Their
         # completed count is the stable last ACK; selected generation2 may be
         # active while generation1 remains the last completed transaction.
         mailbox=self._mailbox()
@@ -623,15 +643,16 @@ class Source0TimerIRQ:
                     or r.get('kind') not in KINDS
                     or any(not self._int(v) for k,v in r.items() if k!='kind')
                     or not 0<r['generation']<=self._kind_generation(r['kind'])
-                    or r['pc'] not in sites or r['register'] != sites[r['pc']] or r['value'] > 0xFFFF
+                    or r['pc'] not in sites or r['register'] != sites[r['pc']] or r['value'] > 0xFFFF or r['lr'] > 0xFFFFFFFF
                     or not 0 < r['epoch'] <= self.last_epoch or not r['epoch'] <= r['ticks'] <= self.last_ticks):
                 self._fail('invalid typed last-read receipt')
             fixed = {FIRST:(HANDLER_SP,0x214),POLL:(HANDLER_SP,0x16DC9),
                 0x16C48:(BODY_SP,0x16BEF),0x16DE2:(BODY_SP,0x16DC9),
                 0x03B7248C:(HEADER_SP,0x155D1),0x03B7248E:(HEADER_SP,0x155D1),0x03B72494:(HEADER_SP,0x155D1)}
             expected = fixed.get(r['pc'])
-            if r['pc'] in (POLL,0x16DE2) and r['lr']==0x03B76B43:
-                expected=(HANDLER_SP if r['pc']==POLL else BODY_SP,0x03B76B43)
+            if r['pc'] in (POLL,0x16DE2):
+                # Native callbacks leave an opaque LR; neither input uses it.
+                expected=(HANDLER_SP if r['pc']==POLL else BODY_SP,r['lr'])
             if (expected is not None and (r['sp'],r['lr']) != expected
                     or expected is None and (r['lr'],r['sp']) not in STAMP_ORIGINS.values()):
                 self._fail('read receipt has a foreign native frame/caller')
@@ -681,7 +702,7 @@ class Source0TimerIRQ:
                     or p['due_ticks']!=p['arm_ticks']+p['due_frame']*1024):
                 self._fail('typed immutable selected deadline program')
 
-        if self.receipt is not None and self.receipt['lr']==0x03B76B43:
+        if self.receipt is not None and self.receipt['pc'] in (POLL,0x16DE2):
             from .dsp_mailbox import DspMailbox
             mailbox=getattr(self.machine.board,'dsp_mailbox',None);r=self.receipt
             if self.kind==r['kind'] and self._selected_generation()==r['generation'] and self.handler is not None:

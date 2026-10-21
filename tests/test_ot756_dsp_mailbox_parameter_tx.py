@@ -77,7 +77,9 @@ def complete(m,prior,*,generation=4,pair=0x0300,rolling_source=False):
         # independently retains32 mixed-kind retirements, so its old records
         # may age even before the final DSP publication fills its journal.
         for actual,before in zip((box.history,box.ready_history,box.rx_history),prior[:3]):
-            assert list(actual)[:len(before)]==before
+            appended=0 if actual is box.rx_history else 1
+            evicted=max(0,len(before)+appended-actual.maxlen)
+            assert list(actual)[:len(before)-evicted]==before[evicted:]
         previous=next(r['generation'] for r in reversed(prior[3]) if r['kind']=='mailbox-tx')
         appended=source.mailbox_serviced-previous
         assert appended==1
@@ -115,7 +117,7 @@ def test_parameter_tx_boundaries_resume_returned_replacement(channel,tmp_path,st
 
 
 @pytest.mark.parametrize('changed',('opcode','row','caller','ring','sequence','lease'))
-def test_parameter_producer_and_transaction_fences_fail_before_effects(channel,changed):
+def test_parameter_demand_ignores_producer_fields_but_rejects_foreign_lease(channel,changed):
     m,_=enqueue(prefix(channel),boundary=WRITE if changed in ('sequence','lease') else READ)
     if changed=='opcode':m.write(S+0x20,b'\x5F')
     elif changed=='row':m.write(S+0x22,b'\x05\x03')
@@ -124,10 +126,17 @@ def test_parameter_producer_and_transaction_fences_fail_before_effects(channel,c
     elif changed=='sequence':m.write(SEQUENCE,b'\7')
     else:m.device_transaction=(object(),CONTROL,CONTROL+2)
     before=protected(m)
-    with pytest.raises(Trap):
-        if changed in ('sequence','lease'):m.board.write(CONTROL,2,0)
-        else:m.board.read(CONTROL,2)
-    assert protected(m)==before
+    if changed=='lease':
+        with pytest.raises(Trap):m.board.write(CONTROL,2,0)
+        assert protected(m)==before
+    elif changed=='sequence':
+        cpu=m.cpu.snapshot();ram=m.read(S,0x60),m.read(RING,0x40)
+        m.board.write(CONTROL,2,0)
+        assert m.board.dsp_mailbox.ready_generation==4
+        assert (m.cpu.snapshot(),m.read(S,0x60),m.read(RING,0x40))==(cpu,*ram)
+    else:
+        assert m.board.read(CONTROL,2)==0
+        assert protected(m)==before
 
 
 def test_retired_parameter_packet_validation_does_not_reopen_producer_or_queue(channel,monkeypatch):
@@ -158,7 +167,7 @@ def drain_deferred(m):
     assert_old_records(m,records)
 
 
-def test_retained_nonwrapping_bound_is_reached_by_native_transactions_then_rejects_next(channel):
+def test_native_transactions_cross_old_journal_admission_limit(channel):
     m=channel
     # This long consumer test also needs original incoming-ring cursors before
     # any publications. Execute its constructor, stopping before the separate
@@ -175,5 +184,8 @@ def test_retained_nonwrapping_bound_is_reached_by_native_transactions_then_rejec
     task_entry(m,0x03B27DBE,((0,4),),sp=S+0x60,lr=0x03B27F39)
     until(m,READ,budget=40,quantum=1000)
     before=protected(m)
-    with pytest.raises(Trap,match='bounded retained'):m.board.read(CONTROL,2)
+    assert m.board.read(CONTROL,2)==0
     assert protected(m)==before
+    until(m,WRITE,budget=40,quantum=1000)
+    prior=old_records(m);service(m);complete(m,prior,generation=32,rolling_source=True)
+    assert m.board.dsp_mailbox.published==33 and len(m.board.dsp_mailbox.history)==32
