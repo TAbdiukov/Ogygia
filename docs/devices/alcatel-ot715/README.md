@@ -104,8 +104,11 @@ Identification commands are validated; arbitrary modem services are not. See
 The evidence distinguishes native phone runs from isolated protocol fixtures,
 decoded PCM comparisons, acoustic fits and package checks. SEQ instruments and
 the IAL pulse waveform remain approximate. The independent VOX decoder matches
-the original PC Suite preview for all thirty recovered resources; this does not
-establish physical DSP/amplifier fidelity. Home's later power-off file request
+the original PC Suite preview for all thirty recovered resources. Incremental
+decoding and host queue ownership preserve VOX frame delivery; see the
+[ringtone distortion investigation](ot715-vox-distortion.md), which also records
+remaining live gaps when native execution falls behind real time. These comparisons
+do not establish physical DSP/amplifier fidelity. Home's later power-off file request
 cancels the immediate C cue before DATA; menu-held C generates the finite cue.
 
 Normal Reset preserves native NOR/settings. Fresh storage needs writable NOR;

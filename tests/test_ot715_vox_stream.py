@@ -345,8 +345,10 @@ def test_partial_transport_save_load_preserves_owned_frame_prefix(vox, tmp_path)
         restored = clone.dsp_mailbox.guard.vox_stream
         assert restored.machine is clone and restored.guard is clone.dsp_mailbox.guard
         assert (restored.snapshot(), restored.payload, restored.plan()) == expected
+        assert restored._decoder is None
         assert restored.read_cursor == 12
         transaction(restored, data(clone, restored), restored.DATA_SOURCES)
+        assert restored._decoder.decoded_frames == 2
         assert restored.payload == restored.plan().transport_data[:36]
         assert restored.read_cursor == 30
         assert clone.dsp_mailbox.reply is clone.dsp_mailbox.sound_due is None
@@ -445,6 +447,71 @@ def test_original_a3_two_pass_transport_keeps_one_continuous_decoder_history(dec
     assert machine.dsp_mailbox.replies == 0
 
 
+def test_live_frames_advance_codec_once_and_rebuild_only_discarded_history(decoded_vox, monkeypatch):
+    from ot715 import vox_codec
+    from ot715.state import state_adapter
+    from phoneemu.savestates import StateGraph
+    machine, stream, emitted = decoded_vox
+    plan = active(machine, stream, source=0x90A3A326, repeats=2)
+    unpacked = []
+    original = vox_codec.unpack_frame
+    def unpack(frame, flag):
+        unpacked.append((frame, flag))
+        return original(frame, flag)
+    monkeypatch.setattr(vox_codec, 'unpack_frame', unpack)
+    for _ in range(3):
+        transaction(stream, data(machine, stream), stream.DATA_SOURCES)
+    assert unpacked == list(zip(plan.encoded_frames[:3], plan.frame_flags[:3]))
+    assert StateGraph(state_adapter()).omitted(stream, '_decoder', stream._decoder)
+    retired = stream._decoder
+    stream._close_decoder()  # A loaded board starts without an opaque output cache.
+    transaction(stream, data(machine, stream), stream.DATA_SOURCES)
+    assert retired._state is None
+    assert unpacked[3:] == list(zip(plan.encoded_frames[:4], plan.frame_flags[:4]))
+    assert len(emitted) == 4 and b''.join(row[0] for row in emitted) == vox_codec.decode(
+        plan.encoded_frames[:4], plan.frame_flags[:4]).pcm
+    live = stream._decoder
+    stream.close()
+    assert live._state is None
+
+
+def test_failed_incremental_rebuild_closes_cache_and_next_data_recovers_history(decoded_vox, monkeypatch):
+    from ot715 import vox_codec
+    machine, stream, emitted = decoded_vox
+    plan = active(machine, stream, source=0x90A6A60E)
+    for _ in range(3):
+        transaction(stream, data(machine, stream), stream.DATA_SOURCES)
+    stream._close_decoder()
+    original = vox_codec.Decoder
+    failed = []
+    class FailingDecoder(original):
+        def __init__(self):
+            super().__init__()
+            failed.append(self)
+        def decode(self, frame, flag):
+            if self.decoded_frames == 1:
+                raise OSError('isolated interrupted predictor rebuild')
+            return super().decode(frame, flag)
+    monkeypatch.setattr(vox_codec, 'Decoder', FailingDecoder)
+    transaction(stream, data(machine, stream), stream.DATA_SOURCES)
+    assert stream.output_error == 'isolated interrupted predictor rebuild'
+    assert stream._decoder is None and failed[0]._state is None
+    assert failed[0].decoded_frames == 1
+    assert stream.phase == 'controlled' and stream.payload == plan.transport_data[:4*18]
+    assert stream.data_frames == 4 and stream.decoded_frames == len(emitted) == 3
+    assert machine.dsp_mailbox.reply is machine.dsp_mailbox.sound_due is None
+    assert machine.dsp_mailbox.replies == 0
+    monkeypatch.setattr(vox_codec, 'Decoder', original)
+    transaction(stream, data(machine, stream), stream.DATA_SOURCES)
+    expected = vox_codec.decode(plan.encoded_frames[:5], plan.frame_flags[:5]).pcm
+    assert stream.output_error is None and stream._decoder.decoded_frames == 5
+    assert stream.data_frames == stream.decoded_frames == 5 and len(emitted) == 4
+    assert b''.join(row[0] for row in emitted[:3]) == expected[:3*320]
+    assert emitted[-1][0] == expected[4*320:5*320]
+    assert machine.dsp_mailbox.reply is machine.dsp_mailbox.sound_due is None
+    assert machine.dsp_mailbox.replies == 0
+
+
 def test_rejected_native_frame_never_decodes_or_appends_pcm(decoded_vox):
     machine, stream, emitted = decoded_vox
     active(machine, stream)
@@ -460,7 +527,7 @@ def test_output_failure_does_not_change_native_completion_or_create_error_reply(
     plan = active(machine, stream)
     def failed():
         raise OSError('isolated unavailable host decoder')
-    monkeypatch.setattr(stream, '_decoded_prefix', failed)
+    monkeypatch.setattr(stream, '_decode_new_frame', failed)
     transaction(stream, data(machine, stream), stream.DATA_SOURCES)
     assert stream.output_error == 'isolated unavailable host decoder'
     assert stream.phase == 'controlled' and stream.payload == plan.transport_data[:18]

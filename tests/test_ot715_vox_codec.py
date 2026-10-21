@@ -111,6 +111,89 @@ def test_guest_accepted_prefix_replay_is_identical_and_isolated(native, original
     assert codec.decode(frames,flags).pcm == full
 
 
+@pytest.mark.parametrize('expected', HASHES['clips'], ids=lambda row: row['filename'])
+def test_incremental_decoder_matches_original_preview_without_prefix_replay(native, original, expected,
+                                                                           monkeypatch):
+    resource = next(row for row in original.resources if row.filename == expected['filename'])
+    _,_,frames,flags = _frames(resource.data)
+    def no_replay(*args, **kwargs):
+        pytest.fail('Live frame decoding must not replay the accepted prefix')
+    monkeypatch.setattr(codec, '_decode_parameters', no_replay)
+    with codec.Decoder() as decoder:
+        chunks = [decoder.decode(frame, flag) for frame, flag in zip(frames, flags)]
+        assert decoder.decoded_frames == len(frames)
+    assert all(chunk.sample_rate == 8000 and chunk.sample_count == 160 for chunk in chunks)
+    pcm = b''.join(chunk.pcm for chunk in chunks)
+    assert hashlib.sha256(pcm).hexdigest() == expected['pcm_sha256']
+
+
+def test_incremental_instances_and_reconstructed_prefix_keep_independent_predictors(native, original):
+    resource = next(row for row in original.resources if row.filename == 'Cuckoo.VOX')
+    _,_,frames,flags = _frames(resource.data)
+    expected = codec.decode(frames, flags).pcm
+    with codec.Decoder() as first, codec.Decoder() as second:
+        for index, (frame, flag) in enumerate(zip(frames, flags)):
+            assert first.decode(frame, flag).pcm == expected[index*320:(index+1)*320]
+            if index < 13:
+                assert second.decode(frame, flag).pcm == expected[index*320:(index+1)*320]
+        # A retained encoded prefix reconstructs a new disposable predictor.
+        for index in range(13, len(frames)):
+            assert second.decode(frames[index], flags[index]).pcm == expected[index*320:(index+1)*320]
+
+
+def test_invalid_incremental_input_does_not_advance_predictor(native, original):
+    resource = next(row for row in original.resources if row.filename == 'Yeah.VOX')
+    _,_,frames,flags = _frames(resource.data)
+    expected = codec.decode(frames[:2], flags[:2]).pcm
+    with codec.Decoder() as decoder:
+        assert decoder.decode(frames[0], flags[0]).pcm == expected[:320]
+        for frame, flag in ((b'',0x0200), (frames[1],0x8200)):
+            with pytest.raises(ValueError):
+                decoder.decode(frame, flag)
+        assert decoder.decoded_frames == 1
+        parameters = (ctypes.c_int16 * 22)()
+        parameters[0] = 32
+        pcm = (ctypes.c_int16 * 160)()
+        assert native.ot715_vox_decoder_frame(decoder._state, parameters, pcm) == -1
+        assert decoder.decode(frames[1], flags[1]).pcm == expected[320:]
+
+
+def test_incremental_native_rejects_null_inputs(native):
+    parameters = (ctypes.c_int16 * 22)()
+    pcm = (ctypes.c_int16 * 160)()
+    assert native.ot715_vox_decoder_frame(None, parameters, pcm) == -1
+    with codec.Decoder() as decoder:
+        assert native.ot715_vox_decoder_frame(decoder._state, None, pcm) == -1
+        assert native.ot715_vox_decoder_frame(decoder._state, parameters, None) == -1
+    native.ot715_vox_decoder_destroy(None)
+
+
+def test_incremental_close_is_idempotent_and_live_pointer_cannot_be_saved(native):
+    import pickle
+    decoder = codec.Decoder()
+    with pytest.raises(TypeError, match='not saved'):
+        pickle.dumps(decoder)
+    decoder.close()
+    decoder.close()
+    with pytest.raises(ValueError, match='closed'):
+        decoder.decode(bytes(14),0x0200)
+    with pytest.raises(ValueError, match='closed'):
+        decoder.__enter__()
+    with codec.Decoder() as fresh:
+        assert fresh.decode(bytes(14),0x0200).pcm == codec.decode([bytes(14)],[0x0200]).pcm
+
+
+def test_incremental_allocation_failure_has_no_decoder_to_free(monkeypatch):
+    class Unavailable:
+        def ot715_vox_decoder_create(self):
+            return None
+        def ot715_vox_decoder_destroy(self, state):
+            pytest.fail('Failed allocation cannot own a native decoder')
+    monkeypatch.setattr(codec, '_load_library', lambda: Unavailable())
+    with pytest.raises(MemoryError, match='allocation failed'):
+        codec.Decoder()
+
+
 def test_original_preview_precision_retains_only_the_standard_final_mask_bits(native, original):
     resource = next(row for row in original.resources if row.filename == 'shoot_1.vox')
     _,_,frames,flags = _frames(resource.data)
@@ -145,7 +228,7 @@ def test_build_cache_requires_exact_source_set_and_library(tmp_path):
     library = output / builder.DLL_NAME
     library.write_bytes(b'known generated library')
     hashes = builder.source_hashes(source)
-    metadata = dict(abi=1,library=builder.DLL_NAME,sources=hashes,source_sha256=builder.source_digest(hashes),
+    metadata = dict(abi=builder.ABI,library=builder.DLL_NAME,sources=hashes,source_sha256=builder.source_digest(hashes),
                     library_sha256=hashlib.sha256(library.read_bytes()).hexdigest(),library_bytes=library.stat().st_size)
     (output / 'build.json').write_text(json.dumps(metadata))
     assert builder.cached_build(source,output) == metadata

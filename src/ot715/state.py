@@ -61,7 +61,7 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
                             '_gui_capture_packed'),
             'FactoryResourceFallback': ('raw',),
             'MelodyStream': ('_resources', '_plans', 'hooks'),
-            'VoxStream': ('_resources', '_plans', 'hooks'),
+            'VoxStream': ('_resources', '_plans', 'hooks', '_decoder'),
             'IALTone': ('_resources', '_plans', 'hooks'),
             'ToneResources': ('hooks',),
             'NativeShutdown': ('hooks',)}

@@ -8,6 +8,11 @@ save-state containers. Each device owns its loader, board map, firmware guards,
 peripheral protocols and state adapter. Shared services do not imply identical
 phone features or complete hardware emulation.
 
+Streaming PCM retains ownership through pygame's queued-Sound handoff, including
+its temporary idle indication. The [OT-715 distortion investigation](../devices/alcatel-ot715/ot715-vox-distortion.md)
+records the shared queue correction and exact final-mixer checks. Host output
+availability and queue state never supply device timing or completion events.
+
 The device guides are the authority for firmware-dependent behavior:
 [LG W5200](../devices/lg-w5200/README.md) and
 [Alcatel OT-715](../devices/alcatel-ot715/README.md). New device evidence belongs

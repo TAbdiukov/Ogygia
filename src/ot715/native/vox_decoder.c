@@ -12,7 +12,29 @@
 
 void ot715_gsmhr_decode_frame16(struct gsmhr_decoder_state *, const int16_t *, int16_t *);
 
-API uint32_t ot715_vox_abi(void) { return 1; }
+API uint32_t ot715_vox_abi(void) { return 2; }
+
+/* Presentation-only state for consecutive accepted native speech frames.
+ * It is never saved: an accepted encoded prefix can recreate it after load. */
+API struct gsmhr_decoder_state *ot715_vox_decoder_create(void)
+{
+    return gsmhr_decoder_create();
+}
+
+API void ot715_vox_decoder_destroy(struct gsmhr_decoder_state *state)
+{
+    free(state);
+}
+
+API int ot715_vox_decoder_frame(struct gsmhr_decoder_state *state,
+                                const int16_t *parameters, int16_t *pcm)
+{
+    /* Reject malformed parameters before changing the retained codec state. */
+    if (!state || !parameters || !pcm || gsmhr_check_decoder_params(parameters) < 0)
+        return -1;
+    ot715_gsmhr_decode_frame16(state, parameters, pcm);
+    return 0;
+}
 
 /* Replay one independent clip from reset. State never crosses this ABI. */
 API int ot715_vox_decode_parameters(const int16_t *parameters, uint32_t frames,

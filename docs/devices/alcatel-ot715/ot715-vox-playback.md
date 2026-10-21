@@ -35,10 +35,13 @@ transport command changes from0990 to093C. The endpoint checks original
 instructions, ring ownership, publication addresses, source prefix, request ID
 and ordering before accepting a delivered frame.
 
-PCM is appended only after native DATA delivery. The independent codec replays
-the accepted encoded prefix with a fresh decoder, then submits the new160-sample
-tail. This makes retained state deterministic without serializing native decoder
-pointers. No future frame is rendered before its original producer sends it.
+PCM is appended only after native DATA delivery. A live decoder advances once
+per accepted frame and submits its 160 samples. Its derived predictor is excluded
+from save states and reconstructed from the accepted prefix after load. No
+future frame is rendered before its original producer sends it. The
+[distortion investigation](ot715-vox-distortion.md) records the correction of
+repeated prefix-decoding work and a separate host queued-Sound ownership race,
+with exact PCM and final SDL output comparisons.
 
 **VERIFIED OBSERVATION:** native stream1 uses controls0225,1 and0225,0.
 Its START is four words, `0437,1,1CBA,0`. The original selector1 branch at

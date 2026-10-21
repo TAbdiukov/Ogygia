@@ -101,6 +101,117 @@ def test_finish_drains_pending_fifo_then_releases_only_the_completed_owner(sink)
     assert b''.join(sound.data for sound in playing.history) == frame(1) + frame(2) + frame(3)
 
 
+@pytest.mark.parametrize('promoted', [False, True])
+def test_finished_callback_promotion_never_starts_an_overlapping_channel(sink, monkeypatch, promoted):
+    output, mixer = sink
+    for value in (1, 2, 3): append(output, value)
+    playing, = mixer.channels
+    if promoted:
+        playing.advance()
+    # SDL marks the old chunk finished before pygame's callback can move its
+    # queued Sound and restart the channel. Both callback boundaries retain a
+    # Sound owner while get_busy() is temporarily false.
+    with monkeypatch.context() as patch:
+        patch.setattr(playing, 'get_busy', lambda: False)
+        output.service()
+        assert mixer.channels == [playing]
+        assert len(mixer.sounds) == 2
+        assert output._pcm_streams['voice']['bytes'] == len(frame(3))
+        assert playing.stop_count == 0
+    if not promoted:
+        playing.advance()
+    output.service()
+    playing.advance()
+    assert b''.join(sound.data for sound in playing.history) == frame(1) + frame(2) + frame(3)
+
+
+@pytest.mark.parametrize('promoted', [False, True])
+@pytest.mark.parametrize('replace', [False, True])
+def test_stop_and_replacement_cancel_an_owned_callback_promotion(sink, monkeypatch, promoted, replace):
+    output, mixer = sink
+    append(output, 1)
+    append(output, 2)
+    playing, = mixer.channels
+    if promoted:
+        playing.advance()
+    monkeypatch.setattr(playing, 'get_busy', lambda: False)
+    if replace:
+        output.firmware_pcm(frame(9), 8000, channel='voice')
+    else:
+        output.stop('voice')
+    assert playing.stop_count == 1 and not output._pcm_streams
+    assert playing.get_sound() is playing.get_queue() is None
+
+
+def test_callback_cancellation_leaves_a_nonbusy_foreign_owner_alone(sink, monkeypatch):
+    output, mixer = sink
+    append(output, 1)
+    playing, = mixer.channels
+    foreign = playing.current = object()
+    monkeypatch.setattr(playing, 'get_busy', lambda: False)
+    output.stop('voice')
+    assert playing.stop_count == 0 and playing.current is foreign
+    assert not output._pcm_streams and not output.channels
+
+
+def test_completed_stream_with_no_sound_is_not_an_owned_callback(sink):
+    output, mixer = sink
+    append(output, 1)
+    playing, = mixer.channels
+    playing.advance()
+    output.stop('voice')
+    assert playing.stop_count == 0
+    assert not output._pcm_streams and not output.channels
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows bundled SDL_mixer postmix probe')
+def test_real_sdl_postmix_retains_each_stream_sample_in_order(tmp_path, monkeypatch):
+    import ctypes
+    from pathlib import Path
+    import struct
+    import time
+    import pygame
+
+    pygame.mixer.quit()
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    output = HostAudio(dict(playback=True, volume=1.0, wav_dump=False),
+                       lambda *args, **kwargs: None, tmp_path)
+    output._open_mixer()
+    pygame.mixer.set_reserved(0)
+    library = ctypes.CDLL(str(Path(pygame.__file__).parent / 'SDL2_mixer.dll'))
+    callback_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int)
+    captured = []
+
+    @callback_type
+    def postmix(userdata, stream, length):
+        captured.extend(struct.unpack('<' + 'h'*(length//2), ctypes.string_at(stream, length)))
+
+    library.Mix_SetPostMix.argtypes = [callback_type, ctypes.c_void_p]
+    library.Mix_SetPostMix.restype = None
+    library.Mix_SetPostMix(postmix, None)
+    try:
+        # Real VOX framing: 160 samples at 8 kHz becomes 441 mixer samples,
+        # shorter than a 512-sample callback. All PCM is already available;
+        # this tests queue transport independently of guest/host throughput.
+        for value in range(1000, 1030):
+            output.firmware_pcm_append(frame(value), 8000, channel='voice')
+        output.finish('voice')
+        deadline = time.monotonic() + 3
+        while output._pcm_streams:
+            assert time.monotonic() < deadline, 'SDL stream did not drain'
+            output.service()
+            time.sleep(.001)
+        time.sleep(.03)  # Retain the postmix of the final finished callback.
+        first = next(index for index, value in enumerate(captured) if value)
+        end = len(captured) - next(index for index, value in enumerate(reversed(captured)) if value)
+        assert captured[first:end] == [value for value in range(1000, 1030) for _ in range(441)]
+        assert not output.errors
+    finally:
+        library.Mix_SetPostMix(callback_type(), None)
+        output.close()
+        pygame.mixer.quit()
+
+
 def test_explicit_stop_discards_queued_and_pending_frames(sink):
     output, mixer = sink
     for value in (1, 2, 3): append(output, value)

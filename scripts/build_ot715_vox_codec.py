@@ -17,7 +17,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src' / 'ot715' / 'native'
 OUTPUT = ROOT / 'build' / 'ot715-vox'
-ABI = 1
+ABI = 2
 DLL_NAME = 'ot715_vox.dll' if sys.platform == 'win32' else 'libot715_vox.dylib' if sys.platform == 'darwin' else 'libot715_vox.so'
 
 

@@ -21,7 +21,7 @@ PACKING = 'ot715-gsmhr-lsb16-importance-v1'
 SAMPLE_RATE = 8000
 SAMPLES_PER_FRAME = 160
 MAX_FRAMES = 65535
-ABI = 1
+ABI = 2
 DLL_NAME = 'ot715_vox.dll' if sys.platform == 'win32' else 'libot715_vox.dylib' if sys.platform == 'darwin' else 'libot715_vox.so'
 
 # Canonical parameter-bit indices for original importance order. These factual
@@ -128,7 +128,70 @@ def _load_library():
     library.ot715_vox_decode_parameters.argtypes = [ctypes.POINTER(ctypes.c_int16), ctypes.c_uint32,
                                                   ctypes.POINTER(ctypes.c_int16), ctypes.c_uint32]
     library.ot715_vox_decode_parameters.restype = ctypes.c_int
+    library.ot715_vox_decoder_create.argtypes = []
+    library.ot715_vox_decoder_create.restype = ctypes.c_void_p
+    library.ot715_vox_decoder_destroy.argtypes = [ctypes.c_void_p]
+    library.ot715_vox_decoder_destroy.restype = None
+    library.ot715_vox_decoder_frame.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int16),
+                                              ctypes.POINTER(ctypes.c_int16)]
+    library.ot715_vox_decoder_frame.restype = ctypes.c_int
     return library
+
+
+def _pcm16le(pcm):
+    # ctypes scalar storage is native endian. The output contract is PCM16LE.
+    if sys.byteorder == 'little':
+        return bytes(pcm)
+    import struct
+    return struct.pack('<' + 'h' * len(pcm), *pcm)
+
+
+class Decoder:
+    """One live GSM-HR predictor, advanced by accepted native frames only.
+
+    This disposable output cache is not guest state. Replaying an accepted
+    encoded prefix into a new instance reconstructs it after a saved-state load.
+    Retaining the predictor avoids decoding a growing prefix on every 20ms frame.
+    """
+
+    def __init__(self):
+        self._state = None
+        self._library = _load_library()
+        self._state = self._library.ot715_vox_decoder_create()
+        if self._state is None:
+            raise MemoryError('OT715 GSM-HR decoder allocation failed')
+        self.decoded_frames = 0
+
+    def decode(self, frame: bytes, flag: int) -> VoxPCM:
+        if self._state is None:
+            raise ValueError('OT715 GSM-HR decoder is closed')
+        parameters = unpack_frame(frame, flag)
+        native = (ctypes.c_int16 * 22)(*parameters)
+        pcm = (ctypes.c_int16 * SAMPLES_PER_FRAME)()
+        if self._library.ot715_vox_decoder_frame(self._state, native, pcm):
+            raise ValueError('OT715 GSM-HR decoder rejected frame parameters')
+        self.decoded_frames += 1
+        return VoxPCM(_pcm16le(pcm))
+
+    def close(self):
+        state = self._state
+        if state is not None:
+            self._state = None
+            self._library.ot715_vox_decoder_destroy(state)
+
+    def __enter__(self):
+        if self._state is None:
+            raise ValueError('OT715 GSM-HR decoder is closed')
+        return self
+
+    def __exit__(self, *unused):
+        self.close()
+
+    def __del__(self):
+        self.close()
+
+    def __getstate__(self):
+        raise TypeError('OT715 live decoder is not saved; retain accepted encoded frames')
 
 
 def _decode_parameters(parameters, *, full_precision=True):
@@ -144,11 +207,7 @@ def _decode_parameters(parameters, *, full_precision=True):
         raise MemoryError('OT715 GSM-HR decoder allocation failed')
     if result:
         raise ValueError('OT715 GSM-HR decoder rejected frame parameters')
-    # ctypes scalar storage is native endian. The output contract is PCM16LE.
-    if sys.byteorder == 'little':
-        return bytes(pcm)
-    import struct
-    return struct.pack('<' + 'h' * len(pcm), *pcm)
+    return _pcm16le(pcm)
 
 
 def decode(encoded_frames, frame_flags) -> VoxPCM:

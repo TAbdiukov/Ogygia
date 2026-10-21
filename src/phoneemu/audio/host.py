@@ -335,6 +335,13 @@ class HostAudio:
     def _pump_pcm_stream(self, channel, state):
         playing = state['playing']
         busy = playing is not None and playing.get_busy()
+        if playing is not None and not busy and playing.get_sound() is not None:
+            # Pygame's finished callback promotes a queued Sound under the
+            # GIL, then releases it before restarting the SDL channel. During
+            # that interval Mix_Playing is false even though the old channel
+            # still owns current/queued PCM. Starting another channel here
+            # overlaps both chunks. A completed callback clears get_sound().
+            return
         if busy:
             current = playing.get_sound()
             if current is state['queued']:
@@ -571,8 +578,18 @@ class HostAudio:
                 current = playing.get_sound()
             except Exception:
                 return previous
-            if current is stream['current'] or current is stream['queued']:
+            if current is not None and (current is stream['current'] or current is stream['queued']):
                 previous = (playing, current)
+                if not playing.get_busy():
+                    # A queued Sound can still be owned while pygame's finish
+                    # callback is between marking SDL idle and restarting it.
+                    # stop() takes SDL's audio lock and retires that promotion;
+                    # the ordinary idle check in _retire would orphan it.
+                    try:
+                        playing.stop()
+                    except Exception as error:
+                        self._error('stop', error)
+                    return None
         return previous
 
     def stop(self, channel):

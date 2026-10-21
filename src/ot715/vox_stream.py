@@ -52,6 +52,7 @@ class VoxStream:
         self.output_error = None
         self.audio_epoch = None
         self.decoded_frames = 0
+        self._decoder = None  # Derived codec history; rebuild from accepted DATA after load.
         self.cleanup = VoxCleanupGuard(self)
         file_sound_precontrol.initialize(self)
         file_sound_prestart.initialize(self)
@@ -277,6 +278,7 @@ class VoxStream:
             self.cancel_candidate = self.output_error = None
             self.audio_epoch = None
             self.decoded_frames = 0
+            self._close_decoder()
         elif file_sound_prestart.handles_cleanup(self, packet):
             file_sound_prestart.reserve_cleanup(self, sources[0][0])
         elif packet == self.CLEANUP:
@@ -311,6 +313,7 @@ class VoxStream:
                 self.audio_epoch = box.due if type(box.due) is int else box.ticks
             self._render_frame()
         elif packet == self.STOP:
+            self._close_decoder()
             self.stops += 1
             natural = self.eof and self.cancel_candidate is None
             self.cancelled += int(not natural)
@@ -386,16 +389,45 @@ class VoxStream:
     def _render_frame(self):
         """Submit only the new decoded frame, after its native TX completes."""
         try:
-            decoded = self._decoded_prefix()
-            self.decoded_frames = decoded.sample_count//160
+            decoded = self._decode_new_frame()
+            self.decoded_frames = len(self.payload)//self.FRAME_BYTES
             self.rendered = self.machine.host_audio.firmware_pcm_append(
-                decoded.pcm[-320:], decoded.sample_rate, channel=self.CHANNEL,
+                decoded.pcm, decoded.sample_rate, channel=self.CHANNEL,
                 transition_ms=0) or self.rendered
             self.output_error = None
         except Exception as error:
             # Host decode/output failure cannot fabricate a device error RX,
             # alter original time or repair the Games admission byte.
             self._output_failed(error)
+
+    def _close_decoder(self):
+        if self._decoder is not None:
+            self._decoder.close()
+            self._decoder = None
+
+    def _decode_new_frame(self):
+        """Advance one live codec history; only restored history needs replay.
+
+        Replaying every preceding frame on each DATA delivery grows quadratically
+        and can starve the real-time sink. The cache is never saved or used to
+        authorize data: the native transport validates each frame before receive.
+        """
+        from .vox_codec import Decoder
+        plan = self.plan()
+        count = len(self.payload)//self.FRAME_BYTES
+        if self._decoder is None:
+            self._decoder = Decoder()
+        try:
+            decoded = None
+            for index in range(self._decoder.decoded_frames, count):
+                decoded = self._decoder.decode(plan.encoded_frames[index], plan.frame_flags[index])
+            if decoded is None or decoded.sample_rate != 8000 or len(decoded.pcm) != 320:
+                raise ValueError('OT715 VOX incremental decoder returned an invalid frame')
+            return decoded
+        except Exception:
+            # A failed decode must not leave a partially advanced cache behind.
+            self._close_decoder()
+            raise
 
     def resume_audio(self):
         if not self.audio_pending:
@@ -609,6 +641,7 @@ class VoxStream:
                     cleanup=self.cleanup.snapshot())
 
     def close(self):
+        self._close_decoder()
         for hook in self.hooks:
             self.machine.uc.hook_del(hook)
         self.hooks.clear()

@@ -33,6 +33,7 @@ Use these pages to operate the phone or reproduce a bounded native check. Record
 
 These pages describe guarded endpoints, factory-resource admission and original transport ownership. Earlier failure captures and validation totals within them remain revision-scoped. Approximate SEQ/IAL/C acoustics are distinguished from independently proved VOX media decoding.
 
+- [VOX ringtone distortion: queue ownership and decoder throughput](ot715-vox-distortion.md).
 - [Ringtone start/end transients](ot715-audio-edges.md).
 - [OT-715 audio/output configuration](ot715-audio.md).
 - [OT715 immediate held-C sound](ot715-c-key-sound.md).

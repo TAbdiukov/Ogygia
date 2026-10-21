@@ -82,8 +82,11 @@ comparison establish a usable decoder for the observed good-speech Games/A3
 catalogue. They do not establish the handset's physical output calibration.
 
 `decode(frames, flags)` returns immutable PCM16LE mono 8000 Hz with 160 samples per
-accepted frame. Each call replays from reset, so an accepted guest-owned prefix
-can rebuild decoder state after load and append only its newest 320 PCM bytes.
+accepted frame. Each bulk call replays from reset. Live requests now use ABI2's
+incremental `Decoder`, advancing the same predictor once per accepted frame;
+an accepted guest-owned prefix reconstructs its excluded cache after load.
+The [distortion investigation](ot715-vox-distortion.md) records byte-identical
+output and the real-time cost of the former per-frame prefix replay.
 No opaque native pointer or host playback handle belongs in a guest save state.
 Saved transfers are checked against their exact original frame prefix, pinned
 native request and legal mailbox phase before installation. Expected code-byte
