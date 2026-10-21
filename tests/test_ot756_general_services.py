@@ -12,7 +12,7 @@ from phoneemu.savestates import _identity, _json, _matches_identity, load_state
 from test_ot756_clock_control import clock_board  # noqa:F401
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library, architectural_state  # noqa:F401
-from test_ot756_mailbox_rx_state import capture, write_fixture
+from test_ot756_mailbox_rx_state import capture, write_fixture,before_gif_configuration
 
 
 @pytest.mark.parametrize('cpsr', (0x10,0x11,0x12,0x13,0x17,0x1B,0x1F,0x33))
@@ -60,8 +60,8 @@ def test_only_exact_architectural_store_lease_can_update_configuration(clock_boa
 def test_only_complete_previous_core_policy_is_admitted(controlled_library,available):
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
     current=state.configuration(m);variants=state.configuration_variants(m)
-    previous=dict(current);previous.update(state._QUEUED_ACK_OLD_POLICIES);previous.update(state._MAILBOX_RX_POLICIES);previous.update(state._PRE_GENERAL_POLICIES)
-    assert previous in variants and len(variants)==(3 if available else 14)
+    previous=before_gif_configuration(m);previous.update(state._QUEUED_ACK_OLD_POLICIES);previous.update(state._MAILBOX_RX_POLICIES);previous.update(state._PRE_GENERAL_POLICIES)
+    assert previous in variants and len(variants)==(4 if available else 15)
     identity=_identity(m,state)
     assert _matches_identity(m,state,dict(identity,configuration_sha256=sha256(_json(previous)).hexdigest()))
     for key,value in state._PRE_GENERAL_POLICIES.items():
@@ -76,7 +76,7 @@ def test_previous_core_archive_loads_without_changing_guest_state(controlled_lib
     manifest,blobs=capture(m,tmp_path/'current.ppst')
     from test_ot756_mailbox_rx_state import remove_pristine_transport
     remove_pristine_transport(manifest['graph'])
-    previous=dict(state.configuration(m));previous.update(state._QUEUED_ACK_OLD_POLICIES);previous.update(state._MAILBOX_RX_POLICIES);previous.update(state._PRE_GENERAL_POLICIES)
+    previous=before_gif_configuration(m);previous.update(state._QUEUED_ACK_OLD_POLICIES);previous.update(state._MAILBOX_RX_POLICIES);previous.update(state._PRE_GENERAL_POLICIES)
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     path=tmp_path/'CONTROLLED-previous-core.ppst';write_fixture(path,manifest,blobs)
     before=architectural_state(m),deepcopy(m.board.configuration),m.flash.snapshot(),m.read(0x50000,64)

@@ -29,8 +29,40 @@ def object_node(graph,cls):
 
 
 
+def before_gif_configuration(machine):
+    """Exact preceding complete configuration, without the new component key."""
+    result=dict(state.configuration(machine));del result['gif_library_policy']
+    return result
+
+
+def remove_pristine_gif(graph):
+    """Project only the unused new component from a controlled old fixture."""
+    root=object_node(graph,'ot756.machine.OT756Machine')['attrs']
+    if 'gif_library' not in root:return
+    nodes=graph['nodes'];index=root['gif_library']['ref'];node=nodes[index]
+    assert node['cls']=='ot756.rom_gif.GifLibrary' and node['path']==[['attr','gif_library']]
+    attrs=node['attrs']
+    assert set(attrs)=={'machine','calls','bytes_read','sessions','active','history'}
+    assert attrs['calls']==attrs['bytes_read']==0 and attrs['active'] is None
+    removed={index,attrs['sessions']['ref'],attrs['history']['ref']}
+    assert nodes[attrs['sessions']['ref']]==dict(kind='dict',path=[['attr','gif_library'],['attr','sessions']],items=[])
+    assert nodes[attrs['history']['ref']]==dict(kind='deque',path=[['attr','gif_library'],['attr','history']],maxlen=32,items=[])
+    del root['gif_library']
+    mapping={old:new for new,old in enumerate(i for i in range(len(nodes)) if i not in removed)}
+    graph['nodes']=[n for i,n in enumerate(nodes) if i not in removed]
+    def renumber(value):
+        if type(value) is dict:
+            if set(value)=={'ref'}:value['ref']=mapping[value['ref']]
+            else:
+                for item in value.values():renumber(item)
+        elif type(value) is list:
+            for item in value:renumber(item)
+    renumber(graph)
+
+
 def remove_legacy_queued_ack(graph):
     """Remove only the redundant ACK scalar from a genuinely closed fixture."""
+    remove_pristine_gif(graph)
     source=object_node(graph,SOURCE0)['attrs']
     queued=object_node(graph,'ot756.queued_timer.QueuedTimerCounter')['attrs']
     assert source[state._SOURCE0_QUEUED_ACK_FIELD]==state._legacy_queued_ack_value(source,queued)
@@ -182,11 +214,11 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
 def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
     machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
     assert current['profile']['virtual_external_port'] is False
-    assert len(configs)==14 and len({_json(c) for c in configs})==14
-    old_transport=dict(current);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
+    assert len(configs)==15 and len({_json(c) for c in configs})==15
+    old_transport=before_gif_configuration(machine);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(state._MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(state._PRE_GENERAL_POLICIES)
-    assert configs[-3]==previous and configs[-2]==old_rx and configs[-1]==old_transport
+    assert configs[-4]==previous and configs[-3]==old_rx and configs[-2]==old_transport
     preceding=dict(previous);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
     precard=dict(preceding);del precard['card_channel_config_policy']
@@ -202,5 +234,5 @@ def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(control
         assert candidate['profile'].pop('virtual_external_port') is False
         assert 'external_link_policy' not in candidate
         omitted.append(candidate)
-    assert configs==(*declared,*omitted,previous,old_rx,old_transport)
+    assert configs==(*declared,*omitted,previous,old_rx,old_transport,before_gif_configuration(machine))
     assert current==state.configuration(machine)

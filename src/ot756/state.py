@@ -6,7 +6,7 @@ from .machine import POLICY
 MODEL, VERSION = 'alcatel-ot756', 2
 CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Board',
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
-           'ot756.rom_library.RomLibrary', 'ot756.serial_fifo.SerialFIFO',
+           'ot756.rom_library.RomLibrary', 'ot756.rom_gif.GifLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.serial_material_reply.SerialMaterialReply',
            'ot756.serial_query_reply.SerialQueryReply',
            'ot756.dsp_mailbox.DspMailbox',
@@ -52,6 +52,7 @@ def configuration(machine):
     from .timers import POLICY as TIMER_POLICY
     from .flash import POLICY as FLASH_POLICY
     from .rom_library import POLICY as ROM_LIBRARY_POLICY
+    from .rom_gif import POLICY as GIF_LIBRARY_POLICY
     from .nor_byte_tail import POLICY as NOR_BYTE_TAIL_POLICY
     from .nor_property import POLICY as NOR_PROPERTY_POLICY
     from .serial_fifo import POLICY as SERIAL_POLICY
@@ -87,7 +88,7 @@ def configuration(machine):
     result = dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-general-services-lcd-probe-v4', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
-                nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
+                gif_library_policy=GIF_LIBRARY_POLICY, nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
                 nor_property_policy=NOR_PROPERTY_POLICY,
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
                 serial_material_policy=SERIAL_MATERIAL_POLICY,
@@ -121,6 +122,7 @@ def configuration(machine):
 
 
 def before_save(machine):
+    _gif_live_state(machine)
     if getattr(machine, '_legacy_queued_ack_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished queued ACK schema migration')
     if getattr(machine, '_legacy_dsp_restore', False) is not False:
@@ -133,7 +135,7 @@ def before_save(machine):
         raise ValueError('Release OT756 host keys before saving state')
     if getattr(machine.profile, 'virtual_external_port', False):
         machine.board.external_link.validate_state()
-    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel'):
+    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel', 'rom_gif'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
     from .card_channel_config import CardChannelConfig
     card = machine.board.card_channel_config
@@ -194,6 +196,10 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Admit exact historical compositions, without adding peripheral defaults."""
     current=configuration(machine)
+    from .rom_gif import POLICY as GIF_LIBRARY_POLICY
+    if current.pop('gif_library_policy',None)!=GIF_LIBRARY_POLICY:return ()
+    # Every older composition predates this component. Preserve its exact
+    # complete configuration and append only the immediately previous core.
     old_transport=dict(current);old_transport.update(_QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(_MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(_PRE_GENERAL_POLICIES)
@@ -207,7 +213,7 @@ def configuration_variants(machine):
                     pwm_policy='ot756-stored-pwm-config-uint16-v3')
     if any(current.get(k) != v for k,v in expected.items()):return ()
     if getattr(machine.profile, 'virtual_external_port', False):
-        return (previous,old_rx,old_transport)
+        return (previous,old_rx,old_transport,current)
     # Historical card projections existed only with the preceding mailbox pair.
     # Do not synthesize additional RX/pre-card/old-four combinations.
     preceding=dict(previous);preceding.update(_MAILBOX_CURRENT_POLICIES)
@@ -226,7 +232,108 @@ def configuration_variants(machine):
         candidate = dict(candidate, profile=dict(candidate['profile']))
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
-    return (*variants, *older, previous, old_rx, old_transport)
+    return (*variants, *older, previous, old_rx, old_transport, current)
+
+
+_GIF_CLASS='ot756.rom_gif.GifLibrary'
+_GIF_FIELDS=frozenset(('machine','calls','bytes_read','sessions','active','history'))
+_GIF_PATH=[['attr','gif_library']]
+
+
+def _gif_live_state(machine,*,pristine=False):
+    from .rom_gif import GifLibrary
+    box=getattr(machine,'gif_library',None)
+    if (type(box) is not GifLibrary or box.machine is not machine
+            or set(vars(box))!=_GIF_FIELDS):
+        raise ValueError('OT756 GIF library ownership or fields mismatch')
+    if box.active is not None:
+        raise ValueError('OT756 cannot save/restore an active GIF native continuation')
+    if pristine:
+        if (type(box.calls) is not int or box.calls!=0
+                or type(box.bytes_read) is not int or box.bytes_read!=0
+                or type(box.sessions) is not dict or box.sessions
+                or type(box.history) is not deque or box.history.maxlen!=32 or box.history):
+            raise ValueError('Legacy OT756 state requires a pristine replacement GIF library')
+    else:box.validate_state()
+
+
+def _gif_saved_schema(machine,manifest,*,old):
+    """No hidden component or executable/context data enters before hydration."""
+    graph=manifest['graph'];nodes=graph['nodes']
+    def ref(value):
+        if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 GIF attachment reference')
+        return value['ref']
+    root=ref(graph['root']);node=nodes[root]
+    if (node.get('kind')!='object' or node.get('cls')!='ot756.machine.OT756Machine'
+            or node.get('path')!=[] or type(node.get('attrs')) is not dict):
+        raise ValueError('Invalid OT756 GIF machine attachment')
+    attrs=node['attrs']
+    pending=attrs.get('pending')
+    if pending is not None:
+        pending=_transport_graph_value(nodes,pending)
+        if type(pending) not in (tuple,list) or not pending or pending[0]=='rom_gif':
+            raise ValueError('OT756 archive contains unfinished host GIF work')
+    owned=[i for i,n in enumerate(nodes) if n.get('cls')==_GIF_CLASS
+           or type(n.get('path')) is list and n['path'][:1]==_GIF_PATH]
+    if old:
+        if ('gif_library' in attrs or owned or attrs.get('pending') is not None
+                or attrs.get('device_transaction') is not None):
+            raise ValueError('Pre-GIF OT756 state contains a GIF component or unfinished host work')
+        _gif_live_state(machine,pristine=True)
+        return
+    index=ref(attrs.get('gif_library'));box=nodes[index]
+    if (set(box)!={'kind','cls','path','attrs'} or box['kind']!='object'
+            or box['cls']!=_GIF_CLASS or box['path']!=_GIF_PATH
+            or type(box['attrs']) is not dict or set(box['attrs'])!=_GIF_FIELDS
+            or sum(n.get('cls')==_GIF_CLASS for n in nodes)!=1
+            or sum(n.get('path')==_GIF_PATH for n in nodes)!=1):
+        raise ValueError('OT756 current GIF library schema must be explicit and unique')
+    values=box['attrs']
+    if (ref(values['machine'])!=root or values['active'] is not None
+            or any(type(values[k]) is not int or values[k]<0 for k in ('calls','bytes_read'))):
+        raise ValueError('Invalid OT756 GIF scalar state or unfinished native continuation')
+    def count_refs(value,target):
+        if type(value) is dict:
+            if set(value)=={'ref'}:return int(type(value['ref']) is int and value['ref']==target)
+            return sum(count_refs(v,target) for v in value.values())
+        if type(value) is list:return sum(count_refs(v,target) for v in value)
+        return 0
+    def uses(target):
+        return sum(count_refs(n.get('attrs',n.get('items')),target) for n in nodes)
+    if uses(index)!=1:raise ValueError('Aliased OT756 GIF component attachment')
+    visited=set()
+    def data(value):
+        if value is None or type(value) in (bool,int,str):return
+        if type(value) is not dict:raise ValueError('Nonprimitive OT756 GIF saved data')
+        if set(value)=={'blob','mutable'}:
+            if (type(value['blob']) is not str or not value['blob'].startswith('blobs/')
+                    or value['mutable'] is not False):
+                raise ValueError('Invalid OT756 GIF byte payload')
+            return
+        target=ref(value);n=nodes[target]
+        if target in visited or n.get('path',[])[:1]!=_GIF_PATH or uses(target)!=1:
+            raise ValueError('Foreign, aliased or cyclic OT756 GIF data')
+        visited.add(target)
+        kind=n.get('kind')
+        expected={'kind','path','items'}|({'maxlen'} if kind=='deque' else set())
+        if set(n)!=expected or kind not in ('dict','list','tuple','deque') or type(n['items']) is not list:
+            raise ValueError('Invalid OT756 GIF data container')
+        if kind=='dict':
+            for pair in n['items']:
+                if type(pair) is not list or len(pair)!=2:raise ValueError('Invalid OT756 GIF dictionary')
+                data(pair[0]);data(pair[1])
+        else:
+            for item in n['items']:data(item)
+    for field,kind in (('sessions','dict'),('history','deque')):
+        target=ref(values[field]);n=nodes[target]
+        if (n.get('kind')!=kind or n.get('path')!=_GIF_PATH+[['attr',field]]
+                or kind=='deque' and n.get('maxlen')!=32):
+            raise ValueError('Invalid OT756 GIF dedicated sessions/history storage')
+        data(values[field])
+    if set(owned)!={index,*visited}:
+        raise ValueError('OT756 GIF state contains hidden unattached data')
 
 
 def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False,pre_transport=False,pre_queued_ack=False):
@@ -572,6 +679,7 @@ def _mailbox_prepare_schema(machine,manifest):
     pre_transport=matched.get('dsp_mailbox_policy')!=_MAILBOX_GENERIC_POLICIES['dsp_mailbox_policy']
     pre_queued_ack=not all(matched.get(k)==v for k,v in _QUEUED_ACK_CURRENT_POLICIES.items())
     _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx,pre_transport=pre_transport,pre_queued_ack=pre_queued_ack)
+    _gif_saved_schema(machine,manifest,old='gif_library_policy' not in matched)
     _queued_ack_saved_schema(machine,manifest,old=pre_queued_ack)
     _mailbox_transport_schema(machine,manifest,old=pre_transport)
     if legacy or pre_rx:
@@ -743,6 +851,8 @@ def after_load(machine):
     from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE
     if machine.pending and machine.pending[0] in ('nor_execute_retry', 'nor_byte_tail', 'nor_property'):
         raise ValueError('OT756 archive contains unfinished host NOR work')
+    if machine.pending and machine.pending[0]=='rom_gif':
+        raise ValueError('OT756 archive contains unfinished host GIF work')
     if machine.pending and machine.pending[0] == 'debug_channel':
         raise ValueError('OT756 archive contains unfinished host debug-channel work')
     if (type(machine.milestones) is not dict or set(machine.milestones) - set(MILESTONES)
@@ -800,6 +910,7 @@ def after_load(machine):
     if machine.rom_library.machine is not machine:
         raise ValueError('OT756 ROM HLE ownership mismatch')
     machine.rom_library.validate_state()
+    _gif_live_state(machine)
     from .dsp_mailbox import DspMailbox
     if (type(machine.board.dsp_mailbox) is not DspMailbox
             or machine.board.dsp_mailbox.machine is not machine):

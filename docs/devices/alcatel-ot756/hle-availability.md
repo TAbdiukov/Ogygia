@@ -92,6 +92,15 @@ completed generations before the adapter derives the host scalar. Current
 states require the explicit field. Migration changes no guest RAM, CPU, NOR
 or device time.
 
+The [GIF service](gif-library.md) adds bounded parsing/decoding behind the
+original missing-ROM imports, with native InputFunc and heap round trips.
+Its ordinary callers and opaque UserData do not require a task allowlist.
+Its policy is explicit in current state identity; prior complete compositions
+remain unchanged and the preceding core is appended (15 unavailable/4 available).
+Unsafe overlapping outputs, unknown operations, closed/freed ownership and
+concurrent continuations reject. A successful row service is not a rendered
+No-SIM milestone.
+
 ## Save states and observed progress
 
 The coordinated current identity uses Board v9, memory-import ABI v10, PWM v3

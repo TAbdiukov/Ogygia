@@ -46,7 +46,7 @@ def protected(machine):
 def old_four_identity(machine, manifest):
     configs = state.configuration_variants(machine)
     # Five legacy compositions, six omitted-False identities, previous core and previous mailbox pair.
-    assert len(configs) == 14 and configs[3][KEY] == OLD
+    assert len(configs) == 15 and configs[3][KEY] == OLD
     assert all(configs[3][k] == value for k, value in state._MAILBOX_CURRENT_POLICIES.items())
     remove_pristine_rx(manifest['graph'])
     manifest['identity']['configuration_sha256'] = sha256(_json(configs[3])).hexdigest()

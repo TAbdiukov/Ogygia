@@ -9,9 +9,11 @@ and CP14 output have been generalized; unsafe memory/protocol use still rejects.
 The [mailbox migration](mailbox-availability.md) now removes producer/callback
 catalogs and supports opaque127-word storage, causal demand and independent
 known replies. The [stable queued ACK repair](source0-mailbox-availability.md#a-queued-acknowledgment-survives-journal-aging)
-then passes the aged-history stop in native087. Native088 reaches an unbacked
-GIF-open-shaped library import at0400193C. The logo remains unchanged;
-No-SIM and insertion remain unobserved.
+then passes the aged-history stop in native087. The [GIF import service](gif-library.md)
+passes088's missing0400193C import. Native091 reads/decodes the image through
+the original callback, row consumers and cleanup.092 next reaches simultaneous
+queued/deadline events that the Source0 model currently rejects. The logo
+remains unchanged; No-SIM and insertion remain unobserved.
 Selected checks and remaining migration limits are recorded in the guide.
 
 This is an **incomplete instruction-level bring-up**. Original reset,

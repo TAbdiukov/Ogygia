@@ -23,6 +23,16 @@ it does not reach No-SIM or new LCD pixels. Old v6/v2 states migrate only
 closed owners with matching completed-generation evidence. No save-state
 snapshot is evidence of settings durability through a NOR-only cold restart.
 
+The later [GIF-enabled continuation](gif-library.md) saves a completed decoder
+checkpoint at `native-gif-library-resume-091/progress-0008.ppst`, SHA-256
+`7eaa1ac511e2e8e870c2d73aba7b282c64b48d2da79e639a465dad5aae7cf6b2`;
+sidecar `82e2d7139c1d60b64830a66a84d9d35b31a4a85e754409ce07ad30202e5f8ba1`.
+It retains64792Q/17371111 instruction entries/1431 IRQs and no active GIF
+session. It is the latest useful state for the simultaneous timer admission
+stop in092. Completed GIF sessions can save/load with native backing proofs;
+an active native GIF callback cannot currently be saved. Exact older states
+retain their complete identities and add only an empty constructor component.
+
 The earlier mailbox-only revision accepted the historical configuration pair:
 mailbox `ot756-source0-native-resource-mailbox-tx-v1` and Source0
 `ot756-owned-dual-timer-source0-status-frame-packet-v3`. Every other policy,

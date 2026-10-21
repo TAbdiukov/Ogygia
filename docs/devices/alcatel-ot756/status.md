@@ -75,8 +75,23 @@ Its raw result is BUDGET_EXHAUSTED2; outer status1 records concurrent test-tree
 changes. It has no native Trap.088 normally loads087p8 and reaches62312Q/
 15853712 entries/1354 IRQs, then FAIL1 on ARM fetch0400193C, LR00016785,
 SP00036958, CPSR00000013. The decoder call is the next investigation boundary;
-its error/result and pixels have not been supplied. The two observed text
+its error/result and pixels had not been supplied. The two observed text
 requests are category database initialization, not a rendered No-SIM notice.
+
+The [GIF library service](gif-library.md) now supplies bounded format operations,
+with native allocation/free, InputFunc, original row conversion and drawing.
+090 normally loads089p3 and reaches53 library calls/11187 callback bytes;
+091 loads090p5 and reaches243 calls/24248 bytes, including decoded row
+consumption and Close with no remaining session. Both are BUDGET_EXHAUSTED2,
+not completed boot.091 ends64792Q/17371111 entries/1431 IRQs. Its safe091p8
+archive normally loads in092, which reaches65216Q/17536016 entries/1444 IRQs
+then FAIL1 at a separate Source0 admission boundary: queued39 and deadline396
+become due together on frame1428/ticks2086912. PC E2BE/LR1874D/SP36B20, Thumb
+SVC. The hardware LCD still has20480 original startup pixels. No-SIM/Home and
+insertion remain unobserved. Pure format39, state24+86 and bridge19 focused
+checks pass in separate runs (168 distinct checks); original changed-tree
+flags and controlled/native coverage remain separate in the guide. No full regression
+has been run for this batch.
 
 ## Latest saved continuation
 

@@ -14,6 +14,7 @@ from .flash import NorFlash
 from .flash_execute import FlashExecute
 from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import RomLibrary
+from .rom_gif import GifLibrary
 from .nor_byte_tail import NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
@@ -74,6 +75,7 @@ class OT756Machine(CoreMachine):
         self.flash_execute = FlashExecute(self)
         self.board = Board(self)
         self.rom_library = RomLibrary(self)
+        self.gif_library = GifLibrary(self)
         self.nor_byte_tail = NorByteTail(self)
         self.nor_property = NorPropertyService(self)
         if self.profile.hold_startup_contact:
@@ -195,6 +197,12 @@ class OT756Machine(CoreMachine):
             prepared = self.nor_property.prepare(address, width)
             if prepared is not None:
                 self.pending = ('nor_property', prepared)
+                uc.emu_stop()
+                return
+        if self.gif_library.recognizes(address):
+            prepared = self.gif_library.prepare(address, width)
+            if prepared is not None:
+                self.pending = ('rom_gif', prepared)
                 uc.emu_stop()
                 return
         prepared = self.rom_library.prepare(address, width)
@@ -320,6 +328,9 @@ class OT756Machine(CoreMachine):
                 if kind == 'rom_hle':
                     self.rom_library.apply(value)
                     continue
+                if kind == 'rom_gif':
+                    self.gif_library.apply(value)
+                    continue
                 if kind == 'debug_channel':
                     debug_channel.apply(self, value)
                     continue
@@ -371,6 +382,7 @@ class OT756Machine(CoreMachine):
                     source0_timer=self.board.source0_timer.summary(),
                     frame_power=self.board.frame_power.summary(),
                     rom_library=self.rom_library.summary(),
+                    gif_library=self.gif_library.summary(),
                     debug_channel=dict(policy=debug_channel.POLICY, stateless=True,
                         scope='original output leaf and native BL provenance; virtual immediate drain; no RX'),
                     card_channel_pulse=dict(policy=card_channel_pulse.POLICY, stateless=True,

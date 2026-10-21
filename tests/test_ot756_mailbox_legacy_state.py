@@ -17,7 +17,7 @@ from ot756.profile import OT756Profile
 from phoneemu.savestates import (_identity,_json,_matches_identity,export_context,load_state,save_state)
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
-from test_ot756_mailbox_rx_state import remove_pristine_rx
+from test_ot756_mailbox_rx_state import remove_pristine_rx,before_gif_configuration
 from test_ot756_queued_timer_mixed_ack import mixed_retirements
 
 
@@ -61,11 +61,11 @@ def test_only_the_joint_old_policy_pair_is_an_identity_variant():
     m=SimpleNamespace(profile=OT756Profile(),firmware=SimpleNamespace(sha256='a'*64),
                       cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     current=state.configuration(m);legacy=state.configuration_variants(m)
-    assert len(legacy)==14
-    old_transport=dict(current);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
+    assert len(legacy)==15
+    old_transport=before_gif_configuration(m);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(state._MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(state._PRE_GENERAL_POLICIES)
-    assert legacy[-3]==previous and legacy[-2]==old_rx and legacy[-1]==old_transport
+    assert legacy[-4]==previous and legacy[-3]==old_rx and legacy[-2]==old_transport and legacy[-1]==before_gif_configuration(m)
     assert all(c['profile']['virtual_external_port'] is False for c in legacy[:5])
     omitted=[]
     for c in (previous,*legacy[:5]):

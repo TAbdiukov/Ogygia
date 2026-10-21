@@ -366,7 +366,9 @@ the [GIF API](https://giflib.sourceforge.net/gif_lib.html) and
 [JPEG utilities](https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/1.5.3/jutils.c)
 do not identify the absent firmware implementation or version.
 
-These codec services are not implemented by this memory policy. A boolean ready
+The separate [GIF service](gif-library.md) now implements ten understood GIF
+imports with native callback/allocation execution. JPEG and the other ten GIF
+imports remain unavailable. These are not implemented by this memory policy. A boolean ready
 or success response cannot supply actual parsed tables, decoded rows, native
 allocations, callback completion or cleanup. Any later endpoint needs its own
 bounded contract, guards and execution evidence; no whole-library success
