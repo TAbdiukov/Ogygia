@@ -9,6 +9,10 @@ applications, manufacture a screen, bypass waits or insert native messages.
 
 ## Current implementation
 
+- The [full-battery SPI service](battery.md) accepts the understood commands
+  without caller/task/PC catalogs. Native conversions, resource lookups,
+  filtering, status and gauge calculations execute normally. Unknown wire
+  commands and conflicting transaction ownership still reject.
 - The three unbacked memory imports provide their established byte-copy,
   byte-fill and halfword-copy ABI to normal callers. Ordinary bounded RAM,
   read-only RAM sources, copied DATA, overlapping copy buffers, stack buffers,

@@ -11,6 +11,7 @@ from .board import Board, POLICY as BOARD_POLICY
 from .firmware import VECTOR_OFFSET, load_ot756
 from .profile import OT756Profile
 from .flash import NorFlash
+from .battery_factory import build_overlay
 from .flash_execute import FlashExecute
 from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import RomLibrary
@@ -61,7 +62,9 @@ class OT756Machine(CoreMachine):
         if storage_path.resolve() == self.firmware.path.resolve() or (
                 storage_path.exists() and storage_path.samefile(self.firmware.path)):
             raise ValueError('OT756 storage path aliases the external firmware')
-        self.flash = NorFlash(self.firmware.data, path=storage_path, read_only=read_only, fresh=fresh)
+        self.flash = NorFlash(self.firmware.data, path=storage_path, read_only=read_only, fresh=fresh,
+                              factory_overlay=build_overlay(self.firmware.data,
+                                                            self.profile.virtual_full_battery))
         self.memory.map_shared(MemoryRegion(ROM_BASE, ROM_SIZE, 'OT756 original NOR array', 'rx'))
         self.memory.write(ROM_BASE, self.firmware.data[ROM_OFFSET:])
         self.memory.map_alias(MemoryRegion(0, 0x1000, 'OT756 virtual reset ROM window', 'rx'),

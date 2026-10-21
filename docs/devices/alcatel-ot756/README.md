@@ -2,6 +2,14 @@
 
 ## Status and scope
 
+The [virtual battery](battery.md) now reaches an original native report of
+**100% with normal voltage status** in saved-reset continuation097. Sampling,
+calibration, filtering and output stores execute as instructions. The user
+requested a stop at this boundary; no further No-SIM/SIM work runs in this
+chat. This does not establish a full-battery LCD icon or completed boot.
+Focused checks and the preserved concurrent-tree result are recorded in the
+battery guide. Full regression remains deferred.
+
 Known HLE services now follow the [general availability rule](hle-availability.md):
 ordinary new callers use the understood service without application-specific
 allowlists. Memory imports, passive counter fields, stored configuration, PWM
@@ -37,9 +45,9 @@ layout change. The
 [completed attempt and repair check](keypad-regression.md) preserve
 12,678 passes, 5 stale-fixture failures and 34 skips, then all 5 affected cases
 passing after fixture-only repairs. No clean full-suite pass is claimed.
-Work continues toward native SIM-unavailable output and then local SIM insertion.
-Full regression is now deferred for the next three to four milestones at the
-user's request; focused changed-unit checks continue.
+The larger port still targets native SIM-unavailable output and local SIM
+insertion. This chat stops at the achieved battery100 boundary. Full regression
+remains deferred at the user's request; focused changed-unit checks continue.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.
 The logical projection uses documented virtual panel policy. Home, interactive
@@ -417,6 +425,7 @@ and read that setting natively. No successful procedure is claimed today.
 
 ## Evidence index
 
+- [Native100% battery report, SPI input and bounded factory policy](battery.md).
 - [Reset, vectors and mapping](reset-evidence.md).
 - [Resource ABI and native record inventory](resources.md).
 - [Native bootstrap context observations and startup continuations](native-contexts.md).

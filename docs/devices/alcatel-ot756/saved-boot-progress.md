@@ -5,6 +5,16 @@ run is deferred until the native startup path works. A restored run retains its
 original-reset lineage; it does not establish a new cold boot, durable settings,
 Home or SIM behavior.
 
+The [battery policy](battery.md) now passes an original native100/status0
+output in097, then stops at the user's requested finish line. It normally
+adopts051p20 only after proving saved calibration/sample RAM is untouched,
+SPI/NOR owners are idle and the protected ARRAY alias is original. An old
+late calibrated state cannot silently change policy. Current full-policy
+096p2 at34992Q is available for later boot work; the subsequent096 stop is a
+missing allocation helper in a NOR-tail path, not a battery failure. Its
+archive identity, prior bounded probes and actual report stores are recorded
+in the battery guide. No further guest work runs after097's battery boundary.
+
 Current [mailbox availability](mailbox-availability.md) uses explicit31-field
 DSP state and a coordinated Source0 identity. Only quiescent historical
 transport owners migrate. Normal075p2 loading is observed in081; later085

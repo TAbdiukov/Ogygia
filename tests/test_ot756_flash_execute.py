@@ -73,9 +73,12 @@ def test_exact_pages_retain_the_eight_original_constructor_bodies(controlled_lib
     assert all(any(start <= a and z <= end for start, end in execute_module.CODE_RANGES)
                for a, z in CODE_RANGES)
     for page, data in zip(PAGES, raw_pages(machine)):
-        assert data == machine.firmware.data[page-BASE:page-BASE+0x1000]
+        assert data == machine.flash.protected_backing_bytes(page,0x1000)
         assert any(r.base <= page and page+0x1000 <= r.base+r.size and r.executable
                    for r in machine.memory.descriptors)
+    # Factory ARRAY projection changes no native instruction bytes.
+    for start,end in CODE_RANGES:
+        assert machine.read(start,end-start)==machine.firmware.data[start-BASE:end-BASE]
     # V5 deliberately admits original bytes throughout the protected bank.
     # This permission-unit check does not execute the neighboring original PUSH;
     # its actual native effect is covered in test_ot756_flash_bank_execute.py.

@@ -5,6 +5,40 @@
   "range_convention": "half-open",
   "claims": [
     {
+      "claim": "Original battery sampling routine reports100 percent with normal voltage status0",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_SAVED_RESET_CONTINUATION_WITH_VIRTUAL_BATTERY",
+      "source": "battery.md; native-full-battery-resume-097/run-manifest.json; native-097-battery-acceptance.json",
+      "runtime_context": "Normal051p20 loader adoption, native CE/EA/A8 and calibration/filter/gauge work; original STRB stores03B4017A/17E retired before stop03B40180; outputs0/100 at26284Q",
+      "limitations": "Virtual sample/calibration/latency; no full-battery LCD/Home/NoSIM or complete boot claim. Raw stop0; outerFAIL1 for concurrent test fingerprint edits remains preserved, own nine production files unchanged"
+    },
+    {
+      "claim": "OT756 full battery uses ADC771 and native type1 calibration high940 under a bounded ARRAY policy",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; CONTROLLED_NATIVE_FIXTURE; NATIVE_SAVED_RESET_CONTINUATION",
+      "source": "battery.md; battery_factory.py; test_ot756_battery_factory.py",
+      "runtime_context": "Supported image tag13:135F full endpoint1612, anchors529/179, scale358; original1351 row1 high1418 replaced with virtual1785 and matching native checksum20DA",
+      "virtual_policy": "ot756-full-battery-factory-row1-v1: only02FFCF42/02FFC00E ARRAY halfwords; no physical image/NOR delta patch",
+      "limitations": "Physical electrical calibration and battery chemistry UNKNOWN; sample771 without the coherent margin produces high-voltage status1"
+    },
+    {
+      "claim": "Understood board-control SPI commands are available without PC/task/stack caller catalogs",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; CONTROLLED_NATIVE_FIXTURE; NATIVE_SAVED_RESET_CONTINUATION",
+      "source": "battery.md; serial_adc.py; test_ot756_serial_adc.py; ADC046-r4",
+      "runtime_context": "Native CE channel start, later EA ready and two-byte big-endian A8 result; retained pending transfer/conversion and typed ownership across state restoration",
+      "virtual_policy": "ot756-board-control-spi-calibrated-battery-v1: channels0/2 samples771/128, transfer1tick, conversion2ticks, no new CPU IRQ line",
+      "limitations": "Unknown commands/channels and conflicting transactions reject; conversion timing is not physical calibration or scheduler frequency"
+    },
+    {
+      "claim": "Older states can adopt full battery only before native calibration and ADC activity",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "CONTROLLED_ARCHIVE_FIXTURE; NATIVE_SAVED_RESET_CONTINUATION",
+      "source": "battery.md; state.py validate_archive; test_ot756_battery_state.py",
+      "runtime_context": "Authenticated saved RAM validity/type/sample/high-threshold zeros and idle serial/NOR proved before memory preparation; only complete retired known SPI writes replay into a pristine host ADC",
+      "limitations": "New policy/current state requires its dedicated component; current opposite policy or late old converted caches reject. Protected ARRAY alias alone reconstructs under explicit new virtual policy; CPU/RAM/NOR deltas remain unchanged"
+    },
+    {
       "claim": "Original reset reaches verified scatterload and native kernel entry",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_RUN",

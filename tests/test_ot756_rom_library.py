@@ -32,7 +32,10 @@ DESTINATION, SOURCE, STACK = 0x50000, 0x50100, 0x2A34
 @pytest.fixture
 def controlled_library(firmware, tmp_path):
     """Install original copy bytes explicitly, without executing reset or an RTOS."""
-    machine = OT756Machine(firmware, output=tmp_path, fresh=True, read_only=True)
+    # Retained controlled fixtures explicitly exercise the legacy finite board.
+    # Full-battery protocol fixtures opt in separately; the public default is True.
+    machine = OT756Machine(firmware, OT756Profile(virtual_full_battery=False),
+                           output=tmp_path, fresh=True, read_only=True)
     machine.remap()
     for destination, source, size in COPY_RANGES:
         machine.memory.write_code(destination, machine.firmware.data[source:source + size])

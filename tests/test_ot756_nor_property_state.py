@@ -30,8 +30,8 @@ PREVIOUS_NOR={'false':'0b818a1bf3c148251a2a053450108d363948714ffd06c04a158c2a969
 
 
 def previous_identity(m,manifest):
-    config=dict(state.configuration(m),nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[-1]
+    config=dict(state._before_battery_configuration(state.configuration(m)),nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
+    assert config==state.configuration_variants(m)[-2]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
 
 
@@ -87,11 +87,11 @@ def test_all_previous_complete16_or5_configurations_are_byte_exact_and_ordered(a
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-1]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key]]
-    assert len(configs)==(6 if available else 17)
-    assert all(c['nor_property_policy']==state._NOR_PROPERTY_PREVIOUS_POLICY for c in configs)
-    assert configs[-1]['source0_timer_policy']==state._SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy']
+    assert len(configs)==(7 if available else 18)
+    assert all(c['nor_property_policy']==state._NOR_PROPERTY_PREVIOUS_POLICY for c in configs[:-1])
+    assert configs[-2]['source0_timer_policy']==state._SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy']
 
 
 @pytest.mark.parametrize('mixed',('new-NOR-old-source0','new-NOR-no-GIF','foreign-policy'))

@@ -5,10 +5,11 @@ The OT-715 `c37d8b3` reference is historical and was not used to replace the
 current code. No supplied binary, C, bulk excerpts, private resources, runtime
 captures or saved phone data belong in commits.
 
-Current instruction: continue toward native SIM-unavailable
-output and then local SIM insertion. Focused checks and completed incremental
-commits are authorized. The latest instruction defers full regression for the
-next three to four milestones. The earlier requested [regression closure](keypad-regression.md)
+Current finish line reached: [native battery report100/status0](battery.md)
+in continuation097. The user requested stopping this chat at100%; guest work
+has stopped. No-SIM and insertion remain future work. Focused checks and
+completed incremental commits are authorized; full regression remains deferred.
+The earlier requested [regression closure](keypad-regression.md)
 records 12,678 passes, 5 stale-fixture failures and 34 skips, followed by all
 5 affected cases passing after fixture-only repairs. G1 still has no clean
 full-suite pass; earlier failures/stopped runs retain their original results.
@@ -36,7 +37,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native093 displays a red Russian battery-discharged/charge warning beyond the original logo,40960 cumulative LCD writes. The GIF service uses native file/heap/row consumers; Source0v8 separately retires simultaneous queued39/deadline396. Next stop: old NOR-property caller restriction at B4D664/LRD47E23/SP03154A80/R4=030063FB. No-SIM/Home and insertion remain unobserved. |
+| M4 | PARTIAL | Native093 displays a red Russian battery warning beyond the original logo. Later097 validates native battery output100/status0 using real ADC/calibration/filter instructions and original output stores; work stops at that requested finish line. No-SIM/Home, full-battery LCD rendering and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |

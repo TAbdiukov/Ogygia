@@ -25,9 +25,14 @@ PROGRAM_TICKS, ERASE_TICKS = 3, 20
 
 
 class NorFlash:
-    def __init__(self, raw_image, path=None, *, read_only=False, fresh=False):
+    def __init__(self, raw_image, path=None, *, read_only=False, fresh=False, factory_overlay=()):
         raw_image = bytes(raw_image)
         validate_image(raw_image)
+        from .battery_factory import build_overlay, validate_overlay
+        validate_overlay(factory_overlay)
+        if factory_overlay and factory_overlay!=build_overlay(raw_image,True):
+            raise ValueError('OT756 battery overlay does not match original factory backing')
+        self._factory_overlay=factory_overlay  # Derived immutable host view, excluded from states.
         if type(read_only) is not bool or type(fresh) is not bool:
             raise ValueError('OT756 NOR storage policies must be booleans')
         self.firmware_sha256 = sha256(raw_image).hexdigest()
@@ -52,14 +57,37 @@ class NorFlash:
                 or address % width):
             raise Trap(f'OT756 invalid NOR extent address={address!r} width={width!r}')
 
+    def validate_factory_overlay(self):
+        from .battery_factory import validate_overlay
+        validate_overlay(self._factory_overlay)
+
+    def _project_array(self, address, data):
+        self.validate_factory_overlay()
+        spans=[(BASE+offset,replacement) for offset,replacement in self._factory_overlay
+               if address<BASE+offset+len(replacement) and BASE+offset<address+len(data)]
+        if not spans:return data
+        projected=bytearray(data)
+        for start,replacement in spans:
+            a,z=max(address,start),min(address+len(data),start+len(replacement))
+            projected[a-address:z-address]=replacement[a-start:z-start]
+        return bytes(projected)
+
+    def protected_backing_bytes(self, address, size):
+        """Immutable protected ARRAY projection, independent of command/status mode."""
+        if (type(address) is not int or type(size) is not int or size<=0
+                or not VOLUME_END<=address<address+size<=BASE+BANK_SIZE):
+            raise ValueError('OT756 protected ARRAY backing extent')
+        offset=address-BASE
+        return self._project_array(address,self._baseline[offset:offset+size])
+
     def _array(self, address, width):
         offset = address - BASE
         sector = offset // SECTOR_SIZE
         data = self.sectors.get(sector)
         if data is None:
-            return self._baseline[offset:offset + width]
+            return self._project_array(address,self._baseline[offset:offset + width])
         start = offset % SECTOR_SIZE
-        return data[start:start + width]
+        return self._project_array(address,data[start:start + width])
 
     def read(self, address, width):
         self._extent(address, width)
@@ -104,7 +132,7 @@ class NorFlash:
             parts.append(part)
             offset += take
             remaining -= take
-        return b''.join(parts)
+        return self._project_array(address,b''.join(parts))
 
     def _error(self, kind, address):
         self.status = 0x80 | (0x20 if kind == 'erase' else 0x10) | 2

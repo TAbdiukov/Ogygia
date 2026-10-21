@@ -23,8 +23,11 @@ class OT756Profile:
     virtual_task_query_status: int | None = None
     virtual_dsp_mailbox: bool = False
     virtual_external_port: bool = False
+    virtual_full_battery: bool = True
 
     def __post_init__(self):
+        if type(self.virtual_full_battery) is not bool:
+            raise ValueError('OT756 virtual_full_battery must be boolean')
         if type(self.virtual_external_port) is not bool:
             raise ValueError('OT756 virtual_external_port must be boolean')
         if type(self.virtual_dsp_mailbox) is not bool:

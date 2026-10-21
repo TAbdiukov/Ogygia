@@ -8,7 +8,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
            'ot756.rom_library.RomLibrary', 'ot756.rom_gif.GifLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.serial_material_reply.SerialMaterialReply',
-           'ot756.serial_query_reply.SerialQueryReply',
+           'ot756.serial_query_reply.SerialQueryReply', 'ot756.serial_adc.SerialAdc',
            'ot756.dsp_mailbox.DspMailbox',
            'ot756.nor_byte_tail.NorByteTail',
            'ot756.nor_property.NorPropertyService',
@@ -36,8 +36,8 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
 EXCLUDED = {'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore'),
-            'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors')}
+            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore'),
+            'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
 INCLUDED = {'Source1PeriodicClock': ('frames',)}
@@ -118,11 +118,18 @@ def configuration(machine):
     if getattr(machine.profile, 'virtual_external_port', False):
         from .external_link import POLICY as EXTERNAL_LINK_POLICY
         result['external_link_policy'] = EXTERNAL_LINK_POLICY
+    if machine.profile.virtual_full_battery:
+        from .serial_adc import POLICY as SERIAL_ADC_POLICY
+        from .battery_factory import POLICY as BATTERY_FACTORY_POLICY
+        result.update(serial_adc_policy=SERIAL_ADC_POLICY, battery_factory_policy=BATTERY_FACTORY_POLICY)
     return result
 
 
 def before_save(machine):
     _gif_live_state(machine)
+    _battery_live_state(machine)
+    if getattr(machine, '_legacy_battery_restore', False) is not False:
+        raise ValueError('OT756 cannot save an unfinished battery policy adoption')
     if getattr(machine, '_legacy_queued_ack_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished queued ACK schema migration')
     if getattr(machine, '_legacy_dsp_restore', False) is not False:
@@ -150,6 +157,229 @@ def construct(machine):
     return OT756Machine(machine.firmware.path, machine.profile, trace=machine.trace,
                         output=machine.output, nvram=machine.flash.path,
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
+
+
+def _before_battery_configuration(config):
+    """The complete old identity, including its omitted profile option."""
+    result=dict(config,profile=dict(config['profile']))
+    result['profile'].pop('virtual_full_battery',None)
+    result.pop('serial_adc_policy',None)
+    result.pop('battery_factory_policy',None)
+    return result
+
+
+_ADC_CLASS='ot756.serial_adc.SerialAdc'
+_ADC_PATH=[['attr','board'],['attr','serial'],['attr','adc']]
+_SERIAL_FIELDS=frozenset(('machine','initialized','phase','tx_queue','rx_tokens','owner',
+    'pending','elapsed_ticks','epochs','transfer_count','total_bytes','cancelled_transfers',
+    'history','receive_error','material_reply','query_reply'))
+
+
+def _battery_live_state(machine,*,pristine=False):
+    from .battery_factory import build_overlay
+    from .serial_adc import SerialAdc,FIELDS
+    machine.flash.validate_factory_overlay()
+    if machine.flash._factory_overlay!=build_overlay(machine.firmware.data,machine.profile.virtual_full_battery):
+        raise ValueError('OT756 factory overlay disagrees with the selected battery policy')
+    serial=machine.board.serial
+    if not machine.profile.virtual_full_battery:
+        if hasattr(serial,'adc'):raise ValueError('Legacy battery policy contains an ADC component')
+        return
+    adc=getattr(serial,'adc',None)
+    if type(adc) is not SerialAdc or adc.machine is not machine or adc.transport is not serial or set(vars(adc))!=FIELDS:
+        raise ValueError('OT756 battery ADC ownership or fields mismatch')
+    if pristine and (adc.phase!='idle' or adc.tx_bytes or adc.rx_bytes or adc.pending is not None
+            or adc.registers!={0xC:0xFF} or adc.conversion is not None
+            or any(type(getattr(adc,k)) is not int or getattr(adc,k)!=0
+                   for k in ('calls','conversion_count','completed_count','last_ticks','last_epoch'))
+            or type(adc.history) is not deque or adc.history.maxlen!=32 or adc.history
+            or adc.interrupt_pending is not False):
+        raise ValueError('Legacy battery adoption requires a pristine replacement ADC')
+    adc.validate_state()
+
+
+def _battery_graph_value(nodes,value,active=()):
+    if value is None or type(value) in (bool,int,str):return value
+    if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
+            or not 0<=value['ref']<len(nodes) or value['ref'] in active or len(active)>12):
+        raise ValueError('Invalid OT756 battery scalar graph reference')
+    index=value['ref'];node=nodes[index];kind=node.get('kind');items=node.get('items')
+    if kind not in ('dict','tuple','list','deque') or type(items) is not list or len(items)>256:
+        raise ValueError('Invalid OT756 battery scalar graph container')
+    active=(*active,index)
+    if kind=='dict':
+        result={}
+        for pair in items:
+            if type(pair) is not list or len(pair)!=2 or type(pair[0]) not in (str,int):
+                raise ValueError('Invalid OT756 battery dictionary key')
+            if pair[0] in result:raise ValueError('Duplicate OT756 battery dictionary key')
+            result[pair[0]]=_battery_graph_value(nodes,pair[1],active)
+        return result
+    result=[_battery_graph_value(nodes,item,active) for item in items]
+    return tuple(result) if kind=='tuple' else result
+
+
+def _legacy_battery_registers(serial,error):
+    """Replay only completely retained non-converting wire writes."""
+    from .serial_adc import WRITE_WIDTHS
+    integer=lambda v:type(v) is int and v>=0
+    if (serial.get('phase') not in ('idle','uninitialized')
+            or any(serial.get(k) is not None for k in ('owner','pending'))
+            or serial.get('tx_queue') or serial.get('rx_tokens')
+            or not all(integer(serial.get(k)) for k in ('elapsed_ticks','epochs','transfer_count','total_bytes','cancelled_transfers'))
+            or serial['epochs']>serial['elapsed_ticks'] or serial['cancelled_transfers']!=0
+            or type(serial.get('history')) not in (list,deque)
+            or serial['transfer_count']!=len(serial['history']) or len(serial['history'])>32
+            or error.get('phase')!='idle'
+            or any(type(error.get(k)) is not int or error[k]!=0 for k in ('attempt_count','cleanup_count','error_count'))
+            or error.get('error_observed') is not False
+            or any(error.get(k) is not None for k in ('owner','pending','queued_first'))
+            or any(error.get(k) for k in ('history','queued_history','tx_bytes','rx_tokens'))):
+        raise ValueError('Legacy full-battery adoption requires an inactive pre-ADC serial transport')
+    registers={0xC:0xFF};total=0;previous=0
+    fields={'data','count','source','sp','started_epoch','started_ticks','completed_epoch',
+            'completed_ticks','cleanup_ticks','cleanup_epoch'}
+    for record in serial['history']:
+        if type(record) is not dict or set(record)!=fields:
+            raise ValueError('Legacy ADC replay requires complete old serial records')
+        data=record['data']
+        if (type(data) not in (list,tuple) or not data
+                or any(type(v) is not int or not 0<=v<=255 for v in data)
+                or data[0] not in WRITE_WIDTHS or len(data)!=WRITE_WIDTHS[data[0]]+1
+                or data[0]==0xCE and data[1]&0x10
+                or any(not integer(record[k]) for k in fields-{'data'})
+                or record['count']!=len(data)
+                or not previous<=record['started_epoch']<record['completed_epoch']<=record['cleanup_epoch']<=serial['epochs']
+                or not record['started_ticks']<record['completed_ticks']<=record['cleanup_ticks']<=serial['elapsed_ticks']
+                or any(record[k+'_epoch']>record[k+'_ticks'] for k in ('started','completed','cleanup'))):
+            raise ValueError('Legacy battery adoption cannot infer missing or converting SPI history')
+        registers[data[0]&0x1F]=int.from_bytes(bytes(data[1:]),'big')
+        total+=len(data);previous=record['cleanup_epoch']
+    if total!=serial['total_bytes']:raise ValueError('Legacy battery replay byte count mismatch')
+    return registers
+
+
+def _archive_ram(manifest,blobs,address,size):
+    candidates=[]
+    for region in manifest.get('memory',[]):
+        base,length=region.get('base'),region.get('size')
+        if (type(base) is int and type(length) is int and length>0
+                and base<=address<address+size<=base+length
+                and (0<=base<base+length<=0x60000 or 0x03000000<=base<base+length<=0x03800000)
+                and type(region.get('permissions')) is str and 'w' in region['permissions']):
+            data=blobs.get(region.get('blob'))
+            if type(data) is not bytes or len(data)!=length:raise ValueError('Invalid archived battery RAM backing')
+            candidates.append(data[address-base:address-base+size])
+    if len(candidates)!=1:raise ValueError('Missing or ambiguous archived pre-calibration RAM')
+    return candidates[0]
+
+
+def validate_archive(machine,manifest,blobs):
+    """Validate new attachment and old calibration bytes before mapping/adoption."""
+    from hashlib import sha256
+    from phoneemu.savestates import _json
+    from .serial_adc import FIELDS
+    saved=manifest.get('identity',{}).get('configuration_sha256')
+    matched=next((c for c in (configuration(machine),*configuration_variants(machine))
+                  if sha256(_json(c)).hexdigest()==saved),None)
+    if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    nodes=manifest['graph']['nodes']
+    def ref(value):
+        if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 ADC attachment reference')
+        return value['ref']
+    root=ref(manifest['graph']['root'])
+    def obj(cls,path):
+        found=[(i,n) for i,n in enumerate(nodes) if n.get('cls')==cls or n.get('path')==path]
+        if len(found)!=1:raise ValueError('Foreign or aliased OT756 battery object attachment')
+        index,node=found[0]
+        if (set(node)!={'kind','cls','path','attrs'} or node['kind']!='object'
+                or node['cls']!=cls or node['path']!=path or type(node['attrs']) is not dict):
+            raise ValueError('Invalid OT756 battery object schema')
+        return index,node['attrs']
+    _,m=obj('ot756.machine.OT756Machine',[])
+    serial_index,s=obj('ot756.serial_fifo.SerialFIFO',[['attr','board'],['attr','serial']])
+    if ref(s.get('machine'))!=root:raise ValueError('Foreign OT756 ADC transport machine')
+    if any('_factory_overlay' in n.get('attrs',{}) or '_legacy_battery_restore' in n.get('attrs',{})
+           or any(part in (['attr','_factory_overlay'],['attr','_legacy_battery_restore']) for part in n.get('path',[])) for n in nodes):
+        raise ValueError('OT756 archive contains excluded battery host state')
+    old='virtual_full_battery' not in matched['profile']
+    enabled=not old and matched['profile']['virtual_full_battery'] is True
+    owned=[i for i,n in enumerate(nodes) if n.get('cls')==_ADC_CLASS or n.get('path',[])[:3]==_ADC_PATH]
+    if set(s)!=_SERIAL_FIELDS|({'adc'} if enabled else set()):
+        raise ValueError('OT756 serial schema disagrees with battery policy')
+    if not enabled:
+        if owned:raise ValueError('Legacy battery archive contains hidden ADC state')
+    else:
+        index,a=obj(_ADC_CLASS,_ADC_PATH)
+        if ref(s.get('adc'))!=index or set(a)!=FIELDS or ref(a['machine'])!=root or ref(a['transport'])!=serial_index:
+            raise ValueError('OT756 current ADC component must be explicit and correctly owned')
+        visited=set()
+        def count(value,target):
+            if type(value) is dict:
+                if set(value)=={'ref'}:return int(type(value['ref']) is int and value['ref']==target)
+                return sum(count(v,target) for v in value.values())
+            if type(value) is list:return sum(count(v,target) for v in value)
+            return 0
+        def uses(target):return sum(count(n.get('attrs',n.get('items')),target) for n in nodes)
+        if uses(index)!=1:raise ValueError('Aliased OT756 ADC component')
+        def data(value,active=()):
+            if value is None or type(value) in (bool,int,str):return
+            target=ref(value);n=nodes[target];kind=n.get('kind')
+            if (target in active or n.get('path',[])[:3]!=_ADC_PATH or kind not in ('list','tuple','dict','deque')
+                    or set(n)!=({'kind','path','items','maxlen'} if kind=='deque' else {'kind','path','items'})
+                    or type(n['items']) is not list or kind!='tuple' and uses(target)!=1):
+                raise ValueError('Foreign, aliased or nonprimitive OT756 ADC data')
+            visited.add(target)
+            for item in n['items']:
+                if kind=='dict':
+                    if type(item) is not list or len(item)!=2:raise ValueError('Invalid ADC dictionary')
+                    data(item[0],(*active,target));data(item[1],(*active,target))
+                else:data(item,(*active,target))
+        for k,v in a.items():
+            if k not in ('machine','transport'):data(v)
+        if set(owned)!={index,*visited}:raise ValueError('Hidden unattached OT756 ADC graph data')
+    if old and machine.profile.virtual_full_battery:
+        _battery_live_state(machine,pristine=True)
+        if m.get('pending') is not None or m.get('device_transaction') is not None:
+            raise ValueError('Legacy full-battery adoption requires no host bus work')
+        _,e=obj('ot756.serial_rx_error.ReceiveError',[['attr','board'],['attr','serial'],['attr','receive_error']])
+        _,flash=obj('ot756.flash.NorFlash',[['attr','flash']])
+        if flash.get('mode')!='array' or any(flash.get(k) is not None for k in ('phase','pending','phase_address')):
+            raise ValueError('Legacy battery adoption requires idle ARRAY flash')
+        sd={k:_battery_graph_value(nodes,v) for k,v in s.items() if k not in ('machine','receive_error','material_reply','query_reply')}
+        ed={k:_battery_graph_value(nodes,v) for k,v in e.items() if k not in ('machine','transport')}
+        _legacy_battery_registers(sd,ed)
+        for name in ('material_reply','query_reply'):
+            attrs=nodes[ref(s[name])]['attrs']
+            if (attrs.get('phase')!='idle' or any(attrs.get(k) is not None for k in ('owner','pending'))
+                    or any(_battery_graph_value(nodes,attrs[k]) for k in ('tx_bytes','rx_bytes'))):
+                raise ValueError('Legacy battery adoption overlaps a serial reply owner')
+        for address,size in ((0x03167FE4,1),(0x03163D69,2),(0x5808,6),(0x5868,4)):
+            if _archive_ram(manifest,blobs,address,size)!=bytes(size):
+                raise ValueError('Legacy full-battery adoption requires untouched native calibration caches')
+        # This immutable ARRAY alias is reconstructed from the new declared
+        # factory policy, after proving the entire saved old view was original.
+        # Guest RAM and committed NOR sector bytes are never altered here.
+        from .flash_execute import EXEC_BASE,EXEC_SIZE
+        from .flash import BASE
+        regions=[r for r in manifest['memory'] if r.get('base')==EXEC_BASE and r.get('size')==EXEC_SIZE]
+        if len(regions)!=1:raise ValueError('Missing protected old battery ARRAY mapping')
+        name=regions[0]['blob'];physical=machine.firmware.data[EXEC_BASE-BASE:EXEC_BASE-BASE+EXEC_SIZE]
+        if blobs.get(name)!=physical:raise ValueError('Legacy battery ARRAY alias is not original backing')
+        blobs[name]=machine.flash.protected_backing_bytes(EXEC_BASE,EXEC_SIZE)
+        machine._legacy_battery_restore=True
+
+
+def _complete_legacy_battery_restore(machine):
+    marker=getattr(machine,'_legacy_battery_restore',False)
+    if marker is False:return
+    if marker is not True:raise ValueError('Invalid OT756 battery adoption marker')
+    serial=machine.board.serial;adc=serial.adc
+    adc.registers=_legacy_battery_registers(vars(serial),vars(serial.receive_error))
+    adc.last_ticks,adc.last_epoch=serial.elapsed_ticks,serial.epochs
+    del machine._legacy_battery_restore
 
 
 _MAILBOX_OLD_POLICIES={
@@ -200,7 +430,8 @@ _PRE_GENERAL_POLICIES = {
 
 def configuration_variants(machine):
     """Admit exact historical compositions, without adding peripheral defaults."""
-    current=configuration(machine)
+    current=_before_battery_configuration(configuration(machine))
+    previous_battery=dict(current)
     if current.get('nor_property_policy')!=_NOR_PROPERTY_GENERAL_POLICY:return ()
     # The service schema/effects are unchanged. Every previous complete
     # composition retains its historical NORv1 policy, including v8 Source0.
@@ -226,7 +457,7 @@ def configuration_variants(machine):
                     pwm_policy='ot756-stored-pwm-config-uint16-v3')
     if any(current.get(k) != v for k,v in expected.items()):return ()
     if getattr(machine.profile, 'virtual_external_port', False):
-        return (previous,old_rx,old_transport,current,previous_gif,previous_nor)
+        return (previous,old_rx,old_transport,current,previous_gif,previous_nor,previous_battery)
     # Historical card projections existed only with the preceding mailbox pair.
     # Do not synthesize additional RX/pre-card/old-four combinations.
     preceding=dict(previous);preceding.update(_MAILBOX_CURRENT_POLICIES)
@@ -245,7 +476,7 @@ def configuration_variants(machine):
         candidate = dict(candidate, profile=dict(candidate['profile']))
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
-    return (*variants, *older, previous, old_rx, old_transport, current, previous_gif, previous_nor)
+    return (*variants, *older, previous, old_rx, old_transport, current, previous_gif, previous_nor,previous_battery)
 
 
 _GIF_CLASS='ot756.rom_gif.GifLibrary'
@@ -863,6 +1094,8 @@ def new_object(cls, machine):
 def after_load(machine):
     # Consume the replacement-local scalar before any peer validator can join it.
     _complete_legacy_queued_ack_restore(machine)
+    _complete_legacy_battery_restore(machine)
+    _battery_live_state(machine)
     if getattr(machine, '_frame_poll_run', None) is not None:
         raise ValueError('OT756 archive cannot restore a host frame poll budget')
     from .machine import MILESTONES, ROM_BASE, ROM_OFFSET, ROM_SIZE

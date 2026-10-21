@@ -179,7 +179,7 @@ class FlashExecute:
         # Stores still issue NOR commands and must be repaired before another
         # guest instruction; backend write permission does not make this RAM.
         machine.memory.map(MemoryRegion(EXEC_BASE, EXEC_SIZE, NAME, 'rwx'))
-        machine.memory.write_code(EXEC_BASE, self._canonical[EXEC_BASE-BASE:EXEC_END-BASE])
+        machine.memory.write_code(EXEC_BASE, self.flash.protected_backing_bytes(EXEC_BASE,EXEC_SIZE))
         self.hooks.append(machine.uc.hook_add(UC_HOOK_MEM_READ,
             lambda *args: machine.flash_execute._read(*args), begin=EXEC_BASE, end=EXEC_END-1))
         self.hooks.append(machine.uc.hook_add(UC_HOOK_CODE,
@@ -233,7 +233,7 @@ class FlashExecute:
             self._fail('foreign execute view or protected sector delta')
 
     def _page_bytes(self, page):
-        return self._canonical[page-BASE:page-BASE+PAGE_SIZE]
+        return self.flash.protected_backing_bytes(page,PAGE_SIZE)
 
     def _idle(self):
         self._image()
@@ -337,7 +337,7 @@ class FlashExecute:
         try:
             while self._pending:
                 address, width = self._pending[0]
-                self.machine.memory.write_code(address, self._canonical[address-BASE:address-BASE+width])
+                self.machine.memory.write_code(address, self.flash.protected_backing_bytes(address,width))
                 self._pending.pop(0)
             while self._ram_pending:
                 address = min(self._ram_pending)
@@ -413,7 +413,7 @@ class FlashExecute:
                    if region.base < EXEC_END and EXEC_BASE < region.base+region.size]
         expected = MemoryRegion(EXEC_BASE, EXEC_SIZE, NAME, 'rwx')
         if (len(regions) != 1 or regions[0].snapshot() != expected.snapshot()
-                or self.machine.read(EXEC_BASE, EXEC_SIZE) != self._canonical[EXEC_BASE-BASE:EXEC_END-BASE]):
+                or self.machine.read(EXEC_BASE, EXEC_SIZE) != self.flash.protected_backing_bytes(EXEC_BASE,EXEC_SIZE)):
             raise ValueError('OT756 protected NOR execute view bytes/mapping were modified')
 
     def summary(self):

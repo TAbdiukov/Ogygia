@@ -452,6 +452,9 @@ def load_state(machine, path):
         raise ValueError(f'Invalid save-state archive: {error}') from error
     replacement = adapter.construct(machine)
     try:
+        validate_archive = getattr(adapter, 'validate_archive', None)
+        if validate_archive is not None:
+            validate_archive(replacement, manifest, blobs)
         adapter.prepare_memory(replacement, manifest)
         declared = {region.base: region.snapshot() for region in replacement.memory.descriptors}
         saved = {region['base']: {key: value for key, value in region.items() if key != 'blob'}

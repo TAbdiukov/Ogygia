@@ -55,6 +55,9 @@ class SerialFIFO:
         self.receive_error = ReceiveError(machine,self)
         self.material_reply = SerialMaterialReply(machine,self)
         self.query_reply = SerialQueryReply(machine,self)
+        if getattr(machine.profile, 'virtual_full_battery', False):
+            from .serial_adc import SerialAdc
+            self.adc = SerialAdc(machine, self)
 
     def _query(self):
         reply = self.query_reply
@@ -160,6 +163,8 @@ class SerialFIFO:
         return context
 
     def read(self, address, width):
+        if getattr(self.machine.profile, 'virtual_full_battery', False):
+            return self.adc.read(address, width)
         query = self._query()
         if query.owns_site(address):
             return query.read(address,width)
@@ -186,6 +191,8 @@ class SerialFIFO:
         return 0
 
     def write(self, address, width, value):
+        if getattr(self.machine.profile, 'virtual_full_battery', False):
+            return self.adc.write(address, width, value)
         query = self._query()
         if query.owns_site(address):
             return query.write(address,width,value)
@@ -262,8 +269,15 @@ class SerialFIFO:
             return
         query = self._query()
         reply = self._material()
+        adc = None
+        if getattr(self.machine.profile, 'virtual_full_battery', False):
+            from .serial_adc import SerialAdc
+            adc = getattr(self, 'adc', None)
+            if type(adc) is not SerialAdc or adc.machine is not self.machine or adc.transport is not self:
+                self._fail('full-battery SPI endpoint ownership changed')
         has_pending = (self.pending is not None or self.receive_error.pending is not None
-                       or reply.pending is not None or query.pending is not None)
+                       or reply.pending is not None or query.pending is not None
+                       or adc is not None and adc.phase == 'busy')
         if has_pending and not self.machine.board.requested_clock_mask & 0x10:
             self._fail('pending transfer lost its native clock request')
         self.elapsed_ticks += ticks
@@ -271,6 +285,9 @@ class SerialFIFO:
         self.receive_error.advance(ticks)
         reply.observe_epoch()
         query.observe_epoch()
+        if adc is not None:
+            adc.observe_epoch()
+            return
         if self.pending is None:
             return
         self.pending['remaining_ticks'] = max(0, self.pending['remaining_ticks'] - ticks)
@@ -293,6 +310,13 @@ class SerialFIFO:
         self.machine.trace('serial_fifo', 'virtual_transport_complete', policy=POLICY, **record)
 
     def validate_state(self):
+        if getattr(self.machine.profile, 'virtual_full_battery', False):
+            from .serial_adc import SerialAdc
+            if type(getattr(self, 'adc', None)) is not SerialAdc:
+                raise ValueError('Invalid full-battery serial endpoint')
+            self.adc.validate_state()
+        elif hasattr(self, 'adc'):
+            raise ValueError('Disabled full-battery profile has an ADC component')
         def integer(value, lower=0, upper=None):
             return type(value) is int and lower <= value and (upper is None or value <= upper)
 
@@ -388,7 +412,7 @@ class SerialFIFO:
         self._query().validate_state()
 
     def summary(self):
-        return dict(policy=POLICY, phase=self.phase, initialized=self.initialized,
+        result = dict(policy=POLICY, phase=self.phase, initialized=self.initialized,
                     capacity=CAPACITY, completion_ticks=COMPLETION_TICKS,
                     elapsed_ticks=self.elapsed_ticks, epochs=self.epochs,
                     tx_count=len(self.tx_queue), rx_token_count=len(self.rx_tokens),
@@ -399,3 +423,6 @@ class SerialFIFO:
                     material_reply=self._material().summary(),
                     query_reply=self._query().summary(),
                     coverage='virtual transmit/error transport and optional finite startup/task-query data; other replies unknown')
+        if getattr(self.machine.profile, 'virtual_full_battery', False):
+            result['adc'] = self.adc.summary()
+        return result
