@@ -55,10 +55,12 @@ After a trace-only logging repair,067 also completes the original external
 reset/mode1 callback and67 reply. The later CC/C8 parameter pair is now modeled;
 native069 executes its original stores. The parameterized035E transport then
 retires ready4 in071, and073 executes the later C0 setting and gain-packet
-enqueue. The next stop is a queue-ownership check while native code appends
-another command before TXready service. CPU-only popup work is observed, while
-the LCD remains the logo. Latest safe state is073p4; focused013 passes54
-channel checks and014 passes42 mailbox checks, on their recorded trees.
+enqueue. The committed-prefix protocol then permits the native reservation:
+075 independently publishes/ACKs035E and0243, reaching ready6/RX2. The next
+stop is another task's native header caller at1565C/SP314F9B8. CPU-only popup
+work is observed, while the LCD remains the logo. Latest safe state is075p2;
+focused015 passes59 checks on its recorded tree. Earlier channel/mailbox
+selections retain their own results in the linked status.
 The bounded polling optimization reduces repeated status reads with equal
 guest state in matched native trials; UI FPS is unmeasured. Validation and
 exact limits are recorded in [status](status.md). No-SIM and insertion remain

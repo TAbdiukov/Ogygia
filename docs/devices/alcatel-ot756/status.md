@@ -36,7 +36,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native logo remains the latest display result. Original link upload/IRQ/mode waits, ready4/RX2, card reset/timeout, CC/C8 and later C0 stores execute. Native073 accepts the next gain035E trigger, then stops when its native queue grows before TXready service. [Mailbox](dsp-mailbox.md#parameterized-native035e-transmission) and [channel helper readback](channel-config.md#later-native-c0c4d0-helper-readback) record the guards and current batching boundary. No-SIM/Home and insertion remain unobserved. |
+| M4 | PARTIAL | Native logo remains the latest display result. Original link upload/IRQ/mode waits, ready6/RX2, card reset/timeout, CC/C8 and later C0 stores execute. Native075 handles the in-flight reservation, independently publishes/ACKs035E and0243, then stops at another native task-header caller, PC1565C/SP314F9B8. [Mailbox](dsp-mailbox.md#committed-tx-prefix-and-native0243) records the protocol and limits. No-SIM/Home and insertion remain unobserved. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
@@ -159,6 +159,37 @@ unrelated LG work; its recorded204 OT756 source/test hashes are independently
 unchanged. 012/013/014 each have stable executable/test fingerprints. These
 are overlapping focused checks, not a new full-suite gate. Full regression
 remains user-deferred and no old-device regression pass is claimed.
+
+The [committed-prefix contract](dsp-mailbox.md#committed-tx-prefix-and-native0243)
+resolves that reservation stop. Passive074 preserves the original failure and
+confirms a completed six-byte prefix, plus a separate four-byte allocation
+whose copy has not yet applied. The allocator's actual strict end is META at
+RING+2F8; R6=RING+2C0 is metadata addressing, not capacity. Readiness now follows
+the accepted store and positive epoch without inspecting mutable software data.
+Native consumption still proves the exact committed bytes/count/cursors while
+permitting an aligned reserved allocation beyond them. Unknown pending-count,
+coalesced or wrapping work remains rejected.
+
+Normal075 restoration executes the missing memory-import copy, native IRQ
+preemption and continuation. It independently publishes/ACKs035E/0300/00D0
+then0243/E100, reaching ready6/publication7/wire9 with RX still retired2.
+No extra DSP reply is supplied; the original0243 parser stores countdown0.
+Whole **FAIL1** at38156Q/12682830 entries/597 IRQs is a new task-header clock
+read, PC0001565C/LR0001BF83/SP0314F9B8/CPSR20000033, r10=0314F5C8.
+The context/profile/allocation remain to be captured; its task identity is not
+yet asserted. No new LCD pixels or finalization errors occur. Latest ordinary
+state is `native-mailbox-prefix-resume-075/progress-0002.ppst`,38092Q,
+SHA256 `d5df14d201c2399a640161fd5422fb6b42ed7f44cbfbce112b393aac71fdb4bf`;
+sidecar `c28262c729c132b57b93cadc9d904b2c44bbd7710494f8b5c8b99445a201c739`.
+
+Focused015 passes **59/0FAIL/0ERROR/0SKIP** in83.38console/84.6557481host
+seconds:14 new prefix/bool-packet checks,13 retained gain,31 legacy TXready
+and the one long retained-bound check. The unchanged executable/test fingerprint
+is `2862443e4879e6c4467158c4c7f3cd14e8207eeef4ebb3aa1f10ddcc618b5891`,
+also stable across075. The exact command and hashes are in
+`artifacts/shared/ot756-port/mailbox-committed-prefix-focused-20261021-015.json`.
+Fixtures declare separate IRQ entries;075 separately establishes natural
+continuation. Neither result passes No-SIM/Home/insertion or a full regression.
 
 On the pre-keypad tree, the [public logger counter](error-log-timestamp.md) follows the bounded
 native no-payload ABI across declared tasks, with unchanged old receipts and

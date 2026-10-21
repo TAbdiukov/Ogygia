@@ -85,7 +85,7 @@ class DspMailbox:
 
     def _selector_spec(self,generation,*,packet=None):
         if type(generation) is int and generation in SELECTOR_CATALOG:return SELECTOR_CATALOG[generation]
-        from .mailbox_selector_gate import parameter_packet_valid,parameter_source
+        from .mailbox_selector_gate import parameter_packet_valid
         if type(generation) is not int or not 4<=generation<=MAX_TX_GENERATION:
             self._fail('retained nonwrapping native035E transaction bound')
         if packet is None:
@@ -94,8 +94,24 @@ class DspMailbox:
                     self.ready_history[generation-1] if len(self.ready_history)>=generation else None)
             packet=record.get('packet') if type(record) is dict else None
         if not parameter_packet_valid(packet):self._fail('native035E transaction lacks its captured native shadow packet')
-        return dict(packet=packet,source=parameter_source(generation),commands=1,before=generation+2,
+        return dict(packet=packet,source=self._parameter_source(generation),commands=1,before=generation+2,
                     publication=generation+1,stack=SECOND_SELECTOR_STACK,sp=None)
+
+    def _parameter_source(self,generation):
+        from .mailbox_selector_gate import parameter_packet_valid,parameter_source
+        if type(generation) is not int or not 4<=generation<=MAX_TX_GENERATION:
+            self._fail('retained native parameter transaction bound')
+        records=list(self.ready_history)[3:generation-1]
+        if (len(records)!=generation-4 or any(type(r) is not dict or r.get('generation')!=i
+                or not parameter_packet_valid(r.get('packet')) for i,r in enumerate(records,4))):
+            self._fail('contiguous retained parameter packet ancestry')
+        return parameter_source(generation,tuple(r['packet'] for r in records))
+
+    def _selector_cursors(self,generation,start,end):
+        self._ram(META,0x12)
+        copied,reader,writer,wrap=(self._word(META+o) for o in (0,4,8,12))
+        return ((copied,reader,wrap)==(end,start,META) and writer%2==0
+                and (end<=writer<META if generation>=4 else writer==end))
 
     def _selector_generation(self):
         record=self.owner if self.owner is not None else self.history[-1] if self.history else None
@@ -120,7 +136,7 @@ class DspMailbox:
         spec=self._selector_spec(self.ready_generation if generation is None else generation) if spec is None else spec
         start,end=spec['source'],spec['source']+2*len(spec['packet'])
         self._ram(META,0x12);self._ram(start,end-start)
-        if (tuple(self._word(META+o) for o in (0,4,8,12))!=(end,start,end,META)
+        if (not self._selector_cursors(self.ready_generation if generation is None else generation,start,end)
                 or self.machine.read(META+16,2)!=bytes((spec['commands'],0))
                 or self.machine.read(start,end-start)!=b''.join(v.to_bytes(2,'little') for v in spec['packet'])
                 or first and not self._byte(0x03166B22)&4):
@@ -133,7 +149,8 @@ class DspMailbox:
         mailbox_selector_gate._source(m,TRIGGER_PC,write=True)
         c._structure();c._clock();c._code();c._setup()
         generation=self.ready_generation+1
-        packet=None if generation<=3 else tuple(int.from_bytes(m.read(m.cpu.reg(13)+0x20+i,2),'little') for i in (0,2,4))
+        packet=None if generation<=3 else tuple(int.from_bytes(m.read(m.cpu.reg(13)+0x20+i,2),'little')
+            for i in range(0,2*self._word(m.cpu.reg(13)+8),2))
         spec=self._selector_spec(generation,packet=packet)
         if (self.phase!='published' or self.published!=spec['publication']-1
                 or self.sequence!=PUBLICATION_WIRE[spec['publication']-1] or self.ready_serviced!=generation-1
@@ -172,7 +189,8 @@ class DspMailbox:
         c=self.machine.board.frame_clock;t=self.ready_trigger
         c._structure();c._clock();c._code();c._setup();self._trigger_retired()
         if c.last_ticks<=t['ticks'] or c.last_epoch<=t['epoch']:return
-        self._ready_queue()
+        # Hardware readiness follows the accepted store and epoch. Native
+        # software may be reserving another packet before the IRQ is taken.
         due=t['ticks']+1
         self.ready_event=dict(generation=t['generation'],due_frame=(due-t['arm_ticks'])//1024,due_ticks=due,
                              observed_ticks=c.last_ticks,observed_epoch=c.last_epoch)
@@ -315,9 +333,9 @@ class DspMailbox:
                 or value!=packet[index]):self._fail('ordered native TX bank word/value')
         if selector:
             if ((cpu.reg(0),cpu.reg(1),cpu.reg(2),cpu.reg(3),cpu.reg(4),cpu.reg(5),cpu.reg(6),cpu.reg(7))!=
-                    (address,spec['source']+2*(index+1),n-1-index,value,n,WINDOW,2 if s.mailbox_generation>=3 else 0,RING+0x300)
+                    (address,spec['source']+2*(index+1),n-1-index,value,n,WINDOW,2 if packet[0]&0xFF==0x5E else 0,RING+0x300)
                     or (self._byte(MEC),self._byte(COMMANDS))!=(0,spec['commands'])
-                    or tuple(self._word(META+o) for o in (0,4,8,12))!=(spec['source']+2*n,spec['source'],spec['source']+2*n,META)
+                    or not self._selector_cursors(s.mailbox_generation,spec['source'],spec['source']+2*n)
                     or self.machine.read(META+16,2)!=b'\0\0'):
                 self._fail('original selector queue drain registers/cursors/counters')
             source,words=spec['source'],SELECTOR_TX_WORDS
@@ -1139,7 +1157,7 @@ class DspMailbox:
                     if self.machine.read(source,2*len(packet))!=b''.join(v.to_bytes(2,'little') for v in packet):
                         self._fail('pending mailbox source/metadata changed')
                     if selector:
-                        if (tuple(self._word(META+o) for o in (0,4,8,12))!=(source+2*len(packet),source,source+2*len(packet),META)
+                        if (not self._selector_cursors(self.owner['generation'],source,source+2*len(packet))
                                 or self.machine.read(META+16,2)!=b'\0\0'):
                             self._fail('pending selector drain metadata changed')
                     elif self._word(QUEUE+4)!=SOURCE or self._byte(QUEUE+8)!=4:

@@ -22,7 +22,8 @@ THIRD_CODE=((0x03B2AF9A,0x5C),(0x03B27D1E,0x5A),(0x03B27ED8,0x3C),
             (0x03B2BEF6,0x1A),(0x03B2BFF8,4),(0x03B851EA,8),
             (0x03B2B2F8,0x14),(0x03B852DA,4),
             (0x03B8490C,0x10),(0x03B3D6A0,0x44))
-PARAMETER_CODE=((0x03B2BEF6,0x1A),(0x03B2BFF8,4),(0x03B27D1E,0x5A),
+PARAMETER_CODE=((0x03B2BE5A,0x20),(0x03B2BFF4,4),(0x03B27B74,0x1E),
+                (0x03B27BEC,0x12),(0x03B27ED8,4),(0x03B2BEF6,0x1A),(0x03B2BFF8,4),(0x03B27D1E,0x5A),
                 (0x03B27DBE,0x19A),(0x03B851EA,24),(0x03B852DE,6))
 MAX_PARAMETER_GENERATION=31  # All publications remain in the32-record journal.
 RING, END, META = 0x03166B30, 0x03166E28, 0x03166E28
@@ -52,14 +53,19 @@ def ready_trigger_sp(generation,sp,tcb):
 
 
 def parameter_packet_valid(packet):
-    return (type(packet) is tuple and len(packet)==3 and all(type(v) is int and 0<=v<=0xFFFF for v in packet)
-            and packet[0]==0x035E)
+    return (type(packet) is tuple and all(type(v) is int and 0<=v<=0xFFFF for v in packet)
+            and (len(packet)==3 and packet[0]==0x035E
+                 or len(packet)==2 and packet[0]==0x0243 and packet[1]>>8 in (0xE0,0xE1)))
 
 
-def parameter_source(generation):
-    if type(generation) is not int or not 4<=generation<=MAX_PARAMETER_GENERATION:
-        raise ValueError('Unsupported retained, nonwrapping native035E generation')
-    return RING+10+6*(generation-3)
+def parameter_source(generation,packets):
+    if (type(generation) is not int or not 4<=generation<=MAX_PARAMETER_GENERATION
+            or type(packets) is not tuple or len(packets)!=generation-4
+            or any(not parameter_packet_valid(packet) for packet in packets)):
+        raise ValueError('Unsupported retained, nonwrapping native parameter ancestry')
+    source=RING+0x10+sum(2*len(packet) for packet in packets)
+    if not RING<=source<META:raise ValueError('Native parameter source outside ring')
+    return source
 
 
 def owns_site(machine,address):
@@ -113,10 +119,12 @@ def _source(machine,pc,*,write=False):
     start,end,commands=(RING+10,RING+16,1) if third else (RING+6,RING+10,1) if second else (RING,RING+6,2)
     payload=THIRD_PAYLOAD if third else PAYLOAD
     if parameter:
-        lib._ram(0x03163B34,4,'initialized native035E row shadow')
         stack,size,entry,sp=THIRD_STACK,THIRD_SIZE,THIRD_ENTRY,c.reg(13)
-        source=parameter_source(generation);start,end,commands=source,source+6,1
-        frame={4:sp+0x20,8:3,0x1C:0x03B2BF0F,stack+size-12-sp:0x03B80EF3}
+        count=m.u32(sp+8)
+        if count not in (2,3):fail('native parameter producer count')
+        source=peer._parameter_source(generation);start,end,commands=source,source+2*count,1
+        frame={4:sp+0x20,8:count,0x1C:0x03B2BF0F if count==3 else 0x03B2BE79,
+               stack+size-12-sp:0x03B80EF3}
     if (m.remapped is not True or c.cpsr&0x3F!=0x33
             or (c.reg(15),c.reg(14),c.reg(13),c.reg(10),c.reg(1))!=(pc,LR,sp,stack,BASE)
             or (c.reg(4),c.reg(5),c.reg(6),c.reg(7))!=(source,META+8,RING+0x2C0,RING)
@@ -134,9 +142,9 @@ def _source(machine,pc,*,write=False):
         fail('initialized ordinary current TCB')
     lib._ram(tcb,0x40,'selector current TCB')
     if parameter:
-        payload=m.read(sp+0x20,6);packet=tuple(int.from_bytes(payload[i:i+2],'little') for i in (0,2,4))
-        if not parameter_packet_valid(packet) or m.read(0x03163B34,4)!=payload[2:]:
-            fail('original035E marker and initialized producer shadow pair')
+        payload=m.read(sp+0x20,2*count)
+        packet=tuple(int.from_bytes(payload[i:i+2],'little') for i in range(0,2*count,2))
+        if not parameter_packet_valid(packet):fail('native parameter header/count/uint16 words')
         def original_bl(return_address,target,label):
             call=(return_address&~1)-4
             if not return_address&1 or not 0x03800000<=call<0x04000000-3:
@@ -147,17 +155,25 @@ def _source(machine,pc,*,write=False):
             if displacement&0x400000:displacement-=0x800000
             if first&0xF800!=0xF000 or last&0xF800!=0xF800 or call+4+displacement!=target:
                 fail(f'initialized original BL ancestry into native {label}')
-        parent=u32(sp+0x2C)
-        original_bl(parent,0x03B2BEF6,'035E shadow-copy producer')
-        if parent==0x03B27D59:
-            # This nested row-selector route retains its original deeper proof.
-            # Direct producer callers own the copied pair through the live
-            # shadow/packet/queue join and do not borrow this expired frame.
-            outer=u32(sp+0x44)
-            original_bl(outer,0x03B27D1E,'row selector')
-            if outer==0x03B27E25:
-                if sp+0x60>stack+size-12 or (u32(sp+0x34),u32(sp+0x5C))!=(4,0x03B27F39):
-                    fail('native active-mode4 parent ancestry')
+        if count==2:
+            # B27B74 retains its bool mode in saved R4; the constructor retains
+            # only the low input byte. Do not reopen the original resource.
+            original_bl(u32(sp+0x24),0x03B2BE5A,'0243 constructor')
+            original_bl(u32(sp+0x34),0x03B27B74,'bool parameter wrapper')
+            mode=u32(sp+0xC)
+            if mode not in (0,1) or packet[1]>>8!=(0xE0|mode):
+                fail('native0243 bool mode and payload high byte')
+        else:
+            lib._ram(0x03163B34,4,'initialized native035E shadow')
+            if m.read(0x03163B34,4)!=payload[2:]:fail('native035E shadow/local copy changed')
+            parent=u32(sp+0x2C)
+            original_bl(parent,0x03B2BEF6,'035E shadow-copy producer')
+            if parent==0x03B27D59:
+                outer=u32(sp+0x44)
+                original_bl(outer,0x03B27D1E,'row selector')
+                if outer==0x03B27E25:
+                    if sp+0x60>stack+size-12 or (u32(sp+0x34),u32(sp+0x5C))!=(4,0x03B27F39):
+                        fail('native active-mode4 parent ancestry')
     if (u32(tcb+0x18)!=stack or u32(tcb+0x1C)!=size or u32(stack)!=entry or (second or third or parameter) and tcb!=SECOND_TCB
             or any(stack<a+n and a<stack+size for a,_,n in COPY_RANGES)
             or any(u32(sp+offset)!=value for offset,value in frame.items())

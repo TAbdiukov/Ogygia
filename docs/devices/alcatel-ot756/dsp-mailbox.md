@@ -809,3 +809,71 @@ finalization errors and an unchanged global fingerprint. This is an in-flight
 queue ownership boundary, not a received DSP reply or completed transmission.
 A separate passive capture will establish the combined native queue lifetime
 before changing that contract. No-SIM/Home/SIM insertion remain unproved.
+
+## Committed TX prefix and native0243
+
+**CONFIRMED — passive074:** at the native copy-import boundary, generation5's
+committed packet035E/0300/00D0 owns RING+16hex..1Chex. Metadata is copied-end
+RING+1C, consumer RING+16, allocated writer RING+20, wrap-end META, with command
+bytes01/00. The second native constructor has built0243/E100 at SP0314C168;
+its copy has reserved four more bytes, whose contents are still zero. It has
+not incremented the unpublished count or executed its second F6. The original
+ready observer rejects that reservation before emitting its ready event.
+Probe074 preserves the original FAIL1, errors[], unchanged CPU/work/sampled
+RAM and input archive/sidecar; reportSHA-256 is
+`12a24e9a373bf0e840feb87b34df98dfdaf22f3db33e6fe4cea190f2a9941344`.
+
+**BINARY:** B725BC advances allocated writer before the native copy; only
+B725D0..EA subsequently publishes its count and copied-end. The real exclusive
+ring limit is RING+2F8=META: the allocator uses MOV5F/LSL3/ADDRING and strict
+BLO for the new end. R6=RING+2C0 is a metadata-addressing base, not that limit.
+A reserved tail is therefore not committed data or another ready transaction.
+
+Ready-event timing now depends on the accepted F6, its actual retirement and
+a later positive epoch, without rereading mutable queue RAM. At actual FIRST,
+TX-bank writes and staging archive validation, the committed source/end,
+consumer, command count, wrap-end and packet bytes remain exact. Generation4
+and later may additionally have an even allocated writer between committed
+end and META exclusively. Pending count stays zero; extra committed commands,
+second F6 before the earlier ACK and wrapping remain outside this contract.
+Earlier1..3 origins, record shapes and exact cursor rules are unchanged. The
+consumer does not inspect or publish reserved tail bytes.
+
+The original B27B74/B2BE5A bool route additionally owns two-word0243 packets:
+its original constructor BL return is BE79, saved constructor caller S+24 is
+an original BL into B2BE5A, and saved wrapper caller S+34 is an original BL into
+B27B74. The initialized saved bool mode at S+C is0 or1; the payload high byte
+is E0|mode and the low byte is the original truncated input. No opaque S+2C
+return, expired resource or future packet bytes are used. Native opcode5E
+sets the drain result2;0243 leaves the original result0. Neither result is a
+host completion or received response. Source offsets for later transactions
+sum the exact packet lengths in retained generation4..g-1 ready records,
+independently joined to their native publications. All32 publications remain
+retained under the generation31 bound. No component/profile/state fields are
+added, and RX remains capped at the same two A8 replies.
+
+The14 new controlled cases cover an original second-producer reservation,
+a separate declared IRQ consuming only the committed prefix, a tail-read spy,
+three returned-replacement prefix archives and five FIRST failures. Separate
+original mode1 and mode0 callers natively set then clear their cached bool;
+a following035E checks variable packet-length source arithmetic. Two more
+archives and two mode/caller failures preserve the same ownership fences.
+These fixtures do not claim natural IRQ preemption or resumption of the
+reserved copy. Selected015 passes **59/0/0/0** in83.38 console /84.6557481
+host seconds:14 new prefix/bool checks,13 retained gain checks,31 earlier
+TXready checks and the native generation-bound node. Its global tree is
+unchanged at fingerprint
+`2862443e4879e6c4467158c4c7f3cd14e8207eeef4ebb3aa1f10ddcc618b5891`.
+Exact command/source hashes and XML/log hashes are recorded in
+`artifacts/shared/ot756-port/mailbox-committed-prefix-focused-20261021-015.json`.
+This overlaps earlier selections; full regression remains deferred.
+
+**CONFIRMED — native075:** normal073p4 continuation supplies that missing
+runtime evidence. Native IRQ handling publishes and ACKs035E/0300/00D0 as
+header0307, then resumes the original copy and separately publishes and ACKs
+0243/E100 as header0208. Final publication7/wire9/ready6/serviced6 and RX2 are
+retired. There is no manufactured coalescing, callback or third reply. Whole075
+remains FAIL1 at Q38156/12682830 native entries/597 IRQ entries, at a different
+task's original1565C header reader; there are no finalization errors and the
+global source/test fingerprint is unchanged. The display remains the logo;
+No-SIM/Home/SIM insertion remain unproved.
