@@ -14,6 +14,8 @@ class NativeCallbacks:
         self.machine = machine
         self.cpu = machine.cpu
         self.queue = []
+        self.matrix_sources = []
+        self.matrix_selected = None
         self.active = None
         self._saved_context = None
         self.ticks = 0
@@ -40,7 +42,33 @@ class NativeCallbacks:
             raise ValueError('Logical key code must fit u16')
         if action not in (0, 1):
             raise ValueError('Key action must be 0 (up) or 1 (down)')
-        self.queue.append(dict(kind='key', code=code, action=action, physical=physical))
+        if code >= 30:
+            # Accessories and profile-specific codes are not scanner bits.
+            self.queue.append(dict(kind='key', code=code, action=action, physical=physical))
+            return
+        # The original scanner (runtime 0104C7BC) reports one selected key,
+        # choosing the lowest set bit in its 30-bit bitmap. A changed bitmap
+        # releases that selection before pressing the new one, even when the
+        # selected code stays the same. Calling its message helper with raw
+        # overlapping host downs bypasses this contract during boot and later.
+        source = dict(code=code, physical=physical)
+        before = {key['code'] for key in self.matrix_sources}
+        if action:
+            if source in self.matrix_sources:
+                return
+            self.matrix_sources.append(source)
+        else:
+            if source not in self.matrix_sources:
+                return
+            self.matrix_sources.remove(source)
+        held = {key['code'] for key in self.matrix_sources}
+        if held == before:
+            return  # Two host bindings for the same physical phone contact.
+        if self.matrix_selected is not None:
+            self.queue.append(dict(kind='key', action=0, **self.matrix_selected))
+        self.matrix_selected = min(self.matrix_sources, key=lambda key: key['code'], default=None)
+        if self.matrix_selected is not None:
+            self.queue.append(dict(kind='key', action=1, **self.matrix_selected))
 
     def _safe_context(self):
         native = self.machine.native
@@ -140,4 +168,5 @@ class NativeCallbacks:
     def snapshot(self):
         return dict(pending=list(self.queue), active=self.active, completed_tick_delta=self.ticks,
                     completed_key_callbacks=self.completed_keys, sentinel=self.sentinel,
+                    matrix_sources=list(self.matrix_sources), matrix_selected=self.matrix_selected,
                     mechanism='native task stack, full context restored after same-task return')

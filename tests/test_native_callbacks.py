@@ -12,6 +12,8 @@ from w5200.trace import Trace
 def test_callback_input_validation_and_tick_coalescing():
     callbacks = NativeCallbacks.__new__(NativeCallbacks)
     callbacks.queue = []
+    callbacks.matrix_sources = []
+    callbacks.matrix_selected = None
     callbacks.queue_tick()
     callbacks.queue_tick(2)
     callbacks.queue_key(6, 1, 'Numpad7')
@@ -20,6 +22,37 @@ def test_callback_input_validation_and_tick_coalescing():
     with pytest.raises(ValueError): callbacks.queue_key(6, 2)
     with pytest.raises(ValueError): callbacks.queue_key(0x10000, 1)
     with pytest.raises(ValueError): callbacks.queue_tick(0)
+
+
+def test_overlapping_matrix_contacts_release_before_each_new_selection():
+    callbacks = NativeCallbacks.__new__(NativeCallbacks)
+    callbacks.queue = []
+    callbacks.matrix_sources = []
+    callbacks.matrix_selected = None
+    for event in [(16, 1, 'Numpad9'), (6, 1, 'Numpad7'), (11, 1, 'Numpad8'),
+                  (6, 0, 'Numpad7'), (16, 0, 'Numpad9'), (11, 0, 'Numpad8')]:
+        callbacks.queue_key(*event)
+    # The native scanner repeats UP/DOWN for a changed bitmap, including a
+    # change to a nonselected contact. No consumer ever sees two held keys.
+    assert [(key['code'], key['action']) for key in callbacks.queue] == [
+        (16, 1), (16, 0), (6, 1), (6, 0), (6, 1),
+        (6, 0), (11, 1), (11, 0), (11, 1), (11, 0)]
+    assert callbacks.matrix_sources == []
+    assert callbacks.matrix_selected is None
+
+
+def test_duplicate_host_sources_share_one_contact_and_accessories_stay_independent():
+    callbacks = NativeCallbacks.__new__(NativeCallbacks)
+    callbacks.queue = []
+    callbacks.matrix_sources = []
+    callbacks.matrix_selected = None
+    for event in [(24, 0, 'Enter'), (24, 1, 'Enter'), (24, 1, 'Enter'),
+                  (24, 1, 'NumpadEnter'), (24, 0, 'Enter'),
+                  (252, 1, 'F5'), (252, 0, 'F5'), (24, 0, 'NumpadEnter')]:
+        callbacks.queue_key(*event)
+    assert [(key['code'], key['action']) for key in callbacks.queue] == [
+        (24, 1), (252, 1), (252, 0), (24, 0)]
+    assert callbacks.matrix_sources == []
 
 
 @pytest.mark.skipif(not os.environ.get('W5200_FIRMWARE'), reason='Pass runtime image through W5200_FIRMWARE')

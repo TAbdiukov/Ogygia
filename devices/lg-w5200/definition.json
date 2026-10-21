@@ -12,7 +12,7 @@
   "peripherals": [
     {"name": "model MMIO, GPIO, timer and IRQ delivery", "confidence": "STRONG INFERENCE", "implementation": "src/w5200/models/lg_w5200/machine.py", "evidence": ["docs/devices/lg-w5200/gpio-runtime.md", "docs/devices/lg-w5200/runtime-discoveries.md"]},
     {"name": "planar main and secondary display", "confidence": "CONFIRMED", "implementation": "src/w5200/display.py", "evidence": ["docs/shared/display-core.md", "docs/devices/lg-w5200/controls.md"]},
-    {"name": "physical keypad and native key callbacks", "confidence": "CONFIRMED", "implementation": "src/w5200/input.py", "evidence": ["docs/devices/lg-w5200/controls.md", "docs/devices/lg-w5200/text-input.md"]},
+    {"name": "physical keypad selection and native key callbacks", "confidence": "CONFIRMED", "implementation": "src/w5200/input.py; src/w5200/callbacks.py", "evidence": ["docs/devices/lg-w5200/controls.md", "docs/devices/lg-w5200/text-input.md", "docs/devices/lg-w5200/boot-key-rollover.md"]},
     {"name": "persistent NOR and command/status lifecycle", "confidence": "STRONG INFERENCE", "implementation": "src/w5200/flash.py", "evidence": ["docs/devices/lg-w5200/runtime-flash-evidence.md"]}
   ],
   "hle": [

@@ -37,6 +37,9 @@ def configuration(machine):
     config.pop('display', None)
     config['input'].pop('bindings', None)
     config['input'].pop('numpad_arrangement', None)
+    # Older archives can retain unmatched overlapping downs without the host
+    # contact/selection state needed to release them under the scanner policy.
+    config['input']['matrix_policy'] = 'native-single-selection-v1'
     return config
 
 

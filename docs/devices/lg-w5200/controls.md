@@ -107,6 +107,12 @@ Other default controls are ergonomic emulator UI policy, not claims about
 historical handset geometry. Physical adjacency descriptions appear in the
 binding trace. The clickable keypad exposes every implemented logical key.
 
+Overlapping keys follow the original scanner's single-key selection: the lowest
+held firmware code wins, with a release before each changed selection. Adding or
+removing another held contact also restarts the selection, as the original
+scanner does. Enter and Numpad Enter share one phone contact. This applies during
+startup as well as normal use; see [boot key rollover](boot-key-rollover.md).
+
 | Host physical location / identity | Firmware key |
 |---|---|
 | Below digit grid / Numpad0 | 0 |

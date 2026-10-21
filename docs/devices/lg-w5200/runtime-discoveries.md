@@ -837,3 +837,26 @@ framebuffer hash remained
 The OT-only discoveries and obsolete OT blockers from that integration are
 preserved in [OT initial bring-up history](../alcatel-ot715/ot715-initial-bringup-history.md).
 The [OT device guide](../alcatel-ot715/README.md) describes its current behavior.
+
+## Boot-time keyboard overlap and original scanner selection (2026-10-21)
+
+Keyboard events previously called the original logical-message helper directly
+for every host down/up. Independent execution of the original logical scanner
+at `0x0104C7BC` shows that it instead selects the lowest held bit among codes
+0–29 and releases its previous selection before every changed bitmap's new
+press. This includes releasing/repressing the same selection when a nonselected
+bit changes. Accessories are outside this matrix.
+
+The LG callback boundary now tracks held host contacts and preserves that
+selection/order before invoking the unchanged original allocator/message helper.
+Keyboard aliases share a contact until both sources release. No startup timer,
+guest state or task context is patched. LG save states identify the new matrix
+policy because older archives lack the source/selection tracking required to
+balance their pending or already delivered key events; persistent NVRAM remains
+compatible.
+
+Early and WELCOME-time chord probes did not consistently reproduce a permanent
+boot freeze. They did confirm the old host could send simultaneous logical
+holds that its original scanner never produces. The corrected contract,
+independent scanner execution, boot/input and save-state regression scopes are
+recorded in [boot key rollover](boot-key-rollover.md), including these limits.

@@ -235,7 +235,8 @@ def test_adapter_configuration_variants_preserve_other_identity_guards(toy_adapt
 
 
 @pytest.mark.parametrize('enabled', [True, False])
-def test_historical_lg_terminal_metadata_loads_with_new_endpoints_off(tmp_path, enabled):
+@pytest.mark.parametrize('matrix_policy', [True, False])
+def test_lg_terminal_metadata_requires_current_key_policy(tmp_path, enabled, matrix_policy):
     import struct
     from w5200.config import load_config
     from w5200.trace import Trace
@@ -258,14 +259,28 @@ def test_historical_lg_terminal_metadata_loads_with_new_endpoints_off(tmp_path, 
         path = tmp_path / 'historical-lg.ppst'
         states.save_state(original, path)
         legacy = dict(adapter.configuration(original), at={'enabled': enabled})
+        if not matrix_policy:
+            legacy['input'].pop('matrix_policy')
 
         def edit(manifest, entries):
             manifest['identity']['configuration_sha256'] = sha256(states._json(legacy)).hexdigest()
             node = next(node for node in manifest['graph']['nodes']
                         if node.get('cls') == 'w5200.atconsole.NativeATConsole')
             node['attrs'].update(_io_enabled=enabled, closed=not enabled)
+            if not matrix_policy:
+                callbacks = next(node for node in manifest['graph']['nodes']
+                                 if node.get('cls') == 'w5200.callbacks.NativeCallbacks')
+                callbacks['attrs'].pop('matrix_sources')
+                callbacks['attrs'].pop('matrix_selected')
 
         _modify(path, edit)
+        if not matrix_policy:
+            before = original.cpu.snapshot()
+            with pytest.raises(ValueError, match='different device, firmware, CPU/backend version or configuration'):
+                states.load_state(original, path)
+            assert original.cpu.snapshot() == before
+            assert original.callbacks.matrix_sources == []
+            return
         restored = states.load_state(original, path)
         interfaces = ATInterfaceManager(restored)
         assert interfaces.state('native')['endpoint'] == 'off'
@@ -458,6 +473,58 @@ def test_external_suspended_lg_callback_has_resumable_banked_context(tmp_path):
     assert clone.callbacks.ticks == original.callbacks.ticks == 1
     states.adapter_for(clone).dispose(clone)
     states.adapter_for(original).dispose(original)
+
+
+def test_external_lg_held_matrix_aliases_restore_and_release_identically(tmp_path):
+    firmware = os.environ.get('W5200_FIRMWARE')
+    if not firmware:
+        pytest.skip('Set W5200_FIRMWARE to an external image')
+    from w5200.config import load_config
+    from w5200.trace import Trace
+    from w5200.models.lg_w5200.machine import LGW5200Machine
+
+    config = load_config()
+    config['audio'].update(playback=False, wav_dump=False)
+    config['nvram'].update(fresh=True, path=None)
+    trace = Trace(tmp_path / 'original', 'none')
+    original = LGW5200Machine(firmware, config, trace)
+    clone = None
+    try:
+        original.run(30)
+        for event in ((24, 1, 'Enter'), (24, 1, 'NumpadEnter'), (24, 0, 'Enter')):
+            original.callbacks.queue_key(*event)
+        assert original.callbacks.matrix_sources == [dict(code=24, physical='NumpadEnter')]
+        # Both host bindings represent one contact. Removing its first host
+        # source retains the selected-key record until the contact changes;
+        # the archive must preserve that record even outside the source list.
+        assert original.callbacks.matrix_selected == dict(code=24, physical='Enter')
+        assert original.callbacks.matrix_selected not in original.callbacks.matrix_sources
+
+        path = tmp_path / 'held-matrix.ppst'
+        states.save_state(original, path)
+        clone = states.load_state(original, path)
+        assert clone.callbacks.snapshot() == original.callbacks.snapshot()
+        assert _fingerprint(clone) == _fingerprint(original)
+
+        # A second held contact, releasing the restored alias and independent
+        # accessory transitions must produce the same future guest work after
+        # reconstruction as they do in the original live machine.
+        for event in ((26, 1, 'ArrowUp'), (24, 0, 'NumpadEnter'),
+                      (26, 0, 'ArrowUp'), (252, 1, 'F5'), (252, 0, 'F5')):
+            original.callbacks.queue_key(*event)
+            clone.callbacks.queue_key(*event)
+            assert clone.callbacks.snapshot() == original.callbacks.snapshot()
+        assert not clone.callbacks.matrix_sources
+        assert clone.callbacks.matrix_selected is None
+        assert [(item['code'], item['action']) for item in clone.callbacks.queue
+                if item['kind'] == 'key'] == [
+                    (24, 1), (24, 0), (24, 1), (24, 0),
+                    (26, 1), (26, 0), (252, 1), (252, 0)]
+    finally:
+        if clone is not None:
+            states.adapter_for(clone).dispose(clone)
+        states.adapter_for(original).dispose(original)
+        trace.close()
 
 
 def test_external_ot_native_frame_return_gate_resumes_at_committed_successor(tmp_path):

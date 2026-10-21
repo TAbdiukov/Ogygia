@@ -64,6 +64,10 @@ hidden by default; enable it there or with `--host-set rotation_controls=true`.
 Keyboard arrows and the on-screen D-pad follow the rotated view, while digits
 keep their meanings and native captures keep their original orientation.
 
+Overlapping keyboard/keypad contacts follow the original scanner's single-key
+selection and release ordering, including during boot. See
+[boot key rollover](boot-key-rollover.md) for the firmware evidence and checks.
+
 **Phone** contains Reset, Delete NVRAM and Change language instructions.
 **SIM** controls card presence. **Interface → Native AT** offers Off, Console,
 Command line and TCP endpoints; endpoints start Off and close on successful
@@ -71,6 +75,9 @@ Reset/load. A refused Reset or failed state validation retains the live endpoint
 See [controls](controls.md), [AT transport](at-console.md),
 [save states](../../shared/save-states.md) and
 [language instructions](language-instructions.md).
+
+Create new LG save states after this key-scanner correction; older archives lack
+its held-contact tracking and are incompatible. Existing NVRAM remains usable.
 
 Audio is enabled at volume `0.25`. Supported original mono SMAF waves and
 Composer scores produce host PCM; Composer instruments are approximate.

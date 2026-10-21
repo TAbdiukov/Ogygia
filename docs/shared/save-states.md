@@ -70,13 +70,18 @@ and its hooks, applies the saved guest state, then commits the replacement.
 A corrupt file, unsupported format or identity mismatch leaves the active phone
 running and reports the failure.
 
-Removing LG's retired terminal `at.enabled` preference does not invalidate
-existing version-1 archives. Its adapter accepts only the two historical
-configuration hashes differing in that boolean and drops the retired terminal
-booleans during restore. Firmware, CPU/backend and every other configuration
-identity check remain exact. Host script queues and live endpoint buffers are
-discarded; already executing native AT message work retains its saved CPU/stack
-context. New archives contain no terminal-enablement preference.
+LG states now identify the original scanner's `native-single-selection-v1`
+key policy. Earlier archives lack the held-source and selection tracking needed
+to balance key releases and are incompatible. Reset and create fresh save
+states after upgrading; persistent NVRAM remains usable. See
+[boot key rollover](../devices/lg-w5200/boot-key-rollover.md).
+
+Within that input policy, LG's adapter also accepts retired terminal
+`at.enabled` metadata differing only in that boolean and drops the retired
+terminal booleans during restore. Firmware, CPU/backend and every other
+configuration identity check remain exact. Host script queues and live endpoint
+buffers are discarded; already executing native AT message work retains its
+saved CPU/stack context. New archives contain no terminal-enablement preference.
 
 OT archives identify their model adapter and compatibility policies separately
 from the shared container version. A policy change can invalidate an earlier

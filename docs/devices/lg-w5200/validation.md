@@ -8,6 +8,23 @@ Firmware-dependent checks require external `W5200_FIRMWARE` and skip when it is
 unset. Skipped checks are not passes, and retained local artifacts are neither
 tracked inputs nor downloadable package contents.
 
+## Keyboard rollover correction (2026-10-21)
+
+The [boot key rollover investigation](boot-key-rollover.md) records original
+scanner evidence, the host correction and its limits. The final focused suite
+passed **312 checks** in 129.50 seconds with the external LG image; **five OT-715
+firmware checks skipped** because their separate image variable was unset.
+Both cold/no-SIM and WELCOME/SIM scenarios require responsive later digit input;
+the SIM case also requires the original Home render and native readiness.
+
+The rebuilt release passed runtime self-tests and a 500-quantum/49-tick native
+overlap/digit check with all 15 baseline milestones, exactly 12 ordered key
+callbacks, no remaining held input or callbacks, and the established digit-1
+frame hash. A clean-package audit found no firmware or runtime captures among
+1,036 files. The source Names and native Stone Axe input routes also passed.
+The precise intermittent reported freeze was not consistently reproduced; the
+confirmed scanner-selection defect and the validated scenarios are distinct.
+
 ## Recorded bootstrap and input baseline
 
 At the bootstrap/input checkpoint, both Windows x86-64 executables were rebuilt and executed against the external original BIF. Each completed 400 deterministic CPU quanta and 39 virtual ticks, with all 15 reported milestones passing, two completed key callbacks, no active/pending callback, eight main LCD flushes and four changed main frames. The bounded run intentionally returns `budget_exhausted` (CLI status 2); it did not encounter a diagnostic trap.
