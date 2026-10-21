@@ -1,12 +1,53 @@
-# Task1002 NOR-property entry input
+# NOR-property eight-byte input
 
-Status: bounded controlled validation is complete as composed selected evidence:
-six corrected affected checks PASS plus41 prior byte-identical remaining checks.
-The original47-case batch remains46PASS/1FAIL. Native003 establishes the
-original hardware-reader entry and then FAILS on its first upper-ROM query
-store. Original-reset004 now observes the bounded HLE return and native
-prefix/copy/return to the third material consumer, then FAILS in a separate
-source1 sampling path. No hash match, startup completion, No-SIM or Home is claimed.
+## General wrapper availability
+
+Current policy `ot756-general-nor-property-eight-byte-input-v2` supplies the
+same configured eight bytes to original reader03B4D664, whose verified wrapper
+`[03D47E18,03D47E36)` consumes exactly eight bytes. The wrapper still executes
+its PUSH, prefix08 store, memcpy and POP/return1. The HLE itself writes only
+`[SP,SP+8)`, returns16 and preserves other registers/flags. The unused eight-byte
+query tail and physical chip identity remain UNKNOWN.
+
+Ordinary callers no longer require a particular task, TCB, R10, stack address,
+ancestor chain, R6 value or gate depth. Material R4 can be an unaligned heap or
+stack buffer. Admission retains image/original-entry/wrapper identity,
+Thumb/SVC, the known eight-byte consumer return, R0=SP, mapped ordinary writable
+scratch/control frame `[SP,SP+18)` and nine-byte material output. Those extents
+must be disjoint and cannot overlap copied instructions. Foreign pending/bus
+work and noncanonical or busy NOR ownership still reject. No ready bit, query
+tail, clock, gate, IRQ, application result or task action is supplied.
+
+Prepare/finish reprove CPU, input, extents and NOR protection before effects.
+Old scratch, saved opaque arguments and future material are not read. The
+existing history shape is unchanged; its TCB word is descriptive metadata,
+not permission. Retired validation uses scalar bounds without reopening expired
+RAM. Exact previous state compositions retain NORv1 identities; v2 appends the
+immediately preceding complete composition (17 unavailable/6 available variants).
+
+**CONFIRMED — normal restored094:** the native093 boundary now completes the
+query with SP03154A80/material030063FB and original wrapper formatting; property
+history reaches three calls. The run next stops at66330Q/18174275 instruction
+entries/1479 IRQs on a separate ROM halfword-copy source at0600F804. This is
+continued native progress, not completed startup or No-SIM acceptance.
+
+`nor-property-general-focused-20261021-046` passes **78/0/0/0**:28 new general
+checks and50 retained/migrated checks across three modules,36.43 console /
+37.25684779998846 host seconds. Original wrapper execution, unaligned/arbitrary
+buffers, independent gate/task metadata, three returned replacement archives,
+unsafe extent/code/lease guards, typed reproof and retired nonreads are covered.
+Obsolete caller/ancestor rejections became positive availability checks.
+Global tree stability is false because other work continued; endpoint/state and
+all three selected fixture hashes are unchanged in the scoped audit. Report
+SHA-256 `b10aac2f81960fd1ddc64b15ffd7b2cafe24ac1dcf96c18027092e16fe13a7d2`;
+scoped audit `1b861e4483547907e01a197a09ff9e7884195cc52e2e3340e470dcaac9aff74e`
+under ignored `artifacts/shared/ot756-port/`. Full regression remains deferred.State047 separately passes134 checks (11 new plus123 retained), no failures,errors or skips,192.49 console/193.1095 host seconds. Its original globalchanged-tree flag remains false for stability, with scoped model files fixed.The report SHA-256 is`34ad42ca3c79d4d362545324af15f4b92383fd066b62da6334da6592cbe72861`.These selections close212 distinct checks across separate78/134 runs, not arepository-wide gate. No old configuration or guest state is rewritten.
+
+## Historical v1 admission and evidence
+
+The task-specific admission below records earlier contracts and runs. Its
+caller, stack and gate catalogs are superseded by v2; the historical failures
+and runtime observations remain evidence.
 
 Confidence: **CONFIRMED — BINARY / NATIVE_RUN / PASSIVE_OBSERVER** for the
 caller and consumed extent; **TENTATIVE — MODEL_POLICY** for external input

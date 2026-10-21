@@ -14,7 +14,8 @@ passes088's missing0400193C import. Native091 reads/decodes the image through
 the original callback, row consumers and cleanup.092 next reaches simultaneous
 queued/deadline events. Their [arbitration repair](source0-mailbox-availability.md#simultaneous-pending-events)
 lets093 draw a native battery-discharged warning, the first visible GUI beyond
-the logo. Its next stop is an older NOR-property caller restriction. No-SIM
+the logo. The [general NOR-property service](nor-property.md) passes its next
+caller restriction;094 now reaches a separate halfword source0600F804. No-SIM
 and insertion remain unobserved.
 Selected checks and remaining migration limits are recorded in the guide.
 

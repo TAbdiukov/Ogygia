@@ -111,6 +111,19 @@ The battery warning is now being addressed through the modeled battery input,
 using the current OT-715 calibration evidence as a comparison, per the user's
 request for100 percent. No displayed percentage has yet been substituted.
 
+The [general NOR-property input](nor-property.md) now accepts ordinary stack
+and unaligned heap destinations while retaining the known eight-byte consumer,
+image/code, bounded outputs and idle NOR transaction safety.094 passes093's
+query and original prefix/copy/return; history reaches three calls. Its whole
+result is FAIL1 at66330Q/18174275 instruction entries/1479 IRQs on another
+memory import: halfword copy from0600F804 at10EA6, LR03B5FC81, SP0314F9D8.
+That stable configured property input already exists, but its endpoint and
+memory-import read path still have older restrictions. Focused046 passes78
+and state047 passes134 (212 distinct checks across separate runs), with scoped
+source/test pins fixed and global concurrent changes preserved. Full regression
+remains deferred. The latest useful ordinary continuation is094p1; the battery
+calibration investigation has separately identified earlier pre-calibration051p20.
+
 ## Latest saved continuation
 
 The opt-in [indexed external link](external-link.md) has original-reset

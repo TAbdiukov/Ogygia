@@ -109,15 +109,20 @@ def test_native_before_after_entry_archives_resume_returned_replacement(controll
 
 
 @pytest.mark.parametrize('changed', ('old-entry','old-material-offset','return-chain','outer-trampoline'))
-def test_task5001_scope_rejects_foreign_ancestry_before_effects(controlled_library,changed):
+def test_task5001_ancestry_and_output_offsets_do_not_restrict_general_query(controlled_library,changed):
     m = fragment(controlled_library); before_entry(m)
     if changed == 'old-entry': m.w32(STACK, 0x03CD66DB)
     elif changed == 'old-material-offset': m.cpu.set_reg(4, P+0x40)
     elif changed == 'return-chain': m.w32(P+0x4C, 0x03D06165)
     else: m.w32(STACK+SIZE-0xC, 0x03B80EF1)
     before = protected(m)
-    with pytest.raises(Trap): m.nor_property.prepare(SITE, 2)
-    assert protected(m) == before
+    packet=m.nor_property.prepare(SITE,2)
+    assert protected(m)==before
+    m.nor_property.finish(packet)
+    expected=deepcopy(before[0]);expected['shared'][0]=16;expected['pc']=RETURN
+    assert architecture(m)==expected and m.read(P,8)==bytes.fromhex(WIRE)
+    assert m.read(P+8,0x58)==before[1][P+8-STACK:P+0x60-STACK]
+    assert m.board.interrupts.depth==0
 
 
 def test_5001_entry_does_not_read_opaque_saved_registers_scratch_tail_or_1002_globals(controlled_library,monkeypatch):

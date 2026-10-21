@@ -9,13 +9,13 @@ from dataclasses import replace
 import json
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_CP_REG
 
 from ot756 import nor_property as property_module
 from ot756 import state as state_module
 from ot756.flash import NorFlash
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context, load_state, save_state
+from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import controlled_library  # noqa: F401
 from test_ot756_flash_execute import until
@@ -32,7 +32,9 @@ WORDS = {0x10:H,0x14:0x03CDA4D9,0x18:0,0x20:0,0x24:0x32EDC,
 
 
 def architecture(machine):
-    return export_context(machine.cpu.save(),machine.cpu)
+    result=export_context(machine.cpu.save())
+    result['cp15']={name:machine.uc.reg_read(UC_ARM_REG_CP_REG,reg) for name,reg in CP15.items()}
+    return result
 
 
 def seed(machine,value=WIRE):
@@ -112,7 +114,7 @@ def test_exact_entry_width_and_types_reject_without_guest_mutation(controlled_li
 
 @pytest.mark.parametrize('changed',('return','gate','task','stack-allocation','entry-word',
     'material','factory-argument','sparse-frame','code','lease','nor-owner','raw-backing'))
-def test_live_owner_code_allocation_and_foreign_transaction_guards(controlled_library,changed):
+def test_general_callers_are_available_while_actual_code_and_transaction_guards_remain(controlled_library,changed):
     machine=seed(controlled_library); endpoint=machine.nor_property
     assert endpoint.prepare(SITE,2)  # Also prove cached immutable ownership rechecks.
     if changed=='return':machine.cpu.set_reg(14,LR+2)
@@ -132,20 +134,38 @@ def test_live_owner_code_allocation_and_foreign_transaction_guards(controlled_li
         object.__setattr__(machine.firmware,'data',changed_raw)
         object.__setattr__(machine.firmware,'file_data',changed_raw)
     before=protected(machine)
-    with pytest.raises(Trap):endpoint.prepare(SITE,2)
-    assert protected(machine)==before
+    if changed in ('gate','task','stack-allocation','entry-word','material','factory-argument','sparse-frame'):
+        packet=endpoint.prepare(SITE,2)
+        assert protected(machine)==before
+        endpoint.finish(packet)
+        expected=deepcopy(before[0]);expected['shared'][0]=16;expected['pc']=RETURN
+        assert architecture(machine)==expected
+        assert machine.read(P,8)==bytes.fromhex(WIRE)
+        assert machine.read(P+8,0x58)==before[1][8:]
+        assert (machine.board.interrupts.snapshot(),machine.board.timers.elapsed_ticks,
+                machine.board.timers.epochs,machine.flash.snapshot())==before[4:8]
+    else:
+        with pytest.raises(Trap):endpoint.prepare(SITE,2)
+        assert protected(machine)==before
 
 
 @pytest.mark.parametrize('changed',('frame','profile','protection'))
-def test_finish_rechecks_prepared_live_proof_before_any_write(controlled_library,changed):
+def test_finish_rechecks_inputs_and_protection_without_opaque_ancestry_dependency(controlled_library,changed):
     machine=seed(controlled_library); endpoint=machine.nor_property
     prepared=endpoint.prepare(SITE,2)
     if changed=='frame':machine.w32(P+0x34,0x03CD7EEF)
     elif changed=='profile':machine.profile=replace(machine.profile,virtual_nor_property='ff'*8)
     else:machine.flash.unlocked.add(0)
     before=protected(machine)
-    with pytest.raises(Trap):endpoint.finish(prepared)
-    assert protected(machine)==before
+    if changed=='frame':
+        # This old ancestor return is opaque to a pure eight-byte query.
+        endpoint.finish(prepared)
+        expected=deepcopy(before[0]);expected['shared'][0]=16;expected['pc']=RETURN
+        assert architecture(machine)==expected and machine.read(P,8)==bytes.fromhex(WIRE)
+        assert machine.read(P+8,0x58)==before[1][8:]
+    else:
+        with pytest.raises(Trap):endpoint.finish(prepared)
+        assert protected(machine)==before
 
 
 @pytest.mark.parametrize('changed',('bool-register','list-protection','forged-data'))

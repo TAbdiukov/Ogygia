@@ -173,6 +173,8 @@ _QUEUED_ACK_CURRENT_POLICIES={
 _SOURCE0_MULTIPLEX_CURRENT_POLICIES={
     'queued_timer_policy':'ot756-source1-inclusive-framegrid-queued25-counter-v3',
     'source0_timer_policy':'ot756-general-mailbox-source0-status-frame-v8'}
+_NOR_PROPERTY_PREVIOUS_POLICY='ot756-task1002-owned-nor-property-entry-input-v1'
+_NOR_PROPERTY_GENERAL_POLICY='ot756-general-nor-property-eight-byte-input-v2'
 _SOURCE0_QUEUED_ACK_FIELD='queued_acknowledged_generation'
 _QUEUED_TIMER_FIELDS={'machine','pending','completed','writes','reads','history','active','due','acknowledged_generation'}
 _DSP_TRANSPORT_FIELDS={'bank','demand_word','demand_pending','legacy_published','legacy_ready','rx_requests'}
@@ -199,6 +201,11 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Admit exact historical compositions, without adding peripheral defaults."""
     current=configuration(machine)
+    if current.get('nor_property_policy')!=_NOR_PROPERTY_GENERAL_POLICY:return ()
+    # The service schema/effects are unchanged. Every previous complete
+    # composition retains its historical NORv1 policy, including v8 Source0.
+    previous_nor=dict(current,nor_property_policy=_NOR_PROPERTY_PREVIOUS_POLICY)
+    current=previous_nor
     from .rom_gif import POLICY as GIF_LIBRARY_POLICY
     if (current.get('gif_library_policy')!=GIF_LIBRARY_POLICY
             or any(current.get(k)!=v for k,v in _SOURCE0_MULTIPLEX_CURRENT_POLICIES.items())):return ()
@@ -219,7 +226,7 @@ def configuration_variants(machine):
                     pwm_policy='ot756-stored-pwm-config-uint16-v3')
     if any(current.get(k) != v for k,v in expected.items()):return ()
     if getattr(machine.profile, 'virtual_external_port', False):
-        return (previous,old_rx,old_transport,current,previous_gif)
+        return (previous,old_rx,old_transport,current,previous_gif,previous_nor)
     # Historical card projections existed only with the preceding mailbox pair.
     # Do not synthesize additional RX/pre-card/old-four combinations.
     preceding=dict(previous);preceding.update(_MAILBOX_CURRENT_POLICIES)
@@ -238,7 +245,7 @@ def configuration_variants(machine):
         candidate = dict(candidate, profile=dict(candidate['profile']))
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
-    return (*variants, *older, previous, old_rx, old_transport, current, previous_gif)
+    return (*variants, *older, previous, old_rx, old_transport, current, previous_gif, previous_nor)
 
 
 _GIF_CLASS='ot756.rom_gif.GifLibrary'

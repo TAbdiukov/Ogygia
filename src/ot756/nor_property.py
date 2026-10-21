@@ -1,16 +1,15 @@
-"""Owned task1002/task5001 NOR reader entry with explicit virtual input.
+"""Virtual eight-byte NOR query consumed by the original D47E18 wrapper.
 
-Only the eight bytes consumed by D47E18 are supplied. Its native prefix/copy,
-task1002 correction/hash and task5001 formatting remain original. Physical
-query IDs, unused query bytes and chip identity are unknown. The historical
-policy name and serialized fields remain compatible; this adds a separately
-proved task5001 caller ABI without changing the virtual data or effects.
+The known wrapper copies exactly eight bytes and returns its own success value.
+Its input/output buffers may belong to any ordinary caller. The physical query
+identity and unconsumed eight-byte tail remain unknown; no NOR command, clock,
+IRQ, task or application state is synthesized.
 """
 from collections import deque
 
 from phoneemu.errors import Trap
 
-POLICY = 'ot756-task1002-owned-nor-property-entry-input-v1'
+POLICY = 'ot756-general-nor-property-eight-byte-input-v2'
 SITE, CALLER, RETURN, LR = 0x03B4D664, 0x03D47E1E, 0x03D47E22, 0x03D47E23
 STACK_BASE, STACK_SIZE, ENTRY = 0x0314E948, 0xC80, 0x03CD66DB
 CONTEXT, EXPECTED, OBJECT = 0x32EDC, 0x32EB4, 0x32E40
@@ -87,15 +86,15 @@ class NorPropertyService:
         return value,library
 
     @staticmethod
-    def scope(sp):
-        if integer(sp) and not sp&3:
-            return next((scope for scope in SCOPES
-                         if scope[0]+(4 if scope[4] else 0) <= sp < sp+FRAME_SIZE <= scope[0]+scope[1]-scope[4]),None)
-        return None
+    def ordinary_extent(address, size):
+        from .machine import LOW_RAM_END, MAIN_RAM_END
+        return (integer(address) and integer(size,1) and address+size<=1<<32
+                and any(a<=address<address+size<=z for a,z in
+                        ((0,LOW_RAM_END),(0x03000000,MAIN_RAM_END))))
 
     @staticmethod
     def bounded_sp(sp):
-        return NorPropertyService.scope(sp) is not None
+        return integer(sp) and not sp&3 and NorPropertyService.ordinary_extent(sp,0x18)
 
     def validate_state(self):
         value,_=self._configuration()
@@ -110,8 +109,9 @@ class NorPropertyService:
                     or record['sequence']!=self.calls-len(self.history)+index+1
                     or (record['pc'],record['caller'],record['return_address'])!=(SITE,CALLER,RETURN)
                     or not self.bounded_sp(record['sp']) or record['output']!=record['sp']
-                    or record['material']!=record['sp']+self.scope(record['sp'])[3]
-                    or not 0x1A3C<=record['tcb']<0x26BC or (record['tcb']-0x1A3C)%0x40
+                    or not self.ordinary_extent(record['material'],COUNT+1)
+                    or record['material']<record['sp']+0x18 and record['sp']<record['material']+COUNT+1
+                    or not integer(record['tcb'])
                     or (record['count'],record['native_capacity'],record['result'])!=(COUNT,NATIVE_CAPACITY,16)
                     or value is None or type(record['data_hex']) is not str
                     or record['data_hex']!=bytes.fromhex(value).hex()):
@@ -122,25 +122,31 @@ class NorPropertyService:
         from .flash import NorFlash, SECTOR_COUNT
         from .firmware import IMAGE_SHA256
         from .flash_execute import FlashExecute
-        from .interrupts import InterruptController
+        from .machine import COPY_RANGES
+        from .copied_data import COPY_RANGE
         machine,cpu=self.machine,self.machine.cpu
-        board,flash=machine.board,machine.flash
-        view=machine.flash_execute
-        irq=board.interrupts
+        flash,view=machine.flash,machine.flash_execute
         if (machine.remapped is not True or machine.device_transaction is not None
                 or machine.pending is not None
                 or cpu.cpsr&0x3F!=0x33 or cpu.reg(15)!=SITE or cpu.reg(14)!=LR
-                or cpu.reg(0)!=cpu.reg(13)
-                or type(irq) is not InterruptController or type(irq.depth) is not int
-                or irq.depth!=ENTRY_GATE or machine.read(0x2D35,1)!=b'\0'):
-            self._fail('exact hardware entry/ThumbSVC/caller/gate/transaction')
-        sp=cpu.reg(13);scope=self.scope(sp)
-        if scope is None:self._fail('owned hardware-reader stack extent')
-        base,size,entry,offset,_=scope;material=sp+offset
-        legacy=base==STACK_BASE
-        if (cpu.reg(10)!=base or cpu.reg(4)!=material
-                or legacy and cpu.reg(6)!=0):
-            self._fail('owned hardware destination/native task argument')
+                or cpu.reg(0)!=cpu.reg(13)):
+            self._fail('hardware entry/ThumbSVC/known eight-byte consumer/transaction')
+        sp,material=cpu.reg(13),cpu.reg(4)
+        if not self.bounded_sp(sp) or not self.ordinary_extent(material,COUNT+1):
+            self._fail('bounded ordinary scratch frame/material output')
+        if material<sp+0x18 and sp<material+COUNT+1:
+            self._fail('material overlaps live native scratch/control frame')
+        instructions=tuple(span for span in COPY_RANGES if span!=COPY_RANGE)
+        if any(p<a+n and a<p+size for p,size in ((sp,0x18),(material,COUNT+1))
+               for a,_,n in instructions):
+            self._fail('scratch/material overlaps copied instructions')
+        # Ordinary buffers may be unaligned, and neither old scratch contents,
+        # saved opaque registers, future material bytes nor task metadata are
+        # prerequisites. The wrapper's real PUSH/copy/POP remain guest code.
+        library._ram(sp,0x18,'NOR-property live native scratch/control frame')
+        library._mapped(sp,0x18,'r','NOR-property scratch read backing')
+        library._ram(material,COUNT+1,'NOR-property native material output')
+        library._mapped(material,COUNT+1,'r','NOR-property material backing')
         if (type(flash) is not NorFlash or library.nor is not flash
                 or type(flash._baseline) is not bytes or flash.firmware_sha256!=IMAGE_SHA256
                 or type(flash.unlocked) is not set
@@ -153,36 +159,9 @@ class NorPropertyService:
         view._idle()
         try:view.assert_clean()
         except ValueError as error:self._fail(str(error))
-        for address,length in (CODE if legacy else TASK5001_CODE):library._original(address,length)
-        library._ram(base,size,'NOR-property declared allocated stack')
-        library._ram(sp,FRAME_SIZE,'NOR-property sparse caller frames')
-        u32=machine.u32
-        if (u32(0x660),u32(0x664),u32(0x668))!=(0x1A3C,50,0x40):
-            self._fail('initialized native TCB pool')
-        tcb=u32(0x2D30)
-        if not integer(tcb,0x1A3C,0x26BB) or (tcb-0x1A3C)%0x40:
-            self._fail('current native declared task slot')
-        library._ram(tcb,0x40,'NOR-property current TCB')
-        if (u32(tcb+0x18),u32(tcb+0x1C),u32(base))!=(base,size,entry):
-            self._fail('native stack allocation/profile/entry lifetime')
-        expected=({0x10:material,0x14:0x03CDA4D9,0x18:0,0x20:0,
-                   0x24:CONTEXT,0x28:OBJECT,0x34:0x03CD7EDD,
-                   0x3C:0x03CD6FE9,0x54:EXPECTED,0x58:OBJECT,0x5C:0x03CD7069}
-                  if legacy else TASK5001_WORDS)
-        if not legacy:
-            profile=library._original(TASK5001_PROFILE,0x10)
-            if (profile != b''.join(word.to_bytes(4,'little') for word in
-                                   (0x5001,TASK5001_SIZE,TASK5001_STACK,0x19))
-                    or u32(base+size-0xC)!=0x03B80EF3):
-                self._fail('task5001 original profile/outer trampoline')
-        frame=bytearray(FRAME_SIZE)
-        for offset,expected_word in expected.items():
-            word=machine.read(sp+offset,4)
-            if int.from_bytes(word,'little')!=expected_word:
-                self._fail('exact sparse hardware/property caller ancestry')
-            frame[offset:offset+4]=word
-        # P..P+10h is output scratch; neither its previous contents nor future
-        # H..H+9 are read. P+8..P+10h is never a manufactured query tail.
+        # This exact wrapper is a consumption boundary, not a task/caller
+        # whitelist: unknown sixteen-byte consumers have no known tail input.
+        for address,length in CODE[:2]:library._original(address,length)
         protection=dict(read_only=flash.read_only,unlocked=tuple(sorted(flash.unlocked)),
             completed_operations=flash.completed_operations,status=flash.status,
             status_address=flash.status_address)
@@ -191,8 +170,11 @@ class NorPropertyService:
                 or not integer(protection['status'],upper=0xFFFF)
                 or protection['status_address'] is not None and not integer(protection['status_address'])):
             self._fail('typed idle lower-NOR protection snapshot')
+        # Existing history field retained as descriptive metadata, without a
+        # native task-slot predicate or an expired-TCB lifetime dependency.
+        tcb=machine.u32(0x2D30)
         return dict(cpu=cpu.snapshot(),sp=sp,material=material,tcb=tcb,
-                    frame=bytes(frame),data=bytes.fromhex(value),configuration=value,
+                    frame=b'',data=bytes.fromhex(value),configuration=value,
                     protection=protection)
 
     def prepare(self, address, width):
