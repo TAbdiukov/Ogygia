@@ -11,6 +11,12 @@ establish a full-battery LCD icon or completed boot.
 Focused checks and the preserved concurrent-tree result are recorded in the
 battery guide. Full regression remains deferred.
 
+**The native No-SIM screen is now observed in saved-reset continuation114.**
+The original LCD output reads "SIM card is absent or cannot be read" in Russian.
+This passes the requested partial milestone; the whole run later stops at a
+separate timer-body check. SIM insertion, Home and a fresh-reset reproduction
+remain unverified. See the [capture, checkpoint and exact scope](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
+
 Known HLE services now follow the [general availability rule](hle-availability.md):
 ordinary new callers use the understood service without application-specific
 allowlists. Memory imports, passive counter fields, stored configuration, PWM
@@ -24,8 +30,8 @@ the original callback, row consumers and cleanup.092 next reaches simultaneous
 queued/deadline events. Their [arbitration repair](source0-mailbox-availability.md#simultaneous-pending-events)
 lets093 draw a native battery-discharged warning, the first visible GUI beyond
 the logo. The [general NOR-property service](nor-property.md) passes its next
-caller restriction;094 now reaches a separate halfword source0600F804. No-SIM
-and insertion remain unobserved.
+caller restriction;094 reaches a separate halfword source0600F804. Those
+historical runs do not establish No-SIM or insertion.
 Selected checks and remaining migration limits are recorded in the guide.
 
 This is an **incomplete instruction-level bring-up**. Original reset,
@@ -55,13 +61,16 @@ then retires the nested mailbox ACK. The [deadline latch correction](deadline-ti
 passes the next timer collision;108 reaches78285Q before a separate NOR
 byte-lane ancestor-frame restriction. The [general writer ABI](nor-byte-tail.md)
 passes it and reaches93911Q/11288 completed NOR operations in110, then stops
-at a separate Source0 event-kind check.538 selected checks pass. Full regression
+at a separate Source0 event-kind check.538 selected checks pass. The
+[pending-peer repair](source0-mailbox-availability.md#pending-peer-admission-within-one-cpu-quantum)
+then passes105 selected runtime/archive checks and reaches the No-SIM screen
+in114. Full regression
 remains deferred at the user's request; focused changed-unit checks continue.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.
 The logical projection uses documented virtual panel policy. Home, interactive
 menus, complete animation/gameplay and durable native settings remain unproved. A native
-No-SIM screen is an authorized partial criterion and has not yet been observed.
+No-SIM screen is an authorized partial criterion and is observed in114.
 The historical captures and exact validation scopes are in [status](status.md).
 
 Boot investigation uses [saved progress](saved-boot-progress.md). Latest050 executes the original task1007

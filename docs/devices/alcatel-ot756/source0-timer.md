@@ -1,8 +1,13 @@
 # Owned source0 timer IRQ
 
-## Dual timer V2
+Current Source0 v9 supports retained queued/deadline/mailbox owners, shared
+pending-event arbitration, nested native frames and same-quantum admission
+after a real final ACK. See the [current contract and evidence](source0-mailbox-availability.md).
+The v2 and v1 results below are historical.
 
-Current policy is `ot756-owned-dual-timer-source0-status-frame-packet-v2`.
+## Historical dual timer V2
+
+The v2 policy was `ot756-owned-dual-timer-source0-status-frame-packet-v2`.
 One exact due owner is selected: [deadline18](deadline-timer.md#active-v2-and-source0-selection)
 returns status4, while the existing [queued25](queued-timer.md) returns8.
 Both use the original handler, coherent virtual frame fields and a later

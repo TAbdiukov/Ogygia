@@ -246,7 +246,7 @@ those same two scalars for a nested collector. DSP/RX timing receipts resolve
 their stack offsets through the matching active or retired Source0 owner,
 without reopening an expired IRQ frame. The supported workspace is a
 conservative virtual extent anchored by the original reset SVC and IRQ stack
-tops; each additional native IRQ entry must fit its original 34-byte save.
+tops; each additional native IRQ entry must fit its original 0x34-byte (52-byte) save.
 This is not a claim about the complete physical IRQ stack capacity. Source1
 nested-service support is a separate boundary.
 
@@ -268,3 +268,52 @@ each run; global fingerprints changed during concurrent fixture work.
 The [scoped union audit](../../../artifacts/devices/alcatel-ot756/hle-investigation/nested-source0-2026-10-23/source0-validation-union-013.json)
 retains both reports and their exact node identities. Full regression remains
 deferred.
+
+## Pending peer admission within one CPU quantum
+
+**CONFIRMED — native saved-reset continuation and passive probe:** run110's
+terminal summary obscures the failing boundary. Probe112 captures the original
+Python call before rethrowing the unchanged Trap. At the second native FIRST
+(`00016BD8`, Thumb/SVC, LR`214`, SP`3C2E8`), Source0 is idle with no selected
+kind. Deadline320 has completed its original final POLL at93910Q. Queued39
+has already been due since93905Q, and its peripheral cause remains asserted.
+The original dispatcher starts the next service before the end-of-quantum
+observer can select that retained event. Its eventual observer selects queued39
+after the failed instruction, explaining the different terminal summary.
+
+The repair admits an already due peer at the original FIRST. The existing
+oldest-due/native-order **virtual arbitration policy** is shared by this path
+and the epoch observer. A pure plan validates every contender before changing
+selection. It requires the current clock grid, the asserted cause, a matching
+stable acknowledged-generation scalar and the latest actual final-POLL
+retirement receipt from this same epoch. Original image/copied code, IRQ frame,
+task, execution state, gate, caller and overlapping-device ownership checks
+remain in force. Mailbox-TX additionally checks its original helper before
+selection. The complete contender plan is checked again after frame reads.
+
+Only Source0's selected owner is then installed. No clock advances, event is
+created, producer is acknowledged or interrupt cause is changed. The original
+LDRH, handler body, native final POLL and return continue to execute. Malformed
+or changed peers fail before that selection is committed.
+
+Source0 remains v9: no serialized fields, event protocols or arbitration
+settings change. State validation permits the same proven idle/post-POLL
+boundary with a retained peer; loading validates it without selecting an event
+or running an epoch observer. Admission still waits for the actual FIRST.
+
+**CONFIRMED — controlled native fragments and replacement archives:**
+[focused022](../../../artifacts/shared/ot756-port/source0-same-epoch-handoff-focused-20261023-022.json)
+passes80 cases (19 new,61 retained timer/arbitration/ACK cases), and
+[focused023](../../../artifacts/shared/ot756-port/source0-handoff-state-focused-20261023-023.json)
+passes25 (15 new,10 retained active/nested/latch archive cases). Both succeed
+on their first attempt with no failures, errors or skips, at unchanged global
+fingerprint `f315736c39a536e8b82d99ea60c36651ea70b8cf8bd28bec7785403d26efd826`.
+The reports retain exact pytest argument arrays, firmware identity and file
+pins; their SHA256 values are respectively
+`39c6b6c011892a6ceeb178c5329b4f67b1a35bc93cd24f7b1b7027ae4ad43f04`
+and `f799b5f85799a5cad879338629859e35d90b84e4b976fad6b6fd8d0ecd70270c`.
+Runtime positives execute the original next FIRST, body, collector, final ACK
+and POP; controlled second entries do not establish a full architectural
+vector-return sequence or reset-to-screen boot. Archives cover post-POLL,
+returned and next-FIRST boundaries without running an observer on load.
+These105 selected passes are not a full repository regression gate.

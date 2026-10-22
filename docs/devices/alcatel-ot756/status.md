@@ -19,6 +19,10 @@ writer ABI](nor-byte-tail.md) passes that ancestor-frame restriction;110 reaches
 538 selected NOR/archive checks pass with unchanged source/test hashes within
 each recorded selection. Focused checks and
 completed incremental commits are authorized; full regression remains deferred.
+The [same-quantum pending-peer repair](source0-mailbox-availability.md#pending-peer-admission-within-one-cpu-quantum)
+passes105 selected checks and reaches the native No-SIM display in114, satisfying
+the authorized partial milestone. The whole run later FAILS at the separate
+timer-body check1762E; insertion and Home remain unverified.
 The earlier requested [regression closure](keypad-regression.md)
 records 12,678 passes, 5 stale-fixture failures and 34 skips, followed by all
 5 affected cases passing after fixture-only repairs. G1 still has no clean
@@ -47,11 +51,11 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL | Native093 displays a red Russian battery warning;097 validates native battery100/status0. Native098 draws the camera-themed beginning of the boot animation.110 passes the pending-deadline and NOR ancestor-frame restrictions, then stops at a separate Source0 event-kind check at93911Q. No-SIM/Home, full-battery LCD rendering and insertion remain unobserved. |
+| M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice after the native startup animation. It reaches104053Q/39696982 instruction entries/2447 IRQs, then FAILS at a separate timer-body check1762E. Home, inserted-SIM behavior and fresh-reset reproduction remain unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
-| M9 | NOT_RUN | No-SIM and SIM insertion are current targets; OT756 SIM transport remains unavailable pending its own native proof. Audio/AT/typing/radio remain unavailable. |
+| M9 | NOT_RUN | Native No-SIM output is observed in114; insertion is the next target. OT756 SIM transport remains unavailable pending its own native proof. Audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## General service availability

@@ -98,6 +98,49 @@ changes between those successful trees. Production source and every previously
 selected unit/helper remain byte-identical. No full suite or new cold-reset
 run follows.
 
+## Native No-SIM partial milestone
+
+**CONFIRMED — native saved-reset continuation and LCD capture:** the
+[same-quantum pending-peer repair](source0-mailbox-availability.md#pending-peer-admission-within-one-cpu-quantum)
+passes110's event-kind stop. Native114 normally loads110p31 and reaches the
+original Russian SIM notice: "SIM-карта отсутствует или не читается!"
+("SIM card is absent or cannot be read"). The CPU-only observer records the
+native text request1663 at100135Q; the final hardware LCD projection visibly
+contains that notice, its title and status bar. No screen, GUI event, guest
+message, callback or CPU register is manufactured for this result.
+
+The [capture](../../../artifacts/devices/alcatel-ot756/native-nosim-resume-114/lcd.png)
+has SHA256 `893c8099be1058a1f695c86cf937f0ce149287badb5a1dab18ee0e92ab3c2699`.
+LCD0773 remains in the documented virtual RGB/orientation policy. Native114
+also completes17389 total NOR operations with none pending; this does not
+establish a durable settings change. It advances10354Q from the saved source,
+ending104053Q/39696982 instruction entries/2447 IRQ entries. The executable/test
+fingerprint stays `f315736c39a536e8b82d99ea60c36651ea70b8cf8bd28bec7785403d26efd826`.
+
+This **passes the user-authorized No-SIM partial milestone**, while the whole
+run remains **FAIL1** at a later `quiet native timer-only body is not owned`
+check: original Thumb PC`1762E`, CPSR`33`, LR`16D0B`, SP`3C2B0`.
+There are no finalization or passive-observer errors. The
+[run manifest](../../../artifacts/devices/alcatel-ot756/native-nosim-resume-114/run-manifest.json)
+SHA256 is `5884653dfb76035ba6551996870f426a2e3b1f1cdb00aeaab4291ca0d3836c15`.
+Home, interactive key admission, SIM insertion and a fresh-reset reproduction
+remain unverified. Full regression remains deferred.
+
+The latest ordinary safe state is114p20 at103699Q,354Q before the later stop:
+`native-nosim-resume-114/progress-0020.ppst`, SHA256
+`82ace6f24e4c86a1190d9d00579099a3b81beb0ea8cd7f65f96444e3c12ecdf4`;
+sidecar SHA256 `d6e0596df2344e8130ba1e8d0b03bfd3512ae68b4cda030a952b7b7c3b0637d7`.
+The same reviewed runner can reproduce this continuation with a new output:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/external-port-available-2026-10-21/run_external_link_notice_all.py resume $env:OT756_FIRMWARE --archive artifacts/devices/alcatel-ot756/native-nosim-resume-110/progress-0031.ppst --checkpoint-manifest artifacts/devices/alcatel-ot756/native-nosim-resume-110/progress-0031.json --output artifacts/devices/alcatel-ot756/nosim-reproduction-new --max-quanta 20000 --progress-every 500 --lcd-capture
+```
+
+These are ignored local investigation tooling and checkpoints, not packaged
+runtime dependencies. The pending-peer change passes105 distinct selected
+runtime/archive checks on its first attempt; exact commands and scope are
+recorded in the linked contract. No full-suite gate follows.
+
 Run100's current checkpoint is
 `artifacts/devices/alcatel-ot756/native-dma-entry-100/pre-dma.ppst`, SHA256
 `2d1b0405d3723be04924719b9145a0d0a984b5cb1820e9ec5bf226e84bdede7a`;

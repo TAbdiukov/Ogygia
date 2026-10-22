@@ -84,7 +84,8 @@ class Source0TimerIRQ:
     def _half(self, address):
         return int.from_bytes(self._read(address, 2), 'little')
 
-    def _code(self):
+    def _code(self, *, kind=None):
+        kind = self.kind if kind is None else kind
         image = self.machine.firmware; data = getattr(image, 'data', None); raw = getattr(image, 'file_data', None)
         if type(image) is not FirmwareImage or type(data) is not bytes or data is not raw:
             self._fail('immutable canonical image/raw owner required')
@@ -94,7 +95,7 @@ class Source0TimerIRQ:
         elif self.firmware != (image, data) or self.firmware[0] is not image or self.firmware[1] is not data:
             self._fail('image/raw backing owner changed')
         if self.machine.remapped is not True: self._fail('copied handler lifetime ended')
-        for address, offset, size in CODE_SPANS+(READY_CODE_SPANS if self.kind=='mailbox-tx' else ()):
+        for address, offset, size in CODE_SPANS+(READY_CODE_SPANS if kind=='mailbox-tx' else ()):
             if self.machine.read(address, size) != data[offset:offset+size]:
                 self._fail(f'original dispatcher/helper/literal identity at {address:#x}')
 
@@ -248,8 +249,10 @@ class Source0TimerIRQ:
             first_epoch=self.last_epoch, frame_count=clock.frames, frame_number=clock.frames % MODULUS,
             power_before=self._read(POWER_FLAG, 1)[0], flag_before=self._half(FLAG),**extra)
 
-    def _handler(self, clock, owner=None, *, deadline_write=False):
+    def _handler(self, clock, owner=None, *, deadline_write=False, event=None, kind=None):
         h = self.handler if owner is None else owner
+        event = self.event if event is None else event
+        kind = self.kind if kind is None else kind
         keys = HANDLER_FIELDS
         if type(h) is dict and GEOMETRY_FIELDS.intersection(h): keys = keys | GEOMETRY_FIELDS | {'irq_frame'}
         sp = self._frame_sp(HANDLER_SP,h)
@@ -262,15 +265,15 @@ class Source0TimerIRQ:
                 or self._word(0x2D30) != h['tcb'] or self._word(DISPATCH+0xFC) != h['interrupted_sp']
                 or self._read(0x2D35, 1)[0] != h.get('irq_depth',1) or self._read(h['interrupted_sp'], 0x34) != h['interrupted_frame']
                 or (h['stack_kind'], h['stack_base'], h['stack_size']) != clock._stack(h['tcb'], h['interrupted_sp'])
-                or not self.event['observed_ticks'] <= h['first_ticks'] <= self.last_ticks
-                or not self.event['observed_epoch'] <= h['first_epoch'] <= self.last_epoch
+                or not event['observed_ticks'] <= h['first_ticks'] <= self.last_ticks
+                or not event['observed_epoch'] <= h['first_epoch'] <= self.last_epoch
                 or h['frame_count'] != (h['first_ticks']-clock.arm['ticks'])//1024
                 or h['frame_number'] != h['frame_count'] % MODULUS or h['power_before'] > 255
                 or h['flag_before'] > 0xFFFF): self._fail('captured source0 IRQ/task/frame ownership changed')
         self._irq_frame(h)
         b = self.machine.board
         if (clock.handler is not None or b.frame_snapshot.pending is not None
-                or b.deadline_timer.pending is not None and not (self.kind=='deadline18'
+                or b.deadline_timer.pending is not None and not (kind=='deadline18'
                     and self.machine.cpu.reg(15)==0x17630 and type(b.deadline_timer.pending) is dict
                     and b.deadline_timer.pending.get('origin')=='source0'
                     and b.deadline_timer.pending.get('sp')==self._frame_sp(0x3C2B0,h))
@@ -488,6 +491,51 @@ class Source0TimerIRQ:
             register=register, value=value, ticks=self.last_ticks, epoch=self.last_epoch)
         return value
 
+    def _contender_plan(self, clock, ticks, epoch):
+        """Pure selection of already due peripheral events, with no publication."""
+        candidates=[]
+        for kind,source_event in self._due_events():
+            if source_event is None:continue
+            program=deepcopy(self.machine.board.deadline_timer.counter_event) if kind=='deadline18' else None
+            generation=source_event.get('generation') if type(source_event) is dict else None
+            self._event(source_event,generation,ticks,epoch,kind,program)
+            if generation<=self._kind_generation(kind):
+                self._fail('already consumed selected timer generation')
+            candidates.append((kind,deepcopy(source_event),program,generation))
+        if not candidates:self._fail('no retained due source0 contender')
+        return min(candidates,key=lambda row:(row[1]['due_ticks'],ARBITRATION_ORDER.index(row[0])))
+
+    def _commit_contender(self, plan):
+        """Publish only the already validated choice; no cause, clock or ACK."""
+        kind,event,program,generation=plan
+        self.event=event;self.kind=kind;self.counter_program=program
+        if kind=='deadline18':self.counter_generation=generation
+        elif kind=='queued25':self.generation=generation
+        elif kind=='mailbox-tx':self.mailbox_generation=generation
+        else:self.rx_generation=generation
+        self.phase='due'
+
+    def _handoff_plan(self, clock):
+        """A real final ACK can expose another held cause in the same CPU slice."""
+        r=self.receipt
+        if (self.phase!='idle' or self.kind is not None
+                or not self.machine.board.interrupts.causes&1
+                or (self.last_ticks,self.last_epoch)!=(clock.last_ticks,clock.last_epoch)
+                or type(r) is not dict or r.get('kind') not in KINDS
+                or (r.get('pc'),r.get('register'),r.get('value'))!=(POLL,0,0x8000)
+                or (r.get('ticks'),r.get('epoch'))!=(self.last_ticks,self.last_epoch)):
+            self._fail('same-epoch source0 handoff lacks its completed ACK and held cause')
+        acknowledged={'queued25':self.queued_acknowledged_generation,
+            'deadline18':self.counter_acknowledged_generation,
+            'mailbox-tx':self.mailbox_acknowledged_generation,'mailbox-rx':self.rx_acknowledged_generation}
+        retired=next((row for row in reversed(self.history)
+            if type(row) is dict and row.get('kind')==r['kind'] and row.get('generation')==r.get('generation')),None)
+        if (r.get('generation')!=acknowledged[r['kind']] or retired is None or retired is not self.history[-1]
+                or (retired.get('retired_ticks'),retired.get('retired_epoch'))!=(r['ticks'],r['epoch'])
+                or retired.get('status_final')!=0x8000):
+            self._fail('same-epoch source0 handoff lacks its retained native retirement')
+        return self._contender_plan(clock,self.last_ticks,self.last_epoch)
+
     def observe_epoch(self):
         self._structure(); b=self.machine.board
         clock,q=self._hardware(armed=self.phase!='idle' or self._any_due())
@@ -497,26 +545,9 @@ class Source0TimerIRQ:
             self._fail('positive active epochs must be consumed once')
         trace_event=None
         if self.phase=='idle' and self._any_due():
-            candidates=[]
-            for kind,source_event in self._due_events():
-                if source_event is None:continue
-                program=deepcopy(b.deadline_timer.counter_event) if kind=='deadline18' else None
-                generation=source_event.get('generation') if type(source_event) is dict else None
-                # Validate every contender before selecting or changing any owner.
-                self._event(source_event,generation,clock.last_ticks,clock.last_epoch,kind,program)
-                if generation<=self._kind_generation(kind):
-                    self._fail('already consumed selected timer generation')
-                candidates.append((kind,source_event,program,generation))
-            kind,source_event,program,generation=min(candidates,key=lambda row:
-                (row[1]['due_ticks'],ARBITRATION_ORDER.index(row[0])))
-            event=deepcopy(source_event)
-            self.event=event; self.kind=kind; self.counter_program=program
-            if kind=='deadline18': self.counter_generation=generation
-            elif kind=='queued25': self.generation=generation
-            elif kind=='mailbox-tx':self.mailbox_generation=generation
-            else:self.rx_generation=generation
-            self.phase='due';b.interrupts.set_source(SOURCE,True,owner=OWNER)
-            trace_event='owned_'+kind+'_generation_due'
+            plan=self._contender_plan(clock,clock.last_ticks,clock.last_epoch)
+            self._commit_contender(plan);b.interrupts.set_source(SOURCE,True,owner=OWNER)
+            trace_event='owned_'+plan[0]+'_generation_due'
         elif self.phase!='idle':
             self._event()
             if self.handler is not None: self._handler(clock)
@@ -533,16 +564,26 @@ class Source0TimerIRQ:
 
     def read(self, address, width):
         if type(address) is not int or type(width) is not int or width != 2: self._fail('only original halfword inputs')
-        self._structure(); self._code(); clock, q = self._hardware(); self._event()
+        self._structure(); self._code(); clock, q = self._hardware()
         cpu = self.machine.cpu; pc = cpu.reg(15)
+        late=(address==STATUS and pc==FIRST and self.phase=='idle')
+        plan=self._handoff_plan(clock) if late else None
+        if not late:self._event()
         if address == STATUS and pc == FIRST:
-            if self.phase != 'due' or self.handler is not None or clock.handler is not None: self._fail('firststatus needs one idle owned selected generation')
-            if self.kind=='mailbox-tx' and self._mailbox()._ready_first_proof() is not True:
-                self._fail('first mailbox status lacks its retained transport demand')
-            if self.kind=='mailbox-rx' and self._mailbox()._rx_first_proof() is not True:
-                self._fail('first RX status lacks an outstanding native A8 request')
-            owner = self._capture(clock); self._handler(clock, owner); self._context(FIRST, HANDLER_SP, 0x214, owner)
+            kind,event=(plan[0],plan[1]) if late else (self.kind,self.event)
+            if late and kind=='mailbox-tx':self._code(kind=kind)
+            if (not late and self.phase!='due' or self.handler is not None or clock.handler is not None):
+                self._fail('firststatus needs one idle owned selected generation')
+            owner = self._capture(clock)
+            self._handler(clock, owner, event=event, kind=kind); self._context(FIRST, HANDLER_SP, 0x214, owner)
             if cpu.reg(4) != 0x06004000: self._fail('firststatus base')
+            if kind=='mailbox-tx' and self._mailbox()._ready_first_proof() is not True:
+                self._fail('first mailbox status lacks its retained transport demand')
+            if kind=='mailbox-rx' and self._mailbox()._rx_first_proof() is not True:
+                self._fail('first RX status lacks an outstanding native A8 request')
+            if late:
+                if self._handoff_plan(clock)!=plan:self._fail('retained contender changed during native FIRST proof')
+                self._commit_contender(plan)
             self.handler = owner
             self.inputs = dict(power_done=False, first30=False, body_done=False, header=0, header_frame=None, last30=False, stamp=None)
             self.ack = dict(ticks=self.last_ticks, epoch=self.last_epoch); self.phase = 'ack-pending'
@@ -794,9 +835,13 @@ class Source0TimerIRQ:
         try:
             self._structure(); clock, _ = self._hardware(armed=self.phase != 'idle' or self.serviced+self.counter_serviced+self.mailbox_serviced+self.rx_serviced > 0)
             if (self.last_ticks > clock.last_ticks or self.last_epoch > clock.last_epoch
-                    or self.phase != 'idle' and (self.last_ticks,self.last_epoch) != (clock.last_ticks,clock.last_epoch)
-                    or self.phase == 'idle' and self._any_due()):
+                    or self.phase != 'idle' and (self.last_ticks,self.last_epoch) != (clock.last_ticks,clock.last_epoch)):
                 self._fail('unobserved active source0 clock epoch or queued due event')
+            if self.phase == 'idle' and self._any_due():
+                # A real final POLL may retire one owner while a previously
+                # latched peer still holds cause0 in the same CPU quantum.
+                # Validate that exact boundary without selecting or observing.
+                self._handoff_plan(clock)
             c = self.machine.context()
             if self.receipt is not None and self.receipt['generation'] == self._kind_generation(self.receipt['kind']):
                 r = self.receipt
