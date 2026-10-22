@@ -50,7 +50,8 @@ The larger port still targets native SIM-unavailable output and local SIM
 insertion. The [latest continuation](boot-progress-2026-10-23.md) clears the
 allocation-helper, F804 input and later address-field stops, then reaches a
 separate native timer-frame boundary. The [nested IRQ extension](nested-irq.md)
-passes that body/header path and reaches a returning command10 helper. Full regression
+passes that body/header path; the [command10 extension](power-command-pulse.md)
+then retires the nested mailbox ACK and reaches a separate Deadline latch limit. Full regression
 remains deferred at the user's request; focused changed-unit checks continue.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.

@@ -1829,6 +1829,14 @@
       "source": "nested-irq.md; source0-mailbox-availability.md; src/ot756/source0_timer.py; src/ot756/deadline_timer.py; src/ot756/dsp_mailbox.py; src/ot756/state.py; ignored native103-r2/104/105 and selected010..013 reports",
       "runtime_context": "Original ARM040..0A4 saves/increments; nested0C8 keeps the actual stack.103-r2 observes depth2, handlerSP3C294 and savedARMframe3C2A4..3C2D8 separately from root taskframe. Source0v9, Deadlinev3 and mailbox tail derive their own local offsets; savedr8 remains opaque return data. Depth1 shapes and prior20/9 complete identities remain exact, append only prior pair to21/10.104 passes native nested body/header then stops at original write-only10 helper;105 saves before that STRH.230 intended distinct focused cases pass across recorded revisions and fixture repairs.",
       "limitations": "Workspace bounds are conservative virtual validation policy, not physical RAM capacity. Active overlapping service leases remain diagnostic.104 has not completed this native service ACK/architectural return; controlled fragments are not full boot. Initial fixture failures, one missing-image-environment retry skips and changed-global-tree results retained. No No-SIM/Home/inserted-SIM/full-suite pass."
+    },
+    {
+      "claim": "Returning command10 helpers use a general write-only pulse while the complete known cold routine retains its status protocol",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; VIRTUAL_WRITE_ONLY_POLICY; CONTROLLED_NATIVE_FRAGMENTS_AND_ARCHIVES; NATIVE_SAVED_CONTINUATION",
+      "source": "power-command-pulse.md; src/ot756/power_command_pulse.py; tests/test_ot756_power_command_pulse.py; tests/test_ot756_power.py; ignored native105/106 and power10-repair-focused-20261023-014-r3",
+      "runtime_context": "Original B42944..62 acquires gate, stores10, delays40, releases gate, clears its own byte and returns0 as instructions. General10/20/40/80 sink supplies no return/status/state effect. Known cold42790..427B4 remains exclusive in dispatch and directwrite, including malformedadjacentPCs; typed transaction and activeowner conflicts preserved. Final93PASS on unchanged global/scoped source/test hashes; initialstaleMockprofile ERROR and adjacentColdPC failure retained and repaired without weakening oldnegatives. Native106 passeshelper and retires real nested mailboxACK5, then reaches separate pendingdeadline generation conflict.",
+      "limitations": "Command electrical role UNKNOWN; pulse observation remains virtual policy. Syntheticcold tests provide no battery/ADC coverage; no newprofile/statefields. Camera startup frame remains; No-SIM/Home/insertion and fullregression unverified."
     }
   ]
 }

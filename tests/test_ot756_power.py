@@ -5,6 +5,7 @@ import pytest
 
 from ot756.board import Board
 from ot756.firmware import IMAGE_SHA256
+from ot756.profile import OT756Profile
 from ot756.power import (BASE, STATUS, PREPARE_PC, STATUS_PC, OFF_PC,
                          ENTRY_LR, POLL_LR, PowerControl)
 from phoneemu.errors import Trap
@@ -23,6 +24,9 @@ def original_bytes():
 
 class PowerMachine:
     def __init__(self, original_bytes):
+        # This synthetic cold-power fixture has no ADC/factory image. The real
+        # Board now requires a profile; battery behavior is covered separately.
+        self.profile = OT756Profile(virtual_full_battery=False)
         self.firmware = SimpleNamespace(sha256=IMAGE_SHA256, data=original_bytes)
         self.ram = bytearray(0x60000)
         self.memory = SimpleNamespace(descriptors=[SimpleNamespace(

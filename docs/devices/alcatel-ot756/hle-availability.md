@@ -34,10 +34,11 @@ applications, manufacture a screen, bypass waits or insert native messages.
   callers. Readable stored configuration has virtual zero reset/readback;
   this says nothing about physical reset values or ready bits. The display
   pin `0x06008058` stays write-only. Clock set/clear commands record requests.
-- Write-only power-domain commands20/40/80 are available independently of
+- Write-only power-domain commands10/20/40/80 are available independently of
   callers. Their physical effects remain unknown. The original gate, wait,
   flag updates and returns execute; the endpoint supplies no completion, status
-  or guest-memory update. Actual cold, auxiliary and active source1 command
+  or guest-memory update. The known cold routine keeps its status-bearing
+  protocol, including malformed adjacent accesses. Actual cold, auxiliary and active source1 command
   ownership remains exclusive. See [power pulses](power-command-pulse.md).
 - The five channel parameter words provide caller-independent uint16 storage.
   Active initializer ownership stays exclusive, and conflicting pre-init values

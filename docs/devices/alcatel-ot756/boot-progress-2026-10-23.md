@@ -63,6 +63,10 @@ path.104 reaches a separate write-only command10 helper at03B4294E,71452Q.
 105 saves an unchanged pre-store checkpoint with the active nested owner.
 The extension's scoped selections provide230 distinct passing intended cases
 across recorded revisions and fixture repairs; full regression stays deferred.
+The [command10 extension](power-command-pulse.md) then passes that store and
+native helper.106 retires nested mailbox ACK5 and reaches71699Q, then stops
+because a second native Deadline program expires while an earlier event is
+latched.93 focused pulse/cold-power checks pass on the final repair tree.
 No-SIM is still unobserved.
 
 Run100's current checkpoint is
