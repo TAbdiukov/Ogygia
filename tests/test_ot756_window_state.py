@@ -57,10 +57,10 @@ def test_all_previous19_or8_complete_identities_are_exact_and_one_is_appended(av
     key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
               PRE_BATTERY[key],PREVIOUS_FULL[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-6]]==expected
-    assert len(variants)==(14 if available else 25)
-    assert variants[-6]==state._before_window_configuration(current)
-    assert {k for k in current if current[k]!=variants[-6][k]}=={'window_config_policy'}
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-7]]==expected
+    assert len(variants)==(15 if available else 26)
+    assert variants[-7]==state._before_window_configuration(current)
+    assert {k for k in current if current[k]!=variants[-7][k]}=={'window_config_policy'}
     for c in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(c)).hexdigest()))
 

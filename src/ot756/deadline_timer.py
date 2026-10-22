@@ -9,8 +9,9 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
+from .source1_geometry import fields as source1_fields, frame_sp, current_depth
 
-POLICY='ot756-owned-native-deadline18-absolute-frame-program-v4'
+POLICY='ot756-owned-native-deadline18-absolute-frame-program-v5'
 LOW,HIGH,CONFIG=0x06006014,0x06006018,0x0600604C
 WRITE_LOW,WRITE_HIGH=0x176BE,0x176C0
 SP,CALLER_LR,SAVED_LR=0x3C2C8,0x1765F,0x16EE3
@@ -105,9 +106,11 @@ class DeadlineTimerCounter18:
         # Neither its PUSH bytes nor an expired task/IRQ frame is reopened.
         fields=set(record)&FRAME_KEYS
         source=record.get('origin') if origin is None else origin
+        if source=='source1':
+            if fields not in (set(),{'irq_depth'}):self._fail('source1 updater geometry shape')
+            return frame_sp(self.machine.board.frame_clock,SP,record)
         if fields and (fields!=FRAME_KEYS or source!='source0'):
             self._fail('collector geometry belongs only to source0')
-        if source=='source1':return SP
         if source!='source0':self._fail('unknown18 geometry origin')
         if not fields:return COLLECTOR_SP  # Exact legacy scalar record schema.
         if (type(record['handler_sp']) is not int or type(record['irq_depth']) is not int
@@ -121,13 +124,14 @@ class DeadlineTimerCounter18:
 
     @staticmethod
     def _frame_fields(owner):
-        return ({key:owner[key] for key in FRAME_KEYS} if type(owner) is dict
+        return ({key:owner[key] for key in FRAME_KEYS if key in owner} if type(owner) is dict
                 and type(owner.get('irq_depth')) is int and owner['irq_depth']>1 else {})
 
     def _frame(self):
-        if not self._ram(SP,CAPTURE_SIZE):
+        sp=frame_sp(self.machine.board.frame_clock,SP)
+        if not self._ram(sp,CAPTURE_SIZE):
             self._fail('source1 six-word updater and parent helper frame extent')
-        frame=self.machine.read(SP,CAPTURE_SIZE)
+        frame=self.machine.read(sp,CAPTURE_SIZE)
         words=tuple(int.from_bytes(frame[i:i+4],'little') for i in range(0,CAPTURE_SIZE,4))
         if tuple(words[i] for i in (1,2,4,5,6,7))!=(
                 0x06004000,0x03166B1E,0x06002800,SAVED_LR,0x06002800,0x16E57):
@@ -198,12 +202,13 @@ class DeadlineTimerCounter18:
             if clock.handler is None or clock.phase not in ('ack-pending','ack-ready'):
                 self._fail('owned source1 handler required')
             clock._handler(clock.handler);self._frame()
-            if (m.read(0x03166B1E,2)!=b'\1\0' or c.reg(13)!=SP or c.reg(10)!=clock.handler['stack_base']
+            if (m.read(0x03166B1E,2)!=b'\1\0' or c.reg(13)!=frame_sp(clock,SP) or c.reg(10)!=clock.handler['stack_base']
+                    or not current_depth(clock)
                     or m.board.interrupts.depth!=1 or c.reg(6)!=0 or not m.board.interrupts.mask&2
                     or c.reg(5)!=1 or c.reg(7)!=0x06006000):self._fail('source1 updater gate/frame')
             expected_lr=(0x176B1 if kind and pc in (0x176BE,0x176C0) else CALLER_LR)
             if c.reg(14)!=expected_lr:self._fail('source1 native return')
-            owner=clock.handler['tcb'];frame=m.read(SP,CAPTURE_SIZE);origin='source1'
+            owner=clock.handler['tcb'];frame=m.read(frame_sp(clock,SP),CAPTURE_SIZE);origin='source1'
         else:
             from .source0_timer import Source0TimerIRQ
             peer=m.board.source0_timer
@@ -241,7 +246,7 @@ class DeadlineTimerCounter18:
 
     def _program(self,program,clock,max_generation=None):
         from .frame_clock import PERIOD
-        if (type(program) is not dict or set(program) not in (PROGRAM_KEYS,PROGRAM_KEYS|FRAME_KEYS)
+        if (type(program) is not dict or set(program) not in (PROGRAM_KEYS,PROGRAM_KEYS|FRAME_KEYS,PROGRAM_KEYS|{'irq_depth'})
                 or program.get('origin') not in ('source1','source0')
                 or any(not self._integer(program[k]) for k in PROGRAM_KEYS-{'origin'})):
             self._fail('typed active18 program')
@@ -284,7 +289,8 @@ class DeadlineTimerCounter18:
             self._fail('owned18 grid chronology')
         previous=None
         for sequence,r in enumerate(self.history,self.writes-len(self.history)+1):
-            if (type(r) is not dict or set(r) not in (RECORD_KEYS,RECORD_KEYS|{'program'},RECORD_KEYS|FRAME_KEYS,RECORD_KEYS|FRAME_KEYS|{'program'})
+            if (type(r) is not dict or set(r) not in (RECORD_KEYS,RECORD_KEYS|{'program'},RECORD_KEYS|FRAME_KEYS,RECORD_KEYS|FRAME_KEYS|{'program'},
+                    RECORD_KEYS|{'irq_depth'},RECORD_KEYS|{'irq_depth','program'})
                     or any(not self._integer(r[k]) for k in RECORD_KEYS) or r['sequence']!=sequence
                     or not 0<=r['low']<=0xFFFF or not 0<=r['high']<=0xFFFF
                     or not 0<r['generation']<=clock.generation or r['gate'] not in (0,1)
@@ -337,7 +343,7 @@ class DeadlineTimerCounter18:
 
     def _packet(self,p,clock):
         keys={'sequence','generation','tcb','sp','frame','controller','first_ticks','first_epoch','origin'}
-        if (type(p) is not dict or set(p) not in (keys,keys|FRAME_KEYS) or p.get('origin') not in ('source1','source0')
+        if (type(p) is not dict or set(p) not in (keys,keys|FRAME_KEYS,keys|{'irq_depth'}) or p.get('origin') not in ('source1','source0')
                 or any(not self._integer(p[k]) for k in keys-{'frame','controller','origin'})
                 or type(p['frame']) is not bytes or type(p['controller']) is not dict
                 or any(type(v) is not int for k,v in p['controller'].items() if k!='record')
@@ -348,7 +354,7 @@ class DeadlineTimerCounter18:
                 or not clock.arm['epoch']<=p['first_epoch']<=clock.last_epoch):self._fail('staged18 packet')
         pc=WRITE_HIGH if p['origin']=='source1' else 0x17630
         c,ctrl,origin,tcb,frame=self._origin(pc,HIGH)
-        fields=self._frame_fields(self.machine.board.source0_timer.handler) if origin=='source0' else {}
+        fields=self._frame_fields(self.machine.board.source0_timer.handler) if origin=='source0' else source1_fields(c.handler)
         if ((p['origin'],p['tcb'],p['sp'],p['frame'],p['controller'])!=(origin,tcb,self.machine.cpu.reg(13),frame,ctrl)
                 or p['sp']!=self._geometry(p) or self._frame_fields(p)!=fields):
             self._fail('staged18 source/frame/controller changed')
@@ -378,6 +384,7 @@ class DeadlineTimerCounter18:
             self.pending=dict(sequence=self.writes+1,generation=clock.generation,tcb=tcb,sp=self.machine.cpu.reg(13),
                 frame=frame,controller=ctrl,first_ticks=clock.last_ticks,first_epoch=clock.last_epoch,origin=origin)
             if origin=='source0':self.pending.update(self._frame_fields(self.machine.board.source0_timer.handler))
+            else:self.pending.update(source1_fields(clock.handler))
             self._trace('native_low_staged',value=value);return
         self._packet(self.pending,clock);p=self.pending
         record={k:p[k] for k in ('sequence','generation','tcb','sp','first_ticks','first_epoch')}
@@ -473,7 +480,8 @@ class DeadlineTimerCounter18:
                                 and 'program' in r
                             or 'program' not in r and (c.reg(0),c.reg(1))!=(0,0x8000)
                             or type(self.machine.board.interrupts.depth) is not int or self.machine.board.interrupts.depth!=r['gate']
-                            or origin=='source1' and ((c.reg(5),c.reg(6),c.reg(7))!=(1,0,0x06006000)
+                            or origin=='source1' and (not current_depth(self.machine.board.frame_clock,r)
+                                or (c.reg(5),c.reg(6),c.reg(7))!=(1,0,0x06006000)
                                 or c.reg(4)!=(p['node'] if p else RECORD_BASE+12*0xFF))):
                         self._fail('immediately retired18 native CPU/gate')
         except Trap as e:raise ValueError('Invalid OT756 owned deadline18 state') from e

@@ -315,7 +315,12 @@ def test_pair_arming_is_independent_of_whether_mailbox_clear_precedes_the_first_
     if mailbox_before_epoch: read_gate(machine); write_gate(machine)
     arm(machine)
     if not mailbox_before_epoch: read_gate(machine); write_gate(machine)
-    assert machine.board.interrupt_setup.configuration[0x06004008] == 0
+    setup = machine.board.interrupt_setup
+    # General demand storage is independent of the immutable setup-pair proof.
+    assert machine.board.dsp_mailbox.demand_word == 0
+    assert setup.configuration == {0x06006010: 0x60, 0x06004008: 1}
+    assert setup.mailbox_phase == 'idle'
+    assert setup.mailbox_owner is None and setup.mailbox_record is None
     assert component(machine).arm == {
         'retired_sp': SETUP_SP, 'control': 0x60, 'gate': 1, 'ticks': 1, 'epoch': 1}
     due(machine)
@@ -326,26 +331,35 @@ def test_pair_arming_is_independent_of_whether_mailbox_clear_precedes_the_first_
 def test_first_epoch_after_the_actual_mailbox_ldrh_arms_from_its_valid_pending_pair(controlled_library):
     machine = seed_mailbox_clock(controlled_library)
     assert component(machine).phase == 'unarmed'
-    # Original LDRH runs, then CPU.run's positive epoch sees the retired C8
-    # context. A direct unretired component-only C6 read is not substituted.
+    # Original LDRH retires before the positive epoch. The general demand
+    # read creates no lease and leaves the original completed setup pair intact.
     native_pending(machine)
     c = component(machine)
     assert machine.cpu.reg(15) == 0x03B726C8
-    assert machine.board.interrupt_setup.mailbox_phase == 'read'
+    setup = machine.board.interrupt_setup
+    assert setup.mailbox_phase == 'idle'
+    assert setup.mailbox_owner is None and setup.mailbox_record is None
+    assert setup.configuration == {0x06006010: 0x60, 0x06004008: 1}
+    assert machine.board.dsp_mailbox.demand_word is None
+    assert machine.cpu.reg(2) == 1
     assert c.phase == 'armed' and c.arm['gate'] == 1
     assert c.arm['ticks'] == c.last_ticks == machine.board.timers.elapsed_ticks
     assert c.arm['epoch'] == c.last_epoch == machine.board.timers.epochs
     c.validate_state()
 
 
-@pytest.mark.parametrize('changed', ('old-value', 'new-value', 'command-type'))
+@pytest.mark.parametrize('changed', ('control-value', 'gate-value', 'control-type'))
 def test_later_shared_control_does_not_launder_a_malformed_pair_witness(controlled_library, changed):
     machine = seed_mailbox_clock(controlled_library)
     read_gate(machine); write_gate(machine)
-    record = machine.board.interrupt_setup.mailbox_record
-    if changed == 'old-value': record['old'] = 0
-    elif changed == 'new-value': record['new'] = 1
-    else: record['command'] = float(record['command'])
+    setup = machine.board.interrupt_setup
+    assert machine.board.dsp_mailbox.demand_word == 0
+    assert setup.mailbox_phase == 'idle'
+    assert setup.mailbox_owner is None and setup.mailbox_record is None
+    # Demand storage cannot authorize a malformed original setup-pair witness.
+    if changed == 'control-value': setup.configuration[0x06006010] = 0x61
+    elif changed == 'gate-value': setup.configuration[0x06004008] = 0
+    else: setup.configuration[0x06006010] = float(0x60)
     machine.board.timers.advance(1); machine.board.free_counter_alarm.observe_epoch()
     before = protected(machine)
     with pytest.raises(Trap): component(machine).observe_epoch()

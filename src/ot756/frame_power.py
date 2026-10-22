@@ -10,8 +10,9 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
+from .source1_geometry import fields, keys as geometry_keys, frame_sp, same_owner, current_depth
 
-POLICY = 'ot756-source1-native-80-write-observation-v1'
+POLICY = 'ot756-source1-native-80-write-observation-v2'
 BASE, WRITE, POST = 0x06000800, 0x03B429EE, 0x03B429F0
 SP, LR, FLAG = 0x3C2D8, 0x16EEB, 0x03163E05
 GATE, SHADOW = 0x060028C0, 0x03166B1E
@@ -128,13 +129,14 @@ class Source1PowerCommand:
         from .platform_services import StartupSample
         c, cpu, b = self.machine.context(), self.machine.cpu, self.machine.board
         if (c['pc'] != pc or c['state'] != 'Thumb' or c['mode'] != 0x13
-                or c['sp'] != SP or c['lr'] != LR
+                or c['sp'] != frame_sp(clock,SP) or c['lr'] != LR or not current_depth(clock)
                 or cpu.reg(0) != 0x80 or cpu.reg(1) != BASE or cpu.reg(2) != 0x10
                 or cpu.reg(4) != GATE or cpu.reg(5) != SHADOW or cpu.reg(7) != 0x06002800
                 or cpu.reg(8) != 0x3C2FC or cpu.reg(10) != clock.handler['stack_base']
                 or type(b.interrupts.depth) is not int or b.interrupts.depth != 1):
             self._fail('native STRH/register/current-frame/gate1 context changed')
-        if (not clock._ram(SP, 16) or self.machine.read(SP, 16) !=
+        sp=frame_sp(clock,SP)
+        if (not clock._ram(sp, 16) or self.machine.read(sp, 16) !=
                 b''.join(value.to_bytes(4, 'little') for value in FRAME_WORDS)):
             self._fail('original command/helper saved words changed')
         if not clock._ram(FLAG, 1):
@@ -161,10 +163,11 @@ class Source1PowerCommand:
             self._fail('invalid scalar command journal structure')
         previous = None
         for index, record in enumerate(self.history):
-            if (type(record) is not dict or set(record) != RECORD_KEYS
+            if (type(record) is not dict or set(record) != geometry_keys(RECORD_KEYS,record)
                     or any(not self._int(value) for value in record.values())
                     or record['sequence'] != self.calls-len(self.history)+index+1
-                    or record['generation'] < record['sequence'] or record['sp'] != SP or record['lr'] != LR
+                    or record['generation'] < record['sequence']
+                    or record['sp'] != frame_sp(self.machine.board.frame_clock,SP,record) or record['lr'] != LR
                     or not 0x1A3C <= record['tcb'] < 0x26BC or (record['tcb']-0x1A3C) % 0x40
                     or not 0 < record['epoch'] <= record['ticks'] or record['value'] != 0x80
                     or not 0 <= record['flag_after'] <= 0xFF or record['flag_after'] & 0x10
@@ -199,8 +202,9 @@ class Source1PowerCommand:
         if self.receipt is not None and self.receipt['generation'] >= clock.generation:
             self._fail('original command already accepted in this source1 generation')
         record = dict(sequence=self.calls+1, generation=clock.generation,
-            tcb=clock.handler['tcb'], sp=SP, lr=LR,
-            ticks=clock.last_ticks, epoch=clock.last_epoch, value=0x80, flag_after=flag)
+            tcb=clock.handler['tcb'], sp=frame_sp(clock,SP), lr=LR,
+            ticks=clock.last_ticks, epoch=clock.last_epoch, value=0x80, flag_after=flag,
+            **fields(clock.handler))
         self.history.append(record); self.calls += 1; self.receipt = dict(record)
         self.machine.trace('source1_power_command', 'native_command80_accepted', **record)
 
@@ -223,7 +227,8 @@ class Source1PowerCommand:
                     clock = self._source()
                     self._context(clock, POST)
                     if (self.receipt['generation'] != clock.generation
-                            or self.receipt['tcb'] != clock.handler['tcb']):
+                            or self.receipt['tcb'] != clock.handler['tcb']
+                            or not same_owner(clock,SP,self.receipt)):
                         self._fail('native post-STRH receipt owner changed')
         except Trap as error:
             raise ValueError(str(error)) from error

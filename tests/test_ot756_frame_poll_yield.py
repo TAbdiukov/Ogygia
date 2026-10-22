@@ -26,6 +26,25 @@ def architecture(m):
     result['cp15']={name:m.uc.reg_read(UC_ARM_REG_CP_REG,reg) for name,reg in CP15.items()}
     return result
 
+def dormant_card_watermark(m):
+    """Only a pristine provider has no protocol entry receipt to preserve."""
+    from ot756.card_channel_transport import CardChannelTransport
+    t=m.board.card_channel_transport
+    return (type(t) is CardChannelTransport and t.machine is m
+        and t.bank is m.board.card_channel_config and t.bank.initialized is False
+        and t.bank.configuration=={} and t.powered is False and t.reset_phase=='off'
+        and t.irq_owned is False and t.pending is t.event is t.receipt is None
+        and t.tx==[] and t.tx_started is False
+        and (t.reset_generation,t.tx_generation,t.serviced)==(0,0,0)
+        and not t.card.rx and not t.card.header and not t.card.data and t.card.pending_data==0
+        and t.card.resets==t.card.transactions==0 and not t.card.read_files)
+
+
+def assert_actual_card_watermark(m):
+    assert dormant_card_watermark(m)
+    assert m.board.card_channel_transport.last_entry==m.instruction_entries
+
+
 def board_state(m):
     """All Board values/aliases, omitting only host state and named diagnostics."""
     seen={}
@@ -46,8 +65,10 @@ def board_state(m):
         omitted=(HOST_FIELDS|set(state_module.EXCLUDED.get(name,()))|{'machine'})\
             -set(state_module.INCLUDED.get(name,()))
         if name=='Board':omitted=omitted|{'transactions'}
-        return (name,index,tuple((k,visit(v,path+(k,))) for k,v in sorted(fields.items())
-            if k not in omitted and not callable(v)))
+        return (name,index,tuple((k,('actual-entry-offset',v-m.instruction_entries)
+            if name=='CardChannelTransport' and value is m.board.card_channel_transport
+                and k=='last_entry' and dormant_card_watermark(m) else visit(v,path+(k,)))
+            for k,v in sorted(fields.items()) if k not in omitted and not callable(v)))
     return visit(m.board)
 
 def guest_state(m):
@@ -92,6 +113,7 @@ def test_equal_q_preserves_architecture_all_storage_board_and_final_native_retur
     a,b=pair(clock,tmp_path);start=a.instruction_entries
     assert native_run(a,monkeypatch,q)=='budget_exhausted'
     assert b.run(1,quantum=q)=='budget_exhausted'
+    assert_actual_card_watermark(a);assert_actual_card_watermark(b)
     assert guest_state(a)==guest_state(b)
     assert a.quanta==b.quanta and a.requested_instructions==b.requested_instructions
     assert a.instruction_entries==start+q
@@ -222,3 +244,20 @@ def test_run_local_witness_is_excluded_unsaveable_and_always_cleared(clock,tmp_p
     assert m._frame_poll_run is None
     assert '_frame_poll_run' in state_module.EXCLUDED['OT756Machine']
     reset=m.reset();assert reset._frame_poll_run is None
+
+
+def test_powered_card_retains_fully_native_busy_poll_opportunities(clock):
+    from test_ot756_card_channel_transport import setup
+    # Actual absent-card controller initializer/reset, before source1 setup.
+    # No RX/TX event or instruction receipt is invented by this fixture.
+    setup(clock,inserted=False);m=fixed_point(clock)
+    assert m.board.card_channel_transport.powered
+    assert m.board.card_channel_transport.pending is m.board.card_channel_transport.event is None
+    before=guest_state(m),m.instruction_entries,m.last_instruction
+    with witness(m):assert m.board.frame_clock.poll_yield_boundary(POLL,2) is False
+    assert (guest_state(m),m.instruction_entries,m.last_instruction)==before
+    entry=m.instruction_entries
+    assert m.run(1,quantum=9)=='budget_exhausted'
+    assert m.instruction_entries==entry+9
+    assert m.board.card_channel_transport.last_entry==m.instruction_entries
+    assert m.board.frame_clock.phase=='ack-ready'

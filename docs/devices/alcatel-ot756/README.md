@@ -16,8 +16,9 @@ The original LCD output reads "SIM card is absent or cannot be read" in Russian.
 This passes the requested partial milestone; the whole run later stops at a
 separate timer-body check. Its [application-activity correction](source0-mailbox-availability.md#application-activity-does-not-authorize-timer-inputs)
 passes83 selected checks and lets116 run3000Q without a trap, retaining the
-same screen (whole result BUDGET_EXHAUSTED2). SIM insertion, Home and a fresh-reset reproduction
-remain unverified. See the [capture, checkpoint and exact scope](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
+same screen (whole result BUDGET_EXHAUSTED2). That absent-card run does not
+establish inserted startup, Home or a fresh-storage full boot. See the
+[capture, checkpoint and exact scope](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
 
 The [local test SIM](sim-card.md) adds a bounded virtual byte controller,
 `--sim`, insertion/ejection through host reset, and in-flight card save states.
@@ -28,6 +29,12 @@ Full inserted-card initialization and Home remain unverified.
 The later [bank0 timer](card-timer-bank.md) lets118 complete94 SIM commands and
 13 file reads before a separate nested source1 context guard. The camera-themed
 startup animation remains visible; full handset readiness and Home are unproved.
+The [Source1 frame extension](source1-nesting.md) then passes the legitimate
+nested interrupt.120 continues20000Q without a trap, reaching113 card commands,
+14 read file IDs and3246 completed NOR operations. Its whole result remains
+BUDGET_EXHAUSTED2 at125992Q; the camera frame is unchanged.277 selected current
+checks pass across the recorded first runs and affected-only repairs, plus
+five repeated rejection checks. Full regression remains deferred.
 
 Known HLE services now follow the [general availability rule](hle-availability.md):
 ordinary new callers use the understood service without application-specific

@@ -10,6 +10,11 @@ then lets118 execute94 native SIM commands and read13 files before a separate
 nested source1 context guard stops startup. Full handset readiness and Home
 remain unverified. The implementation below is a bounded **virtual
 policy**, not recovered electrical hardware or a radio service.
+The later [Source1 frame extension](source1-nesting.md) passes that guard;
+native120 runs20000Q without a trap and reaches113 commands,14 read file IDs,
+five SMS and five phonebook record reads. It ends BUDGET_EXHAUSTED2 at125992Q
+with the same camera animation frame. Card communication is proven; complete
+inserted startup and Home remain unverified.
 
 ## Bus and native ownership
 

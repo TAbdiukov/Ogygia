@@ -42,7 +42,7 @@ PREVIOUS_COMPLETE = {
 def previous_identity(m, manifest):
     legacy_projection(m,manifest)
     previous=state._before_nested_irq_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-5]
+    assert previous==state.configuration_variants(m)[-6]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 
@@ -53,10 +53,10 @@ def test_all_previous20_or9_complete_policies_and_order_are_exact(available,batt
     key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
               PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-5]]==expected
-    assert len(variants)==(14 if available else 25)
-    assert sha256(_json(variants[-5])).hexdigest()==PREVIOUS_COMPLETE[available,battery]
-    assert {k for k in current if current[k]!=variants[-5][k]}==set(state._NESTED_IRQ_CURRENT_POLICIES)
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-6]]==expected
+    assert len(variants)==(15 if available else 26)
+    assert sha256(_json(variants[-6])).hexdigest()==PREVIOUS_COMPLETE[available,battery]
+    assert {k for k in current if current[k]!=variants[-6][k]}==set(state._NESTED_IRQ_CURRENT_POLICIES)
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(previous)).hexdigest()))
 

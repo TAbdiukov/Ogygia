@@ -177,6 +177,17 @@ guest changes. Latest safe state is118p74 at105992Q. The linked timer contract
 records checkpoint/manifest hashes, exact reproduction and189 selected checks.
 Full regression remains deferred.
 
+The [Source1 frame extension](source1-nesting.md) then admits the proven depth2
+owner and its dependent helpers without a fixed SP catalogue. Native120 normally
+loads118p74 and retires generation2724's actual status1/8000 transaction. It runs
+all20000 continuation opportunities without a trap, ending125992Q/32266276
+instruction entries/5059 IRQ entries,113 card commands,14 read file IDs and3246
+completed NOR operations. The camera frame remains; Home is NOT_REACHED.
+Whole result BUDGET_EXHAUSTED2, no finalization errors. The linked guide records
+277 selected current passing cases across initial/repair runs, five repeated
+rejection checks, exact commands and latest120p20 identities. Full regression
+remains deferred.
+
 ## Earlier focused validation
 
 Commands use `.venv/Scripts/python.exe -m pytest -p no:faulthandler` with the

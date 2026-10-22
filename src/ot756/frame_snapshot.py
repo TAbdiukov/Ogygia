@@ -12,8 +12,9 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
+from .source1_geometry import fields, keys as geometry_keys, frame_sp, same_owner, current_depth
 
-POLICY = 'ot756-source1-native-latched-frame-number-297000-v1'
+POLICY = 'ot756-source1-native-latched-frame-number-297000-v2'
 BASE, HIGH, LOW = 0x06006000, 0x06006004, 0x06006000
 HIGH_PC, LOW_PC = 0x03B72062, 0x03B72064
 CALLER_LR, SP = 0x03B7887B, 0x3C2D8
@@ -95,7 +96,6 @@ class Source1FrameSnapshot:
         if (type(self.machine.profile.virtual_periodic_clock) is not bool
                 or self.machine.profile.virtual_periodic_clock is not True
                 or clock.phase not in ('ack-pending','ack-ready') or clock.handler is None
-                or clock.handler['sp']!=0x3C2E8
                 or not self._ram(FLAG,2)
                 or self.machine.read(FLAG,2)!=b'\x02\x00'
                 or self.machine.read(0x03166B1E,2)!=b'\x01\x00'):
@@ -103,9 +103,10 @@ class Source1FrameSnapshot:
         return clock
 
     def _frame(self):
-        if not self._ram(SP,16):
+        sp=frame_sp(self.machine.board.frame_clock,SP)
+        if not self._ram(sp,16):
             self._fail('source1 helper frame outside ordinary RAM')
-        frame=self.machine.read(SP,16)
+        frame=self.machine.read(sp,16)
         words=tuple(int.from_bytes(frame[i:i+4],'little') for i in range(0,16,4))
         if words!=FRAME_WORDS:
             self._fail(f'original source1 timestamp caller frame changed: {words}')
@@ -114,7 +115,8 @@ class Source1FrameSnapshot:
     def _context(self, pc, clock):
         c,cpu=self.machine.context(),self.machine.cpu
         if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13
-                or c['sp']!=SP or c['lr']!=CALLER_LR
+                or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR
+                or not current_depth(clock)
                 or cpu.reg(0)!=BASE or cpu.reg(4)!=FLAG
                 or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
                 or self.machine.board.interrupts.depth!=0):
@@ -124,9 +126,9 @@ class Source1FrameSnapshot:
         from .frame_clock import PERIOD
         keys={'sequence','generation','tcb','sp','frame','frame_count','frame_number',
               'high','sampled_ticks','sampled_epoch'}
-        if (type(packet) is not dict or set(packet)!=keys
+        if (type(packet) is not dict or set(packet)!=geometry_keys(keys,packet)
                 or any(not self._integer(packet[k]) for k in keys-{'frame'})
-                or packet['sequence']!=self.calls+1 or packet['sp']!=SP
+                or packet['sequence']!=self.calls+1 or not same_owner(clock,SP,packet)
                 or packet['generation']!=clock.generation or packet['tcb']!=clock.handler['tcb']
                 or not 0<packet['generation']<=packet['frame_count']<=clock.frames
                 or packet['frame_number']!=packet['frame_count']%MODULUS
@@ -158,8 +160,8 @@ class Source1FrameSnapshot:
         keys={'sequence','generation','tcb','sp','frame_count','frame_number','high','low',
               'sampled_ticks','sampled_epoch','completed_ticks','completed_epoch'}
         for index,r in enumerate(self.history,self.calls-len(self.history)+1):
-            if (type(r) is not dict or set(r)!=keys or any(not self._integer(v) for v in r.values())
-                    or r['sequence']!=index or r['sp']!=SP
+            if (type(r) is not dict or set(r)!=geometry_keys(keys,r) or any(not self._integer(v) for v in r.values())
+                    or r['sequence']!=index or r['sp']!=frame_sp(clock,SP,r)
                     or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
                     or not 0<r['generation']<=r['frame_count']
                     or r['frame_number']!=r['frame_count']%MODULUS
@@ -187,8 +189,9 @@ class Source1FrameSnapshot:
                 self._fail('high-half read repeats an unconsumed native snapshot')
             self._context(HIGH_PC,clock)
             packet=dict(sequence=self.calls+1,generation=clock.generation,tcb=clock.handler['tcb'],
-                sp=SP,frame=self._frame(),frame_count=clock.frames,frame_number=clock.frames%MODULUS,
-                high=(clock.frames%MODULUS)>>16,sampled_ticks=clock.last_ticks,sampled_epoch=clock.last_epoch)
+                sp=frame_sp(clock,SP),frame=self._frame(),frame_count=clock.frames,frame_number=clock.frames%MODULUS,
+                high=(clock.frames%MODULUS)>>16,sampled_ticks=clock.last_ticks,sampled_epoch=clock.last_epoch,
+                **fields(clock.handler))
             self._packet(packet,clock)
             self.pending=packet
             self._trace('high_half_latched',returned=packet['high'],frame_number=packet['frame_number'])

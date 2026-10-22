@@ -182,3 +182,8 @@ Trap remains, with no finalization errors. Ignored
 `native-source1-entry-119/source1-frame-probe.json` SHA256 is
 `5f4c945e8fd919c28840d0a7e834454350f38f00f5e08f166a2dd23c334ebfe4`.
 This identifies the next bounded context extension; it does not pass that guard.
+
+The later [Source1 family extension](source1-nesting.md) passes that actual
+depth2 status transaction in120 and continues20000Q without a trap. Native
+card commands and NOR compaction continue; the camera frame remains. Home is
+not reached, and whole120 is BUDGET_EXHAUSTED2 rather than a boot pass.

@@ -38,6 +38,14 @@ card IRQs return architecturally; the bank observer proves handler/common
 return entry but not outer exception completion. Whole118 FAIL1 at106738Q on
 the separate source1 FIRST16E3A/SP3C27C context guard. Camera animation remains;
 Home, native key admission and a fresh-storage full boot remain unverified.
+The [Source1 frame extension](source1-nesting.md) passes the actual depth2
+status/acknowledgment boundary.120 runs all20000 continuation opportunities
+without a trap, reaching125992Q/32266276 instruction entries/5059 IRQ entries,
+113 card commands,14 read file IDs and3246 completed NOR operations. Its whole
+result is BUDGET_EXHAUSTED2; the camera animation frame is unchanged.277 selected
+current checks pass across initial results and affected-only repairs; five
+existing negative archive cases also pass after the classifier fix. Native
+Home remains unverified, and full regression remains deferred.
 The earlier requested [regression closure](keypad-regression.md)
 records 12,678 passes, 5 stale-fixture failures and 34 skips, followed by all
 5 affected cases passing after fixture-only repairs. G1 still has no clean
@@ -66,11 +74,11 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice after the native startup animation.116 passes the later timer-body stop and retains that screen for3000Q without a trap, ending106699Q/42147520 instruction entries/2529 IRQs (BUDGET_EXHAUSTED2). Home, inserted-SIM behavior and fresh-reset reproduction remain unverified. |
+| M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice after the native startup animation.116 retains it for3000Q without a trap. Inserted-card120 passes the nested Source1 stop and continues20000Q without a trap, retaining the camera frame (BUDGET_EXHAUSTED2). Home and a fresh-storage full boot remain unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
-| M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states. Native118 passes ATR, executes94 commands and reads13 files through original routines and native IRQ/timer services, then stops at a separate nested source1 frame guard. Full handset readiness/Home, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |
+| M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states. Native120 passes the former nested frame stop and reaches113 commands and14 read file IDs through original routines and native IRQ/timer services. Full handset readiness/Home, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## General service availability

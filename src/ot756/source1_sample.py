@@ -8,8 +8,9 @@ from collections import deque
 from copy import deepcopy
 
 from phoneemu.errors import Trap
+from .source1_geometry import fields, keys as geometry_keys, frame_sp, same_owner, current_depth
 
-POLICY='ot756-source1-owned-positive-epoch-quiet-sample-v1'
+POLICY='ot756-source1-owned-positive-epoch-quiet-sample-v2'
 REQUEST,STATUS,WORD=0x06006048,0x06006028,0x8000
 START,POLL,CLEAR=0x03B72364,0x03B7236A,0x03B72374
 SP,OUTPUT,LR=0x3C2C0,0x3C2D0,0x03B72361
@@ -51,7 +52,8 @@ class Source1Sample:
 
     def owns_site(self,address):
         return (type(address) is int and address in (REQUEST,STATUS)
-                and (self.owner is not None or self.machine.cpu.reg(13)==SP
+                and (self.owner is not None or self.machine.board.frame_clock.handler is not None
+                    and self.machine.cpu.reg(13)==frame_sp(self.machine.board.frame_clock,SP)
                     and self.machine.cpu.reg(15) in (START,POLL,CLEAR)))
 
     def _code(self):
@@ -121,19 +123,21 @@ class Source1Sample:
 
     def _frame(self,clock):
         m=self.machine
-        if (not clock._ram(SP,0x28) or not clock._ram(MODE,2) or not clock._ram(SHADOW,2)
+        sp=frame_sp(clock,SP)
+        if (not clock._ram(sp,0x28) or not clock._ram(MODE,2) or not clock._ram(SHADOW,2)
                 or m.read(MODE,2)!=b'\1\0'
                 or m.read(SHADOW,2)!=b'\1\0'):
             self._fail('native mode1/cleared-pending0/shadow1 or ordinary low frame changed')
-        frame=m.read(SP,0x28)
+        frame=m.read(sp,0x28)
         if any(int.from_bytes(frame[o:o+4],'little')!=v for o,v in FRAME_WORDS.items()):
             self._fail('original sample/caller/source1 helper initialized frame')
         return frame
 
     def _context(self,clock,pc):
         cpu=self.machine.cpu
-        if (cpu.reg(15)!=pc or cpu.cpsr&0x3F!=0x33 or cpu.reg(13)!=SP or cpu.reg(14)!=LR
-                or cpu.reg(2)!=BASE or cpu.reg(4)!=OUTPUT or cpu.reg(7)!=IRQ_BASE
+        if (cpu.reg(15)!=pc or cpu.cpsr&0x3F!=0x33 or cpu.reg(13)!=frame_sp(clock,SP) or cpu.reg(14)!=LR
+                or cpu.reg(2)!=BASE or cpu.reg(4)!=frame_sp(clock,OUTPUT) or cpu.reg(7)!=IRQ_BASE
+                or not current_depth(clock)
                 or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
                 or self.machine.board.interrupts.depth!=1
                 or pc!=START and cpu.reg(5)!=BASE-0x20):
@@ -143,6 +147,7 @@ class Source1Sample:
         o=self.owner
         if (self.machine.board.interrupts.depth!=1
                 or o['generation']!=clock.generation or o['tcb']!=clock.handler['tcb']
+                or not same_owner(clock,SP,o)
                 or o['stack_base']!=clock.handler['stack_base'] or o['command']!=command
                 or o['started_ticks']<clock.handler['read_ticks']
                 or o['started_epoch']<clock.handler['read_epoch']
@@ -153,6 +158,8 @@ class Source1Sample:
         self.receipt=dict(entry=self.machine.instruction_entries,pc=pc,value=value,
             sequence=self.calls+(pc!=CLEAR),generation=clock.generation,
             tcb=clock.handler['tcb'],stack_base=clock.handler['stack_base'])
+        if fields(clock.handler):
+            self.receipt.update(sp=frame_sp(clock,SP),**fields(clock.handler))
 
     def write(self,address,width,value):
         if (type(address) is not int or address!=REQUEST or type(width) is not int or width!=2
@@ -165,9 +172,10 @@ class Source1Sample:
                     or self.history and clock.generation<=self.history[-1]['generation']):
                 self._fail('one request per distinct active source1 generation')
             frame=self._frame(clock)
-            self.owner=dict(sp=SP,frame=frame,generation=clock.generation,
+            self.owner=dict(sp=frame_sp(clock,SP),frame=frame,generation=clock.generation,
                 tcb=clock.handler['tcb'],stack_base=clock.handler['stack_base'],command=deepcopy(command),
-                started_ticks=clock.last_ticks,started_epoch=clock.last_epoch,ready_ticks=None,ready_epoch=None)
+                started_ticks=clock.last_ticks,started_epoch=clock.last_epoch,ready_ticks=None,ready_epoch=None,
+                **fields(clock.handler))
             self.pending=dict(due_ticks=clock.last_ticks+1)
             self.phase='pending';self.observed=False
         else:
@@ -176,10 +184,11 @@ class Source1Sample:
                 self._fail('clear requires the actually observed completed sample word')
             self._owner(clock,command);o=self.owner
             record=dict(sequence=self.calls+1,generation=o['generation'],tcb=o['tcb'],
-                stack_base=o['stack_base'],sp=SP,command_sequence=command['sequence'],
+                stack_base=o['stack_base'],sp=o['sp'],command_sequence=command['sequence'],
                 command_generation=command['generation'],started_ticks=o['started_ticks'],
                 started_epoch=o['started_epoch'],ready_ticks=o['ready_ticks'],ready_epoch=o['ready_epoch'],
-                cleared_ticks=clock.last_ticks,cleared_epoch=clock.last_epoch,word=WORD,type=0,payload=0)
+                cleared_ticks=clock.last_ticks,cleared_epoch=clock.last_epoch,word=WORD,type=0,payload=0,
+                **fields(o))
             self.calls+=1;self.history.append(record)
             self.owner=self.pending=None;self.phase='idle';self.observed=False
         self._record_receipt(pc,value,clock)
@@ -222,8 +231,9 @@ class Source1Sample:
             self._fail('typed protocol/history structure')
         previous=None
         for i,r in enumerate(self.history):
-            if (type(r) is not dict or set(r)!=RECORD_FIELDS or any(not integer(v) for v in r.values())
-                    or r['sequence']!=self.calls-len(self.history)+i+1 or r['sequence']>r['generation'] or r['sp']!=SP
+            if (type(r) is not dict or set(r)!=geometry_keys(RECORD_FIELDS,r) or any(not integer(v) for v in r.values())
+                    or r['sequence']!=self.calls-len(self.history)+i+1 or r['sequence']>r['generation']
+                    or r['sp']!=frame_sp(self.machine.board.frame_clock,SP,r)
                     or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
                     or not 1<=r['command_sequence']<=r['command_generation']<r['generation']
                     or not 0<r['stack_base']<=0xFFFFFFFF or r['stack_base']&3
@@ -238,12 +248,13 @@ class Source1Sample:
             previous=r
         if self.owner is not None:
             o=self.owner
-            if (type(o) is not dict or set(o)!=OWNER_FIELDS or o['sp']!=SP
+            if (type(o) is not dict or set(o)!=geometry_keys(OWNER_FIELDS,o)
+                    or o['sp']!=frame_sp(self.machine.board.frame_clock,SP,o)
                     or type(o['frame']) is not bytes or len(o['frame'])!=0x28
                     or any(not integer(o[k]) for k in ('generation','tcb','stack_base','started_ticks','started_epoch'))
                     or o['started_epoch']>o['started_ticks'] or o['started_ticks']>self.last_ticks
                     or o['started_epoch']>self.last_epoch or type(o['command']) is not dict
-                    or set(o['command'])!={'sequence','generation','tcb','sp','lr','ticks','epoch','value','flag_after'}
+                    or set(o['command'])!=geometry_keys({'sequence','generation','tcb','sp','lr','ticks','epoch','value','flag_after'},o['command'])
                     or any(not integer(v) for v in o['command'].values())
                     or (o['ready_ticks'] is None)!=(self.phase=='pending')
                     or (o['ready_epoch'] is None)!=(self.phase=='pending')
@@ -257,7 +268,8 @@ class Source1Sample:
                 self._fail('typed active sample lease/completion')
         r=self.receipt
         if (r is None)!=(self.calls==0 and self.owner is None):self._fail('receipt presence')
-        if r is not None and (type(r) is not dict or set(r)!=RECEIPT_FIELDS
+        receipt_keys=RECEIPT_FIELDS|({'sp','irq_depth'} if type(r) is dict and 'irq_depth' in r else set())
+        if r is not None and (type(r) is not dict or set(r)!=receipt_keys
                 or any(not integer(v) for v in r.values()) or not integer(self.machine.instruction_entries)
                 or r['entry']>self.machine.instruction_entries or r['pc'] not in (START,POLL,CLEAR)
                 or r['value'] not in ((1,) if r['pc']==START else (0,) if r['pc']==CLEAR else (0,WORD))
@@ -269,6 +281,8 @@ class Source1Sample:
             target=self.owner if self.owner is not None else self.history[-1]
             if any(r[k]!=target[k] for k in ('generation','tcb','stack_base')):
                 self._fail('receipt must refer to the current owned/retired generation')
+            if (fields(r)!=fields(target) or fields(r) and r['sp']!=target['sp']):
+                self._fail('receipt nested geometry differs from its owned/retired generation')
             if self.owner is not None and ((self.observed and (r['pc'],r['value'])!=(POLL,WORD))
                     or (r['pc'],r['value'])==(POLL,WORD) and (self.phase!='ready' or not self.observed)):
                 self._fail('observed readiness requires its actual status receipt')
@@ -297,8 +311,9 @@ class Source1Sample:
                         or pc in (POLL+6,CLEAR-2) and cpu.reg(3)!=(0x80000000 if cpu.reg(1) else 0)
                         or pc==CLEAR and cpu.reg(3)!=0):
                     self._fail('pending native sample/shift/branch register phase')
-                if (cpu.cpsr&0x3F!=0x33 or cpu.reg(13)!=SP or cpu.reg(14)!=LR
-                        or cpu.reg(2)!=BASE or cpu.reg(4)!=OUTPUT or cpu.reg(7)!=IRQ_BASE
+                if (cpu.cpsr&0x3F!=0x33 or cpu.reg(13)!=frame_sp(clock,SP) or cpu.reg(14)!=LR
+                        or cpu.reg(2)!=BASE or cpu.reg(4)!=frame_sp(clock,OUTPUT) or cpu.reg(7)!=IRQ_BASE
+                        or not current_depth(clock)
                         or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
                         or b.interrupts.depth!=1):self._fail('pending native CPU/gate ownership')
             elif self.calls:
@@ -317,8 +332,12 @@ class Source1Sample:
                 if pc==r['pc']:self._fail('direct host callback has not retired its native instruction')
                 if pc==r['pc']+2:
                     register=1 if r['pc']==POLL else 1 if r['pc']==START else 3
-                    if (m.cpu.cpsr&0x3F!=0x33 or m.cpu.reg(13)!=SP or m.cpu.reg(14)!=LR
-                            or m.cpu.reg(register)!=r['value'] or m.cpu.reg(4)!=OUTPUT
+                    clock=b.frame_clock
+                    if (clock.handler is None or clock.generation!=r['generation']
+                            or not same_owner(clock,SP,{**r,'sp':r.get('sp',SP)})
+                            or m.cpu.cpsr&0x3F!=0x33 or m.cpu.reg(13)!=frame_sp(clock,SP) or m.cpu.reg(14)!=LR
+                            or not current_depth(clock)
+                            or m.cpu.reg(register)!=r['value'] or m.cpu.reg(4)!=frame_sp(clock,OUTPUT)
                             or m.cpu.reg(10)!=r['stack_base'] or b.interrupts.depth!=1):
                         self._fail('post-MMIO native CPU receipt changed')
         except Trap as error:

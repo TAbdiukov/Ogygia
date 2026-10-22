@@ -799,7 +799,10 @@ class Source0TimerIRQ:
         if self.phase!='idle' and self.kind=='deadline18':
             p=self.counter_program
             fields={'generation','loaded','absolute_fn','native_frame','decrement','kind','origin','commit_frame','commit_ticks','commit_epoch','due_frame','due_ticks','arm_ticks','arm_epoch','node','index','tcb','sp','source1_generation'}
-            expected_fields = fields | GEOMETRY_FIELDS if type(p) is dict and GEOMETRY_FIELDS.intersection(p) else fields
+            if type(p) is dict and p.get('origin')=='source1':
+                expected_fields=fields|({'irq_depth'} if 'irq_depth' in p else set())
+            else:
+                expected_fields = fields | GEOMETRY_FIELDS if type(p) is dict and GEOMETRY_FIELDS.intersection(p) else fields
             if (type(p) is not dict or set(p)!=expected_fields or p.get('origin') not in ('source0','source1')
                     or any(not self._int(v) for k,v in p.items() if k!='origin')
                     or p['generation']!=self.counter_generation or not 0<=p['loaded']<=0x3FFFF
@@ -810,7 +813,11 @@ class Source0TimerIRQ:
                     or p['due_frame']%MODULUS!=p['absolute_fn'] or not 0<=p['due_frame']-p['commit_frame']<=0x3FFFF
                     or p['due_ticks']!=p['arm_ticks']+p['due_frame']*1024):
                 self._fail('typed immutable selected deadline program')
-            if GEOMETRY_FIELDS.intersection(p):
+            if p['origin']=='source1':
+                from .source1_geometry import frame_sp
+                if p['sp']!=frame_sp(self.machine.board.frame_clock,0x3C2C8,p):
+                    self._fail('selected deadline source1 provenance')
+            elif GEOMETRY_FIELDS.intersection(p):
                 if p['origin']!='source0' or p['sp']!=self._frame_sp(0x3C2B0,p):self._fail('selected deadline nested provenance')
 
         if self.receipt is not None and self.receipt['pc'] in (POLL,0x16DE2):

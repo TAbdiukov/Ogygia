@@ -20,11 +20,13 @@ from phoneemu.firmware import FirmwareImage
 from phoneemu.memory import MemoryRegion
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v1'
+POLICY = 'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v2'
 STATUS, SOURCE, OWNER, PERIOD = 0x06004010, 1, 'periodic-frame-clock', 1024
 FIRST, POLL = 0x16E3A, 0x16E5A
 POLL_LOOP = (POLL, POLL+2, POLL+4)
 HANDLER_SP, DISPATCH_RETURN, DISPATCH_R8 = 0x3C2E8, 0x214, 0x3C2FC
+IRQ_WORKSPACE_LOW = 0x3BEFC
+NESTED_HANDLER_FIELDS = frozenset(('irq_depth','irq_frame'))
 BOOTSTRAP_TCB, BOOTSTRAP_BASE, BOOTSTRAP_SIZE = 0x1A3C, 0x26CC, 0x400
 CODE_SPANS = (
     (0, 0xC00000, 0x4F4),                    # Original native vector/dispatcher.
@@ -202,44 +204,89 @@ class Source1PeriodicClock:
             self._fail('original interrupted stack extent changed')
         return kind,base,size
 
+    def _frame_sp(self,canonical_sp,owner=None):
+        """Pure offsets from a caller-validated active or retired IRQ owner."""
+        h=self.handler if owner is None else owner
+        if (type(h) is not dict or type(canonical_sp) is not int
+                or not HANDLER_SP-0x48<=canonical_sp<=HANDLER_SP+0x10
+                or type(h.get('sp')) is not int):
+            self._fail('invalid source1 native IRQ geometry owner')
+        sp=h['sp']
+        if 'irq_depth' not in h:
+            if sp!=HANDLER_SP:self._fail('legacy source1 frame is not canonical')
+        else:
+            depth=h['irq_depth']
+            if (type(depth) is not int or not 2<=depth<=255 or sp&3
+                    or not IRQ_WORKSPACE_LOW<=sp-0x48
+                    or not sp+0x10+(depth-1)*0x34<=DISPATCH_R8-4):
+                self._fail('nested source1 frame exceeds native IRQ workspace')
+        return sp+canonical_sp-HANDLER_SP
+
+    def _irq_frame(self,owner):
+        if 'irq_depth' not in owner:return
+        frame=owner.get('irq_frame');sp=self._frame_sp(HANDLER_SP,owner)
+        if type(frame) is not bytes or len(frame)!=0x34:
+            self._fail('nested source1 ARM frame shape')
+        cpsr=int.from_bytes(frame[:4],'little');pc=int.from_bytes(frame[0x30:0x34],'little')
+        size=2 if cpsr&0x20 else 4
+        if (cpsr&31!=0x13 or pc&(size-1)
+                or int.from_bytes(owner['frame'][:4],'little')!=0x2D35
+                or int.from_bytes(owner['frame'][4:8],'little')!=owner['irq_depth']-1
+                or not any(r.base<=pc and pc+size<=r.base+r.size and 'x' in r.permissions
+                           for r in self.machine.memory.descriptors)
+                or not self._ram(sp+0x10,0x34) or self.machine.read(sp+0x10,0x34)!=frame):
+            self._fail('nested source1 ARM return frame or prior depth changed')
+
     def _handler(self,owner):
-        keys=_HANDLER_FIELDS
+        nested=type(owner) is dict and bool(set(owner)&NESTED_HANDLER_FIELDS)
+        keys=_HANDLER_FIELDS|NESTED_HANDLER_FIELDS if nested else _HANDLER_FIELDS
+        sp=self._frame_sp(HANDLER_SP,owner)
         if (type(owner) is not dict or set(owner)!=keys
                 or any(type(owner[k]) is not int or owner[k]<0 for k in _HANDLER_INTEGERS)
                 or type(owner['stack_kind']) is not str or owner['stack_kind'] not in ('task','bootstrap')
-                or owner['generation']!=self.generation or owner['sp']!=HANDLER_SP
+                or owner['generation']!=self.generation
                 or type(owner['frame']) is not bytes or len(owner['frame'])!=16
                 or int.from_bytes(owner['frame'][12:16],'little')!=DISPATCH_RETURN
                 or type(owner['interrupted_frame']) is not bytes or len(owner['interrupted_frame'])!=0x34
                 or int.from_bytes(owner['interrupted_frame'][:4],'little')&31!=0x13
                 or (owner['stack_kind'],owner['stack_base'],owner['stack_size'])!=self._stack(owner['tcb'],owner['interrupted_sp'])
-                or not self._ram(HANDLER_SP,16) or self.machine.read(HANDLER_SP,16)!=owner['frame']
+                or not self._ram(sp,16) or self.machine.read(sp,16)!=owner['frame']
                 or self._word(0x3C3F8)!=owner['interrupted_sp']
-                or not self._ram(0x2D35,1) or self.machine.read(0x2D35,1)!=b'\x01'
+                or not self._ram(0x2D35,1)
+                or self.machine.read(0x2D35,1)[0]<owner.get('irq_depth',1)
                 or self._word(0x2D30)!=owner['tcb']
                 or self.machine.read(owner['interrupted_sp'],0x34)!=owner['interrupted_frame']
                 or not self.arm['ticks']+PERIOD<=owner['read_ticks']<=self.last_ticks
                 or not self.arm['epoch']<=owner['read_epoch']<=self.last_epoch
                 or owner['read_epoch']>owner['read_ticks']):
             self._fail('captured native source1 handler/interrupted frame changed')
+        self._irq_frame(owner)
 
     def _capture(self):
         tcb,interrupted=self._word(0x2D30),self._word(0x3C3F8)
         kind,base,size=self._stack(tcb,interrupted)
-        result=dict(generation=self.generation,sp=HANDLER_SP,frame=self.machine.read(HANDLER_SP,16),
+        if not self._ram(0x2D35,1):self._fail('native IRQ depth byte extent')
+        sp=self.machine.cpu.reg(13);depth=self.machine.read(0x2D35,1)[0]
+        extra={} if depth==1 else dict(irq_depth=depth)
+        geometry=dict(sp=sp,**extra)
+        self._frame_sp(HANDLER_SP,geometry)
+        if not self._ram(sp,0x44 if extra else 16):
+            self._fail('source1 PUSH/immediate ARM frame outside ordinary RAM')
+        if extra:extra['irq_frame']=self.machine.read(sp+0x10,0x34)
+        result=dict(generation=self.generation,sp=sp,frame=self.machine.read(sp,16),
                     tcb=tcb,stack_kind=kind,stack_base=base,stack_size=size,interrupted_sp=interrupted,
-                    interrupted_frame=self.machine.read(interrupted,0x34),read_ticks=self.last_ticks,read_epoch=self.last_epoch)
+                    interrupted_frame=self.machine.read(interrupted,0x34),read_ticks=self.last_ticks,read_epoch=self.last_epoch,**extra)
         self._handler(result)
         return result
 
-    def _context(self,owner=None):
+    def _context(self,owner,*,first=False):
         c,cpu=self.machine.context(),self.machine.cpu
-        first=owner is None
         if (c['state']!='Thumb' or c['mode']!=0x13 or c['pc']!=(FIRST if first else POLL)
-                or c['sp']!=HANDLER_SP or c['lr']!=(DISPATCH_RETURN if first else 0x16E5B)
+                or c['sp']!=self._frame_sp(HANDLER_SP,owner)
+                or c['lr']!=(DISPATCH_RETURN if first else 0x16E5B)
                 or cpu.reg(4)!=0x06004000 or cpu.reg(8)!=DISPATCH_R8
                 or self.machine.board.interrupts.depth!=0
-                or not self._ram(0x2D35,1) or self.machine.read(0x2D35,1)!=b'\x01'
+                or not self._ram(0x2D35,1) or self.machine.read(0x2D35,1)!=bytes((owner.get('irq_depth',1),))
                 or not first and (cpu.reg(5)!=0x03166B1E or self._word(0x2D30)!=owner['tcb']
                     or self.machine.read(0x03166B1E,2)!=b'\x01\x00')):
             self._fail('original native source1 first-read/poll context')
@@ -252,7 +299,7 @@ class Source1PeriodicClock:
         self._structure(); self._hardware(armed=True); self._code(); self._setup(); self._clock()
         if self.machine.context()['pc']==FIRST:
             if self.phase!='due': self._fail('first status needs one owned due generation')
-            self._context(); owner=self._capture()
+            owner=self._capture(); self._context(owner,first=True)
             self.handler=owner
             self.ack=dict(generation=self.generation,started_ticks=self.last_ticks,
                           started_epoch=self.last_epoch,due_ticks=self.last_ticks+1)
@@ -265,6 +312,7 @@ class Source1PeriodicClock:
         if self.phase!='ack-ready': self._fail('stale source1 poll phase')
         h=self.handler
         record={k:h[k] for k in ('generation','tcb','stack_kind','stack_base','stack_size','interrupted_sp','sp')}
+        if 'irq_depth' in h:record['irq_depth']=h['irq_depth']
         record.update(first_ticks=h['read_ticks'],first_epoch=h['read_epoch'],
                       retired_ticks=self.last_ticks,retired_epoch=self.last_epoch,status_first=1,status_final=0x8000)
         self.serviced+=1; self.history.append(record)
@@ -291,7 +339,7 @@ class Source1PeriodicClock:
         if (m.pending is not None or m.device_transaction is not None or m.halted is not None
                 or cpu.reg(15)!=address or cpu.reg(0)!=(1 if phase==1 else 0x10000)
                 or cpu.cpsr&0xE0000000 or cpu.cpsr&0x3F!=0x33
-                or cpu.reg(13)!=HANDLER_SP or cpu.reg(14)!=0x16E5B
+                or self.handler is None or cpu.reg(13)!=self._frame_sp(HANDLER_SP) or cpu.reg(14)!=0x16E5B
                 or cpu.reg(4)!=0x06004000 or cpu.reg(5)!=0x03166B1E
                 or cpu.reg(8)!=DISPATCH_R8 or type(q.depth) is not int or q.depth!=0
                 or type(q.fiq_selection) is not int or q.fiq_selection!=0
@@ -306,11 +354,33 @@ class Source1PeriodicClock:
             link=getattr(m.board,'external_link',None)
             if (type(link) is not ExternalLink or link.machine is not m
                     or type(link.pending) is not list or link.pending):return False
+        # SIM entry fences were added after this optimization. Preserve every
+        # native opportunity once its bank/wire has ever become active. Only
+        # the pristine dormant provider's actual-entry watermark can differ.
+        from .card_channel_transport import CardChannelTransport,FIELDS,CARD_FIELDS
+        from .card_channel_config import CardChannelConfig
+        from phoneemu.sim_card import SimCard
+        card=getattr(m.board,'card_channel_transport',None)
+        if (type(card) is not CardChannelTransport or set(vars(card))!=FIELDS
+                or card.machine is not m or type(card.bank) is not CardChannelConfig
+                or type(card.card) is not SimCard or set(vars(card.card))!=CARD_FIELDS
+                or card.bank is not getattr(m.board,'card_channel_config',None)
+                or getattr(card.bank,'initialized',None) is not False
+                or getattr(card.bank,'configuration',None)!={}
+                or card.powered or card.reset_phase!='off' or card.irq_owned
+                or card.pending is not None or card.event is not None or card.receipt is not None
+                or card.tx or card.tx_started or card.reset_generation or card.tx_generation or card.serviced
+                or card.card.rx or card.card.header or card.card.data or card.card.pending_data
+                or card.card.resets or card.card.transactions or card.card.read_files):
+            return False
+        try:card.validate_live()
+        except (Trap,ValueError):return False
         # Full existing dynamic/code/mapping/source proof, never a trust cache.
         self._structure();self._hardware(armed=True);self._code();self._setup();self._clock()
         if self.handler is None:self._fail('busy yield lost the active native handler')
         self._handler(self.handler)
         if (cpu.reg(10)!=self.handler['stack_base']
+                or self.machine.read(0x2D35,1)!=bytes((self.handler.get('irq_depth',1),))
                 or self.machine.read(0x03166B1E,2)!=b'\x01\x00'):
             return False
         return True
@@ -417,10 +487,11 @@ class Source1PeriodicClock:
                     and type(region.size) is int and type(region.permissions) is str
                     for region in descriptors) else None)
         for index,r in enumerate(self.history,self.serviced-len(self.history)+1):
-            if (type(r) is not dict or set(r)!=keys or type(r['stack_kind']) is not str
+            row_keys=keys|{'irq_depth'} if type(r) is dict and 'irq_depth' in r else keys
+            if (type(r) is not dict or set(r)!=row_keys or type(r['stack_kind']) is not str
                     or r['stack_kind'] not in ('task','bootstrap')
                     or any(type(r[k]) is not int or r[k]<0 for k in _HISTORY_INTEGERS)
-                    or r['generation']!=index or r['sp']!=HANDLER_SP
+                    or r['generation']!=index or r['sp']!=self._frame_sp(HANDLER_SP,r)
                     or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
                     or ((checked_extents is None or (r['stack_base'],r['stack_size']) not in checked_extents)
                         and not self._ram(r['stack_base'],r['stack_size']))
@@ -447,9 +518,10 @@ class Source1PeriodicClock:
                 # A known immediately-post-LDRH boundary has a precise result;
                 # arbitrary nested native work still has no current PC/SP rule.
                 if c['pc']==FIRST+2 and (c['state']!='Thumb' or c['mode']!=0x13
-                        or c['sp']!=HANDLER_SP or c['lr']!=DISPATCH_RETURN
+                        or c['sp']!=self._frame_sp(HANDLER_SP) or c['lr']!=DISPATCH_RETURN
                         or self.machine.cpu.reg(1)!=1 or self.machine.cpu.reg(4)!=0x06004000
-                        or self.machine.cpu.reg(8)!=DISPATCH_R8):
+                        or self.machine.cpu.reg(8)!=DISPATCH_R8
+                        or self.machine.read(0x2D35,1)!=bytes((self.handler.get('irq_depth',1),))):
                     self._fail('saved immediately-post-LDRH CPU context/result changed')
         except Trap as error:
             raise ValueError('Invalid OT756 source1 virtual clock state') from error

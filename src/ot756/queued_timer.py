@@ -11,8 +11,9 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
+from .source1_geometry import fields, keys as geometry_keys, frame_sp, same_owner, current_depth
 
-POLICY = 'ot756-source1-inclusive-framegrid-queued25-counter-v3'
+POLICY = 'ot756-source1-inclusive-framegrid-queued25-counter-v4'
 LOW, HIGH = 0x0600601C, 0x06006020
 WRITE_LOW, WRITE_HIGH = 0x1BD1E, 0x1BD20
 READ_LOW, READ_HIGH = 0x1BD24, 0x1BD26
@@ -146,12 +147,13 @@ class QueuedTimerCounter:
         return clock
 
     def _frame(self):
-        if not self._ram(SP,FRAME_SIZE+8):
+        sp=frame_sp(self.machine.board.frame_clock,SP)
+        if not self._ram(sp,FRAME_SIZE+8):
             self._fail('source1 programmer/helper frame extent')
-        frame=self.machine.read(SP,FRAME_SIZE)
+        frame=self.machine.read(sp,FRAME_SIZE)
         words=tuple(int.from_bytes(frame[i:i+4],'little') for i in range(0,16,4))
         if ((words[0],words[1],words[3])!=(0x06004000,0x03166B1E,CALLER_LR)
-                or self._word(SP+0x10)!=0x06002800 or self._word(SP+0x14)!=0x16E57):
+                or self._word(sp+0x10)!=0x06002800 or self._word(sp+0x14)!=0x16E57):
             self._fail('original source1 programmer/helper saved returns or words changed')
         return frame                  # Saved r6 is captured, not initialized by us.
 
@@ -174,7 +176,7 @@ class QueuedTimerCounter:
     def _context(self, pc, operation, clock):
         c,cpu=self.machine.context(),self.machine.cpu
         if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13
-                or c['sp']!=SP or c['lr']!=CALLER_LR
+                or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR or not current_depth(clock)
                 or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
                 or type(self.machine.board.interrupts.depth) is not int
                 or self.machine.board.interrupts.depth!=0
@@ -187,12 +189,12 @@ class QueuedTimerCounter:
     def _packet(self, packet, clock):
         from .frame_clock import PERIOD
         keys={'operation','write_sequence','generation','tcb','sp','frame','controller','first_ticks','first_epoch'}
-        if (type(packet) is not dict or set(packet)!=keys or type(packet['operation']) is not str
+        if (type(packet) is not dict or set(packet)!=geometry_keys(keys,packet) or type(packet['operation']) is not str
                 or packet['operation'] not in ('write','read')
                 or any(not self._integer(packet[k]) for k in keys-{'operation','frame','controller'})
                 or packet['write_sequence']!=self.writes+(packet['operation']=='write')
                 or packet['generation']!=clock.generation or packet['tcb']!=clock.handler['tcb']
-                or packet['sp']!=SP or type(packet['frame']) is not bytes or packet['frame']!=self._frame()
+                or not same_owner(clock,SP,packet) or type(packet['frame']) is not bytes or packet['frame']!=self._frame()
                 or type(packet['controller']) is not dict
                 or any(type(k) is not str or not self._integer(v) for k,v in packet['controller'].items())
                 or packet['controller']!=self._controller(packet['operation'])
@@ -206,15 +208,16 @@ class QueuedTimerCounter:
 
     def _new_packet(self, operation, clock):
         packet=dict(operation=operation,write_sequence=self.writes+(operation=='write'),
-            generation=clock.generation,tcb=clock.handler['tcb'],sp=SP,frame=self._frame(),
-            controller=self._controller(operation),first_ticks=clock.last_ticks,first_epoch=clock.last_epoch)
+            generation=clock.generation,tcb=clock.handler['tcb'],sp=frame_sp(clock,SP),frame=self._frame(),
+            controller=self._controller(operation),first_ticks=clock.last_ticks,first_epoch=clock.last_epoch,
+            **fields(clock.handler))
         self._packet(packet,clock)
         return packet
 
     def _legacy_record(self, record, clock):
         from .frame_clock import PERIOD
         keys=_LEGACY_RECORD_FIELDS
-        if (type(record) is not dict or set(record)!=keys or type(record['operation']) is not str
+        if (type(record) is not dict or set(record)!=geometry_keys(keys,record) or type(record['operation']) is not str
                 or record['operation'] not in ('write','read')
                 or type(record['first_epoch']) is not int or record['first_epoch']<0
                 or type(record['first_ticks']) is not int or record['first_ticks']<0
@@ -229,7 +232,7 @@ class QueuedTimerCounter:
                 or type(record['write_sequence']) is not int or record['write_sequence']<0
                 or not 0<record['sequence']<=self.writes+self.reads
                 or not 0<record['write_sequence']<=self.writes
-                or not 0<record['generation']<=clock.generation or record['sp']!=SP
+                or not 0<record['generation']<=clock.generation or record['sp']!=frame_sp(clock,SP,record)
                 or not 0x1A3C<=record['tcb']<0x26BC or (record['tcb']-0x1A3C)%0x40
                 or not 0<record['first_epoch']<=record['retired_epoch']<=clock.last_epoch
                 or not 0<record['first_ticks']<=record['retired_ticks']<=clock.last_ticks
@@ -283,6 +286,7 @@ class QueuedTimerCounter:
     def _retire(self, clock):
         p=self.pending
         record={k:p[k] for k in ('operation','write_sequence','generation','tcb','sp','first_ticks','first_epoch')}
+        record.update(fields(p))
         record.update(sequence=self.writes+self.reads+1,retired_ticks=clock.last_ticks,
                       retired_epoch=clock.last_epoch,low=0,high=0x8000)
         if p['operation']=='write':
@@ -347,12 +351,14 @@ class QueuedTimerCounter:
                 if (self.writes and c['pc']==WRITE_HIGH) or (self.reads and c['pc']==READ_HIGH):
                     self._fail('unretired host high callback cannot resume an already accepted half')
                 if self.writes and c['pc']==WRITE_HIGH+2:
-                    if (c['sp'],c['lr'])!=(SP,CALLER_LR) or tuple(self.machine.cpu.reg(i) for i in (0,1,2,3,4,5))!=(
-                            0x1FFFFFF,CONTROLLER,HIGH,0x06006000,0,0x8000):
+                    if (not current_depth(self.machine.board.frame_clock,self.completed)
+                            or (c['sp'],c['lr'])!=(frame_sp(self.machine.board.frame_clock,SP,self.completed),CALLER_LR) or tuple(self.machine.cpu.reg(i) for i in (0,1,2,3,4,5))!=(
+                            0x1FFFFFF,CONTROLLER,HIGH,0x06006000,0,0x8000)):
                         self._fail('immediately-post-high native store registers changed')
                 if self.reads and c['pc']==READ_HIGH+2:
-                    if (c['sp'],c['lr'])!=(SP,CALLER_LR) or tuple(self.machine.cpu.reg(i) for i in (0,1,2,3,4,5))!=(
-                            0,CONTROLLER,0x8000,0x06006000,0x06004000,0x03166B1E):
+                    if (not current_depth(self.machine.board.frame_clock,self.history[-1])
+                            or (c['sp'],c['lr'])!=(frame_sp(self.machine.board.frame_clock,SP,self.history[-1]),CALLER_LR) or tuple(self.machine.cpu.reg(i) for i in (0,1,2,3,4,5))!=(
+                            0,CONTROLLER,0x8000,0x06006000,0x06004000,0x03166B1E)):
                         self._fail('immediately-post-high native read result changed')
         except Trap as error:
             raise ValueError('Invalid OT756 known-disabled queued25 state') from error
@@ -372,7 +378,7 @@ class QueuedTimerCounter:
 
     def _program(self, p, clock):
         from .frame_clock import PERIOD
-        if (type(p) is not dict or set(p)!=PROGRAM_KEYS or any(type(v) is not int or v<0 for v in p.values())
+        if (type(p) is not dict or set(p)!=geometry_keys(PROGRAM_KEYS,p) or any(type(v) is not int or v<0 for v in p.values())
                 or not 0<p['generation']<=self.writes or not 0<=p['loaded']<=MAX_LOADED
                 or not 0<=p['prior_delta']<=MAX_LOADED+1 or p['loaded']!=max(p['prior_delta']-1,0)
                 or p['duration_frames']!=p['loaded']+1 or not 1<=p['duration_frames']<=0x2000000
@@ -384,7 +390,7 @@ class QueuedTimerCounter:
                 or p['commit_epoch']>p['commit_ticks']
                 or p['commit_frame']!=(p['commit_ticks']-p['arm_ticks'])//PERIOD
                 or not 0<p['source1_generation']<=p['commit_frame']
-                or p['sp']!=SP or not 0x1A3C<=p['tcb']<0x26BC or (p['tcb']-0x1A3C)%0x40
+                or p['sp']!=frame_sp(clock,SP,p) or not 0x1A3C<=p['tcb']<0x26BC or (p['tcb']-0x1A3C)%0x40
                 or not SLOT_BASE<=p['node']<SLOT_END or (p['node']-SLOT_BASE)%SLOT_SIZE
                 or not 0<=p['handle']<=0xFFFF or p['handle']&0xFF!=(p['node']-SLOT_BASE)//SLOT_SIZE):
             self._fail('invalid immutable active program provenance')
@@ -447,9 +453,9 @@ class QueuedTimerCounter:
             from .frame_clock import PERIOD
             keys=_ACTIVE_WRITE_FIELDS if r['operation']=='active-write' else _ACTIVE_READ_FIELDS
             integers=_ACTIVE_WRITE_INTEGERS if r['operation']=='active-write' else _ACTIVE_READ_INTEGERS
-            if (set(r)!=keys or any(type(r[k]) is not int or r[k]<0 for k in integers)
+            if (set(r)!=geometry_keys(keys,r) or any(type(r[k]) is not int or r[k]<0 for k in integers)
                     or not 0<r['sequence']<=self.writes+self.reads or not 0<r['write_sequence']<=self.writes
-                    or not 0<r['generation']<=clock.generation or r['sp']!=SP
+                    or not 0<r['generation']<=clock.generation or r['sp']!=frame_sp(clock,SP,r)
                     or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
                     or not 0<r['first_epoch']<=r['retired_epoch']<=clock.last_epoch
                     or not 0<r['first_ticks']<=r['retired_ticks']<=clock.last_ticks
@@ -463,6 +469,7 @@ class QueuedTimerCounter:
             if r['operation']=='active-write':
                 if ((r['low'],r['high'])!=(p['loaded']&0xFFFF,p['loaded']>>16)
                         or p['source1_generation']!=r['generation'] or p['tcb']!=r['tcb']
+                        or p['sp']!=r['sp'] or fields(p)!=fields(r)
                         or (p['commit_ticks'],p['commit_epoch'])!=(r['retired_ticks'],r['retired_epoch'])):
                     self._fail('active store journal differs from its commit')
             elif (r['sampled_frame']!=(r['first_ticks']-p['arm_ticks'])//PERIOD
@@ -530,7 +537,8 @@ class QueuedTimerCounter:
     def _active_context(self, pc, clock, owner):
         c,cpu=self.machine.context(),self.machine.cpu
         expected0=owner['head'] if pc in (ACTIVE_LOW,ACTIVE_LOW+2) else owner['loaded'] if pc==ACTIVE_LOW+4 else owner['loaded']>>16
-        if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13 or c['sp']!=SP or c['lr']!=CALLER_LR
+        if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13 or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR
+                or not current_depth(clock)
                 or tuple(cpu.reg(i) for i in (0,1,2,3,4,5))!=(expected0,owner['loaded'],HIGH,0x06006000,CONTROLLER,0x8000)
                 or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
                 or type(self.machine.board.interrupts.depth) is not int or self.machine.board.interrupts.depth!=0):
@@ -543,9 +551,9 @@ class QueuedTimerCounter:
             self._fail('invalid active packet operation')
         write=p['operation']=='active-write'
         keys=common|({'prior_delta'} if write else {'program','sampled_frame','sampled_word'})
-        if (set(p)!=keys or any(not self._integer(p[k]) for k in keys-{'operation','frame','controller','program'})
+        if (set(p)!=geometry_keys(keys,p) or any(not self._integer(p[k]) for k in keys-{'operation','frame','controller','program'})
                 or p['write_sequence']!=self.writes+write or p['generation']!=clock.generation
-                or p['tcb']!=clock.handler['tcb'] or p['sp']!=SP or type(p['frame']) is not bytes or p['frame']!=self._frame()
+                or p['tcb']!=clock.handler['tcb'] or not same_owner(clock,SP,p) or type(p['frame']) is not bytes or p['frame']!=self._frame()
                 or type(p['controller']) is not dict
                 or any(type(k) is not str or not self._integer(v) for k,v in p['controller'].items())
                 or not clock.handler['read_ticks']<=p['first_ticks']<=clock.last_ticks
@@ -575,8 +583,9 @@ class QueuedTimerCounter:
             self._fail('active bus value differs from full original source register')
         if address==LOW:
             if self.pending is not None: self._fail('active low repeats an unretired pair')
-            p=dict(operation='active-write',write_sequence=self.writes+1,generation=clock.generation,tcb=clock.handler['tcb'],sp=SP,
-                frame=self._frame(),controller=owner,prior_delta=self.machine.cpu.reg(6),first_ticks=clock.last_ticks,first_epoch=clock.last_epoch)
+            p=dict(operation='active-write',write_sequence=self.writes+1,generation=clock.generation,tcb=clock.handler['tcb'],sp=frame_sp(clock,SP),
+                frame=self._frame(),controller=owner,prior_delta=self.machine.cpu.reg(6),first_ticks=clock.last_ticks,first_epoch=clock.last_epoch,
+                **fields(clock.handler))
             self._active_packet(p,clock); self.pending=p; return
         self._active_packet(self.pending,clock)
         if self.pending['operation']!='active-write': self._fail('active high needs active low')
@@ -586,8 +595,9 @@ class QueuedTimerCounter:
             commit_ticks=clock.last_ticks,commit_epoch=clock.last_epoch,duration_frames=loaded+1,
             due_frame=frame+loaded+1,due_ticks=clock.arm['ticks']+(frame+loaded+1)*PERIOD,
             arm_ticks=clock.arm['ticks'],arm_epoch=clock.arm['epoch'],node=owner['head'],handle=owner['handle'],
-            tcb=p['tcb'],sp=SP,source1_generation=p['generation'])
+            tcb=p['tcb'],sp=p['sp'],source1_generation=p['generation'],**fields(p))
         record={k:p[k] for k in ('operation','write_sequence','generation','tcb','sp','first_ticks','first_epoch')}
+        record.update(fields(p))
         record.update(sequence=self.writes+self.reads+1,retired_ticks=clock.last_ticks,retired_epoch=clock.last_epoch,
                       low=loaded&0xFFFF,high=loaded>>16,program=deepcopy(program))
         self.writes+=1; self.history.append(record); self.completed=deepcopy(record); self.active=program; self.due=None; self.pending=None
@@ -595,7 +605,8 @@ class QueuedTimerCounter:
 
     def _read_active_context(self, pc, clock, low=0):
         c,cpu=self.machine.context(),self.machine.cpu
-        if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13 or c['sp']!=SP or c['lr']!=CALLER_LR
+        if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13 or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR
+                or not current_depth(clock)
                 or tuple(cpu.reg(i) for i in range(6))!=(low,CONTROLLER,HIGH,0x06006000,0x06004000,0x03166B1E)
                 or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
                 or type(self.machine.board.interrupts.depth) is not int or self.machine.board.interrupts.depth!=0):
@@ -609,14 +620,15 @@ class QueuedTimerCounter:
             self._read_active_context(READ_LOW,clock)
             if self.pending is not None: self._fail('active low read repeats a pair')
             word=max(0,self.active['due_frame']-clock.frames-1)
-            p=dict(operation='active-read',write_sequence=self.writes,generation=clock.generation,tcb=clock.handler['tcb'],sp=SP,
+            p=dict(operation='active-read',write_sequence=self.writes,generation=clock.generation,tcb=clock.handler['tcb'],sp=frame_sp(clock,SP),
                 frame=self._frame(),controller=dict(dirty=0),program=deepcopy(self.active),sampled_frame=clock.frames,
-                sampled_word=word,first_ticks=clock.last_ticks,first_epoch=clock.last_epoch)
+                sampled_word=word,first_ticks=clock.last_ticks,first_epoch=clock.last_epoch,**fields(clock.handler))
             self._active_packet(p,clock); self.pending=p; return word&0xFFFF
         self._active_packet(self.pending,clock)
         if self.pending['operation']!='active-read': self._fail('active high read needs active low')
         p=self.pending; self._read_active_context(READ_HIGH,clock,p['sampled_word']&0xFFFF)
         r={k:p[k] for k in ('operation','write_sequence','generation','tcb','sp','first_ticks','first_epoch','program','sampled_frame','sampled_word')}
+        r.update(fields(p))
         r.update(sequence=self.writes+self.reads+1,retired_ticks=clock.last_ticks,retired_epoch=clock.last_epoch,
                  low=p['sampled_word']&0xFFFF,high=p['sampled_word']>>16)
         self.reads+=1; self.history.append(r); self.pending=None
@@ -664,12 +676,15 @@ class QueuedTimerCounter:
                 if c['pc'] in (ACTIVE_HIGH,READ_HIGH): self._fail('unretired active high callback cannot resume')
                 if c['pc']==ACTIVE_HIGH+2:
                     loaded=self.active['loaded']
-                    if ((c['sp'],c['lr'])!=(SP,CALLER_LR) or tuple(self.machine.cpu.reg(i) for i in (0,1,2,3,4,5,6))!=(
+                    if (not current_depth(self.machine.board.frame_clock,self.completed)
+                            or (c['sp'],c['lr'])!=(frame_sp(self.machine.board.frame_clock,SP,self.completed),CALLER_LR) or tuple(self.machine.cpu.reg(i) for i in (0,1,2,3,4,5,6))!=(
                             loaded>>16,loaded,HIGH,0x06006000,CONTROLLER,0x8000,self.active['prior_delta'])):
                         self._fail('post-active-high store result changed')
                 if c['pc']==READ_HIGH+2:
                     r=self.history[-1]
-                    if r['operation']!='active-read' or self.machine.cpu.reg(0)!=r['low'] or self.machine.cpu.reg(2)!=r['high']:
+                    if (r['operation']!='active-read' or not current_depth(self.machine.board.frame_clock,r)
+                            or (c['sp'],c['lr'])!=(frame_sp(self.machine.board.frame_clock,SP,r),CALLER_LR)
+                            or self.machine.cpu.reg(0)!=r['low'] or self.machine.cpu.reg(2)!=r['high']):
                         self._fail('post-active-high read result changed')
         except Trap as error: raise ValueError('Invalid OT756 framegrid queued25 counter state') from error
 

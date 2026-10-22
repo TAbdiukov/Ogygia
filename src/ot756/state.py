@@ -172,6 +172,119 @@ def construct(machine):
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
 
 
+_SOURCE1_FAMILY_PREVIOUS_POLICIES = {
+    'frame_clock_policy':'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v1',
+    'frame_snapshot_policy':'ot756-source1-native-latched-frame-number-297000-v1',
+    'frame_power_policy':'ot756-source1-native-80-write-observation-v1',
+    'source1_sample_policy':'ot756-source1-owned-positive-epoch-quiet-sample-v1',
+    'deadline_timer_policy':'ot756-owned-native-deadline18-absolute-frame-program-v4',
+    'queued_timer_policy':'ot756-source1-inclusive-framegrid-queued25-counter-v3'}
+_SOURCE1_FAMILY_CURRENT_POLICIES = {
+    'frame_clock_policy':'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v2',
+    'frame_snapshot_policy':'ot756-source1-native-latched-frame-number-297000-v2',
+    'frame_power_policy':'ot756-source1-native-80-write-observation-v2',
+    'source1_sample_policy':'ot756-source1-owned-positive-epoch-quiet-sample-v2',
+    'deadline_timer_policy':'ot756-owned-native-deadline18-absolute-frame-program-v5',
+    'queued_timer_policy':'ot756-source1-inclusive-framegrid-queued25-counter-v4'}
+
+
+def _before_source1_family_configuration(config):
+    result=dict(config)
+    if all(result.get(k)==v for k,v in _SOURCE1_FAMILY_CURRENT_POLICIES.items()):
+        result.update(_SOURCE1_FAMILY_PREVIOUS_POLICIES)
+    return result
+
+
+def _source1_saved_geometry(manifest,*,old):
+    """An older complete policy cannot carry new nested Source1 provenance."""
+    if not old:return
+    graph=manifest.get('graph')
+    if (type(graph)is not dict or type(graph.get('nodes'))is not list
+            or any(type(n)is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 historical Source1 geometry graph')
+    nodes=graph['nodes']
+    def ref(value):
+        if (type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 historical Source1 reference')
+        return value['ref']
+    def obj(value,cls,path):
+        n=nodes[ref(value)]
+        if (set(n)!={'kind','cls','path','attrs'} or n['kind']!='object' or n['cls']!=cls
+                or n['path']!=path or type(n['attrs'])is not dict
+                or sum(x.get('cls')==cls for x in nodes)!=1):
+            raise ValueError('Invalid OT756 historical Source1 component')
+        return n['attrs']
+    def dictionary(value):
+        n=nodes[ref(value)]
+        if n.get('kind')!='dict' or type(n.get('items'))is not list:
+            raise ValueError('Invalid OT756 historical Source1 dictionary')
+        result={}
+        for pair in n['items']:
+            if (type(pair)is not list or len(pair)!=2 or type(pair[0])is not str or pair[0] in result):
+                raise ValueError('Invalid OT756 historical Source1 record keys')
+            result[pair[0]]=pair[1]
+        return result
+    def history(component):
+        n=nodes[ref(component.get('history'))]
+        if n.get('kind')!='deque' or type(n.get('items'))is not list:
+            raise ValueError('Invalid OT756 historical Source1 history')
+        return [dictionary(v) for v in n['items']]
+    def flat(row,sp):
+        if (set(row)&{'irq_depth','irq_frame','handler_sp'}
+                or type(row.get('sp'))is not int or row['sp']!=sp):
+            raise ValueError('Historical Source1 policy contains translated IRQ geometry')
+    root=obj(graph.get('root'),'ot756.machine.OT756Machine',[])
+    board=obj(root.get('board'),'ot756.board.Board',[['attr','board']])
+    def component(name,cls):return obj(board.get(name),cls,[['attr','board'],['attr',name]])
+    clock=component('frame_clock','ot756.frame_clock.Source1PeriodicClock')
+    handler_fields={'generation','sp','frame','tcb','stack_kind','stack_base','stack_size',
+        'interrupted_sp','interrupted_frame','read_ticks','read_epoch'}
+    history_fields={'generation','tcb','stack_kind','stack_base','stack_size','interrupted_sp','sp',
+        'first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'}
+    if clock.get('handler') is not None:
+        row=dictionary(clock['handler'])
+        if set(row)!=handler_fields:raise ValueError('Historical Source1 handler has new geometry fields')
+        flat(row,0x3C2E8)
+    for row in history(clock):
+        if set(row)!=history_fields:raise ValueError('Historical Source1 history has new geometry fields')
+        flat(row,0x3C2E8)
+    for name,cls,sp,fields in (
+            ('frame_snapshot','ot756.frame_snapshot.Source1FrameSnapshot',0x3C2D8,('pending',)),
+            ('frame_power','ot756.frame_power.Source1PowerCommand',0x3C2D8,('receipt',)),
+            ('source1_sample','ot756.source1_sample.Source1Sample',0x3C2C0,('owner',))):
+        part=component(name,cls)
+        for row in history(part):flat(row,sp)
+        for field in fields:
+            if part.get(field) is not None:
+                row=dictionary(part[field]);flat(row,sp)
+                if name=='source1_sample' and row.get('command') is not None:
+                    flat(dictionary(row['command']),0x3C2D8)
+        if name=='source1_sample' and part.get('receipt') is not None:
+            if set(dictionary(part['receipt']))&{'sp','irq_depth','irq_frame','handler_sp'}:
+                raise ValueError('Historical Source1 sample receipt has new geometry')
+    queued=component('queued_timer','ot756.queued_timer.QueuedTimerCounter')
+    rows=history(queued)
+    for field in ('pending','completed','active'):
+        if queued.get(field) is not None:rows.append(dictionary(queued[field]))
+    for row in rows:
+        flat(row,0x3C2D0)
+        if row.get('program') is not None:flat(dictionary(row['program']),0x3C2D0)
+    deadline=component('deadline_timer','ot756.deadline_timer.DeadlineTimerCounter18')
+    rows=history(deadline)
+    for field in ('pending','completed','active','counter_event'):
+        if deadline.get(field) is not None:rows.append(dictionary(deadline[field]))
+    for row in rows:
+        if row.get('origin')=='source1' or row.get('gate')==1:flat(row,0x3C2C8)
+        if row.get('program') is not None:
+            program=dictionary(row['program'])
+            if program.get('origin')=='source1':flat(program,0x3C2C8)
+    source0=component('source0_timer','ot756.source0_timer.Source0TimerIRQ')
+    if source0.get('counter_program') is not None:
+        program=dictionary(source0['counter_program'])
+        if program.get('origin')=='source1':flat(program,0x3C2C8)
+
+
 _BANK_TIMER_PREVIOUS_POLICY = 'ot756-keyed-service-explicit-epoch-bank-config-v1'
 _BANK_TIMER_CURRENT_POLICY = 'ot756-gated-bank0-downcounter-compare-v2'
 _BANK_TIMER_CLASS = 'ot756.timers.Timers'
@@ -182,7 +295,7 @@ _BANK_TIMER_FIELDS = _BANK_TIMER_OLD_FIELDS | {'bank_ticks','bank_status','bank_
 
 
 def _before_bank_timer_configuration(config):
-    result=dict(config)
+    result=_before_source1_family_configuration(config)
     if result.get('timer_policy')==_BANK_TIMER_CURRENT_POLICY:
         result['timer_policy']=_BANK_TIMER_PREVIOUS_POLICY
     return result
@@ -496,6 +609,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _source1_saved_geometry(manifest,old=any(matched.get(k)!=v for k,v in _SOURCE1_FAMILY_CURRENT_POLICIES.items()))
     _bank_timer_saved_schema(machine,manifest,old=matched.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY)
     _card_transport_saved_schema(machine,manifest,blobs,
         old=matched.get('card_channel_transport_policy')!=_SIM_POLICIES['card_channel_transport_policy'])
@@ -648,8 +762,14 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve the preceding 24/13 complete identities, then append once."""
+    """Preserve the preceding 25/14 complete identities, then append once."""
     current=configuration(machine)
+    if any(current.get(k)!=v for k,v in _SOURCE1_FAMILY_CURRENT_POLICIES.items()):return ()
+    previous=_before_source1_family_configuration(current)
+    return (*_bank_timer_configuration_variants(machine,previous),previous)
+
+
+def _bank_timer_configuration_variants(machine,current):
     if current.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY:return ()
     previous=_before_bank_timer_configuration(current)
     return (*_card_transport_configuration_variants(machine,previous),previous)
@@ -1734,9 +1854,11 @@ def _mailbox_prepare_schema(machine,manifest):
     pre_rx = all(matched.get(k) == v for k, v in _MAILBOX_CURRENT_POLICIES.items())
     # DSP schema is unchanged by the independent source0 ACK policy bump.
     pre_transport=matched.get('dsp_mailbox_policy')!=_MAILBOX_GENERIC_POLICIES['dsp_mailbox_policy']
-    # v7/v8 share the exact stable ACK scalar and active service grammar;
-    # accepting v7 does not derive, replace or reselect its saved event.
-    pre_queued_ack=not (matched.get('queued_timer_policy')==_QUEUED_ACK_CURRENT_POLICIES['queued_timer_policy']
+    # Source0 v7/v8/v9 and queued v3/v4 retain the same stable ACK scalar.
+    # The complete saved configuration has already matched an exact identity.
+    pre_queued_ack=not (matched.get('queued_timer_policy') in (
+            _QUEUED_ACK_CURRENT_POLICIES['queued_timer_policy'],
+            _SOURCE1_FAMILY_CURRENT_POLICIES['queued_timer_policy'])
         and matched.get('source0_timer_policy') in (_QUEUED_ACK_CURRENT_POLICIES['source0_timer_policy'],
                                                   _SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy'],
                                                   _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']))
