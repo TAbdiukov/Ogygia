@@ -1,0 +1,80 @@
+# Native boot continuation, 2026-10-23
+
+Original firmware now passes the missing allocation-helper and F804 input stops.
+Native098 draws the camera-themed beginning of the boot animation, identified
+by the user. No-SIM, Home and inserted-SIM startup have not yet been observed.
+Full regression remains deferred at the user's request.
+
+The external image is16MiB, SHA256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+This batch starts at repository46bcfac. Concurrent OT-715/shared changes are
+outside this batch. Runtime manifests retain global changed-tree results;
+scoped source/test hashes establish the selected checks' actual coverage.
+
+## Contracts and evidence
+
+- **CONFIRMED — binary/native continuation:** three specialized NOR consumers
+  still call `_table_allocation`, removed in an earlier change. The restored
+  verifier checks original pool geometry, live class/header/tag bounds and
+  ownership. It reads no payload or retired stack. Generic imports remain
+  independent of allocation metadata. Native098 passes the former37488Q stop.
+- **CONFIRMED — binary:** original03B5FC16..03B5FC80 derives0600F804 from its
+  literal input and requests one halfword through the copied move16 veneer.
+  **Virtual policy:** configured2564 is typed input; its physical role is UNKNOWN.
+  General callers need no PC/task catalog. Apply binds and checks one Board
+  halfword read before writing bounded RAM. Other MMIO imports remain rejected.
+- **CONFIRMED — controlled archives:** the complete v10/property-v1 identity
+  migrates without guest effects. Its preceding18/7 configuration identities
+  retain exact order/content; totals become19/8. Mixed policy pairs reject
+  before replacement-session construction.
+- **CONFIRMED — profiling/exact-state comparison:** repeated queued-record
+  validation dominates the measured500Q interval. An equivalent ordered scalar
+  predicate removes606672 generator admissions while retaining50556 validations.
+  All576 graph nodes and13 blobs, CPU banks, memory/NOR, journals, work and clocks
+  match exactly. Concurrent timings establish no elapsed/FPS improvement. Existing
+  LCD unchanged-cell and projection caching already apply; see [performance](performance.md).
+
+## Native runs and next boundary
+
+All runs use the reviewed ordinary saved-state runner, isolated outputs and
+the full-battery profile. They inherit original-reset execution; they are not
+new cold-reset acceptance runs. Raw budget2 is never a completed boot.
+
+| Run | Outcome | Observed boundary |
+| --- | --- | --- |
+|098|FAIL1|71115Q,16997310 instruction entries; F804 move16 rejected by the old source guard. Native GIF callbacks/render/cleanup execute; new camera animation frame.|
+|099|FAIL1|71350Q,17098606 entries; passes F804, then original STRH06004828=4000 at03BB90F6, index1.|
+|100|STOPPED0|Same71350Q, passive diagnostic stop before that original store; clean saved state, no CPU/RAM adjustment.|
+
+The next configuration is native0316979C with base4000/limit4780 and selector2.
+The actual writer's four pointer tables cover sixteen address halfwords plus
+CONTROL06004800 and ENABLE06004844. Physical engine identity, mapping effects,
+data movement and IRQ behavior are UNKNOWN. No new DMA completion or memory
+alias is justified. A general bounded storage contract is the next change.
+
+Run100's current checkpoint is
+`artifacts/devices/alcatel-ot756/native-dma-entry-100/pre-dma.ppst`, SHA256
+`2d1b0405d3723be04924719b9145a0d0a984b5cb1820e9ec5bf226e84bdede7a`;
+sidecar SHA256 `90e9ee6d3a21dbc674bf68ced908b3558009a6007b63eddebeabff8fa0892e24`.
+The historical filename is a diagnostic label, not proof of physical DMA.
+
+## Focused validation
+
+Commands use `.venv/Scripts/python.exe -m pytest -p no:faulthandler` with the
+external `OT756_FIRMWARE`. Exact argument arrays, scoped hashes, durations and
+original failures are retained in JSON/XML/log files under
+`artifacts/shared/ot756-port/`:
+
+| Report stem | Final selected outcome |
+| --- | --- |
+|table-allocation-repair-focused-20261023-001|98PASS/0FAIL/0ERROR/0SKIP|
+|f804-general-input-focused-20261023-001 and -001-r2|97 distinctPASS after one fixture-only repair; original96PASS/1FAIL retained|
+|f804-policy-state-focused-20261023-003|11PASS/0FAIL/0ERROR/0SKIP|
+|f804-legacy-catalog-focused-20261023-005|25PASS/0FAIL/0ERROR/0SKIP|
+|queued-scalar-focused-20261023-002|100PASS/0FAIL/0ERROR/0SKIP|
+
+The final XML union has331 distinct passing cases after the one fixture repair.
+These are selected changed-unit/native-fragment/archive checks. No full suite,
+old-device firmware run, No-SIM screen, physical key admission, gameplay or
+durable-settings milestone is claimed. SIM byte-transport investigation remains
+an isolated prototype until production ownership, state and native IRQ proof.

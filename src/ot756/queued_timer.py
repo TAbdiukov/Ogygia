@@ -216,7 +216,17 @@ class QueuedTimerCounter:
         keys=_LEGACY_RECORD_FIELDS
         if (type(record) is not dict or set(record)!=keys or type(record['operation']) is not str
                 or record['operation'] not in ('write','read')
-                or any(type(record[k]) is not int or record[k]<0 for k in _LEGACY_RECORD_INTEGERS)
+                or type(record['first_epoch']) is not int or record['first_epoch']<0
+                or type(record['first_ticks']) is not int or record['first_ticks']<0
+                or type(record['generation']) is not int or record['generation']<0
+                or type(record['high']) is not int or record['high']<0
+                or type(record['low']) is not int or record['low']<0
+                or type(record['retired_epoch']) is not int or record['retired_epoch']<0
+                or type(record['retired_ticks']) is not int or record['retired_ticks']<0
+                or type(record['sequence']) is not int or record['sequence']<0
+                or type(record['sp']) is not int or record['sp']<0
+                or type(record['tcb']) is not int or record['tcb']<0
+                or type(record['write_sequence']) is not int or record['write_sequence']<0
                 or not 0<record['sequence']<=self.writes+self.reads
                 or not 0<record['write_sequence']<=self.writes
                 or not 0<record['generation']<=clock.generation or record['sp']!=SP

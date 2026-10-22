@@ -32,7 +32,7 @@ PRIOR_CURRENT={'false':'4748026b6ee4e9b0fe0ccb66b482863ced1f280dd6381921f5ecf2ee
 
 def old_identity(m,manifest):
     config=before_gif_configuration(m)
-    assert config==state.configuration_variants(m)[-4]
+    assert config==state.configuration_variants(m)[-5]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
 
 
@@ -148,9 +148,9 @@ def test_complete_previous_catalog_is_byte_exact_and_only_one_core_is_appended(a
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     variants=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-3]]==[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key]]
-    assert len(variants)==(7 if available else 18)
-    assert all('gif_library_policy' not in c for c in variants[:-3])
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-4]]==[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key]]
+    assert len(variants)==(8 if available else 19)
+    assert all('gif_library_policy' not in c for c in variants[:-4])
     assert variants[-1]['gif_library_policy']==state.configuration(m)['gif_library_policy']
     identity=_identity(m,state)
     for candidate in variants:

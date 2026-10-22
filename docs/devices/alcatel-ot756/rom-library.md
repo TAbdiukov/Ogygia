@@ -2,7 +2,7 @@
 
 ## Current general ABI
 
-Policy `ot756-memory-imports-general-abi-v10` makes the three understood memory
+Policy `ot756-memory-imports-general-abi-v11` makes the three understood memory
 imports available in ordinary valid contexts. This is the default when
 `rom_library_hle=true`. Application names, task IDs, original caller lists,
 allocator metadata, hash state and fixed stack frames do not authorize a
@@ -31,17 +31,28 @@ Return-minus-four remains a journal diagnostic, not a caller or BL proof.
 
 Positive destinations require bounded writable ordinary RAM. Sources require
 bounded readable RAM/ROM, or the existing owned idle ARRAY NOR read endpoint.
-MMIO, extent wrap, copied instruction/vector destinations, modified live import
+The one understood MMIO source is move16 with source `0x0600F804` and count1,
+through the [typed property input](property-word.md). Preparation binds its
+uint16 value without a bus read. Apply re-proves the packet, performs exactly
+one original-width Board read, checks that value and then writes the destination.
+Other MMIO, extent wrap, copied instruction/vector destinations, modified live import
 code, foreign pending work and active device/NOR transactions remain rejected.
 Copied initialized data is ordinary mutable data, not an executable-code
 blacklist. Preparation is re-proved before any completion effect. NOR reads use
 committed ARRAY bytes and do not issue commands, acknowledge status or advance
 time. No unknown hardware reply or application result is supplied.
 
-The component and journal field shapes are unchanged. V10 validates generic
+The component and journal field shapes are unchanged. V11 validates generic
 scalar records without reopening retired callers, frames or allocator metadata;
 only explicitly declared old configuration identities may restore under the
-shared compatibility adapter.
+shared compatibility adapter. The previous complete v10/property-v1 identity
+is appended after the unchanged historical prefix; mixed pairs reject.
+
+The restored `_table_allocation` helper proves existing native pool leases for
+three specialized NOR consumers. Generic memory imports do not require it.
+It checks pool geometry, descriptors, counters, live headers/tags and ownership
+without reading allocation payloads or expired frames. See the
+[2026-10-23 continuation and focused validation](boot-progress-2026-10-23.md).
 
 `rom-general-abi-focused-20261021-001` ran 276 checks: **273 passed, three
 failed, zero errors/skips** (43 new general-ABI cases, 195 core and 38 bridge
@@ -71,7 +82,7 @@ checks, not No-SIM, SIM insertion or Home evidence. Full regression is deferred.
 
 The following sections preserve earlier caller-scoped contracts, failed/accepted
 native boundaries and validation reports. Their caller, allocation and zero-route
-restrictions are superseded by v10 above; their original instruction and archive
+restrictions are superseded by v11 above; their original instruction and archive
 observations remain historical evidence.
 
 

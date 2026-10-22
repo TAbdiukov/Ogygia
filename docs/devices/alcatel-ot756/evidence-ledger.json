@@ -1789,6 +1789,30 @@
       "source": "nor-property.md; src/ot756/nor_property.py; src/ot756/state.py; tests/test_ot756_nor_property_general.py; tests/test_ot756_nor_property_state.py; ignored native094 and focused046/047",
       "runtime_context": "OriginalD47E18 pushes24bytes, requestsB4D664 intoSP, then writes08 prefix/copies8bytes toR4+1 and returns1. NORv2 retains this known consumed extent and exact image/code/ThumbSVC/R0SP/mappedRW/disjointframe18+material9/no copiedcode overlap/canonicalidleNOR/protection guards. Task,TCB,R10,gate,R6 and sparse ancestor checks are removed. Same history schema validates retired scalar bounds only; allold16/5 identities remainNORv1, previouscompletecore appended17/6. Native094 services new SP3154A80/material30063FB, propertycalls3;04678PASS/047134PASS,212 distinct scoped checks, concurrentglobaltreechanges retained.",
       "limitations": "Only configured8bytes are supplied, virtual leaf return16 and preserved registers remain policy. Unconsumed querytail and physical chip identity UNKNOWN; unknown16byte consumers remain diagnostic.094 wholeFAIL1 at66330Q/18174275entries/1479IRQ on separateROMmove16 source0600F804. Battery warning remains; No-SIM/Home/insertion,100percentbattery andfullregression unverified."
+    },
+    {
+      "claim": "Native saved continuation draws the camera-themed start of the boot animation and passes the restored native pool-lease verifier",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; NATIVE_SAVED_CONTINUATION; CONTROLLED_NATIVE_FRAGMENTS",
+      "source": "boot-progress-2026-10-23.md; src/ot756/rom_library.py; tests/test_ot756_table_allocation.py; ignored native098",
+      "runtime_context": "Supported fd8c990a image; original callbacks, row consumers and cleanup run. User identifies camera frame as beginning of boot animation. Specialized NOR consumers retain bounded live pool/header/tag ownership checks; generic memory imports remain independent.",
+      "limitations": "Not No-SIM/Home, a completed animation, fresh cold boot or game acceptance. Original missing import bodies remain unbacked."
+    },
+    {
+      "claim": "The known F804 halfword input is generally available and supports one original-width move16 source transaction",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; VIRTUAL_TYPED_INPUT_POLICY; CONTROLLED_NATIVE_FRAGMENTS_AND_ARCHIVES; NATIVE_SAVED_CONTINUATION",
+      "source": "property-word.md; rom-library.md; boot-progress-2026-10-23.md; src/ot756/property_word.py; src/ot756/state.py",
+      "runtime_context": "Original03B5FC16..03B5FC80 derives0600F804 and calls copied10EA6 with count1. Configured2564 is bound without bus effects at prepare; apply re-proves and performs one typed Board read before RAM write. Previous complete v10/property-v1 identity appended after unchanged18/7 prefix; native099 passes oldstop.",
+      "limitations": "Physical purpose UNKNOWN; configured value and HLE return are virtual policy, not recovered status/readiness/random semantics. Other MMIO imports reject; no No-SIM or insertion proof."
+    },
+    {
+      "claim": "Queued-record scalar validation removes generator overhead while preserving exact saved guest and device state",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "HOST_PROFILE; FOCUSED_TESTS; MATCHED_NATIVE_SAVED_CONTINUATIONS",
+      "source": "performance.md; src/ot756/queued_timer.py; tests/test_ot756_queued_scalar_validation.py",
+      "runtime_context": "Same500Q input;50556 validations retained and606672 generator admissions removed. Exact576-node graph and13 blob comparison includes banked CPU/CP15, memory/NOR, journals, adapter state, work and clocks.",
+      "limitations": "Concurrent timing provides no elapsed-time or FPS improvement claim. No timer ratio, IRQ, HLE or device semantics changed; full regression deferred."
     }
   ]
 }

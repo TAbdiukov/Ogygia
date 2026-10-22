@@ -4,9 +4,10 @@
 
 The [virtual battery](battery.md) now reaches an original native report of
 **100% with normal voltage status** in saved-reset continuation097. Sampling,
-calibration, filtering and output stores execute as instructions. The user
-requested a stop at this boundary; no further No-SIM/SIM work runs in this
-chat. This does not establish a full-battery LCD icon or completed boot.
+calibration, filtering and output stores execute as instructions. Boot work
+has resumed toward No-SIM and SIM insertion. Native098 draws the camera-themed
+beginning of the startup animation, as identified by the user. This does not
+establish a full-battery LCD icon or completed boot.
 Focused checks and the preserved concurrent-tree result are recorded in the
 battery guide. Full regression remains deferred.
 
@@ -46,12 +47,13 @@ layout change. The
 12,678 passes, 5 stale-fixture failures and 34 skips, then all 5 affected cases
 passing after fixture-only repairs. No clean full-suite pass is claimed.
 The larger port still targets native SIM-unavailable output and local SIM
-insertion. This chat stops at the achieved battery100 boundary. Full regression
+insertion. The [latest continuation](boot-progress-2026-10-23.md) clears the
+allocation-helper and F804 input stops and reaches another register setup. Full regression
 remains deferred at the user's request; focused changed-unit checks continue.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.
 The logical projection uses documented virtual panel policy. Home, interactive
-menus, animation/gameplay and durable native settings remain unproved. A native
+menus, complete animation/gameplay and durable native settings remain unproved. A native
 No-SIM screen is an authorized partial criterion and has not yet been observed.
 The historical captures and exact validation scopes are in [status](status.md).
 

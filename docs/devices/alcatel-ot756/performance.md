@@ -374,3 +374,65 @@ enqueue, not a completed boot. It reaches37763Q/12622018 actual entries,
 with board time and requested work separately recorded in its model manifest.
 The LCD remains the startup logo, so no UI FPS measurement or new frame claim
 follows. Full regression remains deferred by the user.
+
+## Current timer-validation work (2026-10-23)
+
+A new run-only profile normally restores096p2 and completes500 ordinary
+opportunities. Loaded CPU and work match the source sidecar exactly. Work
+advances34992->35492Q, with500,000 requested instructions,65,376 instruction
+entries,16 IRQs and16,000 board ticks. Every run returns budget exhaustion;
+the outer exit1 preserves an unrelated concurrent global fingerprint change.
+All72 captured OT-756 runtime source hashes remain unchanged. The actually
+loaded ABI1 DLL has SHA256
+`09c9072133c811880cf77b8239d917430fff618e5a6c260a507b39978faf8b38`;
+its live-scalar, request-latch, committed-poll, fragment and passive-write
+extensions are available. Updated source alone is not evidence of a loaded
+native capability.
+
+Of14.0301 profiled run seconds, Source0 epoch observation accounts for4.5080
+cumulative seconds, queued-counter structure validation for3.7396 and frame
+structure validation for2.0883. These costs overlap. The queued path validates
+50,556 scalar records and its integer predicate records606,672 generator
+admissions in cProfile.
+There are only368 Board reads and no LCD writes in this window. It therefore
+supports reducing repeated Python validation work before prioritizing native
+DSP-read or LCD transport. The profile includes bounded host-only Board-read
+address/width counting, restored before normal checkpoint saves. It supplies
+no display-FPS or physical-clock result. The ignored review is
+`hle-investigation/performance-2026-10-23/current096p2-profile-review.json`,
+SHA256 `ea6c5f6fffb8e89f7abb29d6cd15849f8d4afe8479315f66f5288c223648ecd5`.
+
+The implemented queued-counter change expands the existing eleven exact-int,
+nonnegative checks into the same ordered short-circuit expression. Every field,
+lookup, scalar bound, full-history scan and failure remains checked; there is
+no retained trust cache, new state field or timing/policy change. Focused002
+passes100 checks:25 new original-updater/scalar cases and75 retained disabled,
+active, mixed-ACK and aged-ACK cases. All six scoped source/test hashes remain
+unchanged; the raw global changed-tree result remains recorded. The report is
+`artifacts/shared/ot756-port/queued-scalar-focused-20261023-002.json`, SHA256
+`ab1d382e882141a6882c90ab5e49af25672b69df6d0a74042858ae09eba6480a`.
+
+Two sequential profiled500Q normal continuations use the same imported model;
+the reference leg substitutes only the captured prior scalar-check function.
+Both retain all50,556 validations, while the expanded predicate removes the
+606,672 generator entries. Full576-node graphs, every CPU bank and CP15, CPU
+adapter state, all13 verified memory/blob members, NOR, journals, read counts,
+work and clocks agree exactly. No functional comparison field is removed.
+The profiled totals10.7693/14.0490 seconds were recorded during concurrent
+work and establish no elapsed-time improvement. The first postprocessing
+attempt used the wrong blob-length metadata key after both runs had completed;
+read-only ZIP analysis corrected it without rerunning or changing the guest.
+The paired review SHA256 is
+`fb63b592fac0f67bc95a67c23295d3c0d02391e9202d649a119755b972069aac`,
+under `host-performance-2026-10-23/queued-scalar-pair-096p2-001`.
+
+Shared live reads and mapped-fragment transport remain usable building blocks
+for a later OT-756-owned adapter, with ordered observations, revocation and fresh
+state-load bindings. Completed snapshot reads and low/high countdown pairs also
+own receipts and latching effects, which such an adapter must retain. The shared
+committed-zero wait does not directly match source1's busy value1; the existing
+three-instruction yield already handles that loop. The passive LCD journal
+currently supports byte stores, whereas this controller consumes halfword/word
+RGB565 or paired nine-bit traffic. OT-715's compiled LCD observer also owns a
+different controller and geometry. Those paths require model-specific proof
+and measurement before enabling them. Full regression remains deferred.

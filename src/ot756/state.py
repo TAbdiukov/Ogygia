@@ -159,9 +159,23 @@ def construct(machine):
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
 
 
+_F804_PREVIOUS_POLICIES = {'rom_library_policy': 'ot756-memory-imports-general-abi-v10',
+                            'property_word_policy': 'ot756-task1002-owned-f804-input-v1'}
+_F804_CURRENT_POLICIES = {'rom_library_policy': 'ot756-memory-imports-general-abi-v11',
+                           'property_word_policy': 'ot756-general-f804-halfword-input-v2'}
+
+
+def _before_f804_configuration(config):
+    """Project trusted current settings to the complete preceding service pair."""
+    result = dict(config)
+    if all(result.get(k) == v for k, v in _F804_CURRENT_POLICIES.items()):
+        result.update(_F804_PREVIOUS_POLICIES)
+    return result
+
+
 def _before_battery_configuration(config):
     """The complete old identity, including its omitted profile option."""
-    result=dict(config,profile=dict(config['profile']))
+    result=dict(_before_f804_configuration(config),profile=dict(config['profile']))
     result['profile'].pop('virtual_full_battery',None)
     result.pop('serial_adc_policy',None)
     result.pop('battery_factory_policy',None)
@@ -429,8 +443,17 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Admit exact historical compositions, without adding peripheral defaults."""
-    current=_before_battery_configuration(configuration(machine))
+    """Retain the exact historical prefix, then the one preceding full policy."""
+    current = configuration(machine)
+    if any(current.get(k) != v for k, v in _F804_CURRENT_POLICIES.items()):
+        return ()
+    previous = _before_f804_configuration(current)
+    return (*_before_f804_variants(machine, previous), previous)
+
+
+def _before_f804_variants(machine, config):
+    """Historical compositions, preserving their omitted battery defaults."""
+    current=_before_battery_configuration(config)
     previous_battery=dict(current)
     if current.get('nor_property_policy')!=_NOR_PROPERTY_GENERAL_POLICY:return ()
     # The service schema/effects are unchanged. Every previous complete

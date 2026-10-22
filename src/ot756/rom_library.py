@@ -11,7 +11,7 @@ from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from . import copied_data
 
-POLICY = 'ot756-memory-imports-general-abi-v10'
+POLICY = 'ot756-memory-imports-general-abi-v11'
 # Virtual source-read policy only: the missing imported instructions do not
 # establish physical NOR access widths. Byte reads preserve arbitrary extents
 # and every byte remains owned by NorFlash's ARRAY/transaction semantics.
@@ -147,6 +147,90 @@ class RomLibrary:
         if cached[3] is None:
             self.firmware = (*cached[:3], nor, nor._baseline, cached[5])
 
+    def _table_allocation(self, pointer, required, record, sp):
+        """Return a live native pool slot's capacity without reading its payload.
+
+        NOR/directory/hash consumers share this allocator, independently of the
+        general memory-import ABI. Caller/task registers are not permissions;
+        ``record`` and ``sp`` only describe storage that the slot cannot own.
+        """
+        if (type(self) is not RomLibrary or self.machine.rom_library is not self
+                or any(type(value) is not int or not 0 <= value < 1 << 32
+                       for value in (pointer, required, record, sp))):
+            self._fail('native pool owner or allocation arguments')
+        self._image()
+        # Original query/initializer and copied allocate/free establish exact
+        # slot geometry, descriptor counters and the header's live bit.
+        for address, size in ((0x03B7CE88, 0x58), (0x03B7CFE8, 0xE8),
+                              (0x1B4E8, 0xA4), (0x1B5A0, 0x98),
+                              (0x03B83E90, 0xBC)):
+            self._original(address, size)
+        image = self.machine.firmware.data
+        profile = image[0xB83F1C:0xB83F3C]
+        classes = profile[2]
+        pool = int.from_bytes(profile[0x14:0x18], 'little')
+        end = pool + int.from_bytes(profile[0x18:0x1C], 'little')
+        capacities = int.from_bytes(profile[8:12], 'little') - 0x03000000
+        quantities = int.from_bytes(profile[12:16], 'little') - 0x03000000
+        if (classes != 28 or pool != 0x03002324 or end != 0x0312EEA8
+                or not 0 <= capacities < capacities+4*classes <= len(image)
+                or not 0 <= quantities < quantities+classes <= len(image)):
+            self._fail('native pool immutable geometry')
+        cursor, selected = pool + classes*0x14, None
+        for index in range(classes):
+            capacity = int.from_bytes(image[capacities+4*index:capacities+4*index+4], 'little')
+            quantity = image[quantities+index]
+            if capacity <= 0 or capacity & 3 or not quantity:
+                self._fail('native pool immutable class geometry')
+            first, last = cursor+4, cursor+quantity*(capacity+4)
+            if first <= pointer < last and (pointer-first) % (capacity+4) == 0:
+                selected = index, capacity, quantity, (pointer-first)//(capacity+4)
+            cursor = last
+        if selected is None or cursor+4 != end:
+            self._fail('native pool allocation slot')
+        index, capacity, quantity, slot = selected
+        if required > capacity:
+            self._fail('native pool allocation capacity')
+        # Reject aliases before reading metadata. Include both boundary tags;
+        # the trailer is the next slot's header, whose live bit is independent.
+        from .machine import COPY_RANGES
+        self._ram(record, 6, 'native pool consumer record')
+        self._ram(sp, 0x28, 'native pool consumer frame')
+        first, last = pointer-4, pointer+capacity+4
+        exclusions = [(record, record+6), (sp, sp+0x28)]
+        exclusions += [(start, start+size) for start, _, size in COPY_RANGES]
+        if any(first < limit and base < last for base, limit in exclusions):
+            self._fail('native pool allocation overlaps live record/frame/code')
+        descriptor = pool+index*0x14
+
+        def read(address, size, purpose):
+            self._ram(address, size, purpose)
+            self._mapped(address, size, 'r', purpose)
+            return self.machine.read(address, size)
+
+        self._ram(first, capacity+8, 'native pool allocation')
+        self._mapped(first, capacity+8, 'r', 'native pool allocation')
+        bounds = read(0x03169D98, 8, 'native pool bounds')
+        owner = read(0x03169DA0+index*4, 4, 'native pool class owner')
+        actual = read(descriptor, 0x14, 'native pool descriptor')
+        header = read(first, 4, 'native pool allocated header')
+        trailer = read(pointer+capacity, 4, 'native pool adjacent header')
+        next_index = index if slot+1 < quantity else index+1
+        tag = (index ^ 0x3BAA) & 0xFFFE
+        if (bounds != pool.to_bytes(4, 'little')+end.to_bytes(4, 'little')
+                or int.from_bytes(owner, 'little') != descriptor
+                or actual[0] != quantity or not 1 <= actual[1] <= actual[2] <= quantity
+                or int.from_bytes(actual[8:12], 'little') != capacity
+                or int.from_bytes(actual[16:20], 'little') != 0x03B83F1C
+                or int.from_bytes(header[:2], 'little') != tag | 1
+                or int.from_bytes(header[2:], 'little') != index
+                or int.from_bytes(trailer[:2], 'little') & 0xFFFE
+                    != (next_index ^ 0x3BAA) & 0xFFFE
+                or int.from_bytes(trailer[2:], 'little') != next_index):
+            self._fail('native pool allocation ownership')
+        return capacity
+
+
     def _mapped(self,address,size,permission,purpose):
         if not any(region.base<=address and address+size<=region.base+region.size
                    and permission in region.permissions for region in self.machine.memory.descriptors):
@@ -158,6 +242,17 @@ class RomLibrary:
                     ((0,LOW_RAM_END),(0x03000000,MAIN_RAM_END)))
                 or address+size>1<<32):self._fail('source outside bounded ordinary RAM')
         self._mapped(address,size,'r','source')
+
+    def _property_source(self, source, operation, count):
+        """Preflight the sole understood MMIO source without a bus read."""
+        from .property_word import ADDRESS, PropertyWordInput
+        endpoint = getattr(self.machine.board, 'property_word', None)
+        if (source != ADDRESS or operation != 'move16' or count != 1
+                or type(endpoint) is not PropertyWordInput or endpoint.machine is not self.machine):
+            self._fail('MMIO copy source requires the owned F804 halfword input')
+        # Endpoint.read is idempotent and does not record a Board transaction.
+        # Bind its configured value so a profile change cannot alter completion.
+        return endpoint.read(ADDRESS, 2)
 
     def _return(self,lr):
         pc=lr&~1;size=2 if lr&1 else 4
@@ -192,6 +287,7 @@ class RomLibrary:
         if any(sp-4<a+n and a<sp for a,_,n in instructions):self._fail('stack overlaps copied instructions')
         destination,source,count=(cpu.reg(n) for n in range(3))
         size=count*(2 if operation=='move16' else 1)
+        input_word = None
         if size>=1<<32:self._fail('memory-operation extent overflow')
         if size:
             self._ram(destination,size,'destination')
@@ -201,19 +297,28 @@ class RomLibrary:
             # LR directly and never treats that buffer as a hidden return slot.
             if operation!='fill8':
                 from .flash import BASE as NOR_BASE,BANK_SIZE
-                if NOR_BASE<=source<NOR_BASE+BANK_SIZE:self._nor(source,size)
+                from .property_word import ADDRESS as PROPERTY_ADDRESS
+                if source == PROPERTY_ADDRESS:
+                    input_word = self._property_source(source, operation, count)
+                elif NOR_BASE<=source<NOR_BASE+BANK_SIZE:self._nor(source,size)
                 elif ROM_BASE<=source and source+size<=ROM_BASE+ROM_SIZE:
                     self._mapped(source,size,'r','ROM source')
                 else:self._ram_source(source,size)
                 if operation=='move16' and (destination|source)&1:self._fail('halfword copy alignment')
         # Zero length is a pure ABI return: no source or destination access.
-        return dict(cpu=cpu.snapshot(),address=address,operation=operation,destination=destination,
-                    source=source,count=count,size=size,caller=caller)
+        prepared = dict(cpu=cpu.snapshot(),address=address,operation=operation,destination=destination,
+                        source=source,count=count,size=size,caller=caller)
+        if input_word is not None:
+            prepared['input_word'] = input_word
+        return prepared
 
     def apply(self, prepared):
         machine = self.machine
         # Nothing mutates guest state until every context and extent guard passes.
-        if (type(prepared) is not dict or set(prepared)!={'cpu','address','operation','destination','source','count','size','caller'}
+        fields = {'cpu','address','operation','destination','source','count','size','caller'}
+        if (type(prepared) is not dict or set(prepared) not in (fields, fields|{'input_word'})
+                or 'input_word' in prepared and (type(prepared['input_word']) is not int
+                                                or not 0 <= prepared['input_word'] <= 0xFFFF)
                 or machine.cpu.snapshot() != prepared.get('cpu')):
             self._fail('CPU changed before import completion')
         if self.prepare(prepared['address'], 2) != prepared:
@@ -223,6 +328,13 @@ class RomLibrary:
         if size:
             if prepared['operation'] == 'fill8':
                 data = bytes([source & 0xFF]) * size
+            elif 'input_word' in prepared:
+                # The full preflight above has re-proved the owner, width and
+                # value. Perform exactly one modeled bus read at completion.
+                word = machine.board.read(source, 2)
+                if type(word) is not int or word != prepared['input_word']:
+                    self._fail('property input changed during import completion')
+                data = word.to_bytes(2, 'little')
             elif NOR_BASE <= source < NOR_BASE + BANK_SIZE:
                 # Never use the CPU's host-side raw MMIO backing for array data.
                 # The source is a read-only service transaction; it cannot change
@@ -239,7 +351,7 @@ class RomLibrary:
         machine.cpu.return_call(0)
         self.calls += 1
         self.bytes_written += size
-        record = {key: value for key, value in prepared.items() if key not in ('cpu', 'address')}
+        record = {key: value for key, value in prepared.items() if key not in ('cpu', 'address', 'input_word')}
         record.update(return_address=machine.cpu.reg(15), status=0)
         self.history.append(record)
         machine.trace('rom_hle', 'memory_import', policy=POLICY, **record)

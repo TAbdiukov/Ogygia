@@ -18,6 +18,9 @@ applications, manufacture a screen, bypass waits or insert native messages.
   read-only RAM sources, copied DATA, overlapping copy buffers, stack buffers,
   zero lengths, wide fill arguments and architectural ARM/Thumb returns no
   longer require an application-specific fixture or original BL allowlist.
+- The typed halfword at `0x0600F804` is available to ordinary callers and to
+  the established move16/count1 import source. Its configured value is virtual
+  input policy, not a ready/status/random value. Other MMIO sources reject.
 - The passive frame fields at `0x06006030`, `0x06006038` and `0x06006040` use
   the existing coherent board frame clock for any caller. Before arming they
   expose frozen zero as virtual reset policy. Reading them never arms a clock,

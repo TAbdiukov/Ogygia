@@ -1,6 +1,6 @@
 """Controlled F804 fixtures, separate from reset and physical hardware evidence.
 
-The optional word, native1002 owner and caller ancestry are synthetic.
+The optional word and historical native1002 fixture prerequisites are synthetic.
 The bounded original fragment stops before allocation/correction/hash work.
 """
 from copy import deepcopy
@@ -8,12 +8,12 @@ from dataclasses import replace
 import json
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_CP_REG
 
 from ot756 import property_word as word_module
 from ot756 import state as state_module
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context, load_state, save_state
+from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import controlled_library  # noqa: F401
 from test_ot756_flash_execute import until
@@ -25,7 +25,9 @@ WORDS = {4:0,8:0x32EB4,0xC:0x32E40,0x14:0x03CD7ED1,
 
 
 def architecture(machine):
-    return export_context(machine.cpu.save(),machine.cpu)
+    result = export_context(machine.cpu.save())
+    result['cp15'] = {name: machine.uc.reg_read(UC_ARM_REG_CP_REG, reg) for name, reg in CP15.items()}
+    return result
 
 
 def seed(machine,word=WORD):
@@ -88,8 +90,8 @@ def test_exact_halfword_extent_types(controlled_library,address,width):
     assert protected(machine)==before
 
 
-@pytest.mark.parametrize('changed',('pc','sp','return','task','gate','handler','sparse','opcode','lease'))
-def test_foreign_context_and_live_toctou_reject_before_mutation(controlled_library,changed):
+@pytest.mark.parametrize('changed',('pc','sp','return','task','gate','handler','sparse','opcode'))
+def test_ordinary_context_changes_do_not_restrict_stateless_data_input(controlled_library,changed):
     machine=seed(controlled_library); endpoint=machine.board.property_word
     assert endpoint.read(ADDRESS,2)==WORD  # exercise identity-cache lifetime as well
     if changed=='pc':machine.cpu.branch((SITE+2)|1)
@@ -100,9 +102,16 @@ def test_foreign_context_and_live_toctou_reject_before_mutation(controlled_libra
     elif changed=='handler':machine.write(0x2D35,b'\1')
     elif changed=='sparse':machine.w32(S+0x1C,0x03CD6FC1)
     elif changed=='opcode':machine.memory.write_code(SITE,b'\0\0')
-    else:machine.device_transaction=(machine.board,ADDRESS,ADDRESS+2)
     before=protected(machine)
-    with pytest.raises(Trap):endpoint.read(ADDRESS,2)
+    assert endpoint.read(ADDRESS,2)==WORD
+    assert protected(machine)==before
+
+
+def test_active_bus_lease_still_rejects_before_mutation(controlled_library):
+    machine=seed(controlled_library)
+    machine.device_transaction=(machine.board,ADDRESS,ADDRESS+2)
+    before=protected(machine)
+    with pytest.raises(Trap):machine.board.property_word.read(ADDRESS,2)
     assert protected(machine)==before
 
 

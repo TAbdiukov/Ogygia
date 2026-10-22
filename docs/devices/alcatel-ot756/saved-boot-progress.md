@@ -5,15 +5,24 @@ run is deferred until the native startup path works. A restored run retains its
 original-reset lineage; it does not establish a new cold boot, durable settings,
 Home or SIM behavior.
 
-The [battery policy](battery.md) now passes an original native100/status0
-output in097, then stops at the user's requested finish line. It normally
+The [latest continuation](boot-progress-2026-10-23.md) resumes after the original
+native100/status0 battery output in097. Native098 draws a camera-themed startup
+animation frame. The current nearest checkpoint is
+`native-dma-entry-100/pre-dma.ppst`, SHA256
+`2d1b0405d3723be04924719b9145a0d0a984b5cb1820e9ec5bf226e84bdede7a`;
+sidecar SHA256 `90e9ee6d3a21dbc674bf68ced908b3558009a6007b63eddebeabff8fa0892e24`.
+It stops diagnostically before the original STRH at03BB90F6,71350Q. No instruction
+or register is patched. The physical engine behind those address fields remains
+UNKNOWN despite the historical diagnostic name. No-SIM remains unobserved.
+
+The full-battery policy normally
 adopts051p20 only after proving saved calibration/sample RAM is untouched,
 SPI/NOR owners are idle and the protected ARRAY alias is original. An old
 late calibrated state cannot silently change policy. Current full-policy
 096p2 at34992Q is available for later boot work; the subsequent096 stop is a
 missing allocation helper in a NOR-tail path, not a battery failure. Its
 archive identity, prior bounded probes and actual report stores are recorded
-in the battery guide. No further guest work runs after097's battery boundary.
+in the battery guide. The continuation above supersedes that historical stop.
 
 Current [mailbox availability](mailbox-availability.md) uses explicit31-field
 DSP state and a coordinated Source0 identity. Only quiescent historical

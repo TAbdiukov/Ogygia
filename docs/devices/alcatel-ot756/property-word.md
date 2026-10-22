@@ -1,4 +1,64 @@
-# Task1002 property-word input
+# OT-756 property-word input
+
+## Current general halfword service
+
+Policy `ot756-general-f804-halfword-input-v2` supplies the configured optional
+`virtual_property_word` at exactly `0x0600F804`, width2. It accepts ordinary
+callers, tasks, stack depths, CPU modes and interrupt-gate depths. Admission
+checks the supported external image, remapped address domain, typed endpoint,
+Board/library/profile ownership, and absence of an unfinished assist or active
+bus transaction. It reads no caller frame or task metadata. The value remains
+virtual data: its physical identity is unknown, and it is not an RNG, status,
+ready bit, acknowledgement or time source. Writes and other widths/offsets
+remain unsupported. No mutable component fields were added.
+
+Memory-import policy `ot756-memory-imports-general-abi-v11` also permits this
+owned endpoint as the source of one `move16` halfword. Other MMIO copy extents
+remain unsupported. Preparation reads only the idempotent endpoint to bind an
+exact uint16 `input_word`; completion re-proves the CPU, destination, endpoint,
+profile value and transaction guards before one Board halfword read. It checks
+that bus value against the bound word before writing RAM or returning. The
+temporary word is excluded from retired import history, whose schema remains
+unchanged. Zero-length imports still perform no source access, including when
+this optional input is disabled.
+
+Original `[03B5FC16,03B5FC80)` establishes a second consumer independently of
+the historical task1002 route. Literal `03B89BEE` supplies bytes `9C53` at+6 and
+`98AB0006` at+8. The native byte loads and XOR produce `04F80006`, the
+little-endian address `0600F804`. Native `03B5FC76` sets count1 and
+`03B5FC7C` calls `03B1B1C8`, reaching copied import `10EA6` with LR`03B5FC81`.
+This is original binary evidence for the address and halfword width, not a
+guess about hardware identity. The external image SHA-256 is
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+
+Normal continuation098 reached this exact source/count from a full-battery
+checkpoint and stopped at the former RAM-only source guard: SP`0314F9D8`,
+destination`0314F9E4`, source`0600F804`, count1. Its historical whole-run FAIL
+is preserved under `artifacts/devices/alcatel-ot756/native-nosim-resume-098/`.
+The displayed camera artwork was identified by the user as the beginning of
+the native boot animation; it is not evidence of Home or No-SIM output. The
+new focused native fragment stops at `03B5FC80`, before the later material and
+hash call. Post-fix native progress is recorded separately; this endpoint alone
+does not establish a No-SIM or complete integrity result.
+
+Focused validation covers **97 distinct passing checks**:24 new endpoint/copy
+checks,30 migrated property checks and43 retained general memory-ABI checks.
+Initial `f804-general-input-focused-20261023-001` recorded96PASS/1FAIL; its
+single new fixture tried to pause at an import already owned by the earlier
+Machine hook. The fixture now observes and delegates preparation transparently
+while normal execution reaches `03B5FC80`. Rerun `...-001-r2` ran only that
+node and passed. Both replacement-archive cases passed in the initial run;
+no production change was made for the fixture repair.
+
+Reports remain under `artifacts/shared/ot756-port/`. The scoped union is
+`artifacts/devices/alcatel-ot756/hle-investigation/f804-general-input-2026-10-23/validation-union.json`,
+SHA-256 `a68340d0cac1ac877cc38c6dd96ca92de105a73d752162c2fbc7c1d6723010dd`.
+Global fingerprints changed during concurrent work; the endpoint, ROM service,
+state source and retained selected modules stayed unchanged. The intentional
+fixture repair and concurrent state-fixture metadata edits are preserved in
+the audit. Full regression remains deferred.
+
+## Historical v1 evidence
 
 Status: the optional input has30 focused component cases plus7 selected
 integration checks PASS. Fresh original-reset continuation002 completes the
