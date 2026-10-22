@@ -357,10 +357,13 @@ class DspMailbox(KnownA8Receive):
                     or not natural(receipt.get('ticks')) or not natural(receipt.get('epoch'))
                     or not owner['first_ticks']<=receipt['ticks']<=owner['retired_ticks']
                     or not owner['first_epoch']<=receipt['epoch']<=owner['retired_epoch']):return False
+            source=self.machine.board.source0_timer
             if receipt.get('pc')==0x16DE2:
-                return (receipt.get('sp'),receipt.get('register'),receipt.get('value'))==(BODY_SP,0,service['frame_number']//1326)
+                return (receipt.get('sp'),receipt.get('register'),receipt.get('value'))==(
+                    source._frame_sp(BODY_SP,owner),0,service['frame_number']//1326)
             status={'queued25':8,'deadline18':4,'mailbox-tx':1}.get(service['kind'])
-            return (receipt.get('pc'),receipt.get('sp'),receipt.get('register'))==(0x16BEE,0x3C2E8,0) and receipt.get('value')==(status if owner['active'] else 0x8000)
+            return (receipt.get('pc'),receipt.get('sp'),receipt.get('register'))==(
+                0x16BEE,source._frame_sp(0x3C2E8,owner),0) and receipt.get('value')==(status if owner['active'] else 0x8000)
         except (Trap,ValueError,KeyError,TypeError,AttributeError):return False
 
     def owns_source0_tail(self,pc,sp):
@@ -373,10 +376,12 @@ class DspMailbox(KnownA8Receive):
             # LR is residue from whichever native callback just returned.
             # Counter reads depend on their actual IRQ frame and progress,
             # independently of a callback address or deferred-queue contents.
-            s._context(pc,sp);s._body()
+            canonical={0x16DE2:BODY_SP,0x16BEE:0x3C2E8}.get(pc)
+            if canonical is None or type(sp) is not int or sp!=s._frame_sp(canonical):return False
+            s._context(pc,canonical);s._body()
             if pc==0x16BEE:
-                return sp==0x3C2E8 and s.inputs['last30'] and self.owns_source0_tail_receipt(s.receipt,service)
-            if pc!=0x16DE2 or sp!=BODY_SP or s.inputs['header']!=3 or s.inputs['last30']:return False
+                return s.inputs['last30'] and self.owns_source0_tail_receipt(s.receipt,service)
+            if s.inputs['header']!=3 or s.inputs['last30']:return False
             return True
         except (Trap,ValueError,KeyError,TypeError,AttributeError):return False
 

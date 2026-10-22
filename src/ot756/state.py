@@ -167,12 +167,28 @@ _F804_CURRENT_POLICIES = {'rom_library_policy': 'ot756-memory-imports-general-ab
                            'property_word_policy': 'ot756-general-f804-halfword-input-v2'}
 
 
+_NESTED_IRQ_PREVIOUS_POLICIES = {
+    'source0_timer_policy': 'ot756-general-mailbox-source0-status-frame-v8',
+    'deadline_timer_policy': 'ot756-owned-native-deadline18-absolute-frame-program-v2'}
+_NESTED_IRQ_CURRENT_POLICIES = {
+    'source0_timer_policy': 'ot756-general-mailbox-source0-status-frame-v9',
+    'deadline_timer_policy': 'ot756-owned-native-deadline18-absolute-frame-program-v3'}
+
+
+def _before_nested_irq_configuration(config):
+    """Project only the complete current geometry pair to its prior contract."""
+    result = dict(config)
+    if all(result.get(k) == v for k,v in _NESTED_IRQ_CURRENT_POLICIES.items()):
+        result.update(_NESTED_IRQ_PREVIOUS_POLICIES)
+    return result
+
+
 _WINDOW_PREVIOUS_POLICY = 'ot756-native-startup-address-fields-v1'
 _WINDOW_CURRENT_POLICY = 'ot756-general-address-field-storage-v2'
 
 
 def _before_window_configuration(config):
-    result = dict(config)
+    result = _before_nested_irq_configuration(config)
     if result.get('window_config_policy') == _WINDOW_CURRENT_POLICY:
         result['window_config_policy'] = _WINDOW_PREVIOUS_POLICY
     return result
@@ -311,6 +327,7 @@ def validate_archive(machine,manifest,blobs):
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
     _window_saved_schema(machine,manifest,blobs,old=matched.get('window_config_policy')==_WINDOW_PREVIOUS_POLICY)
+    _source0_saved_geometry(manifest,old=matched.get('source0_timer_policy')!=_NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy'])
     nodes=manifest['graph']['nodes']
     def ref(value):
         if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
@@ -457,8 +474,16 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Retain every complete old identity, then the preceding Window policy."""
+    """Preserve all complete old identities and append the prior IRQ pair."""
     current = configuration(machine)
+    if any(current.get(k) != v for k,v in _NESTED_IRQ_CURRENT_POLICIES.items()):
+        return ()
+    previous = _before_nested_irq_configuration(current)
+    return (*_window_configuration_variants(machine, previous), previous)
+
+
+def _window_configuration_variants(machine, current):
+    """The preceding twenty/nine identities retain their exact composition."""
     if current.get('window_config_policy') != _WINDOW_CURRENT_POLICY:
         return ()
     previous = _before_window_configuration(current)
@@ -522,6 +547,72 @@ def _before_f804_variants(machine, config):
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
     return (*variants, *older, previous, old_rx, old_transport, current, previous_gif, previous_nor,previous_battery)
+
+
+_SOURCE0_LEGACY_HANDLER_FIELDS = frozenset(('tcb','stack_kind','stack_base','stack_size',
+    'interrupted_sp','interrupted_frame','frame','first_ticks','first_epoch','frame_count',
+    'frame_number','power_before','flag_before'))
+_SOURCE0_LEGACY_HISTORY_FIELDS = frozenset(('kind','deadline_generation','generation','tcb',
+    'frame_count','frame_number','first_ticks','first_epoch','retired_ticks','retired_epoch',
+    'status_first','status_final'))
+
+
+def _source0_saved_geometry(manifest, *, old):
+    """Old policy labels cannot admit the newer nested-handler provenance."""
+    if not old:return
+    nodes=manifest['graph']['nodes']
+    def ref(value):
+        if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 historical IRQ geometry reference')
+        return value['ref']
+    def obj(value, cls, path):
+        n=nodes[ref(value)]
+        if (set(n)!={'kind','cls','path','attrs'} or n['kind']!='object' or n['cls']!=cls
+                or n['path']!=path or type(n['attrs']) is not dict
+                or sum(x.get('cls')==cls for x in nodes)!=1):
+            raise ValueError('Invalid OT756 historical IRQ geometry attachment')
+        return n['attrs']
+    def dictionary(value):
+        n=nodes[ref(value)]
+        if n.get('kind')!='dict' or type(n.get('items')) is not list:
+            raise ValueError('Invalid OT756 historical IRQ geometry dictionary')
+        result={}
+        for pair in n['items']:
+            if (type(pair) is not list or len(pair)!=2 or type(pair[0]) is not str
+                    or pair[0] in result):
+                raise ValueError('Invalid OT756 historical IRQ geometry keys')
+            result[pair[0]]=pair[1]
+        return result
+    machine=obj(manifest['graph']['root'],'ot756.machine.OT756Machine',[])
+    board=obj(machine.get('board'),'ot756.board.Board',[['attr','board']])
+    path=[['attr','board'],['attr','source0_timer']]
+    source=obj(board.get('source0_timer'),'ot756.source0_timer.Source0TimerIRQ',path)
+    if source.get('handler') is not None and set(dictionary(source['handler']))!=_SOURCE0_LEGACY_HANDLER_FIELDS:
+        raise ValueError('Historical Source0 identity contains nonlegacy handler geometry')
+    history=nodes[ref(source.get('history'))]
+    if history.get('kind')!='deque' or type(history.get('items')) is not list:
+        raise ValueError('Invalid historical Source0 history storage')
+    for item in history['items']:
+        if set(dictionary(item))!=_SOURCE0_LEGACY_HISTORY_FIELDS:
+            raise ValueError('Historical Source0 identity contains nonlegacy history geometry')
+    if source.get('receipt') is not None:
+        receipt=dictionary(source['receipt']);pc=receipt.get('pc');sp=receipt.get('sp')
+        fixed={0x16BD8:0x3C2E8,0x16BEE:0x3C2E8,0x16C48:0x3C2C8,0x16DE2:0x3C2C8,
+               0x03B7248C:0x3C2A0,0x03B7248E:0x3C2A0,0x03B72494:0x3C2A0}
+        if (type(pc) is not int or type(sp) is not int
+                or pc in fixed and sp!=fixed[pc]
+                or pc not in fixed and (pc not in (0x03B72062,0x03B72064)
+                    or (receipt.get('lr'),sp) not in ((0x03B78523,0x3C2D8),(0x03B7885F,0x3C2C0)))):
+            raise ValueError('Historical Source0 identity contains noncanonical input geometry')
+    deadline_path=[['attr','board'],['attr','deadline_timer']]
+    obj(board.get('deadline_timer'),'ot756.deadline_timer.DeadlineTimerCounter18',deadline_path)
+    for index,node in enumerate(nodes):
+        if node.get('kind')=='dict' and node.get('path',[])[:2]==deadline_path:
+            values=dictionary({'ref':index})
+            if (set(values)&{'handler_sp','irq_depth'} or 'sp' in values
+                    and (type(values['sp']) is not int or values['sp'] not in (0x3C2C8,0x3C2B0))):
+                raise ValueError('Historical Deadline identity contains nested collector geometry')
 
 
 _WINDOW_CLASS = 'ot756.window_config.WindowConfig'
@@ -1099,7 +1190,8 @@ def _mailbox_prepare_schema(machine,manifest):
     # accepting v7 does not derive, replace or reselect its saved event.
     pre_queued_ack=not (matched.get('queued_timer_policy')==_QUEUED_ACK_CURRENT_POLICIES['queued_timer_policy']
         and matched.get('source0_timer_policy') in (_QUEUED_ACK_CURRENT_POLICIES['source0_timer_policy'],
-                                                  _SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy']))
+                                                  _SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy'],
+                                                  _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']))
     _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx,pre_transport=pre_transport,pre_queued_ack=pre_queued_ack)
     _gif_saved_schema(machine,manifest,old='gif_library_policy' not in matched)
     _queued_ack_saved_schema(machine,manifest,old=pre_queued_ack)

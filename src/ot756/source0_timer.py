@@ -2,7 +2,7 @@
 
 This IRQ controller supplies no callback, RAM write, task dispatch or physical frequency.
 IRQ0 owns one selected queued25/status8, deadline18/status4, TXready/status1 or RX/status2 generation. Other bits,
-nested IRQs and unowned mailbox work remain diagnostic. The optional typed
+nested native IRQ frames retain their own return context. Unowned mailbox work remains diagnostic. The optional typed
 mailbox retains its own native TX/RX proof; callbacks remain original firmware.
 """
 from collections import deque
@@ -13,7 +13,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-general-mailbox-source0-status-frame-v8'
+POLICY = 'ot756-general-mailbox-source0-status-frame-v9'
 KINDS = ('queued25', 'deadline18', 'mailbox-tx', 'mailbox-rx')
 # Explicit virtual arbitration: oldest due tick, then complete native body order.
 # Unselected peers retain their event and cause; this is not a physical priority.
@@ -34,6 +34,14 @@ CODE_SPANS = ((0, 0xC00000, 0x4F4), (0x16BD4, 0xFD6130, 0x260),
     (0x03B78514, 0xB78514, 0x20), (0x03B78850, 0xB78850, 0x1C),
     (0x03B72060, 0xB72060, 0x10), (0x03B72488, 0xB72488, 0x64),
     (0x03B72308, 0xB72308, 0x40), (0x03BB9184, 0xBB9184, 0x9C))
+HANDLER_FIELDS = frozenset(('tcb','stack_kind','stack_base','stack_size','interrupted_sp','interrupted_frame',
+    'frame','first_ticks','first_epoch','frame_count','frame_number','power_before','flag_before'))
+HISTORY_FIELDS = frozenset(('kind','deadline_generation','generation','tcb','frame_count','frame_number',
+    'first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'))
+GEOMETRY_FIELDS = frozenset(('handler_sp','irq_depth'))
+# Conservative virtual IRQ workspace bounded by original reset SVC/IRQ tops.
+# Every additional native entry pushes34h before the nested-dispatch branch.
+IRQ_WORKSPACE_LOW = 0x3BEFC
 READY_CODE_SPANS = ((0x12020,0xFD157C,0x10),)
 
 
@@ -192,39 +200,80 @@ class Source0TimerIRQ:
                 or k=='deadline18' and a!=peer.counter_event):
             self._fail('selected timer requires its exact retained due/program generation')
 
+    def _frame_sp(self, canonical_sp, owner=None):
+        """Pure geometry for a caller-validated active or retired scalar owner."""
+        h = self.handler if owner is None else owner
+        if type(h) is not dict or type(canonical_sp) is not int or not HANDLER_SP-0x48 <= canonical_sp <= HANDLER_SP:
+            self._fail('invalid native IRQ frame geometry owner')
+        present = GEOMETRY_FIELDS.intersection(h)
+        if not present:
+            return canonical_sp
+        if present != GEOMETRY_FIELDS:
+            self._fail('partial nested IRQ frame geometry')
+        sp, depth = h['handler_sp'], h['irq_depth']
+        if (type(sp) is not int or type(depth) is not int or not 2 <= depth <= 255
+                or sp & 3 or not IRQ_WORKSPACE_LOW <= sp-0x48
+                or not sp+0x10+(depth-1)*0x34 <= DISPATCH-4):
+            self._fail('nested IRQ frame exceeds native workspace')
+        return sp + canonical_sp-HANDLER_SP
+
+    def _irq_frame(self, h):
+        if not GEOMETRY_FIELDS.intersection(h):
+            return
+        sp = self._frame_sp(HANDLER_SP, h); frame = h.get('irq_frame')
+        if type(frame) is not bytes or len(frame) != 0x34:
+            self._fail('nested ARM return frame shape')
+        cpsr = int.from_bytes(frame[:4], 'little')
+        pc = int.from_bytes(frame[0x30:0x34], 'little')
+        size = 2 if cpsr & 0x20 else 4
+        if (cpsr & 31 != 0x13 or pc & (size-1)
+                or int.from_bytes(h['frame'][:4], 'little') != 0x2D35
+                or int.from_bytes(h['frame'][4:8], 'little') != h['irq_depth']-1
+                or not any(r.base <= pc and pc+size <= r.base+r.size and 'x' in r.permissions
+                           for r in self.machine.memory.descriptors)
+                or self._read(sp+0x10,0x34) != frame):
+            self._fail('nested ARM return frame or native depth provenance changed')
+
     def _capture(self, clock):
         tcb = self._word(0x2D30); interrupted = self._word(DISPATCH+0xFC)
         kind, base, size = clock._stack(tcb, interrupted)
+        sp = self.machine.cpu.reg(13); depth = self._read(0x2D35,1)[0]
+        extra = {} if depth == 1 else dict(handler_sp=sp,irq_depth=depth)
+        # Validate scalar bounds before reading a nested frame.
+        self._frame_sp(HANDLER_SP, extra)
+        if extra: extra['irq_frame'] = self._read(sp+0x10,0x34)
         return dict(tcb=tcb, stack_kind=kind, stack_base=base, stack_size=size,
             interrupted_sp=interrupted, interrupted_frame=self._read(interrupted, 0x34),
-            frame=self._read(HANDLER_SP, 16), first_ticks=self.last_ticks,
+            frame=self._read(sp if extra else HANDLER_SP, 16), first_ticks=self.last_ticks,
             first_epoch=self.last_epoch, frame_count=clock.frames, frame_number=clock.frames % MODULUS,
-            power_before=self._read(POWER_FLAG, 1)[0], flag_before=self._half(FLAG))
+            power_before=self._read(POWER_FLAG, 1)[0], flag_before=self._half(FLAG),**extra)
 
     def _handler(self, clock, owner=None, *, deadline_write=False):
         h = self.handler if owner is None else owner
-        keys = {'tcb', 'stack_kind', 'stack_base', 'stack_size', 'interrupted_sp', 'interrupted_frame',
-                'frame', 'first_ticks', 'first_epoch', 'frame_count', 'frame_number', 'power_before', 'flag_before'}
+        keys = HANDLER_FIELDS
+        if type(h) is dict and GEOMETRY_FIELDS.intersection(h): keys = keys | GEOMETRY_FIELDS | {'irq_frame'}
+        sp = self._frame_sp(HANDLER_SP,h)
         if (type(h) is not dict or set(h) != keys or any(not self._int(h[k]) for k in keys-{
-                'stack_kind', 'interrupted_frame', 'frame'}) or type(h['stack_kind']) is not str
+                'stack_kind', 'interrupted_frame', 'frame','irq_frame'}) or type(h['stack_kind']) is not str
                 or type(h['frame']) is not bytes or len(h['frame']) != 16
                 or int.from_bytes(h['frame'][12:16], 'little') != 0x214
-                or self._read(HANDLER_SP, 16) != h['frame'] or type(h['interrupted_frame']) is not bytes
+                or self._read(sp, 16) != h['frame'] or type(h['interrupted_frame']) is not bytes
                 or len(h['interrupted_frame']) != 0x34 or int.from_bytes(h['interrupted_frame'][:4], 'little') & 31 != 0x13
                 or self._word(0x2D30) != h['tcb'] or self._word(DISPATCH+0xFC) != h['interrupted_sp']
-                or self._read(0x2D35, 1) != b'\1' or self._read(h['interrupted_sp'], 0x34) != h['interrupted_frame']
+                or self._read(0x2D35, 1)[0] != h.get('irq_depth',1) or self._read(h['interrupted_sp'], 0x34) != h['interrupted_frame']
                 or (h['stack_kind'], h['stack_base'], h['stack_size']) != clock._stack(h['tcb'], h['interrupted_sp'])
                 or not self.event['observed_ticks'] <= h['first_ticks'] <= self.last_ticks
                 or not self.event['observed_epoch'] <= h['first_epoch'] <= self.last_epoch
                 or h['frame_count'] != (h['first_ticks']-clock.arm['ticks'])//1024
                 or h['frame_number'] != h['frame_count'] % MODULUS or h['power_before'] > 255
                 or h['flag_before'] > 0xFFFF): self._fail('captured source0 IRQ/task/frame ownership changed')
+        self._irq_frame(h)
         b = self.machine.board
         if (clock.handler is not None or b.frame_snapshot.pending is not None
                 or b.deadline_timer.pending is not None and not (self.kind=='deadline18'
                     and self.machine.cpu.reg(15)==0x17630 and type(b.deadline_timer.pending) is dict
                     and b.deadline_timer.pending.get('origin')=='source0'
-                    and b.deadline_timer.pending.get('sp')==0x3C2B0)
+                    and b.deadline_timer.pending.get('sp')==self._frame_sp(0x3C2B0,h))
                 or b.queued_timer.pending is not None
                 or b.free_counter_alarm.handler is not None):
             self._fail('overlapping IRQ or partial counter/snapshot lease is unsupported')
@@ -232,15 +281,16 @@ class Source0TimerIRQ:
     def _context(self, pc, sp, lr=None, owner=None):
         c = self.machine.context(); cpu = self.machine.cpu
         h = self.handler if owner is None else owner
-        if (c['pc'] != pc or c['state'] != 'Thumb' or c['mode'] != 0x13 or c['sp'] != sp
+        if (c['pc'] != pc or c['state'] != 'Thumb' or c['mode'] != 0x13 or c['sp'] != self._frame_sp(sp,h)
                 or lr is not None and c['lr'] != lr or cpu.reg(8) != DISPATCH
                 or cpu.reg(10) != h['stack_base']
                 or type(self.machine.board.interrupts.depth) is not int or self.machine.board.interrupts.depth != 0):
             self._fail('exact native Thumb/SVC source0 context changed')
 
     def _body(self):
-        if (self._word(BODY_SP+4) not in ((0,1) if self.kind == 'deadline18' else (0,)) or self._word(BODY_SP+0xC) != 0x06004000
-                or self._word(BODY_SP+0x10) != SHADOW or self._word(BODY_SP+0x1C) != 0x16BEF
+        sp = self._frame_sp(BODY_SP)
+        if (self._word(sp+4) not in ((0,1) if self.kind == 'deadline18' else (0,)) or self._word(sp+0xC) != 0x06004000
+                or self._word(sp+0x10) != SHADOW or self._word(sp+0x1C) != 0x16BEF
                 or self._half(SHADOW) != self._status_word()
                 or self._read(0x03167ACF, 1) != b'\0'): self._fail('quiet native timer-only body is not owned')
         mec = self._read(0x03166AEC, 1)[0]
@@ -263,6 +313,7 @@ class Source0TimerIRQ:
 
     def _stamp_frame(self, origin):
         lr, sp = STAMP_ORIGINS[origin]
+        sp = self._frame_sp(sp)
         if origin == 'power':
             if (not self._power_required() or self.inputs['first30'] or self.inputs['power_done']
                     or self._word(sp+4) != 0x03B4276B or self._word(sp+0xC) != 0x16BE3
@@ -294,15 +345,16 @@ class Source0TimerIRQ:
         except (Trap, ValueError, KeyError, TypeError): return False
 
     def _header_frame(self):
+        sp = self._frame_sp(HEADER_SP); output = self._frame_sp(HEADER_OUTPUT)
         self._body(); d = self._word(0x03166E78)
         if (self._word(0x03166E6C), self._word(0x03166E70)) != (0x03166E88, 0x03167AC6):
             self._fail('native header ring bounds changed')
         if (d & 1 or not 0x03166E88 <= d < d+14 <= 0x03167AC6
-                or self._word(HEADER_SP) != d or self._word(HEADER_SP+4) != 0x155D1
-                or tuple(self._word(HEADER_OUTPUT+o) for o in (0xC, 0x10, 0x14, 0x18, 0x1C)) != (0,0,0,0,0x16C6B)
+                or self._word(sp) != d or self._word(sp+4) != 0x155D1
+                or tuple(self._word(output+o) for o in (0xC, 0x10, 0x14, 0x18, 0x1C)) != (0,0,0,0,0x16C6B)
                 or self._word(CACHE) != self.handler['frame_number']): self._fail('native header output/caller/cache/ring owner changed')
         # Only initialized PUSH words; exclude output and dead +10/+11 bytes.
-        return self._read(HEADER_SP, 8)+self._read(HEADER_OUTPUT+0xC, 0x14)
+        return self._read(sp, 8)+self._read(output+0xC, 0x14)
 
     def _tail_context(self,pc,sp):
         if self.machine.cpu.reg(14)==0x16DC9:
@@ -310,7 +362,7 @@ class Source0TimerIRQ:
         from .dsp_mailbox import DspMailbox
         mailbox=getattr(self.machine.board,'dsp_mailbox',None)
         if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
-                or mailbox.owns_source0_tail(pc,sp) is not True):self._fail('native mailbox tail/deferred owner changed')
+                or mailbox.owns_source0_tail(pc,self._frame_sp(sp)) is not True):self._fail('native mailbox tail/deferred owner changed')
 
     def _poll(self):
         self._tail_context(POLL, HANDLER_SP)
@@ -347,9 +399,9 @@ class Source0TimerIRQ:
         self._event(); self._handler(clock,deadline_write=True); self._body()
         if (self.kind!='deadline18' or self.phase not in ('ack-pending','ack-ready')
                 or self.machine.cpu.reg(15) not in (0x17604,0x17612,0x1762E,0x17630)
-                or self.machine.cpu.reg(13)!=0x3C2B0 or self.machine.cpu.reg(14) not in (0x16D0B,0x1761F)
+                or self.machine.cpu.reg(13)!=self._frame_sp(0x3C2B0) or self.machine.cpu.reg(14) not in (0x16D0B,0x1761F)
                 or not self.inputs['header']==3 or self.inputs['last30']
-                or self.inputs['stamp'] is not None or self._word(BODY_SP+4)!=1):
+                or self.inputs['stamp'] is not None or self._word(self._frame_sp(BODY_SP)+4)!=1):
             self._fail('deadline reprogram requires original owned17540 collector')
         self._context(self.machine.cpu.reg(15),0x3C2B0,self.machine.cpu.reg(14))
         # Prove retirement before a callback can re-arm this software node.
@@ -378,7 +430,8 @@ class Source0TimerIRQ:
             self._fail('foreign deadline collector receipt owner')
         peer._structure()
         for record in reversed(peer.history):
-            if (record['sequence']>p['generation'] and record['sp']==0x3C2B0
+            if (record['sequence']>p['generation'] and record['sp']==self._frame_sp(0x3C2B0,h)
+                    and all(record.get(k)==h.get(k) for k in GEOMETRY_FIELDS)
                     and record['gate']==0 and record['tcb']==h['tcb']
                     and p['source1_generation']<=record['generation']
                     and h['first_ticks']<=record['first_ticks']<=record['retired_ticks']<=self.last_ticks
@@ -508,6 +561,8 @@ class Source0TimerIRQ:
                 tcb=self.handler['tcb'], frame_count=self.handler['frame_count'],
                 frame_number=self.handler['frame_number'], first_ticks=self.handler['first_ticks'], first_epoch=self.handler['first_epoch'],
                 retired_ticks=self.last_ticks, retired_epoch=self.last_epoch,status_first=self._status_word(),status_final=0x8000)
+            if GEOMETRY_FIELDS.issubset(self.handler):
+                record.update({k:self.handler[k] for k in GEOMETRY_FIELDS})
             if kind == 'deadline18':
                 self.machine.board.deadline_timer.acknowledge_due(generation)
                 self.counter_serviced += 1
@@ -540,7 +595,7 @@ class Source0TimerIRQ:
                 self._trace('native_timestamp_pair_retired', origin=origin)
                 return self._accepted(self.handler['frame_number'] & 0xFFFF, 0)
             if self.inputs['stamp'] is not None: self._fail('repeated timestamp high')
-            origin = next((k for k,(lr,sp) in STAMP_ORIGINS.items() if (cpu.reg(14),cpu.reg(13)) == (lr,sp)), None)
+            origin = next((k for k,(lr,sp) in STAMP_ORIGINS.items() if (cpu.reg(14),cpu.reg(13)) == (lr,self._frame_sp(sp))), None)
             if origin is None: self._fail('unknown source0 timestamp origin')
             self._context(HIGH_PC, STAMP_ORIGINS[origin][1], STAMP_ORIGINS[origin][0])
             if cpu.reg(0) != BASE: self._fail('timestamp base')
@@ -559,7 +614,7 @@ class Source0TimerIRQ:
             self._context(pc, HEADER_SP, 0x155D1)
             if (address != (H30,H38,H40)[index] or self.inputs['header'] != index or self.inputs['stamp'] is not None
                     or not self.inputs['first30'] or not self.inputs['body_done'] and self._half(FLAG) != 2
-                    or cpu.reg(0) != HEADER_OUTPUT): self._fail('header read sequence/cache/nativeoutput')
+                    or cpu.reg(0) != self._frame_sp(HEADER_OUTPUT)): self._fail('header read sequence/cache/nativeoutput')
             frame = self._header_frame()
             if index == 0:
                 if cpu.reg(1) != 0x06006020 or cpu.reg(4) != self._word(0x03166E78): self._fail('header first source registers')
@@ -660,18 +715,23 @@ class Source0TimerIRQ:
             fixed = {FIRST:(HANDLER_SP,0x214),POLL:(HANDLER_SP,0x16DC9),
                 0x16C48:(BODY_SP,0x16BEF),0x16DE2:(BODY_SP,0x16DC9),
                 0x03B7248C:(HEADER_SP,0x155D1),0x03B7248E:(HEADER_SP,0x155D1),0x03B72494:(HEADER_SP,0x155D1)}
+            frame_owner = self.handler if (self.handler is not None and r['kind']==self.kind and r['generation']==self._selected_generation()) else next(
+                (row for row in reversed(self.history) if type(row) is dict and row.get('kind')==r['kind'] and row.get('generation')==r['generation']),None)
+            if frame_owner is None:self._fail('read receipt lacks its retained IRQ geometry owner')
             expected = fixed.get(r['pc'])
             if r['pc'] in (POLL,0x16DE2):
                 # Native callbacks leave an opaque LR; neither input uses it.
                 expected=(HANDLER_SP if r['pc']==POLL else BODY_SP,r['lr'])
+            if expected is not None: expected=(self._frame_sp(expected[0],frame_owner),expected[1])
             if (expected is not None and (r['sp'],r['lr']) != expected
-                    or expected is None and (r['lr'],r['sp']) not in STAMP_ORIGINS.values()):
+                    or expected is None and (r['lr'],r['sp']) not in ((lr,self._frame_sp(sp,frame_owner)) for lr,sp in STAMP_ORIGINS.values())):
                 self._fail('read receipt has a foreign native frame/caller')
         prior = None; by_kind={}
-        keys = {'kind','deadline_generation','generation','tcb','frame_count','frame_number','first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'}
+        keys = HISTORY_FIELDS
         for r in self.history:
             clock = self.machine.board.frame_clock; arm = clock.arm
-            if (type(r) is not dict or set(r)!=keys or r.get('kind') not in KINDS
+            expected_keys = keys | GEOMETRY_FIELDS if type(r) is dict and GEOMETRY_FIELDS.intersection(r) else keys
+            if (type(r) is not dict or set(r)!=expected_keys or r.get('kind') not in KINDS
                     or any(not self._int(v) for k,v in r.items() if k!='kind')
                     or not 0<r['generation']<=self._kind_generation(r['kind'])
                     or r['deadline_generation']!=(r['generation'] if r['kind']=='deadline18' else 0) or not 0x1A3C <= r['tcb'] < 0x26BC or (r['tcb']-0x1A3C)%0x40
@@ -686,6 +746,7 @@ class Source0TimerIRQ:
                     or prior is not None and (r['generation']<=by_kind.get(r['kind'],0) or r['first_ticks']<prior['retired_ticks']
                         or r['first_epoch'] < prior['retired_epoch'])):
                 self._fail('invalid retired scalar service history')
+            self._frame_sp(HANDLER_SP,r)
             prior=r;by_kind[r['kind']]=r['generation']
         if self.serviced+self.counter_serviced+self.mailbox_serviced+self.rx_serviced<=32:
             for kind,count in (('queued25',self.serviced),('deadline18',self.counter_serviced),('mailbox-tx',self.mailbox_serviced),('mailbox-rx',self.rx_serviced)):
@@ -704,7 +765,8 @@ class Source0TimerIRQ:
         if self.phase!='idle' and self.kind=='deadline18':
             p=self.counter_program
             fields={'generation','loaded','absolute_fn','native_frame','decrement','kind','origin','commit_frame','commit_ticks','commit_epoch','due_frame','due_ticks','arm_ticks','arm_epoch','node','index','tcb','sp','source1_generation'}
-            if (type(p) is not dict or set(p)!=fields or p.get('origin') not in ('source0','source1')
+            expected_fields = fields | GEOMETRY_FIELDS if type(p) is dict and GEOMETRY_FIELDS.intersection(p) else fields
+            if (type(p) is not dict or set(p)!=expected_fields or p.get('origin') not in ('source0','source1')
                     or any(not self._int(v) for k,v in p.items() if k!='origin')
                     or p['generation']!=self.counter_generation or not 0<=p['loaded']<=0x3FFFF
                     or p['kind'] not in (0,1) or p['decrement'] not in (0,1) or p['origin']=='source0' and p['decrement']!=1
@@ -714,6 +776,8 @@ class Source0TimerIRQ:
                     or p['due_frame']%MODULUS!=p['absolute_fn'] or not 0<=p['due_frame']-p['commit_frame']<=0x3FFFF
                     or p['due_ticks']!=p['arm_ticks']+p['due_frame']*1024):
                 self._fail('typed immutable selected deadline program')
+            if GEOMETRY_FIELDS.intersection(p):
+                if p['origin']!='source0' or p['sp']!=self._frame_sp(0x3C2B0,p):self._fail('selected deadline nested provenance')
 
         if self.receipt is not None and self.receipt['pc'] in (POLL,0x16DE2):
             from .dsp_mailbox import DspMailbox
@@ -745,7 +809,7 @@ class Source0TimerIRQ:
             if self.handler is not None:
                 self._handler(clock)
                 if c['pc'] == FIRST: self._fail('unretired host FIRST read')
-                if c['pc'] == FIRST+2 and (self.machine.cpu.reg(0) != self._status_word() or c['sp'] != HANDLER_SP): self._fail('native FIRST result')
+                if c['pc'] == FIRST+2 and (self.machine.cpu.reg(0) != self._status_word() or c['sp'] != self._frame_sp(HANDLER_SP)): self._fail('native FIRST result')
                 if self.inputs['stamp'] is not None: self._stamp()
                 if self.inputs['header'] in (1,2):
                     if self._header_frame() != self.inputs['header_frame']: self._fail('pending header frame changed')
@@ -753,7 +817,7 @@ class Source0TimerIRQ:
                     if c['pc'] not in allowed: self._fail('unretired header read cannot resume')
                     h30,h38,_ = self._words(); cpu = self.machine.cpu
                     self._context(c['pc'], HEADER_SP, 0x155D1)
-                    if cpu.reg(0) != HEADER_OUTPUT or cpu.reg(3) != h30:
+                    if cpu.reg(0) != self._frame_sp(HEADER_OUTPUT) or cpu.reg(3) != h30:
                         self._fail('pending native header pointer/first result changed')
                     if self.inputs['header'] == 1 and cpu.reg(1) != 0x06006020:
                         self._fail('pending header second-read base changed')

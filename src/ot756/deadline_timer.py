@@ -10,13 +10,15 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY='ot756-owned-native-deadline18-absolute-frame-program-v2'
+POLICY='ot756-owned-native-deadline18-absolute-frame-program-v3'
 LOW,HIGH,CONFIG=0x06006014,0x06006018,0x0600604C
 WRITE_LOW,WRITE_HIGH=0x176BE,0x176C0
 SP,CALLER_LR,SAVED_LR=0x3C2C8,0x1765F,0x16EE3
 FRAME_SIZE,CAPTURE_SIZE=0x18,0x20
 CONTROL,PENDING,RECORD_BASE=0x03167E9C,0x03167EAC,0x03167C60
 MODULUS=0x297000
+COLLECTOR_SP=0x3C2B0
+FRAME_KEYS={'handler_sp','irq_depth'}
 CODE_SPANS=((0x17384,0xFD68E0,0x360),(0x11724,0xFD0C80,0x20),
  (0x03C00960,0xC00960,0x10),(0x03C009F8,0xC009F8,8),
  (0x121A0,0xFD16FC,0x10),(0x03B429CE,0xB429CE,8),(0x03B42A10,0xB42A10,4),
@@ -97,6 +99,30 @@ class DeadlineTimerCounter18:
 
 
 
+
+    def _geometry(self, record, *, origin=None):
+        # A retired collector keeps only the original IRQ stack geometry.
+        # Neither its PUSH bytes nor an expired task/IRQ frame is reopened.
+        fields=set(record)&FRAME_KEYS
+        source=record.get('origin') if origin is None else origin
+        if fields and (fields!=FRAME_KEYS or source!='source0'):
+            self._fail('collector geometry belongs only to source0')
+        if source=='source1':return SP
+        if source!='source0':self._fail('unknown18 geometry origin')
+        if not fields:return COLLECTOR_SP  # Exact legacy scalar record schema.
+        if (type(record['handler_sp']) is not int or type(record['irq_depth']) is not int
+                or record['irq_depth']<=1):
+            self._fail('nested collector geometry requires typed depth above one')
+        from .source0_timer import Source0TimerIRQ
+        peer=self.machine.board.source0_timer
+        if type(peer) is not Source0TimerIRQ or peer.machine is not self.machine:
+            self._fail('collector geometry has a foreign source0 owner')
+        return peer._frame_sp(COLLECTOR_SP,record)
+
+    @staticmethod
+    def _frame_fields(owner):
+        return ({key:owner[key] for key in FRAME_KEYS} if type(owner) is dict
+                and type(owner.get('irq_depth')) is int and owner['irq_depth']>1 else {})
 
     def _frame(self):
         if not self._ram(SP,CAPTURE_SIZE):
@@ -184,15 +210,17 @@ class DeadlineTimerCounter18:
             if (pc not in (0x17604,0x17612,0x1762E,0x17630) or type(peer) is not Source0TimerIRQ
                     or peer.machine is not m or clock.handler is not None or self.due is None
                     or type(peer.handler) is not dict
-                    or c.reg(13)!=0x3C2B0 or c.reg(10)!=peer.handler.get('stack_base')
+                    or c.reg(10)!=peer.handler.get('stack_base')
                     or m.board.interrupts.depth!=0 or c.reg(5)!=0x06006000):
                 self._fail('owned source0 original collector scope')
             peer._deadline_reprogram_proof()
+            collector=peer._frame_sp(COLLECTOR_SP)
+            if c.reg(13)!=collector:self._fail('owned source0 collector stack')
             expected_lr=0x1761F if kind and pc in (0x1762E,0x17630) else 0x16D0B
             if c.reg(14)!=expected_lr:self._fail('source0 native collector return')
-            if not self._ram(0x3C2B0,0x18) or self._word(0x3C2C4)!=0x16D0B:
+            if not self._ram(collector,0x18) or self._word(collector+0x14)!=0x16D0B:
                 self._fail('live native collector PUSH extent/return')
-            owner=peer.handler['tcb'];frame=m.read(0x3C2B0,0x18);origin='source0'
+            owner=peer.handler['tcb'];frame=m.read(collector,0x18);origin='source0'
         if c.reg(15)!=pc:self._fail('exact native instruction')
         if record and c.reg(4)!=RECORD_BASE+12*ctrl['head']:self._fail('selected native record register')
         if not record and source1 and c.reg(4)!=RECORD_BASE+12*0xFF:self._fail('empty dead pointer arithmetic')
@@ -213,7 +241,7 @@ class DeadlineTimerCounter18:
 
     def _program(self,program,clock,max_generation=None):
         from .frame_clock import PERIOD
-        if (type(program) is not dict or set(program)!=PROGRAM_KEYS
+        if (type(program) is not dict or set(program) not in (PROGRAM_KEYS,PROGRAM_KEYS|FRAME_KEYS)
                 or program.get('origin') not in ('source1','source0')
                 or any(not self._integer(program[k]) for k in PROGRAM_KEYS-{'origin'})):
             self._fail('typed active18 program')
@@ -234,7 +262,7 @@ class DeadlineTimerCounter18:
                 or p['source1_generation']>p['commit_frame']
                 or not 0<=p['index']<0x30 or p['node']!=RECORD_BASE+12*p['index']
                 or not 0x1A3C<=p['tcb']<0x26BC or (p['tcb']-0x1A3C)%0x40
-                or p['sp']!=(SP if p['origin']=='source1' else 0x3C2B0)):
+                or p['sp']!=self._geometry(p)):
             self._fail('active18 native absolute-FN/grid provenance')
 
     def _structure(self):
@@ -256,11 +284,11 @@ class DeadlineTimerCounter18:
             self._fail('owned18 grid chronology')
         previous=None
         for sequence,r in enumerate(self.history,self.writes-len(self.history)+1):
-            if (type(r) is not dict or set(r) not in (RECORD_KEYS,RECORD_KEYS|{'program'})
+            if (type(r) is not dict or set(r) not in (RECORD_KEYS,RECORD_KEYS|{'program'},RECORD_KEYS|FRAME_KEYS,RECORD_KEYS|FRAME_KEYS|{'program'})
                     or any(not self._integer(r[k]) for k in RECORD_KEYS) or r['sequence']!=sequence
                     or not 0<=r['low']<=0xFFFF or not 0<=r['high']<=0xFFFF
-                    or not 0<r['generation']<=clock.generation or r['sp'] not in (SP,0x3C2B0)
-                    or r['gate']!=(1 if r['sp']==SP else 0)
+                    or not 0<r['generation']<=clock.generation or r['gate'] not in (0,1)
+                    or r['sp']!=self._geometry(r,origin='source1' if r['gate'] else 'source0')
                     or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
                     or not clock.arm['ticks']<=r['first_ticks']<=r['retired_ticks']<=clock.last_ticks
                     or not clock.arm['epoch']<=r['first_epoch']<=r['retired_epoch']<=clock.last_epoch
@@ -272,7 +300,8 @@ class DeadlineTimerCounter18:
                 self._program(r['program'],clock);p=r['program']
                 if (p['generation']!=sequence or p['loaded']!=(r['low']|(r['high']<<16))
                         or r['high']>3 or p['commit_ticks']!=r['retired_ticks']
-                        or p['commit_epoch']!=r['retired_epoch'] or p['sp']!=r['sp'] or p['tcb']!=r['tcb']):
+                        or p['commit_epoch']!=r['retired_epoch'] or p['sp']!=r['sp'] or p['tcb']!=r['tcb']
+                        or self._frame_fields(p)!=self._frame_fields(r)):
                     self._fail('retired18 program/STRH join')
             elif (r['low'],r['high'])!=(0,0x8000):self._fail('disabled18 words')
             previous=r
@@ -308,7 +337,7 @@ class DeadlineTimerCounter18:
 
     def _packet(self,p,clock):
         keys={'sequence','generation','tcb','sp','frame','controller','first_ticks','first_epoch','origin'}
-        if (type(p) is not dict or set(p)!=keys or p.get('origin') not in ('source1','source0')
+        if (type(p) is not dict or set(p) not in (keys,keys|FRAME_KEYS) or p.get('origin') not in ('source1','source0')
                 or any(not self._integer(p[k]) for k in keys-{'frame','controller','origin'})
                 or type(p['frame']) is not bytes or type(p['controller']) is not dict
                 or any(type(v) is not int for k,v in p['controller'].items() if k!='record')
@@ -319,7 +348,9 @@ class DeadlineTimerCounter18:
                 or not clock.arm['epoch']<=p['first_epoch']<=clock.last_epoch):self._fail('staged18 packet')
         pc=WRITE_HIGH if p['origin']=='source1' else 0x17630
         c,ctrl,origin,tcb,frame=self._origin(pc,HIGH)
-        if (p['origin'],p['tcb'],p['sp'],p['frame'],p['controller'])!=(origin,tcb,self.machine.cpu.reg(13),frame,ctrl):
+        fields=self._frame_fields(self.machine.board.source0_timer.handler) if origin=='source0' else {}
+        if ((p['origin'],p['tcb'],p['sp'],p['frame'],p['controller'])!=(origin,tcb,self.machine.cpu.reg(13),frame,ctrl)
+                or p['sp']!=self._geometry(p) or self._frame_fields(p)!=fields):
             self._fail('staged18 source/frame/controller changed')
 
     def _pair_context(self,pc,clock,ctrl,origin):
@@ -346,9 +377,11 @@ class DeadlineTimerCounter18:
             if self.pending is not None:self._fail('overlapping18 low')
             self.pending=dict(sequence=self.writes+1,generation=clock.generation,tcb=tcb,sp=self.machine.cpu.reg(13),
                 frame=frame,controller=ctrl,first_ticks=clock.last_ticks,first_epoch=clock.last_epoch,origin=origin)
+            if origin=='source0':self.pending.update(self._frame_fields(self.machine.board.source0_timer.handler))
             self._trace('native_low_staged',value=value);return
         self._packet(self.pending,clock);p=self.pending
         record={k:p[k] for k in ('sequence','generation','tcb','sp','first_ticks','first_epoch')}
+        record.update(self._frame_fields(p))
         record.update(retired_ticks=clock.last_ticks,retired_epoch=clock.last_epoch,low=words[0],high=words[1],gate=1 if origin=='source1' else 0)
         r=ctrl.get('record');program=None
         if r:
@@ -360,6 +393,7 @@ class DeadlineTimerCounter18:
                 due_frame=clock.frames+distance,due_ticks=clock.arm['ticks']+(clock.frames+distance)*1024,
                 arm_ticks=clock.arm['ticks'],arm_epoch=clock.arm['epoch'],node=RECORD_BASE+12*ctrl['head'],index=ctrl['head'],
                 tcb=tcb,sp=p['sp'],source1_generation=clock.generation)
+            program.update(self._frame_fields(p))
             # Validate before any state mutation, allowing this new sequence.
             self._program(program,clock,max_generation=self.writes+1)
             record['program']=program
@@ -408,8 +442,8 @@ class DeadlineTimerCounter18:
             elif self.writes and c.cpsr&0x3F==0x33:
                 if pc in (WRITE_HIGH,0x17630):self._fail('unretired accepted host high')
                 if pc in (WRITE_HIGH+2,0x17632):
-                    expected=SP if pc==WRITE_HIGH+2 else 0x3C2B0
-                    r=self.completed;p=r.get('program');origin='source1' if expected==SP else 'source0'
+                    origin='source1' if pc==WRITE_HIGH+2 else 'source0'
+                    r=self.completed;p=r.get('program');expected=self._geometry(r,origin=origin)
                     lr=(0x176B1 if p and p['kind'] else CALLER_LR) if origin=='source1' else (0x1761F if p and p['kind'] else 0x16D0B)
                     if (c.reg(13)!=expected or c.reg(14)!=lr
                             or (c.reg(0),c.reg(1))!=(r['low']|(r['high']<<16),r['high'])

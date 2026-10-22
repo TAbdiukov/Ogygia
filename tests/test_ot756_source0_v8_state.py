@@ -33,7 +33,7 @@ PREVIOUS_GIF={'false':'875dadc915e56b9c6f4758c7fe77071ab266d60a298299718d2c6d0df
 
 def previous_identity(m,manifest):
     config=dict(state._before_battery_configuration(state.configuration(m)),source0_timer_policy=V7,nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[-5]
+    assert config==state.configuration_variants(m)[-6]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
 
@@ -64,7 +64,7 @@ def test_complete_v7_selected_owner_restores_exactly_and_continues_native_ack(co
     assert not hasattr(clone,'_legacy_queued_ack_restore')
     current=tmp_path/'current-v8.ppst';saved=save_state(clone,current)
     assert saved['identity']==_identity(clone,state)
-    assert state.configuration(clone)['source0_timer_policy']==state._SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy']
+    assert state.configuration(clone)['source0_timer_policy']==state._NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']
     current_clone=load_state(clone,current)
     assert protected(current_clone)==before
     if stage!='idle':
@@ -101,11 +101,11 @@ def test_previous15_or4_complete_compositions_and_order_are_unchanged(available)
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs[:-4]]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-5]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key]]
-    assert len(configs)==(9 if available else 20)
-    assert configs[-5]['source0_timer_policy']==V7
-    assert configs[-5]['gif_library_policy']==state.configuration(m)['gif_library_policy']
+    assert len(configs)==(10 if available else 21)
+    assert configs[-6]['source0_timer_policy']==V7
+    assert configs[-6]['gif_library_policy']==state.configuration(m)['gif_library_policy']
 
 
 @pytest.mark.parametrize('mixed',('v8-without-GIF','v7-qv2','v6-qv3'))

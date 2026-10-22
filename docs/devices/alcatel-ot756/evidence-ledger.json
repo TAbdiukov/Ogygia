@@ -1821,6 +1821,14 @@
       "source": "window-config.md; src/ot756/window_config.py; src/ot756/state.py; tests/test_ot756_window_storage.py; tests/test_ot756_window_state.py; ignored native101/102",
       "runtime_context": "Original BB90BC writer uses four native pointer tables and enableRMW. Native102 normally restores unchanged100prestore, executes index1 base4000/limit4780 and ENABLE1to3, then stops at71449Q on a separate Source0 check. Current archive holds only machine/configuration; prior complete Windowv1 appended after exact unchanged19/8 identities, giving20/9. Three focused selections174 distinctPASS, with original101preexecution hydration rejection preserved and replacement-only repair tested.",
       "limitations": "ENABLEzero is explicit virtual reset policy; no other unwritten reset value is supplied. Physical engine, transfer/mapping/status/clock/IRQ semantics UNKNOWN. No No-SIM/Home, inserted-SIM boot or full regression gate."
+    },
+    {
+      "claim": "The native dispatcher permits Source0 to preempt deferred IRQ work with a lower, separately saved ARM and Thumb frame",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; PASSIVE_NATIVE_SAVED_CONTINUATION; CONTROLLED_NATIVE_FRAGMENTS_AND_RETURNED_ARCHIVES; VIRTUAL_BOUNDED_GEOMETRY_POLICY",
+      "source": "nested-irq.md; source0-mailbox-availability.md; src/ot756/source0_timer.py; src/ot756/deadline_timer.py; src/ot756/dsp_mailbox.py; src/ot756/state.py; ignored native103-r2/104/105 and selected010..013 reports",
+      "runtime_context": "Original ARM040..0A4 saves/increments; nested0C8 keeps the actual stack.103-r2 observes depth2, handlerSP3C294 and savedARMframe3C2A4..3C2D8 separately from root taskframe. Source0v9, Deadlinev3 and mailbox tail derive their own local offsets; savedr8 remains opaque return data. Depth1 shapes and prior20/9 complete identities remain exact, append only prior pair to21/10.104 passes native nested body/header then stops at original write-only10 helper;105 saves before that STRH.230 intended distinct focused cases pass across recorded revisions and fixture repairs.",
+      "limitations": "Workspace bounds are conservative virtual validation policy, not physical RAM capacity. Active overlapping service leases remain diagnostic.104 has not completed this native service ACK/architectural return; controlled fragments are not full boot. Initial fixture failures, one missing-image-environment retry skips and changed-global-tree results retained. No No-SIM/Home/inserted-SIM/full-suite pass."
     }
   ]
 }

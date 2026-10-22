@@ -51,14 +51,14 @@ def declare_old(manifest, blobs, machine, fields=None):
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all_previous19_or8_complete_identities_are_exact_and_one_is_appended(available,battery):
-    m=configured(available,battery);current=state.configuration(m);variants=state.configuration_variants(m)
+    m=configured(available,battery);current=state._before_nested_irq_configuration(state.configuration(m));variants=state.configuration_variants(m)
     key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
               PRE_BATTERY[key],PREVIOUS_FULL[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-1]]==expected
-    assert len(variants)==(9 if available else 20)
-    assert variants[-1]==state._before_window_configuration(current)
-    assert {k for k in current if current[k]!=variants[-1][k]}=={'window_config_policy'}
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-2]]==expected
+    assert len(variants)==(10 if available else 21)
+    assert variants[-2]==state._before_window_configuration(current)
+    assert {k for k in current if current[k]!=variants[-2][k]}=={'window_config_policy'}
     for c in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(c)).hexdigest()))
 

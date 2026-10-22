@@ -224,3 +224,47 @@ explicit state checks (new13 plus retained110), no failures/errors/skips,
 These separate final selections close152 distinct cases. Both retain original
 global changed-tree flags while scoped model source/fixture pins stay fixed.
 They are not a full repository regression; that remains deferred.
+
+
+## Nested native dispatcher frames
+
+Source0 v9 retains the same native event, body, counter and final-POLL
+ownership when a higher-priority Source0 interrupt preempts native deferred
+work. The canonical stack addresses in the earlier evidence above are offsets
+from the current Source0 handler SP, rather than permissions for one fixed SP.
+The [nested IRQ evidence](nested-irq.md) records probe103's depth 2 handler at
+`0003C294`, its unchanged outer task frame, and its separate 52-byte ARM return
+frame. Native entry saves the interrupted R8 before loading the current
+handler's dispatcher R8; the saved value is therefore opaque return state.
+Both return frames remain byte-exact while active. No task, callback or return
+address catalog is introduced.
+
+Only nested owners add `handler_sp`, `irq_depth` and the active `irq_frame`;
+retired Source0 records keep just the two geometry scalars. Depth 1 handlers
+and records retain their exact earlier shapes. Deadline-counter v3 carries
+those same two scalars for a nested collector. DSP/RX timing receipts resolve
+their stack offsets through the matching active or retired Source0 owner,
+without reopening an expired IRQ frame. The supported workspace is a
+conservative virtual extent anchored by the original reset SVC and IRQ stack
+tops; each additional native IRQ entry must fit its original 34-byte save.
+This is not a claim about the complete physical IRQ stack capacity. Source1
+nested-service support is a separate boundary.
+
+[Run104](../../../artifacts/devices/alcatel-ot756/native-nosim-resume-104/run-manifest.json)
+resumed the unmodified pre-FIRST checkpoint and passed the previous nested
+frame restriction, including native body/header work. It then stopped at the
+separate write-only power command `10`. It does not prove native final ACK,
+architectural IRQ return or a No-SIM display.
+
+[Focused013](../../../artifacts/shared/ot756-port/source0-nested-focused-20261023-013.json)
+passed 72 checks at Source0 R3 (27 new nested, 37 retained Source0 and 8 generic
+transport checks). After removing only the saved-R8 value restriction,
+[013-r2](../../../artifacts/shared/ot756-port/source0-nested-opaque-r8-focused-20261023-013-r2.json)
+passed 14 affected checks at R4, including two native-body/ACK positives with
+arbitrary saved R8. The 73 intended check identities across those runs exclude
+the obsolete saved-R8 negative; this is not a fresh 73-case run under one
+fingerprint. All production and selected fixture hashes were stable within
+each run; global fingerprints changed during concurrent fixture work.
+The [scoped union audit](../../../artifacts/devices/alcatel-ot756/hle-investigation/nested-source0-2026-10-23/source0-validation-union-013.json)
+retains both reports and their exact node identities. Full regression remains
+deferred.

@@ -225,18 +225,24 @@ class RxMixin:
         limit=(source.last_ticks,source.last_epoch) if active else (owner['retired_ticks'],owner['retired_epoch'])
         if (any(not integer(value) for value in limit)
                 or receipt['ticks']>limit[0] or receipt['epoch']>limit[1]):return False
+        frame=self._tail_service(service)
+        if frame is None:return False
         if receipt['pc']==0x16DE2:
-            return (receipt['sp'],receipt['register'],receipt['value'])==(0x3C2C8,0,owner['frame_number']//1326)
-        return (receipt['pc'],receipt['sp'],receipt['register'])==(0x16BEE,0x3C2E8,0) and receipt['value']==(2 if active else 0x8000)
+            return (receipt['sp'],receipt['register'],receipt['value'])==(
+                source._frame_sp(0x3C2C8,frame),0,owner['frame_number']//1326)
+        return (receipt['pc'],receipt['sp'],receipt['register'])==(
+            0x16BEE,source._frame_sp(0x3C2E8,frame),0) and receipt['value']==(2 if active else 0x8000)
 
     def _rx_tail(self,pc,sp):
         # This is the active Source0 counter/POLL ABI, not admission to the
         # generic mailbox bank. Its genuine IRQ owner and final poll stay strict.
         if not self._rx_selected() or self.rx_phase!='acknowledged':return False
-        if (pc,sp) not in ((0x16DE2,0x3C2C8),(0x16BEE,0x3C2E8)):return False
+        s=self.machine.board.source0_timer
+        canonical={0x16DE2:0x3C2C8,0x16BEE:0x3C2E8}.get(pc)
+        if canonical is None or type(sp) is not int or sp!=s._frame_sp(canonical):return False
         self._rx_copied_proof(self.rx_generation)
-        s=self.machine.board.source0_timer;c=self._clock()
-        s._structure();s._code();s._event();s._handler(c);s._context(pc,sp)
+        c=self._clock()
+        s._structure();s._code();s._event();s._handler(c);s._context(pc,canonical)
         if s.inputs['header']!=3:return False
         service=dict(kind='mailbox-rx',generation=self.rx_generation,
                      **{k:s.handler[k] for k in ('tcb','frame_count','frame_number')})

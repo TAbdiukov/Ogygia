@@ -5,6 +5,14 @@ run is deferred until the native startup path works. A restored run retains its
 original-reset lineage; it does not establish a new cold boot, durable settings,
 Home or SIM behavior.
 
+The nearest checkpoint is now
+`native-power10-entry-105/pre-power10.ppst`, SHA256
+`fd1bc8704b5a624e90e03dd8cf844ca726e3c835ef92df2f45394e36f1030372`;
+sidecar SHA256 `91863544c5f7687362f7268e69de69465dc7e6a9ec0ac91792470223d70858ec`.
+It is a passive pre-STRH stop at03B4294E,71452Q, with the real nested Source0
+owner retained under v9/Deadline-v3 policy. [Nested IRQ evidence](nested-irq.md)
+records entry, body/header execution and focused coverage. No-SIM remains unseen.
+
 The [latest continuation](boot-progress-2026-10-23.md) resumes after the original
 native100/status0 battery output in097. Native098 draws a camera-themed startup
 animation frame. The current nearest checkpoint is
