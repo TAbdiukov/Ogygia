@@ -21,6 +21,10 @@ applications, manufacture a screen, bypass waits or insert native messages.
 - The typed halfword at `0x0600F804` is available to ordinary callers and to
   the established move16/count1 import source. Its configured value is virtual
   input policy, not a ready/status/random value. Other MMIO sources reject.
+- The [eighteen address fields](window-config.md) retain typed halfwords for
+  ordinary callers and all four native selectors. Only ENABLE has a virtual
+  zero reset value; unwritten fields remain unknown. These stored words create
+  no transfer, mapping, completion, clock or IRQ.
 - The passive frame fields at `0x06006030`, `0x06006038` and `0x06006040` use
   the existing coherent board frame clock for any caller. Before arming they
   expose frozen zero as virtual reset policy. Reading them never arms a clock,

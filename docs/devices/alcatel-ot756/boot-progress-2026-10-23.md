@@ -50,7 +50,13 @@ The next configuration is native0316979C with base4000/limit4780 and selector2.
 The actual writer's four pointer tables cover sixteen address halfwords plus
 CONTROL06004800 and ENABLE06004844. Physical engine identity, mapping effects,
 data movement and IRQ behavior are UNKNOWN. No new DMA completion or memory
-alias is justified. A general bounded storage contract is the next change.
+alias is justified. The [general bounded storage contract](window-config.md)
+now executes that configuration. Native101 initially rejected old metadata at
+hydration before guest work; the replacement-only repair permits102 to normally
+load the unchanged100 checkpoint.102 executes the stores and reaches71449Q/
+17137593 instruction entries/1422 IRQ entries, then stops at a separate Source0
+frame check (16BD8, LR214, SP3C294). No-SIM is still unobserved. Window validation
+adds174 distinct passing selected cases; it is not a full regression gate.
 
 Run100's current checkpoint is
 `artifacts/devices/alcatel-ot756/native-dma-entry-100/pre-dma.ppst`, SHA256

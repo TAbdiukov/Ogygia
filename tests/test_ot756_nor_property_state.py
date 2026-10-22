@@ -11,6 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from test_ot756_mailbox_rx_state import project_legacy_window
+
 from ot756 import state
 from ot756.profile import OT756Profile
 from phoneemu.savestates import _identity,_json,_matches_identity,load_state,save_state
@@ -31,8 +33,9 @@ PREVIOUS_NOR={'false':'0b818a1bf3c148251a2a053450108d363948714ffd06c04a158c2a969
 
 def previous_identity(m,manifest):
     config=dict(state._before_battery_configuration(state.configuration(m)),nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[-3]
+    assert config==state.configuration_variants(m)[-4]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
+    project_legacy_window(manifest['graph'])
 
 
 def retired_wrapper(m):
@@ -87,11 +90,11 @@ def test_all_previous_complete16_or5_configurations_are_byte_exact_and_ordered(a
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs[:-2]]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-3]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key]]
-    assert len(configs)==(8 if available else 19)
-    assert all(c['nor_property_policy']==state._NOR_PROPERTY_PREVIOUS_POLICY for c in configs[:-2])
-    assert configs[-3]['source0_timer_policy']==state._SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy']
+    assert len(configs)==(9 if available else 20)
+    assert all(c['nor_property_policy']==state._NOR_PROPERTY_PREVIOUS_POLICY for c in configs[:-3])
+    assert configs[-4]['source0_timer_policy']==state._SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy']
 
 
 @pytest.mark.parametrize('mixed',('new-NOR-old-source0','new-NOR-no-GIF','foreign-policy'))

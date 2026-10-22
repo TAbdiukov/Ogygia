@@ -29,6 +29,19 @@ def object_node(graph,cls):
 
 
 
+def project_legacy_window(graph):
+    """Declare only the pristine former constructor bookkeeping in old fixtures."""
+    attrs=object_node(graph,'ot756.window_config.WindowConfig')['attrs']
+    if 'phase' in attrs:
+        assert set(attrs)==state._WINDOW_OLD_FIELDS
+        return
+    assert set(attrs)=={'machine','configuration'}
+    bank=graph['nodes'][attrs['configuration']['ref']]
+    assert bank['kind']=='dict' and bank['items']==[[0x06004844,0]]
+    attrs.update(phase='control',step=0,pending=None,owner=None,control_token=None,
+                 retired_control_sp=None,retired_range_sp=None)
+
+
 def before_gif_configuration(machine):
     """Exact preceding complete configuration, without the new component key."""
     result=state._before_battery_configuration(state.configuration(machine));del result['gif_library_policy']
@@ -165,6 +178,7 @@ def test_pre_rx_pair_loads_as_replacement_with_zero_rx_and_all_state_preserved(c
     old=state.configuration_variants(machine)[4]
     assert all(old[k]==v for k,v in state._MAILBOX_CURRENT_POLICIES.items())
     manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
+    project_legacy_window(manifest['graph'])
     path=tmp_path/'CONTROLLED-pre-rx.ppst';write_fixture(path,manifest,blobs)
     before=protected(machine);replacement=load_state(machine,path)
     assert replacement is not machine and protected(replacement)==before and protected(machine)==before
@@ -207,6 +221,7 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
         elif changed=='unfinished-host-work':
             object_node(graph,'ot756.machine.OT756Machine')['attrs']['device_transaction']=True
         manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
+        project_legacy_window(manifest['graph'])
     path=tmp_path/'CONTROLLED-invalid-rx-schema.ppst';write_fixture(path,manifest,blobs)
     before=protected(machine)
     with pytest.raises(ValueError):load_state(machine,path)
@@ -216,11 +231,11 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
 def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
     machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
     assert current['profile']['virtual_external_port'] is False
-    assert len(configs)==19 and len({_json(c) for c in configs})==19
+    assert len(configs)==20 and len({_json(c) for c in configs})==20
     old_transport=before_gif_configuration(machine);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(state._MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(state._PRE_GENERAL_POLICIES)
-    assert configs[-8]==previous and configs[-7]==old_rx and configs[-6]==old_transport
+    assert configs[-9]==previous and configs[-8]==old_rx and configs[-7]==old_transport
     preceding=dict(previous);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
     precard=dict(preceding);del precard['card_channel_config_policy']
@@ -236,5 +251,5 @@ def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(control
         assert candidate['profile'].pop('virtual_external_port') is False
         assert 'external_link_policy' not in candidate
         omitted.append(candidate)
-    assert configs[:-4]==(*declared,*omitted,previous,old_rx,old_transport,before_gif_configuration(machine))
+    assert configs[:-5]==(*declared,*omitted,previous,old_rx,old_transport,before_gif_configuration(machine))
     assert current==state.configuration(machine)

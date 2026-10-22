@@ -8,6 +8,8 @@ from hashlib import sha256
 
 import pytest
 
+from test_ot756_mailbox_rx_state import project_legacy_window
+
 from ot756 import state
 from phoneemu.errors import Trap
 from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph,
@@ -46,10 +48,11 @@ def protected(machine):
 def old_four_identity(machine, manifest):
     configs = state.configuration_variants(machine)
     # Five legacy compositions, six omitted-False identities, previous core and previous mailbox pair.
-    assert len(configs) == 19 and configs[3][KEY] == OLD
+    assert len(configs) == 20 and configs[3][KEY] == OLD
     assert all(configs[3][k] == value for k, value in state._MAILBOX_CURRENT_POLICIES.items())
     remove_pristine_rx(manifest['graph'])
     manifest['identity']['configuration_sha256'] = sha256(_json(configs[3])).hexdigest()
+    project_legacy_window(manifest['graph'])
 
 
 def four_graph(manifest):
@@ -135,6 +138,7 @@ def test_four_register_compatibility_does_not_mask_current_or_foreign_corruption
         elif changed == 'extra-old-mailbox-combination':
             config = dict(state.configuration_variants(machine)[3]); config.update(state._MAILBOX_OLD_POLICIES)
             manifest['identity']['configuration_sha256'] = sha256(_json(config)).hexdigest()
+            project_legacy_window(manifest['graph'])
             monkeypatch.setattr(state, 'construct', lambda *args: pytest.fail('undeclared combination constructed'))
     path = tmp_path / 'CONTROLLED-invalid-four.ppst'
     write_fixture(path, manifest, blobs)

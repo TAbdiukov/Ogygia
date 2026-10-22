@@ -1,5 +1,62 @@
 # Native startup address-field configuration
 
+## Current general storage contract
+
+Policy `ot756-general-address-field-storage-v2` retains eighteen known uint16
+fields for ordinary callers, tasks and architectural modes. The original
+BB90BC programmer selects among four entries in each of four pointer tables:
+
+| Field | Four register addresses |
+| --- | --- |
+| Low limit |06004804,06004808,0600480C,06004810|
+| High limit |06004814,06004818,0600481C,06004820|
+| Low base |06004824,06004828,0600482C,06004830|
+| High base |06004834,06004838,0600483C,06004840|
+
+CONTROL is06004800; ENABLE is06004844. Only ENABLE has the existing **virtual
+reset policy** zero. Other fields first acquire values on actual stores; reads
+of unwritten fields reject. Native code performs the split-address writes,
+packed control calculation and enable read/modify/write for all four selectors.
+The endpoint retains full halfwords, without caller/PC/frame/sequence catalogs.
+It requires the supported image, typed Board/component/library attachments and
+an unfragmented own Board write lease; conflicting transactions still reject.
+
+**CONFIRMED — native saved continuation:**099 reaches index1 with base4000 and
+limit4780 after native CC6440/CD29CC allocation/setup. Native102 restores the
+pre-store100 checkpoint, executes those four original stores and changes ENABLE
+from1 to3. It reaches a later Source0 IRQ at71449Q. No mapping, transfer, status,
+ready bit, clock, completion or interrupt is created by address-field storage.
+The physical engine remains **UNKNOWN**; the diagnostic filename `pre-dma` does
+not identify recovered DMA hardware. See [boot continuation](boot-progress-2026-10-23.md).
+
+Current archives retain only machine attachment and sparse configuration;
+firmware proof is a host cache. The complete previous Window-v1 configuration is
+appended after the unchanged19/8 historical prefix, giving20/9 variants. Before
+memory adoption, exact old/new field shapes, graph attachments, dedicated
+dictionary ownership and typed values are checked. Old metadata is validated
+with its retained scalar grammar on the replacement only, hydrated through
+temporary admitted fields, then discarded before current validators. Established
+words are retained exactly; no new reset words or guest effects are synthesized.
+
+The first native101 load exposed missing temporary hydration fields and rejected
+before guest execution. The adapter repair is replacement-local; native102
+normally loads the unchanged checkpoint. The old failure remains preserved.
+Focused validation totals174 distinct passing cases across three selections:
+28 new native-writer/storage cases,72 state/catalog/risk cases, and74 migrated
+original module cases. Reports under `artifacts/shared/ot756-port/` are
+`window-storage-focused-20261023-001`,
+`window-storage-state-focused-20261023-008` and
+`window-storage-migration-focused-20261023-009` (JSON/XML/log).
+All scoped source/fixture pins remain stable within their runs;001 retains a
+concurrent global-tree change, while008/009 have unchanged global fingerprints.
+001 precedes the replacement-local hydration repair;008/009 validate that final
+adapter. No full suite or No-SIM/Home acceptance is implied.
+
+## Historical v1 startup contract
+
+The following original caller/phase restrictions describe the previous policy,
+and remain only as historical evidence and old-archive scalar validation.
+
 `WindowConfig` implements policy `ot756-native-startup-address-fields-v1`.
 It records one original resource-derived control write, then the following
 startup address-field quartet and enable read/modify/write. The physical block

@@ -48,7 +48,8 @@ layout change. The
 passing after fixture-only repairs. No clean full-suite pass is claimed.
 The larger port still targets native SIM-unavailable output and local SIM
 insertion. The [latest continuation](boot-progress-2026-10-23.md) clears the
-allocation-helper and F804 input stops and reaches another register setup. Full regression
+allocation-helper, F804 input and later address-field stops, then reaches a
+separate native timer-frame boundary. Full regression
 remains deferred at the user's request; focused changed-unit checks continue.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.

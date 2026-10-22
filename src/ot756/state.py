@@ -36,7 +36,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
 EXCLUDED = {'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore'),
+            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore', '_legacy_window_restore'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -126,6 +126,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if getattr(machine, '_legacy_window_restore', False) is not False:
+        raise ValueError('OT756 cannot save an unfinished address-field schema migration')
     _gif_live_state(machine)
     _battery_live_state(machine)
     if getattr(machine, '_legacy_battery_restore', False) is not False:
@@ -165,9 +167,20 @@ _F804_CURRENT_POLICIES = {'rom_library_policy': 'ot756-memory-imports-general-ab
                            'property_word_policy': 'ot756-general-f804-halfword-input-v2'}
 
 
+_WINDOW_PREVIOUS_POLICY = 'ot756-native-startup-address-fields-v1'
+_WINDOW_CURRENT_POLICY = 'ot756-general-address-field-storage-v2'
+
+
+def _before_window_configuration(config):
+    result = dict(config)
+    if result.get('window_config_policy') == _WINDOW_CURRENT_POLICY:
+        result['window_config_policy'] = _WINDOW_PREVIOUS_POLICY
+    return result
+
+
 def _before_f804_configuration(config):
     """Project trusted current settings to the complete preceding service pair."""
-    result = dict(config)
+    result = _before_window_configuration(config)
     if all(result.get(k) == v for k, v in _F804_CURRENT_POLICIES.items()):
         result.update(_F804_PREVIOUS_POLICIES)
     return result
@@ -297,6 +310,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _window_saved_schema(machine,manifest,blobs,old=matched.get('window_config_policy')==_WINDOW_PREVIOUS_POLICY)
     nodes=manifest['graph']['nodes']
     def ref(value):
         if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
@@ -443,8 +457,16 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Retain the exact historical prefix, then the one preceding full policy."""
+    """Retain every complete old identity, then the preceding Window policy."""
     current = configuration(machine)
+    if current.get('window_config_policy') != _WINDOW_CURRENT_POLICY:
+        return ()
+    previous = _before_window_configuration(current)
+    return (*_f804_configuration_variants(machine, previous), previous)
+
+
+def _f804_configuration_variants(machine, current):
+    """The preceding nineteen/eight identities, in their original order."""
     if any(current.get(k) != v for k, v in _F804_CURRENT_POLICIES.items()):
         return ()
     previous = _before_f804_configuration(current)
@@ -500,6 +522,135 @@ def _before_f804_variants(machine, config):
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
     return (*variants, *older, previous, old_rx, old_transport, current, previous_gif, previous_nor,previous_battery)
+
+
+_WINDOW_CLASS = 'ot756.window_config.WindowConfig'
+_WINDOW_PATH = [['attr','board'],['attr','window_config']]
+_WINDOW_FIELDS = frozenset(('machine','configuration'))
+_WINDOW_OLD_FIELDS = _WINDOW_FIELDS | frozenset(('phase','step','pending','owner',
+    'control_token','retired_control_sp','retired_range_sp'))
+
+
+def _window_legacy_values(machine, values):
+    """Validate retired scalar metadata without reopening captured RAM frames."""
+    from .window_config import WindowConfig
+    if set(values) != _WINDOW_OLD_FIELDS - {'machine'}:
+        raise ValueError('Invalid OT756 legacy address-field attributes')
+    for field in ('retired_control_sp','retired_range_sp'):
+        if values[field] is not None and type(values[field]) is not int:
+            raise ValueError('Invalid OT756 legacy address-field stack scalar')
+    owner = values['owner']
+    if owner is not None and (type(owner) is not dict or type(owner.get('sp')) is not int):
+        raise ValueError('Invalid OT756 legacy address-field owner scalar')
+    temporary = WindowConfig.__new__(WindowConfig)
+    vars(temporary).update(values, machine=machine, firmware=None)
+    temporary._legacy_shape()
+
+
+def _window_saved_schema(machine, manifest, blobs, *, old):
+    """Reject foreign/aliased or mixed window schemas before memory adoption."""
+    from .window_config import REGISTERS, ENABLE, WindowConfig
+    nodes = manifest['graph']['nodes']
+    def ref(value):
+        if (type(value) is not dict or set(value) != {'ref'} or type(value['ref']) is not int
+                or not 0 <= value['ref'] < len(nodes)):
+            raise ValueError('Invalid OT756 address-field attachment reference')
+        return value['ref']
+    root = ref(manifest['graph']['root'])
+    def obj(index, cls, path):
+        n = nodes[index]
+        if (set(n) != {'kind','cls','path','attrs'} or n['kind'] != 'object'
+                or n['cls'] != cls or n['path'] != path or type(n['attrs']) is not dict
+                or sum(x.get('cls') == cls for x in nodes) != 1
+                or sum(x.get('path') == path for x in nodes) != 1):
+            raise ValueError('Foreign or aliased OT756 address-field object')
+        return n['attrs']
+    saved_machine = obj(root, 'ot756.machine.OT756Machine', [])
+    board_index = ref(saved_machine.get('board'))
+    board = obj(board_index, 'ot756.board.Board', [['attr','board']])
+    index = ref(board.get('window_config'))
+    values = obj(index, _WINDOW_CLASS, _WINDOW_PATH)
+    if (ref(board.get('machine')) != root or ref(values.get('machine')) != root
+            or set(values) != (_WINDOW_OLD_FIELDS if old else _WINDOW_FIELDS)):
+        raise ValueError('OT756 address-field schema or machine attachment mismatch')
+    if any('_legacy_window_restore' in n.get('attrs', {})
+           or ['attr','_legacy_window_restore'] in n.get('path', []) for n in nodes):
+        raise ValueError('Archive cannot contain an address-field migration marker')
+    def count(value, target):
+        if type(value) is dict:
+            if set(value) == {'ref'}:
+                return int(type(value['ref']) is int and value['ref'] == target)
+            return sum(count(v, target) for v in value.values())
+        if type(value) is list:return sum(count(v, target) for v in value)
+        return 0
+    def uses(target):
+        return sum(count(n.get('attrs', n.get('items')), target) for n in nodes)
+    if uses(index) != 1:
+        raise ValueError('Aliased OT756 address-field attachment')
+    visited = set()
+    def data(value, depth=0):
+        if value is None or type(value) in (int, bool, str):return value
+        if type(value) is not dict or depth > 3:
+            raise ValueError('Nonprimitive OT756 address-field saved data')
+        if set(value) == {'blob','mutable'}:
+            name = value['blob']
+            if (type(name) is not str or value['mutable'] is not False
+                    or type(blobs.get(name)) is not bytes or len(blobs[name]) not in (0x10,0x50)):
+                raise ValueError('Invalid OT756 address-field captured bytes')
+            return blobs[name]
+        target = ref(value); n = nodes[target]
+        if (target in visited or uses(target) != 1 or n.get('path', [])[:2] != _WINDOW_PATH
+                or set(n) != {'kind','path','items'} or n['kind'] != 'dict'
+                or type(n['items']) is not list or len(n['items']) > 18):
+            raise ValueError('Foreign, aliased or cyclic OT756 address-field data')
+        visited.add(target); result = {}
+        for pair in n['items']:
+            if (type(pair) is not list or len(pair) != 2 or type(pair[0]) not in (int,str)
+                    or pair[0] in result):
+                raise ValueError('Invalid OT756 address-field dictionary')
+            result[pair[0]] = data(pair[1], depth+1)
+        return result
+    config_node = nodes[ref(values['configuration'])]
+    if config_node.get('path') != _WINDOW_PATH + [['attr','configuration']]:
+        raise ValueError('Invalid OT756 dedicated address-field backing')
+    decoded = {key:data(value) for key,value in values.items() if key != 'machine'}
+    owned = {i for i,n in enumerate(nodes) if n.get('cls') == _WINDOW_CLASS
+             or n.get('path', [])[:2] == _WINDOW_PATH}
+    if owned != {index, *visited}:
+        raise ValueError('Hidden unattached OT756 address-field data')
+    config = decoded['configuration']
+    if (type(config) is not dict or ENABLE not in config
+            or any(type(a) is not int or a not in REGISTERS or type(v) is not int
+                   or not 0 <= v <= 0xFFFF for a,v in config.items())):
+        raise ValueError('Invalid OT756 address-field stored halfwords')
+    if old:
+        _window_legacy_values(machine, decoded)
+        box = machine.board.window_config
+        if (type(box) is not WindowConfig or box.machine is not machine
+                or set(vars(box)) != {'machine','firmware','configuration'}
+                or box.configuration != {ENABLE:0}):
+            raise ValueError('Legacy address fields require a pristine replacement')
+        # The shared hydrator admits constructor fields only. These validated
+        # replacement-local attributes authorize the exact old data fields;
+        # after_load removes them before any current device validator runs.
+        vars(box).update((key, decoded[key]) for key in _WINDOW_OLD_FIELDS - _WINDOW_FIELDS)
+        machine._legacy_window_restore = True
+
+
+def _complete_legacy_window_restore(machine):
+    marker = getattr(machine, '_legacy_window_restore', False)
+    if marker is False:return
+    if marker is not True:
+        raise ValueError('Invalid OT756 address-field migration marker')
+    from .window_config import WindowConfig
+    box = machine.board.window_config
+    if (type(box) is not WindowConfig or box.machine is not machine
+            or set(vars(box)) != _WINDOW_OLD_FIELDS | {'firmware'}):
+        raise ValueError('Invalid hydrated legacy address-field attachment')
+    _window_legacy_values(machine, {k:v for k,v in vars(box).items() if k not in ('machine','firmware')})
+    for field in _WINDOW_OLD_FIELDS - _WINDOW_FIELDS:delattr(box, field)
+    box.firmware = None
+    del machine._legacy_window_restore
 
 
 _GIF_CLASS='ot756.rom_gif.GifLibrary'
@@ -1116,6 +1267,7 @@ def new_object(cls, machine):
 
 def after_load(machine):
     # Consume the replacement-local scalar before any peer validator can join it.
+    _complete_legacy_window_restore(machine)
     _complete_legacy_queued_ack_restore(machine)
     _complete_legacy_battery_restore(machine)
     _battery_live_state(machine)

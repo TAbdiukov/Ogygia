@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from test_ot756_mailbox_rx_state import project_legacy_window
+
 from ot756 import state
 from ot756.machine import OT756Machine
 from ot756.profile import OT756Profile
@@ -39,16 +41,16 @@ def configured(available=False, battery=True):
 @pytest.mark.parametrize('battery', (False, True))
 def test_all_18_or7_previous_identities_and_order_are_byte_exact(available, battery):
     m = configured(available, battery)
-    current = state.configuration(m)
+    current = state._before_window_configuration(state.configuration(m))
     variants = state.configuration_variants(m)
     key = str(available).lower()
     expected = [*EXPECTED_CATALOG[key], PRIOR_CURRENT[key], PREVIOUS_GIF[key],
                 PREVIOUS_NOR[key], PRE_BATTERY[key]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-1]] == expected
-    assert len(variants) == (8 if available else 19)
-    assert sha256(_json(variants[-1])).hexdigest() == PREVIOUS_FULL[available, battery]
-    assert set(current) == set(variants[-1]) and current['profile'] == variants[-1]['profile']
-    assert {k for k in current if current[k] != variants[-1][k]} == set(state._F804_CURRENT_POLICIES)
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-2]] == expected
+    assert len(variants) == (9 if available else 20)
+    assert sha256(_json(variants[-2])).hexdigest() == PREVIOUS_FULL[available, battery]
+    assert set(current) == set(variants[-2]) and current['profile'] == variants[-2]['profile']
+    assert {k for k in current if current[k] != variants[-2][k]} == set(state._F804_CURRENT_POLICIES)
     identity = _identity(m, state)
     for previous in variants:
         assert _matches_identity(m, state, dict(identity,
@@ -79,8 +81,9 @@ def test_preceding_full_policy_restores_all_guest_and_device_state(
         output=tmp_path/'full-battery', fresh=True, read_only=True)
     manifest, blobs = capture(m, tmp_path/'current.ppst')
     previous = state._before_f804_configuration(state.configuration(m))
-    assert previous == state.configuration_variants(m)[-1]
+    assert previous == state.configuration_variants(m)[-2]
     manifest['identity']['configuration_sha256'] = sha256(_json(previous)).hexdigest()
+    project_legacy_window(manifest['graph'])
     path = tmp_path/'CONTROLLED-preceding-full-policy.ppst'
     write_fixture(path, manifest, blobs)
     before = protected(m)
@@ -98,6 +101,7 @@ def test_mixed_archive_rejects_before_constructing_a_replacement(
     mixed = state.configuration(m)
     mixed['rom_library_policy'] = state._F804_PREVIOUS_POLICIES['rom_library_policy']
     manifest['identity']['configuration_sha256'] = sha256(_json(mixed)).hexdigest()
+    project_legacy_window(manifest['graph'])
     path = tmp_path/'CONTROLLED-mixed-policy.ppst'
     write_fixture(path, manifest, blobs)
     before = protected(m)

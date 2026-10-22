@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from test_ot756_mailbox_rx_state import project_legacy_window
+
 from ot756 import state
 from ot756.profile import OT756Profile
 from ot756.rom_gif import ARENA_SIZE,SESSION_FIELDS
@@ -32,8 +34,9 @@ PRIOR_CURRENT={'false':'4748026b6ee4e9b0fe0ccb66b482863ced1f280dd6381921f5ecf2ee
 
 def old_identity(m,manifest):
     config=before_gif_configuration(m)
-    assert config==state.configuration_variants(m)[-5]
+    assert config==state.configuration_variants(m)[-6]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
+    project_legacy_window(manifest['graph'])
 
 
 def controlled_session(m):
@@ -112,6 +115,7 @@ def test_foreign_or_unfinished_gif_schema_rejects_before_memory_and_adoption(con
     elif changed=='foreign-policy':
         config=state.configuration(m);config['gif_library_policy']='foreign-GIF'
         manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
+        project_legacy_window(manifest['graph'])
     else:
         graph['nodes'][values['sessions']['ref']]['items']=[[0x50000,{'context':manifest['cpu']}]]
     path=tmp_path/'CONTROLLED-invalid-GIF.ppst';write_fixture(path,manifest,blobs);before=protected(m)
@@ -148,10 +152,10 @@ def test_complete_previous_catalog_is_byte_exact_and_only_one_core_is_appended(a
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     variants=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-4]]==[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key]]
-    assert len(variants)==(8 if available else 19)
-    assert all('gif_library_policy' not in c for c in variants[:-4])
-    assert variants[-1]['gif_library_policy']==state.configuration(m)['gif_library_policy']
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-5]]==[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key]]
+    assert len(variants)==(9 if available else 20)
+    assert all('gif_library_policy' not in c for c in variants[:-5])
+    assert variants[-2]['gif_library_policy']==state.configuration(m)['gif_library_policy']
     identity=_identity(m,state)
     for candidate in variants:
         assert _matches_identity(m,state,dict(identity,configuration_sha256=sha256(_json(candidate)).hexdigest()))

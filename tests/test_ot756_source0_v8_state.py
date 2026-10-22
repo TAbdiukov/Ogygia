@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from test_ot756_mailbox_rx_state import project_legacy_window
+
 from ot756 import state
 from ot756.profile import OT756Profile
 from phoneemu.savestates import _identity,_json,_matches_identity,load_state,save_state
@@ -31,8 +33,9 @@ PREVIOUS_GIF={'false':'875dadc915e56b9c6f4758c7fe77071ab266d60a298299718d2c6d0df
 
 def previous_identity(m,manifest):
     config=dict(state._before_battery_configuration(state.configuration(m)),source0_timer_policy=V7,nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[-4]
+    assert config==state.configuration_variants(m)[-5]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
+    project_legacy_window(manifest['graph'])
 
 
 def selected(m,stage):
@@ -98,11 +101,11 @@ def test_previous15_or4_complete_compositions_and_order_are_unchanged(available)
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs[:-3]]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-4]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key]]
-    assert len(configs)==(8 if available else 19)
-    assert configs[-4]['source0_timer_policy']==V7
-    assert configs[-4]['gif_library_policy']==state.configuration(m)['gif_library_policy']
+    assert len(configs)==(9 if available else 20)
+    assert configs[-5]['source0_timer_policy']==V7
+    assert configs[-5]['gif_library_policy']==state.configuration(m)['gif_library_policy']
 
 
 @pytest.mark.parametrize('mixed',('v8-without-GIF','v7-qv2','v6-qv3'))

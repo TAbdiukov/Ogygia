@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from test_ot756_mailbox_rx_state import project_legacy_window
+
 from ot756 import state
 from ot756.battery_factory import PATCHES
 from ot756.machine import OT756Machine
@@ -34,8 +36,9 @@ def old_capture(m,path):
     assert m.profile.virtual_full_battery is False and not hasattr(m.board.serial,'adc')
     manifest,blobs=capture(m,path)
     old=state._before_battery_configuration(state.configuration(m))
-    assert old==state.configuration_variants(m)[-2]
+    assert old==state.configuration_variants(m)[-3]
     manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
+    project_legacy_window(manifest['graph'])
     return manifest,blobs
 
 
@@ -161,12 +164,12 @@ def test_exact_old17_or6_catalog_prefix_and_single_prebattery_append(available):
     m=SimpleNamespace(profile=OT756Profile(virtual_external_port=available),firmware=SimpleNamespace(sha256='a'*64),
         cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs[:-2]]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-3]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key]]
-    assert len(configs)==(8 if available else 19)
-    assert configs[-2]==state._before_battery_configuration(state.configuration(m))
+    assert len(configs)==(9 if available else 20)
+    assert configs[-3]==state._before_battery_configuration(state.configuration(m))
     assert all('virtual_full_battery' not in c['profile'] and 'serial_adc_policy' not in c
-               and 'battery_factory_policy' not in c for c in configs[:-1])
+               and 'battery_factory_policy' not in c for c in configs[:-2])
 
 
 @pytest.mark.parametrize('enabled',(False,True))

@@ -11,6 +11,8 @@ import zipfile
 
 import pytest
 
+from test_ot756_mailbox_rx_state import project_legacy_window
+
 from ot756 import state
 from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph,
                                 export_context, load_state, save_state)
@@ -88,6 +90,7 @@ def pre_card_identity(machine, manifest):
     assert CARD_KEY not in config
     assert all(config[k] == value for k, value in state._MAILBOX_CURRENT_POLICIES.items())
     manifest['identity']['configuration_sha256'] = sha256(_json(config)).hexdigest()
+    project_legacy_window(manifest['graph'])
 
 
 @pytest.mark.parametrize('step, boundary', ((0, 0x03BB93A0), (2, 0x03BB93B2), (29, 0x03B3D768)))

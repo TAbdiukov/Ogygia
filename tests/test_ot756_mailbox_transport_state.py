@@ -9,6 +9,8 @@ from copy import deepcopy
 from hashlib import sha256
 
 import pytest
+
+from test_ot756_mailbox_rx_state import project_legacy_window
 from unicorn.arm_const import UC_ARM_REG_CP_REG
 
 from ot756 import state
@@ -31,6 +33,7 @@ def protected(m):
 def old_pair(m,manifest):
     config=before_gif_configuration(m);config.update(state._QUEUED_ACK_OLD_POLICIES);config.update(state._MAILBOX_RX_POLICIES)
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
+    project_legacy_window(manifest['graph'])
 
 
 @pytest.mark.parametrize('mixed',(False,True))
@@ -143,7 +146,7 @@ def test_only_joint_old_pair_is_appended_without_new_policy_cross_products(contr
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
     current=state.configuration(m);variants=state.configuration_variants(m)
     old=before_gif_configuration(m);old.update(state._QUEUED_ACK_OLD_POLICIES);old.update(state._MAILBOX_RX_POLICIES)
-    assert len(variants)==(8 if available else 19) and variants[-7]==old
+    assert len(variants)==(9 if available else 20) and variants[-8]==old
     identity=_identity(m,state)
     assert _matches_identity(m,state,dict(identity,configuration_sha256=sha256(_json(old)).hexdigest()))
     for key,value in state._MAILBOX_RX_POLICIES.items():

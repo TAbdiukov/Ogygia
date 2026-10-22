@@ -11,7 +11,9 @@ animation frame. The current nearest checkpoint is
 `native-dma-entry-100/pre-dma.ppst`, SHA256
 `2d1b0405d3723be04924719b9145a0d0a984b5cb1820e9ec5bf226e84bdede7a`;
 sidecar SHA256 `90e9ee6d3a21dbc674bf68ced908b3558009a6007b63eddebeabff8fa0892e24`.
-It stops diagnostically before the original STRH at03BB90F6,71350Q. No instruction
+It stops diagnostically before the original STRH at03BB90F6,71350Q. Native102
+normally loads it under general address-field storage and executes that setup,
+then reaches a later Source0 frame check at71449Q. No instruction
 or register is patched. The physical engine behind those address fields remains
 UNKNOWN despite the historical diagnostic name. No-SIM remains unobserved.
 

@@ -1,4 +1,9 @@
-"""Sparse native address-field setup; controlled routines are not boot evidence."""
+"""General stored window fields and retained native programmer evidence.
+
+Caller/descriptor/frame data no longer grants bus permission. Original native
+initializer/setter positives remain; storage never supplies an engine result.
+Controlled routines are not boot evidence.
+"""
 from copy import deepcopy
 import json
 from types import SimpleNamespace
@@ -6,14 +11,14 @@ import zipfile
 
 import pytest
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_CP_REG
 
 from ot756 import window_config as window_module
 from ot756.window_config import CONTROL, ENABLE, DESCRIPTOR
 from ot756.machine import OT756Machine
 from ot756.profile import OT756Profile
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context, load_state, save_state
+from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import controlled_library  # noqa: F401
 
@@ -124,7 +129,10 @@ def complete(machine):
 
 
 def protected(machine):
-    return (export_context(machine.cpu.save(), machine.cpu), machine.read(CONTROL_SP, 0x70),
+    architecture = export_context(machine.cpu.save())
+    architecture['cp15'] = {name: machine.uc.reg_read(UC_ARM_REG_CP_REG, register)
+                            for name, register in CP15.items()}
+    return (architecture, machine.read(CONTROL_SP, 0x70),
             machine.read(RANGE_SP, 0x60), machine.read(0x03169790, 0x90),
             deepcopy(machine.board.window_config.summary()), machine.board.interrupts.snapshot(),
             machine.board.requested_clock_mask,
@@ -132,17 +140,24 @@ def protected(machine):
             machine.flash.snapshot(), machine.read(START, 32), machine.read(END-32, 32))
 
 
+def assert_storage_only(machine, before, configuration):
+    after = protected(machine)
+    assert after[:4] == before[:4] and after[5:] == before[5:]
+    assert machine.board.window_config.configuration == configuration
+    assert set(vars(machine.board.window_config)) == {'machine', 'firmware', 'configuration'}
+
+
 def test_virtual_enable_baseline_has_no_ready_or_transfer_side_effect_without_image():
     component = window_module.WindowConfig(SimpleNamespace())
-    component.validate_state()
-    assert component.configuration == {ENABLE: 0} and component.phase == 'control'
-    assert component.step == 0 and component.owner is component.pending is None
-    assert component.retired_control_sp is component.retired_range_sp is None
-    assert component.control_token is None
+    assert component.configuration == {ENABLE: 0}
+    assert set(vars(component)) == {'machine', 'firmware', 'configuration'}
+    assert component.firmware is None
+    # Construction needs no image; a live access still needs real ownership.
+    with pytest.raises(ValueError): component.validate_state()
 
 
 @pytest.mark.parametrize('token', (0, 2, 4))
-def test_original_five_record_registration_selects_only_owned_tag_and_callback(window, token):
+def test_storage_does_not_consume_the_old_five_record_registration_catalog(window, token):
     machine = window
     machine.w32(DESCRIPTOR+0x2C, token)
     machine.write(0x031697D0, b'\xCC'*0x28)
@@ -150,15 +165,16 @@ def test_original_five_record_registration_selects_only_owned_tag_and_callback(w
     machine.write(slot, b'\xA8\0\xFA\xCE')
     machine.w32(slot+4, 0x03B4D261)
     machine.w32(CONTROL_SP+0x54, 0xDEADBEEF)  # Closed historical handle is not consumed.
+    before = protected(machine)
     control(machine)
-    assert machine.board.window_config.control_token == token
+    assert_storage_only(machine, before, {ENABLE: 0, CONTROL: 0x11})
     prepare_range_after_control(machine)
     for index in range(4):
         at_range(machine, index)
         machine.board.write(STORES[index][1], 2, STORES[index][2])
     at_range(machine, 4); assert machine.board.read(ENABLE, 2) == 0
     at_range(machine, 5); machine.board.write(ENABLE, 2, 1)
-    assert machine.board.window_config.phase == 'done'
+    assert machine.board.window_config.configuration[ENABLE] == 1
 
 
 def test_native_resource_control_then_address_fields_store_only(window):
@@ -169,7 +185,7 @@ def test_native_resource_control_then_address_fields_store_only(window):
     control(machine)
     component = machine.board.window_config
     assert component.configuration == {ENABLE: 0, CONTROL: 0x11}
-    assert component.phase == 'range' and component.retired_control_sp == CONTROL_SP
+    assert machine.board.read(CONTROL, 2) == 0x11
     assert (machine.read(0x03169790, 0x90), machine.board.interrupts.snapshot(),
             machine.board.requested_clock_mask, machine.board.timers.counter,
             machine.read(START, 32), machine.read(END-32, 32)) == before
@@ -178,21 +194,20 @@ def test_native_resource_control_then_address_fields_store_only(window):
                for r in machine.memory.descriptors)
 
 
-def test_halfword_address_stores_require_full_native_sources_and_preserve_ram(window):
+def test_halfword_address_stores_and_readback_preserve_ram_without_a_live_frame_lease(window):
     machine = window
     reach(machine, 4)
     component = machine.board.window_config
-    assert component.step == 4 and component.owner['sp'] == RANGE_SP
     assert component.configuration == {ENABLE: 0, CONTROL: 0x11,
         0x06004824: 0xB000, 0x06004834: 0x03BE, 0x06004804: 0xD380, 0x06004814: 0x03BF}
     before = protected(machine)
     assert machine.board.read(ENABLE, 2) == 0
-    assert component.pending == {'old': 0}
-    assert json.loads(json.dumps(machine.summary()))['window_config']['owner']['frame_hex'] == machine.read(RANGE_SP, 0x50).hex()
+    assert protected(machine) == before
+    assert json.loads(json.dumps(machine.summary()))['window_config']['configuration'] == {
+        str(address): value for address, value in component.configuration.items()}
     at_range(machine, 5)
     machine.board.write(ENABLE, 2, 1)
-    assert component.phase == 'done' and component.step == 5
-    assert component.owner is component.pending is None and component.retired_range_sp == RANGE_SP
+    assert component.configuration[ENABLE] == 1
     assert machine.read(0x03169790, 0x90) == before[3]
     assert machine.board.interrupts.snapshot() == before[5]
     assert machine.read(START, 32) == before[-2] and machine.read(END-32, 32) == before[-1]
@@ -200,13 +215,26 @@ def test_halfword_address_stores_require_full_native_sources_and_preserve_ram(wi
 
 
 @pytest.mark.parametrize('old', (0, 1, 0xA55A, 0xFFFF))
-def test_original_enable_field_algebra_preserves_other_bits_without_exposing_them_as_reset(old):
-    assert window_module.WindowConfig.enable_value(old) == old | 1
+def test_original_enable_field_algebra_preserves_other_bits_without_exposing_them_as_reset(window, old):
+    machine = window
+    machine.board.write(ENABLE, 2, old)
+    prepare_range(machine)
+    at_range(machine, 4)
+    # Execute original LDRH/AND/ADD/STRH rather than a model arithmetic helper.
+    def stop(uc, address, width, data):
+        if address == 0x03BB9158: uc.emu_stop()
+    hook = machine.uc.hook_add(UC_HOOK_CODE, stop, begin=0x03BB9158, end=0x03BB9158)
+    try: machine.cpu.run(20)
+    finally: machine.uc.hook_del(hook)
+    assert machine.cpu.reg(15) == 0x03BB9158
+    assert machine.board.read(ENABLE, 2) == old | 1
 
 
 @pytest.mark.parametrize('old', (True, 1.0, -1, 0x10000))
-def test_enable_field_algebra_requires_typed_bounded_halfwords(old):
-    with pytest.raises(ValueError): window_module.WindowConfig.enable_value(old)
+def test_enable_storage_requires_typed_bounded_halfwords(window, old):
+    before = protected(window)
+    with pytest.raises(Trap): window.board.write(ENABLE, 2, old)
+    assert protected(window) == before
 
 
 @pytest.mark.parametrize('width', (1, 4))
@@ -218,10 +246,10 @@ def test_the_owned_enable_read_remains_halfword_only(window, width):
 
 
 @pytest.mark.parametrize('address', (CONTROL, ENABLE, 0x06004824))
-def test_completed_configuration_never_provides_status_or_general_readback(window, address):
+def test_completed_configuration_provides_stored_readback_without_status_effects(window, address):
     complete(window)
     before = protected(window)
-    with pytest.raises(Trap): window.board.read(address, 2)
+    assert window.board.read(address, 2) == window.board.window_config.configuration[address]
     assert protected(window) == before
 
 
@@ -229,7 +257,7 @@ def test_completed_configuration_never_provides_status_or_general_readback(windo
     'resource-byte', 'descriptor-state', 'token-bound', 'last-pointer', 'caller',
     'frame-table', 'provider', 'callback', 'callback-tag', 'source-register',
     'code', 'literal-table', 'wrong-image'))
-def test_first_control_requires_exact_original_resource_frame_and_registration(window, changed):
+def test_control_storage_ignores_old_caller_catalog_but_rejects_wrong_image(window, changed):
     machine = window
     if changed == 'pc': machine.cpu.branch(0x03BB9173)
     elif changed == 'lr': machine.cpu.set_reg(14, 0x03B4D31F)
@@ -255,14 +283,18 @@ def test_first_control_requires_exact_original_resource_frame_and_registration(w
         address = 0x03BB90BC if changed == 'code' else 0x03BBBBC0
         machine.memory.write_code(address, bytes([machine.read(address, 1)[0] ^ 1]))
     before = protected(machine)
-    with pytest.raises(Trap): machine.board.write(CONTROL, 2, 0x11)
-    assert protected(machine) == before
+    if changed == 'wrong-image':
+        with pytest.raises(Trap): machine.board.write(CONTROL, 2, 0x11)
+        assert protected(machine) == before
+    else:
+        machine.board.write(CONTROL, 2, 0x11)
+        assert_storage_only(machine, before, {ENABLE: 0, CONTROL: 0x11})
 
 
 @pytest.mark.parametrize('index,changed', ((0, 'source-lowhalf'), (2, 'source-lowhalf'),
     (0, 'channel'), (0, 'start'), (0, 'end'), (0, 'outer-return'),
     (1, 'changed-frame'), (3, 'out-of-order'), (4, 'write-before-read'), (5, 'old-value')))
-def test_range_and_rmw_require_current_owned_full_address_transaction(window, index, changed):
+def test_range_storage_does_not_reopen_old_frame_or_require_rmw_order(window, index, changed):
     machine = window
     reach(machine, min(index, 4))
     if index == 5:
@@ -278,21 +310,59 @@ def test_range_and_rmw_require_current_owned_full_address_transaction(window, in
     elif changed == 'write-before-read': at_range(machine, 5)
     address, value = (ENABLE, 0 if changed == 'old-value' else 1) if index >= 4 else STORES[2 if changed == 'out-of-order' else index][1:]
     before = protected(machine)
-    with pytest.raises(Trap): machine.board.write(address, 2, value)
-    assert protected(machine) == before
+    expected = dict(machine.board.window_config.configuration)
+    expected[address] = value
+    machine.board.write(address, 2, value)
+    assert_storage_only(machine, before, expected)
 
 
 @pytest.mark.parametrize('operation,address,width,value', (
     ('write', CONTROL, 1, 0x11), ('write', CONTROL, 4, 0x11), ('write', CONTROL, 2, True),
-    ('write', CONTROL, 2, 0x10), ('read', CONTROL, 2, None), ('read', ENABLE, 2, None),
-    ('read', 0x06004848, 2, None), ('write', 0x06004828, 2, 0),
+    ('read', CONTROL, 2, None), ('read', 0x06004848, 2, None),
     ('write', 0x06004824, 4, START)))
-def test_no_status_aperture_or_other_channel_is_enabled_by_configuration(window, operation, address, width, value):
+def test_unknown_or_unstored_fields_and_invalid_widths_do_not_create_storage(window, operation, address, width, value):
     before = protected(window)
     with pytest.raises(Trap):
         if operation == 'read': window.board.read(address, width)
         else: window.board.write(address, width, value)
     assert protected(window) == before
+
+
+@pytest.mark.parametrize('address,value', ((CONTROL, 0x10), (0x06004828, 0)))
+def test_known_fields_accept_other_uint16_values_without_transfer_effects(window, address, value):
+    before = protected(window)
+    expected = dict(window.board.window_config.configuration)
+    expected[address] = value
+    window.board.write(address, 2, value)
+    assert window.board.read(address, 2) == value
+    assert_storage_only(window, before, expected)
+
+
+@pytest.mark.parametrize('changed', ('foreign-lease', 'read-lease', 'pending',
+                                     'component-attachment', 'library-attachment'))
+def test_genuine_bus_and_component_ownership_conflicts_reject_atomically(window, changed):
+    machine = window
+    component = machine.board.window_config
+    if changed == 'foreign-lease': machine.device_transaction = (machine.flash, CONTROL, CONTROL+2)
+    elif changed == 'read-lease': machine.device_transaction = (machine.board, ENABLE, ENABLE+2)
+    elif changed == 'pending': machine.pending = ('stop', 'UNFINISHED_OWNER')
+    elif changed == 'component-attachment': machine.board.window_config = window_module.WindowConfig(machine)
+    else: machine.rom_library.machine = SimpleNamespace()
+    before = protected(machine)
+    with pytest.raises(Trap):
+        if changed == 'read-lease': component.read(ENABLE, 2)
+        else: component.write(CONTROL, 2, 0x11)
+    assert protected(machine) == before
+
+
+def test_exact_owned_halfword_write_lease_is_supported(window):
+    machine = window
+    lease = (machine.board, CONTROL, CONTROL+2)
+    machine.device_transaction = lease
+    before = protected(machine)
+    machine.board.window_config.write(CONTROL, 2, 0x21)
+    assert machine.device_transaction is lease
+    assert_storage_only(machine, before, {ENABLE: 0, CONTROL: 0x21})
 
 
 @pytest.mark.parametrize('point', ('control', 'first-range', 'pending-rmw', 'done'))
@@ -306,21 +376,22 @@ def test_window_state_roundtrip_reset_and_retired_frames(window, tmp_path, point
         reach(machine, 1 if point == 'first-range' else 4)
         if point == 'pending-rmw': assert machine.board.read(ENABLE, 2) == 0
     before = protected(machine)
-    assert json.loads(json.dumps(machine.summary()))['window_config']['phase'] == machine.board.window_config.phase
+    assert json.loads(json.dumps(machine.summary()))['window_config']['policy'] == window_module.POLICY
     path = tmp_path/f'{point}.ppst'; save_state(machine, path)
     restored = load_state(machine, path)
     assert protected(restored) == before and protected(machine) == before
     assert restored.board.window_config.machine is restored
     if point == 'pending-rmw':
         at_range(restored, 5); restored.board.write(ENABLE, 2, 1)
-        assert restored.board.window_config.phase == 'done'
+        assert restored.board.window_config.configuration[ENABLE] == 1
     reset = restored.reset()
     assert reset.board.window_config.configuration == {ENABLE: 0}
-    assert reset.board.window_config.phase == 'control' and reset.board.window_config.owner is None
+    assert set(vars(reset.board.window_config)) == {'machine', 'firmware', 'configuration'}
     assert not reset.flash.path.exists()
 
 
-@pytest.mark.parametrize('corruption', ('policy', 'phase', 'step', 'configuration', 'pending', 'owner', 'outer', 'token', 'retired', 'extra'))
+@pytest.mark.parametrize('corruption', ('policy', 'missing-enable', 'unknown-address',
+    'bool-value', 'wide-value', 'negative-value', 'extra'))
 def test_archive_rejects_foreign_or_impossible_configuration_before_adoption(window, tmp_path, corruption):
     machine = window
     reach(machine, 4); assert machine.board.read(ENABLE, 2) == 0
@@ -330,15 +401,13 @@ def test_archive_rejects_foreign_or_impossible_configuration_before_adoption(win
     manifest = json.loads(members['manifest.json']); nodes = manifest['graph']['nodes']
     component = next(node for node in nodes if node.get('cls') == 'ot756.window_config.WindowConfig')
     def item(node, key, value): next(pair for pair in node['items'] if pair[0] == key)[1] = value
+    backing = nodes[component['attrs']['configuration']['ref']]
     if corruption == 'policy': manifest['identity']['configuration_sha256'] = '0'*64
-    elif corruption == 'phase': component['attrs']['phase'] = 'done'
-    elif corruption == 'step': component['attrs']['step'] = True
-    elif corruption == 'configuration': item(nodes[component['attrs']['configuration']['ref']], ENABLE, 1)
-    elif corruption == 'pending': item(nodes[component['attrs']['pending']['ref']], 'old', 1)
-    elif corruption == 'owner': item(nodes[component['attrs']['owner']['ref']], 'sp', RANGE_SP+4)
-    elif corruption == 'outer': item(nodes[component['attrs']['owner']['ref']], 'outer', [])
-    elif corruption == 'token': component['attrs']['control_token'] = True
-    elif corruption == 'retired': component['attrs']['retired_range_sp'] = RANGE_SP
+    elif corruption == 'missing-enable': backing['items'] = [pair for pair in backing['items'] if pair[0] != ENABLE]
+    elif corruption == 'unknown-address': backing['items'].append([0x06004848, 0])
+    elif corruption == 'bool-value': item(backing, ENABLE, True)
+    elif corruption == 'wide-value': item(backing, ENABLE, 0x10000)
+    elif corruption == 'negative-value': item(backing, ENABLE, -1)
     else: component['attrs']['ready'] = True
     members['manifest.json'] = json.dumps(manifest).encode()
     bad = tmp_path/'invalid.ppst'
@@ -374,16 +443,13 @@ def test_original_platform_calls_allocate_register_and_store_window_fields_from_
         # other flag branch. Distinguish the original branches before counting
         # retirement boundaries; both paths still have their own assertions.
         if address == 0x03BB9158 and machine.cpu.reg(4) == 2:
-            assert machine.board.window_config.phase == 'control'
             assert machine.board.window_config.configuration == {ENABLE: 0}
             return
         if address == 0x03BB9176 and machine.cpu.reg(4) == 1:
-            assert machine.board.window_config.phase == 'done'
             assert machine.board.window_config.configuration[ENABLE] == 1
             return
         if address in boundaries:
             events.append(dict(pc=address, r0=machine.cpu.reg(0), r1=machine.cpu.reg(1),
-                phase=machine.board.window_config.phase, step=machine.board.window_config.step,
                 configuration=dict(machine.board.window_config.configuration),
                 descriptor=machine.read(DESCRIPTOR, 0x34)))
         if address == target[0]:
@@ -401,9 +467,14 @@ def test_original_platform_calls_allocate_register_and_store_window_fields_from_
     assert [event['pc'] for event in events] == list(boundaries)
     assert [event['r0'] for event in events[1:4]] == [0x02FFDD54, 0x02FFDD55, 0x02FFDD56]
     assert [int.from_bytes(event['descriptor'][0x22:0x25], 'little') for event in events[4:]] == [0x201]*(len(events)-4)
-    assert events[4]['configuration'][CONTROL] == 0x11 and events[4]['phase'] == 'range'
+    assert events[4]['configuration'][CONTROL] == 0x11
     assert events[5]['r0'] == 0 and events[5]['descriptor'][0x33] == 1
-    assert [event['step'] for event in events[7:13]] == [1, 2, 3, 4, 4, 5]
+    expected = {ENABLE: 0, CONTROL: 0x11}
+    for event, (_, address, value) in zip(events[7:11], STORES):
+        expected[address] = value
+        assert event['configuration'] == expected
+    assert events[11]['configuration'] == expected
+    assert events[12]['configuration'] == expected | {ENABLE: 1}
     assert events[11]['r1'] == 0  # Original enable LDRH consumed the virtual baseline.
     assert machine.cpu.reg(0) == 0 and machine.cpu.reg(13) == before_sp
     assert machine.u32(0x03169790) == machine.u32(DESCRIPTOR) == START
@@ -412,7 +483,7 @@ def test_original_platform_calls_allocate_register_and_store_window_fields_from_
     assert machine.u32(0x0316980C) == 0x031697D0
     assert machine.read(0x031697D0, 2) == b'\xA8\0' and machine.u32(0x031697D4) == 0x03B4D261
     assert machine.u32(0x031697FC) != 0  # Actual native provider allocation was published.
-    assert machine.board.window_config.phase == 'done' and machine.board.window_config.configuration[ENABLE] == 1
+    assert machine.board.window_config.configuration[ENABLE] == 1
     assert (machine.read(START, 32), machine.read(END-32, 32)) == rom
     assert machine.irq_entries == before_irq_entries and machine.board.interrupts.causes == 0
     after_nor = machine.flash.snapshot()

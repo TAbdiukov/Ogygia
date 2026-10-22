@@ -1813,6 +1813,14 @@
       "source": "performance.md; src/ot756/queued_timer.py; tests/test_ot756_queued_scalar_validation.py",
       "runtime_context": "Same500Q input;50556 validations retained and606672 generator admissions removed. Exact576-node graph and13 blob comparison includes banked CPU/CP15, memory/NOR, journals, adapter state, work and clocks.",
       "limitations": "Concurrent timing provides no elapsed-time or FPS improvement claim. No timer ratio, IRQ, HLE or device semantics changed; full regression deferred."
+    },
+    {
+      "claim": "All eighteen known address fields provide general typed storage without caller or startup-phase catalogs",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; VIRTUAL_STORAGE_POLICY; CONTROLLED_NATIVE_FRAGMENTS_AND_REPLACEMENT_ARCHIVES; NATIVE_SAVED_CONTINUATION",
+      "source": "window-config.md; src/ot756/window_config.py; src/ot756/state.py; tests/test_ot756_window_storage.py; tests/test_ot756_window_state.py; ignored native101/102",
+      "runtime_context": "Original BB90BC writer uses four native pointer tables and enableRMW. Native102 normally restores unchanged100prestore, executes index1 base4000/limit4780 and ENABLE1to3, then stops at71449Q on a separate Source0 check. Current archive holds only machine/configuration; prior complete Windowv1 appended after exact unchanged19/8 identities, giving20/9. Three focused selections174 distinctPASS, with original101preexecution hydration rejection preserved and replacement-only repair tested.",
+      "limitations": "ENABLEzero is explicit virtual reset policy; no other unwritten reset value is supplied. Physical engine, transfer/mapping/status/clock/IRQ semantics UNKNOWN. No No-SIM/Home, inserted-SIM boot or full regression gate."
     }
   ]
 }

@@ -11,6 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from test_ot756_mailbox_rx_state import project_legacy_window
+
 from ot756 import state
 from ot756.profile import OT756Profile
 from phoneemu.savestates import _identity,_json,_matches_identity,load_state,save_state
@@ -29,10 +31,11 @@ EXPECTED_CATALOG = {'false': ['492b69d177698ae6f466ad0e432c9905bf096cdce659441fd
 
 
 def old_identity(m,manifest):
-    config=state.configuration_variants(m)[-6]
+    config=state.configuration_variants(m)[-7]
     assert config['dsp_mailbox_policy']=='ot756-general-mailbox-transport-v4'
     assert all(config[k]==v for k,v in state._QUEUED_ACK_OLD_POLICIES.items())
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
+    project_legacy_window(manifest['graph'])
 
 
 def project_old(m,manifest):
@@ -125,8 +128,8 @@ def test_prior_catalog_values_order_and_single_append_are_exact(available):
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     current=state.configuration(m);variants=state.configuration_variants(m)
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-5]]==EXPECTED_CATALOG[str(available).lower()]
-    assert len(variants)==(8 if available else 19)
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-6]]==EXPECTED_CATALOG[str(available).lower()]
+    assert len(variants)==(9 if available else 20)
     identity=_identity(m,state)
     for key,value in state._QUEUED_ACK_OLD_POLICIES.items():
         mixed=deepcopy(current);mixed[key]=value
