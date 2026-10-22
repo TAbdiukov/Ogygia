@@ -232,6 +232,8 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if address in (0x060028A8, 0x060028AC) and type(self.interrupts) is InterruptController:
+            return self.interrupts.read(address, width)
         if aux_owns(self.machine,address):
             return self.aux_serial_config.read(address,width)
         if self.card_channel_transport.handles(address):

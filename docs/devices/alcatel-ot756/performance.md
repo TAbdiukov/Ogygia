@@ -468,3 +468,45 @@ The ignored review is
 `hle-investigation/performance-2026-10-23/nor-110-111/nor-profile-review-111.json`,
 SHA256 `41c35b4f7fb19b11d0e739c00f1dd4f425bdc0e6c0ccf2f5c413c9f30788c7e3`.
 Concurrent workload and profiling overhead prevent FPS or elapsed-time claims.
+
+## Pending-IRQ read route after native120
+
+The two-address candidate above is now implemented in OT-756's `Board.read`.
+After the existing single transaction-recording call, exact addresses
+`060028A8/AC` delegate to the same exact `InterruptController` implementation.
+Width/error handling, masks, cause retention, native instructions and device
+clocks are unchanged. Other addresses and nonexact controller types retain the
+existing dispatch path. There is no cache, native helper, policy/state change,
+NOR polling shortcut or reduced diagnostic journal.
+
+Two ordinary100Q continuations normally load the same immutable120p20 archive,
+with the Board route as the sole source difference. Both end
+**BUDGET_EXHAUSTED2** without finalization errors. Each executes100000 requested
+instructions,23320 actual instruction entries, three IRQ entries and3200 board
+ticks. The comparison passes all22 checks: complete initial/final typed graphs,
+all46 verified blobs,896 nodes, every banked register/CP15 value, CPU adapter,
+memory, NOR, work, trace rows/counts/recent/suppression and loaded backend.
+Only archive creation time and isolated host output prefixes are normalized.
+
+The ignored proof under
+`hle-investigation/performance-2026-10-23/irq-status-route-120/` is
+`matched-comparison.json`, SHA256
+`4b02c389ea668b8b3619b29eb0f76cf135ead713b2b6774c418a7807ba044bba`.
+Its leg metadata records exact commands, source input hashes and the actual
+loaded native DLL `09c90721…`. Runtime source pins remain unchanged within each
+leg; only `src/ot756/board.py` differs between them.
+
+Focused046 runs `tests/test_ot756_interrupts.py` and
+`tests/test_ot756_board_identity.py` using
+`.venv/Scripts/python.exe -m pytest -p no:faulthandler`, the recorded JUnit
+output and `-q`: **33PASS/0FAIL/0ERROR/0SKIP**. Report
+`artifacts/shared/ot756-port/irq-status-route-focused-20261023-046.json` has
+SHA256 `d5daf52e246ad8f3b7bb87d98d850be5af05321ec63ebb1a57873c0cbf6dee36`.
+Its unchanged candidate fingerprint is
+`d92dd122acb9932f40bd6fc91d0fed31f74285d1641322401d54c88a32136d4c`.
+
+This later100Q workload exercises the route only16 times, compared with5500
+reads in the older profile. Host elapsed values6.0726/6.2609 seconds include
+setup and state captures and establish **no speed or FPS improvement**.
+The mechanism removes unrelated dispatch checks while preserving complete
+observed results. Full regression remains deferred.
