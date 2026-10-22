@@ -78,7 +78,7 @@ def protected(m):
     return (architecture(m),m.read(BASE,SIZE),m.read(TABLE,53*8),
             deepcopy(m.flash.snapshot()),deepcopy(m.nor_byte_tail.summary()),
             deepcopy(m.board.interrupts.snapshot()),
-            deepcopy({key:value for key,value in vars(m.board.timers).items() if key!='trace'}),
+            deepcopy({key:value for key,value in vars(m.board.timers).items() if key not in ('trace','_machine')}),
             m.device_transaction,m.pending)
 
 

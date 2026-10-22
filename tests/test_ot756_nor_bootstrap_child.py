@@ -65,7 +65,7 @@ def finish(m,f):
 def protected(m):
     return (architecture(m),m.read(BASE,SIZE),m.read(TABLE,53*8),deepcopy(m.flash.snapshot()),
             deepcopy(m.nor_byte_tail.summary()),deepcopy(m.board.interrupts.snapshot()),
-            deepcopy({k:v for k,v in vars(m.board.timers).items() if k!='trace'}),
+            deepcopy({k:v for k,v in vars(m.board.timers).items() if k not in ('trace','_machine')}),
             m.device_transaction,m.pending)
 
 

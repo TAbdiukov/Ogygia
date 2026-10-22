@@ -1,6 +1,7 @@
 """Explicit test-only projection of a pristine dormant SIM provider.
 
-No fixture imports or emulator construction at import time. Historical fixtures
+No fixture imports or emulator construction at import time. The timer projection
+requires an inactive bank before dropping its three new fields. Historical fixtures
 must declare any old bank metadata separately and keep genuine current native
 wire work intact. This helper never clears a live transport or card backend.
 """
@@ -52,13 +53,36 @@ def legacy_projection(m,manifest):
     baseline=SimCard(CARD_CONFIG)
     assert {k:v for k,v in vars(t.card).items() if k not in ('config','trace')}=={
         k:v for k,v in vars(baseline).items() if k not in ('config','trace')}
+    # The old timer schema had no running bank state. This projection is
+    # permitted only while the new bank is genuinely inactive; it never erases
+    # accepted compare work, elapsed gated ticks, status, or IRQ ownership.
+    timer=m.board.timers;timer.validate_state()
+    assert (timer.bank_ticks,timer.bank_status)==(0,0) and timer.bank_programs=={}
+    assert type(m.board.requested_clock_mask) is int and not m.board.requested_clock_mask & 0x20
+    assert all(not timer.configuration.get(base,0) & 0x4800 for base in timer.BANKS)
+    irq=m.board.interrupts
+    assert not irq.causes & sum(1<<source for source in (21,22,23))
+    assert all(source not in irq.owners for source in (21,22,23))
     graph=manifest['graph'];board=object_node(graph,BOARD)['attrs']
+    timer_node=object_node(graph,'ot756.timers.Timers')
+    timer_attrs=timer_node['attrs']
+    assert set(timer_attrs)=={'service_word','service_payload','service_writes','counter',
+        'elapsed_ticks','epochs','configuration','bank_ticks','bank_status','bank_programs'}
+    assert timer_attrs['bank_ticks']==timer_attrs['bank_status']==0
+    programs_ref=timer_attrs['bank_programs']
+    assert type(programs_ref) is dict and set(programs_ref)=={'ref'}
+    programs_index=programs_ref['ref'];programs=graph['nodes'][programs_index]
+    assert programs=={'kind':'dict','path':[['attr','board'],['attr','timers'],
+        ['attr','bank_programs']],'items':[]}
+    for field in ('bank_ticks','bank_status','bank_programs'):del timer_attrs[field]
     assert 'card_channel_transport' in board
     del board['card_channel_transport']
     nodes=graph['nodes']
     removed={i for i,n in enumerate(nodes) if n.get('cls') in (TRANSPORT,CARD)
         or type(n.get('path')) is list and n['path'][:len(PATH)]==PATH}
     assert removed
+    assert programs_index not in removed
+    removed.add(programs_index)
     mapping={old:new for new,old in enumerate(i for i in range(len(nodes)) if i not in removed)}
     graph['nodes']=[n for i,n in enumerate(nodes) if i not in removed]
     def renumber(value):
@@ -70,6 +94,6 @@ def legacy_projection(m,manifest):
             for child in value:renumber(child)
     renumber(graph)
     previous=state._before_card_transport_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-1]
+    assert previous==state.configuration_variants(m)[-2]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 

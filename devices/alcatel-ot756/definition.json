@@ -89,9 +89,18 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; FIXTURE; NATIVE_RESET_WITH_HLE",
       "virtual_policy": true,
-      "limits": "Original reset receives two ATR bytes through native source8 dispatch and reaches ATR completion; first IRQ returns architecturally. The second stops at a separate timer-bank read. Inserted Home, full card initialization, hot insertion, physical electrical timing and radio remain unverified. Host presence selection uses reset; save/load preserves in-flight state.",
+      "limits": "Native reset continuation receives ATR and completes94 SIM commands with13 file reads through original card routines and native timer/interrupt services, then stops at a separate nested source1 frame guard. Inserted Home, full handset readiness, hot insertion, physical electrical timing and radio remain unverified. Host presence selection uses reset; save/load preserves in-flight state.",
       "implementation": "src/ot756/card_channel_transport.py:CardChannelTransport",
       "evidence": ["docs/devices/alcatel-ot756/sim-card.md"]
+    },
+    {
+      "name": "Virtual gated bank0 counter and separate compare latches",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; FIXTURE; NATIVE_SAVED_RESET_CONTINUATION",
+      "virtual_policy": true,
+      "limits": "Explicit3/32 raw-tick ratio, zero reset, modular compares and per-channel compare/disable acknowledgement. Native118 visits bank handler129 times; first8 prove source21 dispatch/status4/native handler return. Outer architectural return is not captured. Physical timing, reload interpretation and active bank1/2 remain unknown.",
+      "implementation": "src/ot756/timers.py:Timers",
+      "evidence": ["docs/devices/alcatel-ot756/card-timer-bank.md"]
     },
     {
       "name": "Virtual 0773 LCD with native wire capture and logical GRAM projection",

@@ -160,7 +160,24 @@ Run100's current checkpoint is
 sidecar SHA256 `90e9ee6d3a21dbc674bf68ced908b3558009a6007b63eddebeabff8fa0892e24`.
 The historical filename is a diagnostic label, not proof of physical DMA.
 
-## Focused validation
+## Inserted-card continuation
+
+The [local test SIM](sim-card.md) is integrated with reset-based insertion and
+in-flight states.117 starts original reset and receives ATR through native
+IRQ8. The [bank0 counter/compare implementation](card-timer-bank.md) then lets118
+execute94 SIM commands and read13 files, including subscriber identity,
+language, service flags and SMS records. It observes129 bank-handler visits;
+the first eight prove source21 dispatch/status4 and native handler return.
+Home remains unverified; the LCD is still the camera-themed startup frame.
+
+Whole118 FAIL1 at106738Q/23633719 entries/3897 IRQs on source1 FIRST16E3A,
+SP3C27C, LR214, CPSR60000033. Passive119 proves this is a legitimate depth2
+interrupt over the native bank callback, reproducing the same stop without
+guest changes. Latest safe state is118p74 at105992Q. The linked timer contract
+records checkpoint/manifest hashes, exact reproduction and189 selected checks.
+Full regression remains deferred.
+
+## Earlier focused validation
 
 Commands use `.venv/Scripts/python.exe -m pytest -p no:faulthandler` with the
 external `OT756_FIRMWARE`. Exact argument arrays, scoped hashes, durations and
@@ -178,5 +195,6 @@ original failures are retained in JSON/XML/log files under
 The final XML union has331 distinct passing cases after the one fixture repair.
 These are selected changed-unit/native-fragment/archive checks. No full suite,
 old-device firmware run, No-SIM screen, physical key admission, gameplay or
-durable-settings milestone is claimed. SIM byte-transport investigation remains
-an isolated prototype until production ownership, state and native IRQ proof.
+durable-settings milestone was claimed by those earlier331 checks. The later
+No-SIM criterion and integrated SIM/timer results above supersede that earlier
+prototype boundary while retaining their separate execution limits.

@@ -53,7 +53,7 @@ def setup(controlled_library):
 
 
 def protected(machine):
-    timers = deepcopy({key: value for key, value in vars(machine.board.timers).items() if key != 'trace'})
+    timers = deepcopy({key: value for key, value in vars(machine.board.timers).items() if key not in ('trace','_machine')})
     return (export_context(machine.cpu.save(), machine.cpu), machine.read(STACK, 8),
             machine.read(0x03166AE0, 4), machine.read(0x3C308, 0x20),
             deepcopy(machine.board.interrupt_setup.summary()), machine.board.interrupts.snapshot(),

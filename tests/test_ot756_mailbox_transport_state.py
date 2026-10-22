@@ -149,7 +149,7 @@ def test_only_joint_old_pair_is_appended_without_new_policy_cross_products(contr
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
     current=state.configuration(m);variants=state.configuration_variants(m)
     old=before_gif_configuration(m);old.update(state._QUEUED_ACK_OLD_POLICIES);old.update(state._MAILBOX_RX_POLICIES)
-    assert len(variants)==(13 if available else 24) and variants[-12]==old
+    assert len(variants)==(14 if available else 25) and variants[-13]==old
     identity=_identity(m,state)
     assert _matches_identity(m,state,dict(identity,configuration_sha256=sha256(_json(old)).hexdigest()))
     for key,value in state._MAILBOX_RX_POLICIES.items():

@@ -144,7 +144,7 @@ def protected(machine):
     c = component(machine)
     return (architecture(machine), deepcopy({k: v for k, v in vars(c).items()
             if k not in ('machine', 'firmware')}), machine.board.interrupts.snapshot(),
-            deepcopy({k: v for k, v in vars(machine.board.timers).items() if k != 'trace'}),
+            deepcopy({k: v for k, v in vars(machine.board.timers).items() if k not in ('trace','_machine')}),
             machine.read(SETUP_SP, 8), machine.read(HANDLER_SP, 16),
             machine.read(INTERRUPTED, 0x34), machine.read(SHADOW, 2),
             machine.flash.snapshot(), machine.device_transaction)

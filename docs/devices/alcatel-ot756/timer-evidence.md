@@ -11,7 +11,14 @@ Bounded witnesses and code hashes are in
 the ignored `artifacts/devices/alcatel-ot756/hle-investigation/timer-routes/`
 directory; its audit inputs are not runtime dependencies.
 
-## Existing implementation boundary
+## Current implementation and historical boundary
+
+The later [bank0 card timer](card-timer-bank.md) adds a bounded gated counter,
+separate compare latches and native source21 delivery.173 selected checks pass;
+native118 executes129 original bank handlers and94 SIM commands, then stops at
+a separate nested source1 frame guard. Physical rates/acknowledgement and active
+bank1/2 remain unknown. The configuration-only boundary below describes the
+earlier static investigation and implementation before this extension.
 
 `ot756.timers.Timers` currently records halfword configuration at bank offsets
 `0/8/10/14` and reads those fields back only after a write. It also records the

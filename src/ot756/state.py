@@ -34,7 +34,8 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.source1_sample.Source1Sample',
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
-EXCLUDED = {'LCDController': ('_projection_cache',),
+EXCLUDED = {'Timers': ('_machine',),
+            'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
             'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
@@ -132,6 +133,7 @@ def configuration(machine):
 
 
 def before_save(machine):
+    _bank_timer_live_state(machine)
     if getattr(machine, '_legacy_card_transport_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished SIM clock-origin adoption')
     from .card_channel_config import CardChannelConfig
@@ -168,6 +170,140 @@ def construct(machine):
     return OT756Machine(machine.firmware.path, machine.profile, trace=machine.trace,
                         output=machine.output, nvram=machine.flash.path,
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
+
+
+_BANK_TIMER_PREVIOUS_POLICY = 'ot756-keyed-service-explicit-epoch-bank-config-v1'
+_BANK_TIMER_CURRENT_POLICY = 'ot756-gated-bank0-downcounter-compare-v2'
+_BANK_TIMER_CLASS = 'ot756.timers.Timers'
+_BANK_TIMER_PATH = [['attr','board'],['attr','timers']]
+_BANK_TIMER_OLD_FIELDS = frozenset(('service_word','service_payload','service_writes',
+    'counter','elapsed_ticks','epochs','configuration'))
+_BANK_TIMER_FIELDS = _BANK_TIMER_OLD_FIELDS | {'bank_ticks','bank_status','bank_programs'}
+
+
+def _before_bank_timer_configuration(config):
+    result=dict(config)
+    if result.get('timer_policy')==_BANK_TIMER_CURRENT_POLICY:
+        result['timer_policy']=_BANK_TIMER_PREVIOUS_POLICY
+    return result
+
+
+def _bank_timer_live_state(machine,*,pristine=False):
+    from .timers import Timers
+    from phoneemu.errors import Trap
+    timer=machine.board.timers
+    if (type(timer)is not Timers or timer._machine is not machine
+            or set(vars(timer))!={'trace','_machine',*_BANK_TIMER_FIELDS}):
+        raise ValueError('Invalid OT756 bank timer attachment or fields')
+    timer.validate_state()
+    if pristine and (type(timer.bank_ticks)is not int or timer.bank_ticks!=0
+            or type(timer.bank_status)is not int or timer.bank_status!=0
+            or type(timer.bank_programs)is not dict or timer.bank_programs):
+        raise ValueError('Old timer adoption requires pristine replacement bank fields')
+    try:timer.validate_live()
+    except Trap as error:raise ValueError(f'Invalid OT756 bank timer ownership: {error}') from error
+    return timer
+
+
+def _bank_timer_saved_schema(machine,manifest,*,old):
+    """Validate dedicated scalar storage before mapping, without observing time."""
+    from .timers import Timers,BANK0,BANK_SOURCE,BANK_OWNER
+    from phoneemu.errors import Trap
+    graph=manifest.get('graph')
+    if (type(graph)is not dict or set(graph)!={'root','nodes'}
+            or type(graph['nodes'])is not list or any(type(n)is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 bank timer graph')
+    nodes=graph['nodes'];seen=set()
+    def ref(value):
+        if (type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 bank timer reference')
+        return value['ref']
+    def refs(value,index):
+        if type(value)is dict:
+            if set(value)=={'ref'}:return int(type(value['ref'])is int and value['ref']==index)
+            return sum(refs(v,index) for v in value.values())
+        if type(value)is list:return sum(refs(v,index) for v in value)
+        return 0
+    def uses(index):return sum(refs(n.get('attrs',n.get('items')),index) for n in nodes)
+    def obj(value,cls,path):
+        index=ref(value);n=nodes[index]
+        if (set(n)!={'kind','cls','path','attrs'} or n['kind']!='object' or n['cls']!=cls
+                or n['path']!=path or type(n['attrs'])is not dict
+                or sum(x.get('cls')==cls for x in nodes)!=1
+                or sum(x.get('path')==path for x in nodes)!=1):
+            raise ValueError('Foreign or duplicate OT756 bank timer attachment')
+        return index,n['attrs']
+    def dictionary(value,path,*,programs=False,owners=False):
+        index=ref(value);n=nodes[index]
+        if (index in seen or uses(index)!=1 or set(n)!={'kind','path','items'}
+                or n['kind']!='dict' or n['path']!=path or type(n['items'])is not list
+                or len(n['items'])>(28 if owners else 12 if not programs else 2)):
+            raise ValueError('Aliased or invalid OT756 bank timer storage')
+        seen.add(index);result={}
+        for pair in n['items']:
+            if (type(pair)is not list or len(pair)!=2 or type(pair[0])is not int
+                    or pair[0] in result):
+                raise ValueError('Invalid OT756 bank timer dictionary key')
+            key,value=pair
+            if programs:
+                record_index=ref(value);record=nodes[record_index]
+                if (record_index in seen or uses(record_index)!=1
+                        or set(record)!={'kind','path','items'} or record['kind']!='dict'
+                        or record['path']!=path+[['key',key]] or type(record['items'])is not list
+                        or len(record['items'])!=6):
+                    raise ValueError('Invalid OT756 bank timer program storage')
+                seen.add(record_index);value={}
+                for item in record['items']:
+                    if (type(item)is not list or len(item)!=2 or type(item[0])is not str
+                            or item[0] in value or type(item[1])is not int):
+                        raise ValueError('Invalid OT756 bank timer program scalar')
+                    value[item[0]]=item[1]
+            elif owners:
+                if type(value)is not str:raise ValueError('Invalid OT756 IRQ owner scalar')
+            elif type(value)is not int:
+                raise ValueError('Invalid OT756 timer configuration scalar')
+            result[key]=value
+        return result
+    root,attrs=obj(graph['root'],'ot756.machine.OT756Machine',[])
+    _,board=obj(attrs.get('board'),'ot756.board.Board',[['attr','board']])
+    index,values=obj(board.get('timers'),_BANK_TIMER_CLASS,_BANK_TIMER_PATH)
+    if uses(index)!=1 or set(values)!=(_BANK_TIMER_OLD_FIELDS if old else _BANK_TIMER_FIELDS):
+        raise ValueError('OT756 bank timer schema must be exact and explicit')
+    configuration_values=dictionary(values['configuration'],_BANK_TIMER_PATH+[['attr','configuration']])
+    temporary=Timers.__new__(Timers);temporary.trace=None;temporary._machine=None
+    for key in _BANK_TIMER_OLD_FIELDS-{'configuration'}:setattr(temporary,key,values[key])
+    temporary.configuration=configuration_values
+    if old:
+        temporary.bank_ticks=temporary.bank_status=0;temporary.bank_programs={}
+    else:
+        temporary.bank_ticks=values['bank_ticks'];temporary.bank_status=values['bank_status']
+        temporary.bank_programs=dictionary(values['bank_programs'],_BANK_TIMER_PATH+[['attr','bank_programs']],programs=True)
+    temporary.validate_state()  # No image, RAM, callback, counter advance or IRQ mutation.
+    _,irq=obj(board.get('interrupts'),'ot756.interrupts.InterruptController',[['attr','board'],['attr','interrupts']])
+    owners=dictionary(irq.get('owners'),[['attr','board'],['attr','interrupts'],['attr','owners']],owners=True)
+    causes=irq.get('causes');requested=board.get('requested_clock_mask');entry=attrs.get('instruction_entries')
+    if (type(causes)is not int or not 0<=causes<(1<<28) or type(requested)is not int
+            or not 0<=requested<=0xFFFF or type(entry)is not int or entry<0):
+        raise ValueError('Invalid OT756 bank timer clock/IRQ scalars')
+    try:temporary._validate_bank_clock(requested)
+    except Trap as error:raise ValueError(f'Invalid OT756 bank timer clock policy: {error}') from error
+    if old:
+        if (requested&0x20 or any(configuration_values.get(base,0)&0x4800 for base in Timers.BANKS)
+                or any(source in owners or causes&(1<<source) for source in (21,22,23))):
+            raise ValueError('Old timer state must have clock5 off and no active compare/source owner')
+        _bank_timer_live_state(machine,pristine=True)
+    elif (any(source in owners or causes&(1<<source) for source in (22,23))
+            or owners.get(BANK_SOURCE) not in (None,BANK_OWNER)
+            or (temporary.bank_programs or temporary.bank_status) and owners.get(BANK_SOURCE)!=BANK_OWNER
+            or bool(causes&(1<<BANK_SOURCE))!=bool(temporary.bank_status)
+            or any(p['entry']>entry or temporary.bank_status&(2 if offset==0x10 else 4)
+                and p['entry']>=entry for offset,p in temporary.bank_programs.items())):
+        raise ValueError('Archived OT756 bank timer receipt/cause ownership differs')
+    owned={i for i,n in enumerate(nodes) if n.get('cls')==_BANK_TIMER_CLASS
+        or type(n.get('path'))is list and n['path'][:len(_BANK_TIMER_PATH)]==_BANK_TIMER_PATH}
+    subtree={i for i in seen if nodes[i]['path'][:len(_BANK_TIMER_PATH)]==_BANK_TIMER_PATH}
+    if owned!={index,*subtree}:raise ValueError('Hidden unattached OT756 bank timer data')
 
 
 _F804_PREVIOUS_POLICIES = {'rom_library_policy': 'ot756-memory-imports-general-abi-v10',
@@ -360,6 +496,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _bank_timer_saved_schema(machine,manifest,old=matched.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY)
     _card_transport_saved_schema(machine,manifest,blobs,
         old=matched.get('card_channel_transport_policy')!=_SIM_POLICIES['card_channel_transport_policy'])
     _nor_lane_saved_schema(machine,manifest,old=matched.get('nor_byte_tail_policy')!=_NOR_LANE_CURRENT_POLICY)
@@ -511,8 +648,14 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve every prior identity and append the preceding no-transport core."""
+    """Preserve the preceding 24/13 complete identities, then append once."""
     current=configuration(machine)
+    if current.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY:return ()
+    previous=_before_bank_timer_configuration(current)
+    return (*_card_transport_configuration_variants(machine,previous),previous)
+
+
+def _card_transport_configuration_variants(machine,current):
     if any(current.get(k)!=v for k,v in _SIM_POLICIES.items()):return ()
     previous=_before_card_transport_configuration(current)
     return (*_nor_lane_configuration_variants(machine,previous),previous)
@@ -628,7 +771,7 @@ _SIM_MARKER = '_legacy_card_transport_restore'
 
 
 def _before_card_transport_configuration(config):
-    result = dict(config)
+    result = _before_bank_timer_configuration(config)
     if all(result.get(k) == v for k,v in _SIM_POLICIES.items()):
         for key in _SIM_POLICIES:
             if key != 'card_channel_config_policy': result.pop(key)
@@ -1824,7 +1967,7 @@ def after_load(machine):
     if not machine.remapped and machine.read(0, 0x1000) != machine.read(0x03C00000, 0x1000):
         raise ValueError('OT756 state reset alias is incoherent')
     machine.board.interrupts.restore(machine.board.interrupts.snapshot())
-    machine.board.timers.validate_state()
+    _bank_timer_live_state(machine)
     from .free_counter_alarm import FreeCounterAlarm
     if (type(machine.board.free_counter_alarm) is not FreeCounterAlarm
             or machine.board.free_counter_alarm.machine is not machine):

@@ -5,8 +5,10 @@ notice. Native116 continues3000Q with that same LCD image and no trap; its
 whole outcome is BUDGET_EXHAUSTED2. See the [native No-SIM evidence](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
 Native117 then starts original reset with an inserted test card, receives both
 ATR bytes through native IRQ8 and reaches the original ATR-complete routine.
-Its next timer-bank read stops the run; full card initialization and Home remain
-unverified. The implementation below is a bounded **virtual
+Its next timer-bank read stops that run. The [bank0 timer implementation](card-timer-bank.md)
+then lets118 execute94 native SIM commands and read13 files before a separate
+nested source1 context guard stops startup. Full handset readiness and Home
+remain unverified. The implementation below is a bounded **virtual
 policy**, not recovered electrical hardware or a radio service.
 
 ## Bus and native ownership

@@ -136,7 +136,7 @@ def protected(machine):
             machine.read(RANGE_SP, 0x60), machine.read(0x03169790, 0x90),
             deepcopy(machine.board.window_config.summary()), machine.board.interrupts.snapshot(),
             machine.board.requested_clock_mask,
-            deepcopy({key: value for key, value in vars(machine.board.timers).items() if key != 'trace'}),
+            deepcopy({key: value for key, value in vars(machine.board.timers).items() if key not in ('trace','_machine')}),
             machine.flash.snapshot(), machine.read(START, 32), machine.read(END-32, 32))
 
 

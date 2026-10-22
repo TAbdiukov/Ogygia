@@ -99,7 +99,7 @@ class Board:
         self.signal_pin_mode = 0
         self.transactions = deque(maxlen=64)
         self.interrupts = InterruptController()
-        self.timers = Timers(trace=machine.trace)
+        self.timers = Timers(trace=machine.trace, machine=machine)
         self.interrupts.register_source(ALARM_SOURCE, ALARM_OWNER)
         self.free_counter_alarm = FreeCounterAlarm(machine)
         self.interrupts.register_source(FRAME_SOURCE, FRAME_OWNER)

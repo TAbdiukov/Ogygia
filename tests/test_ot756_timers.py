@@ -114,7 +114,10 @@ def test_native_bank_configuration_has_readback_but_no_invented_status_or_runnin
         timer.write(address, 2, value)
     timer.advance(100000)
     assert {address: timer.read(address, 2) for address in initialized} == initialized
-    for address in (0x06009004, 0x0600900C, 0x06009008, 0x06009104, 0x0600910C):
+    # Standalone timer has no requested clock: virtual bank0 count/status are
+    # stopped and clear. This does not establish a bank IRQ or active hardware.
+    assert timer.read(0x06009004,2)==0 and timer.read(0x0600900C,2)==0
+    for address in (0x06009008, 0x06009104, 0x0600910C):
         with pytest.raises(Trap, match='read semantics unimplemented'):
             timer.read(address, 2)
     for address in (0x06009004, 0x0600900C):

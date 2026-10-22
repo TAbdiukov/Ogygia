@@ -25,6 +25,9 @@ Controlled original-instruction fragments cover ATR and T=0 traffic. Original
 reset117 receives both ATR bytes through native IRQ8 and completes its first
 architectural return before a separate timer-bank read stops the second callback.
 Full inserted-card initialization and Home remain unverified.
+The later [bank0 timer](card-timer-bank.md) lets118 complete94 SIM commands and
+13 file reads before a separate nested source1 context guard. The camera-themed
+startup animation remains visible; full handset readiness and Home are unproved.
 
 Known HLE services now follow the [general availability rule](hle-availability.md):
 ordinary new callers use the understood service without application-specific

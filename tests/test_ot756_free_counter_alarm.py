@@ -133,7 +133,7 @@ def first_status(machine):
 def protected(machine):
     return (architecture(machine), deepcopy({key: value for key, value in vars(component(machine)).items()
             if key not in ('machine', 'firmware')}), machine.board.interrupts.snapshot(),
-            deepcopy({key: value for key, value in vars(machine.board.timers).items() if key != 'trace'}),
+            deepcopy({key: value for key, value in vars(machine.board.timers).items() if key not in ('trace','_machine')}),
             machine.read(S, 16), machine.read(HANDLER_SP, 16), machine.read(INTERRUPTED, 0x34),
             machine.read(0x6026, 2), machine.flash.snapshot(), machine.device_transaction)
 

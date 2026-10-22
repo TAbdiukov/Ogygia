@@ -55,7 +55,7 @@ class SerialFIFO:
         self.receive_error = ReceiveError(machine,self)
         self.material_reply = SerialMaterialReply(machine,self)
         self.query_reply = SerialQueryReply(machine,self)
-        if getattr(machine.profile, 'virtual_full_battery', False):
+        if getattr(getattr(machine, 'profile', None), 'virtual_full_battery', False):
             from .serial_adc import SerialAdc
             self.adc = SerialAdc(machine, self)
 

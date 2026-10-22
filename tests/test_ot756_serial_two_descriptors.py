@@ -85,7 +85,7 @@ def finish(m,f):
 def protected(m):
     return (architecture(m),m.read(SP,0x60),m.read(DESCRIPTOR,0x40),
             deepcopy(m.board.serial.summary()),m.board.interrupts.snapshot(),
-            m.board.requested_clock_mask,deepcopy({k:v for k,v in vars(m.board.timers).items() if k!='trace'}),
+            m.board.requested_clock_mask,deepcopy({k:v for k,v in vars(m.board.timers).items() if k not in ('trace','_machine')}),
             m.flash.snapshot(),m.device_transaction,m.pending)
 
 

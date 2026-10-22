@@ -27,7 +27,7 @@ def protected(machine, allocation):
             machine.read(allocation['descriptor'], 0x14),
             machine.read(0x03169D98, 8+28*4),
             deepcopy(machine.rom_library.summary()), machine.flash.snapshot(),
-            deepcopy({k: v for k, v in vars(machine.board.timers).items() if k != 'trace'}),
+            deepcopy({k: v for k, v in vars(machine.board.timers).items() if k not in ('trace','_machine')}),
             machine.board.interrupts.snapshot(),
             machine.pending, machine.device_transaction)
 

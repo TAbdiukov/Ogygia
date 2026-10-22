@@ -32,6 +32,12 @@ is architecturally verified; the second stops at timer read0600900C/PC03B41F04.
 Whole117 FAIL1 at32094Q with no finalization errors.237 selected final checks
 pass across the documented batches, with earlier failures preserved and repaired.
 Full card initialization and Home remain unverified.
+The [bank0 timer](card-timer-bank.md) passes173 selected cases, then118 executes
+129 native source21 handlers,94 SIM commands and reads13 files. All tracked
+card IRQs return architecturally; the bank observer proves handler/common
+return entry but not outer exception completion. Whole118 FAIL1 at106738Q on
+the separate source1 FIRST16E3A/SP3C27C context guard. Camera animation remains;
+Home, native key admission and a fresh-storage full boot remain unverified.
 The earlier requested [regression closure](keypad-regression.md)
 records 12,678 passes, 5 stale-fixture failures and 34 skips, followed by all
 5 affected cases passing after fixture-only repairs. G1 still has no clean
@@ -64,7 +70,7 @@ continuations below describe those earlier batches.
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
-| M9 | PARTIAL | Local synthetic SIM byte transport, reset-based host insertion/ejection and in-flight state support. Native117 receives ATR through actual IRQ8 and completes its first architectural return, then stops at a separate timer-bank read during the second callback. Full SIM initialization/Home, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |
+| M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states. Native118 passes ATR, executes94 commands and reads13 files through original routines and native IRQ/timer services, then stops at a separate nested source1 frame guard. Full handset readiness/Home, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## General service availability

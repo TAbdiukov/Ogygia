@@ -103,7 +103,7 @@ def protected(machine):
     return (export_context(machine.cpu.save(), machine.cpu), machine.read(STACK, 0x10),
             machine.read(0x031639A4, 4), deepcopy(machine.board.channel_config.summary()),
             deepcopy(machine.board.external_port.summary()), machine.board.interrupts.snapshot(),
-            machine.board.requested_clock_mask, deepcopy({key: value for key, value in vars(machine.board.timers).items() if key != 'trace'}), machine.flash.snapshot())
+            machine.board.requested_clock_mask, deepcopy({key: value for key, value in vars(machine.board.timers).items() if key not in ('trace','_machine')}), machine.flash.snapshot())
 
 
 def test_virtual_zero_storage_and_native_field_pairs_preserve_external_owner(channel):
