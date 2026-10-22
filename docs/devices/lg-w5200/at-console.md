@@ -1,5 +1,9 @@
 # Original-firmware AT console
 
+The [timer/input scheduling correction](scheduling-stalls.md) covers stalls
+after malformed AT exchanges and continuous AT traffic starving native input.
+`ATTHISDOESNOTEXIST` retains the original firmware's `ERROR` response.
+
 The console sends input to the loaded firmware's original AT parser on task 29. Its replies come from original transmit messages to task 28. The emulator does not implement substitute `AT`, `ATI`, `+CSQ` or `+COPS` handlers and never supplies a blanket `OK` for unknown commands.
 
 The implemented channel ID is `native`, labeled **Native AT**. Its dedicated

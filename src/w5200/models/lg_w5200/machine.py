@@ -58,6 +58,8 @@ class LGW5200Machine(CoreMachine):
         self.resume_guest=False
         self.safe_point_misses=0
         self.safe_point_probes=0
+        self.safe_point_steps=0
+        self.callbacks_preferred=False
         self.continuation=self.firmware.word(config["boot"]["continuation_offset"])
         self.shared_reads=0
         self.display=Display(config["display"],trace.directory,trace)
@@ -321,6 +323,22 @@ class LGW5200Machine(CoreMachine):
         semaphore=self.u32(0x080C9994)
         return bool(semaphore and self.native._read(semaphore+0x13,1)==b'\x53')
 
+    def _run_safe_point_probe(self):
+        # Sample consecutive guest instructions inside one ordinary quantum.
+        # A fixed quantum can repeatedly end inside a native critical section;
+        # these bounded retries wait for the original code to leave it. Host
+        # input, virtual time and quantum budgets advance only in the outer loop.
+        while self.safe_point_steps:
+            self.cpu.run(1)
+            self.safe_point_steps-=1
+            if self.flash_restores:
+                self.restore_image(self.uc,self.cpu.reg(15),0,None)
+            if self.pending:
+                break
+            if self.callbacks._safe_context() is not None:
+                self.safe_point_steps=0
+                break
+
     def run(self,max_quanta=None,ui=None,input_script=None,realtime=False):
         limit=self.config["scheduler"]["max_quanta"] if max_quanta is None else max_quanta
         if limit<0: raise ValueError("max_quanta must be nonnegative; zero means until closed")
@@ -371,31 +389,40 @@ class LGW5200Machine(CoreMachine):
                         if not (self.callbacks.active or self.sim.active or self.at.active or self.network.active):
                             started=self.audio.score_device.maybe_start()
                         if not started: started=self.text_input.maybe_start()
+                        # Share admission between device traffic and native
+                        # time/input. A continuously readable AT endpoint must
+                        # not indefinitely postpone queued ticks and keys.
+                        if not started and self.callbacks_preferred and not self.at.active and not self.network.active:
+                            started=self.callbacks.maybe_start()
+                            if started: self.callbacks_preferred=False
                         if not started and not self.sim.active and not self.at.active and not self.network.active:
                             started=self.sim.maybe_start() or self.network.maybe_start() or self.at.maybe_start()
+                            if started: self.callbacks_preferred=True
                         if not started and not self.at.active and not self.network.active:
                             started=self.callbacks.maybe_start()
+                            if started: self.callbacks_preferred=False
                         busy=(self.callbacks.active or self.sim.active or self.at.active or self.network.active or self.text_input.active or self.audio.score_device.active)
                         waiting=(self.audio.score_device.pending_completion or self.callbacks.queue or self.at.has_pending_input or self.network.pending or self.text_input.pending or self.sim.pending_presence is not None)
                         if waiting and not started and not busy:
                             self.safe_point_misses+=1
-                            if self.safe_point_misses>=32:
+                            if self.safe_point_steps:
+                                probe_safe_point=True
+                            elif self.safe_point_misses>=8:
                                 probe_safe_point=True
                                 self.safe_point_misses=0
+                                self.safe_point_steps=min(256,self.config['scheduler']['quantum'])
                                 self.safe_point_probes+=1
                                 self.trace('task','safe_point_sampling_probe',quanta=self.quanta)
-                        else: self.safe_point_misses=0
+                        else:
+                            self.safe_point_misses=0
+                            self.safe_point_steps=0
             elif self.kernel.idle: raise Trap("All HLE tasks blocked; inspect kernel wait dependencies")
             try:
                 quantum=self.config["scheduler"]["quantum"]
                 if (self.sim.active and self.sim.active["kind"] in ("rx","tx")) or self.sim.pending_tx or self.sim.card.rx:
                     quantum=min(quantum,self.config["sim"]["service_quantum"])
-                # Fixed quantum lengths can repeatedly sample the same locked
-                # instruction in a native polling loop. After bounded deferral,
-                # end one instruction earlier; every guest instruction still
-                # executes and all callback safety checks remain in force.
-                if probe_safe_point: quantum=max(1,quantum-1)
-                self.cpu.run(quantum)
+                if probe_safe_point: self._run_safe_point_probe()
+                else: self.cpu.run(quantum)
             except UcError as e:
                 raise Trap(f"CPU {e}: {self.pending}; {self.cpu.snapshot()}") from e
             if self.flash_restores: self.restore_image(self.uc,self.cpu.reg(15),0,None)
@@ -459,7 +486,9 @@ class LGW5200Machine(CoreMachine):
                           "rtc_control":self.devices.rtc_control,"index":self.devices.index,
                           "index_values":self.devices.index_values,"index_response":self.devices.index_response,
                           "rx":list(self.devices.rx),"recent_writes":list(self.devices.writes)}
-        state["safe_point_sampling"]={"deferred_quanta":self.safe_point_misses,"probes":self.safe_point_probes}
+        state["safe_point_sampling"]={"deferred_quanta":self.safe_point_misses,
+                                      "probes":self.safe_point_probes,
+                                      "probe_steps_remaining":self.safe_point_steps}
         state["native_hooks"]=self.cpu.native_hooks.snapshot()
         state["cpu_compatibility"]=self.cpu.compatibility_snapshot()
         state["display"]={"counts":self.display.counts,"changed":self.display.changed}

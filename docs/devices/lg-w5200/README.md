@@ -70,6 +70,10 @@ selection and release ordering, including during boot. See
 The [random boot stress results](random-boot-stress.md) distinguish 21 passing
 physical-key scenarios from the still-unconfirmed cause of the original stall.
 
+The later [timer/input stall investigation](scheduling-stalls.md) reproduces a
+native scheduling-phase stall and sustained AT traffic starving time/input.
+Bounded safe-point sampling and fair service admission correct those defects.
+
 **Phone** contains Reset, Delete NVRAM and Change language instructions.
 **SIM** controls card presence. **Interface → Native AT** offers Off, Console,
 Command line and TCP endpoints; endpoints start Off and close on successful

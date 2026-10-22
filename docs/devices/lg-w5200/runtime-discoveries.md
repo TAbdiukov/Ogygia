@@ -860,3 +860,16 @@ boot freeze. They did confirm the old host could send simultaneous logical
 holds that its original scanner never produces. The corrected contract,
 independent scanner execution, boot/input and save-state regression scopes are
 recorded in [boot key rollover](boot-key-rollover.md), including these limits.
+
+## Timer/input admission stalls (2026-10-23)
+
+Warm-SIM malformed-AT/digit stress reproduced queued ticks, keys and AT bytes
+remaining undelivered while original task 4 continued a 400-instruction native
+polling cycle. The 100,000-instruction scheduler quantum repeatedly sampled its
+notification-depth-one region. The original helper clears the depth normally;
+bounded consecutive instruction sampling now reaches that genuine safe point
+without relaxing the callback gate or advancing time for each microstep.
+Independent sustained raw AT traffic also reproduced starvation of timer/key
+admission; device and native time/input admission now alternate. Exact unknown
+AT input still returns the original `ERROR`. Evidence, negative controls and
+regression scope are recorded in [scheduling stalls](scheduling-stalls.md).

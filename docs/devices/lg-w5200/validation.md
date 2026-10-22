@@ -8,6 +8,45 @@ Firmware-dependent checks require external `W5200_FIRMWARE` and skip when it is
 unset. Skipped checks are not passes, and retained local artifacts are neither
 tracked inputs nor downloadable package contents.
 
+## Timer and AT scheduling correction (2026-10-23)
+
+The [scheduling-stall investigation](scheduling-stalls.md) distinguishes a
+captured native critical-section sampling alias from independent starvation
+under sustained raw AT input. Both have negative controls and production
+corrections. Exact `ATTHISDOESNOTEXIST` input retains the original `ERROR`;
+later native AT, time and physical input must continue working.
+
+With the supplied external LG image, the focused sampling/AT suite passed
+38 checks, the callback/timing/save-state/endpoint/device regressions passed
+248 checks, and the native boot-chord, Direct typing toggle/SMS and local
+network checks passed five cases. Seven separate OT715 firmware cases skipped
+because `OT715_FIRMWARE` was unset; no LG firmware check in these runs skipped.
+The fresh Home/malformed-AT/digit liveness case then passed with eight original
+key callbacks and a new native `AT` response after every malformed input.
+These are 292 passing checks and seven skips across the four named runs.
+Direct typing remained outside the stall baseline, and its existing editor
+functionality was separately verified.
+
+Four additional seeded random overlapping-key runs (cold/no-SIM seeds 40/41
+and WELCOME/SIM seeds 42/43, 128 random changes each) passed on the corrected
+source. Each allowed up to nine held host keys, required two responsive later
+digits, and observed no more than one held native matrix key.
+
+The release was built from an isolated clean checkout plus the validated LG
+change, preserving concurrent unrelated development files. Runtime self-tests
+passed with native hooks. Its external-firmware 800-quantum check completed
+79 native ticks, 26 key callbacks and all six original AT responses (including
+both unknown-command errors), with no pending callbacks, no held native key
+and ten bounded safe-point probes. The dedicated local package is
+`dist/w5200emu-lg-scheduling/w5200emu-release.exe`; its executable SHA-256 is
+`ad549b315699430a4bf9d15a9e86bff07f9c8fe5fa8a787746b7952bae1faa6f`.
+The package audit found no supplied firmware, NVRAM or save-state inputs.
+
+The OT715 optimization assessment and LG profiling/A/B results are also
+recorded in the investigation. A faster isolated shared-storage read did not
+establish an overall emulator gain; production RAM mapping and device timing
+remain unchanged by that experiment.
+
 ## Keyboard rollover correction (2026-10-21)
 
 The [boot key rollover investigation](boot-key-rollover.md) records original
