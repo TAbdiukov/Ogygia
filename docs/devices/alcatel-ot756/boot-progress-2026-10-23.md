@@ -141,6 +141,19 @@ runtime dependencies. The pending-peer change passes105 distinct selected
 runtime/archive checks on its first attempt; exact commands and scope are
 recorded in the linked contract. No full-suite gate follows.
 
+The [application-activity correction](source0-mailbox-availability.md#application-activity-does-not-authorize-timer-inputs)
+then passes the1762E stop:115 proves only the obsolete software CF==0
+restriction fails, while all body words/status remain valid.116 normally
+loads114p20 and runs all3000Q without a trap, ending106699Q/42147520 instruction
+entries/2529 IRQs,19741 total completed NOR operations and none pending. The
+LCD image is byte-identical to114. Whole result **BUDGET_EXHAUSTED2**; no Home
+or inserted-SIM proof.83 focused cases pass on the unchanged executable/test
+tree, fingerprint `cfdb389f61d4510a68066914959ec3255ab26f6412cfec1fcd1ccf3600a47cca`.
+Manifest SHA256 `4d41c2ab00329dd13a6297a27def91fb56c1aacecb82ee43919d2b2c54177057`.
+New latest state116p12 SHA256
+`0b4d107716f5d4e938671460c9374ba5042ae94b0c48402b0e14feb3f1498c92`,
+sidecar `ec857ecfa5f1340f8c1b8b27f728ac9faf4f871f6295f55e8fecdda303882092`.
+
 Run100's current checkpoint is
 `artifacts/devices/alcatel-ot756/native-dma-entry-100/pre-dma.ppst`, SHA256
 `2d1b0405d3723be04924719b9145a0d0a984b5cb1820e9ec5bf226e84bdede7a`;

@@ -14,7 +14,9 @@ battery guide. Full regression remains deferred.
 **The native No-SIM screen is now observed in saved-reset continuation114.**
 The original LCD output reads "SIM card is absent or cannot be read" in Russian.
 This passes the requested partial milestone; the whole run later stops at a
-separate timer-body check. SIM insertion, Home and a fresh-reset reproduction
+separate timer-body check. Its [application-activity correction](source0-mailbox-availability.md#application-activity-does-not-authorize-timer-inputs)
+passes83 selected checks and lets116 run3000Q without a trap, retaining the
+same screen (whole result BUDGET_EXHAUSTED2). SIM insertion, Home and a fresh-reset reproduction
 remain unverified. See the [capture, checkpoint and exact scope](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
 
 Known HLE services now follow the [general availability rule](hle-availability.md):

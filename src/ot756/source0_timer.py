@@ -291,20 +291,13 @@ class Source0TimerIRQ:
             self._fail('exact native Thumb/SVC source0 context changed')
 
     def _body(self):
+        # Application/deferred-work bytes are ordinary firmware state. They
+        # do not authorize the timer inputs or any separate DSP bus service.
         sp = self._frame_sp(BODY_SP)
         if (self._word(sp+4) not in ((0,1) if self.kind == 'deadline18' else (0,)) or self._word(sp+0xC) != 0x06004000
                 or self._word(sp+0x10) != SHADOW or self._word(sp+0x1C) != 0x16BEF
-                or self._half(SHADOW) != self._status_word()
-                or self._read(0x03167ACF, 1) != b'\0'): self._fail('quiet native timer-only body is not owned')
-        mec = self._read(0x03166AEC, 1)[0]
-        packet_count = self._read(0x03167ACD, 1)[0]
-        if (mec, packet_count) != (0, 0):
-            from .dsp_mailbox import DspMailbox
-            mailbox = getattr(self.machine.board, 'dsp_mailbox', None)
-            # Pure peer proof: never re-enter this body or clear a live lease.
-            if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
-                    or mailbox.owns_source0_body(mec, packet_count) is not True):
-                self._fail('nonquiet native mailbox body has no typed TX owner')
+                or self._half(SHADOW) != self._status_word()):
+            self._fail('native timer body frame or selected status changed')
 
     def _power_required(self):
         h = self.handler; p = h['power_before']

@@ -23,6 +23,9 @@ The [same-quantum pending-peer repair](source0-mailbox-availability.md#pending-p
 passes105 selected checks and reaches the native No-SIM display in114, satisfying
 the authorized partial milestone. The whole run later FAILS at the separate
 timer-body check1762E; insertion and Home remain unverified.
+The [application-activity correction](source0-mailbox-availability.md#application-activity-does-not-authorize-timer-inputs)
+passes83 selected cases and then3000Q of116 without a trap, retaining the
+No-SIM screen; whole result BUDGET_EXHAUSTED2 at106699Q. SIM insertion is next.
 The earlier requested [regression closure](keypad-regression.md)
 records 12,678 passes, 5 stale-fixture failures and 34 skips, followed by all
 5 affected cases passing after fixture-only repairs. G1 still has no clean
@@ -51,7 +54,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice after the native startup animation. It reaches104053Q/39696982 instruction entries/2447 IRQs, then FAILS at a separate timer-body check1762E. Home, inserted-SIM behavior and fresh-reset reproduction remain unverified. |
+| M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice after the native startup animation.116 passes the later timer-body stop and retains that screen for3000Q without a trap, ending106699Q/42147520 instruction entries/2529 IRQs (BUDGET_EXHAUSTED2). Home, inserted-SIM behavior and fresh-reset reproduction remain unverified. |
 | M5–M6 / G2 | NOT_RUN | Interactive menus, gameplay and animation acceptance remain unverified. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |

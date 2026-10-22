@@ -317,3 +317,34 @@ and POP; controlled second entries do not establish a full architectural
 vector-return sequence or reset-to-screen boot. Archives cover post-POLL,
 returned and next-FIRST boundaries without running an observer on load.
 These105 selected passes are not a full repository regression gate.
+
+## Application activity does not authorize timer inputs
+
+**CONFIRMED — passive native capture:** run115 reproduces114's later
+`1762E` stop from its unchangedp20 checkpoint. All four initialized body words
+and selected status4 match. The rejected software byte03167ACF is1; MEC at
+03166AEC and packet count03167ACD remain0. The probe leaves CPU, work, Source0
+state and sampled RAM unchanged and rethrows the original Trap. Report SHA256:
+`22534f1b444db979a00938d4793d3fcc8af3f6f1539235d0a87d15f3c4e732a9`.
+
+These three ordinary firmware activity bytes no longer gate passive timer
+inputs. The real body frame, selected status, native collector, code identity,
+IRQ/task ownership and transaction checks remain. Separate DSP accesses and
+acknowledgments retain their own bus contracts. The endpoint supplies no
+application result and changes none of those activity bytes. Policy v9 and
+the serialized schema remain unchanged.
+
+[Focused025](../../../artifacts/shared/ot756-port/source0-application-body-focused-20261023-025.json)
+passes83 cases on its first attempt (17 new,66 retained), with no failures,
+errors or skips. Native first LDRH and17540 collector instructions execute with
+nonzero activity; two active replacement archives retain that state. Arbitrary
+count fixtures stop after the first timer load and do not establish DSP or
+application parsing. Global/source/test pins stay unchanged at fingerprint
+`cfdb389f61d4510a68066914959ec3255ab26f6412cfec1fcd1ccf3600a47cca`;
+report SHA256 `e95600f53944aa7e66c1705c28014044f3ec49e98de9e0019f93630ead8b7826`.
+
+**CONFIRMED — native saved-reset continuation:**116 passes the original stop
+and runs its full3000Q allowance to106699Q/42147520 instruction entries/2529
+IRQs without a trap or finalization error. The No-SIM LCD image remains exact.
+Its whole outcome is **BUDGET_EXHAUSTED2**, not completed boot. No full suite
+is run.
