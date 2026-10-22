@@ -68,8 +68,8 @@ def finish(m,f):
     assert m.flash.completed_operations==f['operations']+1
     assert m.flash.pending is None and m.flash.mode=='array'
     r=m.nor_byte_tail.history[-1]
-    assert r['outer_return']==f['caller'] and r['tcb']==TCB and r['sp']==S
-    assert r['buffer']==S+0x7E and r['payload']==3 and r['result']==0
+    assert r['family']=='writer-abi' and r['sp']==S and r['original_target']==TARGET
+    assert r['buffer']==S+0x7E and r['payload'] is None and r['result']==0
     assert not {'queue','allocation','capacity','handle','node'}&r.keys()
     m.nor_byte_tail.validate_state()
 
@@ -109,7 +109,7 @@ def test_bootstrap_assist_only_changes_r0_and_pc_never_reads_unused_marker_lane(
     with monkeypatch.context() as patch:
         patch.setattr(m,'read',bounded)
         packet=m.nor_byte_tail.prepare(0x3C57A,2)
-        assert packet['table_entry'][6]==21 and packet['sector_index']==41
+        assert packet['record']['buffer']==S+0x7E and packet['record']['payload'] is None
         m.nor_byte_tail.apply(packet)
     expected=deepcopy(before[0]);expected['pc']=0x3C57C;expected['shared'][0]=0
     after=protected(m)
@@ -119,7 +119,7 @@ def test_bootstrap_assist_only_changes_r0_and_pc_never_reads_unused_marker_lane(
 
 @pytest.mark.parametrize('changed',('width','task','r10','size','outer','parent',
                                     'target','source','table-checksum','table-mapping'))
-def test_unproved_bootstrap_context_rejects_before_any_effect(controlled_library,changed):
+def test_bootstrap_caller_metadata_is_not_a_lane_permission_but_width_stays_strict(controlled_library,changed):
     m=controlled_library;entered(m,seed(m))
     if changed=='task':m.w32(0x2D30,TCB+0x40)
     elif changed=='r10':m.cpu.set_reg(10,BASE+4)
@@ -133,19 +133,22 @@ def test_unproved_bootstrap_context_rejects_before_any_effect(controlled_library
         entry=bytearray(m.read(TABLE+41*8,8));entry[6]^=1;entry[7]^=1
         m.write(TABLE+41*8,bytes(entry))
     before=protected(m)
-    with pytest.raises(Trap):m.nor_byte_tail.prepare(0x3C57A,4 if changed=='width' else 2)
+    if changed=='width':
+        with pytest.raises(Trap):m.nor_byte_tail.prepare(0x3C57A,4)
+    else:
+        assert m.nor_byte_tail.prepare(0x3C57A,2) is not None
     assert protected(m)==before
 
 
 @pytest.mark.parametrize('changed',('source','table'))
-def test_bootstrap_prepare_apply_reproves_consumed_owner_before_effect(controlled_library,changed):
+def test_bootstrap_discarded_lane_does_not_reopen_payload_or_table(controlled_library,changed):
     m=controlled_library;entered(m,seed(m));packet=m.nor_byte_tail.prepare(0x3C57A,2)
     if changed=='source':m.write(S+0x7E,b'\x7F')
     else:
         entry=bytearray(m.read(TABLE+41*8,8));entry[0]^=1;entry[7]^=1
         m.write(TABLE+41*8,bytes(entry))  # Still valid checksum and same physical block.
     before=protected(m)
-    with pytest.raises(Trap):m.nor_byte_tail.apply(packet)
+    assert m.nor_byte_tail.prepare(0x3C57A,2)==packet
     assert protected(m)==before
 
 

@@ -76,6 +76,28 @@ animation remains; its lone observed text request is resource3081, not an
 identified No-SIM resource.97 focused timer/archive checks pass on unchanged
 source/test hashes. No-SIM is still unobserved.
 
+The [general copied NOR writer ABI](nor-byte-tail.md) now passes that boundary.
+The passive109 probe confirms the same native storage task and valid inner
+frame; an obsolete0x224-byte ancestor assumption exceeded its stack extent.
+110 normally restores108p13 and reaches93911Q/32031814 instruction entries/
+2130 IRQs. It completes11288 NOR operations in total, then FAILS at a separate
+Source0 FIRST input16BD8: `unowned source0 event kind`. The retained selected
+owner is queued25 generation39, due at93905Q, with no handler yet; its previous
+receipt is Deadline320's real final poll at93910Q. That contradiction needs
+its exact host call context before a repair. The passive112 probe now shows
+why the terminal summary differs: immediately before failure Source0 is still
+idle with kindNone and queued38 acknowledged. The native dispatcher calls its
+next FIRST within the same CPU quantum, while queued39's already retained cause
+is asserted. The old input path expects the end-of-quantum observer to have
+selected a kind; only the failed run's final epoch does so. The pending cause
+needs admission at the actual original FIRST without advancing time or creating
+another event. No new screen or No-SIM path is
+observed. The538 selected NOR/archival checks pass on the first attempt.
+497 precede a41-case marker-fixture migration; only that additional test file
+changes between those successful trees. Production source and every previously
+selected unit/helper remain byte-identical. No full suite or new cold-reset
+run follows.
+
 Run100's current checkpoint is
 `artifacts/devices/alcatel-ot756/native-dma-entry-100/pre-dma.ppst`, SHA256
 `2d1b0405d3723be04924719b9145a0d0a984b5cb1820e9ec5bf226e84bdede7a`;

@@ -54,11 +54,10 @@ def finish(m,f):
     assert m.flash._array(TARGET,1)==b'\x02' and m.flash.pending is None and m.flash.mode=='array'
     assert m.flash.completed_operations==f['operations']+2
     rows=list(m.nor_byte_tail.history)
-    assert [r['outer_return'] for r in rows]==[0x03B7F459,0x03B7F4C1]
-    assert [r['payload'] for r in rows]==[0x72,3] and all(r['old_marker']==0x7E for r in rows)
-    assert [r['record_words'] for r in rows]==[2,2]
-    assert rows[1]['table_count']==(f['table_count']+18)&0xFFFF
-    assert rows[1]['completed_operations']==rows[0]['completed_operations']+1
+    assert [r['family'] for r in rows]==['writer-abi','writer-abi']
+    assert [r['buffer'] for r in rows]==[S+0x74,S+0x70]
+    assert all(r['payload'] is None and r['result']==0 for r in rows)
+    assert int.from_bytes(m.read(TABLE+41*8+2,2),'little')==(f['table_count']+18)&0xFFFF
     assert not any({'queue','allocation','capacity','handle','node'}&r.keys() for r in rows)
     m.nor_byte_tail.validate_state()
 
@@ -102,7 +101,7 @@ def test_child_assist_only_changes_r0_pc_and_reads_only_consumed_metadata(contro
 
 
 @pytest.mark.parametrize('changed',('width','parent','record','old-marker','masked','count','mapping','child-code'))
-def test_child_foreign_source_or_frame_rejects_before_effect(controlled_library,changed):
+def test_child_caller_metadata_is_not_a_lane_permission_but_width_stays_strict(controlled_library,changed):
     m=controlled_library;entered(m,seed(m))
     if changed=='parent':m.w32(S+0x8C,0x03B7F299)
     elif changed=='record':m.w32(S+0x114,RELATIVE+8)
@@ -113,25 +112,31 @@ def test_child_foreign_source_or_frame_rejects_before_effect(controlled_library,
         e=bytearray(m.read(TABLE+41*8,8));e[6]^=1;e[7]^=1;m.write(TABLE+41*8,bytes(e))
     elif changed=='child-code':m.memory.write_code(0x03B7F44E,b'\0\0')
     before=protected(m)
-    with pytest.raises(Trap):m.nor_byte_tail.prepare(0x3C57A,4 if changed=='width' else 2)
+    if changed=='width':
+        with pytest.raises(Trap):m.nor_byte_tail.prepare(0x3C57A,4)
+    else:
+        assert m.nor_byte_tail.prepare(0x3C57A,2) is not None
     assert protected(m)==before
 
 
 @pytest.mark.parametrize('changed',('receipt','counter'))
-def test_final03_requires_its_accepted_first_native_program_and_counter(controlled_library,changed):
+def test_final03_does_not_reopen_caller_counter_but_malformed_history_rejects(controlled_library,changed):
     m=controlled_library;entered(m,seed(m),'second')
-    if changed=='receipt':m.nor_byte_tail.history[-1]['completed_operations']+=1
+    if changed=='receipt':m.nor_byte_tail.history[-1]['completed_operations']=0
     else:
         e=bytearray(m.read(TABLE+41*8,8));e[2]^=1;e[7]^=1;m.write(TABLE+41*8,bytes(e))
     before=protected(m)
-    with pytest.raises(Trap):m.nor_byte_tail.prepare(0x3C57A,2)
+    if changed=='receipt':
+        with pytest.raises(Trap):m.nor_byte_tail.prepare(0x3C57A,2)
+    else:
+        assert m.nor_byte_tail.prepare(0x3C57A,2) is not None
     assert protected(m)==before
 
 
-def test_child_prepare_apply_reproves_original_old_record_byte(controlled_library):
+def test_child_discarded_lane_does_not_reopen_old_record_byte(controlled_library):
     m=controlled_library;entered(m,seed(m));packet=m.nor_byte_tail.prepare(0x3C57A,2)
     m.write(S+0x10E,b'\x7F');before=protected(m)
-    with pytest.raises(Trap):m.nor_byte_tail.apply(packet)
+    assert m.nor_byte_tail.prepare(0x3C57A,2)==packet
     assert protected(m)==before
 
 

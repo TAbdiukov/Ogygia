@@ -1,17 +1,17 @@
-"""One discarded Thumb load in native NOR code; fixtures are not phone boot."""
+"""FT17 byte lanes under controlled native writer inputs, not phone boot."""
 from collections import deque
 from copy import deepcopy
 import json
 from types import SimpleNamespace
 
 import pytest
-from unicorn.arm_const import UC_ARM_REG_CPSR
+from unicorn.arm_const import UC_ARM_REG_CP_REG, UC_ARM_REG_CPSR
 
 from ot756 import nor_byte_tail as tail_module
 from ot756 import state as state_module
 from ot756.flash import NorFlash
 from phoneemu.errors import Trap
-from phoneemu.savestates import export_context, load_state, save_state
+from phoneemu.savestates import CP15, export_context, load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import controlled_library, enter  # noqa: F401
 from test_ot756_flash_execute import until
@@ -24,7 +24,9 @@ CALL_SITE, SAVED_LR = 0x03B70342, 0x03B70347
 
 
 def architecture(machine):
-    return export_context(machine.cpu.save(), machine.cpu)
+    result = export_context(machine.cpu.save())
+    result['cp15'] = {name: machine.uc.reg_read(UC_ARM_REG_CP_REG, reg) for name, reg in CP15.items()}
+    return result
 
 
 def seed(machine, *, sp=S, tcb=TCB, payload=0x7F):
@@ -110,8 +112,10 @@ def test_dead_load_changes_only_temporary_and_pc_without_reading_neighboring_pad
     assert machine.flash.snapshot() == before[7]
     assert machine.rom_library.summary() == before[6]
     assert component(machine).calls == 1 and len(component(machine).history) == 1
-    assert component(machine).history[-1] == dict(kind='count1-tail-discard', family='legacy-count1-tail', pc=PC, next_pc=PC+2,
-        caller=CALL_SITE, sp=sp, tcb=tcb, target=TARGET, buffer=buffer, payload=payload, result=0)
+    assert component(machine).history[-1] == dict(kind='count1-tail-discard', family=tail_module.GENERAL_FAMILY,
+        pc=PC, next_pc=PC+2, sp=sp, lr=SAVED_LR, cpsr=0x33, original_target=TARGET,
+        target=TARGET, buffer=buffer, remaining=1, operand=buffer+1, program_mode=1,
+        register=0, payload=None, result=0)
     assert reads
     component(machine).validate_state()
     json.dumps(component(machine).summary())
@@ -142,10 +146,12 @@ def test_original_following_merge_erases_every_hypothetical_load_bit(controlled_
     'selected-pointer', 'selected-metadata', 'task', 'task-stack', 'profile', 'r10',
     'geometry', 'target-protected', 'copied-code', 'original-wrapper', 'image', 'lifetime',
     'foreign-transaction', 'nor-status', 'nor-phase', 'nor-pending', 'nor-owner'))
-def test_unproved_context_rejects_without_cpu_ram_nor_or_counters_changes(setup, changed):
+def test_generic_context_independence_and_true_hazards_are_atomic(setup, changed):
     machine = setup
     width = 2
-    if changed == 'mode': machine.uc.reg_write(UC_ARM_REG_CPSR, 0x32)
+    if changed == 'mode':
+        machine.uc.reg_write(UC_ARM_REG_CPSR, 0x32)  # Ordinary Thumb IRQ bank.
+        machine.cpu.set_reg(13, S); machine.cpu.set_reg(14, SAVED_LR)
     elif changed == 'state': machine.uc.reg_write(UC_ARM_REG_CPSR, 0x13)
     elif changed == 'width': width = 4
     elif changed == 'lr': machine.cpu.set_reg(14, SAVED_LR+2)
@@ -187,8 +193,22 @@ def test_unproved_context_rejects_without_cpu_ram_nor_or_counters_changes(setup,
             remaining=3, suspended=True)
     elif changed == 'nor-owner': machine.flash.firmware_sha256 = '0'*64
     before = protected(machine)
-    with pytest.raises(Trap): component(machine).prepare(PC, width)
-    assert protected(machine) == before
+    ordinary = {'mode', 'lr', 'count', 'r5-target', 'payload', 'writer-return',
+                'reader-return', 'outer-return', 'task', 'task-stack', 'r10', 'geometry',
+                'profile', 'original-wrapper'}
+    if changed in ordinary:
+        prepared = component(machine).prepare(PC, width)
+        result = 0xA3 if changed == 'count' else 0
+        assert prepared['record']['result'] == result
+        component(machine).apply(prepared)
+        expected = deepcopy(before[0]); expected['shared'][0] = result; expected['pc'] = PC+2
+        after = protected(machine)
+        assert after[0] == expected and after[1:5] == before[1:5] and after[6:] == before[6:]
+        assert component(machine).calls == 1
+        assert component(machine).history[-1]['family'] == tail_module.GENERAL_FAMILY
+    else:
+        with pytest.raises(Trap): component(machine).prepare(PC, width)
+        assert protected(machine) == before
 
 
 @pytest.mark.parametrize('changed', ('cpu', 'frame', 'payload', 'allocation', 'code', 'flash', 'nor-identity'))
@@ -196,21 +216,29 @@ def test_prepare_apply_revalidates_live_owner_and_code_before_mutating_cpu(setup
     machine = setup
     prepared = component(machine).prepare(PC, 2)
     if changed == 'cpu': machine.cpu.set_reg(7, 1)
-    elif changed == 'frame': machine.w32(S+0x54, 0x03B702B9)
+    elif changed == 'frame': machine.w32(S+0x24, S+0xC3)
     elif changed == 'payload': machine.write(S+0xC4, b'\xF7')
     elif changed == 'allocation': machine.w32(HEADER+8, 0x3C968)
     elif changed == 'code': machine.memory.write_code(PC+2, b'\0\0')
     elif changed == 'flash': machine.flash.write(TARGET, 2, 0x70)
     else: machine.flash.firmware_sha256 = '0'*64
     before = protected(machine)
-    with pytest.raises(Trap): component(machine).apply(prepared)
-    assert protected(machine) == before
+    if changed == 'payload':
+        # Count1 discards the odd load completely, so this source byte is not read.
+        component(machine).apply(prepared)
+        expected = deepcopy(before[0]); expected['shared'][0] = 0; expected['pc'] = PC+2
+        after = protected(machine)
+        assert after[0] == expected and after[1:5] == before[1:5] and after[6:] == before[6:]
+        assert component(machine).history[-1]['payload'] is None
+    else:
+        with pytest.raises(Trap): component(machine).apply(prepared)
+        assert protected(machine) == before
 
 
 def test_forged_float_packet_cannot_retire_a_malformed_journal_after_cpu_mutation(setup):
     machine = setup
     prepared = component(machine).prepare(PC, 2)
-    prepared['sp'] = float(prepared['sp'])
+    prepared['record']['sp'] = float(prepared['record']['sp'])
     before = protected(machine)
     with pytest.raises(Trap): component(machine).apply(prepared)
     assert protected(machine) == before
@@ -254,8 +282,8 @@ def test_saved_unassisted_boundary_restores_current_ownership_and_reconstructs_h
 
 def test_unrelated_odd_thumb_load_remains_under_shared_strict_policy(setup):
     machine = setup
-    machine.cpu.branch(0x3C541)  # Another original opcode8800; no owned deadload policy.
-    assert component(machine).prepare(0x3C540, 2) is None
+    machine.cpu.branch(0x3C53B)  # Mode2's original opcode8800 is outside these four lanes.
+    assert component(machine).prepare(0x3C53A, 2) is None
     before = component(machine).calls, machine.flash.snapshot()
     with pytest.raises(Trap, match='UNPREDICTABLE'): machine.cpu.run(1)
     assert (component(machine).calls, machine.flash.snapshot()) == before

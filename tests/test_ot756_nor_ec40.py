@@ -113,10 +113,10 @@ def test_ec40_sparse_source_extents_and_distinct_backing_counts(controlled_libra
     assert protected(machine, fixture)[1:6] == before[1:6]
     assert machine.flash.snapshot() == before[8]
     record = machine.nor_byte_tail.history[-1]
-    assert (record['family'], record['outer_return']) == (fixture['family'], caller)
-    assert record['original_count'] == 3
-    assert record['call_original_count'] == fixture['call_count']
-    assert record['call_original_buffer'] == fixture['source']
+    assert record['family'] == 'writer-abi'
+    assert record['remaining'] == fixture['call_count']
+    assert record['buffer'] == fixture['source']
+    assert record['original_target'] == fixture['target'] and record['program_mode'] == 1
     machine.nor_byte_tail.validate_state()
 
 
@@ -206,13 +206,13 @@ def test_original_remaining_ec40_callers_construct_sources_and_run_writer(
     assert machine.cpu.reg(0) == 0 and machine.cpu.reg(13) == S+0x68
     assert machine.flash.completed_operations == (fixture['call_count']+parity+1)//2
     assert machine.flash.pending is None
-    assert {row['family'] for row in machine.nor_byte_tail.history} == {fixture['family']}
+    assert {row['family'] for row in machine.nor_byte_tail.history} == {'writer-abi'}
 
 
 @pytest.mark.parametrize('changed', ('caller', 'decoded-bl', 'source', 'count', 'progress',
     'cached-format', 'parent-r6', 'queue-offset', 'queue-id', 'queue-flags', 'queue-operation',
     'queue-head', 'foreign-lease', 'zero-upper-byte', 'zero-operation'))
-def test_ec40_rejects_unowned_call_or_input_without_side_effects(controlled_library, changed):
+def test_ec40_outer_metadata_is_not_a_lane_permission_but_foreign_bus_lease_rejects(controlled_library, changed):
     machine = controlled_library
     fixture = seed_ec40(machine, caller=0x03B6EE5D if changed.startswith('zero-') else 0x03B6ED0B)
     if changed == 'caller': machine.w32(S+0x64, 0x03B6ED0D)
@@ -234,30 +234,36 @@ def test_ec40_rejects_unowned_call_or_input_without_side_effects(controlled_libr
             machine.w32(S+relative, value)
     else: machine.device_transaction = (machine.board, fixture['target'], fixture['target']+2)
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.prepare(fixture['pc'], 2)
+    if changed == 'foreign-lease':
+        with pytest.raises(Trap): machine.nor_byte_tail.prepare(fixture['pc'], 2)
+    else:
+        assert machine.nor_byte_tail.prepare(fixture['pc'], 2) is not None
     assert protected(machine, fixture) == before
 
 
 @pytest.mark.parametrize('changed', ('source-byte', 'source-lifetime', 'typed-count'))
-def test_ec40_prepare_apply_revalidates_consumed_byte_and_request_owner(controlled_library, changed):
+def test_ec40_packet_revalidates_consumed_byte_without_reopening_caller_allocation(controlled_library, changed):
     machine = controlled_library
     fixture = seed_ec40(machine, caller=0x03B6ED49)
     packet = machine.nor_byte_tail.prepare(UPPER, 2)
     if changed == 'source-byte': machine.write(fixture['source']+1, b'\xE7')
     elif changed == 'source-lifetime': machine.w32(NODE+4, ALLOCATION+4)
-    else: packet['call_original_count'] = 8.0
+    else: packet['record']['remaining'] = 8.0
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.apply(packet)
+    if changed == 'source-lifetime':
+        assert machine.nor_byte_tail.prepare(UPPER, 2) == packet
+    else:
+        with pytest.raises(Trap): machine.nor_byte_tail.apply(packet)
     assert protected(machine, fixture) == before
 
 
 @pytest.mark.parametrize('caller,field,value', (
     (0x03B6ED49, 'family', 'ec40-unknown'),
-    (0x03B6ED49, 'call_original_count', True),
-    (0x03B6ED49, 'call_original_buffer', S+0x89),
+    (0x03B6ED49, 'remaining', True),
+    (0x03B6ED49, 'buffer', S+0x89),
     (0x03B6EE5D, 'result', 1),
 ))
-def test_ec40_retired_history_rejects_forged_typed_source_relationships(controlled_library, caller, field, value):
+def test_ec40_retired_history_rejects_forged_typed_writer_relationships(controlled_library, caller, field, value):
     machine = controlled_library
     seed_ec40(machine, caller=caller)
     machine.nor_byte_tail.apply(machine.nor_byte_tail.prepare(UPPER, 2))

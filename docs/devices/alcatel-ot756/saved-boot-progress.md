@@ -5,8 +5,15 @@ run is deferred until the native startup path works. A restored run retains its
 original-reset lineage; it does not establish a new cold boot, durable settings,
 Home or SIM behavior.
 
-The nearest ordinary checkpoint is108's `progress-0013.ppst`, immediately
-before the later NOR byte-lane task restriction. The earlier passive checkpoint
+The nearest ordinary checkpoint is
+`native-nosim-resume-110/progress-0031.ppst`, SHA256
+`23508984143170489fb737c760b4e4ef57d610a0432b612894585e4324e3bcb5`;
+sidecar `edc0e23b6384b92d7431ecb73fe73a3ee8a72eae10cb68c60a786df2da3f7e17`.
+It preserves93699Q under the general NOR writer policy.110 then reaches a
+separate Source0 FIRST event-kind check at93911Q. No-SIM remains unobserved.
+
+The preceding ordinary checkpoint is108's `progress-0013.ppst`, before its
+NOR byte-lane ancestor-frame restriction. The earlier passive checkpoint
 `native-deadline-latch-entry-107/pre-deadline-high.ppst`, SHA256
 `45db77c25ad51f0edc13e0e4f9b51feec190b2c18b97ef9aae208dc875468354`,
 preserves LOW20 staged with pending cause19 before original HIGH176C0. The

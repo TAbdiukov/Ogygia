@@ -36,16 +36,16 @@ PREVIOUS_LATCH = {
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all_previous21_or10_complete_identities_keep_exact_order(available,battery):
-    m=configured(available,battery);current=state.configuration(m)
+    m=configured(available,battery);current=state._before_nor_lane_configuration(state.configuration(m))
     variants=state.configuration_variants(m);key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-1]]==expected
-    assert len(variants)==(11 if available else 22)
-    assert sha256(_json(variants[-1])).hexdigest()==PREVIOUS_LATCH[available,battery]
-    assert {k for k in current if current[k]!=variants[-1][k]}=={'deadline_timer_policy'}
-    assert variants[-1]['deadline_timer_policy']==state._DEADLINE_LATCH_PREVIOUS_POLICY
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-2]]==expected
+    assert len(variants)==(12 if available else 23)
+    assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_LATCH[available,battery]
+    assert {k for k in current if current[k]!=variants[-2][k]}=={'deadline_timer_policy'}
+    assert variants[-2]['deadline_timer_policy']==state._DEADLINE_LATCH_PREVIOUS_POLICY
     assert current['deadline_timer_policy']==state._DEADLINE_LATCH_CURRENT_POLICY
     identity=_identity(m,state)
     for previous in variants:
@@ -91,7 +91,7 @@ def test_old_v3_native_owner_and_latch_restore_resave_without_reobservation(
     m=old_valid_boundary(controlled_library,stage)
     manifest,blobs=capture(m,tmp_path/'current.ppst')
     previous=state._before_deadline_latch_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-1]
+    assert previous==state.configuration_variants(m)[-2]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     path=tmp_path/'CONTROLLED-previous-deadline-v3.ppst';write_fixture(path,manifest,blobs)
     before=protected(m)

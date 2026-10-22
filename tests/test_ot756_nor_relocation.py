@@ -98,10 +98,10 @@ def test_disjoint_original_callers_use_only_initialized_source_object_bytes(
     assert protected(machine, fixture)[1:6] == before[1:6]
     assert machine.flash.snapshot() == before[8]
     record = machine.nor_byte_tail.history[-1]
-    assert record['family'] == fixture['family'] and record['outer_return'] == caller
-    assert record['original_count'] == fixture['count']
-    assert record['call_original_buffer'] == fixture['source']
-    assert record['call_original_count'] == fixture['call_count']
+    assert record['family'] == 'writer-abi'
+    assert record['buffer'] == fixture['source']
+    assert record['remaining'] == fixture['call_count']
+    assert record['original_target'] == fixture['target'] and record['program_mode'] == 1
     machine.nor_byte_tail.validate_state()
 
 
@@ -160,8 +160,7 @@ def test_original_initial_header_and_following_marker_sequence_executes_native_p
     assert machine.flash._array(start - 1, 10) == bytes(expected)
     assert machine.flash.completed_operations == 6 and machine.flash.pending is None
     assert machine.cpu.reg(0) == 0 and machine.cpu.reg(13) == S + 0x68
-    assert {row['family'] for row in machine.nor_byte_tail.history} == {
-        'ddcc-marker-e031', 'ddcc-header-e073', 'ddcc-marker-e08f'}
+    assert {row['family'] for row in machine.nor_byte_tail.history} == {'writer-abi'}
     assert machine.u32(HANDLE + 0x10) == NODE and machine.read(HANDLE + 0x1C, 2) == b'\x01\0'
 
 
@@ -193,7 +192,7 @@ def test_original_remaining_marker_constructors_run_without_fs_allocation_replac
     assert machine.flash._array(fixture['target'] - 1, 3) == bytes((
         before[0], before[1] & fixture['fixed'], before[2]))
     assert machine.flash.completed_operations == 1 and machine.nor_byte_tail.calls == 1
-    assert machine.nor_byte_tail.history[-1]['family'] == fixture['family']
+    assert machine.nor_byte_tail.history[-1]['family'] == 'writer-abi'
 
 
 @pytest.mark.parametrize('parity', (0, 1))
@@ -211,12 +210,12 @@ def test_original_new_queued_payload_caller_executes_full_writer(controlled_libr
     assert machine.flash._array(fixture['target'] - 1, 5) == bytes(expected)
     assert machine.cpu.reg(0) == 0 and machine.cpu.reg(13) == S + 0x68
     assert machine.flash.completed_operations == 2 and machine.nor_byte_tail.calls == 2
-    assert {row['family'] for row in machine.nor_byte_tail.history} == {'ddcc-payload-e12d'}
+    assert {row['family'] for row in machine.nor_byte_tail.history} == {'writer-abi'}
 
 
 @pytest.mark.parametrize('changed', ('caller', 'decoded-bl', 'source-pointer', 'call-count',
     'progress', 'marker-value', 'parent-r7', 'queue-offset', 'queue-head', 'foreign-lease'))
-def test_unowned_new_callers_sources_counts_or_transactions_reject_without_mutation(controlled_library, changed):
+def test_outer_caller_metadata_is_not_a_lane_permission_but_foreign_bus_lease_rejects(controlled_library, changed):
     machine = controlled_library
     fixture = seed_relocation(machine)
     if changed == 'caller': machine.w32(S + 0x64, 0x03B6E031 + 2)
@@ -230,35 +229,43 @@ def test_unowned_new_callers_sources_counts_or_transactions_reject_without_mutat
     elif changed == 'queue-head': machine.w32(HANDLE + 0x10, 0)
     else: machine.device_transaction = (machine.board, fixture['target'], fixture['target'] + 2)
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.prepare(fixture['pc'], 2)
+    if changed == 'foreign-lease':
+        with pytest.raises(Trap): machine.nor_byte_tail.prepare(fixture['pc'], 2)
+    else:
+        # These fields belong to the caller. The actual writer's current
+        # buffer/count and original instruction still define the load.
+        assert machine.nor_byte_tail.prepare(fixture['pc'], 2) is not None
     assert protected(machine, fixture) == before
 
 
-def test_failed_old_family_does_not_fall_through_to_new_ddcc_service(controlled_library):
+def test_old_family_parent_metadata_does_not_gate_the_understood_writer(controlled_library):
     machine = controlled_library
     fixture = seed_ft17(machine, count=3, parity=0)
     machine.w32(S + 0x60, S + 0xE2)
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.prepare(UPPER, 2)
+    assert machine.nor_byte_tail.prepare(UPPER, 2) is not None
     assert protected(machine, fixture) == before
 
 
-@pytest.mark.parametrize('changed', ('source-byte', 'source-lifetime', 'typed-family'))
-def test_new_prepare_apply_rechecks_actual_bytes_and_typed_source_lease(controlled_library, changed):
+@pytest.mark.parametrize('changed', ('source-byte', 'source-lifetime', 'typed-remaining'))
+def test_prepare_rechecks_consumed_byte_and_typed_packet_without_reopening_caller_lease(controlled_library, changed):
     machine = controlled_library
     fixture = seed_relocation(machine, caller=0x03B6E073)
     prepared = machine.nor_byte_tail.prepare(UPPER, 2)
     if changed == 'source-byte': machine.write(fixture['source'] + 1, b'\xE7')
     elif changed == 'source-lifetime': machine.w32(NODE + 4, ALLOCATION + 4)
-    else: prepared['call_original_count'] = 8.0
+    else: prepared['record']['remaining'] = 8.0
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
+    if changed == 'source-lifetime':
+        assert machine.nor_byte_tail.prepare(UPPER, 2) == prepared
+    else:
+        with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
     assert protected(machine, fixture) == before
 
 
-@pytest.mark.parametrize('field,value', (('family', 'ddcc-unknown'), ('call_original_count', True),
-                                       ('call_original_buffer', S + 0xDD)))
-def test_new_retired_history_requires_typed_source_descriptor_relationships(controlled_library, field, value):
+@pytest.mark.parametrize('field,value', (('family', 'ddcc-unknown'), ('remaining', True),
+                                       ('buffer', S + 0xDD)))
+def test_retired_history_requires_typed_writer_abi_relationships(controlled_library, field, value):
     machine = controlled_library
     seed_relocation(machine, caller=0x03B6E073)
     machine.nor_byte_tail.apply(machine.nor_byte_tail.prepare(UPPER, 2))

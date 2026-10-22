@@ -112,7 +112,7 @@ def test_original_payload_caller_and_complete_writer_preserve_neighbors(
     expected_kinds = ([PREFIX_KIND] + [LOW_KIND] * (count // 2) if parity else
                       [UPPER_KIND] * (count // 2) + ([TAIL_KIND] if count & 1 else []))
     assert [row['kind'] for row in records] == expected_kinds
-    assert {row['family'] for row in records} == {QUEUED}
+    assert {row['family'] for row in records} == {lanes.GENERAL_FAMILY}
     assert len(records) == machine.flash.completed_operations
     assert machine.u32(HANDLE + 0x10) == NODE and machine.u32(NODE + 4) == ALLOCATION
     assert machine.read(HANDLE + 0x1C, 2) == b'\x01\0'  # Writer return is not queue retirement.
@@ -137,9 +137,8 @@ def test_original_marker_callers_construct_source_mask_and_native_program(
     assert machine.flash.completed_operations == 1 and machine.flash.pending is None
     assert machine.nor_byte_tail.calls == 1 and machine.board.interrupts.depth == 0
     record = machine.nor_byte_tail.history[-1]
-    # The retained v1 even-DEC3 proof deliberately takes precedence and does
-    # not claim that a queued lease was used merely because one was present.
-    assert record['family'] == (LEGACY if family == INITIAL and not parity else family)
+    # Producer metadata is exercised by native code, not used as HLE admission.
+    assert record['family'] == lanes.GENERAL_FAMILY
     assert record['kind'] == (PREFIX_KIND if parity else TAIL_KIND)
     assert machine.u32(HANDLE + 0x10) == NODE and machine.read(HANDLE + 0x1C, 2) == b'\x01\0'
 
@@ -207,7 +206,7 @@ def test_assist_reads_no_dead_operand_stack_padding_or_request_padding(
 @pytest.mark.parametrize('changed', ('source-zero-count', 'count-overflow', 'unknown-caller',
     'payload-progress', 'wrong-initial-mask', 'target-formula', 'queue-offset',
     'unlinked-head', 'allocation-free'))
-def test_structured_initial_request_or_payload_context_rejects_without_mutation(controlled_library, changed):
+def test_queue_and_marker_catalog_fields_do_not_gate_owned_byte_lane(controlled_library, changed):
     machine = controlled_library
     fixture = seed_ft17(machine, family=INITIAL if changed == 'wrong-initial-mask' else QUEUED,
                         count=3, parity=1)
@@ -221,8 +220,11 @@ def test_structured_initial_request_or_payload_context_rejects_without_mutation(
     elif changed == 'unlinked-head': machine.w32(HANDLE + 0x10, 0)
     else: machine.write(ALLOCATION - 4, b'\xAE\x3B')
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.prepare(fixture['pc'], 2)
-    assert protected(machine, fixture) == before
+    machine.nor_byte_tail.apply(machine.nor_byte_tail.prepare(fixture['pc'], 2))
+    expected = deepcopy(before[0]); expected['shared'][1] = 0; expected['pc'] = fixture['pc']+2
+    after = protected(machine, fixture)
+    assert after[0] == expected and after[1:6] == before[1:6] and after[7:] == before[7:]
+    assert machine.nor_byte_tail.history[-1]['payload'] is None
 
 
 @pytest.mark.parametrize('changed', ('consumed-byte', 'initial-marker', 'progress', 'typed-family'))
@@ -234,13 +236,21 @@ def test_prepare_apply_revalidates_consumed_data_and_family_before_effect(contro
     if changed == 'consumed-byte': machine.write(fixture['initial'] + 1, b'\xE1')
     elif changed == 'initial-marker': machine.write(S + 0xC4, b'\xF1')
     elif changed == 'progress': machine.w32(S + 0x0C, 2)
-    else: prepared['family'] = 1
+    else: prepared['record']['family'] = 1
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
-    assert protected(machine, fixture) == before
+    if changed in {'initial-marker', 'progress'}:
+        machine.nor_byte_tail.apply(prepared)
+        register = 1 if fixture['pc'] == PREFIX else 0
+        result = 0 if fixture['pc'] == PREFIX else fixture['data'][1]
+        expected = deepcopy(before[0]); expected['shared'][register] = result; expected['pc'] = fixture['pc']+2
+        after = protected(machine, fixture)
+        assert after[0] == expected and after[1:6] == before[1:6] and after[7:] == before[7:]
+    else:
+        with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
+        assert protected(machine, fixture) == before
 
 
-@pytest.mark.parametrize('field,value', (('family', 'unknown-source'), ('selected_index', True),
+@pytest.mark.parametrize('field,value', (('family', 'unknown-source'), ('remaining', True),
                                        ('result', 0x100)))
 def test_retired_consumed_upper_journal_checks_typed_scalar_schema(controlled_library, field, value):
     machine = controlled_library

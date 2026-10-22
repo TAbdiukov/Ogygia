@@ -436,3 +436,35 @@ currently supports byte stores, whereas this controller consumes halfword/word
 RGB565 or paired nine-bit traffic. OT-715's compiled LCD observer also owns a
 different controller and geometry. Those paths require model-specific proof
 and measurement before enabling them. Full regression remains deferred.
+
+## NOR-heavy native110 continuation
+
+A bounded ordinary100Q profile from native110p13 retains93710 new instruction
+entries, three native IRQ entries,3200 board ticks and90 real NOR completions.
+Its normal outcome is **BUDGET_EXHAUSTED2**, with no finalization/profile errors;
+the enclosing PowerShell tool reports1 for a native nonzero2 unless explicitly
+propagated. Input archives, OT-756 source and the loaded native DLL stay
+unchanged. This is a cost sample, not a boot pass or elapsed-speed comparison.
+
+Within4.1593 profiled host seconds,5848 `NorFlash.read` calls account for only
+0.0162 cumulative seconds;185 ARRAY projections take0.0051. A static ARRAY
+micro-cache is therefore not the useful first target in this window. Existing
+immutable encoded-sector reuse is active. Persistence takes0.8555 seconds,
+including90 fsyncs, while5751 Board reads take0.6494;5500 of those are passive
+pending-IRQ reads at060028A8/AC. Transaction recording and Source0/queued/frame
+validation also contribute. These cumulative figures overlap and cannot be
+summed. No LCD traffic occurs in the sample.
+
+The available shared native library exposes live scalar/transport primitives,
+but OT-756 has no proved binding for these reads. The next bounded candidate is
+an early model-owned route for the two pending-IRQ registers, preserving the
+existing transaction journal and exact `InterruptController.read` behavior;
+full state/work/trace equivalence is required before a performance claim.
+Per-operation durability, device clocks and native polling remain unchanged.
+OT-715's DQ6/DQ7 polling scheduler does not establish this status-register
+family's contract. No further optimization is implemented from this profile.
+
+The ignored review is
+`hle-investigation/performance-2026-10-23/nor-110-111/nor-profile-review-111.json`,
+SHA256 `41c35b4f7fb19b11d0e739c00f1dd4f425bdc0e6c0ccf2f5c413c9f30788c7e3`.
+Concurrent workload and profiling overhead prevent FPS or elapsed-time claims.

@@ -53,11 +53,20 @@ def seed_marker(machine, *, kind=NEW_KIND, new_index=1, old_index=0, nibbles=2,
     return fixture
 
 
+def assert_compatibility_only(machine, fixture, before):
+    expected=deepcopy(before[0]); expected['shared'][0]=0; expected['pc']=PC+2
+    after=protected(machine, fixture)
+    assert after[0]==expected and after[1:6]==before[1:6] and after[7:]==before[7:]
+    record=machine.nor_byte_tail.history[-1]
+    assert record['family']==markers.GENERAL_FAMILY and record['payload'] is None
+    assert record['kind']==markers.TAIL_KIND and record['result']==0
+
+
 @pytest.mark.parametrize('kind,new_index,old_index,nibbles', (
     (NEW_KIND, 1, 0, 2), (NEW_KIND, 4, 0, 5),
     (OLD_KIND, 1, 0, 2), (OLD_KIND, 1, 4, 6), (OLD_KIND, 1, 5, 6),
 ))
-def test_marker_lane_reads_only_consumed_stack_byte_and_sparse_live_metadata(
+def test_marker_dead_lane_reads_no_payload_or_outer_metadata(
         controlled_library, monkeypatch, kind, new_index, old_index, nibbles):
     machine = controlled_library
     fixture = seed_marker(machine, kind=kind, new_index=new_index,
@@ -65,7 +74,7 @@ def test_marker_lane_reads_only_consumed_stack_byte_and_sparse_live_metadata(
     before, read = protected(machine, fixture), machine.read
     def sparse_read(address, size):
         if address < S + 0xC8 and S + 0xC0 < address + size:
-            assert (address, size) == (S + 0xC4, 1), 'marker assist sampled prefix/padding'
+            pytest.fail('dead marker load sampled payload/padding')
         assert not (address < fixture['initial'] and fixture['initial'] - 2 < address + size)
         return read(address, size)
     def forbidden(*args, **kwargs): pytest.fail('marker assist performed guest/cache/NOR work')
@@ -84,11 +93,10 @@ def test_marker_lane_reads_only_consumed_stack_byte_and_sparse_live_metadata(
     assert protected(machine, fixture)[1:6] == before[1:6]
     assert machine.flash.snapshot() == before[8] and machine.rom_library.summary() == before[7]
     record = machine.nor_byte_tail.history[-1]
-    assert record['family'] == ('new-marker' if kind == NEW_KIND else 'old-marker-normal')
+    assert record['family'] == markers.GENERAL_FAMILY
     assert record['kind'] == 'count1-tail-discard' and record['result'] == 0
-    assert record['payload'] == fixture['payload']
-    assert record['selected_index'] == fixture['marker_index']
-    assert record['old_index'] == old_index and record['new_index'] == new_index
+    assert record['payload'] is None and record['buffer'] == S+0xC4
+    assert record['remaining'] == 1 and set(record) == markers.GENERAL_HISTORY_KEYS
     machine.nor_byte_tail.validate_state(); json.dumps(machine.nor_byte_tail.summary())
 
 
@@ -104,7 +112,8 @@ def test_coherent_nonzero_request_offset_fits_marker_item(controlled_library, ki
     assert protected(machine, fixture)[1:6] == before[1:6]
     assert machine.flash.snapshot() == before[8]
     record = machine.nor_byte_tail.history[-1]
-    assert record['request_offset'] == 6 and record['operation'] == 8
+    assert record['family'] == markers.GENERAL_FAMILY
+    assert record['buffer'] == S+0xC4 and record['payload'] is None
     assert machine.u32(fixture['queue'] + 4) == machine.u32(S + 0x120) == 6
 
 
@@ -116,7 +125,7 @@ def test_coherent_nonzero_request_offset_fits_marker_item(controlled_library, ki
     'queue-offset-frame', 'queue-identifier-frame', 'queue-flags-frame',
     'queue-operation-frame',
 ))
-def test_unproved_marker_index_extent_queue_or_return_rejects_without_mutation(controlled_library, changed):
+def test_marker_catalog_fields_are_independent_but_invalid_inner_target_rejects(controlled_library, changed):
     machine = controlled_library
     fixture = seed_marker(machine)
     if changed == 'wrong-mask': machine.write(S + 0xC4, b'\x1F')
@@ -147,33 +156,41 @@ def test_unproved_marker_index_extent_queue_or_return_rejects_without_mutation(c
     elif changed == 'queue-operation-frame': machine.w32(S + 0x1E0, 8)
     else: machine.w32(S + 0x64, 0x03B6DF55 + 2)
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.prepare(PC, 2)
-    assert protected(machine, fixture) == before
+    if changed == 'odd-target':
+        with pytest.raises(Trap): machine.nor_byte_tail.prepare(PC, 2)
+        assert protected(machine, fixture) == before
+    else:
+        machine.nor_byte_tail.apply(machine.nor_byte_tail.prepare(PC, 2))
+        assert_compatibility_only(machine, fixture, before)
 
 
-def test_old_marker_error_branch_mask_cannot_authorize_normal_old_index_contract(controlled_library):
+def test_old_marker_error_mask_is_opaque_to_the_discarded_load(controlled_library):
     machine = controlled_library
     fixture = seed_marker(machine, kind=OLD_KIND)
     # With different nibbles in one byte, error-path new-index F0 differs from
     # the normal old-index0 mask0F, even though the physical target is identical.
     machine.write(S + 0xC4, b'\xF0')
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.prepare(PC, 2)
-    assert protected(machine, fixture) == before
+    machine.nor_byte_tail.apply(machine.nor_byte_tail.prepare(PC, 2))
+    assert_compatibility_only(machine, fixture, before)
 
 
 @pytest.mark.parametrize('changed', ('payload', 'index', 'queue', 'typed-packet'))
-def test_marker_prepare_apply_rechecks_exact_live_owner_before_cpu_effect(controlled_library, changed):
+def test_marker_prepare_apply_ignores_opaque_catalog_but_rejects_forged_packet(controlled_library, changed):
     machine = controlled_library
     fixture = seed_marker(machine)
     prepared = machine.nor_byte_tail.prepare(PC, 2)
     if changed == 'payload': machine.write(S + 0xC4, b'\x1F')
     elif changed == 'index': machine.w32(S + 0x60, 4)
     elif changed == 'queue': machine.w32(NODE + 4, ALLOCATION + 4)
-    else: prepared['selected_index'] = float(prepared['selected_index'])
+    else: prepared['record']['remaining'] = float(prepared['record']['remaining'])
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
-    assert protected(machine, fixture) == before
+    if changed == 'typed-packet':
+        with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
+        assert protected(machine, fixture) == before
+    else:
+        machine.nor_byte_tail.apply(prepared)
+        assert_compatibility_only(machine, fixture, before)
 
 
 def test_original_new_and_old_caller_instructions_construct_and_program_their_markers(controlled_library):
@@ -200,14 +217,14 @@ def test_original_new_and_old_caller_instructions_construct_and_program_their_ma
     assert machine.flash.completed_operations == 2 and machine.nor_byte_tail.calls == 2
     assert machine.read(S + 0xC4, 1) == b'\x0F' and machine.u32(S + 0x64) == OLD_RETURN
     assert machine.flash._array(fixture['target'], 2) == bytes((before[0] & 0x01, before[1]))
-    assert [r['family'] for r in machine.nor_byte_tail.history] == ['new-marker', 'old-marker-normal']
+    assert [r['family'] for r in machine.nor_byte_tail.history] == [markers.GENERAL_FAMILY]*2
     assert [r['kind'] for r in machine.nor_byte_tail.history] == ['count1-tail-discard'] * 2
     assert machine.u32(HANDLE + 0x10) == NODE and machine.u32(NODE + 4) == ALLOCATION
     assert machine.read(HANDLE + 0x1C, 2) == b'\x01\0'  # Q has not retired.
 
 
-@pytest.mark.parametrize('field,value', (('selected_index', 1.0), ('outer_return', NEW_RETURN + 2),
-                                         ('table_offset', 0x6C0000)))
+@pytest.mark.parametrize('field,value', (('remaining', 1.0), ('program_mode', 2),
+                                         ('target', 0x02EC0000)))
 def test_marker_retired_history_requires_typed_scalar_relationships(controlled_library, field, value):
     machine = controlled_library
     seed_marker(machine)

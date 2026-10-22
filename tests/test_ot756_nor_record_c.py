@@ -123,13 +123,11 @@ def finish(m,f):
     assert m.flash.pending is None and m.flash.mode=='array'
     assert m.flash.completed_operations-f['operations']==(f['call_count']+(f['target']&1)+1)//2
     records=list(m.nor_byte_tail.history)[-(m.nor_byte_tail.calls-f['calls']):]
-    assert records and {r['outer_return'] for r in records}=={f['caller']}
+    assert records
     for r in records:
-        assert r['family'].startswith('record-c-')
-        if f['caller'] in EXTERNAL:
-            assert r['allocation']==f['allocation'] and r['initial_buffer']==f['initial']
-        else:
-            assert not {'queue','allocation','capacity','node','node_capacity','handle','operation'} & r.keys()
+        assert r['family']=='writer-abi' and r['original_target']==f['target']
+        assert f['source'] <= r['buffer'] < f['source']+f['call_count']
+        assert not {'queue','allocation','capacity','node','node_capacity','handle','operation'} & r.keys()
     m.nor_byte_tail.validate_state()
 
 
@@ -169,14 +167,17 @@ def test_record_c_native_boundaries_restore_returned_replacement(controlled_libr
 
 
 @pytest.mark.parametrize('changed',('parent','type','target','source','width'))
-def test_record_c_live_guard_failure_preserves_all_effects(controlled_library,changed):
+def test_record_c_caller_metadata_is_not_a_lane_permission_but_width_stays_strict(controlled_library,changed):
     m=controlled_library;f=seed(m);entered_upper(m,f)
     if changed=='parent':m.w32(S+0x164,0x03B6FDA1)
     elif changed=='type':m.write(S+0x1F2,b'\x08')
     elif changed=='target':m.w32(P+0x80,m.u32(P+0x80)+2)
     elif changed=='source':m.w32(S+0x38,P+0x7C)
     before=protected(m,f)
-    with pytest.raises(Trap):m.nor_byte_tail.prepare(UPPER,4 if changed=='width' else 2)
+    if changed=='width':
+        with pytest.raises(Trap):m.nor_byte_tail.prepare(UPPER,4)
+    else:
+        assert m.nor_byte_tail.prepare(UPPER,2) is not None
     assert protected(m,f)==before
 
 
@@ -191,17 +192,17 @@ def test_record_c_local_does_not_read_queued_lease_unused_marker_or_other_record
     with monkeypatch.context() as patch:
         patch.setattr(m,'read',bounded)
         packet=m.nor_byte_tail.prepare(UPPER,2)
-        assert packet['result']==0 and packet['register']==0
+        assert packet['record']['result']==0 and packet['record']['register']==0
         m.nor_byte_tail.apply(packet)
     assert m.cpu.reg(15)==UPPER+2 and m.read(P+0x7F,1)==b'\xA5'
     assert m.flash.snapshot()==before[0][-2]  # Assist alone cannot program NOR.
 
 
-def test_record_c_external_slice_rejects_changed_live_allocation_and_stale_packet(controlled_library):
+def test_record_c_external_slice_does_not_reopen_caller_allocation(controlled_library):
     m=controlled_library;f=seed(m,0x03B6E7D9);entered_upper(m,f)
     packet=m.nor_byte_tail.prepare(UPPER,2)
     m.write(f['allocation']+4,b'\x01\0');before=protected(m,f)
-    with pytest.raises(Trap):m.nor_byte_tail.apply(packet)
+    assert m.nor_byte_tail.prepare(UPPER,2)==packet
     assert protected(m,f)==before
 
 

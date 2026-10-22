@@ -175,13 +175,25 @@ _NESTED_IRQ_CURRENT_POLICIES = {
     'deadline_timer_policy': 'ot756-owned-native-deadline18-absolute-frame-program-v3'}
 
 
+_NOR_LANE_PREVIOUS_POLICY = 'ot756-owned-ft17-byte-lanes-ec40-v6'
+_NOR_LANE_CURRENT_POLICY = 'ot756-general-ft17-byte-lanes-v7'
+
+
+def _before_nor_lane_configuration(config):
+    """Project the complete old byte-lane policy without changing records."""
+    result = dict(config)
+    if result.get('nor_byte_tail_policy') == _NOR_LANE_CURRENT_POLICY:
+        result['nor_byte_tail_policy'] = _NOR_LANE_PREVIOUS_POLICY
+    return result
+
+
 _DEADLINE_LATCH_PREVIOUS_POLICY = 'ot756-owned-native-deadline18-absolute-frame-program-v3'
 _DEADLINE_LATCH_CURRENT_POLICY = 'ot756-owned-native-deadline18-absolute-frame-program-v4'
 
 
 def _before_deadline_latch_configuration(config):
     """Preserve the exact prior IRQ geometry and single-latch policy."""
-    result = dict(config)
+    result = _before_nor_lane_configuration(config)
     if (result.get('source0_timer_policy') == _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']
             and result.get('deadline_timer_policy') == _DEADLINE_LATCH_CURRENT_POLICY):
         result['deadline_timer_policy'] = _DEADLINE_LATCH_PREVIOUS_POLICY
@@ -339,6 +351,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _nor_lane_saved_schema(machine,manifest,old=matched.get('nor_byte_tail_policy')!=_NOR_LANE_CURRENT_POLICY)
     _window_saved_schema(machine,manifest,blobs,old=matched.get('window_config_policy')==_WINDOW_PREVIOUS_POLICY)
     _source0_saved_geometry(manifest,old=matched.get('source0_timer_policy')!=_NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy'])
     nodes=manifest['graph']['nodes']
@@ -487,8 +500,18 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve every prior identity and append the preceding latch policy."""
+    """Preserve every prior identity and append the preceding byte-lane core."""
     current = configuration(machine)
+    if (current.get('nor_byte_tail_policy') != _NOR_LANE_CURRENT_POLICY
+            or current.get('source0_timer_policy') != _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']
+            or current.get('deadline_timer_policy') != _DEADLINE_LATCH_CURRENT_POLICY):
+        return ()
+    previous = _before_nor_lane_configuration(current)
+    return (*_deadline_latch_configuration_variants(machine, previous), previous)
+
+
+def _deadline_latch_configuration_variants(machine, current):
+    """The preceding twenty-two/eleven identities retain their exact order."""
     if (current.get('source0_timer_policy') != _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']
             or current.get('deadline_timer_policy') != _DEADLINE_LATCH_CURRENT_POLICY):
         return ()
@@ -569,6 +592,85 @@ def _before_f804_variants(machine, config):
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
     return (*variants, *older, previous, old_rx, old_transport, current, previous_gif, previous_nor,previous_battery)
+
+
+_NOR_LANE_CLASS = 'ot756.nor_byte_tail.NorByteTail'
+_NOR_LANE_PATH = [['attr','nor_byte_tail']]
+_NOR_LANE_FIELDS = frozenset(('machine','calls','history'))
+
+
+def _nor_lane_saved_schema(machine, manifest, *, old):
+    """Validate isolated retired lane receipts before any memory adoption."""
+    from .nor_byte_tail import NorByteTail
+    nodes = manifest['graph']['nodes']
+    def ref(value):
+        if (type(value) is not dict or set(value) != {'ref'} or type(value['ref']) is not int
+                or not 0 <= value['ref'] < len(nodes)):
+            raise ValueError('Invalid OT756 NOR byte-lane attachment reference')
+        return value['ref']
+    root = ref(manifest['graph']['root'])
+    def obj(index, cls, path):
+        node = nodes[index]
+        if (set(node) != {'kind','cls','path','attrs'} or node['kind'] != 'object'
+                or node['cls'] != cls or node['path'] != path or type(node['attrs']) is not dict
+                or sum(n.get('cls') == cls for n in nodes) != 1
+                or sum(n.get('path') == path for n in nodes) != 1):
+            raise ValueError('Foreign or aliased OT756 NOR byte-lane object')
+        return node['attrs']
+    saved_machine = obj(root, 'ot756.machine.OT756Machine', [])
+    index = ref(saved_machine.get('nor_byte_tail'))
+    attrs = obj(index, _NOR_LANE_CLASS, _NOR_LANE_PATH)
+    if set(attrs) != _NOR_LANE_FIELDS or ref(attrs.get('machine')) != root:
+        raise ValueError('OT756 NOR byte-lane schema or machine attachment mismatch')
+    calls = attrs['calls']
+    if type(calls) is not int or calls < 0:
+        raise ValueError('Invalid OT756 NOR byte-lane saved count')
+    def count(value, target):
+        if type(value) is dict:
+            if set(value) == {'ref'}:
+                return int(type(value['ref']) is int and value['ref'] == target)
+            return sum(count(v, target) for v in value.values())
+        if type(value) is list:return sum(count(v, target) for v in value)
+        return 0
+    def uses(target):
+        return sum(count(node.get('attrs', node.get('items')), target) for node in nodes)
+    if uses(index) != 1:
+        raise ValueError('Aliased OT756 NOR byte-lane component')
+    history_index = ref(attrs['history'])
+    history_node = nodes[history_index]
+    history_path = _NOR_LANE_PATH + [['attr','history']]
+    if (set(history_node) != {'kind','path','items','maxlen'}
+            or history_node['kind'] != 'deque' or history_node['path'] != history_path
+            or type(history_node['maxlen']) is not int or history_node['maxlen'] != 32
+            or type(history_node['items']) is not list
+            or len(history_node['items']) != min(calls,32) or uses(history_index) != 1):
+        raise ValueError('Invalid dedicated OT756 NOR byte-lane history')
+    visited = {history_index}
+    history = []
+    for position, value in enumerate(history_node['items']):
+        row_index = ref(value); row = nodes[row_index]
+        if (row_index in visited or uses(row_index) != 1
+                or set(row) != {'kind','path','items'} or row['kind'] != 'dict'
+                or row['path'] != history_path + [['index',position]]
+                or type(row['items']) is not list):
+            raise ValueError('Foreign or aliased OT756 NOR byte-lane record')
+        visited.add(row_index); decoded = {}
+        for pair in row['items']:
+            if (type(pair) is not list or len(pair) != 2 or type(pair[0]) is not str
+                    or pair[0] in decoded or pair[1] is not None and type(pair[1]) not in (int,str)):
+                raise ValueError('Non-scalar OT756 NOR byte-lane record')
+            decoded[pair[0]] = pair[1]
+        history.append(decoded)
+    owned = {i for i,node in enumerate(nodes) if node.get('cls') == _NOR_LANE_CLASS
+             or node.get('path', [])[:1] == _NOR_LANE_PATH}
+    if owned != {index,*visited}:
+        raise ValueError('Hidden unattached OT756 NOR byte-lane data')
+    temporary = NorByteTail.__new__(NorByteTail)
+    vars(temporary).update(machine=machine, firmware=None, calls=calls, history=deque(history,maxlen=32))
+    # Both validators inspect retired scalar receipts only. The old grammar
+    # rejects new rows even if a forged archive substitutes an old family name.
+    if old:temporary._legacy_validate_state()
+    else:temporary.validate_state()
 
 
 _SOURCE0_LEGACY_HANDLER_FIELDS = frozenset(('tcb','stack_kind','stack_base','stack_size',

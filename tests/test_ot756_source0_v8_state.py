@@ -33,7 +33,7 @@ PREVIOUS_GIF={'false':'875dadc915e56b9c6f4758c7fe77071ab266d60a298299718d2c6d0df
 
 def previous_identity(m,manifest):
     config=dict(state._before_battery_configuration(state.configuration(m)),source0_timer_policy=V7,nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[-7]
+    assert config==state.configuration_variants(m)[-8]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
 
@@ -101,11 +101,11 @@ def test_previous15_or4_complete_compositions_and_order_are_unchanged(available)
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs[:-6]]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-7]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key]]
-    assert len(configs)==(11 if available else 22)
-    assert configs[-7]['source0_timer_policy']==V7
-    assert configs[-7]['gif_library_policy']==state.configuration(m)['gif_library_policy']
+    assert len(configs)==(12 if available else 23)
+    assert configs[-8]['source0_timer_policy']==V7
+    assert configs[-8]['gif_library_policy']==state.configuration(m)['gif_library_policy']
 
 
 @pytest.mark.parametrize('mixed',('v8-without-GIF','v7-qv2','v6-qv3'))

@@ -25,6 +25,13 @@ applications, manufacture a screen, bypass waits or insert native messages.
   ordinary callers and all four native selectors. Only ENABLE has a virtual
   zero reset value; unwritten fields remain unknown. These stored words create
   no transfer, mapping, completion, clock or IRQ.
+- The [copied NOR writer's byte lanes](nor-byte-tail.md) use its actual inner
+  frame, source/count and current instruction independently of outer caller,
+  task, queue or record-family catalogs. Consumed lanes read one actual byte;
+  discarded prefix/tail lanes use virtual zero without reading padding. The
+  original merge, command/status polling, programming and return still execute.
+  Mode0/2 take other native load branches; all other uint32 modes share these
+  instructions and retain their later guest error handling.
 - The passive frame fields at `0x06006030`, `0x06006038` and `0x06006040` use
   the existing coherent board frame clock for any caller. Before arming they
   expose frozen zero as virtual reset policy. Reading them never arms a clock,

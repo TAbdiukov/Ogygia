@@ -46,8 +46,8 @@ def test_first_byte_changes_only_r0_and_pc_without_reading_adjacent_payload(cont
     with monkeypatch.context() as patch:
         patch.setattr(m,'read',bounded)
         packet=m.nor_byte_tail.prepare(FIRST,2)
-        assert packet['kind']==KIND and packet['register']==0
-        assert packet['result']==f['call_data'][0] and protected_without_reads(m)==before[0][-2]
+        assert packet['record']['kind']==KIND and packet['record']['register']==0
+        assert packet['record']['result']==f['call_data'][0] and protected_without_reads(m)==before[0][-2]
         m.nor_byte_tail.apply(packet)
     expected=deepcopy(arch);expected['pc']=FIRST+2;expected['shared'][0]=f['call_data'][0]
     assert architecture(m)==expected
@@ -70,15 +70,14 @@ def test_first_byte_actual_archive_boundaries_use_returned_replacement(controlle
 
 
 @pytest.mark.parametrize('changed',('register','progress','old-family','width'))
-def test_first_byte_rejects_other_context_before_any_effect(controlled_library,changed):
+def test_first_byte_checks_actual_operand_and_width_without_outer_family_permission(controlled_library,changed):
     m=controlled_library;f=entered(m)
     if changed=='register':m.cpu.set_reg(0,f['source']+2)
     elif changed=='progress':m.w32(S+0xC,0)
     elif changed=='old-family':m.w32(S+0x64,0x03B6DEC3)
     before=protected(m,f)
-    if changed=='old-family':
-        assert m.nor_byte_tail.prepare(FIRST,2) is None
-        with pytest.raises(Trap,match='UNPREDICTABLE'):m.cpu.run(1)
+    if changed in ('old-family','progress'):
+        assert m.nor_byte_tail.prepare(FIRST,2) is not None
     else:
         with pytest.raises(Trap):m.nor_byte_tail.prepare(FIRST,4 if changed=='width' else 2)
     assert protected(m,f)==before

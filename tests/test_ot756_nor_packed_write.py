@@ -139,7 +139,8 @@ def test_owned_byte_lanes_change_only_temporary_and_pc_with_no_opaque_or_padding
     record = machine.nor_byte_tail.history[-1]
     assert record['kind'] == (PREFIX_KIND if pc == PREFIX else PAYLOAD_KIND)
     assert record['result'] == result and record['pc'] == pc and record['next_pc'] == pc + 2
-    assert record['initial_buffer'] == fixture['initial'] and record['remaining'] == fixture['remaining']
+    assert record['family'] == lanes.GENERAL_FAMILY
+    assert record['buffer'] == fixture['current'] and record['remaining'] == fixture['remaining']
     assert machine.nor_byte_tail.calls == 1 and reads
     machine.nor_byte_tail.validate_state(); json.dumps(machine.nor_byte_tail.summary())
 
@@ -154,7 +155,8 @@ def test_coherent_nonzero_request_fields_preserve_owned_bulk_lane(controlled_lib
     assert architecture(machine) == expected
     assert protected(machine, fixture)[1:6] == before[1:6]
     assert machine.flash.snapshot() == before[8]
-    assert machine.nor_byte_tail.history[-1]['operation'] == 8
+    assert machine.nor_byte_tail.history[-1]['family'] == lanes.GENERAL_FAMILY
+    assert machine.nor_byte_tail.history[-1]['buffer'] == fixture['initial']
     assert machine.u32(fixture['queue'] + 4) == machine.u32(S + 0x120) == 6
 
 
@@ -215,7 +217,7 @@ def test_aligned_original_halfword_loads_bypass_hle_even_without_owned_context(
     'queue-offset-frame', 'queue-identifier-frame', 'queue-flags-frame',
     'queue-operation-frame',
 ))
-def test_unowned_bulk_request_rejects_before_cpu_ram_nor_or_journal_mutation(controlled_library, changed):
+def test_unrelated_queue_metadata_does_not_gate_lanes_and_true_hazards_reject(controlled_library, changed):
     machine = controlled_library
     fixture = seed_bulk(machine)
     if changed == 'allocation-free': machine.write(ALLOCATION - 4, b'\xAE\x3B')
@@ -241,19 +243,27 @@ def test_unowned_bulk_request_rejects_before_cpu_ram_nor_or_journal_mutation(con
     elif changed == 'source-outside-allocation':
         machine.w32(S + 0x28, 0x12); machine.w32(S + 0x13C, 0x12)
         machine.write(S + 0x21C, b'\x12\0'); machine.write(ALLOCATION + 4, b'\x22\0')
-        # Keep table/target coherent: this negative still tests the
-        # allocation capacity, rather than failing the table first.
+        # The readable source extends beyond this old pool slot. The generic
+        # writer owns the explicit mapped extent, not the retired queue lease.
         machine.write(S + 0xD8, b'\x12\0')
         machine.w32(S + 0x11C, machine.u32(S + 0x11C) - 8)
     elif changed == 'code': machine.memory.write_code(0x03B6DEF8, bytes(4))
     else: machine.device_transaction = (machine.board, ODD_TARGET, ODD_TARGET + 2)
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.prepare(PREFIX, 2)
-    assert protected(machine, fixture) == before
+    if changed in {'odd-target', 'foreign-transaction'}:
+        with pytest.raises(Trap): machine.nor_byte_tail.prepare(PREFIX, 2)
+        assert protected(machine, fixture) == before
+    else:
+        machine.nor_byte_tail.apply(machine.nor_byte_tail.prepare(PREFIX, 2))
+        expected = deepcopy(before[0]); expected['shared'][1] = 0; expected['pc'] = PREFIX+2
+        after = protected(machine, fixture)
+        assert after[0] == expected and after[1:6] == before[1:6] and after[7:] == before[7:]
+        assert machine.nor_byte_tail.history[-1]['family'] == lanes.GENERAL_FAMILY
+        assert machine.nor_byte_tail.history[-1]['payload'] is None
 
 
 @pytest.mark.parametrize('changed', ('even-progress', 'remaining', 'current-buffer', 'lr', 'next-byte'))
-def test_odd_payload_requires_native_progress_return_and_already_consumed_upper_byte(controlled_library, changed):
+def test_payload_keeps_real_operand_bounds_but_not_opaque_return_or_prior_byte_values(controlled_library, changed):
     machine = controlled_library
     fixture = seed_bulk(machine, pc=PAYLOAD)
     if changed == 'even-progress': machine.w32(S + 0x28, 8)
@@ -262,8 +272,16 @@ def test_odd_payload_requires_native_progress_return_and_already_consumed_upper_
     elif changed == 'lr': machine.cpu.set_reg(14, SAVED_LR)
     else: machine.cpu.set_reg(0, machine.cpu.reg(0) ^ 0x1000000)
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.prepare(PAYLOAD, 2)
-    assert protected(machine, fixture) == before
+    if changed in {'remaining', 'current-buffer'}:
+        with pytest.raises(Trap): machine.nor_byte_tail.prepare(PAYLOAD, 2)
+        assert protected(machine, fixture) == before
+    else:
+        # The already-loaded upper byte is left in R0 for native merging;
+        # this load owns only its actual current lower byte and successor.
+        machine.nor_byte_tail.apply(machine.nor_byte_tail.prepare(PAYLOAD, 2))
+        expected = deepcopy(before[0]); expected['shared'][1] = fixture['data'][1]; expected['pc'] = PAYLOAD+2
+        after = protected(machine, fixture)
+        assert after[0] == expected and after[1:6] == before[1:6] and after[7:] == before[7:]
 
 
 @pytest.mark.parametrize('changed', ('payload', 'node', 'frame', 'allocation', 'typed-packet'))
@@ -275,10 +293,16 @@ def test_bulk_prepare_apply_rechecks_live_byte_and_request_without_partial_effec
     elif changed == 'node': machine.w32(NODE + 4, ALLOCATION + 4)
     elif changed == 'frame': machine.w32(S + 0x134, 0)
     elif changed == 'allocation': machine.write(ALLOCATION - 4, b'\xAE\x3B')
-    else: prepared['remaining'] = float(prepared['remaining'])
+    else: prepared['record']['remaining'] = float(prepared['record']['remaining'])
     before = protected(machine, fixture)
-    with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
-    assert protected(machine, fixture) == before
+    if changed in {'node', 'frame', 'allocation'}:
+        machine.nor_byte_tail.apply(prepared)
+        expected = deepcopy(before[0]); expected['shared'][1] = fixture['data'][1]; expected['pc'] = PAYLOAD+2
+        after = protected(machine, fixture)
+        assert after[0] == expected and after[1:6] == before[1:6] and after[7:] == before[7:]
+    else:
+        with pytest.raises(Trap): machine.nor_byte_tail.apply(prepared)
+        assert protected(machine, fixture) == before
 
 
 def test_payload_byte_change_changes_result_while_opaque_request_padding_does_not(controlled_library):
@@ -318,9 +342,9 @@ def test_original_unlock_and_complete_odd_request_program_only_its_payload_lanes
     assert machine.read(HANDLE + 0x1C, 2) == b'\x01\0'  # Writer return is not Q retirement.
 
 
-@pytest.mark.parametrize('field,value', (('capacity', 0x29), ('node_capacity', 0x11),
-                                         ('original_count', 10.0)))
-def test_retired_bulk_journal_requires_typed_original_pool_geometry(controlled_library, field, value):
+@pytest.mark.parametrize('field,value', (('remaining', True), ('program_mode', 2),
+                                         ('operand', float(ALLOCATION+0x19))))
+def test_retired_bulk_journal_requires_typed_writer_scalars(controlled_library, field, value):
     machine = controlled_library
     seed_bulk(machine, pc=PAYLOAD)
     machine.nor_byte_tail.apply(machine.nor_byte_tail.prepare(PAYLOAD, 2))

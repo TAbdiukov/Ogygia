@@ -1,5 +1,94 @@
 # NOR byte-tail compatibility boundaries
 
+## Current general writer ABI, v7
+
+The default policy is `ot756-general-ft17-byte-lanes-v7`, following the
+[general HLE availability policy](hle-availability.md). Known byte-lane operations
+are available to ordinary callers and all valid architectural modes executing
+the original Thumb writer. Application, task, TCB, outer return addresses and
+enumerated stack depths no longer grant or deny this service. The historical
+v1–v6 evidence below retains its original scope and results.
+
+Admission still proves the supported image, complete selected FT17 copy and
+allocation lifetime, native function pointers, actual NOR/execute-view ownership,
+idle ARRAY state and absence of foreign pending work or bus transactions. The
+writer's mapped inner frame supplies only `SP+1C` (original target), `SP+24`
+(current buffer), `SP+28` (remaining count) and `SP+40` (mode). Current registers,
+bounded source/target extents and progress must agree. Sources may be readable
+RAM, ROM or owned ARRAY NOR; writes stay within the software volume. Native
+read-only and sector protection remain effective.
+
+**CONFIRMED — binary:** original branches exclude mode0 and mode2 from these four load sites; all other
+uint32 modes use the same byte-lane transforms and require `R6 == [SP+40]`.
+Later mode-dependent native error handling still executes. Aligned loads remain
+native. At odd loads, this explicit virtual compatibility policy supplies:
+
+| Original PC | Temporary result |
+| --- | --- |
+| `3C540` | Actual current source byte, later retained as the high lane |
+| `3C54A` | Zero; native `OR FF` discards the entire predecessor lane |
+| `3C57A`, remaining1 | Zero; native `OR FF00` discards the upper lane |
+| `3C57A`, remaining>1 | Actual source byte at current buffer+1 |
+| `3C580` | Actual current source byte |
+
+The service reads only the one byte consumed by its load, or no payload bytes
+for a discarded load. It does not reread preceding native loads or neighboring
+padding. Prepare/apply reproof precedes changing one temporary register and the
+Thumb successor; flags, other registers, flash commands, data programming,
+polling and returns remain native. ARM7 odd `LDRH` is still architecturally
+UNPREDICTABLE; these values are model policy, not recovered silicon behavior.
+
+New retired records use the exact16-field `writer-abi` shape. Dead lanes carry
+`payload=None`; consumed lanes retain their uint8 result. Retired validation is
+scalar-only and never reopens expired frames or mappings. Exact historical
+families remain independently validated, including mixed old/new journals;
+old policy identities reject new-only rows before live adoption.
+
+Native108/109 isolated the obsolete admission failure: TCB1DFC and its actual
+stack `[0314DB38,0314DF20)` were intact, but the old outer-family selection used
+a0x224-byte frame extending to0314DFEC. The actual0x44-byte writer frame at
+0314DDC8 fits. The passive109 capture preserved the original failure and guest
+state; its report is
+`artifacts/devices/alcatel-ot756/native-nor-prefix-probe-109/prefix-discard-probe.json`
+(SHA-256 `ed3e2cc4a803bfd469639bc3b6e5c7ee81d5d5aa9a0d6dd76dc6745277854083`).
+
+Validation closed on one unchanged source/test fingerprint
+`cd0b2d7ce539ae71406d09844fe6efc63fa53cf4a070dd46c2c36a6a5c3e9c36`:
+
+| Focused report under `artifacts/shared/ot756-port/` | Passed |
+| --- | ---: |
+| `nor-general-byte-lanes-focused-20261023-017` | 47 new ABI/native-program checks |
+| `nor-general-retained-six-focused-20261023-018` | 191 migrated retained checks |
+| `nor-tail-general-state-focused-20261023-019` | 97 state/catalog checks |
+| `nor-tail-retained-focused-20261023-020` | 162 core/packed/FT17 checks |
+
+Those497 selected checks passed with no failures, errors or skips. This is focused
+coverage; the full suite remains deferred. Former caller/queue-catalog negatives
+now verify successful register/PC-only compatibility with unrelated data
+preserved. Real width, mode-branch, inner-argument, consumed-byte, image/code,
+bus, protection and completion-reproof failures remain tested.
+
+The subsequent `nor-marker-general-migration-focused-20261023-021` report adds
+41 passed marker checks, with no failures, errors or skips, after migrating one
+overlooked historical fixture module. Its unchanged run fingerprint is
+`c5e5ead4fb57dc9e16de481fc3581baeabbe7e1bfa6b226c4dd621b09c8dd99c`.
+The only changed scoped file since017–020 is `tests/test_ot756_nor_markers.py`;
+production source, state code and the previous497 selected units/helpers stayed
+unchanged. The native new/old marker constructors, actual programmed bytes,
+status/return and queue non-retirement assertions remain intact. The combined
+focused coverage is538 distinct passed checks across these two test trees,
+without rerunning or relabeling the earlier497.
+
+**CONFIRMED — native saved continuation:**110 resumed108p13 and passed the original prefix load, native
+programming and a large subsequent NOR workload. At its later stop it had
+11,288 completed NOR operations, no pending operation and624 cumulative byte-lane
+assists. The whole run **FAILS** at a separate Source0 FIRST-status ownership
+diagnostic at16BD8 after93,911 quanta,32,031,814 instruction entries and2,130 IRQ
+entries. Its manifest reports unchanged code identity and no finalization
+errors. This is continuation evidence, not a NoSIM, Home or cold-start claim.
+
+## Historical v1–v6 evidence
+
 The validated v1 checkpoint below covers only3C57A/count1. The historical v2
 extension has separate validation; it does not expand the scope
 of the196 selected checks or original-reset028. Sections through028 retain
@@ -11,7 +100,7 @@ contract below separates source ownership from the byte lane supplied;203
 focused and20 lifecycle checks pass. Original-reset031 completes19 native
 programs and three request retirements, then stops at an excluded caller family.
 Historical v5 has273 selected passes and native032 evidence for62 NOR operations,
-nine request retirements and a different strict frame-boundary stop. Current v6
+nine request retirements and a different strict frame-boundary stop. Historical v6
 has331 selected passes and native033 evidence for144 NOR operations and11
 request retirements, before an unimplemented halfword MMIO read.
 

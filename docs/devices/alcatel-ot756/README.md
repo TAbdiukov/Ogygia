@@ -53,7 +53,9 @@ separate native timer-frame boundary. The [nested IRQ extension](nested-irq.md)
 passes that body/header path; the [command10 extension](power-command-pulse.md)
 then retires the nested mailbox ACK. The [deadline latch correction](deadline-timer.md)
 passes the next timer collision;108 reaches78285Q before a separate NOR
-byte-lane task restriction. Full regression
+byte-lane ancestor-frame restriction. The [general writer ABI](nor-byte-tail.md)
+passes it and reaches93911Q/11288 completed NOR operations in110, then stops
+at a separate Source0 event-kind check.538 selected checks pass. Full regression
 remains deferred at the user's request; focused changed-unit checks continue.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.

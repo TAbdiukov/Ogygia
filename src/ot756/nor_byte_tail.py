@@ -1,4 +1,4 @@
-"""Owned FT17 byte lanes in the exact original copied NOR writer.
+"""General FT17 byte lanes in the exact original copied NOR writer.
 
 ARM7 odd LDRH is UNPREDICTABLE. Discarded lanes receive virtual zero;
 consumed lanes receive only their actual payload byte. These are scoped
@@ -12,7 +12,11 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY = 'ot756-owned-ft17-byte-lanes-ec40-v6'
+POLICY = 'ot756-general-ft17-byte-lanes-v7'
+GENERAL_FAMILY = 'writer-abi'
+GENERAL_HISTORY_KEYS = {'family', 'kind', 'pc', 'next_pc', 'sp', 'lr', 'cpsr',
+    'original_target', 'target', 'buffer', 'remaining', 'operand', 'program_mode',
+    'register', 'payload', 'result'}
 PC, OPCODE, CALLER = 0x3C57A, 0x8800, 0x03B70342
 FIRST_PC, FIRST_OPCODE = 0x3C540, 0x8800
 PREFIX_PC, PREFIX_OPCODE = 0x3C54A, 0x8BC9
@@ -272,9 +276,6 @@ class NorByteTail:
             view.assert_clean()
         except ValueError as error:
             self._fail(f'protected NOR still owns unfinished bus work: {error}')
-        for address, offset, size in CODE_SPANS:
-            if self.machine.read(address, size) != data[offset:offset+size]:
-                self._fail(f'original caller/allocator/profile identity at {address:#x}')
         # Protected original header selects four functions and the whole copied
         # blob. The header size includes16bytes absent from the0x54C blob.
         if machine.read(0x02FFF800, 0x44) != data[0x7FF800:0x7FF844]:
@@ -973,7 +974,7 @@ class NorByteTail:
                     remaining=remaining, target_base=target_base, target_offset=target_offset,
                     **source)
 
-    def prepare(self, address, width):
+    def _legacy_prepare(self, address, width):
         if type(address) not in (int, float) or address not in CASES:
             return None
         machine, cpu = self.machine, self.machine.cpu
@@ -1053,7 +1054,7 @@ class NorByteTail:
             return len(left) == len(right) and all(cls._same_packet(a, b) for a, b in zip(left, right))
         return left == right
 
-    def apply(self, prepared):
+    def _legacy_apply(self, prepared):
         if type(prepared) is not dict or type(prepared.get('pc')) is not int or prepared['pc'] not in CASES:
             self._fail('malformed byte-lane completion packet')
         current = self.prepare(prepared['pc'], 2)
@@ -1220,7 +1221,7 @@ class NorByteTail:
         if not valid:
             raise ValueError('Invalid OT756 retired record-C byte-lane progress/result')
 
-    def validate_state(self):
+    def _legacy_validate_state(self):
         keys = {'kind', 'family', 'pc', 'next_pc', 'caller', 'sp', 'tcb', 'target',
                 'buffer', 'payload', 'result'}
         from .flash import BASE, VOLUME_END
@@ -1376,8 +1377,185 @@ class NorByteTail:
             if not valid:
                 raise ValueError('Invalid OT756 retired native byte-lane progress/result')
 
+    @staticmethod
+    def _ordinary_extent(address, size):
+        """Immutable address geometry; usable before saved RAM is mapped."""
+        from .machine import LOW_RAM_END, MAIN_RAM_END
+        return (type(address) is int and type(size) is int and size > 0
+                and 0 <= address < address+size <= 0x100000000
+                and any(a <= address and address+size <= z for a, z in
+                        ((0, LOW_RAM_END), (0x03000000, MAIN_RAM_END))))
+
+    @classmethod
+    def _source_extent(cls, address, size):
+        from .machine import ROM_BASE, ROM_SIZE
+        from .flash import BASE, BANK_SIZE
+        return (cls._ordinary_extent(address, size)
+                or type(address) is int and type(size) is int and size > 0
+                   and 0 <= address < address+size <= 0x100000000
+                   and any(a <= address and address+size <= z for a, z in
+                           ((ROM_BASE, ROM_BASE+ROM_SIZE), (BASE, BASE+BANK_SIZE))))
+
+    def _mapped_span(self, address, size, permissions):
+        return any(region.base <= address and address+size <= region.base+region.size
+                   and all(p in region.permissions for p in permissions)
+                   for region in self.machine.memory.descriptors)
+
+    def _inner_stack(self, sp):
+        from .machine import COPY_RANGES
+        from .copied_data import COPY_RANGE
+        code = [(a, a+n) for a, _, n in COPY_RANGES if (a, _, n) != COPY_RANGE]
+        code.append((COPY_BASE, COPY_BASE+COPY_SIZE))
+        if (type(sp) is not int or sp & 3 or not self._ordinary_extent(sp, 0x44)
+                or not self._mapped_span(sp, 0x44, 'rw')
+                or any(sp < z and a < sp+0x44 for a, z in code)):
+            self._fail('writer inner frame outside ordinary readable/writable RAM')
+
+    def _source(self, buffer, remaining, byte_at=None):
+        from .flash import BASE, BANK_SIZE
+        if not self._source_extent(buffer, remaining):
+            self._fail('writer current source/count outside bounded RAM, ROM or ARRAY NOR')
+        nor_source = BASE <= buffer < buffer+remaining <= BASE+BANK_SIZE
+        if not nor_source and not self._mapped_span(buffer, remaining, 'r'):
+            self._fail('writer source lacks readable mapping')
+        if byte_at is None:
+            return None
+        # No halfword is read. Discarded padding and earlier consumed bytes are
+        # deliberately excluded from the service's memory transactions.
+        return (self.machine.flash.read_array_bytes(byte_at, 1)[0] if nor_source
+                else self.machine.read(byte_at, 1)[0])
+
+    @classmethod
+    def _validate_general_record(cls, record):
+        from .flash import BASE, VOLUME_END
+        numbers = GENERAL_HISTORY_KEYS-{'family', 'kind', 'payload'}
+        if (type(record) is not dict or set(record) != GENERAL_HISTORY_KEYS
+                or record.get('family') != GENERAL_FAMILY
+                or type(record.get('family')) is not str or type(record.get('kind')) is not str
+                or any(type(record[k]) is not int or not 0 <= record[k] <= 0xFFFFFFFF
+                       for k in numbers)):
+            raise ValueError('Invalid OT756 general writer journal types/fields')
+        r = record
+        pc, buffer, remaining = r['pc'], r['buffer'], r['remaining']
+        target, original = r['target'], r['original_target']
+        if (pc not in CASES or r['next_pc'] != pc+2 or r['register'] != CASES[pc][2]
+                or r['program_mode'] in (0, 2) or not r['cpsr'] & 0x20
+                or r['cpsr'] & 0x1F not in (0x10, 0x11, 0x12, 0x13, 0x17, 0x1B, 0x1F)
+                or r['sp'] & 3 or not cls._ordinary_extent(r['sp'], 0x44)
+                or not 1 <= remaining <= 0xFFFF or not cls._source_extent(buffer, remaining)
+                or target & 1 or not BASE <= target < target+2 <= VOLUME_END
+                or not BASE <= original < VOLUME_END):
+            raise ValueError('Invalid OT756 general writer ABI/extent')
+        first = pc in (FIRST_PC, PREFIX_PC)
+        consumed = 0 if first else target-original
+        if (first and (not original & 1 or target != original-1)
+                or not first and (consumed < 0 or consumed & 1 != original & 1
+                                  or original & 1 and consumed == 0)
+                or buffer < consumed or remaining+consumed > 0xFFFF
+                or original+remaining+consumed > VOLUME_END
+                or not cls._source_extent(buffer-consumed, remaining+consumed)):
+            raise ValueError('Invalid OT756 general writer progress')
+        kind = (FIRST_KIND if pc == FIRST_PC else PREFIX_KIND if pc == PREFIX_PC else
+                PAYLOAD_KIND if pc == PAYLOAD_PC else TAIL_KIND if remaining == 1 else UPPER_KIND)
+        operand = ((buffer-1) & 0xFFFFFFFF if pc == PREFIX_PC else
+                   buffer+1 if pc == PC else buffer)
+        dead = kind in (PREFIX_KIND, TAIL_KIND)
+        if (r['kind'] != kind or r['operand'] != operand or not operand & 1
+                or dead and (r['payload'] is not None or r['result'] != 0)
+                or not dead and (type(r['payload']) is not int
+                    or not 0 <= r['payload'] <= 0xFF or r['result'] != r['payload'])):
+            raise ValueError('Invalid OT756 general writer lane/result')
+
+    def validate_state(self):
+        """Retired scalars only: never consult current code, mappings or frames."""
+        if (set(vars(self)) != {'machine', 'firmware', 'calls', 'history'}
+                or type(self.calls) is not int or self.calls < 0
+                or type(self.history) is not deque or self.history.maxlen != 32
+                or len(self.history) != min(self.calls, 32)
+                or any(type(row) is not dict for row in self.history)
+                or len({id(row) for row in self.history}) != len(self.history)):
+            raise ValueError('Invalid OT756 byte-lane count/history')
+        old = []
+        for row in self.history:
+            if row.get('family') == GENERAL_FAMILY:
+                self._validate_general_record(row)
+            else:
+                old.append(row)
+        legacy = type(self).__new__(type(self))
+        legacy.machine, legacy.firmware = self.machine, None
+        legacy.calls, legacy.history = len(old), deque(old, maxlen=32)
+        legacy._legacy_validate_state()
+
+    def prepare(self, address, width):
+        if type(address) not in (int, float) or address not in CASES:
+            return None
+        machine, cpu = self.machine, self.machine.cpu
+        if (type(address) is not int or type(width) is not int or width != 2
+                or cpu.reg(15) != address or not cpu.cpsr & 0x20
+                or cpu.cpsr & 0x1F not in (0x10, 0x11, 0x12, 0x13, 0x17, 0x1B, 0x1F)
+                or getattr(machine, 'nor_byte_tail', None) is not self
+                or machine.pending is not None or machine.device_transaction is not None):
+            self._fail('known Thumb writer, architectural mode, width or pending owner changed')
+        operand = ((cpu.reg(1)+0x1E) & 0xFFFFFFFF if address == PREFIX_PC else
+                   cpu.reg(0) if address in (PC, FIRST_PC) else cpu.reg(1))
+        if not operand & 1:
+            return None  # Aligned halfwords continue in the shared CPU.
+        try:
+            self.validate_state()
+        except ValueError as error:
+            self._fail(f'invalid retired-assist journal: {error}')
+        nor = self._image_nor()
+        if machine.read(address, 2) != CASES[address][0].to_bytes(2, 'little'):
+            self._fail('original copied Thumb load opcode changed')
+        sp = cpu.reg(13)
+        self._inner_stack(sp)
+        values = {offset: int.from_bytes(machine.read(sp+offset, 4), 'little')
+                  for offset in (0x1C, 0x24, 0x28, 0x40)}
+        buffer, remaining, mode = values[0x24], values[0x28], values[0x40]
+        kind = (FIRST_KIND if address == FIRST_PC else PREFIX_KIND if address == PREFIX_PC else
+                PAYLOAD_KIND if address == PAYLOAD_PC else TAIL_KIND if remaining == 1 else UPPER_KIND)
+        dead = kind in (PREFIX_KIND, TAIL_KIND)
+        record = dict(family=GENERAL_FAMILY, kind=kind, pc=address, next_pc=address+2,
+                      sp=sp, lr=cpu.reg(14), cpsr=cpu.cpsr, original_target=values[0x1C],
+                      target=cpu.reg(5), buffer=buffer, remaining=remaining, operand=operand,
+                      program_mode=mode, register=CASES[address][2], payload=None, result=0)
+        # Validate all scalar geometry before a payload transaction.
+        if not dead:
+            record['payload'] = record['result'] = 0
+        try:
+            self._validate_general_record(record)
+        except ValueError as error:
+            self._fail(str(error))
+        if (cpu.reg(6) != mode or address == PREFIX_PC and cpu.reg(1) != (buffer-0x1F) & 0xFFFFFFFF
+                or address == PREFIX_PC and cpu.reg(0) & 0xFFFF00FF
+                or address == PAYLOAD_PC and cpu.reg(0) & 0xFFFFFF):
+            self._fail('native mode or preceding byte-lane arithmetic changed')
+        payload = self._source(buffer, remaining, None if dead else
+                               buffer+1 if address == PC else buffer)
+        record['payload'], record['result'] = payload, 0 if dead else payload
+        return dict(cpu=cpu.snapshot(), pc=address, record=record,
+                    protection=dict(read_only=nor.read_only, unlocked=tuple(sorted(nor.unlocked)),
+                                    completed_operations=nor.completed_operations,
+                                    status=nor.status, status_address=nor.status_address))
+
+    def apply(self, prepared):
+        if type(prepared) is not dict or type(prepared.get('pc')) is not int or prepared['pc'] not in CASES:
+            self._fail('malformed byte-lane completion packet')
+        current = self.prepare(prepared['pc'], 2)
+        if not self._same_packet(prepared, current):
+            self._fail('CPU/live writer arguments, consumed byte, code or NOR ownership changed')
+        record = dict(current['record'])
+        cpu, cpsr = self.machine.cpu, self.machine.cpu.cpsr
+        cpu.set_reg(record['register'], record['result'])
+        cpu.branch(record['next_pc'] | 1)
+        if cpu.cpsr != cpsr:
+            raise AssertionError('OT756 byte-lane completion changed CPSR')
+        self.calls += 1
+        self.history.append(record)
+        self.machine.trace('nor_byte_tail', 'packed_load_completed', policy=POLICY, **record)
+
     def summary(self):
-        return dict(policy=POLICY, calls=self.calls, history=[dict(record) for record in self.history],
-                    scope='four FT17 queued families, ten DDCC/nine EC40/twenty-one record-C direct callers, two bootstrap scanner marker callers, two direct bootstrap child callers and the exact historical count1 fallback',
+        return dict(policy=POLICY, calls=self.calls, history=[dict(row) for row in self.history],
+                    scope='known common-branch copied FT17 writer byte lanes; ordinary callers and architectural modes',
                     effects='one temporary and Thumb successor only; native merge/program/status/return remain guest instructions',
                     physical_odd_ldrh='UNPREDICTABLE; virtual discarded0 or actual consumed byte only')
