@@ -111,8 +111,8 @@ def main(argv=None, *, observer_factory=None):
         if args.firmware is None:
             raise ValueError('OT756 firmware is required')
         settings = load_host_settings('alcatel-ot756', args.host_config, args.host_set)
-        if args.sim or args.operator_name:
-            raise ValueError('OT756 SIM transport is unavailable')
+        if args.operator_name:
+            raise ValueError('OT756 custom SIM operator names are unavailable')
         if settings['allow_any_input']:
             raise ValueError('OT756 direct typing is unavailable')
         if args.realtime or settings['timing_mode'] == 'realtime':
@@ -140,7 +140,8 @@ def main(argv=None, *, observer_factory=None):
         host_start = time.monotonic()
         trace = Trace(output, args.trace)
         machine = OT756Machine(image.path, profile, trace=trace, output=output,
-            nvram=nvram, fresh=args.fresh_nvram, read_only=args.read_only_nvram, stop_at=args.stop_at)
+            nvram=nvram, fresh=args.fresh_nvram, read_only=args.read_only_nvram,
+            stop_at=args.stop_at, sim_inserted=args.sim)
         if observer_factory is not None:
             observer = observer_factory(machine)
         try:
@@ -223,6 +224,7 @@ def main(argv=None, *, observer_factory=None):
             serial_fifo=summary['serial_fifo'],
             dsp_mailbox=summary['dsp_mailbox'],
             card_channel_config=summary['card_channel_config'],
+            card_channel_transport=summary['card_channel_transport'],
             free_counter_alarm=summary['free_counter_alarm'],
             frame_clock=summary['frame_clock'],
             frame_snapshot=summary['frame_snapshot'],

@@ -9,6 +9,7 @@ from copy import deepcopy
 from hashlib import sha256
 
 import pytest
+from ot756_sim_state_helpers import legacy_projection
 
 from test_ot756_mailbox_rx_state import project_legacy_window
 from unicorn.arm_const import UC_ARM_REG_CP_REG
@@ -31,6 +32,8 @@ def protected(m):
 
 
 def old_pair(m,manifest):
+    legacy_projection(m,manifest)
+    remove_pristine_transport(manifest['graph'])
     config=before_gif_configuration(m);config.update(state._QUEUED_ACK_OLD_POLICIES);config.update(state._MAILBOX_RX_POLICIES)
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
@@ -40,7 +43,7 @@ def old_pair(m,manifest):
 def test_closed_old_pair_replacement_and_current_resave_preserve_all_guest_state(controlled_library,tmp_path,mixed):
     m=mixed_retirements(controlled_library) if mixed else controlled_library
     manifest,blobs=capture(m,tmp_path/'current.ppst')
-    remove_pristine_transport(manifest['graph']);old_pair(m,manifest)
+    old_pair(m,manifest)
     old=tmp_path/'CONTROLLED-v3-v5.ppst';write_fixture(old,manifest,blobs)
     before=protected(m);clone=load_state(m,old)
     assert clone is not m and protected(clone)==before and protected(m)==before
@@ -106,7 +109,7 @@ def test_current_identity_never_masks_missing_transport_fields_with_defaults(con
 def test_old_identity_accepts_only_closed_old_schema_without_hidden_work(controlled_library,tmp_path,changed):
     m=controlled_library;manifest,blobs=capture(m,tmp_path/'current.ppst');graph=manifest['graph']
     bank_node=deepcopy(graph['nodes'][object_node(graph,DSP)['attrs']['bank']['ref']])
-    remove_pristine_transport(graph);old_pair(m,manifest)
+    old_pair(m,manifest)
     dsp=object_node(graph,DSP)['attrs'];source=object_node(graph,SOURCE0)['attrs']
     machine=object_node(graph,'ot756.machine.OT756Machine')['attrs']
     if changed=='tx-owner':dsp['phase']='staging';dsp['owner']=deepcopy(machine['board'])
@@ -146,7 +149,7 @@ def test_only_joint_old_pair_is_appended_without_new_policy_cross_products(contr
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
     current=state.configuration(m);variants=state.configuration_variants(m)
     old=before_gif_configuration(m);old.update(state._QUEUED_ACK_OLD_POLICIES);old.update(state._MAILBOX_RX_POLICIES)
-    assert len(variants)==(12 if available else 23) and variants[-11]==old
+    assert len(variants)==(13 if available else 24) and variants[-12]==old
     identity=_identity(m,state)
     assert _matches_identity(m,state,dict(identity,configuration_sha256=sha256(_json(old)).hexdigest()))
     for key,value in state._MAILBOX_RX_POLICIES.items():

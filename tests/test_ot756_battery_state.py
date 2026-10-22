@@ -18,6 +18,7 @@ from ot756.machine import OT756Machine
 from ot756.profile import OT756Profile
 from ot756.serial_adc import FIELDS
 from phoneemu.savestates import _identity,_json,_matches_identity,load_state,save_state
+from ot756_sim_state_helpers import legacy_projection
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library,architectural_state  # noqa:F401
 from test_ot756_mailbox_rx_state import capture,write_fixture,object_node
@@ -35,8 +36,9 @@ SERIAL='ot756.serial_fifo.SerialFIFO'
 def old_capture(m,path):
     assert m.profile.virtual_full_battery is False and not hasattr(m.board.serial,'adc')
     manifest,blobs=capture(m,path)
+    legacy_projection(m,manifest)
     old=state._before_battery_configuration(state.configuration(m))
-    assert old==state.configuration_variants(m)[-6]
+    assert old==state.configuration_variants(m)[-7]
     manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
     project_legacy_window(manifest['graph'])
     return manifest,blobs
@@ -164,12 +166,12 @@ def test_exact_old17_or6_catalog_prefix_and_single_prebattery_append(available):
     m=SimpleNamespace(profile=OT756Profile(virtual_external_port=available),firmware=SimpleNamespace(sha256='a'*64),
         cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs[:-6]]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-7]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key]]
-    assert len(configs)==(12 if available else 23)
-    assert configs[-6]==state._before_battery_configuration(state.configuration(m))
+    assert len(configs)==(13 if available else 24)
+    assert configs[-7]==state._before_battery_configuration(state.configuration(m))
     assert all('virtual_full_battery' not in c['profile'] and 'serial_adc_policy' not in c
-               and 'battery_factory_policy' not in c for c in configs[:-5])
+               and 'battery_factory_policy' not in c for c in configs[:-6])
 
 
 @pytest.mark.parametrize('enabled',(False,True))

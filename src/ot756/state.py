@@ -20,6 +20,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.window_config.WindowConfig',
            'ot756.aux_serial_config.AuxSerialConfig',
            'ot756.card_channel_config.CardChannelConfig',
+           'ot756.card_channel_transport.CardChannelTransport',
            'ot756.free_counter_alarm.FreeCounterAlarm',
            'ot756.frame_clock.Source1PeriodicClock',
            'ot756.frame_snapshot.Source1FrameSnapshot',
@@ -36,7 +37,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
 EXCLUDED = {'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore', '_legacy_window_restore'),
+            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -71,6 +72,9 @@ def configuration(machine):
     from .window_config import POLICY as WINDOW_CONFIG_POLICY
     from .aux_serial_config import POLICY as AUX_SERIAL_CONFIG_POLICY
     from .card_channel_config import POLICY as CARD_CHANNEL_CONFIG_POLICY
+    from .card_channel_transport import POLICY as CARD_TRANSPORT_POLICY
+    from .card_channel_pulse import POLICY as CARD_PULSE_POLICY
+    from .card_pin_mode import POLICY as CARD_PIN_POLICY
     from .free_counter_alarm import POLICY as FREE_COUNTER_ALARM_POLICY
     from .frame_clock import POLICY as FRAME_CLOCK_POLICY
     from .frame_snapshot import POLICY as FRAME_SNAPSHOT_POLICY
@@ -101,6 +105,8 @@ def configuration(machine):
                 window_config_policy=WINDOW_CONFIG_POLICY,
                 aux_serial_config_policy=AUX_SERIAL_CONFIG_POLICY,
                 card_channel_config_policy=CARD_CHANNEL_CONFIG_POLICY,
+                card_channel_transport_policy=CARD_TRANSPORT_POLICY,
+                card_channel_pulse_policy=CARD_PULSE_POLICY,card_pin_mode_policy=CARD_PIN_POLICY,
                 free_counter_alarm_policy=FREE_COUNTER_ALARM_POLICY,
                 frame_clock_policy=FRAME_CLOCK_POLICY,
                 frame_snapshot_policy=FRAME_SNAPSHOT_POLICY,
@@ -126,6 +132,15 @@ def configuration(machine):
 
 
 def before_save(machine):
+    if getattr(machine, '_legacy_card_transport_restore', False) is not False:
+        raise ValueError('OT756 cannot save an unfinished SIM clock-origin adoption')
+    from .card_channel_config import CardChannelConfig
+    card = machine.board.card_channel_config
+    if type(card) is not CardChannelConfig or card.machine is not machine:
+        raise ValueError('OT756 live card-channel configuration ownership mismatch')
+    # This validates scalar bank state without seeding it or reopening a frame.
+    card.validate_state()
+    _card_transport_live_state(machine)
     if getattr(machine, '_legacy_window_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished address-field schema migration')
     _gif_live_state(machine)
@@ -146,12 +161,6 @@ def before_save(machine):
         machine.board.external_link.validate_state()
     if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel', 'rom_gif'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
-    from .card_channel_config import CardChannelConfig
-    card = machine.board.card_channel_config
-    if type(card) is not CardChannelConfig or card.machine is not machine:
-        raise ValueError('OT756 live card-channel configuration ownership mismatch')
-    # This validates scalar bank state without seeding it or reopening a frame.
-    card.validate_state()
 
 
 def construct(machine):
@@ -181,7 +190,7 @@ _NOR_LANE_CURRENT_POLICY = 'ot756-general-ft17-byte-lanes-v7'
 
 def _before_nor_lane_configuration(config):
     """Project the complete old byte-lane policy without changing records."""
-    result = dict(config)
+    result = _before_card_transport_configuration(config)
     if result.get('nor_byte_tail_policy') == _NOR_LANE_CURRENT_POLICY:
         result['nor_byte_tail_policy'] = _NOR_LANE_PREVIOUS_POLICY
     return result
@@ -351,6 +360,8 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _card_transport_saved_schema(machine,manifest,blobs,
+        old=matched.get('card_channel_transport_policy')!=_SIM_POLICIES['card_channel_transport_policy'])
     _nor_lane_saved_schema(machine,manifest,old=matched.get('nor_byte_tail_policy')!=_NOR_LANE_CURRENT_POLICY)
     _window_saved_schema(machine,manifest,blobs,old=matched.get('window_config_policy')==_WINDOW_PREVIOUS_POLICY)
     _source0_saved_geometry(manifest,old=matched.get('source0_timer_policy')!=_NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy'])
@@ -500,8 +511,15 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve every prior identity and append the preceding byte-lane core."""
-    current = configuration(machine)
+    """Preserve every prior identity and append the preceding no-transport core."""
+    current=configuration(machine)
+    if any(current.get(k)!=v for k,v in _SIM_POLICIES.items()):return ()
+    previous=_before_card_transport_configuration(current)
+    return (*_nor_lane_configuration_variants(machine,previous),previous)
+
+
+def _nor_lane_configuration_variants(machine,current):
+    """The preceding twenty-three/twelve identities retain exact order."""
     if (current.get('nor_byte_tail_policy') != _NOR_LANE_CURRENT_POLICY
             or current.get('source0_timer_policy') != _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']
             or current.get('deadline_timer_policy') != _DEADLINE_LATCH_CURRENT_POLICY):
@@ -592,6 +610,269 @@ def _before_f804_variants(machine, config):
         candidate['profile'].pop('virtual_external_port', None)
         older.append(candidate)
     return (*variants, *older, previous, old_rx, old_transport, current, previous_gif, previous_nor,previous_battery)
+
+
+# Card transport is explicit in current graphs; exact older identities may
+# omit only a dormant provider, whose clock origin is bound after hydration.
+_SIM_POLICIES = {
+    'card_channel_config_policy': 'ot756-general-card-channel-stored-bank-v3',
+    'card_channel_transport_policy': 'ot756-card-byte-transport-v1',
+    'card_channel_pulse_policy': 'ot756-card-channel-power-pulse-v3',
+    'card_pin_mode_policy': 'ot756-general-card-pin81c-storage-v2',
+}
+_SIM_OLD_BANK_POLICY = 'ot756-native-card-channel-stored-bank-v2'
+_SIM_CLASS = 'ot756.card_channel_transport.CardChannelTransport'
+_SIM_CARD_CLASS = 'phoneemu.sim_card.SimCard'
+_SIM_PATH = [['attr','board'],['attr','card_channel_transport']]
+_SIM_MARKER = '_legacy_card_transport_restore'
+
+
+def _before_card_transport_configuration(config):
+    result = dict(config)
+    if all(result.get(k) == v for k,v in _SIM_POLICIES.items()):
+        for key in _SIM_POLICIES:
+            if key != 'card_channel_config_policy': result.pop(key)
+        result['card_channel_config_policy'] = _SIM_OLD_BANK_POLICY
+    return result
+
+
+def _card_transport_live_state(machine, *, pristine=False, clock_origin=False):
+    from .card_channel_transport import CardChannelTransport,FIELDS,CARD_CONFIG
+    from .card_channel_config import CardChannelConfig,C300,CLOCK8
+    from .interrupts import InterruptController
+    from phoneemu.sim_card import SimCard
+    b=machine.board;t=getattr(b,'card_channel_transport',None)
+    if (type(t) is not CardChannelTransport or set(vars(t)) != FIELDS
+            or t.machine is not machine or type(t.bank) is not CardChannelConfig
+            or t.bank is not b.card_channel_config or t.bank.machine is not machine
+            or type(b.interrupts) is not InterruptController):
+        raise ValueError('Invalid OT756 card transport attachment')
+    t.validate_state()
+    if pristine or clock_origin:
+        baseline=SimCard(CARD_CONFIG)
+        expected={k:v for k,v in vars(baseline).items() if k not in ('config','trace')}
+        actual={k:v for k,v in vars(t.card).items() if k not in ('config','trace')}
+        if (actual != expected or t.powered is not False or t.reset_phase != 'off'
+                or t.tx or t.tx_started is not False or t.pending is not None
+                or t.event is not None or t.receipt is not None or t.history
+                or t.irq_owned is not False or any(type(getattr(t,k)) is not int
+                    or getattr(t,k) != 0 for k in ('last_ticks','last_epoch','last_entry',
+                        'reset_generation','tx_generation','serviced'))):
+            raise ValueError('Legacy SIM omission requires a pristine absent transport')
+        if 8 in b.interrupts.owners or b.interrupts.causes & (1<<8):
+            raise ValueError('Legacy SIM omission cannot own source8')
+        if clock_origin and t.bank.initialized and (
+                t.bank.configuration.get(CLOCK8) != 0 or t.bank.configuration.get(C300,0) & 3):
+            raise ValueError('Legacy SIM omission requires a closed clock/reset bank')
+        return t
+    if ((t.last_ticks,t.last_epoch) != (b.timers.elapsed_ticks,b.timers.epochs)
+            or not 0 <= t.last_entry <= machine.instruction_entries):
+        raise ValueError('OT756 card transport clock/entry differs from the restored machine')
+    t.validate_live()
+    return t
+
+
+def _card_transport_saved_schema(machine,manifest,blobs,*,old):
+    """Validate only typed graph data; never load, reset or observe the card."""
+    from .card_channel_transport import CardChannelTransport,FIELDS,CARD_FIELDS,CARD_CONFIG
+    from .card_channel_config import CardChannelConfig,C300,CLOCK8
+    from .aux_serial_config import AuxSerialConfig,OPERATIONS,PRIMARY_SP,OUTER_SP
+    from phoneemu.sim_card import SimCard
+    graph=manifest.get('graph')
+    if (type(graph) is not dict or set(graph) != {'root','nodes'}
+            or type(graph['nodes']) is not list or any(type(n) is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 card transport graph')
+    nodes=graph['nodes'];seen=set()
+    def ref(value):
+        if (type(value) is not dict or set(value) != {'ref'} or type(value['ref']) is not int
+                or not 0 <= value['ref'] < len(nodes)):
+            raise ValueError('Invalid OT756 card transport reference')
+        return value['ref']
+    def refs(value,index):
+        if type(value) is dict:
+            if set(value)=={'ref'}: return int(type(value['ref']) is int and value['ref']==index)
+            return sum(refs(v,index) for v in value.values())
+        if type(value) is list: return sum(refs(v,index) for v in value)
+        return 0
+    def uses(index):
+        return sum(refs(n.get('attrs',n.get('items')),index) for n in nodes)
+    def obj(value,cls,path):
+        index=ref(value);n=nodes[index]
+        if (set(n) != {'kind','cls','path','attrs'} or n['kind'] != 'object'
+                or n['cls'] != cls or n['path'] != path or type(n['attrs']) is not dict
+                or sum(x.get('cls')==cls for x in nodes) != 1
+                or sum(x.get('path')==path for x in nodes) != 1):
+            raise ValueError('Foreign or duplicate OT756 card transport object')
+        return index,n['attrs']
+    def decode(value,path,depth=0):
+        if type(value) in (type(None),str,int,bool): return value
+        if type(value) is not dict or depth>12:
+            raise ValueError('Nonprimitive OT756 card transport data')
+        if set(value)=={'blob','mutable'}:
+            data=blobs.get(value['blob']) if type(value['blob']) is str else None
+            if (type(value['mutable']) is not bool or type(data) is not bytes or len(data)>4096):
+                raise ValueError('Invalid OT756 card transport byte payload')
+            return bytearray(data) if value['mutable'] else data
+        index=ref(value);n=nodes[index];kind=n.get('kind')
+        # Python interns the immutable empty tuple. A reset's empty data can
+        # therefore legitimately share the DSP's constructor empty tuple.
+        if (kind=='tuple' and set(n)=={'kind','path','items'} and n['items']==[]
+                and type(n['path']) is list):
+            if n['path'][:len(_SIM_PATH)]==_SIM_PATH: seen.add(index)
+            return ()
+        expected={'kind','path','items'}|({'maxlen'} if kind=='deque' else set())
+        if (index in seen or uses(index)!=1 or set(n)!=expected or n['path'] != path
+                or kind not in ('dict','list','tuple','set','deque')
+                or type(n['items']) is not list or len(n['items'])>1024):
+            raise ValueError('Aliased, cyclic or invalid OT756 card transport container')
+        seen.add(index)
+        if kind=='dict':
+            result={}
+            for pair in n['items']:
+                if (type(pair) is not list or len(pair)!=2 or type(pair[0]) not in (int,str)
+                        or pair[0] in result):
+                    raise ValueError('Invalid OT756 card transport dictionary key')
+                result[pair[0]]=decode(pair[1],path+[['key',pair[0]]],depth+1)
+            return result
+        items=[decode(v,path+[['index',i]],depth+1) for i,v in enumerate(n['items'])]
+        if kind=='deque':
+            maximum=n['maxlen']
+            if maximum is not None and (type(maximum) is not int or not 0<=maximum<=1024):
+                raise ValueError('Invalid OT756 card transport deque bound')
+            if maximum is not None and len(items)>maximum:
+                raise ValueError('Truncated OT756 card transport deque')
+            return deque(items,maxlen=maximum)
+        if kind=='tuple': return tuple(items)
+        if kind=='set':
+            if any(type(v) is not int for v in items) or len(set(items))!=len(items):
+                raise ValueError('Invalid OT756 card transport integer set')
+            return set(items)
+        return items
+    root,attrs=obj(graph['root'],'ot756.machine.OT756Machine',[])
+    board_index,board=obj(attrs.get('board'),'ot756.board.Board',[['attr','board']])
+    if ref(board.get('machine'))!=root:
+        raise ValueError('Foreign OT756 card transport Board owner')
+    if any(_SIM_MARKER in n.get('attrs',{}) or ['attr',_SIM_MARKER] in n.get('path',[]) for n in nodes):
+        raise ValueError('Archive attempts to restore a host SIM migration marker')
+    timer_path=[['attr','board'],['attr','timers']]
+    _,timers=obj(board.get('timers'),'ot756.timers.Timers',timer_path)
+    ticks,epoch,entry=timers.get('elapsed_ticks'),timers.get('epochs'),attrs.get('instruction_entries')
+    if (any(type(v) is not int or v<0 for v in (ticks,epoch,entry))
+            or epoch>ticks or (epoch==0)!=(ticks==0)):
+        raise ValueError('Invalid archived OT756 SIM clock origin')
+    irq_path=[['attr','board'],['attr','interrupts']]
+    _,irq=obj(board.get('interrupts'),'ot756.interrupts.InterruptController',irq_path)
+    owners=decode(irq.get('owners'),irq_path+[['attr','owners']]);causes=irq.get('causes')
+    if (type(owners) is not dict or any(type(k) is not int or type(v) is not str for k,v in owners.items())
+            or type(causes) is not int or not 0<=causes<(1<<28)):
+        raise ValueError('Invalid archived OT756 SIM interrupt ownership')
+    bank_path=[['attr','board'],['attr','card_channel_config']]
+    bank_index=None;bank_values={};initialized=False
+    if 'card_channel_config' in board:
+        bank_index,bank=obj(board['card_channel_config'],'ot756.card_channel_config.CardChannelConfig',bank_path)
+        if set(bank) != {'machine','initialized','configuration'} or ref(bank.get('machine'))!=root:
+            raise ValueError('Invalid archived OT756 SIM shared bank fields')
+        initialized=bank['initialized']
+        bank_values=decode(bank['configuration'],bank_path+[['attr','configuration']])
+        allowed={0x0600C300,0x0600C30C,0x0600C310,0x0600C31C,0x06000008}
+        # The preexisting four-word migration validates and derives C30C later.
+        if (type(initialized) is not bool or type(bank_values) is not dict
+                or any(type(k) is not int or k not in allowed or type(v) is not int
+                       or not 0<=v<=65535 for k,v in bank_values.items())
+                or (not initialized and bool(bank_values))
+                or initialized and set(bank_values) not in (allowed,allowed-{0x0600C30C})):
+            raise ValueError('Invalid archived OT756 SIM shared bank values')
+    owned={i for i,n in enumerate(nodes) if n.get('cls') in (_SIM_CLASS,_SIM_CARD_CLASS)
+           or type(n.get('path')) is list and n['path'][:len(_SIM_PATH)]==_SIM_PATH}
+    if old:
+        board_values=decode(board.get('configuration'),[['attr','board'],['attr','configuration']])
+        if type(board_values) is not dict or 0x0600081C in board_values:
+            raise ValueError('Historical SIM identity cannot contain new PIN81C storage')
+        if ('card_channel_transport' in board or owned or 8 in owners or causes&(1<<8)
+                or attrs.get('device_transaction') is not None or attrs.get('pending') is not None
+                or initialized and (bank_values.get(CLOCK8)!=0 or bank_values.get(C300,0)&3)):
+            raise ValueError('Legacy SIM omission requires a closed absent bank/source8 boundary')
+        aux_path=[['attr','board'],['attr','aux_serial_config']]
+        _,aux=obj(board.get('aux_serial_config'),'ot756.aux_serial_config.AuxSerialConfig',aux_path)
+        step=aux.get('step')
+        if (set(aux) != {'machine','configuration','step','owner','retired_primary_sp','retired_outer_sp'}
+                or ref(aux.get('machine'))!=root or type(step) is not int
+                or not 0<=step<=len(OPERATIONS) or initialized and step!=len(OPERATIONS)
+                or decode(aux['configuration'],aux_path+[['attr','configuration']])
+                    != AuxSerialConfig.expected_configuration(step)):
+            raise ValueError('Invalid historical Aux phase/configuration for dormant SIM adoption')
+        if step in (0,len(OPERATIONS)):
+            valid=(aux['owner'] is None and (aux['retired_primary_sp'],aux['retired_outer_sp']) ==
+                   ((None,None) if step==0 else (PRIMARY_SP,OUTER_SP)))
+        else:
+            owner=decode(aux['owner'],aux_path+[['attr','owner']])
+            valid=(type(owner) is dict and set(owner)==
+                {'tcb','primary_sp','outer_sp','primary_frame','outer_frame'}
+                and type(owner['tcb']) is int and 0x1A3C<=owner['tcb']<0x26BC
+                and (owner['tcb']-0x1A3C)%0x40==0
+                and type(owner['primary_sp']) is int and owner['primary_sp']==PRIMARY_SP
+                and type(owner['outer_sp']) is int and owner['outer_sp']==OUTER_SP
+                and type(owner['outer_frame']) is bytes and len(owner['outer_frame'])==0x68
+                and int.from_bytes(owner['outer_frame'][0xC:0x10],'little')==0x03B3D769
+                and int.from_bytes(owner['outer_frame'][0x64:0x68],'little')==0x03B80EF3
+                and aux['retired_outer_sp'] is None)
+            if step<26:
+                valid=valid and (aux['retired_primary_sp'] is None
+                    and type(owner.get('primary_frame')) is bytes and len(owner['primary_frame'])==0x18
+                    and int.from_bytes(owner['primary_frame'][0x14:0x18],'little')==0x03B45FE9)
+            else:
+                valid=valid and (type(aux['retired_primary_sp']) is int
+                    and aux['retired_primary_sp']==PRIMARY_SP and owner.get('primary_frame') is None)
+        if not valid:
+            raise ValueError('Invalid historical Aux owner/retirement for dormant SIM adoption')
+        # Active Aux retains its exclusive native route and complete live lease.
+        # Its existing validator proves the captured RAM/code after hydration;
+        # the new transport stays off and never replays these initializer stores.
+        _card_transport_live_state(machine,pristine=True)
+        setattr(machine,_SIM_MARKER,(ticks,epoch,entry))
+        return
+    index,values=obj(board.get('card_channel_transport'),_SIM_CLASS,_SIM_PATH)
+    if (set(values)!=FIELDS or uses(index)!=1 or ref(values.get('machine'))!=root
+            or bank_index is None or ref(values.get('bank'))!=bank_index or uses(bank_index)!=2
+            or initialized and len(bank_values)!=5):
+        raise ValueError('Current OT756 SIM transport must be explicit and share the authoritative bank')
+    card_path=_SIM_PATH+[['attr','card']]
+    card_index,card_values=obj(values.get('card'),_SIM_CARD_CLASS,card_path)
+    if set(card_values)!=CARD_FIELDS-{'config','trace'} or uses(card_index)!=1:
+        raise ValueError('Current OT756 SIM card fields must be explicit and dedicated')
+    backend=SimCard(CARD_CONFIG,trace=machine.trace)
+    for key,value in card_values.items():
+        setattr(backend,key,decode(value,card_path+[['attr',key]]))
+    temporary_bank=CardChannelConfig.__new__(CardChannelConfig)
+    temporary_bank.machine=machine;temporary_bank.initialized=initialized
+    temporary_bank.configuration=bank_values;temporary_bank._restore_c30c=False
+    temporary=CardChannelTransport.__new__(CardChannelTransport)
+    temporary.machine=machine;temporary.bank=temporary_bank;temporary.card=backend
+    for key,value in values.items():
+        if key not in ('machine','bank','card'):
+            setattr(temporary,key,decode(value,_SIM_PATH+[['attr',key]]))
+    temporary.validate_state()  # Scalars/files only; never current maps or device observation.
+    if ((temporary.last_ticks,temporary.last_epoch)!=(ticks,epoch)
+            or temporary.last_entry>entry
+            or (owners.get(8)=='card-byte-transport') != temporary.irq_owned
+            or 8 in owners and owners[8]!='card-byte-transport'
+            or bool(causes&(1<<8)) != (temporary.irq_asserted if temporary.irq_owned else False)):
+        raise ValueError('Archived OT756 SIM clock/cause/owner differs from its retained wire state')
+    subtree={i for i in seen if nodes[i]['path'][:len(_SIM_PATH)]==_SIM_PATH}
+    if owned != {index,card_index,*subtree}:
+        raise ValueError('Hidden unattached OT756 SIM data or foreign card object')
+
+
+def _complete_legacy_card_transport_restore(machine):
+    marker=getattr(machine,_SIM_MARKER,False)
+    if marker is False:return
+    if (type(marker) is not tuple or len(marker)!=3
+            or any(type(v) is not int or v<0 for v in marker)
+            or marker != (machine.board.timers.elapsed_ticks,machine.board.timers.epochs,machine.instruction_entries)):
+        raise ValueError('Invalid replacement-only OT756 SIM clock-origin marker')
+    transport=_card_transport_live_state(machine,clock_origin=True)
+    transport.last_ticks,transport.last_epoch,transport.last_entry=marker
+    delattr(machine,_SIM_MARKER)
 
 
 _NOR_LANE_CLASS = 'ot756.nor_byte_tail.NorByteTail'
@@ -1326,7 +1607,8 @@ def _mailbox_prepare_schema(machine,manifest):
     link = getattr(machine.board, 'external_link', None)
     link_fields = None if link is None else set(vars(link)) - {'firmware'}
     _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched,
-                       old_four=old_four, external_link_fields=link_fields)
+                       old_four=old_four, external_link_fields=link_fields,
+                       card_transport=matched.get('card_channel_transport_policy')==_SIM_POLICIES['card_channel_transport_policy'])
     if pre_queued_ack:machine._legacy_queued_ack_restore=True
     if pre_transport:machine._legacy_dsp_restore=True
     if old_four:
@@ -1351,7 +1633,7 @@ _CARD_OLD_BOARD_FIELDS = frozenset(('machine', 'configuration', 'requested_clock
     'e2_init', 'startup_sample', 'source1_sample'))
 
 
-def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None):
+def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None, card_transport=False):
     from .aux_serial_config import AuxSerialConfig, OPERATIONS, PRIMARY_SP, OUTER_SP
     graph = manifest.get('graph')
     if (type(graph) is not dict or set(graph) != {'root', 'nodes'}
@@ -1392,6 +1674,7 @@ def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields
     root = ref(graph['root']); machine = obj(root, 'ot756.machine.OT756Machine', [])
     board = obj(ref(machine.get('board')), 'ot756.board.Board', [['attr', 'board']])
     expected = _CARD_OLD_BOARD_FIELDS if legacy else _CARD_OLD_BOARD_FIELDS | {'card_channel_config'}
+    if card_transport:expected=expected|{'card_channel_transport'}
     link_cls = 'ot756.external_link.ExternalLink'
     link_path = [['attr', 'board'], ['attr', 'external_link']]
     if external_link_fields is not None:
@@ -1446,7 +1729,7 @@ def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields
     index = ref(board['card_channel_config']); card = obj(index, card_cls, card_path)
     if (set(card) != {'machine', 'initialized', 'configuration'} or ref(card.get('machine')) != root
             or type(card['initialized']) is not bool
-            or sum(count_refs(x.get('attrs', x.get('items')), index) for x in nodes) != 1):
+            or sum(count_refs(x.get('attrs', x.get('items')), index) for x in nodes) != (2 if card_transport else 1)):
         raise ValueError('Invalid OT756 card-channel component schema')
     registers = dedicated_dict(card['configuration'], card_path + [['attr', 'configuration']])
     keys = {0x0600C300, 0x0600C310, 0x0600C31C, 0x06000008}
@@ -1591,6 +1874,8 @@ def after_load(machine):
     # the saved four live values and all guest CPU/memory/time remain untouched.
     card._complete_legacy_restore()
     card.validate_state()
+    _complete_legacy_card_transport_restore(machine)
+    _card_transport_live_state(machine)
     if machine.board.e2_init.machine is not machine or machine.board.startup_sample.machine is not machine:
         raise ValueError('OT756 platform-service ownership mismatch')
     machine.board.e2_init.firmware=machine.board.startup_sample.firmware=None

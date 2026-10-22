@@ -10,9 +10,11 @@ import json
 import zipfile
 
 import pytest
+from unicorn.arm_const import UC_ARM_REG_CP_REG
+from ot756_sim_state_helpers import legacy_projection
 
 from ot756 import state
-from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph,
+from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph, CP15,
                                 export_context, load_state, save_state)
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
@@ -164,7 +166,9 @@ def write_fixture(path,manifest,blobs):
 
 def protected(machine):
     encoder=StateGraph(state);graph=encoder.capture(machine)
-    return (export_context(machine.cpu.save(),machine.cpu),
+    context=export_context(machine.cpu.save())
+    context['cp15']={key:machine.uc.reg_read(UC_ARM_REG_CP_REG,reg) for key,reg in CP15.items()}
+    return (context,
         deepcopy({key:getattr(machine.cpu,key) for key in CPU_FIELDS}),graph,
         {name:sha256(blob).hexdigest() for name,blob in encoder.blobs.items()},
         tuple((r.snapshot(),sha256(machine.read(r.base,r.size)).hexdigest()) for r in machine.memory.descriptors))
@@ -174,6 +178,7 @@ def protected(machine):
 def test_pre_rx_pair_loads_as_replacement_with_zero_rx_and_all_state_preserved(controlled_library,tmp_path,mixed):
     machine=mixed_retirements(controlled_library) if mixed else controlled_library
     manifest,blobs=capture(machine,tmp_path/'current.ppst')
+    legacy_projection(machine,manifest)
     remove_pristine_rx(manifest['graph'])
     old=state.configuration_variants(machine)[4]
     assert all(old[k]==v for k,v in state._MAILBOX_CURRENT_POLICIES.items())
@@ -204,6 +209,7 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
     elif changed=='current-history-alias':
         dsp['ready_history']=deepcopy(dsp['rx_history'])
     else:
+        legacy_projection(machine,manifest)
         if changed=='old-has-rx':
             # A pre-RX identity cannot carry even a well-typed RX attribute.
             remove_pristine_rx(graph);object_node(graph,DSP)['attrs']['rx_cursor']=0
@@ -231,11 +237,11 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
 def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
     machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
     assert current['profile']['virtual_external_port'] is False
-    assert len(configs)==23 and len({_json(c) for c in configs})==23
+    assert len(configs)==24 and len({_json(c) for c in configs})==24
     old_transport=before_gif_configuration(machine);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(state._MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(state._PRE_GENERAL_POLICIES)
-    assert configs[-12]==previous and configs[-11]==old_rx and configs[-10]==old_transport
+    assert configs[-13]==previous and configs[-12]==old_rx and configs[-11]==old_transport
     preceding=dict(previous);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
     precard=dict(preceding);del precard['card_channel_config_policy']
@@ -251,5 +257,5 @@ def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(control
         assert candidate['profile'].pop('virtual_external_port') is False
         assert 'external_link_policy' not in candidate
         omitted.append(candidate)
-    assert configs[:-8]==(*declared,*omitted,previous,old_rx,old_transport,before_gif_configuration(machine))
+    assert configs[:-9]==(*declared,*omitted,previous,old_rx,old_transport,before_gif_configuration(machine))
     assert current==state.configuration(machine)

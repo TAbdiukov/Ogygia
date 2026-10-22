@@ -10,6 +10,7 @@ import pytest
 
 from ot756 import state
 from phoneemu.savestates import _identity, _json, _matches_identity, load_state, save_state
+from ot756_sim_state_helpers import legacy_projection
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_mailbox_rx_state import capture, write_fixture, object_node
@@ -39,22 +40,23 @@ PREVIOUS_COMPLETE = {
 
 
 def previous_identity(m, manifest):
+    legacy_projection(m,manifest)
     previous=state._before_nested_irq_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-3]
+    assert previous==state.configuration_variants(m)[-4]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all_previous20_or9_complete_policies_and_order_are_exact(available,battery):
-    m=configured(available,battery);current=state._before_deadline_latch_configuration(state.configuration(m));variants=state.configuration_variants(m)
+    m=configured(available,battery);current=state._before_deadline_latch_configuration(state._before_card_transport_configuration(state.configuration(m)));variants=state.configuration_variants(m)
     key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
               PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-3]]==expected
-    assert len(variants)==(12 if available else 23)
-    assert sha256(_json(variants[-3])).hexdigest()==PREVIOUS_COMPLETE[available,battery]
-    assert {k for k in current if current[k]!=variants[-3][k]}==set(state._NESTED_IRQ_CURRENT_POLICIES)
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-4]]==expected
+    assert len(variants)==(13 if available else 24)
+    assert sha256(_json(variants[-4])).hexdigest()==PREVIOUS_COMPLETE[available,battery]
+    assert {k for k in current if current[k]!=variants[-4][k]}==set(state._NESTED_IRQ_CURRENT_POLICIES)
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(previous)).hexdigest()))
 

@@ -67,10 +67,13 @@ def test_actual_activation_store_archives_continue_returned_replacement(controll
 
 
 @pytest.mark.parametrize('changed',('caller','gate'))
-def test_activation_requires_exact_live_callback_before_store(controlled_library,changed):
+def test_activation_stored_value_is_available_without_callback_catalog(controlled_library,changed):
     m=enter(controlled_library);stop(m,WRITE)
     if changed=='caller':m.w32(S+0x14,0x03B7C831)
     else:m.board.interrupts.depth=1
     before=protected(m)
-    with pytest.raises(Trap):m.board.write(C300,2,m.cpu.reg(0)&0xFFFF)
-    assert protected(m)==before
+    value=m.cpu.reg(0)&0xFFFF
+    m.board.write(C300,2,value)
+    after=protected(m)
+    assert after[:4]+after[5:]==before[:4]+before[5:]
+    assert m.board.card_channel_config.configuration[C300]==value

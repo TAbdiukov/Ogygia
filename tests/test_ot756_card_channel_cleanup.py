@@ -90,7 +90,7 @@ def test_native_cleanup_pulse_and_bank_store_archives_continue_returned_replacem
 
 
 @pytest.mark.parametrize('changed',('first-caller','first-gate','c30c-source'))
-def test_new_cleanup_accesses_reject_foreign_context_before_bank_or_power_effect(controlled_library,changed):
+def test_cleanup_register_and_power_values_ignore_obsolete_outer_catalog(controlled_library,changed):
     m=enter(controlled_library)
     if changed=='c30c-source':
         stop(m,0x03BB962E);address=C30C;value=(m.cpu.reg(0)^1)&0xFFFF
@@ -99,5 +99,8 @@ def test_new_cleanup_accesses_reject_foreign_context_before_bank_or_power_effect
         if changed=='first-caller':m.w32(Q+0xC,0x03B45419)
         else:m.board.interrupts.depth=0
     before=protected(m)
-    with pytest.raises(Trap):m.board.write(address,2,value)
-    assert protected(m)==before
+    m.board.write(address,2,value)
+    after=protected(m)
+    assert after[:4]+after[5:]==before[:4]+before[5:]
+    if address==C30C:assert m.board.card_channel_config.configuration[C30C]==value
+    else:assert m.board.card_channel_transport.powered

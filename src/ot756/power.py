@@ -92,7 +92,7 @@ class PowerControl:
 
     def write(self, address, width, value):
         from . import card_channel_pulse
-        if card_channel_pulse.owns_site(self.machine, address):
+        if card_channel_pulse.owns_site(self.machine, address, value):
             return card_channel_pulse.write(self.machine, address, width, value)
         if address != BASE:
             self._fail(f'unimplemented power write {address:#x} width={width} value={value:#x}')

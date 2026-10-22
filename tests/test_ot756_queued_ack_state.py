@@ -10,6 +10,7 @@ from hashlib import sha256
 from types import SimpleNamespace
 
 import pytest
+from ot756_sim_state_helpers import legacy_projection
 
 from test_ot756_mailbox_rx_state import project_legacy_window
 
@@ -31,7 +32,7 @@ EXPECTED_CATALOG = {'false': ['492b69d177698ae6f466ad0e432c9905bf096cdce659441fd
 
 
 def old_identity(m,manifest):
-    config=state.configuration_variants(m)[-10]
+    config=state.configuration_variants(m)[-11]
     assert config['dsp_mailbox_policy']=='ot756-general-mailbox-transport-v4'
     assert all(config[k]==v for k,v in state._QUEUED_ACK_OLD_POLICIES.items())
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
@@ -39,6 +40,7 @@ def old_identity(m,manifest):
 
 
 def project_old(m,manifest):
+    legacy_projection(m,manifest)
     remove_pristine_gif(manifest['graph'])
     source=object_node(manifest['graph'],SOURCE0)['attrs']
     queued=object_node(manifest['graph'],QUEUED)['attrs']
@@ -90,7 +92,9 @@ def test_wrong_schema_or_unfinished_old_owner_rejects_without_live_adoption(cont
     elif changed=='host-marker':root['_legacy_queued_ack_restore']=True
     else:
         if changed!='old-field-present':project_old(m,manifest)
-        else:old_identity(m,manifest)
+        else:
+            legacy_projection(m,manifest)
+            old_identity(m,manifest)
         if changed=='old-active-source':source['phase']='due'
         elif changed=='old-pending-queue':queued['pending']=True
         elif changed=='old-due-queue':queued['due']=True
@@ -128,8 +132,8 @@ def test_prior_catalog_values_order_and_single_append_are_exact(available):
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     current=state.configuration(m);variants=state.configuration_variants(m)
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-9]]==EXPECTED_CATALOG[str(available).lower()]
-    assert len(variants)==(12 if available else 23)
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-10]]==EXPECTED_CATALOG[str(available).lower()]
+    assert len(variants)==(13 if available else 24)
     identity=_identity(m,state)
     for key,value in state._QUEUED_ACK_OLD_POLICIES.items():
         mixed=deepcopy(current);mixed[key]=value

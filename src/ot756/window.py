@@ -76,7 +76,7 @@ class _WindowDisplay:
 OT756_WINDOW = PhoneWindowSpec(
     title='Alcatel OT-756', keymap_factory=OT756HostKeyMap,
     rows=KEY_ROWS, labels=KEY_LABELS, validate_scale=validate_scale,
-    menu_names=('scale', 'numpad'), toolbar_actions=('reset',), max_scale=12,
+    menu_names=('scale', 'numpad'), toolbar_actions=('reset', 'sim'), max_scale=12,
     device_id='alcatel-ot756', text_input_supported=False,
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
@@ -97,7 +97,7 @@ class OT756Window(SharedPhoneWindow):
         try:
             super().__init__(self._view, spec=OT756_WINDOW,
                              host_settings=host_settings)
-            self.set_sim_state(False, available=False)
+            self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
         except pygame.error as error:
             pygame.display.quit()
             raise OSError(f'OT756 display initialization failed: {error}') from error
@@ -170,7 +170,10 @@ class OT756Window(SharedPhoneWindow):
         while self.host_commands and self._action is None:
             command = self.host_commands.popleft()
             action = command if isinstance(command, str) else command[0]
-            if action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
+            if action == 'sim_toggle':
+                self._action = ('eject_sim_requested' if self.machine.sim_card.inserted
+                                else 'insert_sim_requested')
+            elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
             # Presentation tuples have already applied in SharedPhoneWindow.
         if self.closed:
@@ -196,7 +199,7 @@ class OT756Window(SharedPhoneWindow):
         self._action = None
         self._view = _WindowDisplay(machine, self.scale_mode)
         super().rebind_display(self._view, {}, preserve_input_latches=True)
-        self.set_sim_state(False, available=False)
+        self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
 
     def present(self):
         self._view.refresh()

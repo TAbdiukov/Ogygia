@@ -19,6 +19,13 @@ passes83 selected checks and lets116 run3000Q without a trap, retaining the
 same screen (whole result BUDGET_EXHAUSTED2). SIM insertion, Home and a fresh-reset reproduction
 remain unverified. See the [capture, checkpoint and exact scope](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
 
+The [local test SIM](sim-card.md) adds a bounded virtual byte controller,
+`--sim`, insertion/ejection through host reset, and in-flight card save states.
+Controlled original-instruction fragments cover ATR and T=0 traffic. Original
+reset117 receives both ATR bytes through native IRQ8 and completes its first
+architectural return before a separate timer-bank read stops the second callback.
+Full inserted-card initialization and Home remain unverified.
+
 Known HLE services now follow the [general availability rule](hle-availability.md):
 ordinary new callers use the understood service without application-specific
 allowlists. Memory imports, passive counter fields, stored configuration, PWM
@@ -236,8 +243,9 @@ Use explicit `--machine alcatel-ot756`; automatic detection is disabled. The
 supported external image is hash-checked independently of its filename.
 Explicit mismatching/ambiguous models fail before launch; existing devices and
 nonmatching-image loader behavior retain their own contracts. OT-756 owns its
-board, defaults, policies, output and `ot756.nv` storage. Host UI controls, SIM,
-audio, AT, typing and radio remain unavailable. The default no-contact cold
+board, defaults, policies, output and `ot756.nv` storage. The keypad window and
+reset-based local SIM controls are model-owned; audio, AT, typing and radio
+remain unavailable. The default no-contact cold
 profile follows the native power-off path; diagnostic startup and source1 time
 inputs must be explicitly configured.
 
@@ -357,7 +365,8 @@ Physical wiring remains inferred;
 native keypad IRQ admission and menu
 interaction remain unverified. The host fixture uses synthetic LCD/matrix
 data and executes no native CPU. Headless diagnostics and native LCD captures remain.
-Direct typing, SIM, audio, AT, radio and ordinary power-key shutdown are unavailable.
+SIM menu/F9 uses the model's [reset-based insertion/ejection](sim-card.md).
+Direct typing, audio, AT, radio and ordinary power-key shutdown are unavailable.
 The cold no-admission shutdown route and a polling-only contact matrix are
 implemented separately. AT channel discovery
 returns no channels; endpoint requests fail clearly. No OT-715 controls, games,
@@ -374,7 +383,8 @@ language instructions, Cyberpoint option or media paths are imported.
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
 | Display/input | Guarded virtual LCD probe, native startup capture, tagged 16/18-bit GRAM with virtual logical projection; polling contacts and native startup admission; host keypad/numpad window with 18 host-only checks | Native host-key admission, windowed reset/save/load, keypad IRQ acknowledgement and interactive menus; physical panel wiring |
-| SIM/audio/AT/radio/typing | Clear unavailable behavior; no AT channels | All handset service routes |
+| Local test SIM | Virtual halfword card transport, synthetic T=0 backend, reset-based presence selection and in-flight save/load | Integrated inserted-card boot, natural IRQ8 return, hot insertion and a separate persistent card-file store |
+| Audio/AT/radio/typing | Clear unavailable behavior; no AT channels | All handset service routes |
 
 The independent default storage identity is `ot756.nv` under the selected output
 directory. The selected native status-register software family and volume

@@ -8,7 +8,8 @@ The [completed run](keypad-regression.md) has 12,678 passes, 5 stale-fixture
 failures and 34 skips. All five failures pass after fixture-only repairs.
 The host-only window check passes 18 checks. No live native key/menu
 acceptance is established.
-M4/M5 and the No-SIM/SIM targets remain unchanged.
+The later native114 continuation reaches the [No-SIM partial milestone](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
+Native key/menu acceptance remains separate from that display result.
 
 ## Layout and controls
 
@@ -125,9 +126,12 @@ host/manual ownership is excluded from archives; direct save attempts while
 host keys remain held reject rather than orphaning those holds after restore.
 Manual/scripted physical contacts retain their existing serialized form.
 
-SIM, audio, AT, direct typing and Cyberpoint remain unavailable. The new host
-adapter does not expose another handset's services. Native boot is still
-blocked at the [external-device completion gap](startup-lookahead.md).
+The SIM menu/F9 now requests insertion or ejection through the model's public
+reset path. The replacement retains committed phone NOR and durable test-card
+data, then starts original reset with fresh wire/controller state. A failed
+reset keeps the existing session. See the [local test SIM](sim-card.md) for
+validation and native acceptance limits. Audio, AT, direct typing and Cyberpoint
+remain unavailable.
 
 Implementation: [input](../../../src/ot756/input.py),
 [window](../../../src/ot756/window.py), [session](../../../src/ot756/session.py),

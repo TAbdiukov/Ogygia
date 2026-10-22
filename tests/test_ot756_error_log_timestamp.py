@@ -106,6 +106,8 @@ def advance_model(machine,ticks):
                      machine.board.source1_sample,machine.board.deadline_timer,
                      machine.board.queued_timer,machine.board.source0_timer):
         endpoint.observe_epoch()
+    machine.board.card_channel_transport.advance(
+        machine.board.timers.elapsed_ticks,machine.board.timers.epochs)
 
 
 def protected(machine):

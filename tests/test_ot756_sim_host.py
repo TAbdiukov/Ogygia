@@ -1,0 +1,146 @@
+"""Host SIM controls only; no native SIM, phone UI or boot acceptance."""
+from types import SimpleNamespace
+import json
+
+import pytest
+
+from ot756.window import OT756Window
+from ot756 import session
+from ot756.cli import main
+from test_ot756_machine import firmware  # noqa:F401
+
+
+def host_machine(inserted=False):
+    keys = SimpleNamespace(set_host_key=lambda *args: None,
+                           release_host_contacts=lambda: None)
+    return SimpleNamespace(sim_card=SimpleNamespace(inserted=inserted, operator_name='OT756 Lab'),
+        board=SimpleNamespace(keypad=keys, lcd=SimpleNamespace(projection=lambda: {'available': False})),
+        trace=lambda *args, **kwargs: None)
+
+
+@pytest.fixture
+def window(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    ui = OT756Window(host_machine(), scale=1)
+    ui.pg.event.clear()
+    yield ui
+    ui.close()
+
+
+def post(ui, kind, **fields):
+    ui.pg.event.post(ui.pg.event.Event(kind, **fields))
+    assert ui.pump()
+
+
+def test_F9_requests_one_insertion_without_changing_presence_or_card(window):
+    ui = window
+    card = ui.machine.sim_card
+    post(ui, ui.pg.KEYDOWN, key=ui.pg.K_F9, scancode=ui.pg.KSCAN_F9)
+    assert ui.take_action() == 'insert_sim_requested'
+    assert ui.machine.sim_card is card and card.inserted is False
+    assert ui.sim_inserted is False and ui.sim_available is True
+    post(ui, ui.pg.KEYDOWN, key=ui.pg.K_F9, scancode=ui.pg.KSCAN_F9, repeat=True)
+    assert ui.take_action() is None and card.inserted is False
+    post(ui, ui.pg.KEYUP, key=ui.pg.K_F9, scancode=ui.pg.KSCAN_F9)
+
+
+def test_rebind_adopts_replacement_presence_and_next_F9_requests_ejection(window):
+    ui = window
+    old = ui.machine
+    replacement = host_machine(True)
+    ui.rebind(replacement)
+    assert ui.machine is replacement and ui.sim_inserted is True
+    assert old.sim_card.inserted is False
+    post(ui, ui.pg.KEYDOWN, key=ui.pg.K_F9, scancode=ui.pg.KSCAN_F9)
+    assert ui.take_action() == 'eject_sim_requested'
+    assert replacement.sim_card.inserted is True
+    assert ui.sim_inserted is True
+
+
+@pytest.mark.parametrize('action, options', (
+    ('insert_sim_requested', {'sim_inserted': True}),
+    ('eject_sim_requested', {'sim_inserted': False}),
+    ('reset_requested', {}),
+))
+def test_session_adopts_only_public_reset_replacement(monkeypatch, tmp_path, action, options):
+    before = host_machine(action == 'eject_sim_requested')
+    after = host_machine(action == 'insert_sim_requested')
+    calls, work = [], []
+    def reset(**kwargs):
+        calls.append(kwargs)
+        return after
+    before.reset = reset
+    before.run = lambda n: pytest.fail('Retired machine received CPU work')
+    after.run = lambda n: work.append(n) or 'budget_exhausted'
+    ui = fake_session_ui(monkeypatch, action)
+    adopted, result, status, report = session.run_windowed(before,
+        {'save_state_directory': str(tmp_path)}, max_quanta=3)
+    assert calls == [options] and adopted is after and work == [1]
+    assert ui.rebounds == [after] and ui.closed
+    assert report['resets'] == 1 and status == 0 and result == 'window_closed'
+
+
+def test_failed_insertion_reset_keeps_live_machine_and_presence(monkeypatch, tmp_path):
+    before = host_machine()
+    calls, work = [], []
+    def reset(**kwargs):
+        calls.append(kwargs)
+        raise ValueError('controlled replacement rejection')
+    before.reset = reset
+    before.run = lambda n: work.append(n) or 'budget_exhausted'
+    ui = fake_session_ui(monkeypatch, 'insert_sim_requested')
+    adopted, result, status, report = session.run_windowed(before,
+        {'save_state_directory': str(tmp_path)}, max_quanta=3)
+    assert calls == [{'sim_inserted': True}]
+    assert adopted is before and before.sim_card.inserted is False
+    assert not ui.rebounds and work == [1] and report['resets'] == 0
+    assert 'controlled replacement rejection' in ui.notices
+    assert ui.closed and status == 0 and result == 'window_closed'
+
+
+def fake_session_ui(monkeypatch, action):
+    class UI:
+        def __init__(self, *args, **kwargs):
+            self.open_firmware_path = None
+            self.rebounds, self.notices = [], []
+            self.closed, self.count = False, 0
+        def pump(self):
+            self.count += 1
+            return self.count == 1
+        def take_action(self): return action
+        def set_savestates(self, states): self.states = states
+        def set_status(self, status): pass
+        def set_notice(self, message, **kwargs): self.notices.append(message)
+        def rebind(self, machine): self.rebounds.append(machine)
+        def close(self): self.closed = True
+    ui = UI()
+    monkeypatch.setattr(session, 'OT756Window', lambda *args, **kwargs: ui)
+    monkeypatch.setattr(session, 'SlotStore',
+        lambda machine, *args, **kwargs: SimpleNamespace(machine=machine))
+    return ui
+
+
+@pytest.mark.parametrize('inserted', (False, True))
+def test_cli_selects_card_presence_without_atr_or_irq_before_native_initialization(
+        firmware, tmp_path, inserted):
+    args = [str(firmware), '--headless', '--stop-at', 'RESET_VECTOR',
+            '--max-quanta', '1', '--output', str(tmp_path)]
+    if inserted: args.append('--sim')
+    assert main(args) == 0
+    summary = json.loads((tmp_path/'summary.json').read_text())
+    card = summary['card_channel_transport']
+    assert card['inserted'] is inserted and card['powered'] is False
+    assert card['pending'] is None and card['event'] is None
+    assert card['irq_owned'] is False and card['irq_asserted'] is False
+    assert card['card']['resets'] == 0 and card['card']['rx'] == []
+    assert card['card']['transactions'] == 0
+    assert not summary['interrupts']['causes'] & (1 << 8)
+
+
+def test_custom_sim_operator_is_clearly_unavailable_before_output(tmp_path, capsys):
+    output = tmp_path/'output'
+    assert main(['missing.firmware', '--headless', '--operator-name', 'Example',
+                 '--output', str(output)]) == 1
+    assert 'custom SIM operator names are unavailable' in capsys.readouterr().out
+    assert not output.exists()

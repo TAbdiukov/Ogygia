@@ -7,6 +7,7 @@ import pytest
 from ot756 import state
 from ot756.window_config import CONTROL, ENABLE, RANGE_STORES, WindowConfig
 from phoneemu.savestates import StateGraph, _identity, _json, _matches_identity, load_state, save_state
+from ot756_sim_state_helpers import legacy_projection
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_mailbox_rx_state import capture, write_fixture, object_node
@@ -35,6 +36,7 @@ def old_fields(stage):
 
 
 def declare_old(manifest, blobs, machine, fields=None):
+    legacy_projection(machine,manifest)
     values=old_fields('control') if fields is None else fields
     attrs=object_node(manifest['graph'],WINDOW)['attrs']
     assert set(attrs)=={'machine','configuration'}
@@ -51,14 +53,14 @@ def declare_old(manifest, blobs, machine, fields=None):
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all_previous19_or8_complete_identities_are_exact_and_one_is_appended(available,battery):
-    m=configured(available,battery);current=state._before_nested_irq_configuration(state.configuration(m));variants=state.configuration_variants(m)
+    m=configured(available,battery);current=state._before_nested_irq_configuration(state._before_card_transport_configuration(state.configuration(m)));variants=state.configuration_variants(m)
     key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
               PRE_BATTERY[key],PREVIOUS_FULL[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-4]]==expected
-    assert len(variants)==(12 if available else 23)
-    assert variants[-4]==state._before_window_configuration(current)
-    assert {k for k in current if current[k]!=variants[-4][k]}=={'window_config_policy'}
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-5]]==expected
+    assert len(variants)==(13 if available else 24)
+    assert variants[-5]==state._before_window_configuration(current)
+    assert {k for k in current if current[k]!=variants[-5][k]}=={'window_config_policy'}
     for c in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(c)).hexdigest()))
 

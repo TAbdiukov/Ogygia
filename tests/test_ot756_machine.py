@@ -132,7 +132,7 @@ def test_milestone_report_alias_is_diagnostic_not_budget_exhaustion(tmp_path, mo
 @pytest.mark.parametrize('options', [[], ['--headless', '--sim'],
     ['--headless', '--host-set', 'allow_any_input=true'], ['--headless', '--realtime'],
     ['--headless', '--volume', '0.5'], ['--headless', '--max-quanta', '0']])
-def test_unsupported_host_actions_fail_without_side_effects(tmp_path, options):
+def test_invalid_host_or_missing_firmware_does_not_create_output(tmp_path, options):
     output = tmp_path / 'output'
     assert main(['nonexistent.firmware', '--output', str(output), *options]) == 1
     assert not output.exists()

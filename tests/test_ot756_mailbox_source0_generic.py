@@ -30,6 +30,8 @@ def advance(m):
             m.board.queued_timer,m.board.deadline_timer,m.board.dsp_mailbox,
             m.board.source0_timer):
         component.observe_epoch()
+    m.board.card_channel_transport.advance(
+        m.board.timers.elapsed_ticks,m.board.timers.epochs)
 
 
 def native_to(m,pc):

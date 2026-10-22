@@ -37,7 +37,9 @@ class OT756Machine(CoreMachine):
     model_id = 'alcatel-ot756'
 
     def __init__(self, firmware, profile=None, *, trace=None, output=None,
-                 nvram=None, read_only=False, fresh=False, stop_at=None):
+                 nvram=None, read_only=False, fresh=False, stop_at=None, sim_inserted=False):
+        if type(sim_inserted) is not bool:
+            raise ValueError('OT756 SIM presence requires an exact boolean')
         self.profile = profile or OT756Profile()
         if not isinstance(self.profile, OT756Profile):
             raise ValueError('OT756 requires its own profile')
@@ -77,6 +79,7 @@ class OT756Machine(CoreMachine):
         # query/status/array modes remain bus-owned, with no RAM-store side effect.
         self.flash_execute = FlashExecute(self)
         self.board = Board(self)
+        self.board.card_channel_transport.set_inserted(sim_inserted)
         self.rom_library = RomLibrary(self)
         self.gif_library = GifLibrary(self)
         self.nor_byte_tail = NorByteTail(self)
@@ -265,24 +268,38 @@ class OT756Machine(CoreMachine):
         self.trace('bootstrap', 'native_scatter_verified', copies=[dict(
             destination=destination, raw_source=source, size=size) for destination, source, size in COPY_RANGES])
 
-    def reset(self, *, profile=None):
+    @property
+    def sim_card(self):
+        return self.board.card_channel_transport.card
+
+    def reset(self, *, profile=None, sim_inserted=None):
         """Start native reset, optionally with an explicit new virtual policy.
 
         Policy changes apply only to the new CPU/devices. They cannot promote
         a restored late boot into an initialization path it never executed.
         """
+        if sim_inserted is not None and type(sim_inserted) is not bool:
+            raise ValueError('OT756 reset SIM presence requires an exact boolean')
+        durable = self.board.card_channel_transport.durable_state()
+        if sim_inserted is not None: durable['inserted'] = sim_inserted
         next_profile = self.profile if profile is None else profile
         replacement = OT756Machine(self.firmware.path, next_profile, trace=self.trace,
             output=self.output, nvram=self.flash.path, read_only=self.flash.read_only, fresh=True,
-            stop_at=self.stop_at)
+            stop_at=self.stop_at,sim_inserted=durable['inserted'])
         # The live committed array is authoritative after a save-state rewind
         # or an explicitly fresh session. Disk can hold a different generation.
         # Retain only completed sectors; a reset cancels pending work and locks
         # all sectors again. Restore validates the copy without persisting it.
-        reset_flash = replacement.flash.snapshot()
-        reset_flash['sectors'] = dict(self.flash.sectors)
-        replacement.flash.restore(reset_flash)
-        return replacement
+        try:
+            replacement.board.card_channel_transport.adopt_durable(durable)
+            reset_flash = replacement.flash.snapshot()
+            reset_flash['sectors'] = dict(self.flash.sectors)
+            replacement.flash.restore(reset_flash)
+            return replacement
+        except BaseException:
+            from .state import dispose
+            dispose(replacement)
+            raise
 
     def run(self, max_quanta=1, *, quantum=None):
         quantum = self.profile.quantum if quantum is None else quantum
@@ -325,6 +342,8 @@ class OT756Machine(CoreMachine):
             self.board.serial.advance(self.profile.counter_ticks_per_opportunity)
             self.board.power.advance(self.profile.counter_ticks_per_opportunity)
             self.board.startup_sample.advance(self.profile.counter_ticks_per_opportunity)
+            self.board.card_channel_transport.advance(
+                self.board.timers.elapsed_ticks,self.board.timers.epochs)
             if self.pending:
                 kind, value = self.pending
                 self.pending = None
@@ -389,7 +408,7 @@ class OT756Machine(CoreMachine):
                     debug_channel=dict(policy=debug_channel.POLICY, stateless=True,
                         scope='original output leaf and native BL provenance; virtual immediate drain; no RX'),
                     card_channel_pulse=dict(policy=card_channel_pulse.POLICY, stateless=True,
-                        scope='one original channel-zero prefix write; hardware effect unknown; no SIM input'),
+                        scope='card100/200 power observations; ATR only after native C300 reset'),
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     nor_property=self.nor_property.summary(),
                     serial_fifo=self.board.serial.summary(),
@@ -398,6 +417,7 @@ class OT756Machine(CoreMachine):
                     power=self.board.power.summary(),
                     aux_serial_config=self.board.aux_serial_config.summary(),
                     card_channel_config=self.board.card_channel_config.summary(),
+                    card_channel_transport=self.board.card_channel_transport.summary(),
                     external_port=self.board.external_port.summary(),
                     channel_config=self.board.channel_config.summary(),
                     interrupt_setup=self.board.interrupt_setup.summary(),

@@ -93,10 +93,12 @@ def test_actual_pre_post_terminal_store_archives_continue_native_returned_replac
 
 
 @pytest.mark.parametrize('changed', ('caller', 'gate'))
-def test_terminal_command_rejects_wrong_caller_or_gate_without_effect(controlled_library, changed):
+def test_terminal_power_off_ignores_obsolete_caller_and_gate_catalog(controlled_library, changed):
     machine = enter(controlled_library); stop(machine, WRITE)
     if changed == 'caller': machine.cpu.set_reg(14, 0x03B44B99)
     else: machine.board.interrupts.depth = 0
     before = protected(machine)
-    with pytest.raises(Trap): machine.board.write(BASE, 2, 0x100)
-    assert protected(machine) == before
+    machine.board.write(BASE,2,0x100)
+    assert protected(machine)==before
+    t=machine.board.card_channel_transport
+    assert not t.powered and t.pending is None and t.event is None

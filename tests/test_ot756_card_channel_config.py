@@ -10,6 +10,7 @@ import json
 
 import pytest
 from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state,save_state
@@ -89,8 +90,8 @@ def test_native_pre_post_config_and_clock_store_archives_continue_returned_repla
     m=enter(controlled_library);stop(m,boundary)
     assert m.cpu.reg(13)==(CONFIG_SP if boundary in (0x03BB9A26,0x03BB9A28) else RESET_SP)
     assert m.board.interrupts.depth==0
-    if boundary==0x03BB9A26:assert not m.board.card_channel_config.initialized
-    else:assert m.board.card_channel_config.initialized
+    # The preceding accepted0200 pulse already seeded the authoritative bank.
+    assert m.board.card_channel_config.initialized
     if boundary==0x03BB94E0:assert m.cpu.reg(0)==0x8000  # Actual native LDRH has retired.
     before=protected(m);path=tmp_path/f'CONTROLLED-card-config-{boundary:x}.ppst'
     save_state(m,path);restored=load_state(m,path)
@@ -103,22 +104,32 @@ def test_native_pre_post_config_and_clock_store_archives_continue_returned_repla
     assert restored.cpu.reg(13)==RESET_SP+0x10 and protected(m)==before
 
 
-@pytest.mark.parametrize('changed',('width-and-source','caller','profile','foreign-lease'))
-def test_first_store_rejects_invalid_access_without_seeding_or_changing_any_owner(controlled_library,changed):
+@pytest.mark.parametrize('changed',('width','foreign-lease'))
+def test_invalid_width_or_foreign_lease_cannot_change_current_bank(controlled_library,changed):
     m=enter(controlled_library);stop(m,0x03BB9A26)
     assert m.cpu.reg(13)==CONFIG_SP and m.cpu.reg(2)==0xA352
+    if changed=='foreign-lease':m.device_transaction=(m.flash,C300,C300+2)
+    before=protected(m)
+    with pytest.raises(Trap):m.board.write(C300,1 if changed=='width' else 2,m.cpu.reg(2))
+    assert protected(m)==before
+
+
+@pytest.mark.parametrize('changed',('caller','profile','source'))
+def test_general_card_bank_accepts_actual_bus_value_without_outer_catalog(controlled_library,changed):
+    m=enter(controlled_library);stop(m,0x03BB9A26)
     if changed=='caller':m.cpu.set_reg(14,0x03B46247)
     elif changed=='profile':m.w32(TCB+0x1C,SIZE+4)
-    elif changed=='foreign-lease':m.device_transaction=(m.flash,C300,C300+2)
-    attempts=((1,m.cpu.reg(2)),(2,m.cpu.reg(2)^1)) if changed=='width-and-source' else ((2,m.cpu.reg(2)),)
-    for width,value in attempts:
-        before=protected(m)
-        with pytest.raises(Trap):m.board.write(C300,width,value)
-        assert protected(m)==before
-        assert m.board.card_channel_config.initialized is False
+    value=m.cpu.reg(2)^(changed=='source')
+    before=protected(m)
+    m.board.write(C300,2,value)
+    after=protected(m)
+    assert after[:4]+after[5:]==before[:4]+before[5:]
+    assert m.board.card_channel_config.configuration[C300]==value
+    t=m.board.card_channel_transport
+    assert t.pending is None and t.event is None and t.card.resets==0
 
 
-def test_retired_bank_never_reopens_old_frames_and_does_not_authorize_status_fifo_or_events(
+def test_retired_bank_never_reopens_old_frames_and_empty_transport_keeps_rx_strict(
         controlled_library,monkeypatch):
     m=enter(controlled_library);stop(m,RETURN)
     card=m.board.card_channel_config;aux=fields(m.board.aux_serial_config);bank=fields(card)
@@ -129,7 +140,16 @@ def test_retired_bank_never_reopens_old_frames_and_does_not_authorize_status_fif
         patch.setattr(m,'read',forbidden);patch.setattr(m,'u32',forbidden)
         card.validate_state();json.dumps(card.summary())
     assert fields(card)==bank and fields(m.board.aux_serial_config)==aux
-    for address in (0x0600C314,0x0600C318,0x0600C320):
-        before=protected(m)
-        with pytest.raises(Trap):m.board.read(address,2)
-        assert protected(m)==before
+    # STATUS/COUNT now belong to the real byte transport. Execute an original
+    # LDRH for each access so different bus reads have distinct actual entries.
+    for address,value in ((0x0600C314,0x8000),(0x0600C320,0)):
+        m.uc.reg_write(UC_ARM_REG_CPSR,0xB3)
+        m.cpu.set_reg(5,address-0x14);m.cpu.branch(0x03B46075)
+        def stop_read(uc,pc,width,data):uc.emu_stop()
+        hook=m.uc.hook_add(UC_HOOK_CODE,stop_read,begin=0x03B46076,end=0x03B46076)
+        try:m.cpu.run(10)
+        finally:m.uc.hook_del(hook)
+        assert m.cpu.reg(0)==value
+    before=protected(m)
+    with pytest.raises(Trap):m.board.read(0x0600C318,2)
+    assert protected(m)==before

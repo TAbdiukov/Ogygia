@@ -59,7 +59,7 @@ def test_original_manager_fragment_reads_stored8_and_sets_only_config_bit3(contr
     stop(m,RETURN)
     assert tuple(m.cpu.reg(r) for r in (0,1,2,3,13,14))==(8,8,0x06000800,0xFFFFFFF7,S,0x03B43325)
     assert fields(m.board.aux_serial_config)==aux and fields(m.board.card_channel_config)==bank
-    assert m.board.configuration==board and m.board.interrupts.snapshot()==irq
+    assert m.board.configuration=={**board,PIN:8} and m.board.interrupts.snapshot()==irq
     after=fields(m.board.power)
     assert after.pop('elapsed_ticks')>power.pop('elapsed_ticks')
     assert after.pop('epochs')>power.pop('epochs') and after==power
@@ -80,13 +80,13 @@ def test_native_pin_read_and_store_archives_continue_returned_replacement(contro
 
 
 @pytest.mark.parametrize('changed',('argument','code','frame'))
-def test_pin_configuration_rejects_foreign_context_before_any_effect(controlled_library,changed):
+def test_stored_pin_read_ignores_obsolete_caller_arguments_code_and_frame(controlled_library,changed):
     m=enter(controlled_library);stop(m,READ)
     if changed=='argument':m.cpu.set_reg(1,0)
     elif changed=='code':m.write(0x03B44B4C,b'\0\0')
     else:m.w32(S+0x1C,0x03B7C831)
     before=protected(m)
-    with pytest.raises(Trap):m.board.read(PIN,2)
+    assert m.board.read(PIN,2)==8
     assert protected(m)==before
 
 
@@ -103,4 +103,13 @@ def test_pin_configuration_does_not_read_copied_status_upstream_or_uninitialized
     with monkeypatch.context() as patch:
         patch.setattr(m,'read',checked);patch.setattr(m,'u32',checked_word)
         assert m.board.read(PIN,2)==8
+    assert protected(m)==before
+
+
+@pytest.mark.parametrize('changed',('width','typed-value','lease'))
+def test_pin_storage_rejects_actual_unsafe_access_before_effect(controlled_library,changed):
+    m=enter(controlled_library);stop(m,READ)
+    if changed=='lease':m.device_transaction=(m.flash,PIN,PIN+2)
+    before=protected(m)
+    with pytest.raises(Trap):m.board.write(PIN,1 if changed=='width' else 2,True if changed=='typed-value' else 8)
     assert protected(m)==before

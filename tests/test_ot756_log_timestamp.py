@@ -43,6 +43,8 @@ def advance(machine, ticks):
     machine.board.frame_clock.observe_epoch()
     machine.board.queued_timer.observe_epoch()
     machine.board.source0_timer.observe_epoch()
+    machine.board.card_channel_transport.advance(
+        machine.board.timers.elapsed_ticks,machine.board.timers.epochs)
 
 
 def at(machine, *, low=False, high=0):

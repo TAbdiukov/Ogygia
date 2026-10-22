@@ -33,8 +33,10 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
             if action is not None:
                 adopted = False
                 try:
-                    if action == 'reset_requested':
-                        replacement = machine.reset()
+                    if action in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested'):
+                        reset_options = ({} if action == 'reset_requested' else
+                                         {'sim_inserted': action == 'insert_sim_requested'})
+                        replacement = machine.reset(**reset_options)
                         machine = replacement
                         adopted = True
                         states.machine = machine

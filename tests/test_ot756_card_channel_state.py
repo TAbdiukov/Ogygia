@@ -10,11 +10,13 @@ import json
 import zipfile
 
 import pytest
+from unicorn.arm_const import UC_ARM_REG_CP_REG
 
 from test_ot756_mailbox_rx_state import project_legacy_window
+from ot756_sim_state_helpers import legacy_projection
 
 from ot756 import state
-from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph,
+from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph, CP15,
                                 export_context, load_state, save_state)
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
@@ -62,8 +64,13 @@ def protected(machine):
     """All prior graph data, component blobs, backed memory and full banked CPU."""
     encoder = StateGraph(state)
     graph = encoder.capture(machine)
+    # Drop only the independently proved pristine new SIM subtree first; it
+    # legitimately contains a second reference to the existing bank.
+    legacy_projection(machine,dict(graph=graph,identity={}))
     remove_pristine_card(graph)
-    return (export_context(machine.cpu.save(), machine.cpu),
+    context=export_context(machine.cpu.save())
+    context['cp15']={key:machine.uc.reg_read(UC_ARM_REG_CP_REG,reg) for key,reg in CP15.items()}
+    return (context,
             deepcopy({key: getattr(machine.cpu, key) for key in CPU_FIELDS}), graph,
             {name: sha256(blob).hexdigest() for name, blob in encoder.blobs.items()},
             tuple((r.snapshot(), sha256(machine.read(r.base, r.size)).hexdigest())
@@ -85,6 +92,7 @@ def write_fixture(path, manifest, blobs):
 
 
 def pre_card_identity(machine, manifest):
+    legacy_projection(machine,manifest)
     remove_pristine_rx(manifest['graph'])
     config = state.configuration_variants(machine)[1]
     assert CARD_KEY not in config
@@ -101,8 +109,8 @@ def test_pre_card_reset_active_and_done_load_as_replacement_without_seeding(cont
     bank = machine.board.card_channel_config
     assert bank.initialized is False and bank.configuration == {}
     manifest, blobs = capture(machine, tmp_path / 'current.ppst')
-    remove_pristine_card(manifest['graph'])
     pre_card_identity(machine, manifest)
+    remove_pristine_card(manifest['graph'])
     legacy = tmp_path / 'CONTROLLED-pre-card.ppst'
     write_fixture(legacy, manifest, blobs)
     before = protected(machine)
@@ -133,7 +141,9 @@ def test_card_policy_schema_and_storage_reject_without_adopting_original(control
     if changed == 'pre-card-presence':
         pre_card_identity(machine, manifest)
     elif changed == 'current-missing':
-        remove_pristine_card(graph)
+        # Retain the still referenced object: the missing current Board field
+        # itself must reject before replacement, not an editor's ref assertion.
+        del board['card_channel_config']
     elif changed == 'foreign-policy':
         config = state.configuration(machine); config[CARD_KEY] = 'foreign-card-policy'
         manifest['identity']['configuration_sha256'] = sha256(_json(config)).hexdigest()

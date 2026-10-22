@@ -15,6 +15,7 @@ from ot756 import state
 from ot756.nor_byte_tail import (NorByteTail, PC, CALLER, LEGACY_FAMILY, TAIL_KIND,
     GENERAL_FAMILY, GENERAL_HISTORY_KEYS)
 from phoneemu.savestates import _identity, _json, _matches_identity, load_state, save_state
+from ot756_sim_state_helpers import legacy_projection
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_mailbox_rx_state import capture, write_fixture, object_node
@@ -38,8 +39,9 @@ PREVIOUS_CORE={
 
 
 def previous_identity(m,manifest):
+    legacy_projection(m,manifest)
     previous=state._before_nor_lane_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-1]
+    assert previous==state.configuration_variants(m)[-2]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 
@@ -68,15 +70,15 @@ def current_writer(m,*,mixed=False,apply=True):
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_exact22_or11_complete_prefix_and_single_v6_append(available,battery):
-    m=configured(available,battery);current=state.configuration(m)
+    m=configured(available,battery);current=state._before_card_transport_configuration(state.configuration(m))
     variants=state.configuration_variants(m);key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery],PREVIOUS_LATCH[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-1]]==expected
-    assert len(variants)==(12 if available else 23)
-    assert sha256(_json(variants[-1])).hexdigest()==PREVIOUS_CORE[available,battery]
-    assert {k for k in current if current[k]!=variants[-1][k]}=={'nor_byte_tail_policy'}
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-2]]==expected
+    assert len(variants)==(13 if available else 24)
+    assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_CORE[available,battery]
+    assert {k for k in current if current[k]!=variants[-2][k]}=={'nor_byte_tail_policy'}
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),
             configuration_sha256=sha256(_json(previous)).hexdigest()))

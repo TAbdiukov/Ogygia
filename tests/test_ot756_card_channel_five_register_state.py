@@ -1,18 +1,21 @@
 """Controlled four-to-five register compatibility; no live archive is rewritten.
 
-Original Aux and card fragments establish current states. Only test archives
-project away the unmodified fifth register and declare the exact old policy.
+Original Aux fragments establish historical active initializer states. Closed
+old bank metadata is declared separately from the retained native current
+configuration/reset route; only pristine new transport state is projected away.
 """
 from copy import deepcopy
 from hashlib import sha256
 
 import pytest
+from unicorn.arm_const import UC_ARM_REG_CP_REG
 
 from test_ot756_mailbox_rx_state import project_legacy_window
+from ot756_sim_state_helpers import legacy_projection,closed_metadata
 
 from ot756 import state
 from phoneemu.errors import Trap
-from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph,
+from phoneemu.savestates import (_identity, _json, CPU_FIELDS, StateGraph, CP15,
                                 export_context, load_state, save_state)
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
@@ -38,7 +41,9 @@ def protected(machine):
     card = object_node(graph, CARD)['attrs']
     bank = graph['nodes'][card['configuration']['ref']]
     bank['items'] = sorted(bank['items'], key=lambda pair: pair[0])
-    return (export_context(machine.cpu.save(), machine.cpu),
+    context=export_context(machine.cpu.save())
+    context['cp15']={key:machine.uc.reg_read(UC_ARM_REG_CP_REG,reg) for key,reg in CP15.items()}
+    return (context,
             deepcopy({key: getattr(machine.cpu, key) for key in CPU_FIELDS}), graph,
             {name: sha256(blob).hexdigest() for name, blob in encoder.blobs.items()},
             tuple((r.snapshot(), sha256(machine.read(r.base, r.size)).hexdigest())
@@ -47,9 +52,10 @@ def protected(machine):
 
 def old_four_identity(machine, manifest):
     configs = state.configuration_variants(machine)
-    # Five legacy compositions, six omitted-False identities, previous core and previous mailbox pair.
-    assert len(configs) == 23 and configs[3][KEY] == OLD
+    # Exact historical prefix plus the complete preceding SIM-absent policy.
+    assert len(configs) == 24 and configs[3][KEY] == OLD
     assert all(configs[3][k] == value for k, value in state._MAILBOX_CURRENT_POLICIES.items())
+    legacy_projection(machine,manifest)
     remove_pristine_rx(manifest['graph'])
     manifest['identity']['configuration_sha256'] = sha256(_json(configs[3])).hexdigest()
     project_legacy_window(manifest['graph'])
@@ -71,11 +77,35 @@ def four_graph(manifest):
     return attrs, bank
 
 
-def configured(machine):
+def native_configured(machine):
     enter(machine); stop(machine, RETURN)
     assert machine.board.card_channel_config.initialized is True
     assert machine.board.card_channel_config.configuration[C30C] == 0xA000
     return machine
+
+
+def configured(machine):
+    # Explicit historical closed scalar bank, not a replayed native reset or
+    # erased transport history. Keep the original native configuration route
+    # independently below with its actual current SIM transport state.
+    closed_metadata(machine)
+    machine.board.card_channel_config.configuration[C30C]=0xA000
+    assert machine.board.card_channel_transport.reset_generation==0
+    assert not machine.board.card_channel_transport.history
+    return machine
+
+
+def test_current_native_configured_bank_keeps_actual_transport_across_replacement(controlled_library,tmp_path):
+    machine=native_configured(controlled_library)
+    transport=machine.board.card_channel_transport
+    assert transport.powered and transport.reset_generation==1
+    assert transport.reset_phase=='active' and not transport.card.inserted
+    assert transport.pending is None and transport.event is None
+    before=protected(machine);path=tmp_path/'CONTROLLED-current-native-bank.ppst'
+    save_state(machine,path);restored=load_state(machine,path)
+    assert restored is not machine and protected(restored)==before==protected(machine)
+    assert restored.board.card_channel_config.configuration==machine.board.card_channel_config.configuration
+    assert restored.board.card_channel_transport.history==transport.history
 
 
 @pytest.mark.parametrize('phase', (0, 2, 29, 'initialized'))

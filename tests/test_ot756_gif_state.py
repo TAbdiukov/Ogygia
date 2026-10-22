@@ -18,6 +18,7 @@ from ot756 import state
 from ot756.profile import OT756Profile
 from ot756.rom_gif import ARENA_SIZE,SESSION_FIELDS
 from phoneemu.savestates import _identity,_json,_matches_identity,load_state,save_state
+from ot756_sim_state_helpers import legacy_projection
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_mailbox_rx_state import (capture,write_fixture,object_node,
@@ -33,8 +34,9 @@ PRIOR_CURRENT={'false':'4748026b6ee4e9b0fe0ccb66b482863ced1f280dd6381921f5ecf2ee
 
 
 def old_identity(m,manifest):
+    legacy_projection(m,manifest)
     config=before_gif_configuration(m)
-    assert config==state.configuration_variants(m)[-9]
+    assert config==state.configuration_variants(m)[-10]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
 
@@ -152,10 +154,10 @@ def test_complete_previous_catalog_is_byte_exact_and_only_one_core_is_appended(a
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     variants=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-8]]==[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key]]
-    assert len(variants)==(12 if available else 23)
-    assert all('gif_library_policy' not in c for c in variants[:-8])
-    assert variants[-5]['gif_library_policy']==state.configuration(m)['gif_library_policy']
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-9]]==[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key]]
+    assert len(variants)==(13 if available else 24)
+    assert all('gif_library_policy' not in c for c in variants[:-9])
+    assert variants[-6]['gif_library_policy']==state.configuration(m)['gif_library_policy']
     identity=_identity(m,state)
     for candidate in variants:
         assert _matches_identity(m,state,dict(identity,configuration_sha256=sha256(_json(candidate)).hexdigest()))

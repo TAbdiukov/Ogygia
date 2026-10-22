@@ -45,6 +45,8 @@ def advance(m,ticks):
     m.board.free_counter_alarm.observe_epoch();m.board.frame_clock.observe_epoch()
     m.board.source1_sample.observe_epoch()
     m.board.queued_timer.observe_epoch();m.board.source0_timer.observe_epoch()
+    m.board.card_channel_transport.advance(
+        m.board.timers.elapsed_ticks,m.board.timers.epochs)
 
 
 def at(m,pc=START):

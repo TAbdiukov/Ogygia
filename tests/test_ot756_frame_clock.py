@@ -80,6 +80,8 @@ def advance(machine, ticks):
     machine.board.timers.advance(ticks)
     machine.board.free_counter_alarm.observe_epoch()
     component(machine).observe_epoch()
+    machine.board.card_channel_transport.advance(
+        machine.board.timers.elapsed_ticks,machine.board.timers.epochs)
 
 
 def arm(machine, *, first_ticks=1):

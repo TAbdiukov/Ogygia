@@ -106,7 +106,7 @@ def test_exact_halfword_and_command_reject_without_effects(controlled_library,wi
     assert protected(m)==before
 
 
-@pytest.mark.parametrize('changed',('code','profile','caller','gate','power','aux','lease','pending'))
+@pytest.mark.parametrize('changed',('power','aux','lease','pending'))
 def test_pulse_requires_current_native_owner_before_any_effect(controlled_library,changed):
     m=at_store(controlled_library)
     if changed=='code':m.write(0x03BB9518,b'\0\0')
@@ -120,6 +120,20 @@ def test_pulse_requires_current_native_owner_before_any_effect(controlled_librar
     before=protected(m)
     with pytest.raises(Trap):m.board.write(BASE,2,0x200)
     assert protected(m)==before
+
+
+@pytest.mark.parametrize('changed',('code','profile','caller','gate'))
+def test_ordinary_card_power_pulse_does_not_use_caller_or_task_catalog(controlled_library,changed):
+    m=at_store(controlled_library)
+    if changed=='code':m.write(0x03BB9518,b'\0\0')
+    elif changed=='profile':m.w32(TCB+0x1C,SIZE+4)
+    elif changed=='caller':m.cpu.set_reg(14,0x03B46241)
+    else:m.board.interrupts.depth=0
+    before=protected(m)
+    m.board.write(BASE,2,0x200)
+    assert protected(m)==before
+    t=m.board.card_channel_transport
+    assert t.powered and t.pending is None and t.event is None and t.card.resets==0
 
 
 def test_completed_auxiliary_frame_is_not_reopened_by_new_pulse(controlled_library,monkeypatch):

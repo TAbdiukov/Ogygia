@@ -17,6 +17,7 @@ from test_ot756_mailbox_rx_state import project_legacy_window
 from ot756 import state
 from ot756.profile import OT756Profile
 from phoneemu.savestates import _identity,_json,_matches_identity,load_state,save_state
+from ot756_sim_state_helpers import legacy_projection
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_mailbox_rx_state import capture,write_fixture,object_node
@@ -32,8 +33,9 @@ PREVIOUS_GIF={'false':'875dadc915e56b9c6f4758c7fe77071ab266d60a298299718d2c6d0df
 
 
 def previous_identity(m,manifest):
+    legacy_projection(m,manifest)
     config=dict(state._before_battery_configuration(state.configuration(m)),source0_timer_policy=V7,nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[-8]
+    assert config==state.configuration_variants(m)[-9]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
 
@@ -101,11 +103,11 @@ def test_previous15_or4_complete_compositions_and_order_are_unchanged(available)
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs[:-7]]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-8]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key]]
-    assert len(configs)==(12 if available else 23)
-    assert configs[-8]['source0_timer_policy']==V7
-    assert configs[-8]['gif_library_policy']==state.configuration(m)['gif_library_policy']
+    assert len(configs)==(13 if available else 24)
+    assert configs[-9]['source0_timer_policy']==V7
+    assert configs[-9]['gif_library_policy']==state.configuration(m)['gif_library_policy']
 
 
 @pytest.mark.parametrize('mixed',('v8-without-GIF','v7-qv2','v6-qv3'))

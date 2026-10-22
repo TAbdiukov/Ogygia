@@ -14,7 +14,8 @@ from . import channel_parameters
 from .interrupt_setup import InterruptSetup
 from .window_config import WindowConfig
 from .aux_serial_config import AuxSerialConfig
-from .card_channel_config import CardChannelConfig
+from .card_channel_config import CardChannelConfig, aux_owns
+from .card_channel_transport import CardChannelTransport
 from .free_counter_alarm import FreeCounterAlarm, SOURCE as ALARM_SOURCE, OWNER as ALARM_OWNER
 from .frame_clock import Source1PeriodicClock, SOURCE as FRAME_SOURCE, OWNER as FRAME_OWNER
 from .frame_snapshot import Source1FrameSnapshot
@@ -128,6 +129,7 @@ class Board:
         self.window_config = WindowConfig(machine)
         self.aux_serial_config = AuxSerialConfig(machine)
         self.card_channel_config = CardChannelConfig(machine)
+        self.card_channel_transport = CardChannelTransport(machine,self.card_channel_config)
         self.e2_init = E2Initialization(machine)
         self.startup_sample = StartupSample(machine)
         self.source1_sample = Source1Sample(machine)
@@ -151,6 +153,11 @@ class Board:
         if (type(getattr(self, 'card_channel_config', None)) is not CardChannelConfig
                 or self.card_channel_config.machine is not self.machine):
             raise ValueError('Invalid OT756 live card-channel configuration ownership')
+        if (type(getattr(self, 'card_channel_transport', None)) is not CardChannelTransport
+                or self.card_channel_transport.machine is not self.machine
+                or self.card_channel_transport.bank is not self.card_channel_config):
+            raise ValueError('Invalid OT756 card transport ownership')
+        # Full transport proof follows legacy bank completion in state.after_load.
         if (type(getattr(self, 'dsp_mailbox', None)) is not DspMailbox
                 or self.dsp_mailbox.machine is not self.machine):
             raise ValueError('Invalid OT756 DSP mailbox ownership')
@@ -161,7 +168,7 @@ class Board:
                 or not 0 <= self.signal_pin_mode <= 0xFFFF):
             raise ValueError('Invalid OT756 saved signal pin mode')
         allowed = {address for address in RESET_CONFIG
-                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS} | a800_serial.REGISTERS | channel_parameters.REGISTERS
+                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS,card_pin_mode.ADDRESS} | a800_serial.REGISTERS | channel_parameters.REGISTERS
         if (type(self.configuration) is not dict
                 or 0x06000004 not in self.configuration
                 or any(type(address) is not int or address not in allowed
@@ -225,6 +232,10 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if aux_owns(self.machine,address):
+            return self.aux_serial_config.read(address,width)
+        if self.card_channel_transport.handles(address):
+            return self.card_channel_transport.read(address,width)
         if a800_serial.owns_site(self.machine,address):
             return a800_serial.read(self.machine,address,width)
         if card_pin_mode.owns_site(self.machine,address):
@@ -268,10 +279,6 @@ class Board:
             return self.signal_pin_mode
         if self.keypad.handles(address):
             return self.keypad.read(address, width)
-        if self.card_channel_config.owns_site(address):
-            return self.card_channel_config.read(address, width)
-        if self.aux_serial_config.owns_site(address):
-            return self.aux_serial_config.read(address, width)
         if self.power.handles(address):
             self.aux_serial_config.cold_access()
             return self.power.read(address, width)
@@ -341,6 +348,10 @@ class Board:
 
     def write(self, address, width, value):
         self._record('write', address, width, value)
+        if aux_owns(self.machine,address):
+            return self.aux_serial_config.write(address,width,value)
+        if self.card_channel_transport.handles(address):
+            return self.card_channel_transport.write(address,width,value)
         if a800_serial.owns_site(self.machine,address):
             return a800_serial.write(self.machine,address,width,value)
         if card_pin_mode.owns_site(self.machine,address):
@@ -384,10 +395,6 @@ class Board:
             return self._write_only_pin(address, width, value)
         if self.keypad.handles(address):
             return self.keypad.write(address, width, value)
-        if self.card_channel_config.owns_site(address):
-            return self.card_channel_config.write(address, width, value)
-        if self.aux_serial_config.owns_site(address):
-            return self.aux_serial_config.write(address, width, value)
         if self.power.handles(address):
             self.aux_serial_config.cold_access()
         if self.frame_power.owns_site(address):

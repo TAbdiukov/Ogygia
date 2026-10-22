@@ -11,12 +11,14 @@ import json
 import zipfile
 
 import pytest
+from unicorn.arm_const import UC_ARM_REG_CP_REG
+from ot756_sim_state_helpers import legacy_projection
 
 from test_ot756_mailbox_rx_state import project_legacy_window
 
 from ot756 import state
 from ot756.profile import OT756Profile
-from phoneemu.savestates import (_identity,_json,_matches_identity,export_context,load_state,save_state)
+from phoneemu.savestates import (_identity,_json,_matches_identity,CP15,export_context,load_state,save_state)
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_mailbox_rx_state import remove_pristine_rx,before_gif_configuration
@@ -63,11 +65,11 @@ def test_only_the_joint_old_policy_pair_is_an_identity_variant():
     m=SimpleNamespace(profile=OT756Profile(),firmware=SimpleNamespace(sha256='a'*64),
                       cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     current=state.configuration(m);legacy=state.configuration_variants(m)
-    assert len(legacy)==23
+    assert len(legacy)==24
     old_transport=before_gif_configuration(m);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(state._MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(state._PRE_GENERAL_POLICIES)
-    assert legacy[-12]==previous and legacy[-11]==old_rx and legacy[-10]==old_transport and legacy[-9]==before_gif_configuration(m)
+    assert legacy[-13]==previous and legacy[-12]==old_rx and legacy[-11]==old_transport and legacy[-10]==before_gif_configuration(m)
     assert all(c['profile']['virtual_external_port'] is False for c in legacy[:5])
     omitted=[]
     for c in (previous,*legacy[:5]):
@@ -99,7 +101,9 @@ def test_only_the_joint_old_policy_pair_is_an_identity_variant():
 
 def protected(m):
     fields=lambda obj:deepcopy({k:v for k,v in vars(obj).items() if k not in ('machine','firmware','trace')})
-    return (export_context(m.cpu.save(),m.cpu),tuple((r.base,sha256(m.read(r.base,r.size)).hexdigest()) for r in m.memory.descriptors),
+    context=export_context(m.cpu.save())
+    context['cp15']={key:m.uc.reg_read(UC_ARM_REG_CP_REG,reg) for key,reg in CP15.items()}
+    return (context,tuple((r.base,sha256(m.read(r.base,r.size)).hexdigest()) for r in m.memory.descriptors),
         tuple(fields(obj) for obj in (m.board.dsp_mailbox,m.board.source0_timer,m.board.queued_timer,m.board.deadline_timer,m.board.frame_clock)),
         m.board.interrupts.snapshot(),m.flash.snapshot(),m.board.timers.elapsed_ticks,m.board.timers.epochs,m.pending,m.device_transaction)
 
@@ -110,6 +114,7 @@ def test_old_idle_schema_load_preserves_real_mixed_timer_history_and_all_guest_s
     current=tmp_path/'CONTROLLED-current.ppst';save_state(m,current)
     with zipfile.ZipFile(current) as z:
         manifest=json.loads(z.read('manifest.json'));blobs={name:z.read(name) for name in z.namelist() if name!='manifest.json'}
+    legacy_projection(m,manifest)
     remove_pristine_rx(manifest['graph'])
     nodes=manifest['graph']['nodes']
     dsp=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.dsp_mailbox.DspMailbox')

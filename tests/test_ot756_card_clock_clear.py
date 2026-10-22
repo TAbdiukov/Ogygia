@@ -99,13 +99,14 @@ def test_native_pre_post_read_store_archives_preserve_or_finish_original_rmw(
 
 
 @pytest.mark.parametrize('changed', ('caller', 'source'))
-def test_clock_clear_rejects_wrong_caller_or_strh_source_without_effect(controlled_library, changed):
+def test_clock_storage_uses_actual_bus_value_without_caller_or_register_catalog(controlled_library, changed):
     machine = enter(controlled_library)
     stop(machine, READ if changed == 'caller' else WRITE)
     if changed == 'caller': machine.cpu.set_reg(14, LR + 2)
-    else: machine.cpu.set_reg(1, 1)  # STRH value0 must agree with its actual source register.
+    else: machine.cpu.set_reg(1, 1)  # The bus value is independent of this upstream register fixture.
     before = protected(machine)
-    with pytest.raises(Trap):
-        if changed == 'caller': machine.board.read(CLOCK8, 2)
-        else: machine.board.write(CLOCK8, 2, 0)
-    assert protected(machine) == before
+    if changed == 'caller':assert machine.board.read(CLOCK8,2)==0x8000
+    else:machine.board.write(CLOCK8,2,0)
+    after=protected(machine)
+    assert after[:2]+after[3:]==before[:2]+before[3:]
+    assert machine.board.card_channel_config.configuration[CLOCK8]==(0x8000 if changed=='caller' else 0)

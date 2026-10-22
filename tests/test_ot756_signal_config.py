@@ -247,7 +247,9 @@ def native_signal_fixture(external_image):
     from phoneemu.cpu import CPUModel, ResetState
     from phoneemu.machine import CoreMachine
     from phoneemu.memory import MemoryRegion
+    from ot756.profile import OT756Profile
     machine = CoreMachine(CPUModel('TI925T'), reset_state=ResetState(cpsr=0x33), native_hooks='python')
+    machine.profile = OT756Profile(virtual_full_battery=False)
     machine.firmware = external_image
     machine.memory.map(MemoryRegion(0, 0x60000, 'controlled signal fixture RAM', 'rwx', 0))
     machine.memory.map(MemoryRegion(0x03000000, 0x400000, 'controlled signal shadow RAM', 'rwx', 0))
