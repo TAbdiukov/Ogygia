@@ -9,7 +9,8 @@ The supported external image is16MiB, SHA256
 
 ## Evidence and correction
 
-**CONFIRMED — original binary:** the ARM IRQ entry at `00C00064` saves
+**CONFIRMED — original binary:** the ARM IRQ save at raw`00C00064`
+(runtime`00000064` after the native copy) saves
 `{r0-r8,ip}`. The return at low `000002B8` restores those registers and LR/PC.
 R9-R11 are outside that52-byte frame; offset`2C` is LR, not R10. The dispatcher,
 Source1 body and the timestamp, power, sample, deadline and queued-timer helpers

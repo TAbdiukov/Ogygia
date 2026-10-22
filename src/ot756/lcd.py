@@ -46,6 +46,11 @@ CODE_GUARDS = (
     (0x13B8C, 0x13C40, 0xFD30E8, 0xC4, 'Thumb'),
     (0x10AA0, 0x10ABC, 0xFCFFFC, 0x1C, 'ARM'),
     (0x10B20, 0x10B9C, 0xFD007C, 0x7C, 'ARM'),
+    # Complete original transparency transfers, including their literal pools.
+    # R4-R7 and live LR hold pixel data; the native PUSH/POP owns the return.
+    (0x10BA4, 0x10C6C, 0xFD0100, 0xD4, 'ARM'),
+    (0x10C78, 0x10D40, 0xFD01D4, 0xD4, 'ARM'),
+    (0x10D4C, 0x10E80, 0xFD02A8, 0x140, 'ARM'),
 )
 
 

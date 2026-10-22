@@ -39,6 +39,11 @@ The later [inherited-register correction](irq-registers.md) passes60 selected
 checks and lets123 draw native wallpaper, date/time and soft-key labels beyond
 the camera animation. A separate ARM LCD redraw guard stops the run; completed
 Home and interactive input remain unverified.
+The [ARM transparency extension](lcd-transparency.md) passes that redraw and
+continues6000Q without a Trap.124 retains native wallpaper/date/time/soft-key
+output, with35 selected LCD checks passing after one fixture-clock correction.
+Its whole result remains BUDGET_EXHAUSTED2; Home identity/input and fresh boot
+acceptance remain separate.
 
 Known HLE services now follow the [general availability rule](hle-availability.md):
 ordinary new callers use the understood service without application-specific

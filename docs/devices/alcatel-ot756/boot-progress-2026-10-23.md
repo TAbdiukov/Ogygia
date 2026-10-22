@@ -195,6 +195,11 @@ R10-to-stack comparisons exposed by121 and passively confirmed by122.123
 passes that stop and draws new native wallpaper/date/time/soft-key output,
 ending136211Q on an original ARM LCD redraw guard at10E6C. Whole result FAIL1;
 completed Home/input remain unverified. All60 selected correction checks pass.
+The [complete native ARM transparency paths](lcd-transparency.md) then pass
+that redraw.124 runs all6000Q without a Trap and retains the new GUI screen,
+ending141992Q with221184 native pixel writes (whole BUDGET_EXHAUSTED2).
+Home identity/native input remain unverified;35 selected LCD checks pass across
+the preserved initial run and seven-case test-clock repair.
 
 ## Earlier focused validation
 
