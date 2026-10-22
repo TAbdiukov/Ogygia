@@ -379,8 +379,7 @@ class Source1PeriodicClock:
         self._structure();self._hardware(armed=True);self._code();self._setup();self._clock()
         if self.handler is None:self._fail('busy yield lost the active native handler')
         self._handler(self.handler)
-        if (cpu.reg(10)!=self.handler['stack_base']
-                or self.machine.read(0x2D35,1)!=bytes((self.handler.get('irq_depth',1),))
+        if (self.machine.read(0x2D35,1)!=bytes((self.handler.get('irq_depth',1),))
                 or self.machine.read(0x03166B1E,2)!=b'\x01\x00'):
             return False
         return True

@@ -2,7 +2,9 @@
 
 Original firmware now passes the missing allocation-helper and F804 input stops.
 Native098 draws the camera-themed beginning of the boot animation, identified
-by the user. No-SIM, Home and inserted-SIM startup have not yet been observed.
+by the user. Later114 reaches native No-SIM output;117 starts inserted-card
+reset and120 reaches113 card commands and14 read file IDs. Home remains
+unverified. The historical runs below retain their separate execution limits.
 Full regression remains deferred at the user's request.
 
 The external image is16MiB, SHA256
@@ -187,6 +189,12 @@ Whole result BUDGET_EXHAUSTED2, no finalization errors. The linked guide records
 277 selected current passing cases across initial/repair runs, five repeated
 rejection checks, exact commands and latest120p20 identities. Full regression
 remains deferred.
+
+The [inherited-register correction](irq-registers.md) then removes the unused
+R10-to-stack comparisons exposed by121 and passively confirmed by122.123
+passes that stop and draws new native wallpaper/date/time/soft-key output,
+ending136211Q on an original ARM LCD redraw guard at10E6C. Whole result FAIL1;
+completed Home/input remain unverified. All60 selected correction checks pass.
 
 ## Earlier focused validation
 

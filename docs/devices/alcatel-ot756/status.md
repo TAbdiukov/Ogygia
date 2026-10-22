@@ -46,6 +46,12 @@ result is BUDGET_EXHAUSTED2; the camera animation frame is unchanged.277 selecte
 current checks pass across initial results and affected-only repairs; five
 existing negative archive cases also pass after the classifier fix. Native
 Home remains unverified, and full regression remains deferred.
+The [inherited-register correction](irq-registers.md) removes twelve unused
+R10-to-stack comparisons after passive122 proves the original IRQ preserves
+the GUI application's zero R10. All60 selected checks pass.123 advances beyond
+that stop and draws wallpaper, date/time and soft-key labels, then FAILS at a
+separate original ARM LCD redraw at10E6C. Completed Home and input remain
+unverified; the native GUI output is preserved without guest repair.
 The earlier requested [regression closure](keypad-regression.md)
 records 12,678 passes, 5 stale-fixture failures and 34 skips, followed by all
 5 affected cases passing after fixture-only repairs. G1 still has no clean

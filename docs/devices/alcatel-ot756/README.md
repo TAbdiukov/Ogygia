@@ -35,6 +35,10 @@ nested interrupt.120 continues20000Q without a trap, reaching113 card commands,
 BUDGET_EXHAUSTED2 at125992Q; the camera frame is unchanged.277 selected current
 checks pass across the recorded first runs and affected-only repairs, plus
 five repeated rejection checks. Full regression remains deferred.
+The later [inherited-register correction](irq-registers.md) passes60 selected
+checks and lets123 draw native wallpaper, date/time and soft-key labels beyond
+the camera animation. A separate ARM LCD redraw guard stops the run; completed
+Home and interactive input remain unverified.
 
 Known HLE services now follow the [general availability rule](hle-availability.md):
 ordinary new callers use the understood service without application-specific

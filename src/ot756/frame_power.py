@@ -132,7 +132,7 @@ class Source1PowerCommand:
                 or c['sp'] != frame_sp(clock,SP) or c['lr'] != LR or not current_depth(clock)
                 or cpu.reg(0) != 0x80 or cpu.reg(1) != BASE or cpu.reg(2) != 0x10
                 or cpu.reg(4) != GATE or cpu.reg(5) != SHADOW or cpu.reg(7) != 0x06002800
-                or cpu.reg(8) != 0x3C2FC or cpu.reg(10) != clock.handler['stack_base']
+                or cpu.reg(8) != 0x3C2FC
                 or type(b.interrupts.depth) is not int or b.interrupts.depth != 1):
             self._fail('native STRH/register/current-frame/gate1 context changed')
         sp=frame_sp(clock,SP)

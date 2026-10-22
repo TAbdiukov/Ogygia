@@ -138,7 +138,7 @@ class Source1Sample:
         if (cpu.reg(15)!=pc or cpu.cpsr&0x3F!=0x33 or cpu.reg(13)!=frame_sp(clock,SP) or cpu.reg(14)!=LR
                 or cpu.reg(2)!=BASE or cpu.reg(4)!=frame_sp(clock,OUTPUT) or cpu.reg(7)!=IRQ_BASE
                 or not current_depth(clock)
-                or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
+                or cpu.reg(8)!=0x3C2FC
                 or self.machine.board.interrupts.depth!=1
                 or pc!=START and cpu.reg(5)!=BASE-0x20):
             self._fail('exact sample Thumb/SVC/register/gate1 context')
@@ -314,7 +314,7 @@ class Source1Sample:
                 if (cpu.cpsr&0x3F!=0x33 or cpu.reg(13)!=frame_sp(clock,SP) or cpu.reg(14)!=LR
                         or cpu.reg(2)!=BASE or cpu.reg(4)!=frame_sp(clock,OUTPUT) or cpu.reg(7)!=IRQ_BASE
                         or not current_depth(clock)
-                        or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
+                        or cpu.reg(8)!=0x3C2FC
                         or b.interrupts.depth!=1):self._fail('pending native CPU/gate ownership')
             elif self.calls:
                 from .frame_clock import PERIOD
@@ -338,7 +338,7 @@ class Source1Sample:
                             or m.cpu.cpsr&0x3F!=0x33 or m.cpu.reg(13)!=frame_sp(clock,SP) or m.cpu.reg(14)!=LR
                             or not current_depth(clock)
                             or m.cpu.reg(register)!=r['value'] or m.cpu.reg(4)!=frame_sp(clock,OUTPUT)
-                            or m.cpu.reg(10)!=r['stack_base'] or b.interrupts.depth!=1):
+                            or b.interrupts.depth!=1):
                         self._fail('post-MMIO native CPU receipt changed')
         except Trap as error:
             raise ValueError(str(error)) from error

@@ -181,13 +181,13 @@ def test_busy_and_later_ready_archives_return_an_independent_replacement(clock,t
     assert guest_state(m)==before and guest_state(n)==ready
 
 
-@pytest.mark.parametrize('change',('r0','flags','lr','r10','gate','predecessor','width','foreign-irq','fiq','lease'))
+@pytest.mark.parametrize('change',('r0','flags','lr','r4','gate','predecessor','width','foreign-irq','fiq','lease'))
 def test_nonfixed_or_foreign_boundary_falls_back_atomically(clock,change):
     m=fixed_point(clock);width=2
     if change=='r0':m.cpu.set_reg(0,1)
     elif change=='flags':m.uc.reg_write(UC_ARM_REG_CPSR,m.cpu.cpsr|0x40000000)
     elif change=='lr':m.cpu.set_reg(14,0x16E59)
-    elif change=='r10':m.cpu.set_reg(10,m.cpu.reg(10)+4)
+    elif change=='r4':m.cpu.set_reg(4,m.cpu.reg(4)+4)
     elif change=='gate':m.board.interrupts.depth=1
     elif change=='predecessor':m.last_instruction=(POLL,2)
     elif change=='width':width=4

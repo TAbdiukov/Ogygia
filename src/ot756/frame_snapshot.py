@@ -118,7 +118,7 @@ class Source1FrameSnapshot:
                 or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR
                 or not current_depth(clock)
                 or cpu.reg(0)!=BASE or cpu.reg(4)!=FLAG
-                or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
+                or cpu.reg(8)!=0x3C2FC
                 or self.machine.board.interrupts.depth!=0):
             self._fail('original Thumb/SVC source1 timestamp leaf/register context changed')
 

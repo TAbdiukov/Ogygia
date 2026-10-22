@@ -202,7 +202,7 @@ class DeadlineTimerCounter18:
             if clock.handler is None or clock.phase not in ('ack-pending','ack-ready'):
                 self._fail('owned source1 handler required')
             clock._handler(clock.handler);self._frame()
-            if (m.read(0x03166B1E,2)!=b'\1\0' or c.reg(13)!=frame_sp(clock,SP) or c.reg(10)!=clock.handler['stack_base']
+            if (m.read(0x03166B1E,2)!=b'\1\0' or c.reg(13)!=frame_sp(clock,SP)
                     or not current_depth(clock)
                     or m.board.interrupts.depth!=1 or c.reg(6)!=0 or not m.board.interrupts.mask&2
                     or c.reg(5)!=1 or c.reg(7)!=0x06006000):self._fail('source1 updater gate/frame')
@@ -215,7 +215,6 @@ class DeadlineTimerCounter18:
             if (pc not in (0x17604,0x17612,0x1762E,0x17630) or type(peer) is not Source0TimerIRQ
                     or peer.machine is not m or clock.handler is not None or self.due is None
                     or type(peer.handler) is not dict
-                    or c.reg(10)!=peer.handler.get('stack_base')
                     or m.board.interrupts.depth!=0 or c.reg(5)!=0x06006000):
                 self._fail('owned source0 original collector scope')
             peer._deadline_reprogram_proof()

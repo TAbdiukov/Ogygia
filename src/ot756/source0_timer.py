@@ -286,7 +286,6 @@ class Source0TimerIRQ:
         h = self.handler if owner is None else owner
         if (c['pc'] != pc or c['state'] != 'Thumb' or c['mode'] != 0x13 or c['sp'] != self._frame_sp(sp,h)
                 or lr is not None and c['lr'] != lr or cpu.reg(8) != DISPATCH
-                or cpu.reg(10) != h['stack_base']
                 or type(self.machine.board.interrupts.depth) is not int or self.machine.board.interrupts.depth != 0):
             self._fail('exact native Thumb/SVC source0 context changed')
 

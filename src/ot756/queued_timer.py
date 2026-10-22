@@ -177,7 +177,7 @@ class QueuedTimerCounter:
         c,cpu=self.machine.context(),self.machine.cpu
         if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13
                 or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR or not current_depth(clock)
-                or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
+                or cpu.reg(8)!=0x3C2FC
                 or type(self.machine.board.interrupts.depth) is not int
                 or self.machine.board.interrupts.depth!=0
                 or (cpu.reg(1),cpu.reg(2),cpu.reg(3))!=(CONTROLLER,HIGH,0x06006000)):
@@ -540,7 +540,7 @@ class QueuedTimerCounter:
         if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13 or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR
                 or not current_depth(clock)
                 or tuple(cpu.reg(i) for i in (0,1,2,3,4,5))!=(expected0,owner['loaded'],HIGH,0x06006000,CONTROLLER,0x8000)
-                or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
+                or cpu.reg(8)!=0x3C2FC
                 or type(self.machine.board.interrupts.depth) is not int or self.machine.board.interrupts.depth!=0):
             self._fail('original active source1 native store/register context')
 
@@ -608,7 +608,7 @@ class QueuedTimerCounter:
         if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13 or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR
                 or not current_depth(clock)
                 or tuple(cpu.reg(i) for i in range(6))!=(low,CONTROLLER,HIGH,0x06006000,0x06004000,0x03166B1E)
-                or cpu.reg(8)!=0x3C2FC or cpu.reg(10)!=clock.handler['stack_base']
+                or cpu.reg(8)!=0x3C2FC
                 or type(self.machine.board.interrupts.depth) is not int or self.machine.board.interrupts.depth!=0):
             self._fail('original active counter getter context')
 

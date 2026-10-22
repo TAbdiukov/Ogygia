@@ -163,3 +163,8 @@ These ignored inputs are not packaged dependencies. The public
 [launch and independent NOR-only validation procedure](sim-card.md#reproduction-and-remaining-acceptance)
 remain separate; native settings durability is still unverified.
 Full repository regression remains deferred by the user.
+
+Later native121 exposes a separate inherited-register assumption in the
+deadline helper. The [R10 correction](irq-registers.md) records the passive
+native replay and preserves stack ownership independently of that unused
+application register; it changes no frame geometry or policy/schema version.

@@ -21,7 +21,7 @@ from test_ot756_frame_poll_yield import guest_state,assert_actual_card_watermark
 ACTUAL_H,DISPATCH,SHADOW=0x3C27C,0x3C2FC,0x03166B1E
 
 
-def enter_nested(m,*,handler_sp=ACTUAL_H,irq_depth=2):
+def enter_nested(m,*,handler_sp=ACTUAL_H,irq_depth=2,r10=0x38000):
     """Declare the already-saved immediate ARM frame, then native PUSH runs."""
     frame=bytearray(0x34)
     frame[:4]=(0x33).to_bytes(4,'little')
@@ -31,7 +31,7 @@ def enter_nested(m,*,handler_sp=ACTUAL_H,irq_depth=2):
     frame[0x30:0x34]=(0x03B44DC6).to_bytes(4,'little')
     m.write(handler_sp+0x10,bytes(frame));m.write(0x2D35,bytes((irq_depth,)))
     for r,v in ((4,0x2D35),(5,irq_depth-1),(7,0x06002800),(8,DISPATCH),
-                (10,0x38000),(13,handler_sp+0x10),(14,0x214)):
+                (10,r10),(13,handler_sp+0x10),(14,0x214)):
         m.cpu.set_reg(r,v)
     # Declared native dispatcher in-service mask before entering its handler.
     m.board.interrupts.mask|=2
