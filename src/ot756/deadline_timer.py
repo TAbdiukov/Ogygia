@@ -10,7 +10,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 
-POLICY='ot756-owned-native-deadline18-absolute-frame-program-v3'
+POLICY='ot756-owned-native-deadline18-absolute-frame-program-v4'
 LOW,HIGH,CONFIG=0x06006014,0x06006018,0x0600604C
 WRITE_LOW,WRITE_HIGH=0x176BE,0x176C0
 SP,CALLER_LR,SAVED_LR=0x3C2C8,0x1765F,0x16EE3
@@ -412,13 +412,15 @@ class DeadlineTimerCounter18:
         if self.active is None:return
         clock=self._clock();p=self.active
         if clock.frames>=p['due_frame'] and p['generation']>self.acknowledged_generation:
+            if self.due is None and self._acknowledged_this_epoch(clock):return
             if self.due is None:
                 self.counter_event=deepcopy(p)
                 self.due=dict(generation=p['generation'],due_frame=p['due_frame'],due_ticks=p['due_ticks'],
                     observed_ticks=clock.last_ticks,observed_epoch=clock.last_epoch)
                 self._trace('owned_absolute_frame_due',due_frame=p['due_frame'])
-            elif self.counter_event['generation']!=p['generation']:
-                self._fail('second18 program expired before previous ACK')
+            # One owned pending cause retains its first immutable event.
+            # Native reprogramming changes active, not the already latched IRQ.
+            # After the real ACK a later epoch re-evaluates the latest program.
 
     def acknowledge_due(self,generation):
         from .source0_timer import Source0TimerIRQ
@@ -428,6 +430,26 @@ class DeadlineTimerCounter18:
         peer._ack_deadline_proof(generation,self.due)
         self.acknowledged_generation=generation;self.due=self.counter_event=None
 
+    def _acknowledged_this_epoch(self, clock):
+        # An ACK clears the latch during a native read. A still-expired newer
+        # program is observed on the next ordinary epoch, never while loading.
+        from .source0_timer import Source0TimerIRQ
+        peer=self.machine.board.source0_timer
+        if (type(peer) is not Source0TimerIRQ or peer.machine is not self.machine
+                or self.acknowledged_generation<=0
+                or type(peer.counter_acknowledged_generation) is not int
+                or peer.counter_acknowledged_generation!=self.acknowledged_generation
+                or type(peer.history) is not deque or peer.history.maxlen!=32):
+            return False
+        return any(type(r) is dict and r.get('kind')=='deadline18'
+            and type(r.get('deadline_generation')) is int and type(r.get('generation')) is int
+            and r.get('deadline_generation')==self.acknowledged_generation
+            and r.get('generation')==self.acknowledged_generation
+            and r.get('status_final')==0x8000
+            and type(r.get('retired_ticks')) is int and r['retired_ticks']==clock.last_ticks
+            and type(r.get('retired_epoch')) is int and r['retired_epoch']==clock.last_epoch
+            for r in peer.history)
+
     def validate_state(self):
         try:
             self._attachment()
@@ -435,7 +457,8 @@ class DeadlineTimerCounter18:
             self._structure();c=self.machine.cpu;pc=c.reg(15)
             if (self.active is not None and self.active['generation']>self.acknowledged_generation
                     and self.due is None and self.machine.board.frame_clock.frames>=self.active['due_frame']
-                    and self.machine.board.frame_clock.last_epoch>self.active['commit_epoch']):
+                    and self.machine.board.frame_clock.last_epoch>self.active['commit_epoch']
+                    and not self._acknowledged_this_epoch(self.machine.board.frame_clock)):
                 self._fail('unobserved active18 expiry epoch')
             if self.pending is not None:
                 clock=self._clock();self._packet(self.pending,clock)

@@ -51,7 +51,9 @@ insertion. The [latest continuation](boot-progress-2026-10-23.md) clears the
 allocation-helper, F804 input and later address-field stops, then reaches a
 separate native timer-frame boundary. The [nested IRQ extension](nested-irq.md)
 passes that body/header path; the [command10 extension](power-command-pulse.md)
-then retires the nested mailbox ACK and reaches a separate Deadline latch limit. Full regression
+then retires the nested mailbox ACK. The [deadline latch correction](deadline-timer.md)
+passes the next timer collision;108 reaches78285Q before a separate NOR
+byte-lane task restriction. Full regression
 remains deferred at the user's request; focused changed-unit checks continue.
 
 Native startup writes a complete 128×160 ALCATEL logo through the LCD controller.

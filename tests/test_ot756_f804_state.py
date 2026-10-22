@@ -46,11 +46,11 @@ def test_all_18_or7_previous_identities_and_order_are_byte_exact(available, batt
     key = str(available).lower()
     expected = [*EXPECTED_CATALOG[key], PRIOR_CURRENT[key], PREVIOUS_GIF[key],
                 PREVIOUS_NOR[key], PRE_BATTERY[key]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-3]] == expected
-    assert len(variants) == (10 if available else 21)
-    assert sha256(_json(variants[-3])).hexdigest() == PREVIOUS_FULL[available, battery]
-    assert set(current) == set(variants[-3]) and current['profile'] == variants[-3]['profile']
-    assert {k for k in current if current[k] != variants[-3][k]} == set(state._F804_CURRENT_POLICIES)
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-4]] == expected
+    assert len(variants) == (11 if available else 22)
+    assert sha256(_json(variants[-4])).hexdigest() == PREVIOUS_FULL[available, battery]
+    assert set(current) == set(variants[-4]) and current['profile'] == variants[-4]['profile']
+    assert {k for k in current if current[k] != variants[-4][k]} == set(state._F804_CURRENT_POLICIES)
     identity = _identity(m, state)
     for previous in variants:
         assert _matches_identity(m, state, dict(identity,
@@ -81,7 +81,7 @@ def test_preceding_full_policy_restores_all_guest_and_device_state(
         output=tmp_path/'full-battery', fresh=True, read_only=True)
     manifest, blobs = capture(m, tmp_path/'current.ppst')
     previous = state._before_f804_configuration(state.configuration(m))
-    assert previous == state.configuration_variants(m)[-3]
+    assert previous == state.configuration_variants(m)[-4]
     manifest['identity']['configuration_sha256'] = sha256(_json(previous)).hexdigest()
     project_legacy_window(manifest['graph'])
     path = tmp_path/'CONTROLLED-preceding-full-policy.ppst'

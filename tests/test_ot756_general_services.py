@@ -63,7 +63,7 @@ def test_only_complete_previous_core_policy_is_admitted(controlled_library,avail
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
     current=state.configuration(m);variants=state.configuration_variants(m)
     previous=before_gif_configuration(m);previous.update(state._QUEUED_ACK_OLD_POLICIES);previous.update(state._MAILBOX_RX_POLICIES);previous.update(state._PRE_GENERAL_POLICIES)
-    assert previous in variants and len(variants)==(10 if available else 21)
+    assert previous in variants and len(variants)==(11 if available else 22)
     identity=_identity(m,state)
     assert _matches_identity(m,state,dict(identity,configuration_sha256=sha256(_json(previous)).hexdigest()))
     for key,value in state._PRE_GENERAL_POLICIES.items():

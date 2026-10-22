@@ -40,21 +40,21 @@ PREVIOUS_COMPLETE = {
 
 def previous_identity(m, manifest):
     previous=state._before_nested_irq_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-1]
+    assert previous==state.configuration_variants(m)[-2]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all_previous20_or9_complete_policies_and_order_are_exact(available,battery):
-    m=configured(available,battery);current=state.configuration(m);variants=state.configuration_variants(m)
+    m=configured(available,battery);current=state._before_deadline_latch_configuration(state.configuration(m));variants=state.configuration_variants(m)
     key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
               PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-1]]==expected
-    assert len(variants)==(10 if available else 21)
-    assert sha256(_json(variants[-1])).hexdigest()==PREVIOUS_COMPLETE[available,battery]
-    assert {k for k in current if current[k]!=variants[-1][k]}==set(state._NESTED_IRQ_CURRENT_POLICIES)
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-2]]==expected
+    assert len(variants)==(11 if available else 22)
+    assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_COMPLETE[available,battery]
+    assert {k for k in current if current[k]!=variants[-2][k]}==set(state._NESTED_IRQ_CURRENT_POLICIES)
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(previous)).hexdigest()))
 

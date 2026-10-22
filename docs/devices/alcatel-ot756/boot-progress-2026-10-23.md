@@ -67,7 +67,14 @@ The [command10 extension](power-command-pulse.md) then passes that store and
 native helper.106 retires nested mailbox ACK5 and reaches71699Q, then stops
 because a second native Deadline program expires while an earlier event is
 latched.93 focused pulse/cold-power checks pass on the final repair tree.
-No-SIM is still unobserved.
+The [single pending deadline cause](deadline-timer.md) now permits native
+reprogramming while retaining that first event.107 saves a passive pre-HIGH
+boundary;108 normally loads it and advances6586Q to78285Q/19600199 instruction
+entries/1641 IRQs. Whole108 FAILS at copied3C54A because the separate NOR
+byte-lane compatibility handler rejects the current task's stack. The camera
+animation remains; its lone observed text request is resource3081, not an
+identified No-SIM resource.97 focused timer/archive checks pass on unchanged
+source/test hashes. No-SIM is still unobserved.
 
 Run100's current checkpoint is
 `artifacts/devices/alcatel-ot756/native-dma-entry-100/pre-dma.ppst`, SHA256

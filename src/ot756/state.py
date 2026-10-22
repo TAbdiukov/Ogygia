@@ -175,9 +175,22 @@ _NESTED_IRQ_CURRENT_POLICIES = {
     'deadline_timer_policy': 'ot756-owned-native-deadline18-absolute-frame-program-v3'}
 
 
+_DEADLINE_LATCH_PREVIOUS_POLICY = 'ot756-owned-native-deadline18-absolute-frame-program-v3'
+_DEADLINE_LATCH_CURRENT_POLICY = 'ot756-owned-native-deadline18-absolute-frame-program-v4'
+
+
+def _before_deadline_latch_configuration(config):
+    """Preserve the exact prior IRQ geometry and single-latch policy."""
+    result = dict(config)
+    if (result.get('source0_timer_policy') == _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']
+            and result.get('deadline_timer_policy') == _DEADLINE_LATCH_CURRENT_POLICY):
+        result['deadline_timer_policy'] = _DEADLINE_LATCH_PREVIOUS_POLICY
+    return result
+
+
 def _before_nested_irq_configuration(config):
     """Project only the complete current geometry pair to its prior contract."""
-    result = dict(config)
+    result = _before_deadline_latch_configuration(config)
     if all(result.get(k) == v for k,v in _NESTED_IRQ_CURRENT_POLICIES.items()):
         result.update(_NESTED_IRQ_PREVIOUS_POLICIES)
     return result
@@ -474,8 +487,17 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve all complete old identities and append the prior IRQ pair."""
+    """Preserve every prior identity and append the preceding latch policy."""
     current = configuration(machine)
+    if (current.get('source0_timer_policy') != _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']
+            or current.get('deadline_timer_policy') != _DEADLINE_LATCH_CURRENT_POLICY):
+        return ()
+    previous = _before_deadline_latch_configuration(current)
+    return (*_nested_irq_configuration_variants(machine, previous), previous)
+
+
+def _nested_irq_configuration_variants(machine, current):
+    """The preceding twenty-one/ten identities retain their exact order."""
     if any(current.get(k) != v for k,v in _NESTED_IRQ_CURRENT_POLICIES.items()):
         return ()
     previous = _before_nested_irq_configuration(current)

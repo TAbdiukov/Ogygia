@@ -231,11 +231,11 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
 def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
     machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
     assert current['profile']['virtual_external_port'] is False
-    assert len(configs)==21 and len({_json(c) for c in configs})==21
+    assert len(configs)==22 and len({_json(c) for c in configs})==22
     old_transport=before_gif_configuration(machine);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(state._MAILBOX_RX_POLICIES)
     previous=dict(old_rx);previous.update(state._PRE_GENERAL_POLICIES)
-    assert configs[-10]==previous and configs[-9]==old_rx and configs[-8]==old_transport
+    assert configs[-11]==previous and configs[-10]==old_rx and configs[-9]==old_transport
     preceding=dict(previous);preceding.update(state._MAILBOX_CURRENT_POLICIES)
     old=dict(preceding);old.update(state._MAILBOX_OLD_POLICIES)
     precard=dict(preceding);del precard['card_channel_config_policy']
@@ -251,5 +251,5 @@ def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(control
         assert candidate['profile'].pop('virtual_external_port') is False
         assert 'external_link_policy' not in candidate
         omitted.append(candidate)
-    assert configs[:-6]==(*declared,*omitted,previous,old_rx,old_transport,before_gif_configuration(machine))
+    assert configs[:-7]==(*declared,*omitted,previous,old_rx,old_transport,before_gif_configuration(machine))
     assert current==state.configuration(machine)

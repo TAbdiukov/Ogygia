@@ -5,7 +5,15 @@ run is deferred until the native startup path works. A restored run retains its
 original-reset lineage; it does not establish a new cold boot, durable settings,
 Home or SIM behavior.
 
-The nearest checkpoint is now
+The nearest ordinary checkpoint is108's `progress-0013.ppst`, immediately
+before the later NOR byte-lane task restriction. The earlier passive checkpoint
+`native-deadline-latch-entry-107/pre-deadline-high.ppst`, SHA256
+`45db77c25ad51f0edc13e0e4f9b51feec190b2c18b97ef9aae208dc875468354`,
+preserves LOW20 staged with pending cause19 before original HIGH176C0. The
+[deadline guide](deadline-timer.md) records its exact identity, normal V4
+restoration and108's separate terminal stop. Neither is a completed boot.
+
+The preceding checkpoint is
 `native-power10-entry-105/pre-power10.ppst`, SHA256
 `fd1bc8704b5a624e90e03dd8cf844ca726e3c835ef92df2f45394e36f1030372`;
 sidecar SHA256 `91863544c5f7687362f7268e69de69465dc7e6a9ec0ac91792470223d70858ec`.
@@ -15,7 +23,7 @@ records entry, body/header execution and focused coverage. No-SIM remains unseen
 
 The [latest continuation](boot-progress-2026-10-23.md) resumes after the original
 native100/status0 battery output in097. Native098 draws a camera-themed startup
-animation frame. The current nearest checkpoint is
+animation frame. The preceding address-field checkpoint is
 `native-dma-entry-100/pre-dma.ppst`, SHA256
 `2d1b0405d3723be04924719b9145a0d0a984b5cb1820e9ec5bf226e84bdede7a`;
 sidecar SHA256 `90e9ee6d3a21dbc674bf68ced908b3558009a6007b63eddebeabff8fa0892e24`.

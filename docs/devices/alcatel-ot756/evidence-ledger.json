@@ -1837,6 +1837,14 @@
       "source": "power-command-pulse.md; src/ot756/power_command_pulse.py; tests/test_ot756_power_command_pulse.py; tests/test_ot756_power.py; ignored native105/106 and power10-repair-focused-20261023-014-r3",
       "runtime_context": "Original B42944..62 acquires gate, stores10, delays40, releases gate, clears its own byte and returns0 as instructions. General10/20/40/80 sink supplies no return/status/state effect. Known cold42790..427B4 remains exclusive in dispatch and directwrite, including malformedadjacentPCs; typed transaction and activeowner conflicts preserved. Final93PASS on unchanged global/scoped source/test hashes; initialstaleMockprofile ERROR and adjacentColdPC failure retained and repaired without weakening oldnegatives. Native106 passeshelper and retires real nested mailboxACK5, then reaches separate pendingdeadline generation conflict.",
       "limitations": "Command electrical role UNKNOWN; pulse observation remains virtual policy. Syntheticcold tests provide no battery/ADC coverage; no newprofile/statefields. Camera startup frame remains; No-SIM/Home/insertion and fullregression unverified."
+    },
+    {
+      "claim": "One pending deadline cause survives native reprogramming until its real acknowledgment while the original collector drains all due software heads",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; PASSIVE_NATIVE_SAVED_CONTINUATION; CONTROLLED_NATIVE_COLLECTION_AND_ACK_FRAGMENTS; REPLACEMENT_ARCHIVES; VIRTUAL_SINGLE_LATCH_POLICY",
+      "source": "deadline-timer.md; src/ot756/deadline_timer.py; src/ot756/state.py; tests/test_ot756_deadline_latch.py; tests/test_ot756_deadline_latch_state.py; ignored native106/107/108 and focused015/016",
+      "runtime_context": "Supported fd8c990a image.106 olddeadline19/index1/FN1419 remains pending beforeFIRST while original Source1program20/index0 selects sameFN. Original17540 loops over zero-delta heads before replacement/disable. V4 retains firstdue/counter_event and latestactive separately; actualACK plus laterpositiveepoch re-evaluates uncanceledexpiry. Sameepocharchive requires exact retained Source0ACKrow/scalarmirror and createsnoeventonload. Prior22/11catalog totals preserve21/10prefix andappendonlyprecedingpair.107publicly saves pre176C0 withLOW20pending;108normallyloads andpasses collision to78285Q/19600199entries/1641IRQs.97focusedcasesPASS firstattempt, global/scoped unchanged d20f5b45 fingerprint.",
+      "limitations": "Single-latch/re-evaluation timing is virtual policy, not recovered silicon rate/latency. Controlled fixtures declare outertask/IRQ/list/cache inputs and are not reset-to-screen proof.108wholeFAIL1 at separateNORbyte-lane taskrestriction copied3C54A; cameraanimation remains. No No-SIM/Home/insertedSIM/fullregression acceptance."
     }
   ]
 }

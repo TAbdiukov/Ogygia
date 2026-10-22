@@ -1,6 +1,83 @@
 # Native deadline18 counter
 
-## Active V2 and source0 selection
+## Current V4: one pending cause across native reprogramming
+
+Policy `ot756-owned-native-deadline18-absolute-frame-program-v4` retains the
+first immutable due/program record until its real Source0 acknowledgment.
+The latest accepted native counter pair remains separate. Reprogramming an
+already expired counter cannot overwrite the pending cause or create an
+independent acknowledgment. Source0v9's [nested geometry](nested-irq.md)
+remains in effect; the preceding Deadline-v3 policy added that geometry.
+
+**CONFIRMED — native saved continuation:**106 stops at71699Q because program20
+expires while program19 is still pending.19 selected node1/FN1419 at71697Q;
+the higher-priority original Source1 updater then commits20 for node0 at the
+same FN. Source0 has not entered its handler. The old generation-mismatch
+diagnostic rejects a legitimate software-list transition.
+
+**CONFIRMED — original binary:** collector17540 zeros the selected remaining
+count at17560..1756E, retires/unlinks each head at17582..175C8, and loops at
+175CA..175D4 while the next head has zero remaining and the list is nonempty.
+Only afterward does17604..17630 reprogram or disable the counter. It can
+therefore collect both due nodes in one interrupt. It does not require two
+host-created status events. These copied instructions retain separately
+checked original-image backing; no global address alias is introduced.
+
+**Virtual policy:** one pending cause holds its original event while later
+accepted programs update `active`. After the actual final native LDRH ACK,
+the next ordinary positive clock epoch reevaluates an uncanceled program.
+A native disable prevents another event. No physical timer rate, interrupt
+latency or silicon latch behavior is recovered by this choice.
+
+An immediate post-ACK archive may contain an expired newer program without a
+replacement cause. This requires the independent Source0 acknowledgment
+scalar and its retained real final-status row to agree on generation, ticks
+and the exact current epoch. Re-observing that epoch remains passive. Loading
+or re-saving never observes time, creates a cause or replays an ACK. A missing,
+older or malformed receipt does not permit an otherwise missed expiry.
+
+The state adapter preserves the exact preceding21/10 complete identity lists
+and appends only Source0v9/Deadline-v3, giving22/11 for the available/unavailable
+profile catalogs. No cross-product identity, new state field, guest-memory
+repair or synthesized transaction is added.
+
+The passive original-store checkpoint107 is
+`native-deadline-latch-entry-107/pre-deadline-high.ppst`, SHA256
+`45db77c25ad51f0edc13e0e4f9b51feec190b2c18b97ef9aae208dc875468354`;
+sidecar `e64f4c48ecb3a3fb23e486748703ffacad53dcf1a3d5bc97ba9e19daa1788e41`.
+It normally resumes105, stops before original HIGH STRH176C0 with LOW20
+pending and cause19 retained, then publicly saves without CPU/work/RAM/device
+changes. It is STOPPED0, not completed boot or No-SIM acceptance.
+
+**CONFIRMED — native saved continuation:**108 normally loads107 under V4 and
+passes the collision. It reaches78285Q/19600199 instruction entries/1641 IRQs;
+Deadline writes95 and acknowledgments94 are retained, with no active/due owner
+at the terminal stop. The separate NOR byte-lane handler then rejects its
+current task frame at copied3C54A/LR03B70347/SP0314DDC8. Whole108 is FAIL1,
+not a boot pass. The camera image remains; the one observed text request is
+resource3081, not either identified No-SIM resource. No finalization errors or
+global executable fingerprint changes occur during this run.
+
+Focused validation uses external `OT756_FIRMWARE`,
+`.venv/Scripts/python.exe -m pytest -p no:faulthandler`, with exact selected
+argument arrays and hashes in `artifacts/shared/ot756-port/`:
+
+| Report stem | Result and scope |
+| --- | --- |
+|deadline-latch-coalescing-focused-20261023-015|31PASS/0FAIL/0ERROR/0SKIP;7 new causal cases plus24 retained nested/expiry/collector/rearm checks.|
+|deadline-latch-state-focused-20261023-016|66PASS/0FAIL/0ERROR/0SKIP;18 new replacement cases plus48 retained archive/catalog cases across13 metadata-updated modules.|
+
+Both selections pass on the first attempt with unchanged global and scoped
+source/test hashes, executable fingerprint
+`d20f5b458d4e2fc2498212092199bdb22f22d6756ea75254aa620c673b0c0c61`.
+Source SHA256 is `558f0318857b3e4dea83a65eef05b3399b2edb2b9575ea207ac998bce1402088`;
+state adapter `6d3f979f4ef91202d0780e8353e90769642a79dde3960334dae67be3b725eaf8`.
+The controlled causal fixtures explicitly supply outer task/IRQ/list/cache
+prerequisites, execute original17658/17540 and final LDRH acknowledgment, and
+do not claim reset-to-screen or callback-delivery proof. Full regression stays
+deferred. SIM insertion remains unavailable pending its own implementation.
+
+## Historical active V2 and source0 selection
 
 `ot756.deadline_timer.DeadlineTimerCounter18` now uses policy
 `ot756-owned-native-deadline18-absolute-frame-program-v2`. The earlier
