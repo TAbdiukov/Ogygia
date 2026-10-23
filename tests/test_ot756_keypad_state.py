@@ -39,13 +39,13 @@ CATALOG_PREFIX={
 @pytest.mark.parametrize('battery',(False,True))
 def test_all26_or15_previous_complete_identities_and_order_remain_exact(available,battery):
     m=configured(available,battery);variants=state.configuration_variants(m)
-    assert len(variants)==(16 if available else 27)
-    assert sha256(_json(variants[:-1])).hexdigest()==CATALOG_PREFIX[available,battery]
-    assert sha256(_json(variants[-1])).hexdigest()==PREVIOUS_KEYPAD[available,battery]
-    current=state.configuration(m)
-    assert {k for k in current if current.get(k)!=variants[-1].get(k)}=={'keypad_policy'}
-    assert variants[-1]==state._before_keypad_configuration(current)
-    assert all(c['keypad_policy']==state._KEYPAD_PREVIOUS_POLICY for c in variants)
+    assert len(variants)==(17 if available else 28)
+    assert sha256(_json(variants[:-2])).hexdigest()==CATALOG_PREFIX[available,battery]
+    assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_KEYPAD[available,battery]
+    current=state._before_ui_leaf_type_configuration(state.configuration(m))
+    assert {k for k in current if current.get(k)!=variants[-2].get(k)}=={'keypad_policy'}
+    assert variants[-2]==state._before_keypad_configuration(current)
+    assert all(c['keypad_policy']==state._KEYPAD_PREVIOUS_POLICY for c in variants[:-1])
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(previous)).hexdigest()))
 

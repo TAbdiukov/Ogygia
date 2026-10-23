@@ -41,11 +41,11 @@ def test_exact25_or14_preceding_complete_catalog_and_one_family_append(available
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery],PREVIOUS_LATCH[available,battery],
         PREVIOUS_CORE[available,battery],PREVIOUS_SIM[available,battery],PREVIOUS_BANK[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-2]]==expected
-    assert len(variants)==(16 if available else 27)
-    assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_FAMILY[available,battery]
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-3]]==expected
+    assert len(variants)==(17 if available else 28)
+    assert sha256(_json(variants[-3])).hexdigest()==PREVIOUS_FAMILY[available,battery]
     current=state._before_keypad_configuration(state.configuration(m))
-    assert {k for k in current if current[k]!=variants[-2][k]}==set(state._SOURCE1_FAMILY_CURRENT_POLICIES)
+    assert {k for k in current if current[k]!=variants[-3][k]}==set(state._SOURCE1_FAMILY_CURRENT_POLICIES)
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),
             configuration_sha256=sha256(_json(previous)).hexdigest()))
@@ -60,7 +60,7 @@ def test_partial_old_family_is_never_an_identity_crossproduct(key):
 def old_identity(m,manifest):
     legacy_keypad_projection(m,manifest)
     previous=state._before_source1_family_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-2]
+    assert previous==state.configuration_variants(m)[-3]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 

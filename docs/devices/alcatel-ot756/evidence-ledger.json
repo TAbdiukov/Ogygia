@@ -1931,6 +1931,39 @@
       "source": "native-keypad.md; lcd-transparency.md; ignored home-transition/home-native-family28-124p12.json and native-physical-select-input-125/run-manifest.json",
       "runtime_context": "Actualselectedroot2/descriptor28/view032B4E54 uses ROMeventtableE45414 and callbackD9280B. OriginalD916FC populates widget258 with currentnative19:01; D919AA derives shortcut21/22 and widget260 contains matching Russiansoftkeylabels. LogicalLCD shows date/time/wallpaper/softkeys. NativeSELECT→UI0D dispatchesdescriptor28D92534/D91EEC andreturnsnaturally before the nextscreen-table fault.",
       "limitations": "Standby semantic identification combines independent facts rather than a recovered factory applicationname. Saved-reset lineage only; fresh-storage end-to-end boot and interactive menu completion remainunverified. No frame or Home flags manufactured."
+    },
+    {
+      "claim": "Original no-child menu lookahead is available through a bounded stateless virtual type-zero endpoint, and physical Select reaches the native icon menu",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; CONTROLLED_NATIVE_FRAGMENTS_AND_REPLACEMENT_ARCHIVES; NATIVE_SAVED_PHYSICAL_INPUT_CONTINUATION; VIRTUAL_NO_CHILD_TYPE_POLICY",
+      "source": "menu-leaf-type.md; src/ot756/ui_leaf_type.py; src/ot756/board.py; src/ot756/state.py; tests/test_ot756_ui_leaf_type.py; tests/test_ot756_ui_leaf_type_state.py; ignored native126 and focused053/054",
+      "runtime_context": "Supported fd8c990a image. Original E10508 computes032D0D40+FFFF*16+8=033D0D38 from the child sentinel in a reset-cleared/resource-filled400-by16 menu table. The strict device page supplies only the guarded halfword after current code/table/TCB/0x58-byte frame/operands/lifetime/lease proof. Native126 input completes3000Q and renders Phonebook-selected icon menu; no-input control stays Home. Both same requested work/device epochs, differing actual entries/IRQs, stable9adbf9d3, no finalization errors.127 distinct selected053/054 checksPASS firstattempt:59new+68historical, zero failures/errors/skips. Prior27/16 identity prefix retained and one complete core appended28/17; no saved component/blob/default/load read.",
+      "virtual_policy": "ot756-native-menu-leaf-child-type-zero-v1 returns zero only at the original no-child type read; no larger RAM, writable backing, function result, GUI event or menu flag.",
+      "limitations": "Physical input at the out-of-table address is TENTATIVE/UNKNOWN; instruction behavior is confirmed. Native126 raw budget result2 with outerPowerShell1 is not fullbootPASS. Equal requested work is not CPU/state/trace equivalence or FPS. The400 menu items differ from50 resource-handle descriptors. Full regression remains deferred."
+    },
+    {
+      "claim": "Physical directional and Back contacts change native icon selection and return the active GUI root to standby",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; VERIFIED_NATIVE_SAVED_CHECKPOINTS; NATIVE_PHYSICAL_INPUT_CONTINUATION; HARDWARE_LCD_PROJECTION",
+      "source": "menu-leaf-type.md#native127-directional-selection-and-return-to-standby; ignored native-navigation-input-127/native-navigation-control-127 manifests and checkpoints",
+      "runtime_context": "Both native127 legs load the same126inputp12 and complete5000Q to149992Q/4799744ticks, stable9adbf9d3, no trap/finalization errors. PublicRight14/Down0D/Back10 yield native1680/1684 routing and original translation13/11/0E. Selection4->5->8 and callbacksDA507B/DA4FE9 are captured. Atp8/Q146992 root5haspopped, roots0/1/2 with topdescriptor28/family28. FinalinputHomePNG4d9871009ad787f3be6273e67e521ab69ae9f1c00b51e03ade5a191949c1b4bb; controlretainsiconmenu. Inputmanifest8c592f7d7ab79b05ae694dc460207edabdcbe6985591ff6458b0cfe04ec4d114; control45193f3f8398bccca384ff8c5b882f2fe6b5d9b891458c6088b6739d20a97aab.",
+      "limitations": "750 quiet opportunities are schedule waits, not GUI-settled proof. Intermediate after-key PNGs lag selection/root changes and cannot each be attributed directly to the immediately preceding key. Raw budget2 is not fullbootPASS; unequal actual entries/IRQs prohibit equivalence/FPS claims. No Contacts opening, durable settings, fresh-storage boot or game acceptance."
+    },
+    {
+      "claim": "The native Games Select is admitted and publishes a new root/request before an unfinished storage-enumeration initializer",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; VERIFIED_NATIVE_GUI_ROOTS_AND_STACK; NATIVE_PHYSICAL_INPUT_AND_NO_INPUT_CONTINUATIONS",
+      "source": "menu-leaf-type.md#native128129-games-request-admitted-initialization-unfinished; games-evidence.md; ignored native-games-entry-input-128/native-games-initializer-resume-129 manifests",
+      "runtime_context": "Menuindex0/item1 maps630Aaction63decimal/kind2 to request4/17decimal via E11812/E11C96/DF4BB0. Native128 originalSelectcallbackDA514C publishes8011: R0=8/R1=8011/R2=032A692C/R3=8000; this is admitted, not busy. Root4 joins0/1/2/5 with descriptorFFF/subtype11/callbackAFB39F and mode032C8D14=3. Retained pathAFB39E->AFB0A4->AFFDBC->E210D8->E70A14 enumerates storage.128 completes5000Q and129 normallycontinues10000Q with no input/secondSelect, ending159992Q/55245676entries/6128IRQs, no device trap/finalizationerrors and stable9adbf9d3. By129p19 root5haspopped/root4descriptor003E(decimal62)/subtype11/family3 and nativehandle0C1Acreated, finiteprogress beyondenumeration.128manifest079cf7508ae67eb697b65f442063fe26b658c95f403925373ef653905d6ff729;129manifest531dfefb1fb72ceb7166741dcc8ccbcdb2db05b863f87feabf32cef8d60c3956.",
+      "limitations": "Initializer remains unfinished. Retained Games-selected LCD is not rejection or application completion. BundledGulosJAR/VM launch-chain evidence is static and has no established runtime join here to MIDlet startApp/render/gameplay. No extraSelect, flags/PC/callback substitution or time advance is used. Budget2 is not a complete boot or game PASS."
+    },
+    {
+      "claim": "Measured native128 Python cost is dominated by repeated scalar/history validation rather than LCD or idle NOR work",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "PYTHON_CPROFILE_OF_ORDINARY_NATIVE_CONTINUATION; PINNED_PROFILE_ANALYSIS; STATIC_EQUIVALENCE_CANDIDATE_REVIEW",
+      "source": "performance.md#native128-measured-validation-cost; ignored navigation-128-plan-2026-10-23/native128.pstats and native128-profile-analysis.json",
+      "runtime_context": "5000 ordinary native128 opportunities on unchanged9adbf9d3 produce194918021profiledcalls/177783978primitive and195.775342profiledseconds, including load/21checkpoints/finalization. Machine.run cumulative169.765053s. frame_clock._structure59385calls/32.5659cum; integerhistorygenexpr24704160calls/9.322483self. Exclusiveframe_clockself45.976985s/23.48%; LCDself0.706650s/0.36%, NorFlash.advance5000calls/0.006703s. PstatsSHA c783bfa1345ee8d38f67bc147e2d9eb4c636fca86af66b72f38cd71faaa27d2d; analysisd917653c0fd416778f26fc7f4dede48c5e452bae28d7c81b9c6a1b778af688b2.",
+      "limitations": "Cumulative rows overlap and profiler overhead includes generator-resumption cost; no FPS, unprofiled elapsed or optimization gain claim. Candidate explicit exact-int/nonnegative loop stays ignored/unpromoted/unexecuted, preserving every check without caching mutable histories. Any later change requires current-mutation/native/archive rejection checks and exact matched continuation. No clock/poll/ACK change or game execution is inferred."
     }
   ]
 }

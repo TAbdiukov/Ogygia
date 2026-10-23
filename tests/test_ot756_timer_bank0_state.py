@@ -43,11 +43,11 @@ def test_all24_or13_prior_complete_identities_are_exact_before_single_append(ava
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery],PREVIOUS_LATCH[available,battery],
         PREVIOUS_CORE[available,battery],PREVIOUS_SIM[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-3]]==expected
-    assert len(variants)==(16 if available else 27)
-    assert sha256(_json(variants[-3])).hexdigest()==PREVIOUS_BANK[available,battery]
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-4]]==expected
+    assert len(variants)==(17 if available else 28)
+    assert sha256(_json(variants[-4])).hexdigest()==PREVIOUS_BANK[available,battery]
     current=state._before_source1_family_configuration(state.configuration(m))
-    assert {k for k in current if current[k]!=variants[-3][k]}=={'timer_policy'}
+    assert {k for k in current if current[k]!=variants[-4][k]}=={'timer_policy'}
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),
             configuration_sha256=sha256(_json(previous)).hexdigest()))
@@ -87,7 +87,7 @@ def project_old_timer(m,manifest):
             for child in value:renumber(child)
     renumber(g)
     previous=state._before_bank_timer_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-3]
+    assert previous==state.configuration_variants(m)[-4]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 

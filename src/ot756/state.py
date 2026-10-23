@@ -64,6 +64,7 @@ def configuration(machine):
     from .dsp_mailbox import POLICY as DSP_MAILBOX_POLICY
     from .board import POLICY as BOARD_POLICY
     from .keypad import POLICY as KEYPAD_POLICY
+    from .ui_leaf_type import POLICY as UI_LEAF_TYPE_POLICY
     from .power import POLICY as POWER_POLICY
     from .pwm import POLICY as PWM_POLICY
     from .lcd import POLICY as LCD_POLICY
@@ -99,7 +100,8 @@ def configuration(machine):
                 serial_material_policy=SERIAL_MATERIAL_POLICY,
                 serial_query_policy=SERIAL_QUERY_POLICY,
                 dsp_mailbox_policy=DSP_MAILBOX_POLICY,
-                keypad_policy=KEYPAD_POLICY, power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
+                keypad_policy=KEYPAD_POLICY, ui_leaf_type_policy=UI_LEAF_TYPE_POLICY,
+                power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
                 channel_config_policy=CHANNEL_CONFIG_POLICY,
                 interrupt_setup_policy=INTERRUPT_SETUP_POLICY,
@@ -172,6 +174,17 @@ def construct(machine):
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
 
 
+_UI_LEAF_TYPE_POLICY = 'ot756-native-menu-leaf-child-type-zero-v1'
+
+
+def _before_ui_leaf_type_configuration(config):
+    """Omit only the preceding complete core's new stateless response policy."""
+    result=dict(config)
+    if result.get('ui_leaf_type_policy')==_UI_LEAF_TYPE_POLICY:
+        del result['ui_leaf_type_policy']
+    return result
+
+
 _KEYPAD_PREVIOUS_POLICY = 'ot756-polling-contact-matrix-v1'
 _KEYPAD_CURRENT_POLICY = 'ot756-matrix-contact-edge-irq2-v2'
 _KEYPAD_CLASS = 'ot756.keypad.Keypad'
@@ -181,7 +194,7 @@ _KEYPAD_FIELDS = _KEYPAD_OLD_FIELDS | {'irq_armed','irq_latch'}
 
 
 def _before_keypad_configuration(config):
-    result=dict(config)
+    result=_before_ui_leaf_type_configuration(config)
     if result.get('keypad_policy')==_KEYPAD_CURRENT_POLICY:
         result['keypad_policy']=_KEYPAD_PREVIOUS_POLICY
     return result
@@ -870,8 +883,14 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve the preceding 26/15 complete identities, then append once."""
+    """Preserve the preceding 27/16 complete identities, then append once."""
     current=configuration(machine)
+    if current.get('ui_leaf_type_policy')!=_UI_LEAF_TYPE_POLICY:return ()
+    previous=_before_ui_leaf_type_configuration(current)
+    return (*_keypad_configuration_variants(machine,previous),previous)
+
+
+def _keypad_configuration_variants(machine,current):
     if current.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY:return ()
     previous=_before_keypad_configuration(current)
     return (*_source1_family_configuration_variants(machine,previous),previous)

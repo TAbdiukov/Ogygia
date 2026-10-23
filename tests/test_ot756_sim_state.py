@@ -50,11 +50,11 @@ def test_previous23_or12_complete_identities_remain_exact_before_one_append(avai
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery],PREVIOUS_LATCH[available,battery],PREVIOUS_CORE[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-4]]==expected
-    assert len(variants)==(16 if available else 27)
-    assert sha256(_json(variants[-4])).hexdigest()==PREVIOUS_SIM[available,battery]
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-5]]==expected
+    assert len(variants)==(17 if available else 28)
+    assert sha256(_json(variants[-5])).hexdigest()==PREVIOUS_SIM[available,battery]
     current=state._before_bank_timer_configuration(state.configuration(m))
-    assert {k for k in current if current.get(k)!=variants[-4].get(k)}==set(state._SIM_POLICIES)
+    assert {k for k in current if current.get(k)!=variants[-5].get(k)}==set(state._SIM_POLICIES)
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),
             configuration_sha256=sha256(_json(previous)).hexdigest()))

@@ -2,8 +2,10 @@
 
 The virtual keypad now carries a physical Select press and release through
 the original source-2 handler, matrix scan, client routing and selected GUI
-family-28 callback. Native125 reaches that callback's return, then stops on an
-unmapped read before a menu appears. **Menu acceptance is not established.**
+family-28 callback. Native125 reaches that callback's return and a later
+menu-table fault. The [guarded leaf input](menu-leaf-type.md) passes that fault:
+native126 opens the icon menu, and127 proves Right/Down selection changes and
+C/back returning to standby. Full repeat/application coverage remains limited.
 The keypad model supplies contacts and a status latch; scans, messages,
 allocations, callbacks and display writes remain original firmware execution.
 

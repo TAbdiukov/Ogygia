@@ -510,3 +510,69 @@ reads in the older profile. Host elapsed values6.0726/6.2609 seconds include
 setup and state captures and establish **no speed or FPS improvement**.
 The mechanism removes unrelated dispatch checks while preserving complete
 observed results. Full regression remains deferred.
+
+
+## Native128 measured validation cost
+
+The completed native128 physical Up/Left/Select run admits the Games request
+and enters its native initializer; its final LCD is not game execution proof.
+It executes 5000 ordinary opportunities with the same unchanged
+`9adbf9d38dba5eb554411f61405195d0f5a6a306dfc9284c388e42785484de85`
+source/test fingerprint as the menu checks. The recorded budget result is 2,
+with no device trap or finalization error. Profiling changes host observation
+cost, not guest inputs, clocks, callbacks or work scheduling.
+
+Python cProfile records 194918021 calls (177783978 primitive), taking
+195.775342 profiled seconds. This includes imports, construction, replacement
+load, 21 checkpoints and finalization. The 5000 `Machine.run` calls account for
+169.765053 cumulative seconds. These measurements include profiler overhead;
+they establish neither emulator FPS nor an unprofiled elapsed-time comparison.
+Cumulative rows below overlap and must not be summed.
+
+| Function | Calls | Self seconds | Cumulative seconds |
+| --- | ---: | ---: | ---: |
+| `frame_clock._structure` | 59385 | 16.390100 | 32.565900 |
+| `frame_clock.read` | 33694 | 0.319400 | 36.036000 |
+| `source0_timer._hardware` | 5463 | 0.112000 | 28.827800 |
+| `queued_timer._scalar_record` | 355806 | 4.374440 | 19.509700 |
+| `deadline_timer._structure` | 10788 | 4.466940 | 18.140830 |
+| `machine._instruction` | 3753875 | 13.672400 | 30.219470 |
+| `Board.write` | 21829 | 0.410438 | 4.913066 |
+| `LCD.write` | 20498 | 0.175960 | 1.282558 |
+| `Trace.__call__` | 69167 | 0.666392 | 0.787247 |
+| `NorFlash.advance` | 5000 | 0.006703 | 0.006703 |
+
+Repeated scalar/history validation is the largest measured Python category.
+The frame-clock nonnegative-integer history generator alone records 24704160
+calls and 9.322483 self seconds. cProfile counts generator resumptions and can
+magnify their relative overhead. Across exclusive module self times,
+`frame_clock` accounts for 45.976985 seconds (23.48%); deadline and queued
+modules account for 15.147030 and 15.057833 seconds. LCD self time is 0.706650
+seconds (0.36%), and NOR is 0.046100. An LCD dispatch-route micro-change is
+therefore lower priority in this window than equivalent validation work.
+
+The first ignored candidate replaces one schema-proved exact-dict history
+predicate with an explicit integer-field loop. It performs every check, in the
+same order, with exact `int` typing and nonnegative values; it introduces no
+cache, mutable-history trust, clock change, native polling substitution or
+state/policy change. Static peer review is complete, but this candidate is
+**NOT IMPLEMENTED or runtime-validated** at this evidence boundary. Any later
+promotion requires mutation-rejection/native-fragment/archive checks and an
+exact matched ordinary continuation, not a microbenchmark alone.
+
+Ignored evidence under
+`hle-investigation/navigation-128-plan-2026-10-23/`:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `native128.pstats` | `c783bfa1345ee8d38f67bc147e2d9eb4c636fca86af66b72f38cd71faaa27d2d` |
+| `native128-profile-analysis.json` | `d917653c0fd416778f26fc7f4dede48c5e452bae28d7c81b9c6a1b778af688b2` |
+| `performance-plan.md` | `cf84b8eb58949423f912b153f186e896e4071e8158c563623b19a206bc97f930` |
+
+The run manifest is
+`native-games-entry-input-128/run-manifest.json`, SHA-256
+`079cf7508ae67eb697b65f442063fe26b658c95f403925373ef653905d6ff729`.
+The later no-input native129 continuation completes another 10000 ordinary
+opportunities without a trap while initialization remains unfinished; it is
+not a performance comparison or game-acceptance result. Full regression
+remains deferred.

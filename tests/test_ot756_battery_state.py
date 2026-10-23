@@ -38,7 +38,7 @@ def old_capture(m,path):
     manifest,blobs=capture(m,path)
     legacy_projection(m,manifest)
     old=state._before_battery_configuration(state.configuration(m))
-    assert old==state.configuration_variants(m)[-10]
+    assert old==state.configuration_variants(m)[-11]
     manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
     project_legacy_window(manifest['graph'])
     return manifest,blobs
@@ -166,12 +166,12 @@ def test_exact_old17_or6_catalog_prefix_and_single_prebattery_append(available):
     m=SimpleNamespace(profile=OT756Profile(virtual_external_port=available),firmware=SimpleNamespace(sha256='a'*64),
         cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
     configs=state.configuration_variants(m);key=str(available).lower()
-    assert [sha256(_json(c)).hexdigest() for c in configs[:-10]]==[
+    assert [sha256(_json(c)).hexdigest() for c in configs[:-11]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key]]
-    assert len(configs)==(16 if available else 27)
-    assert configs[-10]==state._before_battery_configuration(state.configuration(m))
+    assert len(configs)==(17 if available else 28)
+    assert configs[-11]==state._before_battery_configuration(state.configuration(m))
     assert all('virtual_full_battery' not in c['profile'] and 'serial_adc_policy' not in c
-               and 'battery_factory_policy' not in c for c in configs[:-9])
+               and 'battery_factory_policy' not in c for c in configs[:-10])
 
 
 @pytest.mark.parametrize('enabled',(False,True))

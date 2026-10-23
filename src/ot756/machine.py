@@ -19,7 +19,7 @@ from .rom_gif import GifLibrary
 from .nor_byte_tail import NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
-from . import debug_channel, card_channel_pulse
+from . import debug_channel, card_channel_pulse, ui_leaf_type
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -91,6 +91,9 @@ class OT756Machine(CoreMachine):
         for base, size in ((0x02000000, 0x1000), (0x06000000, 0x10000),
                            (0x02400000, 0x1000), (LCD_DATA_BASE, LCD_DATA_SIZE)):
             self.map_device(base, size, self.board, 'OT756 strict board I/O')
+        # A strict virtual input, not an extension of ordinary/scatter RAM.
+        self.map_device(ui_leaf_type.PAGE_BASE, ui_leaf_type.PAGE_SIZE, self.board,
+                        ui_leaf_type.PAGE_NAME)
         if self.profile.virtual_external_port:
             for base in (0x02080000, 0x02100000, 0x02180000):
                 self.map_device(base, 0x1000, self.board, 'OT756 guarded virtual external link')
@@ -399,6 +402,7 @@ class OT756Machine(CoreMachine):
                     log_timestamp=self.board.log_timestamp.summary(),
                     error_log_timestamp=self.board.error_log_timestamp.summary(),
                     property_word=self.board.property_word.summary(),
+                    ui_leaf_type=ui_leaf_type.summary(),
                     deadline_timer=self.board.deadline_timer.summary(),
                     queued_timer=self.board.queued_timer.summary(),
                     source0_timer=self.board.source0_timer.summary(),

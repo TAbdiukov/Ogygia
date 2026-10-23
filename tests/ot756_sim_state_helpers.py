@@ -96,6 +96,6 @@ def legacy_projection(m,manifest):
             for child in value:renumber(child)
     renumber(graph)
     previous=state._before_card_transport_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-4]
+    assert previous==state.configuration_variants(m)[-5]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 

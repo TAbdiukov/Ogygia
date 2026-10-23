@@ -1,5 +1,12 @@
 # OT-756 implementation status
 
+The current [native menu route](menu-leaf-type.md) opens the icon menu with
+physical OK, navigates with Right/Down and returns to standby with C/back.
+Games selection is admitted into its native initializer; gameplay and complete
+application return remain unverified. All 127 selected endpoint/archive checks
+pass on the recorded tree; full regression remains deferred. Historical run
+results below retain their original scopes.
+
 Work began on repository revision `d47f8bcabc907cbc7979b4246a08b8c7fc79578a`.
 The OT-715 `c37d8b3` reference is historical and was not used to replace the
 current code. No supplied binary, C, bulk excerpts, private resources, runtime
@@ -94,11 +101,11 @@ continuations below describe those earlier batches.
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
 | M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice;116 retains it for3000Q without a trap. Inserted-card124 continues6000Q without a Trap with native standby wallpaper/date/time/soft-key output (BUDGET_EXHAUSTED2).125 joins the active family28 key callback and return. Fresh-storage boot acceptance remains unverified. |
-| M5 | PARTIAL | Physical SELECT admission/release executes through native IRQ2, scanner, message/client routing and standby callback.125 stops during subsequent screen construction on the FFFF child-index read at03E10508/033D0D38. Interactive menus and directional navigation remain unverified. |
-| M6 / G2 | NOT_RUN | Gameplay, complete animation/application return and the second full regression gate remain unverified; full regression deferred. |
+| M5 | PARTIAL | Native126 opens the icon menu; paired127 proves Right/Down selection changes and C/back returning to standby.128 admits Games into its original initializer. Full repeat/another-press/application-return acceptance remains unverified; no fresh-storage boot claim. |
+| M6 / G2 | PARTIAL / DEFERRED | Games request(4,17) enters native AFB39E/storage enumeration. Installed-title/VM execution and gameplay/return remain unverified. G2 is not run at the user's request. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
-| M8 | PARTIAL | Version-2 diagnostic state covers pending NOR/serial/power, contacts, stored configuration and tagged 16/18-bit LCD GRAM with pending pixel pairs; reset retains committed deltas. Native no-admitted-source cold OFF passes. Active UI and ordinary power-key shutdown remain unverified. |
-| M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states. Native120 passes the former nested frame stop and reaches113 commands and14 read file IDs through original routines and native IRQ/timer services. Full handset readiness/Home, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |
+| M8 | PARTIAL | Version-2 state covers pending devices, contacts and tagged LCD GRAM; native126/127/129 resume active menu/initializer checkpoints. Reset retains committed NOR and the no-admitted-source cold OFF route passes. Windowed active-state lifecycle and ordinary power-key shutdown remain unverified. |
+| M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states;113 native commands/14 read file IDs precede the saved standby/menu route. Full telephony, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## General service availability

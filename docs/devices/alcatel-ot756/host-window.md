@@ -13,8 +13,10 @@ Native key/menu acceptance remains separate from that display result.
 The later [native keypad implementation](native-keypad.md) proves headless
 public SELECT press/release through IRQ2 and the standby callback. The same
 physical-contact API is used by this window; live window/menu acceptance is
-still unverified. Subsequent screen construction stops on a native child-index
-read before menu output.
+still unverified. The [menu leaf input](menu-leaf-type.md) subsequently passes
+the child-index read: headless126 opens the native icon menu and127 navigates
+and returns to standby using the same public contacts. Live window acceptance
+remains separate.
 
 ## Layout and controls
 

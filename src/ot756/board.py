@@ -7,7 +7,7 @@ from collections import deque
 from phoneemu.errors import Trap
 from .firmware import IMAGE_SHA256
 from .external_port import ExternalPort
-from . import external_port_completion
+from . import external_port_completion, ui_leaf_type
 from . import a800_serial
 from .channel_config import ChannelConfig
 from . import channel_parameters
@@ -232,6 +232,8 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if ui_leaf_type.handles(address):
+            return ui_leaf_type.read(self.machine, address, width)
         if address in (0x060028A8, 0x060028AC) and type(self.interrupts) is InterruptController:
             return self.interrupts.read(address, width)
         if aux_owns(self.machine,address):

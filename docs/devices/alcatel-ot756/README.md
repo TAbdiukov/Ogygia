@@ -2,6 +2,13 @@
 
 ## Status and scope
 
+The current [native menu route](menu-leaf-type.md) opens the original icon
+menu with physical OK, navigates with Right/Down and returns to standby with
+C/back. Games selection enters its original initializer; gameplay and complete
+application return remain unverified. All 127 selected endpoint/archive checks
+pass. Full regression and fresh-storage full-boot validation remain deferred.
+Earlier run-specific results below retain their original scopes.
+
 The [virtual battery](battery.md) now reaches an original native report of
 **100% with normal voltage status** in saved-reset continuation097. Sampling,
 calibration, filtering and output stores execute as instructions. Boot work

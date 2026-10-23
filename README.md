@@ -17,7 +17,7 @@ mixer and expose their implemented native AT channel through shared endpoints.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original reset/relocation, native startup and No-SIM LCD output, task dispatch and scoped native IRQ/wake/resume; host keypad/numpad and reset-based test SIM insertion, with native ATR and card-file access | Incomplete port with documented virtual/HLE policies; explicit `--machine alcatel-ot756`; full SIM initialization, Home, native interactive input, gameplay and settings persistence unverified |
+| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original reset/relocation, native startup/No-SIM and standby LCD output, task dispatch/IRQ, physical keypad menu opening/navigation/back, and reset-based test SIM insertion with native ATR/card-file access | Incomplete port with documented virtual/HLE policies; explicit `--machine alcatel-ot756`; saved-reset route, fresh-storage full boot/gameplay/settings persistence unverified |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and [OT current status](OT715_STATUS.md) distinguish supported routes,
@@ -40,7 +40,7 @@ LG's loader. `--machine lg-w5200` or `--machine alcatel-ot715` selects explicitl
 Filenames and extensions do not select a device. Model/profile selectors must
 agree. The exact supported OT-756 image requires explicit `--machine alcatel-ot756`;
 omit `--headless` for its [keypad window](docs/devices/alcatel-ot756/host-window.md),
-whose native key admission remains unverified. Selecting it as another device fails. The local SIM is
+whose physical-contact API has [native menu evidence](docs/devices/alcatel-ot756/menu-leaf-type.md). Selecting it as another device fails. The local SIM is
 absent by default for LG/OT-715; `--sim` inserts it before boot.
 
 The [OT-756 guide](docs/devices/alcatel-ot756/README.md) provides the explicit
