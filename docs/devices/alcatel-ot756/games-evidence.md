@@ -4,7 +4,8 @@
 bundled **GulosTale**, GameLoft version **1.7.0**, as an original ROM resource.
 This finding comes from a valid JAR, its manifest, executable Java classfiles
 and the linked native resource metadata; it is not inferred from a MIDP string
-or another handset's game catalogue. **Game-specific execution: UNVERIFIED.**
+or another handset's game catalogue. **Native game initialization/thread execution
+is observed; game rendering, gameplay and exit remain UNVERIFIED.**
 Native136 displays GulosTale in the original Java catalogue. Paired native138
 physically selects that row as application ID1 and reaches the original Java
 Powered display, while its no-input control remains on the catalogue. Native
@@ -171,3 +172,31 @@ results are local ignored evidence at
 `artifacts/devices/alcatel-ot756/games-presence/gulos-metadata.json`.
 This documentation-only addition changes no production code, tests, dependencies
 or packaging and does not extend execution coverage of the full regression gate.
+
+## Native147 game thread and selected-controller blocker
+
+**CONFIRMED — native saved-state continuation:** native145 advances the
+original RMS/property initialization. In147, a new actual thread `030C030C`
+has saved frame `00030F44`, method `03128D64`, code `03127D60` and IP
+`03127D9D`. Original class/method consumers identify `a.run()V`,95 bytes,
+with the saved IP at offset61 after its genuine `Thread.sleep` call at58.
+This is execution beyond allocating a thread or publishing its entry.
+
+The next original loop tests `isShown` at74. Its shown branch calls
+`GameCanvas.getGraphics` at82, `a.a(Graphics)` at85 and `flushGraphics` at89,
+then loops. These are future frame-evidence anchors, not observed rendering.
+The display-transition thread is still executing `notifyDisplayableChanged`.
+No playable frame, causal game input or clean game exit is claimed.
+
+147 ends **FAIL1**, Q290976,160316868 instruction entries and10225 IRQs,
+at original `000164B4`: a unary `C0` on the second controller descriptor was
+incorrectly parsed as an ADC command. The [routing fix](serial-evidence.md#full-battery-routing-and-native147-blocker)
+passes focused controlled checks; native replay from healthy147p16 remains
+**NOT_RUN** at the user's requested stopping point. Full regression is deferred.
+
+Ignored `hle-investigation/native147-semantic-audit/closed-vm-p0-p16-proof.json`
+SHA-256 is `f310d56fcc73f4ee8d2266ba50001fa8d0b777fd116ecd47ce90e3ebbd22be7d`.
+The run manifest SHA-256 is
+`1f57161f84a40220c9415febb6adf74a5c97cf833c23df6b5e4cad162eeca4e0`.
+The original `a.run` code SHA-256 is
+`59c260b50e84032e4f54568d7dca1fa9e23b7bde7360a760109b21684fae2708`.

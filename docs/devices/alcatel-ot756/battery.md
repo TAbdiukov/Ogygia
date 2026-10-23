@@ -62,6 +62,9 @@ completed samples and a bounded transaction journal. Existing configured
 E0/B4/B2 inputs and the explicit F0 unavailable response share this transport.
 Unknown commands, unsupported channels, malformed widths and conflicting
 transaction owners fail diagnostically before the requested exchange starts.
+The [second native descriptor](serial-evidence.md#full-battery-routing-and-native147-blocker)
+uses the shared controller's opaque transmit service; its bytes are not ADC
+commands. Slot1 command widths and battery samples remain unchanged.
 
 The state identity includes both battery policies and the profile flag. A
 current full-battery state cannot silently become the historical policy or

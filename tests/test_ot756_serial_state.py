@@ -8,6 +8,7 @@ import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot756.machine import OT756Machine
+from ot756.profile import OT756Profile
 from ot756.serial_fifo import BASE, DESCRIPTOR, ROUTINE_RAW, ROUTINE_SIZE, ROUTINE_START
 from phoneemu.errors import Trap
 from phoneemu.savestates import export_context, load_state, save_state
@@ -25,7 +26,9 @@ def at(machine, pc):
 @pytest.fixture
 def pending_transport(firmware, tmp_path):
     """Manually arrange the proven native TX frame, then use real endpoint writes."""
-    machine = OT756Machine(firmware, output=tmp_path / 'session', fresh=True, read_only=True)
+    # This legacy token fixture deliberately excludes the separate ADC endpoint.
+    machine = OT756Machine(firmware, OT756Profile(virtual_full_battery=False),
+                           output=tmp_path / 'session', fresh=True, read_only=True)
     machine.remap()
     machine.memory.write_code(ROUTINE_START,
         machine.firmware.data[ROUTINE_RAW:ROUTINE_RAW + ROUTINE_SIZE])
@@ -180,7 +183,9 @@ def test_malformed_pending_tx_archive_rejects_before_live_effects(pending_transp
         for name, data in members.items():
             archive.writestr(name, data)
     before = live_state(machine)
-    with pytest.raises(ValueError, match='serial FIFO'):
+    expected = ('Foreign OT756 ADC transport machine' if corruption == 'foreign-owner'
+                else 'serial FIFO')
+    with pytest.raises(ValueError, match=expected):
         load_state(machine, bad)
     assert live_state(machine) == before and not machine.flash.path.exists()
 

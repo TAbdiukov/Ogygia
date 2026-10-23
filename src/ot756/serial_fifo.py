@@ -118,7 +118,7 @@ class SerialFIFO:
                 and record[14] == 7
                 and int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little') == selected)
 
-    def _context(self, address, width, operation):
+    def _context(self, address, width, operation, *, adc_cleanup=False):
         context = self.machine.context()
         pc = context['pc']
         sites = READ_SITES if operation == 'read' else WRITE_SITES
@@ -155,16 +155,116 @@ class SerialFIFO:
         # reset at16504. Retain the independently captured owner across that
         # native store; other transmit accesses still require descriptor[0]=SP.
         expected_stack = 0 if pc == 0x16504 else sp
-        if (pc == 0x16504 and (self.owner is None or self.owner['sp'] != sp)
+        if (pc == 0x16504 and (self.owner is None and not adc_cleanup
+                             or self.owner is not None and self.owner['sp'] != sp)
                 or not self._descriptor_valid(sp, selected, (expected_stack,))):
             self._fail('unsupported descriptor control/flags/callbacks or active transaction')
         if self.owner is not None and self.owner['sp'] != sp:
             self._fail('foreign native transaction stack')
         return context
 
+
+    def _full_battery_wire(self):
+        """Cheap shared-wire invariant; quiet epochs do not scan journals."""
+        from .serial_adc import SerialAdc
+        adc = getattr(self, 'adc', None)
+        if (type(adc) is not SerialAdc or adc.machine is not self.machine
+                or adc.transport is not self
+                or adc.phase not in ('idle', 'queue', 'busy', 'complete', 'error')
+                or self.phase not in ('uninitialized', 'idle', 'queue', 'busy', 'complete')):
+            raise ValueError('Invalid full-battery shared-wire endpoint/phase')
+        generic = (self.owner is not None or self.pending is not None
+            or self.tx_queue or self.rx_tokens
+            or self.phase in ('queue', 'busy', 'complete'))
+        if generic:
+            pin = self.machine.board.configuration.get(0x06008020)
+            allowed = (3, 0x8003) if self.phase == 'complete' else (0x8003,)
+            if (self.initialized is not True or type(self.owner) is not dict
+                    or adc.phase != 'idle'
+                    or type(pin) is not int or pin not in allowed
+                    or any(endpoint.active for endpoint in
+                           (self.receive_error, self.material_reply, self.query_reply))):
+                raise ValueError('Invalid shared ADC/slot-two wire ownership or chip select')
+        return adc
+
+    def _adc_route(self, address, width, operation):
+        """Select the native second CS lane without interpreting its bytes.
+
+        Active generic ownership wins through the final controller reset, even
+        after its native callback deasserts CS. The independent ADC conversion
+        may continue, but the two endpoints cannot own the wire together.
+        """
+        if not getattr(getattr(self.machine, 'profile', None), 'virtual_full_battery', False):
+            return None
+        from .serial_adc import SerialAdc
+        adc = getattr(self, 'adc', None)
+        if type(adc) is not SerialAdc or adc.machine is not self.machine or adc.transport is not self:
+            self._fail('full-battery SPI endpoint ownership changed')
+        try:
+            adc.validate_state()
+            self._full_battery_wire()
+        except ValueError as error:
+            self._fail(str(error))
+        if any(endpoint.active for endpoint in
+                (self.receive_error, self.material_reply, self.query_reply)):
+            self._fail('another serial endpoint owns the shared wire')
+        pc = self.machine.context()['pc']
+        generic = self.owner is not None
+        # The original copied TX routine retains its actual selection in R4.
+        # Validate all of that routine's accesses before choosing either lane,
+        # so a changed selection cannot fall back into ADC command semantics.
+        native_tx = ROUTINE_START <= pc < ROUTINE_START + ROUTINE_SIZE
+        pin = self.machine.board.configuration.get(0x06008020)
+        slot_two_asserted = type(pin) is int and bool(pin & 0x8000)
+        if generic or native_tx or slot_two_asserted:
+            adc_cleanup = (pc == 0x16504 and self.owner is None
+                and self.machine.cpu.reg(4) == DESCRIPTOR
+                and adc.phase in ('complete', 'error') and adc.pending is not None)
+            self._context(address, width, operation, adc_cleanup=adc_cleanup)
+            selected = self.machine.cpu.reg(4)
+            if slot_two_asserted and (pin != 0x8003 or selected != DESCRIPTOR + 0x10):
+                self._fail('asserted slot-two chip select conflicts with native selection')
+            if generic and selected != DESCRIPTOR + 0x10:
+                self._fail('active slot-two transport lost its native selection')
+            if selected == DESCRIPTOR + 0x10:
+                if adc.phase != 'idle':
+                    self._fail('ADC and slot-two transport overlap on the shared wire')
+                lease = self.machine.device_transaction
+                if (self.machine.pending is not None or lease is not None and not
+                        (operation == 'write' and type(lease) is tuple and len(lease) == 3
+                         and lease[0] is self.machine.board
+                         and type(lease[1]) is int and type(lease[2]) is int
+                         and lease[1:] == (address, address + width))):
+                    self._fail('foreign pending work or architectural device transaction')
+                # Original B2BC10 asserts8003 before queue/data/status; B2BC08
+                # deasserts3 before16504. This is a virtual device-select
+                # contract, not an inferred peripheral response or identity.
+                expected = 3 if pc == 0x16504 else 0x8003
+                if self.machine.board.configuration.get(0x06008020) != expected:
+                    self._fail('slot-two native chip select is not in its required state')
+                return None
+        return adc
+
+    def _recover_full_battery_initialization(self):
+        """Recover only a real prior common reset at a validated queue store.
+
+        Older full-ADC archives retained their controller0200 cleanups only in
+        the ADC journal. No restore-time defaults or guest memory are changed.
+        """
+        adc = getattr(self, 'adc', None)
+        return (getattr(getattr(self.machine, 'profile', None), 'virtual_full_battery', False)
+            and self.phase == 'uninitialized' and self.initialized is False
+            and self.owner is None and self.pending is None and not self.tx_queue
+            and not self.rx_tokens and not self.history
+            and self.transfer_count == self.total_bytes == self.cancelled_transfers == 0
+            and adc is not None and adc.phase == 'idle' and adc.calls > 0
+            and adc.history and adc.history[-1]['cleanup_ticks'] <= self.elapsed_ticks
+            and adc.history[-1]['cleanup_epoch'] <= self.epochs)
+
     def read(self, address, width):
-        if getattr(self.machine.profile, 'virtual_full_battery', False):
-            return self.adc.read(address, width)
+        adc = self._adc_route(address, width, 'read')
+        if adc is not None:
+            return adc.read(address, width)
         query = self._query()
         if query.owns_site(address):
             return query.read(address,width)
@@ -191,8 +291,15 @@ class SerialFIFO:
         return 0
 
     def write(self, address, width, value):
-        if getattr(self.machine.profile, 'virtual_full_battery', False):
-            return self.adc.write(address, width, value)
+        adc = self._adc_route(address, width, 'write')
+        if adc is not None:
+            result = adc.write(address, width, value)
+            if address == BASE and value == 0x200:
+                # This is the same physical controller reset for both native
+                # descriptors. Conversion state remains owned by the ADC.
+                self.initialized = True
+                self.phase = 'idle'
+            return result
         query = self._query()
         if query.owns_site(address):
             return query.write(address,width,value)
@@ -230,7 +337,9 @@ class SerialFIFO:
                 self.rx_tokens.clear()
                 self.pending = self.owner = None
                 return
-            if not self.initialized:
+            recover = (not self.initialized and pc == 0x16480
+                       and self._recover_full_battery_initialization())
+            if not self.initialized and not recover:
                 self._fail('transfer before original startup initialization')
             if pc == 0x16480:
                 if value != 0 or self.pending is not None or self.tx_queue:
@@ -240,6 +349,9 @@ class SerialFIFO:
                 count = int.from_bytes(self.machine.read(sp+8, 4), 'little')
                 if not self._ram(source, count):
                     self._fail('transmit buffer outside bounded ordinary RAM')
+                # Source/frame/count and the entire route were checked before
+                # publishing either recovered initialization or a new owner.
+                self.initialized = True
                 self.owner = dict(sp=sp, source=source, count=count)
                 self.phase = 'queue'
                 return
@@ -275,6 +387,13 @@ class SerialFIFO:
             adc = getattr(self, 'adc', None)
             if type(adc) is not SerialAdc or adc.machine is not self.machine or adc.transport is not self:
                 self._fail('full-battery SPI endpoint ownership changed')
+        if adc is not None:
+            try:
+                self._full_battery_wire()
+                if self.owner is not None:
+                    self.validate_state()
+            except ValueError as error:
+                self._fail(str(error))
         has_pending = (self.pending is not None or self.receive_error.pending is not None
                        or reply.pending is not None or query.pending is not None
                        or adc is not None and adc.phase == 'busy')
@@ -287,7 +406,6 @@ class SerialFIFO:
         query.observe_epoch()
         if adc is not None:
             adc.observe_epoch()
-            return
         if self.pending is None:
             return
         self.pending['remaining_ticks'] = max(0, self.pending['remaining_ticks'] - ticks)
@@ -405,6 +523,11 @@ class SerialFIFO:
                     or self.owner['sp'] != self.history[-1]['sp']
                     or self.owner['source'] != self.history[-1]['source'])):
             raise ValueError('Invalid OT756 serial FIFO completion/history totals')
+        if getattr(getattr(self.machine, 'profile', None), 'virtual_full_battery', False):
+            self._full_battery_wire()
+            if (self.owner is not None
+                    and self.machine.u32(DESCRIPTOR+0x20) != DESCRIPTOR+0x10):
+                raise ValueError('Full-battery generic wire does not own slot two')
         if self.receive_error.machine is not self.machine or self.receive_error.transport is not self:
             raise ValueError('Invalid OT756 E0 serial error transport ownership')
         self.receive_error.validate_state()

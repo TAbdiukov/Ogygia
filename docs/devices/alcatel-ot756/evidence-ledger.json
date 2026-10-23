@@ -2083,6 +2083,23 @@
       "source": "performance.md; hle-investigation/vm-property-profile-148-2026-10-23/cost-analysis.json",
       "runtime_context": "Normal145p20 replacement load,100Q/95442 instruction entries/3IRQs, budget2/errors[], stable2d19f3d8/DLL09c9; run5.232 profiled hostseconds versus30.966 wholetool includingload; code/MMIO/memory callbacks and ordinaryepoch/read validation measured; NORreads0.088s and no persistence in interval",
       "limitations": "Concurrent phase-specific profile and overlapping cumulative costs, not native FPS, clock calibration, A/B speed comparison or new execution acceptance. No additional optimization or test pass follows"
+    },
+    {
+      "claim": "Native GulosTale application thread reaches original a.run Thread.sleep before a selected-controller routing trap",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_SAVED_RESET_CONTINUATION; ORIGINAL_CLASSFILE_AND_CLOSED_ARCHIVE_AUDIT",
+      "source": "games-evidence.md; hle-investigation/native147-semantic-audit/closed-vm-p0-p16-proof.json",
+      "runtime_context": "147p15/p16 actual thread030C030C/frame30F44/method03128D64/code03127D60/IP03127D9D joins original a.run+61 after sleep+58; native147 FAIL1 at164B4/Q290976/160316868 entries/10225 IRQs; unchanged2d19f3d8/DLL09c9",
+      "limitations": "No original game render/flush loop, causal gameplay or exit observed. Full runtime JAR-byte identity remains unjoined; native replay149 is NOT_RUN at user build-and-stop request"
+    },
+    {
+      "claim": "Full-battery dispatcher separates original selected slot2 opaque transmit work from slot1 ADC framing",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE147_FAILURE_CONTEXT; CONTROLLED_ORIGINAL_ROUTINES_AND_STATE_TESTS",
+      "source": "serial-evidence.md; hle-investigation/native147-semantic-audit/slot2-spi-blocker-proof.json; artifacts/shared/ot756-port/spi-slot2-focused-20261023-057-r3.json; artifacts/shared/ot756-port/spi-slot2-state-repair-20261023-057-r4.json",
+      "runtime_context": "Original164B4 slot2/descriptor03168324/count1/C0; B27828 counted write has no reply consumer; B2BC10/B2BC08 assert8003/deassert3 at06008020. R5SerialFIFO8ebf6072. Six-file repair165PASS/1 stale diagnostic FAIL; final affected13statecases PASS0fail/error/skip on58391a9c, only expected diagnostic changed from aa6f5a4c",
+      "virtual_policy": "Existing capacity7/later-device-epoch completion and discard tokens; preserve native descriptor/code/frame/CS ownership and strict ADC widths; old pristine parent initialization recovered only at actual validated queue from completed ADC cleanup; no load-time guest repair/events",
+      "limitations": "Physical slot2 peripheral/byte meanings UNKNOWN; no audio/response packet or Boolean HLE result supplied. State schema/policies unchanged; semantic join before replacement return, not a new pre-memory fence. Native post-fix replay and full regression NOT_RUN/deferred"
     }
   ]
 }

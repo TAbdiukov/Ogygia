@@ -1,5 +1,68 @@
 # OT-756 serial transmit-completion evidence
 
+## Full-battery routing and native147 blocker
+
+**CONFIRMED — binary and native saved-state execution:** native147 reaches
+original copied `000164B4` with channel2, descriptor `03168324`, count1 and
+byte `C0`. Original `B27828` sends the changed byte through `B6B03C` without
+consuming a peripheral reply. Callbacks `B2BC10`/`B2BC08` assert
+`06008020=8003` and deassert it to3. This is a distinct selected lane on the
+shared controller. The last healthy checkpoint is147p16,53 opportunities
+before the trap.
+
+The previous full-battery dispatcher interpreted every transfer as an ADC
+command. The fix routes the actual second descriptor to the existing counted,
+discard-only transport. Slot1 `C0` still requires its payload. Slot2 bytes
+remain opaque; their meaning and physical peripheral remain **UNKNOWN**.
+No audio, response packet or Boolean function result is synthesized.
+
+**Virtual policy:** existing seven-byte capacity and later device-epoch
+completion apply. Native instructions own queueing, polling, chunking, cleanup
+and return. Descriptor/frame/copied-code identity, CS and transaction ownership
+remain checked. The active owner survives native CS deassertion through final
+reset. ADC conversion progresses independently; simultaneous wire owners reject.
+Quiet ADC epochs avoid scanning historical transaction journals.
+
+Real common `0200` reset initializes both controller views. Older full-ADC
+archives retain their original parent metadata on load. Only an actual
+validated queue store may recover a pristine uninitialized parent from proved
+completed ADC cleanup history. No load-time command, guest write, event or time
+advance is supplied. State fields, adapter version and policy identities are
+unchanged. Semantic wire/CS validation precedes returning a replacement; it is
+not a new pre-memory validation fence.
+
+Focused checks use external `OT756_FIRMWARE`, `python -m pytest -p no:faulthandler`
+and these six files: `tests/test_ot756_spi_slot2.py`, `test_ot756_serial_adc.py`,
+`test_ot756_serial_two_descriptors.py`, `test_ot756_serial_fifo.py`,
+`test_ot756_serial_state.py`, `test_ot756_battery_state.py`.
+
+| Report under `artifacts/shared/ot756-port/` | Result |
+| --- | --- |
+| `spi-slot2-focused-20261023-057` | 55PASS/35FAIL/76ERROR/0SKIP; caught an invalid dormant-endpoint lease check and old fixtures using the battery-enabled default |
+| `spi-slot2-smoke-20261023-057-r2` | 7PASS/0FAIL/0ERROR/0SKIP after source and explicit historical-profile repairs |
+| `spi-slot2-focused-20261023-057-r3` | 165PASS/1FAIL/0ERROR/0SKIP; only the earlier foreign-owner diagnostic differed from the old expectation |
+| `spi-slot2-state-repair-20261023-057-r4` | All13 affected state cases PASS/0FAIL/0ERROR/0SKIP after correcting that exact expectation |
+
+The30 new controlled cases cover native transfers, pending/complete/cleanup
+save/load, independent deadlines, old queue recovery and conflicting owners.
+Two historical fixtures now explicitly select `virtual_full_battery=False`;
+their data/state assertions remain. Both fixture failures were independently
+reproduced with the preceding SerialFIFO implementation.
+
+The final affected-check fingerprint is
+`58391a9ceed53fc0331452193f029567fcd7688b74d284dcd51776a6677eb209`;
+the six-file run is `aa6f5a4c23d826d4bd6fc10b3ae8d14ee31d547f5e7c531c5a9dc2870d3306f2`.
+Only the affected test's expected diagnostic differs. SerialFIFO SHA-256 is
+`8ebf60723570bfdd873674a62ff9437a2d16131b357ecd616c71b77ae67e44ec`.
+These checks are not boot/game acceptance or a full regression. Native replay149
+is **NOT_RUN** at the user's requested stopping point; the last native game run
+remains FAIL147. Full regression stays deferred.
+
+Ignored `hle-investigation/native147-semantic-audit/slot2-spi-blocker-proof.json`
+has SHA-256 `490dd1fce63f2b2db0dbccfe18c2992c636dbfcfef93dee269a9206df1e98ab9`.
+It retains original instruction spans, registers, descriptor/bytes and source
+archive identity.
+
 This endpoint concerns the supported external 16 MiB image, SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
 It models a bounded transmit FIFO, discard-only completion tokens and the finite

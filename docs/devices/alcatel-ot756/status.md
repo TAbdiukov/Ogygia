@@ -6,6 +6,13 @@ normal initializer/caller return, new LCD writes and10000 further opportunities
 with visible Home. Its diagnostic whole-run status is STOPPED0; other
 milestones and full regression retain their separate scopes below.
 
+The later [native147 game thread](games-evidence.md#native147-game-thread-and-selected-controller-blocker)
+reaches the genuine `a.run` sleep. Its next selected-controller transfer
+exposes an ADC routing error. The [SPI fix and focused repairs](serial-evidence.md#full-battery-routing-and-native147-blocker)
+are validated in controlled tests; native replay149 and menu-readiness150
+remain NOT_RUN at the user's requested build-and-stop boundary. No gameplay
+or settings-persistence acceptance follows.
+
 The current [native menu route](menu-leaf-type.md) opens the icon menu with
 physical OK, navigates with Right/Down and returns to standby with C/back.
 Native136 renders the original Java catalogue with GulosTale visible. Paired
@@ -120,8 +127,8 @@ continuations below describe those earlier batches.
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
 | M4 | PASS under documented virtual policies | No-SIM114/116 remains its own partial criterion. Uninterrupted fresh144 starts from original NOR/pristine test SIM, observes original Home initializer normal path and actual caller return atQ129177, coherent active Home,53248 later native pixel writes and final visible Home after10000 further opportunities. Q139178/36493302 instruction entries/5482 IRQs; specific hostSTOPPED0/no errors, stable2d19f3d8. Earlier resumed140/142 scopes remain explicit. |
-| M5 | PARTIAL | Native126 opens the icon menu; paired127 proves Right/Down selection changes and C/back returning to standby.128 admits Games into its original initializer. Full repeat/another-press/application-return acceptance remains unverified; no fresh-storage boot claim. |
-| M6 / G2 | PARTIAL / DEFERRED | Native136 displays the Java catalogue; paired138 physically selects ID1/GulosTale and reaches Java Powered while its equal-budget control stays on the catalogue.141/143 identify native GulosTale constructor/startApp VM frames and sequential saved-data initialization;143 endsQ254923 without a trap (20000-opportunity budget2), stable2d19f3d8, with Loading visible. Runtime package-byte identity, game frames, gameplay and return remain unverified. G2 is not run at the user's request. |
+| M5 | PARTIAL | Native126 opens the icon menu; paired127 proves Right/Down selection changes and C/back. Fresh-lineage146 admits Select press/release but safely omits further navigation while native Home cleanup waits. Repeat, another press and application return remain unverified; menu-readiness150 is NOT_RUN. |
+| M6 / G2 | PARTIAL / DEFERRED | Native136/paired138 identify and select GulosTale;141/143 execute constructor/startApp;147 reaches the actual a.run thread and genuine sleep.147 then FAILS on a slot2 C0 transfer misrouted to ADC. The dispatcher repair passes controlled focused checks; post-fix native replay149 is NOT_RUN at the user build-and-stop boundary. Game frames, gameplay and return remain unverified; full G2 is deferred. |
 | M7 | NOT_RUN | [Original settings route and required durable acceptance](settings-evidence.md): proposed My Settings -> Display -> Zoom, selector6083; physical setting change, matched native NOR commit and a separate NOR-only cold restart remain unexecuted. Native035 boot-metadata and028 host delta-reopen evidence do not establish settings persistence. |
 | M8 | PARTIAL | Version-2 state covers pending devices, contacts and tagged LCD GRAM; native126/127/129 resume active menu/initializer checkpoints. Reset retains committed NOR and the no-admitted-source cold OFF route passes. Windowed active-state lifecycle and ordinary power-key shutdown remain unverified. |
 | M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states;113 native commands/14 read file IDs precede the saved standby/menu route. Full telephony, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |

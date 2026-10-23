@@ -25,7 +25,8 @@ class SerialMachine:
         self.main = bytearray(0x3CEBB8)
         self.low[ROUTINE_START:ROUTINE_START+ROUTINE_SIZE] = routine
         self.board = SimpleNamespace(machine=self, requested_clock_mask=0x10)
-        self.profile = OT756Profile()  # Dormant new material-input endpoint.
+        # This synthetic fixture exercises the historical discard-only FIFO.
+        self.profile = OT756Profile(virtual_full_battery=False)
         self.device_transaction = None
         self.instruction_entries = 0
         self.flash = None
