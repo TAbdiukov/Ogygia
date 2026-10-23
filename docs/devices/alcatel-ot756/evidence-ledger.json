@@ -2016,6 +2016,56 @@
       "runtime_context": "Both legs normally load exact136p20 archive86c203958dac1f8087618a7162bc124dada59058cca64b4479e10fabd871cf16/sidecard7f455fb8a71bf4922c860558278ddd61e4d5600076629347bf2daa9921aa844 without reset or presence change. Input uses public physical Up/Select contacts and native1680/1684 routing. Before Select atQ205691, a passive original-code-backed proof joins actual activeGUI63/context/view, native list[1,2], selection0 and installedID1. By inputp6/Q207923 the actual active header is46001103, identifier70(decimal); final original native GRAM shows Java Powered. Control retains activeGUI63/selection1/catalogue. Both complete10000 ordinary opportunities toQ214923/ticks6877536, recorded rawBUDGET2/noTrap/finalizationerrors. Input has94365065 instruction entries/7848 IRQs; control91796145/7844, so equal requested work and device epochs are not native execution equivalence. Stable source/testFP524ec7496130265a9f24ee5a7f006507cf9c904d1621362c7fe1bd4b31d14ec9 and loaded DLL09c9072133c811880cf77b8239d917430fff618e5a6c260a507b39978faf8b38. Input manifestc886e6ed2ae7fc1b12ccf6c9a70e15b55fdc1d6381a8a139decdb64898a30df9/PNGc2e31c4e2137949b06a058455565ddece62261c845cd6ec79a85686b7bbd583b; control manifesta0684a235ce2441ee8308d4d1fb98a6a1dda060db31c339dff3a2ab3fa53f4a0/PNG10841b19fb6af6c02f51d04f0a9ff5739af56e61fc9d45d4494d8b8a9299f412. Independent42-checkpoint ZIP CRC/all46blob hashes/sideCPU/save-work auditf4cc3030d9264c9abacf6bd4ec6c10ae58b7891bdefee89a336fa0793ca1bb12.",
       "virtual_policy": "Existing host physical-contact layering, IRQ2 latch/read-consumption and logical GRAM projection only. No guest GUI event, register, flag, callback, clock, latency or Java result supplied.",
       "limitations": "SelectionID1 and a Java Powered screen do not identify a completed Java method, bundled-ROM JAD/JAR byte identity, MIDlet startApp, game rendering, gameplay or cleanup. Native instruction/IRQ counts differ; no throughput/FPS/equivalence claim. Other installed-title names and payloads omitted. Saved-state continuation is distinct from later fresh-original-storage acceptance; full regression remains deferred."
+    },
+    {
+      "claim": "Fresh original reset passes startup contact release before keypad source wiring and continues to native drawing",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_FRESH_RESET_WITH_VIRTUAL_BOARD_POLICIES",
+      "source": "native-keypad.md; fresh-original-sim-reset-140/run-manifest.json; hle-investigation/fresh140-final-audit-2026-10-23/audit.json",
+      "runtime_context": "Original PC0/CPSRD3, original NOR baseline and pristine inserted test SIM; no archive/prior storage; native admission releases startup contact; STOPPED0 at Q129046, no trap/finalization errors, stable2d19f3d8",
+      "virtual_policy": "Existing reset/remap, startup contact, timer, mailbox, test-card and battery policies; source2 default-slot recognition remains unready and does not arm or replay an IRQ",
+      "limitations": "Identifier28 is only a host observation stop; camera startup LCD remains at original pixel-transform PC1019C. Visual Home, fresh-reset menu/game route and native settings durability remain unverified"
+    },
+    {
+      "claim": "Cold-start lineage reaches visible native Home after a normal checkpoint continuation",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_SAVED_FRESH_RESET_CONTINUATION; CLOSED_NATIVE_LCD_BACKING",
+      "source": "native-keypad.md; fresh-sim-no-input-resume-142/run-manifest.json; hle-investigation/fresh142-checkpoint-audit-2026-10-23/display-transition-summary.json",
+      "runtime_context": "Exact fresh140p13 normal load, no new contacts/reset/SIM selection; p1 camera then p4/p8/p13/final Home wallpaper/date/time/softkeys, header1c000b1c and advancing native LCD writes; Q149046/42476419 instruction entries/5790 IRQ entries, manifest budget2/no trap/errors, stable2d19f3d8",
+      "virtual_policy": "Existing virtual board/test-SIM and logical GRAM projection policies, no guest UI/PC/flags/results supplied",
+      "limitations": "Resumed cold-start lineage is not an uninterrupted fresh-reset acceptance. Physical panel wiring, fresh-lineage input/game and native settings durability remain unverified"
+    },
+    {
+      "claim": "Native VM frames identify GulosTale constructor and startApp execution with sequential class and saved-data initialization",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_SAVED_RESET_CONTINUATION; ORIGINAL_FRAME_METHOD_BYTECODE_CONSUMERS",
+      "source": "games-evidence.md; hle-investigation/native141-semantic-audit/vm-frame-proof.json; hle-investigation/native143-semantic-audit/closed-startapp-p0-p20-proof.json",
+      "runtime_context": "141 constructor new-a at offset84;143p5 startApp call a.E at offset47, later permission factory frames retired and RMS initializer advances; final143 Q254923/130369001 entries/9098 IRQs, original GC helper2B6F8, budget2/no trap/errors, stable2d19f3d8",
+      "limitations": "Quickened code requires semantic joins; published VMIP can be stale inside fast interpretation. Complete runtime JAR identity, original game-frame/render loop, playable input and cleanup/return are not established"
+    },
+    {
+      "claim": "Loading view progress bar is a native cyclic animation and does not measure completion",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; CLOSED_NATIVE_RUNTIME_CONTROLLER_STATE",
+      "source": "games-evidence.md; hle-investigation/native141-loading-controller/loading-controller-proof.json",
+      "runtime_context": "Original GUI71 initializer AFCCD8 and timer AFCD7C bind widget27 to context+102; context+104 cycles0 through5 while constructor/class work proceeds",
+      "limitations": "Bar movement is not a percentage, loader-completion proof, repeated ARM-PC progress proof or authorization to inject a permission response"
+    },
+    {
+      "claim": "Original ARM memcpy produces the later copied code containing low Thumb PC2B98E",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; NATIVE_FRESH_RESET_MEMORY_WRITE_OBSERVATION",
+      "source": "reset-evidence.md; hle-investigation/fresh140-final-audit-2026-10-23/native-late-copy-producer.json",
+      "runtime_context": "140 Q111821 actual STMHS atFF28 writes4B D1F92C00 to2B98C; preceding LDMHS/registers join source03FEAEE8 and original002cf9d1 bytes; passive observer preserves CPU/work",
+      "limitations": "One observed producer/store does not expand permissions, establish every copied byte or authorize a global physical alias or shutdown lifetime"
+    },
+    {
+      "claim": "Original OT756 display Zoom action has a bounded one-byte setting and native queued-write route suitable for later persistence validation",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; RESOURCE_RECORDS; CLOSED_NATIVE_RAM_MAPPING",
+      "source": "settings-evidence.md; hle-investigation/native-settings-route-2026-10-23/settings-route-proof.json",
+      "runtime_context": "Original menu93/95/102 and action83 dispatch E11428; selector6083 native default2, toggle1 or2 through E14EAC/B36050; three closed checkpoints join group6 baseE7 to record016A/kindFE",
+      "limitations": "Proposed physical route is NOT_RUN; visibility filters/current selection must be checked. Native getters can overlay pending queue writes. No setting mutation, matched NOR completion/retirement or separate NOR-only cold readback has been observed"
     }
   ]
 }

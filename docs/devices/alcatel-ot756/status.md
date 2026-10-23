@@ -6,10 +6,19 @@ Native136 renders the original Java catalogue with GulosTale visible. Paired
 native138 uses physical Up/Select to choose application ID1 and reaches the
 original Java Powered display; the equal-budget no-input control stays on the
 catalogue. This proves the native request and subsequent framework progress.
-ROM-package runtime identity, identified Java methods, game frames, gameplay
-and game return remain unverified. All 127 selected menu endpoint/archive checks
-pass on their recorded trees; the native observations add no test pass. Full
+Later141/143 identify natural `GulosTale` constructor and `startApp` VM frames;
+saved-data initialization continues behind the Loading display. ROM-package
+runtime byte identity, game frames, gameplay and game return remain unverified.
+All 127 selected menu endpoint/archive checks pass on their recorded trees;
+the native observations add no test pass. Full
 regression remains deferred. Historical results below retain their scopes.
+
+The [cold-start keypad correction](native-keypad.md#cold-reset-default-vector-is-uninstalled)
+passes155 focused checks and lets fresh140 pass the original admission release.
+Normal continuation142 of that pristine-storage reset lineage reaches visible
+native Home and retains it through its20000-opportunity budget without a trap.
+The intervening archive boundary remains explicit; uninterrupted cold-boot
+Home acceptance and fresh-lineage interactive input are separate.
 
 Work began on repository revision `d47f8bcabc907cbc7979b4246a08b8c7fc79578a`.
 The OT-715 `c37d8b3` reference is historical and was not used to replace the
@@ -104,10 +113,10 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice;116 retains it for3000Q without a trap. Inserted-card124 continues6000Q without a Trap with native standby wallpaper/date/time/soft-key output (BUDGET_EXHAUSTED2).125 joins the active family28 key callback and return. Fresh-storage boot acceptance remains unverified. |
+| M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice;116 retains it for3000Q without a trap.124/125 join visible Home and its active key callback/return on the earlier saved-reset route. Fresh140 with original NOR/pristine test SIM passes admission and113 commands; its normal continuation142 draws and retains visible Home, endingQ149046 without a trap (budget2). This checkpoint lineage is not an uninterrupted fresh-reset Home acceptance. |
 | M5 | PARTIAL | Native126 opens the icon menu; paired127 proves Right/Down selection changes and C/back returning to standby.128 admits Games into its original initializer. Full repeat/another-press/application-return acceptance remains unverified; no fresh-storage boot claim. |
-| M6 / G2 | PARTIAL / DEFERRED | Native136 displays the Java catalogue. Paired138 physically selects its ID1/GulosTale row, with active GUI63/selection0 proof before Select, then reaches GUI70 and the original Java Powered display; the no-input control stays onGUI63/catalogue. Both 10000-opportunity legs finish at Q214923 without a trap (budget2), stable524ec749. ROM-package runtime identity, identified Java methods, game frames, gameplay and return remain unverified. G2 is not run at the user's request. |
-| M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
+| M6 / G2 | PARTIAL / DEFERRED | Native136 displays the Java catalogue; paired138 physically selects ID1/GulosTale and reaches Java Powered while its equal-budget control stays on the catalogue.141/143 identify native GulosTale constructor/startApp VM frames and sequential saved-data initialization;143 endsQ254923 without a trap (20000-opportunity budget2), stable2d19f3d8, with Loading visible. Runtime package-byte identity, game frames, gameplay and return remain unverified. G2 is not run at the user's request. |
+| M7 | NOT_RUN | [Original settings route and required durable acceptance](settings-evidence.md): proposed My Settings -> Display -> Zoom, selector6083; physical setting change, matched native NOR commit and a separate NOR-only cold restart remain unexecuted. Native035 boot-metadata and028 host delta-reopen evidence do not establish settings persistence. |
 | M8 | PARTIAL | Version-2 state covers pending devices, contacts and tagged LCD GRAM; native126/127/129 resume active menu/initializer checkpoints. Reset retains committed NOR and the no-admitted-source cold OFF route passes. Windowed active-state lifecycle and ordinary power-key shutdown remain unverified. |
 | M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states;113 native commands/14 read file IDs precede the saved standby/menu route. Full telephony, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |

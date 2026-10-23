@@ -7,13 +7,22 @@ menu with physical OK, navigates with Right/Down and returns to standby with
 C/back. Native136 renders the Java catalogue with GulosTale visible. Paired
 native138 then uses physical Up/Select to choose application ID1 and reaches
 the original Java Powered display; its no-input control stays on the catalogue.
-The native launch request is observed. A runtime join to the bundled ROM
-package, identified Java methods, game frames, gameplay and game return remain
-unverified. Both legs finish their 10000-opportunity budgets without a trap;
-this adds no focused-test pass. All 127 selected menu endpoint/archive checks
-pass on their recorded trees. Full regression and fresh-storage full-boot
-validation remain deferred.
+The native launch request is observed. Later141/143 identify natural
+`GulosTale` constructor and `startApp` VM frames, progressing into native
+saved-data initialization while the LCD shows Loading. Runtime package-byte
+identity, game frames, gameplay and game return remain unverified. These
+bounded continuations exhaust their budgets without a firmware trap; they
+add no focused-test pass. All 127 selected menu endpoint/archive checks pass
+on their recorded trees. Full regression remains deferred.
 Earlier run-specific results below retain their original scopes.
+
+The [cold-start keypad correction](native-keypad.md#cold-reset-default-vector-is-uninstalled)
+passes155 focused checks. Fresh original reset140 then passes native admission
+and113 test-SIM commands; its normal saved-state continuation142 replaces the
+camera startup image with native Home wallpaper/date/time/softkeys, retained
+through20000 further opportunities without a trap. This is a cold-start
+lineage with a checkpoint boundary. It is not an uninterrupted fresh-reset
+Home acceptance run, nor fresh-lineage interactive-menu/game evidence.
 
 The [virtual battery](battery.md) now reaches an original native report of
 **100% with normal voltage status** in saved-reset continuation097. Sampling,

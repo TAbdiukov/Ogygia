@@ -108,6 +108,47 @@ identity are unchanged; there is no migration, new event or load-time arming.
 Physical acknowledgement and fresh-storage full-boot acceptance remain
 separate. Full regression remains deferred.
 
+**CONFIRMED — native fresh-reset run140 with virtual board policies:** the
+tested fix passes the earlier startup-release stop from actual PC zero/CPSR
+`D3`, with original NOR baseline, a pristine inserted test SIM and no loaded
+archive or prior storage. Native admission releases the initial contact;
+source 2 remains unarmed with no latch or held contact. Native card work
+completes113 commands and reads14 file IDs. The run stops at its predefined
+host observation boundary after129054 requested opportunities,129046 completed
+quanta,31882531 instruction entries and5165 IRQ entries, with no trap or
+finalization error. Its executable/test fingerprint remains `2d19f3d8...`.
+
+This is **STOPPED0**, not a full-boot pass. The active identifier28 invokes
+original initializer `03D91C31`, but the saved LCD still shows the camera
+startup image. Final PC `0001019C` is in the original ARM pixel transform;
+visual Home acceptance requires a subsequent capture. The ignored manifest
+`fresh-original-sim-reset-140/run-manifest.json` has SHA-256
+`4e0986ec04cbf58afe7c2fcb1a9d4dbac49bf03dcb8b50aa9a1d851e7823b86f`;
+final archive `progress-0013.ppst` has SHA-256
+`a25fa306f195b7deb9a72e3bee3abb956fca69ddb631b067578001d6795559c9`.
+This new reset lineage does not retroactively turn the earlier saved-state
+menu/game route into fresh-boot evidence.
+
+Normal no-input continuation142 loads that exact140p13 checkpoint and completes
+another20000 opportunities without a firmware trap or finalization error,
+endingQ149046/42476419 instruction entries/5790 IRQ entries. By142p4 the original
+LCD output shows Home wallpaper, date/time and softkeys instead of the camera
+image.142p8/p13/final retain the same visible Home; native pixel writes advance
+after the first Home capture. All observations use ordinary saved backing,
+not a reconstructed surface or a host-painted screen. SIM113 commands/14 file
+IDs remain intact; native storage work continues to4003 completed operations,
+not a user-settings durability test.
+
+Whole result remains **BUDGET_EXHAUSTED2**, stable `2d19f3d8...`, with final
+PNG SHA-256 `cafa41b6e456faba45307c3ceffb3c21b78923d1331a2954724e6cf55c6658cf`.
+The ignored manifest `fresh-sim-no-input-resume-142/run-manifest.json` has
+SHA-256 `7aa3d4cf63d3ba29e48f9212f0b5a56a7ac5bc351abc580d8afbda04258234ab`.
+The bounded offline display proof is
+`hle-investigation/fresh142-checkpoint-audit-2026-10-23/display-transition-summary.json`,
+SHA-256 `8d1cd92af08a41f064262d0acb2c3eeca56dc6e1cf757518743beeb17f40cb41`.
+This proves visible Home in a cold-start lineage with a normal archive boundary;
+it is not an uninterrupted fresh-reset acceptance or fresh-lineage keypad claim.
+
 ## Original instruction evidence
 
 The external raw 16 MiB image has SHA-256

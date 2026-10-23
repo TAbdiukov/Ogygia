@@ -111,8 +111,52 @@ selection and framework progress, not the opened JAR's ROM-byte identity or an
 identified MIDlet/interpreter method. Game rendering, input gameplay and exit
 remain unverified.
 
-Future acceptance must observe native resource open/lifetime, VM startup and
-`startApp`, repeated original game-frame execution with changing LCD pixels,
+## Native VM constructor and startApp observations
+
+**CONFIRMED — native saved-reset continuations141 and143:** the published VM
+frames identify `GulosTale.<init>` and later `GulosTale.startApp`, rather than
+merely a launcher title or an ARM address. Original frame/method/name consumers
+join the loaded class, interned method name/signature and bytecode position.
+In141 the constructor waits at its original `new a` instruction, offset84,
+while framework superclass initialization progresses. Its96-byte code has
+native quickening changes; the unchanged tail matches the bundled constructor.
+This identifies the method context without claiming the complete opened JAR
+has the ROM package's byte identity.
+
+In143p5, `GulosTale.startApp` has called its original `a.E()` at offset47;
+the child frames include `a.E`, `GulosTale.b`, `RecordStore` and permission
+initialization. Permission-factory frames later retire and the original RMS
+class initializer advances between its property calls. Final PC `0002B6F8`
+is in the original garbage-collection helper, not a missing property endpoint.
+The source observer's zero future ARM-entry hits do not contradict earlier
+execution. Published VM IP can remain stale inside the fast interpreter and
+is not treated as a per-instruction trace.
+
+Both no-input legs exhaust20000 opportunities with manifest status
+**BUDGET_EXHAUSTED2**, no firmware trap or finalization error and stable
+`2d19f3d8...` executable/test identity.143 ends atQ254923,130369001 instruction
+entries and9098 IRQ entries. The LCD still shows the original Russian
+Information/Loading/Wait view. Its bar is a native cyclic animation, not a
+completion percentage or evidence that input is required. No permission
+confirmation prompt, original game frame or gameplay is observed.
+
+Ignored proof identities:
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `native141-semantic-audit/vm-frame-proof.json` | `c802196aaf2a859e6b5b2d87d7a75c3776601db527819585bbe94f147b133686` |
+| `native143-semantic-audit/closed-startapp-p0-p8-proof.json` | `d870822073edb07bc7de6f3d652349825bdbd9c759d0a2184cc9aae4de1960e4` |
+| `native143-semantic-audit/closed-startapp-p0-p20-proof.json` | `00f7abe49f423f822a7ca935decdfff75cd7f0adea0bcbd0e83e4897da28eb75` |
+| `native141-loading-controller/loading-controller-proof.json` | `0fa4ce8d01c6222ec549c393fe64528ea16646079d5c899e85ffc462ee54471a` |
+| `native-gulos-initializer-resume-143/run-manifest.json` | `67f1f2cd6782eb0fde6c57d7773e22074d00904700e1838392507696271129e2` |
+
+The semantic/controller proof paths are under `hle-investigation/`. Reports retain actual
+archive/sidecar identities and the limits of offline frame interpretation.
+These observations add execution coverage, not another focused-test pass or
+a full regression result.
+
+Future acceptance must join native resource open/lifetime and package identity,
+repeated original game-frame execution with changing LCD pixels,
 causal physical press/release against equal-work control runs, and the original
 `destroyApp` cleanup followed by a native menu return. Preserve native Java VM,
 resource, rendering, input and media contracts; do not replace this game with a

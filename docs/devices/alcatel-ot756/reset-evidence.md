@@ -198,3 +198,14 @@ of this earlier copy was not captured in138. Its lifetime beyond those observed
 boundaries, including shutdown/reinitialization, remains **UNKNOWN**. These
 specific copy/byte identities do not establish a general RAM/NOR alias or a
 blanket permission to execute arbitrary heap data.
+
+**CONFIRMED — native fresh-reset producer observation140:** atQ111821 the
+original ARM copy helper executes `STMHS R0!,{R3,R4,R12,LR}` at `0000FF28`.
+Its actual four-byte write to `0002B98C` is `D1F92C00`; the preceding
+`LDMHS R1!` and captured registers identify original source `03FEAEE8`, whose
+bytes match. This observes a native producer of the later code containing
+`2B98E`, rather than only matching an already populated archive. The bounded
+passive capture changes no CPU/work state or permissions. The ignored proof
+`hle-investigation/fresh140-final-audit-2026-10-23/native-late-copy-producer.json`
+has SHA-256 `6b5b8b89c35b82758474d623223b4eb6ac1bb3f006ca1b62c8f137e183293d72`.
+One observed store does not establish every copied byte or a broader lifetime.
