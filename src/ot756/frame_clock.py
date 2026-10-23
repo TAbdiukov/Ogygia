@@ -19,6 +19,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from phoneemu.memory import MemoryRegion
 from .firmware import IMAGE_SHA256
+from .scalar_checks import nonnegative_integer_fields
 
 POLICY = 'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v2'
 STATUS, SOURCE, OWNER, PERIOD = 0x06004010, 1, 'periodic-frame-clock', 1024
@@ -489,7 +490,7 @@ class Source1PeriodicClock:
             row_keys=keys|{'irq_depth'} if type(r) is dict and 'irq_depth' in r else keys
             if (type(r) is not dict or set(r)!=row_keys or type(r['stack_kind']) is not str
                     or r['stack_kind'] not in ('task','bootstrap')
-                    or any(type(r[k]) is not int or r[k]<0 for k in _HISTORY_INTEGERS)
+                    or not nonnegative_integer_fields(r,_HISTORY_INTEGERS)
                     or r['generation']!=index or r['sp']!=self._frame_sp(HANDLER_SP,r)
                     or not 0x1A3C<=r['tcb']<0x26BC or (r['tcb']-0x1A3C)%0x40
                     or ((checked_extents is None or (r['stack_base'],r['stack_size']) not in checked_extents)

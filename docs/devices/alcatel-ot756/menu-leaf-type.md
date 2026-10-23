@@ -251,6 +251,26 @@ Reviewed source pins: endpoint `b0fd262389ff4d45f7c2fa760dc55c997fc02024a72190cd
 Board `3bba83930fe7f458def41bf523c81a865a2ac454e86f13573038c9507e2f4efd`,
 Machine `4cb2114dfb8a7bbd773d10d843ab0305fdc3ed1a0be3f67eaa689489ab22c21d`.
 
+## Native131: JBlend loading and continuing compaction
+
+Native131 subsequently resumes129p20 with the validated history-loop change.
+All10000 opportunities complete without a trap or finalization error, ending
+Q169992/64414455 instruction entries/6440 IRQ entries. The native GRAM now
+shows the JBlend loading logo. Root4 remains identifier62 (decimal), and
+compaction progresses through successive2KiB chunks with source-target delta
+`20000`; completed NOR operations rise3729 to11773. This is continuing native
+work, not an established lost request or RPC deadlock. Identifier63, the
+installed-title list and game execution remain unobserved.
+
+The ignored131 manifest SHA256 is
+`d91995e8980d192b879779ce648b2593f378751814e5cd8a958f921cb6db29b5`;
+its JBlend PNG is
+`c0a2bc6986c352f51fd3d1016793cba5ebf8fc65ae88c69d2a88ae62cb5d2cfa`.
+The executable/test fingerprint is
+`524ec7496130265a9f24ee5a7f006507cf9c904d1621362c7fe1bd4b31d14ec9`.
+The normal131p20 archive is the latest saved Games progress. Its own whole
+result is BUDGET_EXHAUSTED2; the logo alone does not establish VM/gameplay.
+
 ## Reproduce the saved menu route
 
 Supply the supported external image through `$env:OT756_FIRMWARE`. The local

@@ -551,14 +551,13 @@ modules account for 15.147030 and 15.057833 seconds. LCD self time is 0.706650
 seconds (0.36%), and NOR is 0.046100. An LCD dispatch-route micro-change is
 therefore lower priority in this window than equivalent validation work.
 
-The first ignored candidate replaces one schema-proved exact-dict history
-predicate with an explicit integer-field loop. It performs every check, in the
-same order, with exact `int` typing and nonnegative values; it introduces no
-cache, mutable-history trust, clock change, native polling substitution or
-state/policy change. Static peer review is complete, but this candidate is
-**NOT IMPLEMENTED or runtime-validated** at this evidence boundary. Any later
-promotion requires mutation-rejection/native-fragment/archive checks and an
-exact matched ordinary continuation, not a microbenchmark alone.
+The first candidate replaces one schema-proved exact-dict history predicate
+with an explicit integer-field loop. It performs every check, in the same
+order, with exact `int` typing and nonnegative values; it introduces no cache,
+mutable-history trust, clock change, native polling substitution or state/policy
+change. It was ignored and unimplemented at the native128 profile boundary.
+It is now promoted and validated separately below; the earlier profile remains
+a measurement of the original generator-based implementation.
 
 Ignored evidence under
 `hle-investigation/navigation-128-plan-2026-10-23/`:
@@ -576,3 +575,61 @@ The later no-input native129 continuation completes another 10000 ordinary
 opportunities without a trap while initialization remains unfinished; it is
 not a performance comparison or game-acceptance result. Full regression
 remains deferred.
+
+
+## Explicit history loop: focused checks and exact continuation
+
+`src/ot756/scalar_checks.py` now owns `nonnegative_integer_fields`, used only
+for the existing frame-clock history predicate. Schema validation still runs
+first, and every required field retains its exact `int`/nonnegative check and
+short-circuit order. Boolean values, integer subclasses and foreign comparison
+operators remain rejected; no history is cached or trusted across calls.
+The current policy remains
+`ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v2`; configuration,
+saved fields, owner/frame proofs, native polling, timing and ACK behavior are
+unchanged.
+
+Focused055 executes all 26 new scalar/native/archive cases plus the existing
+81 frame-clock cases: **107 PASS, 0 failures, 0 errors, 0 skips**, on the first
+attempt. New checks include current history mutation rejection before effects,
+schema-before-helper ordering, original two-generation FIRST/POLL/POP fragments
+and three adjacent normal replacement/resave/continuation boundaries. These
+are controlled native fragments with declared task/IRQ prerequisites, not a
+fresh-reset boot claim. The report under `artifacts/shared/ot756-port/` is
+`scalar-history-focused-20261023-055.json`, SHA-256
+`327a75a8a5ff5d13b3e8945c8acf52edd2824149ec629b0d23463fb7e6ca87d7`.
+The executable/test fingerprint is unchanged before/after this check:
+`524ec7496130265a9f24ee5a7f006507cf9c904d1621362c7fe1bd4b31d14ec9`.
+
+Native130 baseline and native132 candidate each normally load the exact same
+native128p20 and execute 100 ordinary opportunities, without input or observers.
+Each records budget exit 2, no errors, 100000 additional requested instructions,
+62911 actual instruction entries, three IRQ entries and 3200 raw board ticks.
+The complete endpoint archive manifests match after excluding only
+`created_utc`. All 46 blobs (15665281 uncompressed bytes per archive) are
+independently verified and identical. CPU/CP15/banked registers, work, complete
+graph and device state, memory, NOR, LCD, actual loaded native DLL/block counts
+and full stored trace rows/counts also match. The 14 comparison checks pass.
+Capture-report provenance exclusions are source/test identity, host output
+paths, ZIP creation/compression bytes and elapsed host time; no guest fields
+are normalized.
+
+The ignored report is
+`hle-investigation/scalar-helper-ab-2026-10-23/equality-130-132.json`, SHA-256
+`4b7a108909eacced1f2cbeb7aafafe7697246a55e48fc4f7290e5a697c7324ee`.
+The baseline uses `9adbf9d3...`, the candidate `524ec749...`; each remains frozen
+within its leg. This is bounded correctness equivalence, **not a speed or FPS
+claim**. Host setup/load costs differ between the captures. An isolated scalar
+microbenchmark does not establish overall emulator throughput. Full regression
+remains deferred.
+
+The unchanged tested code also completes native131's10000-opportunity Games
+continuation without a trap or finalization error. It advances native storage
+compaction and renders JBlend loading output; [menu progress](menu-leaf-type.md)
+records the exact scope. No control with the old predicate is claimed for this
+longer run. The isolated predicate benchmark alternates four old/new pairs
+over32 declared valid rows and5000 passes per trial. Median predicate times
+are0.262660/0.136666 seconds, with no timing assertion. Its ignored report is
+`hle-investigation/performance-2026-10-23/integer-history-loop/`
+`pure-scalar-microbenchmark.json`, SHA256
+`34e5d8038f18ceff424dfc7c239df565ed411c93316271a0fcdbde138a8c3052`.
