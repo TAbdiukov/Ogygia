@@ -5,7 +5,7 @@ import json
 import pytest
 
 from ot756.window import OT756Window
-from ot756 import session
+from ot756 import session, window as window_module
 from ot756.cli import main
 from test_ot756_machine import firmware  # noqa:F401
 
@@ -22,6 +22,12 @@ def host_machine(inserted=False):
 def window(monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    # Presentation-only fixture: no firmware/CPU/borrowed editor exists.
+    def inactive_bridge(machine):
+        return SimpleNamespace(set_enabled=lambda enabled: None,
+            cancel_pending=lambda: 0, close=lambda **kwargs: None,
+            after_run=lambda result: result)
+    monkeypatch.setattr(window_module, 'NativeTextInput', inactive_bridge)
     ui = OT756Window(host_machine(), scale=1)
     ui.pg.event.clear()
     yield ui
@@ -103,6 +109,8 @@ def fake_session_ui(monkeypatch, action):
     class UI:
         def __init__(self, *args, **kwargs):
             self.open_firmware_path = None
+            self.after_run = lambda result: result
+            self.text_input = SimpleNamespace(snapshot=lambda: {'active': False, 'pending': 0})
             self.rebounds, self.notices = [], []
             self.closed, self.count = False, 0
         def pump(self):

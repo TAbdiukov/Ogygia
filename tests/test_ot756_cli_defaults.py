@@ -156,6 +156,8 @@ def window_fixture(monkeypatch, tmp_path, actions, results=None):
         return True
     ui.pump = pump
     ui.take_action = lambda: ui.action
+    ui.after_run = lambda result: result
+    ui.text_input = SimpleNamespace(snapshot=lambda: {'active': False, 'pending': 0})
     ui.set_savestates = lambda states: None
     ui.set_status = ui.statuses.append
     ui.set_notice = lambda text, **kwargs: ui.notices.append(text)

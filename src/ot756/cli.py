@@ -129,8 +129,6 @@ def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         settings = load_host_settings('alcatel-ot756', args.host_config, args.host_set)
         if args.operator_name:
             raise ValueError('OT756 custom SIM operator names are unavailable')
-        if settings['allow_any_input']:
-            raise ValueError('OT756 direct typing is unavailable')
         if args.realtime or settings['timing_mode'] == 'realtime':
             raise ValueError('OT756 realtime device clocks are unverified; use deterministic diagnostics')
         if args.volume is not None:

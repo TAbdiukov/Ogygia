@@ -4,8 +4,8 @@
 bundled **GulosTale**, GameLoft version **1.7.0**, as an original ROM resource.
 This finding comes from a valid JAR, its manifest, executable Java classfiles
 and the linked native resource metadata; it is not inferred from a MIDP string
-or another handset's game catalogue. **Native game initialization/thread execution
-is observed; game rendering, gameplay and exit remain UNVERIFIED.**
+or another handset's game catalogue. **[Native game loading and title rendering are observed](#native156-game-owned-loading-and-native163-title);
+gameplay and exit remain UNVERIFIED.**
 Native136 displays GulosTale in the original Java catalogue. Paired native138
 physically selects that row as application ID1 and reaches the original Java
 Powered display, while its no-input control remains on the catalogue. Native
@@ -200,3 +200,63 @@ The run manifest SHA-256 is
 `1f57161f84a40220c9415febb6adf74a5c97cf833c23df6b5e4cad162eeca4e0`.
 The original `a.run` code SHA-256 is
 `59c260b50e84032e4f54568d7dca1fa9e23b7bde7360a760109b21684fae2708`.
+
+## Native156 game-owned loading and native163 title
+
+**CONFIRMED — native saved-state continuations:** native156 publishes a real
+`GameCanvas.flushGraphics` frame below `GulosTale.a`, `b`, `e`, `a.a(Graphics)`
+and `a.run`. The original LCD contains Gameloft loading artwork and a partial
+progress bar. Native161 advances through media initialization and further
+native pixel writes. These are game-owned loading observations, not gameplay.
+
+Native163 then renders the actual Gulo's Tale title artwork with a Russian
+any-key prompt. Its final published frames include `java/lang/System.gc`,
+`a.a` and `a.run`; final Q335160 has 196,867,232 instruction entries and
+11,611 IRQ entries. The 20,000-opportunity leg ends BUDGET_EXHAUSTED2 without
+a firmware trap or finalization error. The title is observed in the actual
+native LCD output, rather than inferred from a catalogue selection or a host
+callback. No physical key is supplied by this leg.
+
+This establishes title display only. Causal gameplay input, a playable scene,
+audio behavior and native `destroyApp`/menu return remain unverified. Native
+quickening and loaded method identities do not establish the complete opened
+package's byte identity. M6 remains incomplete; full regression is deferred.
+
+The ignored evidence is under `hle-investigation/`:
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `native156-semantic-audit/closed-loading-flush-proof.json` | `f84c04505230c318652aa0a13cdea156207c4f2444c52f036356983963146516` |
+| `native161-semantic-audit/closed-loading-progress-proof.json` | `123f00b6c444bc0b5046616a76354ee9bd8ea76dea07fabbbc8fba6db33d2444` |
+| `native163-semantic-audit/final-title-frame-proof.json` | `664fec0cdb8cb35665f1ce62b4a154af0f7b577e065a1967fcf5a29c6b4268cb` |
+
+Native163's run manifest SHA-256 is
+`8f8113dda2bc4fa65229a80af391cb05c747d3e33f4f8a0ac2bbf96b133ccf40`;
+its actual final PNG SHA-256 is
+`eba7d04b4b6b6f63a877c72df4c2e5fbce83153fe45433f464cf22ef797b0959`.
+These observations add no focused-test pass.
+
+## Native175/176 finite loading work after the title
+
+**CONFIRMED — bounded native frame/data evidence:** the physical-key trial and
+later no-input continuations advance original loading work after the title.
+The native media-loader loop is bounded by22 entries; at176p0 its current
+zero-based index is20, and byp1 (Q374160) that routine has returned into
+`GulosTale.a(0,4)`. A later176p10/Q392160 frame is in the original image loader
+with group range `[22,44)`, within a73-entry table, and current index24. This
+is an item in progress, not24/73 completed: filters and skipped entries prevent
+that inference.
+
+The actual final native LCD retains title artwork behind a loading label.
+The observations identify finite loop/table bounds and changing native owners;
+they do not prove a playable scene, a missing/lost RPC, total remaining work,
+audio output, gameplay controls or clean exit. M6 remains incomplete.
+
+| Ignored evidence under `native174-semantic-audit/` | SHA-256 |
+| --- | --- |
+| `closed-native176-progress.json` | `39754fe46d24ff7c4f67f97df95289660923fcada600e97de03c2720b776b2f9` |
+| `original-media-loader-static-r2.json` | `1914f90a4f0f3288fa5afdb605ab003ed0d2a5b8e7e7b998c27230a2a0eee6b5` |
+
+Native176's final PNG SHA-256 is
+`ff35edf3a457a45acc3997b6ff8b490cb109a74787cf424d29d62a8d289f280a`.
+These saved-state observations add no focused-test or full-regression pass.

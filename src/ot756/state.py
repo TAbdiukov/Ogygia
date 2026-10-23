@@ -135,6 +135,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    from .text_input import before_save as typing_before_save
+    typing_before_save(machine)
     _bank_timer_live_state(machine)
     if getattr(machine, '_legacy_card_transport_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished SIM clock-origin adoption')

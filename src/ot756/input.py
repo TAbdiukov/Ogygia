@@ -95,11 +95,14 @@ class OT756HostKeyMap:
         scan = getattr(event, "scancode", None)
         key = getattr(event, "key", None)
         binding = self.by_scancode.get(scan) or self._keys.get(key)
-        if scan in self._keypad_scans:
+        if scan in self._keypad_scans or binding is not None and binding.host_physical.startswith("Numpad"):
             return binding  # Physical keypad wins even with Num Lock off.
-        # OT756 has no direct-typing route. An inherited host preference must
-        # not disable its physical main-row digits or C shortcut.
         symbol = getattr(event, "unicode", "")
+        if self.config.get("allow_any", False) and (
+                symbol and symbol.isprintable()
+                or binding is not None and (binding.host_physical.startswith("Digit")
+                                           or binding.host_physical == "C")):
+            return None  # SDL TEXTINPUT owns printable main-keyboard input.
         if symbol in ("*", "#"):
             physical = binding.host_physical if binding is not None else (
                 f"Scancode:{scan}" if type(scan) is int and scan > 0 else f"Key:{key}")

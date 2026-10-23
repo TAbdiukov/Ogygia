@@ -2,36 +2,50 @@
 
 ## Status and scope
 
-**[Original reset to native Home is now observed](home-acceptance.md).**
-Uninterrupted native144 starts with original NOR and a pristine inserted test
-SIM, executes the normal Home initializer and actual return, writes new LCD
-pixels and retains visible Home for another10000 opportunities. M4 passes
-under the documented virtual policies; the run ends at its specific diagnostic
-STOPPED0 boundary. Gameplay, settings durability and later lifecycle acceptance
-remain separate. Full regression stays deferred.
+The supported original image can be launched directly, without a model flag
+or configuration file. The [runtime defaults](launch-defaults.md) select the
+validated HLE profile. SIM is absent unless `--sim` is supplied. Windowed work
+is unlimited by default; headless work defaults to 10,000 opportunities.
+Explicit configuration values and work limits remain effective.
 
-The current [native menu route](menu-leaf-type.md) opens the original icon
-menu with physical OK, navigates with Right/Down and returns to standby with
-C/back. Native136 renders the Java catalogue with GulosTale visible. Paired
-native138 then uses physical Up/Select to choose application ID1 and reaches
-the original Java Powered display; its no-input control stays on the catalogue.
-The native launch request is observed. Later141/143 identify natural
-`GulosTale` constructor and `startApp` VM frames, progressing into native
-saved-data initialization while the LCD shows Loading. Runtime package-byte
-identity, game frames, gameplay and game return remain unverified. These
-bounded continuations exhaust their budgets without a firmware trap; they
-add no focused-test pass. All 127 selected menu endpoint/archive checks pass
-on their recorded trees. Full regression remains deferred.
-Earlier run-specific results below retain their original scopes.
+**[Original reset to native Home is observed](home-acceptance.md).**
+Uninterrupted native144 executes the normal Home initializer and return,
+writes new LCD pixels and retains visible Home for another 10,000 ordinary
+opportunities. Its diagnostic whole-run status is STOPPED0. The [physical menu
+route](menu-leaf-type.md) also opens the icon menu, navigates and returns to
+standby through original callbacks.
 
-The [cold-start keypad correction](native-keypad.md#cold-reset-default-vector-is-uninstalled)
-passes155 focused checks. Fresh original reset140 then passes native admission
-and113 test-SIM commands; its normal saved-state continuation142 replaces the
-camera startup image with native Home wallpaper/date/time/softkeys, retained
-through20000 further opportunities without a trap. This is a cold-start
-lineage with a checkpoint boundary; later144 supplies separate uninterrupted
-fresh-reset Home acceptance. Neither establishes fresh-lineage interactive
-menus or gameplay.
+The [game continuation](games-evidence.md#native156-game-owned-loading-and-native163-title)
+now reaches game-owned loading graphics and the actual Gulo's Tale title
+with a Russian any-key prompt in native163. Native VM frames and original LCD
+output support this title observation. Gameplay controls and clean
+game exit remain unverified; M6 is incomplete.
+
+[Direct typing](direct-typing.md) follows OT-715's original-editor API approach.
+Native168 accepts basic-number insertion in the saved native editor: host `200`
+changes `1` to `1200`, while the equal-budget control remains `1`. All original
+calls return, full CPU context is restored and real IRQs run during redraw.
+Native177 then normally reloads an idle field and types `3` through the same
+original APIs, producing `12003` versus control `1200`. Native178 inserts
+`A` and Cyrillic U+0416 in the real SMS composer; the control stays blank.
+Both pairs complete their native calls, preserve full CPU/frame/output and
+deliver an original native timer-assisted GUI wake. Browser/custom editors,
+calls, message sending, gameplay and clean game exit remain unaccepted. The
+numeric-contact fallback is shelved.
+
+Later native175/176 continuations complete a bounded media-loader loop and
+reach another finite image-table phase; the display remains in loading.
+This is native progress rather than gameplay acceptance.
+
+The [snapshot performance audit](performance.md) verifies exact 100-opportunity
+guest-state equivalence after reducing repeated archive-reference scans.
+These scoped checks and native milestones do not establish a full regression
+pass. Full regression remains deferred at the user's request.
+
+## Historical progress
+
+The following paragraphs preserve earlier run-specific findings and limits;
+their then-current unverified milestones are superseded only where stated above.
 
 The [virtual battery](battery.md) now reaches an original native report of
 **100% with normal voltage status** in saved-reset continuation097. Sampling,

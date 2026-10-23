@@ -1,37 +1,42 @@
 # OT-756 implementation status
 
+Current launch defaults detect the exact supported image and use the validated
+HLE profile without a configuration file. SIM remains opt-in through `--sim`;
+windowed work is unlimited unless explicitly bounded. See
+[launch defaults](launch-defaults.md) for overrides and headless limits.
+
 **[M4 native Home acceptance passes](home-acceptance.md)** on recorded tree
-`2d19f3d8...`: uninterrupted fresh144 executes original reset, native Home's
-normal initializer/caller return, new LCD writes and10000 further opportunities
-with visible Home. Its diagnostic whole-run status is STOPPED0; other
-milestones and full regression retain their separate scopes below.
+`2d19f3d8...`: uninterrupted fresh144 executes original reset, Home's normal
+initializer/caller return, new LCD writes and 10,000 further opportunities with
+visible Home. Physical menu navigation and a return to standby are separately
+observed. Native163 later reaches the actual Gulo's Tale title and Russian
+any-key prompt after game-owned loading graphics. This is title evidence;
+gameplay controls and clean exit remain unverified. M6 is incomplete.
 
-The later [native147 game thread](games-evidence.md#native147-game-thread-and-selected-controller-blocker)
-reaches the genuine `a.run` sleep. Its next selected-controller transfer
-exposes an ADC routing error. The [SPI fix and focused repairs](serial-evidence.md#full-battery-routing-and-native147-blocker)
-are validated in controlled tests; native replay149 and menu-readiness150
-remain NOT_RUN at the user's requested build-and-stop boundary. No gameplay
-or settings-persistence acceptance follows.
+[Direct typing](direct-typing.md) accepts basic-number insertion through
+original editor APIs in saved-state continuation168. Input `200` produces
+`1200`, the control remains `1`, and all calls restore the full interrupted
+CPU context after genuine native returns with real IRQs. The shorter166
+failure is preserved. Native177 closes the idle availability gap: a normal
+replacement load plus original timer-assisted GUI wake types `3`, producing
+`12003` versus control `1200`. Native178 types `A` and Cyrillic U+0416 in the
+real SMS field while its control remains blank. Both pairs preserve native
+CPU/frame/output ownership and show actual native wake delivery. Browser and
+custom editors, calls, message sending and a full regression remain
+unaccepted; the numeric-contact fallback is shelved.
 
-The current [native menu route](menu-leaf-type.md) opens the icon menu with
-physical OK, navigates with Right/Down and returns to standby with C/back.
-Native136 renders the original Java catalogue with GulosTale visible. Paired
-native138 uses physical Up/Select to choose application ID1 and reaches the
-original Java Powered display; the equal-budget no-input control stays on the
-catalogue. This proves the native request and subsequent framework progress.
-Later141/143 identify natural `GulosTale` constructor and `startApp` VM frames;
-saved-data initialization continues behind the Loading display. ROM-package
-runtime byte identity, game frames, gameplay and game return remain unverified.
-All 127 selected menu endpoint/archive checks pass on their recorded trees;
-the native observations add no test pass. Full
-regression remains deferred. Historical results below retain their scopes.
+Later native175/176 continuations complete a bounded media-loader loop and
+reach another finite image-table phase; the display remains in loading.
+This is native progress rather than gameplay acceptance.
 
-The [cold-start keypad correction](native-keypad.md#cold-reset-default-vector-is-uninstalled)
-passes155 focused checks and lets fresh140 pass the original admission release.
-Normal continuation142 of that pristine-storage reset lineage reaches visible
-native Home and retains it through its20000-opportunity budget without a trap.
-The intervening archive boundary remains explicit. Later144 supplies separate
-uninterrupted Home acceptance; fresh-lineage interactive input remains separate.
+The [performance audit](performance.md) preserves exact guest state across
+100 ordinary opportunities and records reduced archive scanning separately
+from native execution cost. Full regression remains deferred.
+
+## Historical progress
+
+Earlier observations below retain their original run scopes and stopping
+points; current acceptance is summarized above.
 
 Work began on repository revision `d47f8bcabc907cbc7979b4246a08b8c7fc79578a`.
 The OT-715 `c37d8b3` reference is historical and was not used to replace the

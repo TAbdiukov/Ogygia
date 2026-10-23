@@ -1,0 +1,570 @@
+"""Opt-in host characters through the original OT756 basic-editor APIs.
+
+Explicit host input compatibility, not an extra physical keypad. Calls run
+at the GUI task's completed original receive join, with its real task-owned
+frame and output preserved; this join need not have blocked in a wait. An idle
+GUI can receive an original one-shot timer message, produced on another proved
+task's completed receive, before editor APIs run on the GUI's larger stack.
+Browser/custom editor mode owners remain pending.
+The Window calls after_run() after each ordinary Machine.run(1). Private
+host-only stop tokens use the existing Machine.run stop handoff; the core
+needs no new pending consumer, instance field or graph schema.
+"""
+from collections import Counter, deque
+from hashlib import sha256
+from weakref import WeakKeyDictionary, ref
+
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_CP_REG
+from phoneemu.errors import Trap
+from phoneemu.firmware import FirmwareImage
+from phoneemu.savestates import CP15, export_context
+from .text_targets import _ram, focused_text_target
+
+POLICY = 'ot756-host-native-basic-editor-input-v1'
+IMAGE_SHA256 = 'fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880'
+COMMIT, INSERT, REFRESH = 0x03E60E76, 0x03E62D4E, 0x03DF4A24
+GUI_TIMER = 0x03E38BD8
+GUI_TIMER_RECEIPTS = (0x033C9EF0, 0x033C9EEC, 0x033C9EEE)
+BOUNDARY, GUI_ENTRY = 0x0001B930, 0x03E3D585
+TCB_CURRENT, NATIVE_DEPTH = 0x2D30, 0x2D35
+# Half-open original spans include literal pools and complete primary paths.
+# Selected descriptor, editor, receive, and timer paths are checked again before
+# each borrow. Native execution and acceptance limits are documented separately.
+CODE = ((0x03DF3FC6, 0x03DF46E8), (0x03DF4A24, 0x03DF4A5A),
+        (0x03E3D584, 0x03E3D6AC), (0x03AEEF7C, 0x03AEEF8C), (0x03B848A8, 0x03B848B8),
+        (0x03B80278, 0x03B802F4),
+        (0x03E60CF8, 0x03E6393A), (0x03E3DE44, 0x03E3E238),
+        (0x03E511D0, 0x03E527C0), (0x03E418B0, 0x03E43CAA),
+        (0x03E453A4, 0x03E45C68), (0x03E4C018, 0x03E4C050),
+        (0x03E4E438, 0x03E4EEB8))
+# Original GUI timer allocation/expiry and ignored timer-receipt consumer.
+WAKE_CODE = ((0x03E38BD8, 0x03E38C04), (0x03E3D5B4, 0x03E3D7DC),
+             (0x03DF4EDC, 0x03DF4F02), (0x03DF5590, 0x03DF55D6),
+             (0x03DF5A66, 0x03DF5D22), (0x03B7D944, 0x03B7D9E0),
+             (0x03B6A0A8, 0x03B6A0D4), (0x03B7FCB8, 0x03B7FD44),
+             (0x03B81240, 0x03B812A8), (0x03B80F0C, 0x03B80F30),
+             (0x03B69FC0, 0x03B69FD8), (0x03B6B6D4, 0x03B6B728),
+             (0x03B7F504, 0x03B7F524))
+# Complete copied receive implementation, including its literal pool.
+COPIED_CODE = ((0x1B838, 0xFDAD94, 0x128), (0x1BC14, 0xFDB170, 0xB4))
+_owners = WeakKeyDictionary()  # Weak values too: no Machine/adapter retention cycle.
+_borrowed = WeakKeyDictionary()  # Present from actual borrow until full native restoration.
+_unfinished = WeakKeyDictionary()  # A discarded borrowed CPU can never be saved.
+
+
+def before_save(machine):
+    """Stateless save preflight; invoke before any graph/filesystem mutation."""
+    if machine in _unfinished:
+        raise ValueError('The interrupted native typing session cannot be saved; reset first')
+    if machine in _borrowed:
+        raise ValueError('Finish the native direct-typing callback before saving')
+    owner = _owners.get(machine)
+    owner = None if owner is None else owner()
+    if owner is not None and owner.busy:
+        raise ValueError('Finish the native direct-typing callback before saving')
+    if owner is not None:
+        owner.cancel_pending()  # Idle host keystrokes never enter a saved guest graph.
+
+
+def _architecture(cpu, saved=None):
+    # One-argument export inspects a private saved context. Do not restore
+    # banks transiently just to observe them, including during failure proof.
+    result = export_context(cpu.save() if saved is None else saved)
+    result['cp15'] = {name: cpu.uc.reg_read(UC_ARM_REG_CP_REG, register)
+                      for name, register in CP15.items()}
+    return result
+
+
+class NativeTextInput:
+    MAX_PENDING, FRAME_SIZE, STACK_RESERVE = 256, 8, 0x1000
+    WAKE_STACK_RESERVE = 0x200
+    MAX_CALL_OPPORTUNITIES = 4096  # Host liveness bound, not a guest timer.
+
+    def __init__(self, machine):
+        if machine in _unfinished or machine in _borrowed:
+            raise ValueError('Reset the interrupted native typing machine first')
+        existing = _owners.get(machine)
+        if existing is not None and existing() is not None:
+            raise ValueError('OT756 already has a host typing owner')
+        self.machine, self.cpu = machine, machine.cpu
+        self.enabled = False
+        self.pending = deque()
+        self.active = self.saved = self.return_hook = None
+        self.guard_hook = self.wake_pending = None
+        self.counts, self.recent = Counter(), deque(maxlen=32)
+        self._begin_token, self._return_token = object(), object()
+        self._handoff = None
+        self.firmware = machine.firmware
+        raw = self.image = machine.firmware.data
+        self.supported = (type(self.firmware) is FirmwareImage
+                          and type(raw) is bytes and raw is self.firmware.file_data
+                          and len(raw) == 0x1000000
+                          and sha256(raw).hexdigest() == IMAGE_SHA256)
+        self.code = (tuple((a, raw[a - 0x03000000:b - 0x03000000]) for a, b in CODE + WAKE_CODE)
+                     + tuple((a, raw[offset:offset+size]) for a, offset, size in COPIED_CODE))
+        self.boundary_hook = machine.uc.hook_add(UC_HOOK_CODE, self._boundary,
+                                                begin=BOUNDARY, end=BOUNDARY)
+        _owners[machine] = ref(self)
+
+    @property
+    def busy(self):
+        return self.active is not None or self._handoff is not None
+
+    def set_enabled(self, enabled):
+        if type(enabled) is not bool:
+            raise ValueError('OT756 direct typing selection must be boolean')
+        self.enabled = enabled
+        if not enabled:
+            self.cancel_pending()
+
+    @staticmethod
+    def encode(character, numeric=False):
+        return character.encode('ascii') if numeric else b'\x80' + ord(character).to_bytes(2, 'big')
+
+    def queue_text(self, text):
+        if type(text) is not str:
+            raise TypeError('OT756 host text must be a string')
+        target = focused_text_target(self.machine) if self.supported and self.enabled else None
+        accepted, rejected = [], []
+        for character in text:
+            point = ord(character)
+            reason = None
+            if not self.enabled: reason = 'Direct typing is disabled'
+            elif not self.supported: reason = 'Unsupported original image'
+            elif not character.isprintable() or point > 0xFFFF or 0xD800 <= point <= 0xDFFF:
+                reason = 'Use printable BMP characters'
+            elif target is None: reason = 'Open a supported native editor first'
+            elif target['encoding_is_numeric'] and character not in target['native_numeric_characters']:
+                reason = 'Character is outside this native number mode'
+            elif len(self.pending) >= self.MAX_PENDING: reason = 'Host text queue is full'
+            if reason:
+                self.counts['rejected'] += 1
+                rejected.append(dict(codepoint=point, reason=reason))
+            else:
+                self.pending.append(dict(codepoint=point, target=dict(target)))
+                self.counts['queued'] += 1
+                accepted.append(point)
+        result = dict(accepted=accepted, rejected=rejected)
+        self.machine.trace('keypad', 'host_text', **result)
+        return result
+
+    def cancel_pending(self):
+        count = len(self.pending)
+        self.pending.clear()
+        self.wake_pending = None  # A genuine native timer may still retire normally.
+        self.counts['cancelled'] += count
+        return count
+
+    def _validate_code(self):
+        if (not self.supported or self.machine.firmware is not self.firmware
+                or self.firmware.data is not self.image or self.firmware.file_data is not self.image
+                or any(self.machine.read(a, len(data)) != data for a, data in self.code)):
+            raise Trap('OT756 host typing original code/table identity changed')
+
+    def _read(self, address, size, alignment=1):
+        _ram(self.machine, address, size, alignment)
+        value = self.machine.read(address, size)
+        if len(value) != size:
+            raise ValueError('Short native receive extent')
+        return value
+
+    def _integer(self, address, size):
+        return int.from_bytes(self._read(address, size), 'little')
+
+    def _blocked_gui(self, pool, count, stride):
+        """Prove the GUI is suspended in its original indefinite receive.
+
+        The saved ARM/context-switch and four native wait frames are joined
+        to the channel and task allocation. No captured task memory is changed.
+        """
+        matches = []
+        for tcb in range(pool, pool + count * stride, stride):
+            base, size = self._integer(tcb+0x18, 4), self._integer(tcb+0x1C, 4)
+            if (not 0 < size <= 0x100000 or base & 3
+                    or self._integer(base, 4) != GUI_ENTRY):
+                continue
+            saved = self._integer(tcb+0x14, 4)
+            if (self._integer(tcb+0x29, 1) != 4 or saved & 3
+                    or not base <= saved < saved+0x7C <= base+size):
+                return None
+            chain = self._read(saved, 0x7C, 4)
+            word = lambda offset: int.from_bytes(chain[offset:offset+4], 'little')
+            receive, output, channel = saved+0x50, saved+0x70, word(0x40)
+            if (self._integer(tcb+0x20, 4) != channel+0x0C
+                    or word(0) != tcb or word(8) != tcb
+                    or word(0x24) != 0x03B80F27 or word(0x2C) != 0x03B81297
+                    or word(0x30) != channel+0x0C or word(0x34) != 0x03B8126D
+                    or word(0x38) != output or word(0x3C) != 0x03B7FCEB
+                    or word(0x4C) != 0x0001B94B
+                    or word(0x50) != output or word(0x58) != channel+0x0C
+                    or word(0x6C) != 0x03E3D6A3
+                    or self._integer(channel+0x0C, 4) != 0x00010001
+                    or self._integer(channel+0x10, 4) != tcb):
+                return None
+            descriptor = self.machine.read(0x03B848A8, 0x10)
+            bound, channel_base = int.from_bytes(descriptor[:2], 'little'), int.from_bytes(descriptor[8:12], 'little')
+            delta = channel-channel_base
+            if (delta < 0 or delta % 0x28 or delta//0x28 > bound
+                    or delta//0x28 != self._integer(0x032A69E4, 2)):
+                return None
+            self._read(base, size, 4)
+            matches.append(dict(tcb=tcb, base=base, size=size, saved=saved,
+                                receive=receive, output=output, channel=channel,
+                                chain=chain))
+        return matches[0] if len(matches) == 1 else None
+
+    def _safe_boundary(self):
+        m, cpu = self.machine, self.cpu
+        if (not self.supported or m.remapped is not True or m.halted is not None
+                or cpu.cpsr & 0x3F != 0x33 or cpu.reg(15) != BOUNDARY
+                or m.device_transaction is not None or m.pending is not None
+                or self._integer(NATIVE_DEPTH, 1) != 0
+                or self._integer(0x2D34, 1) != 0 or m.board.interrupts.depth != 0):
+            return None
+        tcb, sp = self._integer(TCB_CURRENT, 4), cpu.reg(13)
+        pool, count, stride = (self._integer(a, 4) for a in (0x660, 0x664, 0x668))
+        if (pool != 0x1A3C or count != 50 or stride != 0x40
+                or not pool <= tcb < pool+count*stride or (tcb-pool) % stride or sp & 3):
+            return None
+        tcb_bytes = self._read(tcb, 0x40, 4)
+        base = int.from_bytes(tcb_bytes[0x18:0x1C], 'little')
+        size = int.from_bytes(tcb_bytes[0x1C:0x20], 'little')
+        if not 0 < size <= 0x100000:
+            return None
+        gui_task = self._integer(base, 4) == GUI_ENTRY
+        reserve = self.STACK_RESERVE if gui_task else self.WAKE_STACK_RESERVE
+        if (base+reserve > sp
+                or sp+32 > base+size):
+            return None
+        self._read(base, size, 4)
+        gui = None
+        if not gui_task:
+            if getattr(self, 'wake_pending', None) is not None:
+                return None  # One actual native timer is sufficient; never flood the GUI.
+            if any(self._integer(a, 2) != 0xFFFF for a in GUI_TIMER_RECEIPTS):
+                return None
+            gui = self._blocked_gui(pool, count, stride)
+            if gui is None or gui['tcb'] == tcb:
+                return None
+        self._read(sp-reserve, reserve+32, 4)
+        from .machine import COPY_RANGES
+        if any(sp-reserve < a+n and a < sp+32 for a, _, n in COPY_RANGES):
+            return None
+        frame = self._read(sp, 32, 4)
+        r4, output = cpu.reg(4), cpu.reg(7)
+        descriptor = m.read(0x03B848A8, 0x10)
+        bound = int.from_bytes(descriptor[:2], 'little')
+        channel_base = int.from_bytes(descriptor[8:12], 'little')
+        delta = r4-channel_base
+        if (delta < 0 or delta % 0x28 or delta//0x28 > bound
+                or int.from_bytes(frame[:4], 'little') != output
+                or int.from_bytes(frame[8:12], 'little') != r4+0x0C):
+            return None
+        self._read(r4, 0x28, 4)
+        native_output = self._read(output, 12, 4)
+        if (native_output[0] not in (0, 1, 2)
+                or not (output+12 <= sp-reserve or output >= sp+32)):
+            return None
+        timer_packet = None
+        if gui_task and native_output[0] == 1:
+            packet_address = int.from_bytes(native_output[4:8], 'little')
+            header = self._read(packet_address, 16, 4)
+            if int.from_bytes(header[12:16], 'little') == 0x6000:
+                if packet_address < sp+32 and sp-reserve < packet_address+24:
+                    return None
+                packet = self._read(packet_address, 24, 4)
+                if packet[20:22] == b'\x01\x03':
+                    timer_id = int.from_bytes(packet[16:18], 'little')
+                    matched = any(self._integer(a, 2) == timer_id for a in GUI_TIMER_RECEIPTS)
+                    timer_packet = dict(address=packet_address, signature=packet,
+                                        timer_id=timer_id, matched=matched)
+        return dict(tcb=tcb, sp=sp, base=base, size=size, frame=frame,
+                    output=output, native_output=native_output, reserve=reserve,
+                    kind='editor' if gui_task else 'gui_wake', gui=gui,
+                    timer_packet=timer_packet)
+
+    def _retained_owner(self, owner):
+        """Reprove captured receive data without treating live API registers as it."""
+        m = self.machine
+        if (self._integer(TCB_CURRENT, 4) != owner['tcb']
+                or self._integer(NATIVE_DEPTH, 1) != 0
+                or self._integer(0x2D34, 1) != 0
+                or m.board.interrupts.depth != 0
+                or self._integer(owner['tcb']+0x18, 4) != owner['base']
+                or self._integer(owner['tcb']+0x1C, 4) != owner['size']
+                or self._read(owner['sp'], 32, 4) != owner['frame']
+                or self._read(owner['output'], 12, 4) != owner['native_output']):
+            raise Trap('OT756 native receive owner/frame/output changed during input')
+        packet = owner['timer_packet']
+        if (packet is not None
+                and self._read(packet['address'], 24, 4) != packet['signature']):
+            self._fail_active('OT756 native GUI receipt packet changed during input; reset required')
+
+    def _boundary(self, uc, address, size, data):
+        if self.active or not self.enabled or not self.pending or size != 2:
+            return
+        if self.machine.pending is not None:
+            return  # Never overwrite an already selected IRQ/HLE/stop.
+        try:
+            owner = self._safe_boundary()
+        except (ValueError, OverflowError):
+            return
+        if owner is not None:
+            if owner['timer_packet'] is not None and owner['timer_packet']['matched']:
+                self.wake_pending = None
+                return  # A real native GUI animation receipt keeps its handler.
+            self._handoff = 'begin'
+            self.machine.pending = ('stop', self._begin_token)
+            uc.emu_stop()
+
+    def begin(self):
+        """Called after normal Machine.run epoch, with its pending cleared."""
+        if self.active or not self.enabled or not self.pending:
+            return False
+        try:
+            owner = self._safe_boundary()
+        except (ValueError, OverflowError):
+            return False
+        if owner is None:
+            return False
+        if owner['timer_packet'] is not None and owner['timer_packet']['matched']:
+            self.wake_pending = None
+            return False
+        self._validate_code()
+        target = focused_text_target(self.machine)
+        work = self.pending[0]
+        if target is None:
+            return False  # A transient unbound native redraw is not a new owner.
+        if target['identity'] != work['target']['identity']:
+            self.counts['discarded_context'] += self.cancel_pending()
+            return False
+        wake_timer_id = (None if owner['timer_packet'] is None
+                         else owner['timer_packet']['timer_id'])
+        if owner['kind'] == 'editor':
+            self.pending.popleft()
+            self.wake_pending = None  # Protection comes from the actual native packet.
+        frame = owner['sp'] - self.FRAME_SIZE
+        _ram(self.machine, frame, self.FRAME_SIZE, 4)
+        for key, extent in (('widget', 0xA0), ('buffer', target['capacity']),
+                            ('state', 8), ('header', 4), ('context', 4),
+                            ('root', 4), ('view_state', 36)):
+            address = target[key]
+            if address < owner['sp']+32 and owner['sp']-owner['reserve'] < address+extent:
+                raise Trap('OT756 editor input/output overlaps native call workspace')
+        old = self.machine.read(frame, self.FRAME_SIZE)
+        encoded = (self.encode(chr(work['codepoint']), target['encoding_is_numeric'])
+                   if owner['kind'] == 'editor' else (3).to_bytes(4, 'little'))
+        saved = self.cpu.save()
+        origin = _architecture(self.cpu, saved)
+        self.return_hook = self.machine.uc.hook_add(UC_HOOK_CODE, self._returned,
+                                                   begin=BOUNDARY, end=BOUNDARY)
+        self.saved = saved
+        self.active = dict(work, kind=owner['kind'], owner=owner, frame=frame, old_frame=old,
+                           wake_timer_id=wake_timer_id,
+                           encoded=encoded, phase=0, origin=origin,
+                           started_quanta=self.machine.quanta,
+                           started_irqs=self.machine.irq_entries)
+        _borrowed[self.machine] = 'native editor call has not returned and restored'
+        if owner['kind'] == 'gui_wake':
+            self.guard_hook = self.machine.uc.hook_add(UC_HOOK_CODE, self._wake_guard)
+        self.machine.write(frame, encoded.ljust(self.FRAME_SIZE, b'\0'))
+        self.cpu.set_reg(13, frame)
+        self._call_phase()
+        return True
+
+    def _call_phase(self):
+        work = self.active
+        if work['kind'] == 'gui_wake':
+            # Original GUI-addressed timer: mode3 converts delay1 to one native
+            # timer tick. Subtype1/code3 has no app callback when its fresh ID
+            # matches none of the three native GUI animation receipts.
+            for register, value in enumerate((1, 3, 0, 1)):
+                self.cpu.set_reg(register, value)
+            pc = GUI_TIMER
+        elif work['phase'] == 1:
+            self.cpu.set_reg(0, work['target']['id'])
+            self.cpu.set_reg(1, len(work['encoded']))
+            self.cpu.set_reg(2, work['frame'])
+            pc = INSERT
+        elif work['phase'] == 3:
+            for register in range(4): self.cpu.set_reg(register, 0)
+            pc = REFRESH
+        else:
+            self.cpu.set_reg(0, work['target']['id'])
+            pc = COMMIT
+        self.cpu.set_reg(14, BOUNDARY | 1)
+        self.cpu.branch(pc | 1)
+
+    def _fail_active(self, reason):
+        _unfinished[self.machine] = reason
+        self.machine.halted = reason
+        for hook in (self.return_hook, self.boundary_hook, getattr(self, 'guard_hook', None)):
+            if hook is not None:
+                self.machine.uc.hook_del(hook)
+        self.return_hook = self.boundary_hook = self.guard_hook = None
+        raise Trap(reason)
+
+    def _wake_guard(self, uc, address, size, data):
+        """Only installed during the small native timer producer call.
+
+        A natural wake is allowed, but executing the GUI while its producer
+        CPU is still borrowed is not. Fail before the first such instruction;
+        never suppress an IRQ, change a task flag, or pretend the call returned.
+        """
+        work = self.active
+        if work is None or work['kind'] != 'gui_wake':
+            return
+        owner = work['owner']
+        current = self._integer(TCB_CURRENT, 4)
+        if current == owner['gui']['tcb']:
+            self._fail_active('OT756 GUI scheduled before native wake producer restored; reset required')
+        # Original B80F12 publishes the incoming TCB before B69FCC loads its
+        # stack. Only these pinned transition instructions still use old SP.
+        switching_stack = (0x03B80F14 <= address < 0x03B80F26
+                           or 0x03B69FC0 <= address < 0x03B69FD0)
+        if (current == owner['tcb'] and self.cpu.cpsr & 0x1F == 0x13
+                and self._integer(NATIVE_DEPTH, 1) == 0 and not switching_stack):
+            if not owner['sp']-owner['reserve'] <= self.cpu.reg(13) <= work['frame']:
+                self._fail_active('OT756 native GUI wake exceeded its owned stack workspace; reset required')
+
+    def _returned(self, uc, address, size, data):
+        work = self.active
+        if work is None or self.machine.pending is not None:
+            return
+        if (self.machine.u32(TCB_CURRENT) != work['owner']['tcb']
+                or self.cpu.reg(13) != work['frame']):
+            # Another task or nested native receive is allowed to retire.
+            # It cannot complete this host-owned callback. after_run enforces
+            # the separate bounded host liveness limit without faking a return.
+            self.counts['other_receive_during_call'] += 1
+            return
+        if (size != 2 or self.cpu.cpsr & 0x3F != 0x33
+                or self._integer(NATIVE_DEPTH, 1) != 0
+                or self._integer(0x2D34, 1) != 0
+                or self.machine.board.interrupts.depth != 0):
+            self._fail_active('OT756 native typing returned with an invalid owned mode/gate')
+        self._handoff = 'return'
+        self.machine.pending = ('stop', self._return_token)
+        uc.emu_stop()
+
+    def after_run(self, result):
+        """Consume only this adapter's identity tokens after a normal epoch."""
+        if result is self._begin_token:
+            if self._handoff != 'begin' or self.machine.pending is not None:
+                raise Trap('OT756 host typing start handoff changed')
+            self._handoff = None
+            self.begin()
+            return 'budget_exhausted'
+        if result is self._return_token:
+            if self._handoff != 'return' or self.machine.pending is not None:
+                raise Trap('OT756 host typing return handoff changed')
+            self._handoff = None
+            self.on_return()
+            return 'budget_exhausted'
+        if (self.active is not None and self.machine.quanta-self.active['started_quanta']
+                >= self.MAX_CALL_OPPORTUNITIES):
+            self._fail_active('OT756 native typing exceeded its bounded host call opportunities; reset required')
+        return result
+
+    def on_return(self):
+        work = self.active
+        if (work is None or self.cpu.reg(15) != BOUNDARY
+                or self.cpu.cpsr & 0x3F != 0x33
+                or self.cpu.reg(13) != work['frame']
+                or self.machine.u32(TCB_CURRENT) != work['owner']['tcb']
+                or self.machine.read(NATIVE_DEPTH, 1) != b'\0'
+                or self.machine.board.interrupts.depth != 0):
+            raise Trap('OT756 host text returned on a foreign task/frame/gate')
+        self._validate_code()
+        self._retained_owner(work['owner'])
+        if work['kind'] == 'gui_wake':
+            timer_id = self.cpu.reg(0)
+            gui = work['owner']['gui']
+            if (not 0 <= timer_id < 0xFFFF
+                    or self._read(gui['saved'], len(gui['chain']), 4) != gui['chain']
+                    or self._integer(gui['tcb']+0x18, 4) != gui['base']
+                    or self._integer(gui['tcb']+0x1C, 4) != gui['size']
+                    or any(self._integer(a, 2) != 0xFFFF for a in GUI_TIMER_RECEIPTS)):
+                self._fail_active('OT756 native GUI wake timer/retained GUI frame changed; reset required')
+            work['native_timer_id'] = timer_id
+            self.wake_pending = timer_id if self.enabled and self.pending else None
+            self._restore_call(work)
+            return
+        target = focused_text_target(self.machine)
+        if target is None or target['identity'] != work['target']['identity']:
+            raise Trap('OT756 native editor owner changed during host input')
+        if work['phase'] == 1:
+            work['insert_result'] = self.cpu.reg(0)
+        if work['phase'] < 3:
+            work['phase'] += 1
+            self._call_phase()
+            return
+        if (work['wake_timer_id'] is not None
+                and any(self._integer(a, 2) == work['wake_timer_id'] for a in GUI_TIMER_RECEIPTS)):
+            self._fail_active('OT756 native GUI wake timer ID collided before receipt retirement; reset required')
+        self._restore_call(work)
+
+    def _restore_call(self, work):
+        self.machine.uc.hook_del(self.return_hook)
+        self.return_hook = None
+        if getattr(self, 'guard_hook', None) is not None:
+            self.machine.uc.hook_del(self.guard_hook)
+            self.guard_hook = None
+        self.machine.write(work['frame'], work['old_frame'])
+        self.cpu.restore(self.saved)
+        if _architecture(self.cpu) != work['origin']:
+            raise Trap('OT756 host text full CPU restoration mismatch')
+        row = dict(kind=work['kind'], ticks=self.machine.board.timers.elapsed_ticks,
+                   native_call_opportunities=self.machine.quanta-work['started_quanta'],
+                   native_irq_entries=self.machine.irq_entries-work['started_irqs'],
+                   full_cpu_restored=True, receive_frame_preserved=True,
+                   receive_output_preserved=True)
+        if work['kind'] == 'gui_wake':
+            row['native_timer_id'] = work['native_timer_id']
+            self.counts['wake_completed'] += 1
+        else:
+            row.update(codepoint=work['codepoint'], widget=work['target']['id'],
+                       result=work['insert_result'])
+            self.counts['completed'] += 1
+            if work['insert_result'] != 0: self.counts['native_rejected'] += 1
+            if not self.pending:
+                self.wake_pending = None
+        self.recent.append(row)
+        self.active = self.saved = None
+        del _borrowed[self.machine]
+        self.machine.trace('keypad', 'native_gui_wake_complete' if work['kind'] == 'gui_wake'
+                           else 'native_text_complete', **row)
+
+    def before_save(self):
+        before_save(self.machine)
+        self.cancel_pending()  # Host keystrokes never become archived guest input.
+
+    def close(self, *, disposing=False):
+        """Never orphan a borrowed CPU on a machine that may resume.
+
+        Ordinary close refuses an active call and keeps its hooks intact. A
+        caller abandoning that machine must use disposal explicitly, which
+        makes it terminal and unsaveable; no guessed return or rollback occurs.
+        """
+        if type(disposing) is not bool:
+            raise ValueError('OT756 host typing disposal selection must be boolean')
+        if self.busy and not disposing:
+            raise ValueError('Native typing is active; finish it or dispose the old machine')
+        if self.busy:
+            _unfinished[self.machine] = 'native typing discarded before real return'
+            if self.machine.halted is None:
+                self.machine.halted = 'OT756 native typing interrupted before its real return; reset required'
+        self.cancel_pending()
+        for hook in (self.return_hook, self.boundary_hook, getattr(self, 'guard_hook', None)):
+            if hook is not None: self.machine.uc.hook_del(hook)
+        self.return_hook = self.boundary_hook = self.guard_hook = None
+        owner = _owners.get(self.machine)
+        if owner is not None and owner() is self:
+            del _owners[self.machine]
+
+    def snapshot(self):
+        return dict(policy=POLICY, enabled=self.enabled, supported=self.supported,
+                    active=self.active is not None, pending=len(self.pending),
+                    counts=dict(self.counts), recent=list(self.recent), browser_supported=False,
+                    scope='native basic-editor APIs on GUI-owned completed receive; native timer-assisted wake; browser ABI pending')

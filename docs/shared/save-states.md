@@ -1,9 +1,10 @@
 # Resumable save states
 
-LG W5200 and Alcatel OT-715 use the same five-slot controls: **F2** saves the current slot,
+LG W5200, Alcatel OT-715 and OT-756 use the same five-slot controls: **F2** saves the current slot,
 **F3** cycles slots 1 through 5 and wraps to 1, and **F4** loads the current
 slot. The shared Emulation menu provides the same actions and displays the
-selected slot. Phone/Call moved to F10; LG's right softkey/Back moved to F11.
+selected slot. Handset call and softkey bindings remain model-specific; LG's Phone/Call uses F10
+and its right softkey/Back uses F11.
 
 The default directory is
 `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through `slot5.ppst`.
@@ -12,15 +13,15 @@ Set `save_state_directory` in an editable host file or with
 five-slot convention; files are not interchangeable with PPSSPP save states.
 The original external firmware is still required when loading a state.
 
-The OT-756 diagnostic driver has its own version-2 adapter and no window or
-five-slot controls. Its tested scope includes reset/scatter, pending NOR/serial/
+The OT-756 window uses these five-slot controls with its model-owned version-2
+adapter. Its tested scope includes reset/scatter, pending NOR/serial/
 cold-OFF preparation, guarded memory-import policy/history and NOR source
 ownership, physical contacts, stored board configuration and LCD controls/wire
 capture. LCD state includes raw 16-bit or packed 18-bit GRAM cells with parallel
 format tags, the logical cursor, projection validity and an incomplete paired
 sample/entry. Restore retains that pending half without completing a pixel;
 host image output and firmware caches are reconstructed rather than archived.
-Active menus and gameplay remain unverified. LCD policy identity is checked
+Active-game save/restore and later application-lifecycle acceptance remain unverified. LCD policy identity is checked
 before live replacement; older projection policies are incompatible.
 Version-1 OT-756 diagnostic states are incompatible. OT-specific application and peripheral examples
 below describe OT-715. See [OT-756 scope](../devices/alcatel-ot756/README.md).
@@ -177,3 +178,18 @@ application state can resume; new model/peripheral states still need coverage.
 
 See [host settings](device-contracts.md), [shared architecture](architecture.md)
 and [phone documentation](../README.md).
+
+
+The OT-756 direct-typing adapter remains host-owned. Its original native
+timer-assisted GUI wake creates a real guest timer/message through the phone's
+API; an active borrowed producer or editor call still blocks save before any
+state mutation. After real CPU/frame/output restoration, save cancels pending
+host text while an already-created native one-shot may retire normally. The
+timer and editor data use ordinary guest state; no host queue, hook handle,
+adapter object or extra state-identity field is serialized. Received timer
+packet provenance is read from the guest's actual native receive, including
+after host cancellation or a normal replacement load. Native177 normally
+reopens completed text in a new process and types another character through
+the original APIs. A specifically archived pending wake timer is not claimed
+as a separate tested boundary. Browser/custom editor and active-game state
+acceptance remain outside these checks.

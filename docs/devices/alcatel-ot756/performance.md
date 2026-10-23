@@ -1,5 +1,39 @@
 # OT-756 host performance
 
+## Native game image-loading sample179
+
+**CONFIRMED — bounded native continuation with profiling:** 100 ordinary
+opportunities from176's final image-loading checkpoint retire79,163 instruction
+entries. Both checkpoint archives pass their CRCs, all47 backing hashes,
+CPU/metadata and unchanged-save-work checks. Native execution ends with budget
+status2 and no finalization errors. The profiling process exits0; that wrapper
+status does not change the native budget result.
+
+The sampled frozen runtime has fingerprint
+`cfba7a91a3a94663c8e7cd4fde0de4fb88b5bb66150dd5da4c6f852fb5e38519`.
+Its relevant flash, machine and frame-clock source files match the current
+implementation. The generic runner does not capture a separate loaded-DLL
+snapshot in this run. Timings include profiler overhead and establish neither
+FPS nor physical clock rates.
+
+| Profiled operation | Calls | Cumulative host seconds |
+| --- | ---: | ---: |
+| `Machine.run` | 100 | 4.2454 |
+| `FlashExecute._fetch` | 0 | 0 |
+| `FlashExecute._read` | 525 | 0.0502 |
+| `Machine._instruction` | 79163 | 0.6909 |
+| State replacement load | 1 | 2.7029 |
+| Checkpoint helper | 2 | 0.8483 |
+
+These cumulative timings overlap. Protected NOR data reads account for about
+1.18% of the sampled execution interval; the earlier static fetch-cost
+hypothesis is unobserved here. Instruction callbacks and repeated timer-state
+validation deserve measurement before a further optimization. Current fetch,
+transaction, timer and durability guards remain in force. The complete analysis
+is `hle-investigation/gulos-image-performance-2026-10-24/closed-profile-analysis.json`
+under the model artifact directory, SHA-256
+`88b46c1801912f0fc654be7a52e1f0ee3b5fad4b1b34876b5e2da2ae6a04d9a2`.
+
 ## Status and scope
 
 The implemented changes reduce host observation work while retaining original

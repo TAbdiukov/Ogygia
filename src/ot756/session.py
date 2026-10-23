@@ -80,7 +80,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
             try:
                 used += 1
                 total += 1
-                result = machine.run(1)
+                result = ui.after_run(machine.run(1))
                 if result != 'budget_exhausted':
                     paused = (result, 0)
                     ui.release_state_inputs()
@@ -106,4 +106,5 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
             ui.close()
         except Exception as error:
             result, status = f'{result}; window cleanup failed: {error}', 1
+        host['direct_typing'] = ui.text_input.snapshot()
     return machine, result, status, host

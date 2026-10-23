@@ -81,9 +81,9 @@
       "confidence": "TENTATIVE",
       "evidence_kind": "USER_LAYOUT; ORIGINAL_MANUAL; ORIGINAL_BINARY_MATRIX_AND_ROUTING; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement, with an empty center cell between Accept/Deny. Physical wiring remains inferred. Native keypad IRQ/menu admission and windowed save/load remain unverified. Local test SIM insertion/ejection uses reset; audio/AT/typing remain unavailable. Validation scopes are recorded in the guide.",
+      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement. Physical wiring remains inferred. Native keypad/menu evidence retains its recorded route scope; windowed lifecycle acceptance remains separate. Opt-in direct typing uses original basic-editor APIs on the native GUI stack; saved-route number and SMS Latin/Cyrillic insertion, redraw/IRQs and full CPU restoration pass. Browser/custom editor APIs remain unavailable; other text-mode coverage remains unverified. Local test SIM insertion/ejection uses reset; audio/AT remain unavailable.",
       "implementation": "src/ot756/window.py:OT756Window",
-      "evidence": ["docs/devices/alcatel-ot756/host-window.md", "docs/devices/alcatel-ot756/keypad-evidence.md"]
+      "evidence": ["docs/devices/alcatel-ot756/host-window.md", "docs/devices/alcatel-ot756/keypad-evidence.md", "docs/devices/alcatel-ot756/direct-typing.md"]
     },
     {
       "name": "Virtual local T=0 SIM byte controller",
@@ -138,7 +138,7 @@
   },
   "model_settings": {
     "reference": "docs/devices/alcatel-ot756/README.md",
-    "policy": "Exact-image detection and model-owned virtual startup defaults; native bring-up remains incomplete."
+    "policy": "Exact-image detection and model-owned virtual startup defaults; native Home, game title and scoped original-API number/SMS text entry observed. Browser/custom editors, calls, message sending, gameplay/exit and full regression remain unaccepted."
   },
   "documentation": {
     "index": "docs/devices/alcatel-ot756/README.md",

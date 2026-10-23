@@ -11,6 +11,7 @@ from phoneemu.display import Frame
 from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
+from .text_input import NativeTextInput
 
 
 KEY_ROWS = (
@@ -76,8 +77,8 @@ class _WindowDisplay:
 OT756_WINDOW = PhoneWindowSpec(
     title='Alcatel OT-756', keymap_factory=OT756HostKeyMap,
     rows=KEY_ROWS, labels=KEY_LABELS, validate_scale=validate_scale,
-    menu_names=('scale', 'numpad'), toolbar_actions=('reset', 'sim'), max_scale=12,
-    device_id='alcatel-ot756', text_input_supported=False,
+    menu_names=('scale', 'numpad', 'allow_any'), toolbar_actions=('reset', 'sim'), max_scale=12,
+    device_id='alcatel-ot756', text_input_supported=True,
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )
@@ -93,11 +94,15 @@ class OT756Window(SharedPhoneWindow):
         self._icons = {}
         self._resources_closed = False
         self._view = _WindowDisplay(machine, scale)
+        self.text_input = None
+        self._input_cancelled_during_poll = False
         import pygame
         try:
             super().__init__(self._view, spec=OT756_WINDOW,
                              host_settings=host_settings)
             self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
+            self.text_input = NativeTextInput(machine)
+            self.text_input.set_enabled(self.allow_any)
         except pygame.error as error:
             pygame.display.quit()
             raise OSError(f'OT756 display initialization failed: {error}') from error
@@ -120,6 +125,36 @@ class OT756Window(SharedPhoneWindow):
                 self.machine.board.keypad.set_host_key(name, bool(owners))
             if not owners:
                 self._owners.pop(name, None)
+
+    def _release_all(self):
+        # Shared chrome invokes this on focus loss, menus and close as well
+        # as state actions. No queued host text survives those boundaries.
+        if self.text_input is not None:
+            self.text_input.cancel_pending()
+        self._input_cancelled_during_poll = True
+        self._discard_host_text()
+        return super()._release_all()
+
+    def _discard_host_text(self):
+        # poll() collects a whole SDL batch before pump() handles commands.
+        # Focus/menu/close and physical presses must also invalidate text
+        # collected earlier in that same batch, retaining unrelated commands.
+        commands = getattr(self, 'host_commands', None)
+        if commands is not None:
+            kept = [c for c in commands if not isinstance(c, tuple) or c[0] != 'text_input']
+            commands.clear()
+            commands.extend(kept)
+
+    def set_option(self, path, value, *, notify=True):
+        if path == 'input.allow_any' and self.text_input is not None:
+            self.pending_key_events.extend(self._release_all())
+        result = super().set_option(path, value, notify=notify)
+        if path == 'input.allow_any' and self.text_input is not None:
+            self.text_input.set_enabled(self.allow_any)
+        return result
+
+    def after_run(self, result):
+        return self.text_input.after_run(result)
 
     def _release_contacts(self):
         for name in tuple(self._owners):
@@ -166,13 +201,23 @@ class OT756Window(SharedPhoneWindow):
         if self.closed:
             self.close()
             return False
-        self._apply_keys(super().poll())
+        self._input_cancelled_during_poll = False
+        events = super().poll()
+        if any(pressed for _, pressed, _ in events):
+            self.text_input.cancel_pending()
+        if self._input_cancelled_during_poll or any(pressed for _, pressed, _ in events):
+            self._discard_host_text()
+        self._apply_keys(events)
         while self.host_commands and self._action is None:
             command = self.host_commands.popleft()
             action = command if isinstance(command, str) else command[0]
             if action == 'sim_toggle':
                 self._action = ('eject_sim_requested' if self.machine.sim_card.inserted
                                 else 'insert_sim_requested')
+            elif action == 'text_input':
+                outcome = self.text_input.queue_text(command[1])
+                if outcome['rejected']:
+                    self.set_notice(outcome['rejected'][0]['reason'])
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
             # Presentation tuples have already applied in SharedPhoneWindow.
@@ -189,13 +234,21 @@ class OT756Window(SharedPhoneWindow):
         return action
 
     def release_state_inputs(self):
+        if self.text_input is not None:
+            self.text_input.cancel_pending()
         self._apply_keys(super().release_state_inputs())
         self._release_contacts()
         return []
 
     def rebind(self, machine):
+        # The caller constructs/validates first: a failed reset/load never
+        # closes or reattaches the existing adapter to another machine.
+        replacement = NativeTextInput(machine)
+        replacement.set_enabled(self.allow_any)
         self.release_state_inputs()
+        self.text_input.close(disposing=True)
         self.machine = machine
+        self.text_input = replacement
         self._action = None
         self._view = _WindowDisplay(machine, self.scale_mode)
         super().rebind_display(self._view, {}, preserve_input_latches=True)
@@ -209,6 +262,8 @@ class OT756Window(SharedPhoneWindow):
         if not self._resources_closed:
             try:
                 self.release_state_inputs()
+                if self.text_input is not None:
+                    self.text_input.close(disposing=True)
             finally:
                 try:
                     super().close()
