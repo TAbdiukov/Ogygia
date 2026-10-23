@@ -77,13 +77,13 @@ def main(argv=None):
             def observer_factory(machine):
                 return NativeM3Collector(machine, run_id=native_run_id)
             try:
-                status = launch(arguments, observer_factory=observer_factory)
+                status = launch(arguments, observer_factory=observer_factory, diagnostic_profile=True)
             except KeyboardInterrupt:
                 status,launch_error = 130,'Interrupted native validation launch'
             except Exception as error:
                 status,launch_error = 1,'Native validation/execution error: '+type(error).__name__+': '+str(error)
         else:
-            status = launch(arguments)
+            status = launch(arguments, diagnostic_profile=True)
         if args.scenario == 'native-m3':
             summary,_,summary_error = native_artifact(summary_path) if (
                 summary_path.is_file() and summary_path.stat().st_mtime_ns != previous_summary_time) else (

@@ -1,0 +1,233 @@
+"""Host-only launcher/session scheduling; no synthetic image executes as firmware."""
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from ot756 import cli, session
+from ot756.profile import OT756Profile, load_runtime_profile
+
+
+@pytest.fixture
+def launch(monkeypatch, tmp_path):
+    import ot756.firmware as firmware_module
+
+    record = SimpleNamespace(machines=[], calls=[], window_budgets=[], traces=[],
+                             results=['budget_exhausted'], window_result='window_closed')
+    firmware = tmp_path / 'routing-only.bin'
+    firmware.write_bytes(b'host fixture; image validation mocked, never executed')
+    output = tmp_path / 'output'
+
+    class Trace:
+        def __init__(self, directory, categories):
+            Path(directory).mkdir(parents=True, exist_ok=True)
+        def __call__(self, *args, **kwargs): pass
+        def close(self): record.traces.append('closed')
+
+    class Machine:
+        model_id = 'alcatel-ot756'
+        milestones = {}
+        def __init__(self, image, profile, **options):
+            self.profile, self.options = profile, options
+            record.machines.append(self)
+        def run(self, count):
+            record.calls.append(count)
+            result = record.results.pop(0)
+            if isinstance(result, BaseException): raise result
+            return result
+        def summary(self):
+            fields = ('policy', 'rom_library', 'nor_byte_tail', 'nor_property', 'serial_fifo',
+                'dsp_mailbox', 'card_channel_config', 'card_channel_transport', 'free_counter_alarm',
+                'frame_clock', 'frame_snapshot', 'log_timestamp', 'error_log_timestamp',
+                'property_word', 'deadline_timer', 'queued_timer', 'source0_timer', 'frame_power',
+                'board_policy', 'power', 'keypad', 'pwm', 'lcd', 'storage', 'board_time')
+            return dict({field: {} for field in fields}, startup_contact_phase='held',
+                        requested_instructions=0, instruction_entries=0, completed_instructions=0)
+
+    def window(machine, settings, *, max_quanta, protected_inputs):
+        record.window_budgets.append(max_quanta)
+        return machine, record.window_result, 0, {'open_firmware_path': None}
+
+    monkeypatch.setattr(firmware_module, 'load_ot756', lambda path:
+        SimpleNamespace(path=Path(path), sha256='a' * 64, data=b'never executed'))
+    monkeypatch.setattr(cli, 'tree_identity', lambda: {'code_fingerprint': 'b' * 64})
+    monkeypatch.setattr(cli, 'Trace', Trace)
+    monkeypatch.setattr(cli, 'OT756Machine', Machine)
+    monkeypatch.setattr(session, 'run_windowed', window)
+    record.arguments = [str(firmware), '--output', str(output)]
+    record.output = output
+    return record
+
+
+@pytest.mark.parametrize('headless', [False, True], ids=['window', 'headless'])
+@pytest.mark.parametrize('inserted', [False, True], ids=['absent', 'sim-flag'])
+def test_default_runtime_profile_and_sim_are_separate_constructor_inputs(launch, headless, inserted):
+    options = (['--headless'] if headless else []) + (['--sim'] if inserted else [])
+    assert cli.main(launch.arguments + options) == (2 if headless else 0)
+    machine, = launch.machines
+    assert machine.profile == load_runtime_profile()
+    assert machine.options['sim_inserted'] is inserted
+    manifest = json.loads((launch.output / 'run-manifest.json').read_text())
+    assert manifest['profile'] == machine.profile.snapshot()
+    assert 'sim_inserted' not in manifest['profile']
+    assert manifest['work_budget']['quanta'] == (10000 if headless else 0)
+    assert launch.calls == ([10000] if headless else [])
+    assert launch.window_budgets == ([] if headless else [0])
+
+
+def test_cli_partial_config_false_null_and_explicit_quantum_win(launch, tmp_path):
+    config = tmp_path / 'overrides.json'
+    config.write_text(json.dumps({'virtual_dsp_mailbox': False, 'virtual_property_word': None,
+                                  'virtual_full_battery': False, 'quantum': 77}))
+    assert cli.main(launch.arguments + ['--headless', '--config', str(config), '--quantum', '99']) == 2
+    profile = launch.machines[0].profile
+    assert profile.virtual_dsp_mailbox is False and profile.virtual_full_battery is False
+    assert profile.virtual_property_word is None and profile.quantum == 99
+    assert profile.virtual_periodic_clock is True and profile.counter_ticks_per_opportunity == 32
+    assert launch.machines[0].options['sim_inserted'] is False
+
+
+@pytest.mark.parametrize('budget', [1, 73])
+def test_positive_headless_budget_retains_single_native_run_and_exit2(launch, budget):
+    assert cli.main(launch.arguments + ['--headless', '--max-quanta', str(budget)]) == 2
+    assert launch.calls == [budget]
+    assert json.loads((launch.output / 'run-manifest.json').read_text())['status'] == 'BUDGET_EXHAUSTED'
+
+
+@pytest.mark.parametrize('result,status', [('POWER_OFF', 0), (KeyboardInterrupt(), 130)],
+                         ids=['native-stop', 'host-interrupt'])
+def test_unlimited_headless_uses_ordinary_opportunities_until_actual_stop(launch, result, status):
+    launch.results = ['budget_exhausted', result]
+    assert cli.main(launch.arguments + ['--headless', '--max-quanta', '0']) == status
+    assert launch.calls == [1, 1]
+    manifest = json.loads((launch.output / 'run-manifest.json').read_text())
+    assert manifest['work_budget']['quanta'] == 0 and manifest['exit_status'] == status
+    assert manifest['status'] == 'STOPPED'
+
+
+@pytest.mark.parametrize('budget', [0, 73], ids=['unlimited', 'positive'])
+def test_explicit_window_budget_is_passed_unchanged(launch, budget):
+    assert cli.main(launch.arguments + ['--max-quanta', str(budget)]) == 0
+    assert launch.window_budgets == [budget]
+
+
+@pytest.mark.parametrize('headless', [False, True])
+def test_negative_budget_rejects_before_machine_trace_or_output(launch, headless):
+    options = ['--headless'] if headless else []
+    assert cli.main(launch.arguments + options + ['--max-quanta', '-1']) == 1
+    assert not launch.machines and not launch.traces and not launch.output.exists()
+
+
+def test_unbounded_diagnostic_observer_rejects_before_construction(launch):
+    def observer(machine): pytest.fail('Unbounded diagnostic observer must not be constructed')
+    assert cli.main(launch.arguments + ['--headless', '--max-quanta', '0'], observer_factory=observer) == 1
+    assert not launch.machines and not launch.output.exists()
+
+
+def test_current_state_construct_keeps_the_exact_live_profile(monkeypatch, tmp_path):
+    from ot756 import machine as machine_module, state
+    profile = OT756Profile(quantum=71, virtual_full_battery=False)
+    source = SimpleNamespace(firmware=SimpleNamespace(path=tmp_path / 'external.bin'),
+        profile=profile, trace=object(), output=tmp_path / 'output',
+        flash=SimpleNamespace(path=tmp_path / 'state.nv', read_only=True), stop_at='KERNEL_ENTRY')
+    calls = []
+    monkeypatch.setattr(machine_module, 'OT756Machine', lambda *args, **kwargs: calls.append((args, kwargs)))
+    state.construct(source)
+    args, options = calls[0]
+    assert args == (source.firmware.path, profile) and args[1] is profile
+    assert options['fresh'] is True and options['read_only'] is True
+    assert options['stop_at'] == 'KERNEL_ENTRY' and 'sim_inserted' not in options
+
+
+def window_fixture(monkeypatch, tmp_path, actions, results=None):
+    calls = []
+    current = SimpleNamespace(trace=lambda *args, **kwargs: None)
+    replacement = SimpleNamespace(trace=current.trace)
+    for label, machine in [('old', current), ('new', replacement)]:
+        machine.run = lambda count, label=label: calls.append((label, count)) or (
+            results.pop(0) if results else 'budget_exhausted')
+    current.reset = lambda **kwargs: replacement
+    ui = SimpleNamespace(open_firmware_path=None, statuses=[], notices=[], closed=False)
+    queue = iter(actions)
+    def pump():
+        try: ui.action = next(queue)
+        except StopIteration: return False
+        return True
+    ui.pump = pump
+    ui.take_action = lambda: ui.action
+    ui.set_savestates = lambda states: None
+    ui.set_status = ui.statuses.append
+    ui.set_notice = lambda text, **kwargs: ui.notices.append(text)
+    ui.rebind = lambda machine: None
+    ui.release_state_inputs = lambda: None
+    ui.close = lambda: setattr(ui, 'closed', True)
+    states = SimpleNamespace(machine=current, load=lambda: replacement, slot=1)
+    monkeypatch.setattr(session, 'SlotStore', lambda *args, **kwargs: states)
+    monkeypatch.setattr(session, 'OT756Window', lambda *args, **kwargs: ui)
+    monkeypatch.setattr(session.time, 'sleep', lambda seconds: None)
+    return current, replacement, ui, calls, {'save_state_directory': str(tmp_path / 'states')}
+
+
+def test_zero_window_limit_keeps_running_ordinary_work_until_window_close(monkeypatch, tmp_path):
+    machine, _, ui, calls, settings = window_fixture(monkeypatch, tmp_path, [None] * 6)
+    adopted, result, status, report = session.run_windowed(machine, settings, max_quanta=0)
+    assert adopted is machine and result == 'window_closed' and status == 0
+    assert calls == [('old', 1)] * 6 and report['requested_opportunities'] == 6
+    assert ui.closed and not any('Work budget reached' in text for text in ui.statuses)
+
+
+def test_positive_window_limit_pauses_without_further_guest_work(monkeypatch, tmp_path):
+    machine, _, ui, calls, settings = window_fixture(monkeypatch, tmp_path, [None] * 6)
+    _, result, status, report = session.run_windowed(machine, settings, max_quanta=2)
+    assert result == 'budget_exhausted' and status == 2
+    assert calls == [('old', 1)] * 2 and report['requested_opportunities'] == 2
+    assert any('Work budget reached' in text for text in ui.statuses)
+
+
+@pytest.mark.parametrize('action,field', [('reset_requested', 'resets'), ('load_state_requested', 'loads')])
+def test_reset_and_load_restart_the_same_positive_window_limit(monkeypatch, tmp_path, action, field):
+    machine, replacement, _, calls, settings = window_fixture(
+        monkeypatch, tmp_path, [None, None, None, action, None, None, None])
+    adopted, result, status, report = session.run_windowed(machine, settings, max_quanta=2)
+    assert adopted is replacement and result == 'budget_exhausted' and status == 2
+    assert calls == [('old', 1), ('old', 1), ('new', 1), ('new', 1)]
+    assert report['requested_opportunities'] == 4 and report[field] == 1
+    assert report['opportunities_since_restart'] == 2
+
+
+def test_unlimited_window_still_stops_guest_work_after_native_stop(monkeypatch, tmp_path):
+    machine, _, _, calls, settings = window_fixture(
+        monkeypatch, tmp_path, [None] * 6, results=['budget_exhausted', 'POWER_OFF'])
+    _, result, status, report = session.run_windowed(machine, settings, max_quanta=0)
+    assert result == 'POWER_OFF' and status == 0
+    assert calls == [('old', 1)] * 2 and report['requested_opportunities'] == 2
+
+
+@pytest.mark.parametrize('values', [{'virtual_full_battery': 0}, {'machine': 'alcatel-ot715'}])
+def test_invalid_profile_rejects_before_machine_trace_or_output(launch, tmp_path, values):
+    config = tmp_path / 'bad-profile.json'
+    config.write_text(json.dumps(values), encoding='utf8')
+    assert cli.main(launch.arguments + ['--headless', '--config', str(config)]) == 1
+    assert not launch.machines and not launch.traces and not launch.output.exists()
+
+
+@pytest.mark.parametrize('explicit_config', [False, True], ids=['minimal-default', 'explicit-json'])
+def test_programmatic_diagnostic_profile_preserves_named_recipe_inputs(launch, tmp_path, explicit_config):
+    options = ['--headless']
+    expected = OT756Profile()
+    if explicit_config:
+        config = tmp_path / 'diagnostic.json'
+        config.write_text(json.dumps({'quantum': 77, 'virtual_full_battery': False,
+                                      'virtual_revision_id': None}), encoding='utf8')
+        options += ['--config', str(config)]
+        expected = OT756Profile(quantum=77, virtual_full_battery=False, virtual_revision_id=None)
+    assert cli.main(launch.arguments + options, diagnostic_profile=True) == 2
+    assert launch.machines[0].profile == expected
+    assert launch.machines[0].options['sim_inserted'] is False
+
+
+@pytest.mark.parametrize('value', [None, 1])
+def test_diagnostic_profile_selection_requires_exact_bool(launch, value):
+    assert cli.main(launch.arguments + ['--headless'], diagnostic_profile=value) == 1
+    assert not launch.machines and not launch.output.exists()

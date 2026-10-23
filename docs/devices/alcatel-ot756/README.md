@@ -294,17 +294,25 @@ state; this is not native display FPS or a timer calibration. The requested
 full-suite wrap-up remains NOT_PASSED after full002's one failure and
 stopped003/004, separately from those selected checks.
 
-Use explicit `--machine alcatel-ot756`; automatic detection is disabled. The
-supported external image is hash-checked independently of its filename.
-Explicit mismatching/ambiguous models fail before launch; existing devices and
-nonmatching-image loader behavior retain their own contracts. OT-756 owns its
-board, defaults, policies, output and `ot756.nv` storage. The keypad window and
-reset-based local SIM controls are model-owned; audio, AT, typing and radio
-remain unavailable. The default no-contact cold
-profile follows the native power-off path; diagnostic startup and source1 time
-inputs must be explicitly configured.
+The ordinary launcher now uses [exact-image auto-detection and Home-tested HLE
+startup defaults](launch-defaults.md). No JSON profile is required; the SIM is
+absent unless `--sim` is supplied. The model owns its board, storage and policy;
+unsupported audio/AT/typing remain unavailable pending their own implementation.
 
 ## Run and configuration
+
+Start the native phone window with the supported external image:
+
+```powershell
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim
+```
+
+The window is unlimited by default; finite headless runs default to10000
+opportunities. See [launch defaults](launch-defaults.md) for overrides and
+validation. The reset/LCD recipes below are **diagnostic** examples; their
+minimal constructor defaults differ from ordinary runtime startup inputs.
+
 
 From the repository root, with the documented Python environment installed:
 
@@ -375,7 +383,7 @@ The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `rom_library_hl
 `virtual_nor_property`;
 unknown fields and wrong types fail. The default quantum is
 1,000 requested instructions, a diagnostic budget with no physical MHz meaning.
-The startup latch defaults to virtual cold zero; optional `0x10` is an explicit
+In the diagnostic constructor, the startup latch defaults to virtual cold zero; optional `0x10` is an explicit
 virtual source choice, without an automatic startup-key admission claim.
 Reset cause bit zero defaults to one as a virtual cold-reset policy, separately
 from that latch. The free counter advances one raw tick per returned CPU

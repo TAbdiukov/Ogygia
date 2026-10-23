@@ -38,7 +38,8 @@ def fake_native_launch(module, output, monkeypatch, *, mode='valid', status=0):
     run_ids = []
     monkeypatch.setattr(collector_module, 'NativeM3Collector',
                         lambda machine, *, run_id: SimpleNamespace(run_id=run_id))
-    def launch(arguments, *, observer_factory):
+    def launch(arguments, *, observer_factory, diagnostic_profile):
+        assert diagnostic_profile is True
         assert '--fresh-nvram' in arguments and '--stop-at' not in arguments
         owner = observer_factory(object())
         run_ids.append(owner.run_id)
@@ -158,11 +159,12 @@ def test_output_artifacts_cannot_alias_each_other(tmp_path):
     assert (output/'native-m3-report.json').read_bytes() == b'prior host trace'
 
 
-def test_all_supported_keeps_native_m3_not_run_and_uses_old_launch_signature(tool, tmp_path, monkeypatch):
+def test_all_supported_keeps_native_m3_not_run_and_selects_diagnostic_profile(tool, tmp_path, monkeypatch):
     module, firmware = tool
     output = tmp_path/'run'
     calls = []
-    def launch(arguments):
+    def launch(arguments, *, diagnostic_profile):
+        assert diagnostic_profile is True
         calls.append(arguments)
         output.mkdir()
         (output/'summary.json').write_text(json.dumps(dict(result='RUNTIME_RELOCATION',
@@ -210,7 +212,7 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
         def summary(self):
             keys = ('policy','rom_library','nor_byte_tail','nor_property','serial_fifo','free_counter_alarm',
                 'frame_clock','frame_snapshot','log_timestamp','property_word','deadline_timer','queued_timer','source0_timer',
-                'frame_power','board_policy','power','keypad','pwm','lcd','storage','board_time')
+                'frame_power','board_policy','power','keypad','pwm','lcd','storage','board_time','card_channel_transport')
             return dict({key:{} for key in keys}, **owner_summaries, startup_contact_phase='idle',
                 requested_instructions=0, instruction_entries=0, completed_instructions=0)
     monkeypatch.setattr(at_module, 'at_requests', lambda *a, **k: None)
@@ -218,7 +220,7 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
         {'allow_any_input': False, 'timing_mode': 'deterministic'})
     monkeypatch.setattr(firmware_module, 'load_ot756', lambda path:
         SimpleNamespace(path=firmware, sha256='a'*64, data=b'not executable'))
-    monkeypatch.setattr(cli, 'load_profile', lambda *a, **k:
+    monkeypatch.setattr(cli, 'load_runtime_profile', lambda *a, **k:
         SimpleNamespace(quantum=1000, hold_startup_contact=False, snapshot=lambda:{}))
     monkeypatch.setattr(cli, 'tree_identity', lambda:
         {'code_fingerprint':'b'*64, 'revision':'host-only', 'dirty':''})

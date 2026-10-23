@@ -9,7 +9,8 @@
     "machine": "ot756.machine:OT756Machine",
     "settings": "ot756.profile:OT756Profile",
     "state_adapter": "ot756.state:state_adapter",
-    "image_identity": "ot756.firmware:is_ot756"
+    "image_identity": "ot756.firmware:is_ot756",
+    "detector": "ot756.firmware:is_ot756"
   },
   "cpu": {
     "architecture": "ARMv4T",
@@ -24,7 +25,7 @@
   "firmware": {
     "formats": ["supported external 16 MiB raw OT-756 image"],
     "bundled": false,
-    "automatic_detection": false,
+    "automatic_detection": true,
     "compatibility_sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
     "confidence": "CONFIRMED",
     "implementation": "src/ot756/firmware.py:load_ot756",
@@ -137,7 +138,7 @@
   },
   "model_settings": {
     "reference": "docs/devices/alcatel-ot756/README.md",
-    "policy": "Explicit model selection and exact image identity; native bring-up remains incomplete."
+    "policy": "Exact-image detection and model-owned virtual startup defaults; native bring-up remains incomplete."
   },
   "documentation": {
     "index": "docs/devices/alcatel-ot756/README.md",

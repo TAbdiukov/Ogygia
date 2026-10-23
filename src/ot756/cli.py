@@ -1,4 +1,4 @@
-"""Explicit OT-756 diagnostic launch; native handset UI is still being brought up."""
+"""OT-756 original-firmware launch with model-owned virtual startup inputs."""
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -11,19 +11,20 @@ from phoneemu.artifacts import device_artifact_root
 from phoneemu.errors import Trap
 from phoneemu.trace import Trace
 from .machine import MILESTONES, OT756Machine
-from .profile import load_profile
+from .profile import load_profile, load_runtime_profile
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description='Alcatel OT-756 original reset diagnostic')
+    parser = argparse.ArgumentParser(description='Alcatel OT-756 original firmware with virtual board services')
     parser.add_argument('firmware', nargs='?')
     parser.add_argument('--profile', choices=['alcatel-ot756'], default='alcatel-ot756')
     parser.add_argument('--headless', action='store_true')
-    parser.add_argument('--config')
+    parser.add_argument('--config', help='JSON overrides for the OT756 virtual startup profile')
     parser.add_argument('--host-config')
     parser.add_argument('--host-set', action='append', default=[])
     parser.add_argument('--output', default=str(device_artifact_root('alcatel-ot756') / 'latest'))
-    parser.add_argument('--max-quanta', type=int, default=10000)
+    parser.add_argument('--max-quanta', type=int, default=None,
+                        help='Run budget; 0 is unlimited (default: window unlimited, headless 10000)')
     parser.add_argument('--quantum', type=int)
     parser.add_argument('--stop-at', choices=MILESTONES)
     parser.add_argument('--lcd-capture', action='store_true',
@@ -32,7 +33,8 @@ def build_parser():
     parser.add_argument('--nvram')
     parser.add_argument('--fresh-nvram', action='store_true')
     parser.add_argument('--read-only-nvram', action='store_true')
-    parser.add_argument('--sim', action='store_true')
+    parser.add_argument('--sim', action='store_true',
+                        help='Insert the local test SIM before reset (default: absent; no radio service)')
     parser.add_argument('--mute', action='store_true')
     parser.add_argument('--volume', type=float)
     parser.add_argument('--operator-name')
@@ -42,6 +44,18 @@ def build_parser():
     from phoneemu.at_interfaces import add_at_arguments
     add_at_arguments(parser)
     return parser
+
+
+def _run_headless(machine, max_quanta, observer=None):
+    """Keep unlimited host scheduling separate from ordinary guest work."""
+    if observer is not None:
+        return observer.run(max_quanta)
+    if max_quanta:
+        return machine.run(max_quanta)
+    while True:
+        result = machine.run(1)
+        if result != 'budget_exhausted':
+            return result
 
 
 def tree_identity():
@@ -93,7 +107,7 @@ def validate_paths(firmware, output, nvram, config=None, host_config=None, *, ca
                 raise ValueError('OT756 generated output aliases an input or storage path')
 
 
-def main(argv=None, *, observer_factory=None):
+def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
     parser = build_parser()
     args = parser.parse_args(argv)
     from phoneemu.at_interfaces import at_requests, list_channels
@@ -104,6 +118,8 @@ def main(argv=None, *, observer_factory=None):
     observer_close_attempted = False
     status, result = 1, 'initialization failed'
     try:
+        if type(diagnostic_profile) is not bool:
+            raise ValueError('OT756 diagnostic_profile must be boolean')
         at_requests(args, 'alcatel-ot756', headless=args.headless)
         if args.at_list_channels:
             print(list_channels('alcatel-ot756'), flush=True)
@@ -121,8 +137,11 @@ def main(argv=None, *, observer_factory=None):
             raise ValueError('OT756 audio output is unavailable')
         if not args.headless and observer_factory is not None:
             raise ValueError('OT756 milestone validation requires --headless')
-        if args.max_quanta <= 0:
-            raise ValueError('OT756 diagnostics require a positive --max-quanta budget')
+        max_quanta = args.max_quanta if args.max_quanta is not None else (10000 if args.headless else 0)
+        if max_quanta < 0:
+            raise ValueError('OT756 --max-quanta must be nonnegative; 0 is unlimited')
+        if observer_factory is not None and max_quanta == 0:
+            raise ValueError('OT756 milestone validation requires a positive --max-quanta budget')
         output = Path(args.output)
         nvram = Path(args.nvram) if args.nvram else output / 'ot756.nv'
         validate_paths(args.firmware, output, nvram, args.config, args.host_config,
@@ -130,7 +149,8 @@ def main(argv=None, *, observer_factory=None):
         # Validate image and profile before creating output or touching storage.
         from .firmware import load_ot756
         image = load_ot756(args.firmware)
-        profile = load_profile(args.config, quantum=args.quantum)
+        profile_loader = load_profile if diagnostic_profile else load_runtime_profile
+        profile = profile_loader(args.config, quantum=args.quantum)
         identity = tree_identity()
         start_storage = dict(path=str(nvram), fresh_baseline=args.fresh_nvram,
             firmware_baseline=image.sha256, read_only=args.read_only_nvram,
@@ -148,11 +168,10 @@ def main(argv=None, *, observer_factory=None):
             if not args.headless:
                 from .session import run_windowed
                 machine, result, status, host_window = run_windowed(machine, settings,
-                    max_quanta=args.max_quanta,
+                    max_quanta=max_quanta,
                     protected_inputs=(args.config, args.host_config))
             else:
-                result = (machine.run(args.max_quanta) if observer is None else
-                          observer.run(args.max_quanta))
+                result = _run_headless(machine, max_quanta, observer)
                 status = 2 if result == 'budget_exhausted' else 0
         except KeyboardInterrupt:
             result, status = 'interrupted', 130
@@ -242,7 +261,7 @@ def main(argv=None, *, observer_factory=None):
             input_script=(dict(kind='configured physical startup contact', logical_key=0x17,
                 sense=4, drive=2, release='after original accepted-mask store at B48F5A',
                 profile_path=args.config) if profile.hold_startup_contact else None),
-            work_budget=dict(quanta=args.max_quanta, quantum=profile.quantum),
+            work_budget=dict(quanta=max_quanta, quantum=profile.quantum),
             work= {key:summary[key] for key in ('requested_instructions', 'instruction_entries',
                    'completed_instructions', 'board_time')},
             observed_milestones=observed, requested_stop=args.stop_at,

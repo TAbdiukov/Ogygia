@@ -28,7 +28,7 @@ def identity_claim(tmp_path, monkeypatch):
     original = routing.load_device_entrypoint
 
     def entrypoint(device_id, name='cli'):
-        if device_id == 'alcatel-ot756' and name == 'image_identity':
+        if device_id == 'alcatel-ot756' and name in ('image_identity', 'detector'):
             return lambda path: Path(path) == image
         return original(device_id, name)
 
@@ -44,9 +44,10 @@ def test_known_ot756_identity_rejects_every_registered_foreign_model(identity_cl
 
 
 @pytest.mark.parametrize('selector', [[], ['--machine', 'auto']])
-def test_ot756_identity_requires_explicit_selection_until_detection_is_enabled(identity_claim, selector):
-    with pytest.raises(ValueError, match='requires explicit --machine alcatel-ot756'):
-        routing.select_machine([*selector, str(identity_claim)], parsers())
+def test_ot756_exact_identity_uses_its_registered_detector(identity_claim, selector):
+    arguments = [*selector, str(identity_claim), '--headless']
+    assert routing.select_machine(arguments, parsers()) == (
+        'alcatel-ot756', [str(identity_claim), '--headless'], True)
 
 
 @pytest.mark.parametrize('selector', [['--machine', 'alcatel-ot756'],
@@ -79,7 +80,8 @@ def test_ambiguous_registered_identity_claims_fail_before_routing(tmp_path, monk
 
 def test_ot756_contract_keeps_unproved_host_services_unavailable():
     contract = definitions.get_device_definition('alcatel-ot756')
-    assert 'detector' not in contract.entrypoints
+    assert contract.entrypoints['detector'] == contract.entrypoints['image_identity']
+    assert contract.snapshot()['firmware']['automatic_detection'] is True
     assert contract.entrypoints['image_identity'] == 'ot756.firmware:is_ot756'
     assert not contract.host_defaults['native_poll_cache']
     assert not contract.host_defaults['allow_any_input']
@@ -102,3 +104,27 @@ def test_external_ot756_identity_rejects_foreign_device_selection():
             continue
         with pytest.raises(ValueError, match='belongs to alcatel-ot756'):
             routing.select_machine(['--machine', device_id, str(image)], parsers())
+
+
+@pytest.mark.parametrize('selector', [[], ['--machine', 'auto']])
+def test_external_supported_image_is_detected_without_a_profile_file(selector):
+    filename = os.environ.get('OT756_FIRMWARE')
+    if filename is None:
+        pytest.skip('Set OT756_FIRMWARE to the supported external OT-756 raw image')
+    from ot756.firmware import load_ot756
+    image = Path(filename)
+    load_ot756(image)  # Explicitly configured invalid firmware is a failure.
+    assert routing.select_machine([*selector, str(image), '--headless'], parsers()) == (
+        'alcatel-ot756', [str(image), '--headless'], True)
+
+
+def test_same_size_and_vectors_without_exact_digest_do_not_select_ot756(tmp_path):
+    import struct
+    from ot756.firmware import IMAGE_SIZE, VECTOR_OFFSET, VECTOR_TARGETS, is_ot756
+    image = tmp_path / 'alcatel-ot756.bin'
+    data = bytearray(IMAGE_SIZE)
+    struct.pack_into('<16I', data, VECTOR_OFFSET, *((0xE59FF018,) * 8 + VECTOR_TARGETS))
+    image.write_bytes(data)
+    assert is_ot756(image) is False
+    assert routing.select_machine([str(image), '--headless'], parsers()) == (
+        'lg-w5200', [str(image), '--headless'], False)

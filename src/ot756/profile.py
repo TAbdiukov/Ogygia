@@ -2,6 +2,7 @@
 from dataclasses import asdict, dataclass, fields
 import json
 from pathlib import Path
+from types import MappingProxyType
 
 
 @dataclass(frozen=True)
@@ -82,5 +83,47 @@ def load_profile(path=None, **overrides):
     allowed = {field.name for field in fields(OT756Profile)}
     if not isinstance(values, dict) or set(values) - allowed:
         raise ValueError('Unknown OT756 profile settings')
+    values.update({key: value for key, value in overrides.items() if value is not None})
+    return OT756Profile(**values)
+
+
+# Complete virtual startup inputs used by the native reset-to-Home profile.
+# These are model-owned compatibility policies, not physical board calibration.
+# Diagnostic constructors/load_profile and archived profile values stay exact.
+RUNTIME_DEFAULTS = MappingProxyType({
+    'machine': 'alcatel-ot756',
+    'quantum': 1000,
+    'virtual_reset_remap': True,
+    'rom_library_hle': True,
+    'virtual_revision_id': 0x20C3,
+    'hold_startup_contact': True,
+    'startup_latch': 0x10,
+    'reset_cause': 1,
+    'counter_ticks_per_opportunity': 32,
+    'virtual_startup_sample': True,
+    'virtual_periodic_clock': True,
+    'virtual_property_word': 0x0A04,
+    'virtual_property_pair': 270472716,
+    'virtual_nor_property': '0900170810131b0f',
+    'virtual_task_query_status': 0,
+    'virtual_dsp_mailbox': True,
+    'virtual_external_port': True,
+    'virtual_full_battery': True,
+})
+
+
+def load_runtime_profile(path=None, **overrides):
+    """Merge CLI startup defaults, explicit JSON, then supplied overrides.
+
+    JSON false/null values remain explicit. As in load_profile, a None keyword
+    means no CLI override. SIM presence is a separate constructor argument.
+    """
+    values = dict(RUNTIME_DEFAULTS)
+    if path is not None:
+        supplied = json.loads(Path(path).read_text(encoding='utf8'))
+        allowed = {field.name for field in fields(OT756Profile)}
+        if not isinstance(supplied, dict) or set(supplied) - allowed:
+            raise ValueError('Unknown OT756 profile settings')
+        values.update(supplied)
     values.update({key: value for key, value in overrides.items() if value is not None})
     return OT756Profile(**values)

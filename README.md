@@ -8,7 +8,7 @@ reference C are never bundled or compiled into the emulator.
 
 ## Status and scope
 
-Both devices support a clickable keypad, local test SIM, reset, persistent phone
+LG W5200 and OT-715 support a clickable keypad, local test SIM, reset, persistent phone
 storage, five save-state slots, optional screen rotation and optional direct
 typing through guarded original text routines. Both use the shared host audio
 mixer and expose their implemented native AT channel through shared endpoints.
@@ -17,7 +17,7 @@ mixer and expose their implemented native AT channel through shared endpoints.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original fresh reset to native Home under an explicit virtual-board profile, native No-SIM output, task dispatch/IRQ, saved-route physical menu opening/navigation/back, and test SIM ATR/card-file access | Incomplete port; explicit `--machine alcatel-ot756`; gameplay, native settings durability, lifecycle and current packaging remain incomplete |
+| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original fresh reset to native Home under an explicit virtual-board profile, native No-SIM output, task dispatch/IRQ, saved-route physical menu opening/navigation/back, and test SIM ATR/card-file access | Incomplete port; exact-image auto-detection and Home-tested HLE launch defaults; gameplay, native settings durability and lifecycle remain incomplete |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and [OT current status](OT715_STATUS.md) distinguish supported routes,
@@ -33,18 +33,20 @@ Keep a packaged directory together and provide your own image:
 ```powershell
 .\w5200emu-release.exe C:\firmware\phone.bif --sim
 .\w5200emu-release.exe C:\firmware\ot715.dat --sim
+.\w5200emu-release.exe C:\firmware\ot756.bin --sim
 ```
 
-The launcher recognizes the supported OT-715 vector layout; other unrecognized images use
-LG's loader. `--machine lg-w5200` or `--machine alcatel-ot715` selects explicitly.
-Filenames and extensions do not select a device. Model/profile selectors must
-agree. The exact supported OT-756 image requires explicit `--machine alcatel-ot756`;
-omit `--headless` for its [keypad window](docs/devices/alcatel-ot756/host-window.md),
-whose physical-contact API has [native menu evidence](docs/devices/alcatel-ot756/menu-leaf-type.md). Selecting it as another device fails. The local SIM is
-absent by default for LG/OT-715; `--sim` inserts it before boot.
+The launcher recognizes the supported OT-715 vector layout and the exact supported
+OT-756 image; other images retain LG's loader. `--machine` selects any registered
+model explicitly. Filenames and extensions do not select a device; model/profile
+selectors must agree. OT-756 uses its [Home-tested HLE defaults](docs/devices/alcatel-ot756/launch-defaults.md)
+without a separate JSON file. Omit `--headless` for its [keypad window](docs/devices/alcatel-ot756/host-window.md),
+whose physical-contact API has [native menu evidence](docs/devices/alcatel-ot756/menu-leaf-type.md).
+Known wrong-model selections fail. The local SIM is absent by default on all
+three phones; `--sim` inserts it before boot.
 
-The [OT-756 guide](docs/devices/alcatel-ot756/README.md) provides the explicit
-startup-input JSON and named `lcd-startup` capture command. That route captures
+The [OT-756 guide](docs/devices/alcatel-ot756/README.md) also provides optional
+diagnostic startup JSON and the named `lcd-startup` capture command. That route captures
 the original ALCATEL startup frame headlessly; it does not establish native Home.
 The separate [Home acceptance](docs/devices/alcatel-ot756/home-acceptance.md)
 records the uninterrupted native run and its explicit profile/reproduction scope.

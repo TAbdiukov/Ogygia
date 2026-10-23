@@ -14,8 +14,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
     a stopped window advances guest time. Return the adopted machine so CLI
     reports and captures always describe the live replacement.
     """
-    if type(max_quanta) is not int or max_quanta <= 0:
-        raise ValueError('OT756 window requires a positive work budget')
+    if type(max_quanta) is not int or max_quanta < 0:
+        raise ValueError('OT756 window requires a nonnegative work budget; 0 is unlimited')
     states = SlotStore(machine, settings['save_state_directory'],
                        protected_inputs=protected_inputs)
     ui = OT756Window(machine, host_settings=settings)
@@ -72,7 +72,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
             if paused is not None:
                 time.sleep(0.01)
                 continue
-            if used >= max_quanta:
+            if max_quanta and used >= max_quanta:
                 paused = ('budget_exhausted', 2)
                 ui.release_state_inputs()
                 ui.set_status('Work budget reached — Reset, load a state, or close')
