@@ -5,6 +5,7 @@ Old labels keep canonical active records; malformed old sibling rows below are
 archive-only negative inputs, not fabricated successful device transactions.
 """
 from hashlib import sha256
+from ot756_keypad_state_helpers import legacy_keypad_projection
 
 import pytest
 
@@ -40,11 +41,11 @@ def test_exact25_or14_preceding_complete_catalog_and_one_family_append(available
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery],PREVIOUS_LATCH[available,battery],
         PREVIOUS_CORE[available,battery],PREVIOUS_SIM[available,battery],PREVIOUS_BANK[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-1]]==expected
-    assert len(variants)==(15 if available else 26)
-    assert sha256(_json(variants[-1])).hexdigest()==PREVIOUS_FAMILY[available,battery]
-    current=state.configuration(m)
-    assert {k for k in current if current[k]!=variants[-1][k]}==set(state._SOURCE1_FAMILY_CURRENT_POLICIES)
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-2]]==expected
+    assert len(variants)==(16 if available else 27)
+    assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_FAMILY[available,battery]
+    current=state._before_keypad_configuration(state.configuration(m))
+    assert {k for k in current if current[k]!=variants[-2][k]}==set(state._SOURCE1_FAMILY_CURRENT_POLICIES)
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),
             configuration_sha256=sha256(_json(previous)).hexdigest()))
@@ -57,8 +58,9 @@ def test_partial_old_family_is_never_an_identity_crossproduct(key):
 
 
 def old_identity(m,manifest):
+    legacy_keypad_projection(m,manifest)
     previous=state._before_source1_family_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-1]
+    assert previous==state.configuration_variants(m)[-2]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 

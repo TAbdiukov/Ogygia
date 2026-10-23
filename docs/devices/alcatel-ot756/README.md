@@ -44,6 +44,11 @@ continues6000Q without a Trap.124 retains native wallpaper/date/time/soft-key
 output, with35 selected LCD checks passing after one fixture-clock correction.
 Its whole result remains BUDGET_EXHAUSTED2; Home identity/input and fresh boot
 acceptance remain separate.
+The [native keypad endpoint](native-keypad.md) now routes physical SELECT
+press/release through IRQ2, the scanner/client messages and the active standby
+callback, including its return.201 selected keypad/state checks pass. The next
+screen construction stops on a native FFFF child-index read; interactive menus
+and a fresh-storage full boot remain unverified. Full regression stays deferred.
 
 Known HLE services now follow the [general availability rule](hle-availability.md):
 ordinary new callers use the understood service without application-specific
@@ -393,16 +398,16 @@ language instructions, Cyberpoint option or media paths are imported.
 
 | Service | Implemented scope | Unavailable or unverified |
 | --- | --- | --- |
-| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, initialized tasks, native ready queues/dispatch and scoped M3 waiter/IRQ return | Complete boot and Home |
+| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, initialized tasks, native ready queues/dispatch and scoped M3 waiter/IRQ return; saved-reset standby output and callback | Fresh-storage complete boot and menu acceptance |
 | Resources | Native reset-path open/get/close and essential startup, metadata inspection and ABI fixtures | Unconsumed catalogue paths; native public length API remains fixture-only |
-| IRQ/time | Counted gate, owned causes, native vector delivery, scoped queued25 wake and coherent virtual frame inputs;18 due scalar latched | Native18 status/collector/ACK, calibrated clocks, FIQ routing |
+| IRQ/time | Counted gate, owned causes, native vector delivery, native deadline/queued timer services, coherent virtual counters and bank0 compare latches; native keypad IRQ2 | Calibrated clocks, active timer banks1/2 and FIQ routing |
 | Serial transport | Guarded native channel-1 TX loop; finite initial/queued errors; first task1008 E0 tail cleaned up; separate material-reply policy | Physical protocol/peer and unrelated API callers; second task1008 tail not reached |
 | Platform initialization | Native reset-to-E2/sample startup under bounded E2 and delayed virtual type-one/payload-zero policies | Physical identity/readings, IRQ11 causes and acknowledgement |
 | External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
 | NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
 | State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
-| Display/input | Guarded virtual LCD probe, native startup capture, tagged 16/18-bit GRAM with virtual logical projection; polling contacts and native startup admission; host keypad/numpad window with 18 host-only checks | Native host-key admission, windowed reset/save/load, keypad IRQ acknowledgement and interactive menus; physical panel wiring |
-| Local test SIM | Virtual halfword card transport, synthetic T=0 backend, reset-based presence selection and in-flight save/load | Integrated inserted-card boot, natural IRQ8 return, hot insertion and a separate persistent card-file store |
+| Display/input | Native startup/No-SIM and standby output, tagged16/18-bit GRAM under virtual projection; original ARM transparency paths; physical SELECT press/release through native IRQ2/scan/router/standby callback; host keypad/numpad window | Windowed native interaction/reset/save/load, directional menus and physical panel wiring; physical keypad ACK remains virtual |
+| Local test SIM | Virtual halfword card transport, synthetic T=0 backend, reset-based presence selection and in-flight save/load; native ATR/IRQ8 returns and113 commands/14 read file IDs in inserted-card continuation | Fresh-storage complete inserted boot, radio/network readiness, hot insertion and a separate persistent card-file store |
 | Audio/AT/radio/typing | Clear unavailable behavior; no AT channels | All handset service routes |
 
 The independent default storage identity is `ot756.nv` under the selected output

@@ -1914,6 +1914,23 @@
       "runtime_context": "Supported fd8c990a image. Three complete copied ARM routines10BA4/10C78/10D4C and literal pools match original rawFD0100/FD01D4/FD02A8. Original instructions perform ordered key merges and native32-bit LCD stores; row32/64 frontpitch256 and contiguous8-pixel iterations. Native124 normallyloads123p6 and passes old10E6C stop, executesall6000Q withnoTrap, ends141992Q/42392845entries/5559IRQ/221184nativepixelwrites. WholeBUDGET_EXHAUSTED2,no finalizationerrors.35selectedfinalcases pass across28initialpass+sevenfixtureclockrepairs; originalsevenfailures retained.",
       "virtual_policy": "Existing0773 panel/565/paired666 dialect, x-first inclusive-window wrap andRGB projection unchanged. No pixel/UI replacement, nativecaller catalog, device timing or stateformat change. Originalcode/image/ARM-SVC/remaplifetime and buswidth/mode/extent guards remain; arbitraryguestdriver traffic not supported.",
       "limitations": "New wallpaper/date/time/softkeys are nativeGUI output; completedHome applicationidentity/nativekeyadmission/freshstorageboot remainunverified. Controlledroutines establish565only; retained666unitcheck isseparate. No FPSimprovement or fullregressionclaim. Testfixture repair follows actualBoardclock whileallotherflashfields/physicalbacking stayunchanged."
+    },
+    {
+      "claim": "Physical SELECT press and release reach the original native scanner, client router and active standby-family callback",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "ORIGINAL_BINARY; CONTROLLED_NATIVE_INSTALLER_AND_HANDLER_FRAGMENTS; REPLACEMENT_ARCHIVES; NATIVE_SAVED_RESET_PHYSICAL_INPUT_CONTINUATION",
+      "source": "native-keypad.md; keypad-evidence.md; src/ot756/keypad.py; src/ot756/state.py; tests/test_ot756_keypad_irq2.py; tests/test_ot756_keypad_state.py; ignored native-physical-select-control-125/native-physical-select-input-125 and focused050/051/052/050-r2",
+      "runtime_context": "Supported fd8c990a image. Normallyloaded124p12, publicSELECTlogical12 at contact2,3 pressed beforeop1, released beforeop7 after actualB4C0EC/12/1680 routing witness, with CPU/work unchanged at both hostcalls. OriginalIRQ2 handler reads2/1, native scan/admission/release/client routes1680/1684, E3DAB2 translates12, activefamily28D92534->D91EEC and actualnativecallbackreturn execute. WholeinputFAIL1 at142106Q/42461870entries on03E10508 LDRH033D0D38; no-inputcontrol3000Q BUDGET2.201selectedfinalchecks pass across198initialpass+threeLRfixture repairs; originalfailures retained.",
+      "virtual_policy": "Source2 aggregate empty-to-held2 and held-to-empty1, read-consumeACK and idle8000 are explicitvirtualpolicy; physicalelectricalACK/multikeyedges unknown. Image/table/nativewiring and ownership required to arm lazily; load/install/unmask do not replay old contacts. Currentstate explicitboolarmed/int0..3 latch, owner/causejoin; exact26/15historicalprefix appendsoneprioridentity to27/16, adapterVERSION2 unchanged. No guest messages/flags/PC/time or scans synthesized.",
+      "limitations": "Native125 legs complete unequalwork; no equal-final-state/FPS claim. No matching outerIRQ2 architecturalreturn captured by conservative observer. Menuconstruction blocks on normalFFFFchildindex; directionalnavigation/gameplay/freshstorageboot/settingsdurability/fullregression remainunverified. Threefixturecases now expect originalPOPPC return with scratchLR03B47E55, allothernative/queue/causechecks preserved."
+    },
+    {
+      "claim": "The active native GUI family28 is the standby/Home view",
+      "confidence": "STRONG INFERENCE",
+      "evidence_kind": "ORIGINAL_BINARY; VERIFIED_SAVED_NATIVE_GUI_AND_WIDGET_RECORDS; NATIVE_LCD_OUTPUT; OBSERVED_NATIVE_KEY_CALLBACK_AND_RETURN",
+      "source": "native-keypad.md; lcd-transparency.md; ignored home-transition/home-native-family28-124p12.json and native-physical-select-input-125/run-manifest.json",
+      "runtime_context": "Actualselectedroot2/descriptor28/view032B4E54 uses ROMeventtableE45414 and callbackD9280B. OriginalD916FC populates widget258 with currentnative19:01; D919AA derives shortcut21/22 and widget260 contains matching Russiansoftkeylabels. LogicalLCD shows date/time/wallpaper/softkeys. NativeSELECT→UI0D dispatchesdescriptor28D92534/D91EEC andreturnsnaturally before the nextscreen-table fault.",
+      "limitations": "Standby semantic identification combines independent facts rather than a recovered factory applicationname. Saved-reset lineage only; fresh-storage end-to-end boot and interactive menu completion remainunverified. No frame or Home flags manufactured."
     }
   ]
 }

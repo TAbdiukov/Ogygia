@@ -200,6 +200,12 @@ that redraw.124 runs all6000Q without a Trap and retains the new GUI screen,
 ending141992Q with221184 native pixel writes (whole BUDGET_EXHAUSTED2).
 Home identity/native input remain unverified;35 selected LCD checks pass across
 the preserved initial run and seven-case test-clock repair.
+The [native keypad extension](native-keypad.md) then observes physical SELECT
+press/release through IRQ2 and the standby callback/return in125. Subsequent
+screen construction stops at03E10508/033D0D38 on a normal FFFF child sentinel;
+the no-input control completes3000Q.201 selected keypad/state checks pass across
+the original runs and a three-case native LR fixture repair. Menu navigation
+and fresh-storage boot remain unverified.
 
 ## Earlier focused validation
 

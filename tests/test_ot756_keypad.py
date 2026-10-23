@@ -56,9 +56,10 @@ def test_all_low_drive_bits_clear_selects_union_without_synthetic_irq(keypad):
     keypad.write(DRIVE, 2, 0)
     assert keypad.read(SENSE, 2) == 0x6D
     assert keypad.read(SENSE, 2) == 0x6D  # Reads do not debounce, release or advance time.
-    assert set(vars(keypad)) == {'machine', 'firmware', 'drive_latch', 'contacts'}
-    with pytest.raises(Trap, match='IRQ-status/acknowledgement'):
-        keypad.read(STATUS, 2)
+    assert set(vars(keypad)) == {'machine', 'firmware', 'drive_latch', 'contacts',
+                                'irq_armed', 'irq_latch'}
+    assert keypad.irq_armed is False and keypad.irq_latch == 0
+    assert keypad.read(STATUS, 2) == 0x8000  # No installed controller: no replayed edge.
 
 
 @pytest.mark.parametrize('sense,drive,pressed', [(5, 0, True), (6, 4, True), (-1, 0, True),
@@ -127,6 +128,9 @@ def test_valid_latch_contacts_and_summary_survive_plain_state_reconstruction(key
     keypad.write(DRIVE, 2, 0x1B)
     restored = Keypad.__new__(Keypad)
     restored.machine = keypad.machine
+    restored.firmware = None
+    restored.irq_armed = False
+    restored.irq_latch = 0
     restored.drive_latch = keypad.drive_latch
     restored.contacts = list(keypad.contacts)
     restored.validate_state()

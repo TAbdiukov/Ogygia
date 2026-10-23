@@ -8,6 +8,11 @@ It establishes neither a live selected GUI client nor an M5 menu/input pass.
 The separate native startup-contact route remains documented in
 [startup inputs](startup-inputs.md).
 
+Later execution evidence is in the [native keypad contract](native-keypad.md):
+virtual source2 status, actual SELECT press/release routing and the remaining
+screen-construction stop. That later evidence supersedes only the execution
+limits above; the physical-label confidence distinctions below remain.
+
 ## Backing and address records
 
 Container-relative offsets equal raw offsets. These bounded source spans use

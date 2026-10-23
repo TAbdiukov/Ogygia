@@ -10,6 +10,11 @@ The host-only window check passes 18 checks. No live native key/menu
 acceptance is established.
 The later native114 continuation reaches the [No-SIM partial milestone](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
 Native key/menu acceptance remains separate from that display result.
+The later [native keypad implementation](native-keypad.md) proves headless
+public SELECT press/release through IRQ2 and the standby callback. The same
+physical-contact API is used by this window; live window/menu acceptance is
+still unverified. Subsequent screen construction stops on a native child-index
+read before menu output.
 
 ## Layout and controls
 
@@ -95,7 +100,7 @@ All codes here are hexadecimal. Runtime lookup in the hash-checked native
 25-byte table resolves these codes to contacts, excluding the FF sentinel.
 Every one of its 24 real contacts is wired. Native scanning, messages, debounce,
 repeat, client translation, call handling and UI routing remain guest-owned.
-The existing polling endpoint still asserts no source 2 IRQ and rejects its
+The original polling-only endpoint asserted no source 2 IRQ and rejected its
 unimplemented status/acknowledgement register. Clicks therefore do not yet
 establish normal native menu admission, call service or power-key shutdown.
 

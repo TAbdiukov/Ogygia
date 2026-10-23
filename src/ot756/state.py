@@ -156,7 +156,7 @@ def before_save(machine):
     if getattr(machine, '_frame_poll_run', None) is not None:
         raise ValueError('OT756 cannot save inside an active native frame poll budget')
     machine.flash_execute.assert_clean()
-    machine.board.keypad.validate_state()
+    _keypad_live_state(machine)
     if getattr(machine.board.keypad, '_host_contacts', {}):
         raise ValueError('Release OT756 host keys before saving state')
     if getattr(machine.profile, 'virtual_external_port', False):
@@ -170,6 +170,113 @@ def construct(machine):
     return OT756Machine(machine.firmware.path, machine.profile, trace=machine.trace,
                         output=machine.output, nvram=machine.flash.path,
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
+
+
+_KEYPAD_PREVIOUS_POLICY = 'ot756-polling-contact-matrix-v1'
+_KEYPAD_CURRENT_POLICY = 'ot756-matrix-contact-edge-irq2-v2'
+_KEYPAD_CLASS = 'ot756.keypad.Keypad'
+_KEYPAD_PATH = [['attr','board'],['attr','keypad']]
+_KEYPAD_OLD_FIELDS = frozenset(('machine','drive_latch','contacts'))
+_KEYPAD_FIELDS = _KEYPAD_OLD_FIELDS | {'irq_armed','irq_latch'}
+
+
+def _before_keypad_configuration(config):
+    result=dict(config)
+    if result.get('keypad_policy')==_KEYPAD_CURRENT_POLICY:
+        result['keypad_policy']=_KEYPAD_PREVIOUS_POLICY
+    return result
+
+
+def _keypad_live_state(machine,*,pristine=False):
+    from .keypad import Keypad
+    keypad=machine.board.keypad
+    if (type(keypad)is not Keypad or keypad.machine is not machine
+            or set(vars(keypad)) not in ({'firmware',*_KEYPAD_FIELDS},
+                                        {'firmware','_host_contacts',*_KEYPAD_FIELDS})):
+        raise ValueError('Invalid OT756 keypad attachment or fields')
+    if pristine and (keypad.irq_armed is not False or type(keypad.irq_latch)is not int
+                     or keypad.irq_latch!=0):
+        raise ValueError('Old keypad adoption requires pristine replacement IRQ fields')
+    if not pristine:keypad.validate_state()
+    return keypad
+
+
+def _keypad_saved_schema(machine,manifest,*,old):
+    """Prove stored contacts and IRQ2 ownership before mapping; never replay edges."""
+    graph=manifest.get('graph')
+    if (type(graph)is not dict or set(graph)!={'root','nodes'}
+            or type(graph['nodes'])is not list or any(type(n)is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 keypad state graph')
+    nodes=graph['nodes']
+    def ref(value):
+        if (type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 keypad reference')
+        return value['ref']
+    def refs(value,index):
+        if type(value)is dict:
+            if set(value)=={'ref'}:return int(type(value['ref'])is int and value['ref']==index)
+            return sum(refs(v,index) for v in value.values())
+        if type(value)is list:return sum(refs(v,index) for v in value)
+        return 0
+    def uses(index):return sum(refs(n.get('attrs',n.get('items')),index) for n in nodes)
+    def obj(value,cls,path):
+        index=ref(value);n=nodes[index]
+        if (set(n)!={'kind','cls','path','attrs'} or n['kind']!='object'
+                or n['cls']!=cls or n['path']!=path or type(n['attrs'])is not dict
+                or sum(x.get('cls')==cls for x in nodes)!=1
+                or sum(x.get('path')==path for x in nodes)!=1):
+            raise ValueError('Foreign or duplicate OT756 keypad attachment')
+        return index,n['attrs']
+    root,m=obj(graph['root'],'ot756.machine.OT756Machine',[])
+    _,board=obj(m.get('board'),'ot756.board.Board',[['attr','board']])
+    if ref(board.get('machine'))!=root:raise ValueError('Foreign OT756 keypad Board machine')
+    index,a=obj(board.get('keypad'),_KEYPAD_CLASS,_KEYPAD_PATH)
+    if (uses(index)!=1 or set(a)!=(_KEYPAD_OLD_FIELDS if old else _KEYPAD_FIELDS)
+            or ref(a.get('machine'))!=root):
+        raise ValueError('OT756 keypad fields must be explicit and correctly owned')
+    contacts_index=ref(a['contacts']);contact_node=nodes[contacts_index]
+    if (set(contact_node)!={'kind','path','items'} or contact_node['kind']!='list'
+            or contact_node['path']!=_KEYPAD_PATH+[['attr','contacts']]
+            or type(contact_node['items'])is not list or uses(contacts_index)!=1):
+        raise ValueError('Aliased or invalid OT756 keypad contacts')
+    contacts=contact_node['items']
+    if (type(a['drive_latch'])is not int or not 0<=a['drive_latch']<=0xFFFF
+            or any(type(v)is not int or not 0<=v<25 for v in contacts)
+            or contacts!=sorted(set(contacts))):
+        raise ValueError('Invalid OT756 keypad drive/contact scalars')
+    owned={i for i,n in enumerate(nodes) if n.get('cls')==_KEYPAD_CLASS
+        or type(n.get('path'))is list and n['path'][:len(_KEYPAD_PATH)]==_KEYPAD_PATH}
+    if owned!={index,contacts_index}:raise ValueError('Hidden OT756 keypad host or contact state')
+    _,irq=obj(board.get('interrupts'),'ot756.interrupts.InterruptController',
+              [['attr','board'],['attr','interrupts']])
+    owners_index=ref(irq.get('owners'));owner_node=nodes[owners_index]
+    if (set(owner_node)!={'kind','path','items'} or owner_node['kind']!='dict'
+            or owner_node['path']!=[['attr','board'],['attr','interrupts'],['attr','owners']]
+            or type(owner_node['items'])is not list or uses(owners_index)!=1):
+        raise ValueError('Invalid OT756 keypad IRQ owner storage')
+    owners={}
+    for pair in owner_node['items']:
+        if (type(pair)is not list or len(pair)!=2 or type(pair[0])is not int
+                or not 0<=pair[0]<28 or pair[0] in owners
+                or type(pair[1])is not str or not pair[1]):
+            raise ValueError('Invalid OT756 keypad IRQ owner scalar')
+        owners[pair[0]]=pair[1]
+    causes=irq.get('causes')
+    if type(causes)is not int or not 0<=causes<(1<<28):
+        raise ValueError('Invalid OT756 keypad IRQ causes')
+    if old:
+        if 2 in owners or causes&4:
+            raise ValueError('Old keypad policy cannot own a source2 event')
+        # Hydration replaces only the old three fields. These constructor-only
+        # defaults remain false/zero, even for installed wiring or held contacts.
+        _keypad_live_state(machine,pristine=True)
+    elif (type(a['irq_armed'])is not bool or type(a['irq_latch'])is not int
+            or not 0<=a['irq_latch']<=3 or not a['irq_armed'] and a['irq_latch']!=0
+            or owners.get(2) not in (None,'contact-matrix')
+            or (owners.get(2)=='contact-matrix')!=a['irq_armed']
+            or bool(causes&4)!=bool(a['irq_latch'])):
+        raise ValueError('Incoherent OT756 keypad IRQ owner/cause/latch')
 
 
 _SOURCE1_FAMILY_PREVIOUS_POLICIES = {
@@ -189,7 +296,7 @@ _SOURCE1_FAMILY_CURRENT_POLICIES = {
 
 
 def _before_source1_family_configuration(config):
-    result=dict(config)
+    result=_before_keypad_configuration(config)
     if all(result.get(k)==v for k,v in _SOURCE1_FAMILY_CURRENT_POLICIES.items()):
         result.update(_SOURCE1_FAMILY_PREVIOUS_POLICIES)
     return result
@@ -609,6 +716,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _keypad_saved_schema(machine,manifest,old=matched.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY)
     _source1_saved_geometry(manifest,old=any(matched.get(k)!=v for k,v in _SOURCE1_FAMILY_CURRENT_POLICIES.items()))
     _bank_timer_saved_schema(machine,manifest,old=matched.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY)
     _card_transport_saved_schema(machine,manifest,blobs,
@@ -762,8 +870,14 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve the preceding 25/14 complete identities, then append once."""
+    """Preserve the preceding 26/15 complete identities, then append once."""
     current=configuration(machine)
+    if current.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY:return ()
+    previous=_before_keypad_configuration(current)
+    return (*_source1_family_configuration_variants(machine,previous),previous)
+
+
+def _source1_family_configuration_variants(machine,current):
     if any(current.get(k)!=v for k,v in _SOURCE1_FAMILY_CURRENT_POLICIES.items()):return ()
     previous=_before_source1_family_configuration(current)
     return (*_bank_timer_configuration_variants(machine,previous),previous)
@@ -2123,7 +2237,7 @@ def after_load(machine):
         raise ValueError('OT756 keypad/power ownership mismatch')
     machine.board.keypad.firmware = machine.firmware
     machine.board.power.firmware = machine.firmware
-    machine.board.keypad.validate_state()
+    _keypad_live_state(machine)
     machine.board.power.validate_state()
     from .aux_serial_config import AuxSerialConfig
     if (type(machine.board.aux_serial_config) is not AuxSerialConfig

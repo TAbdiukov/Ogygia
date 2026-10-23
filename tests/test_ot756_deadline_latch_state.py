@@ -42,11 +42,11 @@ def test_all_previous21_or10_complete_identities_keep_exact_order(available,batt
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-5]]==expected
-    assert len(variants)==(15 if available else 26)
-    assert sha256(_json(variants[-5])).hexdigest()==PREVIOUS_LATCH[available,battery]
-    assert {k for k in current if current[k]!=variants[-5][k]}=={'deadline_timer_policy'}
-    assert variants[-5]['deadline_timer_policy']==state._DEADLINE_LATCH_PREVIOUS_POLICY
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-6]]==expected
+    assert len(variants)==(16 if available else 27)
+    assert sha256(_json(variants[-6])).hexdigest()==PREVIOUS_LATCH[available,battery]
+    assert {k for k in current if current[k]!=variants[-6][k]}=={'deadline_timer_policy'}
+    assert variants[-6]['deadline_timer_policy']==state._DEADLINE_LATCH_PREVIOUS_POLICY
     assert current['deadline_timer_policy']==state._DEADLINE_LATCH_CURRENT_POLICY
     identity=_identity(m,state)
     for previous in variants:
@@ -93,7 +93,7 @@ def test_old_v3_native_owner_and_latch_restore_resave_without_reobservation(
     manifest,blobs=capture(m,tmp_path/'current.ppst')
     legacy_projection(m,manifest)
     previous=state._before_deadline_latch_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-5]
+    assert previous==state.configuration_variants(m)[-6]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     path=tmp_path/'CONTROLLED-previous-deadline-v3.ppst';write_fixture(path,manifest,blobs)
     before=protected(m)

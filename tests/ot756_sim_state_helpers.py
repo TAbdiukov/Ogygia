@@ -7,6 +7,7 @@ wire work intact. This helper never clears a live transport or card backend.
 """
 from hashlib import sha256
 import json
+from ot756_keypad_state_helpers import legacy_keypad_projection
 
 
 def _json(value):
@@ -41,6 +42,7 @@ def closed_metadata(m):
 
 
 def legacy_projection(m,manifest):
+    legacy_keypad_projection(m,manifest)
     from ot756 import state
     from ot756.card_channel_transport import CARD_CONFIG
     from phoneemu.sim_card import SimCard
@@ -94,6 +96,6 @@ def legacy_projection(m,manifest):
             for child in value:renumber(child)
     renumber(graph)
     previous=state._before_card_transport_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-3]
+    assert previous==state.configuration_variants(m)[-4]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
