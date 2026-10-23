@@ -1,6 +1,6 @@
 """OT-756 v2 diagnostic state adapter, including guarded memory-import policy."""
 import sys
-from collections import deque
+from collections import Counter, deque
 from .machine import POLICY
 
 MODEL, VERSION = 'alcatel-ot756', 2
@@ -212,6 +212,30 @@ def _keypad_live_state(machine,*,pristine=False):
         raise ValueError('Old keypad adoption requires pristine replacement IRQ fields')
     if not pristine:keypad.validate_state()
     return keypad
+
+
+def _encoded_reference_counts(nodes):
+    """Count encoded edges once, without following refs or changing nodes.
+
+    Exact dictionaries/lists and exact integer ref payloads match the archive
+    alias checks. A validator keeps this result local to its immutable graph.
+    """
+    counts = Counter()
+    def visit(value):
+        if type(value) is dict:
+            if set(value) == {'ref'}:
+                index = value['ref']
+                if type(index) is int:
+                    counts[index] += 1
+            else:
+                for item in value.values():
+                    visit(item)
+        elif type(value) is list:
+            for item in value:
+                visit(item)
+    for node in nodes:
+        visit(node.get('attrs', node.get('items')))
+    return counts
 
 
 def _keypad_saved_schema(machine,manifest,*,old):
@@ -770,13 +794,12 @@ def validate_archive(machine,manifest,blobs):
         if ref(s.get('adc'))!=index or set(a)!=FIELDS or ref(a['machine'])!=root or ref(a['transport'])!=serial_index:
             raise ValueError('OT756 current ADC component must be explicit and correctly owned')
         visited=set()
-        def count(value,target):
-            if type(value) is dict:
-                if set(value)=={'ref'}:return int(type(value['ref']) is int and value['ref']==target)
-                return sum(count(v,target) for v in value.values())
-            if type(value) is list:return sum(count(v,target) for v in value)
-            return 0
-        def uses(target):return sum(count(n.get('attrs',n.get('items')),target) for n in nodes)
+        reference_counts = None
+        def uses(target):
+            nonlocal reference_counts
+            if reference_counts is None:
+                reference_counts = _encoded_reference_counts(nodes)
+            return reference_counts[target]
         if uses(index)!=1:raise ValueError('Aliased OT756 ADC component')
         def data(value,active=()):
             if value is None or type(value) in (bool,int,str):return
@@ -1084,14 +1107,12 @@ def _card_transport_saved_schema(machine,manifest,blobs,*,old):
                 or not 0 <= value['ref'] < len(nodes)):
             raise ValueError('Invalid OT756 card transport reference')
         return value['ref']
-    def refs(value,index):
-        if type(value) is dict:
-            if set(value)=={'ref'}: return int(type(value['ref']) is int and value['ref']==index)
-            return sum(refs(v,index) for v in value.values())
-        if type(value) is list: return sum(refs(v,index) for v in value)
-        return 0
-    def uses(index):
-        return sum(refs(n.get('attrs',n.get('items')),index) for n in nodes)
+    reference_counts = None
+    def uses(target):
+        nonlocal reference_counts
+        if reference_counts is None:
+            reference_counts = _encoded_reference_counts(nodes)
+        return reference_counts[target]
     def obj(value,cls,path):
         index=ref(value);n=nodes[index]
         if (set(n) != {'kind','cls','path','attrs'} or n['kind'] != 'object'
@@ -1302,15 +1323,12 @@ def _nor_lane_saved_schema(machine, manifest, *, old):
     calls = attrs['calls']
     if type(calls) is not int or calls < 0:
         raise ValueError('Invalid OT756 NOR byte-lane saved count')
-    def count(value, target):
-        if type(value) is dict:
-            if set(value) == {'ref'}:
-                return int(type(value['ref']) is int and value['ref'] == target)
-            return sum(count(v, target) for v in value.values())
-        if type(value) is list:return sum(count(v, target) for v in value)
-        return 0
+    reference_counts = None
     def uses(target):
-        return sum(count(node.get('attrs', node.get('items')), target) for node in nodes)
+        nonlocal reference_counts
+        if reference_counts is None:
+            reference_counts = _encoded_reference_counts(nodes)
+        return reference_counts[target]
     if uses(index) != 1:
         raise ValueError('Aliased OT756 NOR byte-lane component')
     history_index = ref(attrs['history'])
@@ -1604,14 +1622,12 @@ def _gif_saved_schema(machine,manifest,*,old):
     if (ref(values['machine'])!=root or values['active'] is not None
             or any(type(values[k]) is not int or values[k]<0 for k in ('calls','bytes_read'))):
         raise ValueError('Invalid OT756 GIF scalar state or unfinished native continuation')
-    def count_refs(value,target):
-        if type(value) is dict:
-            if set(value)=={'ref'}:return int(type(value['ref']) is int and value['ref']==target)
-            return sum(count_refs(v,target) for v in value.values())
-        if type(value) is list:return sum(count_refs(v,target) for v in value)
-        return 0
+    reference_counts = None
     def uses(target):
-        return sum(count_refs(n.get('attrs',n.get('items')),target) for n in nodes)
+        nonlocal reference_counts
+        if reference_counts is None:
+            reference_counts = _encoded_reference_counts(nodes)
+        return reference_counts[target]
     if uses(index)!=1:raise ValueError('Aliased OT756 GIF component attachment')
     visited=set()
     def data(value):

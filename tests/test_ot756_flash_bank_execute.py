@@ -12,6 +12,7 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 from ot756 import flash_execute as execute_module
 from ot756 import state as state_module
 from ot756.flash import BASE, BANK_SIZE, VOLUME_END
+from ot756.battery_factory import ROW1_HIGH
 from phoneemu.savestates import load_state, save_state
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import architectural_state, controlled_library  # noqa: F401
@@ -240,9 +241,10 @@ def test_wholly_main_ram_store_does_not_become_a_nor_command(controlled_library)
     machine.flash_execute.assert_clean()
 
 
-def test_rejected_foreign_owner_store_repairs_from_pinned_original_image(controlled_library):
+@pytest.mark.parametrize('target', (ENTRY, ROW1_HIGH), ids=('original-code', 'factory-overlay'))
+def test_rejected_foreign_owner_store_repairs_from_pinned_original_image(controlled_library, target):
     machine = controlled_library
-    enter(machine, b'\x08\x80', ((0, 0xFF), (1, ENTRY)))
+    enter(machine, b'\x08\x80', ((0, 0xFF), (1, target)))
     old_flash = machine.flash
     before = bank_bytes(machine), old_flash.snapshot()
     foreign = SimpleNamespace(_baseline=b'\xCC' * BANK_SIZE)

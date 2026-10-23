@@ -26,7 +26,7 @@ from test_ot756_nested_irq_state import PREVIOUS_WINDOW, PREVIOUS_COMPLETE
 from test_ot756_deadline_latch_state import PREVIOUS_LATCH
 from test_ot756_nor_byte_tail import seed, S, TCB, TARGET
 from test_ot756_source0_nested import build_nested_source0
-from test_ot756_mailbox_source0_generic import finish, POLL
+from test_ot756_mailbox_source0_generic import advance, finish, POLL
 
 
 CLASS='ot756.nor_byte_tail.NorByteTail'
@@ -101,7 +101,13 @@ def test_old_v6_journal_and_selected_irq_restore_and_resave_without_mutation(con
     if stage.startswith('legacy-'):historical(m,aged=stage=='legacy-aged')
     elif stage.startswith('nested-'):
         historical(m);build_nested_source0(m,POLL)
-        if stage=='nested-retired':finish(m)
+        if stage=='nested-retired':
+            finish(m)
+            # finish retires its last instruction through direct cpu.run.
+            # Observe a positive device epoch before projecting the dormant
+            # SIM out of this controlled legacy archive. Its new provider
+            # then adopts the same actual CPU-entry clock origin on load.
+            advance(m)
     manifest,blobs=capture(m,tmp_path/'current.ppst');previous_identity(m,manifest)
     path=tmp_path/'CONTROLLED-previous-nor-v6.ppst';write_fixture(path,manifest,blobs)
     before=protected(m);replacement=load_state(m,path)

@@ -1,5 +1,7 @@
 """Bounded original ARMv4T code in protected lower NOR, with bus-owned stores."""
 from hashlib import sha256
+from itertools import repeat
+from operator import is_
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 
@@ -147,6 +149,7 @@ PAGE_SIZE = 0x1000
 # A compatibility/evidence catalog, never a hook or per-instruction scan.
 PAGES = tuple(range(EXEC_BASE, EXEC_END, PAGE_SIZE))
 MODES = frozenset((0x10, 0x11, 0x12, 0x13, 0x17, 0x1B, 0x1F))
+SECTOR_INDICES = frozenset(range(SECTOR_COUNT))
 
 
 class FlashExecute:
@@ -168,6 +171,7 @@ class FlashExecute:
         self._image()
         # Independently pinned rollback bytes survive rejected live-owner changes.
         self._canonical = machine.flash._baseline
+        self._rollback_array = machine.flash.protected_backing_bytes(EXEC_BASE, EXEC_SIZE)
         self._restore_gate = machine.cpu.native_hooks.pending_code_hook(machine.uc,
             lambda *args: machine.flash_execute._before_instruction(*args))
         self.hooks.append(self._restore_gate.hook)
@@ -179,7 +183,7 @@ class FlashExecute:
         # Stores still issue NOR commands and must be repaired before another
         # guest instruction; backend write permission does not make this RAM.
         machine.memory.map(MemoryRegion(EXEC_BASE, EXEC_SIZE, NAME, 'rwx'))
-        machine.memory.write_code(EXEC_BASE, self.flash.protected_backing_bytes(EXEC_BASE,EXEC_SIZE))
+        machine.memory.write_code(EXEC_BASE, self._rollback_array)
         self.hooks.append(machine.uc.hook_add(UC_HOOK_MEM_READ,
             lambda *args: machine.flash_execute._read(*args), begin=EXEC_BASE, end=EXEC_END-1))
         self.hooks.append(machine.uc.hook_add(UC_HOOK_CODE,
@@ -206,11 +210,12 @@ class FlashExecute:
         self.machine.uc.emu_stop()
 
     def _image(self):
+        flash = self.flash
         image = self.machine.firmware
         data, raw = getattr(image, 'data', None), getattr(image, 'file_data', None)
-        baseline = getattr(self.flash, '_baseline', None)
+        baseline = getattr(flash, '_baseline', None)
         immutable = type(image) is FirmwareImage and type(data) is bytes and type(raw) is bytes and data is raw
-        current = (image, data, raw, self.flash, baseline, immutable)
+        current = (image, data, raw, flash, baseline, immutable)
         if self._canonical is not None and baseline is not self._canonical:
             self._fail('canonical protected rollback backing identity changed')
         cached = self.firmware
@@ -222,14 +227,16 @@ class FlashExecute:
                     or type(image) is FirmwareImage and type(data) is bytes and type(raw) is bytes and data is not raw
                     or sha256(raw).hexdigest() != IMAGE_SHA256 or data is not raw and data != raw
                     or not immutable and getattr(image, 'sha256', None) != IMAGE_SHA256
-                    or type(self.flash) is not NorFlash or type(baseline) is not bytes
-                    or baseline != raw[:BANK_SIZE] or self.flash.firmware_sha256 != IMAGE_SHA256):
+                    or type(flash) is not NorFlash or type(baseline) is not bytes
+                    or baseline != raw[:BANK_SIZE] or flash.firmware_sha256 != IMAGE_SHA256):
                 self._fail('unsupported actual image/protected lower-bank identity')
             self.firmware = current
-        if (getattr(self.machine, 'flash_execute', None) is not self or type(self.flash) is not NorFlash
-                or self.flash is not self._mapped_flash
-                or type(self.flash.sectors) is not dict
-                or any(type(index) is not int or not 0 <= index < SECTOR_COUNT for index in self.flash.sectors)):
+        if (getattr(self.machine, 'flash_execute', None) is not self or type(flash) is not NorFlash
+                or flash is not self._mapped_flash
+                or type(flash.sectors) is not dict
+                or flash.sectors and (
+                    not all(map(is_, map(type, flash.sectors), repeat(int)))
+                    or not flash.sectors.keys() <= SECTOR_INDICES)):
             self._fail('foreign execute view or protected sector delta')
 
     def _page_bytes(self, page):
@@ -337,7 +344,16 @@ class FlashExecute:
         try:
             while self._pending:
                 address, width = self._pending[0]
-                self.machine.memory.write_code(address, self.flash.protected_backing_bytes(address,width))
+                # The rejected store may have changed the live flash owner.
+                # Restore the validated ARRAY projection, including immutable
+                # factory overlays, without consulting that rejected owner.
+                offset = address - EXEC_BASE
+                if not EXEC_BASE <= address < address + width <= EXEC_END:
+                    self._fail('rollback extent escaped the protected view')
+                original = self._rollback_array[offset:offset + width]
+                if len(original) != width:
+                    self._fail('pinned rollback ARRAY extent changed')
+                self.machine.memory.write_code(address, original)
                 self._pending.pop(0)
             while self._ram_pending:
                 address = min(self._ram_pending)

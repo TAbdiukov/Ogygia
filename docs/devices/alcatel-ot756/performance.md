@@ -698,3 +698,95 @@ It pins capture `52901f5013f953a0eef866cbbd996f89152bd5e5439a63af282feadb09b2188
 and pstats `9d75d0d3f6e8f27dc7e5275f6f0c7d1d6c81d9fc4710473a2b414cd3415da237`,
 and separates the run call tree from archive load/save costs. Full regression
 remains deferred.
+
+
+## Archive and NOR validation: 2026-10-24
+
+The state adapter now counts encoded incoming references once per ADC, SIM,
+NOR-lane and GIF validator invocation. It retains the exact dictionary/list
+and integer-reference grammar, alias multiplicity and all ownership checks.
+The result is local to one validation; no cache or new field enters the saved
+phone graph. Encoded nodes remain unchanged. This removes repeated whole-graph
+scans during replacement loading without changing archive policies or identities.
+
+Protected NOR image checks bind the current flash owner once and validate every
+sector key on every access. Exact integer identity is checked before bounded
+membership, so booleans, floats, subclasses and foreign metaclass equality/hash
+methods cannot pass. There is no successful-fetch cache or skipped guard.
+Rejected stores now restore from the constructor's immutable validated protected
+ARRAY projection, including the factory overlay, even if the live flash owner
+was replaced. Header rollback keeps its existing original-backing rule.
+
+### Exact100-opportunity comparison
+
+Native152 and164 load the same153p5 archive/profile/card/NOR state and execute
+100 ordinary `Machine.run(1)` opportunities without added observers or input.
+Both guest captures end **budget-exhausted2**, with no Trap/finalization errors.
+The profiled capture command exits0 after recording that guest result; the
+separate closed-artifact comparator also exits0 with every check equal:
+complete banked CPU/CP15, work/time, device graph, memory descriptors, all46
+blob members (15,665,281 bytes), NOR, LCD, loaded DLL/block counts and exact
+Trace file/stored counters. Only archive `created_utc` is removed from endpoint
+comparison. ZIP CRCs and each physical blob/trace hash are independently verified.
+
+The baseline fingerprint is `8aa862fc...`;164 is `cfba7a91...`, both using the
+actual `2e6b5884...` native helper. No hardware clock, instruction or event policy
+changes. These are a saved-state continuation and focused equivalence result,
+not a full regression, title/gameplay acceptance or display-FPS measurement.
+
+| Profiled cumulative host cost |152 seconds |164 seconds |
+| --- | ---: | ---: |
+| Whole capture tool |30.1604 |18.2104 |
+| Normal replacement load |21.0118 |3.0744 |
+| Public save |0.3780 |0.5067 |
+|100 ordinary opportunities |4.9984 |7.5649 |
+
+The four repeated reference scanners account for18.0435 cumulative profiled
+seconds in152;164 builds four local counters in0.2513 seconds. Capture164
+separately records wall/process-CPU seconds: load3.0745/3.0469, run7.5653/7.0938,
+save0.5067/0.5000. Historical152 lacks separated process-CPU phase samples and
+had different concurrent host conditions. The captures support the archive
+scan reduction; they do **not** establish a native run-speed improvement or
+regression. In particular the later ordinary-run interval is longer. No speed
+threshold, physical calibration or FPS claim is applied.
+
+The reproduction commands and exact source/runtime/tool pins are in
+`hle-investigation/archive-performance-equivalence-164-2026-10-24/final-tool-pins.json`
+under the ignored device artifacts. The guest run reports2; its successful
+profiled capture command exits0. Run the separate `compare_152_164.py` afterward
+to obtain the equivalence result (0 when equal).
+
+### Focused validation and preserved failures
+
+| Report under `artifacts/shared/ot756-port/` | Recorded result |
+| --- | --- |
+| `numeric-performance-focused-20261024-060.json` |112 PASS, including10 pure reference-grammar and20 protected-sector-key cases |
+| `archive-nor-focused-20261024-061.json` |186 PASS/2 FAIL; both original failures retained |
+| `archive-nor-repair-20261024-061-r2.json` |3 PASS: legacy nested-retired archive plus foreign-owner rollback with original code/factory overlay |
+| `numeric-nor-repair-20261024-063.json` |107 PASS:87 protected-NOR cases,19 host-input cases and1 registry check |
+| `host-controls-risk-20261024-064.json` |4 PASS: existing shared/OT-715 host-control contracts |
+
+All reports have zero errors/skips and preserve their own unchanged source
+fingerprints. They are overlapping selections, not one combined distinct-case
+or full-suite count. The host-input checks record the earlier numeric approach;
+they do not establish the subsequently requested general native text bridge.
+
+The first061 failure exposed foreign-owner restoration through an untrusted
+live flash object. Its production repair uses the pinned protected projection.
+The second was a legacy fixture boundary: a CPU-only final POLL advanced the
+entry count after the last dormant SIM observation. Legacy omission correctly
+adopts the actual restored clock origin. The fixture now performs one existing
+positive device-observer opportunity before capture; no extra CPU instruction,
+manual watermark, synthetic ACK or equality assertion was supplied or removed.
+
+| Closed ignored evidence | SHA-256 |
+| --- | --- |
+| `equivalence-152-164.json` |`f7da513e692facfe6657da58e355f6e48da4af0c7ad39c4c27700463e843f8e1` |
+| `independent-closed-audit.json` |`cf631568ce95011eff6ed771ecfeeea466c04773a9389ca4750e80a76f8ba41e` |
+|152 `capture.json` |`161e8fa019ca92df24b096faa06b599a2416d2164b426da04aae8e2d72b5c184` |
+|164 `capture.json` |`8d2da4099774ef4bd430ea63320fd98755f4ca19c23a7fb6ac9f47405a39147d` |
+
+The first two proofs live in the164 investigation folder above. Captures are
+`native-gulos-frame-profile-152/` and `native-gulos-frame-equivalence-164/` under
+ignored device artifacts. Existing firmware inputs and captures remain external
+to commits. The user deferred full regression; no broader gate is claimed.
