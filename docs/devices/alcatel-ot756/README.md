@@ -4,9 +4,15 @@
 
 The current [native menu route](menu-leaf-type.md) opens the original icon
 menu with physical OK, navigates with Right/Down and returns to standby with
-C/back. Games selection enters its original initializer; gameplay and complete
-application return remain unverified. All 127 selected endpoint/archive checks
-pass. Full regression and fresh-storage full-boot validation remain deferred.
+C/back. Native136 renders the Java catalogue with GulosTale visible. Paired
+native138 then uses physical Up/Select to choose application ID1 and reaches
+the original Java Powered display; its no-input control stays on the catalogue.
+The native launch request is observed. A runtime join to the bundled ROM
+package, identified Java methods, game frames, gameplay and game return remain
+unverified. Both legs finish their 10000-opportunity budgets without a trap;
+this adds no focused-test pass. All 127 selected menu endpoint/archive checks
+pass on their recorded trees. Full regression and fresh-storage full-boot
+validation remain deferred.
 Earlier run-specific results below retain their original scopes.
 
 The [virtual battery](battery.md) now reaches an original native report of

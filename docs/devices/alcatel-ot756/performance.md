@@ -633,3 +633,35 @@ are0.262660/0.136666 seconds, with no timing assertion. Its ignored report is
 `hle-investigation/performance-2026-10-23/integer-history-loop/`
 `pure-scalar-microbenchmark.json`, SHA256
 `34e5d8038f18ceff424dfc7c239df565ed411c93316271a0fcdbde138a8c3052`.
+
+
+## Native134 NOR persistence profile: rejected serialization change
+
+A separate 100-opportunity profile during real compaction records 94 completed
+NOR operations and 94 durable commits. `Machine.run` takes 6.362496 cumulative
+profiled seconds; `_persist` takes 1.440296, including JSON dump 0.596828,
+fsync 0.443091, replacement 0.079290 and document construction 0.158081
+seconds. These overlapping cumulative costs are not additive. Whole-tool
+profiling also includes construction/load/save, taking 24.719513 seconds.
+The pstats SHA-256 is
+`d4ba12f9ad38f7f121b683b3f48a3760090eba09aa8b1fe69251e955c6cf0b90`.
+The 94 changed halfwords and existing immutable-sector compression cache are
+verified separately; unchanged-halfword reuse has no hit in this sample.
+
+An ignored candidate replacing `json.dump` with one `json.dumps`/write was
+**not promoted**. Host-only benchmarks preserve exact output bytes and
+alternate seven pairs of 25 serializations. The complete temporary-file,
+flush/fsync/atomic-replace recipe yields medians 0.265572 versus 0.262891
+seconds, a noisy roughly 1% difference; pure encoding and buffered-output
+medians are worse. This does not justify a production change or native A/B.
+Candidate tests remain unexecuted, and no new test pass is claimed. Existing
+NOR per-operation durability, latency, clocks and compression policy stay
+unchanged. There is no overall throughput or FPS claim.
+
+The ignored decision under
+`hle-investigation/nor-json-serialization-2026-10-23/` is
+`profile-and-proposal-decision.json`, SHA-256
+`5d283336554d4a0f4a843b10d6c50b801630a7396c99e8405787efdfdedfc8d8`.
+It pins the source/profile/benchmarks, exact-output checks and discarded
+candidate. The native134 capture SHA-256 is
+`95bec6c0d6ef2272ea1a1347149974c72312a4f947fbfe97cd96f9f76ac018f8`.

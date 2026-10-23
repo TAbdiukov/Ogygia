@@ -163,3 +163,38 @@ evidence under `artifacts/devices/alcatel-ot756/20261016-binary-reset/`.
 That manifest passes only the binary inspection scope; native reset execution,
 runtime relocation, scheduler dispatch, Home and persistence are separate
 acceptance results.
+
+## Additional native low-code copy observed in later continuation
+
+The early reset table above ends its fourth copy at `00028244`. A separate
+original descriptor builder at `[03B12D44,03B12D94)` later describes an additional
+copy. Its literals at `[03B12E90,03B12EA0)` are destination `00028244`, length
+`87B4`, source `03FE77A0` and end `000309F8`. The first 24-byte descriptor at
+`033BECC0` contains those values; the builder is reached through the original
+`02F05C80` veneer.
+
+Original consumer `[02F299EC,02F29AA4)` obtains three descriptors, walks them in
+24-byte steps and loads size `+8`, destination `+4` and source `+14` (hex). Its call
+at `02F29A86` reaches veneer`02EF315C`, which targets the original ARM byte/word
+copy helper at `0000FE60`. This is binary proof of an additional native copy
+route, separate from the four early reset-table records.
+
+Closed native136p20 and138-inputp20 archives both contain exactly the original
+raw bytes `[FE77A0,FEFF54)` at `[28244,309F8)`. In138p20 the actual Thumb PC is
+`2B98E` inside those bytes. Its function at `2B8D0` pushes20 bytes and allocates
+100 local bytes; the saved LR at `SP+74` is`02F34A0F`, matching the original
+`02F34A0A -> 02F05C20 -> 0002B8D0` call/veneer chain. The current TCB `1D3C`
+uniquely matches immutable profile37: selector `E000`, stack base `36C38`, size
+`3E80` and priority `25` hexadecimal. The native IRQ-depth byte is zero.
+This identifies original code and a valid native context, without assigning a
+Java method or game behavior to that context.
+
+The ignored proof `hle-investigation/native138-closed-audit/closed-138-proof.json`
+SHA-256 is
+`f4cc3030d9264c9abacf6bd4ec6c10ae58b7891bdefee89a336fa0793ca1bb12`.
+It pins the exact external image, original builder/consumer/veneer/code spans,
+both observed byte ranges and the final stack/profile join. The execution time
+of this earlier copy was not captured in138. Its lifetime beyond those observed
+boundaries, including shutdown/reinitialization, remains **UNKNOWN**. These
+specific copy/byte identities do not establish a general RAM/NOR alias or a
+blanket permission to execute arbitrary heap data.

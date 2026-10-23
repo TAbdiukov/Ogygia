@@ -15,6 +15,10 @@ POLICY = 'ot756-matrix-contact-edge-irq2-v2'
 SENSE, DRIVE, STATUS = 0x06000820, 0x06000824, 0x06004014
 TABLE_RAW = 0xB86F88
 SOURCE, OWNER, SLOT, HANDLER = 2, 'contact-matrix', 0x3C310, 0x03B47E1B
+# Original kernel initializer fills all28slots with this diagnostic stub.
+# It is an uninstalled state, never a keypad handler or an IRQ permission.
+DEFAULT_HANDLER = 0x03C00529
+PREINSTALL_CODE = ((0, 0x4F4), (0x03BB9270, 0x70), (0x03C00528, 8))
 CODE = ((0, 0x4F4), (0x03B47E1A, 0x3C), (0x03B47E68, 0x32),
         (0x03B47F9C, 0x2C), (0x03B86F88, 35))
 
@@ -115,12 +119,22 @@ class Keypad:
             self._fail('source-2 slot outside ordinary writable memory')
         slot = int.from_bytes(m.read(SLOT, 4), 'little')
         configured = irq.configuration[SOURCE]
-        if (slot not in (0, HANDLER)
+        preinstalled_default = (slot == DEFAULT_HANDLER and not self.irq_armed
+            and self.irq_latch == 0 and owner is None and not irq.causes & (1 << SOURCE)
+            and bool(irq.mask & (1 << SOURCE))
+            and type(configured) is int and configured == 0x0D
+            and type(irq.initialization_control) is int and irq.initialization_control == 0
+            and m.remapped is True)
+        if (slot not in (0, HANDLER) and not preinstalled_default
                 or configured is not None and (type(configured) is not int or configured != 0x0D)
                 or irq.initialization_control is not None and (type(irq.initialization_control) is not int
                     or irq.initialization_control not in (0, 6))
                 or type(irq.fiq_selection) is not int or irq.fiq_selection != 0):
             self._fail('unrecognized source-2 installed wiring/configuration')
+        if preinstalled_default:
+            for address, size in PREINSTALL_CODE:
+                lib._original(address, size)
+            return irq, False
         ready = (slot == HANDLER and type(configured) is int and configured == 0x0D
                  and type(irq.initialization_control) is int and irq.initialization_control == 0
                  and type(irq.fiq_selection) is int and irq.fiq_selection == 0

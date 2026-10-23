@@ -42,6 +42,72 @@ Installation, unmasking, load, idle STATUS reads and pre-existing held contacts
 do not arm or replay an edge. Foreign ownership, incoherent cause/latch state,
 modified protected code or a live foreign bus lease fails before mutation.
 
+
+## Cold-reset default vector is uninstalled
+
+**CONFIRMED — BINARY and native reset observation:** the original kernel
+initializer fills all 28 IRQ slots with diagnostic pointer
+`03C00529` before individual peripherals install their handlers. This pointer
+is **not** the keypad handler and grants no interrupt permission. A passive
+fresh-reset probe139 preserves the original failure when native startup
+admission releases its initial contact: source 2 still has that default slot,
+is masked and unowned, and has no cause or latch. The observed boundary is
+original `03B48F5C`, before any keypad IRQ has run.
+
+The existing v2 **virtual policy** now recognizes this proved uninstalled state. It requires
+exact supported-image/reset/kernel/stub code, remap enabled, default slot,
+source-2 configuration `000D`, control zero, FIQ selection zero, mask set,
+no owner, unarmed state and zero latch/cause. It returns **UNREADY**; a contact
+change updates only the contact matrix. No source is registered, IRQ generated,
+edge replayed or guest result supplied. The later real handler installation
+and a fresh effective contact edge are still required to arm source 2. An
+already armed keypad whose handler changes back to the diagnostic stub rejects
+before consuming its actual pending cause.
+
+| Original half-open span | Confirmed role |
+| --- | --- |
+| `[03BB9270,03BB92E0)` | Kernel setup and 28-slot fill, including literals |
+| `[03BB929C,03BB92B2)` | Declared controlled fill tail and original return |
+| `[03C00528,03C00530)` | Default diagnostic entry bytes |
+| `[00000000,000004F4)` | Original relocated reset/exception prefix proof |
+
+The first fresh-original-storage run137 retains **FAIL1** at PC `03B48F5C`,
+LR `03B483DB`, SP `00002A2C`, after 1439 completed opportunities, 1431540
+instruction entries and zero IRQ entries, with no finalization error. It
+starts at actual PC zero/CPSR `D3`, writes no prior-state repair and saves its
+constructor boundary. Its ignored manifest is
+`fresh-original-sim-reset-137/run-manifest.json`, SHA-256
+`d78724e2b4ded8dcb318281968595072f5efa3199d0f775e80a08092dc110b3b`.
+This failed first attempt remains preserved.
+
+Probe139 reproduces that original diagnostic with 1439 returned opportunities,
+1431540 instruction entries and zero IRQ entries. The passive capture leaves
+its examined context unchanged. The ignored capture is
+`fresh-keypad-wiring-probe-139/capture.json`, SHA-256
+`9782fc6f9f27551d145e79955636dd11b6c1f46e98101dbae8e2cb1639fd1b0e`.
+This observed cold-reset failure is distinct from the earlier saved-state menu
+successes. A subsequent fresh run needs its own acceptance evidence.
+
+Focused056 passes **155 checks, zero failures, errors or skips**, on its first
+attempt: 19 new pre-install cases, 35 IRQ2 cases, 59 polling/matrix cases and
+42 keypad-state cases. The new controlled fixtures execute the actual 28-slot
+fill/return, native startup `STRH`/`POP`, real installer tail and later contact
+edge, with two replacement archives and 14 atomic unsafe-state negatives.
+Earlier initializer prerequisites are declared; these fixtures are not a
+complete reset or architectural IRQ-return claim. Existing assertions remain.
+Report `artifacts/shared/ot756-port/keypad-preinstall-focused-20261023-056.json`
+has SHA-256
+`e07d2aca38302194562ce0ce3c6dd85c501ddd863156f4b793d22c555f134cff`.
+Its executable/test fingerprint is unchanged before and after:
+`2d19f3d898775be11569488c6eb450d4100c992c31606b27a39f5646b7a5a9c2`.
+
+The keypad source SHA-256 is
+`9f27043dbf08ba04c42af2c9fe163865088ab6bc33d13ac7bc3f2dd5216079af`.
+Policy `ot756-matrix-contact-edge-irq2-v2`, saved fields, profile and archive
+identity are unchanged; there is no migration, new event or load-time arming.
+Physical acknowledgement and fresh-storage full-boot acceptance remain
+separate. Full regression remains deferred.
+
 ## Original instruction evidence
 
 The external raw 16 MiB image has SHA-256

@@ -2,10 +2,14 @@
 
 The current [native menu route](menu-leaf-type.md) opens the icon menu with
 physical OK, navigates with Right/Down and returns to standby with C/back.
-Games selection is admitted into its native initializer; gameplay and complete
-application return remain unverified. All 127 selected endpoint/archive checks
-pass on the recorded tree; full regression remains deferred. Historical run
-results below retain their original scopes.
+Native136 renders the original Java catalogue with GulosTale visible. Paired
+native138 uses physical Up/Select to choose application ID1 and reaches the
+original Java Powered display; the equal-budget no-input control stays on the
+catalogue. This proves the native request and subsequent framework progress.
+ROM-package runtime identity, identified Java methods, game frames, gameplay
+and game return remain unverified. All 127 selected menu endpoint/archive checks
+pass on their recorded trees; the native observations add no test pass. Full
+regression remains deferred. Historical results below retain their scopes.
 
 Work began on repository revision `d47f8bcabc907cbc7979b4246a08b8c7fc79578a`.
 The OT-715 `c37d8b3` reference is historical and was not used to replace the
@@ -102,7 +106,7 @@ continuations below describe those earlier batches.
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
 | M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice;116 retains it for3000Q without a trap. Inserted-card124 continues6000Q without a Trap with native standby wallpaper/date/time/soft-key output (BUDGET_EXHAUSTED2).125 joins the active family28 key callback and return. Fresh-storage boot acceptance remains unverified. |
 | M5 | PARTIAL | Native126 opens the icon menu; paired127 proves Right/Down selection changes and C/back returning to standby.128 admits Games into its original initializer. Full repeat/another-press/application-return acceptance remains unverified; no fresh-storage boot claim. |
-| M6 / G2 | PARTIAL / DEFERRED | Games request(4,17 decimal) progresses to identifier62 and native JBlend loading output in131. Storage compaction is still active. Installed-title/VM execution and gameplay/return remain unverified. G2 is not run at the user's request. |
+| M6 / G2 | PARTIAL / DEFERRED | Native136 displays the Java catalogue. Paired138 physically selects its ID1/GulosTale row, with active GUI63/selection0 proof before Select, then reaches GUI70 and the original Java Powered display; the no-input control stays onGUI63/catalogue. Both 10000-opportunity legs finish at Q214923 without a trap (budget2), stable524ec749. ROM-package runtime identity, identified Java methods, game frames, gameplay and return remain unverified. G2 is not run at the user's request. |
 | M7 | NOT_RUN | Native035 resets with only completed033 NOR deltas and completes154 boot-metadata operations/11 request retirements.028 has a separate no-CPU host delta-reopen proof. Native settings change/commit and settings verification after cold restart remain unresolved. |
 | M8 | PARTIAL | Version-2 state covers pending devices, contacts and tagged LCD GRAM; native126/127/129 resume active menu/initializer checkpoints. Reset retains committed NOR and the no-admitted-source cold OFF route passes. Windowed active-state lifecycle and ordinary power-key shutdown remain unverified. |
 | M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states;113 native commands/14 read file IDs precede the saved standby/menu route. Full telephony, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |

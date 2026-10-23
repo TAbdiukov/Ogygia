@@ -3,10 +3,15 @@
 Native126 renders the original icon menu with Phonebook selected after public
 Select input. Native127 subsequently routes physical directional and Back
 contacts, changes selection and returns to the standby/Home view. Native128
-admits the Games request and enters its native initializer; native129 completes
-another 10000 ordinary opportunities without a trap, but initialization and
-Java/game execution remain unverified. No second Select is supplied. The 59 new
-and 68 historical selected checks pass; full regression remains deferred.
+admits the Games request and enters its native initializer. The later ordinary
+native136 continuation renders the original Java catalogue with GulosTale
+visible. Paired native138 then physically chooses its ID1 row and reaches the
+original Java Powered display; the no-input control retains the catalogue.
+The native request and framework progress are observed. Opened ROM-package
+identity, identified Java methods, game frames, gameplay and return remain
+unverified. The59 new and68 historical selected checks pass on their recorded
+trees; these native observations add no test pass. Full regression remains
+deferred.
 
 ## Observed boundary and evidence classification
 
@@ -259,8 +264,9 @@ Q169992/64414455 instruction entries/6440 IRQ entries. The native GRAM now
 shows the JBlend loading logo. Root4 remains identifier62 (decimal), and
 compaction progresses through successive2KiB chunks with source-target delta
 `20000`; completed NOR operations rise3729 to11773. This is continuing native
-work, not an established lost request or RPC deadlock. Identifier63, the
-installed-title list and game execution remain unobserved.
+work, not an established lost request or RPC deadlock. At this native131
+boundary, identifier63, the installed-title list and game execution remain
+unobserved; the later catalogue result below advances the first two.
 
 The ignored131 manifest SHA256 is
 `d91995e8980d192b879779ce648b2593f378751814e5cd8a958f921cb6db29b5`;
@@ -268,8 +274,133 @@ its JBlend PNG is
 `c0a2bc6986c352f51fd3d1016793cba5ebf8fc65ae88c69d2a88ae62cb5d2cfa`.
 The executable/test fingerprint is
 `524ec7496130265a9f24ee5a7f006507cf9c904d1621362c7fe1bd4b31d14ec9`.
-The normal131p20 archive is the latest saved Games progress. Its own whole
-result is BUDGET_EXHAUSTED2; the logo alone does not establish VM/gameplay.
+The normal131p20 archive preserves that historical Games progress. Its own
+whole result is BUDGET_EXHAUSTED2; the logo alone does not establish VM/gameplay.
+
+
+## Native133/135/136: original Java catalogue
+
+The ordinary no-input continuation reaches active identifier `003F` (decimal
+63) in native133 at opportunity 173923. Its host observer stops after another
+1000 ordinary opportunities, at 174923. Native135 then completes 10000 more
+opportunities without a trap. The closed GUI frames prove that the list RPC
+has returned a two-item list and that per-item metadata requests have advanced
+from `27810018` to the later icon request `27850018`. A retained unreturned
+buffer is never interpreted as a title. The packet's low `0018` is an allocation
+length; it is not a task-profile index. Original `03DF515A` routes/waits through
+the SDK worker, and the worker's finite linked-record reads remain native.
+
+Native136 normally loads native135p20 and executes all 20000 requested
+opportunities without input, reset, presence change, device trap or finalization
+error. It ends at opportunity 204923, 87487453 instruction entries, 7532 IRQ
+entries, 6557536 board ticks and epoch 204923. The result is recorded budget
+exit 2, not a complete-boot or game PASS. The executable/test fingerprint stays
+`524ec7496130265a9f24ee5a7f006507cf9c904d1621362c7fe1bd4b31d14ec9`.
+
+The final native GRAM projection visibly shows the original Games catalogue,
+including **GulosTale**, with two application rows and original left/right
+softkeys. Active identifier63 and normal list rendering are now observed.
+The GulosTale catalogue row is not selected at this boundary. Its display name
+matches the bundled title described in [games-evidence.md](games-evidence.md),
+but no native join to the ROM JAD/JAR resource bytes or MIDlet launch is inferred.
+Other installed application names and payloads are omitted from tracked docs.
+
+| Ignored native136 artifact under `artifacts/devices/alcatel-ot756/` | SHA-256 |
+| --- | --- |
+| `native-java-list-resume-136/run-manifest.json` | `ea38e4c939ab1cc321dbfd35f004d49f8921018148c2fa5e6167fb23accf1013` |
+| `native-java-list-resume-136/lcd.png` | `10841b19fb6af6c02f51d04f0a9ff5739af56e61fc9d45d4494d8b8a9299f412` |
+| `native-java-list-resume-136/progress-0020.ppst` | `86c203958dac1f8087618a7162bc124dada59058cca64b4479e10fabd871cf16` |
+| `native-java-list-resume-136/progress-0020.json` | `d7f455fb8a71bf4922c860558278ddd61e4d5600076629347bf2daa9921aa844` |
+
+The earlier closed p4/p8 archives are also projected offline, directly from
+saved LCD graph arrays, without loading a model or executing guest code. Each
+has 20480 typed native RGB565 samples, full known-cell coverage, no pending
+sample and no projection issue. Applying the existing bit-replication formula
+produces the same PNG as the run's final capture. Logical channel mapping and
+orientation remain virtual; physical panel wiring is unknown. A checkpoint can
+cut a redraw, so full known-cell coverage alone is not a completed-frame claim.
+The ignored `game-native-launch/native136-offline-lcd/projection-proof.json`
+has SHA-256
+`d10936203b26bf83fc4277037cd1d04ba27da38c44cb1ec3b0479668ed9326b3`.
+It pins the archive/sidecar/graph/LCD nodes and arrays, CRCs, original projection
+source and unchanged CPU/work evidence. The separate visual assessment is
+`a546cffc17efac15ec22a54fc84e7e701f13e73f10d57265c2d81e873ab71431`.
+
+The current compaction is finite work on one selected sector, rather than a
+universal GUI gate: native GUI/list progress and storage work coexist. The
+frozen native131 source sector has 151 eight-byte headers before its terminator;
+69 selected records total `D480` payload bytes. This is a bound on that invocation,
+not all future compactions or remaining boot time. The pinned ignored bound
+report is `game-native-launch/native131-compaction-bound.json`, SHA-256
+`c25dcf71187d5732ffa9d2a075924f5a27c7921c05582ea88721610959255279`.
+No device latency, busy response, callback or GUI completion is replaced.
+Image format and decoder type are assigned only from actual returned native
+bytes/results, not an asset filename. Full regression remains deferred; no
+additional focused test pass is claimed for this read-only assessment.
+
+## Native138: physical application selection and Java Powered display
+
+The paired138 legs normally load the same native136p20 archive and retain the
+inserted synthetic SIM and completed NOR state. The input leg supplies only
+public Up/Select press/release contacts. Each follows actual native `1680` press
+and `1684` release routing. The 750 input-free opportunities after release are a
+schedule delay, not proof that a GUI redraw has settled.
+
+Immediately before Select at Q205691, the read-only guard proves the native
+active top root 4 owns GUI63, the current context/view and the bounded list
+IDs [1,2]. The actual selected index is0 and its application identifier is1.
+The earlier native catalogue identifies this row as GulosTale. All four public
+contact transitions and the guard preserve CPU/CP15 and device work; no host
+callback, PC, flag, application message or timing result is supplied.
+
+Input changes the active root 4 header from `3F001101002D0003` to
+`46001103002D0003` by p6/Q207923, and the final native GRAM projection shows
+**Java Powered**. Control retains GUI63, selection1 and the catalogue. The early
+after-Select image still shows the catalogue; final root/LCD observations,
+rather than that intermediate image, establish subsequent framework progress.
+
+| Recorded work | Input | No-input control |
+| --- | --- | --- |
+| Ordinary opportunities |10000|10000|
+| Final quantum/epoch |214923|214923|
+| Final board ticks |6877536|6877536|
+| Instruction entries |94365065|91796145|
+| IRQ entries |7848|7844|
+| Result |BUDGET_EXHAUSTED2, no trap/finalization error|BUDGET_EXHAUSTED2, no trap/finalization error|
+| Active GUI/final LCD |70 / Java Powered|63 / catalogue|
+
+Both preserve source/test fingerprint
+`524ec7496130265a9f24ee5a7f006507cf9c904d1621362c7fe1bd4b31d14ec9`
+and actual loaded native DLL
+`09c9072133c811880cf77b8239d917430fff618e5a6c260a507b39978faf8b38`.
+Equal opportunities and board time do not imply equal instruction/IRQ work or
+an elapsed-performance result. Native selection/framework progress is partial
+M6 evidence; no identified Java method, ROM JAR-byte join, game frame, gameplay
+or clean application return is claimed. Private installed-title data is omitted.
+
+| Ignored artifact under `artifacts/devices/alcatel-ot756/` | SHA-256 |
+| --- | --- |
+| `native-gulos-physical-input-138/run-manifest.json` | `c886e6ed2ae7fc1b12ccf6c9a70e15b55fdc1d6381a8a139decdb64898a30df9` |
+| `native-gulos-physical-control-138/run-manifest.json` | `a0684a235ce2441ee8308d4d1fb98a6a1dda060db31c339dff3a2ab3fa53f4a0` |
+| `native-gulos-physical-input-138/lcd.png` | `c2e31c4e2137949b06a058455565ddece62261c845cd6ec79a85686b7bbd583b` |
+| `native-gulos-physical-control-138/lcd.png` | `10841b19fb6af6c02f51d04f0a9ff5739af56e61fc9d45d4494d8b8a9299f412` |
+| `hle-investigation/native138-closed-audit/closed-138-proof.json` | `f4cc3030d9264c9abacf6bd4ec6c10ae58b7891bdefee89a336fa0793ca1bb12` |
+
+The independent closed-artifact audit checks all 42 ZIPs for CRC, complete
+member inventories, blob byte lengths/hashes, sidecar CPU equality and unchanged
+save-boundary work. Its pinned native profile/code/copy proof identifies the
+final E000 context as original code, without assigning a Java method to it.
+The exact138 runner/observer/guard pins are in the manifests and ignored
+`physical-app-select-138-plan-2026-10-23/final-tool-pins.json`. Reproduce with a
+new output directory on the recorded tree:
+
+```powershell
+.\.venv\Scripts\python.exe artifacts/devices/alcatel-ot756/hle-investigation/physical-app-select-138-plan-2026-10-23/run_native_physical_app_select_138.py resume $env:OT756_FIRMWARE --archive artifacts/devices/alcatel-ot756/native-java-list-resume-136/progress-0020.ppst --checkpoint-manifest artifacts/devices/alcatel-ot756/native-java-list-resume-136/progress-0020.json --navigation --max-quanta 10000 --progress-every 500 --lcd-capture --trace bootstrap,assertion,cpu,external_link,sim,card_channel,keypad --output artifacts/devices/alcatel-ot756/application-selection-reproduction-new
+```
+
+Use `--no-navigation` and a separate new output directory for the paired control.
+This saved-reset continuation is not fresh-storage boot or durable-settings
+acceptance. Full regression remains deferred; no new unit-test result is added.
 
 ## Reproduce the saved menu route
 

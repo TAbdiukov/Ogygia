@@ -4,8 +4,12 @@
 bundled **GulosTale**, GameLoft version **1.7.0**, as an original ROM resource.
 This finding comes from a valid JAR, its manifest, executable Java classfiles
 and the linked native resource metadata; it is not inferred from a MIDP string
-or another handset's game catalogue. **Runtime status: NOT_RUN.** No playable
-game, animation, clean menu return or M6 acceptance is claimed.
+or another handset's game catalogue. **Game-specific execution: UNVERIFIED.**
+Native136 displays GulosTale in the original Java catalogue. Paired native138
+physically selects that row as application ID1 and reaches the original Java
+Powered display, while its no-input control remains on the catalogue. Native
+framework progress does not identify this ROM package's opened bytes, a Java
+method, a game frame, gameplay or clean game return. M6 remains partial.
 
 The image identity is the 16,777,216-byte SHA-256
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
@@ -33,7 +37,8 @@ No resource payload or image is copied into the repository.
 Native tag `0x5C`, field 7, at runtime `0x0380CC18` / raw `0x80CC18`,
 contains the path `/SDM/UD/JAVA/gulostale`. Its association with the ROM JAD/JAR
 supports a built-in installation/menu route as **STRONG INFERENCE — BINARY**.
-Actual native installation, menu selection and VM dispatch remain unobserved.
+The later catalogue display does not establish installation from those ROM
+resources or VM dispatch.
 
 ## Executable VM entry and callbacks
 
@@ -77,8 +82,34 @@ Package integrity, entry class, actual rendering/input/lifecycle bytecodes and
 original resources establish this title's presence. They do not establish that
 the ARM firmware's VM initializes, interprets this bytecode, publishes native
 key events, renders through the LCD or returns cleanly to the phone menu.
-The current original reset route stops earlier, as recorded in
-[status](status.md); these later milestones remain blocked behind that route.
+The current saved-reset route reaches the original Java catalogue, as recorded
+in [the native menu evidence](menu-leaf-type.md#native133135136-original-java-catalogue).
+Native136 completes 20000 ordinary no-input opportunities without a trap and
+retains the visible GulosTale row. Its final PNG SHA-256 is
+`10841b19fb6af6c02f51d04f0a9ff5739af56e61fc9d45d4494d8b8a9299f412`;
+manifest SHA-256 is
+`ea38e4c939ab1cc321dbfd35f004d49f8921018148c2fa5e6167fb23accf1013`.
+That native136 run remains BUDGET_EXHAUSTED2; its capture alone establishes
+neither selection nor resource/JAR identity, a Java method or gameplay.
+
+The later [paired physical selection](menu-leaf-type.md#native138-physical-application-selection-and-java-powered-display)
+uses public Up/Select contacts from136p20. Immediately before Select atQ205691,
+the original active-root/list fields prove GUI63, list IDs[1,2], selection0 and
+selected application ID1. Input subsequently changes the same active root's
+identifier to70 and ends with the original Java Powered display. Its no-input
+control remains onGUI63 with selection1/catalogue at the sameQ214923 and
+6877536 board ticks. Both complete10000 ordinary opportunities without a trap
+or finalization error, with raw budget exit2 and unchanged524ec749 source/test
+identity. Instruction and IRQ counts differ after input; no speed claim follows.
+
+The ignored42-checkpoint audit
+`hle-investigation/native138-closed-audit/closed-138-proof.json` has SHA-256
+`f4cc3030d9264c9abacf6bd4ec6c10ae58b7891bdefee89a336fa0793ca1bb12`.
+It verifies ZIP CRCs, all blob sizes/hashes, sidecar CPU/save-work equality,
+selection/root chronology and the final native E000 context. This establishes
+selection and framework progress, not the opened JAR's ROM-byte identity or an
+identified MIDlet/interpreter method. Game rendering, input gameplay and exit
+remain unverified.
 
 Future acceptance must observe native resource open/lifetime, VM startup and
 `startApp`, repeated original game-frame execution with changing LCD pixels,
