@@ -2,6 +2,14 @@
 
 ## Status and scope
 
+**[Original reset to native Home is now observed](home-acceptance.md).**
+Uninterrupted native144 starts with original NOR and a pristine inserted test
+SIM, executes the normal Home initializer and actual return, writes new LCD
+pixels and retains visible Home for another10000 opportunities. M4 passes
+under the documented virtual policies; the run ends at its specific diagnostic
+STOPPED0 boundary. Gameplay, settings durability and later lifecycle acceptance
+remain separate. Full regression stays deferred.
+
 The current [native menu route](menu-leaf-type.md) opens the original icon
 menu with physical OK, navigates with Right/Down and returns to standby with
 C/back. Native136 renders the Java catalogue with GulosTale visible. Paired
@@ -21,8 +29,9 @@ passes155 focused checks. Fresh original reset140 then passes native admission
 and113 test-SIM commands; its normal saved-state continuation142 replaces the
 camera startup image with native Home wallpaper/date/time/softkeys, retained
 through20000 further opportunities without a trap. This is a cold-start
-lineage with a checkpoint boundary. It is not an uninterrupted fresh-reset
-Home acceptance run, nor fresh-lineage interactive-menu/game evidence.
+lineage with a checkpoint boundary; later144 supplies separate uninterrupted
+fresh-reset Home acceptance. Neither establishes fresh-lineage interactive
+menus or gameplay.
 
 The [virtual battery](battery.md) now reaches an original native report of
 **100% with normal voltage status** in saved-reset continuation097. Sampling,

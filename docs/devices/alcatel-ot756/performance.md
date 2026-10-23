@@ -665,3 +665,36 @@ The ignored decision under
 It pins the source/profile/benchmarks, exact-output checks and discarded
 candidate. The native134 capture SHA-256 is
 `95bec6c0d6ef2272ea1a1347149974c72312a4f947fbfe97cd96f9f76ac018f8`.
+
+## Native148 VM/property cost sample
+
+The later100-opportunity sample normally loads145p20 and executes95442 native
+instruction entries and three IRQ entries, with no input or additional observer.
+Its result is **BUDGET_EXHAUSTED2**, with no capture error and unchanged
+`2d19f3d8...`/native-DLL identity. The run interval takes5.232 profiled host
+seconds under concurrent workload; whole-tool30.966 seconds also includes
+21.19 seconds of normal archive loading/validation. These are phase-specific
+cost observations, not an FPS result or a before/after speed comparison.
+
+CPU execution takes3.110 cumulative seconds, including2.893 seconds in Python
+callback wrappers:712 MMIO reads take1.167 seconds,98538 code callbacks1.076
+and3499 memory callbacks0.528. Ordinary device-epoch validation accounts for
+another roughly2.12 seconds. Source1 STATUS is read635 times across the three
+IRQs; its read path takes0.857 seconds. The clock's structural validation takes
+0.662 seconds globally, including calls from both reads and epoch observation.
+These inclusive costs overlap. NOR reads take0.088 seconds and there is no
+durable NOR write in this interval. The LCD is not redrawing in this sample.
+
+The current cost is concentrated in instruction callbacks and repeated
+epoch/read validation. The existing source1 busy-loop yield deliberately
+falls back after SIM activity because its original equivalence proof covers
+only a pristine dormant card. Extending a native read or wait path requires
+its own live-state, retirement-fence and state-restoration evidence. No clock,
+ACK latency, callback, history or guard is changed by this measurement.
+
+Ignored `hle-investigation/vm-property-profile-148-2026-10-23/cost-analysis.json`
+has SHA-256 `62e711476fb704d00996d6d2045a69457ce621cc4ffa26b847d2d873fea402f8`.
+It pins capture `52901f5013f953a0eef866cbbd996f89152bd5e5439a63af282feadb09b2188f`
+and pstats `9d75d0d3f6e8f27dc7e5275f6f0c7d1d6c81d9fc4710473a2b414cd3415da237`,
+and separates the run call tree from archive load/save costs. Full regression
+remains deferred.

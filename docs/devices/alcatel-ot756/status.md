@@ -1,5 +1,11 @@
 # OT-756 implementation status
 
+**[M4 native Home acceptance passes](home-acceptance.md)** on recorded tree
+`2d19f3d8...`: uninterrupted fresh144 executes original reset, native Home's
+normal initializer/caller return, new LCD writes and10000 further opportunities
+with visible Home. Its diagnostic whole-run status is STOPPED0; other
+milestones and full regression retain their separate scopes below.
+
 The current [native menu route](menu-leaf-type.md) opens the icon menu with
 physical OK, navigates with Right/Down and returns to standby with C/back.
 Native136 renders the original Java catalogue with GulosTale visible. Paired
@@ -17,8 +23,8 @@ The [cold-start keypad correction](native-keypad.md#cold-reset-default-vector-is
 passes155 focused checks and lets fresh140 pass the original admission release.
 Normal continuation142 of that pristine-storage reset lineage reaches visible
 native Home and retains it through its20000-opportunity budget without a trap.
-The intervening archive boundary remains explicit; uninterrupted cold-boot
-Home acceptance and fresh-lineage interactive input are separate.
+The intervening archive boundary remains explicit. Later144 supplies separate
+uninterrupted Home acceptance; fresh-lineage interactive input remains separate.
 
 Work began on repository revision `d47f8bcabc907cbc7979b4246a08b8c7fc79578a`.
 The OT-715 `c37d8b3` reference is historical and was not used to replace the
@@ -113,7 +119,7 @@ continuations below describe those earlier batches.
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 current host/tool checks pass. Host diagnostic stop with exit0 is not guest/Home completion. Default periodic clock remains disabled. |
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
-| M4 | PARTIAL; No-SIM criterion PASS | Native114 displays the original Russian "SIM card is absent or cannot be read" notice;116 retains it for3000Q without a trap.124/125 join visible Home and its active key callback/return on the earlier saved-reset route. Fresh140 with original NOR/pristine test SIM passes admission and113 commands; its normal continuation142 draws and retains visible Home, endingQ149046 without a trap (budget2). This checkpoint lineage is not an uninterrupted fresh-reset Home acceptance. |
+| M4 | PASS under documented virtual policies | No-SIM114/116 remains its own partial criterion. Uninterrupted fresh144 starts from original NOR/pristine test SIM, observes original Home initializer normal path and actual caller return atQ129177, coherent active Home,53248 later native pixel writes and final visible Home after10000 further opportunities. Q139178/36493302 instruction entries/5482 IRQs; specific hostSTOPPED0/no errors, stable2d19f3d8. Earlier resumed140/142 scopes remain explicit. |
 | M5 | PARTIAL | Native126 opens the icon menu; paired127 proves Right/Down selection changes and C/back returning to standby.128 admits Games into its original initializer. Full repeat/another-press/application-return acceptance remains unverified; no fresh-storage boot claim. |
 | M6 / G2 | PARTIAL / DEFERRED | Native136 displays the Java catalogue; paired138 physically selects ID1/GulosTale and reaches Java Powered while its equal-budget control stays on the catalogue.141/143 identify native GulosTale constructor/startApp VM frames and sequential saved-data initialization;143 endsQ254923 without a trap (20000-opportunity budget2), stable2d19f3d8, with Loading visible. Runtime package-byte identity, game frames, gameplay and return remain unverified. G2 is not run at the user's request. |
 | M7 | NOT_RUN | [Original settings route and required durable acceptance](settings-evidence.md): proposed My Settings -> Display -> Zoom, selector6083; physical setting change, matched native NOR commit and a separate NOR-only cold restart remain unexecuted. Native035 boot-metadata and028 host delta-reopen evidence do not establish settings persistence. |

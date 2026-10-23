@@ -17,7 +17,7 @@ mixer and expose their implemented native AT channel through shared endpoints.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original reset/relocation, native startup/No-SIM and standby LCD output, task dispatch/IRQ, physical keypad menu opening/navigation/back, and reset-based test SIM insertion with native ATR/card-file access | Incomplete port with documented virtual/HLE policies; explicit `--machine alcatel-ot756`; saved-reset route, fresh-storage full boot/gameplay/settings persistence unverified |
+| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original fresh reset to native Home under an explicit virtual-board profile, native No-SIM output, task dispatch/IRQ, saved-route physical menu opening/navigation/back, and test SIM ATR/card-file access | Incomplete port; explicit `--machine alcatel-ot756`; gameplay, native settings durability, lifecycle and current packaging remain incomplete |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and [OT current status](OT715_STATUS.md) distinguish supported routes,
@@ -46,6 +46,8 @@ absent by default for LG/OT-715; `--sim` inserts it before boot.
 The [OT-756 guide](docs/devices/alcatel-ot756/README.md) provides the explicit
 startup-input JSON and named `lcd-startup` capture command. That route captures
 the original ALCATEL startup frame headlessly; it does not establish native Home.
+The separate [Home acceptance](docs/devices/alcatel-ot756/home-acceptance.md)
+records the uninterrupted native run and its explicit profile/reproduction scope.
 
 Source setup requires 64-bit Python 3.11+:
 

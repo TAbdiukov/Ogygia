@@ -2066,6 +2066,23 @@
       "source": "settings-evidence.md; hle-investigation/native-settings-route-2026-10-23/settings-route-proof.json",
       "runtime_context": "Original menu93/95/102 and action83 dispatch E11428; selector6083 native default2, toggle1 or2 through E14EAC/B36050; three closed checkpoints join group6 baseE7 to record016A/kindFE",
       "limitations": "Proposed physical route is NOT_RUN; visibility filters/current selection must be checked. Native getters can overlay pending queue writes. No setting mutation, matched NOR completion/retirement or separate NOR-only cold readback has been observed"
+    },
+    {
+      "claim": "Uninterrupted fresh original reset reaches native Home normal return, new LCD pixels and stable visible Home",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "NATIVE_FRESH_RESET_WITH_VIRTUAL_BOARD_POLICIES; ORIGINAL_CALLBACK_RETURN_OBSERVER; NATIVE_LCD_CAPTURE; INDEPENDENT_CLOSED_ARCHIVE_AUDIT",
+      "source": "home-acceptance.md; fresh-native-home-144/run-manifest.json; hle-investigation/fresh144-independent-audit-2026-10-23/final-home-acceptance-audit.json",
+      "runtime_context": "PC0/CPSRD3/pristine original NOR and inserted test SIM, no archive or prior storage; D91C30 entryQ126071 and normal markers/POP/nativeDF4350 returnQ129177; coherent root2/context032AD158/view032C70CC; another10000 ordinary opportunities and53248 new native pixels; finalQ139178/36493302 entries/5482 IRQs, STOPPED0/no trap/errors, stable2d19f3d8/DLL09c9. ActualHomePNGcafa41b6 independently recomputed from all39 verified archive blobs",
+      "virtual_policy": "Existing reset/remap, startup contacts, timer/mailbox/service inputs, local synthetic SIM, full battery and logical GRAM projection; no guest callback/PC/flags/message/time supplied",
+      "limitations": "M4 scoped acceptance only. Physical panel wiring/clock calibration, radio service, fresh-lineage menus, gameplay, durable settings, lifecycle and full regression remain separate. Temporary diagnostic observer is not the public cold-home automatic classifier"
+    },
+    {
+      "claim": "VM/property phase runtime cost is concentrated in Python callbacks and repeated validation rather than NOR persistence",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "CONTROLLED100_OPPORTUNITY_NATIVE_PROFILE",
+      "source": "performance.md; hle-investigation/vm-property-profile-148-2026-10-23/cost-analysis.json",
+      "runtime_context": "Normal145p20 replacement load,100Q/95442 instruction entries/3IRQs, budget2/errors[], stable2d19f3d8/DLL09c9; run5.232 profiled hostseconds versus30.966 wholetool includingload; code/MMIO/memory callbacks and ordinaryepoch/read validation measured; NORreads0.088s and no persistence in interval",
+      "limitations": "Concurrent phase-specific profile and overlapping cumulative costs, not native FPS, clock calibration, A/B speed comparison or new execution acceptance. No additional optimization or test pass follows"
     }
   ]
 }
