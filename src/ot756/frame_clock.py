@@ -45,6 +45,10 @@ BOOTSTRAP_SPANS = (
     (0x03B800F0, 0xB800F0, 0x68),         # Original bootstrap TCB constructor.
     (0x3260, 0xFEFFB4, 4),                 # Only the consumed fixed size cell.
 )
+SWITCH_SPANS = (
+    (0x03B80F0C, 0xB80F0C, 0x24),         # Current TCB publication and its literal.
+    (0x03B69FC0, 0xB69FC0, 0x18),         # Thumb bridge/ARM context save and SP swap.
+)
 
 
 # Immutable validation grammar; no cached guest data or saved instance fields.
@@ -103,7 +107,7 @@ class Source1PeriodicClock:
         if not self._ram(address,4): self._fail('ordinary RAM ownership word extent')
         return int.from_bytes(self.machine.read(address,4),'little')
 
-    def _code(self, *, bootstrap=False):
+    def _code(self, *, bootstrap=False, switch=False):
         image = getattr(self.machine,'firmware',None)
         data,raw = getattr(image,'data',None),getattr(image,'file_data',None)
         immutable = type(image) is FirmwareImage and type(data) is bytes and type(raw) is bytes and data is raw
@@ -120,7 +124,7 @@ class Source1PeriodicClock:
                 self._fail('unsupported actual image identity')
             self.firmware=(image,data,raw,immutable)
         if self.machine.remapped is not True: self._fail('native copy lifetime ended')
-        spans=CODE_SPANS+(BOOTSTRAP_SPANS if bootstrap else ())
+        spans=CODE_SPANS+(BOOTSTRAP_SPANS if bootstrap else ())+(SWITCH_SPANS if switch else ())
         for address,offset,size in spans:
             original=data[offset:offset+size]
             if len(original)!=size or self.machine.read(address,size)!=original:
@@ -200,9 +204,75 @@ class Source1PeriodicClock:
         else:
             kind='task'
         if (base&3 or size&3 or not self._ram(base,size)
-                or not base<=sp<sp+0x34<=base+size
                 or base<tcb+0x40 and tcb<base+size):
             self._fail('original interrupted stack extent changed')
+        if not base<=sp<sp+0x34<=base+size:
+            return self._switch_stack(tcb,sp,base,size)
+        return kind,base,size
+
+    def _switch_stack(self,tcb,sp,new_base,new_size):
+        """The native scheduler publishes its new TCB before changing SP.
+
+        IRQs are allowed while byte2D34 inhibits task dispatch. Reconstruct
+        the previous task solely from the unchanged native exception frame;
+        owner.tcb remains the actual current/published TCB. No pool search or
+        retained guest-data cache is used, including during active hydration.
+        """
+        if (not self._ram(sp,0x34) or self._word(0x3C3F8)!=sp
+                or self._word(0x2D30)!=tcb or not self._ram(0x2D34,2)
+                or not all(self.machine.read(0x2D34,2))):
+            self._fail('unproved interrupted native task-switch frame')
+        self._code(switch=True)
+        frame=self.machine.read(sp,0x34)
+        word=lambda offset:int.from_bytes(frame[offset:offset+4],'little')
+        cpsr,pc,r0,r1,r2=word(0),word(0x30),word(4),word(8),word(12)
+        thumb=cpsr&0xBF==0x33
+        arm=cpsr&0xBF==0x13
+        before_load=thumb and pc in range(0x03B80F14,0x03B80F20,2)
+        before_call=thumb and pc in (0x03B80F20,0x03B80F22)
+        bridge=thumb and pc in (0x03B69FC0,0x03B69FC2)
+        saving=arm and pc in (0x03B69FC4,0x03B69FC8,0x03B69FCC)
+        if before_load:
+            old=r1
+            expected_r2=(0x2D30 if pc==0x03B80F14 else
+                old if pc==0x03B80F1C else old+0x14 if pc==0x03B80F1E else 0)
+            valid=r0==tcb and r2==expected_r2
+        elif before_call:
+            old=r2-0x14
+            valid=r0==(tcb if pc==0x03B80F20 else r2)
+        elif bridge or saving:
+            old=r0-0x14
+            valid=(word(0x2C)==0x03B80F27
+                and r2==(r0 if pc==0x03B69FC0 else 0x03B69FC4))
+        else:
+            self._fail('interrupted PC is outside the original pre-SP-switch instructions')
+        if (not valid or type(old) is not int or old==tcb
+                or not 0x1A3C<=old<0x26BC or (old-0x1A3C)%0x40
+                or not self._ram(old,0x40)):
+            self._fail('original task-switch register/TCB provenance changed')
+        next_sp=self._word(tcb+0x14)
+        if (next_sp&3 or not new_base<=next_sp<next_sp+40<=new_base+new_size
+                or not self._ram(next_sp,40)
+                or not before_load and r1!=next_sp):
+            self._fail('original incoming task context changed')
+        # A distinct old record must own the whole interrupted frame. Reusing
+        # the normal path also retains the independently proved bootstrap case.
+        kind,base,size=self._stack(old,sp)
+        if base<new_base+new_size and new_base<base+size:
+            self._fail('native old/new task stacks overlap')
+        pushed=40 if saving and pc in (0x03B69FC8,0x03B69FCC) else 0
+        caller=sp+0x34+pushed
+        if not caller+8<=base+size or not self._ram(caller,8):
+            self._fail('original scheduler caller frame extent changed')
+        saved_r7,saved_lr=self._word(caller),self._word(caller+4)
+        if saved_r7!=word(0x20) or (before_load or before_call) and saved_lr!=word(0x2C):
+            self._fail('original scheduler PUSH frame changed')
+        if pushed:
+            offsets=((0,0x14),(4,0x18),(8,0x1C),(12,0x20),(16,0x24),(32,0x28),(36,0x2C))
+            if any(self._word(sp+0x34+a)!=word(b) for a,b in offsets):
+                self._fail('original ARM task context PUSH changed')
+            if pc==0x03B69FCC and self._word(old+0x14)!=sp+0x34:
+                self._fail('original outgoing saved-SP publication changed')
         return kind,base,size
 
     def _frame_sp(self,canonical_sp,owner=None):
@@ -496,7 +566,9 @@ class Source1PeriodicClock:
                     or ((checked_extents is None or (r['stack_base'],r['stack_size']) not in checked_extents)
                         and not self._ram(r['stack_base'],r['stack_size']))
                     or not r['stack_base']<=r['interrupted_sp']<r['interrupted_sp']+0x34<=r['stack_base']+r['stack_size']
-                    or r['stack_kind']=='bootstrap' and (r['tcb'],r['stack_base'],r['stack_size'])!=(BOOTSTRAP_TCB,BOOTSTRAP_BASE,BOOTSTRAP_SIZE)
+                    # tcb is the published current task; a proved switch can
+                    # still interrupt the independently owned bootstrap stack.
+                    or r['stack_kind']=='bootstrap' and (r['stack_base'],r['stack_size'])!=(BOOTSTRAP_BASE,BOOTSTRAP_SIZE)
                     or not self.arm['ticks']+PERIOD<=r['first_ticks']<r['retired_ticks']<=self.last_ticks
                     or not self.arm['epoch']<=r['first_epoch']<r['retired_epoch']<=self.last_epoch
                     or r['first_epoch']>r['first_ticks'] or r['retired_epoch']>r['retired_ticks']

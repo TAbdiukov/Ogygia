@@ -69,7 +69,10 @@ durable file, a fresh test SIM and canonical quantum1000/32-tick defaults.
 It reaches23,909 quanta/9,122,615 instruction entries/140 IRQ entries, then
 FAILS at Source1 FIRST `16E3A`, SP`3C2E8`: the captured interrupted stack
 does not meet the current TCB extent check. No language getter return has
-been observed; the stack/context-switch cause is under investigation.
+been observed. Continuation230 confirms the [native task-pointer/SP transition](source1-switch-stack.md):
+the current pointer names the new task while the real interrupted frame still
+belongs to the old task's allocation. The correction passes its focused
+instruction/archive checks; a new independent cold attempt is next.
 Its last healthy archive is at19,992 quanta. The failed whole-run manifest
 SHA256 is `0a32b766bbba40d84fbb34fa3b88f2eb6f5829d82f31a12e67a44e90b0a6d279`.
 An earlier public-CPU10000 attempt187R3 was safely host-stopped for cost;
