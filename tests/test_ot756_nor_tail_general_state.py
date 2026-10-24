@@ -41,7 +41,7 @@ PREVIOUS_CORE={
 def previous_identity(m,manifest):
     legacy_projection(m,manifest)
     previous=state._before_nor_lane_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-6]
+    assert previous==state.configuration_variants(m)[-7]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 
@@ -75,10 +75,10 @@ def test_exact22_or11_complete_prefix_and_single_v6_append(available,battery):
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery],PREVIOUS_LATCH[available,battery]]
-    assert [sha256(_json(c)).hexdigest() for c in variants[:-6]]==expected
-    assert len(variants)==(17 if available else 28)
-    assert sha256(_json(variants[-6])).hexdigest()==PREVIOUS_CORE[available,battery]
-    assert {k for k in current if current[k]!=variants[-6][k]}=={'nor_byte_tail_policy'}
+    assert [sha256(_json(c)).hexdigest() for c in variants[:-7]]==expected
+    assert len(variants)==(18 if available else 29)
+    assert sha256(_json(variants[-7])).hexdigest()==PREVIOUS_CORE[available,battery]
+    assert {k for k in current if current[k]!=variants[-7][k]}=={'nor_byte_tail_policy'}
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),
             configuration_sha256=sha256(_json(previous)).hexdigest()))

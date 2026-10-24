@@ -343,6 +343,7 @@ class OT756Machine(CoreMachine):
             self.board.source0_timer.observe_epoch()
             self.flash.advance(self.profile.counter_ticks_per_opportunity)
             self.board.serial.advance(self.profile.counter_ticks_per_opportunity)
+            self.board.uart.advance(self.board.timers.elapsed_ticks,self.board.timers.epochs)
             self.board.power.advance(self.profile.counter_ticks_per_opportunity)
             self.board.startup_sample.advance(self.profile.counter_ticks_per_opportunity)
             self.board.card_channel_transport.advance(
@@ -415,7 +416,7 @@ class OT756Machine(CoreMachine):
                         scope='card100/200 power observations; ATR only after native C300 reset'),
                     nor_byte_tail=self.nor_byte_tail.summary(),
                     nor_property=self.nor_property.summary(),
-                    serial_fifo=self.board.serial.summary(),
+                    serial_fifo=self.board.serial.summary(), uart=self.board.uart.summary(),
                     dsp_mailbox=self.board.dsp_mailbox.summary(),
                     keypad=self.board.keypad.summary(), startup_contact_phase=self.startup_contact_phase,
                     power=self.board.power.summary(),

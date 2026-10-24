@@ -23,6 +23,7 @@ class ATChannel:
     adapter: str
     exclusive_group: str | None = None
     activation_label: str | None = None
+    protocol: str = 'at'
 
 
 def channels_for(device_id):
@@ -42,20 +43,22 @@ def socket_settings(host, port):
     return str(address), port
 
 
-def add_at_arguments(parser):
-    parser.add_argument('--at-list-channels', action='store_true',
-                        help='List this device\'s AT channel IDs and endpoints, then exit')
-    parser.add_argument('--at-console', action='append', default=[], metavar='CHANNEL',
-                        help='Open a dedicated AT terminal for CHANNEL (requires a display)')
-    parser.add_argument('--at-stdio', action='append', default=[], metavar='CHANNEL',
+def add_at_arguments(parser, *, serial_aliases=False):
+    kind = 'serial' if serial_aliases else 'AT'
+    parser.add_argument('--at-list-channels', *(['--serial-list-ports'] if serial_aliases else []), action='store_true',
+                        help=f"List this device's {kind} channel IDs and endpoints, then exit")
+    parser.add_argument('--at-console', *(['--serial-console'] if serial_aliases else []), action='append', default=[], metavar='CHANNEL',
+                        help=f'Open a dedicated {kind} terminal for CHANNEL (requires a display)')
+    parser.add_argument('--at-stdio', *(['--serial-stdio'] if serial_aliases else []), action='append', default=[], metavar='CHANNEL',
                         help='Use terminal stdin/stdout for CHANNEL (one owner; diagnostics go to stderr)')
-    parser.add_argument('--at-socket', action='append', default=[], metavar='CHANNEL[=HOST:PORT]',
+    parser.add_argument('--at-socket', *(['--serial-socket'] if serial_aliases else []), action='append', default=[], metavar='CHANNEL[=HOST:PORT]',
                         help='Expose CHANNEL as raw TCP; omitted settings use shared host preferences (loopback/port 0 by default)')
 
 
 def list_channels(device_id):
     channels = channels_for(device_id)
-    lines = [f'{get_device_definition(device_id).display_name} AT channels:']
+    kind = 'serial ports' if channels and all(c.protocol == 'raw' for c in channels) else 'AT channels'
+    lines = [f'{get_device_definition(device_id).display_name} {kind}:']
     for channel in channels:
         lines.append(f'  {channel.id}: {channel.label} ({", ".join(channel.endpoints)}; one endpoint owner)')
         if channel.activation_label:

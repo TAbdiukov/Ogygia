@@ -108,6 +108,7 @@ def advance_epoch(m,ticks=1):
     b.power.advance(ticks);b.startup_sample.advance(ticks)
     m.board.card_channel_transport.advance(
         m.board.timers.elapsed_ticks,m.board.timers.epochs)
+    m.board.uart.advance(m.board.timers.elapsed_ticks,m.board.timers.epochs)
 
 
 def publish(m):

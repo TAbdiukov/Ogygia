@@ -131,8 +131,9 @@ def get_device_definition(device_id: str) -> DeviceDefinition:
     seen = set()
     for channel in channels:
         if (not isinstance(channel, dict) or set(channel) - {'id', 'label', 'endpoints', 'adapter',
-                'exclusive_group', 'activation_label'} or
+                'exclusive_group', 'activation_label', 'protocol'} or
                 not isinstance(channel.get('id'), str) or not _ID.fullmatch(channel['id']) or
+                channel.get('protocol', 'at') not in ('at', 'raw') or
                 channel['id'] in seen or not isinstance(channel.get('label'), str) or not channel['label'] or
                 not isinstance(channel.get('adapter'), str) or not _ENTRYPOINT.fullmatch(channel['adapter']) or
                 not isinstance(channel.get('endpoints'), list) or not channel['endpoints'] or

@@ -50,6 +50,9 @@ diagnostic startup JSON and the named `lcd-startup` capture command. That route 
 the original ALCATEL startup frame headlessly; it does not establish native Home.
 The separate [Home acceptance](docs/devices/alcatel-ot756/home-acceptance.md)
 records the uninterrupted native run and its explicit profile/reproduction scope.
+OT-756 also exposes [UART 0 and UART 1](docs/devices/alcatel-ot756/uart.md)
+through Interfacing and raw console, terminal or TCP endpoints. Firmware must
+enable each port; a native AT service remains unidentified.
 
 Source setup requires 64-bit Python 3.11+:
 

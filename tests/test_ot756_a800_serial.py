@@ -5,7 +5,7 @@ B719A0 reaches only A68 before ring allocation. Separate original clock3 and
 B71AD2 configuration/control fragments execute the full B717DC/B713B0/native
 FE60 copy path; B71B06 releases the actual saved gate. Original TX and close
 prefixes run, stopping before close semaphore destruction. No callback, RX
-byte, peer message, IRQ or allocator return is manufactured.
+peer message, IRQ entry or allocator return is manufactured.
 """
 from copy import deepcopy
 
@@ -26,7 +26,7 @@ S,TCB,RETURN=0x0314C804,0x1EFC,0x50100
 TX_SP=S+0x80
 
 
-def stop(m,pc):until(m,pc,budget=200,quantum=1000)
+def stop(m,pc):until(m,pc,budget=200,quantum=64)
 
 
 def enter(m,pc,sp,registers=(),lr=None):
@@ -94,7 +94,7 @@ def at(m,phase,boundary):
 def protected(m):
     return (architecture(m),m.read(STACK,SIZE),m.read(STATE,0x10DC),
         deepcopy(m.board.configuration),deepcopy(m.board.interrupts.snapshot()),
-        deepcopy(m.board.serial.summary()),m.board.requested_clock_mask,
+        deepcopy(m.board.serial.summary()),deepcopy(m.board.uart.summary()),m.board.requested_clock_mask,
         m.board.timers.elapsed_ticks,m.board.timers.epochs,m.board.timers.counter,
         m.flash.snapshot(),m.pending,m.device_transaction)
 
@@ -134,7 +134,11 @@ def test_native_open_config_tx_and_close_prefixes_keep_disconnected_peer(control
     assert stores[-1]['width']==1 and stores[-1]['value']==byte
     close_prefix(m);stop(m,0x03B7177C)
     assert m.u32(STATE)==0 and m.board.configuration[BASE+0x14]==0x78
-    assert m.board.interrupts.causes==0 and m.board.requested_clock_mask==8
+    # CONTROL78 retains the native transmit interrupt-enable bit; this empty
+    # hardware FIFO keeps its owned TX level while the controller mask is set.
+    assert m.board.interrupts.causes==1<<27 and m.board.requested_clock_mask==8
+    assert m.board.uart.drain_tx(1,16)==bytes((byte,))
+    assert not m.board.uart.ports[1]['rx']
 
 
 @pytest.mark.parametrize('phase,boundary',(
@@ -201,7 +205,9 @@ def test_optional_byte_keys_remain_absent_before_first_native_store(controlled_l
                                    'enabled-incomplete','delete-enabled-format'))
 def test_optional_uart_configuration_corruption_is_rejected_on_replacement_load(
         controlled_library,tmp_path,changed):
+    from test_ot756_mailbox_rx_state import capture,write_fixture,object_node
     m=configured(controlled_library);bank=m.board.configuration
+    manifest,blobs=capture(m,tmp_path/'valid-uart.ppst')
     if changed=='missing-control':del bank[BASE+0x14]
     elif changed=='bool-byte':bank[BASE+0x10]=True
     elif changed=='large-byte':bank[BASE+0x10]=0x100
@@ -210,8 +216,12 @@ def test_optional_uart_configuration_corruption_is_rejected_on_replacement_load(
     else:del bank[BASE+8]
     before=protected(m);p=tmp_path/f'REJECTED-a800-{changed}.ppst'
     with pytest.raises(ValueError):m.board.validate_state()
-    # Existing save_state captures Board fields; adoption validation is load.
-    save_state(m,p)
+    with pytest.raises(ValueError):save_state(m,tmp_path/'REJECTED-live-uart.ppst')
+    # Malformed archive adoption is tested independently of the stronger save
+    # preflight: mutate only the encoded Board configuration of a valid capture.
+    configuration=object_node(manifest['graph'],'ot756.board.Board')['attrs']['configuration']
+    manifest['graph']['nodes'][configuration['ref']]['items']=[[a,v] for a,v in bank.items()]
+    write_fixture(p,manifest,blobs)
     assert p.exists() and protected(m)==before
     with pytest.raises(ValueError):load_state(m,p)
     assert protected(m)==before and not m.flash.path.exists()

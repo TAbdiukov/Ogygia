@@ -56,7 +56,8 @@ def stdio_output(argv=None):
         if value == '--':
             break
         option = value.split('=', 1)[0]
-        if option.startswith('--at-st') and '--at-stdio'.startswith(option):
+        if (option.startswith('--at-st') and '--at-stdio'.startswith(option)
+                or option.startswith('--serial-st') and '--serial-stdio'.startswith(option)):
             requested = True
             break
     if not requested:

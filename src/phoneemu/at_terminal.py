@@ -33,7 +33,7 @@ class ATTerminal:
         self.small = HostFont(pygame, None, 20)
         self.window = None
         try:
-            self.window = pygame.Window(f"AT console · {channel.label}", size=(720, 460), resizable=True)
+            self.window = pygame.Window(f"{'Serial' if getattr(channel, 'protocol', 'at') == 'raw' else 'AT'} console · {channel.label}", size=(720, 460), resizable=True)
             self.window.minimum_size = (440, 260)
             self.window_id = self.window.id
             self.connected = True

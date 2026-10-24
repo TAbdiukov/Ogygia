@@ -31,7 +31,8 @@
         "endpoints": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["console", "stdio", "socket"]}},
         "adapter": {"type": "string", "pattern": "^[a-zA-Z_]\\w*(?:\\.[a-zA-Z_]\\w*)*:[a-zA-Z_]\\w*$"},
         "exclusive_group": {"type": ["string", "null"]},
-        "activation_label": {"type": ["string", "null"]}
+        "activation_label": {"type": ["string", "null"]},
+          "protocol": {"enum": ["at", "raw"]}
       }
     },
     "hostSettings": {"type": "object", "additionalProperties": false,

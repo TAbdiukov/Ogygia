@@ -38,6 +38,11 @@ for My Settings → More settings → Languages, including the supplied Russian
 labels. The route and save-on-leaving behavior are verified in the original
 binary; physical language changing and cold storage retention remain untested.
 
+**Interfacing → UART 0 / UART 1** exposes [raw serial byte ports](uart.md)
+through Console, Command line or TCP. Native driver, software-ring and both
+interrupt frame layouts have controlled instruction tests. FIFO timing is
+virtual; a native AT service and optical IrDA peer remain unverified.
+
 Later native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
 This is native progress rather than gameplay acceptance.
@@ -574,7 +579,8 @@ and read that setting natively. No successful procedure is claimed today.
 - [Unbacked library target and mapping audit](mapping-blocker.md).
 - [Guarded virtual memory imports](rom-library.md).
 - [Bounded serial and board configuration](serial-evidence.md).
-- [Secondary byte serial channel with an explicit disconnected peer](a800-serial.md).
+- [Two native UART ports, byte FIFOs and host endpoints](uart.md).
+- [Historical secondary byte serial channel with a disconnected peer](a800-serial.md).
 - [Native1007 auxiliary configuration and explicit virtual inputs](aux-serial-config.md).
 - [Startup external-port configuration and native failure boundary](external-port.md).
 - [Opt-in indexed external link, native initialization and GUI continuation](external-link.md).

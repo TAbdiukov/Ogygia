@@ -45,7 +45,7 @@ def launch(monkeypatch, tmp_path):
             return dict({field: {} for field in fields}, startup_contact_phase='held',
                         requested_instructions=0, instruction_entries=0, completed_instructions=0)
 
-    def window(machine, settings, *, max_quanta, protected_inputs):
+    def window(machine, settings, *, max_quanta, protected_inputs, interfaces=None, interface_requests=()):
         record.window_budgets.append(max_quanta)
         return machine, record.window_result, 0, {'open_firmware_path': None}
 

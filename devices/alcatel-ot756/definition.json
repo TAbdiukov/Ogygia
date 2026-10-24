@@ -68,13 +68,13 @@
       "evidence": ["docs/devices/alcatel-ot756/dsp-mailbox.md", "docs/devices/alcatel-ot756/task-query-status.md"]
     },
     {
-      "name": "Disconnected A800 byte serial channel",
+      "name": "Two native UART byte FIFOs and RX/TX interrupt routes",
       "confidence": "STRONG INFERENCE",
       "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
       "virtual_policy": true,
-      "limits": "Exact native open/configure/transmit/close sites; stored configuration and immediate diagnostic TX sink. STATUS10 is virtual disconnected behavior. No RX bytes, IRQ delivery or external peer.",
-      "implementation": "src/ot756/a800_serial.py",
-      "evidence": ["docs/devices/alcatel-ot756/a800-serial.md"]
+      "limits": "Original A000/A800 register, RX/TX software-ring and IRQ24-27 paths; bounded virtual FIFO/wire timing and raw Console/Command line/TCP endpoints. Controlled IrDA enable/disable/re-enable register tails only; no optical peer, natural Infrared timeout or identified native AT service. Native UART boot/service availability remains separate from controlled driver checks.",
+      "implementation": "src/ot756/uart.py:UartChannels",
+      "evidence": ["docs/devices/alcatel-ot756/uart.md", "docs/devices/alcatel-ot756/a800-serial.md"]
     },
     {
       "name": "OT756 host keypad and numpad arrangement with polling contacts",
@@ -124,7 +124,32 @@
       "evidence": ["docs/devices/alcatel-ot756/rom-library.md"]
     }
   ],
-  "at_channels": [],
+  "at_channels": [
+    {
+      "id": "uart0",
+      "label": "UART 0 (raw bytes; native AT service unverified)",
+      "endpoints": [
+        "console",
+        "stdio",
+        "socket"
+      ],
+      "adapter": "ot756.uart_interface:Uart0Interface",
+      "protocol": "raw",
+      "activation_label": "Original firmware must enable this UART; no AT replies are supplied."
+    },
+    {
+      "id": "uart1",
+      "label": "UART 1 (raw bytes; native AT service unverified)",
+      "endpoints": [
+        "console",
+        "stdio",
+        "socket"
+      ],
+      "adapter": "ot756.uart_interface:Uart1Interface",
+      "protocol": "raw",
+      "activation_label": "Original firmware must enable this UART; no AT replies are supplied."
+    }
+  ],
   "host_defaults": {
     "numpad_arrangement": "phone",
     "rotation_controls": false,
@@ -141,6 +166,8 @@
     "policy": "Exact-image detection and model-owned virtual startup defaults; native Home, game title and scoped original-API number/SMS text entry observed. Browser/custom editors, calls, message sending, gameplay/exit and full regression remain unaccepted."
   },
   "documentation": {
+    "language": "docs/devices/alcatel-ot756/language-instructions.md",
+    "uart": "docs/devices/alcatel-ot756/uart.md",
     "index": "docs/devices/alcatel-ot756/README.md",
     "shared": "docs/shared/README.md"
   }

@@ -1,5 +1,11 @@
 # Secondary byte serial channel
 
+The current runtime uses the [two-port native UART model](uart.md), with raw
+bidirectional host endpoints and original RX/TX ring and interrupt paths.
+The disconnected policy and native observations below are retained history.
+
+## Historical disconnected policy
+
 The exact supported image uses a separate byte bank at0600A800, distinct from
 the9800 transport's two descriptors. `ot756.a800_serial` owns policy
 `ot756-native-channel1-a800-disconnected-byte-bank-v1`. Physical controller,

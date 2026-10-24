@@ -32,6 +32,7 @@ def advance(m):
         component.observe_epoch()
     m.board.card_channel_transport.advance(
         m.board.timers.elapsed_ticks,m.board.timers.epochs)
+    m.board.uart.advance(m.board.timers.elapsed_ticks,m.board.timers.epochs)
 
 
 def native_to(m,pc):

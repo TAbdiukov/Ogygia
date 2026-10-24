@@ -39,13 +39,13 @@ CATALOG_PREFIX={
 @pytest.mark.parametrize('battery',(False,True))
 def test_all26_or15_previous_complete_identities_and_order_remain_exact(available,battery):
     m=configured(available,battery);variants=state.configuration_variants(m)
-    assert len(variants)==(17 if available else 28)
-    assert sha256(_json(variants[:-2])).hexdigest()==CATALOG_PREFIX[available,battery]
-    assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_KEYPAD[available,battery]
+    assert len(variants)==(18 if available else 29)
+    assert sha256(_json(variants[:-3])).hexdigest()==CATALOG_PREFIX[available,battery]
+    assert sha256(_json(variants[-3])).hexdigest()==PREVIOUS_KEYPAD[available,battery]
     current=state._before_ui_leaf_type_configuration(state.configuration(m))
-    assert {k for k in current if current.get(k)!=variants[-2].get(k)}=={'keypad_policy'}
-    assert variants[-2]==state._before_keypad_configuration(current)
-    assert all(c['keypad_policy']==state._KEYPAD_PREVIOUS_POLICY for c in variants[:-1])
+    assert {k for k in current if current.get(k)!=variants[-3].get(k)}=={'keypad_policy'}
+    assert variants[-3]==state._before_keypad_configuration(current)
+    assert all(c['keypad_policy']==state._KEYPAD_PREVIOUS_POLICY for c in variants[:-2])
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(previous)).hexdigest()))
 
@@ -168,6 +168,8 @@ def test_current_schema_and_irq_mismatches_reject_before_memory(controlled_libra
 @pytest.mark.parametrize('which',('new-fields','owner','cause'))
 def test_old_policy_cannot_carry_current_keypad_ownership(controlled_library,tmp_path,monkeypatch,which):
     m=controlled_library;manifest,blobs=capture(m,tmp_path/'current.ppst')
+    from ot756_uart_state_helpers import legacy_uart_projection
+    legacy_uart_projection(m,manifest)
     if which!='new-fields':legacy_keypad_projection(m,manifest)
     manifest['identity']['configuration_sha256']=sha256(_json(
         state._before_keypad_configuration(state.configuration(m)))).hexdigest()

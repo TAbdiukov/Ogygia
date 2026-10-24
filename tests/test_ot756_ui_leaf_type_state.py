@@ -18,6 +18,7 @@ from test_ot756_mailbox_rx_state import capture,write_fixture
 from test_ot756_mailbox_transport_state import protected
 from test_ot756_sim_state import forbid_load_work
 from test_ot756_ui_leaf_type import pre_read,finish_prefix,SITE,AFTER_READ,AFTER_EQUIVALENT
+from ot756_uart_state_helpers import legacy_uart_projection
 
 PAGE=0x033D0000
 PREVIOUS_CURRENT={
@@ -36,20 +37,21 @@ PREVIOUS_CATALOG={
 @pytest.mark.parametrize('battery',(False,True))
 def test_all27_or16_complete_identities_are_exact_before_single_stateless_append(available,battery):
     m=configured(available,battery);variants=state.configuration_variants(m)
-    assert len(variants)==(17 if available else 28)
-    assert sha256(_json(variants[:-1])).hexdigest()==PREVIOUS_CATALOG[available,battery]
-    assert sha256(_json(variants[-1])).hexdigest()==PREVIOUS_CURRENT[available,battery]
-    assert all('ui_leaf_type_policy'not in c for c in variants)
-    current=state.configuration(m);assert current['ui_leaf_type_policy']==ui_leaf_type.POLICY
-    assert state._before_ui_leaf_type_configuration(current)==variants[-1]
-    assert dict(variants[-1],ui_leaf_type_policy=ui_leaf_type.POLICY)==current
+    assert len(variants)==(18 if available else 29)
+    assert sha256(_json(variants[:-2])).hexdigest()==PREVIOUS_CATALOG[available,battery]
+    assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_CURRENT[available,battery]
+    assert all('ui_leaf_type_policy'not in c for c in variants[:-1])
+    current=state._before_uart_configuration(state.configuration(m));assert current['ui_leaf_type_policy']==ui_leaf_type.POLICY
+    assert state._before_ui_leaf_type_configuration(current)==variants[-2]
+    assert dict(variants[-2],ui_leaf_type_policy=ui_leaf_type.POLICY)==current
     for previous in variants:
         assert _matches_identity(m,state,dict(_identity(m,state),configuration_sha256=sha256(_json(previous)).hexdigest()))
 
 
 def old_identity(m,manifest):
+    legacy_uart_projection(m,manifest)
     previous=state._before_ui_leaf_type_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-1]
+    assert previous==state.configuration_variants(m)[-2]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 

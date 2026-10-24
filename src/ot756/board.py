@@ -9,6 +9,7 @@ from .firmware import IMAGE_SHA256
 from .external_port import ExternalPort
 from . import external_port_completion, ui_leaf_type
 from . import a800_serial
+from .uart import UartChannels, REGISTERS as UART_REGISTERS
 from .channel_config import ChannelConfig
 from . import channel_parameters
 from .interrupt_setup import InterruptSetup
@@ -114,6 +115,7 @@ class Board:
         self.source0_timer = Source0TimerIRQ(machine)
         self.frame_power = Source1PowerCommand(machine)
         self.serial = SerialFIFO(machine)
+        self.uart = UartChannels(machine)
         self.dsp_mailbox = DspMailbox(machine)
         self.keypad = Keypad(machine)
         self.lcd = LCDController(machine)
@@ -168,16 +170,18 @@ class Board:
                 or not 0 <= self.signal_pin_mode <= 0xFFFF):
             raise ValueError('Invalid OT756 saved signal pin mode')
         allowed = {address for address in RESET_CONFIG
-                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS,card_pin_mode.ADDRESS} | a800_serial.REGISTERS | channel_parameters.REGISTERS
+                   if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS,card_pin_mode.ADDRESS} | UART_REGISTERS | channel_parameters.REGISTERS
         if (type(self.configuration) is not dict
                 or 0x06000004 not in self.configuration
                 or any(type(address) is not int or address not in allowed
                        or type(value) is not int or not 0 <= value <= 0xFFFF
                        or address == 0x06000800 and value != 0x14
-                       or address in a800_serial.REGISTERS and value > 0xFF
+                       or address in UART_REGISTERS and value > 0xFF
                        for address, value in self.configuration.items())):
             raise ValueError('Invalid OT756 saved board configuration')
-        a800_serial.validate_configuration(self.machine)
+        if type(getattr(self, 'uart', None)) is not UartChannels or self.uart.machine is not self.machine:
+            raise ValueError('Invalid OT756 live UART ownership')
+        self.uart.validate_state()
         channel_parameters.validate_configuration(self.machine)
         if not isinstance(self.transactions, deque) or self.transactions.maxlen != 64:
             raise ValueError('Invalid OT756 saved transaction history')
@@ -240,8 +244,8 @@ class Board:
             return self.aux_serial_config.read(address,width)
         if self.card_channel_transport.handles(address):
             return self.card_channel_transport.read(address,width)
-        if a800_serial.owns_site(self.machine,address):
-            return a800_serial.read(self.machine,address,width)
+        if self.uart.handles(address):
+            return self.uart.read(address,width)
         if card_pin_mode.owns_site(self.machine,address):
             return card_pin_mode.read(self.machine,address,width)
         if pin810_config.owns_site(self.machine,address):
@@ -356,8 +360,8 @@ class Board:
             return self.aux_serial_config.write(address,width,value)
         if self.card_channel_transport.handles(address):
             return self.card_channel_transport.write(address,width,value)
-        if a800_serial.owns_site(self.machine,address):
-            return a800_serial.write(self.machine,address,width,value)
+        if self.uart.handles(address):
+            return self.uart.write(address,width,value)
         if card_pin_mode.owns_site(self.machine,address):
             return card_pin_mode.write(self.machine,address,width,value)
         if e000_config.owns_site(self.machine,address):

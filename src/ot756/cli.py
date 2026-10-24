@@ -42,20 +42,25 @@ def build_parser():
     timing.add_argument('--deterministic', action='store_true')
     timing.add_argument('--realtime', action='store_true')
     from phoneemu.at_interfaces import add_at_arguments
-    add_at_arguments(parser)
+    add_at_arguments(parser, serial_aliases=True)
     return parser
 
 
-def _run_headless(machine, max_quanta, observer=None):
+def _run_headless(machine, max_quanta, observer=None, interfaces=None):
     """Keep unlimited host scheduling separate from ordinary guest work."""
     if observer is not None:
         return observer.run(max_quanta)
-    if max_quanta:
+    if interfaces is None and max_quanta:
         return machine.run(max_quanta)
-    while True:
+    used = 0
+    while not max_quanta or used < max_quanta:
+        if interfaces is not None: interfaces.poll()
         result = machine.run(1)
+        used += 1
+        if interfaces is not None: interfaces.poll()
         if result != 'budget_exhausted':
             return result
+    return 'budget_exhausted'
 
 
 def tree_identity():
@@ -107,12 +112,12 @@ def validate_paths(firmware, output, nvram, config=None, host_config=None, *, ca
                 raise ValueError('OT756 generated output aliases an input or storage path')
 
 
-def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
+def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
     parser = build_parser()
     args = parser.parse_args(argv)
-    from phoneemu.at_interfaces import at_requests, list_channels
+    from phoneemu.at_interfaces import ATInterfaceManager, at_requests, list_channels
     from phoneemu.device_definition import load_host_settings
-    machine = trace = observer = None
+    machine = trace = observer = interfaces = None
     host_window = None
     native_report = None
     observer_close_attempted = False
@@ -120,10 +125,12 @@ def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
     try:
         if type(diagnostic_profile) is not bool:
             raise ValueError('OT756 diagnostic_profile must be boolean')
-        at_requests(args, 'alcatel-ot756', headless=args.headless)
+        requests = at_requests(args, 'alcatel-ot756', headless=args.headless)
         if args.at_list_channels:
             print(list_channels('alcatel-ot756'), flush=True)
             return 0
+        if observer_factory is not None and requests:
+            raise ValueError('OT756 milestone observers do not service live serial endpoints')
         if args.firmware is None:
             raise ValueError('OT756 firmware is required')
         settings = load_host_settings('alcatel-ot756', args.host_config, args.host_set)
@@ -160,6 +167,7 @@ def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         machine = OT756Machine(image.path, profile, trace=trace, output=output,
             nvram=nvram, fresh=args.fresh_nvram, read_only=args.read_only_nvram,
             stop_at=args.stop_at, sim_inserted=args.sim)
+        interfaces = ATInterfaceManager(machine, settings)
         if observer_factory is not None:
             observer = observer_factory(machine)
         try:
@@ -167,9 +175,11 @@ def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                 from .session import run_windowed
                 machine, result, status, host_window = run_windowed(machine, settings,
                     max_quanta=max_quanta,
-                    protected_inputs=(args.config, args.host_config))
+                    protected_inputs=(args.config, args.host_config),
+                    interfaces=interfaces, interface_requests=requests)
             else:
-                result = _run_headless(machine, max_quanta, observer)
+                interfaces.start_requests(requests)
+                result = _run_headless(machine, max_quanta, observer, interfaces if requests else None)
                 status = 2 if result == 'budget_exhausted' else 0
         except KeyboardInterrupt:
             result, status = 'interrupted', 130
@@ -208,7 +218,8 @@ def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
                 except Exception as error:
                     native_report = dict(status='FAIL', complete_m3=False,
                         execution=execution, finalization_error=type(error).__name__+': '+str(error))
-        summary = dict(machine.summary(), result=result, exit_status=status)
+        summary = dict(machine.summary(), result=result, exit_status=status,
+                       serial_interfaces=interfaces.snapshot())
         if host_window is not None:
             summary['host_window'] = host_window
         capture = dict(requested=args.lcd_capture, status='NOT_REQUESTED')
@@ -238,7 +249,8 @@ def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             rom_library=summary['rom_library'],
             nor_byte_tail=summary['nor_byte_tail'],
             nor_property=summary['nor_property'],
-            serial_fifo=summary['serial_fifo'],
+            serial_fifo=summary['serial_fifo'], uart=summary.get('uart'),
+            serial_interfaces=summary['serial_interfaces'],
             dsp_mailbox=summary['dsp_mailbox'],
             card_channel_config=summary['card_channel_config'],
             card_channel_transport=summary['card_channel_transport'],
@@ -296,5 +308,15 @@ def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             except Exception as error:
                 if trace is not None:
                     trace('cpu','validation_cleanup_error',error_type=type(error).__name__,detail=str(error))
-        if trace is not None:
-            trace.close()
+        try:
+            if interfaces is not None:
+                interfaces.close()
+        finally:
+            if trace is not None:
+                trace.close()
+
+
+def main(argv=None, *, observer_factory=None, diagnostic_profile=False):
+    from phoneemu.at_stdio import stdio_output
+    with stdio_output(argv):
+        return _main(argv, observer_factory=observer_factory, diagnostic_profile=diagnostic_profile)

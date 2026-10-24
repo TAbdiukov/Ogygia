@@ -9,6 +9,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.rom_library.RomLibrary', 'ot756.rom_gif.GifLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.serial_material_reply.SerialMaterialReply',
            'ot756.serial_query_reply.SerialQueryReply', 'ot756.serial_adc.SerialAdc',
+           'ot756.uart.UartChannels',
            'ot756.dsp_mailbox.DspMailbox',
            'ot756.nor_byte_tail.NorByteTail',
            'ot756.nor_property.NorPropertyService',
@@ -38,7 +39,7 @@ EXCLUDED = {'Timers': ('_machine',),
             'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
+            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -65,6 +66,7 @@ def configuration(machine):
     from .board import POLICY as BOARD_POLICY
     from .keypad import POLICY as KEYPAD_POLICY
     from .ui_leaf_type import POLICY as UI_LEAF_TYPE_POLICY
+    from .uart import POLICY as UART_POLICY
     from .power import POLICY as POWER_POLICY
     from .pwm import POLICY as PWM_POLICY
     from .lcd import POLICY as LCD_POLICY
@@ -101,6 +103,7 @@ def configuration(machine):
                 serial_query_policy=SERIAL_QUERY_POLICY,
                 dsp_mailbox_policy=DSP_MAILBOX_POLICY,
                 keypad_policy=KEYPAD_POLICY, ui_leaf_type_policy=UI_LEAF_TYPE_POLICY,
+                uart_policy=UART_POLICY,
                 power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
                 channel_config_policy=CHANNEL_CONFIG_POLICY,
@@ -137,6 +140,7 @@ def configuration(machine):
 def before_save(machine):
     from .text_input import before_save as typing_before_save
     typing_before_save(machine)
+    _uart_live_state(machine)
     _bank_timer_live_state(machine)
     if getattr(machine, '_legacy_card_transport_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished SIM clock-origin adoption')
@@ -176,12 +180,160 @@ def construct(machine):
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
 
 
+_UART_POLICY = 'ot756-two-native-uart-byte-fifo-irq-v1'
+_UART_CLASS = 'ot756.uart.UartChannels'
+_UART_PATH = [['attr','board'],['attr','uart']]
+
+
+def _before_uart_configuration(config):
+    """Project only the preceding complete core, with its old stored UART bytes."""
+    result=dict(config)
+    if result.get('uart_policy')==_UART_POLICY:del result['uart_policy']
+    return result
+
+
+def _uart_clock(controller,ticks,epoch):
+    if (type(ticks)is not int or ticks<0 or type(epoch)is not int or not 0<=epoch<=ticks
+            or controller.last_ticks>ticks or controller.last_epoch>epoch
+            or (controller.last_ticks==ticks)!=(controller.last_epoch==epoch)
+            or any(p['armed'] for p in controller.ports)
+                and (controller.last_ticks,controller.last_epoch)!=(ticks,epoch)):
+        raise ValueError('OT756 UART clock does not join the actual board epoch')
+
+
+def _uart_live_state(machine,*,pristine=False):
+    from .uart import UartChannels
+    controller=getattr(machine.board,'uart',None)
+    if type(controller)is not UartChannels or controller.machine is not machine:
+        raise ValueError('Invalid OT756 UART controller attachment')
+    controller.validate_state()  # Pure scalar/configuration/IRQ proof; no wire or image access.
+    _uart_clock(controller,machine.board.timers.elapsed_ticks,machine.board.timers.epochs)
+    if pristine and (controller.last_ticks!=0 or controller.last_epoch!=0
+            or any(p['armed'] for p in controller.ports)):
+        raise ValueError('Old UART adoption requires a pristine replacement controller')
+    return controller
+
+
+def _uart_saved_schema(machine,manifest,*,old):
+    """Prove dedicated byte queues, clock and IRQ joins before any RAM adoption."""
+    from types import SimpleNamespace
+    from .board import Board
+    from .interrupts import InterruptController
+    from .uart import UartChannels,PORT_FIELDS,BASES
+    graph=manifest.get('graph')
+    if (type(graph)is not dict or set(graph)!={'root','nodes'}
+            or type(graph['nodes'])is not list or any(type(n)is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 UART state graph')
+    nodes=graph['nodes'];counts=_encoded_reference_counts(nodes);seen=set()
+    def ref(value):
+        if (type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 UART reference')
+        return value['ref']
+    def obj(value,cls,path):
+        index=ref(value);n=nodes[index]
+        if (set(n)!={'kind','cls','path','attrs'} or n['kind']!='object' or n['cls']!=cls
+                or n['path']!=path or type(n['attrs'])is not dict
+                or sum(x.get('cls')==cls for x in nodes)!=1
+                or sum(x.get('path')==path for x in nodes)!=1):
+            raise ValueError('Foreign or duplicate OT756 UART attachment')
+        return index,n['attrs']
+    def container(value,path,kind,*,limit=None):
+        index=ref(value);n=nodes[index]
+        if (index in seen or counts[index]!=1
+                or set(n)!=({'kind','path','items','maxlen'} if kind=='deque' else {'kind','path','items'})
+                or n['kind']!=kind or n['path']!=path or type(n['items'])is not list
+                or kind=='deque' and (type(n['maxlen'])is not int or n['maxlen']!=limit)):
+            raise ValueError('Aliased or invalid OT756 UART storage')
+        seen.add(index)
+        return n['items']
+    def dictionary(value,path):
+        result={}
+        for pair in container(value,path,'dict'):
+            if (type(pair)is not list or len(pair)!=2 or type(pair[0])is not int
+                    or pair[0] in result or type(pair[1])not in (int,str)):
+                raise ValueError('Invalid OT756 UART configuration or IRQ scalar')
+            result[pair[0]]=pair[1]
+        return result
+    root,m=obj(graph['root'],'ot756.machine.OT756Machine',[])
+    _,board=obj(m.get('board'),'ot756.board.Board',[['attr','board']])
+    if ref(board.get('machine'))!=root:raise ValueError('Foreign OT756 UART Board machine')
+    if any('at_interfaces' in n.get('attrs',{})
+            or ['attr','at_interfaces'] in n.get('path',[]) for n in nodes):
+        raise ValueError('OT756 archive contains host UART interfaces')
+    configuration_values=dictionary(board.get('configuration'),[['attr','board'],['attr','configuration']])
+    if any(type(v)is not int for v in configuration_values.values()):
+        raise ValueError('Invalid OT756 UART Board configuration value')
+    _,irq=obj(board.get('interrupts'),'ot756.interrupts.InterruptController',
+              [['attr','board'],['attr','interrupts']])
+    owners=dictionary(irq.get('owners'),[['attr','board'],['attr','interrupts'],['attr','owners']])
+    causes=irq.get('causes')
+    if (any(not 0<=k<28 or type(v)is not str or not v for k,v in owners.items())
+            or type(causes)is not int or not 0<=causes<(1<<28)):
+        raise ValueError('Invalid OT756 UART IRQ scalar storage')
+    _,timer=obj(board.get('timers'),'ot756.timers.Timers',[['attr','board'],['attr','timers']])
+    ticks,epoch=timer.get('elapsed_ticks'),timer.get('epochs')
+    if type(ticks)is not int or ticks<0 or type(epoch)is not int or not 0<=epoch<=ticks:
+        raise ValueError('Invalid OT756 UART archived clock origin')
+    owned={i for i,n in enumerate(nodes) if n.get('cls')==_UART_CLASS
+        or type(n.get('path'))is list and n['path'][:len(_UART_PATH)]==_UART_PATH}
+    if old:
+        if ('uart' in board or owned or any(source in owners or causes&(1<<source) for source in range(24,28))
+                or any(BASES[0]<=key<=BASES[0]+0x20 for key in configuration_values)
+                or BASES[1]+0x20 in configuration_values):
+            raise ValueError('Old OT756 UART policy cannot contain new controller, bank0 or IRQ work')
+        _uart_live_state(machine,pristine=True)
+        controller=UartChannels(None)
+        controller.last_ticks,controller.last_epoch=ticks,epoch
+    else:
+        index,a=obj(board.get('uart'),_UART_CLASS,_UART_PATH)
+        if (counts[index]!=1 or set(a)!={'machine','last_ticks','last_epoch','ports'}
+                or ref(a.get('machine'))!=root):
+            raise ValueError('Current OT756 UART fields must be explicit and correctly owned')
+        port_refs=container(a['ports'],_UART_PATH+[['attr','ports']],'tuple')
+        if len(port_refs)!=2:raise ValueError('OT756 UART must contain exactly two port banks')
+        ports=[]
+        for number,value in enumerate(port_refs):
+            path=_UART_PATH+[['attr','ports'],['index',number]]
+            items=container(value,path,'dict');p={}
+            for pair in items:
+                if (type(pair)is not list or len(pair)!=2 or type(pair[0])is not str
+                        or pair[0] in p or pair[0] not in PORT_FIELDS):
+                    raise ValueError('Invalid OT756 UART port key')
+                key,value=pair
+                if key in ('tx','rx','wire','output'):
+                    limit=16 if key in ('tx','rx') else 4096
+                    values=container(value,path+[['key',key]],'deque',limit=limit)
+                    if len(values)>limit or any(type(v)is not int or not 0<=v<=255 for v in values):
+                        raise ValueError('Invalid OT756 UART archived byte queue')
+                    value=deque(values,maxlen=limit)
+                elif value is not None and type(value)not in (bool,int):
+                    raise ValueError('Nonprimitive OT756 UART port scalar')
+                p[key]=value
+            if set(p)!=PORT_FIELDS:raise ValueError('Missing OT756 UART port fields')
+            ports.append(p)
+        controller=UartChannels.__new__(UartChannels)
+        controller.firmware=None;controller.last_ticks=a['last_ticks'];controller.last_epoch=a['last_epoch']
+        controller.ports=tuple(ports)
+        subtree={i for i in seen if nodes[i]['path'][:len(_UART_PATH)]==_UART_PATH}
+        if owned!={index,*subtree}:raise ValueError('Hidden unattached OT756 UART data')
+    # A detached exact Board/IRQ pair lets the production pure validator prove
+    # all scalar/framing/accounting/level joins without touching the replacement.
+    shadow=SimpleNamespace();shadow.board=Board.__new__(Board)
+    shadow.board.machine=shadow;shadow.board.uart=controller
+    shadow.board.configuration=configuration_values
+    shadow.board.interrupts=InterruptController.__new__(InterruptController)
+    shadow.board.interrupts.owners=owners;shadow.board.interrupts.causes=causes
+    controller.machine=shadow;controller.validate_state();_uart_clock(controller,ticks,epoch)
+    return ticks,epoch
+
+
 _UI_LEAF_TYPE_POLICY = 'ot756-native-menu-leaf-child-type-zero-v1'
 
 
 def _before_ui_leaf_type_configuration(config):
     """Omit only the preceding complete core's new stateless response policy."""
-    result=dict(config)
+    result=_before_uart_configuration(config)
     if result.get('ui_leaf_type_policy')==_UI_LEAF_TYPE_POLICY:
         del result['ui_leaf_type_policy']
     return result
@@ -755,6 +907,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _uart_saved_schema(machine,manifest,old='uart_policy' not in matched)
     _keypad_saved_schema(machine,manifest,old=matched.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY)
     _source1_saved_geometry(manifest,old=any(matched.get(k)!=v for k,v in _SOURCE1_FAMILY_CURRENT_POLICIES.items()))
     _bank_timer_saved_schema(machine,manifest,old=matched.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY)
@@ -908,8 +1061,14 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve the preceding 27/16 complete identities, then append once."""
+    """Preserve all preceding 28/17 complete identities, then append once."""
     current=configuration(machine)
+    if current.get('uart_policy')!=_UART_POLICY:return ()
+    previous=_before_uart_configuration(current)
+    return (*_ui_leaf_type_configuration_variants(machine,previous),previous)
+
+
+def _ui_leaf_type_configuration_variants(machine,current):
     if current.get('ui_leaf_type_policy')!=_UI_LEAF_TYPE_POLICY:return ()
     previous=_before_ui_leaf_type_configuration(current)
     return (*_keypad_configuration_variants(machine,previous),previous)
@@ -2024,6 +2183,7 @@ def _mailbox_prepare_schema(machine,manifest):
     link_fields = None if link is None else set(vars(link)) - {'firmware'}
     _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched,
                        old_four=old_four, external_link_fields=link_fields,
+                       uart='uart_policy' in matched,
                        card_transport=matched.get('card_channel_transport_policy')==_SIM_POLICIES['card_channel_transport_policy'])
     if pre_queued_ack:machine._legacy_queued_ack_restore=True
     if pre_transport:machine._legacy_dsp_restore=True
@@ -2049,7 +2209,7 @@ _CARD_OLD_BOARD_FIELDS = frozenset(('machine', 'configuration', 'requested_clock
     'e2_init', 'startup_sample', 'source1_sample'))
 
 
-def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None, card_transport=False):
+def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None, card_transport=False, uart=False):
     from .aux_serial_config import AuxSerialConfig, OPERATIONS, PRIMARY_SP, OUTER_SP
     graph = manifest.get('graph')
     if (type(graph) is not dict or set(graph) != {'root', 'nodes'}
@@ -2091,6 +2251,7 @@ def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields
     board = obj(ref(machine.get('board')), 'ot756.board.Board', [['attr', 'board']])
     expected = _CARD_OLD_BOARD_FIELDS if legacy else _CARD_OLD_BOARD_FIELDS | {'card_channel_config'}
     if card_transport:expected=expected|{'card_channel_transport'}
+    if uart:expected=expected|{'uart'}
     link_cls = 'ot756.external_link.ExternalLink'
     link_path = [['attr', 'board'], ['attr', 'external_link']]
     if external_link_fields is not None:
@@ -2167,6 +2328,18 @@ def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields
 
 
 def prepare_memory(machine, manifest):
+    from hashlib import sha256
+    from phoneemu.savestates import _json
+    saved=manifest.get('identity',{}).get('configuration_sha256')
+    matched=next((c for c in (configuration(machine),*configuration_variants(machine))
+                  if sha256(_json(c)).hexdigest()==saved),None)
+    if matched is None:raise ValueError('Unrecognized OT756 UART component configuration')
+    if 'uart_policy' not in matched:
+        ticks,epoch=_uart_saved_schema(machine,manifest,old=True)
+        # Graph hydration updates the old Board's stored fields; its new empty
+        # constructor controller remains attached. Adopt only the proven clock
+        # origin, without executing an epoch, transferring bytes or arming IRQs.
+        machine.board.uart.last_ticks,machine.board.uart.last_epoch=ticks,epoch
     _mailbox_prepare_schema(machine, manifest)
     regions = manifest.get('memory', [])
     low = [region for region in regions if region.get('base') == 0]
@@ -2185,6 +2358,8 @@ def after_load(machine):
     _complete_legacy_window_restore(machine)
     _complete_legacy_queued_ack_restore(machine)
     _complete_legacy_battery_restore(machine)
+    machine.board.uart.firmware=None
+    _uart_live_state(machine)
     _battery_live_state(machine)
     if getattr(machine, '_frame_poll_run', None) is not None:
         raise ValueError('OT756 archive cannot restore a host frame poll budget')

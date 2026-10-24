@@ -3,6 +3,8 @@
 
 def legacy_keypad_projection(machine,manifest):
     """Remove only unused v2 scalars; never erase edges, contacts or host work."""
+    from ot756_uart_state_helpers import legacy_uart_projection
+    legacy_uart_projection(machine,manifest)
     k=machine.board.keypad;q=machine.board.interrupts
     assert k.irq_armed is False and type(k.irq_latch)is int and k.irq_latch==0
     assert type(q.owners)is dict and 2 not in q.owners

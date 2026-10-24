@@ -7,7 +7,8 @@ from phoneemu.savestates import SlotStore
 from .window import OT756Window
 
 
-def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
+def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
+                 interfaces=None, interface_requests=()):
     """Poll host input between ordinary opportunities, retaining stopped screens.
 
     A reset/load starts a new host work budget. Neither polling nor waiting on
@@ -27,6 +28,9 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
                 work_budget_scope='per successful host reset/load; no guest time while stopped')
     try:
         ui.set_savestates(states)
+        if interfaces is not None:
+            ui.set_at_interfaces(interfaces)
+            interfaces.start_requests(interface_requests)
         ui.set_status('Starting original firmware')
         while ui.pump():
             action = ui.take_action()
@@ -43,6 +47,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
                         paused = None
                         used = 0
                         resets += 1
+                        if interfaces is not None: interfaces.rebind(machine)
                         ui.rebind(machine)
                         ui.set_status('Restarting original firmware')
                     elif action == 'load_state_requested':
@@ -53,6 +58,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
                         paused = None
                         used = 0
                         loads += 1
+                        if interfaces is not None: interfaces.rebind(machine)
                         ui.rebind(machine)
                         ui.set_status('Resuming original firmware')
                         ui.set_notice(f'Loaded state slot {states.slot}')
@@ -69,6 +75,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
                         raise  # Report the validated replacement if host rebind failed.
                     machine.trace('host', 'window_action_failed', action=action, reason=str(error))
                     ui.set_notice(str(error), timeout=None)
+            if interfaces is not None: interfaces.poll()
             if paused is not None:
                 time.sleep(0.01)
                 continue
@@ -81,6 +88,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
                 used += 1
                 total += 1
                 result = ui.after_run(machine.run(1))
+                if interfaces is not None: interfaces.poll()
                 if result != 'budget_exhausted':
                     paused = (result, 0)
                     ui.release_state_inputs()
@@ -107,4 +115,5 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=()):
         except Exception as error:
             result, status = f'{result}; window cleanup failed: {error}', 1
         host['direct_typing'] = ui.text_input.snapshot()
+        if interfaces is not None: host['serial_interfaces'] = interfaces.snapshot()
     return machine, result, status, host
