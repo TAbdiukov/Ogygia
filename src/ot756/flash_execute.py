@@ -215,12 +215,12 @@ class FlashExecute:
         data, raw = getattr(image, 'data', None), getattr(image, 'file_data', None)
         baseline = getattr(flash, '_baseline', None)
         immutable = type(image) is FirmwareImage and type(data) is bytes and type(raw) is bytes and data is raw
-        current = (image, data, raw, flash, baseline, immutable)
         if self._canonical is not None and baseline is not self._canonical:
             self._fail('canonical protected rollback backing identity changed')
         cached = self.firmware
         if cached is not None and (type(cached) is not tuple or len(cached) != 6
-                or any(current[i] is not cached[i] for i in range(5)) or immutable is not cached[5]):
+                or image is not cached[0] or data is not cached[1] or raw is not cached[2]
+                or flash is not cached[3] or baseline is not cached[4] or immutable is not cached[5]):
             self._fail('image/physical NOR backing identity changed')
         if cached is None or not immutable:
             if (type(data) not in (bytes, bytearray) or type(raw) not in (bytes, bytearray)
@@ -230,7 +230,7 @@ class FlashExecute:
                     or type(flash) is not NorFlash or type(baseline) is not bytes
                     or baseline != raw[:BANK_SIZE] or flash.firmware_sha256 != IMAGE_SHA256):
                 self._fail('unsupported actual image/protected lower-bank identity')
-            self.firmware = current
+            self.firmware = (image, data, raw, flash, baseline, immutable)
         if (getattr(self.machine, 'flash_execute', None) is not self or type(flash) is not NorFlash
                 or flash is not self._mapped_flash
                 or type(flash.sectors) is not dict

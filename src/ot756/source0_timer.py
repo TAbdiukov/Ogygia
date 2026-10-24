@@ -263,7 +263,7 @@ class Source0TimerIRQ:
                 or self._read(sp, 16) != h['frame'] or type(h['interrupted_frame']) is not bytes
                 or len(h['interrupted_frame']) != 0x34 or int.from_bytes(h['interrupted_frame'][:4], 'little') & 31 != 0x13
                 or self._word(0x2D30) != h['tcb'] or self._word(DISPATCH+0xFC) != h['interrupted_sp']
-                or self._read(0x2D35, 1)[0] != h.get('irq_depth',1) or self._read(h['interrupted_sp'], 0x34) != h['interrupted_frame']
+                or self._read(0x2D35, 1)[0] < h.get('irq_depth',1) or self._read(h['interrupted_sp'], 0x34) != h['interrupted_frame']
                 or (h['stack_kind'], h['stack_base'], h['stack_size']) != clock._stack(h['tcb'], h['interrupted_sp'])
                 or not event['observed_ticks'] <= h['first_ticks'] <= self.last_ticks
                 or not event['observed_epoch'] <= h['first_epoch'] <= self.last_epoch
@@ -286,6 +286,7 @@ class Source0TimerIRQ:
         h = self.handler if owner is None else owner
         if (c['pc'] != pc or c['state'] != 'Thumb' or c['mode'] != 0x13 or c['sp'] != self._frame_sp(sp,h)
                 or lr is not None and c['lr'] != lr or cpu.reg(8) != DISPATCH
+                or self._read(0x2D35, 1)[0] != h.get('irq_depth',1)
                 or type(self.machine.board.interrupts.depth) is not int or self.machine.board.interrupts.depth != 0):
             self._fail('exact native Thumb/SVC source0 context changed')
 

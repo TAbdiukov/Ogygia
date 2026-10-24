@@ -401,7 +401,7 @@ radio service is supplied by the direct-typing bridge.
 
 **CONFIRMED — binary:** OT-756's browser uses a separate UTF-8 toolkit and
 native event queue. It does not use the group5 wide-text ABI above. Original
-`03EC2710` accepts event2 and a packed UTF-8 character, returning zero when
+`03EC2710` accepts event 2 and a packed UTF-8 character, returning zero when
 accepted or `FFFFFFFFh` when the bounded priority queue is full. The native
 worker dispatches that event through `03F02674`; insertion, cursor changes,
 queue removal and rendering remain original phone work. No OT-715 widget
@@ -419,7 +419,7 @@ must retain the native queued effect. Pending host characters remain transient.
 Discovery verifies the current browser application/controller, root, view,
 focused DOM input, logical heap handles, allocation owners and UTF-8 boundaries.
 The initial supported text class is `03FBF238`; alternate class `03FABEEC`
-is refused pending its own ABI evidence. Native mode is bounded to0 through4,
+is refused pending its own ABI evidence. Native mode is bounded to 0 through 4,
 and the actual copied mode record's character callback is checked before
 posting. The five original mode records select callbacks `03E876D1`,
 `03E89A87` or `03F27215`. A callback/table mutation is a refusal, not an
@@ -446,13 +446,13 @@ native worker scheduling, URL-screen arrival, rendering or browser service.
 The fixture's R10 is its declared native stack base, rather than an arbitrary
 nonvolatile-register sentinel.
 
-Final report082 passes **53 checks, zero failures/errors/skips**:40 target
+Final report082 passes **53 checks, zero failures/errors/skips**: 40 target
 guards, five controlled native cases and eight original-code mutation guards.
 The source/test fingerprint remains
 `72a8d51ac0b68ea508944874453b8eb31042b3f48645b2e7c2b8840d8e4af54c`
 before and after the run. The actual loaded native DLL hash remains
 `2e6b5884ba23a1ce7523e983a0b0f83862439319e4e5ebedefbdcd0a35e35fd0`.
-Report082 is an affected selection, not a rerun of all154 earlier passing
+Report082 is an affected selection, not a rerun of all 154 earlier passing
 cases; the overlapping counts are not added. Full regression remains deferred.
 
 | Evidence | SHA-256 |
@@ -475,9 +475,30 @@ the local WAP Access choice, record `6008h`, to the direct-homepage/menu route.
 That distinction does not establish network availability.
 
 The guarded continuation189 starts from a healthy closed physical-route
-checkpoint, corrects Back-key observation and stops on either a diagnostic
-schedule abort or an actual supported URL target plus new native LCD work.
-It supplies physical contacts only and does not type into an assumed field.
-Until that route and a subsequent native input/render continuation are assessed,
+checkpoint and corrects Back-key observation. Its physical schedule completes,
+including the original Enter Address producer, but the final native screen is
+again **Service unavailable**. It ends with the recorded budget status 2 after
+16,000 ordinary opportunities, no finalization errors and no held host contacts.
+All 17 closed ZIPs validate their CRCs, 39 blob hashes each, CPU/identity metadata
+and unchanged save work. It supplies physical contacts only and does not type
+into an assumed field. No supported URL target is observed.
+
+**CONFIRMED — original code and closed RAM:** application state 6 is the native
+manager's pending initialization command, awaiting its original `EAh` reply.
+The toolkit is initialized, while the distinct GUI readiness byte remains 0.
+The browser task has reached original toolkit persistent-cache initialization
+and waits in native storage/queue work; completed NOR operations increase from
+5,634 to 9,045 during 189. This is genuine activity, not a remaining-time bound or
+proof of completed initialization. Continuation197 is prepared to observe the
+real acknowledgement/state transition and GUI readiness before another physical
+retry. It cannot supply a ready flag or successful callback.
+
+| Closed route / prerequisite evidence under ignored `browser-toolkit-2026-10-24/` | SHA-256 |
+| --- | --- |
+| `closed-native188-proof.json` | `a367b048c677bbdf704cb0ebcbe369340594fef9135e1d85ba6e9d6a3bfd6334` |
+| `closed-native189-proof.json` | `789119abb7491ae7baa5744dbe740f26c265d090e929473dede81a90b84c375e` |
+| `native-browser-init-prerequisite-proof.json` | `5888e76e04d889f5af6e0eac47a7b8d4dea86a0b597a5b2a249d3749bcb23bdc` |
+
+Until native URL arrival and a subsequent input/render continuation are assessed,
 browser URL direct typing remains **not accepted**. No profile, network result,
 GUI ownership flag, successful function return or editor buffer is fabricated.

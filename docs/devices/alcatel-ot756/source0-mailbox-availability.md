@@ -348,3 +348,35 @@ and runs its full3000Q allowance to106699Q/42147520 instruction entries/2529
 IRQs without a trap or finalization error. The No-SIM LCD image remains exact.
 Its whole outcome is **BUDGET_EXHAUSTED2**, not completed boot. No full suite
 is run.
+
+## A nested keypad IRQ can suspend the captured owner
+
+**CONFIRMED — passive native capture:** the language-setting continuation191
+stopped before its Select was delivered. Probe196 rethrows that same Trap at
+`03B5E6C6`, inside the original keypad delay. Native IRQ depth is2 while the
+captured Source0 owner has depth1. The current TCB, root pointer, original
+Source0 PUSH, interrupted frame, task stack and clock bounds all still match.
+The [closed proof](../../../artifacts/devices/alcatel-ot756/native-source0-keypad-proof-196/closed196-proof.json)
+retains those predicates, the unchanged CPU/work proof and original failure.
+
+Captured-owner validation now permits a deeper current native IRQ depth while
+the outer handler is suspended. Every actual Source0 timing/status operation
+still requires its owner's exact depth, PC/SP, execution state and native
+inputs. Original image/copied code, frame, TCB, transaction and clock checks
+remain. Policy v9 and the saved grammar do not change; no IRQ, callback, ACK or
+guest write is supplied.
+
+[Focused088](../../../artifacts/shared/ot756-port/source0-preempted-focused-20261024-088.json)
+retains38 passes and eight fixture failures: the new architectural IRQ fixture
+omitted the dispatcher's installed in-service mask, causing repeated IRQ entry
+before the keypad handler. After declaring that mask and the parent mask,
+[focused089](../../../artifacts/shared/ot756-port/source0-preempted-focused-20261024-089.json)
+passes all10 new cases with no failures, errors or skips. They execute original
+ARM entry, keypad status/enqueue/delay and architectural return for outer
+depth1/2 owners; two replacement archives resume while suspended. Changed
+frames/TCB and a service attempted at the wrong depth remain diagnostic.
+
+The36 retained cases from088 and10 new cases from089 give46 distinct selected
+passes, not a fresh46-case run or full regression gate. The089 report SHA256 is
+`61553388f8a0617aba7f6e21778657e350b747a412ee4c537a8db5c54eeea69e`.
+Neither191 nor196 observes a language write or establishes settings durability.

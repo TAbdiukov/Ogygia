@@ -1,5 +1,57 @@
 # OT-756 host performance
 
+## Protected NOR owner checks, sample192
+
+The later game-redraw sample192 executes 100 ordinary opportunities and ends
+with native budget status2 and no finalization errors. Its profile records
+351,027 protected instruction-fetch callbacks and 398,307 `_image` calls;
+their cumulative host times are 39.98 and 19.41 seconds within 138.45 seconds
+of `Machine.run`. These overlapping profiler costs describe this phase, which
+differs from sample179 below. They establish neither FPS nor guest clock rates.
+The profile is `native-game-redraw-profile-192/profile.txt` under the model
+artifact directory; its runtime predates the existing strict sector-key
+iterator optimization.
+
+`FlashExecute._image` now compares the same six cached identities directly,
+in the same order, instead of allocating a tuple and generator on every call.
+It creates the tuple only when the existing full-validation branch publishes
+it. Canonical backing, exact types, mapped ownership and every live sector key
+are still checked on each call. Mutable image bytes still require the full
+hash proof each time. There is no additional cache, saved field, instruction
+skip or timing-policy change.
+
+A host-only comparison preserves all 23 valid/malformed outcomes. In seven
+interleaved rounds of 50,000 calls using sample192's 15 actual sector keys,
+median process CPU time changes from 0.6094 to 0.4531 seconds, about 25.6% less
+for this method. The full 54-key case changes by only about 3%, within the
+noise of this concurrent host workload. Wall samples are retained separately;
+these component measurements are not an end-to-end speed claim. The report is
+`hle-investigation/flash-image-owner-fastpath-2026-10-24/host-method-comparison.json`,
+SHA-256 `a3177d1a0015e93028531618efbf629ccb97eca3c8eb7c662ba623bd462dc21d`.
+
+A normal public load of sample192's initial checkpoint then compares 10,000
+calls to the preceding method and 10,000 calls to the current method, with
+`Machine.run` forbidden. CPU banks and CP15, work, NOR bytes, native-helper
+state and Trace remain unchanged. All three public saves have identical
+complete manifests after excluding only `created_utc`, including the graph,
+memory descriptors and all 49 blob inventories and bytes. Every ZIP CRC,
+blob size and SHA-256 is verified. The actual loaded helper hash is
+`2e6b5884ba23a1ce7523e983a0b0f83862439319e4e5ebedefbdcd0a35e35fd0`.
+The proof is
+`hle-investigation/flash-image-owner-fastpath-2026-10-24/loaded-state-passive-output/proof.json`,
+SHA-256 `0e849ba963e197ea56faea21d8664ba7429f534920329bb948de8cd0fecdc2f8`.
+
+Focused086 records 97 passes and one new fixture setup failure: a path was
+mistaken for an image object before the mutable-image guard ran. Repair087
+changes that setup to read the external file and passes the exact failed
+case, retaining its hash, tamper and atomicity assertions. All 98 distinct
+selected owner/key, native fetch/store, bank-owner and ARM archive checks have
+therefore passed; no full regression was run. Both original and repair reports
+remain in `artifacts/shared/ot756-port/` as
+`ot756-nor-image-focused-20261024-086.json` and
+`ot756-nor-image-repair-20261024-087.json`. The final check fingerprint is
+`c57feba7cb395f37178e0e1510871832eb6942f5147af2d5fa0ad93143266c1c`.
+
 ## Native game image-loading sample179
 
 **CONFIRMED — bounded native continuation with profiling:** 100 ordinary
@@ -11,8 +63,8 @@ status does not change the native budget result.
 
 The sampled frozen runtime has fingerprint
 `cfba7a91a3a94663c8e7cd4fde0de4fb88b5bb66150dd5da4c6f852fb5e38519`.
-Its relevant flash, machine and frame-clock source files match the current
-implementation. The generic runner does not capture a separate loaded-DLL
+At the time of that audit, its relevant flash, machine and frame-clock files
+matched the then-current implementation. The generic runner does not capture a separate loaded-DLL
 snapshot in this run. Timings include profiler overhead and establish neither
 FPS nor physical clock rates.
 
