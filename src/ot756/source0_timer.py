@@ -249,7 +249,24 @@ class Source0TimerIRQ:
             first_epoch=self.last_epoch, frame_count=clock.frames, frame_number=clock.frames % MODULUS,
             power_before=self._read(POWER_FLAG, 1)[0], flag_before=self._half(FLAG),**extra)
 
-    def _handler(self, clock, owner=None, *, deadline_write=False, event=None, kind=None):
+    def _suspended_by_source1(self, clock, owner):
+        """Prove a descendant owner without admitting any Source0 bus service."""
+        child = clock.handler
+        if child is None:
+            return False
+        clock._handler(child)
+        depth = self._read(0x2D35, 1)[0]
+        if (owner is not self.handler or depth <= owner.get('irq_depth', 1)
+                or child.get('irq_depth', 1) <= owner.get('irq_depth', 1)
+                or any(child[k] != owner[k] for k in
+                    ('tcb', 'stack_kind', 'stack_base', 'stack_size',
+                     'interrupted_sp', 'interrupted_frame'))
+                or child['sp'] + 0x44 > self._frame_sp(HANDLER_SP, owner)):
+            self._fail('source1 is not an independently owned descendant of source0')
+        return True
+
+    def _handler(self, clock, owner=None, *, deadline_write=False, event=None, kind=None,
+                 suspended=False):
         h = self.handler if owner is None else owner
         event = self.event if event is None else event
         kind = self.kind if kind is None else kind
@@ -272,7 +289,8 @@ class Source0TimerIRQ:
                 or h['flag_before'] > 0xFFFF): self._fail('captured source0 IRQ/task/frame ownership changed')
         self._irq_frame(h)
         b = self.machine.board
-        if (clock.handler is not None or b.frame_snapshot.pending is not None
+        if (clock.handler is not None and not (suspended and self._suspended_by_source1(clock, h))
+                or b.frame_snapshot.pending is not None
                 or b.deadline_timer.pending is not None and not (kind=='deadline18'
                     and self.machine.cpu.reg(15)==0x17630 and type(b.deadline_timer.pending) is dict
                     and b.deadline_timer.pending.get('origin')=='source0'
@@ -543,7 +561,7 @@ class Source0TimerIRQ:
             trace_event='owned_'+plan[0]+'_generation_due'
         elif self.phase!='idle':
             self._event()
-            if self.handler is not None: self._handler(clock)
+            if self.handler is not None: self._handler(clock, suspended=True)
             if self.phase=='ack-pending':
                 self.phase='ack-ready';self.ack=None
                 trace_event='positive_epoch_acknowledgement_ready'
@@ -852,7 +870,7 @@ class Source0TimerIRQ:
                     self._fail('immediately-post-LDRH result or CPU context changed')
             if self.phase != 'idle': self._code(); self._event()
             if self.handler is not None:
-                self._handler(clock)
+                self._handler(clock, suspended=True)
                 if c['pc'] == FIRST: self._fail('unretired host FIRST read')
                 if c['pc'] == FIRST+2 and (self.machine.cpu.reg(0) != self._status_word() or c['sp'] != self._frame_sp(HANDLER_SP)): self._fail('native FIRST result')
                 if self.inputs['stamp'] is not None: self._stamp()

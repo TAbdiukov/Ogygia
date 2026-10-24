@@ -380,3 +380,38 @@ The36 retained cases from088 and10 new cases from089 give46 distinct selected
 passes, not a fresh46-case run or full regression gate. The089 report SHA256 is
 `61553388f8a0617aba7f6e21778657e350b747a412ee4c537a8db5c54eeea69e`.
 Neither191 nor196 observes a language write or establishes settings durability.
+
+## A nested Source1 handler can suspend the captured owner
+
+**CONFIRMED — native215 failure:** the no-input IrDA timeout continuation
+retains its original Trap after five ordinary opportunities. At copied
+`16E5E`, SP`3C25C`, Thumb/SVC, the original Source1 handler owns native depth2
+while Source0's deadline18 owner remains captured at depth1. Both owners are
+ack-ready. The original task/root frames still match; snapshot, queued25,
+deadline18 and free-counter partial leases are absent. Source0's additional
+blanket rejection of any active Source1 handler caused this stop. The closed
+proof `hle-investigation/native215-semantic-audit/closed-source0-source1-overlap-proof.json`
+has SHA256 `0bc8c5c0c173a63fa6ea8538757dc25bfe18902e53af07283f299fec19be96ed`.
+The invocation used the public1024-tick diagnostic allowance; its saved profile
+was unchanged. No timer expiry or IrDA close was established by that run.
+
+Epoch observation and archive validation now admit only an independently
+proved descendant Source1 owner: greater native depth, the same TCB/task stack
+and root interrupted frame, its original PUSH/immediate ARM frame, and a child
+frame ending below Source0's retained PUSH. Source1's own full owner proof
+still runs. Actual Source0 inputs and ACK proofs retain the overlap fence and
+exact service context. All partial counter/snapshot leases still reject.
+Policy v9, saved fields and timing stay unchanged.
+
+[Focused092](../../../artifacts/shared/ot756-port/focused-092-source0-source1-preemption.json)
+passes **91/0FAIL/0ERROR/0SKIP** on unchanged fingerprint
+`0ca0e24f424db34d0fa1abf1cbbfba90b51729220f4811086f315142e39c8328`:
+18 new cases,10 prior preemption cases,28 nested Source0 cases and35 nested
+state cases. The new cases execute original exception entry, Source1
+PUSH/FIRST/POLL and architectural return, with the application-housekeeping
+return explicitly declared. They include two simultaneous-owner replacement
+archives, an attempted foreign Source0 service and12 atomic ownership/partial
+lease negatives. Report SHA256 is
+`d87f10e7b3a71afb2a220d49e2d3d7a7a25b06b78918ddbdf937d30b718734c0`.
+This is controlled IRQ/archive coverage, not a completed IrDA scenario,
+settings persistence or full regression.
