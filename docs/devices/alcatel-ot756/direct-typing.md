@@ -9,7 +9,9 @@ Idle-editor availability is then exercised by177 (`1200` to `12003` versus uncha
 control), and178 inserts `A` plus Cyrillic U+0416 in an actual SMS field versus
 a blank control. A real original timer wakes the GUI before editing on its
 own stack. Browser/custom editor ABI and complete Unicode coverage remain
-unaccepted. The numeric-contact fallback is shelved.
+unaccepted. A guarded original browser queue adapter now has the controlled
+API validation described below; native URL arrival and rendering remain
+pending. The numeric-contact fallback is shelved.
 
 Main keyboard text uses SDL `TEXTINPUT`. Numpad digits retain the selected
 Phone/Original arrangement; arrows, OK, Backspace/C and the mouse keypad remain
@@ -394,3 +396,88 @@ including the Latin/Cyrillic sample. This does not establish arbitrary Unicode
 coverage, browser/custom editors, phone calls, message sending, gameplay,
 clean game exit or a fresh-boot/full-regression pass. No network or physical
 radio service is supplied by the direct-typing bridge.
+
+## Browser queued-character adapter: controlled validation
+
+**CONFIRMED — binary:** OT-756's browser uses a separate UTF-8 toolkit and
+native event queue. It does not use the group5 wide-text ABI above. Original
+`03EC2710` accepts event2 and a packed UTF-8 character, returning zero when
+accepted or `FFFFFFFFh` when the bounded priority queue is full. The native
+worker dispatches that event through `03F02674`; insertion, cursor changes,
+queue removal and rendering remain original phone work. No OT-715 widget
+addresses or browser constants are reused.
+
+**Virtual host-input policy:** the browser adapter borrows the already-proved
+GUI completed-receive boundary only to call that original queue producer.
+It preserves the receive frame/output and complete CPU context. It permits
+one outstanding host character, then waits for native field progress before
+posting another. Native refusal or a definite focus change cannot trigger a
+duplicate retry. Once the producer accepts an event, that event belongs to
+the guest: cancel, disable, save or detach may forget the host receipt but
+must retain the native queued effect. Pending host characters remain transient.
+
+Discovery verifies the current browser application/controller, root, view,
+focused DOM input, logical heap handles, allocation owners and UTF-8 boundaries.
+The initial supported text class is `03FBF238`; alternate class `03FABEEC`
+is refused pending its own ABI evidence. Native mode is bounded to0 through4,
+and the actual copied mode record's character callback is checked before
+posting. The five original mode records select callbacks `03E876D1`,
+`03E89A87` or `03F27215`. A callback/table mutation is a refusal, not an
+unchecked indirect call. This is a guarded toolkit scope, not coverage of all
+browser controls or Unicode input.
+
+### Preserved setup errors and revised native fixture
+
+Report080 records **154 passes, five setup errors, zero failures and zero
+skips**. All five errors occur while the controlled fixture tries the complete
+original browser constructor. A bounded passive diagnostic finds its first
+unmet SDK/input-mode prerequisite in the bare fixture, followed by the native
+error logger reaching an uninitialized RTOS table. Raising the execution
+budget or supplying a successful constructor return would not establish that
+prerequisite. The original errors and diagnostic captures are retained.
+
+The revised fixture runs the real heap/object allocators, declares the native
+160-byte field/default mode3 record, then executes the original format
+initializer and enable routine. It runs the actual queue producer, the complete
+original character consumer and dequeue routine. Its five cases exercise
+ASCII and Cyrillic UTF-8, append/count/cursor behavior, queue refusal and
+logical-handle ownership. It does **not** claim a completed constructor,
+native worker scheduling, URL-screen arrival, rendering or browser service.
+The fixture's R10 is its declared native stack base, rather than an arbitrary
+nonvolatile-register sentinel.
+
+Final report082 passes **53 checks, zero failures/errors/skips**:40 target
+guards, five controlled native cases and eight original-code mutation guards.
+The source/test fingerprint remains
+`72a8d51ac0b68ea508944874453b8eb31042b3f48645b2e7c2b8840d8e4af54c`
+before and after the run. The actual loaded native DLL hash remains
+`2e6b5884ba23a1ce7523e983a0b0f83862439319e4e5ebedefbdcd0a35e35fd0`.
+Report082 is an affected selection, not a rerun of all154 earlier passing
+cases; the overlapping counts are not added. Full regression remains deferred.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `artifacts/shared/ot756-port/browser-text-20261024-080.json` | `404c68cb1a7a7295205e43d93e68430f19f1b7fab25e0580233b4eb86fb87271` |
+| `artifacts/shared/ot756-port/browser-text-20261024-082.json` | `5fd181770ba3cdcaa284da9e04045394c51f5f7843149aeb2a8598c517bbb551` |
+| `browser-toolkit-2026-10-24/original-queued-character-contract-r2.json` | `299b4438e2594ff04ddbf07f877b0d7609a2bb1190b2cdb0a10e68a1cdea1ed4` |
+| `browser-toolkit-2026-10-24/native-fixture-r3-proof.json` | `a496231795e2fe1af2556e2043492787f83db287552de326b9577276d0cfc029` |
+
+The last two paths are under the ignored OT-756 `hle-investigation/` directory.
+
+### Native URL route remains pending
+
+Physical run181 reaches the main WAP item through the native menu. The partial
+run183 instead reaches a native service-unavailable dialog; it was interrupted
+without finalization, so it has no completed budget or final-save claim. The
+initial interpretation that its local profile list was empty is withdrawn:
+closed RAM contains three materialized entries. Original code instead joins
+the local WAP Access choice, record `6008h`, to the direct-homepage/menu route.
+That distinction does not establish network availability.
+
+The guarded continuation189 starts from a healthy closed physical-route
+checkpoint, corrects Back-key observation and stops on either a diagnostic
+schedule abort or an actual supported URL target plus new native LCD work.
+It supplies physical contacts only and does not type into an assumed field.
+Until that route and a subsequent native input/render continuation are assessed,
+browser URL direct typing remains **not accepted**. No profile, network result,
+GUI ownership flag, successful function return or editor buffer is fabricated.

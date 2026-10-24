@@ -33,6 +33,10 @@ deliver an original native timer-assisted GUI wake. Browser/custom editors,
 calls, message sending, gameplay and clean game exit remain unaccepted. The
 numeric-contact fallback is shelved.
 
+The browser character-queue adapter now has controlled native UTF-8 insertion
+and ownership checks. Actual URL-field arrival, queued worker execution and
+rendering remain pending; see the [direct-typing evidence](direct-typing.md).
+
 **Phone → Change language** shows concise [OT-756 instructions](language-instructions.md)
 for My Settings → More settings → Languages, including the supplied Russian
 labels. The route and save-on-leaving behavior are verified in the original

@@ -8,9 +8,10 @@ from test_ot756_machine import firmware  # noqa: F401
 
 
 @pytest.mark.parametrize('address', (0x03DF3FC6, 0x03E62D4E, 0x0001B930,
-                                   0x03E38BD8, 0x0001BC14),
+                                   0x03E38BD8, 0x0001BC14, 0x03E876D0, 0x03E89A86, 0x03F27214),
     ids=('shared-descriptor-tail', 'insertion', 'copied-receive',
-         'native-wake-timer', 'copied-timer-booking'))
+         'native-wake-timer', 'copied-timer-booking',
+         'browser-alphabetic-filter', 'browser-dictionary-filter', 'browser-plain-filter'))
 def test_actual_original_editor_or_copied_code_changes_refuse_atomically(controlled_library, address):
     machine = controlled_library
     adapter = NativeTextInput(machine)
