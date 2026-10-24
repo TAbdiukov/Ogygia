@@ -9,9 +9,12 @@ windowed work is unlimited unless explicitly bounded. See
 `2d19f3d8...`: uninterrupted fresh144 executes original reset, Home's normal
 initializer/caller return, new LCD writes and 10,000 further opportunities with
 visible Home. Physical menu navigation and a return to standby are separately
-observed. Native163 later reaches the actual Gulo's Tale title and Russian
-any-key prompt after game-owned loading graphics. This is title evidence;
-gameplay controls and clean exit remain unverified. M6 is incomplete.
+observed. Native199 reaches Gulo's Tale's original first-level exit branch
+using the authorized position and animation-counter shortcuts. This is accepted
+as practical first-level playability. Physical Fire
+executes the native collision/exit path, followed by the original completion
+stores. [The scoped proof](games-evidence.md#native199-practical-first-level-playability-with-shortcuts)
+does not establish unassisted playability or clean application exit. M6 remains partial.
 
 [Direct typing](direct-typing.md) accepts basic-number insertion through
 original editor APIs in saved-state continuation168. Input `200` produces
@@ -29,9 +32,10 @@ Later native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
 This is native progress rather than gameplay acceptance.
 
-The [performance audit](performance.md) preserves exact guest state across
-100 ordinary opportunities and records reduced archive scanning separately
-from native execution cost. Full regression remains deferred.
+The [performance audit](performance.md) records reduced archive scanning and
+NOR owner-validation overhead, with full state-equivalence checks separate
+from method-only timing. [Raw UARTs](uart.md) are available through Interfacing;
+native AT and [sound](sound-evidence.md) remain unsupported. Full regression remains deferred.
 
 ## Historical progress
 
@@ -133,10 +137,10 @@ continuations below describe those earlier batches.
 | G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
 | M4 | PASS under documented virtual policies | No-SIM114/116 remains its own partial criterion. Uninterrupted fresh144 starts from original NOR/pristine test SIM, observes original Home initializer normal path and actual caller return atQ129177, coherent active Home,53248 later native pixel writes and final visible Home after10000 further opportunities. Q139178/36493302 instruction entries/5482 IRQs; specific hostSTOPPED0/no errors, stable2d19f3d8. Earlier resumed140/142 scopes remain explicit. |
 | M5 | PARTIAL | Native126 opens the icon menu; paired127 proves Right/Down selection changes and C/back. Fresh-lineage146 admits Select press/release but safely omits further navigation while native Home cleanup waits. Repeat, another press and application return remain unverified; menu-readiness150 is NOT_RUN. |
-| M6 / G2 | PARTIAL / DEFERRED | Native136/paired138 identify and select GulosTale;141/143 execute constructor/startApp;147 reaches the actual a.run thread and genuine sleep.147 then FAILS on a slot2 C0 transfer misrouted to ADC. The dispatcher repair passes controlled focused checks; post-fix native replay149 is NOT_RUN at the user build-and-stop boundary. Game frames, gameplay and return remain unverified; full G2 is deferred. |
-| M7 | NOT_RUN | [Original settings route and required durable acceptance](settings-evidence.md): proposed My Settings -> Display -> Zoom, selector6083; physical setting change, matched native NOR commit and a separate NOR-only cold restart remain unexecuted. Native035 boot-metadata and028 host delta-reopen evidence do not establish settings persistence. |
+| M6 / G2 | PRACTICAL FIRST LEVEL ACCEPTED; M6 PARTIAL / G2 DEFERRED | Native199 reaches the original GulosTale first-level exit branch with physical Fire after position/countdown shortcuts. Original R and I execute the collision/result stores. The operator accepts this as practical first-level playability. The final capture still shows the level scene; unassisted/later-level completion, a rendered next-state screen and clean application return remain unverified. Full G2 is deferred. |
+| M7 | PARTIAL | Native198 physically marks English and leaves Languages;201 proves accepted original602F=1/6073=5 queue publications. Both packets remain in the69-record native queue and committed NOR is unchanged. Queue retirement and a separate NOR-only cold restart remain unaccepted. The proposed Zoom choice was absent from the actual Display list. See [settings evidence](settings-evidence.md). |
 | M8 | PARTIAL | Version-2 state covers pending devices, contacts and tagged LCD GRAM; native126/127/129 resume active menu/initializer checkpoints. Reset retains committed NOR and the no-admitted-source cold OFF route passes. Windowed active-state lifecycle and ordinary power-key shutdown remain unverified. |
-| M9 | PARTIAL | Local synthetic SIM transport, reset-based host insertion/ejection and in-flight states;113 native commands/14 read file IDs precede the saved standby/menu route. Full telephony, hot insertion and physical timing remain unverified. Audio/AT/typing/radio remain unavailable. |
+| M9 | PARTIAL | Local test SIM, saved native Home/menu routes, native number/SMS typing, controlled browser character queuing and raw UART endpoints. Actual browser URL typing, full telephony, hot insertion, audio, native AT, optical IrDA and physical timing remain unverified or unsupported. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## General service availability

@@ -1,4 +1,28 @@
-# OT-756 native settings persistence: proposed route
+# OT-756 native settings persistence
+
+## Current language route
+
+Native198 physically selects English in My Settings → More settings → Languages
+and leaves with C. Its original setters receive `602F=1` and `6073=5`.
+Continuation201 observes both real queue publications and accepted native
+returns, carrying record `0116`/byte `01` and record `015A`/byte `05`.
+All nine closed archives verify their CRCs, all39 blobs, CPU/sidecar and
+unchanged save work. Its result remains BUDGET_EXHAUSTED2 with no errors.
+
+Both requests remain in the final69-record native queue. The storage worker
+has not reached its consume loop; completed NOR operations remain2402 and
+committed sector bytes are unchanged. This is a native selection and accepted
+pending write, not durable settings acceptance. The independent proof is
+`hle-investigation/native201-semantic-audit/closed-pending-language-queue-proof.json`,
+SHA-256 `2ba9f7b3f12320d756ee6507a47847fef30c885b142ab086506ebdf50ef81bf3`.
+Its artifacts are under the ignored model directory. A separate NOR-only cold
+restart remains required after genuine storage retirement.
+
+The earlier proposed Zoom record below is absent from native186's actual
+Display list. Language is the current persistence candidate; the original
+Zoom analysis is retained as static evidence.
+
+## Historical Zoom proposal
 
 M7 remains **NOT_RUN**. A read-only audit identifies a small original display
 setting suitable for a later physical-input and persistence test:

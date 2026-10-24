@@ -5,7 +5,8 @@ bundled **GulosTale**, GameLoft version **1.7.0**, as an original ROM resource.
 This finding comes from a valid JAR, its manifest, executable Java classfiles
 and the linked native resource metadata; it is not inferred from a MIDP string
 or another handset's game catalogue. **[Native game loading and title rendering are observed](#native156-game-owned-loading-and-native163-title);
-gameplay and exit remain UNVERIFIED.**
+the [practical first-level route with shortcuts](#native199-practical-first-level-playability-with-shortcuts)
+is accepted. Unassisted completion, later levels and application exit remain UNVERIFIED.**
 Native136 displays GulosTale in the original Java catalogue. Paired native138
 physically selects that row as application ID1 and reaches the original Java
 Powered display, while its no-input control remains on the catalogue. Native
@@ -260,3 +261,44 @@ audio output, gameplay controls or clean exit. M6 remains incomplete.
 Native176's final PNG SHA-256 is
 `ff35edf3a457a45acc3997b6ff8b490cb109a74787cf424d29d62a8d289f280a`.
 These saved-state observations add no focused-test or full-regression pass.
+
+## Native199: practical first-level playability with shortcuts
+
+**CONFIRMED — native continuation with declared shortcuts:** continuation 199
+reaches the original first-level exit branch after two user-authorized RAM
+shortcuts. The operator accepts this demonstrated route as practical first-level
+playability. It starts from native185's checkpoint with loading complete and the
+original intro already retired. The position changes from `(70,540)` to
+`(390,250)`. Checkpoints 0/1 have identical full CPU banks, CP15, work and
+serialized device state; every backing byte agrees except the two declared
+position words. No game state/result flag is written by that shortcut.
+
+Public physical `5` is pressed at opportunity 39 and released at 44 after a
+native press observation. A write hook records original `a.R()V` storing
+`bw=9` under `a.keyPressed(I)V`. At 737, after that native collision/exit path,
+the harness changes only the original exit-animation counter `ao` from `65536`
+to `786432` and checks unchanged CPU/work and other RAM. The subsequent native
+`a.I()V` stores `K=3` and `P=1`; its callbacks record counter 960 and the final
+ordinary-boundary observation at 970 confirms those values. Published VM IPs
+are quickened/helper boundaries, not direct original classfile offsets.
+
+The run stops with diagnostic result
+`host_observed_cheat_assisted_level_one_exit` / STOPPED0, no finalization
+errors and no remaining host contacts. It uses the larger public allowance
+of 10,000 instructions per opportunity; this is not timing or FPS acceptance.
+All five output ZIP CRCs, 49 blob hashes per archive, CPU/metadata and unchanged
+save-work joins verify, as do the source archive and sidecar. The frozen
+runtime fingerprint remains
+`cfba7a91a3a94663c8e7cd4fde0de4fb88b5bb66150dd5da4c6f852fb5e38519`.
+
+The final native PNG still shows the level scene and activation prompt. The
+native state transition therefore does not establish a separately rendered
+result/next-level screen, unassisted gameplay, all-level completion, audio,
+durable progress or clean MIDlet destruction/return to the phone menu. The
+cheats remain confined to the ignored diagnostic runner; no emulator runtime
+change or full regression accompanies this milestone.
+
+Artifacts are under `native-gulos-level1-flush-shortcut-199/`. The independent
+closed-archive proof is
+`hle-investigation/native199-semantic-audit/closed-cheat-assisted-level-exit-proof.json`,
+SHA-256 `cf2c86c6bcda3609a68a1673ccc99e403cc28f436d524ffb18c7e682ded3df20`.

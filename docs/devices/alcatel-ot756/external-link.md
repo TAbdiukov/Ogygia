@@ -337,7 +337,7 @@ B254C0 to return into B27E28; it does not itself complete the GUI request.
 | B260BE | Native mute RMW for indices3F08,3F0A,3F0B,3F09 and3F0C. The value comes from the native shadow, bit15 and the original mask argument. No response packet is consumed. |
 | B25FD6/B27B92 | Native gain RMW of those same five indices. B27B92 selects parameters from original resource6144 and the B85468/B854F6 tables; the host must not replace those native selections. |
 | B25F90 | Command67, metadata0, exactly two arguments. B27E28 chooses either `[5,1]` or a native table selector with2. This is a later B27E28 branch;062 instead issues66 immediately after the requested-mode completion. |
-| B29344/B25C8E, conditional | PCM stream setup selects a mode with command02, then command40 with five arguments: stream selector, high/low native address words,1,2. Stream/DMA completion is a separate causal obligation. |
+| B29344/B25C8E, conditional | Native stream setup selects a mode with command02, then command40 with five arguments: stream selector, high/low byte-extent words,1,2. B29344 decrements that extent by uploaded bytes; the source buffer is a separate native record field. [Payload decoding and stream completion remain unproved](sound-evidence.md). |
 | B25DBE/B25E02, conditional | Command44 with one stream-selector argument. A command reply does not establish that all later stream notifications have occurred. |
 
 **BINARY:** B25F90 supplies callback B25F35. B25F34 checks reply opcode67,

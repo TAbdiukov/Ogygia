@@ -15,11 +15,12 @@ opportunities. Its diagnostic whole-run status is STOPPED0. The [physical menu
 route](menu-leaf-type.md) also opens the icon menu, navigates and returns to
 standby through original callbacks.
 
-The [game continuation](games-evidence.md#native156-game-owned-loading-and-native163-title)
-now reaches game-owned loading graphics and the actual Gulo's Tale title
-with a Russian any-key prompt in native163. Native VM frames and original LCD
-output support this title observation. Gameplay controls and clean
-game exit remain unverified; M6 is incomplete.
+The [game continuation](games-evidence.md#native199-practical-first-level-playability-with-shortcuts)
+now reaches Gulo's Tale's first-level exit branch using the authorized position
+and animation shortcuts. Physical Fire runs the native collision path and the
+game writes its own completion state. This route is accepted as practical
+first-level playability. The capture still shows the level scene; unassisted
+completion and clean application exit remain unverified. M6 is partial.
 
 [Direct typing](direct-typing.md) follows OT-715's original-editor API approach.
 Native168 accepts basic-number insertion in the saved native editor: host `200`
@@ -40,12 +41,17 @@ rendering remain pending; see the [direct-typing evidence](direct-typing.md).
 **Phone → Change language** shows concise [OT-756 instructions](language-instructions.md)
 for My Settings → More settings → Languages, including the supplied Russian
 labels. The route and save-on-leaving behavior are verified in the original
-binary; physical language changing and cold storage retention remain untested.
+binary. Native198 physically marks English and executes both original setters;
+native queue retirement and a separate NOR-only cold restart remain unaccepted.
 
 **Interfacing → UART 0 / UART 1** exposes [raw serial byte ports](uart.md)
 through Console, Command line or TCP. Native driver, software-ring and both
 interrupt frame layouts have controlled instruction tests. FIFO timing is
 virtual; a native AT service and optical IrDA peer remain unverified.
+
+[Sound output](sound-evidence.md) remains unavailable. Original game MIDI scores
+and a separate processor-stream protocol are identified, but their playback,
+buffer consumption and completion contracts are not yet joined.
 
 Later native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
