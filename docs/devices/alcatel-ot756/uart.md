@@ -109,3 +109,36 @@ natural boot-to-UART, native AT-service or optical-peer acceptance claim.
 The handler fixtures declare task/ring allocations, in-service masks and ARM
 frames; they do not claim a natural UART vector entry or architectural unwind.
 Full regression remains deferred.
+
+## Native Infrared receive-drain admission
+
+[Native204](../../../artifacts/devices/alcatel-ot756/hle-investigation/native204-semantic-audit/closed-native-rx-flush-blocker.json)
+used a SIM-present Home archive and seven public contacts to reach Tools,
+Infrared record 19 and the original generic 35 initializer. Native channel 1
+opened and executed the SIR mode writes, then the original receive-drain
+helper stopped at B4918E. The run ended with raw status 1 after 5769
+opportunities and no finalization errors. All six saved archives, each with
+39 blobs, retained valid CPU/save-work metadata; the runtime and loaded DLL
+pins stayed unchanged. No timer booking, completed activation, timeout or
+re-enable is established by that failed run.
+
+The original B4917A helper reads DATA before checking RX-empty. Its DATA load
+into R3 at B4918E is immediately overwritten by the FLAGS load at B49190;
+after draining, original B712B4 resets the software receive ring. These two
+sites now use the existing hardware FIFO with their original code, consumed
+channel stride/state-table inputs and actual task-owned frame checked.
+Real bytes are removed and their IRQ level changes normally. At this specific
+discard-first load only, an empty FIFO returns its existing latch or virtual
+zero sample without changing receive accounting or creating a byte. The
+immediate original overwrite makes that sample unconsumed. Other empty DATA
+contexts still reject. No optical response or AT reply is supplied.
+
+[Focused090](../../../artifacts/shared/ot756-port/ot756-uart-flush-focused-20261024-090.json)
+passed **64 checks with zero failures, errors or skips**: 16 new drain/guard
+cases, 36 retained UART cases and 12 retained IrDA cases. The native-drain
+fixtures execute original instructions over declared task/ring inputs;
+they do not establish completion of the full physical Infrared scenario.
+The combined runtime/test fingerprint stayed
+`efe0b75c139b5ffe56729f348058a10ee386b9d6dcf54444d4ed7468da79afee`.
+The report SHA-256 is
+`f0b02be264bd15fd606733a6561e287e28c1abfb19f0d3f1373a56d0b270c9ea`. Full regression remains deferred.

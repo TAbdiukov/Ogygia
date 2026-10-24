@@ -304,10 +304,20 @@ class OT756Machine(CoreMachine):
             dispose(replacement)
             raise
 
-    def run(self, max_quanta=1, *, quantum=None):
+    def run(self, max_quanta=1, *, quantum=None, device_ticks=None):
+        """Run native work with an explicit virtual time allowance per epoch.
+
+        ``device_ticks`` is an invocation-only diagnostic override. It advances
+        all existing devices together; it neither changes the saved profile nor
+        skips native timer/IRQ delivery. It is not a physical clock rate.
+        """
         quantum = self.profile.quantum if quantum is None else quantum
+        device_ticks = (self.profile.counter_ticks_per_opportunity
+                        if device_ticks is None else device_ticks)
         if type(max_quanta) is not int or max_quanta <= 0 or type(quantum) is not int or quantum <= 0:
             raise ValueError('OT756 diagnostic run requires positive work budgets')
+        if type(device_ticks) is not int or not 1 <= device_ticks <= 0xFFFF:
+            raise ValueError('OT756 device_ticks requires 1..65535 virtual raw ticks')
         if getattr(self, '_frame_poll_run', None) is not None:
             raise Trap('OT756 CPU run already has an active frame poll budget')
         if self.halted is not None:
@@ -331,7 +341,7 @@ class OT756Machine(CoreMachine):
             self.quanta += 1
             # Explicit virtual diagnostic time policy. No oscillator, completed
             # instruction count or physical work ratio is inferred from this.
-            self.board.timers.advance(self.profile.counter_ticks_per_opportunity)
+            self.board.timers.advance(device_ticks)
             self.board.free_counter_alarm.observe_epoch()
             self.board.frame_clock.observe_epoch()
             self.board.source1_sample.observe_epoch()
@@ -341,11 +351,11 @@ class OT756Machine(CoreMachine):
             if self.profile.virtual_external_port:
                 self.board.external_link.observe_epoch()
             self.board.source0_timer.observe_epoch()
-            self.flash.advance(self.profile.counter_ticks_per_opportunity)
-            self.board.serial.advance(self.profile.counter_ticks_per_opportunity)
+            self.flash.advance(device_ticks)
+            self.board.serial.advance(device_ticks)
             self.board.uart.advance(self.board.timers.elapsed_ticks,self.board.timers.epochs)
-            self.board.power.advance(self.profile.counter_ticks_per_opportunity)
-            self.board.startup_sample.advance(self.profile.counter_ticks_per_opportunity)
+            self.board.power.advance(device_ticks)
+            self.board.startup_sample.advance(device_ticks)
             self.board.card_channel_transport.advance(
                 self.board.timers.elapsed_ticks,self.board.timers.epochs)
             if self.pending:

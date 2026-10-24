@@ -49,10 +49,14 @@ SITES.update({
     0x03B490F0: ('write',20,0,1,'irda-enable',16),
     0x03B49112: ('read',20,0,None,'irda-close',16),
     0x03B49122: ('write',32,3,2,'irda-close',32),
-    0x03B49124: ('write',20,0,1,'irda-close',16)})
+    0x03B49124: ('write',20,0,1,'irda-close',16),
+    # Original flush reads DATA before testing RXFE. Its byte is discarded by
+    # the immediately following FLAGS load into the same register.
+    0x03B4918E: ('read',0,0,None,'flush_rx'),
+    0x03B49190: ('read',24,0,None,'flush_rx')})
 CODE = a800_serial.CODE + ((0x13D7C,0x2B4), (0x14040,0x200),
                           (0x03B77D18,0x104), (0x03B71988,0x18), (0x03B6B4D4,0x10),
-                          (0x03B49096,0xA6), (0x03B491D8,0x2C),
+                          (0x03B49096,0xA6), (0x03B4917A,0x2C), (0x03B491D8,0x2C),
                           (0x40,0x94), (0x1B8,0x6C))
 
 
@@ -360,7 +364,7 @@ class UartChannels:
             lib._ram(base,size,'UART actual task stack')
             frame={'open':0x40,'opened':0x40,'config':0x38,'tx':0x18,
                    'close':0x18,'busy':4,'empty':8,'buffered_tx':0x30,
-                   'irda-enable':0x28,'irda-close':0x10}[op[4]]
+                   'irda-enable':0x28,'irda-close':0x10,'flush_rx':8}[op[4]]
             if (depth or sp&3 or not base+4 <= sp < sp+frame <= base+size
                     or m.u32(base+size-0xC) != 0x03B80EF3): self._fail('native task allocation/stack lifetime')
             if op[4] in ('open','opened') and (m.u32(sp+0x20) != index
@@ -374,6 +378,8 @@ class UartChannels:
                 self._fail('IrDA programming before complete native UART configuration')
             if op[4]=='buffered_tx' and (m.u32(sp+0x18)!=index or cpu.reg(4)!=state):
                 self._fail('original buffered transmitter saved channel/state')
+            if op[4]=='flush_rx' and (cpu.reg(1)!=index*0x10DC or cpu.reg(2)!=0x031645E8):
+                self._fail('original receive-flush channel stride/state table')
         return index,offset
 
     def read(self, address, width):
@@ -383,7 +389,13 @@ class UartChannels:
                     | (8 if p['tx'] or p['tx_shift'] is not None else 0)
                     | (0x40 if len(p['rx']) == (16 if p['line'] is not None and p['line']&16 else 1) else 0))
         if offset == 0:
-            if not p['rx']:self._fail('empty RX data read')
+            if not p['rx']:
+                if SITES[self.machine.cpu.reg(15)][4]=='flush_rx':
+                    # Virtual bus sample only at the proved discard-first
+                    # loop. Original B49190 overwrites R3 before any use; no
+                    # FIFO byte, receive accounting or IRQ is manufactured.
+                    return 0 if p['rx_latch'] is None else p['rx_latch']
+                self._fail('empty RX data read')
             value = p['rx'].popleft();p['rx_latch'] = value;p['rx_consumed'] += 1
             p['timed_out'] = False
             p['timeout_due'] = (p['clock_units']+CHAR_SCALE*(p['divisor']+1)*32 if p['rx'] else None)
