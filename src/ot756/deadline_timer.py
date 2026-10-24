@@ -10,6 +10,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from .source1_geometry import fields as source1_fields, frame_sp, current_depth
+from .scalar_checks import nonnegative_integer_fields
 
 POLICY='ot756-owned-native-deadline18-absolute-frame-program-v5'
 LOW,HIGH,CONFIG=0x06006014,0x06006018,0x0600604C
@@ -29,6 +30,8 @@ PROGRAM_KEYS={'generation','loaded','absolute_fn','native_frame','decrement','or
  'node','index','tcb','sp','source1_generation'}
 RECORD_KEYS={'sequence','generation','tcb','sp','first_ticks','first_epoch',
  'retired_ticks','retired_epoch','low','high','gate'}
+_PROGRAM_INTEGERS=tuple(sorted(PROGRAM_KEYS-{'origin'}))
+_RECORD_INTEGERS=tuple(sorted(RECORD_KEYS))
 
 class DeadlineTimerCounter18:
     def __init__(self,machine):
@@ -247,7 +250,7 @@ class DeadlineTimerCounter18:
         from .frame_clock import PERIOD
         if (type(program) is not dict or set(program) not in (PROGRAM_KEYS,PROGRAM_KEYS|FRAME_KEYS,PROGRAM_KEYS|{'irq_depth'})
                 or program.get('origin') not in ('source1','source0')
-                or any(not self._integer(program[k]) for k in PROGRAM_KEYS-{'origin'})):
+                or not nonnegative_integer_fields(program,_PROGRAM_INTEGERS)):
             self._fail('typed active18 program')
         p=program;bound=self.writes if max_generation is None else max_generation;offset=(p['absolute_fn']-p['native_frame'])%MODULUS
         distance=(p['absolute_fn']-p['commit_frame']%MODULUS)%MODULUS
@@ -290,7 +293,7 @@ class DeadlineTimerCounter18:
         for sequence,r in enumerate(self.history,self.writes-len(self.history)+1):
             if (type(r) is not dict or set(r) not in (RECORD_KEYS,RECORD_KEYS|{'program'},RECORD_KEYS|FRAME_KEYS,RECORD_KEYS|FRAME_KEYS|{'program'},
                     RECORD_KEYS|{'irq_depth'},RECORD_KEYS|{'irq_depth','program'})
-                    or any(not self._integer(r[k]) for k in RECORD_KEYS) or r['sequence']!=sequence
+                    or not nonnegative_integer_fields(r,_RECORD_INTEGERS) or r['sequence']!=sequence
                     or not 0<=r['low']<=0xFFFF or not 0<=r['high']<=0xFFFF
                     or not 0<r['generation']<=clock.generation or r['gate'] not in (0,1)
                     or r['sp']!=self._geometry(r,origin='source1' if r['gate'] else 'source0')

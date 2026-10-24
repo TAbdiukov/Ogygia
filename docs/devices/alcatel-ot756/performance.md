@@ -824,3 +824,45 @@ The first two proofs live in the164 investigation folder above. Captures are
 `native-gulos-frame-profile-152/` and `native-gulos-frame-equivalence-164/` under
 ignored device artifacts. Existing firmware inputs and captures remain external
 to commits. The user deferred full regression; no broader gate is claimed.
+
+## Deadline scalar validation: 2026-10-24
+
+The image-loading profile179 measured repeated deadline18 validation among the
+host costs. Its retired records now use the existing exact-integer scalar
+predicate after exact dictionary/schema admission. Every record is checked on
+every call. Native time, geometry, program, peer, code and transaction checks
+remain in place; there is no retained validation cache or new device state.
+
+**CONFIRMED — controlled native fixtures and passive archive measurement:**
+five alternating 500-validation samples of the same native179p1 records give
+median process CPU time0.546875s for the original deadline validator and
+0.4375s for the candidate. Complete banked CPU/CP15, work and the two public
+save manifests (including every blob identity, excluding only creation time)
+remain equal. This measurement executes no guest instructions and does not
+establish display FPS or an overall execution-speed change. An equivalent
+queued-timer experiment shows no median improvement and was removed.
+
+Run the explicit focused selection with external `OT756_FIRMWARE`:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler tests/test_ot756_active_scalar_checks.py tests/test_ot756_scalar_checks.py tests/test_ot756_queued_timer_active.py tests/test_ot756_deadline18_active.py
+```
+
+The original candidate selection074 passes85 cases, zero failures/errors/skips,
+92.97 pytest seconds. After removing the unhelpful queued candidate and its new
+duplicate coverage, affected selection075 passes all8 deadline guard cases,
+11.34 seconds, at executable/test fingerprint
+`f3011a8184fbbda8f0733ac07914bd57bcdb3cf031402b935caa8e91a4e4185d`.
+Reports retain separate commands and fingerprints under
+`artifacts/shared/ot756-port/`; these are overlapping focused checks.
+
+The new cases reject every typed program scalar when replaced by a boolean,
+negative, float or integer subclass, reject foreign schemas before the helper,
+and preserve live chronology checks without reopening retired guest memory.
+Existing native program, readback, expiry and save/load cases pass in074.
+The retained deadline source hash is
+`27f4df8c1a3262e75c6ed719f921ff374e89d37ebdcc7b92e1f7efccfa6bb872`.
+Ignored measurement proof
+`hle-investigation/active-scalar-performance-2026-10-24/measurement/report.json`
+has SHA-256 `71a5115330ed161e256b4dd93cc08effa3ec5a1cb6711e7252797f181b69ccff`.
+Full regression remains deferred by the user.
