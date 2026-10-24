@@ -289,13 +289,40 @@ class Source0TimerIRQ:
                 or h['flag_before'] > 0xFFFF): self._fail('captured source0 IRQ/task/frame ownership changed')
         self._irq_frame(h)
         b = self.machine.board
-        if (clock.handler is not None and not (suspended and self._suspended_by_source1(clock, h))
-                or b.frame_snapshot.pending is not None
-                or b.deadline_timer.pending is not None and not (kind=='deadline18'
+        child = suspended and clock.handler is not None and self._suspended_by_source1(clock, h)
+        snapshot = queued = deadline = False
+        if child:
+            from .source1_geometry import same_owner
+            from .deadline_timer import SP as DEADLINE_SP
+            from .queued_timer import SP as QUEUED_SP
+            def owned(peer, canonical_sp):
+                p = peer.pending
+                return (type(p) is dict and p.get('generation') == clock.generation
+                        and p.get('tcb') == clock.handler['tcb']
+                        and same_owner(clock, canonical_sp, p))
+            # _hardware already fully validates both counter packets, including
+            # their exact current native instruction/frame/register/lease.
+            deadline = (b.deadline_timer.pending is not None
+                        and b.deadline_timer.pending.get('origin') == 'source1'
+                        and owned(b.deadline_timer, DEADLINE_SP))
+            queued = b.queued_timer.pending is not None and owned(b.queued_timer, QUEUED_SP)
+            if b.frame_snapshot.pending is not None:
+                from .frame_snapshot import Source1FrameSnapshot, SP as SNAPSHOT_SP
+                peer = b.frame_snapshot
+                if type(peer) is not Source1FrameSnapshot or peer.machine is not self.machine:
+                    self._fail('foreign descendant frame snapshot owner')
+                try:
+                    peer.validate_state()
+                except ValueError as error:
+                    self._fail(f'invalid descendant frame snapshot: {error}')
+                snapshot = owned(peer, SNAPSHOT_SP)
+        if (clock.handler is not None and not child
+                or b.frame_snapshot.pending is not None and not snapshot
+                or b.deadline_timer.pending is not None and not (deadline or kind=='deadline18'
                     and self.machine.cpu.reg(15)==0x17630 and type(b.deadline_timer.pending) is dict
                     and b.deadline_timer.pending.get('origin')=='source0'
                     and b.deadline_timer.pending.get('sp')==self._frame_sp(0x3C2B0,h))
-                or b.queued_timer.pending is not None
+                or b.queued_timer.pending is not None and not queued
                 or b.free_counter_alarm.handler is not None):
             self._fail('overlapping IRQ or partial counter/snapshot lease is unsupported')
 

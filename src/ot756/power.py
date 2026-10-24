@@ -1,4 +1,4 @@
-"""Guarded virtual completion of the native cold-start shutdown sequence.
+"""Guarded virtual completion of the original cold and normal shutdown callers.
 
 Only original command10 -> bit1 polling -> command1 is owned. Two raw ticks
 are investigation policy, not recovered power silicon timing or readiness.
@@ -11,6 +11,8 @@ POLICY = 'ot756-native-cold-shutdown-virtual-prepare-v1'
 BASE, STATUS = 0x06000800, 0x06000804
 PREPARE_PC, STATUS_PC, OFF_PC = 0x03B4279A, 0x03B427A6, 0x03B427AE
 ENTRY_LR, POLL_LR = 0x03B48A05, 0x03BB9C01
+NORMAL_ENTRY_LR = 0x03B39E33
+ENTRY_LRS = (ENTRY_LR, NORMAL_ENTRY_LR)
 PREPARE_TICKS = 2
 CODE_START, CODE_RAW, CODE_SIZE = 0x03B42790, 0xB42790, 0x24
 
@@ -42,7 +44,7 @@ class PowerControl:
                 and any(region.base <= address and address+size <= region.base+region.size
                         and 'w' in region.permissions for region in self.machine.memory.descriptors))
 
-    def _image_code(self):
+    def _image_code(self, caller=ENTRY_LR):
         firmware = getattr(self.machine, 'firmware', None)
         if self.firmware is None:
             if firmware is None or firmware.sha256 != IMAGE_SHA256:
@@ -54,30 +56,39 @@ class PowerControl:
             self._fail('image object/identity changed')
         # Full original noreturn routine, its two hardware-address literals,
         # and the native cold-admission caller must all retain byte identity.
-        for address, offset, size in ((CODE_START, CODE_RAW, CODE_SIZE),
+        ranges = ((CODE_START, CODE_RAW, CODE_SIZE),
                                       (0x03B42820, 0xB42820, 8),
                                       (0x03B48A00, 0xB48A00, 4),
                                       (0x03BB9BB8, 0xBB9BB8, 0x4A),
-                                      (0x03BB9C2C, 0xBB9C2C, 4)):
+                                      (0x03BB9C2C, 0xBB9C2C, 4))
+        if caller == NORMAL_ENTRY_LR:
+            # Original B39D7C cleanup ends in BL B42790 at B39E2E. Its
+            # complete caller body and consumed literal words remain intact.
+            ranges += ((0x03B39D7C, 0xB39D7C, 0xB8),
+                       (0x03B39EA0, 0xB39EA0, 4), (0x03B39EAC, 0xB39EAC, 4))
+        for address, offset, size in ranges:
             if self.machine.read(address, size) != firmware.data[offset:offset+size]:
                 self._fail(f'original shutdown/caller/literal identity at {address:#x}')
 
     def _context(self, address, width, pc, lr, value=None):
         context = self.machine.context()
-        if (width != 2 or context['pc'] != pc or context['lr'] != lr
+        expected_lr = ENTRY_LRS if pc == PREPARE_PC else (lr,)
+        if (width != 2 or context['pc'] != pc or context['lr'] not in expected_lr
                 or context['state'] != 'Thumb' or context['mode'] != 0x13):
             transaction = f'{address:#010x} width={width}'
             if value is not None:
                 transaction += f' value={value:#x}'
             self._fail(f'unsupported halfword command/status context {transaction}')
-        self._image_code()
         sp = context['sp']
         if (sp & 3 or not self._ram(sp, 16)
-                or int.from_bytes(self.machine.read(sp+12, 4), 'little') != ENTRY_LR
                 or self.machine.cpu.reg(4) != 0x060028C0
                 or self.machine.cpu.reg(5) != BASE
                 or self.machine.board.configuration.get(BASE) != 0x14):
             self._fail('native shutdown frame, registers or prior initialization ownership')
+        caller = int.from_bytes(self.machine.read(sp+12, 4), 'little')
+        if caller not in ENTRY_LRS or pc == PREPARE_PC and caller != context['lr']:
+            self._fail('original shutdown caller and saved return')
+        self._image_code(caller)
         depth = self.machine.board.interrupts.depth
         if self.owner is None:
             if pc != PREPARE_PC or not 1 <= depth <= 0xFFFF:
@@ -161,12 +172,13 @@ class PowerControl:
                 or not integer(self.started_epoch, 0, min(self.epochs, self.started_ticks))
                 or self.epochs-self.started_epoch > self.elapsed_ticks-self.started_ticks):
             raise ValueError('Invalid OT756 cold power native owner')
+        caller = int.from_bytes(self.machine.read(owner['sp']+12, 4), 'little')
         try:
-            self._image_code()
+            self._image_code(caller)
         except Trap as error:
             raise ValueError('Invalid OT756 cold power original code identity') from error
         if (self.machine.board.configuration.get(BASE) != 0x14
-                or int.from_bytes(self.machine.read(owner['sp']+12, 4), 'little') != ENTRY_LR):
+                or caller not in ENTRY_LRS):
             raise ValueError('Invalid OT756 cold power saved frame/initialization')
         if self.phase == 'preparing':
             if (type(self.pending) is not dict or set(self.pending) != {'remaining_ticks'}
@@ -195,4 +207,4 @@ class PowerControl:
                     elapsed_ticks=self.elapsed_ticks, epochs=self.epochs,
                     started_ticks=self.started_ticks, prepared_ticks=self.prepared_ticks,
                     off_ticks=self.off_ticks,
-                    coverage='virtual cold shutdown completion; original native poll and off loop remain guest code')
+                    coverage='virtual cold shutdown completion and original normal caller; native poll and off loop remain guest code')

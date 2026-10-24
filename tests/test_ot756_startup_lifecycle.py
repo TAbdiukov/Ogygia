@@ -191,7 +191,12 @@ def test_external_original_cold_reset_reaches_native_power_off_not_home(firmware
     assert machine.cpu.reg(15) == 0x03B427B0 and machine.cpu.cpsr & 0x3F == 0x33
     assert machine.profile.startup_latch == 0 and not machine.profile.hold_startup_contact
     assert machine.milestones['POWER_OFF'] is True and 'STARTUP_ADMISSION' not in machine.milestones
-    assert machine.rom_library.calls >= 8 and machine.board.serial.transfer_count >= 6
+    assert machine.rom_library.calls >= 8
+    # Default board-control SPI owns these native startup wire exchanges.
+    # Its calls counter advances only on original completed-transfer cleanup.
+    assert machine.board.serial.adc.calls >= 6
+    assert machine.board.serial.transfer_count == 0
+    assert machine.board.serial.adc.phase == 'idle' and machine.board.serial.adc.pending is None
     assert machine.pending is None and not machine.flash.path.exists()
     before = live_state(machine), machine.requested_instructions, machine.quanta
     assert machine.run(100) == 'POWER_OFF'

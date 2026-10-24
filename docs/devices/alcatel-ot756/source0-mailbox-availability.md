@@ -400,7 +400,8 @@ proved descendant Source1 owner: greater native depth, the same TCB/task stack
 and root interrupted frame, its original PUSH/immediate ARM frame, and a child
 frame ending below Source0's retained PUSH. Source1's own full owner proof
 still runs. Actual Source0 inputs and ACK proofs retain the overlap fence and
-exact service context. All partial counter/snapshot leases still reject.
+exact service context. This first change retained every partial-lease fence;
+the following batch handles independently proved descendant leases.
 Policy v9, saved fields and timing stay unchanged.
 
 [Focused092](../../../artifacts/shared/ot756-port/focused-092-source0-source1-preemption.json)
@@ -415,3 +416,40 @@ lease negatives. Report SHA256 is
 `d87f10e7b3a71afb2a220d49e2d3d7a7a25b06b78918ddbdf937d30b718734c0`.
 This is controlled IRQ/archive coverage, not a completed IrDA scenario,
 settings persistence or full regression.
+
+## Descendant Source1 paired inputs keep their own leases
+
+**CONFIRMED — native218 failure:** the corrected Source1 owner survives, then
+the continuation stops after11 opportunities at original `176C0`, SP`3C21C`.
+The child Source1 handler has depth2, SP`3C23C`, and owns the pending deadline18
+LOW/HIGH pair. Its native generation, frame, controller, gate and current
+instruction pass the deadline component's independent validator. Source0's
+depth1 deadline owner is still suspended; its general partial-lease fence
+causes the new Trap. The original failure is retained in
+`hle-investigation/native218-semantic-audit/closed-descendant-deadline-blocker-proof.json`,
+SHA256 `bcabd8ff88866e801aeed99115badeb560d96b9522e40363c4677f1dab78c39f`.
+
+Passive Source0 owner validation now accepts deadline18, queued25 and frame
+snapshot partials only when their full independent native validator succeeds
+and their generation, TCB and dynamic frame geometry join the already-proved
+descendant Source1 owner. Deadline18 must explicitly have Source1 origin.
+Snapshot admission additionally checks its exact controller type/attachment
+and full pending LOW-read context. Foreign, unknown and free-alarm leases
+remain diagnostic. Actual Source0 input/ACK operations retain the original
+overlap fence. No pending pair, IRQ, queue entry, timer result or CPU state is
+created or completed by this ownership check; policy and saved fields stay
+unchanged.
+
+[Focused094](../../../artifacts/shared/ot756-port/focused-094-source0-child-leases.json)
+passes **122/0FAIL/0ERROR/0SKIP** on unchanged fingerprint
+`d960220d09100444ce520bfcebfaaf5d97f25a29175bdab3f24fa654863f72dd`.
+Its34 new cases cover original snapshot/deadline/queued paired instructions,
+active and disabled writes/readbacks, five replacement archives, conservation
+of an already-due outer deadline, five strict Source0 service refusals and15
+atomic ownership/code negatives. Helper entry and native list inputs are
+controlled; both original IRQ frames are preserved. The retained selection is
+18 Source1-preemption, seven deadline-rearm,35 nested-state and28 nested
+Source1 cases. Report SHA256 is
+`bbf1a7707b4022ec0c0bba169e8b066276b3db6193e1b4e567ae483b31471970`.
+These are scoped component/IRQ/archive checks. Neither failed native run
+establishes completed IrDA timeout, settings durability or full regression.
