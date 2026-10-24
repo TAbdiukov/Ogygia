@@ -33,6 +33,11 @@ deliver an original native timer-assisted GUI wake. Browser/custom editors,
 calls, message sending, gameplay and clean game exit remain unaccepted. The
 numeric-contact fallback is shelved.
 
+**Phone → Change language** shows concise [OT-756 instructions](language-instructions.md)
+for My Settings → More settings → Languages, including the supplied Russian
+labels. The route and save-on-leaving behavior are verified in the original
+binary; physical language changing and cold storage retention remain untested.
+
 Later native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
 This is native progress rather than gameplay acceptance.

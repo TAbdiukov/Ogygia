@@ -1,0 +1,11 @@
+{
+  "device_id": "alcatel-ot756",
+  "steps": [
+    "Main screen: Enter, then choose My Settings (Russian: Персонализац.).",
+    "Open More settings... (ПрочиеНастройки) > Languages (Языки).",
+    "Use Up/Down to choose English; from Russian, Up twice. Press Enter to mark the choice.",
+    "Backspace (C) leaves Languages and applies the checked choice. Wait for the redraw.",
+    "Display language and text input mode are separate. These instructions target the supported image."
+  ],
+  "evidence": "docs/devices/alcatel-ot756/language-instructions.md"
+}
