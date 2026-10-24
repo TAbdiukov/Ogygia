@@ -24,9 +24,17 @@ failure is preserved. Native177 closes the idle availability gap: a normal
 replacement load plus original timer-assisted GUI wake types `3`, producing
 `12003` versus control `1200`. Native178 types `A` and Cyrillic U+0416 in the
 real SMS field while its control remains blank. Both pairs preserve native
-CPU/frame/output ownership and show actual native wake delivery. Browser and
-custom editors, calls, message sending and a full regression remain
+CPU/frame/output ownership and show actual native wake delivery. Native211
+physically reaches the browser's real Enter address dialog; native205 types
+`example.invalid` after `http://` through the original editor APIs. Its equal
+5,000-opportunity control retains `http://`. The separate HTML-field queue has
+controlled coverage only. Other custom editors and message sending remain
 unaccepted; the numeric-contact fallback is shelved.
+
+The [no-SIM112 route](calls.md) reaches the native outgoing SOS screen and
+changes its Hands-Free control to Quiet through physical OK, with original
+external-processor initialization/reconfiguration and no crash. This scoped
+virtual call attempt/switch does not provide cellular connection or sound.
 
 Later native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
@@ -35,7 +43,10 @@ This is native progress rather than gameplay acceptance.
 The [performance audit](performance.md) records reduced archive scanning and
 NOR owner-validation overhead, with full state-equivalence checks separate
 from method-only timing. [Raw UARTs](uart.md) are available through Interfacing;
-native AT and [sound](sound-evidence.md) remain unsupported. Full regression remains deferred.
+native AT and [sound](sound-evidence.md) remain unsupported. The original
+Infrared RX-drain helper is now supported; focused090/091 pass130 selected
+UART/clock/timer/reset checks without skips. Explicit [virtual time allowances](virtual-time.md)
+retain normal defaults and advance devices together. Full regression remains deferred.
 
 ## Historical progress
 
@@ -140,7 +151,7 @@ continuations below describe those earlier batches.
 | M6 / G2 | PRACTICAL FIRST LEVEL ACCEPTED; M6 PARTIAL / G2 DEFERRED | Native199 reaches the original GulosTale first-level exit branch with physical Fire after position/countdown shortcuts. Original R and I execute the collision/result stores. The operator accepts this as practical first-level playability. The final capture still shows the level scene; unassisted/later-level completion, a rendered next-state screen and clean application return remain unverified. Full G2 is deferred. |
 | M7 | PARTIAL | Native198 physically marks English and leaves Languages;201 proves accepted original602F=1/6073=5 queue publications. Both packets remain in the69-record native queue and committed NOR is unchanged. Queue retirement and a separate NOR-only cold restart remain unaccepted. The proposed Zoom choice was absent from the actual Display list. See [settings evidence](settings-evidence.md). |
 | M8 | PARTIAL | Version-2 state covers pending devices, contacts and tagged LCD GRAM; native126/127/129 resume active menu/initializer checkpoints. Reset retains committed NOR and the no-admitted-source cold OFF route passes. Windowed active-state lifecycle and ordinary power-key shutdown remain unverified. |
-| M9 | PARTIAL | Local test SIM, saved native Home/menu routes, native number/SMS typing, controlled browser character queuing and raw UART endpoints. Actual browser URL typing, full telephony, hot insertion, audio, native AT, optical IrDA and physical timing remain unverified or unsupported. |
+| M9 | PARTIAL | Local test SIM, saved native Home/menu routes, native number/SMS/URL typing, controlled HTML character queuing and raw UART endpoints. URL205 inserts and renders an unsubmitted address through original APIs. The native no-SIM112 route reaches outgoing SOS and switches Hands-Free to Quiet without a crash. Native HTML-worker input, cellular connection, hot insertion, audio, native AT, optical IrDA and physical timing remain unverified or unsupported. |
 | M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
 
 ## General service availability

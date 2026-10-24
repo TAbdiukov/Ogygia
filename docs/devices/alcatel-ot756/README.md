@@ -30,13 +30,15 @@ Native177 then normally reloads an idle field and types `3` through the same
 original APIs, producing `12003` versus control `1200`. Native178 inserts
 `A` and Cyrillic U+0416 in the real SMS composer; the control stays blank.
 Both pairs complete their native calls, preserve full CPU/frame/output and
-deliver an original native timer-assisted GUI wake. Browser/custom editors,
-calls, message sending, gameplay and clean game exit remain unaccepted. The
+deliver an original native timer-assisted GUI wake. Message sending, other
+custom editors and clean game exit remain unaccepted. The
 numeric-contact fallback is shelved.
 
-The browser character-queue adapter now has controlled native UTF-8 insertion
-and ownership checks. Actual URL-field arrival, queued worker execution and
-rendering remain pending; see the [direct-typing evidence](direct-typing.md).
+Native211 reaches the real browser Enter address dialog. Native205 then types
+`example.invalid` after its original `http://` prefix through the same native
+editor APIs; the equal-budget control retains `http://`. Original insertion,
+wide encoding, cursor and redraw execute normally. The separate HTML-field
+character queue retains controlled coverage only; see [direct typing](direct-typing.md).
 
 **Phone → Change language** shows concise [OT-756 instructions](language-instructions.md)
 for My Settings → More settings → Languages, including the supplied Russian
@@ -49,6 +51,10 @@ through Console, Command line or TCP. Native driver, software-ring and both
 interrupt frame layouts have controlled instruction tests. FIFO timing is
 virtual; a native AT service and optical IrDA peer remain unverified.
 
+The [no-SIM emergency-call route](calls.md) reaches the native outgoing SOS
+screen for112 and switches its Hands-Free control to Quiet through physical
+OK without a crash. Cellular connection and audible speech remain unsupported.
+
 [Sound output](sound-evidence.md) remains unavailable. Original game MIDI scores
 and a separate processor-stream protocol are identified, but their playback,
 buffer consumption and completion contracts are not yet joined.
@@ -59,6 +65,8 @@ This is native progress rather than gameplay acceptance.
 
 The [snapshot performance audit](performance.md) verifies exact 100-opportunity
 guest-state equivalence after reducing repeated archive-reference scans.
+Explicit [virtual time allowances](virtual-time.md) support bounded timer
+investigation without changing the default profile or writing guest timers.
 These scoped checks and native milestones do not establish a full regression
 pass. Full regression remains deferred at the user's request.
 

@@ -1,17 +1,17 @@
 # OT-756 direct typing
 
-**Scoped native number and SMS text entry is accepted in continuations168,177,178.**
+**Scoped native number, SMS and browser URL-field typing is accepted.**
 The opt-in **Emulation → Direct typing** adapter follows OT-715's approach:
 committed host text calls the phone's original commit, encoded insertion,
-commit and redraw routines. Host `200` produces `1200` from the saved native
-field `1`, with genuine returns, full CPU restoration and real IRQs.
-Idle-editor availability is then exercised by177 (`1200` to `12003` versus unchanged
-control), and178 inserts `A` plus Cyrillic U+0416 in an actual SMS field versus
-a blank control. A real original timer wakes the GUI before editing on its
-own stack. Browser/custom editor ABI and complete Unicode coverage remain
-unaccepted. A guarded original browser queue adapter now has the controlled
-API validation described below; native URL arrival and rendering remain
-pending. The numeric-contact fallback is shelved.
+commit and redraw routines. Native168 types numbers,177 reopens an idle field,
+and178 types Latin/Cyrillic text in the actual SMS composer. Native211 reaches
+the real **Enter address** form, and paired205 inserts `example.invalid` after
+its native `http://` prefix while the control remains unchanged. Original
+returns, complete CPU/frame/output restoration, real IRQs and native rendering
+are observed. A real native timer wakes an idle GUI before editing on its own
+stack. HTML toolkit fields retain separate controlled validation; arbitrary
+custom fields and complete Unicode coverage remain unaccepted. The
+numeric-contact fallback is shelved.
 
 Main keyboard text uses SDL `TEXTINPUT`. Numpad digits retain the selected
 Phone/Original arrangement; arrows, OK, Backspace/C and the mouse keypad remain
@@ -391,16 +391,17 @@ Type with the main keyboard only after the field owns focus. Direct typing
 does not open an editor or force a mode. Numpad, arrows, OK and handset controls
 remain physical contacts.
 
-Accepted scope is the exercised number field and this SMS mode5 text field,
-including the Latin/Cyrillic sample. This does not establish arbitrary Unicode
-coverage, browser/custom editors, phone calls, message sending, gameplay,
-clean game exit or a fresh-boot/full-regression pass. No network or physical
-radio service is supplied by the direct-typing bridge.
+These pairs establish the exercised number field and SMS mode5 text field,
+including the Latin/Cyrillic sample. Native URL-field evidence is recorded
+separately below. They do not establish arbitrary Unicode/custom-field coverage,
+phone calls, message sending, gameplay, clean game exit or a fresh-boot/full
+regression pass. No network or physical radio service is supplied by typing.
 
-## Browser queued-character adapter: controlled validation
+## Browser HTML toolkit queue: controlled validation
 
-**CONFIRMED — binary:** OT-756's browser uses a separate UTF-8 toolkit and
-native event queue. It does not use the group5 wide-text ABI above. Original
+**CONFIRMED — binary:** browser HTML text objects use a separate UTF-8 toolkit
+and native event queue. Those objects have their own ABI; the native **Enter
+address** dialog instead uses the group5 wide editor proved below. Original
 `03EC2710` accepts event 2 and a packed UTF-8 character, returning zero when
 accepted or `FFFFFFFFh` when the bounded priority queue is full. The native
 worker dispatches that event through `03F02674`; insertion, cursor changes,
@@ -464,7 +465,7 @@ cases; the overlapping counts are not added. Full regression remains deferred.
 
 The last two paths are under the ignored OT-756 `hle-investigation/` directory.
 
-### Native URL route remains pending
+### Preserved route and initialization diagnostics
 
 Physical run181 reaches the main WAP item through the native menu. The partial
 run183 instead reaches a native service-unavailable dialog; it was interrupted
@@ -476,8 +477,11 @@ That distinction does not establish network availability.
 
 The guarded continuation189 starts from a healthy closed physical-route
 checkpoint and corrects Back-key observation. Its physical schedule completes,
-including the original Enter Address producer, but the final native screen is
-again **Service unavailable**. It ends with the recorded budget status 2 after
+including a producer labelled Enter Address by the frozen observer, but the
+final native screen is again **Service unavailable**. Subsequent original-code
+review identifies that selected index1 path as **Bookmarks**, not Enter Address;
+index3 is the real Enter Address route. The old capture and diagnostic labels
+are preserved. It ends with the recorded budget status 2 after
 16,000 ordinary opportunities, no finalization errors and no held host contacts.
 All 17 closed ZIPs validate their CRCs, 39 blob hashes each, CPU/identity metadata
 and unchanged save work. It supplies physical contacts only and does not type
@@ -489,9 +493,11 @@ The toolkit is initialized, while the distinct GUI readiness byte remains 0.
 The browser task has reached original toolkit persistent-cache initialization
 and waits in native storage/queue work; completed NOR operations increase from
 5,634 to 9,045 during 189. This is genuine activity, not a remaining-time bound or
-proof of completed initialization. Continuation197 is prepared to observe the
+proof of completed initialization. Continuation197 was prepared to observe the
 real acknowledgement/state transition and GUI readiness before another physical
-retry. It cannot supply a ready flag or successful callback.
+retry. Its later results and the distinction between early readiness and actual
+callback return are recorded below. No ready flag or successful callback is
+supplied.
 
 | Closed route / prerequisite evidence under ignored `browser-toolkit-2026-10-24/` | SHA-256 |
 | --- | --- |
@@ -499,6 +505,110 @@ retry. It cannot supply a ready flag or successful callback.
 | `closed-native189-proof.json` | `789119abb7491ae7baa5744dbe740f26c265d090e929473dede81a90b84c375e` |
 | `native-browser-init-prerequisite-proof.json` | `5888e76e04d889f5af6e0eac47a7b8d4dea86a0b597a5b2a249d3749bcb23bdc` |
 
-Until native URL arrival and a subsequent input/render continuation are assessed,
-browser URL direct typing remains **not accepted**. No profile, network result,
-GUI ownership flag, successful function return or editor buffer is fabricated.
+These earlier captures did not establish URL direct typing. The later211/205
+acceptance below is a separate result; no profile, network result, GUI ownership
+flag, successful function return or editor buffer is fabricated.
+
+
+## Native211 actual URL form and paired205 direct typing
+
+**CONFIRMED — original code and saved-state continuation:** WAP331 selection 3
+runs `D8BCD4` case 3, generic100 initializer `D8915C`, then specified346
+initializer `D89198`. Selection 1 is Bookmarks. The resulting native form is
+group 5/style 54, focused widget109/mode 5, with actual `http://` content, native
+byte count 7, character cursor 7 and capacity 245. It is a standard native wide
+editor, distinct from the HTML toolkit object described above.
+
+Native197 continues real cache/storage initialization. Native200 observes the
+original `EAh` acknowledgement, application state 6→3 and GUI readiness 1.
+Readiness is set before the enclosing GUI notification's synchronous helpers
+return. Consequently202 and207 preserve safe host diagnostic aborts while the
+old Down press/release remains in the native deferred queue. They do not
+resend that key or supply a callback result.
+
+Native211 waits for the actual source-owned `D5FBF4`/`DFDA18` callback return
+at `DF5A64`, then for the original deferred queue to empty and selection 2 to
+become real. Only then does it press Down to selection 3 and Select. Both
+contacts have original `1680h` press and `1684h` release witnesses. The original346
+initializer executes once; the field is observed together with 20,496 later
+native pixel writes. The run stops diagnostically at 4,100 opportunities with
+status 0 and no errors. All six ZIPs validate CRCs, all 44 blobs, sidecar CPU,
+identity and unchanged save work. This establishes native URL-form arrival,
+not a whole-browser or network pass.
+
+**CONFIRMED — paired native205 saved-state continuations:** both legs normally
+load that exact211 final state, with identical CPU, mapped memory, graph and
+all backing blobs. Each completes 5,000 requested ordinary opportunities.
+The explicit public `run(1, quantum=10000)` CPU allowance retains the source
+profile's quantum 1000 and 32 device ticks per ordinary epoch. The budgets and
+device epochs match; native instruction counts need not. See
+[virtual time allowances](virtual-time.md) for the separate invocation policy.
+No physical Hz, host-speed or FPS conclusion follows.
+
+The input queues `example.invalid` through the production original-editor
+adapter. Native `E62128` converts the existing ASCII prefix and appends the
+wide characters, leaving one `80` prefix followed by big-endian u16 units.
+The complete field is `http://example.invalid`, 45 bytes with cursor 22; the
+control stays `http://`, 7 bytes with cursor 7. No Go/submit key is sent.
+
+All 15 characters have native INSERT result 0 and completed full CPU, banked/CP15,
+receive-frame and output restoration. Passive original-site counters observe
+30 COMMIT, 15 INSERT and 15 REFRESH entries. The bounded observer retains 46 API
+entry rows and a prefix of actual phase returns; its per-site retention limit
+is not described as a complete 60-return trace. Independent full GUI CPU hashes
+match at 14 retained boundaries. The 15 chains consume 1,265 opportunities and
+include 40 real IRQ entries. A separate native timer producer returns ID `0F0A`
+in one opportunity; the actual GUI packet has sender `FFFE`, recipient `0062`,
+class `6000`, subtype 1/code 3 and the same ID. Native packet cleanup remains
+**NOT_OBSERVED**.
+
+Both legs end with raw BUDGET_EXHAUSTED2, no firmware trap and no finalization
+errors; the PowerShell process wrappers report outer exit 1. Their scoped typing
+criteria pass independently of that budget status. Five input and six control
+ZIPs validate all 44 blobs in each archive, CRC, sidecar CPU/profile/identity and unchanged
+save work. The final native input PNG wraps the complete address across two
+lines; the control PNG retains the prefix. Both images were inspected.
+
+The immutable runtime is revision `2b7f410f71e89ecf204af90725dc95850151e22a`,
+source/test fingerprint
+`c57feba7cb395f37178e0e1510871832eb6942f5147af2d5fa0ad93143266c1c`,
+with 84 unchanged OT-756 runtime files and native DLL
+`2e6b5884ba23a1ce7523e983a0b0f83862439319e4e5ebedefbdcd0a35e35fd0`.
+This is recorded saved-route acceptance; it does not claim a current full-suite
+pass, native HTML worker acceptance, arbitrary Unicode, a submitted address or
+network access.
+
+### Reproduction and evidence
+
+Open the phone's WAP menu and choose the actual **Enter address** item after
+native initialization completes. The recorded route first selects **My Settings
+→ More settings → WAP/GPRS → WAP access → Profile Access** through the phone's
+own controls, then returns to WAP. This is a native preference change, not a
+fabricated profile or a cold-persistence claim. A visible ready flag alone is
+not proof that all startup callbacks have returned. Let each native screen and
+queued key finish.
+
+With the actual URL field focused, enable **Emulation → Direct typing** or use
+`--host-set allow_any_input=true`, then type `example.invalid`. Ordinary handset
+controls remain physical contacts. This test leaves the address unsubmitted.
+The exact paired argument arrays are the `input` and `control` keys in ignored
+`native-url-typing-205-plan-2026-10-24/final-tool-pins.json`; both use the same
+211 final archive, sidecar, external image, 5,000-opportunity budget and 1,000-opportunity
+progress, differing only in `--typing` versus `--no-typing` and their output paths.
+Preserve the original outputs; repin a new output directory for a repeat.
+
+| Evidence under ignored `hle-investigation/`, unless noted | SHA-256 |
+| --- | --- |
+| `browser-toolkit-2026-10-24/native-wap-enter-address-route-correction.json` | `20d023fdfcd9cfedd83d384506040e1a7bafde9aad716c7f61f169d8cbdf865f` |
+| `browser-toolkit-2026-10-24/closed-browser-init-197-audit.json` | `1f52c90a099a019f8aabaf3c5a79f446bee3226960f1928da848865e73b528af` |
+| `browser-toolkit-2026-10-24/closed-browser-init-200-audit.json` | `26602c73732f679287288840e9f332ceb87f007c6d23454ee1adfe17f0cbc84d` |
+| `browser-toolkit-2026-10-24/closed-browser-202-deferred-input-proof.json` | `d57e59c19919ca8d821910b71b1780aadf0588686d27eabd98382485c4d414d0` |
+| `browser-toolkit-2026-10-24/closed-browser-207-postinit-proof.json` | `57accdd819d5fb0b5b89196995738cd944a2c93877d289020c5ac1342fa5b1a4` |
+| `browser-toolkit-2026-10-24/closed-native-url-211-proof.json` | `ad866b87c0fbafeb7b6a330c2d1d4d298ba675b8e5bb113d6b866e1d83e4ade8` |
+| `browser-toolkit-2026-10-24/closed-native-url-205-proof.json` | `1c82d5c20926552ffc83fdc9c4a1f76d327bf029dea98b8b9da365964606afad` |
+| `native205-independent-audit/closed-native-url-input-control-proof.json` | `c28660af8be114424200046861fdf9bfc1ab90cb81aac6a34e1044a3caedea48` |
+| `native-url-typing-205-plan-2026-10-24/url-case.json` | `08280b6a0e27eed8502c4f66e65c4077ec86270a55ba69a173840108f6bd7358` |
+| `native-url-typing-205-plan-2026-10-24/final-tool-pins.json` | `7c6e791ccdc974b66e6e281e80c7bf85cefff6d668cf458172e31e7c9c4a3d1a` |
+| Native211 manifest / PNG | `1b1795a69f7163cdf6dd8bc6b33a56cdf45a509362cb35f74581403f98e35564` / `dee31df848b9d6e7d2163a014ecb312441261edb078362835ee6f4e0e51cd336` |
+| Native205 input manifest / PNG | `3b7806076dcfcf30e530e765776baf77dbf3283e7f4c40a596f816827ca60eb1` / `b1645efc1e828ac6d8fdca9f77cc1295fe84533ce9aba3742943dbc5bda872df` |
+| Native205 control manifest / PNG | `ff0ad8b1bef635f7aefaac34fce7aceb490504e4cec9f2f6b648a1660bf4f899` / `dee31df848b9d6e7d2163a014ecb312441261edb078362835ee6f4e0e51cd336` |
