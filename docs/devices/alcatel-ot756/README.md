@@ -44,7 +44,8 @@ character queue retains controlled coverage only; see [direct typing](direct-typ
 for My Settings → More settings → Languages, including the supplied Russian
 labels. The route and save-on-leaving behavior are verified in the original
 binary. Native198 physically marks English and executes both original setters;
-native queue retirement and a separate NOR-only cold restart remain unaccepted.
+native225 observes both successful storage returns and queue retirements.
+A separate [NOR-only cold restart](settings-evidence.md) remains under validation.
 
 **Interfacing → UART 0 / UART 1** exposes [raw serial byte ports](uart.md)
 through Console, Command line or TCP. Native driver, software-ring and both
@@ -54,6 +55,10 @@ virtual; a native AT service and optical IrDA peer remain unverified.
 The [no-SIM emergency-call route](calls.md) reaches the native outgoing SOS
 screen for112 and switches its Hands-Free control to Quiet through physical
 OK without a crash. Cellular connection and audible speech remain unsupported.
+
+The native [Infrared control](infrared.md) enables its driver through Tools and
+books its original inactivity timer. Timeout, disable and re-enable are under
+validation; an optical peer is unsupported.
 
 [Sound output](sound-evidence.md) remains unavailable. Original game MIDI scores
 and a separate processor-stream protocol are identified, but their playback,

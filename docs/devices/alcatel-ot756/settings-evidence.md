@@ -9,7 +9,7 @@ returns, carrying record `0116`/byte `01` and record `015A`/byte `05`.
 All nine closed archives verify their CRCs, all39 blobs, CPU/sidecar and
 unchanged save work. Its result remains BUDGET_EXHAUSTED2 with no errors.
 
-Both requests remain in the final69-record native queue. The storage worker
+Both requests remain in native201's final69-record queue. The storage worker
 has not reached its consume loop; completed NOR operations remain2402 and
 committed sector bytes are unchanged. This is a native selection and accepted
 pending write, not durable settings acceptance. The independent proof is
@@ -17,6 +17,63 @@ pending write, not durable settings acceptance. The independent proof is
 SHA-256 `2ba9f7b3f12320d756ee6507a47847fef30c885b142ab086506ebdf50ef81bf3`.
 Its artifacts are under the ignored model directory. A separate NOR-only cold
 restart remains required after genuine storage retirement.
+
+## Native language writes retire in225
+
+**CONFIRMED — native saved-reset continuation225:** both original language
+requests reach the real storage worker, return storage status0 and retire
+with status0. Selector `602F=1` maps to record `0116`/payload01; its storage
+return and retirement occur at local opportunities3/18. Selector `6073=5`
+maps to record `015A`/payload05, with returns at33/50. The diagnostic stops
+after50 ordinary opportunities, status0, with no observer or finalization
+errors. It does not supply a storage result, wake a task or edit a queue.
+
+Five new NOR operations complete,18,735→18,740. Final NOR is in ARRAY mode
+with no pending operation or command phase. All ten saved sector deltas
+exactly match the final archive's committed sector bytes. The durable
+`ot756.nv` is761,052 bytes, SHA256
+`c6a33587746a135a0b1847d4ba10aa7abc52cc16f0eebb697bda1a475d504d07`.
+The closed proof is
+`hle-investigation/native225-semantic-audit/closed-native-language-retirement-proof.json`,
+SHA256 `b94ef8c2762f52e63392b52565985aa25331bcff62a01b66bf9c9bde67df830d`.
+The independent archive/CPU/NOR reread is
+`hle-investigation/native225-independent-audit/closed-native-language-retirement-independent-proof.json`,
+SHA256 `b55bcc8c0d2cd6abf6177f1eff8bdd61c0a2f4133aa29a9674d0656665c2f621`.
+Executable/test fingerprint:
+`aa12960690917d04b2835ac53a449c96d7da66cb2b64b533d93ec51b64769b48`;
+native backend SHA256:
+`2e6b5884ba23a1ce7523e983a0b0f83862439319e4e5ebedefbdcd0a35e35fd0`.
+
+Earlier continuations208/213 drain the preceding queue. In219 the worker is
+READY but native higher-priority GUI/SDK work runs first; it is not waiting
+for a fabricated hardware completion. Continuation222 gives that finite
+native GUI work more CPU allowance and reaches the first language storage
+call. Continuation225 normally loads that exact boundary. Its host observer
+rereads the real packet, queue head, saved callee frame and original caller
+arguments before retaining the already-observed outstanding call.
+
+**Virtual diagnostic policy:**225 requests256 CPU instructions while the
+native storage worker is current in SVC outside IRQ,10,000 otherwise. The
+profile remains quantum1000/32 device ticks; no physical speed or execution
+equivalence is inferred. It uses256 on46 opportunities and10,000 on4.
+These are invocation allowances, not native scheduler or guest timer changes.
+
+This passes native write retirement. M7's independent cold persistence check
+remains pending: a separate process must construct the phone from the
+original image plus completed NOR deltas alone and observe original language
+getter returns and the English native UI. No RAM/save-state archive may be
+used for that check. Full regression remains deferred.
+
+The separate187R4 attempt uses a new constructor with only the original225
+durable file, a fresh test SIM and canonical quantum1000/32-tick defaults.
+It reaches23,909 quanta/9,122,615 instruction entries/140 IRQ entries, then
+FAILS at Source1 FIRST `16E3A`, SP`3C2E8`: the captured interrupted stack
+does not meet the current TCB extent check. No language getter return has
+been observed; the stack/context-switch cause is under investigation.
+Its last healthy archive is at19,992 quanta. The failed whole-run manifest
+SHA256 is `0a32b766bbba40d84fbb34fa3b88f2eb6f5829d82f31a12e67a44e90b0a6d279`.
+An earlier public-CPU10000 attempt187R3 was safely host-stopped for cost;
+R4 adopted none of its RAM, CPU, card state or modified storage.
 
 The earlier proposed Zoom record below is absent from native186's actual
 Display list. Language is the current persistence candidate; the original
