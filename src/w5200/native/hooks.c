@@ -244,6 +244,28 @@ typedef struct request_latch_state {
     repeated_write_rule rules[16];
 } request_latch_state;
 
+/* Additive transport for caller-proved halfword mask operations. Sources and
+ * the projection into a read scalar / counter release condition belong to the
+ * board; this layer knows no device addresses, routes, clocks or CPU flags. */
+typedef struct bit_mask_rule {
+    repeated_write_rule store;
+    volatile u32 *shadow;
+    u32 operation, shift, allowed_mask, reserved;
+} bit_mask_rule;
+typedef struct bit_mask_record {
+    u32 old_mask, new_mask, pending, routes, status, release_clear_mask;
+} bit_mask_record;
+typedef struct bit_mask_state {
+    request_latch_state *latch;
+    volatile u32 *mask, *pending, *routes, *status;
+    u32 input_mask, primary_clear_bit, routed_clear_bit, live_reads;
+    volatile u32 active;
+    u32 rule_count, staged, fragment_error, staged_pc, staged_cpsr;
+    u64 staged_offset, staged_value;
+    bit_mask_rule rules[16];
+    bit_mask_record records[64];
+} bit_mask_state;
+
 typedef struct filtered_memory_read_state {
     void *callback;
     u64 begin;
@@ -1109,6 +1131,130 @@ __declspec(dllexport) void phoneemu_request_latch_write(
         state->fragment_error = 1;
     }
     phoneemu_committed_poll_write(uc, offset, width, value, state->poll);
+}
+
+__declspec(dllexport) u32 phoneemu_bit_mask_size(void) {
+    return (u32)sizeof(bit_mask_state);
+}
+__declspec(dllexport) u64 phoneemu_bit_mask_read(
+    void *uc, u64 offset, u32 width, void *context)
+{
+    bit_mask_state *state = (bit_mask_state *)context;
+    return state->live_reads
+        ? phoneemu_live_request_latch_read(uc, offset, width, state->latch)
+        : phoneemu_request_latch_read(uc, offset, width, state->latch);
+}
+
+__declspec(dllexport) void phoneemu_bit_mask_store(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    bit_mask_state *state = (bit_mask_state *)context;
+    request_latch_state *latch = state->latch;
+    committed_poll_state *commit = latch->poll;
+    scalar_repeated_state *scalar = commit->scalar;
+    repeated_counter_state *repeated = scalar->repeated;
+    counter_mmio_state *counter = repeated->counter;
+    cached_mmio_state *cached = counter->cached;
+    bit_mask_rule *rule;
+    counter_record *record;
+    bit_mask_record *details;
+    u64 offset = address-counter->base;
+    u32 pc = 0, cpsr = 0, operand = 0, source = 0, opcode = 0, index;
+    u32 old_mask, new_mask, bits, pending, routes, eligible, status, release;
+    u32 count = state->rule_count < 16 ? state->rule_count : 16;
+    if (state->staged) {
+        state->fragment_error = 1;
+        ((memory_callback)repeated->write_observer)(uc, access, address, width, value, (void *)0);
+        return;
+    }
+    if (state->active && state->mask && state->pending && state->routes && state->status
+            && counter->active && width == 2 && !(offset & 1)
+            && value >= 0 && (u64)value <= 0xffffu
+            && !latch->staged && !repeated->staged && !commit->write_pending
+            && counter->record_count < 64 && !cached->skipped) {
+        for (index = 0; index < count; ++index)
+            if (state->rules[index].store.enabled && state->rules[index].store.offset == offset) break;
+        if (index == count) {
+            phoneemu_request_latch_store(uc, access, address, width, value, latch);
+            return;
+        }
+        if (((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+            && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0) {
+        for (index = 0; index < count; ++index) {
+            rule = &state->rules[index];
+            if (!rule->store.enabled || rule->store.pc != pc || rule->store.cpsr != cpsr
+                    || rule->store.offset != offset) continue;
+            if ((rule->operation != 1 && rule->operation != 2)
+                    || (rule->shift != 0 && rule->shift != 16) || !rule->shadow
+                    || ((memory_read)counter->mem_read)(uc, pc, &opcode, rule->store.code_size) != 0
+                    || opcode != rule->store.opcode
+                    || ((register_read)cached->reg_read)(uc, (int)rule->store.address_register, &operand) != 0
+                    || (u32)((u64)operand+(u64)rule->store.addend) != address
+                    || ((register_read)cached->reg_read)(uc, (int)rule->store.source_register, &source) != 0
+                    || (source & 0xffffu) != (u32)value) break;
+            old_mask = *state->mask;
+            if (old_mask & ~rule->allowed_mask) break;
+            bits = (u32)value << rule->shift;
+            new_mask = (rule->operation == 1 ? old_mask | bits : old_mask & ~bits)
+                       & rule->allowed_mask;
+            pending = *state->pending;
+            routes = *state->routes;
+            eligible = pending & ~new_mask & state->input_mask;
+            status = eligible & ~routes;
+            release = (status ? state->primary_clear_bit : 0)
+                      | ((eligible & routes) ? state->routed_clear_bit : 0);
+            committed_poll_disarm(commit);
+            scalar_before_write(scalar);
+            for (index = 0; index < repeated->rule_count && index < 16; ++index)
+                if (offset < repeated->rules[index].offset+2 && repeated->rules[index].offset < offset+2)
+                    repeated->rules[index].enabled = 0;
+            cached->active = 0;
+            phoneemu_counter_mmio_clear_polls(counter);
+            details = &state->records[counter->record_count];
+            details->old_mask = old_mask;
+            details->new_mask = new_mask;
+            details->pending = pending;
+            details->routes = routes;
+            details->status = status;
+            details->release_clear_mask = release;
+            record = &counter->records[counter->record_count++];
+            record->offset = offset;
+            record->pc = pc;
+            record->cpsr = cpsr;
+            record->value = (u32)value;
+            record->repeat = 0x08000000u;
+            *rule->shadow = (u32)value;
+            *state->mask = new_mask;
+            *state->status = status;
+            counter->release_clear_mask = release;
+            state->staged_offset = offset;
+            state->staged_value = (u64)value;
+            state->staged_pc = pc;
+            state->staged_cpsr = cpsr;
+            state->staged = 1;
+            return;
+        }
+        }
+    }
+    phoneemu_request_latch_store(uc, access, address, width, value, latch);
+}
+
+__declspec(dllexport) void phoneemu_bit_mask_write(
+    void *uc, u64 offset, u32 width, u64 value, void *context)
+{
+    bit_mask_state *state = (bit_mask_state *)context;
+    cached_mmio_state *cached = state->latch->poll->scalar->repeated->counter->cached;
+    u32 pc = 0, cpsr = 0;
+    if (state->staged) {
+        state->staged = 0;
+        if (!state->fragment_error && offset == state->staged_offset
+                && width == 2 && value == state->staged_value
+                && ((register_read)cached->reg_read)(uc, (int)cached->pc_register, &pc) == 0
+                && ((register_read)cached->reg_read)(uc, (int)cached->cpsr_register, &cpsr) == 0
+                && pc == state->staged_pc && cpsr == state->staged_cpsr) return;
+        state->fragment_error = 1;
+    }
+    phoneemu_request_latch_write(uc, offset, width, value, state->latch);
 }
 
 /* Optional ABI1 extension. The board arms this observer only when mapped

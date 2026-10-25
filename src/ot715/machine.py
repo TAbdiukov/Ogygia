@@ -350,6 +350,8 @@ class OT715Machine(CoreMachine):
         self.mailbox_reads = MailboxReads(self, cached_bus)
         from .lcd_writes import LCDWrites
         self.lcd_writes = LCDWrites(self, lcd_mappings, cached_bus)
+        from .irq_mask_writes import IRQMaskWrites
+        self.irq_mask_writes = IRQMaskWrites(self, cached_bus)
         self.trace('bootstrap', 'image', sha256=self.firmware.sha256,
                    bytes=len(data), entry=0, mapping_confidence='STRONG INFERENCE')
 
@@ -572,6 +574,8 @@ class OT715Machine(CoreMachine):
                 mailbox_reads.after_write(address, size, value)
             if (latch := getattr(self, 'snapshot_latch', None)) is not None:
                 latch.observe_write(address, size, value)
+            if (masks := getattr(self, 'irq_mask_writes', None)) is not None:
+                masks.observe_write(address, size, value)
         return result
 
     def _run_cpu(self, instructions):
@@ -591,12 +595,16 @@ class OT715Machine(CoreMachine):
                 poll_reads.before_cpu()
             if (latch := getattr(self, 'snapshot_latch', None)) is not None:
                 latch.before_cpu()
+            if (masks := getattr(self, 'irq_mask_writes', None)) is not None:
+                masks.before_cpu()
             if (lcd_writes := getattr(self, 'lcd_writes', None)) is not None:
                 lcd_writes.before_cpu()
             self.cpu.run(instructions)
         finally:
             if (lcd_writes := getattr(self, 'lcd_writes', None)) is not None:
                 lcd_writes.finish_cpu()
+            if (masks := getattr(self, 'irq_mask_writes', None)) is not None:
+                masks.finish_cpu()
             if (latch := getattr(self, 'snapshot_latch', None)) is not None:
                 latch.finish_cpu()
             if (mailbox_reads := getattr(self, 'mailbox_reads', None)) is not None:

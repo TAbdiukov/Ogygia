@@ -109,6 +109,8 @@ class SnapshotLatch:
             kind = 'observer'
         if (lcd := getattr(self.machine, 'lcd_writes', None)) is not None:
             lcd.before_callback(kind)
+        if (masks := getattr(self.machine, 'irq_mask_writes', None)) is not None:
+            masks.before_callback(kind)
         if not self.observing:
             return
         if self.cache.counter.record_count:
@@ -136,6 +138,8 @@ class SnapshotLatch:
         # Opaque observers may change any board field. Their future native
         # permission stays revoked. Known bus callbacks can publish a fresh
         # predicate after their real, width-checked device operation finishes.
+        if (masks := getattr(self.machine, 'irq_mask_writes', None)) is not None:
+            masks.after_callback(kind)
         if self.running and kind == 'mmio' and not self.native.active:
             self._publish()
 

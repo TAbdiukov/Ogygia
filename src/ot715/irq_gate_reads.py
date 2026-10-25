@@ -133,7 +133,11 @@ class IRQGateReads:
         """
         if not self.enabled or not self.cache.pending_transactions:
             return
+        masks = getattr(self.machine, 'irq_mask_writes', None)
         rows = self.cache.drain_transactions()
+        # Decoding already identifies each mask slot. Materialize all of its
+        # side data now, before a passive event callback could reenter a CPU.
+        mask_rows = iter(masks.records(rows)) if masks is not None else iter(())
         if rows:
             devices = self.machine.devices
             for offset, pc, cpsr, value, repeat, kind in rows:
@@ -157,7 +161,11 @@ class IRQGateReads:
                         self.fast_reads += 1
                 else:
                     devices.__dict__['writes'] += 1
-                    if kind.startswith('latch_'):
+                    if kind == 'bit_mask':
+                        if masks is None:
+                            raise RuntimeError('OT715 counter history has an unauthorized IRQ mask store')
+                        known = masks.record(address, pc, cpsr, value, next(mask_rows))
+                    elif kind.startswith('latch_'):
                         known = self.machine.snapshot_latch.record(address, pc, cpsr, value, kind,
                                                                   ticks=self._time, elapsed=self._elapsed)
                     else:
@@ -172,6 +180,7 @@ class IRQGateReads:
         # eligibility. Publishing history only needs the serialized mirror;
         # recomputing all source routes on every empty flush adds host work.
         self.machine.irq.__dict__['gate_depth'] = self.cache.counter.value
+        self.machine.irq.sync_mask_source()
 
     def before_write(self):
         self.flush()

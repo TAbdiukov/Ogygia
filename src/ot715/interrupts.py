@@ -23,6 +23,9 @@ class InterruptController:
         self.source_qualifier = 0
         self._gate_counter = None
         self._status_source = None
+        self._mask_source = None
+        self._mask_revoke = None
+        self._mask_before_change = None
         self.gate_depth = 0
         self.shadow: dict[int, int] = {}
 
@@ -31,6 +34,41 @@ class InterruptController:
         return cls.BASE <= address < cls.BASE + 0x100
 
     handles = contains
+
+    @property
+    def mask(self):
+        source = getattr(self, '_mask_source', None)
+        return source.value if source is not None else self.__dict__['mask']
+
+    @mask.setter
+    def mask(self, value):
+        before_change = getattr(self, '_mask_before_change', None)
+        if before_change is not None:
+            before_change()
+        self.__dict__['mask'] = value
+        source = getattr(self, '_mask_source', None)
+        if source is None:
+            return
+        if type(value) is int and 0 <= value <= self.SOURCE_MASK:
+            source.value = value
+        else:
+            # Python diagnostics may deliberately inject values outside the
+            # physical register. Preserve their original unbounded semantics.
+            revoke = self._mask_revoke
+            if revoke is not None:
+                revoke()
+            self._mask_source = None
+
+    def bind_mask_source(self, source, *, revoke=None, before_change=None, restored=False):
+        """Attach host transport to the existing guest register, never its policy."""
+        value = self.__dict__['mask'] if restored else self.mask
+        self._mask_source, self._mask_revoke = source, revoke
+        self._mask_before_change = None
+        self.mask = value
+        self._mask_before_change = before_change
+
+    def sync_mask_source(self):
+        self.__dict__['mask'] = self.mask
 
     @property
     def gate_depth(self):
@@ -53,6 +91,9 @@ class InterruptController:
         self.sync_gate_counter()
 
     def sync_gate_counter(self):
+        before_change = getattr(self, '_mask_before_change', None)
+        if before_change is not None:
+            before_change()
         counter = self._gate_counter
         source = self._status_source
         if counter is not None or source is not None:
@@ -83,6 +124,8 @@ class InterruptController:
     def raise_irq(self, source: int):
         bit = self._source(source)
         if not self.pending & bit:
+            if self._mask_before_change is not None:
+                self._mask_before_change()
             self.pending |= bit
             self.sync_gate_counter()
             self._event("pending_set", source=source)
@@ -90,6 +133,8 @@ class InterruptController:
     def clear_irq(self, source: int):
         bit = self._source(source)
         if self.pending & bit:
+            if self._mask_before_change is not None:
+                self._mask_before_change()
             self.pending &= ~bit
             self.sync_gate_counter()
             self._event("pending_clear", source=source)
@@ -153,6 +198,8 @@ class InterruptController:
         return (value >> shift) & ((1 << (width * 8)) - 1)
 
     def write(self, address: int, width: int, value: int):
+        if self._mask_before_change is not None:
+            self._mask_before_change()
         aligned, shift = self._access(address, width)
         if not self.contains(address):
             raise Trap(f"OT715 IRQ write outside controller {address:#010x}")

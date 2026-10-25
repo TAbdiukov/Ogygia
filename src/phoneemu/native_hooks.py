@@ -247,6 +247,30 @@ class _RequestLatchState(ctypes.Structure):
                 ('rules', _RepeatedWriteRule * 16)]
 
 
+class _BitMaskRule(ctypes.Structure):
+    _fields_ = [('store', _RepeatedWriteRule), ('shadow', ctypes.c_void_p),
+                ('operation', ctypes.c_uint32), ('shift', ctypes.c_uint32),
+                ('allowed_mask', ctypes.c_uint32), ('reserved', ctypes.c_uint32)]
+
+
+class _BitMaskRecord(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_uint32) for name in (
+        'old_mask', 'new_mask', 'pending', 'routes', 'status', 'release_clear_mask')]
+
+
+class _BitMaskState(ctypes.Structure):
+    _fields_ = [('latch', ctypes.c_void_p), ('mask', ctypes.c_void_p),
+                ('pending', ctypes.c_void_p), ('routes', ctypes.c_void_p),
+                ('status', ctypes.c_void_p), ('input_mask', ctypes.c_uint32),
+                ('primary_clear_bit', ctypes.c_uint32), ('routed_clear_bit', ctypes.c_uint32),
+                ('live_reads', ctypes.c_uint32), ('active', ctypes.c_uint32),
+                ('rule_count', ctypes.c_uint32), ('staged', ctypes.c_uint32),
+                ('fragment_error', ctypes.c_uint32), ('staged_pc', ctypes.c_uint32),
+                ('staged_cpsr', ctypes.c_uint32), ('staged_offset', ctypes.c_uint64),
+                ('staged_value', ctypes.c_uint64), ('rules', _BitMaskRule * 16),
+                ('records', _BitMaskRecord * 64)]
+
+
 class _FilteredMemoryReadState(ctypes.Structure):
     _fields_ = [("callback", ctypes.c_void_p), ("begin", ctypes.c_uint64),
                 ("end", ctypes.c_uint64), ("width_mask", ctypes.c_uint32),
@@ -498,6 +522,22 @@ def _load_library():
         library.phoneemu_request_latch_store.argtypes = [ctypes.c_void_p, ctypes.c_int,
             ctypes.c_uint64, ctypes.c_int, ctypes.c_int64, ctypes.c_void_p]
         library.phoneemu_request_latch_store.restype = None
+    mask_exports = ('phoneemu_bit_mask_size', 'phoneemu_bit_mask_read',
+                    'phoneemu_bit_mask_write', 'phoneemu_bit_mask_store')
+    if all(hasattr(library, name) for name in mask_exports):
+        library.phoneemu_bit_mask_size.argtypes = []
+        library.phoneemu_bit_mask_size.restype = ctypes.c_uint32
+        if library.phoneemu_bit_mask_size() != ctypes.sizeof(_BitMaskState):
+            raise ValueError('native bit-mask layout differs; rebuild the helper')
+        library.phoneemu_bit_mask_read.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+                                                   ctypes.c_uint32, ctypes.c_void_p]
+        library.phoneemu_bit_mask_read.restype = ctypes.c_uint64
+        library.phoneemu_bit_mask_write.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+            ctypes.c_uint32, ctypes.c_uint64, ctypes.c_void_p]
+        library.phoneemu_bit_mask_write.restype = None
+        library.phoneemu_bit_mask_store.argtypes = [ctypes.c_void_p, ctypes.c_int,
+            ctypes.c_uint64, ctypes.c_int, ctypes.c_int64, ctypes.c_void_p]
+        library.phoneemu_bit_mask_store.restype = None
     if (hasattr(library, 'phoneemu_filtered_memory_read_size')
             and hasattr(library, 'phoneemu_filtered_memory_read')):
         library.phoneemu_filtered_memory_read_size.argtypes = []
@@ -1335,7 +1375,7 @@ class CounterMMIORead(CachedMMIORead):
         # same ordered ring, preserving read/write chronology at each drain.
         state = self.counter
         rows = [(offset, pc, cpsr, value,
-                 0 if repeat & 0x20000000 else repeat & 0x0FFFFFFF)
+                 0 if repeat & 0x28000000 else repeat & 0x0FFFFFFF)
                 for offset, pc, cpsr, value, repeat in self._record_values()]
         state.record_count = 0
         return rows
@@ -1349,9 +1389,10 @@ class CounterMMIORead(CachedMMIORead):
         """
         state = self.counter
         rows = [(offset, pc, cpsr, value,
-                 0 if repeat & 0x20000000 else repeat & 0x0FFFFFFF,
+                 0 if repeat & 0x28000000 else repeat & 0x0FFFFFFF,
                  'scalar' if repeat & 0x80000000 else
                  'poll' if repeat & 0x40000000 else
+                 'bit_mask' if repeat & 0x08000000 else
                  'latch_request' if repeat & 0x20000000 and value else
                  'latch_abort' if repeat & 0x10000000 else
                  'latch_release' if repeat & 0x20000000 else
@@ -1417,8 +1458,14 @@ class RepeatedCounterMMIO(CounterMMIORead):
                                        values=ctypes.addressof(self.latch_values))
         self.request_latches_available = False
         self._request_latch_owner = None
+        self.bit_masks = _BitMaskState(latch=ctypes.addressof(self.latch))
+        self.bit_mask_stores_available = False
+        self._bit_mask_owner = None
 
     def _check_fragment_error(self):
+        if self.bit_masks.fragment_error:
+            self.bit_masks.fragment_error = self.bit_masks.staged = 0
+            raise RuntimeError('Bit-mask store has an unmatched architectural transaction')
         if self.latch.fragment_error:
             self.latch.fragment_error = self.latch.staged = 0
             raise RuntimeError('Request-latch store has an unmatched architectural transaction')
@@ -1445,7 +1492,9 @@ class RepeatedCounterMMIO(CounterMMIORead):
                                          engine, access, address, width, value, None)
         self._store_callback = guarded
         self.repeated.write_observer = ctypes.cast(guarded, ctypes.c_void_p)
-        function, context = ((self._helper.library.phoneemu_request_latch_store,
+        function, context = ((self._helper.library.phoneemu_bit_mask_store,
+                              ctypes.byref(self.bit_masks)) if self.bit_mask_stores_available else
+                             (self._helper.library.phoneemu_request_latch_store,
                               ctypes.byref(self.latch)) if self.request_latches_available else
                              (self._helper.library.phoneemu_committed_poll_store,
                               ctypes.byref(self.poll)) if self.committed_polls_available else
@@ -1601,7 +1650,7 @@ class RepeatedCounterMMIO(CounterMMIORead):
 
     @property
     def pending_reads(self):
-        return sum(bool(row.repeat) and not row.repeat & 0x20000000
+        return sum(bool(row.repeat) and not row.repeat & 0x28000000
                    for row in self.counter.records[:self.counter.record_count])
 
     def begin_counter(self):
@@ -1617,9 +1666,12 @@ class RepeatedCounterMMIO(CounterMMIORead):
         # until the already observed store reaches its mapped fragment.
         self.poll.write_pending = 0
         self.latch.active = self.latch.allow_wait = 0
+        self.bit_masks.active = 0
         super().end_counter()
         if self.latch.staged:
             raise RuntimeError('Request-latch store did not consume its architectural transaction')
+        if self.bit_masks.staged:
+            raise RuntimeError('Bit-mask store did not consume its architectural transaction')
         if self.repeated.staged:
             raise RuntimeError('Repeated MMIO store did not consume its architectural transaction')
 
@@ -1962,6 +2014,166 @@ class NativeRequestLatch:
     def close(self):
         self.end()
         self._state.rule_count = 0
+
+
+class NativeBitMaskStores:
+    """Board-proved AND-clear / OR-set stores with immediate shared scalars.
+
+    Records use the existing counter journal. The board reads ``records()``
+    before draining that journal and publishes its captured event state before
+    observers. Python callbacks must revoke permission and revalidate owners.
+    """
+    OR_SET, AND_CLEAR = 1, 2
+
+    def __init__(self, helper, cache):
+        self.helper, self.cache = helper, cache
+        self._state = cache.bit_masks
+        self._sources = None
+        self._shadows = {}
+        cache._bit_mask_owner = self
+
+    @property
+    def active(self):
+        return bool(self._state.active)
+
+    def publish(self, *, mask, pending, routes, status, input_mask,
+                primary_clear_bit, routed_clear_bit):
+        sources = (mask, pending, routes, status)
+        if (any(type(source) is not ctypes.c_uint32 for source in sources)
+                or len({ctypes.addressof(source) for source in sources}) != len(sources)
+                or any(ctypes.addressof(source) == ctypes.addressof(shadow)
+                       for source in sources for shadow in self._shadows.values())
+                or any(type(value) is not int or not 0 <= value <= 0xFFFFFFFF
+                       for value in (input_mask, primary_clear_bit, routed_clear_bit))):
+            raise ValueError('Bit-mask stores require distinct live uint32 sources and bounded projection masks')
+        if self.cache.closed:
+            raise RuntimeError('Cannot publish closed bit-mask stores')
+        state = self._state
+        if state.staged:
+            raise RuntimeError('Cannot replace bit-mask sources during an architectural transaction')
+        self._sources = sources
+        state.mask, state.pending, state.routes, state.status = (
+            ctypes.addressof(source) for source in sources)
+        state.input_mask = input_mask
+        state.primary_clear_bit, state.routed_clear_bit = primary_clear_bit, routed_clear_bit
+        state.active = int(bool(self.cache.counter.active))
+
+    def revoke(self):
+        """Revoke future stores; preserve an already accepted mapped fragment."""
+        self._state.active = 0
+
+    def end(self):
+        self.revoke()
+        if self._state.staged or self._state.fragment_error:
+            raise RuntimeError('Bit-mask store has an unfinished architectural transaction')
+
+    def records(self, decodedrows=None):
+        """Materialize original mask details from the single ordered journal.
+
+        Each tuple is offset, PC, CPSR, original low halfword, old mask, new
+        mask, pending input, routes input, projected status, release condition.
+        The details are captured at the original store, never reconstructed
+        from a later value of the shared sources. An internal caller may pass
+        the already decoded transaction rows immediately after draining: the
+        fixed slots remain unchanged until the next guest execution. Capture
+        all details before invoking any observer or allowing that execution.
+        """
+        counter = self.cache.counter
+        result = []
+        if decodedrows is not None:
+            if type(decodedrows) not in (list, tuple) or len(decodedrows) > len(counter.records):
+                raise ValueError('Bit-mask details require the bounded decoded transaction rows')
+            indexes = []
+            for index, row in enumerate(decodedrows):
+                if (type(row) is not tuple or len(row) != 6 or type(row[5]) is not str
+                        or row[5] not in ('scalar', 'poll', 'bit_mask', 'latch_request',
+                                          'latch_abort', 'latch_release', 'counter', 'write')):
+                    raise ValueError('Bit-mask details require decoded six-field transactions')
+                if row[5] != 'bit_mask':
+                    continue
+                if (any(type(value) is not int for value in row[:5])
+                        or row[4] != 0 or not 0 <= row[0] < self.cache.size or row[0] % 2
+                        or not 0 <= row[1] <= 0xFFFFFFFF or not 0 <= row[2] <= 0xFFFFFFFF
+                        or not 0 <= row[3] <= 0xFFFF):
+                    raise ValueError('Bit-mask details require a bounded original halfword transaction')
+                native = counter.records[index]
+                if (native.repeat != 0x08000000
+                        or (native.offset, native.pc, native.cpsr, native.value) != row[:4]):
+                    raise ValueError('Decoded bit-mask transaction no longer owns its native journal slot')
+                indexes.append(index)
+        else:
+            indexes = range(min(counter.record_count, len(counter.records)))
+        for index in indexes:
+            row = counter.records[index]
+            if row.repeat == 0x08000000:
+                details = self._state.records[index]
+                result.append((row.offset, row.pc, row.cpsr, row.value,
+                    details.old_mask, details.new_mask, details.pending,
+                    details.routes, details.status, details.release_clear_mask))
+        return result
+
+    def learn_store(self, *, offset, pc, cpsr, code, address_register,
+                    address_addend, source_register, operation, shift,
+                    allowed_mask, shadow):
+        if (type(offset) is not int or offset < 0 or offset % 2 or offset+2 > self.cache.size
+                or type(pc) is not int or not 0 <= pc <= 0xFFFFFFFF
+                or type(cpsr) is not int or not 0 <= cpsr <= 0xFFFFFFFF
+                or type(code) is not bytes or len(code) != (2 if cpsr & 32 else 4)
+                or pc % len(code) or address_register not in _ARM_ADDRESS_REGISTERS
+                or source_register not in _ARM_ADDRESS_REGISTERS
+                or address_register == UC_ARM_REG_PC or source_register == UC_ARM_REG_PC
+                or type(address_addend) is not int or not 0 <= address_addend <= 255
+                or type(operation) is not int or operation not in (self.OR_SET, self.AND_CLEAR)
+                or type(shift) is not int or shift not in (0, 16)
+                or type(allowed_mask) is not int or not 0 <= allowed_mask <= 0xFFFFFFFF
+                or type(shadow) is not ctypes.c_uint32):
+            raise ValueError('Bit-mask stores require an original bounded halfword store')
+        if self._sources is not None and any(ctypes.addressof(shadow) == ctypes.addressof(source)
+                                             for source in self._sources):
+            raise ValueError('Bit-mask shadow must not alias a projection source')
+        opcode = int.from_bytes(code, 'little')
+        if cpsr & 32:
+            valid = opcode & 0xF800 == 0x8000
+            rn, rd = (opcode >> 3) & 7, opcode & 7
+            displacement = ((opcode >> 6) & 31)*2
+        else:
+            # Conditional stores are admitted only in the exact flags context
+            # in which that original instruction actually performed a write.
+            valid = opcode & 0x0FF000F0 == 0x01C000B0 and opcode >> 28 != 15
+            rn, rd = (opcode >> 16) & 15, (opcode >> 12) & 15
+            displacement = ((opcode >> 4) & 0xF0) | (opcode & 15)
+            n, z, c, v = (bool(cpsr & (1 << bit)) for bit in (31, 30, 29, 28))
+            condition = opcode >> 28
+            taken = (z, not z, c, not c, n, not n, v, not v,
+                     c and not z, not c or z, n == v, n != v,
+                     not z and n == v, z or n != v, True, False)[condition]
+            valid = valid and rn != 15 and rd != 15 and taken
+        registers = ([getattr(arm_const, f'UC_ARM_REG_R{n}') for n in range(13)]
+                     + [arm_const.UC_ARM_REG_SP, arm_const.UC_ARM_REG_LR, UC_ARM_REG_PC])
+        if (not valid or registers[rn] != address_register or registers[rd] != source_register
+                or displacement != address_addend):
+            raise ValueError('Bit-mask instruction does not prove its executed store operands')
+        state = self._state
+        index = next((i for i in range(state.rule_count)
+            if state.rules[i].store.offset == offset and state.rules[i].store.pc == pc
+            and state.rules[i].store.cpsr == cpsr), None)
+        if index is None:
+            if state.rule_count == len(state.rules):
+                return False
+            index = state.rule_count
+            state.rule_count += 1
+        state.rules[index] = _BitMaskRule(_RepeatedWriteRule(offset, address_addend, 0,
+            pc, cpsr, opcode, len(code), address_register, source_register, 1, 0),
+            ctypes.addressof(shadow), operation, shift, allowed_mask, 0)
+        self._shadows[index] = shadow
+        return True
+
+    def close(self):
+        self.end()
+        self._state.rule_count = 0
+        self._state.mask = self._state.pending = self._state.routes = self._state.status = None
+        self._sources = None
+        self._shadows.clear()
 
 
 class NativeHooks:
@@ -2368,6 +2580,19 @@ class NativeHooks:
             return None
         return NativeRequestLatch(self, cache, request_offset, status_offset)
 
+    @property
+    def bit_mask_stores_available(self):
+        return self.request_latch_available and all(hasattr(self.library, name) for name in (
+            'phoneemu_bit_mask_size', 'phoneemu_bit_mask_read',
+            'phoneemu_bit_mask_write', 'phoneemu_bit_mask_store'))
+
+    def bit_mask_stores(self, cache):
+        if (not self.bit_mask_stores_available or not isinstance(cache, RepeatedCounterMMIO)
+                or not cache.bit_mask_stores_available or cache._bit_mask_owner is not None
+                or cache.closed or self._callback_barrier_uc is not cache.uc):
+            return None
+        return NativeBitMaskStores(self, cache)
+
     def map_repeated_counter_mmio(self, uc, base, size, read_callback, write_callback):
         """Separate opt-in mapper; an older DLL retains the ordinary counter path."""
         return self.map_counter_mmio(uc, base, size, read_callback, write_callback,
@@ -2417,11 +2642,14 @@ class NativeHooks:
         live_scalar_reads = scalar_reads and self.live_scalar_reads_available
         committed_polls = scalar_reads and self.committed_poll_available
         request_latches = committed_polls and self.request_latch_available
+        bit_mask_stores = request_latches and self.bit_mask_stores_available
         if _repeat_writes:
             cache.scalar_reads_available = scalar_reads
             cache.live_scalar_reads_available = live_scalar_reads
             cache.committed_polls_available = committed_polls
             cache.request_latches_available = request_latches
+            cache.bit_mask_stores_available = bit_mask_stores
+            cache.bit_masks.live_reads = int(live_scalar_reads)
         read_function, write_function, context = (
             (self.library.phoneemu_request_latch_read,
              self.library.phoneemu_request_latch_write, ctypes.byref(cache.latch))
@@ -2437,6 +2665,9 @@ class NativeHooks:
             read_function = (self.library.phoneemu_live_request_latch_read if request_latches else
                              self.library.phoneemu_live_committed_poll_read if committed_polls else
                              self.library.phoneemu_live_scalar_repeated_read)
+        if bit_mask_stores:
+            read_function, write_function, context = (self.library.phoneemu_bit_mask_read,
+                self.library.phoneemu_bit_mask_write, ctypes.byref(cache.bit_masks))
         error = binding.uclib.uc_mmio_map(uc._uch, base, size,
                                         read_function, context, write_function, context)
         if error:

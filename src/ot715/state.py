@@ -52,10 +52,11 @@ EXCLUDED = {'NorFlash': ('initial', '_baseline', 'read_only', 'on_bus_change'),
                              'irq_gate_reads', '_input_trace', 'sound_diagnostics', 'nor_poll_wait',
                              'at_interfaces', 'host_sound_cancel', 'text_input',
                              'repeat_writes', 'native_repeat_writes', 'dsp_read_cache', 'snapshot_latch',
-                             'mailbox_reads', 'lcd_writes',
+                             'mailbox_reads', 'lcd_writes', 'irq_mask_writes',
                              '_native_transaction_state', '_native_transaction_devices'),
             'Devices': ('_gate_reads', '_repeat_writes', 'trace_mmio', '_position_supported'),
-            'InterruptController': ('_gate_counter', '_status_source'),
+            'InterruptController': ('_gate_counter', '_status_source', '_mask_source', '_mask_revoke',
+                                    '_mask_before_change'),
             'DspControl': ('_frame_latch', '_frame_latch_revoke'),
             'FrameTimer': ('command_ready',),
             'OT715Display': ('_gui_pointer_dirty', '_gui_pointer_generation',
@@ -316,6 +317,7 @@ def after_load(machine):
     # The graph restores the integer mirror directly. Seed it into the fresh
     # native scalar before changing bindings: detaching the constructor's zero
     # scalar first would overwrite a saved nonzero IRQ nesting depth.
+    machine.irq_mask_writes.rebind(restored=True)
     if machine.irq_gate_reads is not None:
         machine.irq_gate_reads.rebind(enabled=machine.native_poll_cache_enabled)
     machine.dsp_read_cache.rebind()
@@ -402,6 +404,7 @@ def after_load(machine):
 
 def dispose(machine):
     if getattr(machine, 'lcd_writes', None) is not None: machine.lcd_writes.close()
+    if getattr(machine, 'irq_mask_writes', None) is not None: machine.irq_mask_writes.close()
     if hasattr(machine, 'text_input'): machine.text_input.close()
     interfaces = getattr(machine, 'at_interfaces', None)
     if interfaces is not None:
