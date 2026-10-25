@@ -145,8 +145,8 @@ The window uses the Windows display backend and normal frame dumps. Other test
 and build jobs were stopped during this serial batch; no unrelated user process
 was stopped, and no priority, affinity, power, timing or buffering change was
 made. Host snapshots before/after each capture show 17.6–73.9% processor use,
-118.3–169.0% processor performance relative to nominal, and zero queued processors
-at those observation points. These are bracket snapshots, not continuous host
+118.3–169.0% processor performance relative to nominal, and a processor queue
+length of zero at those observation points. These are bracket snapshots, not continuous host
 monitoring. Host activity and clock variation prevent treating the small Cow
 ABBA timing difference as a robust whole-phone speedup. They also prevent
 attributing historical slow captures solely to emulator code or host workload.
