@@ -38,7 +38,9 @@ def test_machine_delivers_highest_priority_cpu_eligible_interrupt(cpsr, expected
     # machine now owns a text adapter, disabled here without guest injection.
     machine.text_input = SimpleNamespace(maybe_start=lambda: None, active=False)
     machine.poll_reads = SimpleNamespace(flush=lambda: None,
-                                         begin_slice=lambda **kwargs: None)
+                                         begin_slice=lambda **kwargs: None,
+                                         before_cpu=lambda: None,
+                                         finish_cpu=lambda: None)
     machine.nor_poll_wait = SimpleNamespace(begin_slice=lambda **kwargs: None,
                                             flush=lambda: None)
     machine.time = 0
