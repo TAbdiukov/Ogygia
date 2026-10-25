@@ -30,7 +30,8 @@ measurement or a calibrated speedup under arbitrary host workload.
 The new 23 filtered-trace cases cover thresholds, ordering, counters, file output,
 method/subclass/injected-state fallbacks, old companions and the absence of
 Python trace calls on the canonical filtered path. They pass with the matching
-compiled companion. Evidence, generated libraries and recordings remain ignored
+compiled companion; all 37 observer/loader/filtered-trace checks pass with zero
+skips on the normal helper. Evidence, generated libraries and recordings remain ignored
 under `artifacts/devices/alcatel-ot715/review-20261026/`.
 
 ## Passive GUI RAM observation
@@ -85,6 +86,21 @@ for schema readers and explicitly records `cprofile_original_callbacks`.
 Profiled reports remain attribution-only and cannot pass realtime validation.
 
 All **19 measurement-tool tests pass with zero skips**. A separate full Cow
-attribution run retains active native LCD/IRQ/snapshot paths and all 126 exact
-frames with natural EOF and no audio errors. It deliberately reports
+attribution run on the frozen `46bcfac` reference retains active native
+LCD/IRQ/snapshot paths and all 126 exact frames with natural EOF and no audio
+errors. It deliberately reports
 `validation_passed=false`; its timings do not establish realtime capacity.
+
+## Build validation
+
+The reviewed source builds both native helpers with the existing Zig 0.14.1
+compiler. The final RAM-counter/native-helper/callback selection passes
+**78 tests with zero skips**, including all 60 RAM-counter cases and the external
+LG firmware callback check. This is separate from the OT selections above;
+there was no full-suite regression run.
+
+The release package compiles successfully, and both staged and installed
+`--runtime-self-test` checks pass. Installation preserves unrelated user files.
+The generated manifest is `build/package-staging/latest-release.json` and the
+build log is retained beneath the ignored review directory. Package self-tests
+do not establish native menu playback or realtime continuity.
