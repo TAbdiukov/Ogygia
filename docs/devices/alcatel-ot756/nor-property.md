@@ -9,6 +9,12 @@ its PUSH, prefix08 store, memcpy and POP/return1. The HLE itself writes only
 `[SP,SP+8)`, returns16 and preserves other registers/flags. The unused eight-byte
 query tail and physical chip identity remain UNKNOWN.
 
+The ordinary launch default now uses a
+[synthetic packed equipment identity](equipment-identity.md) that the original
+getter formats as fifteen decimal digits. Explicit eight-byte profiles and
+historical archives retain their selected inputs; this endpoint's general
+copy/ownership contract is unchanged.
+
 Ordinary callers no longer require a particular task, TCB, R10, stack address,
 ancestor chain, R6 value or gate depth. Material R4 can be an unaligned heap or
 stack buffer. Admission retains image/original-entry/wrapper identity,

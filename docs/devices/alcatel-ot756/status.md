@@ -4,6 +4,10 @@ Current launch defaults detect the exact supported image and use the validated
 HLE profile without a configuration file. SIM remains opt-in through `--sim`;
 windowed work is unlimited unless explicitly bounded. See
 [launch defaults](launch-defaults.md) for overrides and headless limits.
+The [synthetic equipment identity](equipment-identity.md) now has corrected
+packed digits, verified through the original formatter and checksum. This
+default change has controlled native-consumer coverage; historical Home runs
+and loaded old profiles retain their recorded identity inputs.
 
 **[M4 native Home acceptance passes](home-acceptance.md)** on recorded tree
 `2d19f3d8...`: uninterrupted fresh144 executes original reset, Home's normal

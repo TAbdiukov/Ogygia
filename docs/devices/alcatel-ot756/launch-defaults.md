@@ -1,8 +1,10 @@
 # OT-756 ordinary launch defaults
 
 The supported original image is recognized automatically. Ordinary launch
-uses the same virtual startup inputs as native144's reset-to-Home run; no
-separate JSON profile is needed. The exact supported image remains external.
+uses native144's reset-to-Home startup inputs with the
+[corrected synthetic equipment identity](equipment-identity.md); no separate
+JSON profile is needed. The identity change has controlled native-consumer
+validation, not another complete Home run. The supported image remains external.
 
 ```powershell
 .\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE
@@ -39,7 +41,9 @@ remains BUDGET_EXHAUSTED even if Home is visible.
 `load_runtime_profile` supplies the Home-tested reset/remap and memory HLE,
 startup contact/latch and native admission release, periodic clock, essential
 property/mailbox/external-port inputs and full battery. Their canonical profile
-SHA-256 is `1dd10c20b9323c720d5ba0acbc662aa107f829994c1c76bb1c6f5192c949c7c2`.
+SHA-256 is `9b266d6bbf2b24ac005a639b7525b888a2d060183888d57cd97de5d8532988d1`.
+The preceding Home profile retains its historical hash
+`1dd10c20b9323c720d5ba0acbc662aa107f829994c1c76bb1c6f5192c949c7c2`.
 The 32 raw ticks per opportunity are virtual timing policy, not physical MHz.
 See [Home acceptance](home-acceptance.md) and [battery](battery.md) for the
 underlying evidence and physical limits.

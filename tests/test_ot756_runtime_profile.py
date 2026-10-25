@@ -6,7 +6,8 @@ import pytest
 from ot756.profile import OT756Profile, RUNTIME_DEFAULTS, load_profile, load_runtime_profile
 
 
-# Complete native144/147 startup inputs. SIM presence is not a profile field.
+# Native144/147 startup inputs, with corrected synthetic packed identity.
+# SIM presence is not a profile field.
 EXPECTED = {
     'machine': 'alcatel-ot756', 'quantum': 1000,
     'virtual_reset_remap': True, 'rom_library_hle': True,
@@ -14,7 +15,7 @@ EXPECTED = {
     'startup_latch': 16, 'reset_cause': 1, 'counter_ticks_per_opportunity': 32,
     'virtual_startup_sample': True, 'virtual_periodic_clock': True,
     'virtual_property_word': 2564, 'virtual_property_pair': 270472716,
-    'virtual_nor_property': '0900170810131b0f', 'virtual_task_query_status': 0,
+    'virtual_nor_property': '9a09570600000071', 'virtual_task_query_status': 0,
     'virtual_dsp_mailbox': True, 'virtual_external_port': True,
     'virtual_full_battery': True,
 }

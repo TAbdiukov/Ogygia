@@ -117,7 +117,7 @@ RUNTIME_DEFAULTS = MappingProxyType({
     'virtual_periodic_clock': True,
     'virtual_property_word': 0x0A04,
     'virtual_property_pair': 270472716,
-    'virtual_nor_property': '0900170810131b0f',
+    'virtual_nor_property': '9a09570600000071',
     'virtual_task_query_status': 0,
     'virtual_dsp_mailbox': True,
     'virtual_external_port': True,
