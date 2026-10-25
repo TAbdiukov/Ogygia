@@ -1,0 +1,53 @@
+{
+  "schema": "ot756-native-midi-check-summary-v1",
+  "date": "2026-10-26",
+  "image_sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+  "code_revision": "51add82c053e074b8c57f2aff7075199065090c3",
+  "code_fingerprint": "6e96f0cb3b5d6aeed8bef3f834f9032f29fdaa1baf41815254edee60f4946b24",
+  "native338": {
+    "outcome": "BUDGET_EXHAUSTED",
+    "original_report_status": "FAIL",
+    "diagnostic": "TimeoutError: Bounded native call did not return: file_open",
+    "guest_trap_observed": false,
+    "playback": "NOT_REACHED",
+    "opportunities": 9427,
+    "receive_wait": 6427,
+    "file_open": 3000,
+    "file_open_limit": 3000,
+    "final_cpu": {
+      "pc": "0x0003C75C",
+      "svc_sp": "0x0314DC98",
+      "r10": "0x0314DB38",
+      "cpsr": "0x40000033",
+      "current_tcb": null
+    },
+    "final_work": {
+      "quanta": 221248,
+      "requested_instructions": 248256000,
+      "instruction_entries": 94636784,
+      "irq_entries": 8054,
+      "board_ticks": 7079936,
+      "board_epoch": 221248,
+      "free_counter": 7079936,
+      "flash_elapsed_ticks": 7079936,
+      "serial_elapsed_ticks": 7079936,
+      "serial_epoch": 221248,
+      "source1_frames": 6304,
+      "source1_generation": 6304
+    },
+    "active_call": true,
+    "final_snapshot": "SKIP_ACTIVE_NATIVE_CALL",
+    "report_sha256": "1bd41f2abc113b6fb5fdc0301dd77338fd67d3fedceef97924fe1eca7af7eae3"
+  },
+  "native340": "NOT_RUN_CANCELLED_BY_USER",
+  "prior294R4": "PASS: original native reader bytes matched three WAVE files; diagnostic IRQ-tail allowance only, not phone-player playback or production NativeAT widening",
+  "ignored_evidence": [
+    "artifacts/devices/alcatel-ot756/native-controlled-player-338/run-manifest.json",
+    "artifacts/devices/alcatel-ot756/hle-investigation/native-controlled-player-338-plan-2026-10-26/final-pins.json",
+    "artifacts/devices/alcatel-ot756/hle-investigation/native-controlled-player-340-plan-2026-10-26/final-pins.json",
+    "artifacts/devices/alcatel-ot756/native-wave-recovery-294-r4/independent-resource-audit.json"
+  ],
+  "limit": "No MIDI start/finish acceptance. Active call was not forced to return; no final reusable snapshot. Timeout does not prove a guest/model defect.",
+  "confidence": "CONFIRMED",
+  "evidence_kind": "Controlled native file-API execution; no accepted MIDI playback"
+}
