@@ -49,7 +49,7 @@ existing model preferences, host file, then repeated host overrides.
 | `rotation` | `0` | Clockwise degrees: `0`, `90`, `180`, `270`; host D-pad directions follow the screen |
 | `save_state_directory` | `"savestates"` | Nonempty directory path; relative paths use the process working directory |
 | `timing_mode` | `"auto"` | `"auto"`, `"realtime"`, `"deterministic"`; each model owns its clock policy |
-| `native_poll_cache` | `true` | Boolean; enable OT's guarded DSP/IRQ reads and repeated-store acceleration when the helper supports them |
+| `native_poll_cache` | `true` | Boolean; enable OT-715's guarded DSP/IRQ reads and repeated-store acceleration when the helper supports them |
 | `at_socket_host` | `"127.0.0.1"` | Numeric IPv4/IPv6 address; other addresses require explicit selection |
 | `at_socket_port` | `0` | Integer 0–65535; 0 allocates a free port |
 | `allow_any_input` | `false` | Boolean; opt in to direct typing through a model's evidenced character adapter |
@@ -74,19 +74,19 @@ file to retain a startup preference. The existing `rotation_controls` and
 `rotation` setting names remain unchanged.
 
 **Emulation → Direct typing** uses the same global opt-in policy. LG retains
-its guarded original semantic-character producer. OT runs original text insertion,
+its guarded original semantic-character producer. OT-715 runs original text insertion,
 cursor commit and view rendering through a guarded host adapter; see
-[OT direct typing](../devices/alcatel-ot715/ot715-direct-typing.md). Main keyboard
+[OT-715 direct typing](../devices/alcatel-ot715/ot715-direct-typing.md). Main keyboard
 digits supply text; numpad, Backspace and Enter retain physical key actions.
-Printable BMP characters require original glyph support, and OT number fields
+Printable BMP characters require original glyph support, and OT-715 number fields
 retain their native supported characters. Arbitrary Unicode is never converted into invented
-matrix contacts. Other phones can supply their own character adapter.
+matrix contacts. OT-756 supplies its own original-editor adapter for number/SMS/browser URL fields; see [OT-756 direct typing](../devices/alcatel-ot756/direct-typing.md). Additional phones can supply their own character adapter.
 The setting is disabled by default for every bundled device. An explicit LG
 `input.allow_any` model setting is preserved unless a host preference overrides it.
 The existing `allow_any_input` host key and `input.allow_any` model key retain
 their names for configuration compatibility; only the displayed caption changes.
 
-For OT, Auto selects elapsed host pacing in a window and deterministic pacing
+For OT-715, Auto selects elapsed host pacing in a window and deterministic pacing
 headlessly. Elapsed pacing begins only after native frame-timer initialization;
 compare counters used by CPU calibration retain their guest-work domain. Explicit
 `--realtime` / `--deterministic` take precedence over the host file. Headless
@@ -98,11 +98,11 @@ The polling cache is used only by OT-715.
 
 The host allowlist rejects unknown fields and invalid types. Hardware and
 compatibility choices continue to use the existing model profile:
-LG accepts JSON/TOML `--config` and `--set section.field=value`; OT accepts its
+LG accepts JSON/TOML `--config` and `--set section.field=value`; OT-715 accepts its
 validated JSON profile through `--config`. See [LG settings](../devices/lg-w5200/configuration.md)
-and [OT bring-up](../devices/alcatel-ot715/ot715-bringup.md). These lower-level
+and [OT-715 bring-up](../devices/alcatel-ot715/ot715-bringup.md). These lower-level
 options can change device behavior and are intended for controlled experiments.
-For example, OT's `free_counter_ratio` may be set to `"1"` to reproduce legacy
+For example, OT-715's `free_counter_ratio` may be set to `"1"` to reproduce legacy
 slow timing; its normal compatibility profile uses `"6144/325"`. This is a
 clock-domain policy, not a measured CPU frequency or host speed multiplier.
 Elapsed host pacing remains limited by the computer's ability to execute the

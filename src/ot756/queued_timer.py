@@ -4,6 +4,7 @@ Active policy: loaded+1 frames on the existing virtual source1 arm/PERIOD grid.
 No physical frequency, reset input, guest RAM/node/callback or IRQ0 effect.
 Source0TimerIRQ alone owns line0 and retires due through a proved final poll.
 """
+from .time_grid import frames_since, ticks_for_frame
 from collections import deque
 from copy import deepcopy
 from hashlib import sha256
@@ -187,7 +188,6 @@ class QueuedTimerCounter:
             self._fail('original disabled store/getter full source registers changed')
 
     def _packet(self, packet, clock):
-        from .frame_clock import PERIOD
         keys={'operation','write_sequence','generation','tcb','sp','frame','controller','first_ticks','first_epoch'}
         if (type(packet) is not dict or set(packet)!=geometry_keys(keys,packet) or type(packet['operation']) is not str
                 or packet['operation'] not in ('write','read')
@@ -201,7 +201,7 @@ class QueuedTimerCounter:
                 or not clock.handler['read_ticks']<=packet['first_ticks']<=clock.last_ticks
                 or not clock.handler['read_epoch']<=packet['first_epoch']<=clock.last_epoch
                 or not 0<packet['first_epoch']<=packet['first_ticks']
-                or packet['generation']>(packet['first_ticks']-clock.arm['ticks'])//PERIOD
+                or packet['generation']>frames_since(clock,packet['first_ticks'],clock.arm['ticks'])
                 or self.history and (packet['first_ticks']<self.history[-1]['retired_ticks']
                     or packet['first_epoch']<self.history[-1]['retired_epoch'])):
             self._fail('invalid or changed staged native pair owner')
@@ -215,7 +215,6 @@ class QueuedTimerCounter:
         return packet
 
     def _legacy_record(self, record, clock):
-        from .frame_clock import PERIOD
         keys=_LEGACY_RECORD_FIELDS
         if (type(record) is not dict or set(record)!=geometry_keys(keys,record) or type(record['operation']) is not str
                 or record['operation'] not in ('write','read')
@@ -240,7 +239,7 @@ class QueuedTimerCounter:
                 or type(clock.arm) is not dict
                 or not clock.arm['ticks']<=record['first_ticks']
                 or not clock.arm['epoch']<=record['first_epoch']
-                or record['generation']>(record['first_ticks']-clock.arm['ticks'])//PERIOD
+                or record['generation']>frames_since(clock,record['first_ticks'],clock.arm['ticks'])
                 or (record['low'],record['high'])!=(0,0x8000)):
             self._fail('invalid retired scalar disabled pair record')
 
@@ -377,18 +376,17 @@ class QueuedTimerCounter:
 
 
     def _program(self, p, clock):
-        from .frame_clock import PERIOD
         if (type(p) is not dict or set(p)!=geometry_keys(PROGRAM_KEYS,p) or any(type(v) is not int or v<0 for v in p.values())
                 or not 0<p['generation']<=self.writes or not 0<=p['loaded']<=MAX_LOADED
                 or not 0<=p['prior_delta']<=MAX_LOADED+1 or p['loaded']!=max(p['prior_delta']-1,0)
                 or p['duration_frames']!=p['loaded']+1 or not 1<=p['duration_frames']<=0x2000000
                 or p['due_frame']!=p['commit_frame']+p['duration_frames']
-                or p['due_ticks']!=p['arm_ticks']+p['due_frame']*PERIOD
+                or p['due_ticks']!=ticks_for_frame(clock,p['due_frame'],p['arm_ticks'])
                 or type(clock.arm) is not dict or (p['arm_ticks'],p['arm_epoch'])!=(clock.arm['ticks'],clock.arm['epoch'])
                 or not 0<p['arm_epoch']<=p['commit_epoch']<=clock.last_epoch
                 or not p['arm_ticks']<=p['commit_ticks']<=clock.last_ticks
                 or p['commit_epoch']>p['commit_ticks']
-                or p['commit_frame']!=(p['commit_ticks']-p['arm_ticks'])//PERIOD
+                or p['commit_frame']!=frames_since(clock,p['commit_ticks'],p['arm_ticks'])
                 or not 0<p['source1_generation']<=p['commit_frame']
                 or p['sp']!=frame_sp(clock,SP,p) or not 0x1A3C<=p['tcb']<0x26BC or (p['tcb']-0x1A3C)%0x40
                 or not SLOT_BASE<=p['node']<SLOT_END or (p['node']-SLOT_BASE)%SLOT_SIZE
@@ -450,7 +448,6 @@ class QueuedTimerCounter:
 
     def _scalar_record(self, r, clock):
         if type(r) is dict and type(r.get('operation')) is str and r['operation'] in ('active-write','active-read'):
-            from .frame_clock import PERIOD
             keys=_ACTIVE_WRITE_FIELDS if r['operation']=='active-write' else _ACTIVE_READ_FIELDS
             integers=_ACTIVE_WRITE_INTEGERS if r['operation']=='active-write' else _ACTIVE_READ_INTEGERS
             if (set(r)!=geometry_keys(keys,r) or any(type(r[k]) is not int or r[k]<0 for k in integers)
@@ -460,7 +457,7 @@ class QueuedTimerCounter:
                     or not 0<r['first_epoch']<=r['retired_epoch']<=clock.last_epoch
                     or not 0<r['first_ticks']<=r['retired_ticks']<=clock.last_ticks
                     or r['first_epoch']>r['first_ticks'] or r['retired_epoch']>r['retired_ticks']
-                    or r['generation']>(r['first_ticks']-clock.arm['ticks'])//PERIOD):
+                    or r['generation']>frames_since(clock,r['first_ticks'],clock.arm['ticks'])):
                 self._fail('invalid active scalar transaction record')
             self._program(r['program'],clock)
             p=r['program']
@@ -472,7 +469,7 @@ class QueuedTimerCounter:
                         or p['sp']!=r['sp'] or fields(p)!=fields(r)
                         or (p['commit_ticks'],p['commit_epoch'])!=(r['retired_ticks'],r['retired_epoch'])):
                     self._fail('active store journal differs from its commit')
-            elif (r['sampled_frame']!=(r['first_ticks']-p['arm_ticks'])//PERIOD
+            elif (r['sampled_frame']!=frames_since(clock,r['first_ticks'],p['arm_ticks'])
                     or r['sampled_frame']<p['commit_frame']
                     or r['sampled_word']!=max(0,p['due_frame']-r['sampled_frame']-1)
                     or not 0<=r['sampled_word']<=MAX_LOADED
@@ -545,7 +542,6 @@ class QueuedTimerCounter:
             self._fail('original active source1 native store/register context')
 
     def _active_packet(self, p, clock):
-        from .frame_clock import PERIOD
         common={'operation','write_sequence','generation','tcb','sp','frame','controller','first_ticks','first_epoch'}
         if type(p) is not dict or type(p.get('operation')) is not str or p['operation'] not in ('active-write','active-read'):
             self._fail('invalid active packet operation')
@@ -558,7 +554,7 @@ class QueuedTimerCounter:
                 or any(type(k) is not str or not self._integer(v) for k,v in p['controller'].items())
                 or not clock.handler['read_ticks']<=p['first_ticks']<=clock.last_ticks
                 or not clock.handler['read_epoch']<=p['first_epoch']<=clock.last_epoch
-                or p['generation']>(p['first_ticks']-clock.arm['ticks'])//PERIOD
+                or p['generation']>frames_since(clock,p['first_ticks'],clock.arm['ticks'])
                 or self.history and (p['first_ticks']<self.history[-1]['retired_ticks'] or p['first_epoch']<self.history[-1]['retired_epoch'])):
             self._fail('invalid active pair chronology/frame ownership')
         if write:
@@ -568,7 +564,7 @@ class QueuedTimerCounter:
             self._program(p['program'],clock)
             if (self.active!=p['program'] or p['controller']!=dict(dirty=0)
                     or not self._ram(CONTROLLER+2,1) or self.machine.read(CONTROLLER+2,1)!=b'\0'
-                    or p['sampled_frame']!=(p['first_ticks']-clock.arm['ticks'])//PERIOD
+                    or p['sampled_frame']!=frames_since(clock,p['first_ticks'],clock.arm['ticks'])
                     or not self.active['commit_frame']<=p['sampled_frame']<=clock.frames
                     or p['sampled_word']!=max(0,self.active['due_frame']-p['sampled_frame']-1)):
                 self._fail('active sampled value/program changed')
@@ -589,11 +585,10 @@ class QueuedTimerCounter:
             self._active_packet(p,clock); self.pending=p; return
         self._active_packet(self.pending,clock)
         if self.pending['operation']!='active-write': self._fail('active high needs active low')
-        from .frame_clock import PERIOD
         p=self.pending; loaded=owner['loaded']; frame=clock.frames
         program=dict(generation=self.writes+1,loaded=loaded,prior_delta=p['prior_delta'],commit_frame=frame,
             commit_ticks=clock.last_ticks,commit_epoch=clock.last_epoch,duration_frames=loaded+1,
-            due_frame=frame+loaded+1,due_ticks=clock.arm['ticks']+(frame+loaded+1)*PERIOD,
+            due_frame=frame+loaded+1,due_ticks=ticks_for_frame(clock,frame+loaded+1,clock.arm['ticks']),
             arm_ticks=clock.arm['ticks'],arm_epoch=clock.arm['epoch'],node=owner['head'],handle=owner['handle'],
             tcb=p['tcb'],sp=p['sp'],source1_generation=p['generation'],**fields(p))
         record={k:p[k] for k in ('operation','write_sequence','generation','tcb','sp','first_ticks','first_epoch')}

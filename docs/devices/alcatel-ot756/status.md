@@ -16,6 +16,12 @@ executes the native collision/exit path, followed by the original completion
 stores. [The scoped proof](games-evidence.md#native199-practical-first-level-playability-with-shortcuts)
 does not establish unassisted playability or clean application exit. M6 remains partial.
 
+[Language persistence](settings-evidence.md) also passes its separate M7
+criterion: native225 completes the original writes, and independent cold187R5
+uses only those committed NOR deltas with a pristine test SIM. Original getters
+read the saved values before matching setters, then English Home remains coherent for
+10,000 further opportunities. No save-state RAM or card state is adopted.
+
 [Direct typing](direct-typing.md) accepts basic-number insertion through
 original editor APIs in saved-state continuation168. Input `200` produces
 `1200`, the control remains `1`, and all calls restore the full interrupted
@@ -37,25 +43,58 @@ external-processor initialization/reconfiguration and no crash. This scoped
 virtual call attempt/switch does not provide cellular connection or sound.
 
 The native [Infrared control](infrared.md) enables the driver and books its
-original inactivity timer in214. Accelerated timeout validation remains in
-progress; timeout/disable and re-enable are not yet accepted.
-
-Later native175/176 continuations complete a bounded media-loader loop and
-reach another finite image-table phase; the display remains in loading.
-This is native progress rather than gameplay acceptance.
+original inactivity timer in214. Native232 expires the authorized shortened
+request and closes the driver. Physical re-enable236 completes with the
+normal55,251-tick interval and500 stable further opportunities; optical
+communication and physical timing remain unsupported or unknown.
 
 The [performance audit](performance.md) records reduced archive scanning and
 NOR owner-validation overhead, with full state-equivalence checks separate
-from method-only timing. [Raw UARTs](uart.md) are available through Interfacing;
-native AT and [sound](sound-evidence.md) remain unsupported. The original
-Infrared RX-drain helper is now supported; focused090/091 pass130 selected
-UART/clock/timer/reset checks without skips. Explicit [virtual time allowances](virtual-time.md)
-retain normal defaults and advance devices together. Full regression remains deferred.
+from method-only timing. Shared-RAM/live-code checks pass197 focused cases and
+preserve exact endpoint CPU, save manifests and all blobs. Passive RAM reads
+and code checks are faster, but adjacent whole-workload trials establish no
+consistent overall gain for that RAM change. The separate
+[native timer-history validator](performance.md#native-timer-history-validator-2026-10-25)
+passes204 distinct selected cases across111/112. With the same
+[Home-to-menu tool](../../../scripts/measure_ot756_menu.py), one ordered255-r2/256
+pair reaches the identical native menu after2384 opportunities with equal full
+CPU/save state and all39 blobs, using20.92% less wall time and20.45% less process
+CPU time. That result covers this restored route; full regression remains deferred.
+The [PyPy and timing measurements](pypy-and-performance.md)
+retain CPython as the supported default: the tested PyPy Home workload was
+slower, and its GUI dependencies were not accepted. Ordinary launch retains
+the legacy1024 frame grid. The explicit `counter32768` relative correction's
+continuation248 fails atQ85610 in an unmodelled IRQ-logger context
+(PC03B72062/SP3C290), with Source1 ack-ready. Diagnostic254 investigates that
+boundary; corrected-clock Home and default adoption remain unaccepted.
+This is separate from physical frequency. [Virtual time allowances](virtual-time.md)
+advance devices together without silently retiming a loaded archive.
+
+[Raw UARTs and native AT](uart.md) are available through Interfacing.
+Native249 sends `AT\r` over TCP and receives the original firmware's
+`AT\r\r\nOK\r\n` through the native wired producer, task, UART0 receive,
+parser and transmit paths. The borrowed CPU/banks/CP15 restore after the real
+producer return. Native253 exercises the Force UART0 host action: initial
+`AT` returns `OK`, NUL/FF junk is echoed safely, unknown `AT+ZZZ` returns
+`ERROR`, and a fresh `AT` returns `OK`. This accepts that bounded native-parser recovery
+sequence from saved R5 Home. Other commands, end-to-end AT/Force GUI interaction and
+cellular service remain separate unaccepted scopes.
+[Sound](sound-evidence.md) and optical IrDA communication remain unsupported.
+
+The latest [completed full gate](validation-2026-10-24.md) remains
+**15,797 PASS / 58 FAIL / 34 SKIP / 0 ERROR**. All58 failing cases are closed
+by [focused repairs](regression-repairs-2026-10-25.md), with earlier failures
+preserved. Those overlapping selections are not a new full-suite result.
+Another full regression is deferred at the user's request.
 
 ## Historical progress
 
 Earlier observations below retain their original run scopes and stopping
 points; current acceptance is summarized above.
+
+Native175/176, for example, complete a bounded media-loader loop and reach
+another finite image-table phase while the display remains in loading. Those
+checkpoints precede native199's later scoped first-level acceptance.
 
 Work began on repository revision `d47f8bcabc907cbc7979b4246a08b8c7fc79578a`.
 The OT-715 `c37d8b3` reference is historical and was not used to replace the
@@ -149,14 +188,14 @@ continuations below describe those earlier batches.
 | M1 | PASS with virtual policy | Original reset from PC zero through all four copies/five clears; native stack setup and kernel entry. Physical reset remap remains virtual. |
 | M2 | PASS, scoped virtual contracts | Run015 completes native resource-driven window configuration and both enclosing platform returns. Essential startup/resource/board acceptance is satisfied under the documented policies; native length-API coverage remains fixture-only and malformed/unsupported resources stay rejected. This is not a complete handset boot. |
 | M3 | PASS, scoped virtual contracts | Fresh-NOR043 production scenario passes all eight native criteria: original reset/creation, source0→source19 waiter admission, native restore/resume/next, callback/free/poll and architectural IRQ return. Composite acceptance adds20 unchanged supporting IRQ/timer contracts;99 host/tool checks pass on that recorded tree. Host diagnostic stop with exit0 is not guest/Home completion. Current launch clock defaults are documented separately. |
-| G1 | NOT_PASSED | Latest [keypad full attempt](keypad-regression.md): 12678PASS/5FAIL/34SKIP/0ERROR; all five stale-fixture failures pass the targeted repair check. No second clean full run is claimed. Earlier full001–004 outcomes remain in [day-wrap](day-wrap.md#one-requested-full-suite-gate). |
+| G1 | NOT_PASSED; new full run DEFERRED | Latest completed [2026-10-24 full gate](validation-2026-10-24.md): 15797PASS/58FAIL/34SKIP/0ERROR. All58 affected cases close across [focused repairs](regression-repairs-2026-10-25.md); no clean full rerun is claimed. The earlier keypad12678PASS/5FAIL and full001–004 records retain their historical scopes. |
 | M4 | PASS under documented virtual policies | No-SIM114/116 remains its own partial criterion. Uninterrupted fresh144 starts from original NOR/pristine test SIM, observes original Home initializer normal path and actual caller return atQ129177, coherent active Home,53248 later native pixel writes and final visible Home after10000 further opportunities. Q139178/36493302 instruction entries/5482 IRQs; specific hostSTOPPED0/no errors, stable2d19f3d8. Earlier resumed140/142 scopes remain explicit. |
-| M5 | PARTIAL | Native126 opens the icon menu; paired127 proves Right/Down selection changes and C/back. Fresh-lineage146 admits Select press/release but safely omits further navigation while native Home cleanup waits. Repeat, another press and application return remain unverified; menu-readiness150 is NOT_RUN. |
+| M5 | PARTIAL | Physical main/submenu routes reach SMS172, browser211 and Languages198, with native press/release admission. Earlier126/127 establish the icon grid and Right/Down/C routing. Long-hold repeat and general application-return/lifecycle acceptance remain unverified; the old146/150 stopping points are historical. |
 | M6 / G2 | PRACTICAL FIRST LEVEL ACCEPTED; M6 PARTIAL / G2 DEFERRED | Native199 reaches the original GulosTale first-level exit branch with physical Fire after position/countdown shortcuts. Original R and I execute the collision/result stores. The operator accepts this as practical first-level playability. The final capture still shows the level scene; unassisted/later-level completion, a rendered next-state screen and clean application return remain unverified. Full G2 is deferred. |
-| M7 | PARTIAL | Native198 physically marks English and leaves Languages;201 proves accepted original602F=1/6073=5 queue publications. Native225 observes both actual storage0/retirement0 returns, five new NOR completions and an idle ARRAY; the durable file equals all ten saved sector deltas. A separate NOR-only cold restart remains under validation. The proposed Zoom choice was absent from the actual Display list. See [settings evidence](settings-evidence.md). |
+| M7 | PASS under documented virtual policies | Native198 physically marks English and leaves Languages;201 proves accepted original602F=1/6073=5 queue publications. Native225 observes both actual storage0/retirement0 returns, five new NOR completions and an idle ARRAY; the durable file equals all ten saved sector deltas. Independent187R5 starts from only the original image, completed225 NOR and pristine test SIM; native6073=5/602F=1 getter returns precede any matching setter. Normal Home returns, English softkeys/newLCD and10000 further coherent opportunities complete cold persistence. The proposed Zoom choice was absent from the actual Display list. See [settings evidence](settings-evidence.md). |
 | M8 | PARTIAL | Version-2 state covers pending devices, contacts and tagged LCD GRAM; native126/127/129 resume active menu/initializer checkpoints. Reset retains committed NOR and the no-admitted-source cold OFF route passes. Windowed active-state lifecycle and ordinary power-key shutdown remain unverified. |
-| M9 | PARTIAL | Local test SIM, saved native Home/menu routes, native number/SMS/URL typing, controlled HTML character queuing and raw UART endpoints. URL205 inserts and renders an unsubmitted address through original APIs. The native no-SIM112 route reaches outgoing SOS and switches Hands-Free to Quiet without a crash. Infrared214 enables its native driver and books the original timeout; expiry/re-enable remain under validation. Native HTML-worker input, cellular connection, hot insertion, audio, native AT, optical IrDA and physical timing remain unverified or unsupported. |
-| M10 / G3 | PARTIAL / NOT_RUN | The LCD-checkpoint wheel validates the older `aaef77…` tree. Packaging for the later startup/execute-view changes is NOT_RUN; complete handset acceptance and G3 have not passed. |
+| M9 | PARTIAL | Local test SIM, native number/SMS/URL typing, controlled HTML character queuing and raw UART endpoints. URL205 renders an unsubmitted address. Native no-SIM112 reaches outgoing SOS and switches Hands-Free to Quiet. Infrared232 expires the shortened request; re-enable236 retains the normal55251 interval for500 further opportunities. Native249 accepts TCP `AT` through the original UART0/parser/TX route with full CPU restoration;253 exercises Force UART0 activation, junk echo/unknown-command `ERROR`, then fresh `AT`/`OK` recovery. Other commands, GUI end-to-end interfacing, native HTML-worker input, cellular connection, hot insertion, audio, optical IrDA and physical timing remain unverified or unsupported. |
+| M10 / G3 | PARTIAL / G3 DEFERRED | Current wheel/debug/release builds pass, with ordinary frozen CPU/VOX self-tests, companion/provenance/source inclusion and a controlled packaged-loader check. Built source fingerprint `c45940aa...`; [2026-10-25 validation](validation-2026-10-25.md) records exact scope and hashes. Complete handset acceptance and a new full G3 remain unpassed; full regression is deferred. |
 
 ## General service availability
 
@@ -2671,13 +2710,17 @@ change executable fingerprints; their own audit identity is recorded separately.
 | `[0x02800000,0x03000000)` | Bus-owned lower NOR array/status | Original lower-image bytes; only descriptor-selected volume can mutate |
 | `[0x02EC0000,0x03000000)` | One contiguous protected original-NOR execute/command view; explicit virtual permission | ARM/Thumb in all seven architectural modes, exact current opcode/image and live idle ARRAY; genuine tail bounds, protected command ownership, uncancellable NOR/adjacent-RAM repair and unchanged-successor retry; [current policy](flash-execute.md) |
 | `[0x02800000,0x02EC0000)` | 54 sectors, 128 KiB each | Selected software volume, not proof of whole chip geometry; protected remainder |
-| `0x0400xxxx` imports | Physical backing UNKNOWN | Three exact copied Thumb veneers have guarded virtual memory contracts; no physical alias or imported code is installed |
+| `0x0400xxxx` imports | Physical backing UNKNOWN | Known memory ABI imports have guarded virtual contracts; no physical alias or imported code is installed |
 
 Virtual policies are explicit: ARM SVC reset with IRQ/FIQ masked, fresh zeroed
-RAM, cold cause bit zero set, startup source latch zero, counted gate initial
-depth zero with post-increment acquire return, and a default of one raw
-free-counter/NOR tick per returned CPU opportunity. The explicit diagnostic
-profile uses32; neither rate is physical calibration. NOR's 3/20-tick program/erase delays, instantaneous
+RAM, selected reset/startup inputs and counted gate initial depth zero with
+post-increment acquire return. Ordinary launch uses the Home-tested held-startup
+contact, latch10h, cold cause1 and32 raw counter ticks per opportunity. The
+minimal diagnostic constructor retains its no-contact/zero-latch/one-tick
+defaults. The legacy1024 frame grid remains the default; the explicit relative
+counter32768 correction has separate identity and remains unaccepted after
+continuation248's IRQ-logger guard failure.
+Neither policy is physical calibration. NOR's 3/20-tick program/erase delays, instantaneous
 unlock configuration and reset cancellation are virtual. None establishes
 factory clock rates, electrical reset values or physical remap control.
 Banked stacks are installed by original instructions. IRQ exceptions use native
@@ -2687,8 +2730,9 @@ Headless startup LCD capture is available from accepted native wire writes.
 The virtual `0x0773` probe selects the original profile; controlled native blits
 validate 16-bit and paired 18-bit packing. Logical wrapping and RGB channel
 projection remain explicit virtual policy, with physical wiring/orientation
-UNKNOWN. Interactive host input and physical key labels remain unresolved. A polling-only
-contact matrix and native startup admission/release are separately validated.
+UNKNOWN. Host contact labels and native keypad/menu routing are supported;
+the physical matrix's electrical wiring remains inferred. Startup contact
+admission and release execute in original firmware.
 The selected revision ID, preserved clock/PWM fields, serial token completion
 and cold-OFF preparation delay are explicit virtual policies; see
 [board/serial evidence](serial-evidence.md) and [memory imports](rom-library.md).
@@ -2697,10 +2741,13 @@ and cold-OFF preparation delay are explicit virtual policies; see
 
 The native ROM resource `0xA6` contains a valid GulosTale 1.7.0 JAD/JAR,
 including executable MIDlet entry, timed frame/render loop, press/release and
-cleanup bytecodes. This is **CONFIRMED — BINARY** title identification;
-VM startup, gameplay, animation and clean menu return remain **NOT_RUN**.
-See [game evidence](games-evidence.md) for exact package/class identities and
-instruction references. User-storage game bytes are not treated as bundled ROM.
+cleanup bytecodes. Native execution reaches the title, loading/render paths
+and the original first-level exit branch in199. Position/countdown shortcuts
+are explicitly part of that accepted practical route; unassisted play, later
+levels and clean application return remain unverified. See
+[game evidence](games-evidence.md#native199-practical-first-level-playability-with-shortcuts)
+for exact identities, native controls and acceptance limits. User-storage game
+bytes are not treated as bundled ROM.
 
 The image is raw, with no container-relative payload offset. Its C SHA-256 is
 `699666e3087874f0f315ab55db82328980b7d5b1ece7702b9a1fa06e57d3a01b`,
@@ -2725,5 +2772,6 @@ replace factory-record bytes. No manufactured resource handles, GUI replacement,
 scheduler HLE or task/GUI function replacement exists.
 NOR program/erase is restricted to the binary-derived software volume and
 owned commands; code/metadata remain protected. Manufacturer/CFI identity remains
-unresolved. The selected LCD dialect and packing have bounded native validation;
-physical wrapping/color wiring and key labels remain unresolved.
+unresolved. The selected LCD dialect and packing have bounded native validation.
+Physical wrapping/color wiring remain unresolved; host key labels and native
+contact routing have their separately documented scope.

@@ -103,7 +103,11 @@ def test_reused_extent_does_not_skip_later_record_bounds_or_chronology(field,val
 def queued_scalars():
     machine=SimpleNamespace(context=lambda: {'scope':'synthetic scalar unit, no CPU'})
     counter=QueuedTimerCounter(machine); counter.writes=counter.reads=1
-    clock=SimpleNamespace(arm={'ticks':1,'epoch':1},last_ticks=4098,last_epoch=8,generation=3)
+    # This remains a host-only synthetic journal, with the exact clock class
+    # required by the sibling geometry grammar; no machine/CPU is constructed.
+    clock=Source1PeriodicClock(machine)
+    clock.arm={'ticks':1,'epoch':1}
+    clock.last_ticks,clock.last_epoch,clock.generation=4098,8,3
     program=dict(generation=1,loaded=9,prior_delta=10,commit_frame=3,commit_ticks=3073,
         commit_epoch=7,duration_frames=10,due_frame=13,due_ticks=13313,arm_ticks=1,arm_epoch=1,
         node=0x58E8,handle=0x100,tcb=0x1B7C,sp=SP,source1_generation=3)

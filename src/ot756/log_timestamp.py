@@ -2,6 +2,7 @@
 
 Frame number uses the existing opt-in frame clock modulo297000h. Physical
 phase/rate remain unknown. Native instructions retain all stores and returns."""
+from .time_grid import frames_since, ticks_for_frame
 from collections import deque
 from copy import deepcopy
 from hashlib import sha256
@@ -154,7 +155,6 @@ class LogFrameTimestamp:
         return self._task()
 
     def _packet(self,p,clock):
-        from .frame_clock import PERIOD
         keys={'sequence','generation','tcb','sp','frame','ring','frame_count','frame_number','high','sampled_ticks','sampled_epoch'}
         if (type(p) is not dict or set(p)!=keys
             or any(not self._integer(p[k]) for k in keys-{'frame','ring'})
@@ -167,11 +167,10 @@ class LogFrameTimestamp:
             or not clock.arm['epoch']<=p['sampled_epoch']<=clock.last_epoch
             or not clock.arm['ticks']<=p['sampled_ticks']<=clock.last_ticks
             or p['sampled_epoch']>p['sampled_ticks']
-            or p['frame_count']!=(p['sampled_ticks']-clock.arm['ticks'])//PERIOD):
+            or p['frame_count']!=frames_since(clock,p['sampled_ticks'],clock.arm['ticks'])):
             self._fail('invalid or changed pending log timestamp latch/owner')
 
     def _structure(self):
-        from .frame_clock import PERIOD
         if (set(vars(self))!={'machine','firmware','pending','calls','history'}
             or not self._integer(self.calls) or type(self.history) is not deque
             or self.history.maxlen!=32 or len(self.history)!=min(self.calls,32)):
@@ -195,7 +194,7 @@ class LogFrameTimestamp:
                 or not arm['ticks']<=r['sampled_ticks']<=r['completed_ticks']<=clock.last_ticks
                 or not arm['epoch']<=r['sampled_epoch']<=r['completed_epoch']<=clock.last_epoch
                 or r['sampled_epoch']>r['sampled_ticks'] or r['completed_epoch']>r['completed_ticks']
-                or r['frame_count']!=(r['sampled_ticks']-arm['ticks'])//PERIOD
+                or r['frame_count']!=frames_since(clock,r['sampled_ticks'],arm['ticks'])
                 or previous is not None and (r['sampled_ticks']<previous['completed_ticks']
                     or r['sampled_epoch']<previous['completed_epoch'] or r['generation']<previous['generation'])):
                 self._fail('invalid retired scalar log timestamp record')

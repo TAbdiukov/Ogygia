@@ -1,4 +1,4 @@
-"""OT-756 v2 diagnostic state adapter, including guarded memory-import policy."""
+"""OT-756 version-2 state adapter with model-owned compatibility policies."""
 import sys
 from collections import Counter, deque
 from .machine import POLICY
@@ -52,7 +52,7 @@ def state_adapter():
 
 def configuration(machine):
     from .interrupts import POLICY as IRQ_POLICY
-    from .timers import POLICY as TIMER_POLICY
+    from .timers import POLICY as TIMER_POLICY,BANK2_POLICY
     from .flash import POLICY as FLASH_POLICY
     from .rom_library import POLICY as ROM_LIBRARY_POLICY
     from .rom_gif import POLICY as GIF_LIBRARY_POLICY
@@ -80,7 +80,7 @@ def configuration(machine):
     from .card_channel_pulse import POLICY as CARD_PULSE_POLICY
     from .card_pin_mode import POLICY as CARD_PIN_POLICY
     from .free_counter_alarm import POLICY as FREE_COUNTER_ALARM_POLICY
-    from .frame_clock import POLICY as FRAME_CLOCK_POLICY
+    from .frame_clock import policy_for as frame_clock_policy
     from .frame_snapshot import POLICY as FRAME_SNAPSHOT_POLICY
     from .log_timestamp import POLICY as LOG_TIMESTAMP_POLICY
     from .error_log_timestamp import POLICY as ERROR_LOG_TIMESTAMP_POLICY
@@ -95,7 +95,8 @@ def configuration(machine):
     from .platform_services import E2_POLICY,SAMPLE_POLICY
     result = dict(profile=machine.profile.snapshot(), policy=POLICY,
                 coverage='reset-scatter-general-services-lcd-probe-v4', gate_policy=IRQ_POLICY,
-                timer_policy=TIMER_POLICY, flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
+                timer_policy=TIMER_POLICY, bank2_timer_policy=BANK2_POLICY,
+                flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
                 gif_library_policy=GIF_LIBRARY_POLICY, nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
                 nor_property_policy=NOR_PROPERTY_POLICY,
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
@@ -114,7 +115,7 @@ def configuration(machine):
                 card_channel_transport_policy=CARD_TRANSPORT_POLICY,
                 card_channel_pulse_policy=CARD_PULSE_POLICY,card_pin_mode_policy=CARD_PIN_POLICY,
                 free_counter_alarm_policy=FREE_COUNTER_ALARM_POLICY,
-                frame_clock_policy=FRAME_CLOCK_POLICY,
+                frame_clock_policy=frame_clock_policy(machine.profile),
                 frame_snapshot_policy=FRAME_SNAPSHOT_POLICY,
                 log_timestamp_policy=LOG_TIMESTAMP_POLICY,
                 error_log_timestamp_policy=ERROR_LOG_TIMESTAMP_POLICY,
@@ -138,6 +139,8 @@ def configuration(machine):
 
 
 def before_save(machine):
+    from .native_at import before_save as at_before_save
+    at_before_save(machine)
     from .text_input import before_save as typing_before_save
     typing_before_save(machine)
     _uart_live_state(machine)
@@ -187,7 +190,7 @@ _UART_PATH = [['attr','board'],['attr','uart']]
 
 def _before_uart_configuration(config):
     """Project only the preceding complete core, with its old stored UART bytes."""
-    result=dict(config)
+    result=_before_bank2_configuration(config)
     if result.get('uart_policy')==_UART_POLICY:del result['uart_policy']
     return result
 
@@ -589,11 +592,17 @@ _BANK_TIMER_CLASS = 'ot756.timers.Timers'
 _BANK_TIMER_PATH = [['attr','board'],['attr','timers']]
 _BANK_TIMER_OLD_FIELDS = frozenset(('service_word','service_payload','service_writes',
     'counter','elapsed_ticks','epochs','configuration'))
-_BANK_TIMER_FIELDS = _BANK_TIMER_OLD_FIELDS | {'bank_ticks','bank_status','bank_programs'}
+_BANK_TIMER_BANK0_FIELDS = _BANK_TIMER_OLD_FIELDS | {'bank_ticks','bank_status','bank_programs'}
+_BANK_TIMER_FIELDS = _BANK_TIMER_BANK0_FIELDS | {'bank2_ticks','bank2_status','bank2_programs'}
+
+
+def _before_bank2_configuration(config):
+    result=dict(config);result.pop('bank2_timer_policy',None)
+    return result
 
 
 def _before_bank_timer_configuration(config):
-    result=_before_source1_family_configuration(config)
+    result=_before_bank2_configuration(_before_source1_family_configuration(config))
     if result.get('timer_policy')==_BANK_TIMER_CURRENT_POLICY:
         result['timer_policy']=_BANK_TIMER_PREVIOUS_POLICY
     return result
@@ -616,9 +625,9 @@ def _bank_timer_live_state(machine,*,pristine=False):
     return timer
 
 
-def _bank_timer_saved_schema(machine,manifest,*,old):
+def _bank_timer_saved_schema(machine,manifest,blobs,*,old,old_bank2):
     """Validate dedicated scalar storage before mapping, without observing time."""
-    from .timers import Timers,BANK0,BANK_SOURCE,BANK_OWNER
+    from .timers import Timers,BANK0,BANK_SOURCE,BANK_OWNER,BANK2,BANK2_SOURCE,BANK2_OWNER
     from phoneemu.errors import Trap
     graph=manifest.get('graph')
     if (type(graph)is not dict or set(graph)!={'root','nodes'}
@@ -679,7 +688,8 @@ def _bank_timer_saved_schema(machine,manifest,*,old):
     root,attrs=obj(graph['root'],'ot756.machine.OT756Machine',[])
     _,board=obj(attrs.get('board'),'ot756.board.Board',[['attr','board']])
     index,values=obj(board.get('timers'),_BANK_TIMER_CLASS,_BANK_TIMER_PATH)
-    if uses(index)!=1 or set(values)!=(_BANK_TIMER_OLD_FIELDS if old else _BANK_TIMER_FIELDS):
+    expected=_BANK_TIMER_OLD_FIELDS if old else _BANK_TIMER_BANK0_FIELDS if old_bank2 else _BANK_TIMER_FIELDS
+    if uses(index)!=1 or set(values)!=expected:
         raise ValueError('OT756 bank timer schema must be exact and explicit')
     configuration_values=dictionary(values['configuration'],_BANK_TIMER_PATH+[['attr','configuration']])
     temporary=Timers.__new__(Timers);temporary.trace=None;temporary._machine=None
@@ -690,6 +700,11 @@ def _bank_timer_saved_schema(machine,manifest,*,old):
     else:
         temporary.bank_ticks=values['bank_ticks'];temporary.bank_status=values['bank_status']
         temporary.bank_programs=dictionary(values['bank_programs'],_BANK_TIMER_PATH+[['attr','bank_programs']],programs=True)
+    if old_bank2:
+        temporary.bank2_ticks=temporary.bank2_status=0;temporary.bank2_programs={}
+    else:
+        temporary.bank2_ticks=values['bank2_ticks'];temporary.bank2_status=values['bank2_status']
+        temporary.bank2_programs=dictionary(values['bank2_programs'],_BANK_TIMER_PATH+[['attr','bank2_programs']],programs=True)
     temporary.validate_state()  # No image, RAM, callback, counter advance or IRQ mutation.
     _,irq=obj(board.get('interrupts'),'ot756.interrupts.InterruptController',[['attr','board'],['attr','interrupts']])
     owners=dictionary(irq.get('owners'),[['attr','board'],['attr','interrupts'],['attr','owners']],owners=True)
@@ -704,13 +719,39 @@ def _bank_timer_saved_schema(machine,manifest,*,old):
                 or any(source in owners or causes&(1<<source) for source in (21,22,23))):
             raise ValueError('Old timer state must have clock5 off and no active compare/source owner')
         _bank_timer_live_state(machine,pristine=True)
-    elif (any(source in owners or causes&(1<<source) for source in (22,23))
+    elif (22 in owners or causes&(1<<22)
             or owners.get(BANK_SOURCE) not in (None,BANK_OWNER)
             or (temporary.bank_programs or temporary.bank_status) and owners.get(BANK_SOURCE)!=BANK_OWNER
             or bool(causes&(1<<BANK_SOURCE))!=bool(temporary.bank_status)
             or any(p['entry']>entry or temporary.bank_status&(2 if offset==0x10 else 4)
                 and p['entry']>=entry for offset,p in temporary.bank_programs.items())):
         raise ValueError('Archived OT756 bank timer receipt/cause ownership differs')
+    if old_bank2:
+        if (configuration_values.get(BANK2,0)&0x4800
+                or BANK2_SOURCE in owners or causes&(1<<BANK2_SOURCE)):
+            raise ValueError('Old bank2 adoption needs no active compare/source23')
+        # Earlier configurations never implemented this bank. Admit only the
+        # dormant native callback/armed flags, not an interrupted old request.
+        address=0x03163D8C;size=7
+        regions=[r for r in manifest.get('memory',[]) if type(r)is dict
+            and type(r.get('base'))is int and type(r.get('size'))is int
+            and r['base']<=address and address+size<=r['base']+r['size']]
+        if (len(regions)!=1 or type(blobs.get(regions[0].get('blob')))is not bytes):
+            raise ValueError('Old bank2 adoption lacks bounded native callback storage')
+        region=regions[0];data=blobs[region['blob']];offset=address-region['base']
+        if len(data)<offset+size or data[offset:offset+size]!=bytes(size):
+            raise ValueError('Old bank2 adoption requires dormant native callback/flags')
+        replacement=machine.board.timers
+        if (type(replacement.bank2_ticks)is not int or replacement.bank2_ticks!=0
+                or type(replacement.bank2_status)is not int or replacement.bank2_status!=0
+                or type(replacement.bank2_programs)is not dict or replacement.bank2_programs):
+            raise ValueError('Old bank2 adoption requires pristine replacement fields')
+    elif (owners.get(BANK2_SOURCE) not in (None,BANK2_OWNER)
+            or (temporary.bank2_programs or temporary.bank2_status) and owners.get(BANK2_SOURCE)!=BANK2_OWNER
+            or bool(causes&(1<<BANK2_SOURCE))!=bool(temporary.bank2_status)
+            or any(p['entry']>entry or temporary.bank2_status&(2 if offset==0x10 else 4)
+                and p['entry']>=entry for offset,p in temporary.bank2_programs.items())):
+        raise ValueError('Archived OT756 bank2 receipt/cause ownership differs')
     owned={i for i,n in enumerate(nodes) if n.get('cls')==_BANK_TIMER_CLASS
         or type(n.get('path'))is list and n['path'][:len(_BANK_TIMER_PATH)]==_BANK_TIMER_PATH}
     subtree={i for i in seen if nodes[i]['path'][:len(_BANK_TIMER_PATH)]==_BANK_TIMER_PATH}
@@ -909,8 +950,11 @@ def validate_archive(machine,manifest,blobs):
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
     _uart_saved_schema(machine,manifest,old='uart_policy' not in matched)
     _keypad_saved_schema(machine,manifest,old=matched.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY)
-    _source1_saved_geometry(manifest,old=any(matched.get(k)!=v for k,v in _SOURCE1_FAMILY_CURRENT_POLICIES.items()))
-    _bank_timer_saved_schema(machine,manifest,old=matched.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY)
+    from .frame_clock import policy_for as frame_clock_policy
+    current_geometry=dict(_SOURCE1_FAMILY_CURRENT_POLICIES,frame_clock_policy=frame_clock_policy(machine.profile))
+    _source1_saved_geometry(manifest,old=any(matched.get(k)!=v for k,v in current_geometry.items()))
+    _bank_timer_saved_schema(machine,manifest,blobs,old=matched.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY,
+        old_bank2='bank2_timer_policy' not in matched)
     _card_transport_saved_schema(machine,manifest,blobs,
         old=matched.get('card_channel_transport_policy')!=_SIM_POLICIES['card_channel_transport_policy'])
     _nor_lane_saved_schema(machine,manifest,old=matched.get('nor_byte_tail_policy')!=_NOR_LANE_CURRENT_POLICY)
@@ -1062,10 +1106,17 @@ _PRE_GENERAL_POLICIES = {
 
 def configuration_variants(machine):
     """Preserve all preceding 28/17 complete identities, then append once."""
+    from .time_grid import corrected
     current=configuration(machine)
+    previous_bank2=_before_bank2_configuration(current)
+    if corrected(machine.profile):
+        # Only the same corrected grid with a provably unused bank2 may adopt
+        # this extension. No legacy1024 or earlier Source1 geometry identities.
+        return (previous_bank2,)
+    current=previous_bank2
     if current.get('uart_policy')!=_UART_POLICY:return ()
     previous=_before_uart_configuration(current)
-    return (*_ui_leaf_type_configuration_variants(machine,previous),previous)
+    return (*_ui_leaf_type_configuration_variants(machine,previous),previous,current)
 
 
 def _ui_leaf_type_configuration_variants(machine,current):

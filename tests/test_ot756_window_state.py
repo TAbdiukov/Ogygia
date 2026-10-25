@@ -54,6 +54,8 @@ def declare_old(manifest, blobs, machine, fields=None):
 @pytest.mark.parametrize('battery',(False,True))
 def test_all_previous19_or8_complete_identities_are_exact_and_one_is_appended(available,battery):
     m=configured(available,battery);current=state._before_nested_irq_configuration(state._before_card_transport_configuration(state.configuration(m)));variants=state.configuration_variants(m)
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
               PRE_BATTERY[key],PREVIOUS_FULL[available,battery]]

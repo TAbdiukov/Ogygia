@@ -140,8 +140,11 @@ def test_masked_latent_byte_and_same_entry_replay_preserve_peer_causes(controlle
     assert m.board.interrupts.causes&BIT
     # A separately owned, globally masked cause is a declared controller input;
     # it is unrelated to card completion and must survive every source8 change.
-    m.board.interrupts.register_source(27,'controlled-peer')
-    m.board.interrupts.set_source(27,True,owner='controlled-peer')
+    # Source20 has no modeled peripheral owner; 24..27 belong to the UARTs.
+    peer_source=20
+    assert peer_source not in m.board.interrupts.owners
+    m.board.interrupts.register_source(peer_source,'controlled-peer')
+    m.board.interrupts.set_source(peer_source,True,owner='controlled-peer')
     peer=m.board.interrupts.causes&~BIT
     write(m,C31C,0x31C)
     assert not m.board.interrupts.causes&BIT and t.event['value']==0x3B
@@ -161,6 +164,7 @@ def test_masked_latent_byte_and_same_entry_replay_preserve_peer_causes(controlle
     assert t.event is None and list(t.card.rx)==[0]
     epoch(m)
     assert t.event['value']==0 and m.board.interrupts.causes&BIT
+    assert m.board.interrupts.causes&~BIT==peer
 
 
 @pytest.mark.parametrize('mode',(0x10,0x12))

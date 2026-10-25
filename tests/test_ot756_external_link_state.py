@@ -19,7 +19,10 @@ from ot756.flash import BASE, PROGRAM_TICKS
 from ot756.machine import OT756Machine
 from ot756.profile import OT756Profile
 from phoneemu.savestates import (CP15, CPU_FIELDS, StateGraph, _json,
-                                export_context, load_state, save_state)
+                                _matches_identity, export_context, load_state, save_state)
+from ot756_sim_state_helpers import legacy_projection
+from test_ot756_mailbox_rx_state import (before_gif_configuration,
+    remove_pristine_transport, project_legacy_window)
 from test_ot756_machine import firmware  # noqa: F401
 
 
@@ -83,8 +86,9 @@ def commit_zero_word(machine):
 @pytest.fixture
 def phones(firmware, tmp_path):
     made = []
-    def make(enabled):
-        machine = OT756Machine(firmware, OT756Profile(virtual_external_port=enabled),
+    def make(enabled, *, full_battery=True):
+        machine = OT756Machine(firmware, OT756Profile(virtual_external_port=enabled,
+                               virtual_full_battery=full_battery),
                                output=tmp_path/f'phone-{len(made)}', fresh=True)
         made.append(machine)
         return machine
@@ -229,18 +233,31 @@ def test_profile_changing_reset_keeps_only_committed_nor_and_leaves_source_uncha
 
 def test_legacy_false_identity_without_new_profile_key_loads_and_resaves_current(
         phones, tmp_path):
-    machine = phones(False)
+    machine = phones(False, full_battery=False)
     machine.write(RAM, b'old-False metadata fixture')
     current = tmp_path/'current-false.ppst'
     manifest, blobs = capture(machine, current)
     original = deepcopy(manifest)
-    old_configuration = deepcopy(state.configuration(machine))
+    # An omitted False option belongs to a complete historical composition,
+    # not a current-policy graph with one profile key arbitrarily deleted.
+    hybrid = deepcopy(state.configuration(machine))
+    assert hybrid['profile'].pop('virtual_external_port') is False
+    assert not _matches_identity(machine,state,dict(original['identity'],
+        configuration_sha256=sha256(_json(hybrid)).hexdigest()))
+    legacy_projection(machine,manifest)
+    remove_pristine_transport(manifest['graph'])
+    project_legacy_window(manifest['graph'])
+    old_configuration = before_gif_configuration(machine)
+    old_configuration.update(state._QUEUED_ACK_OLD_POLICIES)
+    old_configuration.update(state._MAILBOX_RX_POLICIES)
+    old_configuration.update(state._PRE_GENERAL_POLICIES)
     assert old_configuration['profile'].pop('virtual_external_port') is False
     assert 'external_link_policy' not in old_configuration
+    assert old_configuration in state.configuration_variants(machine)
     old_hash = sha256(_json(old_configuration)).hexdigest()
     assert old_hash != manifest['identity']['configuration_sha256']
     manifest['identity']['configuration_sha256'] = old_hash
-    assert manifest['cpu'] == original['cpu'] and manifest['graph'] == original['graph']
+    assert manifest['cpu'] == original['cpu']
     assert manifest['blobs'] == original['blobs']
     legacy = tmp_path/'synthetic-old-false.ppst'
     write_fixture(legacy, manifest, blobs)

@@ -44,6 +44,8 @@ def test_all_18_or7_previous_identities_and_order_are_byte_exact(available, batt
     m = configured(available, battery)
     current = state._before_window_configuration(state._before_card_transport_configuration(state.configuration(m)))
     variants = state.configuration_variants(m)
+    assert variants[-1] == state._before_bank2_configuration(state.configuration(m))
+    variants = variants[:-1]  # Retain the pinned pre-bank2 catalog below.
     key = str(available).lower()
     expected = [*EXPECTED_CATALOG[key], PRIOR_CURRENT[key], PREVIOUS_GIF[key],
                 PREVIOUS_NOR[key], PRE_BATTERY[key]]
@@ -83,7 +85,7 @@ def test_preceding_full_policy_restores_all_guest_and_device_state(
     manifest, blobs = capture(m, tmp_path/'current.ppst')
     legacy_projection(m,manifest)
     previous = state._before_f804_configuration(state.configuration(m))
-    assert previous == state.configuration_variants(m)[-11]
+    assert previous == state.configuration_variants(m)[:-1][-11]
     manifest['identity']['configuration_sha256'] = sha256(_json(previous)).hexdigest()
     project_legacy_window(manifest['graph'])
     path = tmp_path/'CONTROLLED-preceding-full-policy.ppst'

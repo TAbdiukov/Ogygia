@@ -1,5 +1,56 @@
 # OT-756 serial transmit-completion evidence
 
+## Retired-controller status reads after a task switch
+
+**CONFIRMED — binary and native diagnostic replay:** corrected-clock native244
+stops at copied `164DA`, reading halfword STATUS at `06009804`. Probe247
+reproduces the original failure from healthy241p15. Its R3 instruction journal
+ends with the original architectural exception return and then `164DA`.
+At that point the clock request is clear, both descriptor stack pointers and
+the shared selected-descriptor word are zero, and the FIFO and ADC are idle
+and empty. The original failure and refused final save remain preserved.
+
+Original `164D0/D2` checks the shared owner before the separate STATUS reads
+at `164D4` and `164DA`. A task switch after that check can let another native
+call retire the controller before either read resumes. The original loop
+checks arbitration again afterward. This is a read of current empty STATUS,
+not ownership of the retired transfer.
+
+The additional admission is limited to those two original halfword reads.
+It requires the exact image/copied code, native descriptor templates and saved
+channel, cleared ownership words, original register/frame inputs, a live
+current task stack and sentinel, no IRQ or architectural transaction, and
+independently validated idle, empty endpoints. It returns empty occupancy;
+it creates no received byte, transfer, completion, clock request or owner.
+Active transfers and pre-queue/data accesses keep their existing guards.
+Saved fields and policy identities are unchanged.
+
+The new controlled cases execute original `16410`, complete its actual queued
+write, execute another original zero-count `16410` cleanup, then restore the
+declared first task context and execute its original poll/arbitration/return.
+Task interleaving is an explicit fixture input, not execution of the complete
+RTOS scheduler. Both STATUS sites also pass public archive replacement,
+resave and native continuation. Seventeen atomic negative cases retain the
+type, code, frame, current-task, byte, active-transfer and lease boundaries.
+
+Focused106 passes all **21 new and 98 retained serial cases** across
+`test_ot756_serial_retired_poll.py`, `test_ot756_serial_fifo.py`,
+`test_ot756_serial_two_descriptors.py`, `test_ot756_spi_slot2.py` and
+`test_ot756_serial_state.py`, with no failures, errors or skips in those files.
+The joint batch is **416 PASS / 2 FAIL**; its two catalogue fixture failures
+are separate from this serial result. The catalogue repair's focused107 run
+passes52 cases. These are focused checks, not a full regression or successful
+corrected-clock boot replay.
+
+Ignored evidence:
+
+- `native-serial-context-247-r3/original-serial-context-trap.json`, SHA-256
+  `1f33a91f880112e18805389546ea9fda4195f5feb1bead2849d0e5e15f4a7af0`.
+- `hle-investigation/serial-retired-status-2026-10-25/repair-pins.json`, SHA-256
+  `f9357e309453f825102b4f25d940144ffa689fd6949743b2d0e4ca122642fd72`.
+- `artifacts/shared/ot756-port/focused-106-bank2-serial-host-20261025.xml`,
+  SHA-256 `8e40fd9274741e57bba3f83ede5799e91d2c7751af2ee2f198a92780c2ee1877`.
+
 ## Full-battery routing and native147 blocker
 
 **CONFIRMED — binary and native saved-state execution:** native147 reaches

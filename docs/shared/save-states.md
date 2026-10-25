@@ -23,7 +23,7 @@ sample/entry. Restore retains that pending half without completing a pixel;
 host image output and firmware caches are reconstructed rather than archived.
 Active-game save/restore and later application-lifecycle acceptance remain unverified. LCD policy identity is checked
 before live replacement; older projection policies are incompatible.
-Version-1 OT-756 diagnostic states are incompatible. OT-specific application and peripheral examples
+Version-1 OT-756 diagnostic states are incompatible. OT-715-specific application and peripheral examples
 below describe OT-715. See [OT-756 scope](../devices/alcatel-ot756/README.md).
 The OT-756 adapter also declares [restricted idle-mailbox compatibility](../devices/alcatel-ot756/saved-boot-progress.md)
 for one older version-2 policy pair, preserving saved boot progress while rejecting active older transactions.
@@ -40,7 +40,7 @@ The configuration identity is model-specific. Host presentation and output
 paths are retained from the active session rather than restored from the
 archive. LG's identity excludes display geometry, numpad/binding preferences,
 NVRAM path/mode and playback volume, but still includes its native direct-typing
-setting. OT identifies device work/timing and compatibility policies; host
+setting. OT-715 identifies device work/timing and compatibility policies; host
 presentation preferences are reapplied after successful loading. An archive's
 captured native LCD/application geometry remains guest state and is distinct
 from the host scale or rotation.
@@ -84,10 +84,10 @@ configuration identity check remain exact. Host script queues and live endpoint
 buffers are discarded; already executing native AT message work retains its
 saved CPU/stack context. New archives contain no terminal-enablement preference.
 
-OT archives identify their model adapter and compatibility policies separately
+OT-715 archives identify their model adapter and compatibility policies separately
 from the shared container version. A policy change can invalidate an earlier
 CPU/RAM archive because native pointers, cached resources or in-flight work
-cannot be repaired by constructing a new board. Create fresh OT save states
+cannot be repaired by constructing a new board. Create fresh OT-715 save states
 after resetting into the current compatibility profile; persistent NOR delta
 files remain usable.
 
@@ -106,12 +106,12 @@ settings. Required identities must match before the active phone is replaced.
 | Factory identity | [IMEI evidence](../devices/alcatel-ot715/ot715-imei.md): virtual identity and cached guest results must agree |
 | Native sound lifecycle | [VOX](../devices/alcatel-ot715/ot715-vox-playback.md), [C-key cue](../devices/alcatel-ot715/ot715-c-key-sound.md), [ringtone fields](../devices/alcatel-ot715/ot715-ringtone-field-evidence.md) and [shutdown](../devices/alcatel-ot715/ot715-shutdown.md): retain original ownership and acknowledgements with the matching acoustic policy |
 
-An in-flight ADC conversion is retained. Strict OT states have no virtual
+An in-flight ADC conversion is retained. Strict OT-715 states have no virtual
 factory battery provider and require their matching strict configuration.
 These compatibility boundaries do not change LG's adapter policy or
 independently stored user NOR deltas.
 
-OT's optional [Cyberpoint hack](../devices/alcatel-ot715/ot715-cyberpoint.md)
+OT-715's optional [Cyberpoint hack](../devices/alcatel-ot715/ot715-cyberpoint.md)
 must match when loading a state. Enabled states retain their guarded Games
 chooser and require the same enabled policy; loading across the two settings
 is rejected before replacing the current phone. Disabled states keep their
@@ -123,7 +123,7 @@ never written to persistent NOR or the external firmware.
 Saved object identity takes precedence over constructor aliases. Distinct
 saved data records remain distinct even when a fresh model initially shares
 their objects; references to the same saved node remain shared. This preserves
-OT's separate active LCD and game RAM surface geometry when loading gameplay.
+OT-715's separate active LCD and game RAM surface geometry when loading gameplay.
 New records are restricted by the model adapter's existing class allowlist.
 
 Persistent NVRAM is a separate file lifecycle. Loading does not write that file
@@ -136,18 +136,18 @@ Reset boots the firmware again and retains phone storage; a save-state load
 resumes the captured CPU/device state. Diagnostic snapshots and framebuffer
 captures remain inspection artifacts and cannot be loaded as save states.
 
-OT startup sound states retain their original sequence and musical completion
+OT-715 startup sound states retain their original sequence and musical completion
 deadline. A load reconstructs the unplayed PCM tail at the saved phase. Audible
 output starts with resumed execution after retiring the previous mixer owner;
 a failed load leaves the original session playing. Muting does not change the
 saved guest deadline or acknowledgement.
 
-OT VOX states retain the validated native stream1 request, accepted encoded
+OT-715 VOX states retain the validated native stream1 request, accepted encoded
 frames, ring/cleanup ownership and board-time playback epoch. Loading rebuilds
 the independent GSM-HR history and emits only the accepted unplayed PCM tail;
 cancelled requests cannot restart. SDL queues and decoder pointers are excluded.
 The explicit VOX transport/codec and virtual clock policies reject preceding
-OT archives; persistent NOR remains usable. See
+OT-715 archives; persistent NOR remains usable. See
 [VOX replay validation](../devices/alcatel-ot715/ot715-vox-validation.md).
 
 ## New models and validation
@@ -164,11 +164,11 @@ The focused checks passed 26 cases with both external reference images,
 including a fresh-process load and suspended LG tick/key callbacks followed by
 matching CPU/RAM hashes after 40 quanta. Save/load reanchor the host clock;
 archive processing and time away do not catch up into guest timer delivery.
-The tests also restore a pending native OT frame-handler return observer.
+The tests also restore a pending native OT-715 frame-handler return observer.
 They also cover registered callable device histories and LG's guest waiter
 output address, while keeping host functions and output handles excluded.
 
-A fresh OT post-boot state preserves the original startup sound history and
+A fresh OT-715 post-boot state preserves the original startup sound history and
 matches 500 continuation quanta with polling caching off/on, including CPU
 banks, RAM/NOR, IRQ/timers, factory guards, SIM, bus history and display. Loading
 that checkpoint and sending physical OK/Down/OK reaches the original SMS

@@ -45,6 +45,15 @@ class NoImport:
         return None
 
 
+class NoGifImport:
+    def __init__(self):
+        self.calls = []
+
+    def recognizes(self, address):
+        self.calls.append(address)
+        return False
+
+
 class CountedStop:
     def __init__(self):
         self.calls = 0
@@ -61,18 +70,19 @@ class CountedStop:
      (1, SOURCE_MASK & ~1, 0, 0xB3, False, 1, 1),
      (1, SOURCE_MASK & ~1, 0, 0x33, True, 1, 1),
      (1, SOURCE_MASK & ~1, 0, 0x73, True, 1, 1),
-     (0, SOURCE_MASK, 0, 0x13, False, 1, 0)],
+     (0, SOURCE_MASK, 0, 0x13, False, 2, 0)],
     ids=('quiet-thumb', 'masked-cause', 'nested-inhibit', 'cpsr-I-masked',
          'eligible-thumb', 'F-mask-does-not-mask-IRQ', 'quiet-arm'))
 def test_instruction_irq_precheck_preserves_boundary_history_and_avoids_unused_cpsr_reads(
         causes, mask, depth, cpsr, stops, cpsr_reads, eligibility_calls):
     cpu = CountedCPU(cpsr)
     irq = CountedIRQ(causes, mask, depth)
-    rom, tail, uc = NoImport(), NoImport(), CountedStop()
+    rom, tail, gif, uc = NoImport(), NoImport(), NoGifImport(), CountedStop()
     previous = (0x03887F00, 4)
     old_history = [dict(address=previous[0], width=previous[1], state='ARM')]
     machine = SimpleNamespace(cpu=cpu, board=SimpleNamespace(interrupts=irq),
-        pending=None, rom_library=rom, nor_byte_tail=tail, instruction_entries=7,
+        pending=None, rom_library=rom, nor_byte_tail=tail, gif_library=gif,
+        memory=SimpleNamespace(descriptors=()), instruction_entries=7,
         last_instruction=previous, recent_instructions=deque(deepcopy(old_history), maxlen=32),
         milestones={})
     address, width = 0x03880000, 2 if cpsr & 32 else 4
@@ -80,6 +90,8 @@ def test_instruction_irq_precheck_preserves_boundary_history_and_avoids_unused_c
 
     OT756Machine._instruction(machine, uc, address, width, None)
 
+    # Four-byte ARM work also probes the real CP14 opcode route; the empty
+    # declared mapping rejects it before any opcode byte read.
     assert cpu.reads == cpsr_reads
     assert irq.eligibility_calls == eligibility_calls
     assert cpu.value == cpsr and irq.snapshot() == hardware_before
@@ -92,4 +104,5 @@ def test_instruction_irq_precheck_preserves_boundary_history_and_avoids_unused_c
     assert list(machine.recent_instructions) == expected_history
     expected_import_calls = [] if stops else [(address, width)]
     assert rom.calls == tail.calls == expected_import_calls
+    assert gif.calls == ([] if stops else [address])
     assert machine.milestones == {}

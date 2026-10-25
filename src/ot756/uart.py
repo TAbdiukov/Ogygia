@@ -58,6 +58,13 @@ CODE = a800_serial.CODE + ((0x13D7C,0x2B4), (0x14040,0x200),
                           (0x03B77D18,0x104), (0x03B71988,0x18), (0x03B6B4D4,0x10),
                           (0x03B49096,0xA6), (0x03B4917A,0x2C), (0x03B491D8,0x2C),
                           (0x40,0x94), (0x1B8,0x6C))
+# Native UART0 modem query in B77A50, including both leaf FLAGS consumers.
+SITES.update({0x03B49004: ('read',24,0,None,'modem'),
+              0x03B4901A: ('read',24,0,None,'modem'),
+              0x03B48FC2: ('read',24,2,None,'opened-modem'),
+              0x03B48FCE: ('read',24,2,None,'opened-modem')})
+CODE += ((0x03B48FB8,0x28),(0x03B48FFC,0x2C),(0x03B77A50,0x4C),
+         (0x03B420B0,0xD8),(0x03B42204,0x1C))
 
 
 def fresh_port():
@@ -227,7 +234,7 @@ class UartChannels:
 
     def _start(self, index, at=None):
         p = self.ports[index]
-        if not self._register(index,20)&1: return
+        if not self._enabled(index): return
         now = p['clock_units'] if at is None else at
         if not p['tx'] and not p['wire']: return
         duration = self._framing(index)
@@ -235,6 +242,13 @@ class UartChannels:
             p['tx_shift'] = p['tx'].popleft(); p['tx_due'] = now+duration
             p['tx_started'] += 1
         if p['wire'] and p['rx_due'] is None: p['rx_due'] = now+duration
+
+    def _enabled(self, index):
+        from . import uart_host
+        return bool(self._register(index,20)&1 or
+                    uart_host.enabled(self.machine,index)
+                    and self.ports[index]['line'] is not None
+                    and uart_host.native_open(self.machine,index))
 
     def validate_state(self):
         from .board import Board
@@ -356,6 +370,28 @@ class UartChannels:
             lib._ram(sp,0x30,'UART deferred TX frame')
             if m.u32(sp+0x18)!=index or cpu.reg(4)!=state:
                 self._fail('native deferred transmitter saved channel/state')
+        elif op[4]=='empty' and depth:
+            from .timers import Timers
+            # Original bank0 A expiry calls B716B0 from its IRQ21 handler.
+            # The helper saves8B over the handler's24B workspace; the ARM
+            # return frame still belongs to the interrupted task/IRQ level.
+            self._irq_frames(lib,sp,0x20,depth)
+            lib._ram(0x03163D80,9,'UART native bank0 slot/selection')
+            irq=m.board.interrupts;timer=m.board.timers
+            if (type(timer) is not Timers or timer._machine is not m
+                    or not self.ports[index]['armed'] or cpu.reg(14)!=0x03B42119
+                    or m.u32(sp)!=0x03163D88 or m.u32(sp+4)!=0x03B42119
+                    or m.u32(sp+0x1C)!=0x214
+                    or (cpu.reg(0),cpu.reg(4),cpu.reg(6),cpu.reg(7))
+                        !=(state,0x03163D80,0x06009000,0x03163D88)
+                    or not cpu.reg(5)&2 or m.read(0x03163D88,1)[0]!=index
+                    or m.read(0x03163D82+4*index,1)!=b'\0'
+                    or m.u32(0x3C35C)!=0x03B420B1
+                    or irq.owners.get(21)!='bank0-comparator'
+                    or not irq.causes&(1<<21) or not timer.bank_status&2):
+                self._fail('original bank0 IRQ21 empty-helper frame/slot/cause')
+            try:timer.validate_live()
+            except ValueError as error:self._fail(str(error))
         else:
             tcb = m.u32(0x2D30)
             if not 0x1A3C <= tcb < 0x26BC or (tcb-0x1A3C)%0x40: self._fail('ordinary native TCB')
@@ -364,7 +400,8 @@ class UartChannels:
             lib._ram(base,size,'UART actual task stack')
             frame={'open':0x40,'opened':0x40,'config':0x38,'tx':0x18,
                    'close':0x18,'busy':4,'empty':8,'buffered_tx':0x30,
-                   'irda-enable':0x28,'irda-close':0x10,'flush_rx':8}[op[4]]
+                   'irda-enable':0x28,'irda-close':0x10,'flush_rx':8,
+                   'modem':0x18,'opened-modem':0x48}[op[4]]
             if (depth or sp&3 or not base+4 <= sp < sp+frame <= base+size
                     or m.u32(base+size-0xC) != 0x03B80EF3): self._fail('native task allocation/stack lifetime')
             if op[4] in ('open','opened') and (m.u32(sp+0x20) != index
@@ -380,6 +417,16 @@ class UartChannels:
                 self._fail('original buffered transmitter saved channel/state')
             if op[4]=='flush_rx' and (cpu.reg(1)!=index*0x10DC or cpu.reg(2)!=0x031645E8):
                 self._fail('original receive-flush channel stride/state table')
+            if op[4]=='modem':
+                expected = 0x03B77A73 if cpu.reg(15)==0x03B49004 else 0x03B77A7F
+                if index!=0 or cpu.reg(4)!=0 or cpu.reg(14)!=expected:
+                    self._fail('original UART0 modem query channel/caller')
+                from .native_sdk_memory import caller
+                caller(lib,m.u32(sp+0x14),0x03B77A50)
+            if op[4]=='opened-modem' and (index!=0 or cpu.reg(14)!=0x03B71B07
+                    or m.u32(sp+4)!=0x03B71B07 or m.u32(sp)!=state
+                    or m.u32(sp+0x28)!=0 or (cpu.reg(5),cpu.reg(6))!=(0,0)):
+                self._fail('original UART0 open parent/helper modem frame')
         return index,offset
 
     def read(self, address, width):
@@ -412,7 +459,7 @@ class UartChannels:
             line,divisor = self._legacy_framing(index)
             capacity = 16 if line&16 else 1
             if len(p['tx']) >= capacity:self._fail('full TX FIFO write')
-            if not self._register(index,20)&1:self._fail('TX while UART disabled')
+            if not self._enabled(index):self._fail('TX while UART disabled')
             self._activate(index)
             # Old disconnected archives have no hardware latch. Only this
             # genuine first DATA store adopts their complete native framing.
@@ -455,7 +502,7 @@ class UartChannels:
         if type(index) is not int or index not in (0,1) or not isinstance(data,(bytes,bytearray)):
             raise ValueError('OT756 UART receive requires a port index and bytes')
         self._image();self.validate_state();p = self.ports[index]
-        if not self._register(index,20)&1:return 0
+        if not self._enabled(index):return 0
         if self.machine.pending is not None or self.machine.device_transaction is not None:
             self._fail('host receive during architectural work')
         framing = self._legacy_framing(index)
@@ -474,6 +521,7 @@ class UartChannels:
         return value
 
     def advance(self, ticks, epoch):
+        from .uart_host import enabled as forced
         if (not self._integer(ticks) or not self._integer(epoch) or ticks < self.last_ticks
                 or epoch < self.last_epoch or (ticks == self.last_ticks) != (epoch == self.last_epoch)):
             self._fail('actual positive board clock required')
@@ -488,7 +536,8 @@ class UartChannels:
         mask = self.machine.board.requested_clock_mask
         if type(mask) is not int or not 0 <= mask <= 0xFFFF:self._fail('invalid requested clock bitmap')
         for index,p in enumerate(self.ports):
-            if not p['armed'] or not mask&(1<<(2+index)) or not self._register(index,20)&1:continue
+            if not p['armed'] or not self._enabled(index) or not (
+                    mask&(1<<(2+index)) or forced(self.machine,index)):continue
             end = p['clock_units']+delta*PHASE_SCALE
             while True:
                 due = [p[k] for k in ('tx_due','rx_due','timeout_due') if p[k] is not None]
@@ -514,4 +563,5 @@ class UartChannels:
                 rx_queued=len(p['rx']),wire_queued=len(p['wire']),tx_output=len(p['output']),
                 tx_completed=p['tx_completed'],rx_consumed=p['rx_consumed'],rx_overruns=p['rx_overruns'],
                 interrupt_state=self._levels(i)) for i,p in enumerate(self.ports)],
-            native_at='UNVERIFIED; raw native bytes only',timing='virtual divisor/frame-scaled board ticks')
+            native_at='Original firmware Wired AT service; no host command parser',
+            timing='virtual divisor/frame-scaled board ticks')

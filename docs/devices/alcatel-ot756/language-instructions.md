@@ -1,24 +1,16 @@
 # Change the OT-756 language
 
-From the phone's main screen, press **Enter**, then open **My Settings →
-More settings… → Languages**. In the supplied Russian interface these are
-**Персонализац. → ПрочиеНастройки → Языки**. Select the menu labels rather
-than assuming a numbered shortcut; native availability and the retained menu
-selection can affect navigation. Wait for each screen.
+From Home, tap and release **Enter → 8 → 5 → 2**, waiting for each screen.
+This opens **My Settings → More settings… → Languages**. Numbers refer to
+phone keys or the main keyboard row; Phone-layout numpad labels differ.
 
-Use **Up/Down** to highlight the desired language, then **Enter** to mark it.
-From the supplied Russian choice, **Up twice → Enter** marks English.
-**Backspace (C)** leaves Languages and applies the checked choice. Allow the
-original firmware to finish reloading and drawing its text.
+From Russian, **Up twice → Enter → Backspace (C)** applies English. Wait for
+the native redraw. For another language, use Up/Down, Enter to mark it, then C
+to leave and apply. Display language and text input mode are separate settings.
 
-The supported image contains Automatic, English, German, Russian, Ukrainian
-and Bulgarian choices, in that native list order. Automatic follows the
-firmware's own language-selection logic. Display language and text input mode
-are separate settings.
-
-**Phone → Change language** shows these instructions inside the emulator. It
-sends no input or settings to the phone. The model-owned instructions are in
-[language-guide.json](../../../devices/alcatel-ot756/language-guide.json).
+The numeric route targets the supported standard menu layout. If a customised
+layout differs, use the labels **Персонализац. → ПрочиеНастройки → Языки**.
+**Phone → Change language** displays these instructions without sending keys.
 
 ## Evidence and validation scope
 
@@ -33,9 +25,7 @@ resources, sorts their actual byte identifiers and places Automatic first.
 `03D986A6` marks the highlighted row. On leaving the view, `03D98666` calls
 `03D98632`: an explicit choice writes native settings `602F=1` and `6073`
 with the chosen language byte; Automatic writes `602F=0`. Original `03E2230A`
-then requests the language reload. The UI instructions and list order have
-static binary/resource evidence; a physical language-change run has not yet
-been performed.
+then requests the language reload. The numeric route has original instruction/FSM evidence and observed filtered menu lists: main item93 is ordinal8, More110 is ordinal5, and Languages112 is ordinal2. No extra Enter follows each digit. The numeric route itself has not been rerun natively; native198 separately changes the language with physical navigation.
 
 Four focused host-guide/device-registration checks pass, and the actual host
 loader reads the OT-756 guide and its registered evidence path. These are
@@ -47,9 +37,10 @@ SHA-256 `ef7f8f1a5c8bda6740818fa324d77740d94b3c32273440d6db107770795012e7`.
 It records exact code spans, menu resources and language identifiers without
 bundling firmware.
 
-A checkmark, native setter return or immediate reload does not prove durable
-storage. Future persistence acceptance must join the chosen `6073` value to
-its native queue and committed NOR record, then boot a separate constructor
-from that NOR alone and observe the language again. No cold-restart language
-retention or settings-persistence pass is claimed; see the
-[native settings acceptance requirements](settings-evidence.md).
+Native225 subsequently retires the language writes, and independent187R5
+loads only the completed NOR deltas, reads602F=1/6073=5 before matching setters
+and renders English Home. See [settings persistence](settings-evidence.md).
+
+The numeric-route proof is
+`hle-investigation/language-shortcuts-2026-10-25/original-numeric-route-proof.json`,
+SHA256 `3d3d8533b26b8000cab001b3bb12e24ba9e50aaa9e8e1d19c8e251bd2f2f9f26`.

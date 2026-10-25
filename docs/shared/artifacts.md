@@ -5,10 +5,11 @@ Runtime output is grouped by the implementation that produced it:
 | Folder | Contents |
 | --- | --- |
 | `artifacts/devices/alcatel-ot715/` | OT-715 traces, captures, profiles and device validation |
+| `artifacts/devices/alcatel-ot756/` | OT-756 traces, captures, profiles and device validation |
 | `artifacts/devices/lg-w5200/` | W5200 traces, captures, profiles and device validation |
 | `artifacts/shared/` | Shared components, cross-device tests and package audits |
 
-Both launchers default to `artifacts/devices/<machine-id>/latest`. Paths are
+Launchers default to `artifacts/devices/<machine-id>/latest`. Paths are
 relative to the working directory. Use `--output` to retain a named run or write
 elsewhere; choose a new directory when comparing results so earlier evidence
 is preserved. Development probes follow the same device folders. Future phones

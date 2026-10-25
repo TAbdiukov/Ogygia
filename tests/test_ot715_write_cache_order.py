@@ -1,4 +1,4 @@
-"""Counter and DSP read history precedes one OT bus-write invalidation."""
+"""OT-715 read history precedes invalidation by its owning device bus."""
 import os
 from types import SimpleNamespace
 
@@ -34,6 +34,7 @@ def fixture_bus():
     machine = OT715Machine.__new__(OT715Machine)
     machine.cpu = SimpleNamespace(execution_position=lambda: (0x03C0B1C4, 0x33))
     machine.time = 0
+    machine.pending = None
     machine.host_clock = None
     machine.trace = lambda *args, **kwargs: None
     machine.devices = Devices(machine, trace_mmio=False)
@@ -44,7 +45,9 @@ def fixture_bus():
         events.append('poll-flush')
         machine.devices._recent.append(
             ('read', 0x06006028, 2, 0, 2, True, 0x544A, 0x33, 0, False))
-    machine.poll_reads = SimpleNamespace(flush=poll_flush)
+    machine.poll_reads = SimpleNamespace(flush=poll_flush,
+        after_write=lambda address, size, value: events.append(
+            ('poll-after-write', address, size, value)))
     peripheral = SimpleNamespace(write=lambda address, size, value: events.append(
         ('mutation', address, size, value)))
     machine.devices.route(0x06002800, 0x06002900, peripheral)
@@ -55,7 +58,8 @@ def test_standard_bus_write_publishes_ordered_history_and_invalidates_once():
     machine, gate, peripheral, events = fixture_bus()
     machine.device_write(machine.devices, 0x060028DC, 2, 3)
     assert events == ['counter-flush', 'poll-flush', 'counter-flush',
-                      'counter-invalidate', ('mutation', 0x060028DC, 2, 3)]
+                      'counter-invalidate', ('mutation', 0x060028DC, 2, 3),
+                      ('poll-after-write', 0x060028DC, 2, 3)]
     assert gate.invalidations == 1
     # Earlier original counter transactions stay before cached DSP reads and
     # the new write. Inspect compact rows without triggering another drain.
@@ -81,9 +85,11 @@ def test_direct_devices_write_retains_its_own_invalidation():
 def test_external_bus_write_keeps_invalidation_and_poll_drain(address, size, value):
     machine, gate, peripheral, events = fixture_bus()
     machine.device_write(peripheral, address, size, value)
-    assert events == ['counter-flush', 'counter-invalidate', 'poll-flush',
+    assert events == ['counter-flush', 'poll-flush',
                       ('mutation', address, size, value)]
-    assert gate.invalidations == 1
+    # These independent peripherals cannot change the Devices gate value.
+    # History is still published, but its valid cache is not invalidated.
+    assert gate.invalidations == 0 and gate.pending is False
     assert [(r[0], r[1]) for r in machine.devices._recent] == [
         ('read', 0x060028C8), ('read', 0x06006028)]
 

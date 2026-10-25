@@ -13,29 +13,31 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot756.interrupts import SOURCE_MASK
 from ot756.machine import OT756Machine
-from test_ot756_instruction_irq_precheck import CountedCPU, CountedIRQ, CountedStop, NoImport
+from test_ot756_instruction_irq_precheck import CountedCPU, CountedIRQ, CountedStop, NoImport, NoGifImport
 from test_ot756_machine import firmware  # noqa: F401
 from test_ot756_rom_library import controlled_library  # noqa: F401
 
 
 @pytest.mark.parametrize('width,cpsr,reads,state', [
     (2, 0x33, 0, 'Thumb'),
-    (4, 0x33, 1, 'Thumb'),
-    (4, 0x13, 1, 'ARM'),
+    (4, 0x33, 2, 'Thumb'),
+    (4, 0x13, 2, 'ARM'),
     (0, 0x33, 1, 'Thumb'),
     (0, 0x13, 1, 'ARM'),
 ], ids=('thumb16', 'thumb-bl32', 'arm32', 'unknown-thumb', 'unknown-arm'))
 def test_history_width_shortcut_uses_live_cpsr_for_four_or_unknown_bytes(width, cpsr, reads, state):
     cpu, irq, stop = CountedCPU(cpsr), CountedIRQ(0, SOURCE_MASK, 0), CountedStop()
-    rom, tail = NoImport(), NoImport()
+    rom, tail, gif = NoImport(), NoImport(), NoGifImport()
     previous = (0x03887F00, 4)
     initial = [dict(address=previous[0], width=4, state='ARM')]
     machine = SimpleNamespace(cpu=cpu, board=SimpleNamespace(interrupts=irq),
-        pending=None, rom_library=rom, nor_byte_tail=tail, instruction_entries=7,
+        pending=None, rom_library=rom, nor_byte_tail=tail, gif_library=gif,
+        memory=SimpleNamespace(descriptors=()), instruction_entries=7,
         last_instruction=previous, recent_instructions=deque(deepcopy(initial), maxlen=32),
         milestones={})
     hardware = irq.snapshot()
     OT756Machine._instruction(machine, stop, 0x03880000, width, None)
+    # Width4 has one CP14-recognition CPSR read plus the history-label read.
     assert cpu.reads == reads and cpu.value == cpsr
     assert irq.eligibility_calls == stop.calls == 0 and irq.snapshot() == hardware
     assert machine.pending is None and machine.instruction_entries == 8
@@ -43,6 +45,7 @@ def test_history_width_shortcut_uses_live_cpsr_for_four_or_unknown_bytes(width, 
     assert list(machine.recent_instructions) == initial + [
         dict(address=0x03880000, width=width, state=state)]
     assert rom.calls == tail.calls == [(0x03880000, width)]
+    assert gif.calls == [0x03880000]
     assert machine.milestones == {}
 
 

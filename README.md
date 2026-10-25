@@ -1,27 +1,27 @@
 # Original-firmware phone emulator
 
-Run LG W5200 and Alcatel OT-715 ARM/Thumb firmware through their original
-bootstrap, RTOS, menus and graphics. Each phone owns its loader, hardware model
+Run LG W5200, Alcatel OT-715 and Alcatel OT-756 ARM/Thumb firmware through
+their original bootstrap, RTOS, menus and graphics. Each phone owns its loader, hardware model
 and compatibility policies. CPU execution, host UI and reusable services are
 shared. Supply firmware at runtime; firmware and supplied phone/decompiler
 reference C are never bundled or compiled into the emulator.
 
 ## Status and scope
 
-LG W5200 and OT-715 support a clickable keypad, local test SIM, reset, persistent phone
-storage, five save-state slots, optional screen rotation and optional direct
-typing through guarded original text routines. Both use the shared host audio
-mixer and expose their implemented native AT channel through shared endpoints.
+LG W5200, Alcatel OT-715 and Alcatel OT-756 have device-specific keypads,
+local test SIMs, reset, persistent phone storage, five save-state slots and
+optional direct typing through original firmware routines. Their supported
+peripherals are listed below; audio and serial services remain model-specific.
 
 | Device | Implemented and evidenced behavior | Main limits |
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756 diagnostics](docs/devices/alcatel-ot756/README.md) | Original fresh reset to native Home under an explicit virtual-board profile, native No-SIM output, task dispatch/IRQ, saved-route physical menus, test SIM ATR/card-file access, and [native number/SMS typing](docs/devices/alcatel-ot756/direct-typing.md) | Incomplete port; exact-image auto-detection and Home-tested HLE launch defaults; browser typing, gameplay, native settings durability and lifecycle remain incomplete |
+| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT and raw UARTs | Virtual board/HLE policies; ordinary power-key shutdown and clean game exit remain unverified; no cellular, optical IrDA or sound service |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
-and [OT current status](OT715_STATUS.md) distinguish supported routes,
-compatibility policies and open issues. OT's optional Cyberpoint hack adds a
+and the [OT-715 status](OT715_STATUS.md) and [OT-756 status](docs/devices/alcatel-ot756/status.md) distinguish supported routes,
+compatibility policies and open issues. OT-715's optional Cyberpoint hack adds a
 Games choice and is off by default. Recorded validation covers specific images
 and scenarios; it does not establish complete handset compatibility or physical
 clock calibration.
@@ -50,11 +50,12 @@ diagnostic startup JSON and the named `lcd-startup` capture command. That route 
 the original ALCATEL startup frame headlessly; it does not establish native Home.
 The separate [Home acceptance](docs/devices/alcatel-ot756/home-acceptance.md)
 records the uninterrupted native run and its explicit profile/reproduction scope.
-OT-756 also exposes [UART 0 and UART 1](docs/devices/alcatel-ot756/uart.md)
-through Interfacing and raw console, terminal or TCP endpoints. Firmware must
-enable each port; a native AT service remains unidentified.
+OT-756 exposes [Wired AT, UART 0 and UART 1](docs/devices/alcatel-ot756/uart.md)
+through Interfacing and console, terminal or TCP endpoints. Wired AT requests
+the original firmware service; its native parser and transmitter return `OK`.
+The raw UART entries transport bytes without interpreting commands.
 
-Source setup requires 64-bit Python 3.11+:
+The supported source setup uses 64-bit CPython 3.11+:
 
 ```powershell
 python -m venv .venv
@@ -62,7 +63,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --sim
 ```
 
-For OT VOX playback from source, build the independent decoder with an existing
+For OT-715 VOX playback from source, build the independent decoder with an existing
 Zig compiler:
 
 ```powershell
@@ -78,12 +79,12 @@ Bundled [device contracts](devices/) index each implementation, evidence and
 compatibility boundary. Editable JSON/TOML host files use `--host-config`;
 repeat `--host-set key=value` for overrides. [profiles/host.json](profiles/host.json)
 is an explicit example, including `rotation_controls=false`; loading it
-overrides OT's device default of visible rotation buttons.
+overrides OT-715's device default of visible rotation buttons.
 
 Model settings remain separate: LG accepts JSON/TOML `--config` and repeated
-`--set section.field=value`; OT accepts a validated JSON `--config`. See
+`--set section.field=value`; OT-715 accepts a validated JSON `--config`. See
 [LG configuration](docs/devices/lg-w5200/configuration.md) and the
-[OT guide](docs/devices/alcatel-ot715/README.md) for model defaults, timing,
+[OT-715 guide](docs/devices/alcatel-ot715/README.md) for model defaults, timing,
 strict compatibility options and diagnostic experiments.
 
 ```powershell
@@ -94,46 +95,47 @@ strict compatibility options and diagnostic experiments.
 .\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --headless --deterministic --nvram artifacts/devices/lg-w5200/test/phone.nv --fresh-nvram --input-script examples/dial-1.json --at-script examples/at-basic.txt --max-quanta 400 --output artifacts/devices/lg-w5200/test
 ```
 
-`--operator-name Test` overrides the local card/provider name. Both devices
+On LG W5200 and OT-715, `--operator-name Test` overrides the local card/provider name. Those two devices
 accept `--mute` and `--volume 0.5`; unmuted headless runs capture supported
 decoded/synthesized sound as `audio.wav`.
 
 Normal resets retain phone storage. `--fresh-nvram` starts LG storage erased or
-restores OT storage to the supplied image baseline. `--read-only-nvram` prevents
-state-file changes; on OT it also rejects guest flash program/erase operations,
+restores Alcatel storage to the supplied image baseline. `--read-only-nvram` prevents
+state-file changes; on both Alcatel models it also rejects guest flash program/erase operations,
 so fresh native filesystem initialization needs writable storage. Use separate
 state files for separate firmware images.
 
 Defaults without profile or command-line overrides are:
 
-| Setting | LG W5200 | Alcatel OT-715 |
-| --- | --- | --- |
-| Phone storage | `phone.nv` in the process working directory | `ot715.nv` in the selected output directory |
-| Diagnostic output | `artifacts/devices/lg-w5200/latest` | `artifacts/devices/alcatel-ot715/latest` |
-| Headless run budget | 2,000 quanta from the model profile | 10,000 quanta from the launcher |
-| Windowed run budget | Unlimited | Unlimited |
-| Host timing (`auto`) | Elapsed in a window; deterministic headlessly | Elapsed in a window; deterministic headlessly |
+| Setting | LG W5200 | Alcatel OT-715 | Alcatel OT-756 |
+| --- | --- | --- | --- |
+| Phone storage | `phone.nv` in the working directory | `ot715.nv` under output | `ot756.nv` under output |
+| Output | `artifacts/devices/lg-w5200/latest` | `artifacts/devices/alcatel-ot715/latest` | `artifacts/devices/alcatel-ot756/latest` |
+| Headless work budget | 2,000 quanta | 10,000 quanta | 10,000 quanta |
+| Windowed budget | Unlimited | Unlimited | Unlimited |
+| Host timing (`auto`) | Elapsed in a window; deterministic headlessly | Elapsed in a window; deterministic headlessly | Deterministic device epochs; clock calibration is being validated |
 
-Changing OT's output directory also selects a different default storage file.
+Changing either Alcatel model's output directory also selects a different default storage file.
 Use an explicit `--nvram` path when captures should move while phone storage
 stays in one place. LG's storage path is configured independently of output.
 
 ## Controls and host features
 
-| Host control | LG W5200 | Alcatel OT-715 |
-| --- | --- | --- |
-| Arrows / Enter | Navigate / OK | Navigate / OK |
-| F1 / F11 | Left / right softkey | No corresponding softkey binding |
-| F10 | Call | Phone key |
-| Backspace | Clear | C |
-| Escape | End/Power | C/back |
-| PageUp / PageDown | Volume Up / Down | No dedicated volume key binding |
-| Numpad + / - | Volume Up / Down in Original layout; reversed in Phone layout | No dedicated volume key binding |
-| F9 | Insert/eject local SIM | Insert/eject local SIM and restart, retaining phone storage |
-| F2 / F3 / F4 | Save slot / next slot / load slot | Save slot / next slot / load slot |
+| Host control | LG W5200 | Alcatel OT-715 | Alcatel OT-756 |
+| --- | --- | --- | --- |
+| Arrows / Enter | Navigate / OK | Navigate / OK | Navigate / OK |
+| Softkeys | F1 / F11 | No separate binding | F5 / F6 |
+| Call | F10 | F10 Phone key | F10 Accept / F11 Deny |
+| Backspace | Clear | C | C |
+| Escape | End/Power | C/back | C/back |
+| PageUp / PageDown | Volume Up / Down | No dedicated binding | No dedicated binding |
+| Numpad + / − | Volume, following numpad layout | No dedicated binding | No dedicated binding |
+| F9 | Insert/eject SIM | Insert/eject SIM and restart | Insert/eject SIM and restart |
+| F2 / F3 / F4 | Save / next slot / load | Save / next slot / load | Save / next slot / load |
+| Other handset keys | See LG guide | Personal key | F7 Personal/Camera, F8 alternate Call/End |
 
 The default **Phone** numpad arrangement maps PC Numpad7 to phone digit 1.
-Choose **Original** in **Emulation** to follow PC digit labels. OT uses the
+Choose **Original** in **Emulation** to follow PC digit labels. OT-715 uses the
 native navigation key for volume where its current screen supports it. Its
 **Personal** button runs the configured shortcut. Device guides contain native
 menu routes, language instructions and game controls.
@@ -146,16 +148,16 @@ The shared menu bar provides:
   instructions. Language guidance does not change the firmware setting.
 - **SIM**: insert or eject the local test card.
 - **Emulation**: scale, numpad arrangement, save states, **Direct typing** and
-  **Screen and D-pad rotation**. OT also offers **Enable Cyberpoint game** in
+  **Screen and D-pad rotation**. OT-715 also offers **Enable Cyberpoint game** in
   its **Hack** section; changing it restarts the phone and retains storage.
-- **Interface**: native AT console, command-line or TCP endpoint selection.
+- **Interfacing**: native AT and serial console, command-line or TCP endpoint selection.
 - **Help**: Legacy Computing Wiki, ROMphonix Club support Discord and About.
 
-Rotation buttons are visible by default on OT and hidden by default on LG.
+Rotation buttons are visible by default on OT-715 and hidden by default on LG W5200 and OT-756.
 Rotation remaps keyboard arrows and the on-screen D-pad relative to the visible
 screen; digits, native pixels and captures retain their meanings. Direct typing
 is off by default and follows each device's original text/glyph restrictions.
-All devices default to Auto scale and a centered window fitted to the usable
+All devices start with Auto scale and a centered window fitted to the usable
 desktop, allowing room for operating-system borders and the taskbar. Manual
 scale remains available. LG also offers its secondary display.
 The [shared NVRAM controls](docs/shared/nvram.md) import/export portable `.ppnv`
@@ -169,7 +171,7 @@ stopped-emulation errors remain visible. See the
 Save states use `savestates/<machine-id>/<firmware-sha256>/slot1.ppst` through
 `slot5.ppst`. Loading requires matching firmware and compatible runtime/settings.
 These complete resumable states are separate from persistent phone storage and
-diagnostic dumps. Create new OT states after a reset when upgrading incompatible
+diagnostic dumps. Create new Alcatel states after a reset when upgrading incompatible
 sound, factory or timing policies; persistent NOR/settings remain usable. See
 [save states](docs/shared/save-states.md) for compatibility and restoration rules.
 
@@ -189,8 +191,8 @@ Native replies go to stdout; diagnostics go to stderr. TCP defaults to loopback;
 port 0 prints a free port. Successful reset/load closes endpoints; reopen them
 afterward. Failed reset or state-load validation retains the active session
 and endpoints.
-OT endpoint requests attach its boot-time virtual wired cable, which is
-exclusive with Infrared. The GUI's **Interface → Wired AT → Attach cable and
+OT-715 endpoint requests attach its boot-time virtual wired cable, which is
+exclusive with Infrared. The GUI's **Interfacing → Wired AT → Attach cable and
 reset…** / **Detach cable and reset…** actions retain storage and leave
 endpoints Off. Optical IrDA has no host AT endpoint. See
 [shared AT interfaces](docs/shared/at-interfaces.md).
@@ -234,7 +236,8 @@ results do not validate later changes automatically.
 - [Shared emulator](docs/shared/README.md): architecture, contracts, UI, state and packaging.
 - [LG W5200](docs/devices/lg-w5200/README.md): device operation, compatibility and validation.
 - [Alcatel OT-715](docs/devices/alcatel-ot715/README.md): device operation, compatibility and validation.
-- [LG implementation status](docs/devices/lg-w5200/implementation-plan.md) and [OT current status](OT715_STATUS.md): supported coverage and remaining issues.
+- [Alcatel OT-756](docs/devices/alcatel-ot756/README.md): device operation, compatibility and validation.
+- [LG implementation status](docs/devices/lg-w5200/implementation-plan.md) and [OT-715 current status](OT715_STATUS.md): supported coverage and remaining issues.
 - [v0.2.0 release notes](docs/releases/v0.2.0.md) and
   [historical v0.1.0 release](docs/releases/v0.1.0.md).
 

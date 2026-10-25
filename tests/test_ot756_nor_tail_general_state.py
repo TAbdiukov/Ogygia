@@ -41,7 +41,7 @@ PREVIOUS_CORE={
 def previous_identity(m,manifest):
     legacy_projection(m,manifest)
     previous=state._before_nor_lane_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-7]
+    assert previous==state.configuration_variants(m)[:-1][-7]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 
@@ -72,6 +72,8 @@ def current_writer(m,*,mixed=False,apply=True):
 def test_exact22_or11_complete_prefix_and_single_v6_append(available,battery):
     m=configured(available,battery);current=state._before_card_transport_configuration(state.configuration(m))
     variants=state.configuration_variants(m);key=str(available).lower()
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery],PREVIOUS_LATCH[available,battery]]

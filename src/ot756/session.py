@@ -1,4 +1,4 @@
-"""OT756 graphical diagnostic session; guest work and clocks stay model-owned."""
+"""OT756 graphical session; guest work and clocks stay model-owned."""
 import time
 
 from phoneemu.errors import Trap

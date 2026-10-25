@@ -69,6 +69,7 @@ def test_strict_board_preserves_width_and_never_uses_write_as_ready():
                             trace=lambda *args, **kwargs: None, profile=OT756Profile(),
                             cpu=SimpleNamespace(reg=cpu_register), firmware=SimpleNamespace(sha256=IMAGE_SHA256))
     board = Board(owner)
+    owner.board = board
     mailbox_before = board.dsp_mailbox.summary()
     board.write(0x06002000, 2, 0x8400)
     assert board.configuration[0x06002000] == 0x8400

@@ -35,7 +35,7 @@ PREVIOUS_NOR={'false':'0b818a1bf3c148251a2a053450108d363948714ffd06c04a158c2a969
 def previous_identity(m,manifest):
     legacy_projection(m,manifest)
     config=dict(state._before_battery_configuration(state.configuration(m)),nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[-13]
+    assert config==state.configuration_variants(m)[:-1][-13]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
 

@@ -25,8 +25,11 @@ class OT756Profile:
     virtual_dsp_mailbox: bool = False
     virtual_external_port: bool = False
     virtual_full_battery: bool = True
+    virtual_frame_timebase: str = 'legacy1024'
 
     def __post_init__(self):
+        from .time_grid import corrected
+        corrected(self)
         if type(self.virtual_full_battery) is not bool:
             raise ValueError('OT756 virtual_full_battery must be boolean')
         if type(self.virtual_external_port) is not bool:
@@ -75,7 +78,12 @@ class OT756Profile:
             raise ValueError('OT756 counter_ticks_per_opportunity must be 1..65535 virtual raw ticks')
 
     def snapshot(self):
-        return asdict(self)
+        result = asdict(self)
+        # This omitted default preserves every existing legacy identity exactly.
+        # A corrected grid is explicit and cannot retime a loaded legacy state.
+        if self.virtual_frame_timebase == 'legacy1024':
+            del result['virtual_frame_timebase']
+        return result
 
 
 def load_profile(path=None, **overrides):

@@ -14,6 +14,7 @@ from ot715.window import OT715Window
 def test_bundled_guides_keep_each_verified_phone_route_separate():
     lg = host_actions.language_guide('lg-w5200')
     ot = host_actions.language_guide('alcatel-ot715')
+    ot756 = host_actions.language_guide('alcatel-ot756')
     assert any('F1 > click phone 4 > phone 3 > phone 4 (Language)' in step for step in lg)
     assert any('Tools' in step for step in ot)
     assert any('phone 6 (Settings), then phone 4 (Language)' in step for step in ot)
@@ -22,6 +23,9 @@ def test_bundled_guides_keep_each_verified_phone_route_separate():
     assert len(lg) <= 4 and len(ot) <= 5
     assert any('Latin' in step and 'Input mode' in step for step in ot)
     assert not any('Tools' in step for step in lg)
+    assert len(ot756) <= 4
+    assert any('Enter > 8' in step and '> 5' in step and '> 2' in step for step in ot756)
+    assert any('Up twice' in step and 'Backspace (C)' in step for step in ot756)
     assert host_actions.language_guide('../alcatel-ot715') is None
 
 

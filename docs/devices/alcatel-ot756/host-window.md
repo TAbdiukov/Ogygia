@@ -1,22 +1,13 @@
 # OT-756 keypad window
 
-The OT-756 has its own adapter for the shared emulator window. Its initial
-implementation at `9563ef0` was **NOT_RUN / untested**, at the user's request.
-The 2026-10-19 follow-up moves the alternate key below all buttons, leaves an
-empty cell between Accept/Deny and requests full regression validation.
-The [completed run](keypad-regression.md) has 12,678 passes, 5 stale-fixture
-failures and 34 skips. All five failures pass after fixture-only repairs.
-The host-only window check passes 18 checks. No live native key/menu
-acceptance is established.
-The later native114 continuation reaches the [No-SIM partial milestone](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
-Native key/menu acceptance remains separate from that display result.
-The later [native keypad implementation](native-keypad.md) proves headless
-public SELECT press/release through IRQ2 and the standby callback. The same
-physical-contact API is used by this window; live window/menu acceptance is
-still unverified. The [menu leaf input](menu-leaf-type.md) subsequently passes
-the child-index read: headless126 opens the native icon menu and127 navigates
-and returns to standby using the same public contacts. Live window acceptance
-remains separate.
+The OT-756 uses the same shared host window as LG W5200 and OT-715, with
+its own LCD projection, physical key bindings and device services. Native
+[Home](home-acceptance.md), [menus](menu-leaf-type.md), [typing](direct-typing.md),
+local SIM and [NOR persistence](settings-evidence.md) have separate execution
+evidence. Host-only layout checks and historical regression results remain
+in [keypad regression](keypad-regression.md); they are not substituted for
+native input proof. Exhaustive windowed reset/load and ordinary power-key
+shutdown retain their documented limits.
 
 ## Layout and controls
 
@@ -49,7 +40,7 @@ placement** requested by the user. Accept and Deny have an empty center cell.
 Its physical existence/legend/location
 remain **UNKNOWN**. The independent configurable Personal/Camera route is
 contact `0Fh`. The [native routing evidence](keypad-evidence.md#extra-contact-and-personalcamera-identity)
-records the conditions and limits; none of these actions has been tested live.
+records the conditions and limits; native menu/call routes use the same contact API, while physical wiring remains inferred.
 
 | Host input | Button |
 | --- | --- |
@@ -76,7 +67,7 @@ down. Focus loss, menus, rotation, close and snapshot actions release the
 contacts they actually delivered. The existing scripted startup contact and
 the host Deny key can independently own contact(4,2): either release preserves
 the other owner. The host-only fixture validates independent ownership,
-focus/close release, layout and numpad behavior; native admission is untested.
+focus/close release, layout and numpad behavior. Native admission and menu navigation are documented separately.
 
 ## Provisional physical bindings
 
@@ -111,11 +102,11 @@ establish normal native menu admission, call service or power-key shutdown.
 Select the device explicitly and omit `--headless` to open its window:
 
 ```powershell
-.\.venv\Scripts\python.exe run.py C:\firmware\ot756.bin --machine alcatel-ot756 --config C:\firmware\ot756-profile.json --max-quanta 1000000
+.\.venv\Scripts\python.exe run.py C:\firmware\ot756.bin --sim
 ```
 
-Use the exact supported external image and an existing diagnostic profile;
-[the device guide](README.md) describes those inputs. The window changes no
+Use the exact supported external image; the validated HLE profile is selected
+automatically. [The device guide](README.md) describes overrides. The window changes no
 profile, reset state or device-clock ratio. It presents only the existing
 native LCD GRAM projection, withholding incomplete images. There is no host
 Home screen. RGB/PIL presentation caches stay outside machine/save-state data.
@@ -144,11 +135,13 @@ The SIM menu/F9 now requests insertion or ejection through the model's public
 reset path. The replacement retains committed phone NOR and durable test-card
 data, then starts original reset with fresh wire/controller state. A failed
 reset keeps the existing session. See the [local test SIM](sim-card.md) for
-validation and native acceptance limits. Audio, AT, direct typing and Cyberpoint
-remain unavailable.
+validation and native acceptance limits. Native direct typing and serial
+services have their own controls; audio remains unavailable and Cyberpoint is
+an OT-715-only option.
 
 Implementation: [input](../../../src/ot756/input.py),
 [window](../../../src/ot756/window.py), [session](../../../src/ot756/session.py),
 [contact ownership](../../../src/ot756/keypad.py) and
 [launcher](../../../src/ot756/cli.py). Packaging discovery already includes
-the model namespace; a new package build is **NOT_RUN**.
+the model namespace. Package results are tied to the code identity recorded
+in [validation closure](validation-2026-10-24.md).

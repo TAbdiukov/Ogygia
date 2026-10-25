@@ -58,6 +58,10 @@ $taskLcdArguments = @("scripts/build_ot715_lcd_observer.py", "--optional")
 if ($Zig) { $taskLcdArguments += @("--zig", $Zig) }
 & ./.venv/Scripts/python.exe @taskLcdArguments
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$taskClockArguments = @("scripts/build_ot756_clock_history.py", "--optional")
+if ($Zig) { $taskClockArguments += @("--zig", $Zig) }
+& ./.venv/Scripts/python.exe @taskClockArguments
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./.venv/Scripts/python.exe -m compileall -q src
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $taskOptions = @("--onedir","--console","--name","w5200emu-$Mode","--paths",(Join-Path $taskRoot "src"),"--collect-all","unicorn","--collect-all","pygame",
@@ -85,6 +89,13 @@ if (Test-Path -LiteralPath $taskLcdLibrary -PathType Leaf) {
     $taskOptions += @("--add-binary", "$taskLcdLibrary;ot715/native",
                       "--add-data", "$taskLcdMetadata;ot715/native")
 }
+$taskClockLibrary = Join-Path $taskRoot "build/ot756-clock/ot756_clock_history.dll"
+$taskIncludeClock = Test-Path -LiteralPath $taskClockLibrary -PathType Leaf
+if ($taskIncludeClock) {
+    $taskClockMetadata = Join-Path $taskRoot "build/ot756-clock/clock-history-build.json"
+    $taskOptions += @("--add-binary", "$taskClockLibrary;ot756/native",
+                      "--add-data", "$taskClockMetadata;ot756/native")
+}
 if ($Mode -eq "release") { $taskOptions += @("--optimize","2") }
 & ./.venv/Scripts/python.exe -m PyInstaller @taskOptions (Join-Path $taskRoot "run.py")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -95,6 +106,13 @@ if ($taskIncludeNative -and -not (Test-Path -LiteralPath (Join-Path $taskPackage
 foreach ($taskVoxFile in @("ot715_vox.dll", "build.json")) {
     if (-not (Test-Path -LiteralPath (Join-Path $taskPackage "_internal/ot715/native/$taskVoxFile"))) {
         throw "Generated package is missing the VOX decoder or its provenance: $taskVoxFile"
+    }
+}
+if ($taskIncludeClock) {
+    foreach ($taskClockFile in @("ot756_clock_history.dll", "clock-history-build.json")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $taskPackage "_internal/ot756/native/$taskClockFile"))) {
+            throw "Generated package is missing the selected clock-history validator or its provenance: $taskClockFile"
+        }
     }
 }
 & ./.venv/Scripts/python.exe scripts/configure_windows_launcher.py $Mode --package-dir $taskPackage
@@ -119,6 +137,13 @@ $taskSourceScripts = Join-Path $taskPackage "scripts"
 New-Item -ItemType Directory -Path $taskVoxSource,$taskSourceScripts -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $taskRoot "src/ot715/native") -Destination $taskVoxSource -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $taskRoot "scripts/build_ot715_vox_codec.py") -Destination $taskSourceScripts -Force
+# The optional validator ships with its exact buildable, firmware-free source.
+$taskClockSource = Join-Path $taskPackage "src/ot756/native"
+New-Item -ItemType Directory -Path $taskClockSource -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $taskRoot "src/ot756/native/clock_history.c") -Destination $taskClockSource -Force
+Copy-Item -LiteralPath (Join-Path $taskRoot "scripts/build_ot756_clock_history.py") -Destination $taskSourceScripts -Force
+# Compiler discovery is imported by the companion's standalone build script.
+Copy-Item -LiteralPath (Join-Path $taskRoot "scripts/build_native_hooks.py") -Destination $taskSourceScripts -Force
 $taskOutput = Join-Path $taskRoot "dist/w5200emu-$Mode"
 if ($NoInstall) {
     # Keep a running installed phone and its saves untouched. The staged

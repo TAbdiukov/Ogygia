@@ -42,14 +42,34 @@ PREVIOUS_COMPLETE = {
 def previous_identity(m, manifest):
     legacy_projection(m,manifest)
     previous=state._before_nested_irq_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-9]
+    assert previous==state.configuration_variants(m)[:-1][-9]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
+
+
+def declared_dormant_card_origin(m):
+    """An omitted old provider is reconstructed at the restored core origin."""
+    t=m.board.card_channel_transport
+    t.validate_state()
+    assert not t.powered and t.reset_phase=='off' and not t.irq_owned
+    assert not t.tx and not t.tx_started and not t.history
+    assert t.pending is t.event is t.receipt is None
+    assert (t.reset_generation,t.tx_generation,t.serviced)==(0,0,0)
+    assert (t.last_ticks,t.last_epoch)==(m.board.timers.elapsed_ticks,m.board.timers.epochs)
+    assert 0<=t.last_entry<=m.instruction_entries
+    assert 8 not in m.board.interrupts.owners and not m.board.interrupts.causes&(1<<8)
+    # The controlled fragment's final CPU instruction follows its last board
+    # epoch. Declare the unused new provider's replacement origin before the
+    # baseline capture; no old wire work or CPU/RAM/time is changed.
+    t.last_entry=m.instruction_entries
+    t.validate_state()
 
 
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all_previous20_or9_complete_policies_and_order_are_exact(available,battery):
     m=configured(available,battery);current=state._before_deadline_latch_configuration(state._before_card_transport_configuration(state.configuration(m)));variants=state.configuration_variants(m)
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     key=str(available).lower()
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
               PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery]]
@@ -74,7 +94,9 @@ def test_partial_or_foreign_geometry_policy_pairs_are_not_compatible(changed):
 @pytest.mark.parametrize('stage',('idle','due','first','tail','ack-ready','retired'))
 def test_exact_old_v8_flat_owner_replacement_resaves_and_continues_without_defaults(controlled_library,tmp_path,stage):
     m=selected(controlled_library,'tail' if stage=='retired' else stage)
-    if stage=='retired':finish(m)
+    if stage=='retired':
+        finish(m)
+        declared_dormant_card_origin(m)
     manifest,blobs=capture(m,tmp_path/'current.ppst');previous_identity(m,manifest)
     source=object_node(manifest['graph'],SOURCE)['attrs']
     if source['handler'] is not None:

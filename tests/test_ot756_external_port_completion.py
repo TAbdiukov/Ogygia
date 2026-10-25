@@ -32,10 +32,14 @@ def architecture(m):
 
 
 def fields(obj):
-    return deepcopy({k:v for k,v in vars(obj).items() if k not in ('machine','firmware','trace')})
+    # Timer's fresh host attachment is not guest state or archive data. Check
+    # its identity separately rather than copying the attached Unicorn engine.
+    return deepcopy({k:v for k,v in vars(obj).items()
+                     if k not in ('machine','_machine','firmware','trace')})
 
 
 def other(m):
+    assert m.board.timers._machine is m
     return (architecture(m),m.read(STACK,SIZE),m.read(TCB,0x40),m.read(OLD_SP,0x18),
             m.read(0x031639A8,0x40),fields(m.board.channel_config),
             deepcopy(m.board.interrupts.snapshot()),deepcopy(m.board.configuration),

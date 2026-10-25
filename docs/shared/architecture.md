@@ -1,17 +1,17 @@
 # Shared emulator components and phone models
 
-LG W5200 and Alcatel OT-715 compose the same reusable ARM/image/memory
+LG W5200, Alcatel OT-715 and OT-756 compose reusable ARM/image/memory
 components. `phoneemu` contains no imports of `w5200`; the selected bundled
 device contract resolves its model entrypoints. LG uses
-`w5200.models.lg_w5200.machine.LGW5200Machine`; OT uses `ot715.machine.OT715Machine`.
+`w5200.models.lg_w5200.machine.LGW5200Machine`; OT-715 uses `ot715.machine.OT715Machine`.
 The legacy `w5200.*` import namespace, LG profiles, phone storage and capture
 names remain supported. Current AT endpoint requests replace LG's retired
 `at.enabled` terminal setting; see [AT interfaces](at-interfaces.md).
 
-Both models execute original firmware UI paths. Each owns its hardware,
-loader selection, boot contract and peripheral bindings. Other phone models
-are unimplemented except for [OT-756 reset diagnostics](../devices/alcatel-ot756/README.md),
-which do not yet reach an interactive phone. Brand names do not select a CPU, memory map or ABI.
+All three models execute original firmware UI paths. Each owns its hardware,
+loader selection, boot contract and peripheral bindings. [OT-756](../devices/alcatel-ot756/README.md)
+uses its own `ot756.machine.OT756Machine`; its native Home, menus and scoped
+application routes retain their documented acceptance limits. Brand names do not select a CPU, memory map or ABI.
 The shared host window owns presentation and common controls. Each model supplies
 its phone bindings, supported options, SIM/AT adapters and reset lifecycle.
 LG device behavior is not inherited by another model through that shared shell.
@@ -26,10 +26,9 @@ and the process for adding another phone.
 ## Responsibilities
 
 The table names LG's implementation selections because the shared components
-were extracted from that runtime. OT supplies independent equivalents; its
-board map, timers, IRQs, UARTs, graphics, factory policies and sound transport
-are indexed by the [OT device contract](../../devices/alcatel-ot715/definition.json)
-and [device evidence](../devices/alcatel-ot715/README.md). The LG column is not
+were extracted from that runtime. Each Alcatel model owns its board, timing,
+IRQ, graphics and peripheral-service decisions. These are indexed by the [OT-715 device contract](../../devices/alcatel-ot715/definition.json)
+and the [OT-756 device contract](../../devices/alcatel-ot756/definition.json). The LG column is not
 a default hardware specification for other devices.
 
 | Responsibility | Shared implementation | W5200-owned selection or behavior |
@@ -41,7 +40,7 @@ a default hardware specification for other devices.
 | Execution/bus plumbing | `phoneemu.machine.CoreMachine` | Original bootstrap observations, RTOS scheduling, resident services, SIM/AT/network/battery and compatibility policies in the LG model |
 | Host/peripheral time | `phoneemu.timing.HostTickClock` | W5200 timer callback and calibrated 650/3 Hz tick remain model settings |
 | Sound output and codecs | `phoneemu.audio` PCM sink, ADPCM/SMAF codecs and interfaces | `w5200.sound.W5200SoundAdapter`, native worker and score-device lifecycle |
-| Local test SIM | `phoneemu.sim_card.SimCard` identity, files and T=0 commands | LG native transport remains in `w5200.sim`; OT owns its C300 serial/IRQ8 adapter and restart controls |
+| Local test SIM | `phoneemu.sim_card.SimCard` identity, files and T=0 commands | LG native transport remains in `w5200.sim`; OT-715 owns its C300 serial/IRQ8 adapter; OT-756 owns its separate card transport and reset controls |
 | Screen capture and pixels | `phoneemu.display` descriptors, planar/RGB565 decoding | W5200 framebuffer/flush addresses, palettes and display declarations; phone host controls remain in `w5200.display` |
 | Diagnostics | `phoneemu.trace`, `phoneemu.errors` | W5200 milestones and device-specific state |
 | Host window and preferences | `phoneemu.window`, `phoneemu.device_definition` | Physical key mapping, optional features and model profile validation |
@@ -50,7 +49,8 @@ a default hardware specification for other devices.
 ```mermaid
 flowchart TD
     LG[W5200 model and profile] --> CORE[CoreMachine]
-    OT[OT-715 model and profile] --> CORE
+    OT715[OT-715 model and profile] --> CORE
+    OT756[OT-756 model and profile] --> CORE
     CORE --> CPU[CPUModel and ResetState]
     CORE --> IMAGE[Independent image parser]
     CORE --> RAM[AddressSpace and MemoryRegion]
@@ -60,9 +60,11 @@ flowchart TD
     LG --> LCD[W5200 flush bindings]
     LCD --> FRAME[Shared screen descriptors and capture]
     LG --> LGSIM[LG SIM transport]
-    OT --> OTSIM[OT C300 serial and IRQ8]
+    OT715 --> OTSIM[OT-715 C300 serial and IRQ8]
     LGSIM --> CARD[Shared local test card]
     OTSIM --> CARD
+    OT756 --> SIM756[OT-756 card transport and IRQ8]
+    SIM756 --> CARD
 ```
 
 ## CPU state, frequency and limitations
@@ -75,7 +77,7 @@ still constructs a fresh machine and executes the original bootstrap.
 
 OT-715 selects explicit ARM7-compatible reset state at address zero. Shared `take_exception`
 enters IRQ/FIQ and synchronous exceptions using real banked LR/SPSR; the optional
-native SWI/undefined vector hooks are enabled only by the OT model. LG's existing
+native SWI/undefined vector hooks are enabled only by the OT-715 model. LG's existing
 exception behavior is unchanged. `AddressSpace.map_shared`/`map_alias` optionally
 share storage between real executable mappings, while ordinary `map` retains its
 existing backend allocation. Physical remap decisions belong to each board.
@@ -143,11 +145,11 @@ Composer voices, repeat/stop/completion behavior and unsupported-format policy.
 This is not a new complete Yamaha chip emulator; the old sound-port register
 shadow is unchanged. See [audio](../devices/lg-w5200/audio.md) for the explicit device/output split.
 
-OT owns its DSP mailbox, native SEQ/IAL/VOX request lifecycles and resource
+OT-715 owns its DSP mailbox, native SEQ/IAL/VOX request lifecycles and resource
 authorization. It uses shared PCM output and bounded host synthesis, plus an
 independent GSM-HR decoder for supported VOX resources. Its virtual calibration
 and approximate instruments are device policies, not shared audio defaults;
-see [OT ringtone evidence](../devices/alcatel-ot715/ot715-ringtone-previews.md)
+see [OT-715 ringtone evidence](../devices/alcatel-ot715/ot715-ringtone-previews.md)
 and [VOX playback](../devices/alcatel-ot715/ot715-vox-playback.md).
 
 Shared screen descriptors carry independent dimensions, buffer addresses and

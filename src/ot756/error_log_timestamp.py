@@ -3,6 +3,7 @@
 The existing opt-in frame count is virtual policy, not a recovered clock rate.
 Native instructions retain primary/ring stores, marker, gates and returns.
 """
+from .time_grid import frames_since, ticks_for_frame
 from collections import deque
 from copy import deepcopy
 
@@ -281,7 +282,6 @@ class ErrorLogFrameTimestamp:
         return record,index,count
 
     def _driver_sample(self,p,clock,pc=LOW_PC):
-        from .frame_clock import PERIOD
         if (type(p) is not dict or set(p)!=DRIVER_SCALARS|{'kind','frame'}
                 or any(type(p[k]) is not int or p[k]<0 for k in DRIVER_SCALARS)
                 or p['kind'] not in ('single','ring') or p['sequence']!=self.calls+1):
@@ -295,7 +295,7 @@ class ErrorLogFrameTimestamp:
                 or not clock.arm['ticks']<=p['sampled_ticks']<=clock.last_ticks
                 or not clock.arm['epoch']<=p['sampled_epoch']<=clock.last_epoch
                 or p['sampled_epoch']>p['sampled_ticks']
-                or p['frame_count']!=(p['sampled_ticks']-clock.arm['ticks'])//PERIOD
+                or p['frame_count']!=frames_since(clock,p['sampled_ticks'],clock.arm['ticks'])
                 or p['sampled_entries']>self.machine.instruction_entries):
             self._fail('public logger live owner/latch/clock chronology changed')
 
@@ -319,7 +319,6 @@ class ErrorLogFrameTimestamp:
 
 
     def _sample(self,p,clock,pc=LOW_PC):
-        from .frame_clock import PERIOD
         if (type(p) is not dict or set(p)!=SCALARS|{'kind','frame'}
                 or any(not self._integer(p[k]) for k in SCALARS)
                 or p['sequence']!=self.calls+1 or not 1<=p['sequence']<=4
@@ -333,11 +332,10 @@ class ErrorLogFrameTimestamp:
                 or not clock.arm['ticks']<=p['sampled_ticks']<=clock.last_ticks
                 or not clock.arm['epoch']<=p['sampled_epoch']<=clock.last_epoch
                 or p['sampled_epoch']>p['sampled_ticks']
-                or p['frame_count']!=(p['sampled_ticks']-clock.arm['ticks'])//PERIOD):
+                or p['frame_count']!=frames_since(clock,p['sampled_ticks'],clock.arm['ticks'])):
             self._fail('typed pending pair/live ownership or sampled clock chronology')
 
     def _structure(self):
-        from .frame_clock import PERIOD
         if (set(vars(self))!={'machine','pending','calls','history'} or type(self.calls) is not int
                 or self.calls<0 or type(self.history) is not deque
                 or self.history.maxlen!=4 or len(self.history)!=min(self.calls,4)):
@@ -372,7 +370,7 @@ class ErrorLogFrameTimestamp:
                     or not arm['ticks']<=r['sampled_ticks']<=r['completed_ticks']<=clock.last_ticks
                     or not arm['epoch']<=r['sampled_epoch']<=r['completed_epoch']<=clock.last_epoch
                     or r['sampled_epoch']>r['sampled_ticks'] or r['completed_epoch']>r['completed_ticks']
-                    or r['frame_count']!=(r['sampled_ticks']-arm['ticks'])//PERIOD
+                    or r['frame_count']!=frames_since(clock,r['sampled_ticks'],arm['ticks'])
                     or previous is not None and (r['sampled_ticks']<previous['completed_ticks']
                         or r['sampled_epoch']<previous['completed_epoch'] or r['generation']<previous['generation'])):
                 self._fail('typed retired scalar pair chronology/record')

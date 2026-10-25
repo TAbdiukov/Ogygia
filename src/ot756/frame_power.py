@@ -3,6 +3,7 @@
 The physical command meaning is unknown. Native flag clearing, delay, gate
 release and return remain original instructions; no CPU or guest RAM is written.
 """
+from .time_grid import frames_since, ticks_for_frame
 from collections import deque
 from copy import deepcopy
 from hashlib import sha256
@@ -181,13 +182,12 @@ class Source1PowerCommand:
             self._fail('latest original-store scalar receipt changed')
 
     def _history_time(self, clock):
-        from .frame_clock import PERIOD
         if self.calls > clock.generation or self.calls and type(clock.arm) is not dict:
             self._fail('command history has no retained arm witness')
         for record in self.history:
             if (record['ticks'] > clock.last_ticks or record['epoch'] > clock.last_epoch
                     or record['generation'] > clock.generation
-                    or record['generation'] > (record['ticks']-clock.arm['ticks'])//PERIOD
+                    or record['generation'] > frames_since(clock,record['ticks'],clock.arm['ticks'])
                     or record['ticks'] < clock.arm['ticks'] or record['epoch'] < clock.arm['epoch']):
                 self._fail('command record predates its source1 generation or exceeds time')
 

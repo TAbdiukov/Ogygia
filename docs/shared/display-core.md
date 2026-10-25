@@ -31,7 +31,7 @@ unpacking path is unchanged, preserving the W5200's pixel interpretation and
 performance. Planar height must be a multiple of eight. The separate `packed`
 layout stores one- or two-bit grayscale pixels in row-major order, with explicit
 bit order and palette. Its byte stride is `(width * bpp + 7) // 8`, allowing
-widths that do not fill the final byte. OT's normalized RAM surfaces use this
+widths that do not fill the final byte. OT-715's normalized RAM surfaces use this
 format; native LCD bus decoding remains in its model.
 RGB565 is a separate row-major packed color format with explicit byte
 order; five- and six-bit channels expand by bit replication. This format is
@@ -51,7 +51,7 @@ doing further pixel work. Changed bytes are hashed and decoded normally. This
 applies to all shared formats and separately to each screen, including W5200's
 main and secondary LCDs and OT-715's normalized surfaces. There is no new
 serialized cache: complete state loading rebuilds frames from restored RAM.
-The OT-specific LCD mask/cursor and native-layout observer remain in `ot715`;
+The OT-715-specific LCD mask/cursor and native-layout observer remain in `ot715`;
 other phones do not inherit those hardware assumptions.
 
 `w5200.display` retains the historical `Display(config, ...)`, `Frame`,
@@ -92,7 +92,7 @@ this does not establish a whole-phone speed gain. Private inputs and comparisons
 remain ignored under `artifacts/shared/display-rotation-20261006/`.
 
 The final affected display/state/native selection passed **303 tests with no
-skips**. It includes original OT LCD drawing/masks and GUI ownership/cache tests,
+skips**. It includes original OT-715 LCD drawing/masks and GUI ownership/cache tests,
 external LG keypad/frame causality, and complete save/load plus native
 continuation in both devices and fresh processes. Window/input validation and
 packaged checks are recorded separately in [shared host window](shared-host-window.md).

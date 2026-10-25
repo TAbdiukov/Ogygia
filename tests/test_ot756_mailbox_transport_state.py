@@ -148,6 +148,8 @@ def test_only_joint_old_pair_is_appended_without_new_policy_cross_products(contr
     from dataclasses import replace
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
     current=state.configuration(m);variants=state.configuration_variants(m)
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     old=before_gif_configuration(m);old.update(state._QUEUED_ACK_OLD_POLICIES);old.update(state._MAILBOX_RX_POLICIES)
     assert len(variants)==(18 if available else 29) and variants[-17]==old
     identity=_identity(m,state)

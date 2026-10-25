@@ -214,7 +214,8 @@ def test_f0_cannot_repeat_or_turn_into_unbounded_ea_policy(f0):
 
 def test_original_f0_consumer_sets_native_flag_after_exact_error_and_cleanup(firmware,tmp_path):
     """Real reset prefix, then explicitly manual E0 and F0 caller entries."""
-    machine=OT756Machine(firmware,OT756Profile(startup_latch=16,hold_startup_contact=True,
+    # This controlled fallback chain owns the legacy finite serial endpoints.
+    machine=OT756Machine(firmware,OT756Profile(virtual_full_battery=False, startup_latch=16,hold_startup_contact=True,
         counter_ticks_per_opportunity=32),output=tmp_path/'native-f0',fresh=True,stop_at='LCD_STARTUP_FRAME')
     assert machine.run(10000)=='LCD_STARTUP_FRAME'
     serial=machine.board.serial

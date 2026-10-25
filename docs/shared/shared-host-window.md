@@ -1,6 +1,6 @@
 # Shared phone host window
 
-Both phone profiles use `phoneemu.window.SharedPhoneWindow`, extracted from
+All three phone profiles use `phoneemu.window.SharedPhoneWindow`, extracted from
 the existing W5200 pygame interface. It owns the LCD layout, keypad buttons,
 top menu bar, integer scaling and the “With 🩶 by Tim Abdiukov”
 footer. The heart is drawn as a small gray symbol so it does not depend on an
@@ -15,7 +15,7 @@ available, and subsequent layout changes preserve the user's window position.
 
 The complete keypad block is vertically centered between the menu strip and
 the status/footer area. Its minimum window height accommodates every row,
-including LG accessory controls and OT's additional Personal key row.
+including LG accessory controls, OT-715's Personal row and OT-756's alternate key row.
 Resizing, zoom and rotation recompute this placement without changing guest
 pixels. **Emulation → Screen and D-pad rotation** shows the optional rotation
 buttons below the screen. A rotated screen also remaps the host arrows and the
@@ -51,18 +51,18 @@ An immutable `PhoneWindowSpec` supplies the title, keypad rows and printed
 labels, keymap factory, scale validation and supported menu actions. Its optional
 `direction_keys` lists the phone's logical Up/Right/Down/Left names in clockwise
 order; the shared shell resolves their original keymap codes. This is a model
-adapter contract, not a list of hard-coded OT or LG key numbers. Phones without
+adapter contract, not a list of hard-coded OT-715 or LG key numbers. Phones without
 a D-pad leave it empty and retain their ordinary input behavior.
 Blank keypad cells are allowed. Optional splash, help text and keypad sizing
 let a phone adjust its presentation without copying the renderer.
 
-The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) now supplies its
-own 128x160 native LCD projection, requested physical layout, provisional
-contact labels and shared Phone/Original numpad arrangement. Its
-[18 host checks and regression results](../devices/alcatel-ot756/keypad-regression.md)
-have separate scopes; native input admission remains unverified. No shared renderer/input-policy code changes
-were needed. The OT-756 exposes Reset/state controls and keeps SIM, typing,
-audio and AT unavailable.
+The [OT-756 adapter](../devices/alcatel-ot756/host-window.md) supplies its
+128×160 native LCD projection, physical keypad and Phone/Original numpad
+arrangement. Its native key/menu, number/SMS/browser-URL typing, local SIM,
+NOR persistence and active saved continuations have their own
+[device evidence](../devices/alcatel-ot756/README.md). Reset, SIM and five-slot
+controls use the same shell. Serial services appear in Interfacing according
+to the model's registered adapters; audio remains unavailable.
 
 The W5200 wrapper supplies its existing scancode bindings, accessories,
 two-screen descriptors and LG startup animation. Its Emulation menu retains
@@ -73,23 +73,23 @@ Neither LG firmware key codes nor the LG splash live in the shell.
 The OT-715 adapter supplies its single evolving LCD descriptor, configurable
 numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
 and its separate SIM menu handles insertion/ejection. Secondary display
-is omitted. All three phones expose the common NVRAM import/export/reset actions.
-LG and OT-715 use the shared Interface menu for
-their declared AT channels. **Direct typing** has a global opt-in preference.
-LG calls its original semantic-character producer; OT uses guarded native text
+is omitted. All three phones expose the common NVRAM import/export/reset actions
+and use the shared Interfacing menu for
+their declared serial services. **Direct typing** has a global opt-in preference.
+LG calls its original semantic-character producer; OT-715 uses guarded native text
 insertion, cursor commit and view rendering in supported edit fields. Main
 keyboard digits supply text when enabled; numpad, Backspace and Enter retain
 their physical phone mappings. Unicode BMP characters remain limited by original
-glyph coverage; OT number fields retain their native supported characters. See
-[OT's native typing path](../devices/alcatel-ot715/ot715-direct-typing.md).
+glyph coverage; OT-715 number fields retain their native supported characters. See
+[OT-715's native typing path](../devices/alcatel-ot715/ot715-direct-typing.md).
 The adapter preserves keyboard/mouse ownership
 when two host inputs hold the same phone key, and translates restart requests
-to the OT session. The confirmed OK and C contacts retain their existing
+to the OT-715 session. The confirmed OK and C contacts retain their existing
 diagnostic names `select` and `back`; labels do not change firmware behavior.
 
-Both phones default to the Phone numpad arrangement and offer Original in
+All three phones default to the Phone numpad arrangement and offer Original in
 Emulation. Rotation buttons below the LCD are visible by default on OT-715
-and hidden by default on LG W5200; the menu or editable host settings can
+and hidden by default on LG W5200 and OT-756; the menu or editable host settings can
 change their visibility. Rotation turns the
 displayed host image and remaps D-pad input to follow it, while retaining the
 firmware framebuffer, dimensions, pixels and native captures. Host settings
@@ -99,7 +99,7 @@ LG's Numpad +/− sends Volume Up/Down in Original layout. Phone layout reverses
 these so the upper minus key sends Up and the lower plus key sends Down.
 PageUp/PageDown retain Volume Up/Down in either arrangement. The shared policy
 chooses a direction and LG supplies its established dedicated volume key code.
-OT's volume adjustment uses its native navigation contacts, so its redundant
+OT-715's volume adjustment uses its native navigation contacts, so its redundant
 Volume buttons and PageUp/PageDown/Numpad +/− aliases have been removed; regular
 Up/Down remain available as described in its
 [device controls](../devices/alcatel-ot715/ot715-host-window.md). Live layout
@@ -107,7 +107,7 @@ changes release old held mappings before accepting another press.
 
 F2 saves, F3 cycles slots 1–5 and F4 loads. The same actions and selected slot
 are available through the shared window. Phone/Call is F10; LG's right softkey
-is F11. Host shortcuts never emit phone contacts. See
+is F11. OT-756 uses F5/F6 for softkeys and F10/F11 for Accept/Deny. Host menu shortcuts never emit phone contacts. See
 [host preferences](device-contracts.md) and [save states](save-states.md).
 
 ## Menu bar
@@ -116,12 +116,12 @@ is F11. Host shortcuts never emit phone contacts. See
   starts no new phone until the current runtime has saved storage and completed
   cleanup. Detection is fresh: the selected ROM does not inherit the old phone's
   machine/profile/NOR arguments. Cancelling or a chooser failure retains the phone.
-  A stopped OT phone can also open a selected image after successful shutdown;
+  A stopped OT-715 phone can also open a selected image after successful shutdown;
   its old diagnostic is retained. Failed storage, snapshot or summary cleanup
   prevents launch. The host handoff validation is recorded below.
 - **Emulation** contains scale, numpad arrangement, save-state actions, rotation
   preferences and each phone's supported options.
-- **Interface** exposes only the selected device's declared AT channels. OT's
+- **Interfacing** exposes only the selected device's declared AT and serial channels. OT-715's
   Attach/Detach cable and reset action precedes endpoint choices. Off, Console,
   Command line (stdin/stdout) and TCP socket select one owner; settings and unavailable reasons
   follow the running manager. See [AT interfaces](at-interfaces.md).
@@ -139,9 +139,9 @@ is F11. Host shortcuts never emit phone contacts. See
   change guest settings or inject input. Separate optional bundled files under
   `devices/<machine-id>/language-guide.json` supply each phone's instructions.
   A missing/malformed guide produces an unavailable message rather than stopping
-  the emulator. Bundled guides use short key-oriented lines; OT additionally
+  the emulator. Bundled guides use short key-oriented lines; OT-715 additionally
   recommends **Tools → Settings → Input mode → Latin**. LG's
-  native shortcut is F1 → phone 4 → phone 3 → phone 4; OT uses Enter → Down
+  native shortcut is F1 → phone 4 → phone 3 → phone 4; OT-715 uses Enter → Down
   four times → Enter → phone 6 → phone 4 on the supplied SIM-present image.
   See each device's language evidence for confirmation and configuration limits.
 - **Help** opens [Legacy Computing Wiki](https://lpcwiki.miraheze.org/wiki/Main_Page)
@@ -159,7 +159,7 @@ Enter activates it. Escape dismisses the menu or guide. The language guide also
 blocks save-state shortcuts until dismissed, as does About. Long help text stays
 inside the window and can scroll with the wheel or Up/Down/Page Up/Page Down.
 The phone keypad remains clickable after dismissing the popup.
-OT's C and Phone contacts share the Down row; their firmware codes are unchanged.
+OT-715's C and Phone contacts share the Down row; their firmware codes are unchanged.
 
 ## Host text rendering
 
@@ -230,7 +230,7 @@ The File-menu handoff correction passed 117 focused cases with two Windows
 symlink-privilege skips; complete regression was recorded separately.
 
 The removal and full-width Personal control passed 216 focused host UI/input
-tests, including checks that OT's former volume shortcuts produce no matrix
+tests, including checks that OT-715's former volume shortcuts produce no matrix
 transitions and LG's dedicated volume mappings remain intact.
 Debug and Release were rebuilt and installed; staged/installed runtime self-tests
 and four bounded package UI runs (both phones in both builds) passed. Private
@@ -239,14 +239,14 @@ focused host-control check, not another complete native boot/game regression.
 
 The earlier October 6 volume/Personal-key addition passed 390 focused
 UI/configuration/input tests with both
-external firmware images available, including original OT scanner/translation
+external firmware images available, including original OT-715 scanner/translation
 and LG input firmware tests. Minimum and large layouts were visually reviewed;
 labels fit, keypad margins are equal, and controls stay clear of the LCD/status
 area. The Help support link label is **ROMphonix Club Discord server**.
 Debug and Release were rebuilt and installed through the preserving merge
 workflow; both staged and installed runtime self-tests passed. Current native
 Personal-key consumption is recorded with the
-[OT key evidence](../devices/alcatel-ot715/ot715-special-keys.md).
+[OT-715 key evidence](../devices/alcatel-ot715/ot715-special-keys.md).
 
 ### Help and language-guide checks, 2026-10-06
 
@@ -316,7 +316,7 @@ All four installed-package firmware window smokes passed with deterministic
 timing, SDL dummy output, a clockwise 90-degree host rotation and fresh isolated
 phone storage. LG Debug/Release each completed exactly 400 quanta with native
 first/nonblank-frame, key-received and frame-after-key evidence; the intentional
-budget exit was 2. OT Debug/Release each reached its original first framebuffer
+budget exit was 2. OT-715 Debug/Release each reached its original first framebuffer
 write after 3,644 quanta and exited 0 at the requested milestone. Actual host
 window construction appears in every trace, with no traps or failed assertions;
 both external firmware hashes remain unchanged. These are bounded package
@@ -326,7 +326,7 @@ The shared rotation update passes **299 focused host-window, input and device
 contract tests, with no skips**, including all four quarter-turns for both
 bundled phones. These prove the delivered native direction, button highlight,
 keyboard/mouse ownership, releases during rotation, focus and snapshots,
-pending release across OT rebind, non-direction contacts and host-menu
+pending release across OT-715 rebind, non-direction contacts and host-menu
 navigation. A future-phone fixture uses opaque names/codes, and an LG custom
 binding distinguishes logical direction from an aliased numeric code. Private
 logs are under `artifacts/shared/display-rotation-20261006/`. These are host
@@ -341,8 +341,8 @@ mouse and keyboard card actions, availability and capability gating, F9,
 restart/rebind latches, shared and LG input ownership, existing save-state
 shortcuts and missing-guide handling. Hidden SDL captures show the new SIM,
 Phone and language views at the minimum host layouts for both devices; text fits
-and the guides send no guest input. OT's digit 6/4 shortcut proof uses original
-restored menu checkpoints; see [OT language instructions](../devices/alcatel-ot715/language-instructions.md).
+and the guides send no guest input. OT-715's digit 6/4 shortcut proof uses original
+restored menu checkpoints; see [OT-715 language instructions](../devices/alcatel-ot715/language-instructions.md).
 Evidence is ignored under `artifacts/shared/menu-guides-20261005/`. These focused
 checks are separate from the final full-suite and packaged-device validation.
 An additional LG/shared display and typing selection passed 123 component checks
@@ -355,8 +355,8 @@ ownership, host-only guides, global opt-in typing, cancelled/failed ROM selectio
 storage/cleanup before launching another ROM, and stopping input after closing.
 Native firmware validation and package results are recorded separately in
 [current status](../../OT715_STATUS.md). Hidden SDL visual checks used an original
-OT home capture and an explicitly blank LG layout fixture; menu/guide text fits
-and the OT C/Phone contacts remain on the Down row. Captures are ignored under
+OT-715 home capture and an explicitly blank LG layout fixture; menu/guide text fits
+and the OT-715 C/Phone contacts remain on the Down row. Captures are ignored under
 `artifacts/shared/menu-bar-20261005/`.
 
 The complete source suite at the menu checkpoint subsequently passed **4,897 tests**, with 25
@@ -379,7 +379,7 @@ extraction (`artifacts/devices/lg-w5200/ot715-shared-ui-lg-before.png` and `-aft
 Generic capability tests also instantiate a separate fixture phone with
 opaque key identifiers, different geometry and a reduced menu.
 
-The earlier OT window/CLI/display/LCD/reset/SIM/native-keypad/startup-resource
+The earlier OT-715 window/CLI/display/LCD/reset/SIM/native-keypad/startup-resource
 selection passed **282 tests**, with **two existing Windows symlink-privilege
 checks skipped**. Its tests cover the OK/C/Phone labels, original contact
 translation, independent key ownership, reset latches, pixel bounds, shared
@@ -389,9 +389,9 @@ documented in [status](../../OT715_STATUS.md).
 
 The historical debug and release packages from production commit `ca241cc` pass source
 identity checks for all 106 embedded project modules, native helper ABI/export
-checks and staged/installed runtime self-tests. Each also opens the shared OT
+checks and staged/installed runtime self-tests. Each also opens the shared OT-715
 window under SDL's dummy driver and reaches the native Thumb bootstrap,
-preserves strict OT diagnostics, and passes a bounded LG display/input run.
+preserves strict OT-715 diagnostics, and passes a bounded LG display/input run.
 All 22 installed input/save/capture files at that checkpoint retained their prebuild hashes.
 Clean package audits exclude supplied firmware, references and runtime captures.
 
@@ -404,5 +404,5 @@ Detailed package evidence is local to
 `artifacts/shared/unified-phone-ui-package-checkpoint.json`; build outputs and
 firmware remain outside commits.
 
-See [OT controls and evidence](../devices/alcatel-ot715/ot715-host-window.md),
+See [OT-715 controls and evidence](../devices/alcatel-ot715/ot715-host-window.md),
 [LG controls](../devices/lg-w5200/controls.md) and [architecture](architecture.md).

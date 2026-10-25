@@ -28,7 +28,8 @@ def test_admission_report_requires_its_own_boundary_and_forwards_profile(tool, t
     profile.write_text('{}')
     output = tmp_path / 'run'
     calls = []
-    def launch(arguments):
+    def launch(arguments, *, diagnostic_profile):
+        assert diagnostic_profile is True
         calls.append(arguments)
         output.mkdir()
         (output / 'summary.json').write_text(json.dumps(dict(result=boundary,
@@ -51,7 +52,8 @@ def test_report_cannot_overwrite_a_configuration_hardlink(tool, tmp_path, monkey
     output = tmp_path / 'run'
     output.mkdir()
     os.link(profile, output / 'milestone-report.json')
-    monkeypatch.setattr(module, 'launch', lambda args: pytest.fail('must reject before launch'))
+    monkeypatch.setattr(module, 'launch', lambda args, *, diagnostic_profile:
+                        pytest.fail('must reject before launch'))
     with pytest.raises(SystemExit) as error:
         module.main([str(firmware), '--scenario', 'game', '--config', str(profile), '--output', str(output)])
     assert error.value.code == 1
@@ -64,7 +66,10 @@ def test_unchanged_old_summary_cannot_supply_a_current_pass(tool, tmp_path, monk
     output.mkdir()
     (output / 'summary.json').write_text(json.dumps(dict(result='RUNTIME_RELOCATION',
         milestones={'RUNTIME_RELOCATION': True})))
-    monkeypatch.setattr(module, 'launch', lambda args: 0)
+    def launch(arguments, *, diagnostic_profile):
+        assert diagnostic_profile is True
+        return 0
+    monkeypatch.setattr(module, 'launch', launch)
     assert module.main([str(firmware), '--output', str(output)]) == 1
     report = json.loads((output / 'milestone-report.json').read_text())
     assert report['status'] == 'FAIL' and report['observed'] == {}
@@ -73,7 +78,10 @@ def test_unchanged_old_summary_cannot_supply_a_current_pass(tool, tmp_path, monk
 def test_interrupted_home_attempt_retains_stop_status_and_exit_code(tool, tmp_path, monkeypatch):
     module, firmware = tool
     output = tmp_path / 'run'
-    monkeypatch.setattr(module, 'launch', lambda args: 130)
+    def launch(arguments, *, diagnostic_profile):
+        assert diagnostic_profile is True
+        return 130
+    monkeypatch.setattr(module, 'launch', launch)
     assert module.main([str(firmware), '--scenario', 'cold-home', '--output', str(output)]) == 130
     report = json.loads((output / 'milestone-report.json').read_text())
     assert report['status'] == 'STOPPED' and report['exit_status'] == 130
@@ -84,7 +92,8 @@ def test_interrupted_home_attempt_retains_stop_status_and_exit_code(tool, tmp_pa
 def test_lcd_startup_report_requires_native_boundary_and_capture(tool,tmp_path,monkeypatch,captured):
     module,firmware = tool
     output = tmp_path/'run'
-    def launch(arguments):
+    def launch(arguments, *, diagnostic_profile):
+        assert diagnostic_profile is True
         assert arguments[arguments.index('--stop-at')+1] == 'LCD_STARTUP_FRAME'
         assert '--lcd-capture' in arguments
         output.mkdir()

@@ -531,7 +531,8 @@ def test_repeated_query_archive_rejects_corrupt_owner_journal_and_first_anchor(s
 
 def test_original_cf0_queued_queries_execute_both_native_api_returns_and_result_stores(firmware, tmp_path):
     """Natural reset/LCD, manual E0/CF0 entries, then sixteen original queries."""
-    machine = OT756Machine(firmware, OT756Profile(startup_latch=16, hold_startup_contact=True,
+    # This controlled fallback chain owns the legacy finite serial endpoints.
+    machine = OT756Machine(firmware, OT756Profile(virtual_full_battery=False, startup_latch=16, hold_startup_contact=True,
         counter_ticks_per_opportunity=32), output=tmp_path/'native-queued', fresh=True,
         stop_at='LCD_STARTUP_FRAME')
     assert machine.run(10000) == 'LCD_STARTUP_FRAME'

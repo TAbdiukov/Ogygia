@@ -28,13 +28,13 @@ transition, mixes in double precision, and saturates signed16 with ties-to-even
 rounding. This is generic host computation: no device defaults, guest memory,
 clock, IRQ or completion response enters the helper. The original observer
 exports and ABI remain unchanged; an older/missing DLL uses the complete Python
-renderer. Device-level instruments and resource authorization remain in OT code.
+renderer. Device-level instruments and resource authorization remain in OT-715 code.
 
-All 24 original OT SEQ scores are compared against their Python renderer within
+All 24 original OT-715 SEQ scores are compared against their Python renderer within
 one signed16 unit. Selected full scores are byte-identical. Short program8 and
 startup rendering continue through their original implementation. Pure synthesis
 benchmarks and whole-phone measurements are reported separately in
-[OT host audio evidence](../devices/alcatel-ot715/ot715-melody-host-output.md).
+[OT-715 host audio evidence](../devices/alcatel-ot715/ot715-melody-host-output.md).
 
 ## Optional exact host PCM transport
 
@@ -119,7 +119,7 @@ a compiler bundled with the emulator. An invalid explicit `--zig` path is an
 error even with `--optional`. Omitting `--zig` keeps MSVC discovery as the default;
 the packaging script can reuse a verified DLL previously built with either compiler.
 
-The packaging script's `-Zig` option selects the independent OT VOX decoder
+The packaging script's `-Zig` option selects the independent OT-715 VOX decoder
 compiler. It does not pass that path to this observer builder; build the
 observer DLL explicitly first when using Zig for it. The VOX codec has its own
 library, ABI and source/output metadata; see [package builds](build-packages.md).
@@ -155,7 +155,7 @@ This API has an explicit stop contract: **a consumer must call the live
 `uc.emu_stop` supplied during its callback**. Cached pre-dispatch or class-level
 methods, direct native stops, and a replacement method called before the
 callback returns bypass the group marker. Universal stop equivalence to
-separate hooks is not provided. The four OT consumers satisfy this contract.
+separate hooks is not provided. The four OT-715 consumers satisfy this contract.
 Callback errors suppress later consumers and retain Unicorn's original
 exception propagation. Recursive `emu_start` and nested grouped dispatch are
 rejected. Temporary method wrappers restore class or instance lookup exactly;
@@ -201,7 +201,7 @@ compatibility RAM but must not change the published device clock/registers,
 routing or authorization policy. They still publish history and preserve the
 original pending-load fallback. `CoreMachine.map_device(board_callbacks=True)`
 declares this contract for its canonical reader/writer/fragment callbacks;
-the default is opaque. OT's LCD opt-in additionally checks callback identities
+the default is opaque. OT-715's LCD opt-in additionally checks callback identities
 before use, so replacements receive conservative invalidation.
 
 Mutable native latches require passive event delivery. The supplied `Trace`
@@ -210,7 +210,7 @@ guest/device effects. Custom trace classes must explicitly declare their own
 promise; it is not inherited implicitly. Immediate custom event callbacks retain
 Python device writes. Host pointers, learned rules and callback barriers are
 excluded from save states; original integer/boolean fields are synchronized and
-rebound to fresh storage on load. See the [OT throughput evidence](../devices/alcatel-ot715/ot715-vox-distortion.md)
+rebound to fresh storage on load. See the [OT-715 throughput evidence](../devices/alcatel-ot715/ot715-vox-distortion.md)
 for the device predicates and validation scope.
 
 ## Explicit exact-address dispatch
@@ -220,7 +220,7 @@ observer before later ordinary code observers. Exact `UC_HOOK_CODE` registration
 with equal integer `begin`/`end` addresses use a native address lookup,
 preserving the original Python callbacks, user data and registration order at
 each PC. Other ranges and hook types still use Unicorn. OT-715 opts in;
-LG W5200 and bare cores retain the default separate registrations. OT's
+LG W5200 and bare cores retain the default separate registrations. OT-715's
 `sparse_code_hooks=False` constructor option permits a controlled comparison.
 The optional `phoneemu_sparse_code_hash_size/filter` extension keeps the
 original sparse-state ABI1 prefix and sorted-table exports intact. New helpers
@@ -340,7 +340,7 @@ later source change. Every relearn replaces the slot's old source/shift, and
 source objects remain owned until detachment. Missing exports retain the
 constant-scalar and ordinary callback paths. `tests/test_live_scalar_mmio.py`
 checks live changes, operand guards, source lifetime and optional-helper fallback;
-OT's IRQ pending and outgoing mailbox adapters separately establish device policy.
+OT-715's IRQ pending and outgoing mailbox adapters separately establish device policy.
 
 ## Optional passive byte-store journal
 
@@ -354,7 +354,7 @@ Thumb STRB and unconditional pre-indexed ARM STRB without writeback. Unknown
 forms, wider accesses, exhausted budgets and full 256-entry buffers use the
 original architectural callback.
 
-The fixed host journal holds a complete OT LCD row, whose independently proved
+The fixed host journal holds a complete OT-715 LCD row, whose independently proved
 GRAM bounds permit at most 200 byte stores. Increasing host record capacity
 does not change that board-owned limit, instruction work or device timing.
 The exported layout size must match exactly; a helper with the earlier 64-entry
@@ -411,9 +411,9 @@ the loader verifies them and the ABI before loading. Source builds search
 partial bytes, full histories and trace exceptions against ordinary Python
 observation. Loader tests cover stale identities, incompatible ABI and fallback.
 
-## OT scalar publication setup
+## OT-715 scalar publication setup
 
-The OT adapter reuses derived scalar publications only while freshly read
+The OT-715 adapter reuses derived scalar publications only while freshly read
 clock/count inputs remain equal. Every CPU interval still checks the live bus
 owners, canonical DSP/timer read methods, offline/replay/rollover guards and
 current ready status. Native loads retain their original per-instruction
@@ -437,7 +437,7 @@ CPU/device state and full MMIO history after override and restoration.
 ## Verification
 
 The counts and timings below describe the initial observer implementation
-checkpoint. They do not report a new test of the current checkout. Later OT
+checkpoint. They do not report a new test of the current checkout. Later OT-715
 observer, polling, audio and work-meter checks are recorded with their
 [device evidence](../devices/alcatel-ot715/README.md).
 

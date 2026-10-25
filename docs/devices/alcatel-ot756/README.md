@@ -45,26 +45,32 @@ for My Settings → More settings → Languages, including the supplied Russian
 labels. The route and save-on-leaving behavior are verified in the original
 binary. Native198 physically marks English and executes both original setters;
 native225 observes both successful storage returns and queue retirements.
-A separate [NOR-only cold restart](settings-evidence.md) remains under validation.
+A separate [NOR-only cold restart](settings-evidence.md) reads the saved values and renders English Home.
 
-**Interfacing → UART 0 / UART 1** exposes [raw serial byte ports](uart.md)
-through Console, Command line or TCP. Native driver, software-ring and both
-interrupt frame layouts have controlled instruction tests. FIFO timing is
-virtual; a native AT service and optical IrDA peer remain unverified.
+**Interfacing → Wired AT / UART 0 / UART 1** exposes [native AT and raw serial
+byte ports](uart.md) through Console, Command line or TCP. Native249 returns
+`OK` through the original cable-service producer, UART0, parser and transmitter.
+Wired AT and raw UART0 have exclusive ownership of the same peripheral.
+UART0's **Force UART enabled** checkbox requests that original initializer;
+native253 handles bounded junk, an unknown command's `ERROR` and a subsequent
+`AT`/`OK` without a crash. UART1's override requires prior native initialization.
+FIFO timing and service activation include virtual policy; other commands and
+an optical IrDA peer retain their own acceptance limits.
 
 The [no-SIM emergency-call route](calls.md) reaches the native outgoing SOS
 screen for112 and switches its Hands-Free control to Quiet through physical
 OK without a crash. Cellular connection and audible speech remain unsupported.
 
-The native [Infrared control](infrared.md) enables its driver through Tools and
-books its original inactivity timer. Timeout, disable and re-enable are under
-validation; an optical peer is unsupported.
+The native [Infrared control](infrared.md) enables its driver through Tools.
+After the authorized one-request timeout shortcut, native expiry closes the
+driver. Physical re-enable then books the normal55,251-tick interval and stays
+enabled for500 further opportunities. An optical peer is unsupported.
 
 [Sound output](sound-evidence.md) remains unavailable. Original game MIDI scores
 and a separate processor-stream protocol are identified, but their playback,
 buffer consumption and completion contracts are not yet joined.
 
-Later native175/176 continuations complete a bounded media-loader loop and
+Earlier native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
 This is native progress rather than gameplay acceptance.
 
@@ -72,8 +78,191 @@ The [snapshot performance audit](performance.md) verifies exact 100-opportunity
 guest-state equivalence after reducing repeated archive-reference scans.
 Explicit [virtual time allowances](virtual-time.md) support bounded timer
 investigation without changing the default profile or writing guest timers.
-These scoped checks and native milestones do not establish a full regression
-pass. Full regression remains deferred at the user's request.
+The [native timer-check optimization](performance.md) reduces the measured
+Home-to-menu continuation from 59.8 to 47.3 seconds, with identical CPU, LCD and
+saved device contents. The [current validation record](validation-2026-10-25.md)
+separates this result, native AT, packages and focused tests. Full regression
+remains deferred at the user's request.
+
+## Run and configuration
+
+Launch the supported external image through the same launcher as the other
+phones. Image detection selects OT-756, and its best supported HLE profile is
+enabled by default. SIM is absent unless requested:
+
+```powershell
+.\.venv\Scripts\python.exe run.py C:\firmware\ot756.bin --sim
+.\.venv\Scripts\python.exe run.py C:\firmware\ot756.bin --machine alcatel-ot756 --sim --output artifacts/devices/alcatel-ot756/my-phone
+```
+
+Omit `--sim` for native no-SIM startup. Windowed runs are unlimited by default;
+headless runs default to10000 opportunities. Use `--max-quanta 0` for an
+unlimited headless session. An exhausted budget is not a boot pass. See
+[launch defaults](launch-defaults.md) for settings and diagnostic overrides.
+
+The earlier “diagnostics” name described the port's initial reset and inspection
+tools. It did not identify the supplied image as a diagnostics ROM. OT-756 now
+uses the normal multi-device launcher, host window and model-owned state adapter.
+Its firmware executes original startup, Home, menus and applications.
+
+A JSON `--config` overrides model policies. Board inputs, missing-ROM imports,
+LCD projection and peripheral timing include documented virtual policies;
+they are not recovered factory values. The supported image is16777216 bytes,
+SHA256 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+C-derived evidence and vector-finder inputs are not runtime dependencies.
+
+## Controls and host features
+
+The [keypad window](host-window.md) uses all24 native contacts, the physical
+layout and Phone/Original numpad arrangements. Arrows/Enter navigate; Backspace
+or Escape is C; F5/F6 are the softkeys; F10/F11 are Accept/Deny; F7 is
+Personal/Camera and F8 is the alternate Call/End contact. Physical contacts run
+through the firmware's scanner, messages and UI callbacks.
+
+F2 saves, F3 selects the next slot and F4 loads. **Phone → Reset** retains
+completed NOR data. **SIM** or F9 changes the local test SIM through a restart.
+**Emulation → Allow direct typing** enables the original editor APIs for numbers,
+SMS and browser URLs. **Phone → Change language** shows the model's
+[key shortcuts](language-instructions.md). [Interfacing](uart.md) exposes the
+model's serial services; endpoints start Off.
+
+| Service | Implemented scope | Remaining limits |
+| --- | --- | --- |
+| Startup/RTOS | Original reset, scatterload, native allocation/tasks, scheduling, IRQs and fresh native Home | Virtual reset remap and hardware-service policies |
+| Display/input | Original startup/Home/menu pixels, tagged16/18-bit GRAM, physical key press/release and native menus | Physical panel wiring and exhaustive keypad/repeat coverage |
+| Local SIM | Native ATR, card commands/file reads, inserted Home, reset-based presence selection | Hot insertion, cellular registration and physical electrical timing |
+| Text | Native number/SMS/browser-URL insertion with paired controls | Separate HTML-worker fields have controlled coverage; message sending unaccepted |
+| Games | Gulo's Tale first-level completion using authorized position/animation shortcuts, accepted as practical playability | Unassisted/later levels and clean menu return |
+| Storage | Native language writes/queue retirement, separate NOR-only cold restart and English Home | Other settings/records retain their own evidence limits |
+| Serial | Two raw UARTs, native receive/transmit IRQ paths and host endpoints | See current [UART/AT activation](uart.md) scope |
+| Infrared/calls | Native activation, shortened timeout/disable and normal re-enable; no-SIM112 outgoing SOS and Hands-Free switch | Optical transfer, cellular connection and sound |
+| Lifecycle | Version-2 state, active saved continuations, reset retaining completed NOR | Ordinary power-key shutdown and exhaustive windowed lifecycle |
+| Audio | Explicit unavailable behavior | Native playback has not been implemented |
+
+Storage is `ot756.nv` under the selected output directory. Use `--nvram` to
+select it independently. The native status-register family and writable
+volume `[0x02800000,0x02EC0000)` use54 ×128KiB sectors; code, calibration and
+factory records remain protected. Only completed program/erase operations
+persist image-bound deltas. [Settings evidence](settings-evidence.md) joins
+native language writes and retirement to readback in an independent cold boot.
+
+`--fresh-nvram` restores the image baseline; ordinary reset retains committed
+deltas. `--read-only-nvram` loads existing deltas but rejects guest writes.
+Fresh native filesystem initialization can consequently fail normally.
+
+Save states cover CPU banks, mutable backing, pending devices/NOR, clocks,
+IRQs, LCD, physical contacts and power state. Transient hooks are rebuilt;
+foreign image/model/policy states are rejected before live adoption. Host
+serial endpoints are closed after a successful reset/load. A failed validation
+preserves the existing session. State snapshots are separate from NOR-only
+persistence tests.
+
+## Validation and limitations
+
+Use `scripts/validate_ot756_milestones.py` with `--scenario reset` and a named
+`--output` folder for a repeatable M1 gate. `startup-admission` accepts the
+explicit `--config` profile documented in [startup inputs](startup-inputs.md);
+`cold-off` checks the separate default no-admission shutdown route. `lcd-startup`
+checks the original startup frame with the explicit profile above.
+`all-supported` currently runs only
+that reset scenario and explicitly lists later scenarios as NOT_RUN.
+`cold-home` runs until the current diagnostic/budget and reports failure until
+native Home is actually validated. Menu/game/persistence/lifecycle scenarios
+report NOT_RUN instead of reusing reset success.
+
+`scripts/inspect_ot756.py` reports all eight vectors and key-table metadata.
+`scripts/inspect_ot756_resources.py` follows bounded native record links and
+reports metadata without dumping private field contents. Production modules
+depend on neither the supplied C nor the external vector scanner.
+
+Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
+or wrong image fails. The focused HLE checkpoint configures the locally
+available LG and OT-715 images as well as OT-756. The historical lower-initializer
+selection passes239 cases with zero skips. Original reset022 independently
+confirms the six sequential native3001 initialization calls and returns. It
+executes24 first entries and17 noninitial frame continuations, then stops
+before the25th loaded task entry can execute. These are not41 distinct task
+starts or proof of IRQ wakeup. Later031 has41 first entries and49 noninitial
+resumes across32 contexts, with natural IRQ/causes still0. Historical v4
+passes203 focused plus20 disjoint lifecycle checks on its unchanged tree.
+Historical v6 passes58 new plus273 retained cases in two batches. Its144
+boot-metadata NOR operations and11 request retirements do not pass
+Home, native settings or NOR-only cold restart. Full regression was postponed
+at that checkpoint; the latest wrap-up004 was stopped at the user's request,
+so no current full-suite pass is claimed.
+Remaining conditional skips
+cannot establish coverage of their skipped scenarios.
+See [milestones and validation](status.md) for exact commands, results and blockers.
+
+An independent persistence validation procedure remains an acceptance test to
+implement: cold process A must change a native setting, retire its native queue
+and complete protected NOR operations; process B must cold boot from the external
+image plus only process A's saved deltas, with no fresh flag or save-state load,
+and read that setting natively. No successful procedure is claimed today.
+
+## Evidence index
+
+- [Native100% battery report, SPI input and bounded factory policy](battery.md).
+- [Reset, vectors and mapping](reset-evidence.md).
+- [Resource ABI and native record inventory](resources.md).
+- [Native bootstrap context observations and startup continuations](native-contexts.md).
+- [Bundled GulosTale identity and original VM callbacks](games-evidence.md).
+- [IRQ gate and owned causes](irq-evidence.md).
+- [Native interrupt-initializer configuration pair](irq-setup.md).
+- [Native command012B stored mailbox control](mailbox-control.md).
+- [Opt-in source1 periodic clock diagnostic](frame-clock.md).
+- [Source1 coherent frame-number snapshot and native037 boundary](frame-snapshot.md).
+- [Task1002 coherent log timestamp and native M4 observation001](log-timestamp.md).
+- [Task1008 finite primary/ring error-log timestamps and controlled validation](error-log-timestamp.md).
+- [Disjoint task1002 native material hash-tail contract](task1002-hash-tail.md).
+- [Optional property-word input](property-word.md).
+- [Native serial-material transactions](serial-material.md).
+- [Bounded NOR-property entry HLE](nor-property.md).
+- [Host performance measurements and limits](performance.md).
+- [Disabled18 deadline pair and native038 return](deadline-timer.md).
+- [Known-disabled25 queued pair and active-write boundary](queued-timer.md).
+- [Owned source0 timer IRQ and coherent frame fields, native validation pending](source0-timer.md).
+- [Source1 command80 observation and historical039 pre-store boundary](frame-power.md).
+- [Separate source1 quiet-sample policy and selected validation](source1-sample.md).
+- [Task3003 fixed-global constructor and first-free slot fills](fixed-global-fill.md).
+- [Native M3 validation scenario, explicit profile and evidence limits](native-m3.md).
+- [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
+- [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).
+- [NOR software family and durable primitive operations](storage-evidence.md).
+- [Original protected lower-NOR execution and bus coherence](flash-execute.md).
+- [C000 lower-NOR worker, interworking and current permission boundary](lower-worker.md).
+- [Native3001 sequential lower initializers and v3 contract](lower-initializers.md).
+- [Native4002 entry/barrier wait and bounded v4 scope](worker4002.md).
+- [Native copied and transformed code RAM](runtime-overlay.md).
+- [Two resource-backed initialized-data fields and owned v7 contract](copied-data.md).
+- [One empty directory-list prefix and owned v8 contract](directory-prefix.md).
+- [Unbacked library target and mapping audit](mapping-blocker.md).
+- [Guarded virtual memory imports](rom-library.md).
+- [Bounded serial and board configuration](serial-evidence.md).
+- [Two native UART ports, byte FIFOs and host endpoints](uart.md).
+- [Historical secondary byte serial channel with a disconnected peer](a800-serial.md).
+- [Native1007 auxiliary configuration and explicit virtual inputs](aux-serial-config.md).
+- [Startup external-port configuration and native failure boundary](external-port.md).
+- [Opt-in indexed external link, native initialization and GUI continuation](external-link.md).
+- [Native sparse channel configuration and shared E800 ownership](channel-config.md).
+- [Native startup address-field configuration and bounds](window-config.md).
+- [Bounded E2 initialization and explicit virtual startup sample](platform-services.md).
+- [Additional native configuration and LCD dependencies](board-config.md).
+- [Native startup-contact admission and cold OFF](startup-inputs.md).
+- [Binary keypad matrix, numeric codes and unresolved IRQ routing](keypad-evidence.md).
+- [Host keypad layout, provisional physical bindings and numpad arrangement](host-window.md).
+- [Milestones, tests and current blocker](status.md).
+- [Shared device contracts](../../shared/device-contracts.md).
+- [Shared CPU limits](../../shared/cpu-backend.md).
+- [Shared state container](../../shared/save-states.md).
+- [Saved boot progress and restricted older-checkpoint compatibility](saved-boot-progress.md).
+- [Native card-channel prefix and next configuration boundary](card-channel.md).
+
+Evidence labels distinguish CONFIRMED, STRONG INFERENCE, TENTATIVE and UNKNOWN.
+Evidence kind (C, BINARY, FIXTURE, NATIVE_RUN) is recorded separately. Physical
+reset visibility/remap, reset RAM contents and clock calibration remain unknown;
+the bounded virtual policies are documented rather than claimed as factory facts.
+
 
 ## Historical progress
 
@@ -345,283 +534,3 @@ The ordinary launcher now uses [exact-image auto-detection and Home-tested HLE
 startup defaults](launch-defaults.md). No JSON profile is required; the SIM is
 absent unless `--sim` is supplied. The model owns its board, storage and policy;
 unsupported audio/AT/typing remain unavailable pending their own implementation.
-
-## Run and configuration
-
-Start the native phone window with the supported external image:
-
-```powershell
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim
-```
-
-The window is unlimited by default; finite headless runs default to10000
-opportunities. See [launch defaults](launch-defaults.md) for overrides and
-validation. The reset/LCD recipes below are **diagnostic** examples; their
-minimal constructor defaults differ from ordinary runtime startup inputs.
-
-
-From the repository root, with the documented Python environment installed:
-
-```powershell
-$env:OT756_FIRMWARE='C:\external-firmware\ot756.bin'
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --fresh-nvram --output artifacts/devices/alcatel-ot756/reset-check --stop-at RUNTIME_RELOCATION --max-quanta 10000
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --fresh-nvram --output artifacts/devices/alcatel-ot756/kernel-check --stop-at KERNEL_ENTRY --max-quanta 10000
-```
-
-These stop at their named milestones. Exit zero does not establish a later
-milestone. Without a power-on input profile, the current cold baseline follows
-the native no-admission path to `POWER_OFF`. A named OFF stop establishes that
-shutdown route, rather than startup/Home. See [startup inputs](startup-inputs.md)
-for the separate physical-contact investigation profile.
-Exit 1 is a diagnostic, 2 is budget exhaustion, and 130 is interruption.
-`RESET_VECTOR` denotes reaching the original reset vector instruction;
-`RESET_HANDLER` establishes its native transfer. `RUNTIME_RELOCATION` verifies
-all copied ranges and native clear ranges before later setup changes them.
-`KERNEL_ENTRY` denotes entry only, not initialized tasks or scheduler dispatch.
-
-For the native startup LCD frame, save this explicit JSON profile outside
-committed inputs, for example as `C:\external-config\ot756-startup.json`:
-
-```json
-{"machine":"alcatel-ot756","startup_latch":16,"hold_startup_contact":true,"counter_ticks_per_opportunity":32}
-```
-
-Then run the named capture gate:
-
-```powershell
-.\.venv\Scripts\python.exe scripts/validate_ot756_milestones.py $env:OT756_FIRMWARE --scenario lcd-startup --config C:\external-config\ot756-startup.json --output artifacts/devices/alcatel-ot756/lcd-startup --max-quanta 10000
-```
-
-This scenario enables LCD capture and stops at `LCD_STARTUP_FRAME`; inspect
-`lcd.png`, `summary.json`, `run-manifest.json` and `milestone-report.json` under
-the selected output folder. The 32 raw ticks per returned CPU opportunity are
-virtual diagnostic timing. The startup contact is held through native checks
-and released at observed admission. The captured pixels come from original
-instructions; logical LCD wrapping and RGB channel projection remain virtual
-policy, with physical panel orientation/wiring UNKNOWN. This gate establishes
-the startup frame, not Home or interactive menus.
-
-To continue original startup beyond that capture boundary, use a fresh isolated
-output directory and omit the named stop:
-
-```powershell
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-startup.json --fresh-nvram --output artifacts/devices/alcatel-ot756/startup-continuation --max-quanta 60000 --lcd-capture
-```
-
-The latest original-reset diagnostic033 rejects halfword read06004008 at native
-PC03B726C6/LR03B726B9/SP0314F558/CPSR40000033, after144 NOR
-operations and11 request retirements. That historical run supplied no readback
-value. The new [stored mailbox-control RMW](mailbox-control.md) has54 new and73
-retained selected checks PASS. Observation034 was STOPPED before mailbox
-evidence; independent035 starts from reset with only completed033 NOR deltas
-and no CPU/RAM state restored. Its nine mailbox stages pass, but the whole
-run is BUDGET_EXHAUSTED exit2 at native flag wait03CD6736, with no IRQ or
-delivery observed. No Home or later boot result follows. Earlier smaller-budget runs can
-exhaust work during initialization.
-Consult [status](status.md) for the tested source and exact stop. Exit 1 remains
-a diagnostic failure; exit 2 remains budget exhaustion. Neither establishes
-Home, and a captured startup logo does not change that result.
-
-The profile accepts `machine`, `quantum`, `virtual_reset_remap`, `rom_library_hle`,
-`virtual_revision_id`, `hold_startup_contact`, `startup_latch`,
-`reset_cause`, `counter_ticks_per_opportunity`, `virtual_startup_sample` and
-`virtual_periodic_clock`, `virtual_property_word`, `virtual_property_pair` and
-`virtual_nor_property`;
-unknown fields and wrong types fail. The default quantum is
-1,000 requested instructions, a diagnostic budget with no physical MHz meaning.
-In the diagnostic constructor, the startup latch defaults to virtual cold zero; optional `0x10` is an explicit
-virtual source choice, without an automatic startup-key admission claim.
-Reset cause bit zero defaults to one as a virtual cold-reset policy, separately
-from that latch. The free counter advances one raw tick per returned CPU
-opportunity by default; this explicit diagnostic policy is neither a completed
-instruction count nor a physical work/clock ratio. Timer apertures beyond the
-documented queued25/deadline18/source0 contracts remain strict. The bounded free-counter/source7 alarm
-uses explicit virtual staging/ACK policy;225 selected checks pass and native027
-completes original programming. Natural expiry/task wakeup remain unproved.
-Host elapsed timing is unavailable. OT-715 polling/odd-load/store assists and
-factory substitutions are never enabled for this model.
-
-`rom_library_hle` defaults to `true`. It enables guarded virtual byte fill/copy
-and halfword move contracts at three original copied import veneers. The
-missing `0x0400xxxx` instructions do not execute. Set it to `false` in a JSON
-file passed to `--config` to reproduce the original unmapped-library stop.
-See [ROM-library contracts](rom-library.md) for binary evidence, guards and
-the separate virtual ABI policy. Other imported services remain unavailable.
-
-`virtual_revision_id` defaults to decimal `8387` (`0x20C3`), one of two
-identifiers explicitly recognized by original code. This is a selected virtual
-board variant; the physical factory identifier is UNKNOWN. Decimal `4163`
-(`0x1043`) selects another recognized branch, including an unverified timing
-window later in startup. JSON `null` restores a strict unresolved-identity stop.
-The [serial and board evidence](serial-evidence.md) separates these choices from
-observed instructions and hardware facts.
-
-`virtual_startup_sample` defaults to `true`, selecting a bounded delayed
-command-80 completion and type-one/payload-zero sample for one original startup
-caller. These are virtual inputs; physical hardware values are UNKNOWN. Setting
-it to `false` restores a strict diagnostic at that caller. See
-[platform services](platform-services.md) for its guards and validation limits.
-
-## Controls and host features
-
-An [OT-756 keypad window](host-window.md) is implemented, with
-[18 host-only checks passing](keypad-regression.md). Explicit selection without `--headless` opens the shared host with
-the requested physical layout, gray camera/green accept/red deny icons, all 24
-native contacts and Phone/Original numpad arrangement. The manual's combined
-Personal/Camera key stays beside Down; an alternate Call/End contact sits
-below the numeric keypad as host policy, with a gap between Accept/Deny.
-Physical wiring remains inferred;
-native keypad IRQ admission and menu
-interaction remain unverified. The host fixture uses synthetic LCD/matrix
-data and executes no native CPU. Headless diagnostics and native LCD captures remain.
-SIM menu/F9 uses the model's [reset-based insertion/ejection](sim-card.md).
-Direct typing, audio, AT, radio and ordinary power-key shutdown are unavailable.
-The cold no-admission shutdown route and a polling-only contact matrix are
-implemented separately. AT channel discovery
-returns no channels; endpoint requests fail clearly. No OT-715 controls, games,
-language instructions, Cyberpoint option or media paths are imported.
-
-| Service | Implemented scope | Unavailable or unverified |
-| --- | --- | --- |
-| CPU/bootstrap | Original reset, native relocation/clears, banked stacks, initialized tasks, native ready queues/dispatch and scoped M3 waiter/IRQ return; saved-reset standby output and callback | Fresh-storage complete boot and menu acceptance |
-| Resources | Native reset-path open/get/close and essential startup, metadata inspection and ABI fixtures | Unconsumed catalogue paths; native public length API remains fixture-only |
-| IRQ/time | Counted gate, owned causes, native vector delivery, native deadline/queued timer services, coherent virtual counters and bank0 compare latches; native keypad IRQ2 | Calibrated clocks, active timer banks1/2 and FIQ routing |
-| Serial transport | Guarded native channel-1 TX loop; finite initial/queued errors; first task1008 E0 tail cleaned up; separate material-reply policy | Physical protocol/peer and unrelated API callers; second task1008 tail not reached |
-| Platform initialization | Native reset-to-E2/sample startup under bounded E2 and delayed virtual type-one/payload-zero policies | Physical identity/readings, IRQ11 causes and acknowledgement |
-| External port | Exact startup configuration RMW and virtual unavailable input; native error return and continuation observed | Physical peripheral identity, commands, uploads, replies and IRQ10 service |
-| NOR | Selected status protocol, protected volume, completed-operation deltas | Native filesystem/settings persistence acceptance |
-| State/reset | Diagnostic round trips, committed NOR retained on reset, native cold no-admission OFF | Active menus/gameplay and ordinary power-key shutdown |
-| Display/input | Native startup/No-SIM and standby output, tagged16/18-bit GRAM under virtual projection; original ARM transparency paths; physical SELECT press/release through native IRQ2/scan/router/standby callback; host keypad/numpad window | Windowed native interaction/reset/save/load, directional menus and physical panel wiring; physical keypad ACK remains virtual |
-| Local test SIM | Virtual halfword card transport, synthetic T=0 backend, reset-based presence selection and in-flight save/load; native ATR/IRQ8 returns and113 commands/14 read file IDs in inserted-card continuation | Fresh-storage complete inserted boot, radio/network readiness, hot insertion and a separate persistent card-file store |
-| Audio/AT/radio/typing | Clear unavailable behavior; no AT channels | All handset service routes |
-
-The independent default storage identity is `ot756.nv` under the selected output
-directory. The selected native status-register software family and volume
-`[0x02800000,0x02EC0000)` are implemented with 54 × 128 KiB sectors. Metadata,
-factory records and code remain protected. Program/erase uses explicit virtual
-completion ticks; only completed operations atomically persist image-bound NOR
-deltas. Native identification/CFI queries remain unavailable. The current boot
-stops before native settings writes; storage primitive tests do not pass settings
-persistence. See [storage evidence](storage-evidence.md).
-
-`--fresh-nvram` ignores existing deltas for the selected diagnostic baseline;
-ordinary reset retains committed deltas. `--read-only-nvram` permits loading
-existing deltas and reports native errors for guest program/erase requests.
-It does not manufacture successful native filesystem initialization.
-
-The model owns a version-2 adapter for diagnostic save/load through the shared
-state container. It covers CPU banks, mapped RAM, remap phase, pending NOR,
-committed sectors, import history, pending serial/power work, physical contacts,
-LCD controls/wire history, raw 16/18-bit cells and format tags, logical cursor,
-projection validity, pending paired sample and current board state; host hooks
-are reconstructed. Restoring a partial pixel pair does not complete its transfer.
-Original protected NOR/calibration bytes and policy
-identity are checked before accepting a replacement. Coverage before/after
-scatterload does not establish save/load during native menus or gameplay.
-
-## Validation and limitations
-
-Use `scripts/validate_ot756_milestones.py` with `--scenario reset` and a named
-`--output` folder for a repeatable M1 gate. `startup-admission` accepts the
-explicit `--config` profile documented in [startup inputs](startup-inputs.md);
-`cold-off` checks the separate default no-admission shutdown route. `lcd-startup`
-checks the original startup frame with the explicit profile above.
-`all-supported` currently runs only
-that reset scenario and explicitly lists later scenarios as NOT_RUN.
-`cold-home` runs until the current diagnostic/budget and reports failure until
-native Home is actually validated. Menu/game/persistence/lifecycle scenarios
-report NOT_RUN instead of reusing reset success.
-
-`scripts/inspect_ot756.py` reports all eight vectors and key-table metadata.
-`scripts/inspect_ot756_resources.py` follows bounded native record links and
-reports metadata without dumping private field contents. Production modules
-depend on neither the supplied C nor the external vector scanner.
-
-Tests use external `OT756_FIRMWARE`; unset means SKIP, while a configured missing
-or wrong image fails. The focused HLE checkpoint configures the locally
-available LG and OT-715 images as well as OT-756. The historical lower-initializer
-selection passes239 cases with zero skips. Original reset022 independently
-confirms the six sequential native3001 initialization calls and returns. It
-executes24 first entries and17 noninitial frame continuations, then stops
-before the25th loaded task entry can execute. These are not41 distinct task
-starts or proof of IRQ wakeup. Later031 has41 first entries and49 noninitial
-resumes across32 contexts, with natural IRQ/causes still0. Historical v4
-passes203 focused plus20 disjoint lifecycle checks on its unchanged tree.
-Historical v6 passes58 new plus273 retained cases in two batches. Its144
-boot-metadata NOR operations and11 request retirements do not pass
-Home, native settings or NOR-only cold restart. Full regression was postponed
-at that checkpoint; the latest wrap-up004 was stopped at the user's request,
-so no current full-suite pass is claimed.
-Remaining conditional skips
-cannot establish coverage of their skipped scenarios.
-See [milestones and validation](status.md) for exact commands, results and blockers.
-
-An independent persistence validation procedure remains an acceptance test to
-implement: cold process A must change a native setting, retire its native queue
-and complete protected NOR operations; process B must cold boot from the external
-image plus only process A's saved deltas, with no fresh flag or save-state load,
-and read that setting natively. No successful procedure is claimed today.
-
-## Evidence index
-
-- [Native100% battery report, SPI input and bounded factory policy](battery.md).
-- [Reset, vectors and mapping](reset-evidence.md).
-- [Resource ABI and native record inventory](resources.md).
-- [Native bootstrap context observations and startup continuations](native-contexts.md).
-- [Bundled GulosTale identity and original VM callbacks](games-evidence.md).
-- [IRQ gate and owned causes](irq-evidence.md).
-- [Native interrupt-initializer configuration pair](irq-setup.md).
-- [Native command012B stored mailbox control](mailbox-control.md).
-- [Opt-in source1 periodic clock diagnostic](frame-clock.md).
-- [Source1 coherent frame-number snapshot and native037 boundary](frame-snapshot.md).
-- [Task1002 coherent log timestamp and native M4 observation001](log-timestamp.md).
-- [Task1008 finite primary/ring error-log timestamps and controlled validation](error-log-timestamp.md).
-- [Disjoint task1002 native material hash-tail contract](task1002-hash-tail.md).
-- [Optional property-word input](property-word.md).
-- [Native serial-material transactions](serial-material.md).
-- [Bounded NOR-property entry HLE](nor-property.md).
-- [Host performance measurements and limits](performance.md).
-- [Disabled18 deadline pair and native038 return](deadline-timer.md).
-- [Known-disabled25 queued pair and active-write boundary](queued-timer.md).
-- [Owned source0 timer IRQ and coherent frame fields, native validation pending](source0-timer.md).
-- [Source1 command80 observation and historical039 pre-store boundary](frame-power.md).
-- [Separate source1 quiet-sample policy and selected validation](source1-sample.md).
-- [Task3003 fixed-global constructor and first-free slot fills](fixed-global-fill.md).
-- [Native M3 validation scenario, explicit profile and evidence limits](native-m3.md).
-- [Timer-bank instructions and unresolved comparator/IRQ protocol](timer-evidence.md).
-- [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).
-- [NOR software family and durable primitive operations](storage-evidence.md).
-- [Original protected lower-NOR execution and bus coherence](flash-execute.md).
-- [C000 lower-NOR worker, interworking and current permission boundary](lower-worker.md).
-- [Native3001 sequential lower initializers and v3 contract](lower-initializers.md).
-- [Native4002 entry/barrier wait and bounded v4 scope](worker4002.md).
-- [Native copied and transformed code RAM](runtime-overlay.md).
-- [Two resource-backed initialized-data fields and owned v7 contract](copied-data.md).
-- [One empty directory-list prefix and owned v8 contract](directory-prefix.md).
-- [Unbacked library target and mapping audit](mapping-blocker.md).
-- [Guarded virtual memory imports](rom-library.md).
-- [Bounded serial and board configuration](serial-evidence.md).
-- [Two native UART ports, byte FIFOs and host endpoints](uart.md).
-- [Historical secondary byte serial channel with a disconnected peer](a800-serial.md).
-- [Native1007 auxiliary configuration and explicit virtual inputs](aux-serial-config.md).
-- [Startup external-port configuration and native failure boundary](external-port.md).
-- [Opt-in indexed external link, native initialization and GUI continuation](external-link.md).
-- [Native sparse channel configuration and shared E800 ownership](channel-config.md).
-- [Native startup address-field configuration and bounds](window-config.md).
-- [Bounded E2 initialization and explicit virtual startup sample](platform-services.md).
-- [Additional native configuration and LCD dependencies](board-config.md).
-- [Native startup-contact admission and cold OFF](startup-inputs.md).
-- [Binary keypad matrix, numeric codes and unresolved IRQ routing](keypad-evidence.md).
-- [Host keypad layout, provisional physical bindings and numpad arrangement](host-window.md).
-- [Milestones, tests and current blocker](status.md).
-- [Shared device contracts](../../shared/device-contracts.md).
-- [Shared CPU limits](../../shared/cpu-backend.md).
-- [Shared state container](../../shared/save-states.md).
-- [Saved boot progress and restricted older-checkpoint compatibility](saved-boot-progress.md).
-- [Native card-channel prefix and next configuration boundary](card-channel.md).
-
-Evidence labels distinguish CONFIRMED, STRONG INFERENCE, TENTATIVE and UNKNOWN.
-Evidence kind (C, BINARY, FIXTURE, NATIVE_RUN) is recorded separately. Physical
-reset visibility/remap, reset RAM contents and clock calibration remain unknown;
-the bounded virtual policies are documented rather than claimed as factory facts.

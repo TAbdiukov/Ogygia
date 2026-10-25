@@ -32,3 +32,147 @@ passes 66 selected cases: 11 new allowance/atomicity/save-load checks, 54 timer
 checks and one original reset-to-relocation check, with the supported external
 image configured and no skips. The new tests run short original reset work;
 they do not establish an Infrared timeout. Full regression remains deferred.
+
+## Native237: relative clock mismatch and host speed
+
+**CONFIRMED — original instructions and native Home continuation:** the
+free-counter reader `03B5E5E8` returns the 48-bit counter shifted right15.
+`03B5E620` converts the same counter to elapsed milliseconds with1000 whole
+units and a1024-part fraction. The original queued-timer converter at copied
+`1BC14` maps unit4 to `floor(650 * delay / 3) + 1` frame counts. These are
+relative firmware time units; they do not identify an ARM oscillator.
+
+The legacy1024-tick frame grid therefore advances queued-timer units at
+`48/325` of the free-counter time rate: an internal discrepancy of
+`325/48`, approximately6.77. Native237 resumes the exact healthy R5 Home
+checkpoint in immutable runtime235, with no contacts or injected guest calls.
+Both cases request1024 ordinary opportunities of1000 instructions from that
+same checkpoint; actual instruction entries differ.
+
+| Invocation ticks/epoch | Host run seconds | Counter ticks | Native serviced frames | Counter time units | Frame-derived time units |
+| --- | --- | --- | --- | --- | --- |
+|32, saved default|9.5486|32768|32|1|48/325|
+|64, explicit override|16.6741|65536|64|2|96/325|
+
+All observed original seconds/millisecond return values agree with their
+counter inputs. Both runs retain full banked CPU/CP15 observer invariance,
+complete ordinary saves, zero coalesced frames and no errors. The canonical
+case takes about64.65 host seconds per frame-derived time unit in this
+instrumented Home sample. That measures this run; it is not a throughput
+guarantee or a measurement of the visible RTC clock. The sealed
+[measurement proof](../../../artifacts/devices/alcatel-ot756/native-timing-home-237-r3/relative-clock-proof.json)
+has SHA-256 `a90b73cff7967876d1039ee5fea4fb249ab361549cd4407501160918819f30aa`.
+
+## Explicit corrected grid
+
+**UNDER VALIDATION:** profile setting
+`"virtual_frame_timebase": "counter32768"` selects exact rational boundaries:
+`frame = floor((ticks - origin) * 325 / 49152)` and
+`due_ticks = origin + ceil(frame * 49152 / 325)`. Calculations use integers;
+there is no accumulated floating-point drift. Source1, queued/absolute timers,
+timestamps and mailbox/Source0 receipts share the selected grid. Native queue
+programming, IRQ delivery, acknowledgements and callbacks remain firmware.
+
+The class default remains `legacy1024`, and its snapshot omits the new default
+field so existing archive identities remain exact. The corrected choice has a
+distinct saved identity and accepts no historical frame-policy combinations. Loading
+cannot reinterpret active legacy timers under the corrected clock. Fresh CLI
+defaults remain legacy until original timer and native reset/Home validation
+close. Existing archives require their matching timebase.
+
+**CONFIRMED — controlled validation:** focused102 passes36 cases, with no
+failures, errors or skips, in8.68 host seconds. These cover exact rational
+boundaries, unchanged legacy identities, original counter/converter execution,
+native queued/absolute timer programming and expiry, and guarded state loading.
+The [report](../../../artifacts/shared/ot756-port/focused-102-time-grid-20261025.json)
+SHA-256 is `43e633462a9bc0c9fb15655e2a010e01163d9b73f35670c94975a4dd16b578fa`.
+This controlled pass precedes native reset/Home validation and establishes no
+realtime pacing claim. Full regression is deferred for this timing change.
+
+**Native reset validation remains incomplete.** Native248 continued the original
+corrected-grid reset lineage from a healthy checkpoint, then stopped at work
+quantum 85,610 on the public log timestamp read at `03B72062`, with stack pointer
+`0003C290`. The existing Source1 handler was active in phase `ack-ready`; the public
+logger endpoint currently permits only task-origin timestamps. This is a real
+unsupported interrupt context, not a completed Home boot. The last healthy
+checkpoint is native248 `progress-0004`, at quantum 78,992. The later host stop
+request was written after the process had already closed and caused no stop.
+The [closed guard-failure proof](../../../artifacts/devices/alcatel-ot756/native248-semantic-audit/closed-guard-failure-proof.json)
+has SHA-256 `3f7be204a59092c38248d22ea88381cd2e9d578dda39abbcd91edf19cd442d0e`.
+
+Native254 reproduced the original guard failure after 6,617 additional
+opportunities from that healthy checkpoint. It forwarded the original rejected
+read and exception, with full CPU, work and read-transaction invariance. The
+actual read occurs in Source1 phase `ack-pending`; the final outer run records
+`ack-ready` after its normal device epoch. These are distinct observation points.
+
+The captured original ancestry is Source1 `16E52 → 16ECC`, then `16ED2 → 120D0`
+whose original target is `03B476B5`. That helper decrements native halfword
+`00005020` and, on zero, calls the public logger at `03B476C8`. The captured
+event is `0x10`, tag `0xAC20`, with caller return `03B476CD`; the log leaf stack
+is exactly `0x58` bytes below the captured Source1 frame. No counter value,
+readiness flag or replacement return was supplied. All four new diagnostic
+archives, containing 182 declared blobs, retain their CPU and save-work joins.
+The [closed interrupt/caller proof](../../../artifacts/devices/alcatel-ot756/hle-investigation/native254-semantic-audit/closed-public-irq-log-context-proof.json)
+has SHA-256 `8afba9f5e0cd72ac02933929a88baf40a051aa1b79bdcb800f19d477fb3de1c1`.
+
+Interrupt-origin public logging remains unsupported in this batch.
+Until the interrupt ABI and original Home return are validated, the fresh CLI
+default remains `legacy1024`. The corrected grid is an explicit option.
+
+Correcting the relative grid does not make deterministic execution follow host
+seconds. The graphical session currently advances one configured work epoch per
+UI iteration; OT756 realtime mode remains unavailable. Host elapsed pacing
+would require separate, causally bounded device advancement, including native
+work between deadlines. Increasing a tick allowance across unfinished native
+timer programming is not an equivalent realtime implementation.
+
+## UART timer bank2
+
+**CONFIRMED — controlled original timer routines:** the original AT transmit path
+reaches timer bank2 at `06009200`. Native245 stopped on its first current-count
+read at `03B41FF0`, with channel 0 and delay 258. The original UART builder
+stores each character's duration as a bit count times 1,000,000 divided by baud;
+the transmitter multiplies that value by its character count. This case sends
+three characters at 86 microseconds each.
+
+The original programmer converts the delay with `floor(13 * delay / 32)` and
+subtracts six more counts for the buffered transmit channels. The model aligns
+that conversion with the free counter using the separate exact virtual ratio
+`203125/16384` bank2 counts per raw tick. Initial and previously unobservable
+adopted phase zero are virtual policy; this does not measure a physical
+oscillator. Bank0 retains its existing `3/32` diagnostic ratio.
+
+Bank2 uses the original shared clock request 5: the programmer writes CONTROL
+then calls `BB9034(5)`. The original IRQ23 handler clears one native channel and
+enqueues its callback through the existing deferred-work producer. Status masks
+`0x2` and `0x4` latch independently; reading status does not acknowledge them.
+The original shared-clock release checks all three banks before calling
+`BB9050(5)`. Active bank1 modes remain unsupported.
+
+The new bank2 policy stores its gated ticks, status and compare receipts
+separately from bank0. A preceding archive may acquire only an unobserved bank2
+phase: no active bank2 compare, source23 owner/cause, or native callback/armed
+flags may be present. Existing bank0 state is preserved. Corrected-clock
+archives accept only the same corrected grid as this narrow predecessor;
+loading cannot retime an active legacy grid. Current Source1 nested-frame
+geometry is selected independently of which supported clock grid is used.
+
+The [original instruction and closed-failure proof](../../../artifacts/devices/alcatel-ot756/hle-investigation/native-bank2-timer-2026-10-25/original-bank2-relative-rate-proof.json)
+has SHA-256 `170b05e6e3a1d515d0a3b1db25c75c76cc2eca1e6718fd190e8c12fcddd60ac7`.
+This evidence establishes the local timer contract. Separate saved-route
+[native249 and253 validation](uart.md#original-wired-at-and-force-checkbox-acceptance)
+reaches the original receive, parser and reply paths, including an unknown
+command's `ERROR` followed by a fresh `AT`/`OK`. These runs use the retained
+legacy frame grid and do not establish corrected-grid Home boot.
+
+Focused106 passes all 39 new bank2 cases and all 37 selected clock-grid cases,
+including a corrected-grid nested interrupt archive round trip. Its complete
+selection records 416 passes and two historical catalog-count fixture failures.
+Those fixtures now verify the one additional predecessor while preserving the
+old catalog prefix; focused107 passes all 52 selected catalog cases. The
+[106 report](../../../artifacts/shared/ot756-port/focused-106-bank2-serial-host-20261025.json)
+has SHA-256 `bd31d2a82859b48827f883e1ef4f2642696600322f9e6a24f96eb0eb321670f5`;
+the [107 report](../../../artifacts/shared/ot756-port/focused-107-legacy-catalog-20261025.json)
+has SHA-256 `b80f9b2c1f688d21ed5d2818c54a81e5facc01ba886f215fd03dd7b9a4a19cc9`.
+These selections overlap and do not constitute a new full regression run.

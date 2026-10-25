@@ -12,6 +12,7 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
+from .time_grid import frames_since, ticks_for_frame
 
 POLICY = 'ot756-general-mailbox-source0-status-frame-v9'
 KINDS = ('queued25', 'deadline18', 'mailbox-tx', 'mailbox-rx')
@@ -284,7 +285,7 @@ class Source0TimerIRQ:
                 or (h['stack_kind'], h['stack_base'], h['stack_size']) != clock._stack(h['tcb'], h['interrupted_sp'])
                 or not event['observed_ticks'] <= h['first_ticks'] <= self.last_ticks
                 or not event['observed_epoch'] <= h['first_epoch'] <= self.last_epoch
-                or h['frame_count'] != (h['first_ticks']-clock.arm['ticks'])//1024
+                or h['frame_count'] != frames_since(clock,h['first_ticks'],clock.arm['ticks'])
                 or h['frame_number'] != h['frame_count'] % MODULUS or h['power_before'] > 255
                 or h['flag_before'] > 0xFFFF): self._fail('captured source0 IRQ/task/frame ownership changed')
         self._irq_frame(h)
@@ -819,7 +820,7 @@ class Source0TimerIRQ:
                     or not 0 < r['first_epoch'] <= r['retired_epoch'] <= self.last_epoch
                     or r['kind']!='mailbox-rx' and (r['first_ticks']==r['retired_ticks'] or r['first_epoch']==r['retired_epoch'])
                     or type(arm) is not dict or type(arm.get('ticks')) is not int
-                    or r['frame_count'] != (r['first_ticks']-arm['ticks'])//1024
+                    or r['frame_count'] != frames_since(clock,r['first_ticks'],arm['ticks'])
                     or type(clock.frames) is not int
                     or r['frame_count'] > clock.frames
                     or prior is not None and (r['generation']<=by_kind.get(r['kind'],0) or r['first_ticks']<prior['retired_ticks']
@@ -856,7 +857,7 @@ class Source0TimerIRQ:
                     or (p['absolute_fn']-p['native_frame'])%MODULUS!=p['loaded']+p['decrement']
                     or p['node']!=0x03167C60+12*p['index'] or not 0<=p['index']<44
                     or p['due_frame']%MODULUS!=p['absolute_fn'] or not 0<=p['due_frame']-p['commit_frame']<=0x3FFFF
-                    or p['due_ticks']!=p['arm_ticks']+p['due_frame']*1024):
+                    or p['due_ticks']!=ticks_for_frame(self.machine.board.frame_clock,p['due_frame'],p['arm_ticks'])):
                 self._fail('typed immutable selected deadline program')
             if p['origin']=='source1':
                 from .source1_geometry import frame_sp

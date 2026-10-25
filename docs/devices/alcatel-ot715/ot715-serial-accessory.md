@@ -54,7 +54,7 @@ widths, unsupported modes and other readers still fail. An unwritten pin-mux
 mode zero is local provisional initialization, not a global GPIO reset claim.
 Boot connection is modeled; hotplug GPIO interrupts are not implemented.
 
-The host **Interface** menu therefore changes cable presence through a complete
+The host **Interfacing** menu therefore changes cable presence through a complete
 reset. Its first row is **Attach cable and reset…** when absent, and **Detach cable
 and reset…** when present. Both retain committed NOR and card data; a successful
 replacement closes host endpoints and leaves them Off. Detach changes only the

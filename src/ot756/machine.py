@@ -1,4 +1,4 @@
-"""Original OT-756 reset and scatterload with bounded, diagnostic board I/O."""
+"""Original OT-756 reset and scatterload with model-owned board I/O."""
 from collections import deque
 from pathlib import Path
 
@@ -71,8 +71,8 @@ class OT756Machine(CoreMachine):
         self.memory.write(ROM_BASE, self.firmware.data[ROM_OFFSET:])
         self.memory.map_alias(MemoryRegion(0, 0x1000, 'OT756 virtual reset ROM window', 'rx'),
                               0x03C00000)
-        self.memory.map(MemoryRegion(0x1000, LOW_RAM_END - 0x1000, 'OT756 low runtime RAM', 'rwx', 0))
-        self.memory.map(MemoryRegion(0x03000000, MAIN_RAM_END - 0x03000000,
+        self.memory.map_shared(MemoryRegion(0x1000, LOW_RAM_END - 0x1000, 'OT756 low runtime RAM', 'rwx', 0))
+        self.memory.map_shared(MemoryRegion(0x03000000, MAIN_RAM_END - 0x03000000,
                                     'OT756 observed scatter RAM extent', 'rwx', 0))
         map_overlay(self)
         # Lower bank includes protected calibration/algorithm bytes. All its
@@ -253,7 +253,7 @@ class OT756Machine(CoreMachine):
 
     def remap(self):
         self.memory.unmap(0)
-        self.memory.map(MemoryRegion(0, 0x1000, 'OT756 remapped low RAM', 'rwx', 0))
+        self.memory.map_shared(MemoryRegion(0, 0x1000, 'OT756 remapped low RAM', 'rwx', 0))
         self.remapped = True
         if self._last_cpu_before is not None and self.cpu.snapshot() != self._last_cpu_before:
             raise Trap('OT756 virtual remap changed guest registers')

@@ -17,7 +17,8 @@ from test_ot756_mailbox_rx_state import capture, write_fixture
 from test_ot756_mailbox_transport_state import protected
 from test_ot756_f804_state import (configured, EXPECTED_CATALOG, PRIOR_CURRENT, PREVIOUS_GIF,
     PREVIOUS_NOR, PRE_BATTERY, PREVIOUS_FULL)
-from test_ot756_nested_irq_state import PREVIOUS_WINDOW, PREVIOUS_COMPLETE
+from test_ot756_nested_irq_state import (PREVIOUS_WINDOW, PREVIOUS_COMPLETE,
+    declared_dormant_card_origin)
 from test_ot756_deadline18_active import enter_program, due, collect_original
 from test_ot756_source0_nested import build_nested_source0
 from test_ot756_mailbox_source0_generic import finish, POLL
@@ -39,6 +40,8 @@ PREVIOUS_LATCH = {
 def test_all_previous21_or10_complete_identities_keep_exact_order(available,battery):
     m=configured(available,battery);current=state._before_nor_lane_configuration(state._before_card_transport_configuration(state.configuration(m)))
     variants=state.configuration_variants(m);key=str(available).lower()
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery]]
@@ -90,10 +93,11 @@ def old_valid_boundary(m,stage):
 def test_old_v3_native_owner_and_latch_restore_resave_without_reobservation(
         controlled_library,tmp_path,monkeypatch,stage):
     m=old_valid_boundary(controlled_library,stage)
+    if stage=='nested-retired':declared_dormant_card_origin(m)
     manifest,blobs=capture(m,tmp_path/'current.ppst')
     legacy_projection(m,manifest)
     previous=state._before_deadline_latch_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-8]
+    assert previous==state.configuration_variants(m)[:-1][-8]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     path=tmp_path/'CONTROLLED-previous-deadline-v3.ppst';write_fixture(path,manifest,blobs)
     before=protected(m)

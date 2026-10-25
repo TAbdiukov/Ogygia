@@ -3,6 +3,7 @@
 Virtual expiry uses the already opted-in frame grid and native absolute target
 FN. All native list/flag/callback/data stores execute. No physical rate claim.
 """
+from .time_grid import frames_since, ticks_for_frame
 from collections import deque
 from copy import deepcopy
 from hashlib import sha256
@@ -247,7 +248,6 @@ class DeadlineTimerCounter18:
         b.configuration[CONFIG]=value
 
     def _program(self,program,clock,max_generation=None):
-        from .frame_clock import PERIOD
         if (type(program) is not dict or set(program) not in (PROGRAM_KEYS,PROGRAM_KEYS|FRAME_KEYS,PROGRAM_KEYS|{'irq_depth'})
                 or program.get('origin') not in ('source1','source0')
                 or not nonnegative_integer_fields(program,_PROGRAM_INTEGERS)):
@@ -260,8 +260,8 @@ class DeadlineTimerCounter18:
                 or offset!=p['loaded']+p['decrement'] or not 0<=distance<=0x3FFFF
                 or p['due_frame']!=p['commit_frame']+distance
                 or p['arm_ticks']!=clock.arm['ticks'] or p['arm_epoch']!=clock.arm['epoch']
-                or p['commit_frame']!=(p['commit_ticks']-p['arm_ticks'])//PERIOD
-                or p['due_ticks']!=p['arm_ticks']+p['due_frame']*PERIOD
+                or p['commit_frame']!=frames_since(clock,p['commit_ticks'],p['arm_ticks'])
+                or p['due_ticks']!=ticks_for_frame(clock,p['due_frame'],p['arm_ticks'])
                 or not p['arm_ticks']<=p['commit_ticks']<=clock.last_ticks
                 or not p['arm_epoch']<=p['commit_epoch']<=clock.last_epoch
                 or not 0<p['commit_epoch']<=p['commit_ticks']
@@ -301,7 +301,7 @@ class DeadlineTimerCounter18:
                     or not clock.arm['ticks']<=r['first_ticks']<=r['retired_ticks']<=clock.last_ticks
                     or not clock.arm['epoch']<=r['first_epoch']<=r['retired_epoch']<=clock.last_epoch
                     or not 0<r['first_epoch']<=r['first_ticks'] or r['retired_epoch']>r['retired_ticks']
-                    or r['generation']>(r['first_ticks']-clock.arm['ticks'])//1024
+                    or r['generation']>frames_since(clock,r['first_ticks'],clock.arm['ticks'])
                     or previous is not None and (r['first_ticks']<previous['retired_ticks']
                         or r['first_epoch']<previous['retired_epoch'])):self._fail('typed retired18 history')
             if 'program' in r:
@@ -399,7 +399,7 @@ class DeadlineTimerCounter18:
             loaded=r['remaining'];distance=(r['target']-clock.frames%MODULUS)%MODULUS
             program=dict(generation=self.writes+1,loaded=loaded,absolute_fn=r['target'],native_frame=native_frame,
                 decrement=decrement,origin=origin,kind=r['kind'],commit_frame=clock.frames,commit_ticks=clock.last_ticks,commit_epoch=clock.last_epoch,
-                due_frame=clock.frames+distance,due_ticks=clock.arm['ticks']+(clock.frames+distance)*1024,
+                due_frame=clock.frames+distance,due_ticks=ticks_for_frame(clock,clock.frames+distance,clock.arm['ticks']),
                 arm_ticks=clock.arm['ticks'],arm_epoch=clock.arm['epoch'],node=RECORD_BASE+12*ctrl['head'],index=ctrl['head'],
                 tcb=tcb,sp=p['sp'],source1_generation=clock.generation)
             program.update(self._frame_fields(p))

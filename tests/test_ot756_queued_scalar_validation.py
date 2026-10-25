@@ -3,8 +3,7 @@
 The source1/task prerequisites are controlled, as in the retained timer fixture.
 Only the original updater creates the retired record used by these checks.
 """
-from copy import deepcopy
-from types import SimpleNamespace
+from copy import copy, deepcopy
 
 import pytest
 
@@ -79,17 +78,19 @@ def test_each_call_rechecks_current_scalar_values_and_clock_bounds(retired):
     generation=r['generation'];r['generation']=c.generation+1
     with pytest.raises(Trap):q._legacy_record(r,c)
     r['generation']=generation;q._legacy_record(r,c)
-    clock=SimpleNamespace(generation=c.generation,last_ticks=r['retired_ticks']-1,
-        last_epoch=c.last_epoch,arm=deepcopy(c.arm))
-    with pytest.raises(Trap):q._legacy_record(r,clock)
+    clock=copy(c);clock.last_ticks=r['retired_ticks']-1
+    with pytest.raises(Trap,match='invalid retired scalar disabled pair record'):
+        q._legacy_record(r,clock)
     assert protected(m)==before
 
 
 def test_nonnegative_integer_schema_keeps_unbounded_python_tick_values(retired):
     m=retired;q=m.board.queued_timer;c=m.board.frame_clock;r=deepcopy(q.completed)
     shift=1<<80
-    clock=SimpleNamespace(generation=c.generation,last_ticks=c.last_ticks+shift,
-        last_epoch=c.last_epoch,arm=dict(c.arm,ticks=c.arm['ticks']+shift))
+    # Retain the real clock class required by the pure sibling-geometry guard.
+    # Only this detached scalar proof changes; the live clock remains untouched.
+    clock=copy(c);clock.last_ticks+=shift
+    clock.arm=dict(c.arm,ticks=c.arm['ticks']+shift)
     r['first_ticks']+=shift;r['retired_ticks']+=shift;before=protected(m)
     q._legacy_record(r,clock)
     assert protected(m)==before

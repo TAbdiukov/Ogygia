@@ -1,6 +1,6 @@
 # Host AT interfaces
 
-**Interface** discovers the selected device's implemented AT channels. Choose
+**Interfacing** discovers the selected device's declared AT and serial channels. Choose
 **Console**, **Command line (stdin/stdout)**, **TCP socket**, or **Off** for a channel, and use **Socket settings…**
 to change its numeric bind address and port. The marked owner and listening
 address reflect the running manager, including endpoints opened from the CLI.
@@ -13,16 +13,35 @@ the phone continues running.
 | --- | --- | --- | --- |
 | LG W5200 | `native` | Original task-29 RX messages and observed task-28 TX | Console, command line, TCP socket |
 | Alcatel OT-715 | `wired` | Explicit virtual cable and original UART0/FIFO/IRQ/AT parser | Console, command line, TCP socket |
+| Alcatel OT-756 | `wired` | Original wired-service producer, native UART0/IRQ/AT parser and transmitter | Console, command line, TCP socket |
+| Alcatel OT-756 | `uart0`, `uart1` | Raw native UART bytes; no host command interpretation | Console, command line, TCP socket |
 
 Each channel has one endpoint owner and a TCP listener accepts one client. A
 second client is rejected. Independent channels may run concurrently; a contract
 can declare an exclusive hardware group when channels share a peripheral. The
-current devices each expose one implemented AT channel. OT's UART1/SIR feeds its
+current devices each expose one implemented AT channel. OT-715's UART1/SIR feeds its
 original IrDA/IrCOMM stack, whose host negotiation is not implemented. It is not
 an additional decoded-byte AT channel and is omitted from this menu.
 
-OT's cable is a boot-time accessory input. In a normal GUI run, select
-**Interface → Wired AT → Attach cable and reset…**, then choose an endpoint.
+OT-756 lists Wired AT above its raw UART ports. Wired AT and UART0 share one
+exclusive hardware group, so they cannot consume the same bytes concurrently.
+Start Wired AT with its preparation action or send its first command; either
+requests the original firmware service without resetting the phone. Merely
+opening an idle endpoint does not initialize it. Its allocator, messages, UART
+driver, parser and reply execute natively;
+native249 returns `AT\r\r\nOK\r\n`. Native253 also starts the service through
+the raw UART0 force checkbox, tolerates a bounded junk sequence, returns native
+`ERROR` for an unknown command and then native `OK` for a fresh `AT`.
+The UART 0 checkbox may queue initialization before the port opens; actual
+framing/parser readiness gates input. UART 1 still requires its native
+Infrared/framing initialization and its checkbox only overrides the virtual
+wire. Unchecking removes the override; it does not close a native service or
+discard accepted bytes. Physical enable pins/electrical cable detection remain
+unknown. Other commands and optical IrDA negotiation retain their acceptance
+limits. See [OT-756 UART/AT](../devices/alcatel-ot756/uart.md).
+
+OT-715's cable is a boot-time accessory input. In a normal GUI run, select
+**Interfacing → Wired AT → Attach cable and reset…**, then choose an endpoint.
 That action retains phone storage and starts the native accessory detection
 again. When attached, that first row becomes **Detach cable and reset…**; it
 retains committed NOR and card state, resets with the cable absent, and leaves
@@ -41,10 +60,12 @@ listener. Supply an external image to detect its device or select a model:
 ```powershell
 .\w5200emu-release.exe --machine lg-w5200 --at-list-channels
 .\w5200emu-release.exe --machine alcatel-ot715 --at-list-channels
+.\w5200emu-release.exe --machine alcatel-ot756 --at-list-channels
 .\w5200emu-release.exe C:\firmware\phone.bif --at-console native
 .\w5200emu-release.exe C:\firmware\ot715.dat --at-console wired
 .\w5200emu-release.exe C:\firmware\phone.bif --at-stdio native
 .\w5200emu-release.exe C:\firmware\ot715.dat --sim --at-stdio wired
+.\w5200emu-release.exe C:\firmware\ot756.bin --sim --at-stdio wired
 .\w5200emu-release.exe C:\firmware\phone.bif --headless --max-quanta 0 --at-socket native=127.0.0.1:5200
 .\w5200emu-release.exe C:\firmware\ot715.dat --headless --max-quanta 0 --at-socket wired=127.0.0.1:7150
 ```
@@ -85,7 +106,7 @@ adds CR at the editor boundary. History, cursor editing, scrolling and display
 escaping do not change the byte transport; Up/Down recalls history and Ctrl+L
 clears the displayed scrollback. Firmware still owns command syntax, echo and
 responses. Identification commands demonstrate emulation rather than live radio
-service. Wait for OT's original driver initialization before sending commands;
+service. Wait for OT-715's original driver initialization before sending commands;
 its native initialization may discard early input.
 
 For command-line access, launch from cmd, PowerShell or Python with `--at-stdio`,
@@ -125,7 +146,7 @@ guest hardware remain guest state. Disabling closes the listener and connections
 Failure to bind a port leaves no live endpoint; failed multi-channel CLI startup
 rolls back endpoints opened by that request.
 
-Successful reset, cable attach/detach, SIM-triggered OT restart and state loading
+Successful reset, cable attach/detach, SIM-triggered OT-715 restart and state loading
 close all AT endpoints and leave them Off. Their numeric settings remain available; explicitly
 open them again after the transition. Host commands and terminal input are not
 replayed into the replacement guest. A failed state load retains the live guest
@@ -142,15 +163,18 @@ readable `label`, supported `endpoints` (`console`, `stdio`, `socket`), and an `
 constructor (`module:Class`). Optional `exclusive_group` declares shared
 hardware. The Windows builder includes these adapter modules alongside the
 device entrypoints, including modules outside the current model packages.
-An empty/absent array produces no Interface menu. The model adapter
+An empty/absent array produces no Interfacing menu. The model adapter
 implements `receive(bytes) → accepted_count`, `drain_tx(max_bytes) → bytes`,
 and `unavailable_reason() → reason or None` on the emulation thread. It connects
 to existing firmware/peripheral paths and owns hardware guards. Optional
 `reset_host_buffers()` discards host staging without touching guest hardware.
 An optional `preparation_action()` plus contract `activation_label` can request
-an existing model session action, such as OT's guarded cable reset. Optional
+an existing model session action, such as OT-715's guarded cable reset. Optional
 `preparation_label()` supplies a current attach/detach label; otherwise the
 contract label is used. Hardware availability and preparation are independent.
+Optional `preparation_checked()` returns a boolean for a persistent host
+checkbox, or `None` for an ordinary action. The model owns its meaning and
+lifetime; presentation does not infer or change device registers.
 
 `phoneemu.at_interfaces.ATInterfaceManager` loads those capabilities and is
 shared by CLI and UI. Machines poll it once per quantum. Session adapters close
@@ -158,7 +182,9 @@ or rebind it after committed guest replacement; state adapters explicitly
 exclude it. Tests use a separate fake two-channel device to cover independence,
 unavailability and exclusivity without adding model branches to presentation.
 Real-device evidence remains in [LG AT](../devices/lg-w5200/at-console.md) and
-[OT wired/infrared evidence](../devices/alcatel-ot715/ot715-infrared-at.md).
+[OT-715 wired/infrared evidence](../devices/alcatel-ot715/ot715-infrared-at.md),
+with [OT-756 native AT and raw UARTs](../devices/alcatel-ot756/uart.md) documented
+separately.
 
 ## Initial channel implementation validation, 2026-10-06
 
@@ -174,11 +200,11 @@ skips. Tests also cover fake devices with no channels, independent channels,
 exclusive hardware and temporary unavailability.
 
 With both external firmware paths supplied, the two-device endpoint test passed
-both cases: `AT` plus `ATI` (LG) or `AT+CGMI` (OT), first through TCP and then the
+both cases: `AT` plus `ATI` (LG) or `AT+CGMI` (OT-715), first through TCP and then the
 shared SDL terminal. Replies matched original task-28 TX bytes or observed native
 UART RX/line/parser/TX execution. The source GUI selection passed 211 checks
 without skips. Source window validators exercised both phone menus, console
-ownership, OT cable/reset availability, socket settings, port conflicts and
+ownership, OT-715 cable/reset availability, socket settings, port conflicts and
 actual allocated ports. Their menu and console screenshots were inspected;
 dummy SDL event captures are distinguished from desktop input.
 
@@ -206,7 +232,7 @@ phones through TCP and then a dedicated SDL console in Debug and Release.
 Launches used Windows `CREATE_NO_WINDOW`, with input sent only to windows owned
 by the launched process. Console screenshots were inspected and showed original
 `OK` and manufacturer replies. Closing each console preserved the phone; closing
-the phone exited normally. Socket bytes matched native TX traces. OT consumed
+the phone exited normally. Socket bytes matched native TX traces. OT-715 consumed
 all 11 command bytes and transmitted 34 original UART bytes with no RX overrun
 or TX drop. External firmware and executable hashes stayed unchanged. Bounded
 headless runs ended with the established budget-exhaustion status; graphical
@@ -218,17 +244,17 @@ phone closure ended with status 0. Private final reports are under
 
 The final targeted source run passed **483 checks**, with four existing Windows
 symlink-privilege skips. It covered shared endpoint/UI/CLI/registry behavior,
-OT attach/detach storage preservation, failed replacement rollback and no
+OT-715 attach/detach storage preservation, failed replacement rollback and no
 reapplication of startup endpoint requests. Both external images were supplied:
 the native TCP/SDL cases and the new inherited-stdio-pipe cases all passed.
 The full boot/game/persistence suite was not repeated for this host interface change.
 
-The pipe worker starts a fresh phone, waits for native OT UART readiness,
+The pipe worker starts a fresh phone, waits for native OT-715 UART readiness,
 sends `AT` with LF and the identification query with CRLF, then closes stdin.
-LG returns 118 exact original task-28 TX bytes for `AT`/`ATI`; OT returns 34
-exact original UART TX bytes for `AT`/`AT+CGMI`. OT native RX/line/parser/TX
+LG returns 118 exact original task-28 TX bytes for `AT`/`ATI`; OT-715 returns 34
+exact original UART TX bytes for `AT`/`AT+CGMI`. OT-715 native RX/line/parser/TX
 observations establish response provenance. Both finish the pending response
-after input EOF. External images and OT protected NOR are unchanged.
+after input EOF. External images and OT-715 protected NOR are unchanged.
 
 Real Windows anonymous-pipe checks cover empty input, bounded full-output
 backpressure, smaller-write progress, ordering and mode/handle restoration.

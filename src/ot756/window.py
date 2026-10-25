@@ -154,7 +154,9 @@ class OT756Window(SharedPhoneWindow):
         return result
 
     def after_run(self, result):
-        return self.text_input.after_run(result)
+        result = self.text_input.after_run(result)
+        interfaces = getattr(self,'at_interfaces',None)
+        return interfaces.after_run(result) if interfaces is not None else result
 
     def _release_contacts(self):
         for name in tuple(self._owners):

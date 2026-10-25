@@ -79,16 +79,24 @@ def test_ambiguous_registered_identity_claims_fail_before_routing(tmp_path, monk
 
 
 def test_ot756_contract_keeps_unproved_host_services_unavailable():
+    """AT uses its own original producer, while raw UART remains a separate option."""
     contract = definitions.get_device_definition('alcatel-ot756')
     assert contract.entrypoints['detector'] == contract.entrypoints['image_identity']
     assert contract.snapshot()['firmware']['automatic_detection'] is True
     assert contract.entrypoints['image_identity'] == 'ot756.firmware:is_ot756'
     assert not contract.host_defaults['native_poll_cache']
     assert not contract.host_defaults['allow_any_input']
-    assert not channels_for('alcatel-ot756')
-    assert 'No implemented AT channels.' in list_channels('alcatel-ot756')
+    channels = channels_for('alcatel-ot756')
+    assert tuple(channel.id for channel in channels) == ('wired', 'uart0', 'uart1')
+    assert channels[0].protocol == 'at' and all(channel.protocol == 'raw' for channel in channels[1:])
+    assert all(channel.endpoints == ('console', 'stdio', 'socket') for channel in channels)
+    assert channels[0].adapter == 'ot756.uart_interface:WiredATInterface'
+    assert channels[0].exclusive_group == channels[1].exclusive_group == 'ot756-uart0'
+    assert 'raw' in list_channels('alcatel-ot756')
     with pytest.raises(ValueError, match='Unknown AT channel'):
-        validate_requests(channels_for('alcatel-ot756'), [('wired', 'socket', None, None)])
+        validate_requests(channels, [('unknown-port', 'socket', None, None)])
+    with pytest.raises(ValueError, match='exclusive hardware'):
+        validate_requests(channels, [('wired', 'socket', None, None),('uart0','socket',None,None)])
 
 
 def test_external_ot756_identity_rejects_foreign_device_selection():

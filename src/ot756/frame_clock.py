@@ -1,7 +1,8 @@
 """Opt-in native source1 status with an explicit virtual clock.
 
-PERIOD=1024 raw existing-counter ticks is chosen before execution. Neither that
-period, setup-pair arming, coalescing nor delayed bit15 ACK is recovered hardware.
+The legacy grid keeps1024 raw counter ticks per frame. An explicit corrected
+profile joins32768 counter counts to650/3 native frames with exact integer
+boundaries. Setup-pair arming, coalescing and delayed ACK remain virtual policy.
 No timer counter aperture, native RAM write, handler call or scheduler assist.
 The diagnostic requires profile.virtual_periodic_clock=True; defaultFalse only
 consumes epochs and cannot arm, assert a cause or supply status.
@@ -14,15 +15,24 @@ host-only and must be None after hydration, like the other model-owned services.
 from collections import deque
 from copy import deepcopy
 from hashlib import sha256
+from weakref import WeakKeyDictionary
 
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
-from phoneemu.memory import MemoryRegion
+from phoneemu.memory import AddressSpace, MemoryRegion
 from .firmware import IMAGE_SHA256
 from .scalar_checks import nonnegative_integer_fields
+from .time_grid import corrected, frames_since, ticks_for_frame
 
 POLICY = 'ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v2'
+COUNTER_POLICY = 'ot756-source1-counter32768-rational-native-pair-periodic-delayed-ack-v1'
 STATUS, SOURCE, OWNER, PERIOD = 0x06004010, 1, 'periodic-frame-clock', 1024
+
+
+def policy_for(profile):
+    return COUNTER_POLICY if corrected(profile) else POLICY
+
+
 FIRST, POLL = 0x16E3A, 0x16E5A
 POLL_LOOP = (POLL, POLL+2, POLL+4)
 HANDLER_SP, DISPATCH_RETURN, DISPATCH_R8 = 0x3C2E8, 0x214, 0x3C2FC
@@ -62,6 +72,9 @@ _HANDLER_INTEGERS = tuple(sorted(_HANDLER_FIELDS-{'frame','interrupted_frame','s
 _HISTORY_FIELDS = frozenset(('generation','tcb','stack_kind','stack_base','stack_size','interrupted_sp','sp',
     'first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'))
 _HISTORY_INTEGERS = tuple(sorted(_HISTORY_FIELDS-{'stack_kind'}))
+# Host-only immutable expectations, never a successful live-code comparison.
+# Weak ownership leaves the saved instance grammar and firmware tuple intact.
+_CODE_PROOFS = WeakKeyDictionary()
 
 
 class Source1PeriodicClock:
@@ -125,6 +138,27 @@ class Source1PeriodicClock:
             self.firmware=(image,data,raw,immutable)
         if self.machine.remapped is not True: self._fail('native copy lifetime ended')
         spans=CODE_SPANS+(BOOTSTRAP_SPANS if bootstrap else ())+(SWITCH_SPANS if switch else ())
+        from phoneemu.machine import CoreMachine
+        from phoneemu.memory import AddressSpace
+        memory=getattr(self.machine,'memory',None)
+        if (immutable and type(self) is Source1PeriodicClock and type(memory) is AddressSpace
+                and getattr(self.machine.read,'__func__',None) is CoreMachine.read
+                and getattr(memory.read,'__func__',None) is AddressSpace.read
+                and getattr(memory.first_mismatch,'__func__',None) is AddressSpace.first_mismatch):
+            entry=_CODE_PROOFS.get(self)
+            if entry is None or entry[0] is not data:
+                entry=(data,{})
+                _CODE_PROOFS[self]=entry
+            proofs=entry[1].get(spans)
+            if proofs is None:
+                proofs=tuple((address,data[offset:offset+size]) for address,offset,size in spans)
+                entry[1][spans]=proofs
+            # Unexpected span grammar retains the exact original failure order.
+            if all(len(expected)==size for (_,expected),(_,_,size) in zip(proofs,spans)):
+                changed=memory.first_mismatch(proofs)
+                if changed is not None:
+                    self._fail(f'original vector/handler/helper/literal identity at {changed:#x}')
+                return
         for address,offset,size in spans:
             original=data[offset:offset+size]
             if len(original)!=size or self.machine.read(address,size)!=original:
@@ -327,7 +361,7 @@ class Source1PeriodicClock:
                 or self.machine.read(0x2D35,1)[0]<owner.get('irq_depth',1)
                 or self._word(0x2D30)!=owner['tcb']
                 or self.machine.read(owner['interrupted_sp'],0x34)!=owner['interrupted_frame']
-                or not self.arm['ticks']+PERIOD<=owner['read_ticks']<=self.last_ticks
+                or not ticks_for_frame(self,1,self.arm['ticks'])<=owner['read_ticks']<=self.last_ticks
                 or not self.arm['epoch']<=owner['read_epoch']<=self.last_epoch
                 or owner['read_epoch']>owner['read_ticks']):
             self._fail('captured native source1 handler/interrupted frame changed')
@@ -473,17 +507,18 @@ class Source1PeriodicClock:
             if witness is not None:
                 self._hardware(armed=True); self._code()
                 witness.update(ticks=ticks,epoch=epoch)
-                self.arm=witness; self.next_due=ticks+PERIOD; self.phase='armed'
+                self.arm=witness; self.next_due=ticks_for_frame(self,1,ticks); self.phase='armed'
                 self.last_ticks,self.last_epoch=ticks,epoch
-                self._trace('armed_from_native_pair',armed_ticks=ticks,period_raw_ticks=PERIOD)
+                self._trace('armed_from_native_pair',armed_ticks=ticks,
+                            period_raw_ticks='49152/325' if corrected(self.machine.profile) else PERIOD)
             self.last_ticks,self.last_epoch=ticks,epoch
             return
         self._code(); self._setup()
         if self.handler is not None: self._handler(self.handler)
-        crossed=(ticks-self.arm['ticks'])//PERIOD-self.frames
+        crossed=frames_since(self,ticks,self.arm['ticks'])-self.frames
         self.last_ticks,self.last_epoch=ticks,epoch
         if crossed:
-            self.frames+=crossed; self.next_due=self.arm['ticks']+(self.frames+1)*PERIOD
+            self.frames+=crossed; self.next_due=ticks_for_frame(self,self.frames+1,self.arm['ticks'])
             if self.phase=='armed':
                 self.generation+=1; self.phase='due'
                 self.coalesced=self.frames-self.generation
@@ -527,8 +562,8 @@ class Source1PeriodicClock:
                     or any(type(v) is not int or v<0 for v in a.values()) or a['control']!=0x60 or a['gate']!=1
                     or not self._ram(a['retired_sp'],8) or a['retired_sp']&3
                     or not 0<a['epoch']<=a['ticks']<=self.last_ticks or a['epoch']>self.last_epoch
-                    or self.frames!=(self.last_ticks-a['ticks'])//PERIOD
-                    or type(self.next_due) is not int or self.next_due!=a['ticks']+(self.frames+1)*PERIOD
+                    or self.frames!=frames_since(self,self.last_ticks,a['ticks'])
+                    or type(self.next_due) is not int or self.next_due!=ticks_for_frame(self,self.frames+1,a['ticks'])
                     or self.next_due<=self.last_ticks):
                 self._fail('invalid arm witness/absolute deadline')
         if self.ack is not None:
@@ -543,6 +578,12 @@ class Source1PeriodicClock:
                 or type(self.handler.get('read_ticks')) is not int or type(self.handler.get('read_epoch')) is not int
                 or self.handler['read_ticks']>=self.last_ticks or self.handler['read_epoch']>=self.last_epoch):
             self._fail('ack-ready state lacks a positive epoch after read')
+        if (type(self) is Source1PeriodicClock
+                and Source1PeriodicClock.__getattribute__ is object.__getattribute__ and self.history):
+            # Synchronous fresh row/map validation only. Native decline retains
+            # the exact original loop, diagnostic ordering and custom methods.
+            from .clock_history import accepts
+            if accepts(self):return
         previous=None
         keys=_HISTORY_FIELDS
         # This synchronous scalar scan performs no guest calls/reads or writes.
@@ -569,7 +610,7 @@ class Source1PeriodicClock:
                     # tcb is the published current task; a proved switch can
                     # still interrupt the independently owned bootstrap stack.
                     or r['stack_kind']=='bootstrap' and (r['stack_base'],r['stack_size'])!=(BOOTSTRAP_BASE,BOOTSTRAP_SIZE)
-                    or not self.arm['ticks']+PERIOD<=r['first_ticks']<r['retired_ticks']<=self.last_ticks
+                    or not ticks_for_frame(self,1,self.arm['ticks'])<=r['first_ticks']<r['retired_ticks']<=self.last_ticks
                     or not self.arm['epoch']<=r['first_epoch']<r['retired_epoch']<=self.last_epoch
                     or r['first_epoch']>r['first_ticks'] or r['retired_epoch']>r['retired_ticks']
                     or (r['status_first'],r['status_final'])!=(1,0x8000)
@@ -606,9 +647,22 @@ class Source1PeriodicClock:
     def summary(self):
         handler=None if self.handler is None else {k:(v.hex() if type(v) is bytes else deepcopy(v))
                                                     for k,v in self.handler.items()}
-        return dict(policy=POLICY,source=SOURCE,enabled=self._enabled(),period_raw_ticks=PERIOD,phase=self.phase,
+        return dict(policy=policy_for(self.machine.profile),source=SOURCE,enabled=self._enabled(),
+                    period_raw_ticks='49152/325' if corrected(self.machine.profile) else PERIOD,phase=self.phase,
                     last_ticks=self.last_ticks,last_epoch=self.last_epoch,arm=deepcopy(self.arm),next_due=self.next_due,
                     generation=self.generation,frames=self.frames,coalesced=self.coalesced,serviced=self.serviced,
                     handler=handler,ack=deepcopy(self.ack),history=deepcopy(list(self.history)),
-                    timing='virtual1024rawticks/period; no physical frequency or arming recovered',
+                    timing=('relative counter32768/native650-over3 grid; no physical CPU frequency'
+                            if corrected(self.machine.profile) else
+                            'virtual1024rawticks/period; no physical frequency or arming recovered'),
                     acknowledgement='virtual firststatus1 then positive-epoch poll8000; no timer aperture/ready/host task writes')
+
+
+# Original pure methods/grammar, captured before optional first-use imports.
+# Custom methods or descriptor access retain their original Python execution.
+_HISTORY_NATIVE_METHODS = (Source1PeriodicClock._ram,Source1PeriodicClock._frame_sp,
+                           nonnegative_integer_fields,ticks_for_frame,corrected)
+_HISTORY_NATIVE_GRAMMAR = (_HISTORY_FIELDS,_HISTORY_INTEGERS)
+_HISTORY_NATIVE_REGION_ACCESS = (MemoryRegion.__getattribute__,
+                                *(vars(MemoryRegion).get(k) for k in ('base','size','permissions')))
+_HISTORY_NATIVE_MEMORY_ACCESS = (AddressSpace.__getattribute__,vars(AddressSpace).get('descriptors'))

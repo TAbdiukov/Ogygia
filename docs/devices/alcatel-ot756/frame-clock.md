@@ -1,5 +1,22 @@
 # Opt-in virtual source1 periodic clock
 
+The fixed1024-tick grid described below is the retained legacy policy. The
+new explicit `counter32768` timebase joins the original counter and timer units
+with exact rational boundaries; see [relative clock evidence](virtual-time.md).
+Its controlled36-case validation and the later corrected nested-frame round
+trip pass. Native248 stopped before Home on an unsupported public logger call
+inside Source1, at quantum85,610. Passive native254 reproduced and pinned the
+original interrupt/caller chain without supplying a timestamp or return.
+Fresh CLI defaults remain `legacy1024`. Loading an existing archive keeps its
+matching grid; no timestamp return or readiness flag is forced to pass boot.
+
+An optional Windows CPython companion accelerates only the retired-history
+scalar scan. It scans the current rows and mapping descriptors on every call;
+live context/code checks, every original polling instruction and every status
+read remain in their existing paths. Custom or unsupported inputs retain the
+Python validator. This changes host cost, not the clock policy or saved-state
+grammar; see [performance evidence](performance.md).
+
 `ot756.frame_clock.Source1PeriodicClock` implements policy
 `ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v1`. This experimental
 diagnostic is disabled by default. Explicit boolean profile setting

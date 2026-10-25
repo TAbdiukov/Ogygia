@@ -215,7 +215,7 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
                 'frame_power','board_policy','power','keypad','pwm','lcd','storage','board_time','card_channel_transport')
             return dict({key:{} for key in keys}, **owner_summaries, startup_contact_phase='idle',
                 requested_instructions=0, instruction_entries=0, completed_instructions=0)
-    monkeypatch.setattr(at_module, 'at_requests', lambda *a, **k: None)
+    monkeypatch.setattr(at_module, 'at_requests', lambda *a, **k: [])
     monkeypatch.setattr(host_module, 'load_host_settings', lambda *a, **k:
         {'allow_any_input': False, 'timing_mode': 'deterministic'})
     monkeypatch.setattr(firmware_module, 'load_ot756', lambda path:
@@ -247,6 +247,9 @@ def test_cli_optional_local_observer_does_not_change_guest_result_or_default_rou
                     **options) == exit_code
     summary = json.loads((output/'summary.json').read_text(encoding='utf8'))
     manifest = json.loads((output/'run-manifest.json').read_text(encoding='utf8'))
+    # Registered raw UARTs exist, but this observer-only launch opens none.
+    assert set(summary['serial_interfaces']) == {'wired', 'uart0', 'uart1'}
+    assert all(row['endpoint'] == 'off' for row in summary['serial_interfaces'].values())
     for key, value in owner_summaries.items():
         assert summary[key] == value
         assert manifest[key] == value

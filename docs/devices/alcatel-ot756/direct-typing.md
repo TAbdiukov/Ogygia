@@ -192,8 +192,10 @@ context-switch/wait frames and the receive frame. It uses dynamic task and
 stack addresses, rather than a TCB whitelist. The original native timer API
 `03E38BD8(1,3,0,1,3)` allocates its own 24-byte packet addressed to native
 service `6000h` and registers a real one-shot timer. Delay1/mode3 converts to
-one native timer tick through `[0001BC14,0001BCC8)`, raw
+three native frame counts (`floor(13 * 1 / 6) + 1`) through `[0001BC14,0001BCC8)`, raw
 `[00FDB170,00FDB224)`. Host clocks and timer ratios are unchanged.
+The earlier attribution of one timer tick is withdrawn; the original booking,
+delivery, CPU restoration and input observations are unchanged.
 
 The native GUI receiver handles class `6000h`, subtype1/code3 through
 `03DF5590`, then skips app event dispatch. A newly allocated timer ID that

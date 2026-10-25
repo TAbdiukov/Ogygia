@@ -4,6 +4,7 @@ Replies are explicit virtual policy for exact published 027C/FF06 commands.
 No application callback, guest flag, parser, task or software-ring write is
 supplied. Unknown commands, including013A, do not acquire a response here.
 """
+from .time_grid import frames_since, ticks_for_frame
 from collections import deque
 
 HEADER,WINDOW,CONTROL=0x06003800,0x06003804,0x06004000
@@ -112,7 +113,7 @@ class RxMixin:
         t=self.rx_trigger
         if ticks<=t['ticks'] or epoch<=t['epoch']:return
         due=t['ticks']+1
-        self.rx_event=dict(generation=self.rx_generation,due_frame=(due-t['arm_ticks'])//1024,
+        self.rx_event=dict(generation=self.rx_generation,due_frame=frames_since(c,due,t['arm_ticks']),
                            due_ticks=due,observed_ticks=ticks,observed_epoch=epoch)
         self.rx_phase='due';self._trace('virtual_a8_response_due',generation=self.rx_generation)
 
@@ -285,7 +286,7 @@ class RxMixin:
             e=self.rx_event;t=self.rx_trigger
             if (type(e) is not dict or set(e)!=EVENT_KEYS or any(not integer(v) for v in e.values())
                     or e['generation']!=self.rx_generation or e['due_ticks']!=t['ticks']+1
-                    or e['due_frame']!=(e['due_ticks']-t['arm_ticks'])//1024
+                    or e['due_frame']!=frames_since(c,e['due_ticks'],t['arm_ticks'])
                     or not e['due_ticks']<=e['observed_ticks']<=ticks
                     or not t['epoch']<e['observed_epoch']<=epoch or e['observed_epoch']>e['observed_ticks']):
                 raise ValueError('Invalid positive-epoch A8 event')
@@ -317,7 +318,7 @@ class RxMixin:
                         or not 0x1A3C<=row['tcb']<0x26BC or (row['tcb']-0x1A3C)%0x40
                         or row['stack_base']&3 or row['interrupted_sp']&3)
                     or c.arm is None or row['frame_number']!=row['frame_count']%0x297000
-                    or row['frame_count']!=(row['first_ticks']-c.arm['ticks'])//1024
+                    or row['frame_count']!=frames_since(c,row['first_ticks'],c.arm['ticks'])
                     or not retired_request['published_ticks']<=row['trigger_ticks']<row['first_ticks']<=row['ack_ticks']<=row['retired_ticks']<=ticks
                     or not retired_request['published_epoch']<=row['trigger_epoch']<row['first_epoch']<=row['ack_epoch']<=row['retired_epoch']<=epoch
                     or previous is not None and (row['trigger_ticks']<previous['retired_ticks'] or row['trigger_epoch']<previous['retired_epoch'])):

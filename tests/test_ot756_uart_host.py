@@ -27,10 +27,11 @@ def test_model_cli_serial_aliases_use_existing_bounded_endpoint_contract(flag,de
 def test_raw_metadata_keeps_other_models_at_default_and_does_not_advertise_spi():
     ports=channels_for('alcatel-ot756')
     assert [(c.id,c.protocol,c.adapter) for c in ports]==[
+        ('wired','at','ot756.uart_interface:WiredATInterface'),
         ('uart0','raw','ot756.uart_interface:Uart0Interface'),
         ('uart1','raw','ot756.uart_interface:Uart1Interface')]
     assert all(c.endpoints==('console','stdio','socket') for c in ports)
-    assert 'serial ports:' in list_channels('alcatel-ot756')
+    assert 'serial and AT ports:' in list_channels('alcatel-ot756')
     assert all(c.protocol=='at' for model in ('alcatel-ot715','lg-w5200') for c in channels_for(model))
     assert ATChannel('legacy','Legacy',('socket',),'fixture:Port').protocol=='at'
 

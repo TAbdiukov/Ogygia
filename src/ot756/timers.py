@@ -1,4 +1,4 @@
-"""OT756 free counter, keyed service and virtual clock-gated bank0 timer.
+"""OT756 free counter, keyed service and clock-gated bank0/bank2 timers.
 
 The original reload routine at runtime 0x03B477A0 masks its argument to eleven
 bits, sets 0xA800 and performs one STRH to 0x0600D01C. Its purpose resembles a
@@ -10,12 +10,18 @@ interface are virtual policy, not recovered physical frequency or reset values.
 Bank0 counts down at the explicit diagnostic ratio3/32 of requested-clock raw
 ticks. Compare A/B latch independently; native compare rewrite or channel disable
 acknowledges only that channel. Reload and other active bank modes stay unknown.
+Bank2's separate relative rate203125/16384 follows original UART microsecond
+durations and floor(13*duration/32). Its zero phase is virtual. Only the native
+0x83 mode/full16-bit reload and compare A/B are implemented; bank1 stays unknown.
 """
 from phoneemu.errors import Trap
 
 
 POLICY = 'ot756-gated-bank0-downcounter-compare-v2'
+BANK2_POLICY = 'ot756-gated-bank2-uart-relative-downcounter-compare-v1'
 BANK0, BANK_SOURCE, BANK_OWNER = 0x06009000, 21, 'bank0-comparator'
+BANK2, BANK2_SOURCE, BANK2_OWNER = 0x06009200, 23, 'bank2-comparator'
+BANK2_NUMERATOR, BANK2_DENOMINATOR = 203125, 16384
 BANK_FIELDS = {'bank_ticks','bank_status','bank_programs'}
 BANK_PROGRAM_FIELDS = {'target','start','deadline','ticks','epoch','entry'}
 
@@ -41,6 +47,9 @@ class Timers:
         self.bank_ticks = 0
         self.bank_status = 0
         self.bank_programs = {}
+        self.bank2_ticks = 0
+        self.bank2_status = 0
+        self.bank2_programs = {}
 
     @classmethod
     def handles(cls, address):
@@ -50,6 +59,13 @@ class Timers:
                        for offset in (0, 4, 8, 0xC, 0x10, 0x14)))
 
     def read(self, address, width):
+        if address in (BANK2+4,BANK2+0xC):
+            if type(address)is not int or type(width)is not int or width!=2:
+                raise Trap('OT756 bank2 requires an aligned halfword read')
+            self.validate_state()
+            self._bank2_mode()
+            if self._machine is not None:self._bank_environment(address=address,bank=2)
+            return self.bank2_status if address==BANK2+4 else (-self._bank2_count())&0xFFFF
         if address in (BANK0+4,BANK0+0xC):
             if type(address)is not int or type(width)is not int or width!=2:
                 raise Trap('OT756 bank0 requires an aligned halfword read')
@@ -75,7 +91,8 @@ class Timers:
         if type(ticks) is not int or ticks < 0:
             raise ValueError('OT756 counter advance requires nonnegative integer ticks')
         bank_ticks,bank_status=self.bank_ticks,self.bank_status
-        env=None
+        bank2_ticks,bank2_status=self.bank2_ticks,self.bank2_status
+        env=env2=None
         machine=self._machine
         if ticks and machine is not None:
             board=getattr(machine,'board',None)
@@ -89,12 +106,22 @@ class Timers:
                     if (count>=program['deadline'] and env[2]>program['entry']
                             and self.epochs+1>program['epoch'] and self.elapsed_ticks+ticks>program['ticks']):
                         bank_status|=2 if offset==0x10 else 4
+            if requested&(1<<5) and BANK2 in self.configuration:
+                self.validate_state();self._bank2_mode();env2=self._bank_environment(bank=2)
+                bank2_ticks+=ticks
+                count=BANK2_NUMERATOR*bank2_ticks//BANK2_DENOMINATOR
+                for offset,program in self.bank2_programs.items():
+                    if (count>=program['deadline'] and env2[2]>program['entry']
+                            and self.epochs+1>program['epoch'] and self.elapsed_ticks+ticks>program['ticks']):
+                        bank2_status|=2 if offset==0x10 else 4
         if ticks:
             self.counter = (self.counter + ticks) & self.COUNTER_MASK
             self.elapsed_ticks += ticks
             self.epochs += 1
             self.bank_ticks,self.bank_status=bank_ticks,bank_status
+            self.bank2_ticks,self.bank2_status=bank2_ticks,bank2_status
             if env is not None:self._sync_bank_irq(env)
+            if env2 is not None:self._sync_bank_irq(env2,bank=2)
 
     def validate_state(self):
         """Reject malformed saved device data without changing live state."""
@@ -151,6 +178,59 @@ class Timers:
                     or control&0x4000 and control&0x3000!=0x3000)
                 or len({id(v) for v in self.bank_programs.values()})!=len(self.bank_programs)):
             raise ValueError('OT756 saved bank0 mode/latched ownership is invalid')
+        self._validate_bank2_state()
+
+    def _validate_bank2_state(self):
+        if (type(self.bank2_ticks)is not int or not 0<=self.bank2_ticks<=self.elapsed_ticks
+                or type(self.bank2_status)is not int or self.bank2_status&~6
+                or type(self.bank2_programs)is not dict
+                or self.bank2_programs is self.configuration or self.bank2_programs is self.bank_programs
+                or any(type(k)is not int or k not in (0x10,0x14) for k in self.bank2_programs)):
+            raise ValueError('OT756 saved bank2 counter/status is invalid')
+        control=self.configuration.get(BANK2,0);count=self._bank2_count()
+        enabled={o for o,bit in ((0x10,0x800),(0x14,0x4000)) if control&bit}
+        if set(self.bank2_programs)!=enabled:
+            raise ValueError('OT756 saved bank2 enable/program ownership differs')
+        for offset,p in self.bank2_programs.items():
+            if (type(p)is not dict or set(p)!=BANK_PROGRAM_FIELDS
+                    or any(type(v)is not int or v<0 for v in p.values())
+                    or p['target']>0xFFFF or p['start']>count
+                    or not 1<=p['deadline']-p['start']<=65536
+                    or (-p['deadline'])&0xFFFF!=p['target']
+                    or p['target']!=self.configuration.get(BANK2+offset)
+                    or p['ticks']>self.elapsed_ticks or p['epoch']>self.epochs
+                    or p['epoch']>p['ticks'] or (p['epoch']==0)!=(p['ticks']==0)
+                    or self.elapsed_ticks-p['ticks']<self.epochs-p['epoch']
+                    or not self._bank2_phase_feasible(p)
+                    or self.bank2_status&(2 if offset==0x10 else 4) and
+                        (p['deadline']>count or self.epochs<=p['epoch'] or self.elapsed_ticks<=p['ticks'])):
+                raise ValueError('OT756 saved bank2 program receipt is invalid')
+        if (self.bank2_status&2 and 0x10 not in enabled or self.bank2_status&4 and 0x14 not in enabled
+                or enabled and (control&0xFF!=0x83 or control&~0x7C83 or self.configuration.get(BANK2+8)!=0xFFFF
+                    or control&0x800 and control&0x700!=0x400
+                    or control&0x4000 and control&0x3000!=0x3000)
+                or len({id(v) for v in (*self.bank_programs.values(),*self.bank2_programs.values())})
+                    !=len(self.bank_programs)+len(self.bank2_programs)):
+            raise ValueError('OT756 saved bank2 mode/latched ownership is invalid')
+
+    def _bank2_phase_feasible(self,p):
+        n,d=BANK2_NUMERATOR,BANK2_DENOMINATOR
+        lower=(d*p['start']+n-1)//n
+        upper=(d*(p['start']+1)+n-1)//n-1
+        return max(lower,0,self.bank2_ticks-(self.elapsed_ticks-p['ticks']))<=min(
+            upper,p['ticks'],self.bank2_ticks)
+
+    def _bank2_count(self):
+        # Relative alignment: native UART duration uses microseconds and the
+        # bank2 programmer uses floor(13*duration/32); counter units are 32768.
+        # Initial phase zero is virtual policy, not an oscillator measurement.
+        return BANK2_NUMERATOR*self.bank2_ticks//BANK2_DENOMINATOR
+
+    def _bank2_mode(self):
+        control=self.configuration.get(BANK2,0)
+        if (control&0xFF!=0x83 or control&~0x7C83
+                or self.configuration.get(BANK2+8)!=0xFFFF):
+            raise Trap('OT756 bank2 clock mode/reload semantics unimplemented')
 
     def _program_phase_feasible(self,program):
         # At arm time b gated raw ticks produced floor(3*b/32)==start.
@@ -165,7 +245,7 @@ class Timers:
         # Explicit virtual ratio, not a recovered prescaler or physical rate.
         return 3*self.bank_ticks//32
 
-    def _bank_environment(self,*,address=None,write=False,need_entry=False):
+    def _bank_environment(self,*,address=None,write=False,need_entry=False,bank=0):
         from .board import Board
         from .rom_library import RomLibrary
         from .interrupts import InterruptController
@@ -175,8 +255,9 @@ class Timers:
                 or type(b.interrupts)is not InterruptController):
             raise Trap('OT756 bank0 typed image/Board ownership changed')
         lib._image()
+        source,owner_name,programs,status,vector,handler=(BANK_SOURCE,BANK_OWNER,self.bank_programs,self.bank_status,0x3C35C,0x03B420B1) if bank==0 else (BANK2_SOURCE,BANK2_OWNER,self.bank2_programs,self.bank2_status,0x3C364,0x03B421BF)
         entry=getattr(m,'instruction_entries',None)
-        if (need_entry or self.bank_programs or self.bank_status) and (type(entry)is not int or entry<0):
+        if (need_entry or programs or status) and (type(entry)is not int or entry<0):
             raise Trap('OT756 active bank0 needs an actual instruction entry')
         if address is not None:
             if m.pending is not None:raise Trap('OT756 bank0 has foreign pending work')
@@ -185,38 +266,40 @@ class Timers:
                     or lease[0]is not b or any(type(v)is not int for v in lease[1:])
                     or lease[1:]!=(address,address+2)):
                 raise Trap('OT756 bank0 has a foreign bus transaction')
-        irq=b.interrupts;owner=irq.owners.get(BANK_SOURCE)
-        if (owner not in (None,BANK_OWNER) or owner is None and (irq.causes&(1<<BANK_SOURCE) or self.bank_programs or self.bank_status)
-                or owner==BANK_OWNER and bool(irq.causes&(1<<BANK_SOURCE))!=bool(self.bank_status)):
-            raise Trap('OT756 bank0 source21 is foreign or incoherent')
-        if self.bank_programs or self.bank_status:
-            if (m.u32(0x3C35C)!=0x03B420B1 or type(irq.configuration[BANK_SOURCE])is not int
-                    or not 0<=irq.configuration[BANK_SOURCE]<=0x3F
+        irq=b.interrupts;owner=irq.owners.get(source)
+        if (owner not in (None,owner_name) or owner is None and (irq.causes&(1<<source) or programs or status)
+                or owner==owner_name and bool(irq.causes&(1<<source))!=bool(status)):
+            raise Trap(f'OT756 bank{bank} source{source} is foreign or incoherent')
+        if programs or status:
+            if (m.u32(vector)!=handler or type(irq.configuration[source])is not int
+                    or not 0<=irq.configuration[source]<=0x3F
                     or irq.initialization_control!=0 or irq.fiq_selection!=0):
                 raise Trap('OT756 bank0 original source21 installation is incomplete')
         return b,irq,entry
 
-    def _sync_bank_irq(self,env):
+    def _sync_bank_irq(self,env,*,bank=0):
         irq=env[1]
-        if irq.owners.get(BANK_SOURCE) is None:
-            if not self.bank_programs and not self.bank_status:return
-            irq.register_source(BANK_SOURCE,BANK_OWNER)
-        irq.set_source(BANK_SOURCE,bool(self.bank_status),owner=BANK_OWNER)
+        source,owner,programs,status=(BANK_SOURCE,BANK_OWNER,self.bank_programs,self.bank_status) if bank==0 else (BANK2_SOURCE,BANK2_OWNER,self.bank2_programs,self.bank2_status)
+        if irq.owners.get(source) is None:
+            if not programs and not status:return
+            irq.register_source(source,owner)
+        irq.set_source(source,bool(status),owner=owner)
 
     def _validate_bank_clock(self,requested):
         if type(requested)is not int or not 0<=requested<=0xFFFF:
             raise ValueError('Invalid OT756 bank clock request')
         if requested&(1<<5):
-            if any(self.configuration.get(base,0)&0x4800 for base in self.BANKS[1:]):
-                raise Trap('OT756 active bank1/bank2 timer semantics unimplemented')
+            if self.configuration.get(self.BANKS[1],0)&0x4800:
+                raise Trap('OT756 active bank1 timer semantics unimplemented')
             if BANK0 in self.configuration and (self.configuration[BANK0]&0xFF!=0x83
                     or BANK0+8 in self.configuration):
                 raise Trap('OT756 bank0 clock mode/reload semantics unimplemented')
+            if BANK2 in self.configuration:self._bank2_mode()
 
     def validate_live(self):
         self.validate_state()
         if self._machine is None:
-            if self.bank_programs or self.bank_status:raise ValueError('OT756 bank0 needs an attached owner')
+            if self.bank_programs or self.bank_status or self.bank2_programs or self.bank2_status:raise ValueError('OT756 bank timer needs an attached owner')
             return
         env=self._bank_environment();irq=env[1]
         self._validate_bank_clock(env[0].requested_clock_mask)
@@ -225,6 +308,49 @@ class Timers:
                 or any(p['entry']>env[2] or self.bank_status&(2 if offset==0x10 else 4)
                        and p['entry']>=env[2] for offset,p in self.bank_programs.items())):
             raise ValueError('OT756 bank0 live receipt/cause ownership is invalid')
+        env2=self._bank_environment(bank=2)
+        if ((self.bank2_programs or self.bank2_status) and irq.owners.get(BANK2_SOURCE)!=BANK2_OWNER
+                or bool(irq.causes&(1<<BANK2_SOURCE))!=bool(self.bank2_status)
+                or any(p['entry']>env2[2] or self.bank2_status&(2 if offset==0x10 else 4)
+                       and p['entry']>=env2[2] for offset,p in self.bank2_programs.items())):
+            raise ValueError('OT756 bank2 live receipt/cause ownership is invalid')
+
+    def _bank2_write(self,address,width,value):
+        if type(width)is not int or width!=2 or type(value)is not int or not 0<=value<=0xFFFF:
+            raise Trap('OT756 bank2 requires a typed halfword store')
+        self.validate_state()
+        control=self.configuration.get(BANK2,0);proposed=value if address==BANK2 else control
+        enabled={o for o,bit in ((0x10,0x800),(0x14,0x4000)) if proposed&bit}
+        if enabled and (self._machine is None or proposed&0xFF!=0x83
+                or proposed&~0x7C83
+                or (value if address==BANK2+8 else self.configuration.get(BANK2+8))!=0xFFFF
+                or proposed&0x800 and proposed&0x700!=0x400
+                or proposed&0x4000 and proposed&0x3000!=0x3000):
+            raise Trap('OT756 active bank2 mode/reload semantics unimplemented')
+        env=None
+        if self._machine is not None:
+            env=self._bank_environment(address=address,write=True,need_entry=bool(enabled),bank=2)
+            irq=env[1]
+            if enabled and (self._machine.u32(0x3C364)!=0x03B421BF
+                    or type(irq.configuration[BANK2_SOURCE])is not int
+                    or not 0<=irq.configuration[BANK2_SOURCE]<=0x3F
+                    or irq.initialization_control!=0 or irq.fiq_selection!=0):
+                raise Trap('OT756 bank2 original source23 installation is incomplete')
+        programs=dict(self.bank2_programs);status=self.bank2_status;count=self._bank2_count()
+        for offset in (0x10,0x14):
+            bit=2 if offset==0x10 else 4
+            if offset not in enabled:
+                programs.pop(offset,None);status&=~bit
+            elif offset not in programs or address==BANK2+offset:
+                target=value if address==BANK2+offset else self.configuration.get(BANK2+offset)
+                if type(target)is not int:raise Trap('OT756 bank2 comparator has no declared target')
+                distance=(((-count)&0xFFFF)-target)&0xFFFF
+                programs[offset]=dict(target=target,start=count,deadline=count+(distance or 65536),
+                    ticks=self.elapsed_ticks,epoch=self.epochs,entry=env[2])
+                status&=~bit
+        self.configuration[address]=value
+        self.bank2_programs,self.bank2_status=programs,status
+        if env is not None:self._sync_bank_irq(env,bank=2)
 
     def _bank_write(self,address,width,value):
         if type(width)is not int or width!=2 or type(value)is not int or not 0<=value<=0xFFFF:
@@ -263,6 +389,9 @@ class Timers:
         if env is not None:self._sync_bank_irq(env)
 
     def write(self, address, width, value):
+        if address in (BANK2,BANK2+8,BANK2+0x10,BANK2+0x14):
+            if type(address)is not int:raise Trap('OT756 bank2 requires a typed register address')
+            return self._bank2_write(address,width,value)
         if address in (BANK0,BANK0+8,BANK0+0x10,BANK0+0x14):
             if type(address)is not int:
                 raise Trap('OT756 bank0 requires a typed register address')
@@ -272,7 +401,7 @@ class Timers:
                         for offset in self.CONFIG_OFFSETS)):
             # Original 03B41D3C..64 initializes these bank registers with
             # STRH. Native 03B41DA6 reads control; 03B42188 reads and adjusts
-            # reload/compare. Counter/status accesses remain unimplemented:
+            # reload/compare. Bank1 counter/status remain unimplemented:
             # accepted configuration is not proof of a running comparator.
             self.configuration[address] = value
             return

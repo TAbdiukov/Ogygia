@@ -1,6 +1,6 @@
 # CPU backend and ARM7 compatibility
 
-Both bundled phones select Unicorn TI925T, wrapped by `phoneemu.cpu.UnicornCPU`.
+All three bundled phones select Unicorn TI925T, wrapped by `phoneemu.cpu.UnicornCPU`.
 The shared interface also supports ARM926 selection for separate model/fixture
 use. Complete Unicorn contexts preserve CPSR and banked registers for callbacks
 and optional model-owned HLE task scheduling. Each model supplies an explicit
@@ -9,7 +9,7 @@ model does not preset its firmware's eventual CPSR value of 0xD3.
 
 Architectural word-load correction is shared. The odd-halfword and Thumb BX PC
 policies below are LG firmware-specific choices installed by its profile and
-instruction fingerprints; OT does not inherit them. OT's own reset, exception
+instruction fingerprints; OT-715 does not inherit them. OT-715's own reset, exception
 delivery and timing evidence belongs in its [device guide](../devices/alcatel-ot715/README.md).
 
 ## Unaligned word loads

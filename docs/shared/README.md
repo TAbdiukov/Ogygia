@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-LG W5200 and Alcatel OT-715 use shared ARM/Thumb execution, image parsing,
+LG W5200, Alcatel OT-715 and Alcatel OT-756 use shared ARM/Thumb execution, image parsing,
 memory plumbing, host presentation, PCM output, local test-card services and
 save-state containers. Each device owns its loader, board map, firmware guards,
 peripheral protocols and state adapter. Shared services do not imply identical
@@ -15,7 +15,8 @@ availability and queue state never supply device timing or completion events.
 
 The device guides are the authority for firmware-dependent behavior:
 [LG W5200](../devices/lg-w5200/README.md) and
-[Alcatel OT-715](../devices/alcatel-ot715/README.md). New device evidence belongs
+[Alcatel OT-715](../devices/alcatel-ot715/README.md) and
+[Alcatel OT-756](../devices/alcatel-ot756/README.md). New device evidence belongs
 under its own `docs/devices/<machine-id>/` folder.
 
 ## Run and configuration
@@ -23,7 +24,7 @@ under its own `docs/devices/<machine-id>/` folder.
 Follow the [repository setup and run guide](../../README.md) for source or
 packaged launches. Supply firmware externally; firmware and supplied phone
 reference C are never bundled, and that reference C is never compiled. The
-launcher selects the supported OT-715 vector layout, otherwise LG's loader,
+launcher detects the supported OT-715 layout and exact OT-756 image, otherwise LG's loader,
 or accepts an explicit `--machine`.
 The filename and extension do not select the phone.
 
@@ -36,25 +37,23 @@ Output defaults to `artifacts/devices/<machine-id>/latest`; shared audits use
 
 ## Controls and host features
 
-LG W5200, Alcatel OT-715 and Alcatel OT-756 share NVRAM import/export/reset
-through the common Phone menu.
-
-Both devices have a clickable keypad, Reset, SIM insertion/ejection, screen
+All three devices have a clickable keypad, Reset, shared NVRAM import/export/reset,
+SIM insertion/ejection, screen
 scaling, Phone/Original numpad arrangements, optional direct typing, rotation
 and five save-state slots. F2 saves, F3 cycles slots and F4 loads; F9 changes the
 local SIM. Rotation remaps directional controls while preserving native LCD
 captures. Direct typing is off by default and uses each device's guarded native
 text path.
 
-| Feature | LG W5200 | Alcatel OT-715 |
-| --- | --- | --- |
-| Displays | Main and optional secondary display | One LCD with native application surfaces |
-| Rotation buttons by default | Hidden | Visible, starting at 0° |
-| Dedicated host volume shortcuts | PageUp/PageDown and Numpad +/− | Use native navigation where the current phone screen supports it |
-| SIM change | Native card transition | Firmware restart retaining phone storage |
-| Phone storage action | Import / export / reset NVRAM | Import / export / reset NVRAM |
-| AT channel | `native`, original message-based interpreter | `wired`, original UART interpreter with virtual boot-time cable |
-| Device-only menu features | Secondary display | Full-width Personal key and optional Cyberpoint hack |
+| Feature | LG W5200 | Alcatel OT-715 | Alcatel OT-756 |
+| --- | --- | --- | --- |
+| Displays | Main and optional secondary | One native LCD | One native128×160 LCD |
+| Rotation buttons by default | Hidden | Visible | Hidden |
+| Dedicated volume shortcuts | PageUp/PageDown, Numpad +/− | Native navigation contacts | Native navigation where supported |
+| SIM change | Native card transition | Restart retaining storage | Restart retaining storage |
+| Phone storage | Import / export / reset NVRAM | Import / export / reset NVRAM | Import / export / reset NVRAM; native language durability verified |
+| Serial services | Native AT | Native wired AT | Native wired AT and raw UART0/1; [validation scope](../devices/alcatel-ot756/uart.md) |
+| Device keys/features | Secondary display | Personal key, optional Cyberpoint | Personal/Camera and alternate Call/End |
 
 The [shared window](shared-host-window.md) defines common menus and input
 ownership. [AT endpoints](at-interfaces.md) start Off and allow one Console,
@@ -71,7 +70,7 @@ Auto scale, centered within the usable desktop with room for OS window borders.
 
 Shared tests verify reusable contracts and synthetic fixtures; native phone
 behavior requires external-image integration checks. Firmware tests use
-`W5200_FIRMWARE` and `OT715_FIRMWARE`; an unset variable skips its tests, and
+`W5200_FIRMWARE`, `OT715_FIRMWARE` and `OT756_FIRMWARE`; an unset variable skips its tests, and
 skips are not passes. Historical counts in the detailed notes belong to their
 stated checkpoint and scope, rather than a new validation of the current tree.
 

@@ -90,7 +90,7 @@ use Right to change games and Down inside Cyberpoint lists. The option lasts for
 the session; JSON `"enable_cyberpoint": true` enables it at launch. See
 [Cyberpoint controls and validation](ot715-cyberpoint.md).
 
-**Interface → Wired AT → Attach cable and reset…** enables the separate native
+**Interfacing → Wired AT → Attach cable and reset…** enables the separate native
 UART0 accessory route before opening Console, command-line or socket input.
 Wait for boot before sending commands. Endpoint requests at launch also attach
 the virtual cable; it is exclusive with Infrared, and successful Reset/load closes

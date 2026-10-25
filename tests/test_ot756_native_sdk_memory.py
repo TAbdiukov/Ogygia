@@ -1,12 +1,14 @@
-"""Controlled SDK task5001 plus declared-owner negatives; no boot/UI claim."""
+"""Controlled SDK callers with general memory ABI guards; no boot/UI claim."""
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CPSR
 from phoneemu.errors import Trap
-from ot756 import fixed_global_fill as fill,native_sdk_memory as sdk
+from ot756 import fixed_global_fill as fill
+from ot756.machine import MAIN_RAM_END
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_fixed_global_fill import seed,protected
 from test_ot756_fixed_module_copy import local
+from test_ot756_rom_library import assert_success_preserves_call_state
 from test_ot756_flash_execute import until
 
 BASE,SIZE,ENTRY,TCB=0x031524A8,0x2710,0x03CF05EB,0x1B7C
@@ -34,7 +36,7 @@ def test_original_second_task_initializer_allocates_two_slots_and_sets_both_name
 
 
 @pytest.mark.parametrize('changed',('profile-size','entry','nearest','frame-end','ROM-length','heap-source'))
-def test_sdk_current_native_profile_nearest_caller_and_owned_source_bounds(controlled_library,monkeypatch,changed):
+def test_sdk_general_copy_ignores_application_profile_and_caller_metadata(controlled_library,monkeypatch,changed):
     m,record,sp=local(controlled_library)
     if changed=='profile-size':m.w32(0x1B3C+0x1C,fill.STACK_SIZE+4)
     elif changed=='entry':m.w32(fill.STACK_BASE,0x06006001)
@@ -52,9 +54,35 @@ def test_sdk_current_native_profile_nearest_caller_and_owned_source_bounds(contr
         m.w32(sp+0x14,0x02ECA9E5);m.cpu.set_reg(1,0x02ECAA84);m.cpu.set_reg(6,0x02ECAA84)
     else:
         m.w32(sp+0x14,0x02ECA9E5);m.cpu.set_reg(1,0x03006000);m.cpu.set_reg(6,0x03006000)
+    # These describe an SDK caller, not permissions for the understood memory
+    # import. Only its actual source/destination extents and return are consumed.
+    destination,source,count=(m.cpu.reg(n) for n in range(3))
+    expected=m.read(source,count)
+    edges=m.read(destination-1,count+2)
     before=protected(m)
-    with pytest.raises(Trap):m.rom_library.prepare(0x10E8E,2)
+    assert_success_preserves_call_state(m,0x10E8E)
+    assert m.read(destination-1,count+2)==edges[:1]+expected+edges[-1:]
+    assert protected(m)[5:]==before[5:]
+
+
+@pytest.mark.parametrize('changed',('device-source','source-end','device-destination',
+    'copied-code-destination','foreign-transaction','foreign-NOR-owner'))
+def test_sdk_general_copy_retains_real_extent_and_endpoint_ownership_guards(controlled_library,changed):
+    m,record,sp=local(controlled_library)
+    if changed=='device-source':m.cpu.set_reg(1,0x0600D000)
+    elif changed=='source-end':m.cpu.set_reg(1,MAIN_RAM_END-1)
+    elif changed=='device-destination':m.cpu.set_reg(0,0x0600D000)
+    elif changed=='copied-code-destination':m.cpu.set_reg(0,0x10E98)
+    elif changed=='foreign-transaction':m.device_transaction=(m.flash,0x0600D000,0x0600D002)
+    else:
+        m.cpu.set_reg(1,0x02800000)
+        m.rom_library.nor=object()
+    before=protected(m)
+    destination=m.read(record+0x2C,4)
+    with pytest.raises(Trap,match='ROM HLE guard'):
+        m.rom_library.prepare(0x10E8E,2)
     assert protected(m)==before
+    assert m.read(record+0x2C,4)==destination
 
 
 def test_sdk_capped_rom_copy_reads_only_ten_nonzero_payload_bytes(controlled_library,monkeypatch):

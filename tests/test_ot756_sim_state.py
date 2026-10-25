@@ -47,6 +47,8 @@ PREVIOUS_SIM={
 @pytest.mark.parametrize('battery',(False,True))
 def test_previous23_or12_complete_identities_remain_exact_before_one_append(available,battery):
     m=configured(available,battery);variants=state.configuration_variants(m);key=str(available).lower()
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
         PRE_BATTERY[key],PREVIOUS_FULL[available,battery],PREVIOUS_WINDOW[available,battery],
         PREVIOUS_COMPLETE[available,battery],PREVIOUS_LATCH[available,battery],PREVIOUS_CORE[available,battery]]

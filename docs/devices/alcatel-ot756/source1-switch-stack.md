@@ -103,4 +103,19 @@ Supported external image SHA256:
 `fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
 The failed runtime/test fingerprint is
 `aa12960690917d04b2835ac53a449c96d7da66cb2b64b533d93ec51b64769b48`.
-Physical clock calibration remains unknown. Full regression remains deferred.
+Physical clock calibration remains unknown. The requested full repository
+result is tracked in [validation closure](validation-2026-10-24.md).
+
+## Independent cold continuation after the correction
+
+**CONFIRMED — native reset187R5:** the separate constructor starts from the
+original image, completed225 NOR and pristine test SIM only. It passes the
+former23909 stop, executes original language getters before any matching
+setter and completes normal Home with10000 further coherent opportunities.
+It stops0 atQ130828/35,067,038 instruction entries/5217 IRQs, with no errors.
+No saved RAM or CPU is adopted. The fixed runtime/test fingerprint is
+`cad8b926d728e0435e99829bb70b3996e2d76c8d72c58560795e0705160257d4`;
+[settings persistence](settings-evidence.md) records the original NOR identity,
+full archive audit, independent proof and actual English native LCD. This
+validates the corrected interval in a cold run without extending the claim
+to physical IRQ wiring or clock calibration.

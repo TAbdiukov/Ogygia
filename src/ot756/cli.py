@@ -57,7 +57,10 @@ def _run_headless(machine, max_quanta, observer=None, interfaces=None):
         if interfaces is not None: interfaces.poll()
         result = machine.run(1)
         used += 1
-        if interfaces is not None: interfaces.poll()
+        if interfaces is not None:
+            advance = getattr(interfaces,'after_run',None)
+            if advance is not None: result = advance(result)
+            interfaces.poll()
         if result != 'budget_exhausted':
             return result
     return 'budget_exhausted'

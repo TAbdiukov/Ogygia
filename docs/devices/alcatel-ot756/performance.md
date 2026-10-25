@@ -918,3 +918,221 @@ Ignored measurement proof
 `hle-investigation/active-scalar-performance-2026-10-24/measurement/report.json`
 has SHA-256 `71a5115330ed161e256b4dd93cc08effa3ec5a1cb6711e7252797f181b69ccff`.
 Full regression remains deferred by the user.
+
+
+## PyPy and clock-domain investigation
+
+The [2026-10-25 runtime measurements](pypy-and-performance.md) compare identical
+native Home work under CPython and PyPy, profile repeated validation overhead,
+and separate that cost from the independently observed6.7708× internal timer
+rate mismatch. Earlier timings above retain their own source/workload scope.
+
+## Shared RAM and live-code comparison, 2026-10-25
+
+**State equivalence passes; no consistent end-to-end speedup is established.** This change
+changes three OT-756 RAM allocations to the existing shared-storage API.
+Their ranges, permissions, fills and independent backing remain the same.
+The extra diagnostic memory-summary annotations are not archive fields:
+save/load still uses the unchanged `MemoryRegion.snapshot()` geometry.
+No state policy, compatibility catalogue or guest address alias is added.
+
+FrameClock uses the existing native byte comparator for canonical immutable
+images and readers. Every current code byte is compared on every invocation,
+including optional bootstrap/scheduler spans. A weak host memo retains only
+immutable expected bytes, never a successful validation or guest value.
+Mutable images, synthetic memory and overridden readers retain the original
+fallback. Remapping invalidates pointer proofs. Frame/TCB/IRQ checks, full
+history validation, ordinary instruction execution, SIM fences and device
+time are unchanged.
+
+Focused109 passes **197 cases / 0 failures / 0 errors / 0 skips**, including
+29 new cases. They cover real guest stores, all nine normal and five optional
+code-span mutations after warming a proof, remap/unmap lifetime, custom/mutable
+fallbacks, guest padding rejection and an old ordinary-storage archive's exact
+public replacement/resave. The source/test fingerprint stays
+`9ddb1eed84be641469b89bf07e51bea1d858ab36e1c8ab7cb5a52cfb331416ee`.
+These are focused guard checks, not a new full regression or boot acceptance.
+
+Baseline251 uses immutable runtime250; candidate252 uses runtime252. Each
+normally loads the same R5 Home or corrected-clock248p1 checkpoint, warms20
+opportunities and measures100 canonical1000-instruction/32-tick opportunities,
+twice per scenario. Setup/load/save/hashing are outside the timed interval.
+The runtime snapshots pin the same `2e6b5884…` native helper. All four final
+CPU/banked/CP15 states, complete canonical save manifests (excluding only
+creation time) and physical blobs match exactly:44 Home blobs and45 corrected
+boot blobs. Baseline's originally narrower blob list is supplemented by a
+separate offline all-blob proof; no guest rerun is implied.
+
+| Scenario |251 process-CPU seconds, two trials |252 process-CPU seconds, two trials |
+| --- | --- | --- |
+| Saved Home |2.203125 /2.296875 |2.375 /3.21875 |
+| Corrected-clock boot continuation |5.140625 /5.34375 |8.09375 /7.15625 |
+
+The candidate's initial wall and process-CPU samples are longer. Subsequent
+adjacent controls after the focused tests became quiet give mixed results:
+
+| Scenario |Adjacent R2 control → candidate CPU seconds |Adjacent R3 control → candidate CPU seconds |
+| --- | --- | --- |
+| Saved Home |2.125 →2.125 |2.4375 →2.453125 |
+| Corrected-clock boot continuation |5.234375 →4.09375 |5.640625 →5.828125 |
+
+R2's corrected-clock improvement does not repeat in R3, whose candidate is
+slightly slower. The eight adjacent-run trials retain exact corresponding
+banked CPU/CP15, canonical manifests and all44/45 blob hashes. This confirms
+the endpoint behavior while establishing **no consistent whole-workload gain**.
+The earlier adverse samples remain part of the record.
+
+Separate passive method measurements use the same loaded Home controller,
+20 warmup calls and three measured samples per method. They execute no guest
+opportunities and assert unchanged full CPU/banks/CP15 afterward:
+
+| Method |Calls per sample |Control median CPU seconds |Candidate median CPU seconds |
+| --- | ---: | ---: | ---: |
+| Four-byte ordinary RAM inspection |100000 |0.5 |0.25 |
+| Complete live-code guard |10000 |0.375 |0.15625 |
+| Full scalar structure/history validation |1000 |0.484375 |0.515625 |
+
+These medians support approximately2× lower RAM-read cost and2.4× lower
+code-guard cost in that passive workload. Structure validation is unchanged
+and shows no improvement. The storage/read contract is retained for those
+bounded benefits and its verified semantics; it is not a finished emulator
+performance fix. Neither method timing nor endpoint equivalence establishes
+GUI FPS, real-time pacing or physical MHz.
+
+Ignored evidence under `artifacts/`:
+
+- `shared/ot756-port/focused-109-shared-ram-live-code-20261025.json`:
+  `7a20d90a47397c8e91d8e820523e07e589daa34846190cd588e56e69ef8c3a2c`.
+- `devices/alcatel-ot756/native-shared-ram-control-251/report.json`:
+  `a48b0dcee13ccb4a4d846d162afdd118f776e427d9665965617277a652312cb5`.
+- The same folder's `all-blobs-proof.json`:
+  `e5d6d790257c6108cdb06c2e066c3b6888f86c494d42184ebe0f2e5b992e9675`.
+- `devices/alcatel-ot756/native-shared-ram-candidate-252/report.json`:
+  `599e381e01d101da7d0331d5cc2a1890d61cb6de2eac1ed4bb1eef62ecc95e55`.
+- `devices/alcatel-ot756/hle-investigation/shared-ram-performance-2026-10-25/adjacent-equivalence-and-timing.json`:
+  `a2ccbd0c8db47e91936018f277c8c18991a715fded1133f19fdd8a70dc534738`.
+- `shared/ot756-profile-tool/micro-control-251.json`:
+  `39b6c1cf3c99eedff56bd83701542ece84b4d5b36d34fb84c10cbf8cee28bef7`.
+- `shared/ot756-profile-tool/micro-candidate-252.json`:
+  `a9cd5a4b0f43199e3bd1b8362945dca20b132d95d721f55c3afaf253112fd2ba`.
+
+## Short native Home-to-menu comparison
+
+Use [measure_ot756_menu.py](../../../scripts/measure_ot756_menu.py) with a
+normally saved, interactive Home state. It loads the state through the public
+adapter, presses Select through the physical-contact API and releases after
+the native press-router witness. Three address-specific observers record the
+router, original menu initializer and grid publication. File tracing is disabled
+for this measurement; device journals and original instructions still run.
+Image loading, warmup, saving and hashing are outside the measured interval.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/measure_ot756_menu.py C:\firmware\ot756.bin --archive C:\states\ot756-home.ppst --output artifacts/devices/alcatel-ot756/menu-measurement
+```
+
+`--runtime-root` selects an immutable source checkout for before/after work.
+Use identical firmware, state, profile and tool for both runs. The tool retains
+the complete CPU state, canonical final save manifest and every blob hash,
+including mapped RAM. It records wall and process CPU time without asserting
+a timing threshold that could fail under concurrent host work.
+
+The endpoint requires actual native press/release routing, active menu header264,
+original initializer/publication execution, at least20480 new native pixel writes
+and500 further ordinary opportunities after the first observed menu header.
+It is a bounded observation criterion, not an automatic visual classifier or
+a completed boot. The PNG must be inspected. Budget exhaustion keeps exit2.
+
+Baseline255-r2 normally loads the already menu-tested fresh144p14 Home archive.
+The native header appears after1392 opportunities; all endpoint conditions hold
+after2384, with57.6875 process CPU seconds and59.8338 wall seconds. The inspected
+capture shows the original Phonebook icon menu. The report SHA-256 is
+`d49575b920f31f8892b079d1d19610eb5b981483295aec2e9a75ed7186b3345c`;
+PNG SHA-256 is `c9fa483fef19c10ce27e3800cf4e4a8e357cab1dc8691eb0e76604cef62d93ac`.
+This is the reference workload for the separate timer-history optimization.
+
+The first255 attempt used independent cold187R5 Home. Its press/release routes
+execute, but after3000 opportunities the newly allocated top header is still4095,
+with no menu initializer or new LCD traffic. That result remains
+BUDGET_EXHAUSTED, with the unchanged Home capture. An active Home header and
+admitted contact alone do not establish completed menu construction. The later
+reference uses the previously accepted interactive route; neither result is
+silently substituted for the other.
+
+## Native timer-history validator, 2026-10-25
+
+The optional OT-756 companion moves only the retired Source1 history scan from
+Python into a synchronous C validator. Every invocation checks the current
+rows, exact schemas/types, IRQ geometry, TCB and mapped-stack bounds, bootstrap
+grammar, statuses and chronology. Descriptor values are read afresh for that
+scan; no successful history result or mapping authorization survives it.
+The ordinary MMIO callback, phase/arm/ACK checks and every live original-code,
+task/frame, CPU-context and clock guard remain active. Original LDRH/LSLS/BPL
+iterations, journals, instruction-entry fences, SIM yield restrictions and
+device epochs are unchanged. There are no new saved fields or state policies.
+
+The companion requires compatible Windows x64 CPython3.11+ with the GIL enabled.
+PyPy, free-threaded Python, an absent/unverified library, custom ownership or
+timebase accessors and integers outside the native unsigned range retain the
+Python validator. Native rejection also falls through to the original loop,
+which supplies the existing diagnostic and arbitrary-integer semantics.
+Library metadata/hash are checked before loading and the loaded ABI must be1;
+source checkouts also verify the C-source hash. `PyDLL` retains the GIL throughout
+the scan. Host-only `clock_history.status()` reports the loaded
+library and actual C scan counters, not a cached validation permission.
+
+The required local build succeeds with the existing Zig0.14.1 and Python stable
+ABI import library:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/build_ot756_clock_history.py --zig .\.venv\Lib\site-packages\ziglang\zig.exe
+```
+
+The C source hash is
+`e405859e9073a443ed7ec11a4ffd117aa7af34e7a6d3736287b2e7102e640eed`;
+the loaded companion DLL hash is
+`6fa789c756cd3d279eb809f9157336b478e6d001d7d168fccafb3ea93c384a1e`.
+The shared native-hook DLL remains `2e6b5884…`; its source/API is unchanged.
+
+Focused111 records **203 passes / 1 fixture failure / 0 errors / 0 skips**.
+The busy-loop fixture had declared component housekeeping without the original
+dispatcher's in-service mask. The real arbiter therefore stopped before any
+instruction: both captured CPU states match, entry count stays0 and pending
+becomes `irq`. The fixture repair declares only that Source1 mask prerequisite,
+retaining the pending cause and CPSR.I clear. Exact affected rerun112 passes.
+All **204 distinct selected cases** have consequently passed:55 new and149
+retained. The repaired comparison executes all300 original poll instructions
+and100 actual reads, with equal full CPU/banked/CP15 state, complete canonical
+save manifests and every blob. Mutation, custom-callback, overflow, archive and
+live-owner/code rejection checks remain. The original111 failure is preserved;
+no production code or DLL changed for the fixture repair. Full regression is
+deferred.
+
+Native256 uses that companion with the same tool, interactive144p14 archive,
+firmware and canonical1000-instruction/32-tick profile as baseline255-r2 above.
+Both reach the actual native menu endpoint after2384 opportunities. Full CPU,
+banks/CP15, work, contact routes, initializer/publication, GUI/LCD state,
+canonical save manifests and all39 physical blobs match exactly.
+
+| Measured Home-to-menu interval |255-r2 Python history |256 native history |
+| --- | ---: | ---: |
+| Wall seconds |59.8337732 |47.3178857 |
+| Process CPU seconds |57.6875 |45.890625 |
+
+This ordered pair measures **20.92% less wall time and20.45% less process CPU
+time for this route**. The helper accepts28,441 fresh scans during the measured
+interval,28,546 overall, with zero native declines. These counters include
+structure-validation calls, not merely MMIO reads. This result is separate
+from the earlier shared-RAM trials, which showed no consistent overall gain.
+It establishes neither repeated-trial confidence, whole-boot/game performance,
+GUI FPS, physical MHz nor real-time pacing.
+
+Ignored evidence under the device `hle-investigation/native-clock-history-2026-10-25/`
+directory:
+
+- `focused-closure.json`, SHA-256
+  `4365208866667c348053bdb7d12b0908cc469ef4ef6a692b8da053cbf869e15a`,
+  pins111/112, all implementation files and unchanged companion DLL/metadata.
+- `native-menu-equivalence-255-256.json`, SHA-256
+  `6c4583ab673b06cc9f9f90a85181b4e83f4edef13c69b79d1d841e92fc04cd4b`,
+  pins both measured reports and complete endpoint equality. Candidate report
+  SHA-256 is `21e39bc1c3ae145d01d8eb8378a800c666a51d0d8879689ada181a6202cc2865`.

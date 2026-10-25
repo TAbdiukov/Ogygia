@@ -623,7 +623,7 @@ class SharedPhoneWindow:
                     manager.enable_socket(channel_id)
             elif action == 'prepare':
                 preparation = manager.preparation_action(channel_id)
-                if preparation:
+                if preparation and not getattr(manager,'perform_preparation',lambda channel:False)(channel_id):
                     self.host_commands.append(preparation)
                     self._close_menu()
             elif action == 'settings':
@@ -1153,7 +1153,7 @@ class SharedPhoneWindow:
         for name, rect in self.menu_tabs.items():
             if self.menu_open and self.menu_group == name:
                 pg.draw.rect(self.screen, (68, 112, 132), rect)
-            label = self.small.render({'sim': 'SIM', 'interfaces': 'Interface'}.get(name, name.capitalize()),
+            label = self.small.render({'sim': 'SIM', 'interfaces': 'Interfacing'}.get(name, name.capitalize()),
                                      True, (242, 244, 248))
             self.screen.blit(label, label.get_rect(center=rect.center))
         title = self.small.render(self.spec.title, True, (177, 187, 201))
@@ -1298,6 +1298,12 @@ class SharedPhoneWindow:
             if action in ('off', 'console', 'stdio', 'socket'):
                 circle = (rect.left + 17, rect.centery)
                 pg.draw.circle(self.screen, (102, 203, 191) if selected else (116, 131, 150), circle, 6, 0 if selected else 1)
+            elif action == 'prepare' and getattr(manager,'preparation_checked',lambda channel:None)(channel_id) is not None:
+                box = pg.Rect(rect.left+11,rect.centery-6,12,12)
+                pg.draw.rect(self.screen,(116,131,150),box,1)
+                if manager.preparation_checked(channel_id):
+                    pg.draw.lines(self.screen,(102,203,191),False,
+                                  ((box.left+2,box.centery),(box.left+5,box.bottom-3),(box.right-2,box.top+2)),2)
             text = self._fit_text(label, rect.width - 44,
                                   (142, 153, 169) if disabled else (238, 242, 249))
             self.screen.blit(text, (rect.left + 34, rect.centery - text.get_height() // 2))
@@ -1463,7 +1469,8 @@ class SharedPhoneWindow:
         if self.at_interfaces is not None:
             signature = tuple((channel.id, repr(self.at_interfaces.state(channel.id)),
                                self.at_interfaces.availability(channel.id),
-                               self.at_interfaces.preparation_action(channel.id))
+                               self.at_interfaces.preparation_action(channel.id),
+                               getattr(self.at_interfaces,'preparation_checked',lambda channel:None)(channel.id))
                               for channel in self.at_interfaces.channels)
             if signature != self._at_signature:
                 self._at_signature = signature

@@ -5,6 +5,7 @@ Frame number = the opted-in virtual periodic clock's frame count modulo297000h
 is an explicit input policy, not a recovered physical counter or phase. Reads
 never advance time. This is not an alias of the independent48-bit free counter.
 """
+from .time_grid import frames_since, ticks_for_frame
 from collections import deque
 from copy import deepcopy
 from hashlib import sha256
@@ -123,7 +124,6 @@ class Source1FrameSnapshot:
             self._fail('original Thumb/SVC source1 timestamp leaf/register context changed')
 
     def _packet(self, packet, clock):
-        from .frame_clock import PERIOD
         keys={'sequence','generation','tcb','sp','frame','frame_count','frame_number',
               'high','sampled_ticks','sampled_epoch'}
         if (type(packet) is not dict or set(packet)!=geometry_keys(keys,packet)
@@ -138,11 +138,10 @@ class Source1FrameSnapshot:
                 or packet['sampled_epoch']>clock.last_epoch
                 or packet['sampled_ticks']<clock.handler['read_ticks']
                 or packet['sampled_epoch']<clock.handler['read_epoch']
-                or packet['frame_count']!=(packet['sampled_ticks']-clock.arm['ticks'])//PERIOD):
+                or packet['frame_count']!=frames_since(clock,packet['sampled_ticks'],clock.arm['ticks'])):
             self._fail('invalid or changed pending high-half snapshot owner')
 
     def _structure(self):
-        from .frame_clock import PERIOD
         if (set(vars(self))!={'machine','firmware','pending','calls','history'}
                 or not self._integer(self.calls) or type(self.history) is not deque
                 or self.history.maxlen!=32 or len(self.history)!=min(self.calls,32)):
@@ -171,7 +170,7 @@ class Source1FrameSnapshot:
                     or r['sampled_epoch']>r['sampled_ticks'] or r['completed_epoch']>r['completed_ticks']
                     or r['generation']>clock.generation or r['frame_count']>clock.frames
                     or r['completed_ticks']>clock.last_ticks or r['completed_epoch']>clock.last_epoch
-                    or r['frame_count']!=(r['sampled_ticks']-arm['ticks'])//PERIOD
+                    or r['frame_count']!=frames_since(clock,r['sampled_ticks'],arm['ticks'])
                     or r['sampled_epoch']<arm['epoch']
                     or previous is not None and (r['sampled_ticks']<previous['completed_ticks']
                         or r['sampled_epoch']<previous['completed_epoch']

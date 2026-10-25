@@ -35,7 +35,7 @@ PREVIOUS_GIF={'false':'875dadc915e56b9c6f4758c7fe77071ab266d60a298299718d2c6d0df
 def previous_identity(m,manifest):
     legacy_projection(m,manifest)
     config=dict(state._before_battery_configuration(state.configuration(m)),source0_timer_policy=V7,nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[-14]
+    assert config==state.configuration_variants(m)[:-1][-14]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
 

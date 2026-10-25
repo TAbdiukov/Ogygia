@@ -89,8 +89,8 @@ class SerialFIFO:
                         and 'r' in region.permissions and 'w' in region.permissions
                         for region in self.machine.memory.descriptors))
 
-    def _descriptor_valid(self, sp, selected, stacks):
-        """Live native arbitration proof; never called for retired history."""
+    def _descriptor_valid(self, sp, selected, stacks, *, active=True):
+        """Current native descriptor proof; never called for retired history."""
         callbacks = DESCRIPTORS.get(selected)
         if callbacks is None or not self._ram(sp, 0x30) or not self._ram(selected, 16):
             return False
@@ -116,16 +116,16 @@ class SerialFIFO:
                 and int.from_bytes(record[8:12], 'little') == callbacks[1]
                 and int.from_bytes(record[12:14], 'little') == 1
                 and record[14] == 7
-                and int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little') == selected)
+                and int.from_bytes(self.machine.read(DESCRIPTOR+0x20, 4), 'little') == (selected if active else 0))
 
-    def _context(self, address, width, operation, *, adc_cleanup=False):
+    def _context(self, address, width, operation, *, adc_cleanup=False, retired_status=False):
         context = self.machine.context()
         pc = context['pc']
         sites = READ_SITES if operation == 'read' else WRITE_SITES
         expected_width = 1 if address == BASE + 0x14 else 2
         if (address not in sites or pc not in sites[address] or width != expected_width
                 or context['state'] != 'Thumb' or context['mode'] != 0x13
-                or not self.machine.board.requested_clock_mask & 0x10):
+                or not self.machine.board.requested_clock_mask & 0x10 and not retired_status):
             self._fail('unsupported access width, original site, image, mode or clock request')
         firmware = getattr(self.machine, 'firmware', None)
         if self.firmware is None:
@@ -151,6 +151,30 @@ class SerialFIFO:
                 or self.machine.cpu.reg(7) != 0x060028C0):
             self._fail('native selected descriptor or stack ownership')
         selected = self.machine.cpu.reg(4)
+        if retired_status:
+            if (not self._retired_status_candidate(address, width, operation)
+                    or not self._descriptor_valid(sp, selected, (0,), active=False)
+                    or int.from_bytes(self.machine.read(sp+0x10, 4), 'little') not in (1, 2)
+                    or any(int.from_bytes(self.machine.read(slot, 4), 'little')
+                           for slot in DESCRIPTORS)
+                    or self.machine.cpu.reg(3) != BASE):
+                self._fail('retired status read lost its original frame or idle controller')
+            m = self.machine
+            tcb = int.from_bytes(m.read(0x2D30, 4), 'little')
+            if (not 0x1A3C <= tcb < 0x26BC or (tcb-0x1A3C) % 0x40
+                    or not self._ram(tcb, 0x40) or m.read(0x2D35, 1) != b'\0'
+                    or m.pending is not None or m.device_transaction is not None):
+                self._fail('retired status read is not an ordinary native task')
+            base = int.from_bytes(m.read(tcb+0x18, 4), 'little')
+            size = int.from_bytes(m.read(tcb+0x1C, 4), 'little')
+            if (not self._ram(base, size) or not base+4 <= sp < sp+0x30 <= base+size
+                    or m.read(base+size-12, 4) != (0x03B80EF3).to_bytes(4, 'little')):
+                self._fail('retired status read left its live task stack')
+            try:
+                self.validate_state()
+            except ValueError as error:
+                self._fail(str(error))
+            return context
         # Original 164FC clears descriptor[0] immediately before the cleanup
         # reset at16504. Retain the independently captured owner across that
         # native store; other transmit accesses still require descriptor[0]=SP.
@@ -162,6 +186,28 @@ class SerialFIFO:
         if self.owner is not None and self.owner['sp'] != sp:
             self._fail('foreign native transaction stack')
         return context
+
+    def _retired_status_candidate(self, address, width, operation):
+        """An original poll can resume after another task retires the wire.
+
+        164D0 checks the owner, then 164D4 and164DA read STATUS separately.
+        A task switch after the owner check can clear both ownership and the
+        clock request. Either read observes the now empty controller;
+        original164E2/164CE then rechecks arbitration. It owns no transfer.
+        """
+        mask = self.machine.board.requested_clock_mask
+        adc = getattr(self, 'adc', None)
+        return (operation == 'read' and type(address) is int and address == BASE+4
+                and type(width) is int and width == 2
+                and type(mask) is int and 0 <= mask <= 0xFFFF and not mask & 0x10
+                and self.machine.cpu.reg(15) in (0x164D4, 0x164DA)
+                and self.initialized is True and self.phase == 'idle'
+                and self.owner is None and self.pending is None
+                and not self.tx_queue and not self.rx_tokens
+                and (adc is None or adc.phase == 'idle' and adc.pending is None
+                     and not adc.tx_bytes and not adc.rx_bytes)
+                and not any(endpoint.active for endpoint in
+                            (self.receive_error, self.material_reply, self.query_reply)))
 
 
     def _full_battery_wire(self):
@@ -262,6 +308,11 @@ class SerialFIFO:
             and adc.history[-1]['cleanup_epoch'] <= self.epochs)
 
     def read(self, address, width):
+        if self._retired_status_candidate(address, width, 'read'):
+            self._context(address, width, 'read', retired_status=True)
+            # All endpoints are independently validated idle and empty above.
+            # This is STATUS occupancy only, never a payload or a completion.
+            return 0
         adc = self._adc_route(address, width, 'read')
         if adc is not None:
             return adc.read(address, width)

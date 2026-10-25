@@ -1,27 +1,44 @@
-# OT756 native UART ports
+# OT756 UART and original wired AT service
 
-The Interfacing menu exposes **UART 0** and **UART 1** as raw bidirectional
-byte ports. Choose Console, Command line, or TCP socket; each port has one host
-endpoint owner. Both ports start Off. An endpoint can attach before firmware
-opens its UART; its bounded host input waits until the bank is enabled. The
-9800 counted SPI controller is a separate device.
+**Interfacing** offers **Wired AT (original firmware)**, **UART 0 (raw bytes)**
+and **UART 1 (raw bytes)**. Each supports Console, Command line or TCP socket.
+Wired AT and raw UART 0 use the same UART bank and cannot have competing
+host endpoints. UART 1 is separate; the 9800 counted SPI controller is not UART.
 
-The equivalent launcher options are:
+Choose Wired AT and start its native service, or send a command: bounded host
+input waits for real initialization. The original OT756 allocator, request queue,
+AT task, UART interrupt/software rings, parser and replies execute. Basic `AT`
+returns the firmware's `OK`; no host AT interpreter or OT715 ABI is substituted.
+Other commands follow the firmware, but cellular/RF services are not accepted by
+this evidence.
+
+The raw UART 0 **Force UART enabled** checkbox also requests that same original
+wired initializer when its driver has not opened. It can be checked before the
+port opens; the request waits for a proved native receive boundary and input
+waits for actual framing/parser readiness. No guessed framing or IRQ unmasking
+is supplied. An already initialized raw controller remains raw. UART 1's checkbox
+only overrides wire enable/clock after its native driver has configured it;
+use the phone's Infrared route first. It does not initialize an unknown IrDA
+framing mode or create an optical peer.
+
+Unchecking removes the virtual wire override. It does not close the native
+service or discard accepted device bytes. Endpoint attachment and checkbox state
+are host choices, reconstructed after reset/load rather than serialized. An
+activation still borrowing a native frame must finish before saving; a completed
+activation and its native queues/timers can be saved normally. Electrical cable
+pins and physical connector detection remain unknown.
 
 ```powershell
 w5200emu firmware.bin --serial-list-ports
+w5200emu firmware.bin --at-console wired
+w5200emu firmware.bin --headless --max-quanta 0 --at-socket wired=127.0.0.1:9000
 w5200emu firmware.bin --serial-console uart1
-w5200emu firmware.bin --headless --max-quanta 0 --serial-socket uart1=127.0.0.1:9000
-w5200emu firmware.bin --headless --max-quanta 0 --serial-stdio uart1
 ```
 
-The existing `--at-*` spellings remain aliases. They do not add an AT parser.
-Native AT service identification is **unverified**: the host never supplies
-`OK`, echoes a command, or substitutes an OT715 parser. A port carries only
-bytes actually received or transmitted by the OT756 UART model and firmware.
-Console Enter sends CR; TCP is an uninterpreted byte stream. In Command line
-mode stdout is reserved for native bytes and emulator diagnostics use stderr.
-Headless budget 0 keeps the session running until a native stop or host interrupt.
+`--serial-*` and `--at-*` are aliases for selecting these endpoints; they do not
+add a parser. Console Enter sends CR; TCP is a byte stream. Command line reserves
+stdout for native bytes and sends emulator diagnostics to stderr. Headless
+budget 0 runs until a native stop or host interrupt.
 
 ## Original binary contract
 
@@ -104,8 +121,8 @@ Its report SHA-256 is
 `4c70a003feba1d0790e7326d382f02b1f04a85dc01f2e52f63ec506f52d7d955`.
 The earlier failures and interruption remain in their original reports.
 
-These controlled fragments and real TCP-byte checks are separate from a
-natural boot-to-UART, native AT-service or optical-peer acceptance claim.
+Those early controlled fragments and TCP-byte checks predate the native AT
+acceptance below; they do not establish a fresh boot-to-UART or optical peer.
 The handler fixtures declare task/ring allocations, in-service masks and ARM
 frames; they do not claim a natural UART vector entry or architectural unwind.
 Full regression remains deferred.
@@ -142,3 +159,79 @@ The combined runtime/test fingerprint stayed
 `efe0b75c139b5ffe56729f348058a10ee386b9d6dcf54444d4ed7468da79afee`.
 The report SHA-256 is
 `f0b02be264bd15fd606733a6561e287e28c1abfb19f0d3f1373a56d0b270c9ea`. Full regression remains deferred.
+
+
+## Original wired AT and force-checkbox acceptance
+
+**CONFIRMED - native saved-route execution:** run 249 starts from the SIM-present
+R5 Home with UART 0 unopened, using the unchanged legacy profile (1000 requested
+instructions and 32 device ticks per opportunity). The host requests original
+`D37380(1,0)` only at a proved completed native receive. The original allocator,
+5400 request/task route, UART 0 RX interrupt/software ring, `C04048/C040B0` parser
+and native transmit run normally. After 2871 opportunities the wire contains
+`AT\r\r\nOK\r\n`. The real producer returns connection 1 after 1617 opportunities
+and 55 real IRQ entries; its complete CPU/banks/CP15, receive frame and output are
+restored. The initial safe checkpoint independently matches the unborrowed
+receive CPU witness. All three saved archives and 132 blobs pass CRC/hash,
+CPU and save-work verification.
+
+Run 253 repeats the unopened-bank route through the **raw UART 0 checkbox**,
+without pressing the separate Wired AT Start action. It first saves the same
+native `OK` milestone at 2871. It then sends NUL/FF plus `junk` and CR, waits for
+wire drain and 100 ordinary opportunities, sends a CR-resynchronized `AT+ZZZ`,
+receives the firmware's `ERROR`, and sends a fresh `AT`. The later native `OK`
+completes at 3305. The exact reply stream is:
+
+```text
+AT\r\r\nOK\r\n\x00\xffjunk\r\rAT+ZZZ\r\r\nERROR\r\nAT\r\r\nOK\r\n
+```
+
+UART 0 accounts 21 received and 42 transmitted bytes, with no overrun in this
+paced case. All five archives and 221 actual blobs, CPU/save-work metadata,
+source/runtime pins and loaded DLL remain valid. The junk spacing is ordinary
+guest execution, not a manufactured native completion. Parser/error/reply bytes
+are firmware-owned; the host neither recognizes commands nor injects results.
+Large wire bursts separately use the bounded FIFO's modeled overrun/error/drop
+policy rather than a host exception. These cases validate basic AT, one bounded
+unintended-byte sequence, one unknown command and recovery. They do not accept
+all AT commands, RF/network services, electrical cable detection, an optical
+peer, or a mouse-to-device end-to-end scenario.
+
+The preserved failed attempts remain distinct: 242 exposed the native UART 0
+modem FLAGS helper, 245 reached bank2 timer programming, and 250 accepted initial
+Force UART 0/AT but stopped later at the UART empty helper called by bank0 IRQ 21. The
+last addition admits that original read with its 24-byte parent plus 8-byte helper
+frame, original consumed slot/registers, interrupted ARM frame, source 21 cause
+and timer ownership checked. Its status semantics do not change. Controlled
+cases execute the original handler/helper and deferred enqueue; their declared
+IRQ prerequisites do not claim complete architectural dispatch/unwind.
+
+Validation history is retained without adding overlapping selections:
+
+- 103: 184 pass/two stale fixture failures; 103-r2 passes the two repaired cases.
+- 104 modem selection: 41 pass. The global fingerprint changed through an
+ unrelated added NVRAM test; every captured OT756 source/test hash stayed equal.
+- 108: 126 pass/one old menu-caption assertion; 108-r2 passes the exact updated
+ `Interfacing` assertion. All 127 distinct selected cases pass.
+- 110: 45 retained pass/22 new fixture misses caused by uninstalled UART IRQs
+ preempting a declared handler body. 110-r2 passes all 22 after masking only those
+ fixture-only uninstalled sources, preserving their causes and CPSR.I clear.
+ No production guard or CPU allowance was relaxed. All 67 distinct cases pass.
+
+Ignored native proofs (relative to
+`artifacts/devices/alcatel-ot756/hle-investigation/`):
+
+- `native249-semantic-audit/closed-original-native-at-ok-proof.json`, SHA-256
+ `f5f314ede802daf4d3176991d31e19912bcc6315b3ca3bcefb2d21316d28ca16`.
+- `native250-semantic-audit/closed-force0-initial-ok-recovery-blocker-proof.json`,
+ SHA-256 `4abf7a4ad0618dc462ed9db8731a1f208086ac0dfc9c8a6be6503e745f33a3c0`.
+- `native253-semantic-audit/closed-force-uart0-native-error-recovery-proof.json`,
+ SHA-256 `2d13f771c0ed3a7ad96db169663728beaf03dea8ca4efa9913d2af3c6bb4e93e`.
+
+The 253 executable fingerprint is
+`92f91548e0a604092c7445cfd5c506a1b354845eb4ec7353a5a45ebb93b81f99`;
+the loaded native helper SHA-256 remains
+`2e6b5884ba23a1ce7523e983a0b0f83862439319e4e5ebedefbdcd0a35e35fd0`.
+The final metadata-only 110-r3 selection passes all five registry/adapter/channel
+checks with no failures, errors or skips. Full regression remains deferred for
+this milestone.

@@ -310,7 +310,8 @@ def test_bad_error_archives_reject_before_live_changes(e0,tmp_path,corruption):
 
 def test_original_e0_routine_uses_delayed_error_and_native_cleanup(firmware,tmp_path):
     """Original reset to LCD, followed by a manual E0 entry with native heap intact."""
-    machine=OT756Machine(firmware,OT756Profile(startup_latch=16,hold_startup_contact=True,
+    # This controlled fallback chain owns the legacy finite serial endpoints.
+    machine=OT756Machine(firmware,OT756Profile(virtual_full_battery=False, startup_latch=16,hold_startup_contact=True,
         counter_ticks_per_opportunity=32),output=tmp_path/'native-e0',fresh=True,stop_at='LCD_STARTUP_FRAME')
     assert machine.run(10000)=='LCD_STARTUP_FRAME'
     serial=machine.board.serial

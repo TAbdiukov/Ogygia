@@ -8,6 +8,7 @@ from collections import deque
 from copy import deepcopy
 
 from phoneemu.errors import Trap
+from .time_grid import frames_since
 
 POLICY='ot756-general-mailbox-transport-v4'
 HEADER,WINDOW,CONTROL,MAX_WORDS=0x06003800,0x06003804,0x06004000,127
@@ -249,7 +250,7 @@ class DspMailbox(KnownA8Receive):
         # IRQ delivery belongs to the installed native clock/Source0 domain.
         if clock.arm is None:return
         due=t['ticks']+1
-        self.ready_event=dict(generation=t['generation'],due_frame=max(0,(due-clock.arm['ticks'])//1024),
+        self.ready_event=dict(generation=t['generation'],due_frame=max(0,frames_since(clock,due,clock.arm['ticks'])),
             due_ticks=due,observed_ticks=ticks,observed_epoch=epoch)
         self._trace('virtual_txready_due',generation=t['generation'])
 
@@ -421,7 +422,7 @@ class DspMailbox(KnownA8Receive):
                 e=self.ready_event;clock=self._clock()
                 if (type(e) is not dict or set(e)!=RX_EVENT_KEYS or any(not natural(v) for v in e.values())
                         or e['generation']!=self.ready_generation or e['due_ticks']!=t['ticks']+1
-                        or clock.arm is None or e['due_frame']!=max(0,(e['due_ticks']-clock.arm['ticks'])//1024)
+                        or clock.arm is None or e['due_frame']!=max(0,frames_since(clock,e['due_ticks'],clock.arm['ticks']))
                         or not e['due_ticks']<=e['observed_ticks']<=ticks
                         or not t['epoch']<e['observed_epoch']<=epoch
                         or e['observed_epoch']>e['observed_ticks']):raise ValueError('Invalid causal ready event')

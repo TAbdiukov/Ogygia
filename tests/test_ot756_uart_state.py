@@ -35,11 +35,13 @@ PREVIOUS_CATALOG={(False, False): '69ab06fffbb2aa51332816e932db80642748570cbb5ed
 @pytest.mark.parametrize('battery',(False,True))
 def test_complete28_or17_catalog_is_exact_before_single_uart_append(available,battery):
     m=profile_configuration(available,battery);variants=state.configuration_variants(m)
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     assert len(variants)==(18 if available else 29)
     assert sha256(_json(variants[:-1])).hexdigest()==PREVIOUS_CATALOG[available,battery]
     assert sha256(_json(variants[-1])).hexdigest()==PREVIOUS_CURRENT[available,battery]
     assert all('uart_policy'not in c for c in variants)
-    current=state.configuration(m);assert current['uart_policy']==POLICY
+    current=state._before_bank2_configuration(state.configuration(m));assert current['uart_policy']==POLICY
     assert state._before_uart_configuration(current)==variants[-1]
     assert dict(variants[-1],uart_policy=POLICY)==current
     for previous in variants:

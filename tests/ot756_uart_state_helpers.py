@@ -2,6 +2,8 @@
 
 
 def legacy_uart_projection(machine,manifest):
+    from ot756_bank2_state_helpers import legacy_bank2_projection
+    legacy_bank2_projection(machine,manifest)
     from ot756 import state
     from ot756.uart import BASES,COUNTS
     u=machine.board.uart;u.validate_state();q=machine.board.interrupts

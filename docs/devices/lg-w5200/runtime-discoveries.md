@@ -361,7 +361,7 @@ the existing 400-quantum firmware/input and five-command AT package checks.
 The window now defaults to Auto scale, choosing the largest integer LCD zoom
 that fits the displays and controls. Its Emulation dropdown changes secondary
 visibility, scale and optional typing (default off) during execution. The
-historical terminal toggle below is superseded by **Interface**. These are host settings for the current run; they do not
+historical terminal toggle below is superseded by **Interfacing**. These are host settings for the current run; they do not
 alter guest display buffers or persist into phone NVRAM.
 
 `scripts/validate_emulation_menu.py` executed the external BIF and exercised

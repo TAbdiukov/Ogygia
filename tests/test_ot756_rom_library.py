@@ -1096,7 +1096,16 @@ def test_backing_cache_is_omitted_and_recreated_for_the_fresh_restored_owner(
     assert 'firmware' not in node['attrs']
     hashes = count_image_hashes(monkeypatch)
     restored = load_state(machine, path)
-    assert getattr(restored.rom_library, 'firmware', None) is None and hashes == []
+    # Restored live-card ownership validation also uses the common image
+    # proof. It may prime the fresh cache before the first memory import;
+    # no cached owner or proof may be adopted from the archive.
+    restored_cache = restored.rom_library.firmware
+    assert restored_cache is not old_cache
+    assert restored_cache[0] is restored.firmware
+    assert restored_cache[1] is restored.firmware.data
+    assert restored_cache[2] is restored.firmware.file_data
+    assert restored_cache[3:5] == (None, None) and restored_cache[5] is True
+    assert hashes == [(id(restored.firmware.file_data), 0x1000000)]
     assert_success_preserves_call_state(restored, enter(restored, 'copy8', source=NOR_BASE, count=8))
     cache = restored.rom_library.firmware
     assert cache[0] is restored.firmware and cache[0] is not old_cache[0]

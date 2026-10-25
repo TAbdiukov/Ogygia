@@ -1,5 +1,64 @@
 # OT-756 native settings persistence
 
+## Independent NOR-only cold restart passes in 187R5
+
+**CONFIRMED — M7 under the selected virtual policies:** the native language
+writes completed in 225 survive a separate uninterrupted cold reset. A new
+public constructor receives only the original supported image, exact 135
+profile, a fresh inserted test SIM and a copy of225's committed NOR file.
+No saved CPU, RAM, device state or prior card state is adopted. Initial PC0 /
+CPSR `D3`, all work counters zero, pristine card protocol and all ten committed
+sector bytes are verified before the first guest instruction.
+
+The durable input remains SHA256
+`c6a33587746a135a0b1847d4ba10aa7abc52cc16f0eebb697bda1a475d504d07`
+before and after the run, with sector-index/byte digest
+`e92a22246cf0809a11764c52987ef71199d39e17005420ff241313dc479857d1`.
+Canonical `run(1)` uses profile quantum 1000 and 32 device ticks, without an
+invocation override, scheduled contact, host getter or forced reload.
+
+Original `03E14CF4` getter calls return on their actual caller PCs, with the
+same native task and stack. Both precede any new same-selector setter:
+
+| Selector | Returned value | Task / SP | Actual return PC | Completed quantum |
+| --- | --- | --- | --- | --- |
+| `602F` | 1 | `1BBC` / `36A78` | `03E22318` | 74090 |
+| `6073` | 5 (English) | `1BBC` / `36B60` | `03DF6276` | 34804 |
+
+The original Home initializer `03D91C30` follows its normal path and returns
+through its verified native caller. Its first coherent active Home owner is
+observed at opportunity 120836. The same header/context/view remain coherent
+through opportunity 130836, 10,000 further ordinary opportunities. Native GRAM
+writes grow 81,920→135,168; all 20,480 pixels are present with no pending sample
+or projection error. Manual review confirms the English **Capture** and
+**Message** softkeys, date/time/status and native Home photo/background. This
+joins the native return and display evidence; identifier28 alone is not used
+as acceptance.
+
+The bounded host stop returns 0 after 130,836 opportunities / 130,828 completed
+quanta, 35,067,038 instruction entries and 5,217 IRQ entries, with no observer
+or finalization errors. All 15 closed archives pass CRC, every actual 43/44-blob
+hash, CPU/sidecar equality and unchanged save-work checks. All 84 runtime files,
+the backend and executable/test fingerprint remain unchanged. This proves
+the selected language persistence path; it does not establish every setting,
+physical flash timing/panel wiring or a full regression pass.
+
+The ignored closed proof is
+`hle-investigation/native187-semantic-audit/closed-r5-cold-language-proof.json`,
+SHA256 `400cd56d6f3a5ddb98706304984e18c8d50f8a0fe199e4603faf3aa4a8f213d0`.
+Whole-run manifest SHA256:
+`4fa2a9426f373878e3648de8d2fdd962130979b21b96e7f437f66c7dd026bdf2`.
+Native LCD SHA256:
+`1cfe71d78a4550afa9d582d392a6ffe391d38028d8c1d128c9510eaa9f126db3`.
+The isolated runtime is revision `255646a`, fingerprint
+`cad8b926d728e0435e99829bb70b3996e2d76c8d72c58560795e0705160257d4`,
+with unchanged backend SHA256
+`2e6b5884ba23a1ce7523e983a0b0f83862439319e4e5ebedefbdcd0a35e35fd0`.
+Its [native task-switch stack correction](source1-switch-stack.md) passes
+the 210 distinct selected checks across 097/098. The original four test-probe
+failures in 097 and failed 187R4 run remain preserved; R5 adopts none of their
+saved state or modified storage. Full regression is tracked separately.
+
 ## Current language route
 
 Native198 physically selects English in My Settings → More settings → Languages
@@ -9,14 +68,15 @@ returns, carrying record `0116`/byte `01` and record `015A`/byte `05`.
 All nine closed archives verify their CRCs, all39 blobs, CPU/sidecar and
 unchanged save work. Its result remains BUDGET_EXHAUSTED2 with no errors.
 
-Both requests remain in native201's final69-record queue. The storage worker
+At native201's final checkpoint, both requests remain in its69-record queue. The storage worker
 has not reached its consume loop; completed NOR operations remain2402 and
 committed sector bytes are unchanged. This is a native selection and accepted
 pending write, not durable settings acceptance. The independent proof is
 `hle-investigation/native201-semantic-audit/closed-pending-language-queue-proof.json`,
 SHA-256 `2ba9f7b3f12320d756ee6507a47847fef30c885b142ab086506ebdf50ef81bf3`.
-Its artifacts are under the ignored model directory. A separate NOR-only cold
-restart remains required after genuine storage retirement.
+Its artifacts are under the ignored model directory. That checkpoint alone
+does not prove persistence;225 and the separate187R5 reset above complete the
+later retirement and cold-readback sequence.
 
 ## Native language writes retire in225
 
@@ -58,11 +118,9 @@ profile remains quantum1000/32 device ticks; no physical speed or execution
 equivalence is inferred. It uses256 on46 opportunities and10,000 on4.
 These are invocation allowances, not native scheduler or guest timer changes.
 
-This passes native write retirement. M7's independent cold persistence check
-remains pending: a separate process must construct the phone from the
-original image plus completed NOR deltas alone and observe original language
-getter returns and the English native UI. No RAM/save-state archive may be
-used for that check. Full regression remains deferred.
+This establishes native write retirement. The independent187R5 cold check
+above completes the later readback and English UI acceptance without adopting
+a RAM/save-state archive. Full regression is tracked separately.
 
 The separate187R4 attempt uses a new constructor with only the original225
 durable file, a fresh test SIM and canonical quantum1000/32-tick defaults.
@@ -72,7 +130,7 @@ does not meet the current TCB extent check. No language getter return has
 been observed. Continuation230 confirms the [native task-pointer/SP transition](source1-switch-stack.md):
 the current pointer names the new task while the real interrupted frame still
 belongs to the old task's allocation. The correction passes its focused
-instruction/archive checks; a new independent cold attempt is next.
+instruction/archive checks; the separate187R5 attempt above then passes.
 Its last healthy archive is at19,992 quanta. The failed whole-run manifest
 SHA256 is `0a32b766bbba40d84fbb34fa3b88f2eb6f5829d82f31a12e67a44e90b0a6d279`.
 An earlier public-CPU10000 attempt187R3 was safely host-stopped for cost;
@@ -84,7 +142,7 @@ Zoom analysis is retained as static evidence.
 
 ## Historical Zoom proposal
 
-M7 remains **NOT_RUN**. A read-only audit identifies a small original display
+At this historical audit, M7 was **NOT_RUN**. A read-only audit identifies a small original display
 setting suitable for a later physical-input and persistence test:
 **My Settings -> Display -> Zoom**. No setting, contact, guest state, model,
 profile or backing file was changed by this investigation. Full regression
@@ -187,5 +245,5 @@ The later experiment must establish this whole sequence:
 
 Keep the exact committed record/value join and verify unrelated backing is
 preserved, without publishing phone data. SIM input for that restart is a
-separate declared input. Until this sequence is observed, neither cold
-settings persistence nor M7 is passed.
+separate declared input. This particular6083/Zoom sequence remains unexecuted;
+the language M7 result above uses the observed602F/6073 sequence instead.

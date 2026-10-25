@@ -41,13 +41,13 @@ def native_tail(m, *, prepared=False):
     return m
 
 
-@pytest.mark.parametrize('changed', ('r8', 'r10', 'gate'))
+@pytest.mark.parametrize('changed', ('r8', 'body-port', 'gate'))
 def test_published_request_does_not_authorize_a_foreign_deferred_return(controlled_library, changed):
     m = native_tail(controlled_library)
     until(m, 0x16DE2, budget=30, quantum=1000)
     assert box(m).owns_source0_tail(0x16DE2, BODY_SP) is True
     if changed == 'r8': m.cpu.set_reg(8, 0x3C300)
-    elif changed == 'r10': m.cpu.set_reg(10, STACK+4)
+    elif changed == 'body-port': m.w32(BODY_SP+0xC, 0x06004004)
     elif changed == 'gate': m.board.interrupts.depth = 1
     elif changed == 'queue': m.w32(QUEUE_BUFFER+8, 0x1576F)
     elif changed == 'cause': m.board.interrupts.causes &= ~SOURCE19
@@ -56,6 +56,30 @@ def test_published_request_does_not_authorize_a_foreign_deferred_return(controll
     assert box(m).owns_source0_tail(0x16DE2, BODY_SP) is False
     with pytest.raises(Trap): m.board.read(0x06006030, 2)
     assert (protected(m), m.board.source0_timer.summary()) == before
+
+
+@pytest.mark.parametrize('r10', (0, 0xDEADBEEF), ids=('zero', 'opaque'))
+def test_published_native_counter_tail_preserves_inherited_r10(controlled_library, r10):
+    m = native_tail(controlled_library)
+    until(m, 0x16DE2, budget=30, quantum=1000)
+    m.cpu.set_reg(10, r10)
+    before = protected(m), deepcopy(m.board.source0_timer.summary())
+    assert box(m).owns_source0_tail(0x16DE2, BODY_SP)
+    assert (protected(m), m.board.source0_timer.summary()) == before
+    source = m.board.source0_timer
+    assert source.kind == 'deadline18'
+    value = source.handler['frame_number']//1326
+    context = m.context()
+    expected = deepcopy(before[1])
+    assert expected['inputs']['last30'] is False
+    expected['inputs']['last30'] = True
+    expected['receipt'] = dict(kind='deadline18', generation=source.counter_generation,
+        pc=context['pc'], sp=context['sp'], lr=context['lr'], register=0, value=value,
+        ticks=source.last_ticks, epoch=source.last_epoch)
+    assert m.board.read(0x06006030, 2) == value
+    assert protected(m) == before[0]
+    assert m.board.source0_timer.summary() == expected
+    assert m.cpu.reg(10) == r10
 
 
 @pytest.mark.parametrize('changed',('queue','cause','code','callback-lr'))

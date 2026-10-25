@@ -4,6 +4,7 @@ Virtual8000 means completion/type0/payload0 at this exact caller. The native
 request, poll, clear, decode, stores and return execute; no physical input,
 guest output, IRQ or callback is manufactured by this component.
 """
+from .time_grid import frames_since, ticks_for_frame
 from collections import deque
 from copy import deepcopy
 
@@ -317,13 +318,12 @@ class Source1Sample:
                         or cpu.reg(8)!=0x3C2FC
                         or b.interrupts.depth!=1):self._fail('pending native CPU/gate ownership')
             elif self.calls:
-                from .frame_clock import PERIOD
                 clock=b.frame_clock;clock.validate_state()
                 if not (m.profile.virtual_startup_sample is True and m.profile.virtual_periodic_clock is True):
                     self._fail('retired sample incompatible with disabled policy')
                 for r in self.history:
                     if (r['generation']>clock.generation or r['started_ticks']<clock.arm['ticks']
-                            or r['generation']>(r['started_ticks']-clock.arm['ticks'])//PERIOD
+                            or r['generation']>frames_since(clock,r['started_ticks'],clock.arm['ticks'])
                             or r['cleared_ticks']>clock.last_ticks or r['cleared_epoch']>clock.last_epoch):
                         self._fail('retired sample has no causal source1 time witness')
             r=self.receipt

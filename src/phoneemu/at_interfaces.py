@@ -57,7 +57,9 @@ def add_at_arguments(parser, *, serial_aliases=False):
 
 def list_channels(device_id):
     channels = channels_for(device_id)
-    kind = 'serial ports' if channels and all(c.protocol == 'raw' for c in channels) else 'AT channels'
+    protocols = {c.protocol for c in channels}
+    kind = ('serial and AT ports' if len(protocols)>1 else
+            'serial ports' if protocols=={'raw'} else 'AT channels')
     lines = [f'{get_device_definition(device_id).display_name} {kind}:']
     for channel in channels:
         lines.append(f'  {channel.id}: {channel.label} ({", ".join(channel.endpoints)}; one endpoint owner)')
@@ -330,6 +332,29 @@ class ATInterfaceManager:
         label = getattr(self._adapters[channel_id], 'preparation_label', None)
         return (label() if label else None) or channel.activation_label
 
+    def preparation_checked(self, channel_id):
+        self._channel(channel_id)
+        checked = getattr(self._adapters[channel_id], 'preparation_checked', None)
+        value = checked() if checked else None
+        if value is not None and type(value) is not bool:
+            raise ValueError('Interface checkbox state must be boolean or absent')
+        return value
+
+    def perform_preparation(self, channel_id):
+        self._channel(channel_id)
+        action = getattr(self._adapters[channel_id], 'perform_preparation', None)
+        if action is None:
+            return False
+        action()
+        return True
+
+    def after_run(self, result):
+        for adapter in self._adapters.values():
+            advance = getattr(adapter, 'after_run', None)
+            if advance is not None:
+                result = advance(result)
+        return result
+
     def state(self, channel_id):
         self._channel(channel_id)
         value = self._endpoints.get(channel_id)
@@ -499,6 +524,13 @@ class ATInterfaceManager:
             except (ValueError, OSError) as error:
                 self._errors[channel_id] = str(error)
                 failure = failure or error
+        for adapter in self._adapters.values():
+            close = getattr(adapter, 'close_service', None)
+            if close is not None:
+                try:
+                    close()
+                except (ValueError, OSError) as error:
+                    failure = failure or error
         if failure is not None:
             raise failure
 

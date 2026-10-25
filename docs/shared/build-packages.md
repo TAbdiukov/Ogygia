@@ -41,14 +41,14 @@ arguments when
 checking a deliverable for accidental inclusion. Staging does not weaken the
 content, build-input, documentation or executable-identity checks.
 
-This 400-quantum LG audit does not validate OT behavior. Separate device validators
-record OT and multi-device package scenarios with their own scope and results.
+This 400-quantum LG audit does not validate OT-715 behavior. Separate device validators
+record OT-715 and multi-device package scenarios with their own scope and results.
 
 Staging regression tests exercise real PowerShell merge/backup operations,
 matching and invalid manifests, and deliberate prohibited-file fixtures.
 Firmware, runtime data and compiled packages remain outside Git.
 
-Both Windows packages build and include the independent OT VOX decoder and
+Both Windows packages build and include the independent OT-715 VOX decoder and
 its identity metadata. Pass `-Zig C:\tools\zig.exe` for an existing compiler
 when no verified cached decoder is present. The decoder builder downloads
 nothing. The package includes exact source under `src/ot715/native`, its builder

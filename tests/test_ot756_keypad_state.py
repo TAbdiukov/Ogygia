@@ -39,6 +39,8 @@ CATALOG_PREFIX={
 @pytest.mark.parametrize('battery',(False,True))
 def test_all26_or15_previous_complete_identities_and_order_remain_exact(available,battery):
     m=configured(available,battery);variants=state.configuration_variants(m)
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     assert len(variants)==(18 if available else 29)
     assert sha256(_json(variants[:-3])).hexdigest()==CATALOG_PREFIX[available,battery]
     assert sha256(_json(variants[-3])).hexdigest()==PREVIOUS_KEYPAD[available,battery]

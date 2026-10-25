@@ -72,7 +72,7 @@
       "confidence": "STRONG INFERENCE",
       "evidence_kind": "BINARY; FIXTURE; NATIVE_RUN_WITH_HLE",
       "virtual_policy": true,
-      "limits": "Original A000/A800 register, RX/TX software-ring and IRQ24-27 paths; bounded virtual FIFO/wire timing and raw Console/Command line/TCP endpoints. Controlled IrDA enable/disable/re-enable register tails only; no optical peer, natural Infrared timeout or identified native AT service. Native UART boot/service availability remains separate from controlled driver checks.",
+      "limits": "Original A000/A800 registers, RX/TX software rings and IRQ24-27; bounded virtual FIFO/wire timing. Original UART0 wired AT basic OK, force-checkbox initialization and bounded NUL/FF junk/unknown-command ERROR then AT recovery are validated from saved native Home. UART1 requires its native Infrared/framing initialization; its checkbox overrides only the virtual wire. Unchecking does not close the native service or discard accepted bytes. Physical enable pins, electrical cable detection, optical peers, broader AT commands and RF/network services are unverified.",
       "implementation": "src/ot756/uart.py:UartChannels",
       "evidence": ["docs/devices/alcatel-ot756/uart.md", "docs/devices/alcatel-ot756/a800-serial.md"]
     },
@@ -81,7 +81,7 @@
       "confidence": "TENTATIVE",
       "evidence_kind": "USER_LAYOUT; ORIGINAL_MANUAL; ORIGINAL_BINARY_MATRIX_AND_ROUTING; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement. Physical wiring remains inferred. Native keypad/menu evidence retains its recorded route scope; windowed lifecycle acceptance remains separate. Opt-in original-API number/SMS typing has native saved-route evidence. The browser character queue has controlled mode3 validation with native focus/heap/callback guards; actual URL arrival, worker consumption and redraw remain unaccepted. Custom editors, audio and native AT remain unavailable; raw UART ports are separate. Local test SIM insertion/ejection uses reset.",
+      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement. Physical wiring remains inferred. Native keypad/menu evidence retains its recorded route scope; windowed lifecycle acceptance remains separate. Opt-in original-API number/SMS and browser URL typing have native saved-route evidence with equal-work controls. The separate HTML-field character queue retains controlled validation only. Custom editors and audio remain unavailable. Original wired AT basic/error recovery is validated separately from raw UART bytes. Local test SIM insertion/ejection uses reset.",
       "implementation": "src/ot756/window.py:OT756Window",
       "evidence": ["docs/devices/alcatel-ot756/host-window.md", "docs/devices/alcatel-ot756/keypad-evidence.md", "docs/devices/alcatel-ot756/direct-typing.md"]
     },
@@ -90,9 +90,9 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; FIXTURE; NATIVE_RESET_WITH_HLE",
       "virtual_policy": true,
-      "limits": "Native reset continuation receives ATR and completes94 SIM commands with13 file reads through original card routines and native timer/interrupt services, then stops at a separate nested source1 frame guard. Inserted Home, full handset readiness, hot insertion, physical electrical timing and radio remain unverified. Host presence selection uses reset; save/load preserves in-flight state.",
+      "limits": "Native fresh reset144 receives ATR, completes113 SIM commands with14 file IDs read and reaches normal Home with10000 further opportunities. Full handset readiness, hot insertion, physical electrical timing and radio remain unverified. Host presence selection uses reset; save/load preserves in-flight state.",
       "implementation": "src/ot756/card_channel_transport.py:CardChannelTransport",
-      "evidence": ["docs/devices/alcatel-ot756/sim-card.md"]
+      "evidence": ["docs/devices/alcatel-ot756/sim-card.md", "docs/devices/alcatel-ot756/home-acceptance.md"]
     },
     {
       "name": "Virtual gated bank0 counter and separate compare latches",
@@ -126,20 +126,30 @@
   ],
   "at_channels": [
     {
+      "id": "wired",
+      "label": "Wired AT (original firmware)",
+      "endpoints": ["console", "stdio", "socket"],
+      "adapter": "ot756.uart_interface:WiredATInterface",
+      "exclusive_group": "ot756-uart0",
+      "protocol": "at",
+      "activation_label": "Start the original wired service; input waits for native UART/parser initialization."
+    },
+    {
       "id": "uart0",
-      "label": "UART 0 (raw bytes; native AT service unverified)",
+      "label": "UART 0 (raw bytes)",
       "endpoints": [
         "console",
         "stdio",
         "socket"
       ],
       "adapter": "ot756.uart_interface:Uart0Interface",
+      "exclusive_group": "ot756-uart0",
       "protocol": "raw",
-      "activation_label": "Original firmware must enable this UART; no AT replies are supplied."
+      "activation_label": "Force UART enabled queues original wired initialization when needed; bytes and replies stay native."
     },
     {
       "id": "uart1",
-      "label": "UART 1 (raw bytes; native AT service unverified)",
+      "label": "UART 1 (raw bytes)",
       "endpoints": [
         "console",
         "stdio",
@@ -163,7 +173,7 @@
   },
   "model_settings": {
     "reference": "docs/devices/alcatel-ot756/README.md",
-    "policy": "Exact-image detection and model-owned virtual startup defaults; native Home, game title and scoped original-API number/SMS text entry observed. Browser character queuing has controlled native validation; actual URL input/render, custom editors, calls, message sending, gameplay/exit and full regression remain unaccepted."
+    "policy": "Exact-image detection and model-owned virtual startup defaults; native Home, practical first-level Gulo's Tale completion with authorized shortcuts, scoped original-API number/SMS/browser URL input, and no-SIM112 outgoing SOS/Hands-Free switching observed. Custom editors, message sending, unassisted game completion/clean exit, cellular connection and sound remain unaccepted. Native settings durability and lifecycle retain their separately documented acceptance scope."
   },
   "documentation": {
     "language": "docs/devices/alcatel-ot756/language-instructions.md",

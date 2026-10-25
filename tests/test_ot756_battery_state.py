@@ -38,7 +38,7 @@ def old_capture(m,path):
     manifest,blobs=capture(m,path)
     legacy_projection(m,manifest)
     old=state._before_battery_configuration(state.configuration(m))
-    assert old==state.configuration_variants(m)[-12]
+    assert old==state.configuration_variants(m)[:-1][-12]
     manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
     project_legacy_window(manifest['graph'])
     return manifest,blobs

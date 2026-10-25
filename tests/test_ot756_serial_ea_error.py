@@ -297,7 +297,8 @@ def test_expired_proof_cannot_admit_a_new_ea_even_when_previous_event_retired(ea
 
 def test_original_multi_query_startup_keeps_native_fallbacks_and_cleanup(firmware,tmp_path):
     """Original-reset LCD seed, followed by explicit manual E0/CF0 entry: not boot."""
-    machine=OT756Machine(firmware,OT756Profile(startup_latch=16,hold_startup_contact=True,
+    # This controlled fallback chain owns the legacy finite serial endpoints.
+    machine=OT756Machine(firmware,OT756Profile(virtual_full_battery=False, startup_latch=16,hold_startup_contact=True,
         counter_ticks_per_opportunity=32),output=tmp_path/'native-ea',fresh=True,stop_at='LCD_STARTUP_FRAME')
     assert machine.run(10000)=='LCD_STARTUP_FRAME'
     serial=machine.board.serial;before_tx=serial.transfer_count,serial.total_bytes

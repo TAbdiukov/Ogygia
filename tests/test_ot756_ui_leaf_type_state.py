@@ -37,6 +37,8 @@ PREVIOUS_CATALOG={
 @pytest.mark.parametrize('battery',(False,True))
 def test_all27_or16_complete_identities_are_exact_before_single_stateless_append(available,battery):
     m=configured(available,battery);variants=state.configuration_variants(m)
+    assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
+    variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     assert len(variants)==(18 if available else 29)
     assert sha256(_json(variants[:-2])).hexdigest()==PREVIOUS_CATALOG[available,battery]
     assert sha256(_json(variants[-2])).hexdigest()==PREVIOUS_CURRENT[available,battery]
@@ -51,7 +53,7 @@ def test_all27_or16_complete_identities_are_exact_before_single_stateless_append
 def old_identity(m,manifest):
     legacy_uart_projection(m,manifest)
     previous=state._before_ui_leaf_type_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[-2]
+    assert previous==state.configuration_variants(m)[:-1][-2]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 
