@@ -2,7 +2,9 @@
 
 The user designated https://github.com/TAbdiukov/w5200emu.git as the repository
 for all emulator changes. Its default branch is `main` and its remote is `origin`.
-Commit and push completed, validated work here unless the user directs otherwise.
+Commit and push small, coherent changes as they are finished and checked.
+Do not hold completed changes for a larger milestone or a full regression run.
+Use checks appropriate to the change and honor any user-directed test deferral.
 Preserve existing history; do not force-push or discard unrelated user changes.
 When a separate work branch is needed, use the `codex/` prefix.
 
