@@ -64,3 +64,27 @@ Review also found that replacement of `InterruptController._access` was not
 guarded. Correctness test passes do not justify enabling this unproven
 optimization. The source and patch are preserved under the ignored review
 directory's `deferred-irq-mask/` for a future investigation.
+
+## Playback measurement corrections
+
+`scripts/measure_ot715_vox_throughput.py --window` now exercises the actual
+`OT715Window`, ordinary event/presentation path and normal frame-dump setting.
+It requires realtime mode and rejects dummy/offscreen display backends. Headless
+and windowed results remain separately identified; a window capture is not
+inferred from headless throughput.
+
+Controlled comparisons now verify the complete LCD contract as well as CPU,
+memory, devices, clock/work accounting and PCM. Numeric LCD register keys retain
+their original ordering after JSON round trips, so an existing capture's hash
+is verified rather than silently redefined. An LCD mismatch fails comparison.
+
+Attribution uses cProfile without replacing MMIO methods. The old profiling
+wrappers could disable identity-guarded native observers, attributing cost to a
+different execution path. The tool retains an empty legacy `slow_mmio` field
+for schema readers and explicitly records `cprofile_original_callbacks`.
+Profiled reports remain attribution-only and cannot pass realtime validation.
+
+All **19 measurement-tool tests pass with zero skips**. A separate full Cow
+attribution run retains active native LCD/IRQ/snapshot paths and all 126 exact
+frames with natural EOF and no audio errors. It deliberately reports
+`validation_passed=false`; its timings do not establish realtime capacity.

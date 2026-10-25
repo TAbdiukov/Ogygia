@@ -1,4 +1,4 @@
-"""Quiet original-contact VOX throughput, exact-state and SDL continuity evidence.
+"""Original-contact VOX throughput, exact-state and SDL continuity evidence.
 
 Supply the external supported firmware and an original Sounds save state. A
 copied runtime may be selected for honest before/after runs; its actual source
@@ -14,6 +14,7 @@ import ctypes
 import hashlib
 import json
 import io
+import os
 from pathlib import Path
 import statistics
 import pstats
@@ -60,6 +61,9 @@ def fast_counters(machine):
     fragment = getattr(cache, '_fragment_transport', None)
     if fragment is not None:
         counts['mmio_cache.fragment_consumed'] = int(fragment[0].consumed)
+    gui = getattr(getattr(machine, 'display', None), '_gui_write_counter', None)
+    if gui is not None:
+        counts['gui_writes.native_writes'] = int(gui.accepted)
     return counts
 
 
@@ -75,6 +79,18 @@ def lcd_identity(machine):
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
+
+
+def lcd_contract_digest(value):
+    """Preserve the numeric-key snapshot ordering across JSON round trips."""
+    restored = dict(value)
+    if isinstance(value.get('bus'), dict):
+        bus = restored['bus'] = dict(value['bus'])
+        for field in ('registers', 'widths'):
+            if isinstance(bus.get(field), dict):
+                bus[field] = {int(key) if type(key) is str and key.isdecimal()
+                    and str(int(key)) == key else key: item for key, item in bus[field].items()}
+    return digest(canonical(restored))
 
 
 def runtime_identity(root):
@@ -225,6 +241,24 @@ class NativeCapture:
         return self.buffer.raw[:self.state.used]
 
 
+def open_window(machine, settings):
+    """Exercise the real product window, including normal capture defaults."""
+    from ot715.window import OT715Window
+    window = OT715Window(machine.display, machine.keypad, scale=machine.profile.scale,
+        sim=machine.sim_card, host_settings=settings)
+    try:
+        backend = window.pg.display.get_driver()
+        if backend in ('dummy', 'offscreen'):
+            raise RuntimeError('Window validation requires an actual display backend')
+        window.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
+        machine.display.dump_frames = True
+        return window, dict(type=type(window).__qualname__, backend=backend,
+            dump_frames=machine.display.dump_frames)
+    except BaseException:
+        window.close()
+        raise
+
+
 def capture(args):
     tool_identity = digest(Path(__file__).read_bytes())
     args.output, args.firmware, args.checkpoint = (p.resolve() for p in
@@ -234,6 +268,7 @@ def capture(args):
         if not (runtime/'scripts'/name).is_file():
             raise ValueError(f'Copied runtime lacks required original helper: {name}')
     sys.path[:0] = [str(runtime/'src'), str(runtime/'scripts')]
+    requested_video_driver = os.environ.get('SDL_VIDEODRIVER')
     from dataclasses import replace
     import validate_ot715_milestones as milestones
     from trace_ot715_ringtone_preview import selected_ringtone, route_capture
@@ -242,6 +277,10 @@ def capture(args):
     from ot715.profile import load_profile
     from ot715.state import dispose
     from phoneemu.savestates import load_state
+    # The original contact helper defaults to a dummy display. Window runs
+    # retain an explicit caller choice or let SDL select the actual desktop.
+    if args.window and requested_video_driver is None:
+        os.environ.pop('SDL_VIDEODRIVER', None)
     origins = {name: str(Path(module.__file__).resolve()) for name, module in sys.modules.items()
         if module is not None and getattr(module, '__file__', None)
         and (name.split('.')[0] in ('ot715','phoneemu') or name in
@@ -307,38 +346,23 @@ def capture(args):
     machine.configure_host(dict(run.settings,
         timing_mode='realtime' if args.mode == 'policy-equivalence' else args.mode))
     native = NativeCapture(audio, args.output, args.zig) if args.mode == 'realtime' else None
+    window, window_identity = open_window(machine, run.settings) if args.window else (None, None)
     raw_chunks, host_chunks, deliveries = [], [], []
     profiler = cProfile.Profile() if args.profile_attribution else None
     profile_started = False
-    profile_active = False
-    slow_mmio = Counter()
-    if profiler is not None:
-        device_read, device_write = machine.devices.read, machine.devices.write
-
-        def count_mmio(operation, address, width):
-            if profile_active:
-                pc, cpsr = machine.cpu.execution_position()
-                slow_mmio[operation, address, width, pc, cpsr & 0x3f] += 1
-
-        def observe_read(address, width):
-            count_mmio('read', address, width)
-            return device_read(address, width)
-
-        def observe_write(address, width, value):
-            count_mmio('write', address, width)
-            return device_write(address, width, value)
-
-        machine.devices.read, machine.devices.write = observe_read, observe_write
+    # Method identity is part of native MMIO admission. Wrapping read/write to
+    # count slow accesses would disable the paths being profiled, so retain the
+    # product's original callbacks and use cProfile alone for attribution.
     append, emit = audio.firmware_pcm_append, audio._emit
     counter_window = {}
     origin, process_origin = time.perf_counter(), time.process_time()
 
     def observe_append(pcm, sample_rate, **kwargs):
-        nonlocal profile_started, profile_active
+        nonlocal profile_started
         if kwargs['channel'] == 'ot715-vox':
             if profiler is not None and not profile_started:
                 profiler.enable()
-                profile_started = profile_active = True
+                profile_started = True
             raw_chunks.append(bytes(pcm))
             deliveries.append(dict(board=machine.time, wall=time.perf_counter()-origin,
                 process=time.process_time()-process_origin, frames=len(pcm)//2, sample_rate=sample_rate,
@@ -349,7 +373,6 @@ def capture(args):
             counter_window.setdefault('first', counts)
             counter_window['last'] = counts
         if profiler is not None and kwargs['channel'] == 'ot715-vox' and stream.eof:
-            profile_active = False
             profiler.disable()
         return result
 
@@ -373,22 +396,21 @@ def capture(args):
                     break
             elif stream.starts > initial_starts and stream.phase == 'idle' and stream.inflight is None and not audio._pcm_streams:
                 break
-            if machine.run(1) != 'budget_exhausted':
+            if machine.run(1, ui=window) != 'budget_exhausted':
                 raise RuntimeError('Firmware stopped during bounded playback')
         success = True
     except Exception as exc:
         error = str(exc)
+    finally:
+        if window is not None:
+            window.close()
     elapsed, process_elapsed = time.perf_counter()-origin, time.process_time()-process_origin
     if profiler is not None:
-        profile_active = False
         profiler.disable()
         profiler.dump_stats(str(args.output/'attribution.prof'))
         buffer = io.StringIO()
         for order in ('cumulative', 'tottime'):
             pstats.Stats(profiler, stream=buffer).sort_stats(order).print_stats(80)
-        buffer.write('\nSlow Python MMIO callbacks by operation/address/width/PC/mode:\n')
-        for (operation, address, width, pc, mode), count in slow_mmio.most_common(100):
-            buffer.write(f'{count:8d} {operation:5s} {address:#010x}/{width} PC={pc:#010x} CPSRmode={mode:#04x}\n')
         (args.output/'attribution.txt').write_text(buffer.getvalue())
     contract = dict(guest=milestones.guest_identity(machine), dsp=machine.dsp_mailbox.snapshot(),
         raw_pcm_sha256=digest(b''.join(raw_chunks)), raw_pcm_samples=sum(map(len, raw_chunks))//2,
@@ -422,6 +444,7 @@ def capture(args):
         trace_categories=args.trace,
         runtime_root=str(runtime), source=identity, source_unchanged=identity == runtime_identity(runtime),
         attribution_only=args.profile_attribution,
+        attribution_method='cprofile_original_callbacks' if profiler is not None else None,
         tool_sha256=tool_identity, tool_unchanged=tool_identity == digest(Path(__file__).read_bytes()),
         firmware_sha256=machine.firmware.sha256,
         checkpoint_sha256=digest(args.checkpoint.read_bytes()), native_helper=run.native_helper,
@@ -432,14 +455,14 @@ def capture(args):
         contract_sha256=digest(canonical(contract)), media=media, vox=stream.snapshot(), audio=audio.snapshot(),
         continuity=continuity(actual, host_chunks) if native else None,
         native_capture=native.identity if native else None,
-        slow_mmio=[dict(operation=key[0], address=key[1], width=key[2], pc=key[3],
-            cpsr_mode=key[4], count=count) for key,count in slow_mmio.most_common()],
+        window=window_identity,
+        slow_mmio=[],  # Retained for schema1 readers; no callback instrumentation.
         scope='Original physical contacts; no guest writes. Deterministic and policy-equivalence modes '
             'compare a fixed guest interval and may capture a media prefix. Policy-equivalence uses a '
             'controlled monotonic host-clock input, not wall-time capacity evidence. Realtime mode '
             'requires complete native playback, actual wall-clock throughput and exact SDL continuity.')
     report['lcd_contract'] = lcd_identity(machine)
-    report['lcd_contract_sha256'] = digest(canonical(report['lcd_contract']))
+    report['lcd_contract_sha256'] = lcd_contract_digest(report['lcd_contract'])
     report['trace_observer'] = dict(type=type(quiet).__qualname__,
         module=type(quiet).__module__, categories=args.trace,
         events=getattr(quiet, 'seq', None))
@@ -537,6 +560,8 @@ def main(argv=None):
     measure.add_argument('--timeout', type=float, default=180)
     measure.add_argument('--trace', metavar='CATEGORIES',
                          help='use the production tracer with these categories; omitted uses a quiet sink')
+    measure.add_argument('--window', action='store_true',
+        help='exercise the actual host window and normal frame dumps during realtime playback')
     measure.add_argument('--zig', type=Path)
     measure.add_argument('--profile-attribution', action='store_true',
         help='Profile only first-to-last native DATA output; timings are not performance validation')
@@ -555,10 +580,18 @@ def main(argv=None):
         if before.get('mode') not in ('deterministic','policy-equivalence') or any(before.get(k) != after.get(k) for k in ('mode','ringtone','checkpoint_sha256','firmware_sha256','measured_start_board','measured_end_board')):
             parser.error('Compare matching deterministic cases and guest intervals')
         result = compare_contracts(before['contract'], after['contract'])
+        if any('lcd_contract' in report for report in (before, after)):
+            if any('lcd_contract' not in report or report.get('lcd_contract_sha256') !=
+                   lcd_contract_digest(report['lcd_contract']) for report in (before, after)):
+                parser.error('Measurement LCD contract integrity differs')
+            result['lcd'] = compare_contracts(before['lcd_contract'], after['lcd_contract'])
+            result['equal'] = result['equal'] and result['lcd']['equal']
         print(json.dumps(result, indent=2))
         return int(not result['equal'])
     if args.phases <= 0 or args.timeout <= 0:
         parser.error('Budgets must be positive')
+    if args.window and args.mode != 'realtime':
+        parser.error('Window validation requires realtime mode')
     if args.mode == 'realtime' and (args.zig is None or not args.zig.is_file()):
         parser.error('Realtime capture requires an existing Zig compiler through --zig')
     return capture(args)
