@@ -223,3 +223,73 @@ Ignored closed evidence:
 
 Full regression is deferred for this milestone. See [host controls](host-window.md)
 and the preserved [normal shutdown scope](virtual-time.md) for related evidence.
+
+## Physical End-key normal shutdown, 2026-10-26
+
+**CONFIRMED — captured native physical route and retained host window:** the
+Home reached after the recorded Settings-to-Home transition accepts held End,
+then completes original normal shutdown. Native302 uses only public press,
+hold and release; original duration80 (decimal; `0x50`), unit3, becomes174frames
+and delivers1681.
+The later continuations add no contacts, native API calls, timer changes, CPU
+edits or time overrides. They retain the archived `legacy1024` frame grid with
+quantum1000 and32 counter ticks per opportunity.
+This establishes that captured route, rather than every possible starting state.
+
+The preserved failures distinguish host barriers and missing input support from
+lost firmware messages. Native302 meets the existing active-GIF save barrier;
+306 records the same optional checkpoint as `SKIP_BUSY` and lets GIF work finish.
+310 proves both timer packets0E02/0C25 remain owned by GUI0062 while a native
+filesystem task advances. In312 their actual receives occur at10284/10313;
+cleanup returns, flags reach7, generic2/specified3 run, and original `E12260(1)`
+is entered at14461. No conclusion relies on the already-set5691 byte or the
+unknown meaning of032CC680.
+
+312 then stops at a real public mode0 timestamp request from SDK task1CBC,
+event91/tag0148. The [public logger input](error-log-timestamp.md) now admits
+that original no-payload ABI with initialized task/profile, sparse frame,
+original caller, clock and ring ownership checks. Focused132 passes147 selected
+cases, including34 new mode0 cases. Runtime316 is exactly that tested code;
+its CLI fingerprint is `df1c04fab34913fb19039b777d8e883799069deb9d5f2f05be063828d96133b3`.
+The later133 repair concerns a separate mixed finite-stack archive handoff;
+it is not included in316 and does not change this actual SDK-stack path.
+
+316 resumes healthy312 checkpoint14000, before the request. Original `E12260`
+therefore executes naturally again at316 opportunity461; this is the same
+physical-gesture lineage, not a second gesture or a host API replay. Its real
+SDK timestamp pair and native ring stores retire. Native priorities reach50,
+the storage queue falls35→20, and original bounded volume scans advance.
+322 continues that saved native work until the queue is empty. `B36672` returns0
+with busy byte0 at322 opportunity12504; native NOR is ARRAY with no pending
+operation. Normal `B39D7C` follows at12616. Original halfword stores at`B4279A`
+and`B427AE` issue prepare16 at12704 and off1 at12705. The result is native
+`POWER_OFF`, exit0, no errors, with prepared readiness observed. All16 committed
+NOR sectors equal the durable file; completed NOR operations reach28,975.
+Historical channel PIN7 and current stored PIN3 remain separate.
+
+The closed322 audit verifies nine containers,483 saved blobs, complete saved
+CPU/work metadata and all1006 immutable runtime files. Three new real SDL-window
+checks (dummy display/audio drivers) load this physical-off archive: wait/close, public F4 load and Phone-menu
+Reset. The old off phone retains CPU, device time, UART, NOR, sound, interrupts,
+configuration, counters and all six persisted memory extents. Waiting and loading
+poll no serial endpoint; Reset polls only the fresh replacement. Queued NUL/FF/AT
+bytes remain undelivered. The window stays open with **Phone is off — Reset to
+restart**, retains the last native GRAM image, and accepts those controls.
+Each normal user close exits0 without an error. No black/blank LCD is supplied
+by the host. No fresh-boot or full-regression result is added by these checks.
+
+Ignored closed proofs:
+
+- `hle-investigation/native312-semantic-audit/closed-physical-admission-logger-blocker-proof.json`,
+  SHA-256 `125f091153e229aeacbb526f27427938b38eee6c8cdea54e7c9b9c3abc355509`.
+- `hle-investigation/native316-semantic-audit/closed-physical-native-cleanup-progress-proof.json`,
+  SHA-256 `2f83f34f73846216b3d46fdc5f1df20258d8a31723508b0419da5d7eec78dcd4`.
+- `hle-investigation/native322-semantic-audit/closed-full-physical-native-power-off-proof.json`,
+  SHA-256 `b22cd6c799ddf90bbc67e4e881a3d919ed99bc21b2c6b25fc8b7a87d7b61589e`.
+- `native322-host-retention-check/report.json`,
+  SHA-256 `22113da5c5e9b3d2271eda501f459294714940ce998d0b97f4c425a9d14bb243`.
+
+These paths are under `artifacts/devices/alcatel-ot756/`. Historical270/272 and
+302/312 stopping points remain preserved. Physical electrical timing, other
+starting-state shutdown routes and exhaustive lifecycle coverage remain outside
+this acceptance.

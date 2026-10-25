@@ -1,10 +1,92 @@
 # Native public-logger timestamp
 
 Current coverage supplies the opted-in frame clock to the original no-payload
-mode80 public logger on declared native tasks and the separately proved root
-Source1 caller. Native instructions retain allocation, primary/ring stores,
+mode0 ring logger and mode80 paired logger on initialized native tasks, plus the
+separately proved root Source1 caller. Native instructions retain allocation, primary/ring stores,
 markers, gates and error handling. Physical counter rate/phase remain
 **UNKNOWN**; the input is **virtual policy**.
+
+## Ordinary public mode0 and shared-stack archives, 26 October
+
+Physical312 reached the original shutdown request, then stopped at the SDK's
+ordinary logging input: `B72062`, LR `B5CFB5`, SP `0315BE7C`, TCB `1CBC`,
+event `91`, tag `0148`. The public logger owner previously claimed mode80;
+this ring-only mode0 call fell through to the separate finite task1002 owner.
+The failed final CPU was not resumed. Native316 starts from healthy
+`312/progress-14000`, before the original physical request executes again.
+
+**CONFIRMED — binary instructions / controlled routine fixture:** `E72A84` supplies group `0A`
+and code `08` to `F22070`. That wrapper builds tag `(0A << 5) | 08 = 0148`
+and event `91`, then calls the original `EA607C` Thumb-to-ARM veneer and
+`B5CD70`. The latter zeroes both payload arguments before `B5CC04/CF04`.
+Its saved direct return is at stack `+3C`; the packed `B7EB14` form instead
+retains `B7EB2F` there and its original caller at `+44`. Admission decodes
+the original BL to these known public API forms, rather than enumerating
+particular caller PCs, tasks or events. A tag with bit15 clear is not itself
+a fatal-error declaration; subsequent firmware decisions still execute.
+
+Both forms retain exact image/live-code, Thumb/SVC, gate, transaction and
+no-payload checks. The current TCB, R10, ordinary stack extent, immutable
+profile and native task attachment must agree. The selected ring record must
+already contain the native event/tag. A mode0 sample does not require or create
+a primary record or marker. HIGH/LOW use the same coherent sampled frame input;
+native instructions retain every timestamp store, ring index/count update,
+gate release and return.
+
+Mode0 packets/retired rows carry an explicit `public_mode=0` discriminator.
+The component's four fields, history capacity, configuration and legacy policy
+identity are unchanged. Old mode80 and IRQ receipts retain their exact grammar
+and primary/ring obligations. Retired validation reads scalar chronology and
+immutable caller code, not expired task frames or log records.
+
+A task can reuse the finite task1002 stack address for a public call and later
+execute its original finite caller. Dispatch and archive validation use the
+same current finite ancestry, not the last retired SP alone. Handoff applies
+only with no public pending latch, the ring return and a mode0 tag; the original
+typed task1002 owner remains responsible for its HIGH/LOW/post-LOW proof.
+An unlatched primary LOW cannot use that handoff. No old history is rewritten.
+
+Focused132 passed **147/0FAIL/0ERROR/0SKIP**, including34 new public mode0
+cases and113 retained cases. The shared-stack archive follow-up added three
+checks; focused133 passed **150/0/0/0**, including37 new cases and the same113
+retained cases. These are overlapping selections, not297 distinct passes.
+The original SDK/simple and packed BLs, native ring publication, both time
+grids, actual LOW/post-LOW replacement and mixed-owner validation execute in
+declared fixtures. They stop at `B5CC0E`, after the `B5CF04` body returns and
+before the separate wrapper policy lookup; they do not claim the whole public
+wrapper has returned or a physical shutdown has completed.
+
+The isolated133 tree is based on `217b1ec` with only the two logger source/test
+overlays and matching native DLL `09c90721…`. Its source/test/build fingerprint
+is `e50b3bb2c742b37b11d52b323a6c26424893c9ac6b8ac9922b96656c3191da37`.
+Tested LF logger source SHA-256 is
+`00216cc1fbbb4ed152958a93cce7a744337defd126edb5c020f6437521592849`;
+the raw working-copy form normalizes to that source with identical AST positions.
+Report hashes are:
+
+- 132: `5b9fcf2402fa723aa4ef52637ac3cda006355b724e2f86b0c1c6646ab88b287c`.
+- 133: `f02a60f712e2cac4b33374be6924a265b07b277368fa98b2d12bc0646f27537c`.
+
+They remain under `artifacts/shared/ot756-port/` as
+`focused-132-public-mode0-logger-20261026.json` and the corresponding133 report.
+The [37 new fixtures](../../../tests/test_ot756_error_log_mode0.py) and retained
+owners can be repeated with the validated external image:
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_ot756_error_log_mode0.py tests/test_ot756_error_log_timestamp.py tests/test_ot756_error_log_native_abi.py tests/test_ot756_error_log_irq.py tests/test_ot756_log_timestamp.py
+```
+
+**CONFIRMED — native316 input retirement:** the physical-shutdown lineage
+retires a real mode0 pair at frame9986 and writes the matching native ring
+record at `50A4`, event91/tag0148. It then continues original filesystem/NOR
+work. That runtime contains the exact132-tested logger; the later133 change
+concerns only the separate finite-stack archive collision. The316 proof is
+`hle-investigation/native316-semantic-audit/closed-physical-native-cleanup-progress-proof.json`,
+SHA-256 `2f83f34f73846216b3d46fdc5f1df20258d8a31723508b0419da5d7eec78dcd4`.
+It distinguishes timestamp retirement from a standalone whole-wrapper return.
+Final power-off and durable storage evidence belong to the
+[physical shutdown record](runtime-errors-and-power.md). Full regression remains deferred.
 
 ## Source1 caller and corrected-clock continuation
 
@@ -55,7 +137,7 @@ Native049/050 below confirm task1007 primary/ring publication followed by their
 separate timeout/error path. Their absence of Home/LCD/SIM evidence describes
 those historical runs, rather than later accepted Home or input milestones.
 
-## Public logger ABI and bounded state
+## Mode80 public logger ABI and bounded state
 
 **CONFIRMED — binary / controlled original instructions / restored native049:**
 B7EB14 calls B5CD70, which zeroes both payload arguments before B5CC04/CF04.

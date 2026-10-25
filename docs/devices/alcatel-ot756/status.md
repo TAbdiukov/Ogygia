@@ -94,9 +94,10 @@ the original native file reader confirms all three recovered files byte for byte
 Physical chip timbres, sound-menu and Java-player start routing remain unaccepted.
 Optical IrDA remains unsupported.
 [Native off and visible-error contracts](runtime-errors-and-power.md) preserve
-the host window. Full normal shutdown now drains native storage and completes
-cleanup before guest power-off; queued off-state serial bytes remain undelivered.
-Physical key admission is recorded separately.
+the host window. The captured Home→held-End route reaches the original normal
+request, drains native storage and completes cleanup before guest power-off.
+Its off-state archive passes SDL-window wait/load/Reset/close checks; queued
+serial bytes remain undelivered. Other starting states remain unverified.
 
 The latest [completed full gate](validation-2026-10-24.md) remains
 **15,797 PASS / 58 FAIL / 34 SKIP / 0 ERROR**. All58 failing cases are closed
@@ -106,7 +107,7 @@ Another full regression is deferred at the user's request.
 The [2026-10-26 validation](validation-2026-10-26.md) records the isolated320-case
 combined pass and71-case final audio-guard pass, their overlapping scopes and
 exact code/build fingerprints. It also preserves the corrected-clock reset
-boundary and the separate physical-shutdown limit.
+boundary and the exact captured physical-shutdown scope.
 
 ## Historical progress
 

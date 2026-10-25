@@ -79,9 +79,11 @@ files; earlier contiguous WAV carves crossed unrelated filesystem records.
 [Stopped phones and visible errors](runtime-errors-and-power.md) preserve the
 window after native power-off or an execution error. Error notices remain
 visible, and Reset/load controls remain available. The original normal shutdown
-producer, storage flush and complete cleanup reach guest power-off. Loaded-off
-windows preserve queued serial bytes without polling the endpoints. Physical
-key admission has its own recorded scope.
+producer, storage flush and complete cleanup reach guest power-off. The captured
+Home→held-End route also completes that original shutdown without an API shortcut.
+Its physical-off archive passes SDL-window wait, load, Reset and close checks;
+queued off-state serial bytes remain undelivered. Other starting states retain
+their documented limits.
 
 Earlier native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
@@ -151,7 +153,7 @@ model's serial services; endpoints start Off.
 | Storage | Native language writes/queue retirement, separate NOR-only cold restart and English Home | Other settings/records retain their own evidence limits |
 | Serial | Two raw UARTs, native receive/transmit IRQ paths and host endpoints | See current [UART/AT activation](uart.md) scope |
 | Infrared/calls | Native activation, shortened timeout/disable and normal re-enable; no-SIM112 outgoing SOS and Hands-Free switch | Optical transfer, cellular connection and speech audio |
-| Lifecycle | Version-2 state, active saved continuations, reset retaining completed NOR; full native normal shutdown retains the window, errors remain visible and off-state serial input stays paused | Physical key admission and exhaustive windowed lifecycle retain their recorded scopes; active GIF continuations refuse snapshots safely |
+| Lifecycle | Version-2 state, active saved continuations, reset retaining completed NOR; captured held-End and full native normal shutdown retain the window, errors remain visible and off-state serial input stays paused | Other shutdown starting states and exhaustive windowed lifecycle retain their recorded scopes; active GIF continuations refuse snapshots safely |
 | Audio | Original channel commands/upload/IRQ completion, direct MIDI/WAVE auditions, real mid-track cancellation/replacement, volume/mute and state support | Generic voices, bounded codecs/durations, phone sound-menu and Java-player join |
 
 Storage is `ot756.nv` under the selected output directory. Use `--nvram` to

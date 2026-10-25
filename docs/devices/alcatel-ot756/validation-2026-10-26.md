@@ -56,12 +56,12 @@ boundaries. Accepted/rejected loads preserve the correct output owner; failed
 storage import restores mute/volume lazily without executing guest work or
 opening playback. Backend cleanup errors cannot hide the original error.
 
-Physical long-Deny runs262/272 deliver the original174-frame key timer and
+Historical physical long-Deny runs262/272 deliver the original174-frame key timer and
 native long-key message, but do not reach power-off within their10000-opportunity
 budgets. The no-input270 continuation adds6000 opportunities without a power
-request. Native media/filesystem cleanup remains unresolved. These are clean
-**BUDGET_EXHAUSTED** results, not shutdown passes. Normal off-endpoint support
-does not establish complete physical shutdown from Home or Settings. Exact
+request. Native media/filesystem cleanup remained unresolved in those runs. These are clean
+**BUDGET_EXHAUSTED** results, not shutdown passes. Those historical results
+did not establish physical shutdown from Home or Settings. Exact
 contexts and proofs are in [stopped phones and errors](runtime-errors-and-power.md).
 
 ## Sound and performance
@@ -220,3 +220,95 @@ Captured pytest commands additionally select separate JUnit output files. The
 extractor requires a new directory and never overwrites the bad raw exports.
 Full regression remains **DEFERRED**. No replacement wheel/debug/release builds
 or ordinary sound-menu/Java-player acceptance are claimed by this follow-up.
+
+## Ordinary SDK mode0 logger and archive ownership
+
+Physical312 later reached the original shutdown producer and stopped at the
+SDK's ordinary no-payload logger: event91/tag0148, TCB1CBC, SP0315BE7C,
+PC03B72062 and LR03B5CFB5. This mode0 ring call had fallen through to the
+separate finite task1002 counter owner. The failing final CPU is preserved;
+native316 instead restores healthy312 progress14000, before that request.
+The [public logger contract](error-log-timestamp.md) now admits initialized
+clients of the original no-payload public APIs using exact task/profile/R10,
+stack, original BL/frame, gate, transaction, ring and clock-latch proofs.
+It supplies only HIGH/LOW input; original instructions retain logging and all
+following decisions. Mode80 and root-IRQ pairing stay strict. The four component
+fields, configuration identity and time-grid default are unchanged;
+the marked new dictionary grammar does not rewrite historical receipts.
+
+The finite task1002 owner remains authoritative for its actual saved caller
+ancestry. A later finite LOW/post-LOW at the same numeric SP as a retired public
+call is not mistaken for public ownership. Delegation requires no public pending
+latch, the ring return and a mode0 tag. An unlatched primary LOW still rejects.
+
+| Selection | Actual result | Scope |
+| --- | --- | --- |
+| 132 |147 PASS /0 FAIL /0 ERROR /0 SKIP |34 new mode0 cases and113 retained mode80/IRQ/task1002/ABI cases |
+| 133 |150 PASS /0 FAIL /0 ERROR /0 SKIP |The same roster plus three mixed-owner/archive regressions;37 new cases total |
+
+These overlapping runs are not297 distinct checks. Each used a fresh isolated
+checkout of `217b1ec` with only the logger source and new fixture overlaid, plus
+matching shared native DLL
+`09c9072133c811880cf77b8239d917430fff618e5a6c260a507b39978faf8b38`.
+The final133 source/test/build input fingerprint is
+`e50b3bb2c742b37b11d52b323a6c26424893c9ac6b8ac9922b96656c3191da37`.
+Its tested LF source is
+`00216cc1fbbb4ed152958a93cce7a744337defd126edb5c020f6437521592849`;
+the raw working-copy form has identical AST positions after normalization.
+Both trees and native caches remained unchanged during their runs.
+
+Reports are under `artifacts/shared/ot756-port/`:
+
+- `focused-132-public-mode0-logger-20261026.json`, SHA-256 `5b9fcf2402fa723aa4ef52637ac3cda006355b724e2f86b0c1c6646ab88b287c`.
+- `focused-133-public-mode0-logger-20261026.json`, SHA-256 `f02a60f712e2cac4b33374be6924a265b07b277368fa98b2d12bc0646f27537c`.
+
+```powershell
+$env:OT756_FIRMWARE='C:/external-firmware/ot756-full.bin'
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_ot756_error_log_mode0.py tests/test_ot756_error_log_timestamp.py tests/test_ot756_error_log_native_abi.py tests/test_ot756_error_log_irq.py tests/test_ot756_log_timestamp.py
+```
+
+The controlled fixtures execute the original logger body through its return at
+B5CC0E, before the outer policy lookup; they do not claim complete wrapper or
+physical shutdown return. Native316 independently retires the real SDK mode0
+sample at frame9986 and publishes matching native ring bytes before continuing
+filesystem/storage cleanup. It uses the exact132-tested runtime; the later133
+change affects the separate finite-stack archive case. Its closed proof is
+`hle-investigation/native316-semantic-audit/closed-physical-native-cleanup-progress-proof.json`,
+SHA-256 `2f83f34f73846216b3d46fdc5f1df20258d8a31723508b0419da5d7eec78dcd4`.
+Final physical-off/durability evidence remains separately recorded in
+[power and retained windows](runtime-errors-and-power.md). Full regression and
+new package builds remain **DEFERRED**.
+
+## Physical long-Deny shutdown and retained off window
+
+**CONFIRMED — native physical-input lineage:** continuation322 reaches actual
+`POWER_OFF` at opportunity12705, with no execution/finalization errors. The
+original flush returns status0/busy0 at12504; normal shutdown enters `B39D7C`
+with reason70 at12616 and executes prepare16 at `B4279A`, then off1 at
+`B427AE`. The storage queue is empty, NOR is in ARRAY mode with no pending
+operation, and all16 durable sectors match the final archive. NOR has28975
+completed operations. The initiating End/Deny contact, native long-key message
+and original `E12260` admission belong to the sealed preceding physical run;
+no borrowed API, contact, timer shortening, clock change or event replay is
+introduced in322. This closes that specific Home-derived physical shutdown
+route, rather than every menu/call lifecycle.
+
+This run uses immutable runtime316, the exact132-tested public logger. The
+later133 follow-up changes only ownership validation for the separate finite
+stack-address case. The closed native report has SHA-256
+`db17ee1008099dbf561396ff8be59fd1af0dd48035d820dce5cce5c373e001df`.
+The complete archive/CPU/work/runtime/durable-storage proof is
+`hle-investigation/native322-semantic-audit/closed-full-physical-native-power-off-proof.json`,
+SHA-256 `b22cd6c799ddf90bbc67e4e881a3d919ed99bc21b2c6b25fc8b7a87d7b61589e`.
+
+Three real SDL window checks with dummy video/audio drivers load the actual off
+archive: wait then close, public F4 load, and Phone-menu Reset all pass. The old
+off phone's CPU, ordinary memory, configuration, device time, serial state and
+flash remain unchanged; queued serial bytes are not consumed and endpoint
+polls remain zero. The window stays open with off-state controls available.
+Reset may start a fresh original guest; these checks do not claim a new Home
+boot. Their report SHA-256 is
+`22113da5c5e9b3d2271eda501f459294714940ce998d0b97f4c425a9d14bb243`.
+See [physical shutdown and host evidence](runtime-errors-and-power.md) for the
+exact source lineage and bounded host actions. These checks are additional
+scope-specific evidence; full regression and new packages remain **DEFERRED**.

@@ -6,8 +6,9 @@ its own LCD projection, physical key bindings and device services. Native
 local SIM and [NOR persistence](settings-evidence.md) have separate execution
 evidence. Host-only layout checks and historical regression results remain
 in [keypad regression](keypad-regression.md); they are not substituted for
-native input proof. Exhaustive windowed reset/load and ordinary power-key
-shutdown retain their documented limits.
+native input proof. The captured Home→held-End shutdown and its retained off-state
+window are now confirmed; other starting states and exhaustive lifecycle coverage
+retain their documented limits.
 
 ## Layout and controls
 
@@ -94,8 +95,10 @@ All codes here are hexadecimal. Runtime lookup in the hash-checked native
 Every one of its 24 real contacts is wired. Native scanning, messages, debounce,
 repeat, client translation, call handling and UI routing remain guest-owned.
 The original polling-only endpoint asserted no source 2 IRQ and rejected its
-unimplemented status/acknowledgement register. Clicks therefore do not yet
-establish normal native menu admission, call service or power-key shutdown.
+unimplemented status/acknowledgement register. That historical endpoint did not
+establish native menu, call or shutdown admission. Later native menu and captured
+End-key shutdown evidence use the current IRQ endpoint, without establishing
+physical electrical wiring.
 
 ## Launch and lifecycle
 
@@ -122,7 +125,11 @@ interface errors remain visible as persistent notices while Reset/state/close
 controls stay available. Original flagged firmware error-log requests also
 produce advisory notices without replacing native error handling. See
 [stopped phones and visible errors](runtime-errors-and-power.md) for the exact
-contracts, controlled native-power evidence and focused validation scope.
+contracts, controlled and captured physical native-power evidence, and focused
+validation scope. The physical-off archive passes SDL-window wait/close, F4 load and
+Phone-menu Reset: the window stays open with **Phone is off — Reset to restart**,
+and the old phone has no CPU/time or queued serial-byte progress while paused.
+Reset starts a fresh guest. The last native GRAM image is retained.
 
 Reset uses the model's replacement constructor and retains committed NOR.
 The shared **Phone** menu also provides **Import NVRAM…**, **Export NVRAM…**
