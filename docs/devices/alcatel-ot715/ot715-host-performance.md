@@ -1,5 +1,9 @@
 # OT-715 instruction observer throughput
 
+The [October 26 CPython/PyPy comparison](ot715-cpython-pypy-startup.md) measures
+fresh headless startup on a fixed backend snapshot with current work defaults.
+It is separate from the earlier instruction-observer experiments below.
+
 The current bounded elapsed policy, compatibility work allowance and live-tone
 fix are measured in [ringtone pacing](ot715-ringtone-pacing.md). The October 5
 figures below describe an earlier policy and must not be treated as current

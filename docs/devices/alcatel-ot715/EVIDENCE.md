@@ -149,6 +149,7 @@ These pages preserve dated boot/runtime measurements, primary firmware/manufactu
 - [W5200 regression evidence during OT-715 bring-up](ot715-bringup-regression.md).
 - [OT-715 clock calibration: measured ratio and physical limits](ot715-clock-calibration-evidence.md).
 - [OT-715 instruction observer throughput](ot715-host-performance.md).
+- [CPython/PyPy headless startup comparison, 26 October 2026](ot715-cpython-pypy-startup.md).
 - [IAL harmonic-family approximation](ot715-ial-waveform.md).
 - [Original OT-715 boot with a local SIM](ot715-interactive-boot.md).
 - [OT715 implicit melodic instrument selection](ot715-melodic-reset-selection.md).
