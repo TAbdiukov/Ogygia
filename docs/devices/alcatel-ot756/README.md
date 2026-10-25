@@ -76,6 +76,10 @@ Java-player start routes remain separate acceptance requirements. The
 [sound-file inspection tool](sound-resource-boundaries.md) reconstructs logical
 files; earlier contiguous WAV carves crossed unrelated filesystem records.
 
+[Custom MIDI playback](host-midi.md) uses `--headless --play-midi FILE` to play
+an external `.mid`/`.midi` and render `audio.wav`. Add `--mute` for capture only.
+This explicit host-engine mode does not boot the phone or open its storage.
+
 [Stopped phones and visible errors](runtime-errors-and-power.md) preserve the
 window after native power-off or an execution error. Error notices remain
 visible, and Reset/load controls remain available. The original normal shutdown

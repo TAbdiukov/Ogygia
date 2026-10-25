@@ -349,3 +349,8 @@ The separate [offline ringtone anthology](ringtone-anthology.md) resolves all
 78 library entries to complete files and exports chaptered, lossless PCM.
 It reuses emulator MIDI/WAVE rendering and labels external AMR/MP3 decoding;
 its larger offline score limits do not change live phone codec policies.
+
+For a custom file, [headless host MIDI playback](host-midi.md) uses
+`--headless --play-midi FILE` to play through OT756 voices and capture
+`audio.wav`; `--mute` retains capture without audible output. This explicit
+host-engine mode constructs no guest CPU and supplies no native player receipt.

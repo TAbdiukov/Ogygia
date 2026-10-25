@@ -100,6 +100,16 @@ All three devices accept `--mute` and `--volume 0.5`; unmuted headless runs capt
 supported decoded/synthesized sound as `audio.wav`. OT-756's supported formats
 and current native-audition limits are listed in its [sound guide](docs/devices/alcatel-ot756/sound.md).
 
+OT-756 can also play an external `.mid`/`.midi` and render `audio.wav` without
+booting the phone. Use a new output directory; add `--mute` for WAV rendering only:
+
+```powershell
+.\.venv\Scripts\python.exe run.py C:\firmware\ot756.bin --headless --play-midi C:\music\song.mid --output artifacts\custom-midi
+```
+
+This uses the emulator's OT-756 sound engine and host audio output. See
+[custom MIDI playback and rendering](docs/devices/alcatel-ot756/host-midi.md).
+
 Normal resets retain phone storage. `--fresh-nvram` starts LG storage erased or
 restores Alcatel storage to the supplied image baseline. `--read-only-nvram` prevents
 state-file changes; on both Alcatel models it also rejects guest flash program/erase operations,

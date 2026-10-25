@@ -19,6 +19,8 @@ def build_parser():
     parser.add_argument('firmware', nargs='?')
     parser.add_argument('--profile', choices=['alcatel-ot756'], default='alcatel-ot756')
     parser.add_argument('--headless', action='store_true')
+    parser.add_argument('--play-midi', metavar='FILE',
+                        help='With --headless, play external MIDI using OT756 voices and capture audio.wav; no guest boot')
     parser.add_argument('--config', help='JSON overrides for the OT756 virtual startup profile')
     parser.add_argument('--host-config')
     parser.add_argument('--host-set', action='append', default=[])
@@ -126,6 +128,10 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
     observer_close_attempted = False
     status, result = 1, 'initialization failed'
     try:
+        if args.play_midi is not None:
+            from .host_media import play_midi
+            return play_midi(args, observer_factory=observer_factory,
+                             diagnostic_profile=diagnostic_profile)
         if type(diagnostic_profile) is not bool:
             raise ValueError('OT756 diagnostic_profile must be boolean')
         requests = at_requests(args, 'alcatel-ot756', headless=args.headless)
