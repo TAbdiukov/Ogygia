@@ -176,6 +176,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                                                             protected_inputs=(*protected_inputs, path))
                         else:
                             replacement = machine.reset(**reset_options)
+                        from .boot_progress import rebind
+                        rebind(machine, replacement)
                         machine = replacement
                         adopted = True
                         states.machine = machine
@@ -194,6 +196,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         # A failed load leaves the old machine and keys intact.
                         previous = machine
                         machine = states.load()
+                        from .boot_progress import rebind
+                        rebind(previous, machine)
                         adopted = True
                         paused = None
                         used = 0

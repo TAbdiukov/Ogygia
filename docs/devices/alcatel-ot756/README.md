@@ -1,5 +1,9 @@
 # Alcatel OT-756
 
+Ordinary launches include [console boot progress](console-progress.md): actual
+5,000-quanta steps through 100,000 and one-shot native camera/Home stage notices.
+These convenience hooks inspect no display and do not establish visual output.
+
 ## Status and scope
 
 The supported original image can be launched directly, without a model flag

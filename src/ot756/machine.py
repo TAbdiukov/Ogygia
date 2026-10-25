@@ -336,6 +336,8 @@ class OT756Machine(CoreMachine):
             stop_host(self)
             return 'POWER_OFF'
         self.board.sound.service_host()  # Resume presentation only on normal execution, never state load.
+        from .boot_progress import reporter
+        progress = reporter(self)
         for _ in range(max_quanta):
             self.pending = None
             self.requested_instructions += quantum
@@ -371,6 +373,7 @@ class OT756Machine(CoreMachine):
             self.board.startup_sample.advance(device_ticks)
             self.board.card_channel_transport.advance(
                 self.board.timers.elapsed_ticks,self.board.timers.epochs)
+            if progress is not None: progress.after_epoch()
             if self.pending:
                 kind, value = self.pending
                 self.pending = None

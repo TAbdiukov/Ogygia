@@ -180,6 +180,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             stop_at=args.stop_at, sim_inserted=args.sim,
             audio_config={'enabled': not args.mute, 'playback': not args.headless,
                           **({'volume': args.volume} if args.volume is not None else {})})
+        if observer_factory is None and not diagnostic_profile:
+            from .boot_progress import attach
+            attach(machine)
         interfaces = ATInterfaceManager(machine, settings)
         if observer_factory is not None:
             observer = observer_factory(machine)
@@ -315,6 +318,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         print('[emulator] ' + str(error), flush=True)
         return 1
     finally:
+        if machine is not None:
+            from .boot_progress import detach
+            detach(machine)
         if observer is not None and not observer_close_attempted:
             try:
                 observer.close()

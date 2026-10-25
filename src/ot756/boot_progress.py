@@ -1,0 +1,187 @@
+"""Optional console notices from passive native observations; no saved state."""
+from hashlib import sha256
+from weakref import WeakKeyDictionary,ref
+
+from unicorn import UC_HOOK_CODE
+
+CAMERA=0x03B5FC16
+ENTRY,RETURN,TARGET=0x03D91C30,0x03DF4350,0x03D91C31
+CODE=((ENTRY,0xA8,'9f6a4f60e1484dcf2b4eef0024738d2663a04b486b3fb0de37426ae6da3075f2'),
+      (0x03DF433C,0x16,'7ea47e2d61705d8008b47345f3e49bec65e96b77761758fe82161ca1e995d5cb'),
+      (CAMERA,0x6A,'c0d315a74559dc361f46308928eb8d57ee0adb95b6cccd564b6d7718510d890c'))
+_REPORTERS=WeakKeyDictionary()
+
+
+def _get(machine):
+    try:return _REPORTERS.get(machine)
+    except TypeError:return None
+
+
+def _ram(m,address,size):
+    from phoneemu.memory import AddressSpace,MemoryRegion
+    if (type(address)is not int or type(size)is not int or not 0<size<=256
+            or type(m.memory)is not AddressSpace
+            or getattr(m.memory.read,'__func__',None)is not AddressSpace.read
+            or not any(a<=address<address+size<=b for a,b in
+                       ((0x1000,0x60000),(0x03000000,0x033CEBB8)))
+            or sum(type(r)is MemoryRegion and r.base<=address<address+size<=r.base+r.size
+                   and 'r'in r.permissions and 'w'in r.permissions for r in m.memory.descriptors)!=1):
+        raise ValueError('Progress observation is outside ordinary owned RAM')
+    return m.memory.read(address,size)
+
+
+def _word(m,address,size=4):return int.from_bytes(_ram(m,address,size),'little')
+
+
+def _owner(m):
+    capacity,count,current=(_word(m,p,1)for p in(0x032A6959,0x032A695A,0x032A695B))
+    if capacity!=12 or not 0<count<=12:raise ValueError('Native roots not initialized')
+    resident=list(_ram(m,0x032A694D,count))
+    if len(set(resident))!=count or any(i>=12 for i in resident)or current not in resident:
+        raise ValueError('Native root membership unavailable')
+    raw=_ram(m,0x032A680C+24*current,24)
+    words=[int.from_bytes(raw[i:i+4],'little')for i in range(0,24,4)]
+    for pointer in words[1:]:
+        if pointer&3:raise ValueError('Unaligned native root')
+        _ram(m,pointer,8)
+    bindings=[_word(m,p)for p in(0x032A695C,0x032A6960,0x032A6964,0x032A6968)]
+    if bindings!=[words[4],words[5],words[3],words[2]]:
+        raise ValueError('Native root bindings unavailable')
+    return current,words
+
+
+class BootProgress:
+    def __init__(self,machine,emit):
+        self.machine=ref(machine);self.emit=emit;self.hooks={}
+        self.camera=False;self.home=False;self.entry=None;self.returned=None;self.camera_pending=False
+        self.last_step=machine.quanta//5000;self.next_owner_check=0
+        self.failed=None;self.closed=False
+
+    def _notice(self,message):
+        try:self.emit(message)
+        except Exception:self.close()
+
+    def _code(self,m):
+        from .firmware import IMAGE_SHA256
+        if m.firmware.sha256!=IMAGE_SHA256 or type(m.firmware.data)is not bytes:
+            raise ValueError('Progress requires the supported immutable firmware')
+        for address,size,digest in CODE:
+            raw=m.firmware.data[address-0x03000000:address-0x03000000+size]
+            if sha256(raw).hexdigest()!=digest or m.memory.read(address,size)!=raw:
+                raise ValueError('Original startup-stage code differs')
+
+    def install(self):
+        m=self.machine();self._code(m)
+        try:
+            for pc in(CAMERA,ENTRY,RETURN):
+                self.hooks[pc]=m.uc.hook_add(UC_HOOK_CODE,self._capture,begin=pc,end=pc)
+        except Exception:
+            self.close();raise
+
+    def _capture(self,uc,pc,width,data):
+        m=self.machine()
+        if m is None or self.closed or self.failed is not None:return
+        try:
+            if pc==CAMERA and(self.camera or self.camera_pending):return
+            if pc in(ENTRY,RETURN)and self.home:return
+            if pc==RETURN and self.entry is None:return
+            if width!=2 or m.cpu.reg(15)!=pc or m.cpu.cpsr&0x3F!=0x33:return
+            tcb=_word(m,0x2D30)
+            if not 0x1A3C<=tcb<0x26BC or(tcb-0x1A3C)%64:return
+            base,size=_word(m,tcb+0x18),_word(m,tcb+0x1C)
+            sp=m.cpu.reg(13)
+            if (not 0<size<=0x100000 or base&3 or sp&3 or not base<=sp<sp+8<=base+size
+                    or not any(a<=base<base+size<=b for a,b in
+                               ((0x1000,0x60000),(0x03000000,0x033CEBB8)))
+                    or m.cpu.reg(10)!=base):return
+            _ram(m,sp,8)
+            if pc==CAMERA:
+                self.camera_pending=True;return
+            if _word(m,base)!=0x03E3D585:return
+            try:current,words=_owner(m)
+            except ValueError:return
+            if pc==ENTRY:
+                self.entry=None
+                if m.cpu.reg(4)==TARGET and m.cpu.reg(14)==RETURN+1:
+                    self.entry=dict(tcb=tcb,base=base,sp=sp,current=current,context=words[3],view=words[5])
+            else:
+                e=self.entry
+                if (tcb==e['tcb']and base==e['base']and sp==e['sp']and m.cpu.reg(4)==TARGET
+                        and current==e['current']and words[3]==e['context']and words[5]==e['view']):
+                    self.returned=dict(e)
+                    self.entry=None
+        except Exception as error:self.failed=str(error)
+
+    def after_epoch(self):
+        m=self.machine()
+        if m is None or self.closed:return
+        try:
+            if self.failed is not None:
+                self._notice('[OT756] Boot progress reporting unavailable: '+self.failed)
+                self.close();return
+            q=m.quanta
+            if 5000<=q<=100000 and q%5000==0 and q//5000>self.last_step:
+                self.last_step=q//5000;self._notice(f'[OT756] Boot progress: {q} quanta')
+            if self.camera_pending:
+                self.camera=True;self.camera_pending=False
+                self._notice('[OT756] Camera startup animation stage reached')
+                self._close_hooks((CAMERA,))
+            if self.returned is not None and not self.home and q>=self.next_owner_check:
+                self.next_owner_check=q+500
+                try:current,words=_owner(m)
+                except ValueError:return
+                count=_word(m,0x032A69B0,1)
+                active=list(_ram(m,0x032A69A4,count))if 0<count<=12 else[]
+                if (active and len(set(active))==len(active)and all(i<12 for i in active)
+                        and active[-1]==current==self.returned['current']
+                        and words[3]==self.returned['context']and words[5]==self.returned['view']
+                        and _ram(m,words[1],4)==b'\x1c\0\x0b\x1c'):
+                    self.home=True
+                    self._notice('[OT756] Native Home initialization stage reached')
+                    self._close_hooks((ENTRY,RETURN))
+            if self.home and q>=100000:self.close()
+        except Exception as error:
+            self.failed=str(error)
+
+    def _close_hooks(self,sites=None):
+        m=self.machine()
+        for pc in tuple(self.hooks)if sites is None else sites:
+            hook=self.hooks.pop(pc,None)
+            if hook is None:continue
+            try:
+                if m is not None:m.uc.hook_del(hook)
+            except Exception:pass  # Optional presentation must never stop the guest.
+
+    def close(self):
+        self._close_hooks();self.closed=True
+
+
+def attach(machine,emit=None):
+    """Ordinary CLI opts in; other constructors/diagnostics remain unchanged."""
+    from .machine import OT756Machine
+    if type(machine)is not OT756Machine:return None
+    detach(machine)
+    observer=BootProgress(machine,emit or(lambda message:print(message,flush=True)))
+    try:observer.install()
+    except Exception:return None
+    _REPORTERS[machine]=observer
+    return observer
+
+
+def reporter(machine):
+    observer=_get(machine)
+    return observer if observer is not None and not observer.closed else None
+
+
+def detach(machine):
+    observer=_get(machine)
+    if observer is not None:
+        observer.close()
+        try:del _REPORTERS[machine]
+        except (KeyError,TypeError):pass
+
+
+def rebind(previous,replacement):
+    observer=_get(previous)
+    if observer is not None:
+        emit=observer.emit;detach(previous);attach(replacement,emit)
