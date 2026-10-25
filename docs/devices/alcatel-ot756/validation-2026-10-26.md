@@ -312,3 +312,19 @@ boot. Their report SHA-256 is
 See [physical shutdown and host evidence](runtime-errors-and-power.md) for the
 exact source lineage and bounded host actions. These checks are additional
 scope-specific evidence; full regression and new packages remain **DEFERRED**.
+
+## Ordered follow-up: compact interface menus
+
+The shared window has a model-declared compact interface-menu option, enabled
+for OT-756. The root list retains declared channel order, while each submenu
+uses the same endpoint manager, activation actions and socket editor. This
+changes host layout only. The original flat layout remains the default for
+other models. Mouse, keyboard, input release and independent endpoint ownership
+are covered, including the actual OT-756 three-channel metadata and keypad.
+
+The first focused run exposed an introduced window-initialization error:
+22 PASS /8 FAIL /121 ERROR. After moving the new option check to its immutable
+specification, the same selection passes **151/0 FAIL/0 ERROR/0 SKIP** in an
+isolated `f688eff` tree with only the owned source/test overlays. Reports remain
+under `artifacts/shared/ot756-port/ordered-item2-ui-20261026[-r2].json`.
+No firmware-menu admission or full regression is claimed by these host checks.

@@ -80,6 +80,7 @@ OT756_WINDOW = PhoneWindowSpec(
     rows=KEY_ROWS, labels=KEY_LABELS, validate_scale=validate_scale,
     menu_names=('scale', 'numpad', 'allow_any'), toolbar_actions=('reset', 'sim'), max_scale=12,
     device_id='alcatel-ot756', text_input_supported=True,
+    interface_submenus=True,
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )

@@ -45,6 +45,7 @@ class PhoneWindowSpec:
     # leave this empty; firmware key numbers belong to its own keymap.
     direction_keys: tuple[str, ...] = ()
     hack_options: tuple[PhoneHackOption, ...] = ()
+    interface_submenus: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(tuple(row) for row in self.rows))
@@ -69,6 +70,8 @@ class PhoneWindowSpec:
             raise ValueError("Host keypad dimensions are too small")
         if type(self.max_scale) is not int or self.max_scale < 1:
             raise ValueError("Host maximum scale must be a positive integer")
+        if type(self.interface_submenus) is not bool:
+            raise ValueError("Interface submenus must be a boolean")
         if type(self.rotation_controls) is not bool:
             raise ValueError("Host rotation controls must be a boolean")
 
@@ -126,6 +129,7 @@ class SharedPhoneWindow:
         self.at_interfaces = None
         self._at_signature = None
         self.interface_error = ""
+        self.interface_channel = None
         self.socket_editing = None
         self.socket_host = ""
         self.socket_port = ""
@@ -203,9 +207,11 @@ class SharedPhoneWindow:
         extra = 40 if self.spec.help_text else 0
         interface_height = 0
         if self.at_interfaces is not None and self.at_interfaces.channels:
-            interface_height = 98 + sum(40 + 29 * (1 + len(channel.endpoints)
+            heights = [40 + 29 * (1 + len(channel.endpoints)
                 + ('socket' in channel.endpoints) + bool(getattr(channel, 'activation_label', None)))
-                for channel in self.at_interfaces.channels)
+                for channel in self.at_interfaces.channels]
+            interface_height = (98 + max(29 + max(heights), 43 * len(heights))
+                                if self.spec.interface_submenus else 98 + sum(heights))
         return (max(width + self.spec.keypad_width + 60, self.TOOLBAR_WIDTH + 40,
                     self._menu_bar_min_width()),
                 max(bottom + 88,
@@ -577,7 +583,24 @@ class SharedPhoneWindow:
         left = min(self.menu_tabs.get('interfaces', pg.Rect(12, 4, 0, 0)).left,
                    self.screen.get_width() - width - 12)
         y = 46
-        for channel in self.at_interfaces.channels if self.at_interfaces is not None else ():
+        channels = self.at_interfaces.channels if self.at_interfaces is not None else ()
+        if self.interface_channel not in {channel.id for channel in channels}:
+            self.interface_channel = None
+        if self.spec.interface_submenus:
+            if self.interface_channel is None:
+                for channel in channels:
+                    rect = pg.Rect(left + 8, y, width - 16, 40)
+                    self.interface_rows.append((channel.id, 'open', rect))
+                    self.interface_items[(channel.id, 'open')] = rect
+                    y += 43
+                channels = ()
+            else:
+                rect = pg.Rect(left + 8, y, width - 16, 28)
+                self.interface_rows.append(('', 'back', rect))
+                self.interface_items[('', 'back')] = rect
+                y += 29
+                channels = tuple(channel for channel in channels if channel.id == self.interface_channel)
+        for channel in channels:
             self.interface_rows.append((channel.id, 'heading', pg.Rect(left + 8, y, width - 16, 34)))
             y += 36
             actions = ['prepare'] if getattr(channel, 'activation_label', None) else []
@@ -602,6 +625,14 @@ class SharedPhoneWindow:
 
     def _activate_interface(self, item):
         channel_id, action = item
+        if action in ('open', 'back'):
+            previous = self.interface_channel
+            self.interface_channel = channel_id if action == 'open' else None
+            self._layout_interfaces()
+            self.menu_focus = (tuple(self.interface_items).index((previous, 'open'))
+                               if action == 'back' else 0)
+            self.dirty = True
+            return
         manager = self.at_interfaces
         self.menu_focus = tuple(self.interface_items).index(item)
         self.interface_error = ""
@@ -710,6 +741,9 @@ class SharedPhoneWindow:
         self.about_open = False
         self.info_scroll = self.info_scroll_limit = 0
         self.socket_editing = None
+        if self.interface_channel is not None:
+            self.interface_channel = None
+            self._layout_interfaces()
         self.scale_error = ""
         self.text_suppressed = False
         self._sync_text_input()
@@ -898,9 +932,18 @@ class SharedPhoneWindow:
                 self.scale_error = ""
                 self._sync_text_input()
                 self.dirty = True
+            elif self.menu_group == 'interfaces' and self.interface_channel is not None:
+                self._activate_interface(('', 'back'))
             else:
                 self._close_menu()
         elif key in (pg.K_LEFT, pg.K_RIGHT) and not self.scale_editing:
+            if self.menu_group == 'interfaces' and self.spec.interface_submenus:
+                if key == pg.K_LEFT and self.interface_channel is not None:
+                    self._activate_interface(('', 'back'))
+                    return
+                if key == pg.K_RIGHT and self.interface_channel is None and self.interface_items:
+                    self._activate_interface(tuple(self.interface_items)[self.menu_focus])
+                    return
             groups = tuple(self.menu_tabs)
             self.menu_group = groups[(groups.index(self.menu_group) + (-1 if key == pg.K_LEFT else 1)) % len(groups)]
             self.menu_focus = 0
@@ -1100,6 +1143,9 @@ class SharedPhoneWindow:
                         self.menu_open = True
                         self.menu_group = group
                         self.menu_focus = 0
+                        if group == 'interfaces' and self.spec.interface_submenus:
+                            self.interface_channel = None
+                            self._layout_interfaces()
                         self.scale_editing = False
                         self.scale_error = ''
                         self._sync_text_input()
@@ -1268,12 +1314,23 @@ class SharedPhoneWindow:
         channels = {channel.id: channel for channel in manager.channels}
         names = tuple(self.interface_items)
         for channel_id, action, rect in self.interface_rows:
+            if action == 'back':
+                if self.menu_focus == 0:
+                    pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+                self.screen.blit(self.small.render('‹ Interfacing', True, (238, 242, 249)),
+                                 (rect.left + 8, rect.top + 4))
+                continue
             channel = channels[channel_id]
             state = manager.state(channel_id)
             reason = manager.availability(channel_id)
-            if action == 'heading':
-                self.screen.blit(self._fit_text(channel.label, rect.width - 16, (242, 244, 248)),
+            if action in ('heading', 'open'):
+                if action == 'open' and names.index((channel_id, action)) == self.menu_focus:
+                    pg.draw.rect(self.screen, (49, 64, 80), rect, border_radius=4)
+                self.screen.blit(self._fit_text(channel.label, rect.width - (32 if action == 'open' else 16), (242, 244, 248)),
                                  (rect.left + 8, rect.top))
+                if action == 'open':
+                    arrow = self.small.render('›', True, (238, 242, 249))
+                    self.screen.blit(arrow, (rect.right - 16, rect.top))
                 status = reason or state.get('last_error')
                 if not status:
                     endpoint = state['endpoint']

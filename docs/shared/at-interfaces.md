@@ -23,7 +23,10 @@ current devices each expose one implemented AT channel. OT-715's UART1/SIR feeds
 original IrDA/IrCOMM stack, whose host negotiation is not implemented. It is not
 an additional decoded-byte AT channel and is omitted from this menu.
 
-OT-756 lists Wired AT above its raw UART ports. Wired AT and UART0 share one
+OT-756 lists Wired AT above its raw UART ports. Its Interfacing menu first lists the three interfaces;
+select one to open its connection options. Use **‹ Interfacing**, Escape or Left
+to return to the list. These compact submenus keep the window height independent
+of the combined option count. Wired AT and UART0 share one
 exclusive hardware group, so they cannot consume the same bytes concurrently.
 Start Wired AT with its preparation action or send its first command; either
 requests the original firmware service without resetting the phone. Merely

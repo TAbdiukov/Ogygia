@@ -377,3 +377,69 @@ def test_console_reports_missing_display_instead_of_starting_python_console():
     pygame.display.quit()
     with pytest.raises(ValueError, match='graphical phone window'):
         ATTerminal(channel(), lambda: None)
+
+
+def test_interface_submenus_keep_endpoint_ownership_and_settings_independent(ui):
+    ui.spec = replace(ui.spec, interface_submenus=True)
+    manager, ports = attach(ui, (channel(), channel('second')))
+    open_interfaces(ui)
+    assert tuple(ui.interface_items) == (('first', 'open'), ('second', 'open'))
+    click(ui, ui.interface_items['first', 'open'])
+    assert ui.interface_channel == 'first'
+    assert ('second', 'socket') not in ui.interface_items
+    click(ui, ui.interface_items['first', 'settings'])
+    assert ui.socket_editing == 'first'
+    click(ui, ui.socket_cancel_rect)
+    assert ui.interface_channel == 'first'
+    click(ui, ui.interface_items['first', 'socket'])
+    assert manager.state('first')['endpoint'] == 'socket'
+    click(ui, ui.interface_items['', 'back'])
+    click(ui, ui.interface_items['second', 'open'])
+    click(ui, ui.interface_items['second', 'socket'])
+    assert manager.state('second')['endpoint'] == 'socket'
+    click(ui, ui.interface_items['second', 'off'])
+    assert manager.state('first')['endpoint'] == 'socket'
+    assert not ui.host_commands and all(not port.received for port in ports.values())
+    ui.present()
+
+
+def test_interface_submenu_keyboard_back_and_reopening_release_guest_input(ui):
+    ui.spec = replace(ui.spec, interface_submenus=True)
+    manager, _ = attach(ui, (channel(), channel('second')))
+    pg = ui.pg
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_a, unicode='a'))
+    assert ui.poll() == [('first', 1, 'A')]
+    assert click(ui, ui.menu_tabs['interfaces']) == [('first', 0, 'A')]
+    for key in (pg.K_RIGHT, pg.K_DOWN, pg.K_DOWN, pg.K_DOWN, pg.K_RETURN):
+        pg.event.post(pg.event.Event(pg.KEYDOWN, key=key))
+    assert ui.poll() == [] and manager.state('first')['endpoint'] == 'socket'
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+    assert ui.poll() == [] and ui.menu_open and ui.interface_channel is None
+    click(ui, ui.interface_items['second', 'open'])
+    pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_LEFT))
+    assert ui.poll() == [] and ui.menu_open and ui.interface_channel is None and ui.menu_focus == 1
+    click(ui, ui.interface_items['first', 'open'])
+    click(ui, ui.menu_tabs['interfaces'])
+    assert not ui.menu_open and ui.interface_channel is None
+    open_interfaces(ui)
+    assert ('first', 'open') in ui.interface_items and not ui.keymap.pressed
+
+
+def test_ot756_three_interface_submenus_do_not_inflate_its_window(ui):
+    from ot756.window import OT756_WINDOW
+    from phoneemu.at_interfaces import channels_for
+    window = SharedPhoneWindow(fixture_display((128, 160)), spec=OT756_WINDOW)
+    try:
+        before = window.screen.get_height()
+        attach(window, channels_for('alcatel-ot756'))
+        assert window.screen.get_height() == before < 656
+        open_interfaces(window)
+        assert tuple(window.interface_items) == (('wired', 'open'), ('uart0', 'open'), ('uart1', 'open'))
+        for name in ('wired', 'uart0', 'uart1'):
+            click(window, window.interface_items[name, 'open'])
+            assert window.screen.get_rect().contains(window.interface_menu_rect)
+            assert all(window.screen.get_rect().contains(rect) for rect in window.interface_items.values())
+            window.present()
+            click(window, window.interface_items['', 'back'])
+    finally:
+        window.close()
