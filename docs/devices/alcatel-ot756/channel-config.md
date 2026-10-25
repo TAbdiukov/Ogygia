@@ -60,6 +60,40 @@ and unchanged state. Only that failed case is rerun in
 0.86 console/1.5712079 host seconds, stable tree. Production behavior is
 unchanged by the fixture repair. Both reports retain their separate scopes.
 
+## Post-initializer PIN storage and normal shutdown
+
+The known PIN halfword `060080C4` joins current general storage only when the
+nine-step initializer has retired (`step == 9`) with no live owner or pending
+read/store. Its historical initializer value remains 7; an optional later value
+lives separately in `Board.configuration`. Missing current backing reads 7.
+Pre-initialization PIN accesses remain exclusive to `ChannelConfig`, and a
+pre-initialization current-value overlay rejects even when it is a valid uint16.
+The five parameter registers above retain their existing pre-init behavior.
+
+Original normal shutdown `B39D7C → B27850` reads PIN with `LDRH` at `B27888`.
+It skips the store when the low three bits equal 4; otherwise `STRH` at `B27894`
+stores 3. The earlier neighboring D0 operation clears mask `0x0008` (10 → 2)
+through its existing general storage path. Native 296 drained the storage queue,
+completed the original flush and then exposed the former initialization-only
+PIN rejection. Native 300 resumes its healthy pre-error checkpoint, executes
+that actual register path and completes normal prepare/poll/off. See
+[normal shutdown and host retention](runtime-errors-and-power.md#original-normal-shutdown-completion-2026-10-26).
+
+The extension keeps supported-image, exact address/type/halfword width,
+component/backing ownership, full retired-initializer validation and transaction
+fences. It does not reread an expired caller frame or restrict otherwise legal
+post-init callers by PC. The initializer receipt and saved field shapes remain
+unchanged; there is no new policy/schema field, IRQ, completion or pin signal.
+Its physical purpose remains unknown.
+
+Focused 127 preserves 246 passes and four new fixture failures caused by an
+incorrect expectation that the pre-return read journal contained the returned
+value. A forwarding observation independently checks the actual uint16 returns;
+the journal retains its intended `None` entries and actual write ordering.
+All four affected cases pass in 127-r2. Across the overlapping selections, all
+250 distinct checks pass: 17 new native-tail/archive/phase/width/transaction
+cases and 233 retained channel/power cases. No full regression was run.
+
 ## Observed instructions and modeled backing
 
 **CONFIRMED — BINARY:** `0x03B2BC88` requests native clock selector9, then

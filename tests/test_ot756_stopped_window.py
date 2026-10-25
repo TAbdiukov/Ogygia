@@ -317,3 +317,47 @@ def test_failed_nvram_persist_restores_source_audio_settings_without_reopening_o
     assert sound.host_settings(m) == config and sound._HOST[m]['audio'] is None
     assert replacements[0] not in sound._HOST
     assert (protected(m), m.quanta, m.requested_instructions, m.instruction_entries, m.irq_entries) == before
+
+
+@pytest.mark.parametrize('load_again',(False,True))
+def test_native_off_never_polls_queued_host_serial_before_pause_or_after_load(
+        controlled_library,monkeypatch,tmp_path,load_again):
+    from collections import deque
+    from phoneemu.savestates import save_state,load_state
+    m=controlled_library;enter(m);finish(m)
+    before=protected(m)
+    path=tmp_path/'CONTROLLED-native-off-input-queue.ppst'
+    save_state(m,path);replacement=load_state(m,path)
+    replacement_before=protected(replacement)
+    _,_,ui,_,settings=window_fixture(monkeypatch,tmp_path,
+        [None,None,'load_state_requested' if load_again else None,None,None])
+    monkeypatch.setattr(session,'SlotStore',lambda *a,**k:SimpleNamespace(
+        machine=m,load=lambda:replacement,slot=1))
+    ui.set_at_interfaces=lambda manager:None
+    queued=deque([b'\x00\xffAT\r']);delivered=[];polls=[]
+    def poll():
+        polls.append(True)
+        delivered.extend(queued.popleft())
+        raise AssertionError('Stopped native phone polled queued serial bytes')
+    interfaces=SimpleNamespace(start_requests=lambda requests:None,poll=poll,
+        rebind=lambda phone:None,snapshot=lambda:{'queued':sum(map(len,queued))})
+    adopted,result,status,host=session.run_windowed(m,settings,max_quanta=0,interfaces=interfaces)
+    assert result=='POWER_OFF' and status==0 and not host['errors'] and ui.closed
+    assert adopted is (replacement if load_again else m)
+    assert not polls and not delivered and list(queued)==[b'\x00\xffAT\r']
+    assert protected(m)==before and protected(replacement)==replacement_before
+    assert host['loads']==int(load_again)
+    assert any('Phone is off' in text for text in ui.statuses)
+
+
+@pytest.mark.parametrize('milestone,phase',[(False,'off'),(True,'idle'),(False,'idle')])
+def test_endpoint_polling_remains_enabled_without_both_native_off_signals(
+        monkeypatch,tmp_path,milestone,phase):
+    m,_,ui,calls,settings=window_fixture(monkeypatch,tmp_path,[None])
+    m.milestones={'POWER_OFF':milestone};m.board=SimpleNamespace(power=SimpleNamespace(phase=phase))
+    ui.set_at_interfaces=lambda manager:None;polls=[]
+    interfaces=SimpleNamespace(start_requests=lambda requests:None,
+        poll=lambda:polls.append(True),snapshot=lambda:{})
+    _,result,status,host=session.run_windowed(m,settings,max_quanta=0,interfaces=interfaces)
+    assert result=='window_closed' and status==0 and not host['errors']
+    assert calls==[('old',1)] and polls==[True,True]

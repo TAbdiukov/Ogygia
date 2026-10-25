@@ -3,12 +3,15 @@
 The current bank is separate from the original initializer's historical
 snapshot. Generic accesses never initialize it, complete work, or signal IRQs.
 An actual active initializer read/store pair remains exclusively owned.
+PIN joins current storage only after that initializer retires; its native
+shutdown store does not rewrite the historical initializer receipt.
 """
 BASE,CC,C8=0x060068C0,0x060068CC,0x060068C8
+PIN=0x060080C4
 PARAMETER_REGISTERS=frozenset((CC,C8))
 C0,C4,D0=BASE,BASE+4,BASE+0x10
 LATE_REGISTERS=frozenset((C0,C4,D0))
-REGISTERS=PARAMETER_REGISTERS|LATE_REGISTERS
+REGISTERS=PARAMETER_REGISTERS|LATE_REGISTERS|{PIN}
 # address, helper entry, original LDRH, original STRH, consumed-bit operation
 LATE_HELPERS=((C0,0x03B2BC36,0x03B2BC38,0x03B2BC3E,"clear100"),
               (C4,0x03B2BC4A,0x03B2BC4C,0x03B2BC56,"low2"),
@@ -32,16 +35,20 @@ def validate_configuration(machine):
             or type(channel.configuration) is not dict or type(config) is not dict
             or config is channel.configuration
             or any(type(config[a]) is not int or not 0<=config[a]<=0xFFFF
-                   for a in REGISTERS if a in config)):
+                   for a in REGISTERS if a in config)
+            or PIN in config and (channel.step!=9 or channel.owner is not None or channel.pending is not None)):
         raise ValueError('Invalid OT756 stored channel halfwords')
 
 
 def _initializer_owns(machine,address):
     """Choose a protocol owner before admission, never after a failed guard."""
-    if address not in LATE_REGISTERS:return False
+    if address not in LATE_REGISTERS and address!=PIN:return False
     from .channel_config import ChannelConfig
     channel=getattr(getattr(machine,'board',None),'channel_config',None)
     if type(channel) is not ChannelConfig or channel.machine is not machine:return False
+    # Native shutdown reads PIN7 then stores3. The initializer's historical
+    # PIN7 receipt stays unchanged; earlier PIN accesses remain exclusive.
+    if address==PIN:return channel.step!=9 or channel.owner is not None or channel.pending is not None
     if channel.owner is not None or channel.pending is not None:return True
     # The recognized first native read creates the real initializer receipt.
     # Other callers of that same leaf remain ordinary register accesses.
@@ -75,7 +82,7 @@ def _source(machine,address,width,*,write=False,value=None):
     if _initializer_owns(m,address):fail('active native initializer owns this register')
     try:
         validate_configuration(m)
-        if address in LATE_REGISTERS:channel.validate_state()
+        if address in LATE_REGISTERS or address==PIN:channel.validate_state()
     except ValueError as error:fail(str(error))
     lib._image()
     return b.configuration

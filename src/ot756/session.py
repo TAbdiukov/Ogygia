@@ -233,7 +233,13 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 ui.set_status('Work budget reached — Reset, load a state, or close')
                 continue
             try:
-                if interfaces is not None: interfaces.poll()
+                milestones = getattr(machine, 'milestones', {})
+                native_off = (type(milestones) is dict and milestones.get('POWER_OFF') is True
+                              and getattr(getattr(getattr(machine, 'board', None), 'power', None),
+                                          'phase', None) == 'off')
+                # A loaded off phone must reject endpoint polling before its
+                # early POWER_OFF return, as well as during the paused wait.
+                if interfaces is not None and not native_off: interfaces.poll()
                 used += 1
                 total += 1
                 native_result = machine.run(1)

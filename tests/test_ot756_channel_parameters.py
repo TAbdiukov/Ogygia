@@ -172,7 +172,9 @@ def test_generic_preinit_storage_returns_replacement_without_initializing_compon
     save_state(m,path);clone=load_state(m,path)
     assert clone is not m and protected(clone)==before and protected(m)==before
     assert clone.board.channel_config.step==0 and clone.board.channel_config.owner is None
-    for address in p.REGISTERS:assert clone.board.read(address,2)==m.board.configuration[address]
+    assert p.PIN not in m.board.configuration
+    for address in p.PARAMETER_REGISTERS|p.LATE_REGISTERS:
+        assert clone.board.read(address,2)==m.board.configuration[address]
 
 
 def test_active_initializer_has_no_generic_fallback_but_CC_is_independent(channel):

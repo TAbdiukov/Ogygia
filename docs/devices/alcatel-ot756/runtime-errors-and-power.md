@@ -114,5 +114,112 @@ SHA-256 `71d8ee7ed585b856e6c13ce21d96d13f430c0ff9dc261028c0c2673ef2a841a9`.
 The native normal-off endpoint and host retention are supported; ordinary
 physical shutdown from Home/Settings remains unaccepted by these probes.
 
+The separate read-only filesystem lookahead established no scheduling or
+filesystem defect or deadlock. In270 the original `SWPB` byte mutex at`0316084C` is locked; its
+wait-list at`03160850` contains media TCB`20FC`, indefinitely waiting before
+the `B2E3D2` file-seek body. The mutex has no owner field. SDK TCB`1CBC` is
+READY at priority36 in original `B351B0` storage backpressure, with59 queued
+items; NV TCB`1DFC` is READY at priority46. These are pending native work, not
+proof of a lost completion. In272 that mutex is unlocked with no waiters,
+the queue has30 items and the media task is READY at priority41, with object
+state3/control state2. The earlier wait therefore does not explain every
+long-key result. The byte at`032CC680` retains unknown meaning and is never
+forced to admit power-off.
+
+The compact lookahead proof is
+`artifacts/devices/alcatel-ot756/hle-investigation/native270-semantic-audit/closed-fs-mutex-lookahead-r2.json`,
+SHA-256 `8829c78eaf6130c03c1de943d25f3e4e74c60c6cf6f12411bb6fe2aa2e33da4c`.
+It corrects an earlier analysis label: actual task priority is byte`TCB+34h`,
+not the word at`TCB+30h`. Original captured bytes remain intact. No callback,
+task return, flag or guest time is supplied by the audit.
+
+## Original normal shutdown completion, 2026-10-26
+
+**CONFIRMED — native continuation with controlled producer admission:** native
+300 completes the original normal shutdown request and cleanup,
+including native storage flush, before reaching `POWER_OFF`. This uses one
+explicit diagnostic admission of original `E12260(1)` at a completed GUI receive;
+it does not establish physical End-key admission. Original packet construction,
+SDK handling, subsystem cleanup, NOR work and final power instructions execute
+in the guest. Native 288 observes its real successful return, preserving the
+receive frame/output and restoring full CPU, banked registers and CP15. No
+callback, power flag, queue contents or timer is supplied by the host.
+
+The continuations distinguish slow native work from a defect. The storage queue
+falls from 30 to 25 in 288, then to 11 in 292, while actual durable NOR operations
+advance. Saved captures show original `B7F17C` scanning records with advancing
+sector indices against its native outer bound of 53. Native 296 finally drains
+the queue, returns zero with a zero busy byte from `B36672`, and enters normal
+`B39D7C` cleanup. It then exposes a real missing stored-register path at `B27888`:
+`060080C4` had been limited to initialization even though original shutdown reads
+its value 7 and stores 3. The failed 296 result is preserved; its stopped CPU is
+not reused.
+
+[Current channel storage](../../../src/ot756/channel_parameters.py) now admits
+that known PIN halfword only after the nine-step initializer has retired with
+no live owner or pending access. Current value 3 is separate from the historical
+initializer receipt of 7. Pre-initialization PIN accesses remain exclusive, and
+pre-initialization overlays reject. Exact type, halfword width, backing identity,
+image and transaction guards remain. This adds no saved field, IRQ, readiness or
+physical pin interpretation. The neighboring original `D0` operation clears
+mask `0x0008`, changing 10 to 2 through the existing stored-register contract.
+
+Focused 127 records 246 passes and four new fixture failures: the transaction
+journal intentionally stores no read return value. The corrected fixture keeps
+an independent forwarding observation of each actual 16-bit return and retains
+native write ordering. The four affected cases then pass in 127-r2. All 250
+distinct selected cases pass across these overlapping runs, including 17 new
+shutdown-register cases and 233 retained cases. Validation uses isolated
+committed sources with the matching native helper, preserving unrelated work.
+
+Native 300 resumes healthy 296 checkpoint 4000 using its exact archived profile,
+with no repeated request, physical contact or time override. It observes native
+flush return 0/busy 0 and queue 0 at opportunity 1048, normal `B39D7C` at 1164,
+original prepare command 16 at 1252 and off command 1 at 1253. The existing
+virtual prepare/poll policy remains unchanged. Final NOR is ARRAY with no
+pending operation and 28,918 completed operations; all 16 committed sectors
+match the durable NVRAM file. All three archive containers, 164 saved blobs,
+full CPU and saved-work metadata pass the closed audit.
+
+The first SDL check used empty endpoints and exposed one pre-run poll while
+loading an already off phone. It did not establish queued-byte isolation. The
+session now skips that poll only when both the actual `POWER_OFF` milestone and
+power phase `off` are present; the real early `Machine.run` return still sets
+the result and visible status. The same check applies after a state load.
+Focused 130 passes all 39 selected checks: 29 stopped-window cases and 10 native
+error cases, with zero failures, errors or skips. Initial/load off cases retain
+queued NUL/FF/AT bytes and forbid polling; partial off signals retain normal
+active-phone polling. No other session behavior changes.
+
+**CONFIRMED — host-window checks using the native off archive:** under the
+corrected session, that archive passes three fresh real
+SDL-window checks using the dummy display driver: wait and close, public F4
+state load, and the public Phone-menu Reset. A queued raw-UART host endpoint
+retains its bytes with zero delivery and zero initial/paused off polling. While
+the old phone is off, CPU, clocks, UART, NOR, native sound and interrupt state
+stay unchanged. The window shows
+**Phone is off — Reset to restart**, retains the last native LCD image, and
+accepts those host controls. Loading the off archive remains stopped; Reset
+starts a fresh guest. Each normal user close returns status 0. This connects the
+complete native shutdown result to the retained host window; physical shutdown
+from a key remains a separate acceptance condition.
+
+Ignored closed evidence:
+
+- `artifacts/devices/alcatel-ot756/hle-investigation/native296-semantic-audit/closed-original-cleanup-pin-blocker-proof.json`,
+  SHA-256 `08ba45d6424933fc65302b3ca3e5d6399cebe5c0332acf16a3f8262e01163d32`.
+- `artifacts/devices/alcatel-ot756/hle-investigation/native300-semantic-audit/closed-full-native-normal-power-off-proof.json`,
+  SHA-256 `7653d9ac563d14d95b61ee2097b8b6a37dbc58d4d057d1adaa1481fa4f60ad00`.
+- Corrected-session SDL checks:
+  `artifacts/devices/alcatel-ot756/native300-host-retention-check-r2/report.json`,
+  SHA-256 `c437f3a26680531de64d7fd7ee7eb4d3789f9584e33b10583445fa2431592ce8`.
+- The first empty-endpoint SDL check is retained separately at
+  `artifacts/devices/alcatel-ot756/native300-host-retention-check/report.json`,
+  SHA-256 `78456f8550fea288e6995a6851486bf0269f5aa0ccd0c0f4e86470beb3a74988`.
+- `artifacts/shared/ot756-port/focused-130-off-serial-window-20261026.json`,
+  SHA-256 `8dbe6883b56d11bbe0e0fba6a17fcfae5bb5848bf9fc8bb3499eedb54e9de4bf`.
+- `artifacts/shared/ot756-port/focused-127-r2-shutdown-pin-20261026.json`,
+  SHA-256 `06a28f9d572dc000dcc9d218e36d9b21638cb4478ef0286fb996093f54ea12f5`.
+
 Full regression is deferred for this milestone. See [host controls](host-window.md)
 and the preserved [normal shutdown scope](virtual-time.md) for related evidence.
