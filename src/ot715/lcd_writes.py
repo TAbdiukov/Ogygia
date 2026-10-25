@@ -49,6 +49,8 @@ class LCDWrites:
         self._guard = self._guard_owner = None
         self._guard_address = None
         self._elapsed = False
+        from .gui_writes import GUIWrites
+        self.gui = GUIWrites(machine)
 
     @property
     def enabled(self):
@@ -151,6 +153,7 @@ class LCDWrites:
         self.running = bool(self.enabled and self.machine.irq_gate_reads.running)
         if self.journal is not None:
             self._publish()
+        self.gui.before_cpu()
 
     def after_write(self, device, address, width, value):
         if not self.running or device is not self.bus:
@@ -196,6 +199,7 @@ class LCDWrites:
                 self.journal.resume_peer()
 
     def before_callback(self, kind):
+        self.gui.before_callback()
         self.flush()
         # Even a trusted board callback may change LCD observation policy.
         # Its next ordinary LCD write must prove a fresh payload budget.
@@ -205,6 +209,7 @@ class LCDWrites:
             self.running = False
 
     def finish_cpu(self):
+        self.gui.finish_cpu()
         self.flush()
         self.running = False
         if self.journal is not None:
@@ -215,6 +220,7 @@ class LCDWrites:
 
     def close(self):
         self.finish_cpu()
+        self.gui.close()
         if self.journal is not None:
             self.journal.close()
         self.supported = False

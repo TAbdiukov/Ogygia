@@ -32,3 +32,35 @@ method/subclass/injected-state fallbacks, old companions and the absence of
 Python trace calls on the canonical filtered path. They pass with the matching
 compiled companion. Evidence, generated libraries and recordings remain ignored
 under `artifacts/devices/alcatel-ot715/review-20261026/`.
+
+## Passive GUI RAM observation
+
+While the LCD owns the visible screen and the first framebuffer milestone
+already exists, the ordinary GUI RAM-write observer only increments a diagnostic
+count. The optional shared RAM counter now performs that count at the original
+pre-write observation. Every ARM store still executes; the fast path checks all
+84 descriptor bytes plus the two-byte handle and owner on every accepted write.
+First-pixel milestones, GUI dirty handling and unsupported contexts keep the
+ordinary callback.
+
+CPU callback boundaries revoke permission and publish the live count before
+later observers. Canonical callback identities, descriptor ownership and memory
+allocations must be proved again before activation. Counter storage and host
+pointers are excluded from save states; restoration binds fresh storage from the
+saved integer count. Older native helpers retain the complete Python observer.
+
+After removal of the IRQ-mask experiment, the final normal-helper selection
+passes **93 tests with zero skips** using external OT-715 firmware: 10 new GUI
+counter cases, 79 existing GUI-surface cases and four interrupt-delivery cases.
+The tests exercise the compiled counter and compare original stores, CPU state,
+pixels, counts, later observers, ownership changes, fallbacks and save/load.
+
+## Deferred IRQ-mask experiment
+
+The uncommitted IRQ-mask adapter and its unused generic transport were omitted
+from the reviewed implementation. Its last realtime capture regressed under
+uncontrolled host load; the intended quiet paired comparison never completed.
+Review also found that replacement of `InterruptController._access` was not
+guarded. Correctness test passes do not justify enabling this unproven
+optimization. The source and patch are preserved under the ignored review
+directory's `deferred-irq-mask/` for a future investigation.

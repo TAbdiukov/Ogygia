@@ -212,6 +212,7 @@ class OT715Display(Display):
         self._core = None
         self._hook = None
         self.gui_surface = None
+        self._gui_write_counter = None
         self.gui_writes = 0
         self.gui_bindings = 0
         self._gui_hook = None
@@ -336,6 +337,34 @@ class OT715Display(Display):
         except (Trap, UcError):
             return None
 
+    @property
+    def gui_writes(self):
+        counter = getattr(self, '_gui_write_counter', None)
+        return counter.value if counter is not None else self.__dict__['gui_writes']
+
+    @gui_writes.setter
+    def gui_writes(self, value):
+        counter = getattr(self, '_gui_write_counter', None)
+        if counter is not None:
+            if type(value) is int and 0 <= value < 1 << 64:
+                counter.value = value
+            else:
+                counter.revoke()
+                # Keep the installed fallback hook, but an unbounded host
+                # injection no longer uses its bounded native count storage.
+                self._gui_write_counter = None
+        self.__dict__['gui_writes'] = value
+
+    def _drop_gui_hook(self):
+        counter = self._gui_write_counter
+        if counter is not None:
+            self.__dict__['gui_writes'] = counter.value
+            counter.close()
+            self._gui_write_counter = None
+        elif self._gui_hook is not None:
+            self._core.uc.hook_del(self._gui_hook)
+        self._gui_hook = None
+
     def refresh_gui_surface(self):
         """Follow descriptor ownership, without allocating or writing guest RAM."""
         address = self._gui_pointer()
@@ -344,8 +373,7 @@ class OT715Display(Display):
             return False
         self._invalidate_gui_capture()
         if self._gui_hook is not None:
-            self._core.uc.hook_del(self._gui_hook)
-            self._gui_hook = None
+            self._drop_gui_hook()
         self.gui_surface = None
         if address is None:
             if self.source == 'gui_surface':
@@ -359,8 +387,13 @@ class OT715Display(Display):
             PixelFormat(layout='packed', bpp=2, bit_order='msb', palette=self.ram_surface.format.palette),
             'CONFIRMED native 100x150 vertical 2-bit halfwords with two hidden rows; '
             'host capture normalized to packed rows; UNKNOWN optical palette')
-        self._gui_hook = self._core.uc.hook_add(UC_HOOK_MEM_WRITE, self._gui_guest_write,
-            begin=address, end=address + GUI_NATIVE_BYTES - 1)
+        observer = getattr(getattr(self._core, 'lcd_writes', None), 'gui', None)
+        counter = observer.install(address) if observer is not None else None
+        if counter is not None:
+            self._gui_write_counter, self._gui_hook = counter, counter.hook
+        else:
+            self._gui_hook = self._core.uc.hook_add(UC_HOOK_MEM_WRITE, self._gui_guest_write,
+                begin=address, end=address + GUI_NATIVE_BYTES - 1)
         self.gui_bindings += 1
         if self.source != 'lcd_gram':
             self.source = 'gui_surface'
@@ -394,6 +427,9 @@ class OT715Display(Display):
                            value=value, writes=self.gui_writes, **self._core.context())
         self._core.mark('MILESTONE_FIRST_FRAMEBUFFER_WRITE', address=address,
                         framebuffer=surface.framebuffer, source='gui_surface')
+        observer = getattr(getattr(self._core, 'lcd_writes', None), 'gui', None)
+        if observer is not None:
+            observer.after_write()
 
     def _install_hook(self):
         if self._hook is not None:
@@ -588,6 +624,7 @@ class OT715Display(Display):
     def close(self):
         self._invalidate_gui_capture()
         if self._core is not None:
+            self._drop_gui_hook()
             for hook in self._gui_code_hooks:
                 self._core.uc.hook_del(hook)
             self._gui_code_hooks.clear()
