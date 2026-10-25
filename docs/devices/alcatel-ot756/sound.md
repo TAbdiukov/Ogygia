@@ -1,5 +1,12 @@
 # OT-756 best-effort sound
 
+Current sound support is best effort and bounded to the formats below. There
+is no live MP3/AMR decoder and no confirmed MP4 playback. The separate
+[ringtone anthology exporter](ringtone-anthology.md) decodes AMR/MP3 with
+ffmpeg offline; those lossless exports do not add codecs to the running phone.
+OT-756 execution can take multiple seconds per frame and is primarily a
+development/investigation environment.
+
 **CONFIRMED — original instructions, controlled native transport and host
 audio:** the model has a bounded sound processor on the original indexed external bus.
 It accepts bytes uploaded by the OT-756 firmware, identifies their format and
@@ -12,6 +19,8 @@ directions pass through the original upload/receipt paths. Original named WAVE
 files are recovered through their filesystem chains and match the native file
 reader. Phone Sound-menu/player routing and the Java player-start-to-device join
 remain unverified. Resource discovery never plays a score automatically.
+See [native player status](native-player-status.md) for the latest phone-route
+and controlled MIDI-check boundaries.
 
 ## Native transport
 

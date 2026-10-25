@@ -8,6 +8,11 @@ reference C are never bundled or compiled into the emulator.
 
 ## Status and scope
 
+LG W5200 is highly playable, and Alcatel OT-715 is generally playable.
+OT-756 can take multiple seconds per frame and is primarily for development
+and investigation; its sound support is best effort. Shared launcher and host
+features do not imply equal performance or compatibility across the devices.
+
 LG W5200, Alcatel OT-715 and Alcatel OT-756 have device-specific keypads,
 local test SIMs, reset, persistent phone storage, five save-state slots and
 optional direct typing through original firmware routines. Their supported
@@ -17,7 +22,7 @@ peripherals are listed below; audio and serial services remain model-specific.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs, [MIDI/WAVE sound and track switching](docs/devices/alcatel-ot756/sound.md), and [physical power-key shutdown retaining the window](docs/devices/alcatel-ot756/runtime-errors-and-power.md) | Virtual board/HLE policies and approximate voices; sound-menu/Java-player routing and clean game exit remain unverified; bounded codec coverage; no cellular or optical IrDA service |
+| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs, [best-effort MIDI/WAVE sound and track switching](docs/devices/alcatel-ot756/sound.md), and [physical power-key shutdown retaining the window](docs/devices/alcatel-ot756/runtime-errors-and-power.md) | Multiple seconds per frame; virtual board/HLE policies and approximate voices; sound-menu/Java-player routing and clean game exit remain unverified; no live MP3/AMR decoding or confirmed MP4 playback; no cellular or optical IrDA service |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and the [OT-715 status](OT715_STATUS.md) and [OT-756 status](docs/devices/alcatel-ot756/status.md) distinguish supported routes,
@@ -99,6 +104,10 @@ On LG W5200 and OT-715, `--operator-name Test` overrides the local card/provider
 All three devices accept `--mute` and `--volume 0.5`; unmuted headless runs capture
 supported decoded/synthesized sound as `audio.wav`. OT-756's supported formats
 and current native-audition limits are listed in its [sound guide](docs/devices/alcatel-ot756/sound.md).
+
+The separate [OT-756 ringtone anthology exporter](docs/devices/alcatel-ot756/ringtone-anthology.md)
+uses ffmpeg offline for AMR/MP3 tracks. Those exports do not provide an
+in-emulator AMR/MP3 codec or establish MP4 playback.
 
 OT-756 can also play an external `.mid`/`.midi` and render `audio.wav` without
 booting the phone. Use a new output directory; add `--mute` for WAV rendering only:

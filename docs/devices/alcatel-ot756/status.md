@@ -1,5 +1,12 @@
 # OT-756 implementation status
 
+**Current usability:** primarily development and investigation, with multiple
+seconds per frame. The scoped native results below do not establish generally
+responsive playability. [Sound](sound.md) is best effort: no live MP3/AMR
+decoding or confirmed MP4 playback. Compressed tracks in the
+[offline anthology](ringtone-anthology.md) use ffmpeg, rather than an emulator
+codec.
+
 Current launch defaults detect the exact supported image and use the validated
 HLE profile without a configuration file. SIM remains opt-in through `--sim`;
 windowed work is unlimited unless explicitly bounded. See

@@ -5,6 +5,12 @@ shared and device guides use the same sections: status and scope, run and
 configuration, controls and host features, validation and limitations, and an
 evidence index.
 
+LG W5200 is highly playable; OT-715 is generally playable. OT-756 currently
+takes multiple seconds per frame and is primarily for development and
+investigation, with [best-effort sound](devices/alcatel-ot756/sound.md).
+Its offline ffmpeg anthology exports are separate from in-emulator codec
+support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed.
+
 - [LG W5200](devices/lg-w5200/README.md): operating controls, configuration, runtime findings and validation.
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
 - [Alcatel OT-756](devices/alcatel-ot756/README.md): [uninterrupted original reset to native Home](devices/alcatel-ot756/home-acceptance.md) under explicit virtual policies, native No-SIM output, task dispatch/IRQ, host keypad/numpad, [test SIM insertion](devices/alcatel-ot756/sim-card.md), [native number/SMS/browser-URL typing](devices/alcatel-ot756/direct-typing.md), [practical Gulo's Tale first-level playability with shortcuts](devices/alcatel-ot756/games-evidence.md#native199-practical-first-level-playability-with-shortcuts), [no-SIM SOS/Hands-Free controls](devices/alcatel-ot756/calls.md), [native wired AT/raw UART ports](devices/alcatel-ot756/uart.md), and [language instructions](devices/alcatel-ot756/language-instructions.md). [Infrared control](devices/alcatel-ot756/infrared.md) and [the 2026-10-24 validation closure](devices/alcatel-ot756/validation-2026-10-24.md) record their native and regression scopes. [Native menus](devices/alcatel-ot756/menu-leaf-type.md) retain their saved-route scope. Native language durability passes a NOR-only cold restart; clean game exit and lifecycle coverage retain their documented limits; [full-run and focused repair results](devices/alcatel-ot756/regression-repairs-2026-10-25.md) do not establish a clean regression gate.

@@ -6,6 +6,13 @@ These convenience hooks inspect no display and do not establish visual output.
 
 ## Status and scope
 
+OT-756 is primarily for development and investigation: current execution can
+take multiple seconds per frame. Recorded Home, menu and game results below
+establish their specific routes, rather than generally responsive playability.
+Sound is best effort; live MP3/AMR decoding is unsupported and MP4 playback is
+not confirmed. The [offline anthology exporter](ringtone-anthology.md) uses
+ffmpeg for compressed tracks, independently of the emulator's sound codecs.
+
 The supported original image can be launched directly, without a model flag
 or configuration file. The [runtime defaults](launch-defaults.md) select the
 validated HLE profile. SIM is absent unless `--sim` is supplied. Windowed work
