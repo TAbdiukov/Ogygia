@@ -4,7 +4,7 @@
     "From Home: Enter > 8 (My Settings) > 5 (More settings) > 2 (Languages). Tap/release each key and wait for its screen.",
     "From Russian: Up twice > Enter (OK) > Backspace (C) to apply English. Wait for the redraw.",
     "For another language: Up/Down > Enter > Backspace (C).",
-    "Display language and text input mode are separate. Shortcuts target the supported standard menu layout."
+    "Latin input (recommended): from Home, Enter > 8 > 5 > 4 (Input mode). Up/Down to Latin > Enter > Backspace (C) to apply. This is separate from display language; shortcuts use the standard layout."
   ],
   "evidence": "docs/devices/alcatel-ot756/language-instructions.md"
 }

@@ -8,8 +8,14 @@ From Russian, **Up twice → Enter → Backspace (C)** applies English. Wait for
 the native redraw. For another language, use Up/Down, Enter to mark it, then C
 to leave and apply. Display language and text input mode are separate settings.
 
+**Recommended for Latin text:** from Home, **Enter → 8 → 5 → 4** opens
+**My Settings → More settings… → Input mode**. Use **Up/Down** to choose
+**Latin**, press **Enter** to mark it, then **Backspace (C)** to leave and apply.
+Tap and release each digit and wait for its screen; no extra Enter follows the digits.
+
 The numeric route targets the supported standard menu layout. If a customised
 layout differs, use the labels **Персонализац. → ПрочиеНастройки → Языки**.
+For input mode, the Russian labels are **Режим ввода → Латинский**.
 **Phone → Change language** displays these instructions without sending keys.
 
 ## Evidence and validation scope
@@ -44,3 +50,14 @@ and renders English Home. See [settings persistence](settings-evidence.md).
 The numeric-route proof is
 `hle-investigation/language-shortcuts-2026-10-25/original-numeric-route-proof.json`,
 SHA256 `3d3d8533b26b8000cab001b3bb12e24ba9e50aaa9e8e1d19c8e251bd2f2f9f26`.
+
+**CONFIRMED — original binary/resources and prior native menu list:** Input
+mode is item114 under More settings110, the fourth entry in the recorded
+standard list. Action110 has title938 (`Input mode`) and dispatches group5D.
+The original initializer `03D962C2` uses that title; renderer `03D96192` reads
+the labels at `03DF2F68`, whose Latin entry has title817 and native mode0.
+Availability filtering can change its displayed position, so choose Latin by
+label. Original `03D963AC` marks the choice; teardown `03D9638E` calls commit
+`03D96322`, whose Latin branch writes native settings `607E=1`, `607F=0` and
+`6080=0`. This verifies the instructions statically; no new native input-mode
+selection or persistence run is claimed.
