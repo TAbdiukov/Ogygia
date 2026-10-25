@@ -200,17 +200,30 @@ def render(audio,rate=22050):
     duration=max(1,audio.duration_us)
     if duration>MAX_DURATION_US:raise ValueError('Sound exceeds sixty-second host clip')
     from phoneemu.audio.additive import Partial,Voice,render_additive
-    voices=[]
-    for n in audio.notes:
-        frequency=440*2**((n.pitch-69)/12)
-        if not n.velocity or not n.volume or n.duration_us<=0 or frequency>=rate/2:continue
-        family=n.program>>3
-        harmonics=((1,.8),(2,.25),(3,.1)) if family not in (4,5,6) else ((1,.65),(2,.3),(3,.2),(4,.1))
-        partials=tuple(Partial(frequency*k,level,1.2,0,.65 if family in (4,5,6) else .1)
-                       for k,level in harmonics if frequency*k<rate/2)
-        voices.append(Voice(n.start_us/1e6,n.duration_us/1e6,.004,.025,
-                            5000*(n.velocity/127)*(n.volume/127),partials))
-    pcm=render_additive(tuple(voices),rate,duration)
+    while True:
+        voices=[]
+        for n in audio.notes:
+            frequency=440*2**((n.pitch-69)/12)
+            if not n.velocity or not n.volume or n.duration_us<=0 or frequency>=rate/2:continue
+            family=n.program>>3
+            harmonics=((1,.8),(2,.25),(3,.1)) if family not in (4,5,6) else ((1,.65),(2,.3),(3,.2),(4,.1))
+            partials=tuple(Partial(frequency*k,level,1.2,0,.65 if family in (4,5,6) else .1)
+                           for k,level in harmonics if frequency*k<rate/2)
+            voices.append(Voice(n.start_us/1e6,n.duration_us/1e6,.004,.025,
+                                5000*(n.velocity/127)*(n.volume/127),partials))
+        try:
+            pcm=render_additive(tuple(voices),rate,duration)
+            break
+        except ValueError as error:
+            # The shared renderer refuses this exact workload before allocating
+            # or synthesizing samples. Retry only that preflight refusal at a
+            # lower host rate, rebuilding Nyquist-limited partials each time.
+            # No native score, deadline or shared work bound changes. At most
+            # five attempts follow from the existing 8000..96000 rate range.
+            if (type(error)is not ValueError
+                    or str(error)!='Additive rendering exceeds bounded oscillator work'
+                    or rate==8000):raise
+            rate=max(8000,rate//2)
     if pcm is None:
         frames=round(duration*rate/1e6);mixed=[0.0]*frames;work=0
         for voice in voices:

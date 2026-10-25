@@ -44,7 +44,7 @@ unaccepted; the numeric-contact fallback is shelved.
 The [no-SIM112 route](calls.md) reaches the native outgoing SOS screen and
 changes its Hands-Free control to Quiet through physical OK, with original
 external-processor initialization/reconfiguration and no crash. This scoped
-virtual call attempt/switch does not provide cellular connection or sound.
+virtual call attempt/switch does not provide cellular connection or speech audio.
 
 The native [Infrared control](infrared.md) enables the driver and books its
 original inactivity timer in214. Native232 expires the authorized shortened
@@ -86,11 +86,17 @@ producer return. Native253 exercises the Force UART0 host action: initial
 sequence from saved R5 Home. Other commands, end-to-end AT/Force GUI interaction and
 cellular service remain separate unaccepted scopes.
 [Best-effort sound](sound.md) now has original command/upload/IRQ/completion,
-recognized-payload host PCM, volume/mute and guarded state support. Its controlled
-native transport and host tests pass; physical chip timbres, a handset audition
-and the Java-player start join remain unaccepted. Optical IrDA remains unsupported.
+recognized-payload host PCM, volume/mute and guarded state support. Direct
+auditions and four MIDI/WAVE interruption directions pass through the original
+transport, with real SDL playback/ownership checks. The
+[logical-file recovery](sound-resource-boundaries.md) fixes noisy raw WAV exports;
+the original native file reader confirms all three recovered files byte for byte.
+Physical chip timbres, sound-menu and Java-player start routing remain unaccepted.
+Optical IrDA remains unsupported.
 [Native off and visible-error contracts](runtime-errors-and-power.md) preserve
-the host window. Physical long-key routes remain short of ordinary power-off.
+the host window. Full normal shutdown now drains native storage and completes
+cleanup before guest power-off; queued off-state serial bytes remain undelivered.
+Physical key admission is recorded separately.
 
 The latest [completed full gate](validation-2026-10-24.md) remains
 **15,797 PASS / 58 FAIL / 34 SKIP / 0 ERROR**. All58 failing cases are closed
@@ -208,8 +214,8 @@ continuations below describe those earlier batches.
 | M5 | PARTIAL | Physical main/submenu routes reach SMS172, browser211 and Languages198, with native press/release admission. Earlier126/127 establish the icon grid and Right/Down/C routing. Long-hold repeat and general application-return/lifecycle acceptance remain unverified; the old146/150 stopping points are historical. |
 | M6 / G2 | PRACTICAL FIRST LEVEL ACCEPTED; M6 PARTIAL / G2 DEFERRED | Native199 reaches the original GulosTale first-level exit branch with physical Fire after position/countdown shortcuts. Original R and I execute the collision/result stores. The operator accepts this as practical first-level playability. The final capture still shows the level scene; unassisted/later-level completion, a rendered next-state screen and clean application return remain unverified. Full G2 is deferred. |
 | M7 | PASS under documented virtual policies | Native198 physically marks English and leaves Languages;201 proves accepted original602F=1/6073=5 queue publications. Native225 observes both actual storage0/retirement0 returns, five new NOR completions and an idle ARRAY; the durable file equals all ten saved sector deltas. Independent187R5 starts from only the original image, completed225 NOR and pristine test SIM; native6073=5/602F=1 getter returns precede any matching setter. Normal Home returns, English softkeys/newLCD and10000 further coherent opportunities complete cold persistence. The proposed Zoom choice was absent from the actual Display list. See [settings evidence](settings-evidence.md). |
-| M8 | PARTIAL | Version-2 state covers pending devices, contacts, tagged LCD GRAM and sound. Reset retains committed NOR. Native off retains the window; errors remain visible and host audio is cleaned up. Controlled off-leaf/window and sound archive checks pass. Physical Home/Settings long-key routes remain short of power-off; exhaustive windowed lifecycle is unverified. |
-| M9 | PARTIAL | Local test SIM, native number/SMS/URL typing, controlled HTML character queuing and raw UART endpoints. URL205 renders an unsubmitted address. Native no-SIM112 reaches outgoing SOS and switches Hands-Free to Quiet. Infrared232 expires the shortened request; re-enable236 retains the normal55251 interval for500 further opportunities. Native249 accepts TCP `AT` through the original UART0/parser/TX route with full CPU restoration;253 exercises Force UART0 activation and parser recovery. Best-effort sound has controlled original upload/IRQ/PCM and state coverage. Other commands, GUI end-to-end interfacing, native HTML-worker input, cellular connection, hot insertion, handset/game sound, optical IrDA and physical timing remain unverified or unsupported. |
+| M8 | PARTIAL | Version-2 state covers pending devices, contacts, tagged LCD GRAM and sound. Reset retains committed NOR. Native300 completes the normal request, storage flush and cleanup to POWER_OFF; the actual off archive retains its window and queued serial bytes across wait/load/Reset controls. Errors stay visible and audio is cleaned up. Physical key admission retains its separate scope; active GIF snapshots reject safely and exhaustive windowed lifecycle is unverified. |
+| M9 | PARTIAL | Local test SIM, native number/SMS/URL typing, controlled HTML character queuing and raw UART endpoints. URL205 renders an unsubmitted address. Native no-SIM112 reaches outgoing SOS and switches Hands-Free to Quiet. Infrared232 expires the shortened request; re-enable236 retains the normal55251 interval for500 further opportunities. Native249 accepts TCP `AT` through the original UART0/parser/TX route with full CPU restoration;253 exercises Force UART0 activation and parser recovery. Native MIDI/WAVE upload, direct auditions, four real mid-track format switches and state checks pass. Logical WAV recovery matches original native file reads. Other commands, GUI end-to-end interfacing, native HTML-worker input, cellular connection, hot insertion, sound-menu/Java-player routing, optical IrDA and physical timing remain unverified or unsupported. |
 | M10 / G3 | PARTIAL / G3 DEFERRED | Recorded2026-10-25 wheel/debug/release builds pass, with ordinary frozen CPU/VOX self-tests, companion/provenance/source inclusion and a controlled packaged-loader check. Built source fingerprint `c45940aa...`; [that validation](validation-2026-10-25.md) records exact scope and hashes. The later IRQ/sound/window batch has focused source checks rather than replacement package builds. Complete handset acceptance and a new full G3 remain unpassed; full regression is deferred. |
 
 ## General service availability

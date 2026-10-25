@@ -139,3 +139,84 @@ not constitute a clean full rerun. Prior [package builds](validation-2026-10-25.
 describe their own older tested fingerprint; this batch does not replace them.
 M4 on the experimental clock, ordinary physical shutdown, complete game/audio
 coverage and a clean final regression gate remain outstanding.
+
+## Identity, logical audio and normal shutdown follow-up
+
+The preceding fingerprints describe the initial IRQ/sound/window batch. Later
+validated changes correct the [synthetic identity](equipment-identity.md),
+complete [normal shutdown and off-window serial isolation](runtime-errors-and-power.md),
+and recover [logical sound files](sound-resource-boundaries.md). The current
+identity default is verified through the original formatter/checksum; old
+profiles and cached RAM remain exact. No new fresh reset-to-Home run is claimed
+for that changed identity input.
+
+**CONFIRMED — controlled native file APIs:** all three noisy WAV exports had
+been carved across unrelated filesystem records. Reconstructing the native
+allocation chains produces 150064-, 17366- and 27582-byte logical files. Original
+open/size/read/close APIs independently return those same complete bytes in294R4,
+with106 successful calls and97 reads. Full corrected PCM captures also match an
+independent unsigned8-bit conversion/resampling. The source image is not shown
+to be corrupt, and no filtering or arbitrary sample trimming repairs the audio.
+Earlier raw-carve auditions retain their transport-only scope.
+
+**CONFIRMED — controlled native transport and actual host output:** corrected
+WAVs and original game scores pass native upload/completion/close. All31 logical
+MIDI files are attempted across recorded runs:24 produce PCM and seven return
+explicit unsupported responses under the existing duration, track-count or
+track-ending rules. Four MIDI/WAVE interruption directions have actual SDL
+busy/owned-Sound witnesses before original close44; the old owner retires and
+only the replacement completes. Phone sound-menu and Java-player routing retain
+their separate scope. See [sound evidence and reports](sound.md).
+
+One valid dense score exceeded the existing50-million oscillator-work bound at
+22050Hz. The model now retries only that exact preflight refusal at a bounded
+lower host synthesis rate, rebuilding Nyquist-limited partials. The actual
+45.28-second/2320-note score renders at11025Hz. Native bytes, pitch/time metadata,
+duration, EOF, shared work limits and PCM/WAVE data are unchanged. Unsupported
+formats and unrelated errors continue to report failure clearly.
+
+**CONFIRMED — native normal shutdown with controlled request admission:**
+native300 executes storage flush and cleanup through original prepare/off
+commands after the stored-PIN correction. Queue0, ARRAY mode, no pending NOR
+operation and all16 durable sectors are verified. Three fresh SDL checks using
+that actual off archive preserve queued serial bytes with zero off-state polls,
+keep the window open, accept load/Reset and close normally with status0. Physical
+key admission is recorded independently in the [power evidence](runtime-errors-and-power.md).
+
+| Focused selection | Result | Coverage |
+| --- | --- | --- |
+| 125 +125-r2 |83 PASS/1 new fixture FAIL, then1 PASS |84 distinct latest passes: original identity conversion/checksum, profile and NOR/state checks |
+| 126 +126-r2 |117 PASS/4 capture-fixture FAIL, then4 PASS |121 distinct latest passes; earlier raw corpus retains its limited provenance |
+| 127 +127-r2 |246 PASS/4 journal-fixture FAIL, then4 PASS |250 distinct latest passes: current PIN storage, native RMW, initializer, state and power |
+| 128 |26 PASS /0 FAIL /0 ERROR /0 SKIP |Exact-image logical-file inspection, malformed chains and safe exports |
+| 129 |9 PASS /0 FAIL /0 ERROR /0 SKIP |Native interruption/refusal cases using reconstructed logical files |
+| 130 |39 PASS /0 FAIL /0 ERROR /0 SKIP |Stopped windows, native errors, queued serial bytes and load/Reset ownership |
+| 131-r2 |135 PASS /0 FAIL /0 ERROR /0 SKIP |14 new host-rate fallback cases plus controller, formats, state and logical interruptions |
+
+The original131 setup failure ran zero tests and remains preserved. Its repaired
+run uses the same reviewed code. Subsequent CRLF-to-LF normalization is certified
+to have identical compiled code and AST positions; it is not a new behavioral
+change or another firmware run. The tested131 source/test fingerprint is
+`c5ebf547aaadacebb2e4edb8eadc48767ca589e30026abeee2637ee3920bbb19`;
+the normalized renderer SHA-256 is
+`e14ba07286594cad53b92c4263933dcd49e34c9f63812e1591f948896920af4a`.
+Its report SHA-256 is
+`841e75cbc0354106b2a53c12109a55ba2ce51d594e0815c5fe6472bf939bcaa5`.
+Detailed pages retain earlier failures, exact commands, source/library seals and
+negative input checks. These overlapping selections are not summed as a new
+repository total.
+
+The latest relevant checks can be repeated with the validated external firmware
+variables set:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_ot756_sound_inspection.py
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_ot756_sound_rate_fallback.py tests/test_ot756_sound_formats.py tests/test_ot756_sound.py tests/test_ot756_sound_state.py tests/test_ot756_sound_interruptions.py
+.\.venv\Scripts\python.exe -m pytest -p no:faulthandler -q tests/test_ot756_stopped_window.py tests/test_ot756_native_errors.py
+.\.venv\Scripts\python.exe scripts/inspect_ot756_sound.py $env:OT756_FIRMWARE --extract C:\captures\ot756-logical-sounds
+```
+
+Captured pytest commands additionally select separate JUnit output files. The
+extractor requires a new directory and never overwrites the bad raw exports.
+Full regression remains **DEFERRED**. No replacement wheel/debug/release builds
+or ordinary sound-menu/Java-player acceptance are claimed by this follow-up.

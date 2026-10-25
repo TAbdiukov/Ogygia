@@ -1,15 +1,17 @@
 # OT-756 best-effort sound
 
-The model has a bounded sound processor on the original indexed external bus.
+**CONFIRMED — original instructions, controlled native transport and host
+audio:** the model has a bounded sound processor on the original indexed external bus.
 It accepts bytes uploaded by the OT-756 firmware, identifies their format and
 submits decoded PCM to the shared host audio output. Instrument synthesis is
 approximate. A generic sound processor allocation and consume/completion timing
 are virtual policies; this does not emulate the physical DSP or its timbres.
 
-The original game contains 22 MIDI scores. Discovering or decoding those assets
-does not start their Java players. The native player-start-to-device join and a
-real handset sound audition remain separate acceptance requirements. No score
-is injected or played automatically from a resource scan.
+Controlled direct native MIDI/WAVE auditions and all four real SDL interruption
+directions pass through the original upload/receipt paths. Original named WAVE
+files are recovered through their filesystem chains and match the native file
+reader. Phone Sound-menu/player routing and the Java player-start-to-device join
+remain unverified. Resource discovery never plays a score automatically.
 
 ## Native transport
 
@@ -52,7 +54,9 @@ own evidence.
 
 Unknown, compressed, incomplete or unbounded formats are rejected explicitly.
 Payloads are limited to1MiB, clips to60 seconds and score/parser/rendering work
-is bounded. The renderer reuses generic shared additive arithmetic and the pure
+is bounded. Seven of the31 logical MIDI files retain explicit unsupported
+results under current duration/track-count/track-ending limits; MP3 and AMR are
+not decoded. The renderer reuses generic shared additive arithmetic and the pure
 IAL/SEQ decoders. No OT-715 image address, startup asset, oscillator calibration,
 VOX packing, sample rate, mailbox ABI or completion flag is transferred.
 
@@ -80,7 +84,7 @@ Explicit sound-disabled profiles do not acquire invented historical identities.
 
 ## Validation
 
-All107 new focused sound checks pass:28 original transport/controller/host-output
+The initial107 new focused sound checks pass:28 original transport/controller/host-output
 cases,41 codec/metadata/rendering cases, and38 archive/state cases. Eleven added
 host control/notice/cleanup cases also pass. A subsequent host-only change stops
 an existing clip when an execution/presentation error pauses the phone, while
@@ -149,3 +153,194 @@ The closed proof is
 `hle-investigation/native268-semantic-audit/closed-native-sound-no-request-proof.json`,
 SHA-256 `d6691bf7315c5b2e6806dfaafcb227e92f59d2f93cd2cc73f02f02fd124bdf02`.
 A later committed view/preview needs its own observed owner and contact proof.
+
+## Native list continuation276 and278
+
+Both no-input legs retain the same immutable268 runtime and canonical1000/32
+policy. Each closes at its separate10000-opportunity budget without finalization
+errors. Each has six CRC-checked checkpoints with270 validated blobs and exact
+saved CPU/CP15/work. No contact, asset, native API call or clock override is added.
+That pinned runtime predates the final nested-programmer stack-collision and
+host-output cleanup fixes. These native legs preserve their own source identity;
+they are not final-tree audition runs. If that older runtime's caller guard
+stops, its failed CPU must not be treated as a healthy current checkpoint.
+
+Native276 observes49 original directory-next returns; the first belongs to the
+already-started call in its source. Accepted count advances0 to39, with changing
+record IDs and status1. Native278 observes30 further returns, count40 to68;
+the last status becomes0 at opportunity8503, ending the original count pass.
+The original initializer then allocates and populates the list in a second
+pass. Its owner remains pending0FFF29FF at the278 budget, so no preview key is
+admitted. No sound request or WAV occurs in either leg.
+
+Closed progress proofs are
+`hle-investigation/native276-semantic-audit/closed-sound-directory-progress-proof.json`
+(SHA-256 `4e4b29133329afa2d7fe2bbf6b5578370f5d3763492e3da3dcb10cb9af629383`)
+and `hle-investigation/native278-semantic-audit/closed-sound-directory-count-proof.json`
+(SHA-256 `8a07ceeced6803142750eae45a6cb8c965b32f4a62932a4f161717c22eb71567`).
+These prove progress through the original directory path, not an audible-sound
+result or a fully committed sound list.
+
+## Native list population280,282 and284
+
+These historical immutable268 no-input legs continue the same original directory
+path and canonical1000/32 policy. All finalizations are error-free. The six,
+six and two archives respectively pass CRC and all270,270 and90 blob hashes,
+CPU/CP15 and unchanged save-work checks.
+
+| Run | Opportunities/cap | Original progress | Closure | Cumulative instruction entries | Proof SHA-256 prefix |
+| --- | --- | --- | --- | --- | --- |
+| 280 | 10000/10000 | population0 to32; all status1 | BUDGET_EXHAUSTED | 50850123 | `edb292015297` |
+| 282 | 10000/10000 | population33 to65; all status1 | BUDGET_EXHAUSTED | 53396318 | `1bd4c3dc28d8` |
+| 284 | 1750/10000 | population66/67, then68/status0; owner146 installed | STOPPED | 54026718 | `4998b90b3f9e` |
+
+The closed reports remain under `hle-investigation/native280-semantic-audit/`
+and the corresponding282/284 folders. Native284 installs specified146, header
+`92002901`, and finishes directory population. Its `D5E8B6` observation is the
+ADD-SP epilogue **before** POP, not proof that the initializer has returned.
+The final GUI task is still in the new146 initializer's6094 getter. Its LCD
+still shows the previous menu, with no sound request or WAV. The prepared286
+return/render continuation was **not run** after the user requested direct
+sound auditions instead of further UI navigation.
+
+## Historical direct audition287:50 candidates and four interruptions
+
+The user-authorized direct audition passes the transport checks for50
+header-identified containers:45 Standard MIDI and five PCM WAVE. The later noise
+report below invalidates those five raw WAVE carves as musical-file evidence. Twenty-two MIDI scores are exact
+logical members of the original GulosTale ZIP resource; the remainder are
+header-complete raw image extents. Some raw WAVE extents overlap and may include
+filesystem fragments or stale records. They prove the exact image bytes and
+container decoding, **not** reconstruction of50 named filesystem files. Other
+unrecognized/compressed formats are not interpreted as guessed PCM.
+
+This is an explicit controlled transport fixture. It declares the already-loaded
+processor/driver prerequisites, copies each actual payload to application RAM,
+executes the original per-open sequence initializer `B25C68`, command40/44 packet
+builders, indexed upload/sequence/0505 instructions, later device consumption,
+IRQ-ACK fragments and completion46 consumer. The queue/wait dispatch is supplied
+as a declared fixture boundary. The application callback is not executed and
+automatic architectural IRQ entry is masked. It does not claim the phone UI,
+Java player-start join, complete task scheduling or physical sound-chip behavior.
+
+Every payload reaches native completion0 and close44. All four same-channel
+interruption directions pass using distinct actual payloads per format:
+MIDI to WAVE, WAVE to MIDI, WAVE to WAVE and MIDI to MIDI. An original44 cancels
+the old generation before the replacement opens; waiting beyond the old due time
+produces only the replacement's46 receipt. There are54 completed46 consumers,
+four midstream cancellations and58 host PCM submissions in total.
+
+Actual host output is enabled at volume0.18 through `pygame.mixer`/WASAPI.
+All58 playback submissions succeed, with no Sound/backend/finalization errors;
+each of the50 captured payload clips contains nonzero PCM. Playback is a bounded
+prefix of up to0.8 seconds per clip, not a claim that a person heard every full
+track. The full concatenated capture contains6682512 mono16-bit frames at22050Hz
+(13365068-byte WAV); it is not a wall-clock recording of the interruption mix.
+Source/shared Python and native-library seals remain unchanged during the run.
+
+The actual closed manifest SHA-256 is
+`2dfc2adb31ddad8d55224fc71cd8e22d811bc3609c15cffd0f1ebdb3e63ae636`;
+`native-sound-direct-287/closed-proof.json` hashes to
+`baa4508b9d38b1b79e23e8b3f287353c16463c0a874a7c034e2dd2efa993cff0`.
+The independent payload/lifecycle/output audit hashes to
+`7e0d73db8330363d50d669ddf7d5d890c8ee8af8e47b774f4363b36038bc4ffe`.
+The full WAV SHA-256 is
+`5b016caf7db85c8fc50a67196a6924a239d46f4eb1d1519909f19f3b78b0c418`.
+These artifacts and all extracted firmware bytes remain ignored, outside commits.
+
+Preserved preliminary diagnostics exposed two fixture mistakes: omitting the
+original per-open sequence reset, and checking an old completion journal without
+restricting it to the current pair's generations. Executing the original reset
+and correcting that observation fixed the harness. No production guard or sound
+behavior was changed for these auditions.
+
+
+## Noise correction and logical-file auditions
+
+The reported noisy raw WAVE exports contain storage records inside what their
+headers call PCM data. All three headers specify unsigned8-bit mono PCM at8000Hz;
+no AMR decoder is involved. Every captured sample matches an independent
+PCM8 conversion, linear resampling and gain calculation. The first2048 bytes
+match the intended file, then the contiguous carve crosses unrelated records.
+The decoder faithfully renders polluted input; it does not cause this noise.
+
+The [native resource-boundary inspection](sound-resource-boundaries.md) now
+reconstructs active record chains and uses the native file size only to remove
+allocation padding. It recovers all36 sound-directory entries, including31 MIDI
+and three WAVE files. These are file IDs, not guessed RIFF locations. Original
+file APIs in controlled294R4 independently return **identical full bytes** for
+all three affected WAVE files:
+
+| File ID | File | Bytes | SHA-256 prefix |
+| --- | --- | --- | --- |
+| 800005EF | DMX | 150064 | `acd65e5e5a7c` |
+| 80000612 | Shutdown | 17366 | `1c5aa84d5a87` |
+| 80000616 | Startup | 27582 | `301314798817` |
+
+The probe uses an actual completed GUI receive after one ordinary Select tap,
+106 original open/size/read/close API calls and97 actual reads. It supplies no
+file bytes or successful return. The executing runner checks full CPU/CP15 and
+receive-frame/output restoration after the real returns. The independent
+whole-file audit hashes to
+`b8b9cfd8ff5358120a948bfa75a41e26de2587b4c1ef0146911faa8777590e6b`.
+The bounded preceding diagnostics remain preserved:294 had no GUI receive;
+294R2/R3 stopped at a diagnostic stack guard during the native ARM IRQ tail,
+where depth is cleared before task SP is restored. Only the pinned diagnostic
+was corrected for that proved tail. Production NativeAT guards were unchanged.
+
+The corrected native-stream auditions retain the original40/upload/44/46
+controller and their explicit controlled dispatch/epoch scope:
+
+| Run | Actual logical inputs and outcome | Host presentation |
+| --- | --- | --- |
+| 287R2 | 22 original game scores +3 recovered WAVE files; all25 complete0 | 33 playback submissions at22050Hz; corrected WAVE full captures match independent PCM conversion |
+| 287R3 | First20 logical MIDI attempts:14 complete0 +6 complete2; next native0 stream hits the host oscillator-work cap | Default22050Hz failure retained; no false PCM success |
+| 287R4 | Remaining11 MIDI attempts:10 complete0 +1 complete2, then four interruption pairs | Explicit11025Hz host rate;18 playback submissions, no backend errors |
+
+All31 logical MIDI files are attempted across R3/R4:24 produce PCM; seven retain
+explicit native reason2 (five exceed60 seconds, one exceeds the16-track parser bound,
+one invalid track ending). The two MP3 files remain outside the decoder.
+R4 proves all four MIDI/WAVE interruption directions with an actual SDL channel
+still busy and owning its old Sound immediately before command44. Old clips
+are7.5-second MIDI or18.75-second WAVE; their native phase/deadline is also live.
+After the replacement, the old SDL owner is retired, its native generation has
+no delayed completion, and only the new46 receipt appears. No sound is looped or
+lengthened for this proof. The independent R3/R4 audit is
+`c957c30586a60731704bdfcee0afd80b8147ddcc0d508d69214d81f62c0733f2`.
+
+## Bounded synthesis-rate fallback
+
+A valid45.28-second,2320-note logical MIDI file needs63363902 oscillator steps
+at22050Hz, above the unchanged50000000 work cap. It fits31679861 steps at11025Hz.
+The host renderer now retries only that exact pre-synthesis work refusal at
+half the requested host rate, with an8000Hz floor. Nyquist-limited partials are
+rebuilt each time; the existing96000Hz upper bound permits at most five attempts.
+The host mixer resamples returned PCM as usual. Lower host bandwidth is an
+explicit rendering tradeoff. Native note pitch/timing,
+raw bytes, duration, completion deadline and saved state do not change.
+WAVE PCM retains its original source rate and bytes. Other errors and the
+separate Python4000000-work bound remain visible, without a broad retry.
+
+Focused126 retained117 passes and four missing-WAV-capture fixture failures;
+126r2 passes the exact four after declaring headless capture, leaving121 distinct
+selected cases with a passing latest outcome. After replacing raw-carve fixtures
+with the logical-file API,129 passes all9 native interruption/receipt cases in
+an isolated clean checkout. The separate inspection128 passes26. Full regression
+remains deferred. Final synthesis-fallback checks are recorded separately below.
+
+
+Focused131 initially stopped before collection after a byte-normalization copy
+assertion left the new test file absent (zero tests ran). The repaired isolated
+131r2 run passes **135/135**, with zero failures, errors or skips:14 new fallback
+checks,41 formats,33 controller,38 state and9 logical-file interruption checks.
+Both dense-score positives use the real native additive helper; the controlled
+stream keeps the original bytes/duration/deadline and completes0 while host PCM
+is synthesized at11025Hz and mixed at22050Hz. The50000000 and Python4000000 work
+limits remain unchanged. Report SHA-256:
+`841e75cbc0354106b2a53c12109a55ba2ce51d594e0815c5fe6472bf939bcaa5`.
+
+The reviewed source was normalized from CRLF to LF after this run; compiled code
+objects and the full AST including positions are identical. That explicit
+byte-only certificate hashes to
+`58d9bbea46772c81faf8ef009221806f017278b9c9903a4fab67d8eeb198f513`.
+No repository-wide regression is implied; full regression remains deferred.

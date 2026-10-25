@@ -69,15 +69,19 @@ enabled for500 further opportunities. An optical peer is unsupported.
 [Best-effort sound](sound.md) joins original indexed commands, uploaded bytes,
 buffer consumption and IRQ/completion handling to host PCM output. MIDI/WAVE
 metadata is authoritative; header-identified IAL/SEQ reuse pure decoders.
-Voices and processor allocation/timing are virtual policies. Controlled original
-transport fixtures pass; a handset sound audition and Java-player start remain
-separate acceptance requirements.
+Voices and processor allocation/timing are virtual policies. Direct native
+auditions and all four MIDI/WAVE interruption directions pass, including actual
+SDL playback ownership during cancellation. The phone's sound-menu and
+Java-player start routes remain separate acceptance requirements. The
+[sound-file inspection tool](sound-resource-boundaries.md) reconstructs logical
+files; earlier contiguous WAV carves crossed unrelated filesystem records.
 
 [Stopped phones and visible errors](runtime-errors-and-power.md) preserve the
 window after native power-off or an execution error. Error notices remain
-visible, and Reset/load controls remain available. Physical long-key probes
-reach original handlers and media/filesystem work; ordinary shutdown from
-Home or Settings has not yet reached power-off.
+visible, and Reset/load controls remain available. The original normal shutdown
+producer, storage flush and complete cleanup reach guest power-off. Loaded-off
+windows preserve queued serial bytes without polling the endpoints. Physical
+key admission has its own recorded scope.
 
 Earlier native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
@@ -146,9 +150,9 @@ model's serial services; endpoints start Off.
 | Games | Gulo's Tale first-level completion using authorized position/animation shortcuts, accepted as practical playability | Unassisted/later levels and clean menu return |
 | Storage | Native language writes/queue retirement, separate NOR-only cold restart and English Home | Other settings/records retain their own evidence limits |
 | Serial | Two raw UARTs, native receive/transmit IRQ paths and host endpoints | See current [UART/AT activation](uart.md) scope |
-| Infrared/calls | Native activation, shortened timeout/disable and normal re-enable; no-SIM112 outgoing SOS and Hands-Free switch | Optical transfer, cellular connection and sound |
-| Lifecycle | Version-2 state, active saved continuations, reset retaining completed NOR; native off boundary retains the window and errors remain visible | Ordinary power-key shutdown and exhaustive windowed lifecycle |
-| Audio | Original channel commands/upload/IRQ completion and recognized-payload host PCM; volume/mute and state support | Generic voices, unsupported codecs, native handset audition and Java-player join |
+| Infrared/calls | Native activation, shortened timeout/disable and normal re-enable; no-SIM112 outgoing SOS and Hands-Free switch | Optical transfer, cellular connection and speech audio |
+| Lifecycle | Version-2 state, active saved continuations, reset retaining completed NOR; full native normal shutdown retains the window, errors remain visible and off-state serial input stays paused | Physical key admission and exhaustive windowed lifecycle retain their recorded scopes; active GIF continuations refuse snapshots safely |
+| Audio | Original channel commands/upload/IRQ completion, direct MIDI/WAVE auditions, real mid-track cancellation/replacement, volume/mute and state support | Generic voices, bounded codecs/durations, phone sound-menu and Java-player join |
 
 Storage is `ot756.nv` under the selected output directory. Use `--nvram` to
 select it independently. The native status-register family and writable

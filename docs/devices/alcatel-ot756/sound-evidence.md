@@ -6,8 +6,11 @@ A [best-effort sound processor](sound.md) now accepts the original indexed
 command40/upload/44/46 transport and recognizes bounded MIDI/WAVE plus pure
 IAL/SEQ bridge formats. Metadata owns pitch and timing; voices and processor
 allocation/latency remain explicit virtual policy. Controlled native fragments,
-real host PCM and state guards pass focused checks. A complete native phone
-sound audition and the Java player-start join remain unaccepted.
+real host PCM and state guards pass focused checks. Direct native MIDI/WAVE
+auditions and all four real SDL interruption directions now pass. The
+[resource-boundary inspection](sound-resource-boundaries.md) repairs the noisy
+raw WAVE exports and matches all three complete files to original native reads.
+Phone Sound-menu/player routing and the Java player-start join remain unverified.
 
 ## Historical read-only boundary (24 October)
 
