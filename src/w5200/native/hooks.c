@@ -1490,3 +1490,35 @@ __declspec(dllexport) void phoneemu_audio_pcm_effect(
     if (state->ramp.attack_frames > 1 || state->ramp.release_requested)
         phoneemu_audio_ramp_effect(channel, stream, length, &state->ramp);
 }
+
+/* Optional passive RAM-write observation. The caller proves that its normal
+ * observer only increments a diagnostic counter in this interval. Original
+ * guest stores execute unchanged. Live ownership bytes are checked at every
+ * accepted access; all other accesses retain the original guarded callback. */
+typedef struct counted_memory_write_state {
+    void *callback;
+    const memory_byte_proof *proofs;
+    u64 begin, end, value, accepted;
+    u32 proof_count;
+    volatile u32 active;
+} counted_memory_write_state;
+
+__declspec(dllexport) u32 phoneemu_counted_memory_write_size(void) {
+    return (u32)sizeof(counted_memory_write_state);
+}
+
+__declspec(dllexport) void phoneemu_counted_memory_write_filter(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    counted_memory_write_state *state = (counted_memory_write_state *)context;
+    if (state->active && width > 0 && width <= 8 && address >= state->begin
+            && address < state->end && (u64)width <= state->end-address
+            && state->value != ~(u64)0 && state->proof_count
+            && state->proof_count <= 16
+            && !phoneemu_memory_first_mismatch(state->proofs, state->proof_count)) {
+        ++state->value;
+        ++state->accepted;
+        return;
+    }
+    ((memory_callback)state->callback)(uc, access, address, width, value, (void *)0);
+}

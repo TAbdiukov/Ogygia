@@ -383,6 +383,25 @@ publication, live guest-RAM guards, cross-journal ordering, observer mutation,
 original exceptions and old-helper fallback. Whole-device correctness and
 realtime capacity require separate device captures.
 
+## Optional passive RAM-write counter
+
+The additive ABI1 `phoneemu_counted_memory_write_size/filter` exports transport
+an observer proved to increment only a diagnostic counter. Every original guest
+store still executes. Each accepted access checks the complete live ownership
+byte proofs, the bounded write span and the count's unsigned 64-bit capacity;
+the shared count changes at the original pre-write observation. This transport
+does not cache a successful ownership comparison or supply display policy.
+
+The owner retains the live buffers and revokes permission before callbacks
+that can change its observer policy. Unproved accesses use the original
+exception-guarded Python callback, preserving its stop and exception behavior.
+Missing exports or an incompatible optional layout retain the ordinary Python
+observer; existing helper layouts and other exports remain unchanged. The
+counter changes no guest instruction, clock, deadline or audio samples.
+`tests/test_memory_write_counter.py` checks original memory/register effects,
+live proof changes, later observers, revocation, buffer lifetime, boundaries,
+overflow, exceptions and old-helper fallback.
+
 ## Optional compiled LCD observation
 
 The separate `ot715_lcd_observer.dll` replays only bytes already accepted by
