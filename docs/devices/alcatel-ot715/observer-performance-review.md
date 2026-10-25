@@ -104,3 +104,57 @@ The release package compiles successfully, and both staged and installed
 The generated manifest is `build/package-staging/latest-release.json` and the
 build log is retained beneath the ignored review directory. Package self-tests
 do not establish native menu playback or realtime continuity.
+
+## Fresh firmware comparison and live continuity
+
+The current default profile enables `sound_diagnostics`; the historical strict
+Sounds checkpoint used a different configuration identity. A fresh checkpoint
+was therefore generated from original reset, Home and physical Sounds-menu
+contacts, without overriding save-state compatibility or writing guest state.
+Its SHA256 is
+`b41169982951bf9ec41a557bcd59c3fb9b60730bd2b7689c569d2dd21d32e24d`.
+The external KK188451 firmware retains SHA256
+`00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
+
+Immutable runtimes compare exact revision `e91e66a` with only the six GUI/Trace
+source changes and the matching LCD companion overlaid. Source and all native
+library identities are recorded and checked; no provenance checks are bypassed.
+Complete controlled elapsed-policy comparisons pass for Cow (126 frames), Yeah
+(140), Cuckoo (756) and Bird (444). CPU, RAM/NOR, IRQ/timers/DSP, clock/work
+accounting, raw/host PCM and the complete LCD contracts match for every pair.
+These are behavioral equivalence checks, not realtime capacity measurements.
+
+The separate production-Trace WASAPI captures below **all fail gap-free realtime
+playback**. Every expected chunk is exact and each request reaches natural EOF,
+idle and cleanup with one START, no cancellation and no audio error. The silence
+inserted between chunks remains a real output failure. Values cover first to
+last native DATA; gap samples are measured at the unchanged 22,050 Hz mixer rate.
+
+| Capture | Frames | Guest seconds | Wall seconds | Process seconds | Gaps / samples |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline Cow, A1 | 126 | 2.5015 | 4.9381 | 4.8438 | 122 / 52,651 |
+| Reviewed Cow, B2 | 126 | 2.5015 | 4.8159 | 4.7656 | 124 / 50,091 |
+| Reviewed Cow, B3 | 126 | 2.5015 | 4.8188 | 4.7812 | 124 / 50,347 |
+| Baseline Cow, A4 | 126 | 2.5015 | 4.8606 | 4.7969 | 124 / 51,115 |
+| Reviewed Yeah | 140 | 2.7831 | 5.9182 | 5.7812 | 137 / 67,981 |
+| Reviewed Cuckoo | 756 | 15.1015 | 32.5430 | 31.1719 | 754 / 382,565 |
+| Reviewed Bird | 444 | 8.8569 | 20.9396 | 20.0625 | 442 / 264,925 |
+| Reviewed Cow, actual window | 126 | 2.5015 | 5.0235 | 4.9219 | 123 / 53,931 |
+
+The window uses the Windows display backend and normal frame dumps. Other test
+and build jobs were stopped during this serial batch; no unrelated user process
+was stopped, and no priority, affinity, power, timing or buffering change was
+made. Host snapshots before/after each capture show 17.6–73.9% processor use,
+118.3–169.0% processor performance relative to nominal, and zero queued processors
+at those observation points. These are bracket snapshots, not continuous host
+monitoring. Host activity and clock variation prevent treating the small Cow
+ABBA timing difference as a robust whole-phone speedup. They also prevent
+attributing historical slow captures solely to emulator code or host workload.
+
+The defensible result is exact behavior with less isolated observer work;
+continuous playback remains unresolved under the measured conditions. No sample
+rate, hardware deadline, decode, waveform or output workaround was introduced.
+The full reports are `policy-summary-verified.json`,
+`realtime-summary-verified.json`, per-case `measurement.json` and `*-host.json`
+under the ignored review directory. Each capture records stable source/tool
+identities; all eight realtime reports correctly set `validation_passed=false`.
