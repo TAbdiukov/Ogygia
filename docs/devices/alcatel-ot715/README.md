@@ -124,8 +124,9 @@ audio/display synchronization remain limited. Full game/peripheral coverage,
 calls, live radio and optical IrDA are unproven or unsupported.
 
 The [CPython/PyPy startup comparison](ot715-cpython-pypy-startup.md) records
-nine fresh headless boots of a fixed October 26 backend snapshot, including
-the optional CPython LCD companion and the common fallback path.
+nine quiet headless boots of a fixed October 26 backend snapshot, including
+the optional CPython LCD companion and the common fallback path, plus one
+separate CPython startup profile identifying callback/validation overhead.
 
 ## Evidence index
 

@@ -9,7 +9,7 @@ switching this backend to PyPy for faster startup.
 
 ## Results
 
-Exactly **nine firmware runs** were made, three per setup, all headless and
+The quiet comparison uses **nine firmware runs**, three per setup, all headless and
 sequential. All nine returned exit code 0 and `native_boot_complete`; there were
 no failed, timed-out, discarded or additional warm-up firmware runs. Seconds:
 
@@ -61,6 +61,86 @@ Each run retains eight startup packets and one acknowledgement, STOP, release
 and cleanup completion. Equivalence covers the recorded startup endpoint;
 it does not establish all future emulator behavior or GUI compatibility.
 
+## Follow-up CPython startup profile
+
+The subsequent bottleneck investigation uses **one additional headless boot**,
+bringing the session total to **ten firmware attempts**. It runs the same frozen
+current-CPython setup with `--profile-stage all`; all other configuration is
+unchanged. It completes successfully and matches the quiet boot's complete
+CPU/RAM/NOR identity, normalized final state, guest-stage record and startup WAV.
+No PyPy profiling run or further firmware run was made.
+
+This instrumented run takes 123.672 s to Home / 120.141 process CPU seconds;
+the profile accounts for 123.446 s and 91,736,793 function calls. Profiling adds
+substantial overhead, especially to function-dense validation code. These are
+attribution figures, not replacement startup timings or percentages of the
+quiet 60.941 s result. Cumulative entries below overlap and must not be added.
+
+| Profiled path | Calls | Cumulative seconds |
+| --- | ---: | ---: |
+| Unicorn-to-Python callback wrapper, including its children | 429,355 | 101.693 |
+| IRQ-mask native-store permission renewal (`IRQMaskWrites._publish`) | 163,021 | 36.528 |
+| OT-715 MMIO read path (`OT715Machine.device_read`) | 186,244 | 23.878 |
+| Scalar-read rule learning (`learn_scalar_read`) | 73,176 | 8.631 |
+| NOR mapped-byte restoration (`FlashBus.restore`) | 80,512 | 6.113 |
+| CPU PC/CPSR access (`execution_position`) | 510,745 | 3.337 |
+
+The largest current lead is **repeated validation around native accelerators**.
+After eligible callbacks, `IRQMaskWrites` rechecks owners, method/property
+identity, device routes, 28 routing entries and live scalar bounds. Its `_valid`
+function runs 163,030 times, with 19.968 cumulative / 7.921 self seconds.
+`NativeBitMaskStores.publish` then rechecks source types, pointer distinctness,
+shadow-pointer aliasing and scalar bounds: 162,854 calls / 13.347 cumulative
+seconds. Across the whole profile, `getattr` is called 16.23 million times and
+`ctypes.addressof` 11.57 million times. These counts include other paths too.
+
+**Read-cache rule discovery is another avoidable host cost candidate.** The
+linear existing-poll-slot search inside `learn_scalar_read` alone takes 5.848 self
+seconds. MMIO read handling also invokes DSP read-cache observation (11.407
+cumulative seconds), polling/journal flushes and diagnostic history recording
+(4.736 cumulative seconds). Detailed tracing is off; retaining the normal
+bounded history still costs host work.
+
+**Fresh NOR initialization remains material.** The guest completes 6,933 NOR
+operations. Flash command writes and status reads can change mapped data and then
+restore committed bytes before the next instruction. Restoration, alias
+synchronization and translation invalidation account for the measured restore
+path; its nested `write_code` path runs 69,513 times / 4.308 cumulative seconds.
+The restore-call count is not a count of actual flash operations.
+
+Unicorn's `emu_start` has 113.050 cumulative seconds, including callbacks, but
+only 11.357 self seconds. That self bucket includes native ARM execution,
+native filters and foreign-call overhead which this Python profiler cannot
+separate. It must not be labelled pure ARM execution time. Display surface
+refresh takes 0.436 cumulative seconds, and startup sequence synthesis 0.570;
+those routines are much smaller leads in this headless profile.
+
+## Interpreting PyPy's slowdown
+
+Both interpreters use the same native ARM engine. PyPy changes the Python board
+and binding layer, with frequent `ctypes` calls and C-to-Python callbacks.
+PyPy's [performance guidance](https://pypy.org/performance.html#insider-s-point-of-view)
+explicitly identifies slower `ctypes` execution and recommends CFFI/HPy paths
+with JIT support. Its [FAQ](https://doc.pypy.org/faq.html#how-fast-is-pypy)
+also describes JIT warm-up cost and the limited benefit to work already running
+inside native libraries. The measured callback-heavy workload makes foreign
+interface overhead a strong explanation; these sources do not measure this
+emulator's exact cost split.
+
+Fresh-process JIT warm-up can contribute, but its share was not measured.
+The slowdown persists late in startup: median animation-end-to-Home time is
+28.742 s on PyPy versus 16.796 s on current CPython. Constructor/import cost is
+outside the measured Home interval. Disabling the CPython-only LCD companion
+also leaves PyPy slower than CPython, so that helper alone does not explain the
+gap. Pillow versions and Python language versions still differ. No per-function
+PyPy attribution, GC/JIT-time split or isolated Pillow-cost claim is established.
+
+The first optimization candidates are to amortize unchanged ownership/type/
+pointer proofs with explicit invalidation, avoid repeated linear rule/poll searches,
+and reduce callback and register/memory crossings. Live IRQ routing, original
+instruction proofs, architectural ordering, error paths and observation
+boundaries must remain enforced. No such implementation change is made here.
+
 ## Workload and measurement
 
 The host is Windows 11 build 26200, Intel Core i7-8665U, four cores/eight
@@ -77,7 +157,7 @@ must change from the live GRAM at Home entry. `native_boot_complete` also
 requires startup sound completion, acknowledgement, cleanup and stream release.
 Physical key acceptance is outside this benchmark.
 
-All runs select deterministic headless timing explicitly, `-O`, hash seed 0,
+All nine quiet runs select deterministic headless timing explicitly, `-O`, hash seed 0,
 quantum 1000, work scale `1/2`, slice divisor 1, independent timer0, normal sound
 diagnostics, guarded factory fallback and the existing native IRQ/read/store
 filters. NOR deadline timing remains off. No window, host sound playback,
@@ -150,6 +230,10 @@ Ignored local evidence is under
 `runs.json`, each numbered run's `measurement.json`/`audio.wav` and process
 logs, and `comparison.json`. Firmware remains at its external path. These
 runtime inputs, captures, builds and environments are not committed.
+The separate tenth run is recorded by `attribution-plan.json` and
+`10-cpython-current-profile/measurement.json` / `profile.prof`;
+`analyze_profile.py` validates its guest equivalence and writes
+`profile-analysis.json` with function counts and attribution tables.
 
 ## Reproduction
 
@@ -179,5 +263,6 @@ The local driver rotates groups D/F/P, F/P/D, P/D/F, where D is current
 CPython, F is CPython fallback and P is PyPy fallback. It records each attempt
 before launch, refuses a restart over its run log and stops on a failed attempt.
 The analysis checks completion, identity and equivalence before calculating
-medians and ratios. This is a bounded nine-attempt experiment, with no extra
-firmware smoke tests or profiling runs.
+medians and ratios. The quiet comparison uses nine attempts. The subsequent
+single attribution boot adds `--profile-stage all`, bringing the total to ten;
+there are no extra firmware smoke tests or further profiling runs.
