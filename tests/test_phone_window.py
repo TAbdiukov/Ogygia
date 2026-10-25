@@ -65,6 +65,10 @@ def open_phone(ui):
     ui.menu_open, ui.menu_group, ui.menu_focus = True, "phone", 0
 
 
+def open_nvram(ui):
+    ui.menu_open, ui.menu_group, ui.menu_focus = True, "nvram", 0
+
+
 def open_sim(ui):
     ui.menu_open, ui.menu_group, ui.menu_focus = True, "sim", 0
 
@@ -90,7 +94,7 @@ def test_spec_freezes_rows_labels_and_capability_lists():
 
 def test_one_shell_filters_controls_preserves_printed_labels_and_blank_positions(ui):
     assert set(ui.toolbar_actions) == {'reset', 'sim'}
-    assert ui.delete_button == ui.phone_items['delete_nvram']
+    assert ui.delete_button == ui.nvram_items['delete_nvram']
     assert ui.MENU_NAMES == ('scale', 'rotation', 'save_state', 'state_slot', 'load_state')
     assert set(ui.menu_items) == set(ui.MENU_NAMES)
     assert [(key, label) for _, key, label in ui.buttons] == [('accept', 'OK'), ('cancel', 'C')]
@@ -131,9 +135,10 @@ def test_future_phone_without_sim_capability_omits_menu_and_f9_action(ui):
     window = SharedPhoneWindow(fixture_display(), spec=replace(ui.spec, toolbar_actions=('reset',)))
     try:
         window.pg.event.clear()
-        assert set(window.menu_tabs) == {'file', 'emulation', 'phone', 'help'}
+        assert set(window.menu_tabs) == {'file', 'emulation', 'phone', 'nvram', 'help'}
         assert not window.sim_items and window.sim_button is None
-        assert set(window.phone_items) == {'reset', 'import_nvram', 'export_nvram', 'delete_nvram', 'language'}
+        assert set(window.phone_items) == {'reset', 'language'}
+        assert set(window.nvram_items) == {'import_nvram', 'export_nvram', 'delete_nvram'}
         post(window, window.pg.KEYDOWN, key=window.pg.K_F9)
         post(window, window.pg.KEYUP, key=window.pg.K_F9)
         assert not window.host_commands and not window.keymap.pressed
@@ -304,9 +309,9 @@ def test_portable_nvram_actions_choose_path_at_host_boundary_without_guest_input
     choices = []
     monkeypatch.setattr(host_actions, 'choose_nvram',
                         lambda **options: choices.append(options) or 'user choice.ppnv')
-    open_phone(ui)
+    open_nvram(ui)
     assert post(ui, ui.pg.MOUSEBUTTONDOWN, button=1,
-                pos=ui.phone_items[operation].center) == []
+                pos=ui.nvram_items[operation].center) == []
     assert choices == [{'export': operation == 'export_nvram'}]
     assert list(ui.host_commands) == [(operation, 'user choice.ppnv')]
     assert ui.take_nvram_path() == 'user choice.ppnv' and ui.take_nvram_path() is None
@@ -323,8 +328,8 @@ def test_nvram_chooser_cancel_or_failure_retains_running_phone(ui, monkeypatch, 
         return None
 
     monkeypatch.setattr(host_actions, 'choose_nvram', choose)
-    open_phone(ui)
-    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.phone_items['import_nvram'].center)
+    open_nvram(ui)
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.nvram_items['import_nvram'].center)
     assert not ui.host_commands and not ui.closed and ui.take_nvram_path() is None
     assert ui.restart_requested is None
     if outcome == 'failure':
@@ -332,7 +337,7 @@ def test_nvram_chooser_cancel_or_failure_retains_running_phone(ui, monkeypatch, 
 
 
 def test_shared_reset_nvram_confirmation_defaults_to_cancel_even_without_legacy_capability(ui):
-    open_phone(ui)
+    open_nvram(ui)
     post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_button.center)
     post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=ui.delete_button.center)
     assert ui.delete_confirmation and not ui.host_commands

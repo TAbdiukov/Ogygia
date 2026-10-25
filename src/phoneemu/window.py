@@ -242,7 +242,7 @@ class SharedPhoneWindow:
                           (int(size[1]) - chrome_height) // height))
 
     def _menu_bar_min_width(self):
-        return (262 + (58 if 'sim' in self.spec.toolbar_actions else 0)
+        return (350 + (58 if 'sim' in self.spec.toolbar_actions else 0)
                 + (104 if self.at_interfaces is not None and self.at_interfaces.channels else 0)
                 + 64 + 12)  # Help tab and right margin.
 
@@ -284,9 +284,10 @@ class SharedPhoneWindow:
                 self.buttons.append((rect, key, self.labels.get(key, key)))
         self.menu_tabs = {'file': pg.Rect(12, 4, 58, 32),
                           'emulation': pg.Rect(70, 4, 116, 32),
-                          'phone': pg.Rect(186, 4, 76, 32)}
+                          'phone': pg.Rect(186, 4, 76, 32),
+                          'nvram': pg.Rect(262, 4, 88, 32)}
         if 'sim' in self.spec.toolbar_actions:
-            self.menu_tabs['sim'] = pg.Rect(262, 4, 58, 32)
+            self.menu_tabs['sim'] = pg.Rect(350, 4, 58, 32)
         if self.at_interfaces is not None and self.at_interfaces.channels:
             right = max(rect.right for rect in self.menu_tabs.values())
             self.menu_tabs['interfaces'] = pg.Rect(right, 4, 104, 32)
@@ -330,23 +331,29 @@ class SharedPhoneWindow:
                            'close': pg.Rect(20, 87, 288, 36)}
         phone_actions = (tuple(name for name in self.spec.toolbar_actions
                                if name not in ('sim', 'delete_nvram'))
-                         + ('import_nvram', 'export_nvram', 'delete_nvram', 'language'))
+                         + ('language',))
         self.phone_menu_rect = pg.Rect(186, 38, 304, len(phone_actions) * 43 + 20)
         if self.phone_menu_rect.right > self.screen.get_width() - 12:
             self.phone_menu_rect.right = self.screen.get_width() - 12
         self.phone_items = {name: pg.Rect(self.phone_menu_rect.left + 8, 48 + index * 43, 288, 36)
                             for index, name in enumerate(phone_actions)}
-        self.sim_menu_rect = pg.Rect(262, 38, 304, 63)
+        self.nvram_menu_rect = pg.Rect(262, 38, 304, 3 * 43 + 20)
+        if self.nvram_menu_rect.right > self.screen.get_width() - 12:
+            self.nvram_menu_rect.right = self.screen.get_width() - 12
+        self.nvram_items = {name: pg.Rect(self.nvram_menu_rect.left + 8, 48 + index * 43, 288, 36)
+                            for index, name in enumerate(('import_nvram', 'export_nvram', 'delete_nvram'))}
+        self.sim_menu_rect = pg.Rect(350, 38, 304, 63)
         if self.sim_menu_rect.right > self.screen.get_width() - 12:
             self.sim_menu_rect.right = self.screen.get_width() - 12
         self.sim_items = ({'sim': pg.Rect(self.sim_menu_rect.left + 8, 48, 288, 36)}
                           if 'sim' in self.spec.toolbar_actions else {})
-        self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.phone_items)[name]
+        self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.nvram_items
+                                      if name == 'delete_nvram' else self.phone_items)[name]
                                 for name in self.spec.toolbar_actions}
         self._layout_interfaces()
-        self.import_button = self.phone_items['import_nvram']
-        self.export_button = self.phone_items['export_nvram']
-        self.delete_button = self.phone_items['delete_nvram']
+        self.import_button = self.nvram_items['import_nvram']
+        self.export_button = self.nvram_items['export_nvram']
+        self.delete_button = self.nvram_items['delete_nvram']
         self.reset_button = self.toolbar_actions.get('reset')
         self.sim_button = self.toolbar_actions.get('sim')
         help_width = min(560, self.screen.get_width() - 40)
@@ -877,7 +884,7 @@ class SharedPhoneWindow:
 
     def _host_menu_items(self):
         return {'file': self.file_items, 'phone': self.phone_items, 'sim': self.sim_items,
-                'help': self.help_items}[self.menu_group]
+                'nvram': self.nvram_items, 'help': self.help_items}[self.menu_group]
 
     def _scroll_info(self, amount):
         self.info_scroll = max(0, min(self.info_scroll_limit, self.info_scroll + amount))
@@ -1199,7 +1206,7 @@ class SharedPhoneWindow:
         for name, rect in self.menu_tabs.items():
             if self.menu_open and self.menu_group == name:
                 pg.draw.rect(self.screen, (68, 112, 132), rect)
-            label = self.small.render({'sim': 'SIM', 'interfaces': 'Interfacing'}.get(name, name.capitalize()),
+            label = self.small.render({'sim': 'SIM', 'nvram': 'NVRAM', 'interfaces': 'Interfacing'}.get(name, name.capitalize()),
                                      True, (242, 244, 248))
             self.screen.blit(label, label.get_rect(center=rect.center))
         title = self.small.render(self.spec.title, True, (177, 187, 201))
@@ -1218,6 +1225,7 @@ class SharedPhoneWindow:
             return
         panel = self.confirm_rect if self.delete_confirmation else (self.menu_rect if self.menu_group == 'emulation'
                          else {'file': self.file_menu_rect, 'phone': self.phone_menu_rect,
+                               'nvram': self.nvram_menu_rect,
                                'sim': self.sim_menu_rect, 'interfaces': self.interface_menu_rect,
                                'help': self.help_menu_rect}[self.menu_group])
         pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)

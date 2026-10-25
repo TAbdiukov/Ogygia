@@ -129,13 +129,13 @@ is F11. OT-756 uses F5/F6 for softkeys and F10/F11 for Accept/Deny. Host menu sh
   without a SIM host action omit this menu; an unavailable local card interface
   shows a disabled action. Changing the menu does not change either device's
   card transition or restart behavior.
-- **Phone** contains Reset plus **Import NVRAM…**, **Export NVRAM…** and
+- **NVRAM** contains **Import NVRAM…**, **Export NVRAM…** and
   confirmed **Reset NVRAM…** for every device. Import/export use a platform file
   chooser and the shared portable format with device/configuration metadata;
   imports restart the current device using its own local storage path. Reset
   NVRAM deletes local settings and boots fresh model-correct storage. See
   [portable NVRAM](nvram.md) for compatibility, read-only and failure behavior.
-  **Change language** shows a concise in-window guide; it does not
+- **Phone** contains Reset and **Change language**. The latter shows a concise in-window guide; it does not
   change guest settings or inject input. Separate optional bundled files under
   `devices/<machine-id>/language-guide.json` supply each phone's instructions.
   A missing/malformed guide produces an unavailable message rather than stopping

@@ -46,7 +46,7 @@ def test_nvram_commands_reach_session_with_selected_path(window, operation):
     assert window.pump()
     assert window.take_action() == operation + '_requested'
     assert window.take_nvram_path() == path and window.take_nvram_path() is None
-    assert {'import_nvram', 'export_nvram', 'delete_nvram'} <= set(window.phone_items)
+    assert set(window.nvram_items) == {'import_nvram', 'export_nvram', 'delete_nvram'}
 
 
 def test_F9_requests_one_insertion_without_changing_presence_or_card(window):

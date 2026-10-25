@@ -138,7 +138,7 @@ and the old phone has no CPU/time or queued serial-byte progress while paused.
 Reset starts a fresh guest. The last native GRAM image is retained.
 
 Reset uses the model's replacement constructor and retains committed NOR.
-The shared **Phone** menu also provides **Import NVRAM…**, **Export NVRAM…**
+The shared **NVRAM** menu provides **Import NVRAM…**, **Export NVRAM…**
 and confirmed **Reset NVRAM…**. Portable bundles include device/configuration
 metadata without an exact emulator-build requirement. Import adopts storage at
 the current local path and cold-boots the device; storage reset returns to the

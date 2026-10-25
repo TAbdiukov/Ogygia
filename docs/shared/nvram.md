@@ -1,6 +1,6 @@
 # Portable phone NVRAM
 
-Every device uses the same **Phone** controls: **Import NVRAM…**,
+Every device uses the same **NVRAM** menu: **Import NVRAM…**,
 **Export NVRAM…** and **Reset NVRAM…**. These operate on persistent phone
 storage. They are separate from the complete CPU/RAM continuations in
 [save-state slots](save-states.md).

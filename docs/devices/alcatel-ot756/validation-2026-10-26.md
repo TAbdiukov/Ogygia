@@ -328,3 +328,18 @@ specification, the same selection passes **151/0 FAIL/0 ERROR/0 SKIP** in an
 isolated `f688eff` tree with only the owned source/test overlays. Reports remain
 under `artifacts/shared/ot756-port/ordered-item2-ui-20261026[-r2].json`.
 No firmware-menu admission or full regression is claimed by these host checks.
+
+## Ordered follow-up: shared NVRAM menu
+
+All three devices now place portable-storage import/export and confirmed reset
+in **NVRAM**. **Phone** retains Reset and Change language. The storage actions,
+file chooser, confirmation, restart and compatibility checks are unchanged.
+Focused host checks exercise the new location and retain cancelled/failed
+chooser and default-cancel reset behavior. The selected shared, LG, OT-715 and
+OT-756 UI checks pass **206/0 FAIL/0 ERROR/0 SKIP** with the external OT-756
+image configured; source inputs remain unchanged during the run. The report is
+`artifacts/shared/ot756-port/ordered-item3-ui-20261026.json`.
+Host-only synthetic-LCD captures under
+`artifacts/devices/alcatel-ot756/ordered-ui-20261026/` show the compact interface
+list, UART options and separate NVRAM menu. They are layout evidence, not a
+firmware screen or boot result. Full regression remains deferred.

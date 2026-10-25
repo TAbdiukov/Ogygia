@@ -145,7 +145,8 @@ The shared menu bar provides:
 
 - **File**: open firmware or close. Opening another image saves the current
   phone's storage before launching the selected device.
-- **Phone**: reset, **Import NVRAM…**, **Export NVRAM…**, **Reset NVRAM…** and **Change language**
+- **NVRAM**: **Import NVRAM…**, **Export NVRAM…** and confirmed **Reset NVRAM…**.
+- **Phone**: reset and **Change language**
   instructions. Language guidance does not change the firmware setting.
 - **SIM**: insert or eject the local test card.
 - **Emulation**: scale, numpad arrangement, save states, **Direct typing** and
