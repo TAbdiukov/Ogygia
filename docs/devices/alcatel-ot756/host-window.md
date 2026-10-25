@@ -127,6 +127,13 @@ window advances no guest time. Closing preserves budget-exhausted exit2,
 trap exit1 or the requested-stop result; ordinary close exits0.
 
 Reset uses the model's replacement constructor and retains committed NOR.
+The shared **Phone** menu also provides **Import NVRAM…**, **Export NVRAM…**
+and confirmed **Reset NVRAM…**. Portable bundles include device/configuration
+metadata without an exact emulator-build requirement. Import adopts storage at
+the current local path and cold-boots the device; storage reset returns to the
+supplied image baseline. See [portable NVRAM](../../shared/nvram.md).
+The default Auto scale centers the initial window in the usable monitor area
+and reserves room for the operating-system taskbar and window borders.
 State slots use the existing model/image-specific `SlotStore`; load validates
 before adopting a replacement. Saving releases host inputs first. Transient
 host/manual ownership is excluded from archives; direct save attempts while

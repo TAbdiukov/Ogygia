@@ -246,7 +246,7 @@ def test_auto_uses_desktop_bounds_across_secondary_toggles_and_manual_zoom(tmp_p
     ui = PygameUI(Display({"scale": "auto", "show_secondary": True,
                            "startup_logo": False, "dump_frames": False}, tmp_path))
     try:
-        bounds = (1840, 980)
+        bounds = (1856, 968)
         assert ui.available_bounds == bounds and ui.scale == 4
         assert_largest_auto_fit(ui, bounds)
         def echoes():

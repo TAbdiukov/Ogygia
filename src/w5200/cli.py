@@ -121,13 +121,17 @@ def _main(argv=None):
         realtime=timing=='realtime' or (timing=='auto' and not args.headless)
         while True:
             result=session.machine.run(limit,ui=ui,input_script=script,realtime=realtime)
+            if result in ('import_nvram_requested','export_nvram_requested'):
+                if session.nvram_action(result,ui,protected_inputs=(args.config,args.host_config)) and result=='import_nvram_requested':
+                    script=None
+                continue
             if result in ('save_state_requested','next_state_slot_requested','load_state_requested'):
                 if session.state_action(result,ui) and result=='load_state_requested':
                     script=None
                 continue
             if result not in ('reset_requested','delete_nvram_requested'):
                 break
-            if session.restart(result,ui):
+            if session.restart(result,ui,protected_inputs=(args.config,args.host_config)):
                 # Startup automation belongs to the first boot; do not replay
                 # either AT script commands or physical transitions after reset.
                 script=None

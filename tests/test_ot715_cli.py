@@ -29,6 +29,14 @@ def test_ot715_diagnostic_defaults_and_cli_optout_are_explicit():
     assert parser.parse_args(['external.dat', '--no-sound-diagnostics']).sound_diagnostics is False
 
 
+def test_ot715_default_and_custom_scales_support_auto():
+    assert OT715Profile().scale == 'auto'
+    assert OT715Profile(scale=3).scale == 3
+    for value in (True, 0, 13, '3', None):
+        with pytest.raises(ValueError, match='scale must be auto'):
+            OT715Profile(scale=value)
+
+
 @pytest.mark.parametrize('selection', [[], ['--machine', 'lg-w5200']],
                          ids=['default-lg', 'explicit-lg'])
 def test_default_and_explicit_lg_keep_existing_session_and_profile(monkeypatch, tmp_path, selection):

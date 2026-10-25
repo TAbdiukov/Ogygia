@@ -74,7 +74,8 @@ The later [timer/input stall investigation](scheduling-stalls.md) reproduces a
 native scheduling-phase stall and sustained AT traffic starving time/input.
 Bounded safe-point sampling and fair service admission correct those defects.
 
-**Phone** contains Reset, Delete NVRAM and Change language instructions.
+**Phone** contains Reset, shared [NVRAM import/export/reset](../../shared/nvram.md)
+and Change language instructions.
 **SIM** controls card presence. **Interface → Native AT** offers Off, Console,
 Command line and TCP endpoints; endpoints start Off and close on successful
 Reset/load. A refused Reset or failed state validation retains the live endpoints.

@@ -18,6 +18,8 @@ options. No LG firmware key codes or services are used by the OT adapter.
 | Numbers, `*`, `#` | Corresponding physical contacts; PC numpad follows the Phone arrangement by default (Numpad7 sends 1), with Original available in Emulation |
 | SIM → Insert SIM / Eject SIM, or F9 | Change local card presence and restart the original firmware |
 | Phone → Reset | Restart with the current card and committed phone data retained |
+| Phone → Import NVRAM… / Export NVRAM… | Load/save portable phone storage with device/configuration metadata |
+| Phone → Reset NVRAM… | Confirm deletion of local storage and restart from the original image baseline |
 | Phone → Change language | Display [native language instructions](language-instructions.md); no guest change |
 | File → Open firmware | Save/close this phone, then detect and open the selected external image |
 | Emulation → Scale | Auto, minus/plus, or a typed integer scale |
@@ -66,8 +68,11 @@ another's held key.
 
 The SIM control is disabled when strict mode has no local card adapter.
 Insertion/ejection uses a reset because live card-detect behavior remains
-unresolved. The OT menu omits unsupported secondary-screen and
-storage-erasure controls. **Emulation → Direct typing** is disabled by default.
+unresolved. The OT menu omits unsupported secondary-screen controls.
+All phones share [NVRAM import/export/reset](../../shared/nvram.md); a fresh
+OT-715 boot retains the supplied image baseline and model initialization
+corrections. The default scale is Auto, with the initial window centered and
+fitted inside the usable desktop. **Emulation → Direct typing** is disabled by default.
 When enabled, supported native edit fields receive printable BMP characters
 through original insertion, cursor commit and view-render routines. Original
 glyph resources determine what can display; number fields retain their native

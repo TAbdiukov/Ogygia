@@ -19,10 +19,12 @@ firmware buffer continues to update.
 
 ## Emulation menu and Auto scale
 
-The top menu bar places storage deletion and reset under **Phone**, and card
+The top menu bar places phone reset and NVRAM import/export/reset under **Phone**, and card
 insertion/ejection under **SIM**. The action inside **SIM** changes to **Eject SIM (F9)**
-when inserted. Delete NVRAM keeps its confirmation, with Cancel selected
-initially; Reset and SIM controls act directly.
+when inserted. **Reset NVRAM…** keeps its confirmation, with Cancel selected
+initially; Reset and SIM controls act directly. Shared
+[portable NVRAM](../../shared/nvram.md) bundles include device/configuration
+metadata and remain separate from complete save states.
 
 Open **Emulation** to change these live options:
 

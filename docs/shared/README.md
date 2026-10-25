@@ -36,6 +36,9 @@ Output defaults to `artifacts/devices/<machine-id>/latest`; shared audits use
 
 ## Controls and host features
 
+LG W5200, Alcatel OT-715 and Alcatel OT-756 share NVRAM import/export/reset
+through the common Phone menu.
+
 Both devices have a clickable keypad, Reset, SIM insertion/ejection, screen
 scaling, Phone/Original numpad arrangements, optional direct typing, rotation
 and five save-state slots. F2 saves, F3 cycles slots and F4 loads; F9 changes the
@@ -49,7 +52,7 @@ text path.
 | Rotation buttons by default | Hidden | Visible, starting at 0° |
 | Dedicated host volume shortcuts | PageUp/PageDown and Numpad +/− | Use native navigation where the current phone screen supports it |
 | SIM change | Native card transition | Firmware restart retaining phone storage |
-| Phone storage action | Delete NVRAM | Reset retains persisted NOR; no erase menu action |
+| Phone storage action | Import / export / reset NVRAM | Import / export / reset NVRAM |
 | AT channel | `native`, original message-based interpreter | `wired`, original UART interpreter with virtual boot-time cable |
 | Device-only menu features | Secondary display | Full-width Personal key and optional Cyberpoint hack |
 
@@ -58,6 +61,11 @@ ownership. [AT endpoints](at-interfaces.md) start Off and allow one Console,
 command-line or TCP owner per channel. [Save states](save-states.md) require
 matching firmware and compatible runtime/settings and are separate from
 persistent phone storage.
+
+[Portable NVRAM](nvram.md) includes device/configuration metadata without an exact
+emulator-build requirement. Imports use the current device's local backing path;
+confirmed storage reset starts a fresh native bootstrap. All phones default to
+Auto scale, centered within the usable desktop with room for OS window borders.
 
 ## Validation and limitations
 
@@ -81,6 +89,7 @@ approximations; consult the selected device's evidence for supported resources.
 - [Host AT channels, consoles and TCP endpoints](at-interfaces.md)
 - [Shared window and per-phone capabilities](shared-host-window.md)
 - [Save states and five-slot controls](save-states.md)
+- [Portable NVRAM import, export and reset](nvram.md)
 - [Runtime artifacts and per-device output folders](artifacts.md)
 - [CPU backend and instruction compatibility](cpu-backend.md)
 - [Display formats and capture boundaries](display-core.md)

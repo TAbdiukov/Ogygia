@@ -112,7 +112,7 @@ false to disable that policy independently. CLI summaries and snapshots identify
 the policies and their observed native state.
 
 The **Emulation** dropdown includes secondary display visibility, Auto/fixed
-scale, numpad arrangement, Direct typing, rotation controls and save states. AT endpoints use **Interface**. **Phone** contains Delete NVRAM and Reset;
+scale, numpad arrangement, Direct typing, rotation controls and save states. AT endpoints use **Interface**. **Phone** contains Reset and shared NVRAM import/export/reset;
 **SIM** contains insertion/removal. Menu changes last for this run;
 use `--set` or save a profile to choose startup settings. Hiding the secondary
 LCD affects presentation only; the firmware still owns and flushes both buffers.
@@ -141,9 +141,11 @@ printed digit. Navigation and non-digit controls are unaffected. Explicit
 the dropdown releases held keys before replacing the mapping.
 
 Reset boots the same external firmware again with saved NVRAM and current
-emulation settings. Delete NVRAM clears the configured data file after its
+emulation settings. Reset NVRAM clears the configured data file after its
 confirmation and reboots erased; it does not delete the firmware. Read-only
-NVRAM cannot be deleted from the menu. See [reset](runtime-session.md) for lifecycle,
+NVRAM cannot be imported or reset from the menu, but can be exported.
+See [portable NVRAM](../../shared/nvram.md) for metadata and import behavior,
+and [reset](runtime-session.md) for lifecycle,
 recording and persistence details.
 
 ## Clock and LCD diagnostics

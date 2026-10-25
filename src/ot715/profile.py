@@ -26,7 +26,7 @@ class OT715Profile:
     reset_cause: int = 1
     cold_memory_flags: int = 0
     clock_control_reset: int = 0
-    scale: int = 4
+    scale: str | int = 'auto'
     flash_sector_size: int | None = None
     # None selects the evidenced filesystem partition in compatibility mode;
     # an explicit empty list/tuple keeps all NOR protected.
@@ -75,8 +75,8 @@ class OT715Profile:
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
                 raise ValueError(f'OT715 {name} must be a positive integer')
-        if type(self.scale) is not int or not 1 <= self.scale <= 12:
-            raise ValueError('OT715 scale must be 1..12')
+        if self.scale != 'auto' and (type(self.scale) is not int or not 1 <= self.scale <= 12):
+            raise ValueError('OT715 scale must be auto or 1..12')
         if type(self.reset_cause) is not int or not 0 <= self.reset_cause <= 0xFFFF:
             raise ValueError('OT715 reset_cause must be a halfword')
         if type(self.cold_memory_flags) is not int or not 0 <= self.cold_memory_flags <= 0xFFFFFFFF:

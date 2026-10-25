@@ -130,7 +130,7 @@ OT715_WINDOW = PhoneWindowSpec(
 
 class OT715Window(SharedPhoneWindow):
     """Shared chrome; OT matrix ownership and restart actions stay local."""
-    def __init__(self, display, keypad, *, scale=4, sim=None, controls_config=None, host_settings=None):
+    def __init__(self, display, keypad, *, scale='auto', sim=None, controls_config=None, host_settings=None):
         validate_scale(scale)
         self.keypad, self.sim = keypad, sim
         self._owners = {}
@@ -212,6 +212,10 @@ class OT715Window(SharedPhoneWindow):
             action = command if isinstance(command, str) else command[0]
             if action == "sim_toggle" and self.sim is not None:
                 self._action = "eject_sim_requested" if self.sim.inserted else "insert_sim_requested"
+            elif action in ('import_nvram', 'export_nvram', 'delete_nvram'):
+                self._action = action + '_requested'
+                self._nvram_path = command[1]
+                continue
             elif action == "reset":
                 self._action = "reset_requested"
             elif action in ("attach_at_cable_requested", "detach_at_cable_requested",

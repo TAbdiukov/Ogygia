@@ -93,20 +93,27 @@ class RuntimeSession:
         self.history.append(dict(boot=boot, result=result, output=str(trace.directory.resolve())))
         return result_summary
 
-    def restart(self, action, ui=None):
+    def restart(self, action, ui=None, *, nvram_bundle=None, protected_inputs=()):
         """Return false with a UI notice when a reset cannot safely be performed."""
-        if action not in ('reset_requested', 'delete_nvram_requested'):
+        if action not in ('reset_requested', 'delete_nvram_requested', 'import_nvram_requested'):
             raise ValueError('Unknown runtime restart action')
         old, old_trace = self.machine, self.trace
         deleting = action == 'delete_nvram_requested'
+        importing = action == 'import_nvram_requested'
         replacement = replacement_trace = None
         try:
-            target = nvram_target(old, delete=deleting)
-            config = copy.deepcopy(old.config)
+            if importing and nvram_bundle is None:
+                raise ValueError('Import NVRAM requires a validated NVRAM bundle')
+            if importing or deleting:
+                from phoneemu.nvram import local_nvram_target
+                target = local_nvram_target(old, protected_inputs=protected_inputs)
+            else:
+                target = nvram_target(old)
+            config = copy.deepcopy(nvram_bundle.config if importing else old.config)
             config['sim']['inserted'] = old.sim.card.inserted
-            config['nvram']['fresh'] = deleting
-            seed = None
-            if not deleting:
+            config['nvram']['fresh'] = deleting or importing
+            seed = nvram_bundle.data if importing else None
+            if not deleting and not importing:
                 save_nvram(old)
                 if old.flash.path is None or old.flash.read_only:
                     seed = bytes(old.flash.data)
@@ -125,11 +132,20 @@ class RuntimeSession:
                 setattr(card, field, copy.deepcopy(getattr(prior_card, field)))
             card.pin_verified = not card.pin_required
             if seed is not None:
+                if len(seed) != replacement.flash.size:
+                    raise ValueError('Imported NVRAM does not match the configured NOR size')
                 replacement.flash.data[:] = seed
+                if importing:
+                    replacement.flash.dirty = True
+                    # Imported geometry can change the file length. Validate
+                    # its destination without applying the old file's size to
+                    # the new NOR, then atomically replace that file.
+                    local_nvram_target(replacement, protected_inputs=protected_inputs)
+                    replacement.flash.save()
             # Construction is complete before erasing the only configured file.
             # An unsuccessful constructor never erases saved data.
             if deleting and target is not None:
-                target = nvram_target(old, delete=True)
+                target = local_nvram_target(old, protected_inputs=protected_inputs)
                 if target.exists():
                     target.unlink()
         except (Trap, ValueError, OSError) as error:
@@ -145,7 +161,7 @@ class RuntimeSession:
             print('[emulator] '+message, flush=True)
             return False
         # No later cleanup path may write the retired, pre-erasure NOR contents.
-        if deleting:
+        if deleting or importing:
             old.flash.dirty = False
         try:
             self._capture(old, old_trace, action, self.boot)
@@ -180,6 +196,32 @@ class RuntimeSession:
         del old, old_trace, replacement, card, prior_card
         gc.collect()
         return True
+
+    def nvram_action(self, action, ui, *, protected_inputs=()):
+        """Apply portable phone storage only between guest instruction quanta."""
+        from phoneemu.nvram import export_nvram, read_nvram
+        try:
+            if action == 'export_nvram_requested':
+                path = export_nvram(self.machine, ui.take_nvram_path(),
+                                    protected_inputs=protected_inputs)
+                ui.set_notice(f'Exported NVRAM to {path}')
+                return True
+            if action == 'import_nvram_requested':
+                path = ui.take_nvram_path()
+                if path is None:
+                    raise ValueError('Choose an NVRAM file to import')
+                bundle = read_nvram(self.machine, path)
+                if self.restart(action, ui, nvram_bundle=bundle,
+                                protected_inputs=(*protected_inputs, path)):
+                    ui.set_notice('Imported NVRAM. Restarting phone.')
+                    return True
+                return False
+            raise ValueError('Unknown NVRAM action')
+        except (Trap, ValueError, OSError) as error:
+            ui.set_notice(f'NVRAM action failed: {error}', timeout=None)
+            return False
+        finally:
+            ui.restart_requested = None
 
     def close(self, result):
         if self.closed:

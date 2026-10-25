@@ -81,7 +81,7 @@ def test_top_menu_has_separate_sim_group_and_closes_owned_contacts(ui):
     assert not ui.keymap.pressed and not ui.host_commands
     ui.present()
     assert set(ui.menu_tabs) == {'file', 'emulation', 'phone', 'sim', 'help'}
-    assert set(ui.phone_items) == {'reset', 'language'}
+    assert set(ui.phone_items) == {'reset', 'import_nvram', 'export_nvram', 'delete_nvram', 'language'}
     assert set(ui.sim_items) == {'sim'}
 
 

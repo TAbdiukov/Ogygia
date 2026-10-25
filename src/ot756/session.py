@@ -7,6 +7,49 @@ from phoneemu.savestates import SlotStore
 from .window import OT756Window
 
 
+def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
+    """Create a native reset using imported data or the original NOR baseline."""
+    from phoneemu.nvram import local_nvram_target
+    from .flash import BANK_SIZE, SECTOR_SIZE, SECTOR_COUNT
+    from .profile import OT756Profile
+    from .state import dispose
+    local_nvram_target(machine, protected_inputs=protected_inputs)
+    profile = machine.profile if bundle is None else OT756Profile(**bundle.config)
+    replacement = machine.reset(profile=profile)
+    try:
+        sectors = {}
+        if bundle is not None:
+            data, baseline = bundle.data, replacement.flash._baseline
+            end = SECTOR_COUNT * SECTOR_SIZE
+            if type(data) is not bytes or len(data) != BANK_SIZE:
+                raise ValueError('Imported NVRAM does not match the OT756 NOR size')
+            if data[end:] != baseline[end:]:
+                raise ValueError('Imported NVRAM changes protected OT756 firmware bytes')
+            for index in range(SECTOR_COUNT):
+                start = index * SECTOR_SIZE
+                sector = data[start:start + SECTOR_SIZE]
+                if sector != baseline[start:start + SECTOR_SIZE]:
+                    sectors[index] = sector
+        state = replacement.flash.snapshot()
+        state['sectors'] = sectors
+        replacement.flash.restore(state)
+        target = local_nvram_target(machine, protected_inputs=protected_inputs)
+        if bundle is None:
+            if target is not None:
+                target.unlink(missing_ok=True)
+        else:
+            replacement.flash._persist(sectors)
+    except BaseException:
+        dispose(replacement)
+        raise
+    try:
+        machine.trace('host', 'nvram_imported' if bundle is not None else 'nvram_reset',
+                      policy='native firmware reset; local backing path retained')
+    except (OSError, ValueError) as error:
+        print('[emulator] NVRAM reset diagnostics failed: ' + str(error), flush=True)
+    return replacement
+
+
 def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                  interfaces=None, interface_requests=()):
     """Poll host input between ordinary opportunities, retaining stopped screens.
@@ -37,10 +80,25 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             if action is not None:
                 adopted = False
                 try:
-                    if action in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested'):
+                    if action == 'export_nvram_requested':
+                        from phoneemu.nvram import export_nvram
+                        path = export_nvram(machine, ui.take_nvram_path(),
+                                            protected_inputs=protected_inputs)
+                        ui.set_notice(f'Exported NVRAM to {path}')
+                    elif action in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
+                                    'import_nvram_requested', 'delete_nvram_requested'):
                         reset_options = ({} if action == 'reset_requested' else
                                          {'sim_inserted': action == 'insert_sim_requested'})
-                        replacement = machine.reset(**reset_options)
+                        if action in ('import_nvram_requested', 'delete_nvram_requested'):
+                            from phoneemu.nvram import read_nvram
+                            path = ui.take_nvram_path() if action == 'import_nvram_requested' else None
+                            if action == 'import_nvram_requested' and path is None:
+                                raise ValueError('Choose an NVRAM file to import')
+                            bundle = read_nvram(machine, path) if path is not None else None
+                            replacement = restart_with_nvram(machine, bundle,
+                                                            protected_inputs=(*protected_inputs, path))
+                        else:
+                            replacement = machine.reset(**reset_options)
                         machine = replacement
                         adopted = True
                         states.machine = machine
@@ -50,6 +108,10 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         if interfaces is not None: interfaces.rebind(machine)
                         ui.rebind(machine)
                         ui.set_status('Restarting original firmware')
+                        if action in ('import_nvram_requested', 'delete_nvram_requested'):
+                            ui.set_notice('Imported NVRAM. Restarting phone.'
+                                          if action == 'import_nvram_requested' else
+                                          'Local NVRAM reset. Restarting phone.')
                     elif action == 'load_state_requested':
                         # SlotStore validates before adopting a replacement.
                         # A failed load leaves the old machine and keys intact.

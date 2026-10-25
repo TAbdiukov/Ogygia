@@ -7,6 +7,12 @@ footer. The heart is drawn as a small gray symbol so it does not depend on an
 installed emoji font. Phone menus and applications still render through
 original firmware; the host controls never enter LCD captures.
 
+All devices default to **Auto** scale. The initial window is centered in the
+usable monitor area, reserving room for the taskbar, title bar and window
+borders before selecting the largest fitting integer LCD scale. Platform
+fallbacks retain a desktop safety margin. Explicit manual scale choices remain
+available, and subsequent layout changes preserve the user's window position.
+
 The complete keypad block is vertically centered between the menu strip and
 the status/footer area. Its minimum window height accommodates every row,
 including LG accessory controls and OT's additional Personal key row.
@@ -61,13 +67,14 @@ audio and AT unavailable.
 The W5200 wrapper supplies its existing scancode bindings, accessories,
 two-screen descriptors and LG startup animation. Its Emulation menu retains
 secondary-screen visibility, scale, direct typing and numpad layout.
-The Delete NVRAM confirmation, Reset and SIM controls retain their session
-contracts. Neither LG firmware key codes nor the LG splash live in the shell.
+NVRAM actions, Reset and SIM controls retain their session contracts.
+Neither LG firmware key codes nor the LG splash live in the shell.
 
 The OT-715 adapter supplies its single evolving LCD descriptor, configurable
 numpad arrangement and physical matrix contacts. Its Phone menu exposes Reset
 and its separate SIM menu handles insertion/ejection. Secondary display
-and erase actions are omitted. Both phones use the shared Interface menu for
+is omitted. All three phones expose the common NVRAM import/export/reset actions.
+LG and OT-715 use the shared Interface menu for
 their declared AT channels. **Direct typing** has a global opt-in preference.
 LG calls its original semantic-character producer; OT uses guarded native text
 insertion, cursor commit and view rendering in supported edit fields. Main
@@ -122,8 +129,13 @@ is F11. Host shortcuts never emit phone contacts. See
   without a SIM host action omit this menu; an unavailable local card interface
   shows a disabled action. Changing the menu does not change either device's
   card transition or restart behavior.
-- **Phone** contains Reset and LG's confirmed Delete
-  NVRAM action. **Change language** shows a concise in-window guide; it does not
+- **Phone** contains Reset plus **Import NVRAM…**, **Export NVRAM…** and
+  confirmed **Reset NVRAM…** for every device. Import/export use a platform file
+  chooser and the shared portable format with device/configuration metadata;
+  imports restart the current device using its own local storage path. Reset
+  NVRAM deletes local settings and boots fresh model-correct storage. See
+  [portable NVRAM](nvram.md) for compatibility, read-only and failure behavior.
+  **Change language** shows a concise in-window guide; it does not
   change guest settings or inject input. Separate optional bundled files under
   `devices/<machine-id>/language-guide.json` supply each phone's instructions.
   A missing/malformed guide produces an unavailable message rather than stopping
@@ -184,6 +196,33 @@ These records retain the implementation checkpoints and their original scopes.
 They are not a new run of the current checkout. Source/module/support-file
 counts and executable hashes refer to the packages built at each checkpoint;
 separate focused selections are not summed into a full-suite result.
+
+### Shared NVRAM controls and startup placement, 2026-10-25
+
+All three adapters expose the same Import/Export/Reset NVRAM controls. The
+[portable NVRAM guide](nvram.md) records their data/configuration boundary and
+device integration validation. Storage reset keeps its explicit confirmation;
+import and export use the platform file dialogs and retain the active phone
+when cancelled.
+
+A native Windows placement probe used synthetic, read-only LCD/keypad fixtures
+with the shared renderer. The selected monitor's taskbar-free work area was
+1280×680 at `(0, 0)`; conservative client limits were 1216×568. Each phone
+selected Auto 2×, with these measured outer window rectangles:
+
+| Device | Left, top | Right, bottom |
+| --- | --- | --- |
+| LG W5200 | 324, 30 | 956, 627 |
+| Alcatel OT-715 | 340, 69 | 940, 588 |
+| Alcatel OT-756 | 324, 47 | 956, 609 |
+
+All windows, title bars, controls and the shared Reset NVRAM confirmation fit
+inside that work area. Windows placement uses the monitor under the pointer,
+excludes its taskbar and reserves 64 horizontal/112 vertical pixels for window
+frames and desktop clearance. Other platforms or unavailable monitor queries
+use conservative desktop bounds. Only initial placement is centered;
+subsequent layout changes retain the user's window position. This is host
+presentation evidence, not original-firmware boot or native menu acceptance.
 
 ### Host-control and Personal-key checks, 2026-10-06
 

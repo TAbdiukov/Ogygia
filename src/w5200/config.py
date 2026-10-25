@@ -47,6 +47,11 @@ def load_config(path=None, overrides=()):
             obj = obj[k]
         if keys[-1] not in obj: raise ValueError(f"Unknown config key: {key}")
         obj[keys[-1]] = value
+    return validate_config(config)
+
+
+def validate_config(config):
+    """Validate a complete configuration, including imported device settings."""
     for section,fields in DEFAULT.items():
         if not isinstance(config[section],dict): raise ValueError(f"{section} must be a table/object")
         for field,expected in fields.items():

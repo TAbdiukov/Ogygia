@@ -89,7 +89,8 @@ def test_spec_freezes_rows_labels_and_capability_lists():
 
 
 def test_one_shell_filters_controls_preserves_printed_labels_and_blank_positions(ui):
-    assert set(ui.toolbar_actions) == {'reset', 'sim'} and ui.delete_button is None
+    assert set(ui.toolbar_actions) == {'reset', 'sim'}
+    assert ui.delete_button == ui.phone_items['delete_nvram']
     assert ui.MENU_NAMES == ('scale', 'rotation', 'save_state', 'state_slot', 'load_state')
     assert set(ui.menu_items) == set(ui.MENU_NAMES)
     assert [(key, label) for _, key, label in ui.buttons] == [('accept', 'OK'), ('cancel', 'C')]
@@ -132,7 +133,7 @@ def test_future_phone_without_sim_capability_omits_menu_and_f9_action(ui):
         window.pg.event.clear()
         assert set(window.menu_tabs) == {'file', 'emulation', 'phone', 'help'}
         assert not window.sim_items and window.sim_button is None
-        assert set(window.phone_items) == {'reset', 'language'}
+        assert set(window.phone_items) == {'reset', 'import_nvram', 'export_nvram', 'delete_nvram', 'language'}
         post(window, window.pg.KEYDOWN, key=window.pg.K_F9)
         post(window, window.pg.KEYUP, key=window.pg.K_F9)
         assert not window.host_commands and not window.keymap.pressed
@@ -295,6 +296,52 @@ def test_pending_restart_still_consumes_physical_releases(ui):
     assert not ui.keymap.pressed
     assert post(ui, pg.KEYDOWN, key=pg.K_a, unicode='a') == []
     assert list(ui.host_commands) == [('reset', None)]
+
+
+@pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram'])
+def test_portable_nvram_actions_choose_path_at_host_boundary_without_guest_input(ui, monkeypatch, operation):
+    from phoneemu import host_actions
+    choices = []
+    monkeypatch.setattr(host_actions, 'choose_nvram',
+                        lambda **options: choices.append(options) or 'user choice.ppnv')
+    open_phone(ui)
+    assert post(ui, ui.pg.MOUSEBUTTONDOWN, button=1,
+                pos=ui.phone_items[operation].center) == []
+    assert choices == [{'export': operation == 'export_nvram'}]
+    assert list(ui.host_commands) == [(operation, 'user choice.ppnv')]
+    assert ui.take_nvram_path() == 'user choice.ppnv' and ui.take_nvram_path() is None
+    assert not ui.menu_open and not ui.keymap.pressed
+
+
+@pytest.mark.parametrize('outcome', ['cancel', 'failure'])
+def test_nvram_chooser_cancel_or_failure_retains_running_phone(ui, monkeypatch, outcome):
+    from phoneemu import host_actions
+
+    def choose(**options):
+        if outcome == 'failure':
+            raise OSError('desktop chooser unavailable')
+        return None
+
+    monkeypatch.setattr(host_actions, 'choose_nvram', choose)
+    open_phone(ui)
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.phone_items['import_nvram'].center)
+    assert not ui.host_commands and not ui.closed and ui.take_nvram_path() is None
+    assert ui.restart_requested is None
+    if outcome == 'failure':
+        assert 'desktop chooser unavailable' in ui.notice and ui._notice_deadline is None
+
+
+def test_shared_reset_nvram_confirmation_defaults_to_cancel_even_without_legacy_capability(ui):
+    open_phone(ui)
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_button.center)
+    post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=ui.delete_button.center)
+    assert ui.delete_confirmation and not ui.host_commands
+    post(ui, ui.pg.KEYDOWN, key=ui.pg.K_RETURN)
+    assert not ui.delete_confirmation and not ui.host_commands
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_button.center)
+    post(ui, ui.pg.MOUSEBUTTONUP, button=1, pos=ui.delete_button.center)
+    post(ui, ui.pg.MOUSEBUTTONDOWN, button=1, pos=ui.delete_confirm_rect.center)
+    assert list(ui.host_commands) == [('delete_nvram', None)]
 
 
 def test_rebind_retains_sim_mouse_latch_and_queued_release_when_requested(ui):

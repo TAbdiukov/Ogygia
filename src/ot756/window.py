@@ -218,6 +218,9 @@ class OT756Window(SharedPhoneWindow):
                 outcome = self.text_input.queue_text(command[1])
                 if outcome['rejected']:
                     self.set_notice(outcome['rejected'][0]['reason'])
+            elif action in ('import_nvram', 'export_nvram', 'delete_nvram'):
+                self._action = action + '_requested'
+                self._nvram_path = command[1]
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
             # Presentation tuples have already applied in SharedPhoneWindow.

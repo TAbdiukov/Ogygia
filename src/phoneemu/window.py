@@ -142,6 +142,7 @@ class SharedPhoneWindow:
         self.help_links = HELP_LINKS
         self.language_steps = language_guide(spec.device_id)
         self.open_firmware_path = None
+        self._nvram_path = None
         self.delete_confirmation = False
         self.delete_focus = 1
         self.restart_requested = None
@@ -174,12 +175,14 @@ class SharedPhoneWindow:
         extra = [key for key in self.keymap.logical_keys if key not in listed]
         self.rows.extend([extra[i:i + 3] for i in range(0, len(extra), 3)])
         self.labels = spec.labels
-        desktop = pygame.display.get_desktop_sizes()[0]
-        self.available_bounds = (max(1, desktop[0] - 80), max(1, desktop[1] - 100))
+        from .window_placement import client_bounds, center_initial_window, startup_work_area
+        work_area = startup_work_area(pygame)
+        self.available_bounds = client_bounds(work_area)
         self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == "auto" else self.scale_mode
         self.screen = None
         self._window_size = None
         self._set_window_size(self.layout_size(self.scale))
+        center_initial_window(pygame, work_area)
         self._layout()
         self._sync_text_input()
         pygame.display.set_caption(f"{spec.title} - original firmware")
@@ -319,7 +322,9 @@ class SharedPhoneWindow:
         self.file_menu_rect = pg.Rect(12, 38, 304, 100)
         self.file_items = {'open_firmware': pg.Rect(20, 46, 288, 36),
                            'close': pg.Rect(20, 87, 288, 36)}
-        phone_actions = tuple(name for name in self.spec.toolbar_actions if name != 'sim') + ('language',)
+        phone_actions = (tuple(name for name in self.spec.toolbar_actions
+                               if name not in ('sim', 'delete_nvram'))
+                         + ('import_nvram', 'export_nvram', 'delete_nvram', 'language'))
         self.phone_menu_rect = pg.Rect(186, 38, 304, len(phone_actions) * 43 + 20)
         if self.phone_menu_rect.right > self.screen.get_width() - 12:
             self.phone_menu_rect.right = self.screen.get_width() - 12
@@ -333,7 +338,9 @@ class SharedPhoneWindow:
         self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.phone_items)[name]
                                 for name in self.spec.toolbar_actions}
         self._layout_interfaces()
-        self.delete_button = self.toolbar_actions.get('delete_nvram')
+        self.import_button = self.phone_items['import_nvram']
+        self.export_button = self.phone_items['export_nvram']
+        self.delete_button = self.phone_items['delete_nvram']
         self.reset_button = self.toolbar_actions.get('reset')
         self.sim_button = self.toolbar_actions.get('sim')
         help_width = min(560, self.screen.get_width() - 40)
@@ -386,6 +393,7 @@ class SharedPhoneWindow:
         self.display = display
         self.display.config.update(scale=self.scale_mode, show_secondary=self.show_secondary,
                                    rotation=self.rotation, rotation_controls=self.rotation_controls)
+        self._nvram_path = None
         self.controls_config = dict(emulation_config.get("input", self.controls_config))
         self.controls_config["numpad_arrangement"] = self.numpad_arrangement
         self.controls_config['allow_any'] = self.allow_any
@@ -758,6 +766,10 @@ class SharedPhoneWindow:
         self.restart_requested = action
         self._close_menu()
 
+    def take_nvram_path(self):
+        path, self._nvram_path = self._nvram_path, None
+        return path
+
     def _menu_click(self, pos):
         if self.socket_editing:
             if self.socket_save_rect.collidepoint(pos):
@@ -921,6 +933,17 @@ class SharedPhoneWindow:
         elif action == 'delete_nvram':
             self.delete_confirmation = True
             self.delete_focus = 1
+        elif action in ('import_nvram', 'export_nvram'):
+            from .host_actions import choose_nvram
+            self._close_menu()
+            try:
+                selected = choose_nvram(export=action == 'export_nvram')
+                if selected:
+                    self._nvram_path = selected
+                    self.host_commands.append((action, selected))
+                    self.restart_requested = action
+            except Exception as error:
+                self.set_notice(f'Cannot choose NVRAM file: {error}', timeout=None)
         elif action == 'sim':
             if self.sim_available and not self.sim_mouse_held:
                 self.sim_mouse_held = True
@@ -1154,10 +1177,10 @@ class SharedPhoneWindow:
         pg.draw.rect(self.screen, (12, 17, 24), panel.move(3, 4), border_radius=7)
         pg.draw.rect(self.screen, (38, 48, 61), panel, border_radius=7)
         if self.delete_confirmation:
-            for index, line in enumerate(("Delete saved phone data", "and restart?")):
+            for index, line in enumerate(("Reset saved phone data", "and restart from factory storage?")):
                 self.screen.blit(self.font.render(line, True, (238, 242, 249)),
                                  (panel.left + 16, panel.top + 20 + 23 * index))
-            for index, (rect, label) in enumerate(((self.delete_confirm_rect, "Delete"), (self.delete_cancel_rect, "Cancel"))):
+            for index, (rect, label) in enumerate(((self.delete_confirm_rect, "Reset NVRAM"), (self.delete_cancel_rect, "Cancel"))):
                 color = (153, 68, 68) if index == 0 else (65, 78, 94)
                 pg.draw.rect(self.screen, color, rect, border_radius=4)
                 if index == self.delete_focus:
@@ -1170,7 +1193,8 @@ class SharedPhoneWindow:
             return
         if self.menu_group != 'emulation':
             labels = {'open_firmware': 'Open another ROM…', 'close': 'Close emulator',
-                      'delete_nvram': 'Delete NVRAM…', 'reset': 'Reset phone',
+                      'import_nvram': 'Import NVRAM…', 'export_nvram': 'Export NVRAM…',
+                      'delete_nvram': 'Reset NVRAM…', 'reset': 'Reset phone',
                       'sim': self.sim_label, 'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
             labels['about'] = 'About…'

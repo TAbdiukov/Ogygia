@@ -45,6 +45,35 @@ def test_display_compatibility_import_is_shared_shell_ot_adapter():
     assert issubclass(OT715Window, SharedPhoneWindow)
 
 
+@pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])
+def test_nvram_commands_reach_session_with_selected_path(window, operation):
+    path = None if operation == 'delete_nvram' else 'chosen.ppnv'
+    window.host_commands.append((operation, path))
+    assert window.pump()
+    assert window.take_action() == operation + '_requested'
+    assert window.take_nvram_path() == path and window.take_nvram_path() is None
+
+
+def test_default_auto_fits_work_area_and_centers_once_without_recentering_resize(monkeypatch):
+    from phoneemu import window_placement
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    area = (100, 50, 1280, 680)
+    centers = []
+    monkeypatch.setattr(window_placement, 'startup_work_area', lambda pg: area)
+    monkeypatch.setattr(window_placement, 'center_initial_window', lambda pg, area: centers.append(area))
+    ui = OT715Window(frame_display(), Keypad())
+    try:
+        assert ui.scale_mode == 'auto'
+        assert all(actual <= limit for actual, limit in zip(ui.screen.get_size(),
+                                                          window_placement.client_bounds(area)))
+        assert ui.scale < 4 and centers == [area]
+        ui.resize((1200, 800))
+        ui.rebind(frame_display(), Keypad())
+        assert centers == [area]
+    finally:
+        ui.close()
+
+
 def test_personal_control_spans_the_three_column_keypad(window):
     personal = key_rect(window, 'personal')
     first, third = key_rect(window, '1'), key_rect(window, '3')

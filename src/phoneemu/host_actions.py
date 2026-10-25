@@ -70,6 +70,24 @@ def choose_firmware():
         root.destroy()
 
 
+def choose_nvram(*, export=False):
+    """Choose a portable NVRAM bundle without exposing local backing paths."""
+    import tkinter
+    from tkinter import filedialog
+    root = tkinter.Tk()
+    try:
+        root.withdraw()
+        root.attributes('-topmost', True)
+        options = dict(parent=root, title='Export NVRAM' if export else 'Import NVRAM',
+                       filetypes=(('Phone NVRAM bundle', '*.ppnv'), ('All files', '*.*')))
+        if export:
+            return filedialog.asksaveasfilename(**options, defaultextension='.ppnv',
+                                               initialfile='phone.ppnv') or None
+        return filedialog.askopenfilename(**options) or None
+    finally:
+        root.destroy()
+
+
 def firmware_command(path):
     image = Path(path).resolve()
     if not image.is_file():

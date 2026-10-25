@@ -293,18 +293,39 @@ def _main(argv=None):
                     if ui is not None: ui.set_notice(message, timeout=None)
                     print('[emulator] ' + message, flush=True)
                 continue
+            if result == 'export_nvram_requested':
+                from phoneemu.nvram import export_nvram
+                try:
+                    path = export_nvram(machine, ui.take_nvram_path(),
+                                        protected_inputs=(args.config, args.host_config))
+                    ui.set_notice(f'Exported NVRAM to {path}')
+                except (Trap, ValueError, OSError) as error:
+                    ui.set_notice(f'NVRAM export failed: {error}', timeout=None)
+                continue
             if result in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
                           'attach_at_cable_requested', 'detach_at_cable_requested',
-                          'enable_cyberpoint_requested', 'disable_cyberpoint_requested'):
+                          'enable_cyberpoint_requested', 'disable_cyberpoint_requested',
+                          'import_nvram_requested', 'delete_nvram_requested'):
                 from .session import (restart_phone, restart_with_sim, restart_with_serial_cable,
-                                      restart_without_serial_cable, restart_with_cyberpoint)
+                                      restart_without_serial_cable, restart_with_cyberpoint,
+                                      restart_with_nvram)
                 reset = result == 'reset_requested'
                 attach_cable = result == 'attach_at_cable_requested'
                 detach_cable = result == 'detach_at_cable_requested'
                 inserted = result == 'insert_sim_requested'
                 cyberpoint = result in ('enable_cyberpoint_requested', 'disable_cyberpoint_requested')
+                nvram_action = result in ('import_nvram_requested', 'delete_nvram_requested')
                 try:
-                    replacement = (restart_with_cyberpoint(machine, result == 'enable_cyberpoint_requested')
+                    if nvram_action:
+                        from phoneemu.nvram import read_nvram
+                        path = ui.take_nvram_path() if result == 'import_nvram_requested' else None
+                        if result == 'import_nvram_requested' and path is None:
+                            raise ValueError('Choose an NVRAM file to import')
+                        bundle = read_nvram(machine, path) if path is not None else None
+                        replacement = restart_with_nvram(machine, bundle,
+                            protected_inputs=(args.config, args.host_config, path))
+                    else:
+                        replacement = (restart_with_cyberpoint(machine, result == 'enable_cyberpoint_requested')
                                    if cyberpoint else restart_with_serial_cable(machine) if attach_cable else
                                    restart_without_serial_cable(machine) if detach_cable else
                                    restart_phone(machine) if reset else restart_with_sim(machine, inserted))
@@ -326,16 +347,23 @@ def _main(argv=None):
                 stopped_reason = None
                 powered_off = False
                 profile = machine.profile
-                if reset or attach_cable or detach_cable or cyberpoint:
+                if reset or attach_cable or detach_cable or cyberpoint or nvram_action:
                     phone_restarts += 1
                 else:
                     sim_restarts += 1
-                print('[emulator] Restarted OT-715; phone storage retained.', flush=True)
+                print('[emulator] Restarted OT-715; ' +
+                      ('NVRAM imported.' if result == 'import_nvram_requested' else
+                       'NVRAM reset.' if result == 'delete_nvram_requested' else
+                       'phone storage retained.'), flush=True)
                 if ui:
                     ui.rebind(machine.display, machine.keypad, sim=machine.sim_card)
                     ui.set_cyberpoint_enabled(machine.profile.enable_cyberpoint)
                     ui.set_savestates(states)
                     ui.set_at_interfaces(interfaces)
+                    if nvram_action:
+                        ui.set_notice('Imported NVRAM. Restarting phone.'
+                                      if result == 'import_nvram_requested' else
+                                      'Local NVRAM reset. Restarting phone.')
                     if cyberpoint:
                         ui.set_notice('Cyberpoint enabled — select Cyberpoint in Games.'
                                       if machine.profile.enable_cyberpoint else 'Cyberpoint disabled.')

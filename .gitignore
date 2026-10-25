@@ -8,6 +8,8 @@ __pycache__/
 *.pyc
 *.nv
 *.nv.tmp
+*.ppnv
+*.ppnv.*.tmp
 *.bif
 *.bik
 *.dat

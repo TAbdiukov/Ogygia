@@ -142,7 +142,7 @@ The shared menu bar provides:
 
 - **File**: open firmware or close. Opening another image saves the current
   phone's storage before launching the selected device.
-- **Phone**: reset, device-specific storage actions and **Change language**
+- **Phone**: reset, **Import NVRAM…**, **Export NVRAM…**, **Reset NVRAM…** and **Change language**
   instructions. Language guidance does not change the firmware setting.
 - **SIM**: insert or eject the local test card.
 - **Emulation**: scale, numpad arrangement, save states, **Direct typing** and
@@ -155,7 +155,13 @@ Rotation buttons are visible by default on OT and hidden by default on LG.
 Rotation remaps keyboard arrows and the on-screen D-pad relative to the visible
 screen; digits, native pixels and captures retain their meanings. Direct typing
 is off by default and follows each device's original text/glyph restrictions.
-LG also offers its secondary display and **Delete NVRAM** storage action.
+All devices default to Auto scale and a centered window fitted to the usable
+desktop, allowing room for operating-system borders and the taskbar. Manual
+scale remains available. LG also offers its secondary display.
+The [shared NVRAM controls](docs/shared/nvram.md) import/export portable `.ppnv`
+bundles with device configuration metadata, independently of an exact emulator
+build. Import restarts the current device with that storage at its own local
+path; confirmed Reset NVRAM discards local settings and starts fresh storage.
 Routine orange notices clear after seven seconds; storage, restart and
 stopped-emulation errors remain visible. See the
 [shared window](docs/shared/shared-host-window.md) for the host contract.
