@@ -51,11 +51,23 @@ def _vlq(data,position):
 
 
 def midi(data):
+    return _midi(data,16,MAX_EVENTS,MAX_NOTES,MAX_DURATION_US)
+
+
+def midi_offline(data,*,max_tracks=64,max_events=262144,max_notes=32768,max_duration_us=600_000_000):
+    """Explicit offline score limits; the phone decoder retains its defaults."""
+    if any(type(v)is not int or not 1<=v<=cap for v,cap in
+           ((max_tracks,64),(max_events,262144),(max_notes,32768),(max_duration_us,600_000_000))):
+        raise ValueError('Offline MIDI limits exceed bounded export policy')
+    return _midi(data,max_tracks,max_events,max_notes,max_duration_us)
+
+
+def _midi(data,max_tracks,max_events,max_notes,max_duration_us):
     if (type(data)is not bytes or not 14<=len(data)<=MAX_BYTES or data[:4]!=b'MThd'
             or int.from_bytes(data[4:8],'big')!=6):
         raise ValueError('Bounded complete Standard MIDI header required')
     kind,tracks,division=struct.unpack('>HHH',data[8:14])
-    if kind not in (0,1) or not 1<=tracks<=16 or kind==0 and tracks!=1 or not 0<division<0x8000:
+    if kind not in (0,1) or not 1<=tracks<=max_tracks or kind==0 and tracks!=1 or not 0<division<0x8000:
         raise ValueError('MIDI requires synchronous format0/1 and a positive TPQ division')
     position=14;events=[];last_tick=0;event_count=0
     for track in range(tracks):
@@ -65,7 +77,7 @@ def midi(data):
         chunk=data[position:position+size];position+=size;at=tick=0;running=None;ended=False
         while at<len(chunk):
             event_count+=1
-            if event_count>MAX_EVENTS:raise ValueError('MIDI event bound exceeded')
+            if event_count>max_events:raise ValueError('MIDI event bound exceeded')
             delta,at=_vlq(chunk,at);tick+=delta
             if at==len(chunk):raise ValueError('MIDI event lacks its status/data')
             status=chunk[at]
@@ -94,7 +106,7 @@ def midi(data):
                 a=chunk[at];b=chunk[at+1] if count==2 else 0;at+=count
                 events.append((tick,track,len(events),status,a,b))
             else:raise ValueError('Unsupported MIDI system status')
-            if len(events)>MAX_EVENTS:raise ValueError('MIDI event bound exceeded')
+            if len(events)>max_events:raise ValueError('MIDI event bound exceeded')
         if not ended:raise ValueError('MIDI track lacks End Of Track')
         last_tick=max(last_tick,tick)
     if position!=len(data):raise ValueError('Data follows the complete MIDI container')
@@ -103,10 +115,10 @@ def midi(data):
     def finish(start,end):
         channel,pitch,patch,velocity,level,begin=start
         if end>begin:notes.append(Note(channel,pitch,patch,velocity,level,begin,end-begin))
-        if len(notes)>MAX_NOTES:raise ValueError('MIDI note bound exceeded')
+        if len(notes)>max_notes:raise ValueError('MIDI note bound exceeded')
     for tick,track,order,status,a,b in events:
         elapsed+=(tick-previous)*tempo;previous=tick;now=elapsed//division
-        if now>MAX_DURATION_US:raise ValueError('MIDI exceeds sixty seconds')
+        if now>max_duration_us:raise ValueError('MIDI exceeds sixty seconds' if max_duration_us==MAX_DURATION_US else 'MIDI exceeds configured duration bound')
         if status==0xFF:tempo=b;continue
         channel=status&15;op=status>>4
         if op==9 and b:
@@ -131,7 +143,7 @@ def midi(data):
                         while starts:finish(starts.popleft(),now)
                 for start in held.pop(channel,[]):finish(start,now)
     duration=(elapsed+(last_tick-previous)*tempo)//division
-    if duration>MAX_DURATION_US:raise ValueError('MIDI exceeds sixty seconds')
+    if duration>max_duration_us:raise ValueError('MIDI exceeds sixty seconds' if max_duration_us==MAX_DURATION_US else 'MIDI exceeds configured duration bound')
     for starts in active.values():
         while starts:finish(starts.popleft(),duration)
     for starts in held.values():
@@ -201,16 +213,7 @@ def render(audio,rate=22050):
     if duration>MAX_DURATION_US:raise ValueError('Sound exceeds sixty-second host clip')
     from phoneemu.audio.additive import Partial,Voice,render_additive
     while True:
-        voices=[]
-        for n in audio.notes:
-            frequency=440*2**((n.pitch-69)/12)
-            if not n.velocity or not n.volume or n.duration_us<=0 or frequency>=rate/2:continue
-            family=n.program>>3
-            harmonics=((1,.8),(2,.25),(3,.1)) if family not in (4,5,6) else ((1,.65),(2,.3),(3,.2),(4,.1))
-            partials=tuple(Partial(frequency*k,level,1.2,0,.65 if family in (4,5,6) else .1)
-                           for k,level in harmonics if frequency*k<rate/2)
-            voices.append(Voice(n.start_us/1e6,n.duration_us/1e6,.004,.025,
-                                5000*(n.velocity/127)*(n.volume/127),partials))
+        voices=voices_for_notes(audio.notes,rate)
         try:
             pcm=render_additive(tuple(voices),rate,duration)
             break
@@ -239,3 +242,19 @@ def render(audio,rate=22050):
         pcm=values.tobytes()
     from phoneemu.audio.codecs import fade_pcm_edges
     return fade_pcm_edges(pcm,rate),rate
+
+
+def voices_for_notes(notes,rate):
+    """The model's approximate voice mapping, shared by live/offline rendering."""
+    from phoneemu.audio.additive import Partial,Voice
+    voices=[]
+    for n in notes:
+        frequency=440*2**((n.pitch-69)/12)
+        if not n.velocity or not n.volume or n.duration_us<=0 or frequency>=rate/2:continue
+        family=n.program>>3
+        harmonics=((1,.8),(2,.25),(3,.1)) if family not in (4,5,6) else ((1,.65),(2,.3),(3,.2),(4,.1))
+        partials=tuple(Partial(frequency*k,level,1.2,0,.65 if family in (4,5,6) else .1)
+                       for k,level in harmonics if frequency*k<rate/2)
+        voices.append(Voice(n.start_us/1e6,n.duration_us/1e6,.004,.025,
+                            5000*(n.velocity/127)*(n.volume/127),partials))
+    return voices

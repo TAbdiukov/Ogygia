@@ -344,3 +344,8 @@ objects and the full AST including positions are identical. That explicit
 byte-only certificate hashes to
 `58d9bbea46772c81faf8ef009221806f017278b9c9903a4fab67d8eeb198f513`.
 No repository-wide regression is implied; full regression remains deferred.
+
+The separate [offline ringtone anthology](ringtone-anthology.md) resolves all
+78 library entries to complete files and exports chaptered, lossless PCM.
+It reuses emulator MIDI/WAVE rendering and labels external AMR/MP3 decoding;
+its larger offline score limits do not change live phone codec policies.

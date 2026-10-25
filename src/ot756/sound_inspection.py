@@ -112,13 +112,13 @@ class _Volume:
         # remain. A full table need not contain a separate FFFF terminator.
         return b''.join(chunks),chain
 
-    def files(self):
+    def files(self, directory_name=SOUND_DIRECTORY, *, aliases=False):
         directories,_ = self.read(DIRECTORY_BLOCK)
         matches=[]
         for offset in range(0,len(directories)-91,92):
             row=directories[offset:offset+92]
             name=row[30:].split(b'\0',1)[0]
-            if name == SOUND_DIRECTORY.encode():
+            if name == directory_name.encode():
                 matches.append(row)
         if len(matches)!=1:
             raise InspectionError('Missing or ambiguous original sound directory')
@@ -137,7 +137,8 @@ class _Volume:
             name_bytes=row[30:].split(b'\0',1)[0]
             if (b'\0' not in row[30:] or not name_bytes
                     or file_id in (0,0xFFFFFFFF) or file_id in seen
-                    or file_key & 0xFFFF0000 != key or not 0<size<=1<<20):
+                    or (file_key != 0 if aliases else file_key & 0xFFFF0000 != key)
+                    or not (size == 0 and aliases or 0<size<=1<<20)):
                 raise InspectionError('Disconnected/duplicate/invalid sound-file metadata')
             seen.add(file_id)
             try:name=name_bytes.decode('utf-8')
@@ -146,6 +147,13 @@ class _Volume:
             if '/' in name or '\\' in name or name in ('.','..'):
                 raise InspectionError('Unsafe native filename')
             try:
+                if aliases:
+                    if size != 0 or logical != 0xFFFE:
+                        raise InspectionError('Library alias has unexpected stored data')
+                    payload=None;chain=[];issue=None
+                    files.append(dict(file_id=file_id,name=name,size=size,logical=logical,
+                                      payload=payload,chain=chain,issue=issue))
+                    continue
                 payload,chain=self.read(logical)
                 if not size<=len(payload)<size+UNIT:
                     raise InspectionError('Declared file size differs from allocation chain')
@@ -165,6 +173,69 @@ def inspect_image(raw):
     validate_image(raw)
     volume=_Volume(raw)
     return volume.files()
+
+
+def _factory_sounds(raw):
+    # Original ROM filesystem group A1: header, count+1 offset vector,
+    # 64-byte directory records, then the exact file extents. These are
+    # offsets relative to the group header, not physical header carves.
+    base=0x92D334
+    group,count=struct.unpack_from('<II',raw,base)
+    if (group,count)!=(0x100300A1,35):
+        raise InspectionError('Unexpected factory sound group')
+    offsets=struct.unpack_from('<36I',raw,base+8)
+    if offsets[0]!=8+36*4 or offsets[1]-offsets[0]!=34*64:
+        raise InspectionError('Factory metadata extent differs')
+    if any(a>=b for a,b in zip(offsets,offsets[1:])) or base+offsets[-1]>len(raw):
+        raise InspectionError('Factory file extents are not bounded/ordered')
+    if struct.unpack_from('<I',raw,base-4)[0]!=0x03000000+base+offsets[-1]:
+        raise InspectionError('Factory group does not join the original next-group pointer')
+    files=[]
+    for index in range(34):
+        at=base+offsets[0]+index*64
+        stamp,size,key,flags=struct.unpack_from('<4I',raw,at)
+        label=raw[at+16:at+64]
+        if (key!=0xA101+index or flags not in (0xE011,0xE041,0xE241)
+                or not size<=offsets[index+2]-offsets[index+1]<size+4
+                or not 0<size<=1<<20 or b'\0' not in label):
+            raise InspectionError('Invalid factory sound record/size/identity')
+        try:name=label.split(b'\0',1)[0].decode('utf-8')
+        except UnicodeError as error:raise InspectionError('Invalid factory name') from error
+        if not name or '/' in name or '\\' in name or name in ('.','..'):
+            raise InspectionError('Unsafe factory filename')
+        start=base+offsets[index+1]
+        files.append(dict(file_id=0x90A10000|key,name=name,size=size,logical=None,
+            payload=raw[start:start+size],chain=[],issue=None,source='factory ROM filesystem',
+            record_offset=at,payload_offset=start,flags=flags,timestamp=stamp))
+    return files
+
+
+def inspect_library(raw):
+    """Resolve all 78 original LINK entries, with exact complete file bytes.
+
+    Includes factory sounds, MELO, CRAZ and composer files. LINK names are
+    display metadata only; its unique IDs must join exactly one real file.
+    """
+    if type(raw)is not bytes:raise InspectionError('Immutable external firmware bytes required')
+    validate_image(raw)
+    volume=_Volume(raw)
+    files=_factory_sounds(raw)
+    for directory in (SOUND_DIRECTORY,'/UD/SOUND/CRAZ','/UD/SOUND/PRG_MELO'):
+        files.extend(dict(row,source='NOR logical file',directory=directory)
+                     for row in volume.files(directory))
+    by_id={row['file_id']:row for row in files}
+    if len(by_id)!=len(files):raise InspectionError('Ambiguous sound-library file identity')
+    links=volume.files('/UD/SOUND/LINK',aliases=True)
+    if (len(links)!=78 or len(by_id)!=78 or any(r['issue']for r in links)
+            or set(by_id)!={r['file_id']for r in links}):
+        raise InspectionError('Sound library does not resolve every original LINK entry')
+    result=[]
+    for link in links:
+        row=by_id[link['file_id']]
+        if row['issue'] or row['payload'] is None:
+            raise InspectionError('Incomplete library sound: '+str(row['issue']))
+        result.append(dict(row,library_name=link['name']))
+    return result
 
 
 def export_files(files, directory):
