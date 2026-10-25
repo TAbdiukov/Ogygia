@@ -9,7 +9,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.rom_library.RomLibrary', 'ot756.rom_gif.GifLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.serial_material_reply.SerialMaterialReply',
            'ot756.serial_query_reply.SerialQueryReply', 'ot756.serial_adc.SerialAdc',
-           'ot756.uart.UartChannels',
+           'ot756.uart.UartChannels', 'ot756.sound.SoundChip',
            'ot756.dsp_mailbox.DspMailbox',
            'ot756.nor_byte_tail.NorByteTail',
            'ot756.nor_property.NorPropertyService',
@@ -67,6 +67,7 @@ def configuration(machine):
     from .keypad import POLICY as KEYPAD_POLICY
     from .ui_leaf_type import POLICY as UI_LEAF_TYPE_POLICY
     from .uart import POLICY as UART_POLICY
+    from .sound import POLICY as SOUND_POLICY
     from .power import POLICY as POWER_POLICY
     from .pwm import POLICY as PWM_POLICY
     from .lcd import POLICY as LCD_POLICY
@@ -104,7 +105,7 @@ def configuration(machine):
                 serial_query_policy=SERIAL_QUERY_POLICY,
                 dsp_mailbox_policy=DSP_MAILBOX_POLICY,
                 keypad_policy=KEYPAD_POLICY, ui_leaf_type_policy=UI_LEAF_TYPE_POLICY,
-                uart_policy=UART_POLICY,
+                uart_policy=UART_POLICY, sound_policy=SOUND_POLICY,
                 power_policy=POWER_POLICY, pwm_policy=PWM_POLICY,
                 lcd_policy=LCD_POLICY, external_port_policy=EXTERNAL_PORT_POLICY,
                 channel_config_policy=CHANNEL_CONFIG_POLICY,
@@ -143,6 +144,7 @@ def before_save(machine):
     at_before_save(machine)
     from .text_input import before_save as typing_before_save
     typing_before_save(machine)
+    _sound_live_state(machine,payloads=True)
     _uart_live_state(machine)
     _bank_timer_live_state(machine)
     if getattr(machine, '_legacy_card_transport_restore', False) is not False:
@@ -178,9 +180,185 @@ def before_save(machine):
 
 def construct(machine):
     from .machine import OT756Machine
+    from .sound import host_settings
     return OT756Machine(machine.firmware.path, machine.profile, trace=machine.trace,
                         output=machine.output, nvram=machine.flash.path,
-                        read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at)
+                        read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at,
+                        audio_config=host_settings(machine))
+
+
+_SOUND_CLASS='ot756.sound.SoundChip'
+_SOUND_PATH=[['attr','board'],['attr','sound']]
+
+
+def _before_sound_configuration(config):
+    result=dict(config);result.pop('sound_policy',None)
+    return result
+
+
+def _sound_clock(controller,ticks,epoch,link,entries):
+    from .sound import link_inactive
+    if (type(ticks)is not int or type(epoch)is not int or not 0<=epoch<=ticks
+            or (ticks==0)!=(epoch==0) or type(entries)is not int or entries<0
+            or controller.last_ticks>ticks or controller.last_epoch>epoch
+            or (controller.last_ticks==ticks)!=(controller.last_epoch==epoch)
+            or (controller.last_ticks,controller.last_epoch)!=(ticks,epoch)
+                and not(controller.pristine() and link_inactive(link))
+            or not controller.pristine() and link is None
+            or any(r['pending']is not None and r['pending']['entries']>entries
+                   for r in controller.channels)):
+        raise ValueError('OT756 sound clock/buffer does not join the actual board epoch')
+
+
+def _sound_live_state(machine,*,payloads=False,pristine=False):
+    from .sound import SoundChip
+    controller=getattr(machine.board,'sound',None)
+    if type(controller)is not SoundChip or controller.machine is not machine:
+        raise ValueError('Invalid OT756 sound controller attachment')
+    controller.validate_state()
+    link=getattr(machine.board,'external_link',None)
+    _sound_clock(controller,machine.board.timers.elapsed_ticks,machine.board.timers.epochs,
+                 link,machine.instruction_entries)
+    controller.validate_transfer(None if link is None else link.transfer)
+    if payloads:controller.validate_archive_payloads()
+    if pristine and (not controller.pristine() or controller.last_ticks or controller.last_epoch):
+        raise ValueError('Old sound adoption requires a pristine replacement controller')
+    return controller
+
+
+def _sound_saved_schema(machine,manifest,blobs,*,old):
+    """Check the dedicated sound graph and bytes before mapping or hydration.
+
+    The old complete identity can only add an unused controller. Its origin is
+    the archived board clock, never a replay of bytes, events or host audio.
+    """
+    from types import SimpleNamespace
+    from .sound import SoundChip,FIELDS,LAYOUT,BUFFERS,link_inactive
+    from .sound_formats import MAX_BYTES
+    graph=manifest.get('graph')
+    if (type(graph)is not dict or set(graph)!={'root','nodes'}
+            or type(graph['nodes'])is not list or any(type(n)is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 sound graph')
+    nodes=graph['nodes'];counts=_encoded_reference_counts(nodes);seen=set();blob_names=set()
+    blob_uses=Counter()
+    def count_blobs(value):
+        if type(value)is dict:
+            if set(value)=={'blob','mutable'} and type(value['blob'])is str:blob_uses[value['blob']]+=1
+            else:
+                for child in value.values():count_blobs(child)
+        elif type(value)is list:
+            for child in value:count_blobs(child)
+    count_blobs(nodes)
+    def ref(value):
+        if (type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 sound reference')
+        return value['ref']
+    def obj(value,cls,path):
+        index=ref(value);n=nodes[index]
+        if (set(n)!={'kind','cls','path','attrs'} or n['kind']!='object' or n['cls']!=cls
+                or n['path']!=path or type(n['attrs'])is not dict
+                or sum(x.get('cls')==cls for x in nodes)!=1
+                or sum(x.get('path')==path for x in nodes)!=1):
+            raise ValueError('Foreign or duplicate OT756 sound attachment')
+        return index,n['attrs']
+    root,m=obj(graph['root'],'ot756.machine.OT756Machine',[])
+    _,board=obj(m.get('board'),'ot756.board.Board',[['attr','board']])
+    _,timer=obj(board.get('timers'),'ot756.timers.Timers',_BANK_TIMER_PATH)
+    ticks,epoch=timer.get('elapsed_ticks'),timer.get('epochs')
+    entries=m.get('instruction_entries')
+    # External-link values used here are ordinary bounded protocol data, not
+    # objects, callbacks or handles. The link's complete schema is checked by
+    # its existing adapter and live validator as well.
+    def plain(value,active=()):
+        if value is None or type(value)in(bool,int,str):return value
+        index=ref(value);n=nodes[index]
+        if (index in active or len(active)>12 or n.get('kind')not in('dict','list','tuple')
+                or set(n)!={'kind','path','items'} or type(n['items'])is not list
+                or len(n['items'])>64):
+            raise ValueError('Nonprimitive OT756 sound link provenance')
+        items=n['items'];active=(*active,index)
+        if n['kind']=='dict':
+            result={}
+            for pair in items:
+                if (type(pair)is not list or len(pair)!=2 or type(pair[0])not in(int,str)
+                        or pair[0]in result):raise ValueError('Invalid OT756 sound link dictionary')
+                result[pair[0]]=plain(pair[1],active)
+            return result
+        values=[plain(v,active) for v in items]
+        return tuple(values) if n['kind']=='tuple' else values
+    link=None
+    if 'external_link'in board:
+        from .external_link import FIELDS as LINK_FIELDS
+        _,a=obj(board['external_link'],'ot756.external_link.ExternalLink',
+                [['attr','board'],['attr','external_link']])
+        if set(a)!=LINK_FIELDS-{'firmware'} or ref(a.get('machine'))!=root:
+            raise ValueError('Foreign OT756 sound link machine or fields')
+        link=SimpleNamespace(**{k:plain(a[k]) for k in
+            ('transfer','reply','event','pending','response_code','history','index','configuration')})
+    owned={i for i,n in enumerate(nodes) if n.get('cls')==_SOUND_CLASS
+           or type(n.get('path'))is list and n['path'][:2]==_SOUND_PATH}
+    if old:
+        _sound_live_state(machine,pristine=True)
+        if (getattr(machine.profile,'virtual_sound',True)is not True or 'sound'in board or owned
+                or not link_inactive(link)):
+            raise ValueError('Old OT756 sound omission contains new sound activity')
+        if link is not None and (type(link.configuration)is not dict or type(link.history)is not list
+                or any(type(r)is not dict for r in link.history)):
+            raise ValueError('Invalid old OT756 sound layout/history provenance')
+        if link is not None and (
+                link.index in (*LAYOUT,*(v-1 for v in BUFFERS.values()))
+                or any(link.configuration.get(k,0)!=0 for k in LAYOUT)
+                or any(r.get('kind')=='command' and r.get('opcode')in(0x40,0x44)
+                    or r.get('kind')in('notification','reply_consumed') and r.get('code')in(0x40,0x44,0x46)
+                    for r in link.history)):
+            raise ValueError('Old OT756 sound omission contains a sound layout or receipt')
+        temporary=SoundChip.__new__(SoundChip);vars(temporary).update(vars(machine.board.sound))
+        _sound_clock(temporary,ticks,epoch,link,entries)
+        return ticks,epoch
+    index,a=obj(board.get('sound'),_SOUND_CLASS,_SOUND_PATH)
+    if counts[index]!=1 or set(a)!=FIELDS-{'firmware'} or ref(a.get('machine'))!=root:
+        raise ValueError('Invalid OT756 saved sound owner or fields')
+    def data(value,path,active=()):
+        if value is None or type(value)in(bool,int,str):return value
+        if type(value)is dict and set(value)=={'blob','mutable'}:
+            name=value['blob']
+            if (type(name)is not str or not name.startswith('blobs/')
+                or value['mutable']is not False or name in blob_names
+                or blob_uses[name]!=1 or name not in blobs or type(blobs[name])is not bytes or len(blobs[name])>MAX_BYTES):
+                raise ValueError('Invalid OT756 sound payload storage')
+            blob_names.add(name);return blobs[name]
+        target=ref(value);n=nodes[target];kind=n.get('kind')
+        # Python's immutable empty tuple is shared with other model defaults.
+        # Only this payload-free arguments value may cross the sound subtree.
+        empty_arguments=(kind=='tuple' and n.get('items')==[] and path[-1:]==[['key','arguments']])
+        if empty_arguments and type(n.get('path'))is list and n['path'][:2]==_SOUND_PATH:
+            empty_arguments=(len(n['path'])==5 and n['path'][:3]==_SOUND_PATH+[['attr','channels']]
+                and n['path'][3]in([['index',i] for i in range(3)]) and n['path'][4]==['key','arguments'])
+        if (target in active or len(active)>12 or kind not in('dict','list','tuple')
+                or set(n)!={'kind','path','items'} or type(n['path'])is not list
+                or type(n['items'])is not list or len(n['items'])>64
+                or not empty_arguments and(n['path']!=path or counts[target]!=1 or target in seen)):
+            raise ValueError('Foreign or aliased OT756 sound storage')
+        seen.add(target);items=n['items'];active=(*active,target)
+        if kind=='dict':
+            result={}
+            for pair in items:
+                if (type(pair)is not list or len(pair)!=2 or type(pair[0])is not str
+                        or pair[0]in result):raise ValueError('Invalid OT756 sound dictionary')
+                result[pair[0]]=data(pair[1],path+[['key',pair[0]]],active)
+            return result
+        values=[data(v,path+[['index',i]],active) for i,v in enumerate(items)]
+        return tuple(values) if kind=='tuple' else values
+    values={k:data(v,_SOUND_PATH+[['attr',k]]) for k,v in a.items() if k!='machine'}
+    sound_seen={i for i in seen if nodes[i].get('path',[])[:2]==_SOUND_PATH}
+    if owned!={index,*sound_seen}:raise ValueError('Hidden unattached OT756 sound graph data')
+    temporary=SoundChip.__new__(SoundChip)
+    vars(temporary).update(values,machine=SimpleNamespace(profile=machine.profile),firmware=None)
+    temporary.validate_archive_payloads()
+    temporary.validate_transfer(None if link is None else link.transfer)
+    _sound_clock(temporary,ticks,epoch,link,entries)
+    return ticks,epoch
 
 
 _UART_POLICY = 'ot756-two-native-uart-byte-fifo-irq-v1'
@@ -597,7 +775,7 @@ _BANK_TIMER_FIELDS = _BANK_TIMER_BANK0_FIELDS | {'bank2_ticks','bank2_status','b
 
 
 def _before_bank2_configuration(config):
-    result=dict(config);result.pop('bank2_timer_policy',None)
+    result=_before_sound_configuration(config);result.pop('bank2_timer_policy',None)
     return result
 
 
@@ -948,6 +1126,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _sound_saved_schema(machine,manifest,blobs,old='sound_policy' not in matched)
     _uart_saved_schema(machine,manifest,old='uart_policy' not in matched)
     _keypad_saved_schema(machine,manifest,old=matched.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY)
     from .frame_clock import policy_for as frame_clock_policy
@@ -1105,18 +1284,20 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve all preceding 28/17 complete identities, then append once."""
+    """Preserve the complete earlier catalog, then append the pre-sound core."""
     from .time_grid import corrected
     current=configuration(machine)
+    if getattr(machine.profile,'virtual_sound',True)is not True:return ()
+    previous_sound=_before_sound_configuration(current)
     previous_bank2=_before_bank2_configuration(current)
     if corrected(machine.profile):
         # Only the same corrected grid with a provably unused bank2 may adopt
         # this extension. No legacy1024 or earlier Source1 geometry identities.
-        return (previous_bank2,)
+        return (previous_bank2,previous_sound)
     current=previous_bank2
     if current.get('uart_policy')!=_UART_POLICY:return ()
     previous=_before_uart_configuration(current)
-    return (*_ui_leaf_type_configuration_variants(machine,previous),previous,current)
+    return (*_ui_leaf_type_configuration_variants(machine,previous),previous,current,previous_sound)
 
 
 def _ui_leaf_type_configuration_variants(machine,current):
@@ -2234,7 +2415,7 @@ def _mailbox_prepare_schema(machine,manifest):
     link_fields = None if link is None else set(vars(link)) - {'firmware'}
     _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched,
                        old_four=old_four, external_link_fields=link_fields,
-                       uart='uart_policy' in matched,
+                       uart='uart_policy' in matched, sound='sound_policy' in matched,
                        card_transport=matched.get('card_channel_transport_policy')==_SIM_POLICIES['card_channel_transport_policy'])
     if pre_queued_ack:machine._legacy_queued_ack_restore=True
     if pre_transport:machine._legacy_dsp_restore=True
@@ -2260,7 +2441,7 @@ _CARD_OLD_BOARD_FIELDS = frozenset(('machine', 'configuration', 'requested_clock
     'e2_init', 'startup_sample', 'source1_sample'))
 
 
-def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None, card_transport=False, uart=False):
+def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None, card_transport=False, uart=False,sound=False):
     from .aux_serial_config import AuxSerialConfig, OPERATIONS, PRIMARY_SP, OUTER_SP
     graph = manifest.get('graph')
     if (type(graph) is not dict or set(graph) != {'root', 'nodes'}
@@ -2303,6 +2484,7 @@ def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields
     expected = _CARD_OLD_BOARD_FIELDS if legacy else _CARD_OLD_BOARD_FIELDS | {'card_channel_config'}
     if card_transport:expected=expected|{'card_channel_transport'}
     if uart:expected=expected|{'uart'}
+    if sound:expected=expected|{'sound'}
     link_cls = 'ot756.external_link.ExternalLink'
     link_path = [['attr', 'board'], ['attr', 'external_link']]
     if external_link_fields is not None:
@@ -2385,6 +2567,9 @@ def prepare_memory(machine, manifest):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 UART component configuration')
+    if 'sound_policy' not in matched:
+        ticks,epoch=_sound_saved_schema(machine,manifest,{},old=True)
+        machine.board.sound.adopt_empty_origin(ticks,epoch)
     if 'uart_policy' not in matched:
         ticks,epoch=_uart_saved_schema(machine,manifest,old=True)
         # Graph hydration updates the old Board's stored fields; its new empty
@@ -2410,6 +2595,8 @@ def after_load(machine):
     _complete_legacy_queued_ack_restore(machine)
     _complete_legacy_battery_restore(machine)
     machine.board.uart.firmware=None
+    machine.board.sound.firmware=None
+    _sound_live_state(machine,payloads=True)
     _uart_live_state(machine)
     _battery_live_state(machine)
     if getattr(machine, '_frame_poll_run', None) is not None:
@@ -2628,4 +2815,5 @@ def after_load(machine):
 
 
 def dispose(machine):
-    pass
+    from .sound import close_host
+    close_host(machine)

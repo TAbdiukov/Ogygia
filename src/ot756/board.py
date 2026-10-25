@@ -36,6 +36,7 @@ from .lcd import LCDController
 from .power import PowerControl
 from .platform_services import E2Initialization, StartupSample
 from .pwm import PwmConfig
+from .sound import SoundChip
 from .serial_fifo import SerialFIFO
 from .timers import Timers
 from . import e000_config, pin810_config, card_pin_mode
@@ -121,6 +122,7 @@ class Board:
         self.lcd = LCDController(machine)
         self.power = PowerControl(machine)
         self.pwm = PwmConfig(machine)
+        self.sound = SoundChip(machine)
         self.external_port = ExternalPort(machine)
         if getattr(getattr(machine, 'profile', None), 'virtual_external_port', False):
             from .external_link import ExternalLink, SOURCE, OWNER
@@ -144,7 +146,11 @@ class Board:
 
     def validate_state(self):
         """Saved data cannot authorize new registers or break the next access."""
+        if type(self.sound) is not SoundChip or self.sound.machine is not self.machine:
+            raise ValueError('Invalid OT756 sound ownership')
+        self.sound.validate_state()
         link = getattr(self, 'external_link', None)
+        self.sound.validate_transfer(link.transfer if link is not None else None)
         if getattr(getattr(self.machine, 'profile', None), 'virtual_external_port', False):
             from .external_link import ExternalLink, SOURCE, OWNER
             if (type(link) is not ExternalLink or link.machine is not self.machine

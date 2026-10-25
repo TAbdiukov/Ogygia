@@ -44,6 +44,15 @@
   ],
   "peripherals": [
     {
+      "name": "Best-effort original indexed sound streams and approximate host synthesis",
+      "confidence": "TENTATIVE",
+      "evidence_kind": "BINARY; CONTROLLED_NATIVE_FRAGMENTS; HOST_PCM_FIXTURE",
+      "virtual_policy": true,
+      "limits": "Native40/44, actual uploaded source bytes, ordered halfword buffers and46 completion are covered by controlled original instruction tests. Recognized MIDI/WAVE metadata overrides generic rendering defaults. Header-identified pure IAL/SEQ bridges are tested separately; their native OT756 arrival is unproved and absent SEQ timing is provisional. Processor allocation/consume/EOF timing and instrument voices are approximate. Unknown payloads return explicit error2 without guessed PCM. Complete phone audition, Java player start, compressed voice/RF audio and physical chip timbres remain unaccepted.",
+      "implementation": "src/ot756/sound.py:SoundChip; src/ot756/sound_formats.py",
+      "evidence": ["docs/devices/alcatel-ot756/sound.md", "docs/devices/alcatel-ot756/sound-evidence.md"]
+    },
+    {
       "name": "Strict early board configuration and counted interrupt gate",
       "confidence": "STRONG INFERENCE",
       "implementation": "src/ot756/board.py:Board",
@@ -81,7 +90,7 @@
       "confidence": "TENTATIVE",
       "evidence_kind": "USER_LAYOUT; ORIGINAL_MANUAL; ORIGINAL_BINARY_MATRIX_AND_ROUTING; HOST_FIXTURE",
       "virtual_policy": true,
-      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement. Physical wiring remains inferred. Native keypad/menu evidence retains its recorded route scope; windowed lifecycle acceptance remains separate. Opt-in original-API number/SMS and browser URL typing have native saved-route evidence with equal-work controls. The separate HTML-field character queue retains controlled validation only. Custom editors and audio remain unavailable. Original wired AT basic/error recovery is validated separately from raw UART bytes. Local test SIM insertion/ejection uses reset.",
+      "limits": "All 24 native contacts, requested physical layout, Phone/Original numpad and native LCD projection. Personal/Camera is one physical button; logical19 is a context-dependent Call/End alias exposed below the keypad as virtual host placement. Physical wiring remains inferred. Native keypad/menu evidence retains its recorded route scope; windowed lifecycle acceptance remains separate. Opt-in original-API number/SMS and browser URL typing have native saved-route evidence with equal-work controls. The separate HTML-field character queue retains controlled validation only. Custom editors remain unavailable. Sound uses a best-effort processor with separately documented format/transport limits. Original wired AT basic/error recovery is validated separately from raw UART bytes. Local test SIM insertion/ejection uses reset.",
       "implementation": "src/ot756/window.py:OT756Window",
       "evidence": ["docs/devices/alcatel-ot756/host-window.md", "docs/devices/alcatel-ot756/keypad-evidence.md", "docs/devices/alcatel-ot756/direct-typing.md"]
     },
@@ -173,7 +182,7 @@
   },
   "model_settings": {
     "reference": "docs/devices/alcatel-ot756/README.md",
-    "policy": "Exact-image detection and model-owned virtual startup defaults; native Home, practical first-level Gulo's Tale completion with authorized shortcuts, scoped original-API number/SMS/browser URL input, and no-SIM112 outgoing SOS/Hands-Free switching observed. Custom editors, message sending, unassisted game completion/clean exit, cellular connection and sound remain unaccepted. Native settings durability and lifecycle retain their separately documented acceptance scope."
+    "policy": "Exact-image detection and model-owned virtual startup defaults; native Home, practical first-level Gulo's Tale completion with authorized shortcuts, scoped original-API number/SMS/browser URL input, and no-SIM112 outgoing SOS/Hands-Free switching observed. Custom editors, message sending, unassisted game completion/clean exit, cellular connection and complete handset sound coverage remain unaccepted. Native settings durability and lifecycle retain their separately documented acceptance scope."
   },
   "documentation": {
     "language": "docs/devices/alcatel-ot756/language-instructions.md",

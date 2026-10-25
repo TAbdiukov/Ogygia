@@ -59,7 +59,7 @@ def test_grid_refuses_boolean_or_float_quantities(call,args):
 
 
 def test_legacy_snapshot_and_policy_identity_are_unchanged(controlled_library):
-    m=controlled_library;old=asdict(m.profile);del old['virtual_frame_timebase']
+    m=controlled_library;old=asdict(m.profile);del old['virtual_frame_timebase'];del old['virtual_sound']
     assert m.profile.snapshot()==old
     assert OT756Profile().snapshot()==OT756Profile(virtual_frame_timebase=LEGACY).snapshot()
     before=state.configuration(m);variants=state.configuration_variants(m)
@@ -69,7 +69,8 @@ def test_legacy_snapshot_and_policy_identity_are_unchanged(controlled_library):
     assert {k for k in before if before[k]!=after[k]}=={'profile','frame_clock_policy'}
     assert after['profile']==dict(old,virtual_frame_timebase=COUNTER)
     assert after['frame_clock_policy']==frame_clock.COUNTER_POLICY
-    assert state.configuration_variants(m)==(state._before_bank2_configuration(after),)
+    assert state.configuration_variants(m)==(state._before_bank2_configuration(after),
+                                            state._before_sound_configuration(after))
     m.profile=replace(m.profile,virtual_frame_timebase=LEGACY)
     assert state.configuration(m)==before and state.configuration_variants(m)==variants
 

@@ -7,6 +7,8 @@ configuration/reset route; only pristine new transport state is projected away.
 from copy import deepcopy
 from hashlib import sha256
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CP_REG
 
@@ -51,7 +53,9 @@ def protected(machine):
 
 
 def old_four_identity(machine, manifest):
-    configs = state.configuration_variants(machine)
+    configs = before_sound_variants(machine)
+    assert configs[-1]==state._before_bank2_configuration(state.configuration(machine))
+    configs=configs[:-1]  # Exact earlier catalog; prefix indices remain unchanged.
     # Exact historical prefix plus the complete preceding SIM-absent policy.
     assert len(configs) == 29 and configs[3][KEY] == OLD
     assert all(configs[3][k] == value for k, value in state._MAILBOX_CURRENT_POLICIES.items())
@@ -166,7 +170,7 @@ def test_four_register_compatibility_does_not_mask_current_or_foreign_corruption
         elif changed == 'serialized-marker':
             object_node(manifest['graph'], CARD)['attrs']['_restore_c30c'] = True
         elif changed == 'extra-old-mailbox-combination':
-            config = dict(state.configuration_variants(machine)[3]); config.update(state._MAILBOX_OLD_POLICIES)
+            config = dict(before_sound_variants(machine)[3]); config.update(state._MAILBOX_OLD_POLICIES)
             manifest['identity']['configuration_sha256'] = sha256(_json(config)).hexdigest()
             project_legacy_window(manifest['graph'])
             monkeypatch.setattr(state, 'construct', lambda *args: pytest.fail('undeclared combination constructed'))

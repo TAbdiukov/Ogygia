@@ -17,7 +17,7 @@ peripherals are listed below; audio and serial services remain model-specific.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT and raw UARTs | Virtual board/HLE policies; ordinary power-key shutdown and clean game exit remain unverified; no cellular, optical IrDA or sound service |
+| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs and [best-effort sound](docs/devices/alcatel-ot756/sound.md) | Virtual board/HLE policies; approximate sound with controlled native-upload coverage; ordinary power-key shutdown, handset sound audition and clean game exit remain unverified; no cellular or optical IrDA service |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and the [OT-715 status](OT715_STATUS.md) and [OT-756 status](docs/devices/alcatel-ot756/status.md) distinguish supported routes,
@@ -95,9 +95,10 @@ strict compatibility options and diagnostic experiments.
 .\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --headless --deterministic --nvram artifacts/devices/lg-w5200/test/phone.nv --fresh-nvram --input-script examples/dial-1.json --at-script examples/at-basic.txt --max-quanta 400 --output artifacts/devices/lg-w5200/test
 ```
 
-On LG W5200 and OT-715, `--operator-name Test` overrides the local card/provider name. Those two devices
-accept `--mute` and `--volume 0.5`; unmuted headless runs capture supported
-decoded/synthesized sound as `audio.wav`.
+On LG W5200 and OT-715, `--operator-name Test` overrides the local card/provider name.
+All three devices accept `--mute` and `--volume 0.5`; unmuted headless runs capture
+supported decoded/synthesized sound as `audio.wav`. OT-756's supported formats
+and current native-audition limits are listed in its [sound guide](docs/devices/alcatel-ot756/sound.md).
 
 Normal resets retain phone storage. `--fresh-nvram` starts LG storage erased or
 restores Alcatel storage to the supplied image baseline. `--read-only-nvram` prevents

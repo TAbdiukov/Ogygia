@@ -13,6 +13,7 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from .source1_geometry import fields, keys as geometry_keys, frame_sp, same_owner, current_depth
+from . import queued_error_disable as error_disable
 
 POLICY = 'ot756-source1-inclusive-framegrid-queued25-counter-v4'
 LOW, HIGH = 0x0600601C, 0x06006020
@@ -148,6 +149,8 @@ class QueuedTimerCounter:
         return clock
 
     def _frame(self):
+        if error_disable.candidate(self.machine):
+            return error_disable.frame(self,self.machine.board.frame_clock)
         sp=frame_sp(self.machine.board.frame_clock,SP)
         if not self._ram(sp,FRAME_SIZE+8):
             self._fail('source1 programmer/helper frame extent')
@@ -175,6 +178,9 @@ class QueuedTimerCounter:
         return result
 
     def _context(self, pc, operation, clock):
+        if error_disable.candidate(self.machine):
+            error_disable.context(self,pc,operation,clock)
+            return
         c,cpu=self.machine.context(),self.machine.cpu
         if (c['pc']!=pc or c['state']!='Thumb' or c['mode']!=0x13
                 or c['sp']!=frame_sp(clock,SP) or c['lr']!=CALLER_LR or not current_depth(clock)
@@ -189,12 +195,15 @@ class QueuedTimerCounter:
 
     def _packet(self, packet, clock):
         keys={'operation','write_sequence','generation','tcb','sp','frame','controller','first_ticks','first_epoch'}
+        driver=type(packet) is dict and error_disable.FIELD in packet
+        if driver:keys=keys|{error_disable.FIELD}
         if (type(packet) is not dict or set(packet)!=geometry_keys(keys,packet) or type(packet['operation']) is not str
                 or packet['operation'] not in ('write','read')
                 or any(not self._integer(packet[k]) for k in keys-{'operation','frame','controller'})
                 or packet['write_sequence']!=self.writes+(packet['operation']=='write')
                 or packet['generation']!=clock.generation or packet['tcb']!=clock.handler['tcb']
-                or not same_owner(clock,SP,packet) or type(packet['frame']) is not bytes or packet['frame']!=self._frame()
+                or not (error_disable.packet_owner(self,clock,packet) if driver else same_owner(clock,SP,packet))
+                or type(packet['frame']) is not bytes or packet['frame']!=self._frame()
                 or type(packet['controller']) is not dict
                 or any(type(k) is not str or not self._integer(v) for k,v in packet['controller'].items())
                 or packet['controller']!=self._controller(packet['operation'])
@@ -207,15 +216,19 @@ class QueuedTimerCounter:
             self._fail('invalid or changed staged native pair owner')
 
     def _new_packet(self, operation, clock):
+        driver=error_disable.candidate(self.machine)
         packet=dict(operation=operation,write_sequence=self.writes+(operation=='write'),
-            generation=clock.generation,tcb=clock.handler['tcb'],sp=frame_sp(clock,SP),frame=self._frame(),
+            generation=clock.generation,tcb=clock.handler['tcb'],sp=error_disable.SP if driver else frame_sp(clock,SP),frame=self._frame(),
             controller=self._controller(operation),first_ticks=clock.last_ticks,first_epoch=clock.last_epoch,
             **fields(clock.handler))
+        if driver:packet[error_disable.FIELD]=error_disable.RETURN
         self._packet(packet,clock)
         return packet
 
     def _legacy_record(self, record, clock):
         keys=_LEGACY_RECORD_FIELDS
+        driver=type(record) is dict and error_disable.FIELD in record
+        if driver:keys=keys|{error_disable.FIELD}
         if (type(record) is not dict or set(record)!=geometry_keys(keys,record) or type(record['operation']) is not str
                 or record['operation'] not in ('write','read')
                 or type(record['first_epoch']) is not int or record['first_epoch']<0
@@ -231,7 +244,8 @@ class QueuedTimerCounter:
                 or type(record['write_sequence']) is not int or record['write_sequence']<0
                 or not 0<record['sequence']<=self.writes+self.reads
                 or not 0<record['write_sequence']<=self.writes
-                or not 0<record['generation']<=clock.generation or record['sp']!=frame_sp(clock,SP,record)
+                or not 0<record['generation']<=clock.generation
+                or record['sp']!=(error_disable.scalar(self,record) if driver else frame_sp(clock,SP,record))
                 or not 0x1A3C<=record['tcb']<0x26BC or (record['tcb']-0x1A3C)%0x40
                 or not 0<record['first_epoch']<=record['retired_epoch']<=clock.last_epoch
                 or not 0<record['first_ticks']<=record['retired_ticks']<=clock.last_ticks
@@ -286,6 +300,7 @@ class QueuedTimerCounter:
         p=self.pending
         record={k:p[k] for k in ('operation','write_sequence','generation','tcb','sp','first_ticks','first_epoch')}
         record.update(fields(p))
+        record.update(error_disable.metadata(p))
         record.update(sequence=self.writes+self.reads+1,retired_ticks=clock.last_ticks,
                       retired_epoch=clock.last_epoch,low=0,high=0x8000)
         if p['operation']=='write':
@@ -350,7 +365,11 @@ class QueuedTimerCounter:
                 if (self.writes and c['pc']==WRITE_HIGH) or (self.reads and c['pc']==READ_HIGH):
                     self._fail('unretired host high callback cannot resume an already accepted half')
                 if self.writes and c['pc']==WRITE_HIGH+2:
-                    if (not current_depth(self.machine.board.frame_clock,self.completed)
+                    if error_disable.FIELD in self.completed:
+                        self._code();clock=self._source()
+                        error_disable.scalar(self,self.completed)
+                        error_disable.context(self,WRITE_HIGH+2,'write',clock)
+                    elif (not current_depth(self.machine.board.frame_clock,self.completed)
                             or (c['sp'],c['lr'])!=(frame_sp(self.machine.board.frame_clock,SP,self.completed),CALLER_LR) or tuple(self.machine.cpu.reg(i) for i in (0,1,2,3,4,5))!=(
                             0x1FFFFFF,CONTROLLER,HIGH,0x06006000,0,0x8000)):
                         self._fail('immediately-post-high native store registers changed')

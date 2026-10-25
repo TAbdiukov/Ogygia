@@ -128,7 +128,9 @@ def test_unbounded_diagnostic_observer_rejects_before_construction(launch):
 def test_current_state_construct_keeps_the_exact_live_profile(monkeypatch, tmp_path):
     from ot756 import machine as machine_module, state
     profile = OT756Profile(quantum=71, virtual_full_battery=False)
-    source = SimpleNamespace(firmware=SimpleNamespace(path=tmp_path / 'external.bin'),
+    class HostOwner:
+        def __init__(self, **values): self.__dict__.update(values)
+    source = HostOwner(firmware=SimpleNamespace(path=tmp_path / 'external.bin'),
         profile=profile, trace=object(), output=tmp_path / 'output',
         flash=SimpleNamespace(path=tmp_path / 'state.nv', read_only=True), stop_at='KERNEL_ENTRY')
     calls = []
@@ -232,4 +234,21 @@ def test_programmatic_diagnostic_profile_preserves_named_recipe_inputs(launch, t
 @pytest.mark.parametrize('value', [None, 1])
 def test_diagnostic_profile_selection_requires_exact_bool(launch, value):
     assert cli.main(launch.arguments + ['--headless'], diagnostic_profile=value) == 1
+    assert not launch.machines and not launch.output.exists()
+
+
+@pytest.mark.parametrize('options,expected', [
+    ([], {'enabled': True, 'playback': False}),
+    (['--mute'], {'enabled': False, 'playback': False}),
+    (['--volume', '0.6'], {'enabled': True, 'playback': False, 'volume': 0.6}),
+])
+def test_audio_cli_options_reach_the_model_before_native_execution(launch, options, expected):
+    assert cli.main(launch.arguments + ['--headless'] + options) == 2
+    assert launch.machines[0].options['audio_config'] == expected
+    assert launch.calls == [10000]
+
+
+@pytest.mark.parametrize('value', ('nan', 'inf', '-0.1', '1.1'))
+def test_invalid_audio_volume_rejects_before_output_or_machine(launch, value):
+    assert cli.main(launch.arguments + ['--headless', '--volume', value]) == 1
     assert not launch.machines and not launch.output.exists()

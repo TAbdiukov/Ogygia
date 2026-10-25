@@ -9,6 +9,8 @@ from dataclasses import replace
 from hashlib import sha256
 from types import SimpleNamespace
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 from ot756_sim_state_helpers import legacy_projection
 
@@ -32,7 +34,7 @@ EXPECTED_CATALOG = {'false': ['492b69d177698ae6f466ad0e432c9905bf096cdce659441fd
 
 
 def old_identity(m,manifest):
-    config=state.configuration_variants(m)[:-1][-16]
+    config=before_sound_variants(m)[:-1][-16]
     assert config['dsp_mailbox_policy']=='ot756-general-mailbox-transport-v4'
     assert all(config[k]==v for k,v in state._QUEUED_ACK_OLD_POLICIES.items())
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
@@ -56,6 +58,8 @@ def future_program(m):
     from test_ot756_frame_clock import first_status
     clock=m.board.frame_clock
     advance_all(m,clock.arm['ticks']+(clock.frames+1)*1024-m.board.timers.elapsed_ticks)
+    from ot756.sound import link_inactive
+    assert m.board.sound.pristine() and link_inactive(getattr(m.board,'external_link',None))
     first_status(m);queued_program_on_same_handler(m,2);finish_source1(m)
     assert m.board.queued_timer.writes==3 and m.board.queued_timer.due is None
     assert m.board.queued_timer.active['generation']==3
@@ -70,15 +74,21 @@ def test_old_v6_closed_owners_restore_exact_scalar_and_resave_current(controlled
     manifest,blobs=capture(m,tmp_path/'current.ppst');project_old(m,manifest)
     old=tmp_path/'CONTROLLED-v6-qv2.ppst';write_fixture(old,manifest,blobs)
     before=protected(m);ack=m.board.queued_timer.acknowledged_generation
+    # The newly added inactive Sound provider is absent from this old graph. Its replacement
+    # adopts the archived timer origin; all previous graph/CPU/blob data and
+    # the still-live source remain exact. A pristine source may legitimately lag.
+    expected=deepcopy(before)
+    new_sound=object_node(expected[2],'ot756.sound.SoundChip')['attrs']
+    new_sound.update(last_ticks=m.board.timers.elapsed_ticks,last_epoch=m.board.timers.epochs)
     clone=load_state(m,old)
-    assert clone is not m and protected(clone)==before and protected(m)==before
+    assert clone is not m and protected(clone)==expected and protected(m)==before
     assert clone.board.source0_timer.queued_acknowledged_generation==ack
     assert not hasattr(clone,'_legacy_queued_ack_restore')
     assert not hasattr(clone,'_legacy_dsp_restore')
     path=tmp_path/'current-resave.ppst';saved=save_state(clone,path)
     assert saved['identity']==_identity(clone,state)
     assert object_node(saved['graph'],SOURCE0)['attrs'][KEY]==ack
-    assert protected(load_state(clone,path))==before
+    assert protected(load_state(clone,path))==expected
 
 
 @pytest.mark.parametrize('changed',('current-missing','old-field-present','old-active-source',
@@ -131,7 +141,7 @@ def test_pending_host_ack_completion_marker_is_unsaveable(controlled_library,tmp
 def test_prior_catalog_values_order_and_single_append_are_exact(available):
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
-    current=state.configuration(m);variants=state.configuration_variants(m)
+    current=state.configuration(m);variants=before_sound_variants(m)
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     assert [sha256(_json(c)).hexdigest() for c in variants[:-15]]==EXPECTED_CATALOG[str(available).lower()]

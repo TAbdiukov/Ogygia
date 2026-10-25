@@ -117,6 +117,13 @@ off or trap, with Reset/state controls available. Waiting on that stopped
 window advances no guest time. Closing preserves budget-exhausted exit2,
 trap exit1 or the requested-stop result; ordinary close exits0.
 
+Native power-off now has an explicit **Phone is off** status. Execution and
+interface errors remain visible as persistent notices while Reset/state/close
+controls stay available. Original flagged firmware error-log requests also
+produce advisory notices without replacing native error handling. See
+[stopped phones and visible errors](runtime-errors-and-power.md) for the exact
+contracts, controlled native-power evidence and focused validation scope.
+
 Reset uses the model's replacement constructor and retains committed NOR.
 The shared **Phone** menu also provides **Import NVRAM…**, **Export NVRAM…**
 and confirmed **Reset NVRAM…**. Portable bundles include device/configuration
@@ -136,8 +143,15 @@ reset path. The replacement retains committed phone NOR and durable test-card
 data, then starts original reset with fresh wire/controller state. A failed
 reset keeps the existing session. See the [local test SIM](sim-card.md) for
 validation and native acceptance limits. Native direct typing and serial
-services have their own controls; audio remains unavailable and Cyberpoint is
-an OT-715-only option.
+services have their own controls. Best-effort sound accepts `--volume 0..1`
+and `--mute`; headless mode keeps playback disabled. Volume/mute settings remain
+host choices across Reset and state replacement and are excluded from saved
+phone state. Native shutdown and other stopped-window/work-budget pauses stop host playback
+while retaining the window. Successful state load retires the previous output;
+a rejected load preserves it. Failed NVRAM import restores the source mute and
+volume without opening a backend.
+Unavailable output or decoding appears as a persistent advisory notice without
+changing the phone's hardware completion. Cyberpoint is an OT-715-only option.
 
 Implementation: [input](../../../src/ot756/input.py),
 [window](../../../src/ot756/window.py), [session](../../../src/ot756/session.py),

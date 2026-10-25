@@ -6,6 +6,8 @@ Contacts screen, full IRQ return or boot outcome is inferred from these tests.
 from contextlib import contextmanager
 from hashlib import sha256
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from ot756 import state,ui_leaf_type
@@ -36,7 +38,7 @@ PREVIOUS_CATALOG={
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all27_or16_complete_identities_are_exact_before_single_stateless_append(available,battery):
-    m=configured(available,battery);variants=state.configuration_variants(m)
+    m=configured(available,battery);variants=before_sound_variants(m)
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     assert len(variants)==(18 if available else 29)
@@ -53,7 +55,7 @@ def test_all27_or16_complete_identities_are_exact_before_single_stateless_append
 def old_identity(m,manifest):
     legacy_uart_projection(m,manifest)
     previous=state._before_ui_leaf_type_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[:-1][-2]
+    assert previous==before_sound_variants(m)[:-1][-2]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 

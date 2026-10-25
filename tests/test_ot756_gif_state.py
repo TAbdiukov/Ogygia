@@ -10,6 +10,8 @@ from hashlib import sha256
 import struct
 from types import SimpleNamespace
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from test_ot756_mailbox_rx_state import project_legacy_window
@@ -36,7 +38,7 @@ PRIOR_CURRENT={'false':'4748026b6ee4e9b0fe0ccb66b482863ced1f280dd6381921f5ecf2ee
 def old_identity(m,manifest):
     legacy_projection(m,manifest)
     config=before_gif_configuration(m)
-    assert config==state.configuration_variants(m)[:-1][-15]
+    assert config==before_sound_variants(m)[:-1][-15]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
 
@@ -153,7 +155,7 @@ def test_old_schema_cannot_retain_nonpristine_constructor_state(controlled_libra
 def test_complete_previous_catalog_is_byte_exact_and_only_one_core_is_appended(available):
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
-    variants=state.configuration_variants(m);key=str(available).lower()
+    variants=before_sound_variants(m);key=str(available).lower()
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     assert [sha256(_json(c)).hexdigest() for c in variants[:-14]]==[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key]]

@@ -7,6 +7,15 @@ Its controlled36-case validation and the later corrected nested-frame round
 trip pass. Native248 stopped before Home on an unsupported public logger call
 inside Source1, at quantum85,610. Passive native254 reproduced and pinned the
 original interrupt/caller chain without supplying a timestamp or return.
+The separately guarded Source1 logger now passes its controlled IRQ/archive
+checks, and native260 published both original primary/ring timestamp pairs.
+That continuation then stopped in the native error-handler queued-timer
+disable call; a public return, completed unwind and corrected-grid Home remain
+unobserved. See [the scoped logger closure](error-log-timestamp.md#source1-caller-and-corrected-clock-continuation).
+Native266 later committed the separately supported native timer disable and
+stopped at the next reset-like read `03B39D6E → 06000814`; see
+[error-handler cancellation](queued-error-disable.md). Its native error decision
+is preserved, and corrected-grid Home remains unaccepted.
 Fresh CLI defaults remain `legacy1024`. Loading an existing archive keeps its
 matching grid; no timestamp return or readiness flag is forced to pass boot.
 

@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from ot756 import state
@@ -34,7 +36,7 @@ PREVIOUS_CATALOG={(False, False): '69ab06fffbb2aa51332816e932db80642748570cbb5ed
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_complete28_or17_catalog_is_exact_before_single_uart_append(available,battery):
-    m=profile_configuration(available,battery);variants=state.configuration_variants(m)
+    m=profile_configuration(available,battery);variants=before_sound_variants(m)
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     assert len(variants)==(18 if available else 29)

@@ -66,9 +66,18 @@ After the authorized one-request timeout shortcut, native expiry closes the
 driver. Physical re-enable then books the normal55,251-tick interval and stays
 enabled for500 further opportunities. An optical peer is unsupported.
 
-[Sound output](sound-evidence.md) remains unavailable. Original game MIDI scores
-and a separate processor-stream protocol are identified, but their playback,
-buffer consumption and completion contracts are not yet joined.
+[Best-effort sound](sound.md) joins original indexed commands, uploaded bytes,
+buffer consumption and IRQ/completion handling to host PCM output. MIDI/WAVE
+metadata is authoritative; header-identified IAL/SEQ reuse pure decoders.
+Voices and processor allocation/timing are virtual policies. Controlled original
+transport fixtures pass; a handset sound audition and Java-player start remain
+separate acceptance requirements.
+
+[Stopped phones and visible errors](runtime-errors-and-power.md) preserve the
+window after native power-off or an execution error. Error notices remain
+visible, and Reset/load controls remain available. Physical long-key probes
+reach original handlers and media/filesystem work; ordinary shutdown from
+Home or Settings has not yet reached power-off.
 
 Earlier native175/176 continuations complete a bounded media-loader loop and
 reach another finite image-table phase; the display remains in loading.
@@ -80,8 +89,10 @@ Explicit [virtual time allowances](virtual-time.md) support bounded timer
 investigation without changing the default profile or writing guest timers.
 The [native timer-check optimization](performance.md) reduces the measured
 Home-to-menu continuation from 59.8 to 47.3 seconds, with identical CPU, LCD and
-saved device contents. The [current validation record](validation-2026-10-25.md)
-separates this result, native AT, packages and focused tests. Full regression
+saved device contents. The [current validation record](validation-2026-10-26.md)
+records IRQ logging, corrected-clock limits, sound, stopped-window behavior and
+focused checks. The [preceding record](validation-2026-10-25.md) covers native AT
+and package builds. Full regression
 remains deferred at the user's request.
 
 ## Run and configuration
@@ -136,8 +147,8 @@ model's serial services; endpoints start Off.
 | Storage | Native language writes/queue retirement, separate NOR-only cold restart and English Home | Other settings/records retain their own evidence limits |
 | Serial | Two raw UARTs, native receive/transmit IRQ paths and host endpoints | See current [UART/AT activation](uart.md) scope |
 | Infrared/calls | Native activation, shortened timeout/disable and normal re-enable; no-SIM112 outgoing SOS and Hands-Free switch | Optical transfer, cellular connection and sound |
-| Lifecycle | Version-2 state, active saved continuations, reset retaining completed NOR | Ordinary power-key shutdown and exhaustive windowed lifecycle |
-| Audio | Explicit unavailable behavior | Native playback has not been implemented |
+| Lifecycle | Version-2 state, active saved continuations, reset retaining completed NOR; native off boundary retains the window and errors remain visible | Ordinary power-key shutdown and exhaustive windowed lifecycle |
+| Audio | Original channel commands/upload/IRQ completion and recognized-payload host PCM; volume/mute and state support | Generic voices, unsupported codecs, native handset audition and Java-player join |
 
 Storage is `ot756.nv` under the selected output directory. Use `--nvram` to
 select it independently. The native status-register family and writable

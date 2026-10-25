@@ -37,7 +37,7 @@ class OT756Machine(CoreMachine):
     model_id = 'alcatel-ot756'
 
     def __init__(self, firmware, profile=None, *, trace=None, output=None,
-                 nvram=None, read_only=False, fresh=False, stop_at=None, sim_inserted=False):
+                 nvram=None, read_only=False, fresh=False, stop_at=None, sim_inserted=False, audio_config=None):
         if type(sim_inserted) is not bool:
             raise ValueError('OT756 SIM presence requires an exact boolean')
         self.profile = profile or OT756Profile()
@@ -79,6 +79,8 @@ class OT756Machine(CoreMachine):
         # query/status/array modes remain bus-owned, with no RAM-store side effect.
         self.flash_execute = FlashExecute(self)
         self.board = Board(self)
+        from .sound import configure_host
+        configure_host(self,audio_config)
         self.board.card_channel_transport.set_inserted(sim_inserted)
         self.rom_library = RomLibrary(self)
         self.gif_library = GifLibrary(self)
@@ -272,6 +274,11 @@ class OT756Machine(CoreMachine):
             destination=destination, raw_source=source, size=size) for destination, source, size in COPY_RANGES])
 
     @property
+    def host_audio(self):
+        from .sound import host_output
+        return host_output(self)
+
+    @property
     def sim_card(self):
         return self.board.card_channel_transport.card
 
@@ -286,9 +293,10 @@ class OT756Machine(CoreMachine):
         durable = self.board.card_channel_transport.durable_state()
         if sim_inserted is not None: durable['inserted'] = sim_inserted
         next_profile = self.profile if profile is None else profile
+        from .sound import host_settings,close_host
         replacement = OT756Machine(self.firmware.path, next_profile, trace=self.trace,
             output=self.output, nvram=self.flash.path, read_only=self.flash.read_only, fresh=True,
-            stop_at=self.stop_at,sim_inserted=durable['inserted'])
+            stop_at=self.stop_at,sim_inserted=durable['inserted'],audio_config=host_settings(self))
         # The live committed array is authoritative after a save-state rewind
         # or an explicitly fresh session. Disk can hold a different generation.
         # Retain only completed sectors; a reset cancels pending work and locks
@@ -298,6 +306,7 @@ class OT756Machine(CoreMachine):
             reset_flash = replacement.flash.snapshot()
             reset_flash['sectors'] = dict(self.flash.sectors)
             replacement.flash.restore(reset_flash)
+            close_host(self)
             return replacement
         except BaseException:
             from .state import dispose
@@ -323,7 +332,10 @@ class OT756Machine(CoreMachine):
         if self.halted is not None:
             raise Trap(self.halted)
         if self.milestones.get('POWER_OFF') and self.board.power.phase == 'off':
+            from .sound import stop_host
+            stop_host(self)
             return 'POWER_OFF'
+        self.board.sound.service_host()  # Resume presentation only on normal execution, never state load.
         for _ in range(max_quanta):
             self.pending = None
             self.requested_instructions += quantum
@@ -350,6 +362,7 @@ class OT756Machine(CoreMachine):
             self.board.dsp_mailbox.observe_epoch()
             if self.profile.virtual_external_port:
                 self.board.external_link.observe_epoch()
+            self.board.sound.observe_epoch()
             self.board.source0_timer.observe_epoch()
             self.flash.advance(device_ticks)
             self.board.serial.advance(device_ticks)
@@ -387,6 +400,9 @@ class OT756Machine(CoreMachine):
                                **self.context())
                     continue
                 if kind == 'stop':
+                    if value == 'POWER_OFF':
+                        from .sound import stop_host
+                        stop_host(self)
                     return value
                 self.halted = value
                 raise Trap(value)
@@ -440,7 +456,7 @@ class OT756Machine(CoreMachine):
                     flash_execute=self.flash_execute.summary(),
                     e2_init=self.board.e2_init.summary(),startup_sample=self.board.startup_sample.summary(),
                     source1_sample=self.board.source1_sample.summary(),
-                    pwm=self.board.pwm.summary(), board_policy=BOARD_POLICY,
+                    pwm=self.board.pwm.summary(), sound=self.board.sound.summary(), board_policy=BOARD_POLICY,
                     lcd=self.board.lcd.summary(),
                     storage=dict(path=str(self.flash.path), read_only=self.flash.read_only,
                                  writes_supported=True, native_settings_verified=False,

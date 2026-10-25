@@ -9,6 +9,8 @@ from dataclasses import replace
 from hashlib import sha256
 from types import SimpleNamespace
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from test_ot756_mailbox_rx_state import project_legacy_window
@@ -35,7 +37,7 @@ PREVIOUS_NOR={'false':'0b818a1bf3c148251a2a053450108d363948714ffd06c04a158c2a969
 def previous_identity(m,manifest):
     legacy_projection(m,manifest)
     config=dict(state._before_battery_configuration(state.configuration(m)),nor_property_policy=state._NOR_PROPERTY_PREVIOUS_POLICY)
-    assert config==state.configuration_variants(m)[:-1][-13]
+    assert config==before_sound_variants(m)[:-1][-13]
     manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()
     project_legacy_window(manifest['graph'])
 
@@ -91,7 +93,9 @@ def test_old_retired_record_corruption_remains_a_pure_failed_replacement(control
 def test_all_previous_complete16_or5_configurations_are_byte_exact_and_ordered(available):
     m=SimpleNamespace(profile=replace(OT756Profile(),virtual_external_port=available),
         firmware=SimpleNamespace(sha256='a'*64),cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
-    configs=state.configuration_variants(m);key=str(available).lower()
+    configs=before_sound_variants(m);key=str(available).lower()
+    assert configs[-1]==state._before_bank2_configuration(state.configuration(m))
+    configs=configs[:-1]  # Keep the exact pinned pre-bank2 catalog below.
     assert [sha256(_json(c)).hexdigest() for c in configs[:-12]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key]]
     assert len(configs)==(18 if available else 29)

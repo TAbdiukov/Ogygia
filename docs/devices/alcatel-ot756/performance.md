@@ -1136,3 +1136,39 @@ directory:
   `6c4583ab673b06cc9f9f90a85181b4e83f4edef13c69b79d1d841e92fc04cd4b`,
   pins both measured reports and complete endpoint equality. Candidate report
   SHA-256 is `21e39bc1c3ae145d01d8eb8378a800c666a51d0d8879689ada181a6202cc2865`.
+
+## Home-to-menu follow-up, 2026-10-25
+
+Profile257 repeats the accepted interactive144p14 route. Its endpoint, full CPU,
+work, complete canonical save manifest and all39 blobs equal256. Instrumented
+times identify remaining costs, rather than measuring ordinary performance:
+1,738,994 instruction callbacks,171,039 queued-timer scalar checks and523,028
+sibling geometry calls. Timer histories remain expensive even with the native
+Source1 history scan. A call-local program-proof cache was measured in isolation
+and discarded because it increased that scan's cost; it is absent from runtime.
+
+The smaller `source1_geometry.frame_sp` cleanup removes its repeated module
+import and intermediate dictionary. Every call still delegates bounds/depth
+validation to the current clock method. Replaced `fields` helpers retain the
+original callback path. No guest instructions, clock epochs, history checks or
+saved fields change. In two ordered200,000-call microbenchmark pairs, baseline
+process times are0.4375/0.5625 seconds and candidate times0.21875/0.25 seconds.
+CPU, work and model state remain unchanged during these pure scalar calls.
+
+Native259,259b and259c each reach the original menu after2384 opportunities,
+with the same CPU/banks/CP15, routes, initializer/publication, native pixels,
+complete canonical manifest and all39 blob bytes as256. The fresh ordered
+259b/259c pair measures40.1973/41.3923 wall seconds and39.96875/40.625 process
+seconds. Whole-route timing remains inconclusive under variable host workload;
+the measured improvement is confined to the geometry helper. The per-instruction
+callbacks and the other timer proofs remain substantial optimization targets.
+
+Focused116 passes235 cases, including two custom-callback cases and retained
+queued/deadline, nested Source1/Source0, frame-snapshot, time-grid and archive
+coverage. Its executable-tree fingerprint is
+`4a83821dfb3f07058975339b1ce3752e105920e92452b8a0b38349a2f4ff3903`.
+Full regression remains deferred. The ignored
+`hle-investigation/timer-proof-reuse-20261025/final-geometry-native-closure.json`
+pins the focused result, exact implementation, microbenchmark and all endpoint
+comparisons; SHA-256:
+`2ca8832809b87ddec1b53c51cf0c46c135dc5c866848261a627c0d78ccffd454`.

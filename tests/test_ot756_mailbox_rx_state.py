@@ -9,6 +9,8 @@ from hashlib import sha256
 import json
 import zipfile
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CP_REG
 from ot756_sim_state_helpers import legacy_projection
@@ -180,7 +182,7 @@ def test_pre_rx_pair_loads_as_replacement_with_zero_rx_and_all_state_preserved(c
     manifest,blobs=capture(machine,tmp_path/'current.ppst')
     legacy_projection(machine,manifest)
     remove_pristine_rx(manifest['graph'])
-    old=state.configuration_variants(machine)[4]
+    old=before_sound_variants(machine)[4]
     assert all(old[k]==v for k,v in state._MAILBOX_CURRENT_POLICIES.items())
     manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
     project_legacy_window(manifest['graph'])
@@ -203,7 +205,7 @@ def test_pre_rx_pair_loads_as_replacement_with_zero_rx_and_all_state_preserved(c
 def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_library,tmp_path,monkeypatch,changed):
     machine=controlled_library;manifest,blobs=capture(machine,tmp_path/'current.ppst')
     graph=manifest['graph'];dsp=object_node(graph,DSP)['attrs'];source=object_node(graph,SOURCE0)['attrs']
-    old=state.configuration_variants(machine)[4]
+    old=before_sound_variants(machine)[4]
     if changed=='current-missing':
         remove_pristine_rx(graph)
     elif changed=='current-history-alias':
@@ -235,7 +237,9 @@ def test_rx_defaults_do_not_mask_foreign_or_corrupt_archive_schemas(controlled_l
 
 
 def test_legacy_variant_catalog_preserves_compositions_and_omitted_false(controlled_library):
-    machine=controlled_library;current=state.configuration(machine);configs=state.configuration_variants(machine)
+    machine=controlled_library;current=state.configuration(machine);configs=before_sound_variants(machine)
+    assert configs[-1]==state._before_bank2_configuration(current)
+    configs=configs[:-1]  # Keep the exact pinned pre-bank2 catalog below.
     assert current['profile']['virtual_external_port'] is False
     assert len(configs)==29 and len({_json(c) for c in configs})==29
     old_transport=before_gif_configuration(machine);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)

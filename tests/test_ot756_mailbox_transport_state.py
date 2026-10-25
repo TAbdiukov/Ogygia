@@ -8,6 +8,8 @@ from collections import deque
 from copy import deepcopy
 from hashlib import sha256
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 from ot756_sim_state_helpers import legacy_projection
 
@@ -147,7 +149,7 @@ def test_pending_replacement_marker_is_unsaveable_and_never_serialized(controlle
 def test_only_joint_old_pair_is_appended_without_new_policy_cross_products(controlled_library,available):
     from dataclasses import replace
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
-    current=state.configuration(m);variants=state.configuration_variants(m)
+    current=state.configuration(m);variants=before_sound_variants(m)
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     old=before_gif_configuration(m);old.update(state._QUEUED_ACK_OLD_POLICIES);old.update(state._MAILBOX_RX_POLICIES)

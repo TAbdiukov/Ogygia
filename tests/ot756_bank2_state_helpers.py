@@ -2,6 +2,8 @@
 
 
 def legacy_bank2_projection(machine,manifest):
+    from ot756_sound_state_helpers import legacy_sound_projection
+    legacy_sound_projection(machine,manifest)
     timer=machine.board.timers;irq=machine.board.interrupts
     assert (timer.bank2_ticks,timer.bank2_status,timer.bank2_programs)==(0,0,{})
     assert not machine.board.requested_clock_mask&0x20

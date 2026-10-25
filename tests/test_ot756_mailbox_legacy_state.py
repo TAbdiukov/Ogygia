@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import json
 import zipfile
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CP_REG
 from ot756_sim_state_helpers import legacy_projection
@@ -54,7 +56,7 @@ def test_malformed_mailbox_schema_rejects_before_remap_without_mutating_manifest
     elif changed=='backref':nodes[2]['attrs']['machine']={'ref':1}
     else:legacy=False
     machine=SimpleNamespace(profile=OT756Profile());remaps=[];machine.remap=lambda:remaps.append(True)
-    config=state.configuration_variants(machine)[0] if legacy else state.configuration(machine)
+    config=before_sound_variants(machine)[0] if legacy else state.configuration(machine)
     manifest['identity']=dict(configuration_sha256=sha256(_json(config)).hexdigest())
     before=deepcopy(manifest)
     with pytest.raises(ValueError):state.prepare_memory(machine,manifest)
@@ -64,7 +66,9 @@ def test_malformed_mailbox_schema_rejects_before_remap_without_mutating_manifest
 def test_only_the_joint_old_policy_pair_is_an_identity_variant():
     m=SimpleNamespace(profile=OT756Profile(),firmware=SimpleNamespace(sha256='a'*64),
                       cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
-    current=state.configuration(m);legacy=state.configuration_variants(m)
+    current=state.configuration(m);legacy=before_sound_variants(m)
+    assert legacy[-1]==state._before_bank2_configuration(current)
+    legacy=legacy[:-1]  # Keep the exact pinned pre-bank2 catalog below.
     assert len(legacy)==29
     old_transport=before_gif_configuration(m);old_transport.update(state._QUEUED_ACK_OLD_POLICIES)
     old_rx=dict(old_transport);old_rx.update(state._MAILBOX_RX_POLICIES)
@@ -133,7 +137,7 @@ def test_old_idle_schema_load_preserves_real_mixed_timer_history_and_all_guest_s
         elif type(value) is list:
             for item in value:renumber(item)
     renumber(manifest['graph'])
-    manifest['identity']['configuration_sha256']=sha256(_json(state.configuration_variants(m)[0])).hexdigest()
+    manifest['identity']['configuration_sha256']=sha256(_json(before_sound_variants(m)[0])).hexdigest()
     project_legacy_window(manifest['graph'])
     legacy=tmp_path/'CONTROLLED-synthetic-old-schema.ppst'
     with zipfile.ZipFile(legacy,'w',compression=zipfile.ZIP_DEFLATED) as z:

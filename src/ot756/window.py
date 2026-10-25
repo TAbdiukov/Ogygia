@@ -12,6 +12,7 @@ from phoneemu.window import PhoneWindowSpec, SharedPhoneWindow
 
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
+from .native_errors import NativeErrorObserver
 
 
 KEY_ROWS = (
@@ -95,6 +96,7 @@ class OT756Window(SharedPhoneWindow):
         self._resources_closed = False
         self._view = _WindowDisplay(machine, scale)
         self.text_input = None
+        self.native_errors = None
         self._input_cancelled_during_poll = False
         import pygame
         try:
@@ -103,6 +105,7 @@ class OT756Window(SharedPhoneWindow):
             self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
             self.text_input = NativeTextInput(machine)
             self.text_input.set_enabled(self.allow_any)
+            self.native_errors = NativeErrorObserver(machine)
         except pygame.error as error:
             pygame.display.quit()
             raise OSError(f'OT756 display initialization failed: {error}') from error
@@ -145,6 +148,14 @@ class OT756Window(SharedPhoneWindow):
             commands.clear()
             commands.extend(kept)
 
+    def set_volume(self, value):
+        from .sound import set_volume
+        set_volume(self.machine, value)
+
+    def set_muted(self, value):
+        from .sound import set_muted
+        set_muted(self.machine, value)
+
     def set_option(self, path, value, *, notify=True):
         if path == 'input.allow_any' and self.text_input is not None:
             self.pending_key_events.extend(self._release_all())
@@ -156,7 +167,18 @@ class OT756Window(SharedPhoneWindow):
     def after_run(self, result):
         result = self.text_input.after_run(result)
         interfaces = getattr(self,'at_interfaces',None)
-        return interfaces.after_run(result) if interfaces is not None else result
+        if interfaces is not None:
+            result = interfaces.after_run(result)
+        if getattr(self.machine.board, 'sound', None) is not None:
+            from .sound import take_host_error
+            audio_error = take_host_error(self.machine)
+            if audio_error is not None:
+                self.set_notice('Audio: ' + audio_error, timeout=None)
+        error = self.native_errors.take() if self.native_errors is not None else None
+        if error is not None:
+            self.set_status('Native firmware reported an error')
+            self.set_notice(f"Firmware error {error['event']:#x}:{error['code']:#06x}", timeout=None)
+        return result
 
     def _release_contacts(self):
         for name in tuple(self._owners):
@@ -246,18 +268,32 @@ class OT756Window(SharedPhoneWindow):
         return []
 
     def rebind(self, machine):
-        # The caller constructs/validates first: a failed reset/load never
-        # closes or reattaches the existing adapter to another machine.
+        # The caller already adopted a validated replacement. Cleanup failure
+        # must not leave input/display attached to the retired source phone.
         replacement = NativeTextInput(machine)
         replacement.set_enabled(self.allow_any)
-        self.release_state_inputs()
-        self.text_input.close(disposing=True)
+        errors = NativeErrorObserver(machine)
+        cleanup_error = None
+        actions = [self.release_state_inputs]
+        if self.text_input is not None:
+            actions.append(lambda: self.text_input.close(disposing=True))
+        if self.native_errors is not None:
+            actions.append(self.native_errors.close)
+        for cleanup in actions:
+            try:
+                cleanup()
+            except BaseException as error:
+                if cleanup_error is None: cleanup_error = error
         self.machine = machine
         self.text_input = replacement
+        self.native_errors = errors
+        self._owners.clear()
         self._action = None
         self._view = _WindowDisplay(machine, self.scale_mode)
         super().rebind_display(self._view, {}, preserve_input_latches=True)
         self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
+        if cleanup_error is not None:
+            raise cleanup_error
 
     def present(self):
         self._view.refresh()
@@ -271,6 +307,10 @@ class OT756Window(SharedPhoneWindow):
                     self.text_input.close(disposing=True)
             finally:
                 try:
-                    super().close()
+                    if self.native_errors is not None:
+                        self.native_errors.close()
                 finally:
-                    self._resources_closed = True
+                    try:
+                        super().close()
+                    finally:
+                        self._resources_closed = True

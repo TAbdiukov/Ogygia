@@ -1,12 +1,59 @@
 # Native public-logger timestamp
 
-Current coverage supplies the existing opted-in frame clock to the original
-no-payload mode80 public logger on declared native tasks. It preserves native
-allocation, primary/ring stores, marker, gates, logging policy and returns.
-Physical counter rate/phase remain **UNKNOWN**; the input is **virtual policy**.
-Native049/050 confirm one task1007 log publication with separate primary and
-ring HIGH/LOW samples, then enter a genuine timeout/error
-path. No-SIM/Home/new LCD output and SIM insertion remain unobserved.
+Current coverage supplies the opted-in frame clock to the original no-payload
+mode80 public logger on declared native tasks and the separately proved root
+Source1 caller. Native instructions retain allocation, primary/ring stores,
+markers, gates and error handling. Physical counter rate/phase remain
+**UNKNOWN**; the input is **virtual policy**.
+
+## Source1 caller and corrected-clock continuation
+
+**CONFIRMED — original instructions and controlled archive replacement:**
+the IRQ grammar binds the actual Source1 frame and generation, interrupted
+task/TCB/R10, original `16E34 → 16ECC → 120D0 → 03B476B4` ancestry and native
+zero countdown at `00005020`. The public logger stack is `0x58` bytes below
+the root Source1 frame. Exact saved returns, event `0x10`, tag `0xAC20` and
+caller `03B476CD` distinguish this path from the task-origin grammar. HIGH
+latches one frame through LOW; pending IRQ samples must retain the same active
+parent generation. Retired rows remain scalar receipts and cannot reopen old
+interrupt frames or task/log memory. The class, four fields and policy identity
+remain unchanged.
+
+Focused115 selected 153 cases, including 36 new IRQ cases. Its first result was
+151 PASS and two fixture expectation failures: the existing Source1 validator
+wrapped an original-code guard rejection as `ValueError`. The two checks were
+corrected to retain that exception type and all protected-state assertions;
+115r2 passed both. All 153 distinct selected cases passed across those runs;
+they are not two independent complete runs. The original failure report is
+preserved. Full regression remains deferred.
+
+Native260 normally restored healthy native254 `progress-0003` at quantum84,992
+without contacts or retiming. Both original primary/ring pairs published frame
+13,976 with the expected event/tag and native stores. Relative counter/frame
+joins remained exact. The whole continuation then **FAILED** after618
+opportunities at copied queued-timer store `1BD1E`, SP `3C29C`, return
+`03B7E175`, inside the flagged native error-handler cancellation path. No
+public logger return, completed exception unwind or Home arrival was observed.
+The failing CPU was not saved or reused. The
+[closed native260 proof](../../../artifacts/devices/alcatel-ot756/hle-investigation/native260-semantic-audit/closed-native-irq-pairs-next-disable-blocker.json)
+has SHA-256 `1603312f60905de4c5bf2ecd5ef1a3bbd450bd5f557869ba06957fe6bb93865a`.
+Publishing timestamps does not establish that the flagged request is benign
+or that the following native error handling has completed. Fresh runtime clock
+defaults remain `legacy1024`; see [virtual time](virtual-time.md).
+
+Native266 subsequently validated the separate
+[error-handler queued-timer cancellation](queued-error-disable.md): the original
+programmer committed its disabled words with the actual caller/SP and retained
+the earlier Source0 ACK. That run then stopped at the original reset-like read
+`03B39D6E → 06000814`. It still does not establish a public return, completed
+IRQ unwind or corrected-grid Home. The flagged native countdown/error decision
+is preserved, and no failing final CPU is resumed.
+
+## Historical task-origin validation
+
+Native049/050 below confirm task1007 primary/ring publication followed by their
+separate timeout/error path. Their absence of Home/LCD/SIM evidence describes
+those historical runs, rather than later accepted Home or input milestones.
 
 ## Public logger ABI and bounded state
 

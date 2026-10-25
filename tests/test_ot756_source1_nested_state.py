@@ -7,6 +7,8 @@ archive-only negative inputs, not fabricated successful device transactions.
 from hashlib import sha256
 from ot756_keypad_state_helpers import legacy_keypad_projection
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from ot756 import state
@@ -36,7 +38,7 @@ PREVIOUS_FAMILY={
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_exact25_or14_preceding_complete_catalog_and_one_family_append(available,battery):
-    m=configured(available,battery);variants=state.configuration_variants(m);key=str(available).lower()
+    m=configured(available,battery);variants=before_sound_variants(m);key=str(available).lower()
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
@@ -62,7 +64,7 @@ def test_partial_old_family_is_never_an_identity_crossproduct(key):
 def old_identity(m,manifest):
     legacy_keypad_projection(m,manifest)
     previous=state._before_source1_family_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[:-1][-4]
+    assert previous==before_sound_variants(m)[:-1][-4]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 

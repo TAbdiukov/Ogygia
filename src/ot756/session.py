@@ -15,6 +15,10 @@ def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
     from .state import dispose
     local_nvram_target(machine, protected_inputs=protected_inputs)
     profile = machine.profile if bundle is None else OT756Profile(**bundle.config)
+    audio_settings = None
+    if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
+        from .sound import host_settings
+        audio_settings = host_settings(machine)
     replacement = machine.reset(profile=profile)
     try:
         sectors = {}
@@ -40,7 +44,12 @@ def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
         else:
             replacement.flash._persist(sectors)
     except BaseException:
-        dispose(replacement)
+        try:
+            dispose(replacement)
+        finally:
+            if audio_settings is not None:
+                from .sound import configure_host
+                configure_host(machine, audio_settings)  # Lazy; the old guest resumes its own stream.
         raise
     try:
         machine.trace('host', 'nvram_imported' if bundle is not None else 'nvram_reset',
@@ -68,15 +77,83 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     result, status = 'window_closed', 0
     host = dict(interactive=True, key_bindings='tentative virtual handset labels',
                 native_keypad_irq=False, open_firmware_path=None,
+                errors=[],
                 work_budget_scope='per successful host reset/load; no guest time while stopped')
+
+    def pause_audio():
+        if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
+            try:
+                from .sound import stop_host
+                stop_host(machine)
+            except Exception as error:
+                ui.set_notice('Audio: ' + str(error), timeout=None)
+
+    def retire_audio(previous):
+        if getattr(getattr(previous, 'board', None), 'sound', None) is not None:
+            from .sound import close_host, take_host_error
+            reason = None
+            try:
+                close_host(previous)
+                reason = take_host_error(previous)
+            except Exception as error:
+                reason = str(error)
+            if reason is not None:
+                ui.set_notice('Audio: ' + reason, timeout=None)
+
+    def retain_error(error, origin):
+        nonlocal result, paused
+        reason = (str(error) if isinstance(error, (Trap, ValueError, OSError))
+                  else f'{type(error).__name__}: {error}')
+        if paused is None or paused[1] != 1:
+            result, paused = reason, (reason, 1)
+        row = dict(origin=origin, reason=reason)
+        if row not in host['errors'] and len(host['errors']) < 16:
+            host['errors'].append(row)
+        # An unavailable trace or input cleanup must not hide the first error
+        # or close an otherwise usable host window.
+        try:
+            machine.trace('cpu' if origin == 'execution' else 'host', 'window_error', **row)
+        except Exception:
+            pass
+        try:
+            ui.release_state_inputs()
+        except Exception:
+            pass
+        try:
+            if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
+                from .sound import stop_host
+                stop_host(machine)
+        except Exception:
+            pass  # Presentation cleanup must preserve the original emulation error.
+        ui.set_status('Emulation stopped — Reset, load a state, or close')
+        ui.set_notice(reason, timeout=None)
+
     try:
         ui.set_savestates(states)
-        if interfaces is not None:
-            ui.set_at_interfaces(interfaces)
-            interfaces.start_requests(interface_requests)
         ui.set_status('Starting original firmware')
-        while ui.pump():
-            action = ui.take_action()
+        if interfaces is not None:
+            try:
+                ui.set_at_interfaces(interfaces)
+                interfaces.start_requests(interface_requests)
+            except Exception as error:
+                retain_error(error, 'interfaces')
+        while True:
+            try:
+                if not ui.pump():
+                    break
+                action = ui.take_action()
+            except Exception as error:
+                retain_error(error, 'window')
+                # poll() may already have collected Reset/load before the
+                # presentation failed. Keep those host controls usable even
+                # when the old LCD cannot be presented on a later iteration.
+                try:
+                    action = ui.take_action()
+                except Exception:
+                    action = None
+                if action is None:
+                    time.sleep(0.01)
+                    continue
             if action is not None:
                 adopted = False
                 try:
@@ -105,8 +182,8 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         paused = None
                         used = 0
                         resets += 1
-                        if interfaces is not None: interfaces.rebind(machine)
                         ui.rebind(machine)
+                        if interfaces is not None: interfaces.rebind(machine)
                         ui.set_status('Restarting original firmware')
                         if action in ('import_nvram_requested', 'delete_nvram_requested'):
                             ui.set_notice('Imported NVRAM. Restarting phone.'
@@ -115,15 +192,19 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                     elif action == 'load_state_requested':
                         # SlotStore validates before adopting a replacement.
                         # A failed load leaves the old machine and keys intact.
+                        previous = machine
                         machine = states.load()
                         adopted = True
                         paused = None
                         used = 0
                         loads += 1
-                        if interfaces is not None: interfaces.rebind(machine)
-                        ui.rebind(machine)
-                        ui.set_status('Resuming original firmware')
-                        ui.set_notice(f'Loaded state slot {states.slot}')
+                        try:
+                            ui.rebind(machine)
+                            if interfaces is not None: interfaces.rebind(machine)
+                            ui.set_status('Resuming original firmware')
+                            ui.set_notice(f'Loaded state slot {states.slot}')
+                        finally:
+                            retire_audio(previous)
                     elif action == 'save_state_requested':
                         ui.release_state_inputs()
                         states.save()
@@ -132,12 +213,17 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         states.cycle_slot()
                         ui.set_notice(f'Selected state slot {states.slot}')
                     ui.set_savestates(states)
-                except (Trap, ValueError, OSError) as error:
+                except Exception as error:
                     if adopted:
-                        raise  # Report the validated replacement if host rebind failed.
-                    machine.trace('host', 'window_action_failed', action=action, reason=str(error))
-                    ui.set_notice(str(error), timeout=None)
-            if interfaces is not None: interfaces.poll()
+                        retain_error(error, 'replacement')
+                    elif isinstance(error, (Trap, ValueError, OSError)):
+                        try:
+                            machine.trace('host', 'window_action_failed', action=action, reason=str(error))
+                        except Exception:
+                            pass
+                        ui.set_notice(str(error), timeout=None)
+                    else:
+                        retain_error(error, 'action')
             if paused is not None:
                 time.sleep(0.01)
                 continue
@@ -147,21 +233,24 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 ui.set_status('Work budget reached — Reset, load a state, or close')
                 continue
             try:
+                if interfaces is not None: interfaces.poll()
                 used += 1
                 total += 1
-                result = ui.after_run(machine.run(1))
-                if interfaces is not None: interfaces.poll()
+                native_result = machine.run(1)
+                if (native_result != 'POWER_OFF'
+                        and (native_result != 'budget_exhausted' or max_quanta and used >= max_quanta)):
+                    # Stop presentation before the existing after_run notice drain;
+                    # native error notices keep priority over audio advisories.
+                    pause_audio()
+                result = ui.after_run(native_result)
+                if interfaces is not None and result == 'budget_exhausted': interfaces.poll()
                 if result != 'budget_exhausted':
                     paused = (result, 0)
                     ui.release_state_inputs()
-                    ui.set_status('Phone stopped — Reset, load a state, or close')
-            except (Trap, ValueError, OSError) as error:
-                result = str(error)
-                paused = (result, 1)
-                machine.trace('cpu', 'trap', reason=result)
-                ui.release_state_inputs()
-                ui.set_status('Emulation stopped — Reset, load a state, or close')
-                ui.set_notice(result, timeout=None)
+                    ui.set_status('Phone is off — Reset to restart' if result == 'POWER_OFF'
+                                  else 'Phone stopped — Reset, load a state, or close')
+            except Exception as error:
+                retain_error(error, 'execution')
         result, status = paused if paused is not None else ('window_closed', 0)
     except KeyboardInterrupt:
         result, status = 'interrupted', 130
@@ -176,6 +265,12 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
             ui.close()
         except Exception as error:
             result, status = f'{result}; window cleanup failed: {error}', 1
+        finally:
+            if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
+                from .sound import close_host
+                close_host(machine)
         host['direct_typing'] = ui.text_input.snapshot()
+        errors = getattr(ui, 'native_errors', None)
+        if errors is not None: host['native_errors'] = errors.snapshot()
         if interfaces is not None: host['serial_interfaces'] = interfaces.snapshot()
     return machine, result, status, host

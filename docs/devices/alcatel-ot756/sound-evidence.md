@@ -1,8 +1,17 @@
 # OT-756 sound boundary
 
-## Status and scope
+## Current implementation
 
-**Sound output remains unavailable.** A read-only inspection identifies original
+A [best-effort sound processor](sound.md) now accepts the original indexed
+command40/upload/44/46 transport and recognizes bounded MIDI/WAVE plus pure
+IAL/SEQ bridge formats. Metadata owns pitch and timing; voices and processor
+allocation/latency remain explicit virtual policy. Controlled native fragments,
+real host PCM and state guards pass focused checks. A complete native phone
+sound audition and the Java player-start join remain unaccepted.
+
+## Historical read-only boundary (24 October)
+
+**At this audit, sound output was unavailable.** A read-only inspection identifies original
 game MIDI resources and a native external-processor stream transport. It does
 not yet join a playing MIDI request to that transport, identify its decoded
 samples or establish its consume/completion lifecycle. No audio endpoint,
@@ -25,9 +34,10 @@ were checked against original Thumb instructions.
 The upload uses selectors 1..3 and processor-local indices from the native
 descriptor at 0315F6B8. `03B2560A` polls index-1 for FFFF before copying, then
 writes index-1 at 02100000 and the sequence at 02180000. These are indexed bus
-operations, not ARM sample-buffer mappings. The existing
+operations, not ARM sample-buffer mappings. At the time of this audit, the
 [external-link model](external-link.md#operations-after-reset-completion)
-does not implement command40 or these stream-consumption obligations.
+did not implement command40 or these stream-consumption obligations. The newer
+[bounded sound implementation](sound.md) records its separate virtual policies.
 
 For reproducibility, original `[03B25C18,03B25C68)` hashes to
 `72becb82fc4d169aea2a8e5d4938bf195b8e3bc7bd2d509894e84ffb563b2eff`;
@@ -62,7 +72,7 @@ OT-715's image-specific SEQ resources, pitch/timebase, VOX GSM-HR packing/rate,
 request IDs, mailbox packets and completion deadlines cannot be inherited.
 The game MIDI containers are neither of those OT-715 formats.
 
-Implementation still needs the original MIDI player start/stop-to-device join,
+This historical audit identified the missing original MIDI player start/stop-to-device join,
 an actual payload decoder/output format and rate, per-buffer consumption and
 refill, EOF/cancel/completion behavior, and live-state ownership. A generic
 sound-chip guess or automatic playback upon resource discovery would bypass

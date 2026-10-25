@@ -6,6 +6,8 @@ saved-frame prerequisites. They do not claim full IRQ delivery or a boot.
 from copy import deepcopy
 from hashlib import sha256
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from ot756 import state
@@ -42,7 +44,7 @@ PREVIOUS_COMPLETE = {
 def previous_identity(m, manifest):
     legacy_projection(m,manifest)
     previous=state._before_nested_irq_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[:-1][-9]
+    assert previous==before_sound_variants(m)[:-1][-9]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 
@@ -67,7 +69,7 @@ def declared_dormant_card_origin(m):
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all_previous20_or9_complete_policies_and_order_are_exact(available,battery):
-    m=configured(available,battery);current=state._before_deadline_latch_configuration(state._before_card_transport_configuration(state.configuration(m)));variants=state.configuration_variants(m)
+    m=configured(available,battery);current=state._before_deadline_latch_configuration(state._before_card_transport_configuration(state.configuration(m)));variants=before_sound_variants(m)
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     key=str(available).lower()

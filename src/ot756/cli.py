@@ -93,7 +93,7 @@ def tree_identity():
 
 def validate_paths(firmware, output, nvram, config=None, host_config=None, *, capture=False, validation=False):
     inputs = [Path(path) for path in (firmware, nvram, config, host_config) if path is not None]
-    generated = [output / name for name in ('trace.jsonl', 'summary.json', 'run-manifest.json')]
+    generated = [output / name for name in ('trace.jsonl', 'summary.json', 'run-manifest.json', 'audio.wav')]
     if capture:
         generated.append(output / 'lcd.png')
     if validation:
@@ -142,7 +142,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         if args.realtime or settings['timing_mode'] == 'realtime':
             raise ValueError('OT756 realtime device clocks are unverified; use deterministic diagnostics')
         if args.volume is not None:
-            raise ValueError('OT756 audio output is unavailable')
+            from math import isfinite
+            if not isfinite(args.volume) or not 0 <= args.volume <= 1:
+                raise ValueError('Host audio volume must be finite from zero through one')
         if not args.headless and observer_factory is not None:
             raise ValueError('OT756 milestone validation requires --headless')
         max_quanta = args.max_quanta if args.max_quanta is not None else (10000 if args.headless else 0)
@@ -169,7 +171,9 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         trace = Trace(output, args.trace)
         machine = OT756Machine(image.path, profile, trace=trace, output=output,
             nvram=nvram, fresh=args.fresh_nvram, read_only=args.read_only_nvram,
-            stop_at=args.stop_at, sim_inserted=args.sim)
+            stop_at=args.stop_at, sim_inserted=args.sim,
+            audio_config={'enabled': not args.mute, 'playback': not args.headless,
+                          **({'volume': args.volume} if args.volume is not None else {})})
         interfaces = ATInterfaceManager(machine, settings)
         if observer_factory is not None:
             observer = observer_factory(machine)
@@ -315,8 +319,13 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             if interfaces is not None:
                 interfaces.close()
         finally:
-            if trace is not None:
-                trace.close()
+            try:
+                if machine is not None and getattr(getattr(machine, 'board', None), 'sound', None) is not None:
+                    from .sound import close_host
+                    close_host(machine)
+            finally:
+                if trace is not None:
+                    trace.close()
 
 
 def main(argv=None, *, observer_factory=None, diagnostic_profile=False):

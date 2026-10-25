@@ -26,10 +26,13 @@ class OT756Profile:
     virtual_external_port: bool = False
     virtual_full_battery: bool = True
     virtual_frame_timebase: str = 'legacy1024'
+    virtual_sound: bool = True  # Best-effort processor/host synthesis; payloads remain authoritative.
 
     def __post_init__(self):
         from .time_grid import corrected
         corrected(self)
+        if type(self.virtual_sound) is not bool:
+            raise ValueError('OT756 virtual_sound must be an exact boolean')
         if type(self.virtual_full_battery) is not bool:
             raise ValueError('OT756 virtual_full_battery must be boolean')
         if type(self.virtual_external_port) is not bool:
@@ -83,6 +86,8 @@ class OT756Profile:
         # A corrected grid is explicit and cannot retime a loaded legacy state.
         if self.virtual_frame_timebase == 'legacy1024':
             del result['virtual_frame_timebase']
+        if self.virtual_sound:
+            del result['virtual_sound']  # Keep historical profile hashes; state adds its own sound policy.
         return result
 
 

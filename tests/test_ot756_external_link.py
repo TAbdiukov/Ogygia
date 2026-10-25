@@ -103,6 +103,7 @@ def advance_epoch(m,ticks=1):
     b.source1_sample.observe_epoch();b.deadline_timer.observe_epoch()
     b.queued_timer.observe_epoch();b.dsp_mailbox.observe_epoch()
     if m.profile.virtual_external_port:b.external_link.observe_epoch()
+    b.sound.observe_epoch()
     b.source0_timer.observe_epoch()
     m.flash.advance(ticks);b.serial.advance(ticks)
     b.power.advance(ticks);b.startup_sample.advance(ticks)

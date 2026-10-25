@@ -9,6 +9,8 @@ from hashlib import sha256
 import json
 import zipfile
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CP_REG
 
@@ -94,7 +96,7 @@ def write_fixture(path, manifest, blobs):
 def pre_card_identity(machine, manifest):
     legacy_projection(machine,manifest)
     remove_pristine_rx(manifest['graph'])
-    config = state.configuration_variants(machine)[1]
+    config = before_sound_variants(machine)[1]
     assert CARD_KEY not in config
     assert all(config[k] == value for k, value in state._MAILBOX_CURRENT_POLICIES.items())
     manifest['identity']['configuration_sha256'] = sha256(_json(config)).hexdigest()

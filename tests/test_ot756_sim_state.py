@@ -7,6 +7,8 @@ metadata. These archive checks do not claim IRQ8 dispatch or inserted boot.
 from copy import deepcopy
 from hashlib import sha256
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from ot756 import state
@@ -46,7 +48,7 @@ PREVIOUS_SIM={
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_previous23_or12_complete_identities_remain_exact_before_one_append(available,battery):
-    m=configured(available,battery);variants=state.configuration_variants(m);key=str(available).lower()
+    m=configured(available,battery);variants=before_sound_variants(m);key=str(available).lower()
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],

@@ -4,6 +4,7 @@ Sibling journals can outlive the clock's retained service journal.  Their
 existing SP plus a nested-only depth therefore retain geometry independently,
 without reopening expired IRQ or task memory.  Depth-one shapes stay unchanged.
 """
+from . import frame_clock as _clock
 
 
 def fields(owner):
@@ -11,13 +12,15 @@ def fields(owner):
             and 'irq_depth' in owner else {})
 
 
+_DEFAULT_FIELDS = fields
+
+
 def keys(base, record):
     return set(base) | ({'irq_depth'} if type(record) is dict and 'irq_depth' in record else set())
 
 
 def frame_sp(clock, canonical, record=None):
-    from .frame_clock import HANDLER_SP,Source1PeriodicClock
-    if type(clock) is not Source1PeriodicClock:
+    if type(clock) is not _clock.Source1PeriodicClock:
         from phoneemu.errors import Trap
         raise Trap('OT756 Source1 sibling geometry has a foreign clock owner')
     if record is None:
@@ -25,7 +28,12 @@ def frame_sp(clock, canonical, record=None):
     sp = record.get('sp') if type(record) is dict else None
     if type(sp) is not int:
         clock._fail('sibling frame lacks typed retained SP')
-    owner = dict(sp=sp+HANDLER_SP-canonical, **fields(record))
+    if fields is _DEFAULT_FIELDS:
+        owner = {'sp': sp+_clock.HANDLER_SP-canonical}
+        if 'irq_depth' in record:
+            owner['irq_depth'] = record['irq_depth']
+    else:
+        owner = dict(sp=sp+_clock.HANDLER_SP-canonical, **fields(record))
     return clock._frame_sp(canonical, owner)
 
 

@@ -4,6 +4,8 @@ from dataclasses import replace
 from hashlib import sha256
 from types import SimpleNamespace
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from test_ot756_mailbox_rx_state import project_legacy_window
@@ -43,7 +45,7 @@ def configured(available=False, battery=True):
 def test_all_18_or7_previous_identities_and_order_are_byte_exact(available, battery):
     m = configured(available, battery)
     current = state._before_window_configuration(state._before_card_transport_configuration(state.configuration(m)))
-    variants = state.configuration_variants(m)
+    variants = before_sound_variants(m)
     assert variants[-1] == state._before_bank2_configuration(state.configuration(m))
     variants = variants[:-1]  # Retain the pinned pre-bank2 catalog below.
     key = str(available).lower()
@@ -85,7 +87,7 @@ def test_preceding_full_policy_restores_all_guest_and_device_state(
     manifest, blobs = capture(m, tmp_path/'current.ppst')
     legacy_projection(m,manifest)
     previous = state._before_f804_configuration(state.configuration(m))
-    assert previous == state.configuration_variants(m)[:-1][-11]
+    assert previous == before_sound_variants(m)[:-1][-11]
     manifest['identity']['configuration_sha256'] = sha256(_json(previous)).hexdigest()
     project_legacy_window(manifest['graph'])
     path = tmp_path/'CONTROLLED-preceding-full-policy.ppst'

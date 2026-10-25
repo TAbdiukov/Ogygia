@@ -10,6 +10,8 @@ from hashlib import sha256
 import json
 import zipfile
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 from unicorn.arm_const import UC_ARM_REG_CP_REG
 
@@ -253,7 +255,7 @@ def test_legacy_false_identity_without_new_profile_key_loads_and_resaves_current
     old_configuration.update(state._PRE_GENERAL_POLICIES)
     assert old_configuration['profile'].pop('virtual_external_port') is False
     assert 'external_link_policy' not in old_configuration
-    assert old_configuration in state.configuration_variants(machine)
+    assert old_configuration in before_sound_variants(machine)
     old_hash = sha256(_json(old_configuration)).hexdigest()
     assert old_hash != manifest['identity']['configuration_sha256']
     manifest['identity']['configuration_sha256'] = old_hash

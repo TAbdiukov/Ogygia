@@ -183,6 +183,8 @@ def test_current_bank2_schema_refuses_before_mapping(bank,tmp_path,monkeypatch,c
 
 
 def project_previous_bank2(m,manifest):
+    from ot756_sound_state_helpers import legacy_sound_projection
+    legacy_sound_projection(m,manifest)
     g=manifest['graph'];a=object_node(g,'ot756.timers.Timers')['attrs']
     index=a['bank2_programs']['ref']
     assert not g['nodes'][index]['items']

@@ -11,6 +11,9 @@ from phoneemu.errors import Trap
 
 class ClockMachine:
     def __init__(self):
+        # This synthetic Board now declares the new dormant sound policy; all
+        # unrelated omitted options retain their earlier fixture defaults.
+        self.profile = SimpleNamespace(virtual_sound=True)
         data = bytearray(0xFD59DE)
         data[0xBB904A:0xBB904C] = bytes.fromhex('0882')
         data[0xBB9066:0xBB9068] = bytes.fromhex('8882')

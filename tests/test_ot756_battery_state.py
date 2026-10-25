@@ -8,6 +8,8 @@ from dataclasses import replace
 from hashlib import sha256
 from types import SimpleNamespace
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from test_ot756_mailbox_rx_state import project_legacy_window
@@ -38,7 +40,7 @@ def old_capture(m,path):
     manifest,blobs=capture(m,path)
     legacy_projection(m,manifest)
     old=state._before_battery_configuration(state.configuration(m))
-    assert old==state.configuration_variants(m)[:-1][-12]
+    assert old==before_sound_variants(m)[:-1][-12]
     manifest['identity']['configuration_sha256']=sha256(_json(old)).hexdigest()
     project_legacy_window(manifest['graph'])
     return manifest,blobs
@@ -165,7 +167,9 @@ def test_old_late_false_policy_still_loads_without_adc_or_factory_changes(contro
 def test_exact_old17_or6_catalog_prefix_and_single_prebattery_append(available):
     m=SimpleNamespace(profile=OT756Profile(virtual_external_port=available),firmware=SimpleNamespace(sha256='a'*64),
         cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
-    configs=state.configuration_variants(m);key=str(available).lower()
+    configs=before_sound_variants(m);key=str(available).lower()
+    assert configs[-1]==state._before_bank2_configuration(state.configuration(m))
+    configs=configs[:-1]  # Keep the exact pinned pre-bank2 catalog below.
     assert [sha256(_json(c)).hexdigest() for c in configs[:-12]]==[
         *EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key]]
     assert len(configs)==(18 if available else 29)

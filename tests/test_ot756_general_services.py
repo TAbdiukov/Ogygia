@@ -3,6 +3,8 @@ from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from test_ot756_mailbox_rx_state import project_legacy_window
@@ -62,7 +64,7 @@ def test_only_exact_architectural_store_lease_can_update_configuration(clock_boa
 @pytest.mark.parametrize('available',(False,True))
 def test_only_complete_previous_core_policy_is_admitted(controlled_library,available):
     m=controlled_library;m.profile=replace(m.profile,virtual_external_port=available)
-    current=state.configuration(m);variants=state.configuration_variants(m)
+    current=state.configuration(m);variants=before_sound_variants(m)
     assert variants[-1] == state._before_bank2_configuration(current)
     variants = variants[:-1]  # Exact historical catalog; one explicit new predecessor follows it.
     previous=before_gif_configuration(m);previous.update(state._QUEUED_ACK_OLD_POLICIES);previous.update(state._MAILBOX_RX_POLICIES);previous.update(state._PRE_GENERAL_POLICIES)

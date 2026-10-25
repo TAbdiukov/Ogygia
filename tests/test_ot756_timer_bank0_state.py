@@ -8,6 +8,8 @@ from copy import deepcopy
 from hashlib import sha256
 from ot756_keypad_state_helpers import legacy_keypad_projection
 
+from ot756_sound_state_helpers import before_sound_variants
+
 import pytest
 
 from ot756 import state
@@ -38,7 +40,7 @@ PREVIOUS_BANK={
 @pytest.mark.parametrize('available',(False,True))
 @pytest.mark.parametrize('battery',(False,True))
 def test_all24_or13_prior_complete_identities_are_exact_before_single_append(available,battery):
-    m=configured(available,battery);variants=state.configuration_variants(m);key=str(available).lower()
+    m=configured(available,battery);variants=before_sound_variants(m);key=str(available).lower()
     assert variants[-1]==state._before_bank2_configuration(state.configuration(m))
     variants=variants[:-1]  # Preserve the exact pre-bank2 catalog checks below.
     expected=[*EXPECTED_CATALOG[key],PRIOR_CURRENT[key],PREVIOUS_GIF[key],PREVIOUS_NOR[key],
@@ -89,7 +91,7 @@ def project_old_timer(m,manifest):
             for child in value:renumber(child)
     renumber(g)
     previous=state._before_bank_timer_configuration(state.configuration(m))
-    assert previous==state.configuration_variants(m)[:-1][-5]
+    assert previous==before_sound_variants(m)[:-1][-5]
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
 

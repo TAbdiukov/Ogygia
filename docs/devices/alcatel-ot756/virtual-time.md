@@ -93,7 +93,7 @@ realtime pacing claim. Full regression is deferred for this timing change.
 corrected-grid reset lineage from a healthy checkpoint, then stopped at work
 quantum 85,610 on the public log timestamp read at `03B72062`, with stack pointer
 `0003C290`. The existing Source1 handler was active in phase `ack-ready`; the public
-logger endpoint currently permits only task-origin timestamps. This is a real
+logger endpoint at that revision permitted only task-origin timestamps. This was a real
 unsupported interrupt context, not a completed Home boot. The last healthy
 checkpoint is native248 `progress-0004`, at quantum 78,992. The later host stop
 request was written after the process had already closed and caused no stop.
@@ -116,8 +116,21 @@ archives, containing 182 declared blobs, retain their CPU and save-work joins.
 The [closed interrupt/caller proof](../../../artifacts/devices/alcatel-ot756/hle-investigation/native254-semantic-audit/closed-public-irq-log-context-proof.json)
 has SHA-256 `8afba9f5e0cd72ac02933929a88baf40a051aa1b79bdcb800f19d477fb3de1c1`.
 
-Interrupt-origin public logging remains unsupported in this batch.
-Until the interrupt ABI and original Home return are validated, the fresh CLI
+The subsequent Source1 logger ABI is now supported with exact original
+ancestry, live parent-generation/frame and native publication guards; its
+[controlled validation and native260 closure](error-log-timestamp.md#source1-caller-and-corrected-clock-continuation)
+are separate from the retained native248/254 failures. Native260 restored the
+healthy native254 `progress-0003` at quantum84,992 and published both original
+timestamp pairs at frame13,976. Exact relative joins held through its next
+genuine stop: the flagged native error handler called the queued-timer disable
+programmer at `1BD1E`, SP `3C29C`, return `03B7E175`. It did not reach the
+public logger return or Home. Native266 then validated that separate
+[original disable transaction](queued-error-disable.md), preserving the existing
+Source0 ACK, and reached the next unsupported reset-like read
+`03B39D6E → 06000814`. A separate8000-work/32-tick invocation still reached
+the original countdown expiry; it supplies no basis for a new default.
+No failed CPU was adopted. Until the remaining native handling and original
+Home continuation are validated, the fresh CLI
 default remains `legacy1024`. The corrected grid is an explicit option.
 
 Correcting the relative grid does not make deterministic execution follow host

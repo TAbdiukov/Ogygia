@@ -74,6 +74,27 @@ class ExternalLink:
         t = self.machine.board.timers
         return t.elapsed_ticks, t.epochs
 
+    def _sound(self):
+        from .sound import SoundChip
+        value=getattr(self.machine.profile,'virtual_sound',True)
+        if type(value)is not bool:self._fail('virtual_sound must be an exact boolean')
+        if not value:return None
+        sound=getattr(self.machine.board,'sound',None)
+        if type(sound)is not SoundChip or sound.machine is not self.machine:
+            self._fail('foreign sound processor owner')
+        return sound
+
+    def _spec(self,code):
+        if code in COMMANDS:return COMMANDS[code]
+        from .sound import COMMANDS as SOUND_COMMANDS
+        return SOUND_COMMANDS.get(code) if self._sound() is not None else None
+
+    def _reply_words(self,code,words):
+        spec=self._spec(code)
+        if spec is None:return False
+        if code in (0x40,0x44):return len(words)==1 and words[0] in (0,1)
+        return words==[0]*spec[1]
+
     def _code(self, pc):
         m = self.machine
         image = m.firmware
@@ -88,7 +109,9 @@ class ExternalLink:
                     or data != raw or sha256(raw).hexdigest()!=IMAGE_SHA256):
                 self._fail('unsupported actual original image bytes')
             self.firmware = (image,data,raw)
-        span = next(((a,n) for a,n in CODE if a<=pc<a+n),None)
+        from .sound import CODE as SOUND_CODE
+        spans=CODE+(SOUND_CODE if self._sound() is not None else ())
+        span = next(((a,n) for a,n in spans if a<=pc<a+n),None)
         if span is None:self._fail('unowned original bus instruction')
         a,n = span
         if m.read(a,n) != data[a-0x03000000:a-0x03000000+n]:
@@ -152,9 +175,10 @@ class ExternalLink:
             pc=self.machine.cpu.reg(15)))
 
     @staticmethod
-    def _event_words(code,words):
+    def _event_words(code,words,*,sound=False):
         return ((code,words)==(1,[0]) or code==0x63 and len(words)==2
-                and words[0]==0 and words[1] in (1,2,3))
+                and words[0]==0 and words[1] in (1,2,3)
+                or sound and code==0x46 and len(words)==2 and words[0] in(1,2,3) and words[1] in(0,2))
 
     def available_probe(self,port):
         if (port is not self.machine.board.external_port or port.machine is not self.machine
@@ -205,11 +229,13 @@ class ExternalLink:
             self.reset_low=True
         else:
             if not self.reset_low:self._fail('reset rising phase without native low write')
+            if self._sound() is not None:self._sound().reset_native()
             self._schedule('event',0x63,(0,1))
             self.reset_low=False;self.resets+=1
             self._journal('reset_request',event=0x63,words=[0,1])
 
     def _start_transfer(self,selector):
+        from .sound import BUFFERS as SOUND_BUFFERS
         c=self.machine.cpu
         source,count=c.reg(4),c.reg(5)
         if self.transfer is not None:self._fail('previous native upload is unfinished')
@@ -219,6 +245,13 @@ class ExternalLink:
             if (source,count,selector)!=(start,limit,index-1):
                 self._fail('bootstrap descriptor source/count/index')
             kind='boot'
+        elif (self.phase=='started' and self.firmware_words==FIRMWARE_WORDS
+                and self._sound() is not None
+                and selector in tuple(v-1 for v in SOUND_BUFFERS.values())):
+            if self.reply is not None or self.event is not None or self.pending:
+                self._fail('sound upload before its native command reply/previous notification')
+            self.transfer=self._sound().begin_transfer(selector,source,count)
+            return
         elif self.phase=='started':
             if (self.commands==0 or self.event is not None or self.reply is not None or self.pending
                     or selector not in tuple(v-1 for v in BUFFER_BASES)
@@ -232,6 +265,8 @@ class ExternalLink:
 
     def _upload(self,value,width):
         t=self.transfer
+        if t is not None and t['kind']=='sound':
+            self._sound().upload(t,value,width);return
         if t is None or t['cursor']+width//2>t['count']:
             self._fail('stream write exceeds native upload extent')
         start=t['source']-0x03000000+2*t['cursor']
@@ -250,6 +285,11 @@ class ExternalLink:
             return 8 if self.irq_asserted else 0
         if address==DATA:
             if width!=2 or self.index is None:self._fail('indexed read without native selector')
+            from .sound import LAYOUT as SOUND_LAYOUT,BUFFERS as SOUND_BUFFERS
+            sound=self._sound()
+            if sound is not None and self.index in SOUND_LAYOUT:return SOUND_LAYOUT[self.index]
+            if sound is not None and self.index in tuple(v-1 for v in SOUND_BUFFERS.values()):
+                return sound.buffer_value(self.index)
             if self.index in LAYOUT:return LAYOUT[self.index]
             if self.index in self.configuration:return self.configuration[self.index]
             if self.index in tuple(v-1 for v in BUFFER_BASES):return 0xFFFF
@@ -278,6 +318,10 @@ class ExternalLink:
                 self.machine.board.interrupts.set_source(SOURCE,False,owner=OWNER)
                 self._journal('interrupt_ack',command=value)
                 return
+            if value==0x0505 and pc==0x03B256F4 and self._sound() is not None:
+                if self.transfer is None or self.transfer['kind']!='sound':
+                    self._fail('sound notification lacks its native chunk')
+                self._sound().notify(self.transfer);self.transfer=None;return
             if value==0x0505 and pc in (0x03BBA2C0,0x03BBA31A):
                 if self.transfer is None or self.transfer['kind']!='firmware' or self.transfer['cursor']!=self.transfer['count']:
                     self._fail('chunk notification before native second-image payload')
@@ -290,6 +334,9 @@ class ExternalLink:
                 self._fail('indexed bus before original available-probe acknowledgement')
             if pc==0x03BBA200:self._start_transfer(value)
             allowed={0x007F,0x3F12,0x3F80,0x3F81,0x3FA0,0x3FA2,0x3FC0,0x3FC2,0x3FE0,0x3FE1,*LAYOUT,*CONFIG_INDICES,*[v-1 for v in BUFFER_BASES]}
+            if self._sound() is not None:
+                from .sound import BUFFERS as SOUND_BUFFERS
+                allowed.update(v-1 for v in SOUND_BUFFERS.values())
             if value not in allowed and not (self.transfer is not None and value==self.transfer['index']):
                 self._fail(f'unimplemented native index {value:#06x}')
             self.index=value
@@ -322,6 +369,11 @@ class ExternalLink:
             self._schedule('event',1,(0,))
             self.phase='started';self._journal('processor_start',words=self.boot_words)
             return
+        from .sound import BUFFERS as SOUND_BUFFERS
+        if self._sound() is not None and self.index in tuple(v-1 for v in SOUND_BUFFERS.values()):
+            if self.transfer is None or self.transfer['kind']!='sound' or self.transfer['index']!=self.index:
+                self._fail('sound buffer sequence without its actual native upload')
+            self._sound().sequence(self.transfer,value);return
         if self.index in tuple(v-1 for v in BUFFER_BASES):
             if self.transfer is None or self.transfer['kind']!='firmware' or self.transfer['cursor']!=self.transfer['count']:
                 self._fail('buffer sequence before native chunk payload')
@@ -330,7 +382,7 @@ class ExternalLink:
             if self.metadata is not None:self._fail('repeated command metadata without native selector reset')
             self.metadata=value;return
         if self.index==0x3F80:
-            spec=COMMANDS.get(value)
+            spec=self._spec(value)
             if (self.phase!='started' or spec is None or self.metadata!=0
                     or len(self.arguments)!=spec[0] or self.reply is not None):
                 self._fail(f'unsupported native command grammar opcode={value:#04x} metadata={self.metadata!r} arguments={self.arguments!r}')
@@ -347,7 +399,8 @@ class ExternalLink:
             if len(self.pending)+(2 if value==0x62 else 1)>8:
                 self._fail('bounded completion queue cannot hold the whole command batch')
             mode=self.arguments[0] if value==0x62 else None
-            self._schedule('reply',value,[0]*spec[1])
+            status=self._sound().request(value,self.arguments) if value in (0x40,0x44) else 0
+            self._schedule('reply',value,[status]*spec[1])
             if mode is not None:self._schedule('event',0x63,(0,mode))
             self.commands+=1;self._journal('command',opcode=value,arguments=list(self.arguments))
             if mode is not None:self._journal('mode_request',mode=mode)
@@ -379,13 +432,14 @@ class ExternalLink:
                         and halfword(4)==halfword(0x48)==2
                         and halfword(0x44)==0):
                     return
-                opcode=REPLY_RECLEARS.get(pc)
+                reclears={**REPLY_RECLEARS,**({0x03B25BDC:0x40,0x03B25D8E:0x44} if self._sound() is not None else {})}
+                opcode=reclears.get(pc)
                 if (opcode is not None and c.reg(5)==0x3FA0
                         and self.commands>=2 and self.firmware_words==FIRMWARE_WORDS
                         and receipt is not None and receipt['code']==opcode
-                        and receipt['words']==[0]*COMMANDS[opcode][1]
+                        and self._reply_words(opcode,receipt['words'])
                         and halfword(0)==opcode
-                        and halfword(4)==0 and halfword(0x40)==1):
+                        and halfword(4)==receipt['words'][0] and halfword(0x40)==1):
                     return
             if value!=0 or packet is None or packet['cursor']!=len(packet['words']):
                 self._fail('indexed acknowledgement before complete incoming payload')
@@ -412,12 +466,17 @@ class ExternalLink:
                 self.response_code=self.event['code'];self.event=None
             return
         if self.index==0x3FE0:
-            if value not in (1,0x63) or value!=self.response_code:self._fail('unsupported native event-response opcode/owner')
+            if (value not in ((1,0x63,0x46) if self._sound() is not None else (1,0x63))
+                    or value!=self.response_code):self._fail('unsupported native event-response opcode/owner')
             self.event_responses+=1;self.response_code=None;return
         self._fail('unsupported indexed store')
 
     def _structure(self):
         if set(vars(self))!=FIELDS:self._fail('serialized field grammar')
+        sound=self._sound()
+        if sound is not None:
+            try:sound.validate_state();sound.validate_transfer(self.transfer)
+            except ValueError as error:self._fail(str(error))
         if (self.phase not in ('reset','probe','upload','started')
                 or self.index is not None and (type(self.index) is not int or not 0<=self.index<=0xFFFF)
                 or any(type(getattr(self,k)) is not int or not 0<=getattr(self,k)<=0xFFFFFFFF
@@ -455,7 +514,7 @@ class ExternalLink:
         if self.transfer is not None:
             t=self.transfer
             if (type(t) is not dict or set(t)!={'kind','source','count','cursor','index'}
-                    or t['kind'] not in ('boot','firmware')
+                    or t['kind'] not in (('boot','firmware','sound') if self._sound() is not None else ('boot','firmware'))
                     or any(type(t[k]) is not int for k in ('source','count','cursor','index'))
                     or not 0<=t['cursor']<=t['count'] or t['count']<=0):
                 self._fail('native upload scalar extent')
@@ -464,13 +523,19 @@ class ExternalLink:
                         or t['cursor']>=t['count']
                         or (t['source'],t['count'],t['index']+1)!=BOOT_SEGMENTS[self.boot_segment]):
                     self._fail('bootstrap transfer descriptor')
+            elif t['kind']=='sound':
+                sound=self._sound()
+                if sound is None or self.phase!='started' or self.firmware_words!=FIRMWARE_WORDS:
+                    self._fail('sound transfer before native processor upload')
+                try:sound.validate_transfer(t)
+                except ValueError as error:self._fail(str(error))
             elif (self.phase!='started' or self.commands==0
                     or t['count']>BUFFER_WORDS or t['index'] not in tuple(v-1 for v in BUFFER_BASES)
                     or t['source']!=FIRMWARE_SOURCE+2*(self.firmware_words
                         -(t['count'] if t['cursor']==t['count'] else 0))):
                 self._fail('second-image transfer bounds')
         if (self.response_code is not None and (type(self.response_code) is not int
-                or self.response_code not in (1,0x63)) or self.reply is not None and self.event is not None):
+                or self.response_code not in ((1,0x63,0x46) if self._sound() is not None else (1,0x63))) or self.reply is not None and self.event is not None):
             self._fail('independent receive/event response ownership')
         for packet in (self.reply,self.event):
             if packet is None:continue
@@ -481,10 +546,12 @@ class ExternalLink:
                     or any(type(v) is not int or not 0<=v<=0xFFFF for v in packet['words'])):
                 self._fail('owned incoming packet grammar')
             if packet is self.reply:
-                if packet['code'] not in COMMANDS or packet['words']!=[0]*COMMANDS[packet['code']][1]:
+                if not self._reply_words(packet['code'],packet['words']):
                     self._fail('supported virtual command response grammar')
-            elif not self._event_words(packet['code'],packet['words']):
+            elif not self._event_words(packet['code'],packet['words'],sound=self._sound() is not None):
                 self._fail('supported virtual async event grammar')
+            elif packet['code']==0x46 and not sound.owns_completion(packet['words']):
+                self._fail('sound event lacks its completed native payload owner')
         if type(self.pending) is not list or len(self.pending)>8:self._fail('bounded completion queue')
         for p in self.pending:
             if (type(p) is not dict or set(p)!={'kind','code','words','ticks','epoch','entries','pc'}
@@ -494,10 +561,12 @@ class ExternalLink:
                     or any(type(v) is not int or not 0<=v<=0xFFFF for v in p['words'])):
                 self._fail('pending completion grammar')
             if p['kind']=='reply':
-                if p['code'] not in COMMANDS or p['words']!=[0]*COMMANDS[p['code']][1]:
+                if not self._reply_words(p['code'],p['words']):
                     self._fail('pending virtual command response grammar')
-            elif not self._event_words(p['code'],p['words']):
+            elif not self._event_words(p['code'],p['words'],sound=self._sound() is not None):
                 self._fail('pending virtual event grammar')
+            elif p['code']==0x46 and not sound.owns_completion(p['words']):
+                self._fail('pending sound event lacks its completed payload owner')
         if type(self.history) is not list or len(self.history)>32:
             self._fail('bounded protocol history')
         containers=[self.arguments,self.pending,self.history,self.configuration]
@@ -536,11 +605,11 @@ class ExternalLink:
                     or kind=='mode_request' and (type(r['mode']) is not int or r['mode'] not in (1,2,3))
                     or kind=='reset_request' and (type(r['event']) is not int or r['event']!=0x63 or r['words']!=[0,1])):
                 self._fail('historical native command grammar')
-            if kind=='reply_consumed' and (type(r['code']) is not int or r['code'] not in COMMANDS
-                    or r['words']!=[0]*COMMANDS[r['code']][1]):
+            if kind=='reply_consumed' and (type(r['code']) is not int or self._spec(r['code']) is None
+                    or not self._reply_words(r['code'],r['words'])):
                 self._fail('historical consumed reply receipt')
             if kind=='command':
-                spec=COMMANDS.get(r['opcode']) if type(r['opcode']) is int else None
+                spec=self._spec(r['opcode']) if type(r['opcode']) is int else None
                 if (spec is None or type(r['arguments']) is not list or len(r['arguments'])!=spec[0]
                         or any(type(v) is not int or not 0<=v<=0xFFFF for v in r['arguments'])
                         or r['opcode']==2 and r['arguments']!=[1,0x6651]
@@ -550,10 +619,15 @@ class ExternalLink:
                 if type(r['channel']) is not str or r['channel'] not in ('event','reply') or type(r['code']) is not int:
                     self._fail('historical notification channel/code')
                 if r['channel']=='reply':
-                    if r['code'] not in COMMANDS or r['words']!=[0]*COMMANDS[r['code']][1]:
+                    if self._spec(r['code']) is None or not self._reply_words(r['code'],r['words']):
                         self._fail('historical virtual reply grammar')
-                elif not self._event_words(r['code'],r['words']):
+                elif not self._event_words(r['code'],r['words'],sound=self._sound() is not None):
                     self._fail('historical virtual event grammar')
+        if self.response_code==0x46:
+            receipt=next((r for r in reversed(self.history) if r['kind']=='notification'
+                          and r['channel']=='event' and r['code']==0x46),None)
+            if sound is None or receipt is None or not sound.owns_completion(receipt['words']):
+                self._fail('sound response lost its delivered completion owner')
         # Known old post62 archives lack the causal event. Reject that history
         # rather than creating a completion while loading or observing it.
         for i,r in enumerate(self.history):
@@ -604,4 +678,4 @@ class ExternalLink:
             probes=self.probes,commands=self.commands,resets=self.resets,
             notifications=self.notifications,acknowledgements=self.acknowledgements,
             history=deepcopy(self.history),
-            scope='virtual readiness/02/62/66/67, requested-mode63 and reset63; original IRQ/dispatcher/waits; physical identity/timing UNKNOWN')
+            scope='virtual readiness/02/62/66/67, optional sound40/44/upload/46, requested-mode63 and reset63; original IRQ/dispatcher/waits; physical identity/timing UNKNOWN')
