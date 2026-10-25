@@ -430,6 +430,12 @@ the loader verifies them and the ABI before loading. Source builds search
 partial bytes, full histories and trace exceptions against ordinary Python
 observation. Loader tests cover stale identities, incompatible ABI and fallback.
 
+An optional ABI2 export also performs the canonical production tracer's filtered
+LCD accounting without a Python call per byte. It preserves sequence, recent
+events, counters and suppression; detailed or custom tracing retains the
+original entry point. The [review and isolated comparison](../devices/alcatel-ot715/observer-performance-review.md)
+record its boundaries without claiming realtime audio continuity.
+
 ## OT-715 scalar publication setup
 
 The OT-715 adapter reuses derived scalar publications only while freshly read

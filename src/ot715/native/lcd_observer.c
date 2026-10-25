@@ -60,7 +60,184 @@ static int trace_row(PyObject *trace, PyObject *args, PyObject *row) {
     return 0;
 }
 
-API Py_ssize_t ot715_lcd_observer_replay(PyObject *bus, PyObject *rows, PyObject *time_unit) {
+typedef struct filtered_trace {
+    PyObject *dict, *append, *counts, *suppressed;
+    PyObject *seq_key, *category_key, *event_key;
+    PyObject *sample_key, *byte_key, *suppressed_key;
+    PyObject *one, *zero, *hundred, *ten_thousand;
+} filtered_trace;
+
+static void filtered_trace_clear(filtered_trace *state) {
+    Py_XDECREF(state->dict); Py_XDECREF(state->append);
+    Py_XDECREF(state->counts); Py_XDECREF(state->suppressed);
+    Py_XDECREF(state->seq_key); Py_XDECREF(state->category_key); Py_XDECREF(state->event_key);
+    Py_XDECREF(state->sample_key); Py_XDECREF(state->byte_key); Py_XDECREF(state->suppressed_key);
+    Py_XDECREF(state->one); Py_XDECREF(state->zero); Py_XDECREF(state->hundred);
+    Py_XDECREF(state->ten_thousand);
+}
+
+static int plain_value(PyObject *value) {
+    return value == Py_None || value == Py_True || value == Py_False
+        || PyLong_CheckExact(value) || PyUnicode_CheckExact(value) || PyBytes_CheckExact(value)
+        || PyFloat_CheckExact(value);
+}
+
+static int plain_counter(PyObject *counter, int string_keys) {
+    PyObject *key, *value, *part;
+    Py_ssize_t position = 0, index;
+    while (PyDict_Next(counter, &position, &key, &value)) {
+        if (!PyLong_CheckExact(value)) return 0;
+        if (string_keys) {
+            if (!PyUnicode_CheckExact(key)) return 0;
+        } else {
+            if (!PyTuple_CheckExact(key) || PyTuple_Size(key) != 5) return 0;
+            for (index = 0; index < 5; ++index) {
+                part = PyTuple_GetItem(key, index);
+                if (part != Py_None && !PyLong_CheckExact(part) && !PyUnicode_CheckExact(part)) return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/* A deque eviction must not enter injected Python destructors that can alter
+ * the canonical trace between append and counting. Complex prior diagnostics
+ * retain the original callable until they leave the bounded recent deque. */
+static int plain_recent(PyObject *recent) {
+    PyObject *items = PySequence_List(recent), *row, *key, *value;
+    Py_ssize_t index, position;
+    int valid = 0;
+    if (!items) return 0;
+    for (index = 0; index < PyList_Size(items); ++index) {
+        row = PyList_GetItem(items, index);
+        if (!PyDict_CheckExact(row)) goto done;
+        position = 0;
+        while (PyDict_Next(row, &position, &key, &value))
+            if (!PyUnicode_CheckExact(key) || !plain_value(value)) goto done;
+    }
+    valid = 1;
+done:
+    Py_DECREF(items);
+    return valid;
+}
+
+static int exact_named_type(PyObject *value, const char *module_name, const char *type_name) {
+    PyObject *module = PyImport_ImportModule(module_name), *expected = NULL, *actual = NULL;
+    int valid = 0;
+    if (module) expected = PyObject_GetAttrString(module, type_name);
+    if (expected) actual = PyObject_Type(value);
+    if (actual) valid = actual == expected;
+    Py_XDECREF(module); Py_XDECREF(expected); Py_XDECREF(actual);
+    return valid;
+}
+
+static int filtered_trace_init(filtered_trace *state, PyObject *trace, PyObject *bus,
+                               PyObject *rows, PyObject *time_unit) {
+    PyObject *recent = NULL, *categories = NULL, *seq = NULL, *item, *iterator = NULL;
+    PyObject *actual_trace = NULL, *bus_recent = NULL;
+    Py_ssize_t index, field, count;
+    int valid = 0;
+    if (!PyUnicode_CheckExact(time_unit) || !exact_named_type(trace, "phoneemu.trace", "Trace")) goto done;
+    actual_trace = PyObject_GetAttrString(bus, "trace");
+    if (actual_trace != trace) goto done;
+    bus_recent = PyObject_GetAttrString(bus, "recent");
+    if (!bus_recent || !exact_named_type(bus_recent, "collections", "deque")
+            || !plain_recent(bus_recent)) goto done;
+    state->dict = PyObject_GetAttrString(trace, "__dict__");
+    recent = PyObject_GetAttrString(trace, "recent");
+    categories = PyObject_GetAttrString(trace, "categories");
+    state->counts = PyObject_GetAttrString(trace, "counts");
+    state->suppressed = PyObject_GetAttrString(trace, "suppressed");
+    seq = PyObject_GetAttrString(trace, "seq");
+    if (!state->dict || !recent || !categories || !state->counts || !state->suppressed || !seq
+            || !PyDict_CheckExact(state->dict) || !PyLong_CheckExact(seq)
+            || !exact_named_type(recent, "collections", "deque")
+            || !exact_named_type(state->counts, "collections", "Counter")
+            || !exact_named_type(state->suppressed, "collections", "Counter")
+            || !PySet_CheckExact(categories) || !plain_counter(state->counts, 0)
+            || !plain_counter(state->suppressed, 1) || !plain_recent(recent)) goto done;
+    iterator = PyObject_GetIter(categories);
+    if (!iterator) goto done;
+    while ((item = PyIter_Next(iterator))) {
+        valid = PyUnicode_CheckExact(item)
+            && PyUnicode_CompareWithASCIIString(item, "lcd") != 0
+            && PyUnicode_CompareWithASCIIString(item, "lcd_bytes") != 0;
+        Py_DECREF(item);
+        if (!valid) goto done;
+    }
+    if (PyErr_Occurred()) goto done;
+    valid = 0;
+    count = PyList_CheckExact(rows) ? PyList_Size(rows) : PyTuple_CheckExact(rows) ? PyTuple_Size(rows) : -1;
+    if (count < 0 || count > MAX_ROWS) goto done;
+    for (index = 0; index < count; ++index) {
+        item = PyList_CheckExact(rows) ? PyList_GetItem(rows, index) : PyTuple_GetItem(rows, index);
+        if (!PyTuple_CheckExact(item) || PyTuple_Size(item) != 6) goto done;
+        for (field = 0; field < 6; ++field)
+            if (!PyLong_CheckExact(PyTuple_GetItem(item, field))) goto done;
+    }
+    state->append = PyObject_GetAttrString(recent, "append");
+    state->seq_key = PyUnicode_FromString("seq");
+    state->category_key = PyUnicode_FromString("category");
+    state->event_key = PyUnicode_FromString("event");
+    state->sample_key = Py_BuildValue("(ssOkO)", "lcd", "port_write_sample", Py_None, DATA_PORT, Py_None);
+    state->byte_key = Py_BuildValue("(ssOkO)", "lcd_bytes", "port_write", Py_None, DATA_PORT, Py_None);
+    state->one = PyLong_FromLong(1); state->zero = PyLong_FromLong(0);
+    state->hundred = PyLong_FromLong(100); state->ten_thousand = PyLong_FromLong(10000);
+    if (!state->append || !state->seq_key || !state->category_key || !state->event_key
+            || !state->sample_key || !state->byte_key || !state->one || !state->zero
+            || !state->hundred || !state->ten_thousand) goto done;
+    state->suppressed_key = PyObject_Str(state->byte_key);
+    if (!state->suppressed_key) goto done;
+    valid = 1;
+done:
+    Py_XDECREF(recent); Py_XDECREF(categories); Py_XDECREF(seq); Py_XDECREF(iterator);
+    Py_XDECREF(actual_trace); Py_XDECREF(bus_recent);
+    if (PyErr_Occurred()) { PyErr_Clear(); valid = 0; }
+    return valid;
+}
+
+static int filtered_trace_row(filtered_trace *state, PyObject *args, PyObject *fields, int sample) {
+    PyObject *seq, *row = NULL, *count = NULL, *remainder = NULL, *suppressed = NULL;
+    PyObject *key = sample ? state->sample_key : state->byte_key, *old;
+    int allowed, result = -1;
+    old = PyDict_GetItemWithError(state->dict, state->seq_key);
+    if (!old) {
+        if (!PyErr_Occurred()) PyErr_SetString(PyExc_AttributeError, "Trace has no seq attribute");
+        return -1;
+    }
+    seq = PyNumber_Add(old, state->one);
+    if (!seq || PyDict_SetItem(state->dict, state->seq_key, seq)) goto done;
+    row = PyDict_New();
+    if (!row || PyDict_SetItem(row, state->seq_key, seq)
+            || PyDict_SetItem(row, state->category_key, PyTuple_GetItem(args, 0))
+            || PyDict_SetItem(row, state->event_key, PyTuple_GetItem(args, 1))
+            || PyDict_Update(row, fields) || call_one(state->append, row)) goto done;
+    old = PyDict_GetItemWithError(state->counts, key);
+    if (!old && PyErr_Occurred()) goto done;
+    count = PyNumber_Add(old ? old : state->zero, state->one);
+    if (!count || PyDict_SetItem(state->counts, key, count)) goto done;
+    allowed = sample ? 1 : PyObject_RichCompareBool(count, state->hundred, Py_LE);
+    if (allowed < 0) goto done;
+    if (!allowed) {
+        remainder = PyNumber_Remainder(count, state->ten_thousand);
+        if (!remainder) goto done;
+        allowed = PyObject_RichCompareBool(remainder, state->zero, Py_EQ);
+        if (allowed < 0) goto done;
+    }
+    if (!allowed) {
+        old = PyDict_GetItemWithError(state->suppressed, state->suppressed_key);
+        if (!old && PyErr_Occurred()) goto done;
+        suppressed = PyNumber_Add(old ? old : state->zero, state->one);
+        if (!suppressed || PyDict_SetItem(state->suppressed, state->suppressed_key, suppressed)) goto done;
+    }
+    result = 0;
+done:
+    Py_XDECREF(seq); Py_XDECREF(row); Py_XDECREF(count);
+    Py_XDECREF(remainder); Py_XDECREF(suppressed);
+    return result;
+}
+
+static Py_ssize_t replay(PyObject *bus, PyObject *rows, PyObject *time_unit, filtered_trace *filtered) {
     static const char *names[] = {"address", "width", "value", "port", "sequence",
         "port_count", "pc", "state", "mode", "emulated_time", "time_unit"};
     PyObject *keys[11] = {0};
@@ -195,8 +372,10 @@ API Py_ssize_t ot715_lcd_observer_replay(PyObject *bus, PyObject *rows, PyObject
         temporary = PyBytes_FromStringAndSize(encoded, 9);
         if (!temporary || call_one(update, temporary)) goto error;
         Py_CLEAR(temporary);
-        if ((data_writes <= 8 || !(data_writes & (data_writes-1))) && trace_row(trace, sample_args, row)) goto error;
-        if (trace_row(trace, byte_args, row)) goto error;
+        if ((data_writes <= 8 || !(data_writes & (data_writes-1)))
+                && (filtered ? filtered_trace_row(filtered, sample_args, row, 1)
+                             : trace_row(trace, sample_args, row))) goto error;
+        if (filtered ? filtered_trace_row(filtered, byte_args, row, 0) : trace_row(trace, byte_args, row)) goto error;
         Py_CLEAR(row);
         if (partial_byte < 0) {
             if (PyDict_SetItemString(partial, "data", value_object)) goto error;
@@ -258,5 +437,26 @@ done:
     Py_XDECREF(trace); Py_XDECREF(recent); Py_XDECREF(append); Py_XDECREF(digest); Py_XDECREF(update);
     Py_XDECREF(sample_args); Py_XDECREF(byte_args); Py_XDECREF(data); Py_XDECREF(thumb); Py_XDECREF(arm); Py_XDECREF(one);
     Py_XDECREF(temporary);
+    return result;
+}
+
+/* ABI2's original three-argument entry remains unchanged for older loaders and
+ * for every custom/detailed trace. The additional entry only avoids Python
+ * call/kwargs overhead after proving that both event categories are filtered.
+ * Sequence, recent rows, counts and suppression still match Trace.__call__. */
+API Py_ssize_t ot715_lcd_observer_replay(PyObject *bus, PyObject *rows, PyObject *time_unit) {
+    return replay(bus, rows, time_unit, NULL);
+}
+API Py_ssize_t ot715_lcd_observer_replay_filtered_trace(
+    PyObject *bus, PyObject *rows, PyObject *time_unit, PyObject *trace)
+{
+    filtered_trace state = {0};
+    Py_ssize_t result;
+    if (!filtered_trace_init(&state, trace, bus, rows, time_unit)) {
+        filtered_trace_clear(&state);
+        return replay(bus, rows, time_unit, NULL);
+    }
+    result = replay(bus, rows, time_unit, &state);
+    filtered_trace_clear(&state);
     return result;
 }
