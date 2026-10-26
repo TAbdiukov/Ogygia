@@ -6,7 +6,9 @@ from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from ot756.profile import OT756Profile, load_runtime_profile
+from ot756.machine import MAX_ZERO_WORK_YIELDS
 from ot756 import state
+from phoneemu.errors import Trap
 from phoneemu.savestates import load_state, save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library, architectural_state  # noqa:F401
@@ -131,7 +133,6 @@ def test_partial_epoch_cannot_be_saved_or_reentered_from_import_callback(control
     def guarded(prepared):
         with pytest.raises(ValueError, match='active native frame poll budget'):
             save_state(m, tmp_path/'partial.ppst')
-        from phoneemu.errors import Trap
         with pytest.raises(Trap, match='active frame poll budget'):
             m.run(1)
         attempted.append(True)
@@ -140,6 +141,21 @@ def test_partial_epoch_cannot_be_saved_or_reentered_from_import_callback(control
     assert m.run(1, quantum=17) == 'budget_exhausted'
     assert attempted == [True] and m._frame_poll_run is None
     assert not (tmp_path/'partial.ppst').exists()
+
+
+def test_zero_length_original_import_returning_to_itself_has_bounded_diagnostic(controlled_library):
+    m = select(controlled_library)
+    site = abi(m, count=0)
+    # The existing general ABI permits a mapped return at the imported entry.
+    # No instruction can execute between these real prepare/apply cycles.
+    m.cpu.set_reg(14, site|1)
+    with pytest.raises(Trap, match='no native progress across 32 internal yields'):
+        m.run(1, quantum=1000)
+    assert m.cpu.reg(15) == site and m.pending[0] == 'rom_hle'
+    assert m.rom_library.calls == MAX_ZERO_WORK_YIELDS
+    assert m.instruction_entries == m.quanta == m.board.timers.elapsed_ticks == 0
+    assert m._frame_poll_run is None and m.halted is not None
+    assert m.device_transaction is None
 
 
 @pytest.mark.parametrize('grid', ('legacy1024', 'counter32768'))

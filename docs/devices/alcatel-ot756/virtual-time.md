@@ -67,6 +67,16 @@ hashes. Loading rejects mismatched epoch policies and never retimes an active
 legacy archive. Partial work epochs cannot be saved or entered recursively;
 ordinary completed boundaries retain no extra saved fields.
 
+An imported zero-length operation can legally return to its own mapped entry
+under the general memory ABI. The instruction-budget loop therefore bounds
+consecutive internal yields without native work to32. Exceeding that bound
+stops diagnostically with the exact pending operation and CPU context; it
+creates no instruction completion, timer epoch or replacement return. Positive
+native work resets the bound. `epoch-progress-guard-focused-006` passes all22
+candidate checks, including the actual original imported entry returning to
+itself, without failures/skips in11.62 seconds. This bounds host control while
+preserving the unsupported guest cycle as evidence.
+
 Controlled checks execute an original imported-memory veneer and its native
 successor, actual IRQ-vector admission, the original busy poll with positive
 epoch ACK, NOR backing restoration/retry and ordinary save/load under both

@@ -25,6 +25,7 @@ ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
 MAIN_RAM_END = 0x033CEBB8
 POLICY = 'ot756-bounded-reset-scatter-v1'
+MAX_ZERO_WORK_YIELDS = 32
 COPY_RANGES = ((0, 0xC00000, 0x4F4), (0x033C9958, 0xFF731C, 0x5260),
                (0x3200, 0xFEFF54, 0xEC), (0xD0C8, 0xFCC624, 0x1B17C))
 CLEAR_RANGES = ((0x033C12E0, 0x033C12FC), (0x032A680C, 0x033C12E0),
@@ -430,6 +431,7 @@ class OT756Machine(CoreMachine):
         """
         for _ in range(max_quanta):
             used = 0
+            zero_work_yields = 0
             while used < quantum:
                 self.pending = None
                 remaining = quantum-used
@@ -446,6 +448,12 @@ class OT756Machine(CoreMachine):
                 if not 0 <= work <= remaining:
                     raise Trap('OT756 instruction epoch work allowance changed')
                 used += work
+                zero_work_yields = 0 if work else zero_work_yields+1
+                if zero_work_yields > MAX_ZERO_WORK_YIELDS:
+                    self.halted = (f'OT756 CPU stop: instruction epoch made no native progress across '
+                        f'{MAX_ZERO_WORK_YIELDS} internal yields; pending='
+                        f'{None if self.pending is None else self.pending[0]}; {self.context()}')
+                    raise Trap(self.halted)
                 if self.pending and self.pending[0] == 'nor_execute_retry':
                     self.flash_execute.resume_retry()
                     continue
