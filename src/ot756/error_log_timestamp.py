@@ -335,20 +335,24 @@ class ErrorLogFrameTimestamp:
         return dict(tcb=tcb,sp=sp,profile_index=index,entry=entry)
 
     def _driver_frame(self,sp):
-        frame=bytearray(DRIVER_FRAME_SIZE)
         words={}
         # Saved R4/R5 and other opaque PUSH words are not logger inputs.
-        for offset in DRIVER_WORDS:
+        for offset in DRIVER_WORDS[:-1]:
             actual=self._read(sp+offset,4)
-            frame[offset:offset+4]=actual
             words[offset]=int.from_bytes(actual,'little')
         if (words[0]!=1 or words[4]>0xFF or not 0x8000<=words[8]<=0xFFFF
                 or words[0xC]!=0 or words[0x10]!=0
                 or words[0x1C]!=words[4] or words[0x20]!=words[8]
-                or words[0x24]!=0x03B5CC0F or words[0x3C]!=0x03B7EB2F):
+                or words[0x24]!=0x03B5CC0F):
             self._fail('initialized public no-payload logger arguments/ancestry')
-        self._caller(words[0x44])
-        return bytes(frame),dict(event=words[4],tag=words[8],outer_return=words[0x44])
+        packed=words[0x3C]==0x03B7EB2F
+        if packed:words[0x44]=self._word(sp+0x44)
+        returned=words[0x44]if packed else words[0x3C]
+        if self._public_caller(returned,live=True)!=('packed'if packed else 'simple'):
+            self._fail('public mode80 wrapper/frame layout mismatch')
+        frame=bytearray(DRIVER_FRAME_SIZE if packed else 0x40)
+        for offset,value in words.items():frame[offset:offset+4]=value.to_bytes(4,'little')
+        return bytes(frame),dict(event=words[4],tag=words[8],outer_return=returned)
 
     def _driver_context(self,pc,kind):
         m=self.machine;c=m.context();cpu=m.cpu
@@ -466,18 +470,10 @@ class ErrorLogFrameTimestamp:
                 or not r['outer_return']&1 or not 0<r['sampled_entries']<=r['completed_entries']
                 or r['completed_entries']>self.machine.instruction_entries):
             self._fail('retired public logger scalar task/argument/entry bounds')
-        if mode0:
-            self._public_caller(r['outer_return'])
-            return
-        # Verify the immutable original BL encoding, never an expired stack.
-        image=self.machine.firmware.data;pc=(r['outer_return']&~1)-4
-        if not 0x03800000<=pc<pc+4<=0x04000000:self._fail('retired original public logger caller backing')
-        code=image[pc-0x03000000:pc-0x03000000+4]
-        a,b=int.from_bytes(code[:2],'little'),int.from_bytes(code[2:],'little')
-        delta=((a&0x7FF)<<12)|((b&0x7FF)<<1)
-        if a&0x400:delta-=1<<23
-        if a&0xF800!=0xF000 or b&0xF800!=0xF800 or pc+4+delta!=0x03B7EB14:
-            self._fail('retired original public logger caller encoding')
+        # Original wrapper/caller encodings, never an expired task frame.
+        # Source1 retains its separate exact public call and frame grammar.
+        caller=self._public_caller(r['outer_return'])
+        if source1 and caller!='packed':self._fail('retired Source1 packed logger caller')
 
 
     def _sample(self,p,clock,pc=LOW_PC):

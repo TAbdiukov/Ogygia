@@ -1,5 +1,42 @@
 # Native public-logger timestamp
 
+## Simple mode80 public caller, 2026-10-27
+
+Fresh corrected-clock/q16000 validation reaches a separate native public call
+in task5001, TCB`1B7C`, profile23, stack`031524A8/2710`. At Q2187 the original
+`03D4C388` caller passes error`3C00`; it constructs event`50`/tag`BC00` and calls
+`B5CD70 → B5CC04 → B5CF04` with zero payload. The old generic mode80 guard
+expects the packed `B7EB14` wrapper. It rejects the real simple caller at
+`B72062`, LR`B5CF41`, SP`03154A98`, before Home. This failed invocation is not
+a lifecycle pass and its failed CPU is never resumed.
+
+A normal continuation from the audited healthy Q2000 checkpoint reproduces
+the exact CPU/work/guard failure. Four read-only original-entry/timestamp
+observations confirm event/tag/zero-payload and the direct caller return
+`03D4C39B` at SP+`3C`. The packed wrapper instead saves `B7EB2F` there and its
+outer return at +`44`. Unrelated simple-caller stack data at +`44` is not an
+ancestry input. New healthy Q2064/Q2128 checkpoints are retained; failed RAM
+and model captures are explicitly unresumable diagnostics.
+
+Mode80 now checks the same original simple-versus-packed wrapper distinction
+as the existing mode0 route, retaining its high-bit tag, zero payload, exact
+task/stack/entry attachment, native gate and full primary/ring publication
+joins. Retired records validate the immutable original caller encoding without
+reopening old stack storage. Source1 retains its exact separate packed caller
+and IRQ frame. No log payload, store, return, counter value, guest instruction,
+clock epoch, priority or watchdog feed is supplied by this change. Existing
+packet/history keys and archive identities remain unchanged.
+
+Focused025 passes **142/0 failures/0 skips** with external OT-756 firmware
+configured in206.78 seconds. This includes21 new simple mode80 original
+primary/ring HIGH/LOW/return, save/load, complete CPU/CP15/adapter/graph/blob and
+changed-argument/caller/publication cases; retained packed, mode0, Source1 IRQ
+and storage-worker tests also pass. The preceding21-case pass overlaps this
+selection. Ignored evidence under `clock-validation-20261027/` includes
+`public-logger-q2000-repro-001/` and
+`focused-025-public-logger-retained.xml`. The subsequent healthy-checkpoint
+Home continuation and new cold lifecycle gate remain separate validation.
+
 Current coverage supplies the opted-in frame clock to the original no-payload
 mode0 ring logger and mode80 paired logger on initialized native tasks, plus the
 separately proved root Source1 caller. Native instructions retain allocation, primary/ring stores,
