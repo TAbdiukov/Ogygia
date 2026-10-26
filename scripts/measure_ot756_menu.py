@@ -42,6 +42,8 @@ def parser():
                         help='Omit the native retirement meter; completed work is then unknown')
     result.add_argument('--epoch-policy', choices=('legacy-yields', 'instruction-budget'),
                         help='Explicit future work-epoch override after matching state load and warmup; clocks/grid stay saved')
+    result.add_argument('--release-after-ticks', type=int,
+                        help='Release Select at this positive raw-tick offset from measured start; default uses native press receipt')
     return result
 
 
@@ -74,10 +76,17 @@ def select_epoch_policy(machine, selection):
                 scope='Explicit future work scheduling only; saved raw clocks, grid, deadlines and CPU unchanged')
 
 
+def release_due(held, press_seen, elapsed_ticks, fixed_ticks):
+    """The explicit contact schedule depends on raw ticks, never CPU work."""
+    return held and (press_seen if fixed_ticks is None else elapsed_ticks >= fixed_ticks)
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     if not 500 <= args.max_quanta <= 10000:
         raise ValueError('Use a bounded 500..10000 opportunity comparison')
+    if args.release_after_ticks is not None and args.release_after_ticks <= 0:
+        raise ValueError('Fixed Select release requires a positive raw-tick offset')
     for path in (args.firmware, args.archive, *(tuple([args.config]) if args.config else ())):
         if not path.is_file():
             raise ValueError('Missing input: ' + str(path))
@@ -220,15 +229,23 @@ def main(argv=None):
         report.update(before_work=work(machine), before_cpu=cpu(machine), clock_history_before=history_status(),
                       retirement_before=completed_work(meter))
         started, started_cpu = time.perf_counter(), time.process_time()
-        report['input_policy'] = 'Select press at measured start; release after original native press-router receipt'
+        report['input_policy'] = ('Select press at measured start; release after original native press-router receipt'
+            if args.release_after_ticks is None else 'Select press at measured start; release at fixed raw-tick offset')
+        report['input_schedule'] = (None if args.release_after_ticks is None else
+            dict(domain='raw board ticks relative to measured start', events=[
+                dict(contact='select', pressed=True, ticks=0),
+                dict(contact='select', pressed=False, ticks=args.release_after_ticks)]))
         contact(True)
         first_menu = None
         for opportunity in range(1, args.max_quanta+1):
-            if held and any(row['message'] == 0x1680 for row in routes):
+            elapsed_ticks = machine.board.timers.elapsed_ticks-report['before_work']['ticks']
+            if release_due(held, any(row['message'] == 0x1680 for row in routes),
+                           elapsed_ticks, args.release_after_ticks):
                 contact(False)
                 report['release_before_opportunity'] = opportunity
                 report['release_work'] = work(machine)
-            if held and opportunity == 2001:
+                report['release_tick_offset'] = elapsed_ticks
+            if held and opportunity == 2001 and args.release_after_ticks is None:
                 contact(False)
                 raise ValueError('Native Select press was not admitted within the hold limit')
             result = machine.run(1)

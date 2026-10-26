@@ -36,6 +36,21 @@ def test_counter_time_is_exact_and_separate_from_host_time(tool):
     assert tool.completed_work(None) is None
 
 
+@pytest.mark.parametrize('press_seen', (False, True))
+def test_fixed_contact_schedule_never_releases_early_for_native_or_work_progress(tool, press_seen):
+    for elapsed in (0, 128, 160, 352, 416, 2016, 2047):
+        assert tool.release_due(True, press_seen, elapsed, 2048) is False
+    assert tool.release_due(True, press_seen, 2048, 2048) is True
+    assert tool.release_due(True, press_seen, 2080, 2048) is True
+    assert tool.release_due(False, press_seen, 2080, 2048) is False
+
+
+def test_historical_contact_release_still_uses_native_press_receipt(tool):
+    assert tool.release_due(True, False, 2048, None) is False
+    assert tool.release_due(True, True, 0, None) is True
+    assert tool.release_due(False, True, 2048, None) is False
+
+
 @pytest.mark.parametrize('grid', ('legacy1024', 'counter32768'))
 def test_explicit_future_epoch_override_preserves_cpu_clocks_grid_and_live_devices(tool, controlled_library, grid):
     m = controlled_library

@@ -94,6 +94,17 @@ including both grid selections, incomplete-boundary rejection and retained
 native retirement-meter/archive equivalence. This does not migrate a legacy
 frame grid or establish a measured latency improvement by itself.
 
+For an identical input schedule across execution policies, pass
+`--release-after-ticks 2048`. Select is pressed at the measured start and
+released at the first ordinary boundary at or beyond that raw-tick offset,
+independently of instruction progress or the native press receipt. With the
+shared32-tick allowance both releases occur exactly2048 ticks after the start.
+The immutable relative contact schedule and actual release offset are retained
+in each report. Omitting the option keeps historical receipt-based release.
+`menu-fixed-input-focused-005` passes9 checks without failures/skips, including
+no early release after either policy's earlier native receipt; this is tool
+coverage, not a new native latency measurement.
+
 ## Native237: relative clock mismatch and host speed
 
 **CONFIRMED — original instructions and native Home continuation:** the
