@@ -1517,3 +1517,25 @@ Full regression remains deferred. The ignored
 pins the focused result, exact implementation, microbenchmark and all endpoint
 comparisons; SHA-256:
 `2ca8832809b87ddec1b53c51cf0c46c135dc5c866848261a627c0d78ccffd454`.
+
+## Live CP14 recognition scan, 2026-10-27
+
+The opcode recognizer scans current executable/readable mappings directly,
+avoiding a generator allocation on every ARM instruction. It retains the same
+live CPSR check, mapping/permission order and current four-byte read. It caches
+neither permissions nor code, and performs no speculative device reads.
+
+Seven alternating pairs of200,000 actual-machine calls give median process
+times1.265625→1.046875 seconds for an ordinary ARM instruction and
+1.640625→1.296875 seconds for the supported CP14 instruction. These are method
+measurements under concurrent functional testing, not whole-route speed claims.
+A same-source100-epoch native continuation completes599,927 instructions and
+advances3,200 board ticks in both versions. Full CPU/CP15, execution-adapter
+counters, canonical represented state and all55 saved blobs are identical;
+only creation time and graph node numbering are normalized.
+
+The retained debug-channel, stream, receive, work-meter and pending-hook checks
+pass102/0FAIL/0SKIP with external firmware configured. Ignored evidence is under
+`clock-validation-20261027/debug-scan-candidate-001/` (focused XML and complete
+state comparison), `debug-scan-candidate-002/report.json` (alternating method
+measurements), and `idle-debug-scan-candidate-001/` (native continuation).

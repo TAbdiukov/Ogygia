@@ -27,11 +27,12 @@ def recognizes(machine,address,width):
     if (type(address) is not int or address&3 or not 0<=address<=(1<<32)-4
             or type(width) is not int or width!=4 or machine.cpu.cpsr&0x20):
         return False
-    if not any(r.base<=address and address+4<=r.base+r.size
-               and 'r' in r.permissions and 'x' in r.permissions
-               for r in machine.memory.descriptors):
-        return False
-    return machine.read(address,4)==WORD.to_bytes(4,'little')
+    end=address+4
+    for region in machine.memory.descriptors:
+        if (region.base<=address and end<=region.base+region.size
+                and 'r' in region.permissions and 'x' in region.permissions):
+            return machine.read(address,4)==WORD.to_bytes(4,'little')
+    return False
 
 
 def prepare(machine,address,width):
