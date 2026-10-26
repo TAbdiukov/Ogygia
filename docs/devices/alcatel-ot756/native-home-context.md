@@ -1,7 +1,8 @@
 # Native Home working-context verification
 
 The corrected-clock checkpoint continuation reaches the original Home
-initializer, returns to its native caller, draws a complete new Home frame and
+initializer, returns to its native caller, produces further native LCD writes
+and a visually complete Home image, and
 retains Home through 1001 verified safe samples. This result is a saved-route
 continuation with the synthetic SIM inserted. It does not establish the
 separate fresh default, menu or normal power-off gates.
@@ -30,7 +31,8 @@ It records an exact failure packet even after its bounded event log fills.
 
 Attested lower-row or incomplete-publication samples earn no Home credit.
 Acceptance still requires the original Home initializer's normal return, the
-same active top and object, a complete new LCD frame, a coherent final top
+same active top and object, further native LCD writes and a complete projection,
+a coherent final top
 publication, an observed actual native live-top return and 1001 credited safe
 samples. The 36 deferred samples in this run are not counted as safe samples.
 This is not a claim that the working globals point at Home at every epoch.
