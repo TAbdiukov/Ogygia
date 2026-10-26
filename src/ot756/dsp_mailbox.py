@@ -367,20 +367,22 @@ class DspMailbox(KnownA8Receive):
                 0x16BEE,source._frame_sp(0x3C2E8,owner),0) and receipt.get('value')==(status if owner['active'] else 0x8000)
         except (Trap,ValueError,KeyError,TypeError,AttributeError):return False
 
-    def owns_source0_tail(self,pc,sp):
+    def owns_source0_tail(self,pc,sp,*,poll_cycle=False):
         try:
             s=self.machine.board.source0_timer
-            if s.kind=='mailbox-rx':return self._rx_tail(pc,sp)
+            if type(poll_cycle) is not bool:return False
+            if s.kind=='mailbox-rx':return False if poll_cycle else self._rx_tail(pc,sp)
             c=self._clock();s._code();s._event();s._handler(c)
             service=self._service()
             if service is None:return False
             # LR is residue from whichever native callback just returned.
             # Counter reads depend on their actual IRQ frame and progress,
             # independently of a callback address or deferred-queue contents.
-            canonical={0x16DE2:BODY_SP,0x16BEE:0x3C2E8}.get(pc)
+            is_poll=pc==0x16BEE or poll_cycle and pc in (0x16BF0,0x16BF2)
+            canonical=0x3C2E8 if is_poll else {0x16DE2:BODY_SP}.get(pc)
             if canonical is None or type(sp) is not int or sp!=s._frame_sp(canonical):return False
             s._context(pc,canonical);s._body()
-            if pc==0x16BEE:
+            if is_poll:
                 return s.inputs['last30'] and self.owns_source0_tail_receipt(s.receipt,service)
             if s.inputs['header']!=3 or s.inputs['last30']:return False
             return True

@@ -404,8 +404,11 @@ class Source0TimerIRQ:
             self._context(pc,sp,0x16DC9);return
         from .dsp_mailbox import DspMailbox
         mailbox=getattr(self.machine.board,'dsp_mailbox',None)
-        if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
-                or mailbox.owns_source0_tail(pc,self._frame_sp(sp)) is not True):self._fail('native mailbox tail/deferred owner changed')
+        if type(mailbox) is not DspMailbox or mailbox.machine is not self.machine:
+            self._fail('native mailbox tail/deferred owner changed')
+        proof=(mailbox.owns_source0_tail(pc,self._frame_sp(sp),poll_cycle=True)
+            if pc in (POLL+2,POLL+4) else mailbox.owns_source0_tail(pc,self._frame_sp(sp)))
+        if proof is not True:self._fail('native mailbox tail/deferred owner changed')
 
     def _poll(self,pc=POLL):
         self._tail_context(pc, HANDLER_SP)
@@ -437,7 +440,7 @@ class Source0TimerIRQ:
                 or self.handler is None or cpu.reg(15)!=address
                 or cpu.reg(0)!=(status if phase==1 else status<<16)
                 or cpu.cpsr&0xE0000000 or cpu.cpsr&0x3F!=0x33
-                or cpu.reg(13)!=self._frame_sp(HANDLER_SP) or cpu.reg(14)!=0x16DC9
+                or cpu.reg(13)!=self._frame_sp(HANDLER_SP)
                 or cpu.reg(4)!=0x06004000 or cpu.reg(5)!=SHADOW or cpu.reg(8)!=DISPATCH
                 or type(irq.depth) is not int or irq.depth!=0
                 or type(irq.fiq_selection) is not int or irq.fiq_selection!=0
@@ -445,7 +448,7 @@ class Source0TimerIRQ:
                 or m.last_instruction!=((POLL+4,POLL,POLL+2)[phase],2)):
             return False
         expected=dict(kind=self.kind,generation=self._selected_generation(),pc=POLL,
-            sp=cpu.reg(13),lr=0x16DC9,register=0,value=status,ticks=self.last_ticks,epoch=self.last_epoch)
+            sp=cpu.reg(13),lr=cpu.reg(14),register=0,value=status,ticks=self.last_ticks,epoch=self.last_epoch)
         if self.receipt!=expected:return False
         from .frame_clock import Source1PeriodicClock
         clock=m.board.frame_clock

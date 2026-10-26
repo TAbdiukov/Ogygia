@@ -20,9 +20,10 @@ def timer(controlled_library,request):
     return due(controlled_library)
 
 
-def fixed_point(m):
+def fixed_point(m,lr=None):
     protocol_inputs(m)
     m.board.interrupts.mask|=3
+    if lr is not None:m.cpu.set_reg(14,lr)
     m.cpu.run(3)
     c=m.board.source0_timer
     assert m.cpu.reg(15)==POLL and m.cpu.reg(0)==c._status_word()<<16
@@ -98,3 +99,47 @@ def test_no_epoch_or_receipt_is_created_by_direct_cpu_poll_work(timer):
     m.cpu.run(30)
     assert m.instruction_entries==entries+30
     assert (m.quanta,m.board.timers.elapsed_ticks,m.board.timers.epochs,c.receipt)==before
+
+
+@pytest.mark.parametrize('phase',(0,1,2))
+def test_existing_opaque_tail_abi_preserves_full_original_poll_cycle(timer,phase):
+    m=fixed_point(timer,0x03CD1FA5)
+    if phase:m.cpu.run(phase)
+    before=guest_state(m),m.instruction_entries
+    with witness(m):assert m.board.source0_timer.poll_yield_boundary(POLL+2*phase,2)
+    assert (guest_state(m),m.instruction_entries)==before
+
+
+def test_opaque_cycle_context_does_not_authorize_status_read_at_lsls(timer):
+    m=fixed_point(timer,0x03CD1FA5);m.cpu.run(1)
+    mailbox=m.board.dsp_mailbox
+    assert not mailbox.owns_source0_tail(POLL+2,m.cpu.reg(13))
+    assert mailbox.owns_source0_tail(POLL+2,m.cpu.reg(13),poll_cycle=True)
+    before=guest_state(m),m.instruction_entries
+    with pytest.raises(Trap):m.board.read(STATUS,2)
+    assert (guest_state(m),m.instruction_entries)==before
+
+
+def test_changed_opaque_lr_does_not_reuse_previous_read_ownership(timer):
+    m=fixed_point(timer,0x03CD1FA5);m.cpu.set_reg(14,0x03CD1FA7)
+    before=guest_state(m),m.instruction_entries
+    with witness(m):assert not m.board.source0_timer.poll_yield_boundary(POLL,2)
+    assert (guest_state(m),m.instruction_entries)==before
+
+
+@pytest.mark.parametrize('quantum',(9,1000,8000))
+def test_opaque_cycle_runs_match_full_native_cpu_and_state(timer,tmp_path,monkeypatch,quantum):
+    m=fixed_point(timer,0x03CD1FA5);m.cpu.run(1)
+    path=tmp_path/'CONTROLLED-opaque-source0.ppst';save_state(m,path)
+    a,b=load_state(m,path),load_state(m,path)
+    try:
+        before=deepcopy(a.board.source0_timer.receipt);entries=a.instruction_entries
+        with monkeypatch.context() as patch:
+            patch.setattr(type(a.board.source0_timer),'poll_yield_boundary',lambda *args:False)
+            assert a.run(1,quantum=quantum)=='budget_exhausted'
+        assert b.run(1,quantum=quantum)=='budget_exhausted'
+        assert guest_state(a)==guest_state(b)
+        assert a.instruction_entries==entries+quantum
+        assert a.instruction_entries-b.instruction_entries==3*(quantum//3)
+        assert a.board.source0_timer.receipt==b.board.source0_timer.receipt==before
+    finally:state.dispose(a);state.dispose(b)

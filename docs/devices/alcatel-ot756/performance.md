@@ -43,6 +43,29 @@ The original input ABI already accepts that LR through typed mailbox-tail
 ownership. Extending the cycle proof to that existing ABI remains separate
 work; no whole-route speed acceptance or default adoption is claimed here.
 
+The separate opaque-cycle follow-up retains the existing typed
+`DspMailbox.owns_source0_tail` clock/service/code/frame/body/receipt proof at
+each actual LDRH/LSLS/BPL phase. It requires the previous real busy receipt's
+opaque LR to equal the current LR. Its explicit `poll_cycle` context proof
+does not authorize a status read at either arithmetic/branch instruction;
+ordinary bus reads retain their exact original LDRH PC. Mailbox IRQ families
+and nested timers remain outside this yield scope.
+
+All16 new opaque cases pass, including both timer families, three phases,
+changed-LR rejection, unchanged bus-PC rejection, ordinary replacement states
+and full native-versus-yield pairs at9/1000/8000 budgets. The retained019
+selection passes99 Source0/body/nesting/general-mailbox checks; both runs use
+the configured external image with no skips.
+
+The actual decline window is normally reached through36 further epochs from
+the healthy post-input checkpoint. All20 following per-epoch CPU, canonical
+model, clock, IRQ, requested-work and53-blob comparisons match. The native
+opaque callback LR is `03CD1FA5`; past SIM data remains exact. The ignored
+`source0-opaque-native-equivalence.json` records the actual work difference.
+A bounded256-opportunity profile now completes in68.70 profiled seconds,
+without the earlier single-epoch opaque-loop spike. This still precedes the
+separate unprofiled latency and complete lifecycle acceptance gates.
+
 ## Quiescent initialized SIM and Source1 polling, 27 October
 
 The corrected grid exposes the cost of preserving every busy-status poll
