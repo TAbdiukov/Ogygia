@@ -115,6 +115,16 @@ in each report. Omitting the option keeps historical receipt-based release.
 no early release after either policy's earlier native receipt; this is tool
 coverage, not a new native latency measurement.
 
+The tool's optional `--quantum` selects a future instruction allowance only
+after matching archive load and the same20-opportunity saved-profile warmup.
+It records the before/after profile and verifies that selection changes no
+CPU or device work. Existing raw ticks, frame grid, timer deadlines, watchdog
+and RAM retain their saved values. The fixed raw-tick contact schedule remains
+independent of this work allowance. `menu-quantum-override-focused-009` passes
+all12 checks without failures/skips, including4000/8000 selections and partial
+epoch rejection. This diagnostic override does not establish a new default
+or a physical CPU frequency.
+
 ## Native237: relative clock mismatch and host speed
 
 **CONFIRMED — original instructions and native Home continuation:** the

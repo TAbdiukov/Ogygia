@@ -44,6 +44,8 @@ def parser():
                         help='Explicit future work-epoch override after matching state load and warmup; clocks/grid stay saved')
     result.add_argument('--release-after-ticks', type=int,
                         help='Release Select at this positive raw-tick offset from measured start; default uses native press receipt')
+    result.add_argument('--quantum', type=int,
+                        help='Explicit future instruction budget after matching state load and identical saved-profile warmup')
     return result
 
 
@@ -81,12 +83,27 @@ def release_due(held, press_seen, elapsed_ticks, fixed_ticks):
     return held and (press_seen if fixed_ticks is None else elapsed_ticks >= fixed_ticks)
 
 
+def select_quantum(machine, quantum):
+    """Change future work allowance without retiming any existing device."""
+    if quantum is None:
+        return None
+    if (machine.pending is not None or machine.device_transaction is not None
+            or machine.halted is not None or machine._frame_poll_run is not None):
+        raise ValueError('Select a future quantum only at a complete safe boundary')
+    before=machine.profile.snapshot()
+    machine.profile=replace(machine.profile,quantum=quantum)
+    return dict(before=before,after=machine.profile.snapshot(),
+                scope='Explicit future instruction allowance only; CPU, raw clocks, grid and deadlines unchanged')
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     if not 500 <= args.max_quanta <= 10000:
         raise ValueError('Use a bounded 500..10000 opportunity comparison')
     if args.release_after_ticks is not None and args.release_after_ticks <= 0:
         raise ValueError('Fixed Select release requires a positive raw-tick offset')
+    if args.quantum is not None and not 1<=args.quantum<=1000000:
+        raise ValueError('Future quantum requires 1..1000000 instructions')
     for path in (args.firmware, args.archive, *(tuple([args.config]) if args.config else ())):
         if not path.is_file():
             raise ValueError('Missing input: ' + str(path))
@@ -213,8 +230,9 @@ def main(argv=None):
             raise ValueError('Load an actual idle Home state (active identifier28)')
         before_selection = cpu(machine), work(machine)
         report['epoch_override'] = select_epoch_policy(machine, args.epoch_policy)
+        report['quantum_override'] = select_quantum(machine,args.quantum)
         if (cpu(machine), work(machine)) != before_selection:
-            raise ValueError('Epoch-policy selection changed CPU or device work')
+            raise ValueError('Future work-policy selection changed CPU or device work')
         report['profile'] = machine.profile.snapshot()
         for address in (ROUTER, INITIALIZER, PUBLISH):
             machine.rom_library._original(address, 2)

@@ -78,6 +78,30 @@ def test_epoch_override_is_explicit_and_requires_complete_boundary(tool, control
         m._frame_poll_run = None
 
 
+@pytest.mark.parametrize('quantum',(4000,8000))
+def test_future_quantum_override_preserves_existing_cpu_clocks_grid_and_devices(tool, controlled_library,quantum):
+    m=controlled_library
+    m.profile=replace(m.profile,virtual_frame_timebase='counter32768',virtual_epoch_policy='instruction-budget')
+    before=(architectural_state(m),clocks(m),m.summary(),m.read(0x5020,2))
+    receipt=tool.select_quantum(m,quantum)
+    after=m.summary();after['profile']=before[2]['profile']
+    assert (architectural_state(m),clocks(m),after,m.read(0x5020,2))==before
+    assert receipt['before']==before[2]['profile']
+    assert receipt['after']==dict(receipt['before'],quantum=quantum)
+    assert m.profile.virtual_frame_timebase=='counter32768'
+
+
+def test_future_quantum_override_is_explicit_and_rejects_partial_epoch(tool,controlled_library):
+    m=controlled_library;original=m.profile
+    assert tool.select_quantum(m,None) is None and m.profile is original
+    m._frame_poll_run=(17,0)
+    try:
+        with pytest.raises(ValueError,match='complete safe boundary'):
+            tool.select_quantum(m,8000)
+        assert m.profile is original
+    finally:m._frame_poll_run=None
+
+
 def archived(path):
     with zipfile.ZipFile(path) as archive:
         manifest = json.loads(archive.read('manifest.json'))
