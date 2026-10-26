@@ -26,6 +26,8 @@ from unicorn.arm_const import UC_ARM_REG_R6, UC_ARM_REG_R10
 
 _REGISTER_READ, _REGISTER_METHOD = UnicornCPU._read_register, UnicornCPU.reg
 
+MAIN_TCB, MAIN_STACK_BASE, MAIN_STACK_SIZE, MAIN_ENTRY = 0x1FFC, 0x0314E948, 0xC80, 0x03CD66DB
+
 FIRST, END = 0x3C6D2, 0x3C778
 _FEED = (0x3C6FC, 0x3C6FE, 0x3C700, 0x3C702, 0x3C704, 0x3C706, 0x3C708, 0x3C70A, 0x3C70C)
 _TAIL = (0x3C76A, 0x3C76C, 0x3C76E, 0x3C770, 0x3C772, 0x3C774, 0x3C776)
@@ -225,7 +227,7 @@ class BusyPollWitness:
         # The full proof already rejects a different worker stack. Decline
         # before scanning class shapes/snapshotting every register, using the
         # same pinned primitive reader admitted above. Keep run-error ordering.
-        if _REGISTER_READ(cpu, UC_ARM_REG_R10) != STACK_BASE:
+        if _REGISTER_READ(cpu, UC_ARM_REG_R10) not in (STACK_BASE, MAIN_STACK_BASE):
             self.clear()
             return False
         if not _classes_stock() or not _stock(m, view):
@@ -280,19 +282,27 @@ class BusyPollWitness:
         self.next_pc = cycle[(cycle.index(address)+1) % len(cycle)]
         self.last_entry = entry
         frame_size = 0x44 if mode == 2 else 0x40
+        # Two exact native owners; every context bound and sentinel is live.
+        if regs[10] == STACK_BASE:
+            expected_tcb, stack_base, stack_size, entry_word = 0x1DFC, STACK_BASE, STACK_SIZE, ENTRY
+        elif regs[10] == MAIN_STACK_BASE:
+            expected_tcb, stack_base, stack_size, entry_word = MAIN_TCB, MAIN_STACK_BASE, MAIN_STACK_SIZE, MAIN_ENTRY
+        else:
+            self.clear()
+            return False
         # All sampled storage is bounded ordinary RAM, not a new bus access.
-        if (regs[10] != STACK_BASE or sp & 3 or not STACK_BASE <= sp < sp+frame_size <= STACK_BASE+STACK_SIZE
+        if (sp & 3 or not stack_base <= sp < sp+frame_size <= stack_base+stack_size
                 or not all(any(type(r) is MemoryRegion and r.base <= start < start+size <= r.base+r.size
                                 and 'r' in r.permissions and 'w' in r.permissions
                                 for r in descriptors)
-                           for start, size in ((0x660,12), (0x2D30,4), (0x5020,2), (sp,frame_size), (STACK_BASE,4)))):
+                           for start, size in ((0x660,12), (0x2D30,4), (0x5020,2), (sp,frame_size), (stack_base,4)))):
             self.clear()
             return False
         tcb = int.from_bytes(m.read(0x2D30,4),'little')
         if (m.read(0x660,12) != bytes.fromhex('3c1a00003200000040000000')
-                or tcb != 0x1DFC
-                or m.read(tcb+0x18,8) != STACK_BASE.to_bytes(4,'little')+STACK_SIZE.to_bytes(4,'little')
-                or m.read(STACK_BASE,4) != ENTRY.to_bytes(4,'little')
+                or tcb != expected_tcb
+                or m.read(tcb+0x18,8) != stack_base.to_bytes(4,'little')+stack_size.to_bytes(4,'little')
+                or m.read(stack_base,4) != entry_word.to_bytes(4,'little')
                 or mode == 2 and m.read(sp+0x40,4) != b'\2\0\0\0'):
             self.clear()
             return False

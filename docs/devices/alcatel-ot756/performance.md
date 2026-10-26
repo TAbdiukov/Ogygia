@@ -1,6 +1,60 @@
 # OT-756 host performance
 
+## Main-task NOR busy cycles, 27 October 2026
+
+The checked follow-up admits the same idempotent native FT17 cycles on the
+exact Main TCB`1FFC`, in addition to storage worker`1DFC`. Its existing native
+constructor geometry is stack`0314E948+C80`, bottom entry`03CD66DB`.
+Current TCB, stack/frame extent and sentinel remain mandatory. The complete
+original cycle must execute in the current CPU run before any whole-cycle
+remainder can be omitted. Code, registers, flags, RAM, real watchdog service
+store, IRQ eligibility, dispatch and external/SIM fences retain their preceding
+proofs. Its finite Main geometry is declared directly; it does not admit
+arbitrary task stacks or derive eligibility from another peripheral's state.
+
+The same normally restored healthy005 shutdown checkpoint is measured in
+baseline/candidate and candidate/baseline order,100 epochs per leg:
+
+| Pair | Baseline wall / process seconds | Main candidate wall / process seconds |
+| --- | ---: | ---: |
+| Baseline then candidate |5.832 /5.391 |4.135 /3.734 |
+| Candidate then baseline |7.762 /7.203 |3.834 /3.484 |
+
+Mean process CPU falls42.68% and wall time41.38% in these concurrent bounded
+trials; they are not final isolated menu latency. Every leg advances400 raw
+ticks (0.01220703125 virtual seconds), with4 IRQ entries and88 NOR operations.
+Actual completed instructions fall192,965→35,192. The157,773 omitted
+instructions are exactly4,781 complete33-instruction orbits, matching the
+4,781 fewer repeated service stores. No completion, status, callback, clock
+tick or watchdog value is supplied by the host.
+
+Full CPU/banks/CP15, execution adapter, all55 physical blobs and every other
+represented field match. The explicitly different diagnostics are the actual
+instruction count, actual service-store count, quiescent card current-entry
+watermark and bounded board transaction journal; host archive creation time
+also differs. Every journal row has only scalar values and one incoming
+reference from that diagnostic deque. No causal receipt aliases a normalized
+row. Past timer/card receipts remain exact. Both native results normally
+save/load with complete replacement joins.
+
+Ignored evidence under`clock-validation-20261027/` includes
+`main-ft17-prototype-equivalence-001.json`, SHA-256
+`2f091950cb4255c1a16b62bedf9a6812a21934aff94c2dc23f3d75649f35bfe8`,
+and`main-ft17-prototype-015-independent-review-001.json`.
+The production Main selection passes24 checks with external firmware/native
+backend configured, no failures or skips, in39.43 seconds. It covers actual
+cycles in all modes, constructor/frame/code/IRQ/peer negatives, a genuine
+external pending event, incomplete-orbit budgets and normal archive replacement
+and resume. Report:`main-ft17-production-focused-002.xml`. The literal production
+context also repeats the original prototype's complete100-epoch endpoint
+exactly, including its actual diagnostics and all55 blobs, except creation time
+(`main-ft17-literal-endpoint-003-equivalence.json`). Native cold lifecycle and
+the final full suite remain separate acceptance gates.
+
 ## Early rejection of another native FT17 stack, 27 October 2026
+
+This intermediate result predates the Main-task extension above. Other
+unsupported stacks continue to use its early negative path.
 
 The slow shutdown-animation phase runs FT17 on Main TCB`1FFC`, with a
 different R10 stack base from the supported storage worker`1DFC`. The
