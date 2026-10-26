@@ -1555,3 +1555,61 @@ pass102/0FAIL/0SKIP with external firmware configured. Ignored evidence is under
 `clock-validation-20261027/debug-scan-candidate-001/` (focused XML and complete
 state comparison), `debug-scan-candidate-002/report.json` (alternating method
 measurements), and `idle-debug-scan-candidate-001/` (native continuation).
+
+## Private class-shape scan prototype, 2026-10-27
+
+**Not adopted.** A normally restored fresh008 opportunity40000 checkpoint
+under frozen011's complete2000-work/four-tick corrected profile enters a
+productive NOR phase. A50-epoch diagnostic advances200 ticks, completes34,939
+CPU.run instructions,33 NOR byte lanes and38 NOR operations, with one IRQ and
+no trap. Its6.924 wall/6.546875 process seconds include profiling and concurrent
+validation. The busy-loop witness takes3.460 of6.795 profiled seconds;
+`_classes_stock` alone takes1.856 seconds for3,500 fresh ownership scans.
+This is costly storage work, not evidence of a stuck epoch.
+
+A private runtime copy prototypes a bulk native class-shape scan through the
+optional CPython limited-ABI companion. Every call rechecks current keys,
+lengths and raw value identities; it caches no current class or successful
+scan result. Canonical admission rejects foreign metaclasses/keys before
+callbacks. The repaired wrapper retains a bounded immutable DLL/function
+binding, checks mutable ctypes call configuration, and uses the original
+Python path only for an unavailable compatible API. Direct28-case and whole
+wrapper28-shape/19-closure checks pass without foreign callbacks, including
+two discovered and repaired binding-authority defects. Actual old-ABI/no-export
+and absent-library fallback checks also pass. No production source, default,
+clock policy or installed DLL adopts this prototype.
+
+Six **unprofiled** legs use the same candidate source/API and healthy40000
+archive, with20 matching ordinary warmup epochs then200 measured epochs.
+Python mode installs the exact original011 scanner body; native mode changes
+only that scan. The order is Python/native, native/Python, Python/native.
+Every measured leg advances800 ticks (0.0244140625 virtual seconds), completes
+46,002 instructions,6 IRQ entries,24 NOR lanes and191 NOR operations.
+All six final archives match full CPU/banks/CP15, execution adapter, memory,
+canonical represented graph, host-clock state, identity and all46 raw physical
+blobs **without guest normalization**. Only host creation timestamps differ.
+
+| Mean measured interval | Original Python scan | Private native scan |
+| --- | ---: | ---: |
+| Host wall seconds |8.209855 |7.968799 |
+| Process CPU seconds |7.453125 |7.307292 |
+
+The means are2.94% lower wall and1.96% lower process CPU time. However, **two
+of three paired CPU comparisons are slower with the prototype**; one favorable
+pair drives the small mean reduction. Root clock validation runs concurrently.
+This does not demonstrate a robust overall host improvement, so the prototype
+remains private and no further expansion follows. Existing proven performance
+repairs remain the baseline; final Home-to-menu latency is a separate measure.
+
+Ignored evidence is under `clock-validation-20261027/`. The source40000 archive
+SHA-256 is`21ba5276feb20ab34feca37cb687bbf15f392cbcec3e70fd88dc23d2aeb3fa3b`.
+`fine-startup-q40000-cprofile-001/report.json` has SHA-256
+`8d340446e7b40d04b7788cf7a5688c03857571cda27fd71dc16bcab2f44bbda7`.
+`class-shape-unprofiled-six-leg-equivalence-001.json` has SHA-256
+`e08ffe9cd1141f82eef153be90dde0b03c2a2427eeda9e32e1f6970e94ba044f`.
+`class-shape-prototype-012-review.patch` has SHA-256
+`76ab3db3307b4034f953f4c905b9c1d4a1eafc7a85139ff5b6539c2f37bdfe0f`;
+its review JSON pins all three private source files. The private DLL SHA-256 is
+`092720f9e11b262f2f6889768eae9be0ae3cc917ee6b10246b78e7229a002870`.
+Adversarial/fallback results and the original defective prototypes remain in
+`class-scan-prototype-review/`.
