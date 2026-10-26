@@ -44,6 +44,34 @@ Focused026 passes four original simple same-SP/padding save-load cases;
 focused027 passes all22 retained finite logger cases, without skips. No
 legacy packet, history, clock or native publication changes.
 
+The normally restored Q2128 continuation passes the repaired native simple
+mode80 primary/ring pair at frame115, then reaches the original task-origin
+global error-handler timer cancellation. That later guard is not relaxed.
+Further passive original-call observations identify valid store handle`501A`,
+buffer`03005050`, length2. `B34FE0` returns native status`13` immediately because
+readiness byte`03161598` is0, before its descriptor/queue/NOR work. `B35F08`
+maps this to`10003C00`; the SDK logs low16`3C00`. This is a real initialization
+failure after the timestamp ABI, not evidence that the logger fix failed.
+
+A normal Q2000 replay pins the earlier cause without changing any guest state:
+storage-worker operation9 calls `B367F6` on the paired factory-policy slots
+`02FE8000`/`02FF0000`. Native unlock commands receive protected status`82`;
+the original length2 program of marker`D0D0` at`02FEFFFE` receives`92`. Original
+`B355B4(4)` then logs event12/tag`B44C` and clears storage readiness. The model's
+blanket factory/code protection therefore blocks the native policy update;
+changing a ready flag, faking write success or broadening the later fatal
+timer ABI would hide this cause. Exact slot geometry and persistence require
+a separate checked storage repair.
+
+Ignored `sdk-store-q2128-repro-001/` and
+`factory-policy-q2000-repro-001/` retain the passive CPU/work joins and clearly
+unresumable diagnostic RAM. The factory report SHA-256 is
+`061793469e0d255090095d238881340571a836592e9a6f6bb510357d1c9d8dc3`.
+Its bounded access prefix records the complete first failure, without claiming
+unbounded later-read coverage. Normal Q2064 is the retained pre-error iteration
+point; Q2128 already contains the original ready-clearing callback. Neither
+failed CPU is resumed and none of these attempts establishes the cold gate.
+
 Current coverage supplies the opted-in frame clock to the original no-payload
 mode0 ring logger and mode80 paired logger on initialized native tasks, plus the
 separately proved root Source1 caller. Native instructions retain allocation, primary/ring stores,
