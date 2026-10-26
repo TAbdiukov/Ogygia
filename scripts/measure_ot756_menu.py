@@ -5,6 +5,10 @@ The measured endpoint is an active native menu header plus new LCD traffic and
 500 further opportunities. Inspect the native capture; this is not a boot test
 or an automatic image classifier. Full CPU/device save contents support exact
 before/after comparisons. Setup, save and hashing are outside the timed work.
+The optional native retirement meter observes CPU.run work independently of
+the device clock. Model assists applied after CPU.run and whole-function HLE
+replacements are excluded. Counter-derived virtual seconds are not physical
+or host seconds.
 """
 from __future__ import annotations
 
@@ -33,11 +37,25 @@ def parser():
                         help='Source checkout/snapshot to measure; no code is patched')
     result.add_argument('--output', type=Path, required=True, help='A new artifact directory')
     result.add_argument('--max-quanta', type=int, default=3000)
+    result.add_argument('--no-work-meter', action='store_true',
+                        help='Omit the native retirement meter; completed work is then unknown')
     return result
 
 
 def digest(data):
     return sha256(data).hexdigest()
+
+
+def guest_time(ticks):
+    """Exact counter-derived virtual time; no physical oscillator is inferred."""
+    from fractions import Fraction
+    seconds = Fraction(ticks, 32768)
+    return dict(numerator=seconds.numerator, denominator=seconds.denominator,
+                seconds=float(seconds), domain='virtual counter seconds; physical rate unknown')
+
+
+def completed_work(meter):
+    return None if meter is None else meter.snapshot()
 
 
 def main(argv=None):
@@ -69,14 +87,16 @@ def main(argv=None):
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     identity = tree_identity()
-    report = dict(schema='ot756-native-menu-performance-v1', status='NOT_RUN',
+    report = dict(schema='ot756-native-menu-performance-v2', status='NOT_RUN',
                   started_utc=datetime.now(timezone.utc).isoformat(), runtime=str(runtime),
                   code_identity=identity, tool_sha256=digest(Path(__file__).read_bytes()),
                   firmware_sha256=digest(args.firmware.read_bytes()),
                   source_archive_sha256=digest(args.archive.read_bytes()),
                   max_opportunities=args.max_quanta, diagnostics='quiet non-mutating host trace',
+                  instruction_scope='CPU.run architectural completions only; post-run model assists and whole-function HLE work excluded',
                   limits='Menu-header/pixel criterion only; inspect capture. Not boot, FPS or physical clock calibration.')
     seed = machine = None
+    meter = None
     hooks, routes, sites = [], [], {INITIALIZER: 0, PUBLISH: 0}
     held = False
     started = started_cpu = None
@@ -90,7 +110,9 @@ def main(argv=None):
     def work(m):
         return dict(quanta=m.quanta, requested=m.requested_instructions,
                     entries=m.instruction_entries, irq_entries=m.irq_entries,
-                    ticks=m.board.timers.elapsed_ticks, epoch=m.board.timers.epochs)
+                    ticks=m.board.timers.elapsed_ticks, epoch=m.board.timers.epochs,
+                    nor_lane_completions=m.nor_byte_tail.calls,
+                    guest_time=guest_time(m.board.timers.elapsed_ticks))
 
     def read(address, size):
         if not any(r.base <= address < address+size <= r.base+r.size
@@ -134,7 +156,9 @@ def main(argv=None):
 
     try:
         profile = load_runtime_profile(args.config)
-        seed = OT756Machine(args.firmware, profile, output=output, fresh=True, trace=QuietTrace())
+        meter_options = {} if args.no_work_meter else dict(sparse_code_hooks=True)
+        seed = OT756Machine(args.firmware, profile, output=output, fresh=True, trace=QuietTrace(),
+                            **meter_options)
         machine = load_state(seed, args.archive)
         state.dispose(seed)
         seed = None
@@ -147,6 +171,10 @@ def main(argv=None):
         original = machine.firmware.data[GETTER-0x03000000:GETTER-0x03000000+GETTER_SIZE]
         if digest(original) != GETTER_HASH or machine.read(GETTER, GETTER_SIZE) != original:
             raise ValueError('Original active-root getter differs')
+        if not args.no_work_meter:
+            from phoneemu.work_meter import WorkMeter
+            meter = WorkMeter(machine.cpu)
+            machine.cpu.work_meter = meter
         for _ in range(20):
             if machine.run(1) != 'budget_exhausted':
                 raise ValueError('Unexpected warmup stop')
@@ -159,9 +187,16 @@ def main(argv=None):
             raise ValueError('Load an actual idle Home state (active identifier28)')
         for address in (ROUTER, INITIALIZER, PUBLISH):
             machine.rom_library._original(address, 2)
-            hooks.append(machine.uc.hook_add(UC_HOOK_CODE, capture, begin=address, end=address))
+            # Keep these passive observations after the model's general
+            # instruction-admission hook, exactly as the unmetered route.
+            # Registering them in the earlier sparse group could observe a
+            # router instruction once before IRQ entry and again after return.
+            ordinary_add = (machine.uc.hook_add if meter is None else
+                            machine.cpu.native_hooks.sparse_code._original_add)
+            hooks.append(ordinary_add(UC_HOOK_CODE, capture, begin=address, end=address))
         before_pixels = machine.board.lcd.gram_pixel_writes
-        report.update(before_work=work(machine), before_cpu=cpu(machine), clock_history_before=history_status())
+        report.update(before_work=work(machine), before_cpu=cpu(machine), clock_history_before=history_status(),
+                      retirement_before=completed_work(meter))
         started, started_cpu = time.perf_counter(), time.process_time()
         contact(True)
         first_menu = None
@@ -182,7 +217,18 @@ def main(argv=None):
                 if first_menu is None:
                     first_menu = opportunity
                     report['first_menu'] = dict(opportunity=opportunity, gui=gui, work=work(machine),
-                                                host_seconds=time.perf_counter()-started)
+                                                host_seconds=time.perf_counter()-started,
+                                                process_seconds=time.process_time()-started_cpu,
+                                                retirement=completed_work(meter))
+                    first = report['first_menu']
+                    ticks = first['work']['ticks']-report['before_work']['ticks']
+                    first['latency'] = dict(board_ticks=ticks, guest_time=guest_time(ticks),
+                        instruction_entries=first['work']['entries']-report['before_work']['entries'],
+                        nor_lane_completed=(first['work']['nor_lane_completions']
+                                            -report['before_work']['nor_lane_completions']),
+                        completed_instructions=(None if meter is None else
+                            first['retirement']['committed']-report['retirement_before']['committed']),
+                        host_seconds=first['host_seconds'], process_seconds=first['process_seconds'])
                 if (opportunity-first_menu >= 500 and not held
                         and any(row['message'] == 0x1684 for row in routes)
                         and machine.board.lcd.gram_pixel_writes-before_pixels >= 128*160):
@@ -199,7 +245,17 @@ def main(argv=None):
                       final_work=work(machine), final_cpu=cpu(machine), routes=routes,
                       native_sites={hex(k): v for k, v in sites.items()},
                       new_pixel_writes=machine.board.lcd.gram_pixel_writes-before_pixels,
-                      clock_history_after=history_status())
+                      clock_history_after=history_status(), retirement_after=completed_work(meter))
+        report['interval'] = dict(
+            board_ticks=report['final_work']['ticks']-report['before_work']['ticks'],
+            guest_time=guest_time(report['final_work']['ticks']-report['before_work']['ticks']),
+            instruction_entries=report['final_work']['entries']-report['before_work']['entries'],
+            nor_lane_completed=(report['final_work']['nor_lane_completions']
+                                -report['before_work']['nor_lane_completions']),
+            completed_instructions=(None if meter is None else
+                report['retirement_after']['committed']-report['retirement_before']['committed']),
+            requested_instructions=report['final_work']['requested']-report['before_work']['requested'],
+            host_seconds=report['host_seconds'], process_seconds=report['process_seconds'])
         for hook in hooks:
             machine.uc.hook_del(hook)
         hooks.clear()
@@ -233,6 +289,8 @@ def main(argv=None):
         report.update(status='FAIL', error=type(error).__name__+': '+str(error))
         result_status = 1
     finally:
+        if meter is not None:
+            meter.close()
         if machine is not None:
             for hook in hooks:
                 machine.uc.hook_del(hook)

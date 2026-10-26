@@ -37,7 +37,8 @@ class OT756Machine(CoreMachine):
     model_id = 'alcatel-ot756'
 
     def __init__(self, firmware, profile=None, *, trace=None, output=None,
-                 nvram=None, read_only=False, fresh=False, stop_at=None, sim_inserted=False, audio_config=None):
+                 nvram=None, read_only=False, fresh=False, stop_at=None, sim_inserted=False, audio_config=None,
+                 sparse_code_hooks=False):
         if type(sim_inserted) is not bool:
             raise ValueError('OT756 SIM presence requires an exact boolean')
         self.profile = profile or OT756Profile()
@@ -59,7 +60,7 @@ class OT756Machine(CoreMachine):
         self._frame_poll_run = None  # Excluded host-only native budget witness.
         super().__init__(CPUModel('TI925T', clock_hz=None),
             reset_state=ResetState(cpsr=0xD3, registers=(None,) * 15 + (0,)),
-            trace=trace, native_hooks='auto', stop_at=stop_at)
+            trace=trace, native_hooks='auto', stop_at=stop_at, sparse_code_hooks=sparse_code_hooks)
         self.load_image(firmware, loader=load_ot756)
         if storage_path.resolve() == self.firmware.path.resolve() or (
                 storage_path.exists() and storage_path.samefile(self.firmware.path)):

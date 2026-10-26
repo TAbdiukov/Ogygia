@@ -184,7 +184,8 @@ def construct(machine):
     return OT756Machine(machine.firmware.path, machine.profile, trace=machine.trace,
                         output=machine.output, nvram=machine.flash.path,
                         read_only=machine.flash.read_only, fresh=True, stop_at=machine.stop_at,
-                        audio_config=host_settings(machine))
+                        audio_config=host_settings(machine),
+                        sparse_code_hooks=machine.cpu.native_hooks.sparse_code is not None)
 
 
 _SOUND_CLASS='ot756.sound.SoundChip'
