@@ -148,7 +148,9 @@ callback return, status read or acknowledgement is supplied by the shortcut.
 
 RX and nested Source0 geometries retain their previous execution allowance.
 IRQ arbitration, interrupt gates, pending causes and external/SIM entry fences
-are unchanged. A separate archive proof admits only an ordinary TX busy cycle
+are unchanged. The separate [partial SIM input proof](partial-sim-poll-yield.md)
+distinguishes passive APDU bytes from scheduled transport work.
+A separate archive proof admits only an ordinary TX busy cycle
 which actually retired LDRH/LSLS/BPL and returned to `16BEE`, with its exact
 three recent native sites and shifted status/flags. An unretired load still
 rejects. Nested TX keeps its preceding archive boundaries. There are no new
