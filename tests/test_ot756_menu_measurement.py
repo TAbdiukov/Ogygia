@@ -1,5 +1,6 @@
 """Measurement stays observational; archived device work is unchanged."""
 import importlib.util
+from dataclasses import replace
 import json
 from pathlib import Path
 import struct
@@ -14,6 +15,8 @@ from ot756.state import dispose
 from phoneemu.savestates import load_state, save_state
 from phoneemu.work_meter import WorkMeter
 from test_ot756_machine import firmware  # noqa: F401
+from test_ot756_rom_library import controlled_library, architectural_state  # noqa: F401
+from test_ot756_run_clock import clocks
 
 
 @pytest.fixture
@@ -31,6 +34,33 @@ def test_counter_time_is_exact_and_separate_from_host_time(tool):
     large = tool.guest_time((1 << 48)+1)
     assert (large['numerator'], large['denominator']) == ((1 << 48)+1, 32768)
     assert tool.completed_work(None) is None
+
+
+@pytest.mark.parametrize('grid', ('legacy1024', 'counter32768'))
+def test_explicit_future_epoch_override_preserves_cpu_clocks_grid_and_live_devices(tool, controlled_library, grid):
+    m = controlled_library
+    m.profile = replace(m.profile, virtual_frame_timebase=grid)
+    before = (architectural_state(m), clocks(m), m.summary(), m.read(0x1000, 0x100))
+    receipt = tool.select_epoch_policy(m, 'instruction-budget')
+    assert receipt['before'] == before[2]['profile']
+    assert m.profile.virtual_frame_timebase == grid
+    after = m.summary()
+    after['profile'] = before[2]['profile']
+    assert (architectural_state(m), clocks(m), after, m.read(0x1000, 0x100)) == before
+    assert receipt['after'] == dict(receipt['before'], virtual_epoch_policy='instruction-budget')
+
+
+def test_epoch_override_is_explicit_and_requires_complete_boundary(tool, controlled_library):
+    m = controlled_library
+    original = m.profile
+    assert tool.select_epoch_policy(m, None) is None and m.profile is original
+    m._frame_poll_run = (17, 0)
+    try:
+        with pytest.raises(ValueError, match='complete safe boundary'):
+            tool.select_epoch_policy(m, 'instruction-budget')
+        assert m.profile is original
+    finally:
+        m._frame_poll_run = None
 
 
 def archived(path):

@@ -81,6 +81,19 @@ instruction precheck and SIM transport coverage. Reports remain ignored under
 `artifacts/shared/ot756-port/`. The earlier68-case and affected21-case passes
 overlap this selection; they are not additional distinct coverage.
 
+The Home-to-menu measurement tool accepts explicit
+`--epoch-policy instruction-budget` or `--epoch-policy legacy-yields` after a
+normal matching archive load and identical20-opportunity warmup. This selects
+future work scheduling at a complete boundary, retaining the saved frame
+grid, raw clocks, deadlines, CPU and RAM. It records the source profile,
+override receipt and release-time work. Both trials use the same physical
+Select press and release-after-native-press-receipt rule; the report records
+actual timing rather than asserting that two different policies retire equal
+work. `epoch-menu-tool-focused-004` passes14 checks with no failures/skips,
+including both grid selections, incomplete-boundary rejection and retained
+native retirement-meter/archive equivalence. This does not migrate a legacy
+frame grid or establish a measured latency improvement by itself.
+
 ## Native237: relative clock mismatch and host speed
 
 **CONFIRMED — original instructions and native Home continuation:** the

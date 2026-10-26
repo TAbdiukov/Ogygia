@@ -13,6 +13,7 @@ or host seconds.
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -39,6 +40,8 @@ def parser():
     result.add_argument('--max-quanta', type=int, default=3000)
     result.add_argument('--no-work-meter', action='store_true',
                         help='Omit the native retirement meter; completed work is then unknown')
+    result.add_argument('--epoch-policy', choices=('legacy-yields', 'instruction-budget'),
+                        help='Explicit future work-epoch override after matching state load and warmup; clocks/grid stay saved')
     return result
 
 
@@ -56,6 +59,19 @@ def guest_time(ticks):
 
 def completed_work(meter):
     return None if meter is None else meter.snapshot()
+
+
+def select_epoch_policy(machine, selection):
+    """Explicit diagnostic scheduling switch, never a clock-grid migration."""
+    if selection is None:
+        return None
+    if (machine.pending is not None or machine.device_transaction is not None
+            or machine.halted is not None or machine._frame_poll_run is not None):
+        raise ValueError('Select a future epoch policy only at a complete safe boundary')
+    before = machine.profile.snapshot()
+    machine.profile = replace(machine.profile, virtual_epoch_policy=selection)
+    return dict(before=before, after=machine.profile.snapshot(),
+                scope='Explicit future work scheduling only; saved raw clocks, grid, deadlines and CPU unchanged')
 
 
 def main(argv=None):
@@ -165,7 +181,8 @@ def main(argv=None):
         if (machine.pending is not None or machine.device_transaction is not None or machine.halted is not None
                 or machine.board.keypad.contacts or getattr(machine.board.keypad, '_host_contacts', {})):
             raise ValueError('Source is not an idle safe-boundary state with released contacts')
-        report.update(profile=machine.profile.snapshot(), source_work=work(machine), source_cpu=cpu(machine))
+        report.update(profile=machine.profile.snapshot(), source_profile=machine.profile.snapshot(),
+                      source_work=work(machine), source_cpu=cpu(machine))
         native = machine.cpu.native_hooks.path
         report['native_backend'] = None if native is None else dict(path=str(native), sha256=digest(Path(native).read_bytes()))
         original = machine.firmware.data[GETTER-0x03000000:GETTER-0x03000000+GETTER_SIZE]
@@ -185,6 +202,11 @@ def main(argv=None):
                                           reason='Measured source predates optional companion')
         if (active_gui() or {}).get('identifier') != 28:
             raise ValueError('Load an actual idle Home state (active identifier28)')
+        before_selection = cpu(machine), work(machine)
+        report['epoch_override'] = select_epoch_policy(machine, args.epoch_policy)
+        if (cpu(machine), work(machine)) != before_selection:
+            raise ValueError('Epoch-policy selection changed CPU or device work')
+        report['profile'] = machine.profile.snapshot()
         for address in (ROUTER, INITIALIZER, PUBLISH):
             machine.rom_library._original(address, 2)
             # Keep these passive observations after the model's general
@@ -198,12 +220,14 @@ def main(argv=None):
         report.update(before_work=work(machine), before_cpu=cpu(machine), clock_history_before=history_status(),
                       retirement_before=completed_work(meter))
         started, started_cpu = time.perf_counter(), time.process_time()
+        report['input_policy'] = 'Select press at measured start; release after original native press-router receipt'
         contact(True)
         first_menu = None
         for opportunity in range(1, args.max_quanta+1):
             if held and any(row['message'] == 0x1680 for row in routes):
                 contact(False)
                 report['release_before_opportunity'] = opportunity
+                report['release_work'] = work(machine)
             if held and opportunity == 2001:
                 contact(False)
                 raise ValueError('Native Select press was not admitted within the hold limit')
