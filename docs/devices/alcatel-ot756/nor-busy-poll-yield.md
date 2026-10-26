@@ -20,8 +20,9 @@ The busy loop starts at `3C6D2`, reads its owned halfword status at R5, performs
 both watchdog stores, reads status again, then reads the pending IRQ halves
 `060028AC/A8`. Only its zero-pending branch at `3C776` returns to `3C6D2`.
 
-The admitted orbits contain36 instructions for program R6=1,34 for erase
-R6=0, and29 when the natural R4 data word is zero. Original writer setup
+The initial admitted orbits contain36 instructions for program R6=1,34 for erase
+R6=0, and29 when the natural R4 data word is zero. The separately checked
+mode2 volume extension is described below. Original writer setup
 branches R6=0 to its `FF/20/D0` erase sequence, and R6=1 to `40/data` program.
 R4 is a data word, not a ready mask. Ready80, suspended, error, command-phase
 and unknown paths retain ordinary execution.
@@ -106,7 +107,7 @@ Ignored exact evidence under `clock-validation-20261027/`:
   matches. This final run takes9.688s wall/8.328125s process time under
   overlapping functional work.
 
-The final replay pins `nor_poll_yield.py` to
+That initial mode0/1 replay pins `nor_poll_yield.py` to
 `44c6623db18b2f1eea605ae7815fa4d2b669aab2e2003c93e4db6dc2ce2babca`,
 `flash_execute.py` to
 `e875de35d593940e857fd165772ce65fed584789bb381b3bbba6b61ff2657e64`,
@@ -156,3 +157,71 @@ Seven focused unsupported-mode/foreign-accessor cases pass with external
 firmware, no skips or failures (`nor-poll-fallback-focused-013.xml`). The exact
 normal retry evidence remains under `accepted-home-lifecycle-q16000-002/`,
 including its read-only, non-resumable observation atQ14119.
+
+## Native mode2 volume programs
+
+The original `3C508` loads R6 from caller argument `[SP+40]`. A nonzero value
+takes the original `40/data` program path. In the busy loop, exact mode2 with
+nonzero R4 follows `3C6D8/DA/EA/EC`, then the same watchdog feed, program-status
+and IRQ-tail instructions:33 instructions total. Zero R4 takes the existing
+direct equal-data branch and29 instructions. Ready80 and error handling remain
+original code.
+
+Mode2 admission requires the same exact native100A worker and pending busy
+program/value ownership, a lower volume unit0..53, and actual caller argument2
+at `[SP+40]`. Its bounded frame snapshot therefore includes68 bytes. Mode2
+factory operations, erase operations, other modes, and mismatched mode/data
+arguments decline. No general nonzero-mode admission is inferred.
+
+The cheap early mode read also rejects class descriptors for CPU `uc`,
+`_register_pointer` and `_register_value` before calling the original reader.
+Three foreign-property tests prove zero getter invocations. These constant-size
+checks preserve the ordinary unsupported-mode fallback cost without weakening
+the complete eligibility proof for supported modes.
+
+A normal Home-lineage archive from
+`fresh-home-feed-sleep-q16000-005/final.ppst` has SHA-256
+`d448b06060657373c1b8cc7e4fad59162ff3681c72c666d05d2724b5d43594b9`.
+It is a validated normal snapshot, separate from the non-resumable failure
+observation. Both continuations run100 ordinary q16000 epochs, without guest
+edits, input or tick overrides. Every epoch matches full CPU/CP15 and adapter,
+all saved blobs/mapped bytes, and the complete represented graph under the
+same named diagnostic comparisons as the initial proof. Existing protocol and
+timer stamps remain raw; no new timer-stamp adjustment is needed.
+
+| Measure | Ordinary cycles | Mode2 cycle yield |
+| --- | ---: | ---: |
+| Completed native instructions |1,169,398 |44,138 |
+| Actual SERVICE writes |38,906 |170 |
+| Board epochs/ticks |100 /3,200 |100 /3,200 |
+| Guest time at32768 ticks/second |0.09765625s |0.09765625s |
+| Native IRQ entries |22 |22 |
+| Ordered host process time |21.390625s |5.046875s |
+
+The72 real firings include both observed mode2 forms: R4=0 with29 instructions,
+and R4=1282 with33. All firings join actual caller argument2 and a lower-volume
+pending program. Process times overlap other focused work and proof observers;
+they are not an isolated Home/menu or cold-boot speed ratio. The complete paired
+proof takes70.981s wall time, including both runs and state captures.
+
+`nor-mode2-native-equivalence-001/report.json` has SHA-256
+`ecedbfa80f7f856ace59fe029953e4e5867f93d9687f74194747d09a824402bf`.
+The final-source replay repeats all100 epochs and matches every raw accepted
+candidate field, including all921 graph nodes,48 blobs, CPU/adapter and actual
+instruction/service counts. A genuine replacement save/load also matches.
+`nor-mode2-final-source-equivalence-001/report.json` has SHA-256
+`bd77eda5ff769984d566fd6eb02f3b282d42b2bec923ec748270ebb3f4f55a52`;
+it takes7.079s wall/6.5625s process time under overlapping checks. It pins the
+current `nor_poll_yield.py` to
+`1e6a105f526a80acfa1383de28236457a34bf90693d2bb3b9ccd297dd18bd5ed`.
+The copied body and external firmware retain their earlier exact identities.
+`nor-mode2-original-static-proof.json` retains the original instruction and
+archive metadata evidence outside commits.
+
+The complete retained selection passes177 cases, and three additional reader
+storage-descriptor cases pass separately:180 distinct checks, zero failures or
+skips with external firmware configured. Evidence is
+`nor-mode2-retained-focused-015.xml` and `nor-poll-reader-storage-focused-016.xml`.
+The new cases cover every33/29 phase with original instructions, ordinary
+epochs, archive replacement and declined factory/argument/kind/data contexts.
+A new fresh final-code lifecycle and the final full regression remain required.

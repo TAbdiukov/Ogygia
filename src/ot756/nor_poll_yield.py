@@ -11,7 +11,7 @@ from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
 from phoneemu.memory import AddressSpace, MemoryRegion
 from .board import Board
-from .flash import NorFlash
+from .flash import NorFlash, VOLUME_END
 from .flash_execute import FlashExecute
 from .frame_clock import Source1PeriodicClock
 from .interrupts import InterruptController
@@ -32,6 +32,7 @@ _TAIL = (0x3C76A, 0x3C76C, 0x3C76E, 0x3C770, 0x3C772, 0x3C774, 0x3C776)
 _HEAD = (0x3C6D2, 0x3C6D4, 0x3C6D6)
 _PROGRAM = (0x3C6D8, 0x3C6DA, 0x3C6EA, 0x3C6EC, 0x3C6EE, 0x3C6F0, 0x3C6F2)
 _ERASE = (0x3C6D8, 0x3C6DA, 0x3C6DC, 0x3C6DE, 0x3C6E0)
+_PROGRAM_MODE2 = (0x3C6D8, 0x3C6DA, 0x3C6EA, 0x3C6EC)
 _PROGRAM_STATUS = (0x3C73C, 0x3C73E, 0x3C740, 0x3C742, 0x3C75C, 0x3C75E, 0x3C760, 0x3C762, 0x3C764, 0x3C766)
 _ERASE_STATUS = (0x3C70E, 0x3C710, 0x3C712, 0x3C714, 0x3C72E, 0x3C730, 0x3C732, 0x3C734, 0x3C736, 0x3C738)
 
@@ -211,8 +212,9 @@ class BusyPollWitness:
         if (type(cpu) is not UnicornCPU or UnicornCPU.__getattribute__ is not object.__getattribute__
                 or vars(UnicornCPU).get('_read_register') is not _REGISTER_READ
                 or vars(UnicornCPU).get('reg') is not _REGISTER_METHOD
+                or any(name in vars(UnicornCPU) for name in ('uc', '_register_pointer', '_register_value'))
                 or '_read_register' in vars(cpu) or 'reg' in vars(cpu)
-                or _REGISTER_READ(cpu, UC_ARM_REG_R6) not in (0, 1)):
+                or _REGISTER_READ(cpu, UC_ARM_REG_R6) not in (0, 1, 2)):
             self.clear()
             return False
         if (type(run) is not tuple or len(run) != 2
@@ -238,7 +240,7 @@ class BusyPollWitness:
         operation = flash.pending
         if (m.pending is not None or m.device_transaction is not None or m.halted is not None
                 or regs[15] != address or cpsr & 0x3F != 0x33
-                or regs[2] != 1 or mode not in (0, 1) or not 0 <= data <= 0xFFFF
+                or regs[2] != 1 or mode not in (0, 1, 2) or not 0 <= data <= 0xFFFF
                 or irq.pending_irq or irq.eligible_irq(cpsr) or irq.fiq_selection != 0
                 or flash.mode != 'status' or flash.status != 0 or flash.status_address != target
                 or flash.phase is not None or flash.phase_address is not None
@@ -250,6 +252,7 @@ class BusyPollWitness:
                 or type(operation['remaining']) is not int or operation['remaining'] <= 0
                 or target & 1 or flash._unit(target) is None
                 or flash._unit(target)[0] not in flash.unlocked or flash.read_only
+                or mode == 2 and target >= VOLUME_END
                 or view is not m.flash_execute or view._mapped_flash is not flash
                 or view._pending or view._ram_pending or view._crossing
                 or view._retry is not None or view._callback_depth
@@ -257,7 +260,7 @@ class BusyPollWitness:
                 or board.frame_clock.machine is not m or m.rom_library.machine is not m):
             self.clear()
             return False
-        cycle = _HEAD + (() if data == 0 else _PROGRAM if mode else _ERASE) + _FEED + (
+        cycle = _HEAD + (() if data == 0 else _PROGRAM if mode == 1 else _PROGRAM_MODE2 if mode == 2 else _ERASE) + _FEED + (
             _PROGRAM_STATUS if mode else _ERASE_STATUS) + _TAIL
         if address not in cycle:
             self.clear()
@@ -270,22 +273,24 @@ class BusyPollWitness:
         self.active = True
         self.next_pc = cycle[(cycle.index(address)+1) % len(cycle)]
         self.last_entry = entry
+        frame_size = 0x44 if mode == 2 else 0x40
         # All sampled storage is bounded ordinary RAM, not a new bus access.
-        if (regs[10] != STACK_BASE or sp & 3 or not STACK_BASE <= sp < sp+0x40 <= STACK_BASE+STACK_SIZE
+        if (regs[10] != STACK_BASE or sp & 3 or not STACK_BASE <= sp < sp+frame_size <= STACK_BASE+STACK_SIZE
                 or not all(any(type(r) is MemoryRegion and r.base <= start < start+size <= r.base+r.size
                                 and 'r' in r.permissions and 'w' in r.permissions
                                 for r in descriptors)
-                           for start, size in ((0x660,12), (0x2D30,4), (0x5020,2), (sp,0x40), (STACK_BASE,4)))):
+                           for start, size in ((0x660,12), (0x2D30,4), (0x5020,2), (sp,frame_size), (STACK_BASE,4)))):
             self.clear()
             return False
         tcb = int.from_bytes(m.read(0x2D30,4),'little')
         if (m.read(0x660,12) != bytes.fromhex('3c1a00003200000040000000')
                 or tcb != 0x1DFC
                 or m.read(tcb+0x18,8) != STACK_BASE.to_bytes(4,'little')+STACK_SIZE.to_bytes(4,'little')
-                or m.read(STACK_BASE,4) != ENTRY.to_bytes(4,'little')):
+                or m.read(STACK_BASE,4) != ENTRY.to_bytes(4,'little')
+                or mode == 2 and m.read(sp+0x40,4) != b'\2\0\0\0'):
             self.clear()
             return False
-        sample = (entry, regs, cpsr, m.read(sp,0x40), m.read(0x5020,2),
+        sample = (entry, regs, cpsr, m.read(sp,frame_size), m.read(0x5020,2),
                   timer.service_word, timer.service_payload, timer.service_writes,
                   timer.elapsed_ticks, timer.epochs, irq.depth, irq.mask, irq.causes,
                   tuple(operation.items()))

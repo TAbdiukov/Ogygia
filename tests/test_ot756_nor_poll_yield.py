@@ -26,6 +26,7 @@ def busy(m, *, mode=1, data=0x83D1, factory=True):
         m.w32(address,value)
     sp = STACK_BASE+0x168
     m.write(sp,bytes(0x40))
+    m.w32(sp+0x40,mode)
     m.write(0x5020,(10000).to_bytes(2,'little'))
     m.board.timers.write(0x0600D01C,2,0xA814)
     m.flash.read_only = False
