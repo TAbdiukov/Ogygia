@@ -922,6 +922,36 @@ class Source0TimerIRQ:
             if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
                     or mailbox.owns_source0_tail_receipt(r,service) is not True):self._fail('mailbox tail receipt lacks scalar publication/service proof')
 
+    def _retired_busy_poll(self,clock):
+        """Prove an ordinary native busy cycle returned to its original LDRH.
+
+        A real LDRH/LSLS16/BPL cycle returns to POLL with R0 shifted and the
+        prior scalar busy receipt intact. That differs from a host read which
+        stopped inside the LDRH callback. No new read, ACK or saved marker is
+        supplied by this proof. Mailbox/opaque-LR tails retain their own guard.
+        """
+        m=self.machine;cpu=m.cpu;r=self.receipt
+        if (self.phase not in ('ack-pending','ack-ready')
+                or self.kind not in ('queued25','deadline18') or type(r) is not dict
+                or type(self.handler) is not dict
+                or (r['kind'],r['generation'],r['pc'],r['register'],r['value'])
+                    !=(self.kind,self._selected_generation(),POLL,0,self._status_word())
+                or (r['sp'],r['lr'])!=(self._frame_sp(HANDLER_SP),0x16DC9)
+                or m.pending is not None or m.device_transaction is not None or m.halted is not None
+                or cpu.reg(15)!=POLL or cpu.reg(0)!=self._status_word()<<16
+                or cpu.cpsr&0xE0000000 or cpu.cpsr&0x3F!=0x33
+                or cpu.reg(13)!=r['sp'] or cpu.reg(14)!=r['lr']
+                or type(m.last_instruction) is not tuple or m.last_instruction!=(POLL+4,2)
+                or type(m.instruction_entries) is not int or m.instruction_entries<3
+                or type(m.recent_instructions) is not deque or len(m.recent_instructions)<3):
+            return False
+        recent=list(m.recent_instructions)[-3:]
+        if any(type(row) is not dict or row!=dict(address=pc,width=2,state='Thumb')
+               for row,pc in zip(recent,POLL_LOOP)):
+            return False
+        self._code();self._event();self._handler(clock);self._poll()
+        return True
+
     def validate_state(self):
         try:
             self._structure(); clock, _ = self._hardware(armed=self.phase != 'idle' or self.serviced+self.counter_serviced+self.mailbox_serviced+self.rx_serviced > 0)
@@ -936,7 +966,8 @@ class Source0TimerIRQ:
             c = self.machine.context()
             if self.receipt is not None and self.receipt['generation'] == self._kind_generation(self.receipt['kind']):
                 r = self.receipt
-                if c['state'] == 'Thumb' and c['mode'] == 0x13 and c['pc'] == r['pc']:
+                if (c['state'] == 'Thumb' and c['mode'] == 0x13 and c['pc'] == r['pc']
+                        and not (r['pc']==POLL and self._retired_busy_poll(clock))):
                     self._fail('unretired host input callback cannot resume its original LDRH')
                 if c['state'] == 'Thumb' and c['mode'] == 0x13 and c['pc'] == r['pc']+2 and (
                         c['sp'] != r['sp'] or c['lr'] != r['lr'] or self.machine.cpu.reg(r['register']) != r['value']):

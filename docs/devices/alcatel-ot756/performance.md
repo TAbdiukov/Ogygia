@@ -1,5 +1,32 @@
 # OT-756 host performance
 
+## Ordinary Source0 busy-loop checkpoint boundary, 2026-10-27
+
+A completed original `LDRH / LSLS16 / BPL` cycle returns to `16BEE` with
+the prior busy-read receipt intact. The old restore guard treated this real
+branch return as an unretired host read and rejected the archive. The same
+boundary can occur with ordinary instruction budgets and the new whole-cycle
+yield.
+
+Queued25/status8 and deadline18/status4 now accept that boundary only with
+the original ordinary caller `16DC9`, current generation/receipt/frame/body,
+shifted R0, cleared N/Z/C, actual last BPL and exact three-instruction history.
+Live code and ownership are checked again. No status, acknowledgement,
+instruction, clock epoch or saved field is supplied. Unretired native loads,
+ready-value host reads and forged context still reject. Opaque callback tails
+retain their separate existing restore rules.
+
+The production focused selection passes **46/0 failures/0 skips**, with external
+OT-756 firmware configured, in142.29 host seconds. It executes real busy cycles
+before replacement save/load/resume and compares full banked CPU/CP15, CPU
+adapter counters, represented graph, all guest blobs and ordinary mapped bytes.
+Past timer receipts/history remain exact. Both ACK-pending and ACK-ready cases
+and corrupted flags/registers/history/code/owner/CPU archives are covered.
+Report: `artifacts/shared/ot756-port/source0-busy-save-production-20261027.xml`.
+The preceding isolated48-case selection overlaps these46 and adds two
+before/after checks of the unchanged old guard; it is not additional production
+coverage. Full regression follows the remaining lifecycle validation.
+
 ## Source0 timer busy-loop yield, 27 October
 
 The first64 opportunities of the actual corrected8000-instruction Home→menu
