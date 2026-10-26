@@ -1,5 +1,45 @@
 # OT-756 host performance
 
+## Early rejection of another native FT17 stack, 27 October 2026
+
+The slow shutdown-animation phase runs FT17 on Main TCB`1FFC`, with a
+different R10 stack base from the supported storage worker`1DFC`. The
+busy-cycle optimizer already declines that stack, but previously scanned
+hundreds of class fields and captured the CPU before reaching its rejection.
+It now checks the same negative R10 condition earlier, after the existing
+CPU-reader and run-work checks. The later full stack check and every positive
+eligibility guard remain. No extra task becomes eligible, no instruction is
+omitted, and IRQs, timers and archive identities are unchanged.
+
+Two unprofiled100-epoch pairs use the same normally restored healthy shutdown
+checkpoint, first baseline/candidate and then candidate/baseline. Each advances
+400 raw ticks (0.01220703125 virtual counter seconds), completes192,965 actual
+instructions,4 IRQ entries and88 NOR operations. All four normal archives and
+replacement loads match the complete CPU/banks/CP15, execution adapter,
+represented graph, clocks, identity and all55 physical blobs exactly. Only
+archive creation timestamps differ; no guest fields are normalized.
+
+| Pair | Baseline wall / process seconds | Early rejection wall / process seconds |
+| --- | ---: | ---: |
+| Baseline then candidate |25.838 /25.125 |5.348 /5.094 |
+| Candidate then baseline |25.499 /24.359 |6.306 /5.891 |
+
+This is a substantial reduction of host validation overhead for this specific
+unsupported stack. Other focused checks overlapped parts of the trials;
+these numbers are not isolated final Home-to-menu latency or completed native
+shutdown acceptance. The source checkpoint SHA-256 is
+`f2dbe6af41c23ddeb01ff8022f53a2026c770035749a553ca294f40dd50d6082`.
+Ignored evidence under`clock-validation-20261027/` includes the four
+`stack-decline-{baseline,candidate}-00{1,2}` reports and
+`stack-decline-equivalence-001.json` (SHA-256
+`794a1b7fe45b4f120d196145162a9a12d84322408440298db32d6bc239c168f3`).
+The production fallback selection passes24 checks with external firmware and
+the native backend configured, no failures or skips, in13.26 seconds. Its
+14 new cases cover early decline in all three modes, malformed-run diagnostic
+precedence, and foreign register readers remaining uncalled. Report:
+`stack-decline-production-fallback-002.xml`. Broader native-cycle coverage and
+the final full regression remain separate results.
+
 ## Corrected-clock menu latency, 2026-10-27
 
 The later [same-code q16000/legacy comparison](clock-menu-2026-10-27.md)

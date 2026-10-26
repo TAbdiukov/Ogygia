@@ -22,7 +22,7 @@ from .timers import Timers
 from . import board as _board
 from . import power_command_pulse
 from .external_link import ExternalLink
-from unicorn.arm_const import UC_ARM_REG_R6
+from unicorn.arm_const import UC_ARM_REG_R6, UC_ARM_REG_R10
 
 _REGISTER_READ, _REGISTER_METHOD = UnicornCPU._read_register, UnicornCPU.reg
 
@@ -222,6 +222,12 @@ class BusyPollWitness:
                 or run[0] <= 0 or type(m.instruction_entries) is not int
                 or not run[1] <= m.instruction_entries <= sum(run)):
             raise Trap('OT756 FT17 invalid run-local native work witness')
+        # The full proof already rejects a different worker stack. Decline
+        # before scanning class shapes/snapshotting every register, using the
+        # same pinned primitive reader admitted above. Keep run-error ordering.
+        if _REGISTER_READ(cpu, UC_ARM_REG_R10) != STACK_BASE:
+            self.clear()
+            return False
         if not _classes_stock() or not _stock(m, view):
             self.clear()
             return False
