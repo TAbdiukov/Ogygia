@@ -8,6 +8,11 @@ q16000 launch defaults. Their executing source fingerprint is
 Other emulator/tests were paused during measurement. These are single ordered
 observations, not repeated-trial confidence or physical-clock calibration.
 
+Menu264 is the published control kind (`0x0108`), distinct from generic root81
+stored in the header's subtype byte. A transient `0x0FFF` control header with
+that same root81 subtype can represent construction of the ordinary menu;
+it does not by itself identify another application or prove completion.
+
 The tool normally loads each matching captured profile and Home archive, runs
 the same20-opportunity saved-profile warmup, then explicitly selects future
 work scheduling. Both physical schedules press Select at tick0 and release at
