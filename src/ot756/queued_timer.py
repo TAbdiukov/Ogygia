@@ -15,7 +15,7 @@ from .firmware import IMAGE_SHA256
 from .source1_geometry import fields, keys as geometry_keys, frame_sp, same_owner, current_depth
 from . import queued_error_disable as error_disable
 
-POLICY = 'ot756-source1-inclusive-framegrid-queued25-counter-v4'
+POLICY = 'ot756-source1-inclusive-framegrid-queued25-counter-v5'
 LOW, HIGH = 0x0600601C, 0x06006020
 WRITE_LOW, WRITE_HIGH = 0x1BD1E, 0x1BD20
 READ_LOW, READ_HIGH = 0x1BD24, 0x1BD26
@@ -45,7 +45,7 @@ class QueuedTimerCounter:
         self.pending = self.completed = None
         self.writes = self.reads = 0
         self.history = deque(maxlen=32)
-        self.active = self.due = None
+        self.active = self.due = self.counter_event = None
         self.acknowledged_generation = 0
 
     @staticmethod
@@ -259,11 +259,12 @@ class QueuedTimerCounter:
 
     def _structure(self):
         from .frame_clock import Source1PeriodicClock
-        if (set(vars(self))!={'machine','firmware','pending','completed','writes','reads','history','active','due','acknowledged_generation'}
+        if (set(vars(self))!={'machine','firmware','pending','completed','writes','reads','history','active','due','counter_event','acknowledged_generation'}
                 or any(not self._integer(v) for v in (self.writes,self.reads))
                 or type(self.history) is not deque or self.history.maxlen!=32
                 or len(self.history)!=min(self.writes+self.reads,32)
-                or (self.completed is None)!=(self.writes==0) or self.reads and not self.writes):
+                or (self.completed is None)!=(self.writes==0) or self.reads and not self.writes
+                or (self.counter_event is None)!=(self.due is None)):
             self._fail('invalid bounded queued25 counter structure')
         clock=getattr(self.machine.board,'frame_clock',None)
         if self.writes:
@@ -424,15 +425,19 @@ class QueuedTimerCounter:
                     or self.completed['operation']!='active-write' or self.completed['program']!=self.active):
                 self._fail('active program and latest committed write disagree')
         if self.due is not None:
-            d=self.due
+            d=self.due;p=self.counter_event;self._program(p,clock)
             if (type(d) is not dict or set(d)!={'generation','due_frame','due_ticks','observed_ticks','observed_epoch'}
-                    or any(not self._integer(v) for v in d.values()) or self.active is None
-                    or (d['generation'],d['due_frame'],d['due_ticks'])!=(self.active['generation'],self.active['due_frame'],self.active['due_ticks'])
+                    or any(not self._integer(v) for v in d.values())
+                    or (d['generation'],d['due_frame'],d['due_ticks'])!=(p['generation'],p['due_frame'],p['due_ticks'])
                     or not self.acknowledged_generation<d['generation']
                     or not d['due_ticks']<=d['observed_ticks']<=clock.last_ticks
-                    or not self.active['commit_epoch']<=d['observed_epoch']<=clock.last_epoch
+                    or not p['commit_epoch']<=d['observed_epoch']<=clock.last_epoch
                     or d['observed_epoch']>d['observed_ticks']):
                 self._fail('invalid one-generation scalar due event')
+            retained=next((r for r in self.history if r['operation']=='active-write'
+                           and r['write_sequence']==p['generation']),None)
+            if retained is not None and retained['program']!=p:
+                self._fail('latched queued25 program differs from original retired write')
         from .source0_timer import Source0TimerIRQ
         peer=getattr(self.machine.board,'source0_timer',None)
         # Selected generation may advance while its previous final-POLL ACK
@@ -511,7 +516,8 @@ class QueuedTimerCounter:
 
     def _event_coherence(self, clock):
         if (self.active is not None and self.active['generation']>self.acknowledged_generation
-                and clock.frames>=self.active['due_frame'] and self.due is None):
+                and clock.frames>=self.active['due_frame'] and self.due is None
+                and not self._acknowledged_this_epoch(clock)):
             self._fail('positive frame crossing was not observed by queued25')
 
     def observe_epoch(self):
@@ -522,15 +528,45 @@ class QueuedTimerCounter:
         if p['generation']<=self.acknowledged_generation or self.due is not None or clock.frames<p['due_frame']: return
         if self.pending is not None and self.pending.get('operation') in ('write','active-write'):
             self._fail('old expiry during staged reprogram is unresolved')
+        if self._acknowledged_this_epoch(clock):return
+        self.counter_event=deepcopy(p)
         self.due=dict(generation=p['generation'],due_frame=p['due_frame'],due_ticks=p['due_ticks'],
                       observed_ticks=clock.last_ticks,observed_epoch=clock.last_epoch)
         self._trace('active_due_scalar_latched',generation=p['generation'])
 
-    def _can_reprogram(self, *, clock):
+    def _can_reprogram(self, *, clock, active=False):
         if self.active is not None:
             self._event_coherence(clock)
         if self.due is not None:
-            self._fail('reprogram/disable of an unacknowledged due generation is unresolved')
+            # A real Source1 update may reload the countdown before the
+            # dispatcher enters the already selected Source0 generation.
+            # Its scalar IRQ latch is independent of the new counter words.
+            from .source0_timer import Source0TimerIRQ
+            peer=getattr(self.machine.board,'source0_timer',None)
+            if (not active or type(peer) is not Source0TimerIRQ or peer.machine is not self.machine
+                    or peer.kind!='queued25' or peer.phase!='due' or peer.handler is not None
+                    or peer.inputs is not None or peer.ack is not None or peer.event!=self.due
+                    or peer.generation!=self.due['generation']
+                    or not self.machine.board.interrupts.causes&1):
+                self._fail('due reload requires the exact selected, not-yet-entered queued25 interrupt')
+            peer._structure();peer._event()
+
+    def _acknowledged_this_epoch(self, clock):
+        # Re-evaluate a newer expired active program on the next ordinary
+        # epoch after the genuine old final-POLL ACK, never during loading.
+        from .source0_timer import Source0TimerIRQ
+        peer=self.machine.board.source0_timer
+        if (type(peer) is not Source0TimerIRQ or peer.machine is not self.machine
+                or self.acknowledged_generation<=0
+                or type(peer.queued_acknowledged_generation) is not int
+                or peer.queued_acknowledged_generation!=self.acknowledged_generation
+                or type(peer.history) is not deque or peer.history.maxlen!=32):return False
+        return any(type(r) is dict and r.get('kind')=='queued25'
+            and type(r.get('generation')) is int
+            and r.get('generation')==self.acknowledged_generation and r.get('status_final')==0x8000
+            and type(r.get('retired_ticks')) is int and type(r.get('retired_epoch')) is int
+            and r.get('retired_ticks')==clock.last_ticks and r.get('retired_epoch')==clock.last_epoch
+            for r in peer.history)
 
     def _active_owner(self):
         if not self._ram(CONTROLLER,0x18): self._fail('active controller extent')
@@ -592,7 +628,7 @@ class QueuedTimerCounter:
         if type(address) is not int or address not in (LOW,HIGH) or type(width) is not int or width!=2 or type(value) is not int:
             self._fail('active programming requires native halfword access')
         self._structure(); self._code(); clock=self._source(write_address=address)
-        self._can_reprogram(clock=clock)
+        self._can_reprogram(clock=clock,active=True)
         owner=self._active_owner(); self._active_context(ACTIVE_LOW if address==LOW else ACTIVE_HIGH,clock,owner)
         if value!=(owner['loaded']&0xFFFF if address==LOW else owner['loaded']>>16):
             self._fail('active bus value differs from full original source register')
@@ -614,7 +650,7 @@ class QueuedTimerCounter:
         record.update(fields(p))
         record.update(sequence=self.writes+self.reads+1,retired_ticks=clock.last_ticks,retired_epoch=clock.last_epoch,
                       low=loaded&0xFFFF,high=loaded>>16,program=deepcopy(program))
-        self.writes+=1; self.history.append(record); self.completed=deepcopy(record); self.active=program; self.due=None; self.pending=None
+        self.writes+=1; self.history.append(record); self.completed=deepcopy(record); self.active=program; self.pending=None
         self._trace('active_framegrid_program_committed',loaded=loaded,due_frame=program['due_frame'])
 
     def _read_active_context(self, pc, clock, low=0):
@@ -665,7 +701,7 @@ class QueuedTimerCounter:
                 or type(peer) is not Source0TimerIRQ or peer.machine is not self.machine):
             self._fail('ACK must name the exact owned due/source0 generation')
         peer._ack_proof(generation,self.due)
-        self.acknowledged_generation=generation; self.due=None
+        self.acknowledged_generation=generation; self.due=self.counter_event=None
         self._trace('due_retired_by_native_source0_final_poll',generation=generation)
 
     def validate_state(self):
@@ -704,7 +740,7 @@ class QueuedTimerCounter:
 
     def summary(self):
         result=self._legacy_summary()
-        result.update(active=deepcopy(self.active),due=deepcopy(self.due),acknowledged_generation=self.acknowledged_generation,
+        result.update(active=deepcopy(self.active),due=deepcopy(self.due),counter_event=deepcopy(self.counter_event),acknowledged_generation=self.acknowledged_generation,
             scope='owned source1 disabled/active25 original writes and latched getter; no initial input',
             effects='frame-grid countdown/scalar due only; no IRQ0/guest RAM/task/callback writes',
             timing='explicit inclusive L+1 on existing source1 arm/1024-tick grid; no recovered physical rate',

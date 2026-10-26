@@ -15,6 +15,8 @@ def before_camera_variants(machine):
 
 def legacy_camera_projection(machine,manifest):
     from ot756 import state
+    from ot756_queued_latch_state_helpers import legacy_queued_latch_projection
+    legacy_queued_latch_projection(machine,manifest)
     from ot756.camera import VirtualCamera
     link=getattr(machine.board,'external_link',None)
     if link is None:return

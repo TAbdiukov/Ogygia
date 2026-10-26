@@ -192,7 +192,7 @@ class Source0TimerIRQ:
                 self._fail('selected mailbox event lacks independent retained trigger provenance')
             return
         peer=b.deadline_timer if k=='deadline18' else b.queued_timer
-        a=(self.counter_program if program is None else program) if k=='deadline18' else peer.active
+        a=(self.counter_program if program is None else program) if k=='deadline18' else peer.counter_event
         keys={'generation','due_frame','due_ticks','observed_ticks','observed_epoch'}
         if (k not in ('queued25','deadline18') or type(e) is not dict or set(e)!=keys
                 or any(not self._int(v) for v in e.values()) or not e['generation']==g>0

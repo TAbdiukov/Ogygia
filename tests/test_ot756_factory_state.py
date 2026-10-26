@@ -13,6 +13,7 @@ from phoneemu.savestates import load_state,save_state,_json,StateGraph
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_external_link_state import capture,write_fixture,protected
 from ot756_factory_state_helpers import before_factory_variants
+from ot756_queued_latch_state_helpers import before_queued_latch_variants,legacy_queued_latch_projection
 
 
 @pytest.fixture
@@ -24,6 +25,7 @@ def factory_phone(firmware,tmp_path):
 
 
 def old_identity(m,manifest):
+    legacy_queued_latch_projection(m,manifest)
     previous=state._before_factory_configuration(state.configuration(m))
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
 
@@ -49,8 +51,8 @@ def append_value(manifest,value,path):
 def test_factory_identity_appends_only_the_complete_previous_core(factory_phone,corrected):
     m=factory_phone
     m.profile=replace(m.profile,virtual_frame_timebase='counter32768'if corrected else'legacy1024')
-    current=state.configuration(m);previous=state._before_factory_configuration(current)
-    variants=state.configuration_variants(m)
+    current=state._before_queued_latch_configuration(state.configuration(m));previous=state._before_factory_configuration(current)
+    variants=before_queued_latch_variants(m)
     assert variants[-1]==previous and variants[:-1]==before_factory_variants(m)
     assert {k for k in current if current[k]!=previous[k]}==set(state._FACTORY_CURRENT_POLICIES)
     assert all(all(c.get(k)==v for k,v in state._FACTORY_PREVIOUS_POLICIES.items()) for c in variants)

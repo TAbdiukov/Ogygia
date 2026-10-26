@@ -39,7 +39,7 @@ EXCLUDED = {'Timers': ('_machine',),
             'LCDController': ('_projection_cache',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
-            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
+            'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_queued_latch_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
             'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay', '_commit_observer', '_commit_owner')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
@@ -166,6 +166,8 @@ def before_save(machine):
         raise ValueError('OT756 cannot save an unfinished battery policy adoption')
     if getattr(machine, '_legacy_queued_ack_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished queued ACK schema migration')
+    if getattr(machine, '_legacy_queued_latch_restore', False) is not False:
+        raise ValueError('OT756 cannot save an unfinished queued latch schema migration')
     if getattr(machine, '_legacy_dsp_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished mailbox schema migration')
     if getattr(machine, '_frame_poll_run', None) is not None:
@@ -1193,10 +1195,22 @@ _FACTORY_PREVIOUS_POLICIES={
     'flash_policy':'ot756-status-volume-v1',
     'flash_execute_policy':'ot756-protected-nor-tail-interworking-idle-array-retry-v5'}
 
+_QUEUED_LATCH_PREVIOUS_POLICY='ot756-source1-inclusive-framegrid-queued25-counter-v4'
+_QUEUED_LATCH_CURRENT_POLICY='ot756-source1-inclusive-framegrid-queued25-counter-v5'
+_QUEUED_LATCH_PATH=[['attr','board'],['attr','queued_timer']]
+
+
+def _before_queued_latch_configuration(config):
+    """Project only the complete preceding queued-counter schema."""
+    result=dict(config)
+    if result.get('queued_timer_policy')==_QUEUED_LATCH_CURRENT_POLICY:
+        result['queued_timer_policy']=_QUEUED_LATCH_PREVIOUS_POLICY
+    return result
+
 
 def _before_factory_configuration(config):
     """Retain every preceding complete identity without factory-write authority."""
-    result=dict(config)
+    result=_before_queued_latch_configuration(config)
     if all(result.get(k)==v for k,v in _FACTORY_CURRENT_POLICIES.items()):
         result.update(_FACTORY_PREVIOUS_POLICIES)
     return result
@@ -1272,6 +1286,8 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _queued_latch_saved_schema(machine,manifest,
+        old=matched.get('queued_timer_policy')!=_QUEUED_LATCH_CURRENT_POLICY)
     _factory_saved_schema(machine,manifest,blobs,
         old=matched.get('flash_policy')!=_FACTORY_CURRENT_POLICIES['flash_policy'])
     _camera_saved_schema(machine,manifest,old='camera_policy'not in matched)
@@ -1280,7 +1296,8 @@ def validate_archive(machine,manifest,blobs):
     _keypad_saved_schema(machine,manifest,old=matched.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY)
     from .frame_clock import policy_for as frame_clock_policy
     current_geometry=dict(_SOURCE1_FAMILY_CURRENT_POLICIES,frame_clock_policy=frame_clock_policy(machine.profile))
-    _source1_saved_geometry(manifest,old=any(matched.get(k)!=v for k,v in current_geometry.items()))
+    geometry_config=_before_queued_latch_configuration(matched)
+    _source1_saved_geometry(manifest,old=any(geometry_config.get(k)!=v for k,v in current_geometry.items()))
     _bank_timer_saved_schema(machine,manifest,blobs,old=matched.get('timer_policy')!=_BANK_TIMER_CURRENT_POLICY,
         old_bank2='bank2_timer_policy' not in matched)
     _card_transport_saved_schema(machine,manifest,blobs,
@@ -1433,9 +1450,16 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve every historical identity, then append the pre-factory core."""
-    from .time_grid import corrected
+    """Keep every prior identity in order, then append the pre-latch core."""
     current=configuration(machine)
+    previous=_before_queued_latch_configuration(current)
+    variants=_before_queued_latch_variants(machine,previous)
+    return (*variants,previous) if previous!=current else variants
+
+
+def _before_queued_latch_variants(machine,current):
+    """The complete historical catalog uses the preceding queued schema."""
+    from .time_grid import corrected
     previous_factory=_before_factory_configuration(current)
     factory_variants=(previous_factory,) if previous_factory!=current else ()
     current=previous_factory
@@ -2490,7 +2514,112 @@ def _legacy_queued_ack_value(source,queued):
     return ack
 
 
-def _queued_ack_saved_schema(machine,manifest,*,old):
+def _legacy_queued_latch_value(queued):
+    """Old due events already name their exact still-active program."""
+    from copy import deepcopy
+    from .queued_timer import PROGRAM_KEYS,MAX_LOADED,SLOT_BASE,SLOT_END,SLOT_SIZE
+    due,active=queued.get('due'),queued.get('active')
+    if due is None:return None
+    keys=set(PROGRAM_KEYS)|({'irq_depth'} if type(active)is dict and 'irq_depth'in active else set())
+    event_keys={'generation','due_frame','due_ticks','observed_ticks','observed_epoch'}
+    if (type(active)is not dict or set(active)!=keys or type(due)is not dict or set(due)!=event_keys
+            or any(type(v)is not int or v<0 for v in (*active.values(),*due.values()))
+            or type(queued.get('writes'))is not int or type(queued.get('acknowledged_generation'))is not int
+            or not 0<=queued['acknowledged_generation']<due['generation']==active['generation']==queued['writes']
+            or (due['due_frame'],due['due_ticks'])!=(active['due_frame'],active['due_ticks'])
+            or not 0<=active['loaded']<=MAX_LOADED or not 0<=active['prior_delta']<=MAX_LOADED+1
+            or active['loaded']!=max(active['prior_delta']-1,0)
+            or active['duration_frames']!=active['loaded']+1
+            or active['due_frame']!=active['commit_frame']+active['duration_frames']
+            or not SLOT_BASE<=active['node']<SLOT_END or (active['node']-SLOT_BASE)%SLOT_SIZE
+            or not 0<=active['handle']<=0xFFFF or active['handle']&0xFF!=(active['node']-SLOT_BASE)//SLOT_SIZE
+            or not active['commit_epoch']<=due['observed_epoch']<=due['observed_ticks']
+            or not active['commit_ticks']<=due['due_ticks']<=due['observed_ticks']):
+        raise ValueError('Old queued latch requires its exact due/active program')
+    return deepcopy(active)
+
+
+def _queued_latch_saved_schema(machine,manifest,*,old):
+    """Reject missing/new latch authority before saved memory is prepared."""
+    nodes=manifest['graph']['nodes'];marker='_legacy_queued_latch_restore'
+    if any(marker in n.get('attrs',{}) or ['attr',marker]in n.get('path',[]) for n in nodes):
+        raise ValueError('Archive cannot contain a queued latch migration marker')
+    rows=[(i,n)for i,n in enumerate(nodes)if n.get('cls')=='ot756.queued_timer.QueuedTimerCounter'
+          or n.get('path')==_QUEUED_LATCH_PATH]
+    if len(rows)!=1:raise ValueError('Invalid dedicated queued latch attachment')
+    index,node=rows[0];attrs=node.get('attrs')
+    root=manifest['graph']['root'];board=next(n.get('attrs',{})for n in nodes if n.get('cls')=='ot756.board.Board')
+    expected=_QUEUED_TIMER_FIELDS if old else _QUEUED_TIMER_FIELDS|{'counter_event'}
+    if (set(node)!={'kind','cls','path','attrs'} or node['kind']!='object'
+            or node['cls']!='ot756.queued_timer.QueuedTimerCounter' or node['path']!=_QUEUED_LATCH_PATH
+            or type(attrs)is not dict or set(attrs)!=expected
+            or attrs['machine']!=root or board.get('machine')!=root or board.get('queued_timer')!={'ref':index}):
+        raise ValueError('Queued latch fields or machine owner disagree with saved identity')
+    def primitive(field):
+        value=attrs.get(field)
+        if value is None:return None
+        if (type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid queued latch scalar reference')
+        n=nodes[value['ref']]
+        if (set(n)!={'kind','path','items'} or n['kind']!='dict'
+                or n['path']!=_QUEUED_LATCH_PATH+[['attr',field]]
+                or type(n['items'])is not list or len(n['items'])>32):
+            raise ValueError('Invalid dedicated queued latch scalar storage')
+        result={}
+        for pair in n['items']:
+            if (type(pair)is not list or len(pair)!=2 or type(pair[0])is not str or pair[0]in result
+                    or type(pair[1])is not int or pair[1]<0):
+                raise ValueError('Nonprimitive or duplicate queued latch scalar')
+            result[pair[0]]=pair[1]
+        return result
+    owned=[i for i,n in enumerate(nodes)if n.get('path',[])[:3]==_QUEUED_LATCH_PATH+[['attr','counter_event']]]
+    if old:
+        if owned:raise ValueError('Old queued identity contains hidden counter event')
+        values=dict(active=primitive('active'),due=primitive('due'),writes=attrs['writes'],
+                    acknowledged_generation=attrs['acknowledged_generation'])
+        _legacy_queued_latch_value(values)
+        if values['due']is not None and attrs['pending']is not None:
+            reference=attrs['pending']
+            if (type(reference)is not dict or set(reference)!={'ref'} or type(reference['ref'])is not int
+                    or not 0<=reference['ref']<len(nodes)):
+                raise ValueError('Invalid old queued pending reference')
+            pending=nodes[reference['ref']]
+            if (pending.get('kind')!='dict' or pending.get('path')!=_QUEUED_LATCH_PATH+[['attr','pending']]
+                    or type(pending.get('items'))is not list or len(pending['items'])>32):
+                raise ValueError('Invalid old queued pending storage')
+            operations=[pair[1]for pair in pending.get('items',[])if type(pair)is list and len(pair)==2 and pair[0]=='operation']
+            if operations!=['active-read']:
+                raise ValueError('Old queued due identity cannot contain a staged reprogram')
+    else:
+        event=primitive('counter_event')
+        if (event is None)!=(attrs['due']is None):raise ValueError('Queued counter event/due presence differs')
+        expected_nodes=[] if event is None else [attrs['counter_event']['ref']]
+        if owned!=expected_nodes:raise ValueError('Hidden queued counter event storage')
+        if event is not None:
+            target=attrs['counter_event']['ref']
+            def count(value):
+                if type(value)is dict:
+                    if set(value)=={'ref'}:return int(value['ref']==target)
+                    return sum(count(v)for v in value.values())
+                return sum(count(v)for v in value)if type(value)is list else 0
+            if sum(count(n.get('attrs',n.get('items')))for n in nodes)!=1:
+                raise ValueError('Aliased queued counter event storage')
+
+
+def _complete_legacy_queued_latch_restore(machine):
+    marker=getattr(machine,'_legacy_queued_latch_restore',False)
+    if marker is False:return
+    from .queued_timer import QueuedTimerCounter
+    queued=machine.board.queued_timer
+    if (marker is not True or type(queued)is not QueuedTimerCounter or queued.machine is not machine
+            or queued.counter_event is not None):
+        raise ValueError('Invalid replacement-only queued latch migration')
+    queued.counter_event=_legacy_queued_latch_value(vars(queued))
+    del machine._legacy_queued_latch_restore
+
+
+def _queued_ack_saved_schema(machine,manifest,*,old,old_counter_event=False):
     nodes=manifest['graph']['nodes']
     root=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.machine.OT756Machine')
     source=next(n['attrs'] for n in nodes if n.get('cls')=='ot756.source0_timer.Source0TimerIRQ')
@@ -2502,7 +2631,7 @@ def _queued_ack_saved_schema(machine,manifest,*,old):
     node=nodes[reference['ref']];path=[['attr','board'],['attr','queued_timer']]
     if (set(node)!={'kind','cls','path','attrs'} or node['kind']!='object'
             or node['cls']!='ot756.queued_timer.QueuedTimerCounter' or node['path']!=path
-            or type(node['attrs']) is not dict or set(node['attrs'])!=_QUEUED_TIMER_FIELDS
+            or type(node['attrs']) is not dict or set(node['attrs'])!=(_QUEUED_TIMER_FIELDS if old_counter_event else _QUEUED_TIMER_FIELDS|{'counter_event'})
             or sum(n.get('cls')==node['cls'] for n in nodes)!=1
             or sum(n.get('path')==path for n in nodes)!=1
             or type(node['attrs']['machine']) is not dict or set(node['attrs']['machine'])!={'ref'}
@@ -2555,13 +2684,14 @@ def _mailbox_prepare_schema(machine,manifest):
     # The complete saved configuration has already matched an exact identity.
     pre_queued_ack=not (matched.get('queued_timer_policy') in (
             _QUEUED_ACK_CURRENT_POLICIES['queued_timer_policy'],
-            _SOURCE1_FAMILY_CURRENT_POLICIES['queued_timer_policy'])
+            _SOURCE1_FAMILY_CURRENT_POLICIES['queued_timer_policy'],_QUEUED_LATCH_CURRENT_POLICY)
         and matched.get('source0_timer_policy') in (_QUEUED_ACK_CURRENT_POLICIES['source0_timer_policy'],
                                                   _SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy'],
                                                   _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']))
     _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx,pre_transport=pre_transport,pre_queued_ack=pre_queued_ack)
     _gif_saved_schema(machine,manifest,old='gif_library_policy' not in matched)
-    _queued_ack_saved_schema(machine,manifest,old=pre_queued_ack)
+    old_counter_event=matched.get('queued_timer_policy')!=_QUEUED_LATCH_CURRENT_POLICY
+    _queued_ack_saved_schema(machine,manifest,old=pre_queued_ack,old_counter_event=old_counter_event)
     _mailbox_transport_schema(machine,manifest,old=pre_transport)
     if legacy or pre_rx:
         _mailbox_pristine_rx_defaults(machine)
@@ -2574,6 +2704,7 @@ def _mailbox_prepare_schema(machine,manifest):
                        uart='uart_policy' in matched, sound='sound_policy' in matched,
                        card_transport=matched.get('card_channel_transport_policy')==_SIM_POLICIES['card_channel_transport_policy'])
     if pre_queued_ack:machine._legacy_queued_ack_restore=True
+    if old_counter_event:machine._legacy_queued_latch_restore=True
     if pre_transport:machine._legacy_dsp_restore=True
     if old_four:
         from .card_channel_config import CardChannelConfig
@@ -2750,6 +2881,7 @@ def after_load(machine):
     # Consume the replacement-local scalar before any peer validator can join it.
     _complete_legacy_window_restore(machine)
     _complete_legacy_queued_ack_restore(machine)
+    _complete_legacy_queued_latch_restore(machine)
     _complete_legacy_battery_restore(machine)
     machine.board.uart.firmware=None
     machine.board.sound.firmware=None

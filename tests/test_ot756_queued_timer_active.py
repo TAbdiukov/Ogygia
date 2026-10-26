@@ -238,16 +238,13 @@ def test_original_replacement_or_disable_accepts_exact_core_store_lease(controll
         advance_active(machine,12*PERIOD);assert c.due is None
 
 
-@pytest.mark.parametrize('operation',('reprogram','disable'))
-def test_unacknowledged_due_cannot_be_reassigned_or_cancelled(controlled_library,operation):
+def test_unacknowledged_due_cannot_be_cancelled(controlled_library):
     machine=controlled_library;p=program(machine,0);advance_active(machine,p['due_ticks']-machine.board.timers.elapsed_ticks)
-    if operation=='reprogram':slot(machine,3);at_active(machine,3)
-    else:
-        machine.w32(CONTROL+4,0);machine.w32(CONTROL+0x14,MAX)
-        for register,value in enumerate((MAX,CONTROL,HIGH,0x06006000,0,0x8000)):machine.cpu.set_reg(register,value)
-        machine.cpu.branch(0x1BD1F);machine.uc.reg_write(UC_ARM_REG_CPSR,0x33)
+    machine.w32(CONTROL+4,0);machine.w32(CONTROL+0x14,MAX)
+    for register,value in enumerate((MAX,CONTROL,HIGH,0x06006000,0,0x8000)):machine.cpu.set_reg(register,value)
+    machine.cpu.branch(0x1BD1F);machine.uc.reg_write(UC_ARM_REG_CPSR,0x33)
     before=protected(machine)
-    with pytest.raises(Trap):machine.board.write(LOW,2,3 if operation=='reprogram' else 0)
+    with pytest.raises(Trap):machine.board.write(LOW,2,0)
     assert protected(machine)==before
 
 

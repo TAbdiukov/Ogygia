@@ -1,5 +1,75 @@
 # Queued25 frame-grid counter
 
+## Active reload with an already pending interrupt, 27 October 2026
+
+Policy `ot756-source1-inclusive-framegrid-queued25-counter-v5` separates the
+current countdown program from the immutable program that raised a pending
+Source0 interrupt. A Source1 reload may change the active countdown while the
+exact previous queued25 event is selected in Source0's `due` phase, before its
+handler, inputs or acknowledgement have begun. The original programmer,
+halfword pair, current Source1 owner, controller and slot guards still apply.
+Disabling or cancelling an unacknowledged event remains unsupported.
+
+**CONFIRMED — native checkpoint reproduction:** a normally restored fine-grid
+startup checkpoint at opportunity16000/tick64000 reaches the former diagnostic
+at opportunity17450/tick69800, original Thumb store`1BD0E`. Source1 generation126
+reloads a different active list head while queued generation10 is selected and
+its cause remains asserted. This native path writes the countdown's low/high
+halfwords; it does not execute Source0's final poll or acknowledge that event.
+The failed CPU is not a reusable checkpoint.
+
+The bounded `counter_event` record retains the old program and due provenance
+across the reload. Source0 continues to deliver and acknowledge that exact
+event through its original handler and final poll. If the newer countdown has
+also expired, it becomes a separate due event on the next ordinary device epoch
+after the genuine old acknowledgement. This is explicit one-deep virtual
+latch policy, matching the separate deadline18 counter; physical missed-expiry
+behaviour remains unknown. No cause is cleared to admit a reload, no callback
+is invoked by the host and no guest timer node or return value is supplied.
+
+Save states carry the independent latch. A preceding complete queued-v4
+identity can derive it only when its saved due event names its exact still
+active program; identities and migration checks retain their historical order.
+An old identity cannot authorize a hidden latch or a staged due reload.
+
+**CONFIRMED — repaired native checkpoint continuation:** frozen runtime
+`runtime-clock-fine-queued-latch-011` resumes the same healthy16000 archive and
+executes through both countdown stores with generation 10 and the IRQ0 cause still asserted.
+Original final-POLL acknowledgement10 retires at opportunity17453/tick69812,
+with the new program11 still active. Subsequent original programming replaces
+programs11/12 before their expiry; the next observed acknowledgement is13 at
+opportunity18210/tick72840. No acknowledgements11/12 are manufactured. The
+diagnostic's `ACK11_HEALTHY` label means that its threshold`>=11` was reached;
+it is not evidence of an acknowledgement11.
+
+The continuation completes2,210 ordinary epochs,8,840 raw ticks
+(0.269775390625 virtual counter seconds), and3,255,528 measured CPU.run
+instructions in140.072 host wall seconds. Other validation ran concurrently,
+so this is no host-throughput comparison. A normal final archive and genuine
+replacement restore match full CPU/CP15, canonical represented graph and all38
+physical blobs. Final archive SHA-256 is
+`1e6b8411cc4245c4c25f96a33a88b843b6b6064c190c6471df4daeff8fbd5487`;
+the report SHA-256 is
+`0ca1e3b9d4c397b1a72a8285ea4298e8b9fd618de2ae60e25f415cf0f308ce7c`.
+This focused continuation is not a fresh Home/menu/shutdown gate.
+
+Configured focused validation passes142 timer/IRQ cases with no skips, followed
+by16 overlapping reload/archive/final-ACK cases after primitive scalar checks
+were tightened to match deadline18. The latter includes a newer expiry while
+the old latch is pending and two separate genuine native final-POLL ACKs.
+The repaired complete migration/factory/camera archive subset passes68 cases
+with no failures, errors or skips in243.81 seconds;
+all16 preceding configuration-catalog prefixes and their complete identities
+remain exact. Full regression and fresh lifecycle validation are separate.
+
+Ignored evidence is under
+`artifacts/devices/alcatel-ot756/clock-validation-20261027/`:
+`queued-due-native-repro-001`, `queued-due-native-repaired-003`,
+`queued-due-rerun-009.xml` and`queued-due-primitive-ack-rerun-011.xml`.
+The interrupted `queued-due-native-repaired-002` has no final report/archive;
+zero-filled interrupted XML and test-file copies are preserved as corrupt
+evidence and are not passing results.
+
 ## Active v2: scoped contract and native programming
 
 **412 selected checks PASS; native039 programming PASS; M3 PARTIAL.** The active policy is
