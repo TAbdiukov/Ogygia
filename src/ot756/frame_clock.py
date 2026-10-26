@@ -517,8 +517,11 @@ class Source1PeriodicClock:
                 or card.reset_phase not in ('off','active')
                 or card.pending is not None or card.event is not None
                 or card.tx or card.tx_started
-                or card.card.rx or card.card.header or card.card.data or card.card.pending_data):
+                or card.card.rx):
             return False
+        # A partial APDU header/data is CPU-transmitted input, not scheduled
+        # work. Only a pending TX completion can call SimCard.transmit; that
+        # producer and every RX/event fence above must remain absent.
         try:card.validate_live()
         except (Trap,ValueError):return False
         return True

@@ -95,11 +95,11 @@ def test_live_native_card_fences_retain_complete_poll_work(clock,kind):
     assert m.instruction_entries==entry+9
 
 
-@pytest.mark.parametrize('change',('pending-data','partial-header','partial-data','foreign-owner'))
-def test_unproved_or_partial_card_owner_disables_yield_atomically(clock,change):
+@pytest.mark.parametrize('change',('pending-data','malformed-header','partial-data','foreign-owner'))
+def test_malformed_or_foreign_card_owner_disables_yield_atomically(clock,change):
     m=fixed_point(initialized(clock,False));t=m.board.card_channel_transport
     if change=='pending-data':t.card.pending_data=1
-    elif change=='partial-header':t.card.header.append(0xA0)
+    elif change=='malformed-header':t.card.header.extend(b'\xA0'*6)
     elif change=='partial-data':t.card.data.append(0)
     else:t.machine=object()
     before=architecture(m),m.instruction_entries,m.board.timers.elapsed_ticks
