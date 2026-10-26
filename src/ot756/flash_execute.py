@@ -7,9 +7,11 @@ from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
-from phoneemu.memory import MemoryRegion
+from phoneemu.machine import CoreMachine
+from phoneemu.memory import AddressSpace, MemoryRegion
 from .firmware import IMAGE_SHA256
 from .flash import BASE, BANK_SIZE, SECTOR_COUNT, VOLUME_END, NorFlash, WRITABLE_SECTORS, FACTORY_START, FACTORY_END, FACTORY_SECTOR
+from .nor_byte_tail import COPY_BASE, COPY_RAW, COPY_SIZE
 
 POLICY = 'ot756-protected-nor-tail-factory-array-retry-v6'
 # Binary-verified bodies/bridges retained as an evidence and observer catalog.
@@ -146,6 +148,8 @@ EXEC_BASE, EXEC_END = VOLUME_END, BASE + BANK_SIZE
 EXEC_SIZE = EXEC_END - EXEC_BASE
 NAME = 'OT756 protected NOR execute/command view'
 PAGE_SIZE = 0x1000
+_MACHINE_READ, _MEMORY_READ = CoreMachine.read, AddressSpace.read
+_STATUS_SUCCESSORS = {0x3C6D4: 0x3C6D2, 0x3C70A: 0x3C708}
 # A compatibility/evidence catalog, never a hook or per-instruction scan.
 PAGES = tuple(range(EXEC_BASE, EXEC_END, PAGE_SIZE))
 MODES = frozenset((0x10, 0x11, 0x12, 0x13, 0x17, 0x1B, 0x1F))
@@ -159,6 +163,7 @@ class FlashExecute:
         self.firmware = None
         self.hooks = []
         self._pending = []
+        self._pending_reads_only = False  # Host-only shadow origin; never write/retry authority.
         self._ram_pending = {}
         self._canonical = None
         self._factory_bytes = None  # Validated immutable committed-sector object only.
@@ -306,6 +311,8 @@ class FlashExecute:
         try:
             expected = self._read_value(address, width)
             if self.flash.mode == 'status':
+                if not self._pending:
+                    self._pending_reads_only = True
                 self._pending.append((address, width))
                 self._restore_gate.arm()
                 self.machine.memory.write_code(address, expected.to_bytes(width, 'little'))
@@ -342,6 +349,7 @@ class FlashExecute:
         try:
             # Queue before dispatch: even emu_stop/rejected writes can still
             # enter backend backing. Original bus width is delivered once.
+            self._pending_reads_only = False
             self._pending.append((start, stop-start))
             self._restore_gate.arm()
             if address < EXEC_BASE or end > EXEC_END:
@@ -383,6 +391,7 @@ class FlashExecute:
 
     def restore(self):
         """Repair after every CPU call, including rejected stores and errors."""
+        self._pending_reads_only = False
         self._restore_gate.disarm()
         try:
             while self._pending:
@@ -411,14 +420,68 @@ class FlashExecute:
             self._restore_gate.arm()
             raise
 
+    def _continue_status_read(self, address, width):
+        """A busy data shadow disjoint from the original copied RAM instruction.
+
+        Every original instruction and MMIO service write still executes. Only
+        the redundant backend stop/retry after this one retired load is removed.
+        """
+        m = self.machine
+        if (getattr(self, '_pending_reads_only', False) is not True
+                or address not in _STATUS_SUCCESSORS or width != 2
+                or m.profile.virtual_epoch_policy != 'instruction-budget'
+                or m.pending is not None or m.device_transaction is not None
+                or self._ram_pending or self._crossing or self._retry is not None
+                or self._callback_depth or m.last_instruction != (_STATUS_SUCCESSORS[address], 2)
+                or len(self._pending) != 1):
+            return False
+        read, memory_read = m.read, m.memory.read
+        if (getattr(read, '__self__', None) is not m
+                or getattr(read, '__func__', None) is not _MACHINE_READ
+                or type(m.memory) is not AddressSpace
+                or getattr(memory_read, '__self__', None) is not m.memory
+                or getattr(memory_read, '__func__', None) is not _MEMORY_READ):
+            return False
+        shadow, size = self._pending[0]
+        flash, cpu = self.flash, m.cpu
+        if type(flash) is not NorFlash:
+            return False
+        pending = flash.pending
+        if (size != 2 or not FACTORY_START <= shadow < shadow+size <= FACTORY_END
+                or cpu.reg(15) != address or cpu.cpsr & 0x3F != 0x33
+                or cpu.reg(0) != 0 or cpu.reg(5) != shadow
+                or flash.mode != 'status' or flash.status != 0 or flash.status_address != shadow
+                or flash.phase is not None or flash.phase_address is not None
+                or type(pending) is not dict
+                or pending.get('kind') not in ('program', 'erase')
+                or pending.get('address') != shadow or pending.get('suspended') is not False
+                or type(pending.get('remaining')) is not int or pending['remaining'] <= 0
+                or shadow // PAGE_SIZE <= address // PAGE_SIZE <= (shadow+size-1) // PAGE_SIZE):
+            return False
+        # The complete copied body resides in ordinary low RAM, on a page
+        # disjoint from every restored factory byte. Prove live bytes each time.
+        if (not any(region.base <= COPY_BASE < COPY_BASE+COPY_SIZE <= region.base+region.size
+                    and 'x' in region.permissions and 'w' in region.permissions
+                    for region in m.memory.descriptors)
+                or m.read(COPY_BASE, COPY_SIZE) != m.firmware.data[COPY_RAW:COPY_RAW+COPY_SIZE]):
+            return False
+        try:
+            self._image()
+        except Trap:
+            return False  # Preserve the existing rollback/retry path for foreign owners.
+        return True
+
     def _before_instruction(self, uc, address, width, data):
         if not self._pending and not self._ram_pending:
             return
+        continued = self._continue_status_read(address, width)
         before = self.machine.cpu.snapshot()
         self.restore()
         self._finish_crossing()
         if self.machine.cpu.snapshot() != before:
             self._fail('committed-byte restoration changed CPU state')
+        if continued:
+            return
         if self.machine.pending is None:
             self._retry = before
             self.machine.pending = ('nor_execute_retry', None)
