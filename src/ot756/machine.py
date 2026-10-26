@@ -173,6 +173,10 @@ class OT756Machine(CoreMachine):
             if poll_yield_boundary(self, address, width):
                 uc.emu_stop()
                 return
+        if 0x3C6D2 <= address < 0x3C778 or self.flash_execute._poll_witness.active:
+            if self.flash_execute._poll_witness.observe(self.flash_execute, address, width):
+                uc.emu_stop()
+                return
         if address in (0x16E5A,0x16E5C,0x16E5E):
             from .frame_clock import Source1PeriodicClock
             clock=self.board.frame_clock
@@ -543,3 +547,8 @@ class OT756Machine(CoreMachine):
                                  writes_supported=True, native_settings_verified=False,
                                  completed_operations=self.flash.completed_operations,
                                  pending=self.flash.pending, delta_written=self.flash.path.exists()))
+
+
+# Capture the original poll callback/dispatch classes after this class exists,
+# before any caller can customize an instance or construct a machine.
+from . import nor_poll_yield as _nor_poll_yield  # noqa: E402,F401

@@ -1,0 +1,142 @@
+# Original FT17 busy-cycle epoch yield
+
+The instruction-budget policy can finish an ordinary device epoch after a
+complete, unchanged cycle of the original copied FT17 NOR writer. It changes
+neither the NOR command/status protocol nor its existing virtual latencies.
+The legacy-yields opt-out executes the previous path.
+
+This is virtual scheduling policy, not a recovered CPU frequency or hardware
+watchdog implementation. The native code still writes RAM `5020=10000` and
+timer SERVICE `0600D01C=A814` before a yield is possible. Repeated stores at
+fixed guest time leave those values unchanged. Their actual instruction,
+service-write and MMIO diagnostic counts are smaller; no host code fills the
+counter or manufactures the omitted writes. These FT17 feeds are separate
+from the native Main task's periodic watchdog feed.
+
+## Binary and live ownership
+
+The original body is copied from raw `7FF844` to `3C418`, for `54C` bytes.
+The busy loop starts at `3C6D2`, reads its owned halfword status at R5, performs
+both watchdog stores, reads status again, then reads the pending IRQ halves
+`060028AC/A8`. Only its zero-pending branch at `3C776` returns to `3C6D2`.
+
+The admitted orbits contain36 instructions for program R6=1,34 for erase
+R6=0, and29 when the natural R4 data word is zero. Original writer setup
+branches R6=0 to its `FF/20/D0` erase sequence, and R6=1 to `40/data` program.
+R4 is a data word, not a ready mask. Ready80, suspended, error, command-phase
+and unknown paths retain ordinary execution.
+
+Admission requires the actual native100A worker: current TCB `1DFC`, stack
+base/R10 `0314DB38`, size `3E8`, bottom entry `03B6EFBD`, original TCB-pool
+metadata, and a bounded aligned64-byte writer frame. Both the original writable
+volume units0..53 and the two declared factory slots may qualify. The actual
+NorFlash pending operation must own R5, its matching kind/data and unlocked
+unit, with busy status0 and positive remaining time. This grants no additional
+write aperture or executable permission.
+
+The host witness records at most36 phase samples. Consecutive actual native
+instruction admissions must follow the complete original orbit in the current
+CPU call. A repeated phase must have identical current GPR/CPSR, writer-frame
+bytes, RAM5020, service values, IRQ state, pending operation and board time,
+with exactly one additional actual service write. The remaining instruction
+allowance must be a positive whole number of those cycles. Every phase can
+qualify; no branch, flag, return or completed-instruction count is synthesized.
+
+The complete live copied code and literal pool are checked afresh, with original
+firmware and ordinary RAM mapping ownership. IRQ arbitration runs first.
+Original core/device read/write methods and all preceding SERVICE-dispatch
+predicates must retain their original typed owners, accessors and module
+bindings. This includes unrelated predicates such as UART `handles`, which
+could otherwise acquire side effects. Board's inline mutable
+`WRITE_ONLY_PIN_SITES` table must also retain its complete typed outer/nested
+contents: an in-place SERVICE key would change dispatch without changing its
+object identity. Other reached predicate address constants are immutable;
+mutable tables behind different address branches are not consumed. Shared SIM
+and external-link producer fences remain in force.
+The IRQ-read path also pins its preceding `ui_leaf_type.handles` module; exact
+typed InterruptController dispatch then returns directly for A8/AC. Descriptor
+lists, regions, bounds and permission strings must have their exact primitive
+types before the proof compares extents or permissions, so a foreign string
+accessor cannot run during a proof.
+
+The witness belongs to the excluded host-only FlashExecute attachment. Every
+`run_cpu` entry and exit clears it, including preparation errors, retries and
+exceptions; an unexpected original PC or admission gap clears the sequence.
+Each resumed CPU call and restored archive must execute another real full
+cycle. No saved field, archive identity, clock, IRQ or timer policy is added.
+
+## Native comparison,27 October2026
+
+The same normal Q2320 checkpoint was continued for200 ordinary q16000 epochs
+in each version, without an invocation tick override or guest edits. Every
+epoch matched full CPU banks/CP15, execution-adapter counters, all44 saved
+blobs, mapped bytes, and the complete660-node represented device graph. Only
+actual work/requested allowances, instruction/MMIO histories, service-write
+diagnostics and the current actual SIM entry watermark were compared as named
+diagnostics. All pre-existing protocol stamps, timer programs, statuses,
+deadlines, IRQ evolution and NOR bytes stayed raw. No new timer creation-stamp
+normalization was needed in this interval.
+
+| Measure | Ordinary cycles | Whole-cycle yield |
+| --- | ---: | ---: |
+| Completed native instructions |2,545,064 |48,032 |
+| Actual SERVICE writes |69,763 |401 |
+| Positive board epochs |200 |200 |
+| Board ticks |6,400 |6,400 |
+| Guest time at32768 ticks/second |0.1953125s |0.1953125s |
+| Native IRQ entries |42 |42 |
+| Ordered host process time |79.875s |9.8125s |
+
+There were158 actual admitted yields. Host timings overlapped other functional
+work and include proof instrumentation; they are not an isolated cold-boot or
+Home-to-menu latency claim. The combined comparison wall time was192.807s,
+including both continuations and state captures.
+
+Ignored exact evidence under `clock-validation-20261027/`:
+
+- `nor-poll-native-equivalence-001/report.json`, SHA-256
+  `0c068e8bdb6fe3efa13557c5ff86a9ec0d74cae9876e5a417e655a0456db4a94`.
+- Source archive SHA-256
+  `b9cb39465ff9328ad1a5d5235a1f44d78558d097b1ffafa0d51be2661fd945a0`.
+- Final-source replay `nor-poll-final-source-equivalence-006/report.json`, SHA-256
+  `e83366aafe42ca366ed7722d0b051deadb95986034ac09b00588418f63fe8a80`.
+  It independently repeats all200 epochs, matching the accepted candidate's
+  full raw graph, CPU/adapter and all44 blobs, including its actual48,032
+  completions and service-write counts. Genuine replacement save/load also
+  matches. This final run takes9.688s wall/8.328125s process time under
+  overlapping functional work.
+
+The final replay pins `nor_poll_yield.py` to
+`44c6623db18b2f1eea605ae7815fa4d2b669aab2e2003c93e4db6dc2ce2babca`,
+`flash_execute.py` to
+`e875de35d593940e857fd165772ce65fed584789bb381b3bbba6b61ff2657e64`,
+and `machine.py` to
+`db163cd23dda244f8264e5007d2a225178fcb03056ba098d2a1ff837538f9fc6`.
+The external firmware remains SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+
+The first focused draft exposed a fixture that had not erased its external
+target; the next draft used an unnecessarily expensive archive per phase.
+Both are preserved as failed/interrupted checks. Subsequent test fixes declare
+the target through the real erase protocol, exercise all phases with original
+CPU instructions, and separately check ordinary epochs and archive joins.
+A later SERVICE-owner draft conservatively declined the original Timers
+classmethod binding; that diagnostic was stopped and preserved. Replay004
+passed the stock native comparison before review identified the in-place
+dispatch-table hole; its report remains preserved with SHA-256
+`f7f18a6d78c28b24d03e2e666c817429da4a8aa728066fe88167d1afa2aa1c07`.
+The typed contents guard, two after-real-cycle mutation negatives, primitive
+descriptor proof and original IRQ-read predicate checks precede final replay006
+above. Full regression and a fresh final-code lifecycle
+remain separate required gates.
+
+Focused checks pass156 cases across the new native-loop file and retained
+factory status-restoration, protected-NOR execution, image-owner and commit-owner
+files. The final34-case guard selection repeats28 of those cases and adds six:
+162 distinct checks total, with no failures or skips and external OT756 firmware
+configured. XML evidence is `nor-poll-retained-focused-008.xml` and
+`nor-poll-final-guards-focused-012.xml`. Intermediate boundary/dispatch checks
+remain preserved as009..011.
+The new native cases cover every phase of all four orbits in volume/factory
+contexts, genuine short budgets, save/load and ready exit, native IRQ arbitration,
+current-run reset, and post-real-cycle code/context/callback-owner corruption.

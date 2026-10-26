@@ -275,6 +275,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Guarded free-counter alarm and virtual source7 ACK contract](free-counter-alarm.md).
 - [NOR software family and durable primitive operations](storage-evidence.md).
 - [Original protected lower-NOR execution and bus coherence](flash-execute.md).
+- [Original FT17 whole busy-cycle epoch yield and exact native comparison](nor-busy-poll-yield.md).
 - [C000 lower-NOR worker, interworking and current permission boundary](lower-worker.md).
 - [Native3001 sequential lower initializers and v3 contract](lower-initializers.md).
 - [Native4002 entry/barrier wait and bounded v4 scope](worker4002.md).

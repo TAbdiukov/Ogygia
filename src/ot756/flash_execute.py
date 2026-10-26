@@ -170,6 +170,8 @@ class FlashExecute:
         self._crossing = []
         self._retry = None
         self._callback_depth = 0
+        from .nor_poll_yield import BusyPollWitness
+        self._poll_witness = BusyPollWitness()  # Excluded host-only, never archive authority.
         self._cpu_run = machine.cpu.run
         self._memory_read = machine.cpu.memory_read
         self._mapped_flash = machine.flash
@@ -499,17 +501,21 @@ class FlashExecute:
             self.machine.pending = None
 
     def run_cpu(self, count):
-        self.restore()
-        self._finish_crossing()
-        if self._retry is not None:
-            self.resume_retry()
+        self._poll_witness.clear()
         try:
-            return self._cpu_run(count)
-        finally:
+            self.restore()
+            self._finish_crossing()
+            if self._retry is not None:
+                self.resume_retry()
             try:
-                self.restore()
+                return self._cpu_run(count)
             finally:
-                self._finish_crossing()
+                try:
+                    self.restore()
+                finally:
+                    self._finish_crossing()
+        finally:
+            self._poll_witness.clear()
 
     def _finish_crossing(self):
         self._crossing = []
