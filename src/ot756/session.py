@@ -10,7 +10,7 @@ from .window import OT756Window
 def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
     """Create a native reset using imported data or the original NOR baseline."""
     from phoneemu.nvram import local_nvram_target
-    from .flash import BANK_SIZE, SECTOR_SIZE, SECTOR_COUNT
+    from .flash import BANK_SIZE, SECTOR_SIZE, WRITABLE_SECTORS
     from .profile import OT756Profile
     from .state import dispose
     local_nvram_target(machine, protected_inputs=protected_inputs)
@@ -24,19 +24,20 @@ def restart_with_nvram(machine, bundle=None, *, protected_inputs=()):
         sectors = {}
         if bundle is not None:
             data, baseline = bundle.data, replacement.flash._baseline
-            end = SECTOR_COUNT * SECTOR_SIZE
             if type(data) is not bytes or len(data) != BANK_SIZE:
                 raise ValueError('Imported NVRAM does not match the OT756 NOR size')
-            if data[end:] != baseline[end:]:
-                raise ValueError('Imported NVRAM changes protected OT756 firmware bytes')
-            for index in range(SECTOR_COUNT):
+            replacement.flash.validate_array_bytes(data)
+            for index in sorted(WRITABLE_SECTORS):
                 start = index * SECTOR_SIZE
                 sector = data[start:start + SECTOR_SIZE]
+                if not replacement.flash.valid_sector(index,sector):
+                    raise ValueError('Invalid imported OT756 NOR sector')
                 if sector != baseline[start:start + SECTOR_SIZE]:
                     sectors[index] = sector
         state = replacement.flash.snapshot()
         state['sectors'] = sectors
         replacement.flash.restore(state)
+        replacement.flash_execute.refresh_committed()
         target = local_nvram_target(machine, protected_inputs=protected_inputs)
         if bundle is None:
             if target is not None:

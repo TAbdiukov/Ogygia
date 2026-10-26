@@ -119,7 +119,7 @@ class NorPropertyService:
         # No scratch/frame/TCB/code/image reads for retired scalar validation.
 
     def _prove(self, value, library):
-        from .flash import NorFlash, SECTOR_COUNT
+        from .flash import NorFlash, UNLOCK_UNITS
         from .firmware import IMAGE_SHA256
         from .flash_execute import FlashExecute
         from .machine import COPY_RANGES
@@ -150,7 +150,7 @@ class NorPropertyService:
         if (type(flash) is not NorFlash or library.nor is not flash
                 or type(flash._baseline) is not bytes or flash.firmware_sha256!=IMAGE_SHA256
                 or type(flash.unlocked) is not set
-                or any(not integer(v,upper=SECTOR_COUNT-1) for v in flash.unlocked)
+                or any(type(v)is not int or v not in UNLOCK_UNITS for v in flash.unlocked)
                 or flash.phase_address is not None
                 or type(view) is not FlashExecute or view.machine is not machine
                 or view._mapped_flash is not flash or view._canonical is not flash._baseline):

@@ -9,9 +9,9 @@ from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from phoneemu.memory import MemoryRegion
 from .firmware import IMAGE_SHA256
-from .flash import BASE, BANK_SIZE, SECTOR_COUNT, VOLUME_END, NorFlash
+from .flash import BASE, BANK_SIZE, SECTOR_COUNT, VOLUME_END, NorFlash, WRITABLE_SECTORS, FACTORY_START, FACTORY_END, FACTORY_SECTOR
 
-POLICY = 'ot756-protected-nor-tail-interworking-idle-array-retry-v5'
+POLICY = 'ot756-protected-nor-tail-factory-array-retry-v6'
 # Binary-verified bodies/bridges retained as an evidence and observer catalog.
 # These intervals do not authorize fetch: the bounded canonical protected tail
 # follows original ARM/Thumb CPU state, like the separately mapped upper ROM.
@@ -149,7 +149,7 @@ PAGE_SIZE = 0x1000
 # A compatibility/evidence catalog, never a hook or per-instruction scan.
 PAGES = tuple(range(EXEC_BASE, EXEC_END, PAGE_SIZE))
 MODES = frozenset((0x10, 0x11, 0x12, 0x13, 0x17, 0x1B, 0x1F))
-SECTOR_INDICES = frozenset(range(SECTOR_COUNT))
+SECTOR_INDICES = WRITABLE_SECTORS
 
 
 class FlashExecute:
@@ -161,6 +161,7 @@ class FlashExecute:
         self._pending = []
         self._ram_pending = {}
         self._canonical = None
+        self._factory_bytes = None  # Validated immutable committed-sector object only.
         self._crossing = []
         self._retry = None
         self._callback_depth = 0
@@ -171,7 +172,9 @@ class FlashExecute:
         self._image()
         # Independently pinned rollback bytes survive rejected live-owner changes.
         self._canonical = machine.flash._baseline
-        self._rollback_array = machine.flash.protected_backing_bytes(EXEC_BASE, EXEC_SIZE)
+        self._rollback_array = bytearray(machine.flash.protected_backing_bytes(EXEC_BASE, EXEC_SIZE))
+        machine.flash._commit_owner = self
+        machine.flash._commit_observer = self._committed
         self._restore_gate = machine.cpu.native_hooks.pending_code_hook(machine.uc,
             lambda *args: machine.flash_execute._before_instruction(*args))
         self.hooks.append(self._restore_gate.hook)
@@ -238,6 +241,36 @@ class FlashExecute:
                     not all(map(is_, map(type, flash.sectors), repeat(int)))
                     or not flash.sectors.keys() <= SECTOR_INDICES)):
             self._fail('foreign execute view or protected sector delta')
+        factory=flash.sectors.get(FACTORY_SECTOR)
+        if factory is not self._factory_bytes:
+            if factory is not None and not flash.valid_sector(FACTORY_SECTOR,factory):
+                self._fail('committed factory delta changes protected bytes')
+            self._factory_bytes=factory
+        callback=flash._commit_observer
+        # During construction _image precedes attachment of this host observer.
+        if self._canonical is not None and (flash._commit_owner is not self
+                or getattr(callback,'__self__',None)is not self
+                or getattr(callback,'__func__',None)is not FlashExecute._committed):
+            self._fail('committed ARRAY projection owner changed')
+
+    def _committed(self,flash,address,width):
+        """Publish only actual completed factory bytes to the backed ARRAY view."""
+        if flash is not self._mapped_flash or flash is not self.machine.flash:
+            self._fail('foreign NOR commit observer owner')
+        self._image()
+        start,end=max(address,FACTORY_START),min(address+width,FACTORY_END)
+        if start>=end:return
+        data=flash.protected_backing_bytes(start,end-start)
+        self._rollback_array[start-EXEC_BASE:end-EXEC_BASE]=data
+        self.machine.memory.write_code(start,data)
+
+    def refresh_committed(self):
+        """Rebind a reset/import's committed factory data, without CPU work."""
+        self.assert_clean()
+        self._image()
+        data=self.flash.protected_backing_bytes(FACTORY_START,FACTORY_END-FACTORY_START)
+        self._rollback_array[FACTORY_START-EXEC_BASE:FACTORY_END-EXEC_BASE]=data
+        self.machine.memory.write_code(FACTORY_START,data)
 
     def _page_bytes(self, page):
         return self.flash.protected_backing_bytes(page,PAGE_SIZE)
@@ -441,6 +474,9 @@ class FlashExecute:
         if (len(regions) != 1 or regions[0].snapshot() != expected.snapshot()
                 or self.machine.read(EXEC_BASE, EXEC_SIZE) != self.flash.protected_backing_bytes(EXEC_BASE,EXEC_SIZE)):
             raise ValueError('OT756 protected NOR execute view bytes/mapping were modified')
+        # Only after validating every saved byte may host rollback storage join
+        # the restored committed generation. Never repair a malformed archive.
+        self.refresh_committed()
 
     def summary(self):
         return dict(policy=POLICY, exec_base=EXEC_BASE, exec_end=EXEC_END, exec_size=EXEC_SIZE,

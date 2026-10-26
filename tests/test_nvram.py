@@ -30,10 +30,13 @@ def machine_at(tmp_path, device='lg-w5200'):
         machine.flash.data = bytearray(machine.flash._baseline)
     elif device == 'alcatel-ot756':
         from ot756.profile import OT756Profile
-        from ot756.flash import BANK_SIZE
+        from ot756.flash import BANK_SIZE,NorFlash
+        from types import MethodType
         machine.profile = OT756Profile(virtual_full_battery=False)
         machine.flash._baseline = b'\xaa' * BANK_SIZE
         machine.flash.sectors = {}
+        machine.flash.valid_sector=MethodType(NorFlash.valid_sector,machine.flash)
+        machine.flash.validate_array_bytes=MethodType(NorFlash.validate_array_bytes,machine.flash)
     return machine
 
 
@@ -136,7 +139,7 @@ def test_ot756_protected_code_cannot_be_imported(tmp_path):
     path = tmp_path / 'portable.ppnv'
     nvram.export_nvram(machine, path)
     rewrite(path, payload=nvram._HEADER.pack(SECTOR_COUNT * SECTOR_SIZE, 1) + b'x')
-    with pytest.raises(ValueError, match='writable storage'):
+    with pytest.raises(ValueError, match='protected'):
         nvram.read_nvram(machine, path)
 
 

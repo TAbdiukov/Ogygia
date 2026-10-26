@@ -69,8 +69,9 @@ def test_legacy_snapshot_and_policy_identity_are_unchanged(controlled_library):
     assert {k for k in before if before[k]!=after[k]}=={'profile','frame_clock_policy'}
     assert after['profile']==dict(old,virtual_frame_timebase=COUNTER)
     assert after['frame_clock_policy']==frame_clock.COUNTER_POLICY
-    assert state.configuration_variants(m)==(state._before_bank2_configuration(after),
-                                            state._before_sound_configuration(after))
+    from ot756_factory_state_helpers import before_factory_variants
+    assert before_factory_variants(m)==(state._before_bank2_configuration(after),
+                                       state._before_sound_configuration(after))
     m.profile=replace(m.profile,virtual_frame_timebase=LEGACY)
     assert state.configuration(m)==before and state.configuration_variants(m)==variants
 

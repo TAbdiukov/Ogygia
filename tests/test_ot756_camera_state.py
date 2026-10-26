@@ -10,6 +10,7 @@ from test_ot756_external_link import link_machine,start,until,advance_epoch,RETU
 from test_ot756_camera import camera_machine,consume_camera_reply,preview_metadata,drain_native,PAYLOAD
 from test_ot756_external_link_state import capture,write_fixture
 from ot756_camera_state_helpers import legacy_camera_projection,before_camera_variants
+from ot756_factory_state_helpers import before_factory_variants
 
 
 @pytest.mark.parametrize('stage',('ready','pending23','event23','partial-read','consumed-frame','pending26',
@@ -51,9 +52,9 @@ def test_real_camera_wire_boundaries_restore_owned_protocol(camera_machine,tmp_p
 
 def test_previous_complete_identity_adopts_only_dormant_camera(link_machine,tmp_path):
     m=link_machine;path=tmp_path/'current.ppst';manifest,blobs=capture(m,path)
-    current=state.configuration(m);previous=dict(current);previous.pop('camera_policy')
-    assert state.configuration_variants(m)[-1]==previous
-    assert state.configuration_variants(m)[:-1]==before_camera_variants(m)
+    current=state.configuration(m);previous=state._before_factory_configuration(current);previous.pop('camera_policy')
+    assert before_factory_variants(m)[-1]==previous
+    assert before_factory_variants(m)[:-1]==before_camera_variants(m)
     legacy_camera_projection(m,manifest)
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     old=tmp_path/'pre-camera.ppst';write_fixture(old,manifest,blobs)
@@ -71,7 +72,7 @@ def test_camera_archive_does_not_hide_or_authorize_new_work(link_machine,tmp_pat
     m=link_machine;manifest,blobs=capture(m,tmp_path/'current.ppst')
     if changed=='current-omission':legacy_camera_projection(m,manifest)
     elif changed=='legacy-hidden':
-        previous=dict(state.configuration(m));previous.pop('camera_policy')
+        previous=state._before_factory_configuration(state.configuration(m));previous.pop('camera_policy')
         manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     else:
         nodes=manifest['graph']['nodes']
@@ -89,7 +90,7 @@ def test_camera_archive_does_not_hide_or_authorize_new_work(link_machine,tmp_pat
 def test_old_identity_without_camera_nodes_rejects_new_wire_provenance_before_mapping(
         link_machine,tmp_path,monkeypatch,activity):
     m=link_machine;manifest,blobs=capture(m,tmp_path/'current.ppst')
-    previous=dict(state.configuration(m));previous.pop('camera_policy')
+    previous=state._before_factory_configuration(state.configuration(m));previous.pop('camera_policy')
     legacy_camera_projection(m,manifest)
     manifest['identity']['configuration_sha256']=sha256(_json(previous)).hexdigest()
     nodes=manifest['graph']['nodes']

@@ -40,7 +40,7 @@ EXCLUDED = {'Timers': ('_machine',),
             'Keypad': ('_host_contacts',),
             'CardChannelConfig': ('_restore_c30c',),
             'OT756Machine': ('at_interfaces', '_last_cpu_before', 'flash_execute', '_frame_poll_run', '_legacy_dsp_restore', '_legacy_queued_ack_restore', '_legacy_battery_restore', '_legacy_window_restore', '_legacy_card_transport_restore'),
-            'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay')}
+            'NorFlash': ('path', 'read_only', '_baseline', '_compressed_sectors', '_factory_overlay', '_commit_observer', '_commit_owner')}
 # This is a device clock count, rather than the host captures excluded by the
 # shared archive field name. Keep the exception scoped to this component.
 INCLUDED = {'Source1PeriodicClock': ('frames',)}
@@ -261,7 +261,7 @@ _SOUND_PATH=[['attr','board'],['attr','sound']]
 
 
 def _before_sound_configuration(config):
-    result=dict(config);result.pop('sound_policy',None);result.pop('camera_policy',None)
+    result=_before_factory_configuration(config);result.pop('sound_policy',None);result.pop('camera_policy',None)
     return result
 
 
@@ -1186,6 +1186,83 @@ def _archive_ram(manifest,blobs,address,size):
     return candidates[0]
 
 
+_FACTORY_CURRENT_POLICIES={
+    'flash_policy':'ot756-status-volume-factory-slots-v2',
+    'flash_execute_policy':'ot756-protected-nor-tail-factory-array-retry-v6'}
+_FACTORY_PREVIOUS_POLICIES={
+    'flash_policy':'ot756-status-volume-v1',
+    'flash_execute_policy':'ot756-protected-nor-tail-interworking-idle-array-retry-v5'}
+
+
+def _before_factory_configuration(config):
+    """Retain every preceding complete identity without factory-write authority."""
+    result=dict(config)
+    if all(result.get(k)==v for k,v in _FACTORY_CURRENT_POLICIES.items()):
+        result.update(_FACTORY_PREVIOUS_POLICIES)
+    return result
+
+
+def _factory_saved_schema(machine,manifest,blobs,*,old):
+    """A historical identity may retain protected errors, never factory work."""
+    nodes=manifest['graph']['nodes']
+    host={'_commit_observer','_commit_owner'}
+    if any(host.intersection(n.get('attrs',{}))
+           or any(part in (['attr','_commit_observer'],['attr','_commit_owner'])
+                  for part in n.get('path',[]))for n in nodes):
+        raise ValueError('OT756 archive contains excluded NOR commit attachment')
+    if not old:return
+    from .flash import BASE,SECTOR_COUNT,FACTORY_START,FACTORY_END
+    rows=[n for n in nodes if n.get('cls')=='ot756.flash.NorFlash'
+          or n.get('path')==[['attr','flash']]]
+    if (len(rows)!=1 or rows[0].get('kind')!='object'
+            or rows[0].get('cls')!='ot756.flash.NorFlash'
+            or rows[0].get('path')!=[['attr','flash']]
+            or type(rows[0].get('attrs'))is not dict):
+        raise ValueError('Invalid historical OT756 NOR attachment')
+    attrs=rows[0]['attrs']
+    if set(attrs)!=set(vars(machine.flash))-set(EXCLUDED['NorFlash']):
+        raise ValueError('Invalid historical OT756 NOR fields')
+    def container(key,kind):
+        value=attrs.get(key)
+        if (type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid historical OT756 NOR storage reference')
+        node=nodes[value['ref']]
+        if (node.get('kind')!=kind or node.get('path')!=[['attr','flash'],['attr',key]]
+                or type(node.get('items'))is not list):
+            raise ValueError('Invalid historical OT756 NOR storage container')
+        return node['items']
+    sectors=container('sectors','dict');unlocked=container('unlocked','set')
+    if (len(sectors)>SECTOR_COUNT or len(unlocked)>SECTOR_COUNT
+            or any(type(row)is not list or len(row)!=2 or type(row[0])is not int
+                   or not 0<=row[0]<SECTOR_COUNT for row in sectors)
+            or any(type(unit)is not int or not 0<=unit<SECTOR_COUNT for unit in unlocked)):
+        raise ValueError('Old OT756 NOR identity contains factory activity')
+    if len({row[0]for row in sectors})!=len(sectors) or len(set(unlocked))!=len(unlocked):
+        raise ValueError('Invalid historical OT756 NOR storage keys')
+    pending=_battery_graph_value(nodes,attrs.get('pending'))
+    if pending is not None and (type(pending)is not dict
+            or set(pending)!={'kind','address','value','remaining','suspended'}
+            or type(pending.get('address'))is not int):
+        raise ValueError('Invalid historical OT756 NOR pending operation')
+    if ((pending is not None and FACTORY_START<=pending['address']<FACTORY_END)
+            or (attrs.get('phase')is not None and type(attrs.get('phase_address'))is int
+                and FACTORY_START<=attrs['phase_address']<FACTORY_END)):
+        raise ValueError('Old OT756 NOR identity contains factory activity')
+    # A current mutable ARRAY alias cannot be smuggled under an old identity
+    # with its committed sector map omitted. Battery projection is outside this
+    # interval, so both historical calibration policies share these bytes.
+    regions=[r for r in manifest.get('memory',[]) if type(r.get('base'))is int
+             and type(r.get('size'))is int
+             and r['base']<=FACTORY_START<FACTORY_END<=r['base']+r['size']]
+    if len(regions)!=1:raise ValueError('Missing historical OT756 factory ARRAY alias')
+    region=regions[0];data=blobs.get(region.get('blob'))
+    if (type(data)is not bytes or len(data)!=region['size']
+            or data[FACTORY_START-region['base']:FACTORY_END-region['base']]
+               !=machine.firmware.data[FACTORY_START-BASE:FACTORY_END-BASE]):
+        raise ValueError('Old OT756 NOR identity contains factory activity')
+
+
 def validate_archive(machine,manifest,blobs):
     """Validate new attachment and old calibration bytes before mapping/adoption."""
     from hashlib import sha256
@@ -1195,6 +1272,8 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _factory_saved_schema(machine,manifest,blobs,
+        old=matched.get('flash_policy')!=_FACTORY_CURRENT_POLICIES['flash_policy'])
     _camera_saved_schema(machine,manifest,old='camera_policy'not in matched)
     _sound_saved_schema(machine,manifest,blobs,old='sound_policy' not in matched)
     _uart_saved_schema(machine,manifest,old='uart_policy' not in matched)
@@ -1354,23 +1433,26 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Preserve the complete earlier catalog, then append the pre-sound core."""
+    """Preserve every historical identity, then append the pre-factory core."""
     from .time_grid import corrected
     current=configuration(machine)
+    previous_factory=_before_factory_configuration(current)
+    factory_variants=(previous_factory,) if previous_factory!=current else ()
+    current=previous_factory
     previous_camera=dict(current);previous_camera.pop('camera_policy',None)
     camera_variants=(previous_camera,) if previous_camera!=current else ()
     current=previous_camera
-    if getattr(machine.profile,'virtual_sound',True)is not True:return camera_variants
+    if getattr(machine.profile,'virtual_sound',True)is not True:return (*camera_variants,*factory_variants)
     previous_sound=_before_sound_configuration(current)
     previous_bank2=_before_bank2_configuration(current)
     if corrected(machine.profile):
         # Only the same corrected grid with a provably unused bank2 may adopt
         # this extension. No legacy1024 or earlier Source1 geometry identities.
-        return (previous_bank2,previous_sound,*camera_variants)
+        return (previous_bank2,previous_sound,*camera_variants,*factory_variants)
     current=previous_bank2
-    if current.get('uart_policy')!=_UART_POLICY:return ()
+    if current.get('uart_policy')!=_UART_POLICY:return factory_variants
     previous=_before_uart_configuration(current)
-    return (*_ui_leaf_type_configuration_variants(machine,previous),previous,current,previous_sound,*camera_variants)
+    return (*_ui_leaf_type_configuration_variants(machine,previous),previous,current,previous_sound,*camera_variants,*factory_variants)
 
 
 def _ui_leaf_type_configuration_variants(machine,current):

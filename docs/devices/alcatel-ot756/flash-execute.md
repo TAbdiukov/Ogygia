@@ -1,7 +1,17 @@
 # Original code in protected lower NOR
 
+The current policy is `ot756-protected-nor-tail-factory-array-retry-v6`.
+It retains original-instruction fetch guards and the contiguous view below,
+while reflecting actual committed data in the two bounded
+[factory policy slots](factory-policy-slots.md). Only those slots gain native
+program/erase permission; adjacent factory/code bytes remain original. Native
+status reads, write repair, positive tick completion and durable commits remain
+owned by NOR. Saved ARRAY bytes must match the committed projection before
+host rollback storage is reconstructed. The v5 evidence below remains its
+historical scope.
+
 `FlashExecute` supplies original protected lower-NOR bytes under exact image,
-instruction-state and live idle-ARRAY guards. The current virtual policy is
+instruction-state and live idle-ARRAY guards. The preceding virtual policy is
 `ot756-protected-nor-tail-interworking-idle-array-retry-v5`: one contiguous
 execute/command view at `[0x02EC0000,0x03000000)`, backed by original raw
 `[0x6C0000,0x800000)`. Its size is `0x140000` bytes(1.25MiB), equivalent to

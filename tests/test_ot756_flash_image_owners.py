@@ -94,6 +94,9 @@ def test_mutable_image_still_rehashes_each_call_and_rejects_changed_file_bytes(f
     view.machine=SimpleNamespace(firmware=image,flash=flash,flash_execute=view,
         context=lambda:'controlled mutable-image owner unit; no CPU')
     view.firmware=None;view._canonical=None;view._mapped_flash=flash
+    view._factory_bytes=None
+    flash._commit_observer=view._committed
+    flash._commit_owner=view
     real=module.sha256;calls=[]
     def count(data):calls.append(data);return real(data)
     monkeypatch.setattr(module,'sha256',count)

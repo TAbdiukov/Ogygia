@@ -94,6 +94,11 @@ pass. Physical camera-application initialization, successful file save and its
 full exit/reopen route remain separate acceptance requirements; no host camera
 is used.
 
+The native initializer also updates two persistent [factory policy slots](factory-policy-slots.md).
+Their bounded 32-KiB program/erase units are separate from the 54-sector user
+volume. Adjacent loader/code bytes remain protected; ordinary status, tick
+completion, durable storage and save-state validation govern both slots.
+
 [Custom MIDI playback](host-midi.md) uses `--headless --play-midi FILE` to play
 an external `.mid`/`.midi` and render `audio.wav`. Add `--mute` for capture only.
 This explicit host-engine mode does not boot the phone or open its storage.

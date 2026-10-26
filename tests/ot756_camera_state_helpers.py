@@ -3,8 +3,9 @@
 
 def before_camera_variants(machine):
     from ot756 import state
-    current=state.configuration(machine)
-    variants=state.configuration_variants(machine)
+    from ot756_factory_state_helpers import before_factory_variants
+    current=state._before_factory_configuration(state.configuration(machine))
+    variants=before_factory_variants(machine)
     if 'camera_policy'not in current:return variants
     previous=dict(current);previous.pop('camera_policy')
     assert variants[-1]==previous

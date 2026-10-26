@@ -1,8 +1,9 @@
 """Selected OT-756 status-register NOR software contract and durable deltas.
 
 The native volume descriptor authorizes 54 128-KiB sectors in the lower bank.
-Factory/code extents outside that volume are protected. No chip ID or CFI
-response is manufactured. Latencies and reset cancellation are virtual policy;
+Two separate 32-KiB factory policy slots are writable under their original
+unlock/program/erase protocol. All remaining factory/code extents are protected.
+No chip ID or CFI response is manufactured. Latencies and reset cancellation are virtual policy;
 neither status reads nor host time advance an operation.
 """
 import base64
@@ -20,7 +21,14 @@ from .firmware import validate_image
 BASE, BANK_SIZE = 0x02800000, 0x800000
 SECTOR_SIZE, SECTOR_COUNT = 0x20000, 54
 VOLUME_END = BASE + SECTOR_SIZE * SECTOR_COUNT
-POLICY = 'ot756-status-volume-v1'
+FACTORY_START, FACTORY_SLOT_SIZE, FACTORY_SLOTS = 0x02FE8000, 0x8000, 2
+FACTORY_END = FACTORY_START + FACTORY_SLOT_SIZE * FACTORY_SLOTS
+FACTORY_SECTOR = (FACTORY_START-BASE)//SECTOR_SIZE
+WRITABLE_SECTORS = frozenset(range(SECTOR_COUNT)) | {FACTORY_SECTOR}
+FACTORY_UNITS = frozenset(range(BANK_SIZE//SECTOR_SIZE, BANK_SIZE//SECTOR_SIZE+FACTORY_SLOTS))
+UNLOCK_UNITS = frozenset(range(SECTOR_COUNT)) | FACTORY_UNITS
+POLICY = 'ot756-status-volume-factory-slots-v2'
+PREVIOUS_POLICY = 'ot756-status-volume-v1'
 PROGRAM_TICKS, ERASE_TICKS = 3, 20
 
 
@@ -41,6 +49,8 @@ class NorFlash:
         self.read_only = read_only
         self.sectors = {}
         self._compressed_sectors = {}  # Host-only; excluded from state graphs.
+        self._commit_observer = None  # Fresh host ARRAY-view attachment, excluded from states.
+        self._commit_owner = None  # Pinned host attachment; never guest or archive authority.
         self.elapsed_ticks = 0
         self.completed_operations = 0
         self.reset()
@@ -73,12 +83,47 @@ class NorFlash:
         return bytes(projected)
 
     def protected_backing_bytes(self, address, size):
-        """Immutable protected ARRAY projection, independent of command/status mode."""
+        """Committed ARRAY projection, independent of command/status mode."""
         if (type(address) is not int or type(size) is not int or size<=0
                 or not VOLUME_END<=address<address+size<=BASE+BANK_SIZE):
             raise ValueError('OT756 protected ARRAY backing extent')
         offset=address-BASE
-        return self._project_array(address,self._baseline[offset:offset+size])
+        data=self._baseline[offset:offset+size]
+        factory=self.sectors.get(FACTORY_SECTOR)
+        if factory is not None:
+            if not self.valid_sector(FACTORY_SECTOR,factory):
+                raise ValueError('Invalid OT756 committed factory-slot backing')
+            start=max(address,FACTORY_START);end=min(address+size,FACTORY_END)
+            if start<end:
+                data=bytearray(data);within=FACTORY_SECTOR*SECTOR_SIZE
+                data[start-address:end-address]=factory[start-BASE-within:end-BASE-within]
+                data=bytes(data)
+        return self._project_array(address,data)
+
+    @staticmethod
+    def _unit(address):
+        if BASE<=address<VOLUME_END:
+            index=(address-BASE)//SECTOR_SIZE
+            return index,BASE+index*SECTOR_SIZE,SECTOR_SIZE
+        if FACTORY_START<=address<FACTORY_END:
+            slot=(address-FACTORY_START)//FACTORY_SLOT_SIZE
+            return BANK_SIZE//SECTOR_SIZE+slot,FACTORY_START+slot*FACTORY_SLOT_SIZE,FACTORY_SLOT_SIZE
+        return None
+
+    def valid_sector(self,index,data):
+        if (type(index)is not int or index not in WRITABLE_SECTORS
+                or type(data)is not bytes or len(data)!=SECTOR_SIZE):return False
+        if index==FACTORY_SECTOR:
+            offset=index*SECTOR_SIZE;first=FACTORY_START-BASE-offset;last=FACTORY_END-BASE-offset
+            return (data[:first]==self._baseline[offset:offset+first]
+                    and data[last:]==self._baseline[offset+last:offset+SECTOR_SIZE])
+        return True
+
+    def validate_array_bytes(self,data):
+        if (type(data)is not bytes or len(data)!=BANK_SIZE
+                or data[VOLUME_END-BASE:FACTORY_START-BASE]!=self._baseline[VOLUME_END-BASE:FACTORY_START-BASE]
+                or data[FACTORY_END-BASE:]!=self._baseline[FACTORY_END-BASE:]):
+            raise ValueError('OT756 storage changes protected factory/code bytes')
 
     def _array(self, address, width):
         offset = address - BASE
@@ -139,8 +184,8 @@ class NorFlash:
         self.mode, self.status_address = 'status', address
 
     def _begin(self, kind, address, value=None):
-        sector = (address - BASE) // SECTOR_SIZE
-        if address >= VOLUME_END or self.read_only or sector not in self.unlocked:
+        unit=self._unit(address)
+        if unit is None or self.read_only or unit[0] not in self.unlocked:
             self._error(kind, address)
             return
         if kind == 'program':
@@ -165,10 +210,11 @@ class NorFlash:
                 raise Trap('OT756 NOR unlock/erase requires its owned D0 confirmation')
             self.phase = self.phase_address = None
             if phase == 'unlock':
-                if address >= VOLUME_END or self.read_only:
+                unit=self._unit(address)
+                if unit is None or self.read_only:
                     self.status = 0x82
                 else:
-                    self.unlocked.add((address - BASE) // SECTOR_SIZE)
+                    self.unlocked.add(unit[0])
                     self.status = 0x80
                 self.mode, self.status_address = 'status', address
             else:
@@ -202,7 +248,8 @@ class NorFlash:
             self.status = 0x80
             self.mode, self.status_address = 'status', address
         elif value in (0x60, 0x20, 0x40):
-            alignment = 0x2000 if value == 0x60 else SECTOR_SIZE if value == 0x20 else 2
+            unit=self._unit(address)
+            alignment = 0x2000 if value == 0x60 else (unit[2] if unit else SECTOR_SIZE) if value == 0x20 else 2
             if address % alignment:
                 raise Trap(f'OT756 NOR command {value:#x} requires recovered alignment {alignment:#x}')
             self.phase = {0x60: 'unlock', 0x20: 'erase', 0x40: 'program'}[value]
@@ -210,9 +257,26 @@ class NorFlash:
         else:
             raise Trap(f'OT756 unsupported NOR command {value:#x} at {address:#x}; chip ID/CFI unavailable')
 
+    def _validate_commit_owner(self):
+        """Reject a detached/foreign projection before publishing durable bytes."""
+        owner, callback = self._commit_owner, self._commit_observer
+        if owner is None and callback is None:
+            return  # Standalone NorFlash has no backed execute ARRAY to update.
+        from .flash_execute import FlashExecute
+        if (type(owner) is not FlashExecute
+                or getattr(owner, '_mapped_flash', None) is not self
+                or getattr(getattr(owner, 'machine', None), 'flash', None) is not self
+                or getattr(getattr(owner, 'machine', None), 'flash_execute', None) is not owner
+                or getattr(callback, '__self__', None) is not owner
+                or getattr(callback, '__func__', None) is not FlashExecute._committed):
+            raise Trap('OT756 NOR committed ARRAY observer ownership changed')
+
     def advance(self, ticks):
         if type(ticks) is not int or ticks < 0:
             raise ValueError('OT756 NOR advance requires nonnegative integer ticks')
+        if (self.pending is not None and not self.pending['suspended']
+                and ticks >= self.pending['remaining']):
+            self._validate_commit_owner()
         self.elapsed_ticks += ticks
         if self.pending is None or self.pending['suspended']:
             return
@@ -221,13 +285,15 @@ class NorFlash:
         if operation['remaining']:
             return
         sector = (operation['address'] - BASE) // SECTOR_SIZE
+        data = bytearray(self.sectors.get(sector, self._baseline[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]))
         if operation['kind'] == 'erase':
-            data = bytes([0xFF]) * SECTOR_SIZE
+            _,start,size=self._unit(operation['address'])
+            offset=start-BASE-sector*SECTOR_SIZE
+            data[offset:offset+size]=bytes([0xFF])*size
         else:
-            data = bytearray(self.sectors.get(sector, self._baseline[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]))
             offset = (operation['address'] - BASE) % SECTOR_SIZE
             data[offset:offset + 2] = operation['value'].to_bytes(2, 'little')
-            data = bytes(data)
+        data=bytes(data)
         candidate = dict(self.sectors)
         baseline = self._baseline[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]
         if data == baseline:
@@ -240,6 +306,8 @@ class NorFlash:
         self.pending = None
         self.completed_operations += 1
         self.status = 0x80
+        if self._commit_observer is not None:
+            self._commit_observer(self,operation['address'],size if operation['kind']=='erase' else 2)
 
     def reset(self):
         """Virtual reset aborts unfinished work; committed sectors survive."""
@@ -253,8 +321,7 @@ class NorFlash:
         previous = self._compressed_sectors
         records = []
         for index, data in sorted(sectors.items()):
-            eligible = (type(index) is int and 0 <= index < SECTOR_COUNT
-                        and type(data) is bytes and len(data) == SECTOR_SIZE)
+            eligible = self.valid_sector(index,data)
             cached = previous.get(index) if eligible and type(previous) is dict else None
             if (type(cached) is tuple and len(cached) == 2
                     and cached[0] is data and type(cached[1]) is str):
@@ -264,9 +331,10 @@ class NorFlash:
             records.append(dict(index=index, zlib=encoded))
             if eligible and compressed is not None:
                 compressed[index] = (data, encoded)
-        return dict(format='ot756.nor-deltas', version=1, policy=POLICY,
+        return dict(format='ot756.nor-deltas', version=2, policy=POLICY,
                     firmware_sha256=self.firmware_sha256, base=BASE,
                     sector_size=SECTOR_SIZE, sector_count=SECTOR_COUNT,
+                    factory_slots=dict(base=FACTORY_START,size=FACTORY_SLOT_SIZE,count=FACTORY_SLOTS),
                     sectors=records)
 
     def _persist(self, sectors):
@@ -299,15 +367,21 @@ class NorFlash:
             raise ValueError('OT756 NOR delta file exceeds its bounded container size')
         document = json.loads(path.read_text(encoding='utf-8'))
         template = self._document({})
-        if (not isinstance(document, dict) or set(document) != set(template)
-                or any(document[key] != template[key] for key in template if key != 'sectors')
+        legacy=dict(template);legacy.pop('factory_slots');legacy.update(version=1,policy=PREVIOUS_POLICY)
+        old=(type(document)is dict and set(document)==set(legacy)
+             and all(document[k]==legacy[k] for k in legacy if k!='sectors'))
+        identity=legacy if old else template
+        if (not isinstance(document, dict) or (set(document) != set(template) and not old)
+                or any(document.get(key) != identity[key] for key in identity if key != 'sectors')
                 or type(document['version']) is not int
-                or not isinstance(document['sectors'], list) or len(document['sectors']) > SECTOR_COUNT):
+                or not isinstance(document['sectors'], list) or len(document['sectors']) > len(WRITABLE_SECTORS)):
             raise ValueError('Incompatible OT756 NOR delta identity or policy')
+        if not old and any(type(value)is not int for value in document['factory_slots'].values()):
+            raise ValueError('Invalid OT756 factory-slot geometry')
         sectors = {}
         for record in document['sectors']:
             if (not isinstance(record, dict) or set(record) != {'index', 'zlib'}
-                    or type(record['index']) is not int or not 0 <= record['index'] < SECTOR_COUNT
+                    or type(record['index']) is not int or record['index'] not in (range(SECTOR_COUNT) if old else WRITABLE_SECTORS)
                     or record['index'] in sectors or not isinstance(record['zlib'], str)):
                 raise ValueError('Invalid OT756 NOR delta sector')
             try:
@@ -318,6 +392,7 @@ class NorFlash:
                     raise ValueError('Invalid OT756 NOR delta extent')
             except (ValueError, zlib.error) as error:
                 raise ValueError('Invalid OT756 NOR delta compression') from error
+            if not self.valid_sector(record['index'],data):raise ValueError('Invalid OT756 protected delta bytes')
             sectors[record['index']] = data
         return sectors
 
@@ -350,15 +425,15 @@ class NorFlash:
                 or state['mode'] == 'status' and state['status_address'] is None):
             raise ValueError('OT756 NOR state lost transaction ownership')
         if state['phase'] is not None:
-            alignment = 0x2000 if state['phase'] == 'unlock' else SECTOR_SIZE if state['phase'] == 'erase' else 2
+            unit=self._unit(state['phase_address'])
+            alignment = 0x2000 if state['phase'] == 'unlock' else (unit[2] if unit else SECTOR_SIZE) if state['phase'] == 'erase' else 2
             if state['phase_address'] % alignment:
                 raise ValueError('OT756 NOR state violates recovered command alignment')
         if (not isinstance(state['sectors'], dict)
-                or any(type(index) is not int or not 0 <= index < SECTOR_COUNT
-                       or type(data) is not bytes or len(data) != SECTOR_SIZE
+                or any(not self.valid_sector(index,data)
                        for index, data in state['sectors'].items())
                 or not isinstance(state['unlocked'], list)
-                or any(type(index) is not int or not 0 <= index < SECTOR_COUNT for index in state['unlocked'])
+                or any(type(index) is not int or index not in UNLOCK_UNITS for index in state['unlocked'])
                 or len(set(state['unlocked'])) != len(state['unlocked'])):
             raise ValueError('Invalid OT756 NOR sector/lock state')
         pending = state['pending']
@@ -366,15 +441,15 @@ class NorFlash:
             if (not isinstance(pending, dict) or set(pending) != {'kind', 'address', 'value', 'remaining', 'suspended'}
                     or pending['kind'] not in ('program', 'erase') or state['phase'] is not None
                     or type(pending['address']) is not int or pending['address'] % 2
-                    or not BASE <= pending['address'] < VOLUME_END
+                    or self._unit(pending['address']) is None
                     or type(pending['remaining']) is not int or not 0 <= pending['remaining'] <=
                         (PROGRAM_TICKS if pending['kind'] == 'program' else ERASE_TICKS)
                     or type(pending['suspended']) is not bool
                     or pending['suspended'] and pending['kind'] != 'erase'
                     or state['status_address'] != pending['address']
                     or state['status'] != (0xC0 if pending['suspended'] else 0)
-                    or pending['kind'] == 'erase' and (pending['address'] - BASE) % SECTOR_SIZE
-                    or (pending['address'] - BASE) // SECTOR_SIZE not in state['unlocked']
+                    or pending['kind'] == 'erase' and pending['address']!=self._unit(pending['address'])[1]
+                    or self._unit(pending['address'])[0] not in state['unlocked']
                     or self.read_only):
                 raise ValueError('Invalid OT756 pending NOR operation')
             value = pending['value']

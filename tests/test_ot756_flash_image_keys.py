@@ -49,7 +49,10 @@ def cached_view(sectors):
                               context=lambda: 'controlled host-only key unit')
     view.machine = machine
     view._canonical = raw
+    view._factory_bytes = None
     view._mapped_flash = flash
+    flash._commit_observer = view._committed
+    flash._commit_owner = view
     view.firmware = (image, raw, raw, flash, raw, True)
     return view
 

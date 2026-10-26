@@ -319,6 +319,7 @@ class OT756Machine(CoreMachine):
             reset_flash = replacement.flash.snapshot()
             reset_flash['sectors'] = dict(self.flash.sectors)
             replacement.flash.restore(reset_flash)
+            replacement.flash_execute.refresh_committed()
             close_host(self)
             return replacement
         except BaseException:

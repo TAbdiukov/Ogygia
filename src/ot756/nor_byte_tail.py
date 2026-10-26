@@ -233,7 +233,7 @@ class NorByteTail:
         return selected if cursor+4 == end else None
 
     def _image_nor(self):
-        from .flash import BASE, BANK_SIZE, NorFlash
+        from .flash import BASE, BANK_SIZE, NorFlash, UNLOCK_UNITS
         from .flash_execute import FlashExecute
         machine = self.machine
         image, nor = getattr(machine, 'firmware', None), getattr(machine, 'flash', None)
@@ -264,7 +264,7 @@ class NorByteTail:
                     or nor.status_address & 1 or not BASE <= nor.status_address < BASE+BANK_SIZE)
                 or type(nor.completed_operations) is not int or nor.completed_operations < 0
                 or type(nor.unlocked) is not set
-                or any(type(index) is not int or not 0 <= index < 54 for index in nor.unlocked)):
+                or any(type(index) is not int or index not in UNLOCK_UNITS for index in nor.unlocked)):
             self._fail('requires owned idle ARRAY NOR, unchanged protection and no foreign bus lease')
         view = getattr(machine, 'flash_execute', None)
         if (type(view) is not FlashExecute or view.machine is not machine

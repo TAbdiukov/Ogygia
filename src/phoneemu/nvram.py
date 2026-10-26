@@ -131,14 +131,15 @@ def _storage(machine, config=None):
     if machine.model_id == 'alcatel-ot715':
         return bytes(flash.data), flash._baseline, flash.base, flash.size
     if machine.model_id == 'alcatel-ot756':
-        from ot756.flash import BASE, BANK_SIZE, SECTOR_SIZE, SECTOR_COUNT
+        from ot756.flash import BASE, BANK_SIZE, SECTOR_SIZE
         data = bytearray(flash._baseline)
         for index, sector in flash.sectors.items():
-            if (type(index) is not int or not 0 <= index < SECTOR_COUNT
-                    or type(sector) is not bytes or len(sector) != SECTOR_SIZE):
+            if not flash.valid_sector(index, sector):
                 raise ValueError('Invalid committed NVRAM sector')
             data[index * SECTOR_SIZE:(index + 1) * SECTOR_SIZE] = sector
-        return bytes(data), flash._baseline, BASE, BANK_SIZE
+        data=bytes(data)
+        flash.validate_array_bytes(data)
+        return data, flash._baseline, BASE, BANK_SIZE
     raise ValueError('This device has no portable NVRAM adapter')
 
 
@@ -256,12 +257,9 @@ def read_nvram(machine, path):
         else:
             if storage.get('encoding') != 'delta-runs':
                 raise ValueError('Unsupported NVRAM storage encoding')
+            data = _decode_deltas(payload, baseline, size)
             if machine.model_id == 'alcatel-ot756':
-                from ot756.flash import SECTOR_SIZE, SECTOR_COUNT
-                limit = SECTOR_SIZE * SECTOR_COUNT
-            else:
-                limit = size
-            data = _decode_deltas(payload, baseline, limit)
+                machine.flash.validate_array_bytes(data)
         return NvramBundle(machine.model_id, data, config)
     except (zipfile.BadZipFile, zipfile.LargeZipFile, KeyError, TypeError,
             UnicodeError, NotImplementedError, struct.error, RuntimeError,
