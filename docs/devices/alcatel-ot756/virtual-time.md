@@ -33,6 +33,54 @@ checks and one original reset-to-relocation check, with the supported external
 image configured and no skips. The new tests run short original reset work;
 they do not establish an Infrared timeout. Full regression remains deferred.
 
+## Candidate instruction-budget epochs, 26 October
+
+**Opt-in virtual policy:** `"virtual_epoch_policy": "instruction-budget"`
+continues native execution across internal imported-library and IRQ-admission
+yields until the requested work budget is consumed. Those internal host
+boundaries no longer each charge a full device epoch. The retained
+`"legacy-yields"` policy keeps the earlier behavior and remains the default
+while native boot validation is outstanding. This setting is independent of
+the relative `virtual_frame_timebase` grid.
+
+The allowance counts successful model instruction admissions and separately
+completed scoped BX instructions. It excludes rejected pre-instruction HLE
+and IRQ attempts. This deterministic work budget is not a physical cycle
+model or a replacement for the diagnostic completed-instruction meter.
+Requested backend allowance, instruction admissions, measured completed work,
+raw board ticks and host seconds retain their separate meanings. Imported
+memory operations remain model services with no invented instruction cost.
+
+Existing instructions still arbitrate IRQ eligibility before execution.
+Native vector delivery and all original interrupt instructions remain active.
+NOR restoration retries advance no device time; native work preceding a retry
+still consumes the work allowance. A genuine busy-status poll yield closes
+the epoch early so the existing delayed ACK can complete. Active SIM and
+external-link instruction fences retain their existing poll-yield exclusions.
+Every positive epoch uses the unchanged ordering of counters, frame and queued
+timers, processor completions, NOR, serial, power and SIM transport. This policy
+does not refill the native watchdog, skip a reset decision or supply a return.
+
+The explicit setting participates in save-state configuration identity. The
+legacy setting is omitted from profile snapshots to preserve existing archive
+hashes. Loading rejects mismatched epoch policies and never retimes an active
+legacy archive. Partial work epochs cannot be saved or entered recursively;
+ordinary completed boundaries retain no extra saved fields.
+
+Controlled checks execute an original imported-memory veneer and its native
+successor, actual IRQ-vector admission, the original busy poll with positive
+epoch ACK, NOR backing restoration/retry and ordinary save/load under both
+frame grids. These are controlled routine fixtures, not corrected-grid Home
+or fresh-boot acceptance. Native continuation and latency results must be
+recorded separately before default adoption.
+
+Focused `epoch-candidate-retained-003` passes **213/0 FAIL/0 SKIP** with the
+external OT-756 image configured, in230.72 seconds. This includes21 new policy
+checks plus retained run-clock, rational-grid, poll-yield, IRQ/controller/setup,
+instruction precheck and SIM transport coverage. Reports remain ignored under
+`artifacts/shared/ot756-port/`. The earlier68-case and affected21-case passes
+overlap this selection; they are not additional distinct coverage.
+
 ## Native237: relative clock mismatch and host speed
 
 **CONFIRMED — original instructions and native Home continuation:** the

@@ -27,10 +27,14 @@ class OT756Profile:
     virtual_full_battery: bool = True
     virtual_frame_timebase: str = 'legacy1024'
     virtual_sound: bool = True  # Best-effort processor/host synthesis; payloads remain authoritative.
+    virtual_epoch_policy: str = 'legacy-yields'
 
     def __post_init__(self):
         from .time_grid import corrected
         corrected(self)
+        if (type(self.virtual_epoch_policy) is not str
+                or self.virtual_epoch_policy not in ('legacy-yields', 'instruction-budget')):
+            raise ValueError('OT756 epoch policy requires legacy-yields or instruction-budget')
         if type(self.virtual_sound) is not bool:
             raise ValueError('OT756 virtual_sound must be an exact boolean')
         if type(self.virtual_full_battery) is not bool:
@@ -88,6 +92,8 @@ class OT756Profile:
             del result['virtual_frame_timebase']
         if self.virtual_sound:
             del result['virtual_sound']  # Keep historical profile hashes; state adds its own sound policy.
+        if self.virtual_epoch_policy == 'legacy-yields':
+            del result['virtual_epoch_policy']
         return result
 
 

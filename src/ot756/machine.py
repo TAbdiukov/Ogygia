@@ -339,6 +339,11 @@ class OT756Machine(CoreMachine):
         self.board.sound.service_host()  # Resume presentation only on normal execution, never state load.
         from .boot_progress import reporter
         progress = reporter(self)
+        if self.profile.virtual_epoch_policy == 'instruction-budget':
+            try:
+                return self._run_instruction_epochs(max_quanta, quantum, device_ticks, progress)
+            finally:
+                self._frame_poll_run = None
         for _ in range(max_quanta):
             self.pending = None
             self.requested_instructions += quantum
@@ -353,63 +358,115 @@ class OT756Machine(CoreMachine):
             if self.pending and self.pending[0] == 'nor_execute_retry':
                 self.flash_execute.resume_retry()
                 continue
-            self.quanta += 1
-            # Explicit virtual diagnostic time policy. No oscillator, completed
-            # instruction count or physical work ratio is inferred from this.
-            self.board.timers.advance(device_ticks)
-            self.board.free_counter_alarm.observe_epoch()
-            self.board.frame_clock.observe_epoch()
-            self.board.source1_sample.observe_epoch()
-            self.board.deadline_timer.observe_epoch()
-            self.board.queued_timer.observe_epoch()
-            self.board.dsp_mailbox.observe_epoch()
-            if self.profile.virtual_external_port:
-                self.board.external_link.observe_epoch()
-            self.board.sound.observe_epoch()
-            self.board.source0_timer.observe_epoch()
-            self.flash.advance(device_ticks)
-            self.board.serial.advance(device_ticks)
-            self.board.uart.advance(self.board.timers.elapsed_ticks,self.board.timers.epochs)
-            self.board.power.advance(device_ticks)
-            self.board.startup_sample.advance(device_ticks)
-            self.board.card_channel_transport.advance(
-                self.board.timers.elapsed_ticks,self.board.timers.epochs)
-            if progress is not None: progress.after_epoch()
+            self._advance_epoch(device_ticks, progress)
             if self.pending:
-                kind, value = self.pending
+                result = self._finish_run_pending()
+                if result is not None:
+                    return result
+        return 'budget_exhausted'
+
+    def _advance_epoch(self, device_ticks, progress):
+        """One positive device epoch, with the existing device ordering."""
+        self.quanta += 1
+        self.board.timers.advance(device_ticks)
+        self.board.free_counter_alarm.observe_epoch()
+        self.board.frame_clock.observe_epoch()
+        self.board.source1_sample.observe_epoch()
+        self.board.deadline_timer.observe_epoch()
+        self.board.queued_timer.observe_epoch()
+        self.board.dsp_mailbox.observe_epoch()
+        if self.profile.virtual_external_port:
+            self.board.external_link.observe_epoch()
+        self.board.sound.observe_epoch()
+        self.board.source0_timer.observe_epoch()
+        self.flash.advance(device_ticks)
+        self.board.serial.advance(device_ticks)
+        self.board.uart.advance(self.board.timers.elapsed_ticks,self.board.timers.epochs)
+        self.board.power.advance(device_ticks)
+        self.board.startup_sample.advance(device_ticks)
+        self.board.card_channel_transport.advance(
+            self.board.timers.elapsed_ticks,self.board.timers.epochs)
+        if progress is not None: progress.after_epoch()
+
+    def _finish_run_pending(self):
+        kind, value = self.pending
+        self.pending = None
+        if kind == 'rom_hle':
+            self.rom_library.apply(value)
+        elif kind == 'rom_gif':
+            self.gif_library.apply(value)
+        elif kind == 'debug_channel':
+            debug_channel.apply(self, value)
+        elif kind == 'nor_byte_tail':
+            self.nor_byte_tail.apply(value)
+        elif kind == 'nor_property':
+            self.nor_property.finish(value)
+        elif kind == 'remap':
+            self.remap()
+        elif kind == 'irq':
+            if not self.cpu.take_exception('irq'):
+                raise Trap('OT756 IRQ eligibility changed before exception entry')
+            self.irq_entries += 1
+            self.trace('irq', 'native_vector_entry', sources=self.board.interrupts.pending_irq,
+                       **self.context())
+        elif kind == 'stop':
+            if value == 'POWER_OFF':
+                from .sound import stop_host
+                stop_host(self)
+            return value
+        else:
+            self.halted = value
+            raise Trap(value)
+        return None
+
+    def _run_instruction_epochs(self, max_quanta, quantum, device_ticks, progress):
+        """Do not charge a whole clock epoch for an internal CPU hook yield.
+
+        The budget counts successful model instruction admissions, plus scoped
+        software-completed BX instructions which bypass the model callback.
+        It is a deterministic work allowance, not physical instruction cycles.
+        NOR mapping retries retain their no-epoch behavior. A real busy-poll
+        yield or diagnostic stop still closes an epoch, so devices can complete.
+        """
+        for _ in range(max_quanta):
+            used = 0
+            while used < quantum:
                 self.pending = None
-                if kind == 'rom_hle':
-                    self.rom_library.apply(value)
+                remaining = quantum-used
+                before = self.instruction_entries
+                before_bx = self.cpu.thumb_bx_pc_branches
+                self.requested_instructions += remaining
+                self._frame_poll_run = (remaining, before)
+                try:
+                    self.cpu.run(remaining)
+                except (UcError, Trap) as error:
+                    self.halted = f'OT756 CPU stop: {error}; pending={self.pending}; {self.context()}'
+                    raise Trap(self.halted) from error
+                work = self.instruction_entries-before+self.cpu.thumb_bx_pc_branches-before_bx
+                if not 0 <= work <= remaining:
+                    raise Trap('OT756 instruction epoch work allowance changed')
+                used += work
+                if self.pending and self.pending[0] == 'nor_execute_retry':
+                    self.flash_execute.resume_retry()
                     continue
-                if kind == 'rom_gif':
-                    self.gif_library.apply(value)
-                    continue
-                if kind == 'debug_channel':
-                    debug_channel.apply(self, value)
-                    continue
-                if kind == 'nor_byte_tail':
-                    self.nor_byte_tail.apply(value)
-                    continue
-                if kind == 'nor_property':
-                    self.nor_property.finish(value)
-                    continue
-                if kind == 'remap':
-                    self.remap()
-                    continue
-                if kind == 'irq':
-                    if not self.cpu.take_exception('irq'):
-                        raise Trap('OT756 IRQ eligibility changed before exception entry')
-                    self.irq_entries += 1
-                    self.trace('irq', 'native_vector_entry', sources=self.board.interrupts.pending_irq,
-                               **self.context())
-                    continue
-                if kind == 'stop':
-                    if value == 'POWER_OFF':
-                        from .sound import stop_host
-                        stop_host(self)
-                    return value
-                self.halted = value
-                raise Trap(value)
+                if self.pending is None:
+                    # Software exception/alignment completion is an internal
+                    # CPU boundary. Ordinary poll/observer yields need time.
+                    if (used < quantum and self.cpu.last_stop_reason in
+                            ('exception_entry', 'arm7_unaligned_ldr', 'scoped_unaligned_ldrh',
+                             'scoped_thumb_bx_pc')):
+                        continue
+                    break
+                if self.pending[0] == 'stop':
+                    break
+                result = self._finish_run_pending()
+                if result is not None:
+                    raise Trap('OT756 internal epoch yielded a terminal result')
+            self._advance_epoch(device_ticks, progress)
+            if self.pending:
+                result = self._finish_run_pending()
+                if result is not None:
+                    return result
         return 'budget_exhausted'
 
     def summary(self):
