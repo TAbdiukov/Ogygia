@@ -33,6 +33,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.source0_timer.Source0TimerIRQ',
            'ot756.frame_power.Source1PowerCommand',
            'ot756.source1_sample.Source1Sample',
+           'ot756.source0_sample.Source0Sample',
            'ot756.serial_rx_error.ReceiveError','ot756.platform_services.E2Initialization',
            'ot756.platform_services.StartupSample')
 EXCLUDED = {'Timers': ('_machine',),
@@ -91,6 +92,7 @@ def configuration(machine):
     from .source0_timer import POLICY as SOURCE0_TIMER_POLICY
     from .frame_power import POLICY as FRAME_POWER_POLICY
     from .source1_sample import POLICY as SOURCE1_SAMPLE_POLICY
+    from .source0_sample import POLICY as SOURCE0_SAMPLE_POLICY
     from .flash_execute import POLICY as FLASH_EXECUTE_POLICY
     from .runtime_overlay import POLICY as RUNTIME_OVERLAY_POLICY
     from .platform_services import E2_POLICY,SAMPLE_POLICY
@@ -126,6 +128,7 @@ def configuration(machine):
                 source0_timer_policy=SOURCE0_TIMER_POLICY,
                 frame_power_policy=FRAME_POWER_POLICY,
                 source1_sample_policy=SOURCE1_SAMPLE_POLICY,
+                source0_sample_policy=SOURCE0_SAMPLE_POLICY,
                 flash_execute_policy=FLASH_EXECUTE_POLICY,
                 runtime_overlay_policy=RUNTIME_OVERLAY_POLICY,
                 e2_init_policy=E2_POLICY,startup_sample_policy=SAMPLE_POLICY)
@@ -147,6 +150,7 @@ def before_save(machine):
     from .text_input import before_save as typing_before_save
     typing_before_save(machine)
     _sound_live_state(machine,payloads=True)
+    _source0_sample_live_state(machine)
     _uart_live_state(machine)
     _bank_timer_live_state(machine)
     if getattr(machine, '_legacy_card_transport_restore', False) is not False:
@@ -191,6 +195,129 @@ def construct(machine):
                         audio_config=host_settings(machine),
                         sparse_code_hooks=machine.cpu.native_hooks.sparse_code is not None)
 
+
+
+_SOURCE0_SAMPLE_CLASS='ot756.source0_sample.Source0Sample'
+_SOURCE0_SAMPLE_PATH=[['attr','board'],['attr','source0_sample']]
+
+
+def _before_source0_sample_configuration(config):
+    result=dict(config);result.pop('source0_sample_policy',None)
+    return result
+
+
+def _source0_sample_live_state(machine,*,pristine=False):
+    from .source0_sample import Source0Sample,FIELDS
+    sample=getattr(machine.board,'source0_sample',None)
+    if type(sample)is not Source0Sample or sample.machine is not machine or set(vars(sample))!=FIELDS:
+        raise ValueError('Invalid OT756 Source0 sample owner or fields')
+    if pristine and (sample.phase!='idle' or sample.last_ticks!=0 or sample.last_epoch!=0
+            or sample.owner is not None or sample.pending is not None or sample.receipt is not None
+            or sample.observed is not False or type(sample.calls)is not int or sample.calls!=0
+            or type(sample.history)is not deque or sample.history.maxlen!=32 or sample.history):
+        raise ValueError('Old Source0 sample adoption requires a pristine dormant constructor')
+    sample.validate_state()
+    return sample
+
+
+def _source0_sample_saved_schema(machine,manifest,blobs,*,old):
+    """Validate this dedicated graph before memory preparation or hydration."""
+    from types import SimpleNamespace
+    from phoneemu.errors import Trap
+    from .source0_sample import Source0Sample,FIELDS,SP,LR,START
+    graph=manifest.get('graph')
+    if (type(graph)is not dict or set(graph)!={'root','nodes'} or type(graph['nodes'])is not list
+            or any(type(n)is not dict for n in graph['nodes'])):
+        raise ValueError('Invalid OT756 Source0 sample graph')
+    nodes=graph['nodes'];counts=_encoded_reference_counts(nodes);seen=set()
+    def ref(value):
+        if (type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 Source0 sample reference')
+        return value['ref']
+    def obj(value,cls,path):
+        index=ref(value);node=nodes[index]
+        if (set(node)!={'kind','cls','path','attrs'} or node['kind']!='object'
+                or node['cls']!=cls or node['path']!=path or type(node['attrs'])is not dict
+                or sum(n.get('cls')==cls for n in nodes)!=1 or sum(n.get('path')==path for n in nodes)!=1):
+            raise ValueError('Foreign or duplicate OT756 Source0 sample owner')
+        return index,node['attrs']
+    root,m=obj(graph['root'],'ot756.machine.OT756Machine',[])
+    _,board=obj(m.get('board'),'ot756.board.Board',[['attr','board']])
+    if ref(board.get('machine'))!=root:raise ValueError('Foreign OT756 Source0 sample Board')
+    _,timer=obj(board.get('timers'),'ot756.timers.Timers',[['attr','board'],['attr','timers']])
+    ticks,epoch,entries=timer.get('elapsed_ticks'),timer.get('epochs'),m.get('instruction_entries')
+    if (type(ticks)is not int or ticks<0 or type(epoch)is not int or not 0<=epoch<=ticks
+            or type(entries)is not int or entries<0):
+        raise ValueError('Invalid OT756 Source0 sample clock/work origin')
+    owned={i for i,n in enumerate(nodes)if n.get('cls')==_SOURCE0_SAMPLE_CLASS
+        or type(n.get('path'))is list and n['path'][:len(_SOURCE0_SAMPLE_PATH)]==_SOURCE0_SAMPLE_PATH}
+    if old:
+        if 'source0_sample'in board or owned:
+            raise ValueError('Old OT756 identity contains hidden Source0 sample work')
+        cpu=manifest.get('cpu',{});banks=cpu.get('banks');svc=None if type(banks)is not dict else banks.get('19')
+        registers=None if type(svc)is not dict else svc.get('registers')
+        if (type(registers)is not list or len(registers)!=7
+                or any(type(v)is not int for v in registers)
+                or type(cpu.get('pc'))is not int or type(cpu.get('cpsr'))is not int):
+            raise ValueError('Invalid archived OT756 Source0 sample CPU banks')
+        _,clock=obj(board.get('frame_clock'),'ot756.frame_clock.Source1PeriodicClock',
+                    [['attr','board'],['attr','frame_clock']])
+        _,source1=obj(board.get('source1_sample'),'ot756.source1_sample.Source1Sample',
+                      [['attr','board'],['attr','source1_sample']])
+        _,source0=obj(board.get('source0_timer'),'ot756.source0_timer.Source0TimerIRQ',
+                      [['attr','board'],['attr','source0_timer']])
+        inputs=(_battery_graph_value(nodes,source0.get('inputs'))
+                if source0.get('kind')=='mailbox-tx'and source0.get('phase')=='ack-ready'else None)
+        cleanup_source=(clock.get('handler')is None and source1.get('owner')is None
+            and source1.get('pending')is None and source1.get('phase')=='idle'
+            and source0.get('handler')is not None and source0.get('event')is not None
+            and type(inputs)is dict and inputs.get('body_done')is True
+            and type(inputs.get('header'))is int and inputs['header']==3 and inputs.get('last30')is False)
+        if (cleanup_source and cpu['cpsr']&0x3F==0x33 and registers[5]==SP and registers[6]==LR
+                and START<cpu['pc']<START+0x28):
+            raise ValueError('Old OT756 identity hides a post-request Source0 sample window')
+        _source0_sample_live_state(machine,pristine=True)
+        return ticks,epoch
+    index,attrs=obj(board.get('source0_sample'),_SOURCE0_SAMPLE_CLASS,_SOURCE0_SAMPLE_PATH)
+    if counts[index]!=1 or set(attrs)!=FIELDS or ref(attrs.get('machine'))!=root:
+        raise ValueError('Current OT756 Source0 sample fields must be explicit and dedicated')
+    seen.add(index)
+    def decode(value,path,depth=0):
+        if depth>12:raise ValueError('OT756 Source0 sample container nesting exceeds its bound')
+        if value is None or type(value)in(bool,int,str):return value
+        if type(value)is dict and set(value)=={'blob','mutable'}:
+            name=value['blob']
+            if (type(name)is not str or type(value['mutable'])is not bool or value['mutable']
+                    or type(blobs.get(name))is not bytes or len(blobs[name])>0x400):
+                raise ValueError('Invalid OT756 Source0 sample immutable frame blob')
+            return blobs[name]
+        target=ref(value);node=nodes[target];kind=node.get('kind')
+        expected={'kind','path','items','maxlen'}if kind=='deque'else{'kind','path','items'}
+        if (target in seen or counts[target]!=1 or len(seen)>256 or set(node)!=expected
+                or node.get('path')!=path or kind not in('dict','list','tuple','deque')
+                or type(node.get('items'))is not list or len(node['items'])>32
+                or kind=='deque'and(type(node['maxlen'])is not int or node['maxlen']!=32)):
+            raise ValueError('Aliased, unbounded or foreign OT756 Source0 sample storage')
+        seen.add(target)
+        if kind=='dict':
+            result={}
+            for pair in node['items']:
+                if(type(pair)is not list or len(pair)!=2 or type(pair[0])not in(str,int)
+                        or pair[0]in result):raise ValueError('Invalid OT756 Source0 sample dictionary key')
+                key,item=pair;result[key]=decode(item,path+[['key',key]],depth+1)
+            return result
+        result=[decode(item,path+[['index',i]],depth+1)for i,item in enumerate(node['items'])]
+        return deque(result,maxlen=32)if kind=='deque'else tuple(result)if kind=='tuple'else result
+    values={k:decode(v,_SOURCE0_SAMPLE_PATH+[['attr',k]])for k,v in attrs.items()if k!='machine'}
+    if seen!=owned:raise ValueError('Unattached hidden OT756 Source0 sample graph data')
+    temporary=Source0Sample(SimpleNamespace(instruction_entries=entries,context=machine.context))
+    vars(temporary).update(values)
+    try:temporary._structure()
+    except Trap as error:raise ValueError(str(error))from error
+    if temporary.last_ticks>ticks or temporary.last_epoch>epoch:
+        raise ValueError('OT756 Source0 sample clock exceeds its saved Board')
+    return ticks,epoch
 
 
 _CAMERA_CLASS='ot756.camera.VirtualCamera'
@@ -1202,7 +1329,7 @@ _QUEUED_LATCH_PATH=[['attr','board'],['attr','queued_timer']]
 
 def _before_queued_latch_configuration(config):
     """Project only the complete preceding queued-counter schema."""
-    result=dict(config)
+    result=_before_source0_sample_configuration(config)
     if result.get('queued_timer_policy')==_QUEUED_LATCH_CURRENT_POLICY:
         result['queued_timer_policy']=_QUEUED_LATCH_PREVIOUS_POLICY
     return result
@@ -1286,6 +1413,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _source0_sample_saved_schema(machine,manifest,blobs,old='source0_sample_policy'not in matched)
     _queued_latch_saved_schema(machine,manifest,
         old=matched.get('queued_timer_policy')!=_QUEUED_LATCH_CURRENT_POLICY)
     _factory_saved_schema(machine,manifest,blobs,
@@ -1450,11 +1578,13 @@ _PRE_GENERAL_POLICIES = {
 
 
 def configuration_variants(machine):
-    """Keep every prior identity in order, then append the pre-latch core."""
+    """Keep every preceding catalog byte-for-byte, then its complete core."""
     current=configuration(machine)
-    previous=_before_queued_latch_configuration(current)
+    before_sample=_before_source0_sample_configuration(current)
+    previous=_before_queued_latch_configuration(before_sample)
     variants=_before_queued_latch_variants(machine,previous)
-    return (*variants,previous) if previous!=current else variants
+    retained=(*variants,previous)if previous!=before_sample else variants
+    return (*retained,before_sample)if before_sample!=current else retained
 
 
 def _before_queued_latch_variants(machine,current):
@@ -2702,7 +2832,8 @@ def _mailbox_prepare_schema(machine,manifest):
     _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched,
                        old_four=old_four, external_link_fields=link_fields,
                        uart='uart_policy' in matched, sound='sound_policy' in matched,
-                       card_transport=matched.get('card_channel_transport_policy')==_SIM_POLICIES['card_channel_transport_policy'])
+                       card_transport=matched.get('card_channel_transport_policy')==_SIM_POLICIES['card_channel_transport_policy'],
+                       source0_sample='source0_sample_policy'in matched)
     if pre_queued_ack:machine._legacy_queued_ack_restore=True
     if old_counter_event:machine._legacy_queued_latch_restore=True
     if pre_transport:machine._legacy_dsp_restore=True
@@ -2728,7 +2859,7 @@ _CARD_OLD_BOARD_FIELDS = frozenset(('machine', 'configuration', 'requested_clock
     'e2_init', 'startup_sample', 'source1_sample'))
 
 
-def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None, card_transport=False, uart=False,sound=False):
+def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields=None, card_transport=False, uart=False,sound=False,source0_sample=False):
     from .aux_serial_config import AuxSerialConfig, OPERATIONS, PRIMARY_SP, OUTER_SP
     graph = manifest.get('graph')
     if (type(graph) is not dict or set(graph) != {'root', 'nodes'}
@@ -2772,6 +2903,7 @@ def _card_saved_schema(manifest, *, legacy, old_four=False, external_link_fields
     if card_transport:expected=expected|{'card_channel_transport'}
     if uart:expected=expected|{'uart'}
     if sound:expected=expected|{'sound'}
+    if source0_sample:expected=expected|{'source0_sample'}
     link_cls = 'ot756.external_link.ExternalLink'
     link_path = [['attr', 'board'], ['attr', 'external_link']]
     if external_link_fields is not None:
@@ -2854,6 +2986,10 @@ def prepare_memory(machine, manifest):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 UART component configuration')
+    if 'source0_sample_policy'not in matched:
+        ticks,epoch=_source0_sample_saved_schema(machine,manifest,{},old=True)
+        sample=machine.board.source0_sample
+        sample.last_ticks,sample.last_epoch=ticks,epoch
     if 'sound_policy' not in matched:
         ticks,epoch=_sound_saved_schema(machine,manifest,{},old=True)
         machine.board.sound.adopt_empty_origin(ticks,epoch)
@@ -3084,6 +3220,7 @@ def after_load(machine):
             or machine.board.source1_sample.machine is not machine):
         raise ValueError('OT756 source1 sample ownership mismatch')
     machine.board.source1_sample.validate_state()
+    _source0_sample_live_state(machine)
     machine.board.log_timestamp.validate_state()
     machine.board.error_log_timestamp.validate_state()
     from .window_config import WindowConfig

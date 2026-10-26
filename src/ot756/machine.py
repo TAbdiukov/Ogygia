@@ -396,6 +396,7 @@ class OT756Machine(CoreMachine):
             self.board.external_link.observe_epoch()
         self.board.sound.observe_epoch()
         self.board.source0_timer.observe_epoch()
+        self.board.source0_sample.observe_epoch()
         self.flash.advance(device_ticks)
         self.board.serial.advance(device_ticks)
         self.board.uart.advance(self.board.timers.elapsed_ticks,self.board.timers.epochs)
@@ -541,6 +542,7 @@ class OT756Machine(CoreMachine):
                     flash_execute=self.flash_execute.summary(),
                     e2_init=self.board.e2_init.summary(),startup_sample=self.board.startup_sample.summary(),
                     source1_sample=self.board.source1_sample.summary(),
+                    source0_sample=self.board.source0_sample.summary(),
                     pwm=self.board.pwm.summary(), sound=self.board.sound.summary(), board_policy=BOARD_POLICY,
                     lcd=self.board.lcd.summary(),
                     storage=dict(path=str(self.flash.path), read_only=self.flash.read_only,

@@ -59,6 +59,10 @@ def prepare(m,kind,*,h=ACTUAL_H,depth=2):
         # The inactive sample observes the same existing epoch before request.
         # This creates no ready input, conversion or instruction retirement.
         m.board.source1_sample.observe_epoch()
+    # Canonical sample-entry staging can overlap a different declared nested
+    # ARM frame before translation. Preserve that prerequisite during fixture
+    # setup; no helper instruction executes until the translated inputs exist.
+    irq_frame=m.read(h,0x44) if kind=='sample' else None
     if kind=='snapshot':
         m.write(snapshot.FLAG,b'\2\0');snapshot.enter_original_helper(m)
     elif kind=='power':power.enter_original(m)
@@ -77,6 +81,7 @@ def prepare(m,kind,*,h=ACTUAL_H,depth=2):
     # Translate only declared helper-entry stack inputs. Original PUSHes still
     # construct every inner frame, and captured native IRQ bytes are untouched.
     translate_entry(m,kind,h)
+    if irq_frame is not None:m.write(h,irq_frame)
     return m
 
 

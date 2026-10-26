@@ -28,7 +28,7 @@ def advance(m):
     m.board.timers.advance(1)
     for component in (m.board.free_counter_alarm,m.board.frame_clock,
             m.board.queued_timer,m.board.deadline_timer,m.board.dsp_mailbox,
-            m.board.source0_timer):
+            m.board.sound,m.board.source0_timer,m.board.source0_sample):
         component.observe_epoch()
     m.board.card_channel_transport.advance(
         m.board.timers.elapsed_ticks,m.board.timers.epochs)

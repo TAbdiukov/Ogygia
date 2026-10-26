@@ -3,9 +3,10 @@
 
 def before_queued_latch_variants(machine):
     from ot756 import state
-    current=state.configuration(machine)
+    from ot756_source0_sample_state_helpers import before_source0_sample_variants
+    current=state._before_source0_sample_configuration(state.configuration(machine))
     previous=state._before_queued_latch_configuration(current)
-    variants=state.configuration_variants(machine)
+    variants=before_source0_sample_variants(machine)
     if previous==current:return variants
     assert variants[-1]==previous
     assert all(c.get('queued_timer_policy')!=state._QUEUED_LATCH_CURRENT_POLICY for c in variants)
@@ -15,6 +16,8 @@ def before_queued_latch_variants(machine):
 def legacy_queued_latch_projection(machine,manifest):
     """Drop only the redundant copy of an old-representable due/active pair."""
     from ot756 import state
+    from ot756_source0_sample_state_helpers import legacy_source0_sample_projection
+    legacy_source0_sample_projection(machine,manifest)
     queued=machine.board.queued_timer
     assert queued.counter_event==state._legacy_queued_latch_value(vars(queued))
     graph=manifest['graph'];nodes=graph['nodes']

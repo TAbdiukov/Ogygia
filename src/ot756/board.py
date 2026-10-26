@@ -30,6 +30,7 @@ from .queued_timer import QueuedTimerCounter
 from .source0_timer import Source0TimerIRQ, SOURCE as QUEUED_SOURCE, OWNER as QUEUED_OWNER
 from .frame_power import Source1PowerCommand
 from .source1_sample import Source1Sample
+from .source0_sample import Source0Sample
 from .interrupts import InterruptController
 from .keypad import Keypad
 from .lcd import LCDController
@@ -137,6 +138,7 @@ class Board:
         self.e2_init = E2Initialization(machine)
         self.startup_sample = StartupSample(machine)
         self.source1_sample = Source1Sample(machine)
+        self.source0_sample = Source0Sample(machine)
 
     def _record(self, operation, address, width, value=None):
         record = dict(operation=operation, address=address, width=width,
@@ -146,6 +148,8 @@ class Board:
 
     def validate_state(self):
         """Saved data cannot authorize new registers or break the next access."""
+        if type(self.source0_sample) is not Source0Sample or self.source0_sample.machine is not self.machine:
+            raise ValueError('Invalid OT756 Source0 cleanup sample ownership')
         if type(self.sound) is not SoundChip or self.sound.machine is not self.machine:
             raise ValueError('Invalid OT756 sound ownership')
         self.sound.validate_state()
@@ -282,6 +286,8 @@ class Board:
             return self.e2_init.read(address,width)
         if self.source1_sample.owns_site(address):
             return self.source1_sample.read(address,width)
+        if self.source0_sample.owns_site(address):
+            return self.source0_sample.read(address,width)
         if self.startup_sample.owns_site(address):
             return self.startup_sample.read(address,width)
         if self.lcd.handles(address):
@@ -397,6 +403,8 @@ class Board:
             return self.e2_init.write(address,width,value)
         if self.source1_sample.owns_site(address):
             return self.source1_sample.write(address,width,value)
+        if self.source0_sample.owns_site(address):
+            return self.source0_sample.write(address,width,value)
         if self.startup_sample.owns_site(address):
             return self.startup_sample.write(address,width,value)
         if self.lcd.handles(address):

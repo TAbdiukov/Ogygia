@@ -20,6 +20,7 @@ from test_ot756_queued_due_reload import reloading
 from test_ot756_queued_timer_active import RETURN
 from test_ot756_flash_execute import until
 from ot756_queued_latch_state_helpers import legacy_queued_latch_projection
+from ot756_source0_sample_state_helpers import before_source0_sample_variants
 
 EXPECTED = {'0,0,0,0': {'count': 1, 'digest': '74fdf5a8cf4053fdb5c3b6004f60fd6bfc0303103163fae255a6609ccc823a3e', 'current': 'fc0d36bc81cbf4e5891eff6e490542a3df14fe205aa4e072608e71931be1026f'}, '0,0,0,1': {'count': 1, 'digest': '774900509db9d263896c9fa1a166f78cb9fc51946a336537ffd88dfffa736fed', 'current': '86942b586c2f6809359767335a808ccad0d72840f3bdc68f5ab615727ce4f46b'}, '0,0,1,0': {'count': 32, 'digest': '3b0e6b55179ee4d525bc6185f9e797a7653fb34784252f28f88a5cb564afa8e2', 'current': '957793573a805884ba7f5d5571e205a751e0e460fed1f639a6d3193771799fba'}, '0,0,1,1': {'count': 3, 'digest': '49d5c7687429a2a1fcf677c4e42fa8bf0346a012abd39d92252794eb3a7f5cc5', 'current': '218d17b419e06aef14222705556eb806b67af21b352d5935878823c1651d45a5'}, '0,1,0,0': {'count': 1, 'digest': '829be1be5e3c19e68ed9e22c6ab01b944a591a5af3d8f2859895c3b7b48fd195', 'current': '58ab2c3b234f5abc6d87b70236019bc68a69d00889fdc4521a3d3395669f37d1'}, '0,1,0,1': {'count': 1, 'digest': '47e845983876315df61aad48e02b8dedb7801cecc15dc68fb19de54479d4b3fc', 'current': 'e029bfd01b974478c65dfc8976bc725690673678899f6538babd6864a59d100d'}, '0,1,1,0': {'count': 32, 'digest': '735caa30e373d51df71380adb8538747aca6b1db42fa9f8b21d1de0544253d92', 'current': '0104f23a68e4645b06ed2db488c1be4ce24d9ce5f28976b61eb7879ff4c7b379'}, '0,1,1,1': {'count': 3, 'digest': 'a3f0c40e12f182df8ae82b9273493d5524639f730034f8ebabd06356727c32b0', 'current': 'ab46969e8ddfe8bca9e3e24fac895f2d3ed7de02ff96a65f212e5c513c94d4ee'}, '1,0,0,0': {'count': 2, 'digest': '66d1ad47d71b730a4676c4dd4c74fa24ccee1ebbc95e239068a095e9ca52b304', 'current': '9745a01c8b14b0dcf82caaf8b8631308a0ce1a5a3fd3d7119580acb9cd000df5'}, '1,0,0,1': {'count': 2, 'digest': '716cf322bb3a64862025988053ffa5d9e41b2c9e83fcb94286f13a7c2fe83f48', 'current': '4d8b16cfd1dfee1dca20519679a460fd637e4b737d2c098ae1feb7cc49d5c6b3'}, '1,0,1,0': {'count': 22, 'digest': '2199c4cf70ff75c11aabdcf946d73d393b1efa219ae35b4c051b527abc985d48', 'current': 'd0c992129805d67825a9945008076bae77b07b0e91aadd4426f9cb4f99d342c9'}, '1,0,1,1': {'count': 4, 'digest': 'c9d78c2d02d632191038cdebd72c99aa0bf44996db08403189aba5223dca71f0', 'current': 'e68fc9ac8046fa3c51f9f918dce247420bc27e10d76a42ee315dfcf318cf6f1d'}, '1,1,0,0': {'count': 2, 'digest': '3fac0cd486d4355769386bfbcc271f27e751f712fcff100b027f8a3f03e44a7d', 'current': 'f01b8a886d0ae0f0c78ffbc4a0ce79d65c39ccd5e7b949127726f4784001922f'}, '1,1,0,1': {'count': 2, 'digest': '8b6f14337ba70cdf536a25bcc9d403d1b5131dbfc83aa77d202262c8c8a72b03', 'current': 'ea72c106451f61c8631098b9c7452320a96cc5506787e3abfab041678c7bfb4b'}, '1,1,1,0': {'count': 22, 'digest': 'd2756ecceb09d86142a5e1a7c121d9adad10be5098cb224b092e86b96c240fc2', 'current': '678380e2ee02ce991c7766961a172def3faaae7105b8debc43de74e4a6d37326'}, '1,1,1,1': {'count': 4, 'digest': 'c25954551fc891dedcfb74e68d576fc16eeae962d32799910ee3aa95420a7378', 'current': '368ed7e52cd22561e634441dc415323a65ff1d90edc69b8194830fd0a14a7c50'}}
 
@@ -40,14 +41,14 @@ def test_catalog_retains_exact_previous_prefix_then_appends_previous_complete_co
     external,battery,sound,corrected=flags
     m=SimpleNamespace(profile=OT756Profile(virtual_external_port=external,virtual_full_battery=battery,
         virtual_sound=sound,virtual_frame_timebase='counter32768'if corrected else'legacy1024'))
-    variants=state.configuration_variants(m)
+    variants=before_source0_sample_variants(m)
     hashes=[sha256(_json(c)).hexdigest()for c in variants]
     before=EXPECTED[','.join(str(int(v))for v in flags)]
     assert len(variants)==before['count']+1
     assert sha256(_json(hashes[:-1])).hexdigest()==before['digest']
     assert hashes[-1]==before['current']
     assert len(set(hashes))==len(hashes)
-    current=state.configuration(m)
+    current=state._before_source0_sample_configuration(state.configuration(m))
     assert {k for k in current if current[k]!=variants[-1][k]}=={'queued_timer_policy'}
 
 

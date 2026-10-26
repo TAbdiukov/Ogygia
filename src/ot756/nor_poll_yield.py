@@ -70,6 +70,7 @@ _DISPATCH_FIELDS = (
     ('external_port', _board.ExternalPort, ('handles',)),
     ('e2_init', _board.E2Initialization, ('handles',)),
     ('source1_sample', _board.Source1Sample, ('owns_site',)),
+    ('source0_sample', _board.Source0Sample, ('owns_site',)),
     ('startup_sample', _board.StartupSample, ('owns_site',)),
     ('lcd', _board.LCDController, ('handles',)),
     ('keypad', _board.Keypad, ('handles',)),

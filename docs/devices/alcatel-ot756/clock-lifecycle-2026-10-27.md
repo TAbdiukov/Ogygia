@@ -59,7 +59,7 @@ Its final archive SHA-256 is
 
 Passive probe002 normally loads that healthy archive and reproduces the same
 unsupported call after158 epochs. All five callback captures verify unchanged
-full CPU/work, RAM, represented state and all55 blobs. The probe supplies no
+full CPU/work, RAM, represented state and every represented blob. The probe supplies no
 input, return, event, timer change or CPU edit. Its diagnostic exit0 means
 **failure reproduced**, not lifecycle PASS. Probe001's observer accidentally
 counted ordinary Source1 visits and stopped early; that harness failure remains
@@ -70,6 +70,40 @@ Ignored evidence under`clock-validation-20261027/` includes
 `shutdown-pretrap-q2000-ticks4-003/report.json`, and
 `shutdown-source0-sample-live-probe-002/report.json`, SHA-256
 `a8e8ca4103463ee96bfa38336063c5a89ba5e3150ec934d5cf587d492198bbb1`.
-The separately owned Source0 quiet-sample policy and its archive validation
-are being implemented before the next native continuation. Firmware, native
-captures, checkpoints and reference inputs remain outside commits.
+Firmware, native captures, checkpoints and reference inputs remain outside commits.
+
+## Separate Source0 cleanup sample
+
+Policy`ot756-source0-mailbox-tx-irqtask-reset-quiet-sample-v1` owns only this
+finite original Source0 callback, with its exact IRQTask constructor, current
+TX event and live five-PUSH frame. StartupSample and Source1Sample keep their
+preceding contracts. The explicit virtual output is8000/type0/payload0; no
+physical sensor meaning or calibration is claimed. REQUEST1 schedules readiness
+only after a positive later existing epoch. Native polling, REQUEST0, decode,
+stores, gate release and returns remain original execution. The endpoint
+changes no guest RAM, IRQ cause, callback or time counter.
+
+The dedicated owner has bounded scalar/packet state and a32-entry history.
+Pending/ready/clear/returned states retain full CPU and hardware joins.
+All16 predecessor configuration catalogs remain exact, with their previous
+complete core appended as a new predecessor. Old identities may adopt only a
+pristine dormant attachment at their existing captured clock origin. Hidden
+new owners, storage aliases and post-request Source0 states reject before
+memory preparation. A legitimate nested Source1 sample can use the same low
+SP; typed caller ownership keeps both routing and migration distinct.
+
+The final focused protocol/archive selection005 passes91 checks with external
+firmware/native backend and no skips. It includes55 protocol/owner cases and36
+archive/migration cases. The earlier retained selection004 passes165 checks
+(overlapping53 protocol cases plus72 Startup/E2 and40 Source1 cases).
+The subsequent collision selection008 passes10 checks, including three actual
+nested Source1 pending/ready/observed replacement continuations at SP`3C260`.
+Their initial failures were controlled-fixture staging overlapping the declared
+ARM return frame; setup now preserves that frame before native helper work.
+No Source1 production guard is relaxed. A shared manual test-epoch helper also
+needed the new observer; affected Sound/SIM/UART checks pass after that fixture
+repair. These focused results are not a new full regression or native shutdown
+acceptance. Reports are under`artifacts/shared/ot756-port/`, named
+`source0-quiet-sample-final-20261027-005.xml`,
+`source0-quiet-sample-retained-focused-20261027-004.xml`, and
+`source0-sample-nested-owner-repair-20261027-008.xml`.
