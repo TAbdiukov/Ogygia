@@ -15,7 +15,8 @@ idle ARRAY state and absence of foreign pending work or bus transactions. The
 writer's mapped inner frame supplies only `SP+1C` (original target), `SP+24`
 (current buffer), `SP+28` (remaining count) and `SP+40` (mode). Current registers,
 bounded source/target extents and progress must agree. Sources may be readable
-RAM, ROM or owned ARRAY NOR; writes stay within the software volume. Native
+RAM, ROM or owned ARRAY NOR. Lane conversion accepts the mapped NOR bank;
+actual writes stay within the software volume. Native
 read-only and sector protection remain effective.
 
 **CONFIRMED — binary:** original branches exclude mode0 and mode2 from these four load sites; all other
@@ -86,6 +87,41 @@ assists. The whole run **FAILS** at a separate Source0 FIRST-status ownership
 diagnostic at16BD8 after93,911 quanta,32,031,814 instruction entries and2,130 IRQ
 entries. Its manifest reports unchanged code identity and no finalization
 errors. This is continuation evidence, not a NoSIM, Home or cold-start claim.
+
+## Protected-bank startup regression, 2026-10-26
+
+Original reset reproduces the reported stop at Q31,365, PC `3C57A`, LR
+`03B702EF`, SP `0314DE60`. The original direct writer requests two bytes at
+`02FEFFFE`, inside mapped NOR but beyond the writable volume. Rejecting this
+address in the lane service prevented the flash owner from reporting its
+normal protection error. The repaired scalar bounds cover the lower bank;
+they grant no unlock, mutation, success status or firmware return.
+
+Protected execute-view data reads now expose the flash owner's exact aligned
+halfword status transaction. Temporary read backing is restored through the
+existing no-time retry path and after every CPU call. Fetch still requires
+canonical idle ARRAY bytes. Wrong status addresses/widths and cross-bank
+extents remain rejected. Controlled original writers reach their real nonzero
+return with no protected byte, sector or completed-operation change; a retired
+protected lane also passes ordinary state replacement.
+
+The retained startup failure is under ignored
+`startup-regression-20261026/`: `rejected-record.json` SHA-256
+`9d6c6e5415c00724b31bd6bbc27649bef5c469529f302e1f7a3868046c0dc3f7`,
+and `error.json` SHA-256
+`4800520ed7ca46e2c20fa4738a8366736c781f9b5c9e9d54d7096afde55fa299`.
+Continuation passes that load and the native protected-program error, then
+stops separately at the public logger's early task-attachment guard at
+Q31,367. This result is not a boot pass.
+
+Focused NOR/execute/archive validation records 169 passes and one stale
+historical fixture failure. That fixture manually advanced timers without
+joining its omitted dormant sound provider; the affected-only repair passes.
+Thus all 170 selected cases have passed across those runs, with zero skips;
+the earlier failure remains recorded. Reports under `artifacts/shared/ot756-port/`
+are `startup-nor-protection-20261026-final.xml` and
+`startup-nor-fixture-repair-20261026-r2.xml`. Full regression follows the remaining
+implementation work.
 
 ## Historical v1–v6 evidence
 

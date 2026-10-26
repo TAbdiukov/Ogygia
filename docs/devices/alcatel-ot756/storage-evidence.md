@@ -82,6 +82,11 @@ using its raw lower 8 MiB as immutable array backing. Bounded original array
 data supports byte/halfword/word reads, as required by native resource metadata
 and payload access. NOR commands, status and program data require aligned
 halfwords. Status reads must belong to the active transaction address.
+This also applies to data loads through the protected executable backing:
+the flash owner supplies its status, temporary backing is restored before
+the next original instruction, and protected instruction fetch remains
+restricted to idle ARRAY. The [startup regression](nor-byte-tail.md#protected-bank-startup-regression-2026-10-26)
+records the original protected-write error path and focused validation.
 
 Unlock completion is **virtual policy**: the native table callback issues
 consecutive unlocks without polling, so unlock changes configuration immediately

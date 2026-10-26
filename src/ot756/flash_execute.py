@@ -256,9 +256,15 @@ class FlashExecute:
 
     def _read_value(self, address, width):
         self._extent(address, width)
-        self._idle()
+        self._image()
+        if self.machine.device_transaction is not None:
+            self._fail('unfinished architectural MMIO transaction')
+        if self.flash.phase is not None:
+            self._fail('data load precedes completion of the NOR command phase')
         if self._pending or self._ram_pending:
             self._fail('data load precedes committed-byte restoration')
+        # NorFlash owns status width/address and protection errors. Executable
+        # backing is an ARRAY projection, not permission to bypass that bus.
         return self.flash.read(address, width)
 
     def _read(self, uc, access, address, width, value, data):
@@ -266,7 +272,11 @@ class FlashExecute:
             return
         try:
             expected = self._read_value(address, width)
-            if int.from_bytes(uc.mem_read(address, width), 'little') != expected:
+            if self.flash.mode == 'status':
+                self._pending.append((address, width))
+                self._restore_gate.arm()
+                self.machine.memory.write_code(address, expected.to_bytes(width, 'little'))
+            elif int.from_bytes(uc.mem_read(address, width), 'little') != expected:
                 self._fail('protected data backing differs from committed ARRAY')
             self.machine.board._record('nor_read', address, width)
         except Trap as error:

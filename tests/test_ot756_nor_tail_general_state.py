@@ -112,6 +112,9 @@ def test_old_v6_journal_and_selected_irq_restore_and_resave_without_mutation(con
             # SIM out of this controlled legacy archive. Its new provider
             # then adopts the same actual CPU-entry clock origin on load.
             advance(m)
+            # The legacy archive omits the dormant sound provider too.
+            # Join its clock after this fixture's manual device advance.
+            m.board.sound.observe_epoch()
     manifest,blobs=capture(m,tmp_path/'current.ppst');previous_identity(m,manifest)
     path=tmp_path/'CONTROLLED-previous-nor-v6.ppst';write_fixture(path,manifest,blobs)
     before=protected(m);replacement=load_state(m,path)

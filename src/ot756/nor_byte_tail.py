@@ -1427,7 +1427,10 @@ class NorByteTail:
 
     @classmethod
     def _validate_general_record(cls, record):
-        from .flash import BASE, VOLUME_END
+        from .flash import BASE, BANK_SIZE
+        # A byte-lane result grants no write permission. Let original calls to
+        # protected ARRAY addresses reach the flash command/status error path.
+        bank_end = BASE + BANK_SIZE
         numbers = GENERAL_HISTORY_KEYS-{'family', 'kind', 'payload'}
         if (type(record) is not dict or set(record) != GENERAL_HISTORY_KEYS
                 or record.get('family') != GENERAL_FAMILY
@@ -1443,8 +1446,8 @@ class NorByteTail:
                 or r['cpsr'] & 0x1F not in (0x10, 0x11, 0x12, 0x13, 0x17, 0x1B, 0x1F)
                 or r['sp'] & 3 or not cls._ordinary_extent(r['sp'], 0x44)
                 or not 1 <= remaining <= 0xFFFF or not cls._source_extent(buffer, remaining)
-                or target & 1 or not BASE <= target < target+2 <= VOLUME_END
-                or not BASE <= original < VOLUME_END):
+                or target & 1 or not BASE <= target < target+2 <= bank_end
+                or not BASE <= original < bank_end):
             raise ValueError('Invalid OT756 general writer ABI/extent')
         first = pc in (FIRST_PC, PREFIX_PC)
         consumed = 0 if first else target-original
@@ -1452,7 +1455,7 @@ class NorByteTail:
                 or not first and (consumed < 0 or consumed & 1 != original & 1
                                   or original & 1 and consumed == 0)
                 or buffer < consumed or remaining+consumed > 0xFFFF
-                or original+remaining+consumed > VOLUME_END
+                or original+remaining+consumed > bank_end
                 or not cls._source_extent(buffer-consumed, remaining+consumed)):
             raise ValueError('Invalid OT756 general writer progress')
         kind = (FIRST_KIND if pc == FIRST_PC else PREFIX_KIND if pc == PREFIX_PC else

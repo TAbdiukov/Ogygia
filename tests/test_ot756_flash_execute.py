@@ -149,14 +149,27 @@ def test_original_bank_permissions_and_strict_image_bus_guards_do_not_mutate_gue
     assert protected(machine) == before
 
 
-def test_non_array_data_read_stops_before_loading_invented_status(controlled_library):
+def test_owned_status_data_read_preserves_canonical_execute_backing(controlled_library):
     machine = controlled_library
     enter(machine, b'\x0A\x88\x70\x47', ((1, TARGET), (2, 0xDEADBEEF)))
     machine.flash.write(TARGET, 2, 0x70)
     before = machine.flash.snapshot(), raw_pages(machine)
-    stopped_before_instruction(machine)
-    assert machine.cpu.reg(2) == 0xDEADBEEF
+    machine.cpu.run(1)
+    assert machine.cpu.reg(2) == 0x80
     assert (machine.flash.snapshot(), raw_pages(machine)) == before
+    machine.flash_execute.assert_clean()
+
+
+@pytest.mark.parametrize('changed',('address','width'))
+def test_status_data_read_rejects_foreign_transaction_extent(controlled_library,changed):
+    machine=controlled_library
+    enter(machine,b'\x0A\x88\x70\x47',((1,TARGET+(2 if changed=='address' else 0)),(2,0xDEADBEEF)))
+    if changed=='width':machine.memory.write_code(RAM,b'\x0A\x78\x70\x47')
+    machine.flash.write(TARGET,2,0x70)
+    before=machine.flash.snapshot(),raw_pages(machine)
+    stopped_before_instruction(machine)
+    assert machine.cpu.reg(2)==0xDEADBEEF
+    assert (machine.flash.snapshot(),raw_pages(machine))==before
 
 
 def test_command_store_is_restored_before_the_immediate_guest_array_load(controlled_library):

@@ -125,6 +125,39 @@ def test_readonly_rom_is_a_valid_consumed_source(controlled_library):
     assert m.cpu.reg(1)==expected
 
 
+@pytest.mark.parametrize('target',(0x02EC0000,0x02FEFFFE))
+def test_protected_bank_writer_reaches_native_error_return_without_mutation(controlled_library,target):
+    m=controlled_library;unlock_original(m)
+    m.write(SOURCE,DATA)
+    before=m.flash._array(target,2),deepcopy(m.flash.sectors),m.flash.completed_operations
+    outer=SP+0x100
+    m.w32(outer,1)
+    for r,v in ((0,target),(1,0),(2,SOURCE),(3,2),(13,outer),(14,RETURN|1)):
+        m.cpu.set_reg(r,v)
+    m.uc.reg_write(UC_ARM_REG_CPSR,0x33);m.cpu.branch(0x3C501)
+    until(m,RETURN,budget=2500,quantum=20)
+    assert m.cpu.reg(0)!=0 and m.cpu.reg(13)==outer
+    assert (m.flash._array(target,2),m.flash.sectors,m.flash.completed_operations)==before
+    assert m.flash.pending is None and m.flash.mode=='array'
+    assert m.nor_byte_tail.history[-1]['target']==target
+    m.nor_byte_tail.validate_state()
+
+
+def test_protected_bank_retired_lane_roundtrips_without_authorizing_writes(controlled_library,tmp_path):
+    m=entered(controlled_library,count=2,target=0x02FEFFFE)
+    before=deepcopy(m.flash.snapshot())
+    m.nor_byte_tail.apply(m.nor_byte_tail.prepare(lanes.PC,2))
+    assert m.cpu.reg(0)==DATA[1] and m.flash.snapshot()==before
+    archive=tmp_path/'protected-lane.ppst'
+    save_state(m,archive);restored=load_state(m,archive)
+    try:
+        assert restored.nor_byte_tail.summary()==m.nor_byte_tail.summary()
+        assert restored.flash.snapshot()==before
+    finally:
+        from ot756.state import dispose
+        dispose(restored)
+
+
 @pytest.mark.parametrize('stage',('pre','post'))
 def test_current_archive_replacement_preserves_new_retired_scalars(controlled_library,tmp_path,stage):
     m=entered(controlled_library,lanes.PAYLOAD_PC,count=2,source=SOURCE+1)
@@ -146,7 +179,7 @@ def test_real_unsafe_or_unknown_arguments_reject_atomically(controlled_library,c
     elif changed in ('mode0','mode2'):m.w32(SP+0x40,int(changed[-1]))
     elif changed=='buffer':m.w32(SP+0x24,SOURCE+2)
     elif changed=='count':m.w32(SP+0x28,0)
-    elif changed=='target':m.cpu.set_reg(5,0x02EC0000)
+    elif changed=='target':m.cpu.set_reg(5,0x03000000)
     elif changed=='copy':m.memory.write_code(0x3C590,b'\0\0')
     elif changed=='pending':m.pending=('foreign',)
     elif changed=='lease':m.device_transaction=(m.board,TARGET,TARGET+2)
