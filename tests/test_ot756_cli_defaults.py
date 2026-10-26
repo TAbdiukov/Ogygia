@@ -132,7 +132,8 @@ def test_current_state_construct_keeps_the_exact_live_profile(monkeypatch, tmp_p
         def __init__(self, **values): self.__dict__.update(values)
     source = HostOwner(firmware=SimpleNamespace(path=tmp_path / 'external.bin'),
         profile=profile, trace=object(), output=tmp_path / 'output',
-        flash=SimpleNamespace(path=tmp_path / 'state.nv', read_only=True), stop_at='KERNEL_ENTRY')
+        flash=SimpleNamespace(path=tmp_path / 'state.nv', read_only=True), stop_at='KERNEL_ENTRY',
+        cpu=SimpleNamespace(native_hooks=SimpleNamespace(sparse_code=None)))
     calls = []
     monkeypatch.setattr(machine_module, 'OT756Machine', lambda *args, **kwargs: calls.append((args, kwargs)))
     state.construct(source)
@@ -140,6 +141,7 @@ def test_current_state_construct_keeps_the_exact_live_profile(monkeypatch, tmp_p
     assert args == (source.firmware.path, profile) and args[1] is profile
     assert options['fresh'] is True and options['read_only'] is True
     assert options['stop_at'] == 'KERNEL_ENTRY' and 'sim_inserted' not in options
+    assert options['sparse_code_hooks'] is False
 
 
 def window_fixture(monkeypatch, tmp_path, actions, results=None):
