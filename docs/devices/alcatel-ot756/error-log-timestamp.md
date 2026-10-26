@@ -6,6 +6,64 @@ separately proved root Source1 caller. Native instructions retain allocation, pr
 markers, gates and error handling. Physical counter rate/phase remain
 **UNKNOWN**; the input is **virtual policy**.
 
+## Storage worker without auxiliary task attachment, 26 October
+
+The startup NOR repair exposes the original storage error logger at quantum
+31,367: `B72062`, LR `B5CF41`, SP `0314DE88`, current TCB `1DFC`, R10
+`0314DB38`. Its initialized TCB stack is `[0314DB38,0314DF20)` and matches
+immutable profile10, selector100A, size3E8, priority2E. Original caller
+`B35654` executes its BL to `B7EB14`, constructing event12/tagB44C.
+The previous public logger rejects because that profile's auxiliary task
+attachment word at `033C9BF0` is zero.
+
+This is not evidence of incomplete task creation. Offline inspection of the
+accepted healthy Home302 initial archive finds the same zero auxiliary word,
+valid TCB1DFC, stack entry `03B6EFBD` and native return sentinel `03B80EF3`.
+The original constructor at `B485A2..B485AC` loads selector1002, adds8 to select
+100A, loads the entry literal at `B486C8`, and calls the normal task-creation
+wrapper `B7C490`. The selector literal is at `B486B0`; the stack allocation
+comes from the unchanged immutable profile. A zero auxiliary field is
+therefore absence of that metadata, not absence of the running storage task.
+
+The narrow additive guard permits that zero only for this binary-proved
+storage profile, entry and stack return sentinel. Current TCB pool ownership,
+unique immutable profile, ordinary mapped stack bounds, R10, original entry,
+constructor/selector/entry-literal bytes and all existing logger arguments,
+counter, gate, primary/ring and archive checks remain required. A conflicting
+nonzero attachment still rejects. The same proof applies if this storage task
+is the captured owner of the separately guarded Source1 logger; IRQ ancestry,
+generation and interrupted-frame checks remain independent. No auxiliary task
+word is written and no logger return or NOR result is fabricated.
+
+The retained failure records 10,559,156 instruction entries and 1,003,744 raw
+board ticks. Its full diagnostic remains ignored at
+`startup-regression-20261026/repair-next-error.json`, SHA-256
+`c774e001f67c4bca4f03508d7f3dfab57048f675bcdc8bee93c7eff7bdb36186`.
+The independently inspected Home archive is
+`native-physical-deny-hold-302/initial.ppst`, SHA-256
+`98cec7d37fe8267db25d9e3eb005713ef52fd33f3a4d68ce8c11e584ac36d644`.
+Both paths are under the ignored device artifact directory. These observations
+establish the attachment mismatch and original call, not a repaired fresh
+boot or an accepted outer error-policy decision.
+
+Focused `storage-logger-20261026-001` retains **82 PASS / 2 FAIL / 0 SKIP**.
+The two failures were fixture assertions that incorrectly required the flash
+clock to stay frozen while original logger instructions executed. All eleven
+other NOR snapshot fields were equal. The repaired assertions require its
+elapsed-tick delta to equal the board-tick delta and retain equality of every
+other NOR field. Affected-only `storage-logger-20261026-002` then passes those
+two cases, with no failures or skips. All84 selected cases have consequently
+passed across these two runs; the original failed report is preserved.
+
+The18 new storage cases cover both time grids, original primary/ring
+publication and logger-body return, actual HIGH/LOW/post-LOW replacement
+loads, conflicting attachment/entry/constructor/sentinel/stack corruption,
+changed ownership during a latch and scalar-only retired validation. The66
+retained cases cover the ordinary public ABI and separate Source1 caller.
+Reports remain under `artifacts/shared/ot756-port/` with prefix
+`focused-storage-logger-20261026-`. This is focused validation, not a new
+whole-boot, completed outer error-policy or full-regression result.
+
 ## Ordinary public mode0 and shared-stack archives, 26 October
 
 Physical312 reached the original shutdown request, then stopped at the SDK's

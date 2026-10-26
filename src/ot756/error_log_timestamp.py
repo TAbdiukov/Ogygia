@@ -296,6 +296,22 @@ class ErrorLogFrameTimestamp:
             self._fail('native task attachment ordinary RW backing')
         return int.from_bytes(self.machine.read(address,4),'little')
 
+    def _task_owner_attachment(self,index,tcb,base,size,entry):
+        attachment=self._task_attachment(index)
+        if attachment==tcb:return
+        # The original storage worker remains absent from this auxiliary
+        # table even in an accepted Home archive. Its normal constructor
+        # independently binds selector100A, native entry and stack profile.
+        # Zero is absence of metadata, never a replacement TCB publication.
+        if (attachment!=0 or self._profile(index)!=(0x100A,0x3E8,0x0314DB38,0x2E)
+                or (base,size,entry)!=(0x0314DB38,0x3E8,0x03B6EFBD)
+                or self._word(base+size-12)!=0x03B80EF3):
+            self._fail('native task record attachment or original storage-worker ownership')
+        library=self._library()
+        for address,length in ((0x03B485A2,0xA),(0x03B486B0,4),(0x03B486C8,4),
+                               (0x03B7C490,0x12),(0x03B80EF0,0x14)):
+            library._original(address,length)
+
     def _driver_task(self,sp):
         m=self.machine
         if (type(sp) is not int or sp&3
@@ -310,12 +326,12 @@ class ErrorLogFrameTimestamp:
                   int.from_bytes(table[i*16+8:i*16+12],'little'))==(size,base)]
         if len(matches)!=1:self._fail('declared task must match one exact immutable profile')
         index=matches[0]
-        if (m.cpu.reg(10)!=base or not base+4<=sp<sp+DRIVER_FRAME_SIZE<=base+size
-                or self._task_attachment(index)!=tcb):
-            self._fail('current R10/stack bounds/native task record attachment')
+        if m.cpu.reg(10)!=base or not base+4<=sp<sp+DRIVER_FRAME_SIZE<=base+size:
+            self._fail('current R10/stack bounds')
         self._extent(base,size)
         if base<tcb+0x40 and tcb<base+size:self._fail('task stack aliases its TCB')
         entry=self._word(base);self._entry(entry,live=True)
+        self._task_owner_attachment(index,tcb,base,size,entry)
         return dict(tcb=tcb,sp=sp,profile_index=index,entry=entry)
 
     def _driver_frame(self,sp):
@@ -362,12 +378,13 @@ class ErrorLogFrameTimestamp:
         matches=[i for i in range(42) if (int.from_bytes(table[i*16+4:i*16+8],'little'),
                   int.from_bytes(table[i*16+8:i*16+12],'little'))==(size,base)]
         if (len(matches)!=1 or (base,size)!=(h['stack_base'],h['stack_size'])
-                or m.cpu.reg(10)!=base or self._task_attachment(matches[0])!=tcb
+                or m.cpu.reg(10)!=base
                 or not base+4<=h['interrupted_sp']<h['interrupted_sp']+0x34<=base+size):
             self._fail('Source1 task profile/attachment/R10/interrupted frame geometry')
         self._extent(tcb,0x40);self._extent(base,size);self._extent(IRQ_SP,IRQ_FRAME_SIZE)
         if base<tcb+0x40 and tcb<base+size:self._fail('interrupted task stack aliases its TCB')
         entry=self._word(base);self._entry(entry,live=True)
+        self._task_owner_attachment(matches[0],tcb,base,size,entry)
         return dict(tcb=tcb,sp=IRQ_SP,profile_index=matches[0],entry=entry,
                     source1_sp=h['sp'],source1_depth=1)
 
