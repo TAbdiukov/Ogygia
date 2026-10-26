@@ -12,7 +12,7 @@ from phoneemu.errors import Trap
 from phoneemu.savestates import load_state,save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
-from test_ot756_error_log_native_abi import seed as base_seed,stop
+from test_ot756_error_log_native_abi import seed as base_seed,stop,TASKS
 from test_ot756_source0_busy_save import exact_state
 
 PROFILE,TCB,BASE,SIZE,ENTRY,SP=23,0x1B7C,0x031524A8,0x2710,0x03CF05EB,0x03154A98
@@ -99,3 +99,26 @@ def test_simple_mode80_pair_join_and_retired_caller_remain_strict(controlled_lib
     stop(m,e.HIGH_PC);before=exact_state(m)
     with pytest.raises(Trap):m.board.error_log_timestamp.read(e.HIGH,2)
     assert exact_state(m)==before
+
+
+@pytest.mark.parametrize('outer',e.OUTERS)
+@pytest.mark.parametrize('boundary',(e.HIGH_PC,e.LOW_PC))
+def test_simple_at_finite_sp_does_not_use_unowned_outer_caller_padding(
+        controlled_library,tmp_path,outer,boundary):
+    m=base_seed(controlled_library)
+    m.w32(0x2D30,TASKS[1008][1]);m.write(0x2D35,b'\0');m.board.interrupts.depth=0
+    for reg,value in((0,0x3C00),(10,e.STACK_BASE),(13,e.SP+0x48),(14,outer)):
+        m.cpu.set_reg(reg,value)
+    m.uc.reg_write(UC_ARM_REG_CPSR,0x33);m.cpu.branch(0x03D4C389)
+    stop(m,boundary)
+    assert m.cpu.reg(13)==e.SP and m.u32(e.SP+0x3C)==RETURN+1 and m.u32(e.SP+0x44)==outer
+    before=exact_state(m);path=tmp_path/'simple-at-finite-sp.ppst';save_state(m,path)
+    clone=load_state(m,path)
+    try:
+        assert exact_state(clone)==before
+        stop(clone,RETURN);owner=clone.board.error_log_timestamp
+        assert owner.calls==2 and all(set(r)==e.DRIVER_HISTORY and r['outer_return']==RETURN+1
+                                     for r in owner.history)
+        owner.validate_state()
+        assert exact_state(m)==before
+    finally:state.dispose(clone)

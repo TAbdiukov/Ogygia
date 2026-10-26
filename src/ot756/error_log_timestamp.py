@@ -571,7 +571,8 @@ class ErrorLogFrameTimestamp:
         c=self.machine.context();irq=c['sp']==IRQ_SP
         clock=self._irq_hardware() if irq else self._hardware()
         # Keep initial v1 receipts unchanged; later calls require the full ABI.
-        legacy=(not irq and not self._mode0_site(c['sp']) and self.calls<4 and c['sp']==SP and self._word(SP+0x44) in OUTERS
+        legacy=(not irq and not self._mode0_site(c['sp']) and self.calls<4 and c['sp']==SP
+            and self._word(SP+0x3C)==0x03B7EB2F and self._word(SP+0x44) in OUTERS
             and not any(set(r)!=HISTORY for r in self.history))
         if legacy:
             kind,outer=('single' if self.calls%2==0 else 'ring'),OUTERS[self.calls//2]

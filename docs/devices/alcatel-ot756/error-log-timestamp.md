@@ -37,6 +37,13 @@ selection. Ignored evidence under `clock-validation-20261027/` includes
 `focused-025-public-logger-retained.xml`. The subsequent healthy-checkpoint
 Home continuation and new cold lifecycle gate remain separate validation.
 
+The finite legacy dispatcher also requires its already-proved packed return
+at +`3C` before consulting +`44`. A simple call at the same numeric SP can
+legitimately retain an old finite return in that unrelated caller padding.
+Focused026 passes four original simple same-SP/padding save-load cases;
+focused027 passes all22 retained finite logger cases, without skips. No
+legacy packet, history, clock or native publication changes.
+
 Current coverage supplies the opted-in frame clock to the original no-payload
 mode0 ring logger and mode80 paired logger on initialized native tasks, plus the
 separately proved root Source1 caller. Native instructions retain allocation, primary/ring stores,
