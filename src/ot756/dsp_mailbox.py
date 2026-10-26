@@ -381,9 +381,14 @@ class DspMailbox(KnownA8Receive):
             is_poll=pc==0x16BEE or poll_cycle and pc in (0x16BF0,0x16BF2)
             canonical=0x3C2E8 if is_poll else {0x16DE2:BODY_SP}.get(pc)
             if canonical is None or type(sp) is not int or sp!=s._frame_sp(canonical):return False
-            s._context(pc,canonical);s._body()
+            s._context(pc,canonical)
             if is_poll:
+                # The native POP already retired the body frame below this
+                # SP. A later real IRQ may reuse those bytes before POLL. The
+                # current handler and its actual H30/POLL receipt own this
+                # scalar input; only the still-live H30 body reopens _body.
                 return s.inputs['last30'] and self.owns_source0_tail_receipt(s.receipt,service)
+            s._body()
             if s.inputs['header']!=3 or s.inputs['last30']:return False
             return True
         except (Trap,ValueError,KeyError,TypeError,AttributeError):return False

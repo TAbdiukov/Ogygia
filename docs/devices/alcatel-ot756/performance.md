@@ -70,6 +70,52 @@ The preceding `after-corrected-q8000-source0-warm-fixed` attempt failed before
 guest execution on the opaque restore boundary recorded below; it is retained
 separately and is not a measured trial.
 
+## Source0 POLL after a nested IRQ reuses the body stack, 2026-10-27
+
+The first fresh actual-default corrected/q8000 lifecycle attempt stops before
+Home at Q2741,87,712ticks,20,653,941 measured completions. Source0 mailbox-TX
+generation2 is ACK-ready at `16BEE`, SP`3C2E8`, opaque native LR`03B76B43`.
+Its prior real busy1 receipt belongs to Q2739. The retained instruction/bus
+chronology shows a genuine intervening Source1 service and original ARM
+exception return, followed by the rejected outer poll. No failed CPU is
+resumed or repaired; this failed lifecycle attempt is not an acceptance pass.
+
+The opaque tail proof incorrectly reopens `_body()` at POLL. The native body
+has already popped its frame `3C2C8..3C2E8`; a nested original ARM entry saves
+its return frame over `3C2B4..3C2E8`. Those legitimate stores reuse every old
+body-stack word. A controlled original nested exception/Source1/ARM-return
+reproduction with the same LR changes the old body bytes and reproduces the
+swallowed `native timer body frame or selected status changed` error. The
+failed fresh process did not retain a RAM archive, so this controlled byte
+proof is recorded separately from its original failure report.
+
+POLL now retains its full current handler, code, event, CPU/frame/body-progress
+and real H30/POLL scalar receipt proofs without reading the expired body
+frame. The H30 counter input still validates its live body frame. This changes
+no status value, ACK timing, original instruction, event selection, callback,
+return or saved field. Source0 mailbox families keep their complete native
+work opportunity; they do not acquire the busy-loop shortcut.
+
+The final focused023 selection passes **61/0 failures/0 skips** with external
+firmware configured, in84.48 seconds. It includes13 new cases plus retained
+Source1-preemption, opaque DSP-tail and nested-mailbox coverage. The new native
+IRQ reproduction normally saves/loads the genuine parent return and compares
+full banked CPU/CP15, CPU adapter, complete represented state and every guest
+blob through the original final8000 acknowledgement. A permission-read guard
+rejects any attempted access to the dead body bytes. Live-body, handler, code,
+receipt generation/value/time, IRQ gate, register, shadow and busy-owner
+negatives remain strict. An initial batch had11 passes and two test-observer
+range errors: the guard also blocked intentional full-RAM snapshot reads.
+Narrowing that observer scope changes no production behavior; the affected
+13-case rerun and final61-case selection pass without skips.
+
+Ignored evidence under `clock-validation-20261027/` includes
+`fresh-clock-cycle-q8000-001/report.json`,
+`source0-reused-tail-reproduction.json`, and
+`focused-023-retired-body-retained.xml`. A new genuine reset with checkpoints
+must establish the remaining Home/menu/power-off gate; the old failed CPU is
+never an iteration source.
+
 ## Source0 busy-loop checkpoint boundary, 2026-10-27
 
 A completed original `LDRH / LSLS16 / BPL` cycle returns to `16BEE` with
