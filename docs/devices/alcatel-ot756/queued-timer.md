@@ -61,11 +61,16 @@ The repaired complete migration/factory/camera archive subset passes68 cases
 with no failures, errors or skips in243.81 seconds;
 all16 preceding configuration-catalog prefixes and their complete identities
 remain exact. Full regression and fresh lifecycle validation are separate.
+The disjoint retained counter/query/arbitration/nested/deadline subset passes
+226 cases with no failures or skips in530.83 seconds. That run imported the
+model before the final primitive scalar tightening; the16-case rerun above
+checks the final reload/ACK/archive helper.
 
 Ignored evidence is under
 `artifacts/devices/alcatel-ot756/clock-validation-20261027/`:
 `queued-due-native-repro-001`, `queued-due-native-repaired-003`,
-`queued-due-rerun-009.xml` and`queued-due-primitive-ack-rerun-011.xml`.
+`queued-due-rerun-009.xml`, `queued-due-retained-rerun-010.xml`
+and`queued-due-primitive-ack-rerun-011.xml`.
 The interrupted `queued-due-native-repaired-002` has no final report/archive;
 zero-filled interrupted XML and test-file copies are preserved as corrupt
 evidence and are not passing results.
