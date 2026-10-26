@@ -160,3 +160,44 @@ boot or full-regression acceptance. A prepared physical-key runner records the
 native open/preview/capture/file-save/exit sites and actual successful file
 returns, with checkpoints and independent clock/work/host-time measurements.
 The configurable Personal/Camera key is not assumed to be a camera shortcut.
+
+The 2026-10-27 static route review distinguishes the root subtype at header
+byte2 from the control kind in the first halfword. This corrects earlier ignored
+preparation notes; those files and their hashes remain preserved as superseded,
+and they never established application acceptance. `DF44D6` assigns the root
+subtype, while `DF4494` publishes the control kind. For example, the ordinary
+menu is root81/control264, and its Photo/Video list is root82/control266. A
+transient control4095 with subtype81 can therefore be the ordinary menu awaiting
+publication. It is not evidence of a different application.
+
+The proved still-camera candidate is physical Select from Home, Left from the
+known Directory selection to Photo/Video, Select to open its list, then **another
+Select on node22/action22**. That action requests root36, whose original
+initializer is `D61600`. It calls `D61218` and the native open path, then
+`D6115C` requests control121 with `DF4B8E(0x85,121)`. The retained partial physical
+trial stopped at root82/control266 with node22 selected; its earlier
+`camera-open` tag did not mean that the camera application had opened.
+
+The supplied NOR and two later checkpoints contain short/long Personal values
+`6032=3` and `6033=0`. Their bounded kind14 journal decoding is preserved, but
+the earlier interpretation of long action0 as Camera confused root121 with
+Camera control121. Action0 requests root121, which initializes at `D66A20` and
+publishes control376; short action3 requests root35. Neither is treated as the
+proved root36 still-camera route. The long-Personal runner is explicitly marked
+superseded and must not be used for camera acceptance.
+
+The replacement preparation requires original initialization/open/preview,
+consumed preview bytes, actual control121 publication on root36, native JPEG
+save success, and the original capture callback's busy-clear store and return.
+Physical C is admitted only after the current busy byte is zero. Its ordinary
+native exit closes the current root through `DF4BD8`; the runner observes the
+resulting Home or menu parent and uses another physical route to reopen. It
+does not supply a destination, flag or guest call. This preparation has syntax
+and passive-observer checks only. Camera application execution remains postponed
+until the corrected-clock lifecycle gate passes.
+
+The ignored `clock-validation-20261027/camera-route-correction-static-proof.json`
+records the original code spans, header pairs, superseded identities and new
+runner (`5ea50ee48eee7f8b857b8e2d4aca949dff9c5483e9e7e5bf0180c63bf6fc9d82`).
+The correction record is SHA-256
+`d1c56f38e71d48cd0c030466b3ff8f3e6717e10ed27c10781cf9740ba168c919`.
