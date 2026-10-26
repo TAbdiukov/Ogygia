@@ -2,8 +2,8 @@
 
 No reset, GUI call, CPU edit, synthesized event or timer acceleration is used.
 The measured endpoint is an active native menu header plus new LCD traffic and
-500 further opportunities. Inspect the native capture; this is not a boot test
-or an automatic image classifier. Full CPU/device save contents support exact
+500 further opportunities, or an explicit raw-tick interval. Inspect the native
+capture; this is not a boot test or an automatic image classifier. Full CPU/device save contents support exact
 before/after comparisons. Setup, save and hashing are outside the timed work.
 The optional native retirement meter observes CPU.run work independently of
 the device clock. Model assists applied after CPU.run and whole-function HLE
@@ -38,6 +38,8 @@ def parser():
                         help='Source checkout/snapshot to measure; no code is patched')
     result.add_argument('--output', type=Path, required=True, help='A new artifact directory')
     result.add_argument('--max-quanta', type=int, default=3000)
+    result.add_argument('--stable-ticks', type=int,
+                        help='Require this many raw board ticks after first menu instead of 500 opportunities')
     result.add_argument('--no-work-meter', action='store_true',
                         help='Omit the native retirement meter; completed work is then unknown')
     result.add_argument('--epoch-policy', choices=('legacy-yields', 'instruction-budget'),
@@ -104,8 +106,10 @@ def select_quantum(machine, quantum):
 
 def main(argv=None):
     args = parser().parse_args(argv)
-    if not 500 <= args.max_quanta <= 10000:
-        raise ValueError('Use a bounded 500..10000 opportunity comparison')
+    if not 500 <= args.max_quanta <= 100000:
+        raise ValueError('Use a bounded 500..100000 opportunity comparison')
+    if args.stable_ticks is not None and not 1 <= args.stable_ticks <= 327680:
+        raise ValueError('Stable menu interval requires 1..327680 raw ticks')
     if args.release_after_ticks is not None and args.release_after_ticks <= 0:
         raise ValueError('Fixed Select release requires a positive raw-tick offset')
     if args.quantum is not None and not 1<=args.quantum<=1000000:
@@ -140,6 +144,8 @@ def main(argv=None):
                   firmware_sha256=digest(args.firmware.read_bytes()),
                   source_archive_sha256=digest(args.archive.read_bytes()),
                   max_opportunities=args.max_quanta, diagnostics='quiet non-mutating host trace',
+                  stability_policy=(dict(raw_board_ticks=args.stable_ticks) if args.stable_ticks is not None
+                                    else dict(opportunities=500)),
                   instruction_scope='CPU.run architectural completions only; post-run model assists and whole-function HLE work excluded',
                   limits='Menu-header/pixel criterion only; inspect capture. Not boot, FPS or physical clock calibration.')
     seed = machine = None
@@ -293,7 +299,9 @@ def main(argv=None):
                         completed_instructions=(None if meter is None else
                             first['retirement']['committed']-report['retirement_before']['committed']),
                         host_seconds=first['host_seconds'], process_seconds=first['process_seconds'])
-                if (opportunity-first_menu >= 500 and not held
+                stable = (opportunity-first_menu >= 500 if args.stable_ticks is None else
+                          machine.board.timers.elapsed_ticks-report['first_menu']['work']['ticks'] >= args.stable_ticks)
+                if (stable and not held
                         and any(row['message'] == 0x1684 for row in routes)
                         and machine.board.lcd.gram_pixel_writes-before_pixels >= 128*160):
                     report.update(status='STOPPED', result='NATIVE_MENU_HEADER_AND_NEW_PIXELS',

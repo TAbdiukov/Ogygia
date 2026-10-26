@@ -17,6 +17,16 @@ grid, without an error screen. Saving/hashing occur outside measured work.
 The retirement meter counts actual CPU.run architectural completions; requested
 backend allowance, admissions, raw ticks and host seconds remain separate.
 
+For comparisons with different ticks per opportunity, the measurement tool's
+explicit `--stable-ticks 16000` holds the accepted menu for the same raw-tick
+interval on both sides. Its historical default remains500 opportunities.
+Use the same `--release-after-ticks 2048` input schedule, normally restored
+matching profiles and20 saved-profile warmup opportunities; the selected
+stability policy is recorded in each report. This option is measurement
+infrastructure, not a new native result or default-clock acceptance.
+The measurement subset passes14 checks with the external OT-756 image and
+native backend configured, with no skips (`raw-tick-menu-measurement-focused-20261027.xml`).
+
 | First native menu | Completed instructions | Board ticks | Virtual counter seconds | Host wall seconds | Process CPU seconds |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Warm legacy Home302, legacy epochs, q1000 |863,198 |40,448 |1.234375 |35.562311 |33.703125 |
