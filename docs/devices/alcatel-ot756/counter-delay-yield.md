@@ -75,3 +75,12 @@ the complete A/B report is
 and the 60-case JUnit result is
 `56ed98fef532cd5a808c162ad82bfe553739259aa5e1b2df8deb18cc57947d37`.
 Firmware, archives and runtime captures remain outside commits.
+
+Peer review also pins the actual `OT756Machine.device_read` dispatch method.
+The board mapping resolves that method dynamically, so an independently
+replaced callback must retain all native reads even if its first value happens
+to equal the counter. The helper is imported only at its bounded code extent,
+after the machine class exists, so its original method identity can be held
+without an extra machine field or archive rule. The focused follow-up passes
+all seven selected cases: this fallback, all five archive/native-budget pairs
+and IRQ ordering, with zero skips.

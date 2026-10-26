@@ -8,6 +8,7 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.machine import CoreMachine
 from .board import Board
+from .machine import OT756Machine
 from .rom_library import RomLibrary
 from .timers import Timers
 
@@ -18,6 +19,7 @@ WRAP_LOW = tuple(range(0x03B5E6D4, 0x03B5E6E0, 2))
 WRAP_HIGH = tuple(range(0x03B5E6D4, 0x03B5E6E4, 2))
 SITES = frozenset(NORMAL + WRAP_HIGH)
 _BOARD_READ, _TIMER_READ, _MACHINE_READ = Board.read, Timers.read, CoreMachine.read
+_DEVICE_READ = OT756Machine.device_read
 
 
 def _method(owner, name, expected):
@@ -35,7 +37,7 @@ def poll_yield_boundary(m, address, width):
     run = getattr(m, '_frame_poll_run', None)
     if (run is None or type(address) is not int or address not in SITES
             or type(width) is not int or width != 2
-            or m.profile.virtual_epoch_policy != 'instruction-budget'):
+            or type(m) is not OT756Machine or m.profile.virtual_epoch_policy != 'instruction-budget'):
         return False
     if (type(run) is not tuple or len(run) != 2
             or any(type(value) is not int or value < 0 for value in run) or run[0] <= 0
@@ -54,7 +56,8 @@ def poll_yield_boundary(m, address, width):
             or type(timer) is not Timers or timer._machine is not m
             or not _method(board, 'read', _BOARD_READ)
             or not _method(timer, 'read', _TIMER_READ)
-            or not _method(m, 'read', _MACHINE_READ)):
+            or not _method(m, 'read', _MACHINE_READ)
+            or not _method(m, 'device_read', _DEVICE_READ)):
         return False
     if (type(timer.counter) is not int or type(timer.elapsed_ticks) is not int
             or timer.counter != timer.elapsed_ticks & timer.COUNTER_MASK):

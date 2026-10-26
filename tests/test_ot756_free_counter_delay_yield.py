@@ -80,7 +80,7 @@ def test_native_budget_and_save_resume_preserve_all_guest_state(controlled_libra
 
 @pytest.mark.parametrize('change', ['counter', 'r0', 'r1', 'r2', 'r3', 'r4', 'flags',
     'predecessor', 'history', 'width', 'legacy', 'irq', 'fiq', 'gate', 'lease',
-    'pending', 'timer-read', 'board-read', 'external-fence', 'sim-fence', 'unretired'])
+    'pending', 'timer-read', 'board-read', 'device-read', 'external-fence', 'sim-fence', 'unretired'])
 def test_nonfixed_context_and_instruction_fences_keep_native_execution(controlled_library, change):
     m, cycle = entered(controlled_library)
     width = 2
@@ -101,6 +101,7 @@ def test_nonfixed_context_and_instruction_fences_keep_native_execution(controlle
     elif change == 'pending': m.pending = ('stop', 'controlled')
     elif change == 'timer-read': m.board.timers.read = lambda *args: 100
     elif change == 'board-read': m.board.read = lambda *args: 100
+    elif change == 'device-read': m.device_read = lambda *args: 100
     elif change == 'external-fence':
         m.profile = replace(m.profile, virtual_external_port=True)
         from ot756.external_link import ExternalLink

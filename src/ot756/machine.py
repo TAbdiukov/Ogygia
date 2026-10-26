@@ -19,7 +19,7 @@ from .rom_gif import GifLibrary
 from .nor_byte_tail import NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
-from . import debug_channel, card_channel_pulse, ui_leaf_type, free_counter_delay
+from . import debug_channel, card_channel_pulse, ui_leaf_type
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -168,9 +168,11 @@ class OT756Machine(CoreMachine):
             self.pending = ('irq', None)
             uc.emu_stop()
             return
-        if address in free_counter_delay.SITES and free_counter_delay.poll_yield_boundary(self, address, width):
-            uc.emu_stop()
-            return
+        if 0x03B5E6C2 <= address < 0x03B5E6E4:
+            from .free_counter_delay import poll_yield_boundary
+            if poll_yield_boundary(self, address, width):
+                uc.emu_stop()
+                return
         if address in (0x16E5A,0x16E5C,0x16E5E):
             from .frame_clock import Source1PeriodicClock
             clock=self.board.frame_clock
