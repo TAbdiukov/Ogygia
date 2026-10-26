@@ -1,5 +1,73 @@
 # OT-756 host performance
 
+## Corrected-clock menu latency, 2026-10-27
+
+All trials use physical Select at the measured start and release exactly2048
+raw board ticks later, an identical20-opportunity warmup under the saved
+profile, and original native menu initializer/publication observations. Native
+Menu264 is retained for500 further opportunities, with a full new display's
+pixels and the original release route. Final captures show the actual icon
+grid, without an error screen. Saving/hashing occur outside measured work.
+The retirement meter counts actual CPU.run architectural completions; requested
+backend allowance, admissions, raw ticks and host seconds remain separate.
+
+| First native menu | Completed instructions | Board ticks | Virtual counter seconds | Host wall seconds | Process CPU seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Warm legacy Home302, legacy epochs, q1000 |863,198 |40,448 |1.234375 |35.562311 |33.703125 |
+| Same Home302, instruction-budget epochs, q1000 |1,296,000 |41,472 |1.265625 |29.593865 |28.593750 |
+| Corrected cold Home, q1000 |4,448,000 |142,336 |4.343750 |207.780995 |197.296875 |
+| Same corrected cold Home, q8000, quiescent-SIM yield |3,068,550 |15,360 |0.468750 |216.267201 |208.687500 |
+| Same corrected cold Home, q8000, Source0 cycle yields |2,907,045 |15,360 |0.468750 |49.163148 |47.078125 |
+| Corrected warm Home after physical Back, q8000 |1,157,442 |6,144 |0.187500 |25.279391 |22.484375 |
+
+The first two rows use the exact same normally loaded legacy archive. The
+corrected cold rows use the same accepted corrected-reset Home archive, with
+an explicit future-work quantum selection after matching load/warmup. Existing
+ticks, IRQ/timer deadlines, saved grid, CPU and RAM are not retimed. An earlier
+q4000 trial also completes normally but takes293.54 seconds to its first menu;
+larger native batches alone do not solve repeated expensive status proofs.
+
+The complete q8000 quiescent-only and Source0-yield trials finish after the
+same992 opportunities. Their full CPU/CP15, CPU adapter, complete canonical
+represented state and all53 physical blobs match. The only normalization is
+actual instruction entries/Card.last_entry and the named last-instruction and
+MMIO diagnostic journals used by the prior per-epoch proofs. Past SIM/timer
+receipts and every guest byte remain exact. First-menu wall time falls77.27%,
+216.267→49.163 seconds; the stable endpoint falls439.584→75.711 seconds.
+Ignored `source0-full-menu-endpoint-equivalence.json` records this full-route
+join, supplementing the earlier20-epoch checks.
+
+The warm corrected checkpoint is produced by a real Back contact, release
+at2048 ticks, actual Home28, and512 further stable opportunities. Its ordinary
+and sparse normal restores retain full CPU/CP15, adapter, graph and all55 blobs.
+Warm menu entry takes25.279 seconds versus35.562 for legacy Home302, a28.92%
+route-latency reduction, despite1,157,442 versus863,198 actual instructions.
+These normally loaded warm checkpoints have different prior native histories
+and absolute clocks. They share the physical contact schedule, not an identical
+full guest state across clock grids; this is not a physical MHz calibration.
+
+The retained stable endpoint is a different workload: corrected q8000 executes
+4,247,803 instructions/22,528ticks in64.850 wall/57.609 process seconds;
+legacy q1000 executes1,617,587 instructions/69,632ticks in49.822 wall/47.656
+process seconds. The500 further work epochs account for much more native work
+under q8000. That full interval is not a warm latency win. These are isolated
+single trials, without repeated-trial confidence or a realtime/FPS claim.
+Fresh power-on→Home→menu→native power-off and periodic native watchdog feeding
+remain separate acceptance gates before changing defaults.
+
+Ignored evidence is under
+`artifacts/devices/alcatel-ot756/clock-validation-20261026/`: `before-fixed`,
+`after-epoch-fixed`, `after-corrected-fixed`,
+`after-corrected-q8000-quiescent-fixed`,
+`after-corrected-q8000-source0-opaque-fixed`, and
+`after-corrected-q8000-source0-warm-fixed-r2`. The final cold report SHA-256 is
+`44319daefb55f3465f94a4d7a0acea422860d2a3b0685dc81011177d7168e49c`;
+the warm report is
+`d6751fabf9f62e49c861b611fed13e38388628a7d0e6f30c6f4ed0bbcccfbdd1`.
+The preceding `after-corrected-q8000-source0-warm-fixed` attempt failed before
+guest execution on the opaque restore boundary recorded below; it is retained
+separately and is not a measured trial.
+
 ## Source0 busy-loop checkpoint boundary, 2026-10-27
 
 A completed original `LDRH / LSLS16 / BPL` cycle returns to `16BEE` with
