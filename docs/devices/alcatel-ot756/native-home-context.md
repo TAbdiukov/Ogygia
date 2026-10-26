@@ -155,3 +155,47 @@ instruction executes during that audit.
 - [Original 32-tick teardown and actual returns](../../../artifacts/devices/alcatel-ot756/clock-validation-20261027/original-home-media-teardown-q16000-001/report.json), SHA-256 `6b236bc770075ba7bdffee83be867540f0323d0379d86c3a8ca88bd7dbe691f0`.
 - [Four-tick invocation-only teardown](../../../artifacts/devices/alcatel-ot756/clock-validation-20261027/original-home-media-teardown-q2000-ticks4-001/report.json).
 - [No-execution complete archive round trips](../../../artifacts/devices/alcatel-ot756/clock-validation-20261027/original-home-media-teardown-q16000-001/roundtrip-audits/report.json).
+
+## Four-tick physical Menu and Back continuation
+
+**Confirmed checkpoint scope, 27 October 2026:** frozen runtime011 normally
+loads accepted Home `9c14346e…e7db8` and uses explicit 2000-work/four-tick
+invocations. Its captured 16000-work/32-tick profile and existing clocks are
+unchanged. Select and C are each released after exactly 2048 raw ticks.
+
+The first complete Menu appears at Q29363, after 61,324 added ticks
+(1.8714599609375 virtual counter seconds) and 7,400,492 measured CPU.run
+completions. Original initialization/publication, CONTROL264 and 20,480 new
+native pixels are observed. Menu acceptance at Q33363 includes another 4,000
+fine epochs, or 16,000 raw ticks, and 61,440 total new pixels. The saved image
+shows the Russian icon menu with Phone Book selected.
+
+The genuine Back route returns to CONTROL28 Home at Q35323, 7,840 ticks
+(0.2392578125 virtual seconds) after pressing C. Home acceptance at Q39323
+includes another 4,000 stable fine epochs and 114,688 new native pixels.
+Initial, Menu and returned-Home archives preserve vectors `[0,0x40)` exactly,
+including `0x18/0x1C`; span SHA-256 is
+`74523f5471af4e791b1583cb758a9fbf448cb0377ef230072e9d2de7d71d9a6c`.
+Mutable FIQ scratch is excluded from that immutable-vector comparison.
+
+The subsequent End hold books the original 174-frame timer and delivers its
+native long-press event at Q46022, about 0.818 counter seconds after pressing
+End. It enters CONTROL4 with camcorder artwork and no text prompt. Normal
+request, flush and power-off have **not** been observed. A requested checkpoint
+stop at Q64880 releases End without executing another guest instruction;
+status is `STOP_REQUESTED`, with no guest Trap or capture error. The exact
+normal final archive is
+`f2dbe6af41c23ddeb01ff8022f53a2026c770035749a553ca294f40dd50d6082`.
+Full CPU/banks/CP15, represented graph, work, all 55 blobs and a genuine
+replacement restore pass. Contacts are released and no operation is pending
+at the CPU/device-transaction boundary.
+
+The whole continuation records 203,392 added ticks, 52,838,438 true completed
+instructions, 3,189.849 host wall seconds and 2,881.844 process CPU seconds.
+Other validation ran concurrently and archive audits are included. This is
+neither the final isolated latency comparison nor cold/default/off acceptance.
+No still-camera application is entered. The normal checkpoint supports further
+shutdown/performance iteration without resuming a failed CPU.
+
+Ignored reports, inputs, images and audited archives are under
+`clock-validation-20261027/accepted-home-lifecycle-q2000-ticks4-005/`.
