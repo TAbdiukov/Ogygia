@@ -923,12 +923,13 @@ class Source0TimerIRQ:
                     or mailbox.owns_source0_tail_receipt(r,service) is not True):self._fail('mailbox tail receipt lacks scalar publication/service proof')
 
     def _retired_busy_poll(self,clock):
-        """Prove an ordinary native busy cycle returned to its original LDRH.
+        """Prove an owned native busy cycle returned to its original LDRH.
 
         A real LDRH/LSLS16/BPL cycle returns to POLL with R0 shifted and the
         prior scalar busy receipt intact. That differs from a host read which
         stopped inside the LDRH callback. No new read, ACK or saved marker is
-        supplied by this proof. Mailbox/opaque-LR tails retain their own guard.
+        supplied by this proof. Opaque callback LR values retain the existing
+        typed mailbox tail proof in _poll; no callback address is enumerated.
         """
         m=self.machine;cpu=m.cpu;r=self.receipt
         if (self.phase not in ('ack-pending','ack-ready')
@@ -936,7 +937,7 @@ class Source0TimerIRQ:
                 or type(self.handler) is not dict
                 or (r['kind'],r['generation'],r['pc'],r['register'],r['value'])
                     !=(self.kind,self._selected_generation(),POLL,0,self._status_word())
-                or (r['sp'],r['lr'])!=(self._frame_sp(HANDLER_SP),0x16DC9)
+                or r['sp']!=self._frame_sp(HANDLER_SP)
                 or m.pending is not None or m.device_transaction is not None or m.halted is not None
                 or cpu.reg(15)!=POLL or cpu.reg(0)!=self._status_word()<<16
                 or cpu.cpsr&0xE0000000 or cpu.cpsr&0x3F!=0x33

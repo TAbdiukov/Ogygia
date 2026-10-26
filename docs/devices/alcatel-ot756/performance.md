@@ -1,6 +1,6 @@
 # OT-756 host performance
 
-## Ordinary Source0 busy-loop checkpoint boundary, 2026-10-27
+## Source0 busy-loop checkpoint boundary, 2026-10-27
 
 A completed original `LDRH / LSLS16 / BPL` cycle returns to `16BEE` with
 the prior busy-read receipt intact. The old restore guard treated this real
@@ -8,13 +8,12 @@ branch return as an unretired host read and rejected the archive. The same
 boundary can occur with ordinary instruction budgets and the new whole-cycle
 yield.
 
-Queued25/status8 and deadline18/status4 now accept that boundary only with
+The first repair accepts queued25/status8 and deadline18/status4 with
 the original ordinary caller `16DC9`, current generation/receipt/frame/body,
 shifted R0, cleared N/Z/C, actual last BPL and exact three-instruction history.
 Live code and ownership are checked again. No status, acknowledgement,
 instruction, clock epoch or saved field is supplied. Unretired native loads,
-ready-value host reads and forged context still reject. Opaque callback tails
-retain their separate existing restore rules.
+ready-value host reads and forged context still reject.
 
 The production focused selection passes **46/0 failures/0 skips**, with external
 OT-756 firmware configured, in142.29 host seconds. It executes real busy cycles
@@ -26,6 +25,35 @@ Report: `artifacts/shared/ot756-port/source0-busy-save-production-20261027.xml`.
 The preceding isolated48-case selection overlaps these46 and adds two
 before/after checks of the unchanged old guard; it is not additional production
 coverage. Full regression follows the remaining lifecycle validation.
+
+The subsequent physical Back contact from the accepted corrected-clock menu
+reaches actual Home28 and512 further stable opportunities, then lands on the
+same completed busy cycle with the native callback's opaque LR `03CD1FA5`.
+The archive ZIP/blob audit succeeds, but its normal restore is rejected by
+that first ordinary-only guard. This is a genuine checkpoint boundary, not a
+sparse-hook or meter failure. The ignored warm-preparation archive and failed
+measurement report remain intact under `clock-validation-20261026/`.
+
+The completed-cycle proof now requires the prior real receipt's LR to equal
+the current CPU LR. Its existing `_poll` proof still validates the ordinary
+caller or the typed mailbox service's full live frame/body/receipt ownership;
+it does not enumerate callback addresses. The original three-instruction
+chronology, shifted result, flags, generation and current stack checks remain.
+No status read, return, acknowledgement, instruction count or saved marker is
+created. Actual opaque native cycles are checked through save/load/resume and
+the later original final8000 read; changed caller/receipt, frame, generation,
+future receipt, unretired load, ready value and forged mailbox history reject.
+
+Focused020 passes **155/0 failures/0 skips** with the external image configured
+in400.37 seconds, including all70 completed-cycle archive cases and retained
+Source0 yield/mailbox-tail checks. The exact previously rejected warm Home
+archive then restores without executing guest work with ordinary and sparse
+hooks: full banked CPU/CP15, CPU adapter, represented graph, all55 blob bytes
+and mapped memory match the saved originals in both replacements. Its SHA-256
+is `ca79a0680b4c637d1dcdbae352e59386af2cf38999371a5a16c2d09e96c3d400`.
+Ignored `warm-home-opaque-restore-proof.json` records both joins. This closes
+the genuine opaque checkpoint boundary; complete lifecycle acceptance remains
+separate.
 
 ## Source0 timer busy-loop yield, 27 October
 

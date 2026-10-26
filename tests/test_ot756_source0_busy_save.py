@@ -1,4 +1,4 @@
-"""Controlled original busy-loop retirement; no cold-boot or opaque-LR claim."""
+"""Controlled original busy-loop retirement, including typed callback tails."""
 from collections import deque
 from copy import deepcopy
 from hashlib import sha256
@@ -25,8 +25,8 @@ def timer(controlled_library,request):
     return due(controlled_library)
 
 
-def fixed_point(m):
-    if m.board.source0_timer.kind=='queued25':return ordinary_fixed_point(m)
+def fixed_point(m,lr=None):
+    if m.board.source0_timer.kind=='queued25':return ordinary_fixed_point(m,lr)
     # The original17540 collector must really commit its disable pair before
     # deadline ACK. CPU-only work keeps the declared due epoch unchanged.
     from unicorn import UC_HOOK_CODE
@@ -45,7 +45,9 @@ def fixed_point(m):
     finally:m.uc.hook_del(hook)
     assert m.board.deadline_timer.history[-1]['gate']==0
     protocol_final_poll(m)
-    m.board.interrupts.mask|=3;m.cpu.run(3)
+    m.board.interrupts.mask|=3
+    if lr is not None:m.cpu.set_reg(14,lr)
+    m.cpu.run(3)
     assert m.board.source0_timer.phase=='ack-pending' and m.cpu.reg(15)==POLL
     return m
 
@@ -66,9 +68,10 @@ def originals(m):
 
 @pytest.mark.parametrize('ready',(False,True))
 @pytest.mark.parametrize('cycles',(1,3))
+@pytest.mark.parametrize('lr',(None,0x03CD1FA5))
 def test_actual_completed_cycles_save_load_resume_exact_architecture_and_every_guest_blob(
-        timer,tmp_path,monkeypatch,ready,cycles):
-    m=fixed_point(timer);c=m.board.source0_timer
+        timer,tmp_path,monkeypatch,ready,cycles,lr):
+    m=fixed_point(timer,lr);c=m.board.source0_timer
     if cycles>1:m.cpu.run(3*(cycles-1))
     if ready:
         with monkeypatch.context() as patch:
@@ -160,4 +163,27 @@ def test_archive_cpu_corruption_cannot_claim_prior_native_cycle(timer,tmp_path,c
         for name,data in contents.items():z.writestr(name,data)
     before=exact_state(m)
     with pytest.raises(ValueError):load_state(m,invalid)
+    assert exact_state(m)==before
+
+
+@pytest.mark.parametrize('change',('lr','receipt-lr','frame','receipt-generation','receipt-future',
+    'unretired','ready','mailbox-publication'))
+def test_opaque_cycle_archive_requires_current_typed_service_and_real_retirement(timer,tmp_path,change):
+    m=fixed_point(timer,0x03CD1FA5);c=m.board.source0_timer
+    assert m.board.dsp_mailbox.owns_source0_tail(POLL,m.cpu.reg(13))
+    if change=='lr':m.cpu.set_reg(14,0x03CD1FA7)
+    elif change=='receipt-lr':c.receipt['lr']=0x03CD1FA7
+    elif change=='frame':m.w32(m.cpu.reg(13)+12,0x218)
+    elif change=='receipt-generation':c.receipt['generation']+=1
+    elif change=='receipt-future':c.receipt['ticks']=c.last_ticks+1
+    elif change=='unretired':m.last_instruction=(POLL,2)
+    elif change=='ready':c.receipt['value']=0x8000
+    else:m.board.dsp_mailbox.published+=1
+    before=exact_state(m)
+    # Publication is independent of a timer tail's scalar read permission;
+    # its forged history is rejected by the complete archive's mailbox join.
+    if change!='mailbox-publication':
+        with pytest.raises(ValueError):c.validate_state()
+    path=tmp_path/f'INVALID-opaque-busy-{change}.ppst';save_state(m,path)
+    with pytest.raises(ValueError):load_state(m,path)
     assert exact_state(m)==before
