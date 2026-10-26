@@ -40,6 +40,17 @@ precedence, and foreign register readers remaining uncalled. Report:
 `stack-decline-production-fallback-002.xml`. Broader native-cycle coverage and
 the final full regression remain separate results.
 
+The subsequent retained selection passes194 checks with external OT-756
+firmware configured:91 native FT17 cycle, mode2 and fallback cases in196.21
+seconds, plus103 NOR execution, image-owner and factory cases in53.73 seconds.
+Both selections have zero failures, errors or skips. They retain the prior180
+cases and add the14 stack-decline cases. The focused result does not replace
+the final full regression. Ignored reports are
+`stack-decline-production-focused-001.xml` and
+`stack-decline-retained-focused-002.xml`; their closure record is
+`stack-decline-focused-closure-001.json`, SHA-256
+`1d75c41d7544cd90d4815cc7ae04d8f0cff62c7107444ca8b485780fc16e1829`.
+
 ## Corrected-clock menu latency, 2026-10-27
 
 The later [same-code q16000/legacy comparison](clock-menu-2026-10-27.md)
