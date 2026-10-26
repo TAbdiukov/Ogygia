@@ -48,8 +48,19 @@ external pending event, incomplete-orbit budgets and normal archive replacement
 and resume. Report:`main-ft17-production-focused-002.xml`. The literal production
 context also repeats the original prototype's complete100-epoch endpoint
 exactly, including its actual diagnostics and all55 blobs, except creation time
-(`main-ft17-literal-endpoint-003-equivalence.json`). Native cold lifecycle and
+(`main-ft17-literal-context-equivalence-003.json`). Native cold lifecycle and
 the final full suite remain separate acceptance gates.
+
+The subsequent retained selection passes194 cases in218.08 seconds, with
+external firmware configured and zero failures, errors or skips. Together
+with the24 Main cases, this covers218 distinct checks; the repeated private
+and production Main runs exercise the same24 cases. Existing worker, mode2,
+fallback, NOR execution, image-owner and factory checks remain covered.
+Ignored reports are`main-ft17-candidate-focused-001.xml` and
+`main-ft17-retained-focused-002.xml`. Their closure record,
+`main-ft17-focused-closure-003.json`, has SHA-256
+`d8fbd05fe92cd78f9346d8454e9ad58570f0f168e6cc75eb89089b4c03404e20`.
+This is focused coverage, not the final full regression.
 
 ## Early rejection of another native FT17 stack, 27 October 2026
 
