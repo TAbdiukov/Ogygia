@@ -2,6 +2,12 @@
 
 ## Corrected-clock menu latency, 2026-10-27
 
+The later [same-code q16000/legacy comparison](clock-menu-2026-10-27.md)
+records shorter corrected guest latency but **26.15 versus24.11 host seconds**
+to the first menu. It does not establish a host speedup or default-adoption
+gate. The earlier q8000 stages below retain their own code and checkpoint
+scopes; their historical speed ratios do not describe that later comparison.
+
 All trials use physical Select at the measured start and release exactly2048
 raw board ticks later, an identical20-opportunity warmup under the saved
 profile, and original native menu initializer/publication observations. Native
