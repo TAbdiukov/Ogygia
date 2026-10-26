@@ -1,5 +1,60 @@
 # OT-756 host performance
 
+## Fresh Source1 RAM proof, 26 October
+
+A200-opportunity profile normally restores corrected-clock checkpoint
+`clock-validation-20261026/reset-corrected-q1000/progress-015000.ppst`.
+It executes200,000 model instruction admissions,59 IRQ entries and6,400 raw
+ticks, retaining the1000-instruction/32-tick instruction-budget profile.
+Profiling records10,385,928 calls in20.998 seconds:8,539 Source1 status reads
+take8.751 cumulative seconds;143,800 live `_ram` extent proofs take2.837
+cumulative/1.782 exclusive seconds. Profiling and concurrent diagnostics mean
+these values identify costs, not ordinary throughput.
+
+The actual loaded native backend is SHA-256
+`4b67c1ef430b912c24ab0daceb5ad7435f6bcdcca3478704aab49cf2871b38ce`.
+The separate clock-history companion is
+`6fa789c756cd3d279eb809f9157336b478e6d001d7d168fccafb3ea93c384a1e`;
+it accepts9,536 fresh scans with zero declines. Retired-history validation was
+already native in this sample; its counters are host diagnostics.
+
+`Source1PeriodicClock._ram` now calculates the exact integer end once and
+uses direct loops for ordinary frozen descriptors. Every invocation reads
+the current machine-module bounds/copy ranges, descriptor list and permission
+fields. It retains no successful permission, mapping lifetime or guest value.
+Custom descriptors, noncanonical fields and replaced descriptor accessors use
+the original lazy callback/exception path. Module or descriptor mutations are
+observed on the next call. No timer, instruction, IRQ, policy identity or saved
+field changes.
+
+Separate pure100,000-call samples accept the same100,000 extents each:
+
+| Process seconds per scalar sample | Original | Candidate |
+| --- | ---: | ---: |
+|1|0.9375|0.5|
+|2|1.015625|0.53125|
+|3|1.078125|0.59375|
+
+These calls execute no guest work and demonstrate a method-cost reduction.
+The original/candidate200-opportunity continuations match full CPU/banks/CP15,
+all work/clocks, the complete canonical save manifest and every one of53
+physical blob hashes. Both finish **BUDGET_EXHAUSTED**, without a Trap; this
+is checkpoint equivalence, not native Home or fresh-boot acceptance.
+
+The corresponding concurrent native timing pair is **inconclusive**:
+15.3638→17.0049 wall seconds and13.375→13.8125 process seconds. No whole-route
+speed improvement is claimed from that pair. The ignored
+`clock-validation-20261026/ram-native-equivalence.json` records the complete
+equality roster and both timings; the profile and microbenchmark reports stay
+beside it under ignored device artifacts.
+
+Focused `frame-ram-proof-focused-007` passes248 cases with the external image
+configured and no failures/skips, covering the new scalar proof and retained
+frame clock, native history, rational grid and busy-poll paths. The later
+`frame-ram-proof-host-008` passes33 host cases, including an additional
+replaced-`__getattribute__` callback check. These selections overlap and are
+not two independent full regressions.
+
 ## Protected NOR owner checks, sample192
 
 The later game-redraw sample192 executes 100 ordinary opportunities and ends

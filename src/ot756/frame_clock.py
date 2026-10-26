@@ -15,6 +15,8 @@ host-only and must be None after hydration, like the other model-owned services.
 from collections import deque
 from copy import deepcopy
 from hashlib import sha256
+import sys
+from types import ModuleType
 from weakref import WeakKeyDictionary
 
 from phoneemu.errors import Trap
@@ -75,6 +77,9 @@ _HISTORY_INTEGERS = tuple(sorted(_HISTORY_FIELDS-{'stack_kind'}))
 # Host-only immutable expectations, never a successful live-code comparison.
 # Weak ownership leaves the saved instance grammar and firmware tuple intact.
 _CODE_PROOFS = WeakKeyDictionary()
+_MACHINE_MODULE = __package__+'.machine'
+_RAM_REGION_ACCESS = (MemoryRegion.__getattribute__,
+    *(vars(MemoryRegion).get(key) for key in ('base','size','permissions')))
 
 
 class Source1PeriodicClock:
@@ -106,15 +111,41 @@ class Source1PeriodicClock:
         return type(value) is int and value >= 0
 
     def _ram(self, address, size):
-        from .machine import COPY_RANGES, LOW_RAM_END, MAIN_RAM_END
-        return (type(address) is int and type(size) is int and size > 0
-                and any(start <= address < address+size <= end for start,end in
-                        ((0,LOW_RAM_END),(0x03000000,MAIN_RAM_END)))
-                and any(r.base <= address and address+size <= r.base+r.size
-                        and 'r' in r.permissions and 'w' in r.permissions
-                        for r in self.machine.memory.descriptors)
-                and not any(address < start+count and start < address+size
-                            for start,_,count in COPY_RANGES))
+        # Read the current module values, never a cached mapping permission.
+        # Avoid repeating relative-import machinery on each live scalar word.
+        layout=sys.modules.get(_MACHINE_MODULE)
+        if type(layout) is ModuleType:
+            copies,low_end,main_end=layout.COPY_RANGES,layout.LOW_RAM_END,layout.MAIN_RAM_END
+        else:
+            from .machine import COPY_RANGES, LOW_RAM_END, MAIN_RAM_END
+            copies,low_end,main_end=COPY_RANGES,LOW_RAM_END,MAIN_RAM_END
+        if type(address) is not int or type(size) is not int or size<=0:return False
+        end=address+size
+        if not (0<=address and end<=low_end or 0x03000000<=address and end<=main_end):return False
+        regions=self.machine.memory.descriptors
+        shape=vars(MemoryRegion)
+        fallback=(type(regions) is not list
+            or MemoryRegion.__getattribute__ is not _RAM_REGION_ACCESS[0]
+            or shape.get('base') is not _RAM_REGION_ACCESS[1]
+            or shape.get('size') is not _RAM_REGION_ACCESS[2]
+            or shape.get('permissions') is not _RAM_REGION_ACCESS[3])
+        if not fallback:
+            for region in regions:
+                if type(region) is not MemoryRegion:
+                    fallback=True;break
+                base,extent,permissions=region.base,region.size,region.permissions
+                if type(base) is not int or type(extent) is not int or type(permissions) is not str:
+                    fallback=True;break
+                if base<=address and end<=base+extent and 'r' in permissions and 'w' in permissions:break
+            else:return False
+        if fallback:
+            # Custom accessors retain the original lazy callback/exception path.
+            return (any(r.base<=address and end<=r.base+r.size and 'r' in r.permissions
+                        and 'w' in r.permissions for r in regions)
+                    and not any(address<start+count and start<end for start,_,count in copies))
+        for start,_,count in copies:
+            if address<start+count and start<end:return False
+        return True
 
     def _word(self, address):
         if not self._ram(address,4): self._fail('ordinary RAM ownership word extent')
