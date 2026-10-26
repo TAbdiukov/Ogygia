@@ -1,0 +1,111 @@
+{
+  "schema": "ot756-startup-regression-closure-v1",
+  "status": "PASS_SCOPED_STARTUP_CONTINUATION",
+  "firmware_sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+  "scope": "Normally restored legacy-clock startup continuation past reported30000..35000 range; not a complete boot, corrected-clock acceptance or full regression.",
+  "repair_commits": [
+    "9cbfe82",
+    "4ecde94"
+  ],
+  "artifacts_root": "artifacts/devices/alcatel-ot756/startup-regression-20261026",
+  "source": {
+    "artifact": "progress-30000.ppst",
+    "sha256": "0e7d46d428c6631fd6e85d8691440ab8412ef78cfcce4e218611e9333bf81c3b",
+    "declared_blobs": 40,
+    "zip_and_all_declared_blob_identities": "PASS",
+    "firmware_sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+    "configuration_sha256": "d85378cf80675528122a2b3d9231ade8aa0f333c721660e25bc49d2513feb251",
+    "quanta": 29992,
+    "requested_instructions": 30000000,
+    "instruction_entries": 9891364,
+    "irq_entries": 333,
+    "board_ticks": 959744,
+    "board_epochs": 29992,
+    "nor_completed_operations": 0,
+    "nor_mode": "array",
+    "nor_phase": null,
+    "nor_pending": null,
+    "safe_boundary": true
+  },
+  "continuation_report": {
+    "artifact": "repair-result.json",
+    "sha256": "3f9c4432352e4c08f4cb5a974077d10dad9c8d652add777593aca3c3052fc6bd",
+    "result": "budget_exhausted",
+    "host_seconds": 73.24066019998281,
+    "host_interval": "Run plus final checkpoint save; not pure execution throughput",
+    "nor_lane_completions": 90
+  },
+  "final": {
+    "artifact": "repaired-35992.ppst",
+    "sha256": "ecd6a59a6741f7b9f7ca130c093f4b109ab507212364522c32ff492efeade583",
+    "declared_blobs": 43,
+    "zip_and_all_declared_blob_identities": "PASS",
+    "firmware_sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+    "configuration_sha256": "d85378cf80675528122a2b3d9231ade8aa0f333c721660e25bc49d2513feb251",
+    "quanta": 35976,
+    "requested_instructions": 36000000,
+    "instruction_entries": 11523567,
+    "irq_entries": 682,
+    "board_ticks": 1151232,
+    "board_epochs": 35976,
+    "nor_completed_operations": 101,
+    "nor_mode": "array",
+    "nor_phase": null,
+    "nor_pending": null,
+    "safe_boundary": true
+  },
+  "interval": {
+    "quanta": 5984,
+    "requested_instructions": 6000000,
+    "instruction_entries": 1632203,
+    "irq_entries": 349,
+    "board_ticks": 191488,
+    "board_epochs": 5984
+  },
+  "guest_counter_seconds": {
+    "numerator": 187,
+    "denominator": 32,
+    "physical_clock_unknown": true
+  },
+  "native_logger_pairs": [
+    {
+      "kind": "single",
+      "profile_index": 10,
+      "tcb": 7676,
+      "sp": 51699336,
+      "entry": 62320573,
+      "outer_return": 62084697,
+      "tag": 46156,
+      "event": 18,
+      "frame_number": 371,
+      "sampled_epoch": 31366,
+      "completed_epoch": 31366
+    },
+    {
+      "kind": "ring",
+      "profile_index": 10,
+      "tcb": 7676,
+      "sp": 51699336,
+      "entry": 62320573,
+      "outer_return": 62084697,
+      "tag": 46156,
+      "event": 18,
+      "frame_number": 371,
+      "sampled_epoch": 31366,
+      "completed_epoch": 31366
+    }
+  ],
+  "validation": [
+    "Both ZIP archives pass integrity and every declared blob length/hash",
+    "Final report CPU PC/CPSR/SVC SP/LR and work counters match final archive",
+    "Both native storage logger timestamp receipts are retained",
+    "Final machine has no halt, pending hook or bus transaction; NOR ARRAY with no pending operation"
+  ],
+  "limits": [
+    "Archive filenames are nominal: source29992 and final35976 are actual saved quanta",
+    "6000 requested CPU opportunities include16 no-epoch NOR retries, giving5984 device epochs",
+    "instruction_entries are pre-instruction admissions; completed-instruction count unavailable in this runner",
+    "Executing source fingerprint, DLL hash and initial external-firmware file path were not recorded by this runner",
+    "Retained final archive is safe-boundary continuation evidence, not original reset-to-Home acceptance"
+  ]
+}

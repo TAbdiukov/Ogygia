@@ -123,6 +123,34 @@ are `startup-nor-protection-20261026-final.xml` and
 `startup-nor-fixture-repair-20261026-r2.xml`. Full regression follows the remaining
 implementation work.
 
+The subsequent [storage-logger repair](error-log-timestamp.md#storage-worker-without-auxiliary-task-attachment-26-october)
+closes that next guard. A normal load of `progress-30000.ppst` resumes its
+actual saved Q29,992; 6,000 requested CPU opportunities then reach Q35,976
+without a Trap. Sixteen no-epoch NOR retries account for the difference between
+the requested opportunities and5,984 new board epochs. The interval records
+1,632,203 instruction entries,349 IRQ entries and191,488 board ticks.
+Completed-instruction count is unavailable in this older runner. Its73.2406602
+host seconds include the final checkpoint save, so are not a pure execution
+throughput measurement. The loaded legacy clock configuration is unchanged.
+
+The final state retains both original storage-logger primary/ring timestamp
+receipts for event12/tagB44C,90 cumulative byte-lane completions and101 completed
+NOR operations. It is at an ordinary safe boundary with no halt, pending hook
+or bus transaction, and NOR is idle ARRAY. Both archives pass ZIP integrity and
+all declared blob hashes/lengths; the final report's CPU PC/CPSR/SVC SP/LR and
+work counters match the final archive. The scoped startup regression is closed
+past the reported30,000–35,000 range. The whole result remains
+`budget_exhausted`, not a completed boot, corrected-clock acceptance or full
+regression pass.
+
+The sanitized [closure summary](evidence/startup-regression-20261026.json)
+pins those checks and limits. Ignored `repair-result.json` has SHA-256
+`3f9c4432352e4c08f4cb5a974077d10dad9c8d652add777593aca3c3052fc6bd`;
+the nominally named `repaired-35992.ppst` actually saves Q35,976 and has SHA-256
+`ecd6a59a6741f7b9f7ca130c093f4b109ab507212364522c32ff492efeade583`.
+The runner did not record an executing-tree fingerprint or native-library
+hash; no later source tree is inferred from these files.
+
 ## Historical v1–v6 evidence
 
 The validated v1 checkpoint below covers only3C57A/count1. The historical v2
