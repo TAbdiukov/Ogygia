@@ -5,6 +5,11 @@ profile's `counter_ticks_per_opportunity` (32 in the supported HLE defaults).
 Requested CPU work, completed instructions, board ticks and host elapsed time
 remain separate quantities.
 
+The [native Home working-context verification](native-home-context.md) records
+the corrected-grid saved-route Home continuation and the passive observer's
+handling of legitimate lower-row selections. It does not replace the fresh
+default Home/menu/power-off gate.
+
 The OT-756 diagnostic API accepts
 `machine.run(1, quantum=1000, device_ticks=1024)`. The optional `device_ticks`
 argument supplies 1–65535 raw virtual ticks for each ordinary completed run
