@@ -45,6 +45,13 @@ def assert_actual_card_watermark(m):
     assert m.board.card_channel_transport.last_entry==m.instruction_entries
 
 
+def quiescent_card_watermark(m):
+    t=m.board.card_channel_transport
+    return (t.pending is t.event is None and not t.tx and not t.tx_started
+        and not t.card.rx and not t.card.header and not t.card.data and not t.card.pending_data
+        and t.reset_phase in ('off','active'))
+
+
 def board_state(m):
     """All Board values/aliases, omitting only host state and named diagnostics."""
     seen={}
@@ -67,7 +74,7 @@ def board_state(m):
         if name=='Board':omitted=omitted|{'transactions'}
         return (name,index,tuple((k,('actual-entry-offset',v-m.instruction_entries)
             if name=='CardChannelTransport' and value is m.board.card_channel_transport
-                and k=='last_entry' and dormant_card_watermark(m) else visit(v,path+(k,)))
+                and k=='last_entry' and quiescent_card_watermark(m) else visit(v,path+(k,)))
             for k,v in sorted(fields.items()) if k not in omitted and not callable(v)))
     return visit(m.board)
 
@@ -246,7 +253,8 @@ def test_run_local_witness_is_excluded_unsaveable_and_always_cleared(clock,tmp_p
     reset=m.reset();assert reset._frame_poll_run is None
 
 
-def test_powered_card_retains_fully_native_busy_poll_opportunities(clock):
+def test_powered_quiescent_card_yields_without_changing_past_receipts(clock):
+    from copy import deepcopy
     from test_ot756_card_channel_transport import setup
     # Actual absent-card controller initializer/reset, before source1 setup.
     # No RX/TX event or instruction receipt is invented by this fixture.
@@ -254,10 +262,12 @@ def test_powered_card_retains_fully_native_busy_poll_opportunities(clock):
     assert m.board.card_channel_transport.powered
     assert m.board.card_channel_transport.pending is m.board.card_channel_transport.event is None
     before=guest_state(m),m.instruction_entries,m.last_instruction
-    with witness(m):assert m.board.frame_clock.poll_yield_boundary(POLL,2) is False
+    past=deepcopy((m.board.card_channel_transport.receipt,m.board.card_channel_transport.history))
+    with witness(m):assert m.board.frame_clock.poll_yield_boundary(POLL,2) is True
     assert (guest_state(m),m.instruction_entries,m.last_instruction)==before
     entry=m.instruction_entries
     assert m.run(1,quantum=9)=='budget_exhausted'
-    assert m.instruction_entries==entry+9
+    assert m.instruction_entries==entry
     assert m.board.card_channel_transport.last_entry==m.instruction_entries
     assert m.board.frame_clock.phase=='ack-ready'
+    assert (m.board.card_channel_transport.receipt,m.board.card_channel_transport.history)==past

@@ -1,5 +1,58 @@
 # OT-756 host performance
 
+## Quiescent initialized SIM and Source1 polling, 27 October
+
+The corrected grid exposes the cost of preserving every busy-status poll
+after SIM initialization. An isolated4000-instruction trial from corrected
+Home reaches the original menu after960 opportunities,30,720 raw ticks and
+3,840,000 completed instructions, but takes293.544 wall/282.766 process
+seconds. Its stable endpoint takes437.250/420.734 seconds. The prior corrected
+1000-instruction trial is also slow. Larger work allowances alone do not
+provide an acceptable host-cost improvement.
+
+The existing complete-cycle Source1 yield now also accepts an initialized,
+quiescent SIM. It requires the exact typed bank/provider/backend, phase `off`
+or `active`, and no pending reset/TX, event, staged/started TX, RX backlog,
+partial command header/data or outstanding data count. Full `validate_live`
+checks and all existing clock, code, frame, IRQ and external-link guards still
+run. Any live instruction-entry fence retains its complete native work budget.
+No timer, interrupt, acknowledgement or stored policy changes.
+
+Historical SIM receipts and journals do not generate future work when the
+wire is quiescent. They remain byte-for-byte intact. Skipped complete
+LDRH/LSLS/BPL cycles are not counted as completed instructions; the provider's
+current `last_entry` watermark follows actual work. No past receipt is rebased
+and no retired work is fabricated.
+
+An actual corrected-Home archive, SHA-256
+`b1e21d28d23d1e4b46acb432e3778b531fca6bf3b5dcb1da295c9c136c567149`,
+is normally restored under both immutable runtimes with the same future8000
+allowance. **All20 individual epochs** match full CPU/banks/CP15, complete
+canonical model state, requested work, clocks, IRQs and all55 physical blob
+hashes. Normalization is limited to the actual instruction counter and current
+SIM watermark, last-instruction/history diagnostics and the MMIO diagnostic
+deque. The full past SIM receipt/journal hash remains
+`84d6c0505eb6db4735c2429215801e7c88b39fc29229166969dd403cc3f71a40`
+at every boundary in both trials. Actual admissions fall160,000→121,915;
+the38,085 omitted instructions are12,695 complete busy-loop cycles. This is
+state-equivalence evidence, not a latency or physical-frequency claim.
+
+Focused010 initially passes65/77 cases;12 corrected-grid fixture initializers
+exhaust their retained20-instruction helper allowance after unrelated Source1
+admission. The fixture now masks that source before native SIM initialization,
+then uses its separately declared handler as before. No runtime change is made
+for this repair. Focused011 passes all34 new cases, closing those12 failures
+and retaining the22 earlier new passes. All77 selected distinct cases have
+therefore passed across the two runs, including43 retained poll checks, with
+no skips. New coverage includes initialized present/absent cards, both grids,
+budgets1–8000, native staged/started/pending TX, pending reset, RX/replay fences,
+partial owners, ordinary archives and unchanged historical receipt bytes.
+
+Ignored evidence is under `clock-validation-20261026/`, including the full
+per-epoch archives and `quiescent-sim-native-equivalence.json`. Corrected-clock
+menu latency, native watchdog refresh and cold-start→menu→power-off acceptance
+remain separate gates before default adoption.
+
 ## Fresh Source1 RAM proof, 26 October
 
 A200-opportunity profile normally restores corrected-clock checkpoint

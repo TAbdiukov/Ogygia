@@ -490,9 +490,9 @@ class Source1PeriodicClock:
             link=getattr(m.board,'external_link',None)
             if (type(link) is not ExternalLink or link.machine is not m
                     or type(link.pending) is not list or link.pending):return False
-        # SIM entry fences were added after this optimization. Preserve every
-        # native opportunity once its bank/wire has ever become active. Only
-        # the pristine dormant provider's actual-entry watermark can differ.
+        # A quiescent SIM has no future completion gated by instruction entry.
+        # Retired receipts/history stay intact; only the current actual-entry
+        # watermark follows the smaller amount of genuinely executed work.
         from .card_channel_transport import CardChannelTransport,FIELDS,CARD_FIELDS
         from .card_channel_config import CardChannelConfig
         from phoneemu.sim_card import SimCard
@@ -501,13 +501,10 @@ class Source1PeriodicClock:
                 or card.machine is not m or type(card.bank) is not CardChannelConfig
                 or type(card.card) is not SimCard or set(vars(card.card))!=CARD_FIELDS
                 or card.bank is not getattr(m.board,'card_channel_config',None)
-                or getattr(card.bank,'initialized',None) is not False
-                or getattr(card.bank,'configuration',None)!={}
-                or card.powered or card.reset_phase!='off' or card.irq_owned
-                or card.pending is not None or card.event is not None or card.receipt is not None
-                or card.tx or card.tx_started or card.reset_generation or card.tx_generation or card.serviced
-                or card.card.rx or card.card.header or card.card.data or card.card.pending_data
-                or card.card.resets or card.card.transactions or card.card.read_files):
+                or card.reset_phase not in ('off','active')
+                or card.pending is not None or card.event is not None
+                or card.tx or card.tx_started
+                or card.card.rx or card.card.header or card.card.data or card.card.pending_data):
             return False
         try:card.validate_live()
         except (Trap,ValueError):return False
