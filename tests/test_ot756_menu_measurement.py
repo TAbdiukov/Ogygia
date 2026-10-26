@@ -36,6 +36,18 @@ def test_counter_time_is_exact_and_separate_from_host_time(tool):
     assert tool.completed_work(None) is None
 
 
+@pytest.mark.parametrize('legacy', (False, True))
+def test_explicit_captured_profile_survives_new_launch_defaults(tool, tmp_path, legacy):
+    profile=load_runtime_profile()
+    if legacy:
+        profile=replace(profile,quantum=1000,virtual_frame_timebase='legacy1024',
+                        virtual_epoch_policy='legacy-yields')
+    path=tmp_path/'captured-profile.json'
+    path.write_text(json.dumps(profile.snapshot()))
+    assert tool.archive_profile(path)==profile
+    assert tool.archive_profile(None)==load_runtime_profile()
+
+
 @pytest.mark.parametrize('press_seen', (False, True))
 def test_fixed_contact_schedule_never_releases_early_for_native_or_work_progress(tool, press_seen):
     for elapsed in (0, 128, 160, 352, 416, 2016, 2047):

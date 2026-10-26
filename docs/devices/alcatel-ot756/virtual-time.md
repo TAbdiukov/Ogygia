@@ -125,6 +125,15 @@ all12 checks without failures/skips, including4000/8000 selections and partial
 epoch rejection. This diagnostic override does not establish a new default
 or a physical CPU frequency.
 
+An explicit measurement `--config` is a captured profile snapshot, loaded with
+the diagnostic `load_profile()` defaults. Historical omitted legacy clock
+fields retain their original meaning even when fresh runtime defaults change.
+Without `--config`, the tool selects current launch defaults. A normal archive
+load still rejects every configuration mismatch before any measured execution.
+The future epoch/quantum switches remain separate and explicit. The focused
+`menu-captured-profile-focused.xml` records this compatibility check together
+with the native complete-state retirement-meter and existing input checks.
+
 ## Native237: relative clock mismatch and host speed
 
 **CONFIRMED — original instructions and native Home continuation:** the

@@ -33,7 +33,7 @@ def parser():
     result.add_argument('firmware', type=Path)
     result.add_argument('--archive', type=Path, required=True,
                         help='Normally saved, idle Home state; its card presence is retained')
-    result.add_argument('--config', type=Path, help='Matching model profile overrides, if needed')
+    result.add_argument('--config', type=Path, help='Matching captured profile JSON; omitted clock fields retain their legacy meaning')
     result.add_argument('--runtime-root', type=Path, default=ROOT,
                         help='Source checkout/snapshot to measure; no code is patched')
     result.add_argument('--output', type=Path, required=True, help='A new artifact directory')
@@ -63,6 +63,12 @@ def guest_time(ticks):
 
 def completed_work(meter):
     return None if meter is None else meter.snapshot()
+
+
+def archive_profile(path):
+    """Explicit archive settings retain their identity across launch defaults."""
+    from ot756.profile import load_profile, load_runtime_profile
+    return load_runtime_profile() if path is None else load_profile(path)
 
 
 def select_epoch_policy(machine, selection):
@@ -114,7 +120,6 @@ def main(argv=None):
     from unicorn import UC_HOOK_CODE
     from unicorn.arm_const import UC_ARM_REG_CP_REG
     from ot756.machine import OT756Machine
-    from ot756.profile import load_runtime_profile
     from ot756.cli import tree_identity
     from ot756 import state
     from phoneemu.savestates import load_state, save_state, export_context, CP15
@@ -197,7 +202,7 @@ def main(argv=None):
         held = value
 
     try:
-        profile = load_runtime_profile(args.config)
+        profile = archive_profile(args.config)
         meter_options = {} if args.no_work_meter else dict(sparse_code_hooks=True)
         seed = OT756Machine(args.firmware, profile, output=output, fresh=True, trace=QuietTrace(),
                             **meter_options)
