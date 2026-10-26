@@ -107,3 +107,36 @@ acceptance. Reports are under`artifacts/shared/ot756-port/`, named
 `source0-quiet-sample-final-20261027-005.xml`,
 `source0-quiet-sample-retained-focused-20261027-004.xml`, and
 `source0-sample-nested-owner-repair-20261027-008.xml`.
+
+Subsequent state integration passes108 checks in251.15 seconds:40 Source0
+archive/migration cases and68 retained queued-latch, factory and Camera state
+cases. The40 cases include all16 exact predecessor catalogs, six actual native
+sample boundaries with full CPU/graph/blob replacement and resumed execution,
+three old nested Source1 sample continuations at the same low SP, and dedicated
+storage/hidden-work rejection before memory preparation. These overlap earlier
+protocol/archive selections and must not be added to their counts.
+
+The complete selected historical-state rerun passes320 checks in255.88 seconds
+with four workers. It covers Sound, SIM, UART, battery, card configuration,
+bank timers, Source1, UI-leaf policy and time grids. Both final selections use
+external firmware, with zero failures, errors or skips. A separate repeat of112
+Source1/Startup platform cases also passes without skips; those cases overlap
+the earlier retained selection004.
+
+The initial historical selection had312 passes/eight failures, followed by317
+passes/three failures before the final320-case rerun. Manual test-epoch helpers
+had omitted the new dormant sample observer or the existing Sound observer;
+they now advance those observers in coherent device order. The first new-state
+attempt also exposed a flat-register fixture and guard reading the wrong CPU
+export shape. Both now use the actual SVC bank's SP/LR and saved PC/CPSR, with
+Source0-specific caller qualification. The corrected old hidden-request test
+rejects before memory preparation, while valid nested Source1 states restore.
+No Source1 guard, archived guest byte or captured clock is relaxed.
+
+Ignored reports under`clock-validation-20261027/` are
+`source0-sample-state-integration-final-014.xml` and
+`source0-sample-retained-state-final-015.xml`. Their closure record,
+`source0-sample-state-focused-closure-016.json`, has SHA-256
+`0ffc48879cc50dd0ec5a6179717668f79e12c58ab409c789b634b11419288749`.
+These are focused results; the final full regression and native lifecycle
+acceptance remain separate gates.
