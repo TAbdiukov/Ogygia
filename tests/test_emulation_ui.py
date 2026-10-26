@@ -24,7 +24,9 @@ def ui(tmp_path, monkeypatch):
 
 def click(ui, rect):
     group = 'sim' if rect == ui.sim_button else 'phone'
-    if rect in ui.toolbar_actions.values() and (not ui.menu_open or ui.menu_group != group):
+    if rect is ui.delete_button and (not ui.menu_open or ui.menu_group != 'nvram'):
+        click(ui, ui.menu_tabs['nvram'])
+    elif rect in ui.toolbar_actions.values() and (not ui.menu_open or ui.menu_group != group):
         click(ui, ui.menu_tabs[group])
     ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONDOWN, button=1, pos=rect.center))
     ui.pg.event.post(ui.pg.event.Event(ui.pg.MOUSEBUTTONUP, button=1, pos=rect.center))
