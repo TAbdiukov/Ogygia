@@ -22,6 +22,9 @@ from .timers import Timers
 from . import board as _board
 from . import power_command_pulse
 from .external_link import ExternalLink
+from unicorn.arm_const import UC_ARM_REG_R6
+
+_REGISTER_READ, _REGISTER_METHOD = UnicornCPU._read_register, UnicornCPU.reg
 
 FIRST, END = 0x3C6D2, 0x3C778
 _FEED = (0x3C6FC, 0x3C6FE, 0x3C700, 0x3C702, 0x3C704, 0x3C706, 0x3C708, 0x3C70A, 0x3C70C)
@@ -196,6 +199,20 @@ class BusyPollWitness:
         run = getattr(m, '_frame_poll_run', None)
         if (not FIRST <= address < END or width != 2 or run is None
                 or m.profile.virtual_epoch_policy != 'instruction-budget'):
+            self.clear()
+            return False
+        # Unsupported native modes retain the cheap ordinary path. Check the
+        # precise CPU accessors BEFORE one side-effect-free backend read; do not
+        # scan hundreds of owner/dispatch fields for each unsupported opcode.
+        if vars(OT756Machine).get('cpu') is not None or vars(CoreMachine).get('cpu') is not None:
+            self.clear()
+            return False
+        cpu = m.cpu
+        if (type(cpu) is not UnicornCPU or UnicornCPU.__getattribute__ is not object.__getattribute__
+                or vars(UnicornCPU).get('_read_register') is not _REGISTER_READ
+                or vars(UnicornCPU).get('reg') is not _REGISTER_METHOD
+                or '_read_register' in vars(cpu) or 'reg' in vars(cpu)
+                or _REGISTER_READ(cpu, UC_ARM_REG_R6) not in (0, 1)):
             self.clear()
             return False
         if (type(run) is not tuple or len(run) != 2

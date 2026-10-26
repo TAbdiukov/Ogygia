@@ -140,3 +140,19 @@ remain preserved as009..011.
 The new native cases cover every phase of all four orbits in volume/factory
 contexts, genuine short budgets, save/load and ready exit, native IRQ arbitration,
 current-run reset, and post-real-cycle code/context/callback-owner corruption.
+
+## Unsupported-mode cost repair
+
+The first normal Home retry exposed original volume-program modeR6=2, which
+the initial optimization did not admit. Its rejection occurred after the full
+owner scan on every loop instruction, adding substantial overhead to ordinary
+fallback work. The initial scope did not establish this native mode's orbit.
+
+Unsupported modes now decline before those scans after one read through the
+pinned original CPU register accessor. Replaced class/instance register readers
+are declined without calling them. This repair grants no new cycle admission;
+the unsupported original instructions, MMIO and device epochs remain unchanged.
+Seven focused unsupported-mode/foreign-accessor cases pass with external
+firmware, no skips or failures (`nor-poll-fallback-focused-013.xml`). The exact
+normal retry evidence remains under `accepted-home-lifecycle-q16000-002/`,
+including its read-only, non-resumable observation atQ14119.
