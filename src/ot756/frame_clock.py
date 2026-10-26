@@ -503,25 +503,47 @@ class Source1PeriodicClock:
             link=getattr(m.board,'external_link',None)
             if (type(link) is not ExternalLink or link.machine is not m
                     or type(link.pending) is not list or link.pending):return False
-        # A quiescent SIM has no future completion gated by instruction entry.
+        # No omitted cycle may satisfy a previously unmet SIM entry fence.
         # Retired receipts/history stay intact; only the current actual-entry
         # watermark follows the smaller amount of genuinely executed work.
-        from .card_channel_transport import CardChannelTransport,FIELDS,CARD_FIELDS
+        from .card_channel_transport import (CardChannelTransport,FIELDS,CARD_FIELDS,
+                                             POLL_ACCESSORS,POLL_ENTRY_METHODS,POLL_TRANSPORT_CLASS)
         from .card_channel_config import CardChannelConfig
         from phoneemu.sim_card import SimCard
         card=getattr(m.board,'card_channel_transport',None)
-        if (type(card) is not CardChannelTransport or set(vars(card))!=FIELDS
+        shape=vars(CardChannelTransport)
+        if (type(card) is not CardChannelTransport
+                or CardChannelTransport.__getattribute__ is not POLL_ACCESSORS[0]
+                or len(shape)!=len(POLL_TRANSPORT_CLASS)
+                or any(shape.get(name) is not original for name,original in POLL_TRANSPORT_CLASS)
+                or set(vars(card))!=FIELDS
                 or card.machine is not m or type(card.bank) is not CardChannelConfig
-                or type(card.card) is not SimCard or set(vars(card.card))!=CARD_FIELDS
+                or type(card.card) is not SimCard
+                or SimCard.__getattribute__ is not POLL_ACCESSORS[1]
+                or CARD_FIELDS.intersection(vars(SimCard))
+                or set(vars(card.card))!=CARD_FIELDS
+                or type(card.card.rx) is not deque
                 or card.bank is not getattr(m.board,'card_channel_config',None)
                 or card.reset_phase not in ('off','active')
                 or card.pending is not None or card.event is not None
-                or card.tx or card.tx_started
-                or card.card.rx):
+                or card.tx or card.tx_started):
             return False
         # A partial APDU header/data is CPU-transmitted input, not scheduled
         # work. Only a pending TX completion can call SimCard.transmit; that
-        # producer and every RX/event fence above must remain absent.
+        # producer and every current event above must remain absent.
+        if card.card.rx:
+            receipt=card.receipt
+            if (type(receipt) is not dict or type(receipt.get('entry')) is not int
+                    or type(m.instruction_entries) is not int
+                    or m.instruction_entries<=receipt['entry']):
+                return False
+            for name,original in POLL_ENTRY_METHODS:
+                method=getattr(card,name,None)
+                if (getattr(method,'__self__',None) is not card
+                        or getattr(method,'__func__',None) is not original):return False
+            # Original advance can pop RX only at the next existing epoch.
+            # Its sole instruction-age condition is already true now, so the
+            # omitted pure status cycles cannot enable or postpone that byte.
         try:card.validate_live()
         except (Trap,ValueError):return False
         return True

@@ -519,3 +519,11 @@ class CardChannelTransport:
                     reset_generation=self.reset_generation,tx_generation=self.tx_generation,
                     serviced=self.serviced,irq_owned=self.irq_owned,irq_asserted=self.irq_asserted,
                     card=self.card.snapshot(),history=deepcopy(list(self.history)))
+
+
+# Host-only original producer/entry-fence identities, captured at definition
+# time rather than from a possibly replaced method on the first poll.
+POLL_ACCESSORS = (CardChannelTransport.__getattribute__, object.__getattribute__)
+POLL_TRANSPORT_CLASS = tuple(vars(CardChannelTransport).items())
+POLL_ENTRY_METHODS = tuple((name, getattr(CardChannelTransport, name))
+    for name in ('advance', 'read', '_preflight', '_event'))

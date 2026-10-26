@@ -13,9 +13,11 @@ The production audit establishes both possible transport producers:
   `CardChannelTransport.advance()` calls it only while completing an existing
   pending TX operation. Pending TX work remains an absolute poll fence.
 - A nonempty SIM receive queue can produce the next native RX event during
-  an ordinary epoch. That queue remains an absolute fence, as do current events,
+  an ordinary epoch. This proof originally kept the entire queue fenced; the
+  later [already eligible RX proof](queued-sim-rx-poll-yield.md) admits only a
+  byte whose receipt-age condition is already satisfied. Current events,
   staged/started TX bytes, reset phases outside `off`/`active`, invalid ownership
-  or fields and every failure of the unchanged `validate_live()` proof.
+  or fields and every failure of `validate_live()` remain fences.
 
 Consequently an incomplete input with no pending transport operation, event,
 TX or RX cannot advance during an omitted LDRH/LSLS/BPL busy cycle. The new

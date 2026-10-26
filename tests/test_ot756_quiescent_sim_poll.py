@@ -76,7 +76,10 @@ def test_live_native_card_fences_retain_complete_poll_work(clock,kind):
             if kind=='rx-replay':
                 assert read(m,STATUS)==1
                 assert read(m,RX)==0x3B
-                assert read(m,STATUS)==0x8000
+                # Retire the actual STATUS LDRH alone. At this point its
+                # receipt has no later native instruction and must fence RX.
+                m.cpu.set_reg(5,C300);m.cpu.branch(0x03B460B5);m.cpu.run(1)
+                assert t.receipt['value']==0x8000 and t.receipt['entry']==m.instruction_entries
                 assert t.event is None and t.card.rx
             return
         if kind=='pending-reset':
@@ -92,7 +95,9 @@ def test_live_native_card_fences_retain_complete_poll_work(clock,kind):
     assert (guest_state(m),m.instruction_entries)==before
     entry=m.instruction_entries
     assert m.run(1,quantum=9)=='budget_exhausted'
-    assert m.instruction_entries==entry+9
+    # An equal-age RX receipt fences the initial boundary. One actual cycle
+    # then satisfies that age naturally; the remaining six may be omitted.
+    assert m.instruction_entries==entry+(3 if kind=='rx-replay' else 9)
 
 
 @pytest.mark.parametrize('change',('pending-data','malformed-header','partial-data','foreign-owner'))

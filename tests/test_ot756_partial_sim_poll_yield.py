@@ -86,7 +86,12 @@ def test_partial_input_does_not_remove_actual_transport_fences(controlled_librar
     elif fence=='event':t.event={'kind':'rx'}
     elif fence=='tx':t.tx.append(0x3F)
     elif fence=='tx-started':t.tx_started=True
-    elif fence=='rx':t.card.rx.append(0xA4)
+    elif fence=='rx':
+        t.card.rx.append(0xA4)
+        context,last=m.cpu.save(),m.last_instruction
+        m.cpu.set_reg(5,C300);m.cpu.branch(0x03B460B5);m.cpu.run(1)
+        assert t.receipt['entry']==m.instruction_entries
+        m.cpu.restore(context);m.last_instruction=last
     else:t.card.pending_data=1
     before=deepcopy((t.pending,t.event,t.tx,t.tx_started,t.card.header,t.card.data,t.card.pending_data))
     with witness(m):assert not m.board.frame_clock.poll_yield_boundary(m.cpu.reg(15),2)
