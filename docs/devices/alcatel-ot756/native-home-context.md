@@ -87,3 +87,71 @@ the checkpoint driver is
 Their separate fresh-lifecycle counterpart defaults to an absent SIM, records
 card presence explicitly and retains the factory-policy-v2 durable auditor.
 Its cold execution is a separate acceptance requirement.
+
+## Menu acceptance and the subsequent Back failure
+
+The later inserted-SIM continuation on frozen mode2 runtime008 supplies the
+same Select contact, releasing it after 2048 raw ticks. It reaches the first
+complete native menu frame at Q30838, then accepts 500 existing stable epochs at
+Q31338 with 61440 new native LCD writes. The active menu has ROOT subtype81 and
+CONTROL kind264; these are different identifiers for the same menu, not
+different application routes. Its normal `menu.ppst` passes the full archive
+and genuine replacement audit; SHA-256
+`a4214b998304f4ea2cb3a28a111da16fb156b74376377bb60a5867768ecea077`.
+
+The following physical C contact returns to Home, but the model traps at
+Q31462 when the free-counter alarm detects changed vector code. No failed CPU
+is resumed. A focused normal reload of the healthy Menu checkpoint, with the
+same C contact and release interval, reproduces the exact failure.
+
+The only low-memory writes are native UI instructions `03E58900` and
+`03E58914`, in task `1BBC`. The current view `032C70CC` has a NULL image pointer
+while the separate media global `032D30E0` remains nonzero. The original layout
+routine therefore reads ARM instruction words through NULL and stores computed
+coordinates at `18` and `1C`, replacing both vector instructions with
+`71276FC2` and `72C6F04A`. This is actual native memory corruption. The alarm's
+code guard is correct; the suggested FIQ scratch-stack explanation is excluded
+by the observed writers and offsets.
+
+## Original teardown and epoch granularity
+
+A separate normal reload of accepted Home traces its first original
+Home-to-menu teardown, before the symptom above. With the retained
+16000-work/32-tick invocation, both original `B3344C` waits return timeout
+`10003C00`. The stop and destructor return busy `13000808`, with media byte
+`03160C68` still2 and active byte `03160C70` still1. Native `E3C140` retains the
+media global after that failure, while `E58634` unconditionally clears the
+view's image pointer. Actual task/stack/return joins identify this lifetime
+failure before the later NULL access.
+
+The nominal 50ms wait is converted by the original routines to14 native
+frames. At the corrected virtual ratio, 16 such waits span approximately
+1.034 seconds and four span approximately0.258 seconds before scheduling
+overhead. The observed two baseline waits take approximately1.15 seconds each;
+their configured names must not be mistaken for measured physical durations.
+
+A controlled diagnostic reloads the identical Home and supplies the identical
+Select/release contact using only explicit invocation allowances of2000 work
+and four raw ticks. Both configurations allow500 work units per raw tick.
+Existing counter values, frame grid, IRQ state and timer deadlines are retained;
+the captured profile is not silently replaced. This finer invocation permits
+the original stop and destructor to return0, clears the media busy/global
+state and leaves the vectors unchanged. No native result, resource pointer,
+instruction, GUI data or clock deadline is supplied by the host.
+
+This establishes an epoch-granularity timing problem in the failed teardown.
+It does not itself validate a new default, a complete cold/Menu/Back/off route,
+or improved host latency. The fine probe completes useful I/O and successful
+cleanup where the baseline returns an error, so their host intervals do not
+compare equivalent successful endpoints.
+
+The baseline's pre-destruction stop-wait and after-teardown checkpoints also
+pass a separate normal load/resave comparison: complete canonical manifests
+and all46 raw blobs are identical, removing only creation time. No guest
+instruction executes during that audit.
+
+- [Full inserted-SIM physical continuation, including the Back failure](../../../artifacts/devices/alcatel-ot756/clock-validation-20261027/accepted-home-lifecycle-q16000-003/report.json).
+- [Focused healthy Menu/C write provenance](../../../artifacts/devices/alcatel-ot756/clock-validation-20261027/alarm-low-menu-c-repro-001/report.json).
+- [Original 32-tick teardown and actual returns](../../../artifacts/devices/alcatel-ot756/clock-validation-20261027/original-home-media-teardown-q16000-001/report.json), SHA-256 `6b236bc770075ba7bdffee83be867540f0323d0379d86c3a8ca88bd7dbe691f0`.
+- [Four-tick invocation-only teardown](../../../artifacts/devices/alcatel-ot756/clock-validation-20261027/original-home-media-teardown-q2000-ticks4-001/report.json).
+- [No-execution complete archive round trips](../../../artifacts/devices/alcatel-ot756/clock-validation-20261027/original-home-media-teardown-q16000-001/roundtrip-audits/report.json).
