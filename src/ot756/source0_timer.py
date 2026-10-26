@@ -421,12 +421,13 @@ class Source0TimerIRQ:
 
         The previous real LDRH must already own the unchanged scalar receipt.
         No status read, return, ACK or completed instruction is manufactured.
-        Mailbox tails retain their independent native opportunity contract.
+        TX-ready tails retain their typed demand, packet and native-body proof.
+        RX-ready and nested geometries retain their original native allowance.
         """
         m=self.machine;run=getattr(m,'_frame_poll_run',None)
         if (run is None or type(address) is not int or address not in POLL_LOOP
                 or type(width) is not int or width!=2 or self.phase!='ack-pending'
-                or self.kind not in ('queued25','deadline18')
+                or self.kind not in ('queued25','deadline18','mailbox-tx')
                 or type(self.handler) is not dict or GEOMETRY_FIELDS.intersection(self.handler)):return False
         if (type(run) is not tuple or len(run)!=2
                 or any(type(v) is not int or v<0 for v in run) or run[0]<=0
@@ -933,8 +934,9 @@ class Source0TimerIRQ:
         """
         m=self.machine;cpu=m.cpu;r=self.receipt
         if (self.phase not in ('ack-pending','ack-ready')
-                or self.kind not in ('queued25','deadline18') or type(r) is not dict
+                or self.kind not in ('queued25','deadline18','mailbox-tx') or type(r) is not dict
                 or type(self.handler) is not dict
+                or self.kind=='mailbox-tx' and GEOMETRY_FIELDS.intersection(self.handler)
                 or (r['kind'],r['generation'],r['pc'],r['register'],r['value'])
                     !=(self.kind,self._selected_generation(),POLL,0,self._status_word())
                 or r['sp']!=self._frame_sp(HANDLER_SP)

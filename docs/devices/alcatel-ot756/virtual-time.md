@@ -134,6 +134,63 @@ The future epoch/quantum switches remain separate and explicit. The focused
 `menu-captured-profile-focused.xml` records this compatibility check together
 with the native complete-state retirement-meter and existing input checks.
 
+## Native TX-ready busy cycles, 27 October 2026
+
+The instruction-budget policy now permits whole original `16BEE/16BF0/16BF2`
+busy cycles for ordinary Source0 **TX-ready** services. A real busy-status
+receipt must match the selected demand, generation, SP, LR, status and epoch.
+Current registers, flags, original code, handler/interrupted frames and the
+complete existing mailbox/event/body proofs are checked again before yielding.
+An empty native drain remains valid: TX-ready denotes capacity and does not
+require an invented publication. The original positive epoch and later native
+ready-status load still acknowledge the demand. No completed instruction,
+callback return, status read or acknowledgement is supplied by the shortcut.
+
+RX and nested Source0 geometries retain their previous execution allowance.
+IRQ arbitration, interrupt gates, pending causes and external/SIM entry fences
+are unchanged. A separate archive proof admits only an ordinary TX busy cycle
+which actually retired LDRH/LSLS/BPL and returned to `16BEE`, with its exact
+three recent native sites and shifted status/flags. An unretired load still
+rejects. Nested TX keeps its preceding archive boundaries. There are no new
+saved fields or configuration identities.
+
+The actual factory-repaired reset lineage at Q6430 first reaches `16BF0` with
+dirty flags; that state declines. Three original instructions later, status1,
+the same generation7 receipt and native zero N/Z/C flags prove the fixed
+point. A pure candidate-predicate call leaves full CPU, work and represented
+graph/blob hashes unchanged. `source0-yield-candidate-guard-001/report.json`
+retains that evidence. The earlier general/nested-geometry hypothesis was
+incorrect; the measured unsupported TX kind was the relevant exclusion.
+
+From the normally loaded Q6416 checkpoint, 42 paired epochs preserve full
+CPU/CP15, execution-adapter state, IRQs/timers, all mapped bytes and every
+declared archive blob. Reference/candidate work is 585,489/570,636 completed
+instructions; both advance 1,344 ticks and deliver 28 IRQs. Existing SIM
+receipts/history remain raw and unchanged. New SIM transactions created after
+the omitted 14,853 instructions carry naturally smaller actual-entry stamps.
+The proof records each new stamp's creation offset and checks identical
+payload, generation, tick/epoch, control and active-fence distances; it does
+not zero or rewrite history. Every other represented field matches.
+
+The offline full-archive closure also matches the retained original 42-epoch
+reference and all 48 blobs. Its ignored artifact is
+`clock-validation-20261027/source0-tx-native-complete-closure.json`, SHA-256
+`79f68533b61ce73aea4a54270774efbb9cf194cefd2a03f66d4222033a645558`.
+Earlier diagnostic failures remain preserved: an overly broad assertion that
+SIM must stay inactive for the whole route, and an auxiliary comparison of
+graph-only blobs against the complete archive blob set. The corrected closure
+performs the strict checks described above without changing guest execution.
+Interleaved functional process times are 121.17/100.20 seconds; these include
+other active checks and are not an isolated Home-to-menu latency result.
+
+Focused validation passes 316 distinct cases with the external OT-756 image
+configured and no skips: 30 new native TX cases, 252 retained Source0, nested,
+mailbox TX/RX and archive cases, and 34 existing SIM-fence cases. Reports are
+`source0-tx-yield-new-003.xml`, `source0-tx-yield-nested-001.xml`,
+`source0-tx-yield-retained-001.xml` and `source0-tx-yield-sim-fences-001.xml`
+under the ignored `clock-validation-20261027/` directory. These focused checks
+do not constitute fresh Home/menu/off acceptance or a full regression run.
+
 ## Native237: relative clock mismatch and host speed
 
 **CONFIRMED — original instructions and native Home continuation:** the
