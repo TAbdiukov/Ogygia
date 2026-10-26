@@ -11,6 +11,10 @@ Current launch defaults detect the exact supported image and use the validated
 HLE profile without a configuration file. SIM remains opt-in through `--sim`;
 windowed work is unlimited unless explicitly bounded. See
 [launch defaults](launch-defaults.md) for overrides and headless limits.
+The [current corrected-clock lifecycle work](clock-lifecycle-2026-10-27.md)
+records healthy cold/Home checkpoints and the separately owned Source0 sampler
+stop after the original normal shutdown request. Full fresh lifecycle/default
+adoption and native Camera application acceptance remain outstanding.
 The [synthetic equipment identity](equipment-identity.md) now has corrected
 packed digits, verified through the original formatter and checksum. This
 default change has controlled native-consumer coverage; historical Home runs

@@ -1,0 +1,75 @@
+# Corrected-clock lifecycle validation, 27 October 2026
+
+Validation is in progress. Corrected-clock default adoption, a complete fresh
+Home/menu/normal-off cycle and native Camera application acceptance remain
+outstanding. Native MIDI investigation remains cancelled.
+
+## Healthy cold and Home checkpoints
+
+Fresh009 executes original reset with fresh NOR, the explicit test SIM and the
+candidate runtime defaults: counter32768, instruction-budget epochs, q2000 and
+four raw ticks. It passes the startup writer and queued-IRQ reload boundaries.
+At Q56000 its complete manifest and all48 physical blobs match fresh008 except
+archive creation time. This also confirms that the early unsupported-stack
+rejection changes host cost without changing native work or device state.
+
+Fresh009 is stopped normally for focused iteration at Q58286/T233144,
+7.114990234375 virtual counter seconds,58,785,251 actual completions and3031
+IRQ entries. Its native Home is visible, with4473 of the required8001 safe
+observer samples,27 native top returns and no observer errors. This is a
+healthy checkpoint, not the full Home stability or lifecycle acceptance.
+Full CPU/banks/CP15, adapter, represented graph, all48 blobs and genuine
+replacement load pass. Final archive SHA-256:
+`29700e59b636dd9da147cf911094defbd9b7a24105bedd6497ff6e2f4515c768`.
+
+## Shutdown reaches its normal request, then a different sampler caller
+
+Shutdown002 normally loads the earlier healthy005 checkpoint with its exact
+captured q16000/32 profile. Only future invocations explicitly use q2000/four
+ticks; existing clocks, deadlines, CPU and RAM are not retimed. The original
+physical Select, C and End observations remain pinned to005; no new contact or
+borrowed API is used by this continuation.
+
+The original normal request at`03E12260`, R0=1, executes at Q82916/T724560.
+The run then **fails** at Q83038/T725048 on the one-shot StartupSample guard:
+REQUEST1 at`03B72364`, LR`03B72361`, SP`3C260`, CPSR`33`. There is no flush,
+normal-cleanup or power-off acceptance. No failed CPU is saved or resumed.
+
+The active owner is Source0 mailbox-TX generation9, header3, ACK-ready with
+its native body complete, on IRQTask TCB`1AFC`. Source1 is armed but has no
+handler; its generation4447 is fully serviced. The prior power-command record
+has flag6, whereas the separate Source1 quiet-sample contract requires flag4.
+Relaxing either StartupSample or Source1Sample would misattribute this call.
+
+Original code identifies the live chain:
+`1C90E → 1252C/12530 → 03CA9DB2 → 03CD2484 → 03B42922 → 03B428D2 → 03B72358`.
+The callback holds gate1 before the sample acquires gate2. Five original PUSHs
+construct exactly56 live bytes at`[3C260,3C298)`, independently of the expired
+Source0 body frame. The retained returns at offsets C/1C/24/2C/34 are
+`B428E3/B4293B/CD248B/CA9DB9/1C913`; offset14 holds the actual outer token1.
+Other initialized saved words remain opaque.
+
+Healthy pretrap003 replays from005 under the checked Main-task
+[busy-cycle optimization](performance.md), with a full normal checkpoint every
+2000 epochs. Its final Q82880/T724416 archive has full CPU/graph/all55-blob and
+replacement joins, plus all15 durable NOR sectors. It completes4,199,176 actual
+instructions in501.80 wall/443.66 process seconds, including checkpoint costs.
+Its final archive SHA-256 is
+`436fa67272f4feb9c8f739d2bf0b8253e121eb67a774caca4c6231ef3035183c`.
+
+Passive probe002 normally loads that healthy archive and reproduces the same
+unsupported call after158 epochs. All five callback captures verify unchanged
+full CPU/work, RAM, represented state and all55 blobs. The probe supplies no
+input, return, event, timer change or CPU edit. Its diagnostic exit0 means
+**failure reproduced**, not lifecycle PASS. Probe001's observer accidentally
+counted ordinary Source1 visits and stopped early; that harness failure remains
+preserved separately.
+
+Ignored evidence under`clock-validation-20261027/` includes
+`shutdown002-startup-sample-failure-evidence-001.json`,
+`shutdown-pretrap-q2000-ticks4-003/report.json`, and
+`shutdown-source0-sample-live-probe-002/report.json`, SHA-256
+`a8e8ca4103463ee96bfa38336063c5a89ba5e3150ec934d5cf587d492198bbb1`.
+The separately owned Source0 quiet-sample policy and its archive validation
+are being implemented before the next native continuation. Firmware, native
+captures, checkpoints and reference inputs remain outside commits.
