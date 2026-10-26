@@ -25,6 +25,7 @@ from test_ot756_mailbox_rx_state import capture,write_fixture,object_node
 from test_ot756_mailbox_transport_state import protected
 from test_ot756_sound_formats import score
 from ot756_sound_state_helpers import legacy_sound_projection
+from ot756_camera_state_helpers import before_camera_variants
 
 
 @pytest.fixture
@@ -256,14 +257,14 @@ def test_replaced_notified_bytes_wait_for_a_later_native_instruction_and_epoch(m
 
 
 def test_sound_policy_adds_one_complete_tail_without_historical_crossproducts(machine):
-    m=machine;current=state.configuration(m);variants=state.configuration_variants(m)
+    m=machine;current=state.configuration(m);variants=before_camera_variants(m)
     assert current['sound_policy']==sound.POLICY
     assert variants[-1]==state._before_sound_configuration(current)
     assert len(variants)==20 and all('sound_policy'not in c for c in variants)
     m.profile=replace(m.profile,virtual_frame_timebase='counter32768')
     current=state.configuration(m)
-    assert state.configuration_variants(m)==(state._before_bank2_configuration(current),
+    assert before_camera_variants(m)==(state._before_bank2_configuration(current),
                                             state._before_sound_configuration(current))
     m.profile=replace(m.profile,virtual_sound=False)
     assert m.profile.snapshot()['virtual_sound']is False
-    assert state.configuration_variants(m)==()
+    assert before_camera_variants(m)==()

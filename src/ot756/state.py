@@ -15,7 +15,7 @@ CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Bo
            'ot756.nor_property.NorPropertyService',
            'ot756.keypad.Keypad', 'ot756.power.PowerControl', 'ot756.pwm.PwmConfig',
            'ot756.lcd.LCDController', 'ot756.external_port.ExternalPort',
-           'ot756.external_link.ExternalLink',
+           'ot756.external_link.ExternalLink', 'ot756.camera.VirtualCamera',
            'ot756.channel_config.ChannelConfig',
            'ot756.interrupt_setup.InterruptSetup',
            'ot756.window_config.WindowConfig',
@@ -132,6 +132,8 @@ def configuration(machine):
     if getattr(machine.profile, 'virtual_external_port', False):
         from .external_link import POLICY as EXTERNAL_LINK_POLICY
         result['external_link_policy'] = EXTERNAL_LINK_POLICY
+        from .camera import POLICY as CAMERA_POLICY
+        result['camera_policy'] = CAMERA_POLICY
     if machine.profile.virtual_full_battery:
         from .serial_adc import POLICY as SERIAL_ADC_POLICY
         from .battery_factory import POLICY as BATTERY_FACTORY_POLICY
@@ -188,12 +190,78 @@ def construct(machine):
                         sparse_code_hooks=machine.cpu.native_hooks.sparse_code is not None)
 
 
+
+_CAMERA_CLASS='ot756.camera.VirtualCamera'
+_CAMERA_PATH=[['attr','board'],['attr','external_link'],['attr','camera']]
+
+
+def _camera_saved_schema(machine,manifest,*,old):
+    """Only a declared old identity may omit the wholly unused camera."""
+    from .camera import VirtualCamera,FIELDS
+    nodes=manifest['graph']['nodes'];counts=_encoded_reference_counts(nodes)
+    def ref(value):
+        if(type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):raise ValueError('Invalid camera graph reference')
+        return value['ref']
+    root=ref(manifest['graph']['root'])
+    owned={i for i,n in enumerate(nodes) if n.get('cls')==_CAMERA_CLASS
+           or type(n.get('path'))is list and n['path'][:3]==_CAMERA_PATH}
+    links=[n for n in nodes if n.get('cls')=='ot756.external_link.ExternalLink']
+    if not machine.profile.virtual_external_port:
+        if links or owned:raise ValueError('Unavailable processor cannot own camera state')
+        return
+    if len(links)!=1:raise ValueError('Camera requires one original processor link')
+    attrs=links[0].get('attrs',{})
+    if old:
+        if 'camera'in attrs or owned:raise ValueError('Old processor identity contains hidden camera work')
+        from .camera import COMMANDS,EVENTS,BUFFER_BASES,BUFFER_WORDS
+        # A missing component cannot launder camera wire activity through the
+        # older link schema. Check committed packets and retired provenance
+        # before any saved RAM is mapped or a replacement is hydrated.
+        values={key:_battery_graph_value(nodes,attrs.get(key)) for key in
+                ('reply','event','pending','response_code','history','index')}
+        pending,history=values['pending'],values['history']
+        if type(pending)is not list or type(history)is not list:
+            raise ValueError('Invalid old processor camera provenance')
+        def camera_packet(packet):
+            return type(packet)is dict and packet.get('code')in(*COMMANDS,*EVENTS)
+        if (camera_packet(values['reply']) or camera_packet(values['event'])
+                or any(camera_packet(packet)for packet in pending)
+                or values['response_code']in EVENTS
+                or any(type(row)is dict and (row.get('opcode')in COMMANDS
+                       or row.get('code')in(*COMMANDS,*EVENTS))for row in history)
+                or type(values['index'])is int and any(base<=values['index']<base+BUFFER_WORDS
+                                                      for base in BUFFER_BASES)):
+            raise ValueError('Old OT756 processor identity contains camera activity')
+        return
+    index=ref(attrs.get('camera'));node=nodes[index]
+    if(set(node)!={'kind','cls','path','attrs'} or node['kind']!='object'
+            or node['cls']!=_CAMERA_CLASS or node['path']!=_CAMERA_PATH
+            or counts[index]!=1 or set(node['attrs'])!=FIELDS
+            or ref(node['attrs'].get('machine'))!=root):
+        raise ValueError('Invalid dedicated camera attachment or fields')
+    seen={index}
+    def value(encoded,path):
+        if encoded is None or type(encoded)in(bool,int,str):return encoded
+        target=ref(encoded);item=nodes[target]
+        if(target in seen or counts[target]!=1 or item.get('kind')not in('tuple','list')
+                or set(item)!={'kind','path','items'} or item['path']!=path
+                or type(item['items'])is not list or len(item['items'])>4
+                or any(v is not None and type(v)not in(bool,int,str)for v in item['items'])):
+            raise ValueError('Foreign, aliased or nonprimitive camera storage')
+        seen.add(target)
+        return tuple(item['items']) if item['kind']=='tuple' else list(item['items'])
+    values={k:value(v,_CAMERA_PATH+[['attr',k]]) for k,v in node['attrs'].items() if k!='machine'}
+    if seen!=owned:raise ValueError('Unattached hidden camera graph data')
+    temporary=VirtualCamera(machine);vars(temporary).update(values)
+    temporary.validate_state()
+
 _SOUND_CLASS='ot756.sound.SoundChip'
 _SOUND_PATH=[['attr','board'],['attr','sound']]
 
 
 def _before_sound_configuration(config):
-    result=dict(config);result.pop('sound_policy',None)
+    result=dict(config);result.pop('sound_policy',None);result.pop('camera_policy',None)
     return result
 
 
@@ -293,7 +361,7 @@ def _sound_saved_schema(machine,manifest,blobs,*,old):
         from .external_link import FIELDS as LINK_FIELDS
         _,a=obj(board['external_link'],'ot756.external_link.ExternalLink',
                 [['attr','board'],['attr','external_link']])
-        if set(a)!=LINK_FIELDS-{'firmware'} or ref(a.get('machine'))!=root:
+        if set(a) not in (LINK_FIELDS-{'firmware'},LINK_FIELDS-{'firmware','camera'}) or ref(a.get('machine'))!=root:
             raise ValueError('Foreign OT756 sound link machine or fields')
         link=SimpleNamespace(**{k:plain(a[k]) for k in
             ('transfer','reply','event','pending','response_code','history','index','configuration')})
@@ -1127,6 +1195,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _camera_saved_schema(machine,manifest,old='camera_policy'not in matched)
     _sound_saved_schema(machine,manifest,blobs,old='sound_policy' not in matched)
     _uart_saved_schema(machine,manifest,old='uart_policy' not in matched)
     _keypad_saved_schema(machine,manifest,old=matched.get('keypad_policy')!=_KEYPAD_CURRENT_POLICY)
@@ -1288,17 +1357,20 @@ def configuration_variants(machine):
     """Preserve the complete earlier catalog, then append the pre-sound core."""
     from .time_grid import corrected
     current=configuration(machine)
-    if getattr(machine.profile,'virtual_sound',True)is not True:return ()
+    previous_camera=dict(current);previous_camera.pop('camera_policy',None)
+    camera_variants=(previous_camera,) if previous_camera!=current else ()
+    current=previous_camera
+    if getattr(machine.profile,'virtual_sound',True)is not True:return camera_variants
     previous_sound=_before_sound_configuration(current)
     previous_bank2=_before_bank2_configuration(current)
     if corrected(machine.profile):
         # Only the same corrected grid with a provably unused bank2 may adopt
         # this extension. No legacy1024 or earlier Source1 geometry identities.
-        return (previous_bank2,previous_sound)
+        return (previous_bank2,previous_sound,*camera_variants)
     current=previous_bank2
     if current.get('uart_policy')!=_UART_POLICY:return ()
     previous=_before_uart_configuration(current)
-    return (*_ui_leaf_type_configuration_variants(machine,previous),previous,current,previous_sound)
+    return (*_ui_leaf_type_configuration_variants(machine,previous),previous,current,previous_sound,*camera_variants)
 
 
 def _ui_leaf_type_configuration_variants(machine,current):
@@ -2414,6 +2486,7 @@ def _mailbox_prepare_schema(machine,manifest):
     old_four = matched.get('card_channel_config_policy') == 'ot756-native-card-channel-stored-bank-v1'
     link = getattr(machine.board, 'external_link', None)
     link_fields = None if link is None else set(vars(link)) - {'firmware'}
+    if link_fields is not None and 'camera_policy'not in matched:link_fields.discard('camera')
     _card_saved_schema(manifest, legacy='card_channel_config_policy' not in matched,
                        old_four=old_four, external_link_fields=link_fields,
                        uart='uart_policy' in matched, sound='sound_policy' in matched,
@@ -2587,7 +2660,8 @@ def prepare_memory(machine, manifest):
 
 
 def new_object(cls, machine):
-    return cls.__new__(cls)
+    from .camera import VirtualCamera
+    return VirtualCamera(machine) if cls is VirtualCamera else cls.__new__(cls)
 
 
 def after_load(machine):

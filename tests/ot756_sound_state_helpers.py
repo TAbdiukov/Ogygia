@@ -4,7 +4,8 @@
 def before_sound_variants(machine):
     """Keep every pinned earlier catalog assertion while checking the new tail."""
     from ot756 import state
-    variants=state.configuration_variants(machine)
+    from ot756_camera_state_helpers import before_camera_variants
+    variants=before_camera_variants(machine)
     assert variants[-1]==state._before_sound_configuration(state.configuration(machine))
     assert all('sound_policy'not in c for c in variants)
     return variants[:-1]
@@ -12,6 +13,8 @@ def before_sound_variants(machine):
 
 def legacy_sound_projection(machine,manifest):
     from ot756 import state
+    from ot756_camera_state_helpers import legacy_camera_projection
+    legacy_camera_projection(machine,manifest)
     from ot756.sound import LAYOUT,BUFFERS,link_inactive
     sound=state._sound_live_state(machine,payloads=True)
     assert sound.pristine() and link_inactive(getattr(machine.board,'external_link',None))

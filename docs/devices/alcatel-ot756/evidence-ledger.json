@@ -5,6 +5,15 @@
   "range_convention": "half-open",
   "claims": [
     {
+      "claim": "Original camera processor request, completion, read, cancel, stop and reopen fragments consume deterministic black preview and JPEG data",
+      "confidence": "CONFIRMED",
+      "evidence_kind": "BINARY; CONTROLLED_NATIVE_FRAGMENT; CONTROLLED_ARCHIVE_FIXTURE",
+      "source": "camera.md; test_ot756_camera.py; test_ot756_camera_state.py; camera-draft-20261026/production-focused-001.xml; production-migration-002.xml; production-provenance-003.xml",
+      "runtime_context": "Configured external supported image. Production focused51PASS/0FAIL/0SKIP includes29 policy,10 native and12 archive cases. Migration96PASS includes14 camera archives and82 retained cases, overlapping12 prior camera archives. Final provenance repair7PASS/13deselected includes6 new old-identity rejections and retained dormant adoption. Original20/21/22/24/25/27/28/29, preview23/capture26 responses, ARM/Thumb stream loads, FFFF/0505 and two-window rejected-preview cancellation execute; sensor28 consumes its actual30-word reply.",
+      "virtual_policy": "ot756-virtual-camera-static-rgb565-black-jpeg-v1: constant zero RGB565 preview, six immutable black baseline4:2:0 JPEGs totaling1278 bytes, bounded scalar window reuse and later-epoch metadata. No accepted recurring preview or direct guest CPU/RAM/LCD/callback writes.",
+      "limitations": "Controlled post-upload inputs are separate from the full native camera application. Physical-key initialize/capture, actual successful JPEG file save, application exit/reopen, fresh boot and full regression remain unaccepted here. Physical sensor identity/timing remain unknown and no host camera is used. Earlier isolate setup, preview-fixture sequence and sensor reply-extent failures are preserved in the guide."
+    },
+    {
       "claim": "Original battery sampling routine reports100 percent with normal voltage status0",
       "confidence": "CONFIRMED",
       "evidence_kind": "NATIVE_SAVED_RESET_CONTINUATION_WITH_VIRTUAL_BATTERY",

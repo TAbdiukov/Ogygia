@@ -11,6 +11,7 @@ from hashlib import sha256
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
+from . import camera as camera_policy
 
 POLICY = 'ot756-external-link-available-service-v1'
 SOURCE, OWNER = 10, 'external-link'
@@ -39,12 +40,13 @@ CODE = ((0x03B24BC0,0x340),(0x03B25000,0x9E),
 FIELDS = {'machine','firmware','phase','index','boot_segment','boot_words',
     'firmware_words','transfer','metadata','arguments','reply','event',
     'pending','irq_asserted','reset_low','probes','commands','resets',
-    'notifications','acknowledgements','event_responses','response_code','configuration','history'}
+    'notifications','acknowledgements','event_responses','response_code','configuration','history','camera'}
 
 
 class ExternalLink:
     def __init__(self, machine):
         self.machine = machine
+        self.camera = camera_policy.VirtualCamera(machine)
         self.firmware = None  # Excluded immutable original-image identity cache.
         self.phase = 'reset'
         self.index = None
@@ -84,7 +86,14 @@ class ExternalLink:
             self._fail('foreign sound processor owner')
         return sound
 
+    def _arguments_valid(self,code,arguments):
+        spec=self._spec(code)
+        if spec is None:return False
+        if code==0x21:return camera_policy.command_spec(code,arguments) is not None
+        return type(arguments)is list and len(arguments)==spec[0]
+
     def _spec(self,code):
+        if code in camera_policy.COMMANDS:return camera_policy.COMMANDS[code]
         if code in COMMANDS:return COMMANDS[code]
         from .sound import COMMANDS as SOUND_COMMANDS
         return SOUND_COMMANDS.get(code) if self._sound() is not None else None
@@ -110,7 +119,7 @@ class ExternalLink:
                 self._fail('unsupported actual original image bytes')
             self.firmware = (image,data,raw)
         from .sound import CODE as SOUND_CODE
-        spans=CODE+(SOUND_CODE if self._sound() is not None else ())
+        spans=CODE+camera_policy.CODE+(SOUND_CODE if self._sound() is not None else ())
         span = next(((a,n) for a,n in spans if a<=pc<a+n),None)
         if span is None:self._fail('unowned original bus instruction')
         a,n = span
@@ -150,10 +159,14 @@ class ExternalLink:
             if effective!=address or write and value!=c.reg(register)&0xFFFF:
                 self._fail('original instruction address/source operand')
         else:
-            if (pc!=0x03BBAB50 or not write or width!=4
-                    or c.reg(1)!=STREAM or address&3 or not STREAM<=address<STREAM+0x20
-                    or value!=c.reg(3+(address-STREAM)//4)):
-                self._fail('original ARM eight-word upload instruction')
+            upload=(pc==0x03BBAB50 and write and width==4 and c.reg(1)==STREAM
+                    and not address&3 and STREAM<=address<STREAM+0x20
+                    and value==c.reg(3+(address-STREAM)//4))
+            camera_read=(pc==0x03BBAB68 and not write and width==4 and c.reg(1)==STREAM
+                    and not address&3 and STREAM<=address<STREAM+0x20
+                    and self.camera.read_cursor is not None)
+            if not(upload or camera_read):
+                self._fail('original ARM eight-word stream instruction')
         if write and (type(value) is not int or not 0<=value<1<<(8*width)):
             self._fail('store value exceeds original width')
         self._structure()
@@ -176,7 +189,7 @@ class ExternalLink:
 
     @staticmethod
     def _event_words(code,words,*,sound=False):
-        return ((code,words)==(1,[0]) or code==0x63 and len(words)==2
+        return (camera_policy.event_words(code,words) or (code,words)==(1,[0]) or code==0x63 and len(words)==2
                 and words[0]==0 and words[1] in (1,2,3)
                 or sound and code==0x46 and len(words)==2 and words[0] in(1,2,3) and words[1] in(0,2))
 
@@ -230,6 +243,7 @@ class ExternalLink:
         else:
             if not self.reset_low:self._fail('reset rising phase without native low write')
             if self._sound() is not None:self._sound().reset_native()
+            self.camera.reset_native()
             self._schedule('event',0x63,(0,1))
             self.reset_low=False;self.resets+=1
             self._journal('reset_request',event=0x63,words=[0,1])
@@ -292,7 +306,8 @@ class ExternalLink:
                 return sound.buffer_value(self.index)
             if self.index in LAYOUT:return LAYOUT[self.index]
             if self.index in self.configuration:return self.configuration[self.index]
-            if self.index in tuple(v-1 for v in BUFFER_BASES):return 0xFFFF
+            if self.index in tuple(v-1 for v in BUFFER_BASES):
+                return self.camera.buffer_value(self.index) if self.camera.mode==1 else 0xFFFF
             if self.index==0x3F80:return 0  # Native command transport is idle until commit.
             if self.index==0x3FC0:return 0 if self.event is None else self.event['code']
             if self.index==0x3FA0:return 0 if self.reply is None else self.reply['code']
@@ -303,6 +318,9 @@ class ExternalLink:
                 self._fail('incoming stream lacks an owned unconsumed halfword')
             value=packet['words'][packet['cursor']];packet['cursor']+=1
             return value
+        if (STREAM<=address<STREAM+0x20 and self.camera.read_cursor is not None
+                and BUFFER_BASES[0]<=self.index<BUFFER_BASES[0]+BUFFER_WORDS):
+            return self.camera.read_stream(width)
         self._fail('no other external-link read semantics')
 
     def write(self,address,width,value):
@@ -318,6 +336,8 @@ class ExternalLink:
                 self.machine.board.interrupts.set_source(SOURCE,False,owner=OWNER)
                 self._journal('interrupt_ack',command=value)
                 return
+            if value==0x0505 and pc==0x03B273C2:
+                self.camera.notify();return
             if value==0x0505 and pc==0x03B256F4 and self._sound() is not None:
                 if self.transfer is None or self.transfer['kind']!='sound':
                     self._fail('sound notification lacks its native chunk')
@@ -333,6 +353,9 @@ class ExternalLink:
             if self.phase in ('reset','probe'):
                 self._fail('indexed bus before original available-probe acknowledgement')
             if pc==0x03BBA200:self._start_transfer(value)
+            if pc==0x03BBA340:
+                self.camera.begin_read(value,self.machine.cpu.reg(2))
+                self.index=value;return
             allowed={0x007F,0x3F12,0x3F80,0x3F81,0x3FA0,0x3FA2,0x3FC0,0x3FC2,0x3FE0,0x3FE1,*LAYOUT,*CONFIG_INDICES,*[v-1 for v in BUFFER_BASES]}
             if self._sound() is not None:
                 from .sound import BUFFERS as SOUND_BUFFERS
@@ -351,6 +374,8 @@ class ExternalLink:
                 if self.metadata is None or len(self.arguments)>=30:self._fail('request argument stream lacks native metadata or exceeds30')
                 self.arguments.append(value);return
             if self.index==0x3FE1:
+                if self.response_code in camera_policy.EVENTS:
+                    self.camera.response_word(self.response_code,value);return
                 self._fail('supported events have zero native response payload words')
             self._fail('unowned outgoing stream')
         if address!=DATA or width!=2 or self.index is None:self._fail('native indexed data requires selector/halfword')
@@ -375,6 +400,14 @@ class ExternalLink:
                 self._fail('sound buffer sequence without its actual native upload')
             self._sound().sequence(self.transfer,value);return
         if self.index in tuple(v-1 for v in BUFFER_BASES):
+            if pc in(0x03B27516,0x03B2751E):
+                if self.camera.cancel_mask in(1,2) and len(self.pending)>=8:
+                    self._fail('camera retry cannot exceed the bounded completion queue')
+                retry=self.camera.cancel_buffer(self.index,value)
+                if retry is not None:self._schedule('event',*retry)
+                return
+            if pc==0x03B273B6:
+                self.camera.acknowledge(self.index,value);return
             if self.transfer is None or self.transfer['kind']!='firmware' or self.transfer['cursor']!=self.transfer['count']:
                 self._fail('buffer sequence before native chunk payload')
             return
@@ -384,7 +417,7 @@ class ExternalLink:
         if self.index==0x3F80:
             spec=self._spec(value)
             if (self.phase!='started' or spec is None or self.metadata!=0
-                    or len(self.arguments)!=spec[0] or self.reply is not None):
+                    or not self._arguments_valid(value,self.arguments) or self.reply is not None):
                 self._fail(f'unsupported native command grammar opcode={value:#04x} metadata={self.metadata!r} arguments={self.arguments!r}')
             if value==2 and self.arguments!=[1,0x6651]:self._fail('initial second-image command arguments')
             if value==2 and (self.commands or self.firmware_words):self._fail('second-image command replay')
@@ -395,13 +428,24 @@ class ExternalLink:
                     or any(p['code']==0x62 and p['kind']=='reply'
                            or p['code']==0x63 and p['kind']=='event' for p in self.pending)):
                 self._fail('previous mode completion is unfinished')
+            if (value in camera_policy.COMMANDS or value==0x62) and (self.response_code in camera_policy.EVENTS
+                    or self.event is not None and self.event['code'] in camera_policy.EVENTS
+                    or any(p['code']in camera_policy.EVENTS and p['kind']=='event' for p in self.pending)):
+                self._fail('previous camera metadata has not completed its native response')
             # Reserve the complete causal batch before either queue append.
-            if len(self.pending)+(2 if value==0x62 else 1)>8:
+            if len(self.pending)+(2 if value in(0x62,0x22,0x25) else 1)>8:
                 self._fail('bounded completion queue cannot hold the whole command batch')
             mode=self.arguments[0] if value==0x62 else None
-            status=self._sound().request(value,self.arguments) if value in (0x40,0x44) else 0
-            self._schedule('reply',value,[status]*spec[1])
+            camera_event=None
+            if value in camera_policy.COMMANDS:
+                words,camera_event=self.camera.request(value,self.arguments)
+            else:
+                status=self._sound().request(value,self.arguments) if value in (0x40,0x44) else 0
+                words=[status]*spec[1]
+            if mode is not None:self.camera.select_mode(mode)
+            self._schedule('reply',value,words)
             if mode is not None:self._schedule('event',0x63,(0,mode))
+            if camera_event is not None:self._schedule('event',*camera_event)
             self.commands+=1;self._journal('command',opcode=value,arguments=list(self.arguments))
             if mode is not None:self._journal('mode_request',mode=mode)
             self.metadata=None;self.arguments=[]
@@ -432,19 +476,30 @@ class ExternalLink:
                         and halfword(4)==halfword(0x48)==2
                         and halfword(0x44)==0):
                     return
-                reclears={**REPLY_RECLEARS,**({0x03B25BDC:0x40,0x03B25D8E:0x44} if self._sound() is not None else {})}
+                reclears={**REPLY_RECLEARS,**{
+                    0x03B26842:0x29,0x03B26946:0x20,0x03B269FA:0x21,
+                    0x03B26B06:0x21,0x03B26C26:0x21,0x03B26D86:0x21,
+                    0x03B26D2A:0x22,0x03B26EFC:0x27,0x03B27014:0x24,
+                    0x03B27100:0x25,0x03B27160:0x21,0x03B275B4:0x21,0x03B27660:0x28},**({0x03B25BDC:0x40,0x03B25D8E:0x44} if self._sound() is not None else {})}
                 opcode=reclears.get(pc)
                 if (opcode is not None and c.reg(5)==0x3FA0
                         and self.commands>=2 and self.firmware_words==FIRMWARE_WORDS
                         and receipt is not None and receipt['code']==opcode
                         and self._reply_words(opcode,receipt['words'])
                         and halfword(0)==opcode
-                        and halfword(4)==receipt['words'][0] and halfword(0x40)==1):
+                        and all(halfword(4+2*i)==word for i,word in enumerate(receipt['words']))
+                        and halfword(0x40)==len(receipt['words'])):
                     return
             if value!=0 or packet is None or packet['cursor']!=len(packet['words']):
                 self._fail('indexed acknowledgement before complete incoming payload')
             if self.index==0x3FA0:
                 completion=None
+                if packet['code']in(0x22,0x25):
+                    code=0x23 if packet['code']==0x22 else 0x26
+                    matches=[p for p in self.pending if p['kind']=='event' and p['code']==code
+                             and self.camera.owns_event(code,p['words'])]
+                    if len(matches)!=1:self._fail('consumed camera reply lacks its unique causal metadata')
+                    completion=matches[0]
                 if packet['code']==0x62:
                     request=next((r for r in reversed(self.history) if r['kind']=='mode_request'),None)
                     matches=[] if request is None else [p for p in self.pending
@@ -466,14 +521,19 @@ class ExternalLink:
                 self.response_code=self.event['code'];self.event=None
             return
         if self.index==0x3FE0:
-            if (value not in ((1,0x63,0x46) if self._sound() is not None else (1,0x63))
+            if (value not in ((1,0x63,*camera_policy.EVENTS,0x46) if self._sound() is not None else (1,0x63,*camera_policy.EVENTS))
                     or value!=self.response_code):self._fail('unsupported native event-response opcode/owner')
+            if value in camera_policy.EVENTS:self.camera.finish_event(value)
             self.event_responses+=1;self.response_code=None;return
         self._fail('unsupported indexed store')
 
     def _structure(self):
         if set(vars(self))!=FIELDS:self._fail('serialized field grammar')
         sound=self._sound()
+        if type(self.camera)is not camera_policy.VirtualCamera or self.camera.machine is not self.machine:
+            self._fail('foreign native camera owner')
+        try:self.camera.validate_state()
+        except ValueError as error:self._fail(str(error))
         if sound is not None:
             try:sound.validate_state();sound.validate_transfer(self.transfer)
             except ValueError as error:self._fail(str(error))
@@ -535,7 +595,7 @@ class ExternalLink:
                         -(t['count'] if t['cursor']==t['count'] else 0))):
                 self._fail('second-image transfer bounds')
         if (self.response_code is not None and (type(self.response_code) is not int
-                or self.response_code not in ((1,0x63,0x46) if self._sound() is not None else (1,0x63))) or self.reply is not None and self.event is not None):
+                or self.response_code not in ((1,0x63,*camera_policy.EVENTS,0x46) if self._sound() is not None else (1,0x63,*camera_policy.EVENTS))) or self.reply is not None and self.event is not None):
             self._fail('independent receive/event response ownership')
         for packet in (self.reply,self.event):
             if packet is None:continue
@@ -550,6 +610,8 @@ class ExternalLink:
                     self._fail('supported virtual command response grammar')
             elif not self._event_words(packet['code'],packet['words'],sound=self._sound() is not None):
                 self._fail('supported virtual async event grammar')
+            elif packet['code']in camera_policy.EVENTS and not self.camera.owns_event(packet['code'],packet['words']):
+                self._fail('camera event lacks its bounded native frame owner')
             elif packet['code']==0x46 and not sound.owns_completion(packet['words']):
                 self._fail('sound event lacks its completed native payload owner')
         if type(self.pending) is not list or len(self.pending)>8:self._fail('bounded completion queue')
@@ -565,11 +627,19 @@ class ExternalLink:
                     self._fail('pending virtual command response grammar')
             elif not self._event_words(p['code'],p['words'],sound=self._sound() is not None):
                 self._fail('pending virtual event grammar')
+            elif p['code']in camera_policy.EVENTS and not self.camera.owns_event(p['code'],p['words']):
+                self._fail('pending camera event lacks its bounded native frame owner')
             elif p['code']==0x46 and not sound.owns_completion(p['words']):
                 self._fail('pending sound event lacks its completed payload owner')
+        if (self.camera.frame_kind is not None and not self.camera.frame_ready
+                and self.camera.cancel_mask is None
+                and self.response_code not in camera_policy.EVENTS
+                and not(self.event is not None and self.event['code']in camera_policy.EVENTS)
+                and not any(p['kind']=='event' and p['code']in camera_policy.EVENTS for p in self.pending)):
+            self._fail('camera frame lacks its unconsumed native metadata owner')
         if type(self.history) is not list or len(self.history)>32:
             self._fail('bounded protocol history')
-        containers=[self.arguments,self.pending,self.history,self.configuration]
+        containers=[self.arguments,self.pending,self.history,self.configuration,self.camera.response_words]
         if self.transfer is not None:containers.append(self.transfer)
         for packet in (self.reply,self.event):
             if packet is not None:containers.extend((packet,packet['words']))
@@ -610,7 +680,7 @@ class ExternalLink:
                 self._fail('historical consumed reply receipt')
             if kind=='command':
                 spec=self._spec(r['opcode']) if type(r['opcode']) is int else None
-                if (spec is None or type(r['arguments']) is not list or len(r['arguments'])!=spec[0]
+                if (spec is None or type(r['arguments']) is not list or not self._arguments_valid(r['opcode'],r['arguments'])
                         or any(type(v) is not int or not 0<=v<=0xFFFF for v in r['arguments'])
                         or r['opcode']==2 and r['arguments']!=[1,0x6651]
                         or r['opcode']==0x62 and r['arguments'][0] not in (1,2,3)):
@@ -623,6 +693,11 @@ class ExternalLink:
                         self._fail('historical virtual reply grammar')
                 elif not self._event_words(r['code'],r['words'],sound=self._sound() is not None):
                     self._fail('historical virtual event grammar')
+        if self.response_code in camera_policy.EVENTS:
+            receipt=next((r for r in reversed(self.history) if r['kind']=='notification'
+                          and r['channel']=='event' and r['code']==self.response_code),None)
+            if receipt is None or not self.camera.owns_event(self.response_code,receipt['words']):
+                self._fail('camera response lost its delivered metadata owner')
         if self.response_code==0x46:
             receipt=next((r for r in reversed(self.history) if r['kind']=='notification'
                           and r['channel']=='event' and r['code']==0x46),None)
@@ -677,5 +752,5 @@ class ExternalLink:
             configuration=dict(self.configuration),
             probes=self.probes,commands=self.commands,resets=self.resets,
             notifications=self.notifications,acknowledgements=self.acknowledgements,
-            history=deepcopy(self.history),
-            scope='virtual readiness/02/62/66/67, optional sound40/44/upload/46, requested-mode63 and reset63; original IRQ/dispatcher/waits; physical identity/timing UNKNOWN')
+            history=deepcopy(self.history),camera=self.camera.summary(),
+            scope='virtual readiness/02/62/66/67, optional sound40/44/upload/46, blank camera20..29/23/26, requested-mode63 and reset63; original IRQ/dispatcher/waits; physical identity/timing UNKNOWN')

@@ -1,0 +1,162 @@
+# Virtual blank camera
+
+**Controlled status:** the processor protocol and archive checks pass.
+Physical native application initialize/capture/exit/reopen has not run yet.
+Application acceptance remains separate from the controlled checks below.
+
+The camera is an explicit virtual policy,
+`ot756-virtual-camera-static-rgb565-black-jpeg-v1`. It has no host-camera input.
+The native still-camera application keeps its original initialization, image
+consumer, filesystem calls, display operations and exit behavior. The processor
+service supplies deterministic blank data through its original indexed bus.
+Physical sensor identity, electrical operation, chip timing and image quality
+remain unknown. This is separate from the camera-themed boot animation.
+
+## Storage and output
+
+The supported still-preview request has output kind0. Virtual RGB565 value0
+represents black. Each original stream read obtains zero; there is no allocated
+preview raster or conversion loop. Original firmware stores the bytes and draws
+them through its normal graphics path.
+
+The original resolution tables at raw `B84BDC`/`B84BA9` join native selectors to
+128x96,128x72,128x160,128x128,64x64 and32x32. The largest native preview is
+40,960bytes. The native descriptor still advertises two256-word processor
+windows. This virtual camera reuses the first window and leaves the second
+unavailable; its only mutable frame storage is bounded scalar progress.
+
+Capture returns a valid baseline4:2:0 JPEG with Y0/Cb128/Cr128. The small encoder
+runs once when the module is loaded, generating six immutable JPEGs totaling
+1,278bytes. Individual encoded frames are156–270bytes, including an optional
+trailing byte to satisfy the original halfword transport. Reopening and taking
+another picture reuse those same byte objects. No firmware or reference image
+is embedded. Independent JPEG decoding verifies the dimensions and that every
+decoded RGB component is exactly zero.
+
+The original capture consumer writes media type15, which the firmware identifies
+as `.JPG`, under its `/TMP/CAM/IMAGE…` route. The virtual service does not write
+that file or claim it was saved; actual native file return evidence is required
+for application acceptance.
+
+## Native protocol
+
+The supported external raw16MiB image has SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+Addresses below are original runtime addresses. Supplied decompiler text was
+used for navigation only; instruction decoding confirms the bus operations.
+
+| Native site | Role |
+| --- | --- |
+| `03B267B8` | Open camera processor mode with existing command62/mode1 |
+| `03B26978` | Setup command20 with four arguments |
+| `03B26B38`, related wrappers | Variable-length command21 sensor configuration |
+| `03B26E42` | Start preview with command22 |
+| `03B2721E` | Capture: configuration21 then command25 |
+| `03B26F2E` | Stop preview with command27 |
+| `03B268B8` | Close with command29, then existing command62/mode2 |
+| `03B27484` | Preview metadata event23, four payload words, one response word |
+| `03B27524` | Capture metadata event26, three payload words, zero response words |
+| `03B2728E` | Sequence poll, bounded stream reads,FFFF acknowledgment and0505 notification |
+| `03BBAB68` | Original ARM eight-word stream load |
+
+Command20 retains the guest's resolution, flags and still-output selection. The
+video output kind2 remains unsupported. Command24 stores no image work; its
+native bounded settings retain the same blank output. Command28 is a declared
+virtual sensor-register read returning status0/value0. The original consumer
+checks status0 and copies the byte without an identity comparison; native
+initialization usage of this query has not been observed.
+The original BBA55E reply-length helper uses its generic30-word length for28;
+the remaining28 words therefore also contain virtual zero. This is a bounded
+60-byte reply, not a fabricated physical sensor identity.
+
+Replies remain separate from metadata events. A preview or capture event cannot
+publish until the original request retires, its reply is consumed and a positive
+later existing board epoch occurs. Existing IRQ10 ownership and acknowledgment
+remain with `ExternalLink`. The native dispatcher and callback consume the event.
+Preview's original response payload0 releases the frame; capture's zero-word
+response releases its JPEG.
+Preview response1 is the original consumer's rejection/inhibit path. Its two
+originalFFFF stores cancel both advertised windows. Only after both stores
+retire can one replacement initial-frame event publish at a positive later
+epoch. An accepted blank frame never schedules another preview automatically.
+
+Data availability is a processor-local sequence, not an IRQ or guest flag. The
+reader must consume every word in the current bounded window beforeFFFF can
+acknowledge it. The subsequent original0505 notification makes the next sequence
+available. Partial reads, overreads, skipped bytes, early acknowledgments and
+orphan notifications reject. Reads and polls create no time. No host callback,
+task wake, CPU return, guest RAM or LCD write implements completion.
+
+Only the initial preview and explicit native reconfiguration/capture create a
+frame. There is no recurring host preview event and no repeated blank-screen
+redraw. Native input, capture and exit remain available through their existing
+task/IRQ routes.
+
+The supported capture route does not stop preview first: `03B2CC86` requires
+native preview state1 and queues7045; `03B2C0A8` calls `03B2721E`, which issues
+configuration21 and capture25. The stop27 wrapper is absent from that path.
+The original spans `03B2C0A8/66` and `03B2721E/54` have SHA-256
+`9a2f19632046b0a3fb496fb662f0b2a82c5aeb7afca7a6b3ca92b45ea337ffa1`
+and `d6bc6b2f632edac009f2694555feb9e7cab168f35f75edfaa84cecebeeeeb361`.
+
+## State and validation
+
+The camera is a dedicated processor-owned state object. Configuration, generation,
+frame kind/size/offset, native read extent, sequence, acknowledgment and response
+payload are serialized. Immutable JPEGs are reconstructed from the module policy
+and are not archive payload blobs. Current archives require an explicit unique
+camera attachment with exact primitive fields and bounded progress. A saved
+frame must retain its actual metadata owner or completed native response.
+
+Every earlier complete identity stays unchanged. The preceding current core is
+appended as one final compatibility identity. It may adopt only the wholly
+dormant constructor camera; it cannot hide active work in an older identity or
+silently retime device clocks. The shared historical fixture projection removes
+only that proven unused attachment before applying earlier sound projections.
+
+Current production evidence under ignored `camera-draft-20261026/`:
+
+- `production-focused-001.xml`:51PASS/0FAIL/0SKIP,60.13s. This contains29
+  firmware-free policy checks,10 original native transport cases and12 archive
+  cases. Independent JPEG decoding verifies every black frame. Native cases
+  include sensor28's actual30-word reply, capture/close/reopen, preview stop and
+  rejection/cancel/retry. The archive cases preserve six real wire boundaries,
+  dormant preceding-core adoption and strict ownership/cursor rejection.
+- Historical isolated `migration-first.xml`:82PASS/0FAIL/0SKIP,284.92s, covering
+  sound state, external-link state and general NOR-tail state. This predates the
+  final rejection-path extension; it is not a final-tree full-suite result.
+
+Earlier failed attempts remain intact. `native-state-first.xml` preserves the
+missing isolated device-definition-directory failure; copying the unchanged
+definitions repaired setup. `native-final.xml` preserves an incomplete fixture
+that skipped the original preview-sequence reset; the repaired fixture executes
+the original metadata prefix through03B274D0. `native-final-r2.xml` preserves
+the sensor28 response-extent failure; the model correction supplies the30 words
+actually consumed by original BBA55E/B26580, rather than assuming only the two
+used status/value words are transferred.
+
+`production-migration-002.xml` passes96 cases in226.32s:14 camera archive
+boundaries/rejections and82 retained sound, external-link and general NOR-tail
+state cases. Its twelve previously selected camera archive cases overlap the
+51-case run. The independent archive review then added a pre-camera provenance
+fence: an old identity cannot omit the camera while retaining new commands,
+replies, events, pending work, response ownership, historical receipts or camera
+read selectors. The affected `production-provenance-003.xml` passes7 cases
+(six new negative archives plus retained dormant adoption),15.84s, with13
+unselected cases. Each negative proves rejection before saved-memory preparation.
+
+The file-save observer ABI is also binary-confirmed. At03D62AFC/AFE the native
+capture consumer loads its saved length intoR1 and JPEG allocation intoR0;
+03D62AF8/FA supply media15 and photo ordinal, then03D62B00 calls03E1BFB6.
+That wrapper preservesR0/R1 inR6/R7 and forwards them to03E1BEF4. Original spans
+03D62A98/8C and03E1BFB6/34 have SHA-256
+`33f233d43f5fbc166a507631df59b669ce7540364be2c7dfdacbda5528237385`
+and `0bda1b1579207152f8ee9b6179189741bb0aa822ecd6db318d426a695408fdd1`.
+
+These controlled checks exercise original request, reply, event, Thumb/ARM read,
+FFFF ACK and0505 instructions under declared post-upload prerequisites. They do
+not establish the full native camera application, successful file save, fresh
+boot or full-regression acceptance. A prepared physical-key runner records the
+native open/preview/capture/file-save/exit sites and actual successful file
+returns, with checkpoints and independent clock/work/host-time measurements.
+The configurable Personal/Camera key is not assumed to be a camera shortcut.

@@ -87,6 +87,13 @@ Java-player start routes remain separate acceptance requirements. The
 [sound-file inspection tool](sound-resource-boundaries.md) reconstructs logical
 files; earlier contiguous WAV carves crossed unrelated filesystem records.
 
+The [virtual blank camera](camera.md) implements the original processor's still
+preview, capture, stop/close and reopen wire protocol with RGB565 zero pixels
+and a small reusable black JPEG. Controlled native transport and archive checks
+pass. Physical camera-application initialization, successful file save and its
+full exit/reopen route remain separate acceptance requirements; no host camera
+is used.
+
 [Custom MIDI playback](host-midi.md) uses `--headless --play-midi FILE` to play
 an external `.mid`/`.midi` and render `audio.wav`. Add `--mute` for capture only.
 This explicit host-engine mode does not boot the phone or open its storage.
@@ -235,6 +242,7 @@ and read that setting natively. No successful procedure is claimed today.
 ## Evidence index
 
 - [Native100% battery report, SPI input and bounded factory policy](battery.md).
+- [Virtual blank camera, native processor handshake and controlled state coverage](camera.md).
 - [Reset, vectors and mapping](reset-evidence.md).
 - [Resource ABI and native record inventory](resources.md).
 - [Native bootstrap context observations and startup continuations](native-contexts.md).
