@@ -1,5 +1,48 @@
 # OT-756 host performance
 
+## Source0 timer busy-loop yield, 27 October
+
+The first64 opportunities of the actual corrected8000-instruction Home→menu
+route identify a separate bottleneck after the quiescent-SIM change:6,471
+Source0 status reads take40.453 cumulative seconds of49.885 profiled seconds.
+Each read rechecks queued/deadline histories and live ownership. Source1 has
+only37 reads and every sampled peer is quiescent. This is a diagnostic cost
+profile, not an unprofiled latency result.
+
+The original Source0 LDRH/LSLS/BPL loop now has the same complete-cycle yield
+principle as Source1, initially scoped to flat queued25/deadline18 handlers
+with the ordinary `16DC9` tail LR. The native busy LDRH must already have
+created its exact current-generation receipt. The remaining work must comprise
+whole three-instruction cycles; R0, NZC flags, predecessor, current code,
+frame/stack, bases, generation, IRQ state and full hardware contracts are
+checked afresh. Source1's shared SIM/external retirement-fence proof also runs.
+Mailbox, nested and opaque-LR tails retain their complete native opportunity.
+
+The predicate supplies no status, receipt, ACK, return or completed instruction.
+The existing later positive epoch still changes Source0 to ACK-ready; the
+original subsequent LDRH and native return retire the event. Existing state
+identity and the conservative PC-at-POLL archive rejection remain unchanged.
+Controlled positive archives use the accepted actual post-LDRH boundary.
+
+Final focused016 passes85 checks with no failures/skips, including48 new
+queued/deadline complete-cycle, all-phase, mutated-owner, receipt, active-peer
+and native-budget cases plus37 retained Source0 timer checks. Broader015
+separately passes171 retained Source0 timer/nesting/arbitration/handoff,
+Source1 poll and quiescent-SIM cases. These selections overlap.
+
+An actual post-input checkpoint is normally restored in original/candidate
+immutable runtimes. Every one of20 following epochs matches full CPU,
+canonical device state, requested work, clocks, IRQs and all53 physical blobs,
+with only the previously declared actual-work/diagnostic normalization. Actual
+admissions fall129,442→123,034; all historical SIM receipts/journals stay exact.
+Ignored `source0-flat-native-equivalence.json` pins this comparison.
+
+The next bounded profile confirms the ordinary-loop improvement but identifies
+2,086 remaining deadline busy reads with opaque native callback LR`03CD1FA5`.
+The original input ABI already accepts that LR through typed mailbox-tail
+ownership. Extending the cycle proof to that existing ABI remains separate
+work; no whole-route speed acceptance or default adoption is claimed here.
+
 ## Quiescent initialized SIM and Source1 polling, 27 October
 
 The corrected grid exposes the cost of preserving every busy-status poll

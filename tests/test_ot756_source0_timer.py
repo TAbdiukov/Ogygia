@@ -90,9 +90,9 @@ def protected(machine):
 
 def protocol_inputs(machine,*,before_last=False):
     """Only protocol/TOCTOU tests: every host-staged native result is explicit."""
-    assert first_read(machine)==8
+    assert first_read(machine)==component(machine)._status_word()
     machine.cpu.set_reg(0,8);machine.cpu.branch((FIRST+2)|1)
-    machine.write(SHADOW,b'\x08\0')  # Native wrapper STRH prerequisite.
+    machine.write(SHADOW,component(machine)._status_word().to_bytes(2,'little'))  # Native wrapper STRH prerequisite.
     for offset,value in ((4,0),(0xC,0x06004000),(0x10,SHADOW),(0x1C,0x16BEF)):
         machine.w32(BODY+offset,value)
     machine.write(BUSY,b'\1')  # Native16C44 prerequisite.

@@ -174,6 +174,12 @@ class OT756Machine(CoreMachine):
             if type(clock) is Source1PeriodicClock and clock.poll_yield_boundary(address,width):
                 uc.emu_stop()
                 return
+        if address in (0x16BEE,0x16BF0,0x16BF2):
+            from .source0_timer import Source0TimerIRQ
+            timer=self.board.source0_timer
+            if type(timer) is Source0TimerIRQ and timer.poll_yield_boundary(address,width):
+                uc.emu_stop()
+                return
         if (address == 0x03B48F5C and not self.milestones.get('STARTUP_ADMISSION')
                 and int.from_bytes(self.read(0x031680BE, 2), 'little') & 1):
             expected = self.firmware.data[0xB48F40:0xB48F60]

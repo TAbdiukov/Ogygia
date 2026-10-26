@@ -482,6 +482,19 @@ class Source1PeriodicClock:
                 or q.pending_irq or q.eligible_irq(cpu.cpsr)
                 or m.last_instruction!=((POLL+4,POLL,POLL+2)[phase],2)):
             return False
+        if not self._poll_peers_quiescent():return False
+        # Full existing dynamic/code/mapping/source proof, never a trust cache.
+        self._structure();self._hardware(armed=True);self._code();self._setup();self._clock()
+        if self.handler is None:self._fail('busy yield lost the active native handler')
+        self._handler(self.handler)
+        if (self.machine.read(0x2D35,1)!=bytes((self.handler.get('irq_depth',1),))
+                or self.machine.read(0x03166B1E,2)!=b'\x01\x00'):
+            return False
+        return True
+
+    def _poll_peers_quiescent(self):
+        """Pure eligibility shared by original Source0/Source1 busy loops."""
+        m=self.machine
         # Pending indexed replies/events have actual instruction-retirement
         # fences. Preserve their complete native opportunity rather than
         # inventing progress or delaying an unrelated notification.
@@ -508,13 +521,6 @@ class Source1PeriodicClock:
             return False
         try:card.validate_live()
         except (Trap,ValueError):return False
-        # Full existing dynamic/code/mapping/source proof, never a trust cache.
-        self._structure();self._hardware(armed=True);self._code();self._setup();self._clock()
-        if self.handler is None:self._fail('busy yield lost the active native handler')
-        self._handler(self.handler)
-        if (self.machine.read(0x2D35,1)!=bytes((self.handler.get('irq_depth',1),))
-                or self.machine.read(0x03166B1E,2)!=b'\x01\x00'):
-            return False
         return True
 
     def observe_epoch(self):

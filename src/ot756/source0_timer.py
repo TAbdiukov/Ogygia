@@ -22,6 +22,7 @@ ARBITRATION_ORDER = ('mailbox-rx', 'deadline18', 'mailbox-tx', 'queued25')
 STATUS_WORDS = {'queued25':8, 'deadline18':4, 'mailbox-tx':1, 'mailbox-rx':2}
 SOURCE, OWNER, STATUS = 0, 'queued-timer-expiry', 0x0600400C
 FIRST, POLL, HANDLER_SP, DISPATCH = 0x16BD8, 0x16BEE, 0x3C2E8, 0x3C2FC
+POLL_LOOP = (POLL,POLL+2,POLL+4)
 SHADOW, BUSY, SAVED30 = 0x03166B1C, 0x03166ADC, 0x03166AEA
 BASE, HIGH, LOW, H30, H38, H40 = 0x06006000, 0x06006004, 0x06006000, 0x06006030, 0x06006038, 0x06006040
 HIGH_PC, LOW_PC, MODULUS = 0x03B72062, 0x03B72064, 0x297000
@@ -406,11 +407,52 @@ class Source0TimerIRQ:
         if (type(mailbox) is not DspMailbox or mailbox.machine is not self.machine
                 or mailbox.owns_source0_tail(pc,self._frame_sp(sp)) is not True):self._fail('native mailbox tail/deferred owner changed')
 
-    def _poll(self):
-        self._tail_context(POLL, HANDLER_SP)
+    def _poll(self,pc=POLL):
+        self._tail_context(pc, HANDLER_SP)
         if (self.machine.cpu.reg(4), self.machine.cpu.reg(5)) != (0x06004000, SHADOW): self._fail('native poll bases')
         if (not self.inputs['last30'] or self.inputs['stamp'] is not None or self._read(BUSY, 1) != b'\0'
                 or self._half(SHADOW) != self._status_word()): self._fail('poll precedes original timer body completion')
+
+    def poll_yield_boundary(self,address,width):
+        """Yield only complete original timer-status busy-loop cycles.
+
+        The previous real LDRH must already own the unchanged scalar receipt.
+        No status read, return, ACK or completed instruction is manufactured.
+        Mailbox tails retain their independent native opportunity contract.
+        """
+        m=self.machine;run=getattr(m,'_frame_poll_run',None)
+        if (run is None or type(address) is not int or address not in POLL_LOOP
+                or type(width) is not int or width!=2 or self.phase!='ack-pending'
+                or self.kind not in ('queued25','deadline18')
+                or type(self.handler) is not dict or GEOMETRY_FIELDS.intersection(self.handler)):return False
+        if (type(run) is not tuple or len(run)!=2
+                or any(type(v) is not int or v<0 for v in run) or run[0]<=0
+                or type(m.instruction_entries) is not int
+                or not run[1]<=m.instruction_entries<=run[1]+run[0]):
+            self._fail('invalid run-local native budget witness')
+        remaining=run[0]-(m.instruction_entries-run[1])
+        if remaining<3 or remaining%3:return False
+        cpu=m.cpu;irq=m.board.interrupts;phase=(address-POLL)//2;status=self._status_word()
+        if (m.pending is not None or m.device_transaction is not None or m.halted is not None
+                or self.handler is None or cpu.reg(15)!=address
+                or cpu.reg(0)!=(status if phase==1 else status<<16)
+                or cpu.cpsr&0xE0000000 or cpu.cpsr&0x3F!=0x33
+                or cpu.reg(13)!=self._frame_sp(HANDLER_SP) or cpu.reg(14)!=0x16DC9
+                or cpu.reg(4)!=0x06004000 or cpu.reg(5)!=SHADOW or cpu.reg(8)!=DISPATCH
+                or type(irq.depth) is not int or irq.depth!=0
+                or type(irq.fiq_selection) is not int or irq.fiq_selection!=0
+                or irq.pending_irq or irq.eligible_irq(cpu.cpsr)
+                or m.last_instruction!=((POLL+4,POLL,POLL+2)[phase],2)):
+            return False
+        expected=dict(kind=self.kind,generation=self._selected_generation(),pc=POLL,
+            sp=cpu.reg(13),lr=0x16DC9,register=0,value=status,ticks=self.last_ticks,epoch=self.last_epoch)
+        if self.receipt!=expected:return False
+        from .frame_clock import Source1PeriodicClock
+        clock=m.board.frame_clock
+        if (type(clock) is not Source1PeriodicClock or clock.machine is not m
+                or not clock._poll_peers_quiescent()):return False
+        self._structure();self._code();clock,_=self._hardware();self._event();self._handler(clock);self._poll(address)
+        return True
 
     def _ack_proof(self,generation,event):
         self._structure(); self._code(); clock,_=self._hardware(); self._event(); self._handler(clock); self._poll()
