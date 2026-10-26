@@ -5,7 +5,7 @@
 All trials use physical Select at the measured start and release exactly2048
 raw board ticks later, an identical20-opportunity warmup under the saved
 profile, and original native menu initializer/publication observations. Native
-Menu264 is retained for500 further opportunities, with a full new display's
+Menu264 is retained for at least500 further opportunities, with a full new display's
 pixels and the original release route. Final captures show the actual icon
 grid, without an error screen. Saving/hashing occur outside measured work.
 The retirement meter counts actual CPU.run architectural completions; requested
@@ -49,8 +49,10 @@ full guest state across clock grids; this is not a physical MHz calibration.
 The retained stable endpoint is a different workload: corrected q8000 executes
 4,247,803 instructions/22,528ticks in64.850 wall/57.609 process seconds;
 legacy q1000 executes1,617,587 instructions/69,632ticks in49.822 wall/47.656
-process seconds. The500 further work epochs account for much more native work
-under q8000. That full interval is not a warm latency win. These are isolated
+process seconds. The post-menu work budgets account for much more native work
+under q8000; the old baseline additionally waits for its new display pixels,
+giving912 further opportunities versus512 in these corrected trials. That full
+interval is not a warm latency win. These are isolated
 single trials, without repeated-trial confidence or a realtime/FPS claim.
 Fresh power-on→Home→menu→native power-off and periodic native watchdog feeding
 remain separate acceptance gates before changing defaults.
