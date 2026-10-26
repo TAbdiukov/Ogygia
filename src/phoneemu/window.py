@@ -179,7 +179,8 @@ class SharedPhoneWindow:
         extra = [key for key in self.keymap.logical_keys if key not in listed]
         self.rows.extend([extra[i:i + 3] for i in range(0, len(extra), 3)])
         self.labels = spec.labels
-        from .window_placement import client_bounds, center_initial_window, startup_work_area
+        from .window_placement import (client_bounds, center_initial_window,
+                                       startup_work_area, window_frame_insets)
         work_area = startup_work_area(pygame)
         self.available_bounds = client_bounds(work_area)
         self.scale = self.fit_scale(self.available_bounds) if self.scale_mode == "auto" else self.scale_mode
@@ -187,6 +188,15 @@ class SharedPhoneWindow:
         self._window_size = None
         self._set_window_size(self.layout_size(self.scale))
         center_initial_window(pygame, work_area)
+        # Query after initial placement so mixed-DPI monitors use the target
+        # window's real frame, in the same coordinates as its SDL surface.
+        frame_insets = window_frame_insets(pygame, work_area)
+        if frame_insets is not None:
+            self.available_bounds = client_bounds(work_area, frame_insets)
+            if self.scale_mode == 'auto':
+                self.scale = self.fit_scale(self.available_bounds)
+                self._set_window_size(self.layout_size(self.scale))
+            center_initial_window(pygame, work_area, frame_insets)
         self._layout()
         self._sync_text_input()
         pygame.display.set_caption(f"{spec.title} - original firmware")

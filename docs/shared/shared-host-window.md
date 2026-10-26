@@ -9,8 +9,12 @@ original firmware; the host controls never enter LCD captures.
 
 All devices default to **Auto** scale. The initial window is centered in the
 usable monitor area, reserving room for the taskbar, title bar and window
-borders before selecting the largest fitting integer LCD scale. Platform
-fallbacks retain a desktop safety margin. Explicit manual scale choices remain
+borders before selecting the largest fitting integer LCD scale. On Windows,
+the created window's actual frame is measured after initial placement; Auto
+uses that full client allowance instead of a fixed desktop-clearance reserve.
+The monitor, window and SDL client dimensions stay in the same DPI coordinate
+space. Platform fallbacks retain a desktop safety margin. Explicit manual scale
+choices remain
 available, and subsequent layout changes preserve the user's window position.
 
 The complete keypad block is vertically centered between the menu strip and
@@ -217,12 +221,40 @@ selected Auto 2×, with these measured outer window rectangles:
 | Alcatel OT-756 | 324, 47 | 956, 609 |
 
 All windows, title bars, controls and the shared Reset NVRAM confirmation fit
-inside that work area. Windows placement uses the monitor under the pointer,
-excludes its taskbar and reserves 64 horizontal/112 vertical pixels for window
-frames and desktop clearance. Other platforms or unavailable monitor queries
+inside that work area. This historical probe used the monitor under the pointer,
+excluded its taskbar and reserved 64 horizontal/112 vertical pixels for window
+frames and desktop clearance. The current Windows fit measures the actual
+frame/title insets, subtracts only those from the taskbar-free work area and
+centers the complete outer window. Other platforms or unavailable monitor/frame queries
 use conservative desktop bounds. Only initial placement is centered;
 subsequent layout changes retain the user's window position. This is host
 presentation evidence, not original-firmware boot or native menu acceptance.
+
+The fixed 112-pixel reserve could unnecessarily reduce OT-756 from 3× to 2× on
+a 1280×680 work area: its 3× client needs 616 pixels of height. For
+8/31/8/8-pixel left/top/right/bottom frame permits 641 client pixels, so 3× fits
+with its 655-pixel outer height. At the exact 655-pixel work-area boundary 3×
+still fits; one pixel less selects 2×. These calculations include the keypad,
+menus, status and footer. No DPI-awareness setting, handset controls or saved
+user scale preference is changed.
+
+Focused placement, shared window, emulation controls, LG host UI and OT-715
+window checks pass **162/0 failures/0 skips**. An actual hidden Windows SDL
+fixture also selects OT-756 3× on this host, with client 744×616 and outer bounds
+`(260,12)..(1020,667)`, wholly inside 1280×680. Its actual frame insets are
+8/31/8/8; Windows reports 150% monitor scaling and the process retains its
+existing 96-DPI logical coordinates. No firmware, guest input or visible window
+is used for that host probe.
+
+Ignored evidence is under `artifacts/shared/auto-scale-fit/`:
+`focused-002.xml` SHA-256
+`101ebd530e3e9cd11f78688d17434e12be16529ea6543223fc1d27cee8ecd60c`,
+and `native-hidden-window.json` SHA-256
+`a9737020a2c163914539bdc4afd348bb6e0e486d45cdb32f2ec27f64aa4fe76e`.
+The first focused selection retains 68 passes and one stale NVRAM-test failure;
+unchanged HEAD reproduces it, and the separate fixture-only menu-routing repair
+passes before the final 162-case selection. Full firmware regression remains a
+separate final gate.
 
 ### Host-control and Personal-key checks, 2026-10-06
 
