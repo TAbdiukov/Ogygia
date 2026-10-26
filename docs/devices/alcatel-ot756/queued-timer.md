@@ -32,6 +32,25 @@ identity can derive it only when its saved due event names its exact still
 active program; identities and migration checks retain their historical order.
 An old identity cannot authorize a hidden latch or a staged due reload.
 
+**CONFIRMED — independent pre-trap fresh-run comparison:** fresh runs007 and008
+both save their healthy opportunity16000/tick64000 boundary. A read-only ZIP
+comparison verifies every CRC, blob length and SHA-256, then compares the full
+manifests without executing the guest. Full CPU/banks/CP15, CPU adapter, timer
+state, work, memory descriptors, host-clock metadata and all44 physical blobs
+are exact. The entire manifest has exactly three differences: `created_utc`,
+the configuration identity hash, and the new queued counter's `counter_event`
+field, absent before and`None` afterwards. All667 graph nodes match after
+removing only that added field; instruction/MMIO diagnostics and every root
+field remain exact, with no trace or diagnostic normalization.
+
+The ignored independent comparison is
+`fresh007-008-q16000-readonly-comparison-001/comparison.json`, under the evidence
+directory below, SHA-256
+`ebbc12a62cf5856014ea54c89090304fb88b1c085c9d086041f4f6fd05d41005`.
+Both input archives remain unchanged by observation. This establishes the
+same represented pre-trap state across the repair; it does not establish a
+completed fresh Home/menu/shutdown lifecycle or default-clock acceptance.
+
 **CONFIRMED — repaired native checkpoint continuation:** frozen runtime
 `runtime-clock-fine-queued-latch-011` resumes the same healthy16000 archive and
 executes through both countdown stores with generation 10 and the IRQ0 cause still asserted.
