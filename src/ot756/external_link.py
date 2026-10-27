@@ -13,7 +13,7 @@ from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from . import camera as camera_policy
 
-POLICY = 'ot756-external-link-available-service-v2'
+POLICY = 'ot756-external-link-available-service-v3'
 SOURCE, OWNER = 10, 'external-link'
 STATUS, STREAM, INDEX, DATA = 0x02000000, 0x02080000, 0x02100000, 0x02180000
 BOOT_DESCRIPTOR, FIRMWARE_SOURCE, FIRMWARE_WORDS = 0x03BBC10C, 0x03BBD84C, 0x16651
@@ -186,6 +186,24 @@ class ExternalLink:
         self.pending.append(dict(kind=kind,code=code,words=list(words),
             ticks=ticks,epoch=epoch,entries=self.machine.instruction_entries,
             pc=self.machine.cpu.reg(15)))
+
+    def _camera_shadow_zero(self,pc,value):
+        """Acknowledge the original idle camera shadow reset, without storage.
+
+        The native B26FB2 setter has already changed its own cached byte.
+        Reads of the overlapping3F03 upload descriptor retain LAYOUT semantics.
+        """
+        camera=self.camera
+        if (pc!=0x03B26FD2 or value!=0 or self.phase!='started'
+                or camera.mode!=1 or camera.phase=='closed'
+                or self.transfer is not None or self.metadata is not None or self.arguments
+                or self.reply is not None or self.event is not None or self.pending
+                or self.response_code is not None or self.irq_asserted or self.reset_low
+                or camera.read_cursor is not None or camera.read_limit is not None
+                or camera.chunk_read_bytes or camera.pending_ack
+                or camera.cancel_mask is not None or camera.response_words
+                or camera.frame_kind is not None and camera.frame_offset!=camera.frame_size):
+            self._fail('camera shadow3F03 reset requires original idle mode1 zero store')
 
     @staticmethod
     def _event_words(code,words,*,sound=False):
@@ -379,6 +397,9 @@ class ExternalLink:
                 self._fail('supported events have zero native response payload words')
             self._fail('unowned outgoing stream')
         if address!=DATA or width!=2 or self.index is None:self._fail('native indexed data requires selector/halfword')
+        if self.index==0x3F03:
+            self._camera_shadow_zero(pc,value)
+            return
         if self.index==0x3F12:
             if self.phase not in ('upload','started'):self._fail('boot resource value before upload')
             return

@@ -3,9 +3,10 @@
 
 def before_external_reset_variants(machine):
     from ot756 import state
+    from ot756_external_shadow_state_helpers import before_external_shadow_variants
     current=state.configuration(machine)
     previous=state._before_external_reset_configuration(current)
-    variants=state.configuration_variants(machine)
+    variants=before_external_shadow_variants(machine)
     if previous==current:
         return variants
     assert variants[-1]==previous

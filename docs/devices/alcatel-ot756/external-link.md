@@ -19,11 +19,12 @@ byte in the already unavailable saved execution.
 
 ## Implemented opt-in service
 
-`virtual_external_port` is an exact boolean, default **False**. False retains
+`virtual_external_port` is an exact boolean, **False** in the minimal diagnostic
+profile and enabled by the ordinary [launch defaults](launch-defaults.md). False retains
 the unavailable input and has no ExternalLink object, source10 owner or indexed
 bus mapping. True constructs the device-owned
 [ExternalLink](../../../src/ot756/external_link.py), maps its three additional
-bus pages and declares policy `ot756-external-link-available-service-v1`.
+bus pages and declares policy `ot756-external-link-available-service-v3`.
 The ordinary native probe returns8, enabling the original handler installation,
 source10 unmask, descriptor upload and command dispatcher. The host does not
 install the native vector or signal an RTOS event group.
@@ -36,7 +37,7 @@ byte. Original second-image uploads are checked against the exact source bytes
 and extent. The two processor-local buffers at1000/2000, each100h words, are
 explicit virtual allocations, not ARM pointers or recovered hardware values.
 
-The command catalog is **02** with two arguments and no reply payload,
+The base command catalog is **02** with two arguments and no reply payload,
 **62** with one argument and one status word, **66** with no arguments and one
 status word, and **67** with two arguments and one status word. Supported
 status words are virtual0. Command62 accepts modes1..3 and schedules a separate
@@ -44,14 +45,22 @@ event63 `[0,requested_mode]` after its reply is consumed, as detailed below.
 Native reset-pin writes3 then8003 can separately schedule
 event63 with payload `[0,1]`, declaring virtual success/mode1. Delivery waits
 for a positive later epoch and trigger retirement. These shapes are derived
-from the native consumers; their physical provenance remains unknown.
+from the native consumers; their physical provenance remains unknown. The
+declared reset mode becomes ready only when the original complete63 response
+retires. This matters because firmware may cache mode1 and skip command62;
+notification, polling and archive load alone do not establish camera readiness.
 
 Finite indices3F04..11 have declared virtual reset0. The original gain/mute
 helpers may update the proved writable subset; other fields retain0. This
 stored configuration is separate from command readiness and receive packets.
-Unknown opcodes, indices, payloads and contexts trap rather than imply success.
-In particular, the conditional commands40/44 in the lookahead table below are
-not part of this implemented catalog.
+The original mode1 camera helper may also write the fixed zero shadow input
+at3F03 when the wire is idle and any existing frame is fully consumed. This
+accepts the actualB26FD2 halfword store without new storage or readback;
+reads at3F03 still return the declared upload-buffer extent. Nonzero values,
+other sites and unfinished transfers remain unsupported. See the
+[Camera policy](camera.md) for its separate command/frame catalog and native
+application evidence. Commands40/44 belong to the optional [sound service](sound.md).
+Other unsupported opcodes, indices, payloads and contexts trap rather than imply success.
 
 Every bus access checks its original driver span, native instruction direction,
 width, effective address and store source, ordinary stack backing and typed

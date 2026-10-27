@@ -1,9 +1,10 @@
 # Virtual blank camera
 
 **Controlled status:** the processor protocol and archive checks pass.
-The first physical application trial reaches initialization but stops on the
-reset-mode mismatch recorded below. Complete initialize/capture/exit/reopen
-acceptance remains separate from the controlled checks.
+Physical trials012/013 reach initialization. The reset-mode mismatch is
+repaired; trial013 next exposes the initial shadow-control write recorded
+below. Complete initialize/capture/exit/reopen acceptance remains separate
+from the controlled checks.
 
 The camera is an explicit virtual policy,
 `ot756-virtual-camera-static-rgb565-black-jpeg-v1`. It has no host-camera input.
@@ -48,7 +49,7 @@ used for navigation only; instruction decoding confirms the bus operations.
 
 | Native site | Role |
 | --- | --- |
-| `03B267B8` | Open camera processor mode with existing command62/mode1 |
+| `03B267B8` | Open mode1 through its native cached-mode check or command62 |
 | `03B26978` | Setup command20 with four arguments |
 | `03B26B38`, related wrappers | Variable-length command21 sensor configuration |
 | `03B26E42` | Start preview with command22 |
@@ -193,9 +194,11 @@ save success, and the original capture callback's busy-clear store and return.
 Physical C is admitted only after the current busy byte is zero. Its ordinary
 native exit closes the current root through `DF4BD8`; the runner observes the
 resulting Home or menu parent and uses another physical route to reopen. It
-does not supply a destination, flag or guest call. This preparation has syntax
-and passive-observer checks only. Camera application execution remains postponed
-until the corrected-clock lifecycle gate passes.
+does not supply a destination, flag or guest call. Those statements describe
+the historical preparation scope. The corrected-clock stage gates have since
+passed and actual trials012/013 have run. Neither trial establishes complete
+Camera application acceptance; their failures and healthy checkpoints remain
+preserved below.
 
 The ignored `clock-validation-20261027/camera-route-correction-static-proof.json`
 records the original code spans, header pairs, superseded identities and new
@@ -256,3 +259,60 @@ all14 current reset-mode cases, the older-response/later-reset fence and the
 retained active-audio reset. These selections overlap and are not summed.
 Reports are `camera-reset-mode-protocol-20261028-001.xml`, `-002.xml` and
 `-003.xml` under `artifacts/shared/ot756-port/`.
+
+## Camera shadow zero write
+
+Trial013 retries only the final opening Select from the healthy Photo/Video
+list at Q83682/T334728. The reset response now establishes mode1 and two
+original command21 sensor uploads complete: thirteen words, then six. It next
+stops at Q91195/T364780, PC `03B26FD2`, LR `03B2C427`, SP `0314D0B4`, writing
+halfword0 to DATA with index `3F03`. It has no configuration, frame, reply or
+pending event. The failed CPU is not saved or resumed. The original failure
+record is `camera013-native-index3F03-failure-preserved.json`, SHA-256
+`d130b3c118860376e2379aaf435be0516b75660ddca8f3669c3a995ef5389825`.
+
+Original `B26FB2` truncates its argument to a byte and writes the native
+shadow's own +6 halfword before selecting3F03 and storing that value at
+`B26FD2`. The opening caller supplies0 at `B2C422`. Preview restoration uses
+the same zero helper after command20 with no frame; JPEG cleanup calls it at
+`B2CD22` after the original reader has consumed the complete capture. No
+broader value or physical register meaning is claimed.
+
+ExternalLink policy v3 acknowledges only this original zero write in mode1
+with an idle wire protocol and no unfinished read, chunk ACK or cancellation.
+A frame must be absent or fully consumed. It preserves the existing camera
+configuration, phase and frame fields, including a completed capture. The
+firmware owns the preceding shadow-memory store and subsequent native logger.
+The virtual acknowledgment allocates no storage or history and changes no
+guest RAM, CPU, IRQ, timer or LCD state. Reads of3F03 retain the existing
+256-word upload-layout value; this write does not create a new readback
+register. Nonzero wire values, other original store sites, other modes and
+unfinished work remain unsupported.
+
+The final new protocol selection passes22 checks with external firmware/native
+backend and no skips. It executes the complete original helper through its
+logger and normal zero return, the isolated STRH retirement, configured and
+fully drained preview/capture cases, native byte truncation, and rejected
+stores that trap without retiring or changing the model. The preceding
+67-case selection has52 passes/15 new negative-test failures; all45 retained
+Camera, reset and mode-completion cases pass. Those fifteen fixtures incorrectly
+waited for the instruction after a deliberately rejected store. Their repair
+observes the real CPU-run pending trap at the original store instead, with no
+production change. The22-case rerun overlaps the seven new passes in that
+selection and is not added to its count. Earlier setup records also preserve
+two missing-fixture-import errors, then one pass/one stale assertion about the
+native INDEX change. Reports are `camera-shadow-zero-initial-20261028-001.xml`,
+`-002.xml` and `camera-shadow-zero-protocol-20261028-003.xml`, `-004.xml` under
+the shared artifacts.
+
+State compatibility passes66 checks with external firmware/native backend,
+zero failures/skips, retaining all16 preceding v2 catalogs and complete cores.
+Current/v1/v2 archives preserve legal3F03 selection and ready, configured or
+drained-capture states across the original store and normal replacement.
+There are no new attributes or storage keys, raw-state migration or fence on
+old3F03 reads. The initial state selection had32 passes/34 skips because its
+firmware environment variable was missing; those skips are not passes. The
+configured rerun is `camera-zero-shadow-state-focused-20261028-002.xml`,
+SHA-256 `e8b2e123f43dd3414bcf39319ebf4247243d935d6080adb649af551e18507a71`.
+These are focused protocol/archive checks. The full native Camera lifecycle
+retry and final regression suite remain separate acceptance work.

@@ -13,6 +13,7 @@ from test_ot756_external_link import link_machine  # noqa:F401
 from test_ot756_camera import camera_machine  # noqa:F401
 from test_ot756_external_link_state import capture,write_fixture,protected
 from ot756_external_reset_state_helpers import reset_boundary,finish_reset_boundary
+from ot756_external_shadow_state_helpers import before_external_shadow_variants
 
 # Exact complete catalogs and cores from frozen023, before ExternalLink v2.
 EXPECTED={
@@ -41,7 +42,7 @@ def test_external_reset_keeps_exact_catalog_and_adds_only_available_previous_cor
     m=SimpleNamespace(profile=OT756Profile(virtual_external_port=external,
         virtual_full_battery=battery,virtual_sound=sound,
         virtual_frame_timebase='counter32768'if corrected else'legacy1024'))
-    variants=state.configuration_variants(m)
+    variants=before_external_shadow_variants(m)
     hashes=[sha256(_json(v)).hexdigest()for v in variants]
     count,digest,current=EXPECTED[','.join(str(int(v))for v in flags)]
     assert len(set(hashes))==len(hashes)
@@ -51,7 +52,8 @@ def test_external_reset_keeps_exact_catalog_and_adds_only_available_previous_cor
         assert hashes[-1]==current
         assert variants[-1]==state._before_external_reset_configuration(state.configuration(m))
         assert variants[-1]['external_link_policy']==state._EXTERNAL_RESET_PREVIOUS_POLICY
-        assert state.configuration(m)['external_link_policy']==state._EXTERNAL_RESET_CURRENT_POLICY
+        assert state._before_external_shadow_configuration(state.configuration(m))[
+            'external_link_policy']==state._EXTERNAL_RESET_CURRENT_POLICY
     else:
         assert len(variants)==count
         assert sha256(_json(hashes)).hexdigest()==digest
