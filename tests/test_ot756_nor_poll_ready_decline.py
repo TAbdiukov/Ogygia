@@ -257,4 +257,3 @@ def test_nonbusy_phase_preserves_invalid_run_diagnostic(controlled_library, monk
     m = busy(controlled_library, mode=2, factory=False)
     _probe(m, monkeypatch,
            lambda view, flash, patch, calls: _replace(flash, mode='array'), invalid_run=run)
-
