@@ -1,5 +1,74 @@
 # OT-756 host performance
 
+## Early ready/array rejection, 27 October 2026
+
+The FT17 busy-cycle witness previously scanned class and method ownership before
+declining native accesses whose flash was already ready or in ARRAY mode. Those
+accesses cannot qualify for its existing busy-status proof. The new negative
+path reads fresh host-side mode/status fields through pinned original instance
+dictionary descriptors and primitive dictionary access. Exact string keys and
+exact string/integer values prevent foreign key/value comparisons. Changed
+descriptors, foreign owners or unproved fields decline without callbacks.
+
+This check follows the existing malformed-run diagnostic and R10 qualification.
+It clears the complete witness when declining. Eligible busy cases retain every
+preceding class, method, frame, code, IRQ, dispatch and whole-cycle proof. No
+successful validation is cached, no new positive case is admitted, and guest
+instructions, device epochs, timer/IRQ behavior and save-state identities do
+not change.
+
+A bounded actual-Home009 profile covers 250 fine epochs, 1,000 ticks,
+116,393 completed instructions, 206 NOR operations, four model-completed NOR
+lanes and seven IRQ entries. The witness receives 18,290 calls, costing
+10.465 of 18.620 profiled seconds, with 5.780 seconds in class scanning.
+Profiler call overhead affects those timings; they are not a throughput claim.
+A separate 100-epoch return classifier finds 1,658 ready-status and 590 ARRAY
+declines before any eligible cycle can be admitted. It finds no cycle-PC,
+stack-span or out-of-volume rejection in the representative population. The
+remaining first-phase/remainder samples must retain their full original proof.
+
+Two **unprofiled** ordered pairs normally load the same saved window start and
+run exactly 250 epochs per leg. Setup, saving, hashing and replacement audits
+are outside measured work:
+
+| Order | Baseline wall / CPU seconds | Early decline wall / CPU seconds |
+| --- | ---: | ---: |
+| Baseline then candidate | 11.023569 / 10.4375 | 10.950070 / 9.890625 |
+| Candidate then baseline | 8.893083 / 8.265625 | 8.210728 / 7.453125 |
+
+Mean process CPU falls 7.27% and wall time 3.80% in this bounded workload.
+Both paired CPU changes improve (5.24% and 9.83%); the gain is modest.
+Every leg retains the same instructions, ticks, IRQs, NOR operations and lanes
+listed above. All four complete manifests, CPU/banks/CP15, execution adapter,
+work and 48 raw physical blobs match exactly except archive creation time.
+Genuine replacement checks pass; no causal or diagnostic fields are normalized.
+
+Ignored evidence under `clock-validation-20261027/` includes
+`fine020-menu-early-window-cprofile-002/report.json`,
+`fine020-menu-decline-returns-002/report.json` (SHA-256
+`1fbbd182a6b15f3c5f57315b62c80ab6332d61c27e425257688aba5dd27cf9fd`)
+and `ready-decline-ordered-pairs-closure-001.json` (SHA-256
+`71a154ff193bae983a9f121b2cc25b18f6d545b6db214b4ec8693a79c7d47836`).
+The initial classifier's stale line-number label is preserved separately;
+the corrected classifier and its complete endpoint remain explicit.
+
+The production selection passes 412 checks with one stale retained fixture
+failure and no skips, in 278.79 seconds. All 28 new readiness/callback-negative
+cases pass. The stale byte-lane assertion expected a protected physical-bank
+target to reject before its unused load; the earlier startup repair deliberately
+leaves write permission to the original NOR command/error path. The corrected
+assertion keeps full no-mutation checks. The affected byte-tail/general-writer/
+readiness selection passes all 140 checks in 57.80 seconds, without skips,
+including native protected-target error return and unchanged NOR bytes. No
+production change follows that fixture repair. The two selections overlap;
+their counts must not be added. Reports are
+`nor-ready-decline-focused-20261027-001.xml` and
+`nor-ready-decline-affected-20261027-002.xml` under
+`artifacts/shared/ot756-port/`.
+
+The full Home-to-menu after measurement and final regression remain pending.
+This bounded result does not establish a corrected-clock win over legacy.
+
 ## Main-task NOR busy cycles, 27 October 2026
 
 The checked follow-up admits the same idempotent native FT17 cycles on the

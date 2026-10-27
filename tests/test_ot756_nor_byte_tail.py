@@ -195,7 +195,9 @@ def test_generic_context_independence_and_true_hazards_are_atomic(setup, changed
     before = protected(machine)
     ordinary = {'mode', 'lr', 'count', 'r5-target', 'payload', 'writer-return',
                 'reader-return', 'outer-return', 'task', 'task-stack', 'r10', 'geometry',
-                'profile', 'original-wrapper'}
+                'profile', 'original-wrapper', 'target-protected'}
+    # General byte lanes admit the physical bank without authorizing writes.
+    # The original protected-target writer returns its NOR error separately.
     if changed in ordinary:
         prepared = component(machine).prepare(PC, width)
         result = 0xA3 if changed == 'count' else 0

@@ -25,6 +25,9 @@ from .external_link import ExternalLink
 from unicorn.arm_const import UC_ARM_REG_R6, UC_ARM_REG_R10
 
 _REGISTER_READ, _REGISTER_METHOD = UnicornCPU._read_register, UnicornCPU.reg
+_INSTANCE_READ, _DICT_GET = object.__getattribute__, dict.get
+_VIEW_DICT = vars(FlashExecute)['__dict__']
+_FLASH_DICT = vars(NorFlash)['__dict__']
 
 MAIN_TCB, MAIN_STACK_BASE, MAIN_STACK_SIZE, MAIN_ENTRY = 0x1FFC, 0x0314E948, 0xC80, 0x03CD66DB
 
@@ -229,6 +232,30 @@ class BusyPollWitness:
         # before scanning class shapes/snapshotting every register, using the
         # same pinned primitive reader admitted above. Keep run-error ordering.
         if _REGISTER_READ(cpu, UC_ARM_REG_R10) not in (STACK_BASE, MAIN_STACK_BASE):
+            self.clear()
+            return False
+        # Negative-only: the later full proof already rejects completed status
+        # and ARRAY phases. Read fresh primitive instance fields without running
+        # a foreign accessor, descriptor, mapping method or equality callback.
+        if (vars(FlashExecute).get('__dict__') is not _VIEW_DICT
+                or vars(NorFlash).get('__dict__') is not _FLASH_DICT):
+            self.clear()
+            return False
+        view_fields = _INSTANCE_READ(view, '__dict__')
+        if type(view_fields) is not dict or any(type(k) is not str for k in view_fields):
+            self.clear()
+            return False
+        early_flash = _DICT_GET(view_fields, '_mapped_flash')
+        if type(early_flash) is not NorFlash:
+            self.clear()
+            return False
+        flash_fields = _INSTANCE_READ(early_flash, '__dict__')
+        if type(flash_fields) is not dict or any(type(k) is not str for k in flash_fields):
+            self.clear()
+            return False
+        early_mode, early_status = _DICT_GET(flash_fields, 'mode'), _DICT_GET(flash_fields, 'status')
+        if (type(early_mode) is not str or type(early_status) is not int
+                or early_mode != 'status' or early_status != 0):
             self.clear()
             return False
         if not _classes_stock() or not _stock(m, view):
