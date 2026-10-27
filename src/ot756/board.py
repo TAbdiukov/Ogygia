@@ -78,7 +78,12 @@ WRITE_ONLY_PIN_GUARDS = (
     (0x03BBAF6C, 0x03BBAF82, ((0x03BBAF6C, 0x16), (0x03BBAF84, 8))),
     (0x03BBAF90, 0x03BBAFC4, ((0x03BBAF90, 0x34), (0x03BBAFC4, 0xC))),
 )
-POLICY = 'ot756-general-services-board-storage-v9'
+# Original B426DC/B426FA/B427E4 and B4241C/B42746/B4280A write these
+# controls. No read or physical sleep/wake effect has been established.
+# Record only the native requests; IRQ delivery and CPU/device time stay live.
+WRITE_ONLY_REQUEST_VALUES = {0x060028DC: frozenset((0, 3)),
+                             0x06003000: frozenset((0, 1))}
+POLICY = 'ot756-general-services-board-storage-v10'
 # Known configuration endpoints have virtual zero reset storage and full
 # halfword readback. Command/status devices above retain their own protocols.
 # The former caller tables remain as binary-evidence/fixture navigation only.
@@ -181,12 +186,14 @@ class Board:
             raise ValueError('Invalid OT756 saved signal pin mode')
         allowed = {address for address in RESET_CONFIG
                    if not self.interrupts.handles(address)} | set(PLATFORM_CONFIG) | set(CLOCK_CONFIG_WRITE_SITES) | set(WRITE_ONLY_PIN_SITES) | e000_config.ADDRESSES | {pin810_config.ADDRESS,card_pin_mode.ADDRESS} | UART_REGISTERS | channel_parameters.REGISTERS
+        allowed |= WRITE_ONLY_REQUEST_VALUES.keys()
         if (type(self.configuration) is not dict
                 or 0x06000004 not in self.configuration
                 or any(type(address) is not int or address not in allowed
                        or type(value) is not int or not 0 <= value <= 0xFFFF
                        or address == 0x06000800 and value != 0x14
                        or address in UART_REGISTERS and value > 0xFF
+                       or address in WRITE_ONLY_REQUEST_VALUES and value not in WRITE_ONLY_REQUEST_VALUES[address]
                        for address, value in self.configuration.items())):
             raise ValueError('Invalid OT756 saved board configuration')
         if type(getattr(self, 'uart', None)) is not UartChannels or self.uart.machine is not self.machine:
@@ -470,6 +477,12 @@ class Board:
                 self.requested_clock_mask |= value
             else:
                 self.requested_clock_mask &= ~value
+            return
+        if address in WRITE_ONLY_REQUEST_VALUES:
+            self._storage_guard(address, width, write=True, value=value)
+            if value not in WRITE_ONLY_REQUEST_VALUES[address]:
+                raise Trap('OT756 write-only request has an unsupported native halfword value')
+            self.configuration[address] = value
             return
         if address in STORED_CONFIG:
             self._storage_guard(address, width, write=True, value=value)

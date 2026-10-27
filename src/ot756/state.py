@@ -201,10 +201,21 @@ _SOURCE0_SAMPLE_CLASS='ot756.source0_sample.Source0Sample'
 _SOURCE0_SAMPLE_PATH=[['attr','board'],['attr','source0_sample']]
 _SOURCE0_POWER_PREVIOUS_POLICY='ot756-general-mailbox-source0-status-frame-v9'
 _SOURCE0_POWER_CURRENT_POLICY='ot756-general-mailbox-source0-status-frame-v10'
+_REQUEST_BOARD_PREVIOUS_POLICY='ot756-general-services-board-storage-v9'
+_REQUEST_BOARD_CURRENT_POLICY='ot756-general-services-board-storage-v10'
+_REQUEST_VALUES={0x060028DC:frozenset((0,3)),0x06003000:frozenset((0,1))}
+
+
+def _before_board_request_configuration(config):
+    """Project the new write-only request endpoints to the complete old core."""
+    result=dict(config)
+    if result.get('board_policy')==_REQUEST_BOARD_CURRENT_POLICY:
+        result['board_policy']=_REQUEST_BOARD_PREVIOUS_POLICY
+    return result
 
 
 def _before_source0_power_configuration(config):
-    result=dict(config)
+    result=_before_board_request_configuration(config)
     if result.get('source0_timer_policy')==_SOURCE0_POWER_CURRENT_POLICY:
         result['source0_timer_policy']=_SOURCE0_POWER_PREVIOUS_POLICY
     return result
@@ -213,6 +224,37 @@ def _before_source0_power_configuration(config):
 def _before_source0_sample_configuration(config):
     result=_before_source0_power_configuration(config);result.pop('source0_sample_policy',None)
     return result
+
+
+def _board_request_saved_schema(manifest,*,old):
+    """Old identities cannot retain the new latch or its MMIO activity."""
+    nodes=manifest['graph']['nodes']
+    for node in nodes:
+        if node.get('kind')!='dict' or type(node.get('items'))is not list:
+            continue
+        values={}
+        for pair in node['items']:
+            if type(pair)is not list or len(pair)!=2:
+                continue  # The owning typed schema diagnoses malformed pairs.
+            key,value=pair
+            if type(key)is int and key in _REQUEST_VALUES:
+                if old:
+                    raise ValueError('Historical OT756 Board identity contains request storage')
+                if type(value)is not int or value not in _REQUEST_VALUES[key]:
+                    raise ValueError('Invalid OT756 stored write-only request')
+            if type(key)is str:
+                values[key]=value
+        address=values.get('address')
+        if type(address)is int and address in _REQUEST_VALUES:
+            if old:
+                raise ValueError('Historical OT756 Board identity contains request activity')
+            if (values.get('operation')!='write' or type(values.get('width'))is not int
+                    or values['width']!=2 or type(values.get('value'))is not int
+                    or values['value']not in _REQUEST_VALUES[address]):
+                raise ValueError('Invalid OT756 write-only request receipt')
+    if old and any(['key',address]in node.get('path',[])
+                   for node in nodes for address in _REQUEST_VALUES):
+        raise ValueError('Historical OT756 Board identity contains hidden request storage')
 
 
 def _source0_power_saved_schema(manifest,*,old):
@@ -1484,6 +1526,8 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _board_request_saved_schema(manifest,
+        old=matched.get('board_policy')!=_REQUEST_BOARD_CURRENT_POLICY)
     _source0_power_saved_schema(manifest,old=matched.get('source0_timer_policy')!=_SOURCE0_POWER_CURRENT_POLICY)
     _source0_sample_saved_schema(machine,manifest,blobs,old='source0_sample_policy'not in matched)
     _queued_latch_saved_schema(machine,manifest,
@@ -1653,6 +1697,12 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
     current=configuration(machine)
+    previous=_before_board_request_configuration(current)
+    retained=_before_board_request_variants(machine,previous)
+    return (*retained,previous)if previous!=current else retained
+
+
+def _before_board_request_variants(machine,current):
     before_power=_before_source0_power_configuration(current)
     retained=_before_source0_power_variants(machine,before_power)
     return (*retained,before_power)if before_power!=current else retained

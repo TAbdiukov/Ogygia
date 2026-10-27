@@ -194,3 +194,60 @@ Ignored reports under`clock-validation-20261027/` are
 `0ffc48879cc50dd0ec5a6179717668f79e12c58ab409c789b634b11419288749`.
 These are focused results; the final full regression and native lifecycle
 acceptance remain separate gates.
+
+## Main-task write-only requests
+
+The separate Menu-to-shutdown stage first follows the original End-to-Home
+route in 007. Continuation 009 normally restores that advanced Home, observes
+the original key-up, waits at least 2,048 raw ticks, then sends a second physical
+End hold. The original 174-frame timer delivers long event1681 at Q58726.
+The genuine normal request executes at Q93557/T767124; only then is End
+released. No earlier stage or cold boot is replayed.
+
+009 subsequently fails at Q95014/T772952 on halfword value3 to `060028DC`,
+PC `03B426DC`, Main TCB `1FFC`, SP `0314F560`. This is the original returning
+routine `B425F6`, not final power-off routine `B42790`. Its gate acquisition,
+literal `B42820 = 060028C0`, `STRH R6,[R5,#1C]` and gate release are original
+instructions. R4=16/R7=1, and the native branch inputs at `3C3FC` and
+`3163DF4` are both zero. The live 32-byte frame retains caller `03CD69BB`.
+
+The healthy post-release checkpoint at Q93558/T767128 passes all 52 raw-blob,
+full CPU/adapter/graph and genuine replacement joins. Its archive SHA-256 is
+`b7e5bfc7e28e242c969aca3e8d1a9caa1e0283024b2919cf5cd0e3da0fbc8aee`.
+The failed CPU is never saved or reused. A bounded passive replay reproduces
+the exact full-CPU/work failure after 1,456 epochs. Both captures leave all
+represented state, 46 blobs and six physical memory spans unchanged.
+`stage3-native-28dc-passive-probe-001/report.json` has SHA-256
+`96f9c517288be39ccfc053f2e048a6369dd643cc512e924edef15729e484bd77`.
+Its diagnostic exit0 means failure reproduced, not shutdown acceptance.
+
+Board policy v10 records two bounded write-only requests in existing board
+configuration storage: `060028DC` accepts only halfword0/3, and `06003000`
+only halfword0/1. Original stores are `B426DC/B426FA/B427E4` and
+`B4241C/B42746/B4280A`, respectively. No original reads have been found.
+The latter request is decoded on the captured next path; its native lifecycle
+execution remains to be validated. This is explicit virtual request storage,
+not recovered physical sleep/wake behavior. It supplies no readback, IRQ
+mask/cause/depth change, callback, CPU suspension, readiness or time advance.
+The original instructions, branches and existing device epochs remain active.
+
+The endpoint/retained-power/IRQ/clock selection passes 153 checks with external
+firmware and native helpers, no failures or skips, in 9.80 seconds. It includes
+all six original Thumb store fragments, pending real IRQ preservation, exact
+write leases, width/value/image refusals and unavailable readback. Report:
+`artifacts/shared/ot756-port/write-only-request-focused-20261027-002.xml`.
+The state extension retains all 16 predecessor catalogs and their exact complete
+v9 cores. Old identities cannot retain either request latch, a request receipt
+or hidden request storage; those checks run before memory preparation. Current
+archives keep the actual bounded values through full CPU/graph/blob replacement.
+The initial 117-case state selection has 113 passes and four new fixture
+failures: the fixture incorrectly required every historical Board policy to be
+v9, although several exact older catalogs correctly retain earlier policies.
+The pinned catalog digests already match. Correcting that assertion requires no
+production or expected-hash change. Its affected 16 cases and 27 disjoint older
+catalog cases then pass, with no skips. All 47 new request-state cases and 70
+retained Source0 cases pass across those checks. Reports are
+`board-request-state-focused-20261027-001.xml` and
+`board-request-historical-catalog-focused-20261027-002.xml` under the shared
+artifact directory. Resumed native shutdown, the final full suite and Camera
+application acceptance remain separate requirements.

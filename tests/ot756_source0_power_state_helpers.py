@@ -8,8 +8,9 @@ COPY_PATH=[['attr','board'],['attr','source0_sample'],['attr','owner'],['key','s
 
 def before_source0_power_variants(machine):
     from ot756 import state
+    from ot756_board_request_state_helpers import before_board_request_variants
     current=state.configuration(machine);previous=state._before_source0_power_configuration(current)
-    variants=state.configuration_variants(machine)
+    variants=before_board_request_variants(machine)
     if previous==current:return variants
     assert variants[-1]==previous
     return variants[:-1]
