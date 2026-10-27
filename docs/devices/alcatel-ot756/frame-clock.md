@@ -1,23 +1,21 @@
-# Opt-in virtual source1 periodic clock
+# OT-756 virtual Source1 periodic clock
 
-The fixed1024-tick grid described below is the retained legacy policy. The
-new explicit `counter32768` timebase joins the original counter and timer units
-with exact rational boundaries; see [relative clock evidence](virtual-time.md).
-Its controlled36-case validation and the later corrected nested-frame round
-trip pass. Native248 stopped before Home on an unsupported public logger call
-inside Source1, at quantum85,610. Passive native254 reproduced and pinned the
-original interrupt/caller chain without supplying a timestamp or return.
-The separately guarded Source1 logger now passes its controlled IRQ/archive
-checks, and native260 published both original primary/ring timestamp pairs.
-That continuation then stopped in the native error-handler queued-timer
-disable call; a public return, completed unwind and corrected-grid Home remain
-unobserved. See [the scoped logger closure](error-log-timestamp.md#source1-caller-and-corrected-clock-continuation).
-Native266 later committed the separately supported native timer disable and
-stopped at the next reset-like read `03B39D6E → 06000814`; see
-[error-handler cancellation](queued-error-disable.md). Its native error decision
-is preserved, and corrected-grid Home remains unaccepted.
-Fresh CLI defaults remain `legacy1024`. Loading an existing archive keeps its
-matching grid; no timestamp return or readiness flag is forced to pass boot.
+Fresh runtime launches enable the periodic clock with the corrected
+`counter32768` grid, `instruction-budget` epochs, `quantum=2000` and four raw ticks
+per epoch. `--legacy-clock` selects `legacy1024`, `legacy-yields`, `quantum=1000`
+and 32 ticks; an explicit `--quantum` wins. Diagnostic constructors retain their
+historical defaults. Existing archives require their captured matching profile
+and grid; no timer, pending IRQ or clock is silently retimed.
+
+The corrected grid joins counter and timer units with exact rational boundaries;
+physical oscillator frequency remains unknown. See [virtual time](virtual-time.md)
+and the [three-stage lifecycle record](clock-lifecycle-2026-10-27.md).
+The cold Home recording has 4,473 safe observer samples; the separate Menu and
+normal-shutdown stages do not claim an uninterrupted final-tree cold cycle.
+The earlier native248/254 logger and native266 reset-like stops retain their
+historical scope. Subsequent native ABI, factory/writer, IRQ-latch and Source0
+cleanup repairs pass their recorded focused and staged checks. They do not
+constitute native Camera application acceptance or the final full regression.
 
 An optional Windows CPython companion accelerates only the retired-history
 scalar scan. It scans the current rows and mapping descriptors on every call;
@@ -26,9 +24,15 @@ read remain in their existing paths. Custom or unsupported inputs retain the
 Python validator. This changes host cost, not the clock policy or saved-state
 grammar; see [performance evidence](performance.md).
 
-`ot756.frame_clock.Source1PeriodicClock` implements policy
+## Retained legacy fixed1024 policy and evidence
+
+The following v1 description and dated runs retain their original scope.
+The current v2 family selects its exact grid from the captured profile.
+
+`ot756.frame_clock.Source1PeriodicClock` implements the historical policy
 `ot756-source1-fixed1024-native-pair-periodic-delayed-ack-v1`. This experimental
-diagnostic is disabled by default. Explicit boolean profile setting
+diagnostic is disabled in the diagnostic class defaults; the runtime HLE
+profile enables it. Explicit boolean profile setting
 `virtual_periodic_clock: true` enables it. False consumes existing time epochs
 coherently but cannot arm, assert a cause or supply status. The enabled setting
 and policy are save-state identity.

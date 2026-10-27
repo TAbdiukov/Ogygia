@@ -191,7 +191,7 @@
   },
   "model_settings": {
     "reference": "docs/devices/alcatel-ot756/README.md",
-    "policy": "Exact-image detection and model-owned virtual startup defaults; native Home, practical first-level Gulo's Tale completion with authorized shortcuts, scoped original-API number/SMS/browser URL input, and no-SIM112 outgoing SOS/Hands-Free switching observed. Custom editors, message sending, unassisted game completion/clean exit, cellular connection and complete handset sound coverage remain unaccepted. Native settings durability and lifecycle retain their separately documented acceptance scope."
+    "policy": "Exact-image detection and model-owned virtual startup defaults. Runtime timebase counter32768, instruction-budget epochs, quantum=2000 and four raw ticks are defaults; --legacy-clock selects legacy1024/legacy-yields/quantum=1000/32 ticks, with explicit quantum overrides preserved. Physical oscillator frequency is unknown. Captured diagnostic profiles and archive clock identities remain exact. Corrected-clock cold/Home, Menu and normal-off evidence is staged, not an uninterrupted final-tree cold cycle. Native Home, practical first-level Gulo's Tale completion with authorized shortcuts, scoped original-API number/SMS/browser URL input, and no-SIM112 outgoing SOS/Hands-Free switching observed. Custom editors, message sending, unassisted game completion/clean exit, cellular connection and complete handset sound coverage remain unaccepted. Native settings durability and lifecycle retain their separately documented acceptance scope."
   },
   "documentation": {
     "language": "docs/devices/alcatel-ot756/language-instructions.md",

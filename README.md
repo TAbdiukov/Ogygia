@@ -44,8 +44,16 @@ Keep a packaged directory together and provide your own image:
 The launcher recognizes the supported OT-715 vector layout and the exact supported
 OT-756 image; other images retain LG's loader. `--machine` selects any registered
 model explicitly. Filenames and extensions do not select a device; model/profile
-selectors must agree. OT-756 uses its [Home-tested HLE defaults](docs/devices/alcatel-ot756/launch-defaults.md)
-without a separate JSON file. Omit `--headless` for its [keypad window](docs/devices/alcatel-ot756/host-window.md),
+selectors must agree. OT-756 uses model-owned [HLE launch defaults](docs/devices/alcatel-ot756/launch-defaults.md)
+without a separate JSON file. Its startup inputs retain their historical Home
+evidence; the current clock has [separate staged validation](docs/devices/alcatel-ot756/clock-lifecycle-2026-10-27.md).
+Its corrected virtual clock uses four raw ticks
+and a 2000-instruction allowance per device epoch, honoring short device
+deadlines more closely. `--legacy-clock` selects the legacy frame grid,
+yield-based device epochs, 32 raw ticks and 1000-instruction default; an explicit
+`--quantum` wins. Existing
+archives require their captured clock/profile settings and are never silently
+retimed. Physical oscillator frequency remains unknown. Omit `--headless` for its [keypad window](docs/devices/alcatel-ot756/host-window.md),
 whose physical-contact API has [native menu evidence](docs/devices/alcatel-ot756/menu-leaf-type.md).
 Known wrong-model selections fail. The local SIM is absent by default on all
 three phones; `--sim` inserts it before boot.
@@ -133,7 +141,7 @@ Defaults without profile or command-line overrides are:
 | Output | `artifacts/devices/lg-w5200/latest` | `artifacts/devices/alcatel-ot715/latest` | `artifacts/devices/alcatel-ot756/latest` |
 | Headless work budget | 2,000 quanta | 10,000 quanta | 10,000 quanta |
 | Windowed budget | Unlimited | Unlimited | Unlimited |
-| Host timing (`auto`) | Elapsed in a window; deterministic headlessly | Elapsed in a window; deterministic headlessly | Deterministic device epochs; clock calibration is being validated |
+| Host timing (`auto`) | Elapsed in a window; deterministic headlessly | Elapsed in a window; deterministic headlessly | Corrected deterministic device epochs; physical clock rate unknown |
 
 Changing either Alcatel model's output directory also selects a different default storage file.
 Use an explicit `--nvram` path when captures should move while phone storage

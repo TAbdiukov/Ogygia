@@ -3,9 +3,12 @@
 The three separately checked stages now reach visible cold Home, a physical
 native menu, and normal power-off. Cold Home retains its partial stability
 scope below; these results do not establish an uninterrupted final-tree cold
-cycle. Default adoption awaits further performance work after the isolated
-comparison below. Native Camera
-application acceptance and the final regression remain outstanding. Native
+cycle. Runtime defaults now select the corrected counter grid, instruction-budget
+epochs, q2000 and four raw ticks, with an explicit complete `--legacy-clock`
+opt-out. High cold-Home-to-menu host latency remains a documented limitation.
+The additional ready/array shortcut is rejected after its full-route regression;
+the previously validated implementation is restored. Native Camera application
+acceptance and the final regression remain outstanding. Native
 MIDI investigation remains cancelled.
 
 The user's repair workflow now has three independent stages: power-on to

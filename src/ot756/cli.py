@@ -28,6 +28,8 @@ def build_parser():
     parser.add_argument('--max-quanta', type=int, default=None,
                         help='Run budget; 0 is unlimited (default: window unlimited, headless 10000)')
     parser.add_argument('--quantum', type=int)
+    parser.add_argument('--legacy-clock', action='store_true',
+                        help='Use the legacy1024 frame grid, yield-based epochs, 32 raw ticks and 1000-instruction default; --quantum overrides it')
     parser.add_argument('--stop-at', choices=MILESTONES)
     parser.add_argument('--lcd-capture', action='store_true',
                         help='Export a complete native-written LCD GRAM plane using the documented virtual projection')
@@ -166,7 +168,14 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
         from .firmware import load_ot756
         image = load_ot756(args.firmware)
         profile_loader = load_profile if diagnostic_profile else load_runtime_profile
-        profile = profile_loader(args.config, quantum=args.quantum)
+        profile_overrides = {}
+        if args.legacy_clock:
+            profile_overrides.update(virtual_frame_timebase='legacy1024',
+                                     virtual_epoch_policy='legacy-yields', quantum=1000,
+                                     counter_ticks_per_opportunity=32)
+        if args.quantum is not None:
+            profile_overrides['quantum'] = args.quantum
+        profile = profile_loader(args.config, **profile_overrides)
         identity = tree_identity()
         start_storage = dict(path=str(nvram), fresh_baseline=args.fresh_nvram,
             firmware_baseline=image.sha256, read_only=args.read_only_nvram,

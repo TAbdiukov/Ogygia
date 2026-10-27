@@ -1,14 +1,29 @@
 # OT-756 virtual time allowances
 
 **Virtual policy; physical clock rate UNKNOWN.** Normal execution retains the
-profile's `counter_ticks_per_opportunity` (32 in the supported HLE defaults).
+profile's `counter_ticks_per_opportunity` (four raw ticks in the runtime defaults).
 Requested CPU work, completed instructions, board ticks and host elapsed time
 remain separate quantities.
 
+Fresh runtime launches select `counter32768`, `instruction-budget` epochs,
+`quantum=2000` and four ticks per epoch. `--legacy-clock` selects the complete
+legacy defaults: `legacy1024`, `legacy-yields`, `quantum=1000` and 32 ticks. An
+explicit `--quantum` remains effective. Diagnostic `OT756Profile()` and
+`load_profile()` retain their historical defaults; loading a checkpoint requires
+its captured profile and clock settings. No active archive is silently retimed.
+
+The [current lifecycle record](clock-lifecycle-2026-10-27.md) distinguishes the
+three separately audited stages: cold reset to visible Home, saved Home to Menu,
+and Menu to normal shutdown through actual physical End contact handling.
+Fresh009 has 4,473 safe Home observer samples, below its full stability criterion.
+These stages do not establish an uninterrupted final-tree reset-to-off run.
+Camera application acceptance and the final configured regression remain
+separate requirements. Physical oscillator frequency remains unknown.
+
 The [native Home working-context verification](native-home-context.md) records
 the corrected-grid saved-route Home continuation and the passive observer's
-handling of legitimate lower-row selections. It does not replace the fresh
-default Home/menu/power-off gate.
+handling of legitimate lower-row selections. Its saved-route scope remains
+separate from the three stages above.
 
 The OT-756 diagnostic API accepts
 `machine.run(1, quantum=1000, device_ticks=1024)`. The optional `device_ticks`
@@ -38,15 +53,15 @@ checks and one original reset-to-relocation check, with the supported external
 image configured and no skips. The new tests run short original reset work;
 they do not establish an Infrared timeout. Full regression remains deferred.
 
-## Candidate instruction-budget epochs, 26 October
+## Initial instruction-budget candidate evidence, 26 October
 
-**Opt-in virtual policy:** `"virtual_epoch_policy": "instruction-budget"`
+**Historical initial opt-in policy (26 October):** `"virtual_epoch_policy": "instruction-budget"`
 continues native execution across internal imported-library and IRQ-admission
 yields until the requested work budget is consumed. Those internal host
 boundaries no longer each charge a full device epoch. The retained
-`"legacy-yields"` policy keeps the earlier behavior and remains the default
-while native boot validation is outstanding. This setting is independent of
-the relative `virtual_frame_timebase` grid.
+`"legacy-yields"` policy kept the earlier behavior and remained the runtime
+default at that revision. The current runtime defaults are listed above. The
+epoch policy is independent of the relative `virtual_frame_timebase` grid.
 
 The allowance counts successful model instruction admissions and separately
 completed scoped BX instructions. It excludes rejected pre-instruction HLE
@@ -87,7 +102,7 @@ successor, actual IRQ-vector admission, the original busy poll with positive
 epoch ACK, NOR backing restoration/retry and ordinary save/load under both
 frame grids. These are controlled routine fixtures, not corrected-grid Home
 or fresh-boot acceptance. Native continuation and latency results must be
-recorded separately before default adoption.
+recorded separately; the later staged validation is linked above.
 
 Focused `epoch-candidate-retained-003` passes **213/0 FAIL/0 SKIP** with the
 external OT-756 image configured, in230.72 seconds. This includes21 new policy
@@ -228,9 +243,9 @@ guarantee or a measurement of the visible RTC clock. The sealed
 [measurement proof](../../../artifacts/devices/alcatel-ot756/native-timing-home-237-r3/relative-clock-proof.json)
 has SHA-256 `a90b73cff7967876d1039ee5fea4fb249ab361549cd4407501160918819f30aa`.
 
-## Explicit corrected grid
+## Corrected relative grid
 
-**UNDER VALIDATION:** profile setting
+**Current runtime default:** profile setting
 `"virtual_frame_timebase": "counter32768"` selects exact rational boundaries:
 `frame = floor((ticks - origin) * 325 / 49152)` and
 `due_ticks = origin + ceil(frame * 49152 / 325)`. Calculations use integers;
@@ -238,12 +253,11 @@ there is no accumulated floating-point drift. Source1, queued/absolute timers,
 timestamps and mailbox/Source0 receipts share the selected grid. Native queue
 programming, IRQ delivery, acknowledgements and callbacks remain firmware.
 
-The class default remains `legacy1024`, and its snapshot omits the new default
-field so existing archive identities remain exact. The corrected choice has a
-distinct saved identity and accepts no historical frame-policy combinations. Loading
-cannot reinterpret active legacy timers under the corrected clock. Fresh CLI
-defaults remain legacy until original timer and native reset/Home validation
-close. Existing archives require their matching timebase.
+The diagnostic class default remains `legacy1024`; legacy snapshots omit the
+timebase field to retain their existing identities. Fresh runtime launches use
+the corrected grid. Its saved identity remains distinct: loading cannot
+reinterpret active legacy timers under another clock. Existing archives require
+their complete matching profile, independently of current launch defaults.
 
 **CONFIRMED — controlled validation:** focused102 passes36 cases, with no
 failures, errors or skips, in8.68 host seconds. These cover exact rational
@@ -254,7 +268,9 @@ SHA-256 is `43e633462a9bc0c9fb15655e2a010e01163d9b73f35670c94975a4dd16b578fa`.
 This controlled pass precedes native reset/Home validation and establishes no
 realtime pacing claim. Full regression is deferred for this timing change.
 
-**Native reset validation remains incomplete.** Native248 continued the original
+## Historical logger and reset boundaries
+
+**Historical native248/254 evidence:** Native248 continued the original
 corrected-grid reset lineage from a healthy checkpoint, then stopped at work
 quantum 85,610 on the public log timestamp read at `03B72062`, with stack pointer
 `0003C290`. The existing Source1 handler was active in phase `ack-ready`; the public
@@ -294,9 +310,11 @@ public logger return or Home. Native266 then validated that separate
 Source0 ACK, and reached the next unsupported reset-like read
 `03B39D6E → 06000814`. A separate8000-work/32-tick invocation still reached
 the original countdown expiry; it supplies no basis for a new default.
-No failed CPU was adopted. Until the remaining native handling and original
-Home continuation are validated, the fresh CLI
-default remains `legacy1024`. The corrected grid is an explicit option.
+No failed CPU was adopted. At those recorded revisions the fresh CLI remained
+`legacy1024` and the corrected grid was explicit. Later factory/writer, logger,
+queued-IRQ and Source0 cleanup repairs are recorded in the
+[current staged lifecycle evidence](clock-lifecycle-2026-10-27.md). The stops
+above remain historical evidence, rather than current default-clock blockers.
 
 Correcting the relative grid does not make deterministic execution follow host
 seconds. The graphical session currently advances one configured work epoch per

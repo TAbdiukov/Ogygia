@@ -84,7 +84,7 @@ def test_cli_partial_config_false_null_and_explicit_quantum_win(launch, tmp_path
     profile = launch.machines[0].profile
     assert profile.virtual_dsp_mailbox is False and profile.virtual_full_battery is False
     assert profile.virtual_property_word is None and profile.quantum == 99
-    assert profile.virtual_periodic_clock is True and profile.counter_ticks_per_opportunity == 32
+    assert profile.virtual_periodic_clock is True and profile.counter_ticks_per_opportunity == 4
     assert launch.machines[0].options['sim_inserted'] is False
 
 

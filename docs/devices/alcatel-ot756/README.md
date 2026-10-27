@@ -18,6 +18,20 @@ or configuration file. The [runtime defaults](launch-defaults.md) select the
 validated HLE profile. SIM is absent unless `--sim` is supplied. Windowed work
 is unlimited by default; headless work defaults to 10,000 opportunities.
 Explicit configuration values and work limits remain effective.
+The runtime clock defaults are `counter32768`, `instruction-budget`,
+`quantum=2000` and four raw ticks per epoch. `--legacy-clock` restores all four
+legacy defaults: `legacy1024`, `legacy-yields`, `quantum=1000` and 32 ticks; an
+explicit `--quantum` wins. Diagnostic `OT756Profile()`/`load_profile()` defaults
+remain historical. Old save states require their captured profile and clock;
+they are never silently retimed. These virtual units are not a CPU MHz claim.
+
+The [current clock/lifecycle validation](clock-lifecycle-2026-10-27.md) uses
+three separate stages: cold reset to visible Home, saved Home to Menu, and
+Menu to normal shutdown through actual physical End contact handling. Fresh009
+records 4,473 safe Home observer samples, below its full stability criterion.
+The stages do not claim an uninterrupted final-tree reset-to-off run. Native
+Camera application acceptance and the final full regression remain separate.
+The native MIDI investigation remains cancelled.
 
 **[Original reset to native Home is observed](home-acceptance.md).**
 Uninterrupted native144 executes the normal Home initializer and return,
@@ -120,13 +134,14 @@ The [snapshot performance audit](performance.md) verifies exact 100-opportunity
 guest-state equivalence after reducing repeated archive-reference scans.
 Explicit [virtual time allowances](virtual-time.md) support bounded timer
 investigation without changing the default profile or writing guest timers.
-The [native timer-check optimization](performance.md) reduces the measured
-Home-to-menu continuation from 59.8 to 47.3 seconds, with identical CPU, LCD and
-saved device contents. The [current validation record](validation-2026-10-26.md)
-records IRQ logging, corrected-clock limits, sound, stopped-window behavior and
-focused checks. The [preceding record](validation-2026-10-25.md) covers native AT
-and package builds. Full regression
-remains deferred at the user's request.
+The [performance record](performance.md) distinguishes bounded host-cost
+improvements and complete-state joins from final isolated Home-to-menu latency.
+The [current lifecycle record](clock-lifecycle-2026-10-27.md) records repaired
+startup writer/factory behavior, IRQ logging and queued-latch semantics, the
+separate Source0 cleanup sample, and the native power-byte predicate. Earlier
+[validation](validation-2026-10-26.md) and
+[package/AT evidence](validation-2026-10-25.md) retain their dated scopes.
+The final configured regression runs after implementation and remains pending.
 
 ## Run and configuration
 
@@ -232,7 +247,7 @@ passes203 focused plus20 disjoint lifecycle checks on its unchanged tree.
 Historical v6 passes58 new plus273 retained cases in two batches. Its144
 boot-metadata NOR operations and11 request retirements do not pass
 Home, native settings or NOR-only cold restart. Full regression was postponed
-at that checkpoint; the latest wrap-up004 was stopped at the user's request,
+at that checkpoint; its wrap-up004 was stopped at the user's request,
 so no current full-suite pass is claimed.
 Remaining conditional skips
 cannot establish coverage of their skipped scenarios.
@@ -255,7 +270,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [IRQ gate and owned causes](irq-evidence.md).
 - [Native interrupt-initializer configuration pair](irq-setup.md).
 - [Native command012B stored mailbox control](mailbox-control.md).
-- [Opt-in source1 periodic clock diagnostic](frame-clock.md).
+- [Source1 periodic clock, corrected defaults and retained legacy evidence](frame-clock.md).
 - [Source1 coherent frame-number snapshot and native037 boundary](frame-snapshot.md).
 - [Task1002 coherent log timestamp and native M4 observation001](log-timestamp.md).
 - [Task1008 finite primary/ring error-log timestamps and controlled validation](error-log-timestamp.md).
@@ -266,7 +281,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Host performance measurements and limits](performance.md).
 - [Disabled18 deadline pair and native038 return](deadline-timer.md).
 - [Known-disabled25 queued pair and active-write boundary](queued-timer.md).
-- [Owned source0 timer IRQ and coherent frame fields, native validation pending](source0-timer.md).
+- [Owned Source0 timer IRQ and coherent frame fields](source0-timer.md), with [current cleanup and lifecycle evidence](clock-lifecycle-2026-10-27.md).
 - [Source1 command80 observation and historical039 pre-store boundary](frame-power.md).
 - [Separate source1 quiet-sample policy and selected validation](source1-sample.md).
 - [Task3003 fixed-global constructor and first-free slot fills](fixed-global-fill.md).

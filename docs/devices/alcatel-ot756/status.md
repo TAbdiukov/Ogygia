@@ -11,10 +11,17 @@ Current launch defaults detect the exact supported image and use the validated
 HLE profile without a configuration file. SIM remains opt-in through `--sim`;
 windowed work is unlimited unless explicitly bounded. See
 [launch defaults](launch-defaults.md) for overrides and headless limits.
-The [current corrected-clock lifecycle work](clock-lifecycle-2026-10-27.md)
-records healthy cold/Home checkpoints and the separately owned Source0 sampler
-stop after the original normal shutdown request. Full fresh lifecycle/default
-adoption and native Camera application acceptance remain outstanding.
+The runtime clock defaults are `counter32768`, `instruction-budget`,
+`quantum=2000` and four raw ticks per epoch. `--legacy-clock` selects all four legacy
+defaults: `legacy1024`, `legacy-yields`, `quantum=1000` and 32 ticks; an explicit
+`--quantum` wins. Diagnostic profile loading and old archive identities retain
+their captured settings. The [current lifecycle record](clock-lifecycle-2026-10-27.md)
+separates cold reset to visible Home, saved Home to Menu, and Menu to normal shutdown
+through actual physical End contact handling. Fresh009 has 4,473 safe Home
+observer samples, below its full stability criterion. This is staged evidence,
+not an uninterrupted final-tree cold cycle. Native Camera application acceptance
+and the final configured full regression remain outstanding. The native MIDI
+investigation remains cancelled.
 The [synthetic equipment identity](equipment-identity.md) now has corrected
 packed digits, verified through the original formatter and checksum. This
 default change has controlled native-consumer coverage; historical Home runs
@@ -77,15 +84,15 @@ CPU/save state and all39 blobs, using20.92% less wall time and20.45% less proces
 CPU time. That result covers this restored route; full regression remains deferred.
 The [PyPy and timing measurements](pypy-and-performance.md)
 retain CPython as the supported default: the tested PyPy Home workload was
-slower, and its GUI dependencies were not accepted. Ordinary launch retains
-the legacy1024 frame grid. The explicit `counter32768` correction now passes
-the original IRQ logger's primary/ring publications and the error handler's
-[queued-timer disable](queued-error-disable.md). Native266 then stops at the
-reset-like path's unsupported halfword read `03B39D6E → 06000814`.
-Relative counter/frame joins hold; corrected-clock Home, completed IRQ unwind
-and default adoption remain unaccepted. No native countdown is refilled by the host.
-This is separate from physical frequency. [Virtual time allowances](virtual-time.md)
-advance devices together without silently retiming a loaded archive.
+slower, and its GUI dependencies were not accepted. The current corrected
+clock and [performance repairs](performance.md) preserve native IRQ/timer and
+save-state semantics. The earlier public IRQ logger, queued-disable and
+reset-like stops are retained as dated evidence; they are superseded as current
+blockers by the guarded native ABI, factory/writer, queued-IRQ and separate
+Source0 cleanup repairs. Native countdown/watchdog decisions, timestamp stores
+and IRQ returns remain firmware work. [Virtual time allowances](virtual-time.md)
+keep requested work, actual completed instructions, board ticks and host time
+separate. Physical frequency remains unknown.
 
 [Raw UARTs and native AT](uart.md) are available through Interfacing.
 Native249 sends `AT\r` over TCP and receives the original firmware's
@@ -108,13 +115,16 @@ Optical IrDA remains unsupported.
 the host window. The captured Home→held-End route reaches the original normal
 request, drains native storage and completes cleanup before guest power-off.
 Its off-state archive passes SDL-window wait/load/Reset/close checks; queued
-serial bytes remain undelivered. Other starting states remain unverified.
+serial bytes remain undelivered. The current corrected-clock Menu-to-off stage
+has its own physical gesture and archive audits; other starting states retain
+their documented limits.
 
-The latest [completed full gate](validation-2026-10-24.md) remains
+The historical [completed full gate](validation-2026-10-24.md) remains
 **15,797 PASS / 58 FAIL / 34 SKIP / 0 ERROR**. All58 failing cases are closed
 by [focused repairs](regression-repairs-2026-10-25.md), with earlier failures
 preserved. Those overlapping selections are not a new full-suite result.
-Another full regression is deferred at the user's request.
+The final regression with available external firmware is scheduled after
+implementation and remains pending; focused passes are not a full-suite pass.
 The [2026-10-26 validation](validation-2026-10-26.md) records the isolated320-case
 combined pass and71-case final audio-guard pass, their overlapping scopes and
 exact code/build fingerprints. It also preserves the corrected-clock reset
@@ -2747,12 +2757,13 @@ change executable fingerprints; their own audit identity is recorded separately.
 
 Virtual policies are explicit: ARM SVC reset with IRQ/FIQ masked, fresh zeroed
 RAM, selected reset/startup inputs and counted gate initial depth zero with
-post-increment acquire return. Ordinary launch uses the Home-tested held-startup
-contact, latch10h, cold cause1 and32 raw counter ticks per opportunity. The
-minimal diagnostic constructor retains its no-contact/zero-latch/one-tick
-defaults. The legacy1024 frame grid remains the default; the explicit relative
-counter32768 correction has separate identity and remains unaccepted after
-continuation248's IRQ-logger guard failure.
+post-increment acquire return. Ordinary launch retains the Home-tested
+held-startup contact, latch 0x10 and cold cause 1 inputs. Its corrected runtime
+clock uses `counter32768`, `instruction-budget` epochs, `quantum=2000` and four raw
+ticks. The minimal diagnostic constructor retains its no-contact/zero-latch/
+one-tick defaults. The explicit legacy opt-out and existing archives retain
+their complete matching profile identities. Continuation248's historical
+IRQ-logger stop and the later repairs have their separately recorded scopes.
 Neither policy is physical calibration. NOR's 3/20-tick program/erase delays, instantaneous
 unlock configuration and reset cancellation are virtual. None establishes
 factory clock rates, electrical reset values or physical remap control.

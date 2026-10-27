@@ -33,7 +33,8 @@ def test_unknown_epoch_policy_fails_before_construction(invalid):
 
 def test_default_keeps_legacy_profile_identity_and_explicit_selection_is_saved():
     old = OT756Profile()
-    assert old.virtual_epoch_policy == load_runtime_profile().virtual_epoch_policy == 'legacy-yields'
+    assert old.virtual_epoch_policy == 'legacy-yields'
+    assert load_runtime_profile().virtual_epoch_policy == 'instruction-budget'
     assert 'virtual_epoch_policy' not in old.snapshot()
     candidate = replace(old, virtual_epoch_policy='instruction-budget')
     assert candidate.snapshot() == dict(old.snapshot(), virtual_epoch_policy='instruction-budget')

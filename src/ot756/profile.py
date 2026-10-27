@@ -111,14 +111,16 @@ def load_profile(path=None, **overrides):
 # Diagnostic constructors/load_profile and archived profile values stay exact.
 RUNTIME_DEFAULTS = MappingProxyType({
     'machine': 'alcatel-ot756',
-    'quantum': 1000,
+    'quantum': 2000,
+    'virtual_frame_timebase': 'counter32768',
+    'virtual_epoch_policy': 'instruction-budget',
     'virtual_reset_remap': True,
     'rom_library_hle': True,
     'virtual_revision_id': 0x20C3,
     'hold_startup_contact': True,
     'startup_latch': 0x10,
     'reset_cause': 1,
-    'counter_ticks_per_opportunity': 32,
+    'counter_ticks_per_opportunity': 4,
     'virtual_startup_sample': True,
     'virtual_periodic_clock': True,
     'virtual_property_word': 0x0A04,

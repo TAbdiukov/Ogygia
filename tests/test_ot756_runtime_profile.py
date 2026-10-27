@@ -6,13 +6,15 @@ import pytest
 from ot756.profile import OT756Profile, RUNTIME_DEFAULTS, load_profile, load_runtime_profile
 
 
-# Native144/147 startup inputs, with corrected synthetic packed identity.
+# Native144/147 startup inputs with the corrected virtual clock/work defaults.
 # SIM presence is not a profile field.
 EXPECTED = {
-    'machine': 'alcatel-ot756', 'quantum': 1000,
+    'machine': 'alcatel-ot756', 'quantum': 2000,
+    'virtual_frame_timebase': 'counter32768',
+    'virtual_epoch_policy': 'instruction-budget',
     'virtual_reset_remap': True, 'rom_library_hle': True,
     'virtual_revision_id': 8387, 'hold_startup_contact': True,
-    'startup_latch': 16, 'reset_cause': 1, 'counter_ticks_per_opportunity': 32,
+    'startup_latch': 16, 'reset_cause': 1, 'counter_ticks_per_opportunity': 4,
     'virtual_startup_sample': True, 'virtual_periodic_clock': True,
     'virtual_property_word': 2564, 'virtual_property_pair': 270472716,
     'virtual_nor_property': '9a09570600000071', 'virtual_task_query_status': 0,
@@ -78,7 +80,14 @@ def test_explicit_json_null_disables_optional_input(tmp_path, field):
 def test_complete_explicit_legacy_profile_remains_exact(tmp_path):
     old = OT756Profile(quantum=71, virtual_full_battery=False).snapshot()
     path = config(tmp_path, old)
-    assert load_runtime_profile(path).snapshot() == load_profile(path).snapshot() == old
+    assert load_profile(path).snapshot() == old
+    # Historical snapshots omit legacy clock fields; the runtime loader fills
+    # omitted fields from fresh launch defaults. Exact legacy replay explicitly
+    # selects those fields, as the --legacy-clock option does.
+    assert load_runtime_profile(path).snapshot() == dict(old,
+        virtual_frame_timebase='counter32768',virtual_epoch_policy='instruction-budget')
+    explicit=dict(old,virtual_frame_timebase='legacy1024',virtual_epoch_policy='legacy-yields')
+    assert load_runtime_profile(config(tmp_path,explicit)).snapshot() == old
     assert load_runtime_profile(config(tmp_path, EXPECTED)).snapshot() == EXPECTED
 
 
