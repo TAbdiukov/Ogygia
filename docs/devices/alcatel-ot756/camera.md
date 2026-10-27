@@ -1,8 +1,9 @@
 # Virtual blank camera
 
 **Controlled status:** the processor protocol and archive checks pass.
-Physical native application initialize/capture/exit/reopen has not run yet.
-Application acceptance remains separate from the controlled checks below.
+The first physical application trial reaches initialization but stops on the
+reset-mode mismatch recorded below. Complete initialize/capture/exit/reopen
+acceptance remains separate from the controlled checks.
 
 The camera is an explicit virtual policy,
 `ot756-virtual-camera-static-rgb565-black-jpeg-v1`. It has no host-camera input.
@@ -201,3 +202,57 @@ records the original code spans, header pairs, superseded identities and new
 runner (`5ea50ee48eee7f8b857b8e2d4aca949dff9c5483e9e7e5bf0180c63bf6fc9d82`).
 The correction record is SHA-256
 `d1c56f38e71d48cd0c030466b3ff8f3e6717e10ed27c10781cf9740ba168c919`.
+
+## Reset completion establishes the declared mode
+
+Trial012 starts from the actual measured native Menu on restored runtime023,
+then physically reaches Photo/Video and its child22 list. Its final opening
+Select reaches the original reset/mode/configuration path, then stops at
+Q91193/T364772, PC `03BBA3D4`, LR `03B26561`, SP `0314D028`. The fourteen-word
+command21 contains thirteen valid sensor words; it has no unfinished frame or
+read. The model instead remains modeNone/closed after reset63 advertised
+successful mode1. Capture, exit and reopen have not been accepted. Aggregate
+initializer/control-binding counters do not prove a CONTROL121 publication.
+
+Original `B2521E(1)` reads cached halfword `0315F6E6`, compares1 at `B25226`
+and takes its ordinary zero return through `B25266`. No command62[1] follows.
+The bounded passive replay observes actual reset63 response `BBA454→BBA456`,
+cached mode1, both native zero returns and the same later command21 failure.
+All seventeen captures leave full guest state unchanged. Its diagnostic
+checkpoint/closure has SHA-256
+`de3b3609ed0c6f37604d784403bc15ebd0b2f7979b2bb87187bdb9d2167a5434`;
+the first failure record has SHA-256
+`b398932a213f96e66d5c515277017aab1878e801854b365e8240142c6f0f22e2`.
+These are failure evidence, not application acceptance.
+
+ExternalLink policy v2 establishes this already-declared reset mode only when
+the complete native63 response retires. It requires the actual later mode1
+notification and latest reset request; an older response cannot complete a
+still-queued later reset. Request, status reads, notification and archive loads
+do not make the camera ready. Explicit command62 handling remains unchanged,
+without a second open at its63 response. The service changes only its bounded
+camera state; it supplies no CPU return, guest RAM write, callback, IRQ change
+or device-time step. RGB565 black, immutable JPEGs and the frame protocol are
+unchanged.
+
+All sixteen preceding capability catalogs and complete v1 cores remain exact;
+profiles without the external service retain unchanged identities. Old raw
+Camera modeNone/closed remains exact on load and resave. Old pending/partial
+reset states may establish mode1 only when future original response instructions
+execute. The state selection passes124 checks without failures or skips,
+including35 new cases and89 retained Camera/external/historical cases. Report:
+`camera-reset-mode-state-focused-20261028-001.xml` under the shared artifacts.
+
+The first protocol selection has37 passes/eight new fixture failures: seven
+compared opaque Unicorn context objects instead of exported architecture, and
+one tried to finish a native request while its older response was still pending.
+Correcting those fixtures requires no production change. The affected13-case
+rerun passes. The native callback stores its actual cached mode, the original
+mode API returns0 without62, and the exact initial sensor upload succeeds in
+the controlled wire fixture. A separate full application retry remains required;
+it will repeat only the final Select from the healthy Photo/Video child list.
+The subsequent15-case protocol selection also passes without skips, including
+all14 current reset-mode cases, the older-response/later-reset fence and the
+retained active-audio reset. These selections overlap and are not summed.
+Reports are `camera-reset-mode-protocol-20261028-001.xml`, `-002.xml` and
+`-003.xml` under `artifacts/shared/ot756-port/`.

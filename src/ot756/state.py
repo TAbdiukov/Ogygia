@@ -204,11 +204,21 @@ _SOURCE0_POWER_CURRENT_POLICY='ot756-general-mailbox-source0-status-frame-v10'
 _REQUEST_BOARD_PREVIOUS_POLICY='ot756-general-services-board-storage-v9'
 _REQUEST_BOARD_CURRENT_POLICY='ot756-general-services-board-storage-v10'
 _REQUEST_VALUES={0x060028DC:frozenset((0,3)),0x06003000:frozenset((0,1))}
+_EXTERNAL_RESET_PREVIOUS_POLICY='ot756-external-link-available-service-v1'
+_EXTERNAL_RESET_CURRENT_POLICY='ot756-external-link-available-service-v2'
+
+
+def _before_external_reset_configuration(config):
+    """Retain the exact pre-reset-completion capability, without touching data."""
+    result=dict(config)
+    if result.get('external_link_policy')==_EXTERNAL_RESET_CURRENT_POLICY:
+        result['external_link_policy']=_EXTERNAL_RESET_PREVIOUS_POLICY
+    return result
 
 
 def _before_board_request_configuration(config):
     """Project the new write-only request endpoints to the complete old core."""
-    result=dict(config)
+    result=_before_external_reset_configuration(config)
     if result.get('board_policy')==_REQUEST_BOARD_CURRENT_POLICY:
         result['board_policy']=_REQUEST_BOARD_PREVIOUS_POLICY
     return result
@@ -1697,6 +1707,12 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
     current=configuration(machine)
+    previous=_before_external_reset_configuration(current)
+    retained=_before_external_reset_variants(machine,previous)
+    return (*retained,previous)if previous!=current else retained
+
+
+def _before_external_reset_variants(machine,current):
     previous=_before_board_request_configuration(current)
     retained=_before_board_request_variants(machine,previous)
     return (*retained,previous)if previous!=current else retained

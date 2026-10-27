@@ -11,6 +11,7 @@ from phoneemu.savestates import _json,load_state,save_state
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_external_link_state import capture,write_fixture,protected
+from ot756_external_reset_state_helpers import before_external_reset_variants
 
 ADDRESS=0x060028DC
 # Complete catalogs and current cores read from immutable runtime019 before
@@ -41,7 +42,7 @@ def test_all_pre_request_catalogs_and_complete_v9_core_stay_exact(flags):
     m=SimpleNamespace(profile=OT756Profile(virtual_external_port=external,
         virtual_full_battery=battery,virtual_sound=sound,
         virtual_frame_timebase='counter32768'if corrected else'legacy1024'))
-    variants=state.configuration_variants(m)
+    variants=before_external_reset_variants(m)
     hashes=[sha256(_json(v)).hexdigest()for v in variants]
     count,digest,current=EXPECTED[','.join(str(int(v))for v in flags)]
     assert len(variants)==count+1 and len(set(hashes))==len(hashes)

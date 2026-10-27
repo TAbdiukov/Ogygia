@@ -13,7 +13,7 @@ from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from . import camera as camera_policy
 
-POLICY = 'ot756-external-link-available-service-v1'
+POLICY = 'ot756-external-link-available-service-v2'
 SOURCE, OWNER = 10, 'external-link'
 STATUS, STREAM, INDEX, DATA = 0x02000000, 0x02080000, 0x02100000, 0x02180000
 BOOT_DESCRIPTOR, FIRMWARE_SOURCE, FIRMWARE_WORDS = 0x03BBC10C, 0x03BBD84C, 0x16651
@@ -524,8 +524,34 @@ class ExternalLink:
             if (value not in ((1,0x63,*camera_policy.EVENTS,0x46) if self._sound() is not None else (1,0x63,*camera_policy.EVENTS))
                     or value!=self.response_code):self._fail('unsupported native event-response opcode/owner')
             if value in camera_policy.EVENTS:self.camera.finish_event(value)
+            if value==0x63:self._finish_reset_mode()
             self.event_responses+=1;self.response_code=None;return
         self._fail('unsupported indexed store')
+
+    def _finish_reset_mode(self):
+        """Retire the reset's declared mode1 only with its native response.
+
+        Firmware caches completion63's mode and can skip command62 entirely.
+        No load, status read, notification or reset request establishes this
+        readiness. An explicit62 already selected its mode and is unchanged.
+        """
+        if self.camera.mode is not None:return
+        request=next((r for r in reversed(self.history)
+                      if r['kind'] in ('reset_request','mode_request')),None)
+        notice=next((r for r in reversed(self.history) if r['kind']=='notification'
+                     and r['channel']=='event' and r['code']==0x63),None)
+        if (request is None or request['kind']!='reset_request' or notice is None
+                or notice['words']!=[0,1]):return
+        # An older mode1 completion can precede a still-queued reset63. Its
+        # response cannot retire that later reset's readiness.
+        if any(p['kind']=='event' and p['code']==0x63 and p['pc']==0x03B2549E
+               and (p['ticks'],p['epoch'])==(request['ticks'],request['epoch'])
+               for p in self.pending):return
+        ticks,epoch=self._clock()
+        if not (request['ticks']<notice['ticks']<=ticks
+                and request['epoch']<notice['epoch']<=epoch):
+            self._fail('reset mode completion lacks a later native notification')
+        self.camera.select_mode(1)
 
     def _structure(self):
         if set(vars(self))!=FIELDS:self._fail('serialized field grammar')
