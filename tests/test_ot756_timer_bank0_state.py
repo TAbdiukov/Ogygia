@@ -9,6 +9,7 @@ from hashlib import sha256
 from ot756_keypad_state_helpers import legacy_keypad_projection
 
 from ot756_sound_state_helpers import before_sound_variants
+from ot756_source0_power_state_helpers import legacy_power_expected
 
 import pytest
 
@@ -107,12 +108,12 @@ def test_old_inactive_timer_restores_without_changing_other_active_owners(contro
     try:
         monkeypatch.setattr(type(m.board.timers),'advance',lambda *a:pytest.fail('load advanced timer'))
         clone=load_state(m,path)
-        assert clone is not m and protected(clone)==before==protected(m)
+        assert clone is not m and protected(clone)==legacy_power_expected(before) and protected(m)==before
         assert clone.board.timers._machine is clone
         assert (clone.board.timers.bank_ticks,clone.board.timers.bank_status,clone.board.timers.bank_programs)==(0,0,{})
         saved=save_state(clone,tmp_path/'current-resave.ppst')
         assert set(object_node(saved['graph'],TIMER)['attrs'])==state._BANK_TIMER_FIELDS
-        assert protected(load_state(clone,tmp_path/'current-resave.ppst'))==before
+        assert protected(load_state(clone,tmp_path/'current-resave.ppst'))==legacy_power_expected(before)
     finally:patch.__exit__(None,None,None)
 
 

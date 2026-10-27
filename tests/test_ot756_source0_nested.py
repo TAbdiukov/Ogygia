@@ -12,7 +12,7 @@ from unicorn.arm_const import UC_ARM_REG_CPSR
 
 from phoneemu.errors import Trap
 from phoneemu.savestates import load_state,save_state
-from ot756.source0_timer import HANDLER_FIELDS,HISTORY_FIELDS
+from ot756.source0_timer import NATIVE_HANDLER_FIELDS,HISTORY_FIELDS
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_mailbox_source0_generic import seed,request,native_to,finish,advance
@@ -134,10 +134,10 @@ def test_retired_geometry_remains_exact_and_typed(controlled_library,record):
     with pytest.raises(ValueError):s.validate_state()
 
 
-def test_ordinary_capture_and_history_keep_the_exact_legacy_grammar(controlled_library):
+def test_ordinary_capture_adds_native_byte_and_preserves_history_grammar(controlled_library):
     from test_ot756_mailbox_source0_generic import enter
     m=seed(controlled_library);request(m);enter(m)
-    assert set(m.board.source0_timer.handler)==HANDLER_FIELDS
+    assert set(m.board.source0_timer.handler)==NATIVE_HANDLER_FIELDS
     finish(m)
     assert set(m.board.source0_timer.history[-1])==HISTORY_FIELDS
 

@@ -75,7 +75,7 @@ class Source0Sample:
     def _source(self,write_address=None,*,event=False):
         from .board import Board
         from .frame_clock import Source1PeriodicClock
-        from .source0_timer import Source0TimerIRQ,HANDLER_FIELDS
+        from .source0_timer import Source0TimerIRQ,handler_fields
         from .source1_sample import Source1Sample
         from .platform_services import StartupSample
         from .power import PowerControl
@@ -121,7 +121,7 @@ class Source0Sample:
             self._fail('current completed-body/header Source0 TX callback lease required')
         s._handler(c)  # Live IRQ/task frame only; never s._body() or an expired header frame.
         h=s.handler
-        if (set(h)!=HANDLER_FIELDS
+        if (set(h)!=handler_fields(h)
                 or (h['tcb'],h['stack_kind'],h['stack_base'],h['stack_size'])!=(TCB,'task',STACK_BASE,STACK_SIZE)
                 or m.read(0x2D35,1)!=b'\1' or m.u32(0x2D30)!=TCB
                 or m.read(TCB+0x18,8)!=STACK_BASE.to_bytes(4,'little')+STACK_SIZE.to_bytes(4,'little')
@@ -215,7 +215,7 @@ class Source0Sample:
         self.last_ticks,self.last_epoch=ticks,epoch
 
     def _structure(self):
-        from .source0_timer import HANDLER_FIELDS
+        from .source0_timer import handler_fields
         if (set(vars(self))!=FIELDS or self.phase not in('idle','pending','ready')
                 or not integer(self.last_ticks) or not integer(self.last_epoch) or self.last_epoch>self.last_ticks
                 or not integer(self.calls) or type(self.history) is not deque or self.history.maxlen!=32
@@ -243,14 +243,16 @@ class Source0Sample:
                     or any(not integer(o[k])for k in('sp','generation','tcb','stack_base','started_ticks','started_epoch'))
                     or(o['sp'],o['tcb'],o['stack_base'])!=(SP,TCB,STACK_BASE) or o['generation']==0
                     or type(o['frame']) is not bytes or len(o['frame'])!=FRAME_SIZE
-                    or type(o['source0_handler']) is not dict or set(o['source0_handler'])!=HANDLER_FIELDS
-                    or any(not integer(o['source0_handler'][k])for k in HANDLER_FIELDS-{
+                    or type(o['source0_handler']) is not dict or set(o['source0_handler'])!=handler_fields(o['source0_handler'])
+                    or any(not integer(o['source0_handler'][k])for k in handler_fields(o['source0_handler'])-{
                         'frame','interrupted_frame','stack_kind'})
                     or type(o['source0_handler']['stack_kind']) is not str
                     or o['source0_handler']['stack_kind']!='task'
                     or type(o['source0_handler']['frame']) is not bytes or len(o['source0_handler']['frame'])!=16
                     or type(o['source0_handler']['interrupted_frame']) is not bytes
                     or len(o['source0_handler']['interrupted_frame'])!=0x34
+                    or o['source0_handler']['power_before']>255 or o['source0_handler']['flag_before']>0xFFFF
+                    or 'power_native_before'in o['source0_handler'] and o['source0_handler']['power_native_before']>255
                     or type(o['source0_event']) is not dict or set(o['source0_event'])!=EVENT_FIELDS
                     or any(not integer(v)for v in o['source0_event'].values())
                     or o['source0_event']['generation']!=o['generation']

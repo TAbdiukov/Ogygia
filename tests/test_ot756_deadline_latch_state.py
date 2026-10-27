@@ -7,6 +7,7 @@ native exception-delivery claim.
 from hashlib import sha256
 
 from ot756_sound_state_helpers import before_sound_variants
+from ot756_source0_power_state_helpers import legacy_power_expected
 
 import pytest
 
@@ -110,11 +111,11 @@ def test_old_v3_native_owner_and_latch_restore_resave_without_reobservation(
         patch.setattr(type(m.board.deadline_timer),'observe_epoch',forbidden)
         patch.setattr(type(m.board.source0_timer),'observe_epoch',forbidden)
         replacement=load_state(m,path)
-        assert replacement is not m and protected(replacement)==before==protected(m)
+        assert replacement is not m and protected(replacement)==legacy_power_expected(before) and protected(m)==before
         current=tmp_path/'current-resave.ppst';saved=save_state(replacement,current)
         assert saved['identity']==_identity(replacement,state)
         resumed=load_state(replacement,current)
-        assert protected(resumed)==before
+        assert protected(resumed)==legacy_power_expected(before)
     if stage=='source1-low':
         until(resumed,0x176C2,budget=10,quantum=8)
         assert resumed.board.deadline_timer.pending is None

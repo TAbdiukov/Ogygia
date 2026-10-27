@@ -4,6 +4,11 @@ Validation is in progress. Corrected-clock default adoption, a complete fresh
 Home/menu/normal-off cycle and native Camera application acceptance remain
 outstanding. Native MIDI investigation remains cancelled.
 
+The user's repair workflow now has three independent stages: power-on to
+Home, Home to menu, and menu to shutdown. Shutdown repairs use nearby healthy
+checkpoints, then repeat only Menu264 to shutdown with a new physical End
+gesture. Earlier stages are not cold-restarted during this repair loop.
+
 ## Healthy cold and Home checkpoints
 
 Fresh009 executes original reset with fresh NOR, the explicit test SIM and the
@@ -107,6 +112,55 @@ acceptance. Reports are under`artifacts/shared/ot756-port/`, named
 `source0-quiet-sample-final-20261027-005.xml`,
 `source0-quiet-sample-retained-focused-20261027-004.xml`, and
 `source0-sample-nested-owner-repair-20261027-008.xml`.
+
+## Correct native power-byte predicate
+
+After the quiet sample completes, continuation004 reaches a later Source0
+first-body H30 guard at Q89690/T751656, PC`16C48`. Its registers and native
+body order are correct. The model instead used the wrong byte`03163DCE` and
+tested its low nibble to predict a conditional timestamp.
+
+Original`B42752` loads literal`B42810 = 03163DF4`, then reads byte+E at
+`03163E02`. Its shifts test the high nibble. High nibbles0/1 skip; values2..15
+take the timestamp path unless FLAG is1. The actual native byte is`0E`, while
+the unrelated legacy byte is`B7`. Passive replay from the healthy Q88880
+checkpoint confirms the native branch goes directly to`B4276A`, without the
+store or timestamp call. Probe002 reproduces the exact old fault after810
+epochs with unchanged full CPU/work, represented state and all six physical
+memory spans. Probe001's host persistence setup error occurred before guest
+execution and remains separately preserved. Probe002 report SHA-256:
+`89ca11416435eb15ed0dd9d5df50b985d202ab5a5c1d2e12545026ad01640369`.
+
+Source0 policy v10 pins both the actual literal and its previously guarded
+adjacent literal, and records the correct byte as`power_native_before` in new
+14-field handlers. The original`power_before` byte retains its legacy meaning.
+Existing active13-field handlers and copied sample packets remain exact and
+retain their recorded legacy interpretation until retirement. No missing
+pre-read value is invented or silently reinterpreted. All previous catalogs
+and complete v9/Sample-v1 configurations remain supported. Old identities
+cannot introduce the new field; packet provenance and types are checked
+before memory preparation.
+
+The27 new guard checks include1,024 original native byte/flag combinations,
+actual high/low timestamp reads and the observed0E/B7 skip. The retained211-case
+selection has210 passes and one stale13-field fixture assertion; that assertion
+is updated for new14-field captures and its affected rerun passes. Final30
+power-state checks pass, overlapping28 cases in the136-case integration pass
+(those28 plus40 sample and68 historical cases). A separate372-case historical
+state selection passes. All final selections have no skips. Their detailed
+rosters and initial fixture failures remain under`clock-validation-20261027/`
+and`artifacts/shared/ot756-port/`; these are focused results, not the full suite.
+
+Diagnostic005 then normally restores healthy004 and completes the actual
+future flush return/done, normal cleanup, prepare16, ready0 and off1 sequence.
+It reaches Q90381/T754420 after1501 epochs/6004 ticks
+(0.1832275390625 virtual seconds),1,792,298 completed instructions,
+127.35 wall/116.375 process seconds. Physical long-key/admission chronology,
+three stopped-state quiescence calls, durable NOR and full off-archive
+replacement pass. Final archive SHA-256:
+`3e153e1de8c576e43dce85cae4f19e59a29d4ea7638853125cf24c0affd490ce`.
+This is a checkpoint continuation with authenticated prior admission. The
+separate Menu264 to shutdown stage still requires its own new End gesture.
 
 Subsequent state integration passes108 checks in251.15 seconds:40 Source0
 archive/migration cases and68 retained queued-latch, factory and Camera state

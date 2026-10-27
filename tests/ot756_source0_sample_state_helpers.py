@@ -3,9 +3,10 @@
 
 def before_source0_sample_variants(machine):
     from ot756 import state
-    current=state.configuration(machine)
+    from ot756_source0_power_state_helpers import before_source0_power_variants
+    current=state._before_source0_power_configuration(state.configuration(machine))
     previous=state._before_source0_sample_configuration(current)
-    variants=state.configuration_variants(machine)
+    variants=before_source0_power_variants(machine)
     if previous==current:return variants
     assert variants[-1]==previous
     assert all('source0_sample_policy'not in c for c in variants)
@@ -14,6 +15,8 @@ def before_source0_sample_variants(machine):
 
 def legacy_source0_sample_projection(machine,manifest):
     from ot756 import state
+    from ot756_source0_power_state_helpers import legacy_source0_power_projection
+    legacy_source0_power_projection(machine,manifest)
     sample=state._source0_sample_live_state(machine)
     assert sample.phase=='idle'and sample.owner is sample.pending is sample.receipt is None
     assert sample.observed is False and sample.calls==0 and not sample.history

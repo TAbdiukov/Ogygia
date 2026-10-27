@@ -14,7 +14,7 @@ from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from .time_grid import frames_since, ticks_for_frame
 
-POLICY = 'ot756-general-mailbox-source0-status-frame-v9'
+POLICY = 'ot756-general-mailbox-source0-status-frame-v10'
 KINDS = ('queued25', 'deadline18', 'mailbox-tx', 'mailbox-rx')
 # Explicit virtual arbitration: oldest due tick, then complete native body order.
 # Unselected peers retain their event and cause; this is not a physical priority.
@@ -27,17 +27,21 @@ SHADOW, BUSY, SAVED30 = 0x03166B1C, 0x03166ADC, 0x03166AEA
 BASE, HIGH, LOW, H30, H38, H40 = 0x06006000, 0x06006004, 0x06006000, 0x06006030, 0x06006038, 0x06006040
 HIGH_PC, LOW_PC, MODULUS = 0x03B72062, 0x03B72064, 0x297000
 FLAG, CACHE, POWER_FLAG = 0x03167EA4, 0x03167EA8, 0x03163DCE
+# Keep power_before's old diagnostic byte and old active-owner grammar exact.
+# B42752 instead loads literal B42810=03163DF4, then consumes byte +0Eh.
+NATIVE_POWER_FLAG = 0x03163E02
 BODY_SP, HEADER_SP, HEADER_OUTPUT = 0x3C2C8, 0x3C2A0, 0x3C2A8
 STAMP_ORIGINS = {'power': (0x03B78523, 0x3C2D8), 'body': (0x03B7885F, 0x3C2C0)}
 CODE_SPANS = ((0, 0xC00000, 0x4F4), (0x16BD4, 0xFD6130, 0x260),
     (0x17540,0xFD6A9C,0x118),(0x11FF0,0xFD154C,0x10),(0x155C0, 0xFD4B1C, 0x94), (0x11FC0, 0xFD151C, 0x20),
     (0x11E04, 0xFD1360, 0x10), (0x12030, 0xFD158C, 0x30),
-    (0x03B42752, 0xB42752, 0x1A), (0x03B42814, 0xB42814, 4),
+    (0x03B42752, 0xB42752, 0x1A), (0x03B42810, 0xB42810, 8),
     (0x03B78514, 0xB78514, 0x20), (0x03B78850, 0xB78850, 0x1C),
     (0x03B72060, 0xB72060, 0x10), (0x03B72488, 0xB72488, 0x64),
     (0x03B72308, 0xB72308, 0x40), (0x03BB9184, 0xBB9184, 0x9C))
 HANDLER_FIELDS = frozenset(('tcb','stack_kind','stack_base','stack_size','interrupted_sp','interrupted_frame',
     'frame','first_ticks','first_epoch','frame_count','frame_number','power_before','flag_before'))
+NATIVE_HANDLER_FIELDS = HANDLER_FIELDS | {'power_native_before'}
 HISTORY_FIELDS = frozenset(('kind','deadline_generation','generation','tcb','frame_count','frame_number',
     'first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final'))
 GEOMETRY_FIELDS = frozenset(('handler_sp','irq_depth'))
@@ -45,6 +49,11 @@ GEOMETRY_FIELDS = frozenset(('handler_sp','irq_depth'))
 # Every additional native entry pushes34h before the nested-dispatch branch.
 IRQ_WORKSPACE_LOW = 0x3BEFC
 READY_CODE_SPANS = ((0x12020,0xFD157C,0x10),)
+
+
+def handler_fields(owner):
+    """Absent native byte is the explicit retained v9 active-owner grammar."""
+    return NATIVE_HANDLER_FIELDS if type(owner) is dict and 'power_native_before' in owner else HANDLER_FIELDS
 
 
 class Source0TimerIRQ:
@@ -249,7 +258,8 @@ class Source0TimerIRQ:
             interrupted_sp=interrupted, interrupted_frame=self._read(interrupted, 0x34),
             frame=self._read(sp if extra else HANDLER_SP, 16), first_ticks=self.last_ticks,
             first_epoch=self.last_epoch, frame_count=clock.frames, frame_number=clock.frames % MODULUS,
-            power_before=self._read(POWER_FLAG, 1)[0], flag_before=self._half(FLAG),**extra)
+            power_before=self._read(POWER_FLAG, 1)[0], flag_before=self._half(FLAG),
+            power_native_before=self._read(NATIVE_POWER_FLAG, 1)[0],**extra)
 
     def _suspended_by_source1(self, clock, owner):
         """Prove a descendant owner without admitting any Source0 bus service."""
@@ -272,7 +282,7 @@ class Source0TimerIRQ:
         h = self.handler if owner is None else owner
         event = self.event if event is None else event
         kind = self.kind if kind is None else kind
-        keys = HANDLER_FIELDS
+        keys = handler_fields(h)
         if type(h) is dict and GEOMETRY_FIELDS.intersection(h): keys = keys | GEOMETRY_FIELDS | {'irq_frame'}
         sp = self._frame_sp(HANDLER_SP,h)
         if (type(h) is not dict or set(h) != keys or any(not self._int(h[k]) for k in keys-{
@@ -288,7 +298,8 @@ class Source0TimerIRQ:
                 or not event['observed_epoch'] <= h['first_epoch'] <= self.last_epoch
                 or h['frame_count'] != frames_since(clock,h['first_ticks'],clock.arm['ticks'])
                 or h['frame_number'] != h['frame_count'] % MODULUS or h['power_before'] > 255
-                or h['flag_before'] > 0xFFFF): self._fail('captured source0 IRQ/task/frame ownership changed')
+                or h['flag_before'] > 0xFFFF
+                or 'power_native_before' in h and h['power_native_before'] > 255): self._fail('captured source0 IRQ/task/frame ownership changed')
         self._irq_frame(h)
         b = self.machine.board
         child = suspended and clock.handler is not None and self._suspended_by_source1(clock, h)
@@ -347,7 +358,12 @@ class Source0TimerIRQ:
             self._fail('native timer body frame or selected status changed')
 
     def _power_required(self):
-        h = self.handler; p = h['power_before']
+        h = self.handler
+        if 'power_native_before' in h:
+            # Original LSLS24/LSRS28 tests the HIGH nibble, then LSRS4
+            # stores it. Zero and one bypass the optional timestamp call.
+            return bool(h['power_native_before'] >> 4 >= 2 and h['flag_before'] != 1)
+        p = h['power_before']
         return bool(p & 15 and p >> 4 != 1 and h['flag_before'] != 1)
 
     def _words(self):
@@ -358,9 +374,12 @@ class Source0TimerIRQ:
         lr, sp = STAMP_ORIGINS[origin]
         sp = self._frame_sp(sp)
         if origin == 'power':
+            native = 'power_native_before' in self.handler
+            address = NATIVE_POWER_FLAG if native else POWER_FLAG
+            before = self.handler['power_native_before'] if native else self.handler['power_before']
             if (not self._power_required() or self.inputs['first30'] or self.inputs['power_done']
                     or self._word(sp+4) != 0x03B4276B or self._word(sp+0xC) != 0x16BE3
-                    or self._read(POWER_FLAG, 1)[0] != self.handler['power_before'] >> 4
+                    or self._read(address, 1)[0] != before >> 4
                     or self._half(FLAG) == 1): self._fail('conditional native pre-body timestamp origin changed')
             return self._read(sp, 16)
         self._body()

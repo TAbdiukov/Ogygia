@@ -7,6 +7,7 @@ from copy import deepcopy
 from hashlib import sha256
 
 from ot756_sound_state_helpers import before_sound_variants
+from ot756_source0_power_state_helpers import legacy_power_expected
 
 import pytest
 
@@ -106,10 +107,10 @@ def test_exact_old_v8_flat_owner_replacement_resaves_and_continues_without_defau
         assert keys==state._SOURCE0_LEGACY_HANDLER_FIELDS
     before=protected(m);path=tmp_path/'CONTROLLED-old-flat-owner.ppst';write_fixture(path,manifest,blobs)
     clone=load_state(m,path)
-    assert clone is not m and protected(clone)==before==protected(m)
+    assert clone is not m and protected(clone)==legacy_power_expected(before) and protected(m)==before
     resave=tmp_path/'current-resave.ppst';saved=save_state(clone,resave)
     assert saved['identity']==_identity(clone,state)
-    resumed=load_state(clone,resave);assert protected(resumed)==before
+    resumed=load_state(clone,resave);assert protected(resumed)==legacy_power_expected(before)
     if stage not in ('idle','retired'):
         if stage=='due':enter(resumed)
         elif stage=='first':native_to(resumed,POLL)

@@ -199,11 +199,82 @@ def construct(machine):
 
 _SOURCE0_SAMPLE_CLASS='ot756.source0_sample.Source0Sample'
 _SOURCE0_SAMPLE_PATH=[['attr','board'],['attr','source0_sample']]
+_SOURCE0_POWER_PREVIOUS_POLICY='ot756-general-mailbox-source0-status-frame-v9'
+_SOURCE0_POWER_CURRENT_POLICY='ot756-general-mailbox-source0-status-frame-v10'
+
+
+def _before_source0_power_configuration(config):
+    result=dict(config)
+    if result.get('source0_timer_policy')==_SOURCE0_POWER_CURRENT_POLICY:
+        result['source0_timer_policy']=_SOURCE0_POWER_PREVIOUS_POLICY
+    return result
 
 
 def _before_source0_sample_configuration(config):
-    result=dict(config);result.pop('source0_sample_policy',None)
+    result=_before_source0_power_configuration(config);result.pop('source0_sample_policy',None)
     return result
+
+
+def _source0_power_saved_schema(manifest,*,old):
+    """Missing native pre-read bytes retain the exact legacy packet meaning."""
+    from .source0_timer import HANDLER_FIELDS,NATIVE_HANDLER_FIELDS,GEOMETRY_FIELDS
+    nodes=manifest['graph']['nodes'];counts=_encoded_reference_counts(nodes);handlers=set()
+    def ref(value):
+        if(type(value)is not dict or set(value)!={'ref'} or type(value['ref'])is not int
+                or not 0<=value['ref']<len(nodes)):raise ValueError('Invalid Source0 power witness reference')
+        return value['ref']
+    def object_attrs(value,cls,path):
+        index=ref(value);node=nodes[index]
+        if(node.get('kind')!='object' or node.get('cls')!=cls or node.get('path')!=path
+                or type(node.get('attrs'))is not dict
+                or sum(n.get('cls')==cls for n in nodes)!=1):
+            raise ValueError('Invalid Source0 power witness owner')
+        return node['attrs']
+    m=object_attrs(manifest['graph']['root'],'ot756.machine.OT756Machine',[])
+    board=object_attrs(m.get('board'),'ot756.board.Board',[['attr','board']])
+    path=[['attr','board'],['attr','source0_timer']]
+    source=object_attrs(board.get('source0_timer'),'ot756.source0_timer.Source0TimerIRQ',path)
+    def packet(value,expected_path,*,handler=False,geometry=False):
+        index=ref(value);node=nodes[index]
+        if(set(node)!={'kind','path','items'} or node['kind']!='dict' or node['path']!=expected_path
+                or type(node['items'])is not list or counts[index]!=1):
+            raise ValueError('Aliased or foreign Source0 power witness packet')
+        values={}
+        for pair in node['items']:
+            if(type(pair)is not list or len(pair)!=2 or type(pair[0])is not str or pair[0]in values):
+                raise ValueError('Invalid Source0 power witness packet key')
+            values[pair[0]]=pair[1]
+        if handler:
+            native='power_native_before'in values
+            expected=NATIVE_HANDLER_FIELDS if native else HANDLER_FIELDS
+            if geometry and (set(values)&(GEOMETRY_FIELDS|{'irq_frame'})):
+                expected=expected|GEOMETRY_FIELDS|{'irq_frame'}
+            if(set(values)!=expected or old and native
+                    or type(values.get('power_before'))is not int or not 0<=values['power_before']<=255
+                    or native and(type(values['power_native_before'])is not int
+                                  or not 0<=values['power_native_before']<=255)):
+                raise ValueError('Source0 power witness policy, shape or byte disagrees')
+            handlers.add(index)
+        return values
+    live=None
+    if source.get('handler')is not None:
+        live=packet(source['handler'],path+[['attr','handler']],handler=True,geometry=True)
+    if 'source0_sample'in board:
+        sample=object_attrs(board['source0_sample'],_SOURCE0_SAMPLE_CLASS,_SOURCE0_SAMPLE_PATH)
+        if sample.get('owner')is not None:
+            owner_path=_SOURCE0_SAMPLE_PATH+[['attr','owner']]
+            owner=packet(sample['owner'],owner_path)
+            copied=packet(owner.get('source0_handler'),owner_path+[['key','source0_handler']],handler=True)
+            if (live is None or set(live)!=set(copied)
+                    or any(live.get(k)!=copied.get(k)for k in('power_before','power_native_before'))):
+                raise ValueError('Copied Source0 power witness differs from its live handler')
+    for index,node in enumerate(nodes):
+        owned=(type(node.get('path'))is list and (node['path'][:len(path)]==path
+                or node['path'][:len(_SOURCE0_SAMPLE_PATH)]==_SOURCE0_SAMPLE_PATH))
+        if(owned and node.get('kind')=='dict' and type(node.get('items'))is list
+                and any(type(pair)is list and pair and pair[0]=='power_native_before'for pair in node['items'])
+                and index not in handlers):
+            raise ValueError('Hidden unattached Source0 native power witness')
 
 
 def _source0_sample_live_state(machine,*,pristine=False):
@@ -1413,6 +1484,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _source0_power_saved_schema(manifest,old=matched.get('source0_timer_policy')!=_SOURCE0_POWER_CURRENT_POLICY)
     _source0_sample_saved_schema(machine,manifest,blobs,old='source0_sample_policy'not in matched)
     _queued_latch_saved_schema(machine,manifest,
         old=matched.get('queued_timer_policy')!=_QUEUED_LATCH_CURRENT_POLICY)
@@ -1432,7 +1504,8 @@ def validate_archive(machine,manifest,blobs):
         old=matched.get('card_channel_transport_policy')!=_SIM_POLICIES['card_channel_transport_policy'])
     _nor_lane_saved_schema(machine,manifest,old=matched.get('nor_byte_tail_policy')!=_NOR_LANE_CURRENT_POLICY)
     _window_saved_schema(machine,manifest,blobs,old=matched.get('window_config_policy')==_WINDOW_PREVIOUS_POLICY)
-    _source0_saved_geometry(manifest,old=matched.get('source0_timer_policy')!=_NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy'])
+    _source0_saved_geometry(manifest,old=matched.get('source0_timer_policy')not in(
+        _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy'],_SOURCE0_POWER_CURRENT_POLICY))
     nodes=manifest['graph']['nodes']
     def ref(value):
         if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
@@ -1580,6 +1653,12 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
     current=configuration(machine)
+    before_power=_before_source0_power_configuration(current)
+    retained=_before_source0_power_variants(machine,before_power)
+    return (*retained,before_power)if before_power!=current else retained
+
+
+def _before_source0_power_variants(machine,current):
     before_sample=_before_source0_sample_configuration(current)
     previous=_before_queued_latch_configuration(before_sample)
     variants=_before_queued_latch_variants(machine,previous)
@@ -2817,7 +2896,8 @@ def _mailbox_prepare_schema(machine,manifest):
             _SOURCE1_FAMILY_CURRENT_POLICIES['queued_timer_policy'],_QUEUED_LATCH_CURRENT_POLICY)
         and matched.get('source0_timer_policy') in (_QUEUED_ACK_CURRENT_POLICIES['source0_timer_policy'],
                                                   _SOURCE0_MULTIPLEX_CURRENT_POLICIES['source0_timer_policy'],
-                                                  _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']))
+                                                  _NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy'],
+                                                  _SOURCE0_POWER_CURRENT_POLICY))
     _mailbox_saved_schema(manifest,legacy=legacy,pre_rx=pre_rx,pre_transport=pre_transport,pre_queued_ack=pre_queued_ack)
     _gif_saved_schema(machine,manifest,old='gif_library_policy' not in matched)
     old_counter_event=matched.get('queued_timer_policy')!=_QUEUED_LATCH_CURRENT_POLICY

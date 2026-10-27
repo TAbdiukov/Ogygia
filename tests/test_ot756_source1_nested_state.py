@@ -8,6 +8,7 @@ from hashlib import sha256
 from ot756_keypad_state_helpers import legacy_keypad_projection
 
 from ot756_sound_state_helpers import before_sound_variants
+from ot756_source0_power_state_helpers import legacy_power_expected
 
 import pytest
 
@@ -89,10 +90,10 @@ def test_old_complete_family_preserves_canonical_active_and_other_owners(control
     before=protected(m);patch=forbid_load(monkeypatch,m)
     try:
         clone=load_state(m,path)
-        assert clone is not m and protected(clone)==before==protected(m)
+        assert clone is not m and protected(clone)==legacy_power_expected(before) and protected(m)==before
         saved=save_state(clone,tmp_path/'resaved.ppst')
         assert saved['identity']==_identity(clone,state)
-        assert protected(load_state(clone,tmp_path/'resaved.ppst'))==before
+        assert protected(load_state(clone,tmp_path/'resaved.ppst'))==legacy_power_expected(before)
     finally:patch.__exit__(None,None,None)
 
 

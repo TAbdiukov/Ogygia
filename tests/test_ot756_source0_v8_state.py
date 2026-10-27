@@ -11,6 +11,7 @@ from hashlib import sha256
 from types import SimpleNamespace
 
 from ot756_sound_state_helpers import before_sound_variants
+from ot756_source0_power_state_helpers import legacy_power_expected
 
 import pytest
 
@@ -63,14 +64,14 @@ def test_complete_v7_selected_owner_restores_exactly_and_continues_native_ack(co
     previous_identity(m,manifest);path=tmp_path/'CONTROLLED-v7.ppst';write_fixture(path,manifest,blobs)
     before=protected(m);event=deepcopy(m.board.source0_timer.event)
     clone=load_state(m,path)
-    assert clone is not m and protected(clone)==before and protected(m)==before
+    assert clone is not m and protected(clone)==legacy_power_expected(before) and protected(m)==before
     assert clone.board.source0_timer.event==event
     assert not hasattr(clone,'_legacy_queued_ack_restore')
     current=tmp_path/'current-v8.ppst';saved=save_state(clone,current)
     assert saved['identity']==_identity(clone,state)
-    assert state.configuration(clone)['source0_timer_policy']==state._NESTED_IRQ_CURRENT_POLICIES['source0_timer_policy']
+    assert state.configuration(clone)['source0_timer_policy']==state._SOURCE0_POWER_CURRENT_POLICY
     current_clone=load_state(clone,current)
-    assert protected(current_clone)==before
+    assert protected(current_clone)==legacy_power_expected(before)
     if stage!='idle':
         if stage=='due':enter(current_clone)
         elif stage=='first':native_to(current_clone,POLL)
