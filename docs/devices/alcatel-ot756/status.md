@@ -19,8 +19,11 @@ their captured settings. The [current lifecycle record](clock-lifecycle-2026-10-
 separates cold reset to visible Home, saved Home to Menu, and Menu to normal shutdown
 through actual physical End contact handling. Fresh009 has 4,473 safe Home
 observer samples, below its full stability criterion. This is staged evidence,
-not an uninterrupted final-tree cold cycle. Native Camera application acceptance
-and the final configured full regression remain outstanding. The native MIDI
+not an uninterrupted final-tree cold cycle. The [28 October closure](validation-2026-10-28.md)
+records native Camera initialization and successful JPEG save, followed by an
+unsupported JPEG ROM-library stop before application exit/reopen. Visible
+viewfinder output remains unverified. The final fresh-Home check and configured
+full regression are deferred at the user's end-of-day stop. Native MIDI
 investigation remains cancelled.
 The [synthetic equipment identity](equipment-identity.md) now has corrected
 packed digits, verified through the original formatter and checksum. This
@@ -123,8 +126,8 @@ The historical [completed full gate](validation-2026-10-24.md) remains
 **15,797 PASS / 58 FAIL / 34 SKIP / 0 ERROR**. All58 failing cases are closed
 by [focused repairs](regression-repairs-2026-10-25.md), with earlier failures
 preserved. Those overlapping selections are not a new full-suite result.
-The final regression with available external firmware is scheduled after
-implementation and remains pending; focused passes are not a full-suite pass.
+The final regression with available external firmware is prepared but deferred
+at the user's 28 October end-of-day stop; focused passes are not a full-suite pass.
 The [2026-10-26 validation](validation-2026-10-26.md) records the isolated320-case
 combined pass and71-case final audio-guard pass, their overlapping scopes and
 exact code/build fingerprints. It also preserves the corrected-clock reset

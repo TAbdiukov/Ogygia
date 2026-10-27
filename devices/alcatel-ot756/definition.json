@@ -48,7 +48,7 @@
       "confidence": "CONFIRMED",
       "evidence_kind": "BINARY; CONTROLLED_NATIVE_FRAGMENTS; CONTROLLED_ARCHIVE_FIXTURE",
       "virtual_policy": true,
-      "limits": "Original still setup/preview/capture/stop/close and processor-mode reopen wire fragments pass with constant RGB565 zero reads and reused bounded black JPEGs. Original reply/event/response, sequence, complete read, FFFF ACK, 0505 and rejected-preview cancellation paths remain native. Accepted blank previews do not recur automatically. Dedicated state ownership and dormant preceding-identity adoption are checked. Full physical-key native camera application initialization, successful file save and application exit/reopen remain unaccepted; no host camera or physical sensor calibration is provided.",
+      "limits": "Original still setup/preview/capture/stop/close and processor-mode reopen wire fragments pass with constant RGB565 zero reads and reused bounded black JPEGs. Original reply/event/response, sequence, complete read, FFFF ACK, 0505 and rejected-preview cancellation paths remain native. Accepted blank previews do not recur automatically. Dedicated state ownership and dormant preceding-identity adoption are checked. A physical-key native trial initializes Camera and successfully saves its virtual JPEG; its next image-view transition stops at an unsupported JPEG ROM-library entry before application exit/reopen. Visible viewfinder output remains unverified; no host camera or physical sensor calibration is provided.",
       "implementation": "src/ot756/camera.py:VirtualCamera; src/ot756/external_link.py:ExternalLink",
       "evidence": ["docs/devices/alcatel-ot756/camera.md"]
     },

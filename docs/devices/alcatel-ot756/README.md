@@ -29,9 +29,12 @@ The [current clock/lifecycle validation](clock-lifecycle-2026-10-27.md) uses
 three separate stages: cold reset to visible Home, saved Home to Menu, and
 Menu to normal shutdown through actual physical End contact handling. Fresh009
 records 4,473 safe Home observer samples, below its full stability criterion.
-The stages do not claim an uninterrupted final-tree reset-to-off run. Native
-Camera application acceptance and the final full regression remain separate.
-The native MIDI investigation remains cancelled.
+The stages do not claim an uninterrupted final-tree reset-to-off run. The
+[28 October closure](validation-2026-10-28.md) records native Camera initialization
+and successful JPEG save, with exit/reopen blocked by an unsupported JPEG
+ROM-library entry and visible viewfinder output unverified. The final fresh-Home
+check and full regression are deferred at the user's end-of-day stop. Native
+MIDI investigation remains cancelled.
 
 **[Original reset to native Home is observed](home-acceptance.md).**
 Uninterrupted native144 executes the normal Home initializer and return,

@@ -1,10 +1,11 @@
 # Virtual blank camera
 
 **Controlled status:** the processor protocol and archive checks pass.
-Physical trials012/013 reach initialization. The reset-mode mismatch is
-repaired; trial013 next exposes the initial shadow-control write recorded
-below. Complete initialize/capture/exit/reopen acceptance remains separate
-from the controlled checks.
+Physical trial014 passes native initialization, CONTROL121 publication, full
+blank-preview consumption and capture with native JPEG-save return0 and
+busy-clear/caller return. Exit and reopen remain unaccepted: the subsequent
+image-review path fetches an absent ROM import. The LCD still shows the prior
+Photo/Video list, so a visible camera viewfinder is not accepted.
 
 The camera is an explicit virtual policy,
 `ot756-virtual-camera-static-rgb565-black-jpeg-v1`. It has no host-camera input.
@@ -18,8 +19,9 @@ remain unknown. This is separate from the camera-themed boot animation.
 
 The supported still-preview request has output kind0. Virtual RGB565 value0
 represents black. Each original stream read obtains zero; there is no allocated
-preview raster or conversion loop. Original firmware stores the bytes and draws
-them through its normal graphics path.
+preview raster or conversion loop. Original firmware consumes the bytes into
+its own framebuffer. Trial014 verifies that black data in saved native RAM;
+the visible composition result retains the earlier Photo/Video list.
 
 The original resolution tables at raw `B84BDC`/`B84BA9` join native selectors to
 128x96,128x72,128x160,128x128,64x64 and32x32. The largest native preview is
@@ -316,3 +318,52 @@ configured rerun is `camera-zero-shadow-state-focused-20261028-002.xml`,
 SHA-256 `e8b2e123f43dd3414bcf39319ebf4247243d935d6080adb649af551e18507a71`.
 These are focused protocol/archive checks. The full native Camera lifecycle
 retry and final regression suite remain separate acceptance work.
+
+## Native initialization and capture; later image-review stop
+
+Trial014 runs the unchanged physical lifecycle checks on frozen runtime025,
+starting at the exact healthy Photo/Video list checkpoint from012. It repeats
+only the final opening Select, with no Home/Menu/list-navigation replay and
+no inherited successful initialization receipts. Original initialization,
+Camera open, preview request and CONTROL121 publication/retirement all execute
+anew. At Q91226/T364904, root36/control121 owns the preview, configured as
+`[3,1,0,0]`. All32,768 RGB565 bytes are consumed through64 native chunks.
+The healthy open archive has SHA-256
+`efce4df2c859ac673dbb28b0cb59d5382ae485135e2ad8d480dfcc6084d71cf9`.
+
+Physical Select then executes the original snapshot consumer and file-save
+path. The246-byte JPEG matches the deterministic catalog, SHA-256
+`802bec35026611c6a727895df294e77958a3679c71998d10a528d74ce1e13484`.
+The real media15 file API returns0 at Q91991. Original `D62F36` clears busy,
+`D62F38` retires that store, and the callback returns through its actual caller.
+The confirmed capture checkpoint is Q92250/T369000, SHA-256
+`c18f66f8793c536bb7faf22690a77f5f6e22e4581995eb4a3ffa99c53df0155d`.
+These results establish this native initialization/data/capture path, including
+successful file return; they do not establish complete application lifecycle
+or visible viewfinder behavior.
+
+The subsequent exit/reopen portion stops at Q96573/T386292 with an unmapped
+ARM fetch at `040076E4`, LR `03B5511D`, SP `000369F0`. The current native GUI is
+control122/root36 in the image-review path. The absent JPEG/image ROM import
+has not been implemented or given a substitute return. Exit to the real parent
+and reopening are not accepted. The full failed CPU, pending trap, original
+reports and both healthy checkpoints remain preserved; the failed CPU is not
+saved for continuation. Failure record
+`camera014-jpeg-fetch-failure-preserved.json` has SHA-256
+`9304c18d326c8cdc84787cca97ca38dd867275e0fc95b7b73b286d62eb3c1876`.
+
+The two native LCD captures, `02-photo-camera-open.png` and `03-snapshot.png`,
+are byte-identical and visibly retain the Photo/Video list. An offline saved-RAM
+review finds32,768 zero bytes at native framebuffer `03199024`, with128x128
+geometry at x0/y16, SHA-256
+`c35020473aed1b4642cd726cad727b63fff2824ad68cedd7ffb73c7cbd890479`.
+Native GRAM-write counts advance from319,488 at the source to360,752 at open
+and376,832 at capture. The ARM-side layer/update route exists; composition,
+visibility and source selection remain unresolved. No missing external overlay
+is established, and no host drawing is used to conceal the display limit.
+
+Ignored trial evidence is under
+`camera-draft-20261026/virtual-camera-photo-list-shadow025-native-014/`.
+At the user's end-of-day stop, further investigation, the remaining fresh-boot
+check and full regression are deferred. The focused checks above are not a
+completed final regression suite.
