@@ -1,17 +1,24 @@
 # OT-756 host performance
 
-## Early ready/array rejection, 27 October 2026
+## Rejected ready/array candidate, 27 October 2026
+
+**Not adopted.** The complete Home-to-menu trial below is slower despite the
+bounded gain. Production restores frozen020's original witness. The candidate,
+adversarial tests, initial failures and all measurements remain preserved in
+ignored artifacts and history; the independent protected-lane fixture repair
+remains. The existing early R10 and proved Main-task optimizations below stay
+in production.
 
 The FT17 busy-cycle witness previously scanned class and method ownership before
 declining native accesses whose flash was already ready or in ARRAY mode. Those
-accesses cannot qualify for its existing busy-status proof. The new negative
-path reads fresh host-side mode/status fields through pinned original instance
+accesses cannot qualify for its existing busy-status proof. The private negative
+path read fresh host-side mode/status fields through pinned original instance
 dictionary descriptors and primitive dictionary access. Exact string keys and
 exact string/integer values prevent foreign key/value comparisons. Changed
 descriptors, foreign owners or unproved fields decline without callbacks.
 
-This check follows the existing malformed-run diagnostic and R10 qualification.
-It clears the complete witness when declining. Eligible busy cases retain every
+This check followed the existing malformed-run diagnostic and R10 qualification.
+It cleared the complete witness when declining. Eligible busy cases retained every
 preceding class, method, frame, code, IRQ, dispatch and whole-cycle proof. No
 successful validation is cached, no new positive case is admitted, and guest
 instructions, device epochs, timer/IRQ behavior and save-state identities do
@@ -52,7 +59,7 @@ and `ready-decline-ordered-pairs-closure-001.json` (SHA-256
 The initial classifier's stale line-number label is preserved separately;
 the corrected classifier and its complete endpoint remain explicit.
 
-The production selection passes 412 checks with one stale retained fixture
+The temporary candidate selection passes 412 checks with one stale retained fixture
 failure and no skips, in 278.79 seconds. All 28 new readiness/callback-negative
 cases pass. The stale byte-lane assertion expected a protected physical-bank
 target to reject before its unused load; the earlier startup repair deliberately
@@ -66,8 +73,34 @@ their counts must not be added. Reports are
 `nor-ready-decline-affected-20261027-002.xml` under
 `artifacts/shared/ot756-port/`.
 
-The full Home-to-menu after measurement and final regression remain pending.
-This bounded result does not establish a corrected-clock win over legacy.
+The complete corrected-only after trial uses the exact Home009 source, matching
+profile, 20 warmup epochs, physical Select at tick0/release2048 and 16,000-tick
+minimum stability interval of the frozen020 baseline:
+
+| Complete route | Frozen020 baseline | Private ready/array candidate |
+| --- | ---: | ---: |
+| First-menu wall seconds | 582.8893 | 726.7935 |
+| First-menu CPU seconds | 527.046875 | 626.5625 |
+| Stable-endpoint wall seconds | 687.8141 | 862.3368 |
+| Stable-endpoint CPU seconds | 623.28125 | 746.078125 |
+
+The candidate is slower by 18.88% first-menu CPU and 19.70% whole-interval CPU;
+wall time is 24.69% and 25.37% higher. A single later trial does not isolate
+causality or host variability, but it supplies no basis for adopting the
+candidate. No bounded-method result is substituted for this route measurement.
+Both endpoints retain exactly 77,312/93,312 ticks, 4,359,822/6,725,173 completed
+instructions and 152/351 NOR lanes. The complete final guest manifest, CPU,
+adapter, work, physical routes, all 49 raw blobs and native LCD image are exact;
+only archive creation time differs. This is therefore a host-performance
+rejection, with no observed guest-state divergence.
+
+`final-corrected-menu-after-guard022-v1-001/final-closure.json` has SHA-256
+`b556879479607240fb535751cdd4d7049f13927b3da15e15077415e19d47eba3`.
+Its native Menu archive is
+`07f201dffa7a4c492784f2d057ef7ebce2d9cc34088c6feb3649fc7e18628031`.
+The unchanged corrected-clock functional stages retain their separate evidence;
+high cold-Home-to-menu host latency remains a limitation. The final full
+regression remains pending.
 
 ## Main-task NOR busy cycles, 27 October 2026
 
