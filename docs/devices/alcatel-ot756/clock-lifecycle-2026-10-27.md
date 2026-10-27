@@ -1,8 +1,12 @@
 # Corrected-clock lifecycle validation, 27 October 2026
 
-Validation is in progress. Corrected-clock default adoption, a complete fresh
-Home/menu/normal-off cycle and native Camera application acceptance remain
-outstanding. Native MIDI investigation remains cancelled.
+The three separately checked stages now reach visible cold Home, a physical
+native menu, and normal power-off. Cold Home retains its partial stability
+scope below; these results do not establish an uninterrupted final-tree cold
+cycle. Default adoption awaits further performance work after the isolated
+comparison below. Native Camera
+application acceptance and the final regression remain outstanding. Native
+MIDI investigation remains cancelled.
 
 The user's repair workflow now has three independent stages: power-on to
 Home, Home to menu, and menu to shutdown. Shutdown repairs use nearby healthy
@@ -225,8 +229,8 @@ Board policy v10 records two bounded write-only requests in existing board
 configuration storage: `060028DC` accepts only halfword0/3, and `06003000`
 only halfword0/1. Original stores are `B426DC/B426FA/B427E4` and
 `B4241C/B42746/B4280A`, respectively. No original reads have been found.
-The latter request is decoded on the captured next path; its native lifecycle
-execution remains to be validated. This is explicit virtual request storage,
+The latter request is decoded on the captured next path; its actual retirement
+is recorded in continuation 010 below. This is explicit virtual request storage,
 not recovered physical sleep/wake behavior. It supplies no readback, IRQ
 mask/cause/depth change, callback, CPU suspension, readiness or time advance.
 The original instructions, branches and existing device epochs remain active.
@@ -251,3 +255,83 @@ retained Source0 cases pass across those checks. Reports are
 `board-request-historical-catalog-focused-20261027-002.xml` under the shared
 artifact directory. Resumed native shutdown, the final full suite and Camera
 application acceptance remain separate requirements.
+
+## Separate Menu-to-shutdown stage passes
+
+Continuation 010 normally loads the healthy Q93558 checkpoint under frozen020,
+commit `9c2d9c9`, without new input. The approved Board v9-to-v10 capability
+identity is the only configuration change. Full CPU/banks/CP15, execution
+adapter, work, captured profile, clocks, existing graph and all 52 source blobs
+remain exact. This does not retime the archive's captured q16000/32 profile;
+future invocations explicitly use q2000/four ticks.
+
+The formerly unsupported native `B426DC` store of3 now retires at Q95014;
+`B42746` subsequently retires the native `06003000=1` request. Bounded passive
+before/after observations leave full guest state unchanged while observing it.
+No request is intercepted, replayed by the host or converted into an IRQ,
+completion or CPU return. The original future flush return/done, normal cleanup
+reason70, prepare16, zero-busy read and off1 execute in order.
+
+The result is native `POWER_OFF`, process exit0, PC `03B427B0`, at
+Q96506/T778920. From its healthy source, 010 adds 2,948 epochs, 11,792 raw ticks
+(0.35986328125 virtual seconds), 3,185,898 true completed instructions, 69 IRQ
+entries and 572 model-completed NOR lanes. Host wall/process times are
+142.34945/137.359375 seconds, including observations and checkpoint costs;
+this is functional evidence, not an isolated throughput measurement.
+
+Three stopped calls preserve full CPU, work, clocks, IRQs and NOR. All 13
+committed sectors match durable storage; off/final archives pass complete
+53-blob, represented-graph and genuine replacement checks. Final archive
+SHA-256: `0fa46f2f89f588d84846201f00bc6525cbf4f8d8d65b52d038777d6a2724ef03`.
+`stage3-010-native-normal-off-closure.json` has SHA-256
+`d61bc52c21cbdc148a4dab53b6f0298a073a7492ffce11ea34f312ec2f7bca22`.
+
+The authenticated 007 → healthy009 → 010 trajectory covers 63,143 epochs,
+252,572 ticks (7.7078857421875 virtual seconds) and 48,576,333 true completed
+instructions from the accepted Menu checkpoint. The first End closes Menu to
+Home; after a real release and settling, the second End requests shutdown.
+009 remains a failed run; only its healthy prefix contributes, and its failed
+tail is not counted or resumed. The original empty/interrupted008 attempt and
+all other failures remain preserved. This completes Stage3 as checkpoint
+continuations, with no replay of power-on or Home-to-menu and no uninterrupted
+final-tree cold-cycle claim.
+
+## Isolated timing exposes additional host cost
+
+The final-menu pair `fine020-staged-v4-002` uses the same frozen020 code and
+physical Select at tick0/release at tick2048, after 20 matching-profile warmup
+epochs. Both legs finish normally and their 128×160 captures show coherent
+native main menus. The profiles and native histories differ: legacy302 is a
+warm English Home, while corrected fresh009 is the recorded Russian Home.
+Their saved profiles and clock domains are loaded exactly, without retiming.
+
+| First native menu | Legacy | Corrected q2000/four ticks |
+| --- | ---: | ---: |
+| Device epochs | 1,264 | 19,328 |
+| Raw board ticks | 40,448 | 77,312 |
+| Virtual counter seconds | 1.234375 | 2.359375 |
+| True completed instructions | 838,373 | 4,359,822 |
+| Model-completed NOR lanes | 0 | 152 |
+| Host wall seconds | 21.5181 | 582.8893 |
+| Process CPU seconds | 20.625 | 527.046875 |
+
+This is a material host regression, not a speedup: wall latency is 27.09× and
+process CPU 25.55× higher, with 5.20× more completed work and 15.29× more
+epochs. Different checkpoint/language histories and background NOR work prevent
+attributing the difference solely to the clock. Host cost per completed
+instruction also increases, so focused profiling is required before adoption.
+
+Both legs require at least 16,000 additional raw ticks after first Menu, plus
+native key-up and new pixels. Legacy needs 29,184 post-menu ticks before those
+criteria all retire; corrected needs 16,000. Their complete intervals therefore
+cover 69,632/93,312 ticks, 1,574,210/6,725,173 true completions and
+36.4940/687.8141 wall seconds. These stability endpoints are separate from
+first-menu latency. Saving and hashing are outside measured intervals.
+
+`final-menu-pair-fine020-staged-v4-002/metrics-and-audit.json` has SHA-256
+`daa940781a6c32eeacd410c166afcbb98267a0c5d15de2d910a78128e5793fcb`;
+its inspected visual closure has SHA-256
+`443439ad780acd3025c3ac49ee3d3db9a5e89fa5edb0dde39fae6562513ea904`.
+The corrected Menu archive is
+`4d0abf959abc737a398f73b1f7538dd606d7ade5d1c42ef438d72269d02e4987`.
+Camera application testing remains postponed during this performance repair.
