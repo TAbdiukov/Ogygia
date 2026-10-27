@@ -322,7 +322,11 @@ This is a material host regression, not a speedup: wall latency is 27.09× and
 process CPU 25.55× higher, with 5.20× more completed work and 15.29× more
 epochs. Different checkpoint/language histories and background NOR work prevent
 attributing the difference solely to the clock. Host cost per completed
-instruction also increases, so focused profiling is required before adoption.
+instruction also increases. Subsequent [focused profiling and the complete
+route](performance.md#rejected-readyarray-candidate-27-october-2026) reject the
+additional ready/array shortcut and restore the preceding implementation.
+Corrected defaults adopt the validated time grid with the explicit legacy
+opt-out; these measurements do not establish a whole-route host speedup.
 
 Both legs require at least 16,000 additional raw ticks after first Menu, plus
 native key-up and new pixels. Legacy needs 29,184 post-menu ticks before those
@@ -337,4 +341,5 @@ its inspected visual closure has SHA-256
 `443439ad780acd3025c3ac49ee3d3db9a5e89fa5edb0dde39fae6562513ea904`.
 The corrected Menu archive is
 `4d0abf959abc737a398f73b1f7538dd606d7ade5d1c42ef438d72269d02e4987`.
-Camera application testing remains postponed during this performance repair.
+These measurements preceded the [native Camera trials](camera.md), whose
+application acceptance remains separate from the completed clock stages.
