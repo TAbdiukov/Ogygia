@@ -14,7 +14,7 @@ import sys
 import time
 
 from ot756_uart_protocol import DiagnosticLink
-from ot756_uart_rpc import DiagnosticReader
+from ot756_uart_rpc import DiagnosticReader, MAX_BLOCK
 from uart_acquisition import AcquisitionConfig, acquire
 
 
@@ -126,7 +126,8 @@ def parser():
     result.add_argument('--region', action='append', type=region, required=True,
                         help='ADDRESS:SIZE; repeat in desired output order; no guessed flash map')
     result.add_argument('--output', type=Path, required=True, help='NEW acquisition directory under artifacts/ or outside the checkout')
-    result.add_argument('--block-size', type=int, default=128, help='Bytes per read, 1..256 (default: 128)')
+    result.add_argument('--block-size', type=int, default=128,
+                        help=f'Bytes per read, 1..{MAX_BLOCK} (default: 128)')
     result.add_argument('--reads', type=int, default=3, help='Valid samples before accepting a strict whole-block majority (minimum 2)')
     result.add_argument('--max-attempts', type=int, default=5, help='Maximum transactions per block including failed samples')
     return result
@@ -136,8 +137,8 @@ def main(argv=None):
     options = parser().parse_args(argv)
     if not math.isfinite(options.timeout) or options.timeout <= 0 or options.baud <= 0:
         parser().error('Timeout and baud must be positive and finite')
-    if not 1 <= options.block_size <= 256 or not 2 <= options.reads <= options.max_attempts:
-        parser().error('Require block size 1..256 and 2 <= reads <= max-attempts')
+    if not 1 <= options.block_size <= MAX_BLOCK or not 2 <= options.reads <= options.max_attempts:
+        parser().error(f'Require block size 1..{MAX_BLOCK} and 2 <= reads <= max-attempts')
     if options.output.exists():
         parser().error('Output directory must be new; existing acquisitions are never overwritten')
     selector = {9600: 0x0C, 19200: 0x0D, 38400: 0x0E, 57600: 0x1F, 115200: 0x1E}[options.transfer_baud]

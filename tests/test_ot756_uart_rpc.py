@@ -24,7 +24,7 @@ def test_copy_request_native_source_destination_order_and_no_scratch_ram_assumpt
 
 
 @pytest.mark.parametrize('address,count', [(-1, 1), (True, 1), (0, True), (0, 0),
-    (0, 257), (0x100000000, 1), (0xffffffff, 1), (0xffffff80, 128)])
+    (0, 1001), (0x100000000, 1), (0xffffffff, 1), (0xffffff80, 128)])
 def test_invalid_ranges_reject_without_wire_access(address, count):
     with pytest.raises(ValueError):
         rpc.copy_request(address, count)
@@ -34,8 +34,39 @@ def test_invalid_ranges_reject_without_wire_access(address, count):
 
 @pytest.mark.parametrize('padding', range(4))
 def test_binary_data_is_never_interpreted_as_tags_or_text(padding):
-    data = bytes(range(256))
-    assert rpc.parse_copy_reply(copy_reply(data, padding), 256) == data
+    data = (bytes(range(256)) * 4)[:1000]
+    assert rpc.parse_copy_reply(copy_reply(data, padding), 1000) == data
+
+
+def test_maximum_copy_request_uses_exact_1000_byte_typed_lengths():
+    request = rpc.copy_request(0x02800000, 1000)
+    assert request == bytes.fromhex('c003020000800205e80301e80308')
+    assert rpc.checksum_request(0x02800000, 1000) == bytes.fromhex(
+        'c029020000800202e803800207')
+
+
+def test_maximum_binary_reply_survives_framing_and_independent_checksum():
+    from importlib import util
+    protocol_spec = util.spec_from_file_location('uart_protocol_maximum_test',
+        Path(__file__).resolve().parents[1] / 'scripts' / 'ot756_uart_protocol.py')
+    protocol = util.module_from_spec(protocol_spec)
+    # Dataclasses resolve their module through sys.modules.
+    import sys
+    sys.modules[protocol_spec.name] = protocol
+    protocol_spec.loader.exec_module(protocol)
+    data = (bytes(range(256)) * 4)[:1000]
+    framed = protocol.encode_frame(copy_reply(data))
+    decoder = protocol.FrameDecoder()
+    events = []
+    for offset in range(0, len(framed), 7):
+        events.extend(decoder.feed(framed[offset:offset + 7]))
+    assert len(events) == 1 and isinstance(events[0], protocol.Frame)
+    replies = iter((events[0].payload,
+                    b'\xc0\x29\x07' + pack('<H', rpc.checksum16(data))))
+    class Link:
+        def exchange(self, request):
+            return next(replies)
+    assert rpc.DiagnosticReader(Link()).read_block(0x02800000, 1000) == data
 
 
 @pytest.mark.parametrize('reply', [b'', b'\xc0\x29\x03\x01\x00x\x08\0\0\0\0',

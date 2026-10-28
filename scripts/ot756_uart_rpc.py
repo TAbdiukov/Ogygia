@@ -6,7 +6,10 @@ one at a time; no firmware identity, guessed flash size or memory alias is used.
 from struct import pack, unpack_from
 
 
-MAX_BLOCK = 256
+# Original B46D18 reserves count+29 bytes for this C0 command-3 reply and
+# rejects allocations above 0x405. This bound is static protocol evidence;
+# raising the client limit does not establish native UART acceptance by itself.
+MAX_BLOCK = 0x405 - 29
 
 
 class RPCError(ValueError):
@@ -17,7 +20,7 @@ def _range(address, count):
     if (type(address) is not int or type(count) is not int
             or not 0 <= address < 1 << 32 or not 1 <= count <= MAX_BLOCK
             or address + count >= 1 << 32):
-        raise ValueError('Require a 32-bit address and 1..256 bytes without wrapping')
+        raise ValueError(f'Require a 32-bit address and 1..{MAX_BLOCK} bytes without wrapping')
 
 
 def copy_request(address, count):
@@ -44,7 +47,7 @@ def checksum16(data):
 
 def parse_copy_reply(reply, count):
     if type(count) is not int or not 1 <= count <= MAX_BLOCK:
-        raise ValueError('Require a block length of 1..256 bytes')
+        raise ValueError(f'Require a block length of 1..{MAX_BLOCK} bytes')
     if type(reply) is not bytes or not reply.startswith(b'\xc0\x03'):
         raise RPCError('Reply is not native diagnostic copy command 3')
     at = 2

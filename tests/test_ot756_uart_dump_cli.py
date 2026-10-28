@@ -64,7 +64,7 @@ def test_region_argument_rejects_malformed_or_empty_ranges(cli, text):
 
 @pytest.mark.parametrize('extra', [
     ['--timeout', 'nan'], ['--timeout', 'inf'], ['--timeout', '0'],
-    ['--baud', '0'], ['--block-size', '0'], ['--block-size', '257'],
+    ['--baud', '0'], ['--block-size', '0'], ['--block-size', '1001'],
     ['--reads', '1'], ['--reads', '6'], ['--port', 'COM3'],
 ])
 def test_invalid_cli_options_reject_before_transport(cli, tmp_path, monkeypatch, extra):
@@ -184,7 +184,9 @@ def test_bad_tcp_endpoint_rejects_without_dns(cli, endpoint, monkeypatch):
         cli.TCPTransport(endpoint, 1)
 
 
-def test_full_cli_tcp_synthetic_native_peer_checksums_retries_and_manifest(cli, tmp_path, capsys):
+@pytest.mark.parametrize('block_size,total_attempts', [(4, 10), (1000, 4)])
+def test_full_cli_tcp_synthetic_native_peer_checksums_retries_and_manifest(
+        cli, tmp_path, capsys, block_size, total_attempts):
     protocol = importlib.import_module('ot756_uart_protocol')
     rpc = importlib.import_module('ot756_uart_rpc')
     source = Source()
@@ -258,7 +260,7 @@ def test_full_cli_tcp_synthetic_native_peer_checksums_retries_and_manifest(cli, 
     output = tmp_path / 'dump'
     try:
         result = cli.main(['--tcp', endpoint, '--region', '0x02800000:5',
-                           '--region', '0x03800000:6', '--block-size', '4',
+                           '--region', '0x03800000:6', '--block-size', str(block_size),
                            '--timeout', '3', '--output', str(output)])
     finally:
         thread.join(6)
@@ -270,7 +272,7 @@ def test_full_cli_tcp_synthetic_native_peer_checksums_retries_and_manifest(cli, 
     manifest = json.loads((output / 'manifest.json').read_text(encoding='utf-8'))
     assert manifest['complete'] and manifest['length'] == 11
     assert manifest['blocks'][0]['attempts'] == 4
-    assert manifest['total_attempts'] == 10
+    assert manifest['total_attempts'] == total_attempts
     assert manifest['metadata']['regions'] == [dict(address=0x02800000, size=5),
                                                dict(address=0x03800000, size=6)]
     assert all(command[:2] in (b'\xc0\x03', b'\xc0\x29') for command in commands)
