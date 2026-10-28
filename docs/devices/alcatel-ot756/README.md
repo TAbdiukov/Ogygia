@@ -32,8 +32,8 @@ records 4,473 safe Home observer samples, below its full stability criterion.
 The stages do not claim an uninterrupted final-tree reset-to-off run. The
 [28 October closure](validation-2026-10-28.md) records native Camera initialization,
 JPEG save/rendering and short-Deny exit to Home, with a visible black native
-image area. Physical reopen remains unaccepted at a subsequent Home-to-Menu
-vector change. The final fresh-Home check and full regression remain deferred. Native
+image area. Stable post-camera Home and physical reopen remain unaccepted at a
+null widget-parent redraw that changes vector bytes even without input. The final fresh-Home check and full regression remain deferred. Native
 MIDI investigation remains cancelled.
 
 **[Original reset to native Home is observed](home-acceptance.md).**
@@ -109,8 +109,9 @@ preview, capture, stop/close and reopen wire protocol with RGB565 zero pixels
 and reusable black JPEGs. Saved native application stages initialize, save the
 JPEG, render all128 black rows, clean up native JPEG allocations and exit to Home
 using short Deny/End (F11). C in photo review opens the loss/delete confirmation;
-it is not the exit contact. Physical reopen remains unaccepted at the later
-Home-to-Menu vector change. No host camera is used and accepted previews do not
+it is not the exit contact. Stable Home and physical reopen remain unaccepted
+at a later null widget-parent redraw, also reproduced without input. No host
+camera is used and accepted previews do not
 recur automatically.
 
 The native initializer also updates two persistent [factory policy slots](factory-policy-slots.md).

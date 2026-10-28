@@ -4,7 +4,7 @@ The earlier end-of-day stop preserved corrected clocks, startup/shutdown repairs
 and native Camera initialization/JPEG save. The subsequent follow-up adds
 immediate console trap reporting, passive deadline-counter reads and native
 black-JPEG review/cleanup. Short Deny/End exits Camera to Home; physical reopen
-remains unaccepted at a later Home-to-Menu vector change. The final fresh-Home
+remains unaccepted at a later null widget-parent Home redraw. The final fresh-Home
 check and configured full regression remain deferred. Focused passes are not a
 full-suite pass.
 
@@ -78,11 +78,25 @@ cleanup. The settled native LCD has a black image region, replacing the stale
 Photo/Video list. Short Deny/End delivers the native root exit, original camera
 exit return0 and application teardown, reaching Home28/root11. C in review
 instead opens the native image-loss confirmation; its cancellation is not an
-application exit. Clean post-render and Home archives are retained. The later
-Home-to-Menu retry changes low-vector bytes before reopening is established;
-that stopping evidence is preserved and the first writer is being investigated.
+application exit. Clean post-render and immediate Home archives are retained.
+The later Home redraw changes low-vector bytes before stable Home or reopening
+is established. The exact first-writer proof and a no-input control reproduce
+the same null widget-parent stores; Select is not causal. The native multimedia
+singleton cleanup and ownership remain under investigation.
 No failed guest CPU is adopted. These are saved-route stages, not an
 uninterrupted final-tree cold boot/lifecycle or a full regression result.
+
+The no-input023 control begins from the exact healthy immediate-Home archive
+at Q99498/T397992, SHA-256
+`5437df5532c076be685c537310796fe3d4c49a2cb9a8caf24d135bce4ae902c0`.
+At Q99975 original E58900/E58914 store71276FC2/72C6F04A to addresses18/1C
+through a null widget parent. Q99976/T399904 stops at PC03B63A70, LR03B6307F,
+SP00036B50, after478 ordinary epochs and616,213 completed instructions. Its
+report, full CPU, RAM and passive writer evidence remain under ignored
+`camera-draft-20261026/camera-jpeg-review-exit-reopen-native-023/`. The singleton
+already exists in the pre-camera012 checkpoints. A separate024 cleanup trace
+sees no release attempt and confirms the native service busy byte is0; no busy
+return, JPEG allocation leak or memory-import return defect is established.
 
 The earlier trial014 result below retains its original pre-JPEG-service scope.
 

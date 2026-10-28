@@ -21,8 +21,9 @@ through actual physical End contact handling. Fresh009 has 4,473 safe Home
 observer samples, below its full stability criterion. This is staged evidence,
 not an uninterrupted final-tree cold cycle. The [28 October closure](validation-2026-10-28.md)
 records native Camera initialization, JPEG save/rendering and short-Deny exit
-to Home, with a visible black native image area. Physical reopen remains
-unaccepted at a later Home-to-Menu vector change; the old missing-JPEG import
+to Home, with a visible black native image area. Stable post-camera Home and
+physical reopen remain unaccepted: a null widget-parent redraw changes vector
+bytes even without input; the old missing-JPEG import
 stop is repaired. The final fresh-Home check and configured full regression
 remain deferred. Native MIDI
 investigation remains cancelled.

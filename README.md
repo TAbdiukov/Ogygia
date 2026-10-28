@@ -29,7 +29,8 @@ OT-756 also has [native Infrared activation, disable and re-enable controls](doc
 Recorded runs of its [virtual blank camera](docs/devices/alcatel-ot756/camera.md)
 complete native initialization, save and render a black JPEG, and exit to Home
 through short Deny/End. A black image area is visible through native LCD writes.
-Physical reopen remains unaccepted at a subsequent Home-to-Menu vector change.
+Stable Home and reopen remain unaccepted: a later Home widget redraw uses a null
+parent and changes interrupt-vector bytes even without new input.
 The camera uses reusable blank data and no host camera. OT-756 traps also appear
 immediately on console stderr, alongside their persistent window notice.
 
