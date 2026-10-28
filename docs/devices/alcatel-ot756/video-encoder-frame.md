@@ -3,8 +3,10 @@
 The original Video encoder wrapper produces a bounded, structurally complete
 H.263 intra picture from the virtual camera's black YUV420 input. Its nominal
 DC-only reconstruction is uniform near-black, with Y=1 and Cb=Cr=128. This is
-one saved-route native encoder result, not general codec, playback, retained
-recording or container-file acceptance.
+one saved-route native encoder result, not general codec or playback acceptance.
+The [Video reference](video-camera.md) separately describes the accepted
+positive-duration retained recording and its discard/exit/reopen route;
+permanent container-file saving remains outside that scope.
 
 ## Native source and completion
 
@@ -55,8 +57,8 @@ from the native encoder's quantized near-black output.
 The bounded parser and analytical reconstruction pass the complete retained
 frame. Five negative probes reject changed start-code, MCBPC, CBPY and padding
 bits, plus a truncated payload. This checker is not a general H.263 decoder.
-No ffprobe/ffmpeg or Python codec package was available in the checked tool
-locations; no software was installed and no playback verification is claimed.
+The recorded audit did not use ffprobe, ffmpeg or a Python codec package and
+claims no playback verification.
 
 ## Frame index and native timing
 
@@ -78,19 +80,23 @@ The timestamp comes from the original native counter: `03B2C188` calls
 `03B5E620`, `03B2C192` saves a per-buffer sample, and `03B2CEAC` returns that
 sample with the frame buffer. `03B34ABE` adjusts it using the native baseline
 at `03160CA0`. This path supplies no evidence that the wire event's extra word
-should contain a timestamp. A longer retained recording and its final save
-remain separate lifecycle results.
+should contain a timestamp. The accepted longer retained recording has
+[separate native lifecycle evidence](video-camera-evidence.md#positive-duration-recording-and-retained-review014017); permanent saving remains unverified.
 
 ## Retained evidence
 
-- [Native entry/return report](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/video-native-011-20261029/report.json).
-- [Healthy encoder-returned archive](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/video-native-011-20261029/01-original-native-video-encoder-returned.ppst).
-- [Owner's original extraction audit](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/video-native-011-20261029/original-first-video-frame-audit.json).
-- [Independent bounded parser report](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/video-encoder-frame-audit-038/report.json),
-  SHA-256 `233986b511a513e411335541b51fdf940cc9d84f790515b35901a345e747f5d0`.
-- [Ignored independent audit script](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/audit_video_h263_dc_038.py).
-- [Bounded original-binary and saved frame-index audit](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/video-frame-timing-audit-039/report.json),
-  SHA-256 `1aee95dc576dc820603bb23cf22886e40a179fc3e9504430830840ec97e41d9f`.
+These paths identify ignored local evidence under
+`artifacts/devices/alcatel-ot756/camera-draft-20261026/`. They are not distributed
+repository inputs or prerequisites for ordinary operation.
+
+| Relative path | Content / identity |
+| --- | --- |
+| `video-native-011-20261029/report.json` | Native entry/return report |
+| `video-native-011-20261029/01-original-native-video-encoder-returned.ppst` | Healthy encoder-returned archive; SHA-256 recorded above |
+| `video-native-011-20261029/original-first-video-frame-audit.json` | Original extraction audit |
+| `video-encoder-frame-audit-038/report.json` | Independent bounded parser; SHA-256 `233986b511a513e411335541b51fdf940cc9d84f790515b35901a345e747f5d0` |
+| `audit_video_h263_dc_038.py` | Independent audit script |
+| `video-frame-timing-audit-039/report.json` | Original-binary and frame-index audit; SHA-256 `1aee95dc576dc820603bb23cf22886e40a179fc3e9504430830840ec97e41d9f` |
 
 Firmware, archives, encoded bytes and analytical reconstruction remain outside
-commits. The source archive is unchanged after the audit.
+commits. The source archive was unchanged by the audit.

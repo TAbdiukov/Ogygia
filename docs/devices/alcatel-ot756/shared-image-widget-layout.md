@@ -10,8 +10,16 @@ applies to the shared helper, independently of the application or caller.
 
 This is a layout safety rule. It does not manufacture a descriptor, clear a
 busy/ownership flag, release a native resource, repair a failed stop request,
-or establish that an animated image remains playable. The separate native
+or establish that an animated image remains playable. The reproduced native
+Home/Menu/Back continuation preserves the low vectors through 2,000 settled
+epochs at each checked stage and survives an exact archive load/resave. The
+absent image area retains its native magenta placeholder; the separate native
 stop/release timeout below remains unresolved.
+
+The rule is implemented in [image_widget.py](../../../src/ot756/image_widget.py).
+The detailed runs below retain their captured source, profile and archive
+identities. Their work counts and test totals describe those recorded checks;
+they are not a standing full-regression result for later revisions.
 
 ## Native contract and unsafe operation
 
@@ -44,7 +52,7 @@ with R1 equal to the NULL local descriptor. The computed values come from
 dimension reads in low ARM words. The later resource traversal at0001712C is
 downstream of those writes. Trial023 reproduces the same writer without any
 new input, after478 ordinary epochs and616,213 completed instructions from
-the healthy Home checkpoint. [Camera evidence](camera.md#visible-native-review-and-actual-deny-exit-post-exit-redraw-blocker)
+the healthy Home checkpoint. [Camera evidence](camera-evidence.md#visible-native-review-and-actual-deny-exit-post-exit-redraw-blocker)
 retains that route and its original failure records.
 
 The layout policy intercepts only original Thumb03E588E6. It validates the
@@ -57,10 +65,10 @@ remaining widget logic and POP/return still execute. An invalid widget context
 continues to be an error; it is not treated as an absent image.
 
 R4 is the context captured by the original helper before its singleton getter.
-The later working-row value at032A6960 need not still match it. The follow-up
-in0febb07 removes only that extra equality requirement, retaining the bounded
-captured context, original code/literal proof and native frame checks. It does
-not consult an application or caller allowlist.
+The working-row value at032A6960 need not still match the context captured in
+R4. The rule validates that bounded captured context, original code/literal
+proof and native frame. It does not consult an application or caller allowlist.
+Commit `0febb07` records removal of the earlier extra working-row equality check.
 
 ## Stop and release ancestry
 
@@ -131,13 +139,12 @@ claimed as a complete earlier critical-section history.
 Trials028,029 and031 preserve the original low-vector bytes and healthy
 replacement archives with full CPU, graph and every memory blob checked.
 They establish the ownership mismatch and its timeout ancestry, rather than
-a general image-worker liveness repair. Full regression remains deferred and
-the native MIDI investigation remains cancelled.
+a general image-worker liveness repair.
 
-## Controlled native helper checks
+## Recorded native helper checks
 
-The guard selection closes28 distinct checks with external firmware and no
-skips. Original helper instructions run with three different ordinary-RAM
+The recorded guard selection covered28 distinct checks with external firmware
+and no skips. Original helper instructions run with three different ordinary-RAM
 widget contexts and SVC, IRQ or System mode, execute their genuine return and
 preserve the low vectors and media ownership bytes. Separate checks retain the
 flagged widget's original timer/text branch, leave all non-NULL descriptors
@@ -154,15 +161,14 @@ adds a working-row race case; its five affected/race checks pass in
 `image-widget-captured-context-20261029-005.xml`. These reports remain under
 `artifacts/shared/ot756-port/`; overlapping selections are not added together.
 
-The consolidated final helper sweep on the integrated tree passes all28
+The consolidated helper sweep on the recorded integrated tree passed all28
 checks with0 failures and0 skips. Its report is
 `artifacts/devices/alcatel-ot756/image-widget-helper-final-20261029-006.xml`.
 
 ## State compatibility checks
 
 The layout rule has no serialized runtime object or mutable session. Its
-policy identity extends the current configuration while retaining the exact
-previous JPEG-v2 configuration catalog and hashes for all eight combinations
+policy identity retains the exact preceding JPEG-v2 configuration catalog and hashes for all eight combinations
 of external-port, sound and corrected-clock options. Old archives adopt the
 rule without changing their CPU, adapter, graph or memory bytes. An unfinished
 layout-assist ticket cannot be saved or loaded; incoming tickets reject before
