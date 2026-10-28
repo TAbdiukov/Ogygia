@@ -111,3 +111,38 @@ The offline analysis report has SHA-256
 Both are under `artifacts/shared/ot756-alternative-uart-research-20261029/`.
 The seven syndrome/corrector checks and `git diff --check` pass; they are
 separate from the bounded native checkpoint and any later UART validation.
+
+## Later writes remain possible
+
+The selected inputs avoid the identified startup bookkeeping and identity
+corrections. They do not make the running firmware immutable. Later in run
+`010`, after its invocation clock was changed to 1000 instructions/32 ticks,
+the public NOR trace records two rejected program attempts at `02832BA0`.
+Both return status `92`; the final record still has zero completed operations
+and zero committed sectors. The final host time is 440.35 seconds. These later
+observations must not be attributed to the initial checkpoint clock.
+
+Offline decoding maps raw offset `032BA0` to object `0168`, configuration
+field `6081`, in sector 1. Its original header at raw `020218` is
+`68 01 01 00 A3 06 1E 0E`; its 32-byte payload starts at `032B98`.
+The payload is a compact journal: a one-byte value, eighteen slots and nine
+marker bytes `00 00 00 00 00 1F FF FF FF`. Slot 10 is active with value `19`
+at raw `032BAF`; slot 11 is the first free slot, with value `FF` at `032BB0`.
+This is not a flat value at payload offset eight.
+
+Original `B6FCB8` routes a type-`0E` update to `B6DDCC`. Its fast append first
+programs the free slot's marker at raw `032BA1`; the NOR driver aligns that
+byte to word `032BA0`, matching the observed destination. Successful append
+would change marker `1F` through `17` and `11` to `10`, write the new value in
+slot 11 and invalidate slot 10. Thus writing the same logical value `19`
+still changes the original image. A replacement through `B6FAB0/B6B804`
+instead allocates a new header and invalidates the previous one.
+
+The field setter `E14EAC` queues `B36050` without comparing the old value.
+Its callers `E1211A` and `DED8BA` associate `6081` with an input-language
+selection. The precise late runtime caller is not established by the public
+bus trace. This observation is neither proof of a diagnostic authorization
+failure nor evidence that a successful NOR program would preserve the array.
+The journal bounds, active/free slots and marker transitions above were
+checked offline against the original external image; no live guest data was
+read to identify them.
