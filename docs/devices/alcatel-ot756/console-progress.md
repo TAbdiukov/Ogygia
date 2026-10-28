@@ -1,13 +1,15 @@
 # OT-756 console boot progress
 
 Ordinary OT-756 launches print the phone's actual work counter at 5,000-quanta
-steps through 100,000. This works during a single bulk headless run and in the
-windowed launcher. The counter is neither elapsed seconds nor completed ARM
-instructions. Clock defaults and device timing are unchanged.
+steps through 70,000, formatted as `Boot progress: 5000/~70000 quanta`.
+The approximate total reflects the user's reported startup near 70,000 quanta;
+it is an estimate, not a completion guarantee. This works during a single bulk
+headless run and in the windowed launcher. The counter is neither elapsed seconds
+nor completed ARM instructions. Clock defaults and device timing are unchanged.
 
 Two additional convenience notices identify native startup stages, including
-after 100,000 quanta. They do not inspect the display or establish that a
-screen has been drawn:
+after the approximate 70,000-quanta total. They do not inspect the display or
+establish that a screen has been drawn:
 
 - `Camera startup animation stage reached` observes the original native
   property/hash consumer at `03B5FC16`, under a valid native task/mode/stack.
@@ -49,7 +51,7 @@ subsequent request removed display checking entirely. That draft and its
 failure remain recorded; they are not acceptance of the revised marker-only
 implementation. Full regression remains deferred.
 
-**CONFIRMED — controlled marker, scheduling and host lifecycle fixtures:**
+**Historical validation — controlled marker, scheduling and host lifecycle fixtures:**
 focused run 136r2 passes 30 checks (19 revised progress cases and 11 retained run-clock
 cases), with no failures, errors or skips. These cover actual bulk `Machine.run`
 counter delivery, all 20 counter steps, one-shot late markers, original-code
@@ -69,3 +71,18 @@ Reports and exact source/helper pins remain in ignored
 `artifacts/shared/ot756-boot-progress-20261026/`. This adds convenience reporting;
 it does not extend the historical native144 boot acceptance or validate a new
 firmware boot.
+
+### Approximate 70,000-quanta total — 2026-10-29
+
+The user's reported startup near 70,000 quanta replaces the previous 100,000
+counter cutoff. All 14 messages now include `/~70000`; numeric progress ends at
+70,000. Native stage observations continue beyond that estimate when Home has
+not yet been observed. Once Home is observed and the counter reaches 70,000,
+the observer retires.
+
+The focused command above, run with the supported external image supplied via
+`OT756_FIRMWARE`, passes **30 checks in 41.55 seconds**, with no failures, errors
+or skips. The updated counter fixture checks all 14 messages, duplicate
+suppression and silence at 75,000 through 105,000. Retained fixtures cover late
+camera/Home notices at 130,000 or later and host lifecycle/clock behavior.
+This is focused reporting validation; the full regression remains deferred.

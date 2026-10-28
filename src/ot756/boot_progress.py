@@ -10,6 +10,7 @@ CODE=((ENTRY,0xA8,'9f6a4f60e1484dcf2b4eef0024738d2663a04b486b3fb0de37426ae6da307
       (0x03DF433C,0x16,'7ea47e2d61705d8008b47345f3e49bec65e96b77761758fe82161ca1e995d5cb'),
       (CAMERA,0x6A,'c0d315a74559dc361f46308928eb8d57ee0adb95b6cccd564b6d7718510d890c'))
 _REPORTERS=WeakKeyDictionary()
+BOOT_QUANTA_ESTIMATE=70000
 
 
 def _get(machine):
@@ -120,8 +121,8 @@ class BootProgress:
                 self._notice('[OT756] Boot progress reporting unavailable: '+self.failed)
                 self.close();return
             q=m.quanta
-            if 5000<=q<=100000 and q%5000==0 and q//5000>self.last_step:
-                self.last_step=q//5000;self._notice(f'[OT756] Boot progress: {q} quanta')
+            if 5000<=q<=BOOT_QUANTA_ESTIMATE and q%5000==0 and q//5000>self.last_step:
+                self.last_step=q//5000;self._notice(f'[OT756] Boot progress: {q}/~{BOOT_QUANTA_ESTIMATE} quanta')
             if self.camera_pending:
                 self.camera=True;self.camera_pending=False
                 self._notice('[OT756] Camera startup animation stage reached')
@@ -139,7 +140,7 @@ class BootProgress:
                     self.home=True
                     self._notice('[OT756] Native Home initialization stage reached')
                     self._close_hooks((ENTRY,RETURN))
-            if self.home and q>=100000:self.close()
+            if self.home and q>=BOOT_QUANTA_ESTIMATE:self.close()
         except Exception as error:
             self.failed=str(error)
 
