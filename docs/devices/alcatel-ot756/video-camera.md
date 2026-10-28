@@ -135,6 +135,60 @@ healthy result is handed to a final-producer continuation for subsequent
 encoding and Stop work. The current source never schedules a new preview while
 the old source10 IRQ remains asserted.
 
+## Original encoder and Stop shadow boundary011–013
+
+Trial011 normally loads the healthy010 YUV boundary using the final idle-IRQ
+producer. The original03B2C7E8 conversion/dispatch returns0 atQ46377. Original
+03B320F6 then returns1 atQ46782/T580024, matching the actual caller's
+SP212644 and native TCB8444. Its success state03160A6C is3 and its original
+output-length cell03160A70 is325. Read-only archive extraction retains the325
+bytes from0318B028, SHA-256
+`4aa0cdb246e3ca0e59fcf4606c0ee5f1c9572989a3844e0df7d53e346230da4a`.
+No new host video encoder or firmware return substitution produces these bytes.
+The healthy encoder-completed archive atQ46883/T580428 has SHA-256
+`955493dae9d97f9962ee7693a212c4d2e7cf669a27c1e20fbe83402039996e03`.
+The [independent H.263 bitstream audit](video-encoder-frame.md) verifies the
+complete first encoded frame separately from clip/container creation.
+
+Physical Stop is left-soft, whose control132 events21/22 hexadecimal dispatch
+to original03DE0A34→03E3C1FA. C has a different discard-style path. Trial012
+executes the actual Stop call and RGB restoration, but its strict old shadow
+guard traps atQ47883/T584428, PC03B26FD2. Original03B2C732 has already switched
+command20 back to RGB; the only outstanding work is its fresh owned event23
+`[0,12288,0,0]`. There is no active read, ACK, reply, event response or asserted
+IRQ. The original fixed-zero shadow setter03B26FB2 is independent of that
+metadata packet and does not require the sensor stream to be idle.
+
+The compatibility rule now admits that single owned queued-preview case for
+the original zero store, preserving the complete pending packet, frame, clock
+and IRQ state. Nonzero values, other modes, active reads/ACKs and an additional
+completion remain rejected. Reads of3F03 still return the original virtual
+buffer extent256; the write introduces no stored register or archive field.
+Original-instruction checks cover both initial preview and YUV→RGB restoration;
+before/after archives preserve the pending frame under current and both prior
+external-link identities. Trial013 restarts from healthy011, never from012's
+failed CPU, and passes the real Stop contact and shadow boundary with the new
+RGB frame completely consumed atQ47907/T584524. Later native review and exit
+remain separate transitions.
+
+The guard and complete earlier identity checks pass56 tests; three additional
+pending-preview archive cases pass,59 distinct cases total, with no skips.
+JUnit evidence is `video-camera-pending-shadow.xml` and
+`video-camera-pending-shadow-state.xml`. This expands a pure zero-store
+admission rule and preserves the current identity/schema.
+
+The short013 Stop ultimately returns native Video131, rather than retained-clip
+review. Descriptor03160B78+72 remains0 both before and after Stop, despite the
+separate325-byte encoder result. The physical Stop occurs less than one virtual
+second after encoder success; this result does not establish a retained clip.
+Once native131 is established, the host observation is cancelled rather than
+spending its remaining133/136-only budget. Its exact last heartbeat,
+Q50500/T594896, healthy Stop archive and cancellation reason remain in
+`video-native-013-20261029/cancelled-observation.json`; no guest Trap occurs or
+failed CPU is resumed. A longer recording starts independently from healthy011,
+and the ordinary Back/reopen continuation starts from the healthy013 Stop
+archive.
+
 ## Native preview exit and reopen009
 
 The external OT-756 image has SHA-256

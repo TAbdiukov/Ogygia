@@ -78,6 +78,36 @@ def test_native_zero_store_preserves_legal_idle_frame_lifetime(camera_machine,ph
     expected=deepcopy(before[0]);expected['pc']+=2
     assert protected(m)==(expected,*before[1:])
 
+
+@pytest.mark.parametrize('stage',('initial-preview','format-switch'))
+def test_native_zero_store_preserves_one_owned_pending_preview(camera_machine,stage):
+    m=camera_machine;link=m.board.external_link
+    request(m,0x20,[1,1,0,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+    request(m,0x22,[]);consume_camera_reply(m,0x22,0x03B26D00,0x03B26D2C)
+    if stage=='format-switch':
+        preview_metadata(m);drain_native(m)
+        request(m,0x20,[1,1,2,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+        preview_metadata(m,size=18432,output=2);drain_native(m)
+        request(m,0x20,[1,1,0,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+    assert len(link.pending)==1 and link.pending[0]['code']==0x23
+    assert not link.camera.frame_ready and link.camera.frame_offset==0
+    shadow_boundary(m);before=protected(m);until(m,AFTER,budget=10,quantum=10)
+    expected=deepcopy(before[0]);expected['pc']+=2
+    assert protected(m)==(expected,*before[1:])
+    preview_metadata(m);assert drain_native(m)==bytes(24576)
+    link.validate_state()
+
+
+def test_pending_preview_zero_store_rejects_an_extra_completion(camera_machine):
+    m=camera_machine;link=m.board.external_link
+    request(m,0x20,[1,1,0,0]);consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
+    request(m,0x22,[]);consume_camera_reply(m,0x22,0x03B26D00,0x03B26D2C)
+    request(m,0x66,[])
+    assert len(link.pending)==2
+    shadow_boundary(m);before=deepcopy(link.summary())
+    assert 'camera shadow3F03'in rejected_store(m)
+    assert link.summary()==before
+
 @pytest.mark.parametrize('value',(1,255,256,65535))
 def test_nonzero_native_shadow_values_remain_unsupported(camera_machine,value):
     m=shadow_boundary(camera_machine,value);before=deepcopy(m.board.external_link.summary())

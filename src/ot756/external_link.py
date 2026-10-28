@@ -188,22 +188,25 @@ class ExternalLink:
             pc=self.machine.cpu.reg(15)))
 
     def _camera_shadow_zero(self,pc,value):
-        """Acknowledge the original idle camera shadow reset, without storage.
+        """Acknowledge the original camera shadow reset, without storage.
 
         The native B26FB2 setter has already changed its own cached byte.
         Reads of the overlapping3F03 upload descriptor retain LAYOUT semantics.
         """
         camera=self.camera
+        pending_preview = (len(self.pending)==1 and self.pending[0]['kind']=='event'
+                           and self.pending[0]['code']==0x23
+                           and camera.owns_event(self.pending[0]['code'],self.pending[0]['words']))
         if (pc!=0x03B26FD2 or value!=0 or self.phase!='started'
                 or camera.mode!=1 or camera.phase=='closed'
                 or self.transfer is not None or self.metadata is not None or self.arguments
-                or self.reply is not None or self.event is not None or self.pending
+                or self.reply is not None or self.event is not None or self.pending and not pending_preview
                 or self.response_code is not None or self.irq_asserted or self.reset_low
                 or camera.read_cursor is not None or camera.read_limit is not None
                 or camera.chunk_read_bytes or camera.pending_ack
                 or camera.cancel_mask is not None or camera.response_words
-                or camera.frame_kind is not None and camera.frame_offset!=camera.frame_size):
-            self._fail('camera shadow3F03 reset requires original idle mode1 zero store')
+                or camera.frame_kind is not None and camera.frame_offset!=camera.frame_size and not pending_preview):
+            self._fail('camera shadow3F03 reset requires original mode1 zero store without active read')
 
     @staticmethod
     def _event_words(code,words,*,sound=False):

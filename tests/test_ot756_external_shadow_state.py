@@ -101,14 +101,15 @@ def test_old_legal_3f03_read_selection_preserves_raw_mode_and_entire_archive(
 
 
 def idle_camera_phase(m,phase):
-    """Controlled original fragments, preserving the actual consumed frame."""
+    """Controlled original fragments, preserving the actual frame boundary."""
     if phase=='ready':return m
     wire_request(m,0x20,[1,1,0,0])
     consume_camera_reply(m,0x20,0x03B2691C,0x03B26948)
     if phase=='configured':return m
-    assert phase=='captured-drained'
     wire_request(m,0x22,[])
     consume_camera_reply(m,0x22,0x03B26D00,0x03B26D2C)
+    if phase=='preview-pending':return m
+    assert phase=='captured-drained'
     preview_metadata(m)
     drain_native(m)
     wire_request(m,0x25,[])
@@ -126,7 +127,7 @@ def idle_camera_phase(m,phase):
 
 
 @pytest.mark.parametrize('version',('v1','v2','current'))
-@pytest.mark.parametrize('phase',('ready','configured','captured-drained'))
+@pytest.mark.parametrize('phase',('ready','configured','captured-drained','preview-pending'))
 def test_zero_shadow_before_and_after_archive_keeps_complete_native_lifetime(
         camera_machine,tmp_path,version,phase):
     m=shadow_boundary(idle_camera_phase(camera_machine,phase))
