@@ -154,6 +154,10 @@ adds a working-row race case; its five affected/race checks pass in
 `image-widget-captured-context-20261029-005.xml`. These reports remain under
 `artifacts/shared/ot756-port/`; overlapping selections are not added together.
 
+The consolidated final helper sweep on the integrated tree passes all28
+checks with0 failures and0 skips. Its report is
+`artifacts/devices/alcatel-ot756/image-widget-helper-final-20261029-006.xml`.
+
 ## State compatibility checks
 
 The layout rule has no serialized runtime object or mutable session. Its

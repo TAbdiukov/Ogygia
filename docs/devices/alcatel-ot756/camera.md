@@ -8,9 +8,18 @@ followed by2,000 ordinary epochs without a trap and an exact save/load audit.
 The captured/reviewed frame is deterministic black. Viewfinder composition
 remains limited: even the settled reopened LCD retains the prior Photo/Video
 list although native camera RAM is fully black and consumed. Short physical
-Deny takes a different route to Home, whose later NULL-parent redraw corrupts
-low vectors in a no-input control. That separate Home defect remains open.
+Deny takes a different route to Home. The later
+[shared NULL-image layout policy](shared-image-widget-layout.md) prevents the
+reproduced low-vector corruption and passes bounded native Home/Menu/Back
+controls; the absent wallpaper and native stop/ownership timeout retain their
+documented limits. The original unguarded failure remains preserved below.
 The accepted saved-state chain, precise controls and historical stops follow.
+
+The separate [Video preview lifecycle](video-camera.md) passes ordinary C exit
+to Photo/Video, physical reopen, full black-preview consumption,2,000 settled
+epochs and exact archive replacement on its frozen v1 source. That result
+establishes preview behavior; recording and saved-clip evidence have a separate
+scope.
 
 The camera is an explicit virtual policy,
 `ot756-virtual-camera-static-rgb565-black-jpeg-v1`. It has no host-camera input.
