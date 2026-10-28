@@ -239,3 +239,33 @@ Logs and the source/module fingerprint record are under
 over the open run or original phone data. Native continuation and final
 metadata evidence retain their separate source scopes. Full regression stays
 deferred and native MIDI investigation stays cancelled.
+
+## Current Photo and Video lifecycle closure, 29 October
+
+The current virtual camera policy supplies deterministic blank input to both
+native applications. [Photo038/039](camera.md) initializes from the clean saved
+Menu, captures its246-byte black JPEG through the native file API, renders and
+cleans up its native JPEG sessions, confirms discard, exits to the real
+Photo/Video parent and physically reopens Camera121. AtQ57518/T622968 its new
+preview has settled for2,000 epochs, with visible native black Camera UI and
+no Trap. The zero-work replacement compares full CPU, adapter, identity, graph,
+memory descriptors, clocks and all52 blob byte strings exactly.
+
+[Video014/017/019](video-camera.md) records six native H.263 frames with positive
+native duration, physically stops into retained-clip review136, displays the
+original loss question, confirms discard, exits to Photo/Video and physically
+reopens Video131. It settles for2,000 further epochs atQ65633/T655428. Its
+zero-work replacement preserves CPU, adapter, identity, graph, memory, clocks
+and all52 blobs. The earlier015/015b/016 normal Video exit/reopen also has its
+own final-policy proof and exact51-blob replacement. Album-save durability and
+general playback remain separate from these temporary-capture/discard routes.
+
+The final native reports remain under ignored
+`camera-draft-20261026/photo-v2-native-039-20261029/report.json`, SHA-256
+`9af996fe8af716e6a8fb3a7a83fa4bb69e8a83559d70faf3a15f2db16a3ccfb7`, and
+`camera-draft-20261026/video-native-019-20261029/report.json`, SHA-256
+`9d98e671207012072e3c3c478d3ae07292349414d8558bf573b2dc4e04aa60c6`.
+The linked device evidence preserves source/profile identities, native controls,
+intermediate checkpoints and earlier host-observer failures without resuming
+failed terminals. These are native saved continuations, not an uninterrupted
+cold run or full regression. Native MIDI investigation remains cancelled.

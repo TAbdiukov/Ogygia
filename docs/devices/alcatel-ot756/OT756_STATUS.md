@@ -20,11 +20,16 @@ separates cold reset to visible Home, saved Home to Menu, and Menu to normal shu
 through actual physical End contact handling. Fresh009 has 4,473 safe Home
 observer samples, below its full stability criterion. This is staged evidence,
 not an uninterrupted final-tree cold cycle. The [28 October closure](validation-2026-10-28.md)
-records native Camera initialization, black-JPEG capture/rendering, normal Back
-exit to Photo/Video and physical reopen with 2,000 settled epochs and an exact
-archive replacement. The normal route confirms loss of its temporary test shot;
-album-save durability remains separate. Reopened-viewfinder LCD composition
-retains its documented limit. The [shared image-widget guard](shared-image-widget-layout.md)
+records the scoped camera follow-up. Current virtual policy v2 feeds native
+[Photo](camera.md) with RGB565 zero previews and black JPEGs, and native
+[Video](video-camera.md) with neutral YUV420 input. Photo captures, renders and
+cleans up its native JPEG objects. Video's original encoder produces six frames
+with positive duration and reaches retained-clip review after physical Stop.
+Physical discard/Back routes return to Photo/Video and reopen; fresh blank
+previews settle for 2,000 epochs with exact archive replacement. These tests
+discard temporary captures; album durability and general playback remain
+separate. Historical v1 LCD composition limits retain their recorded scope.
+The [shared image-widget guard](shared-image-widget-layout.md)
 prevents the preserved null-descriptor vector corruption for any qualifying
 widget caller. The exact failing source completes settled Home/Menu/Back with
 unchanged vectors and exact archive replacement. Native image absence still

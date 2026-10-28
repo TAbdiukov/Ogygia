@@ -26,12 +26,16 @@ peripherals are listed below; audio and serial services remain model-specific.
 | [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [virtual battery](docs/devices/alcatel-ot756/battery.md) and [synthetic identity](docs/devices/alcatel-ot756/equipment-identity.md), [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs, [best-effort MIDI/WAVE sound and track switching](docs/devices/alcatel-ot756/sound.md), and [physical power-key shutdown retaining the window](docs/devices/alcatel-ot756/runtime-errors-and-power.md) | Multiple seconds per frame; virtual board/HLE policies and approximate voices; sound-menu/Java-player routing and clean game exit remain unverified; no live MP3/AMR decoding or confirmed MP4 playback; no cellular or optical IrDA service |
 
 OT-756 also has [native Infrared activation, disable and re-enable controls](docs/devices/alcatel-ot756/infrared.md).
-Recorded runs of its [virtual blank camera](docs/devices/alcatel-ot756/camera.md)
-complete native initialization, black-JPEG capture/rendering, ordinary Back
-exit to Photo/Video and physical reopen. The camera uses reusable blank data
-and no host camera. Reopened-viewfinder LCD composition retains its documented
-limit. A shared image-widget guard handles missing descriptors through the native
-no-image path; the preserved Home failure now completes Home/Menu/Back safely.
+Recorded native continuations of its [Photo camera](docs/devices/alcatel-ot756/camera.md)
+and [Video camera](docs/devices/alcatel-ot756/video-camera.md) initialize,
+capture deterministic blank input, exit to Photo/Video and reopen. Photo
+renders its black JPEG and releases native JPEG allocations; Video uses its original
+encoder and reaches retained-clip review. Reopened previews settle for 2,000
+epochs with exact archive checks. The tested routes discard their temporary
+captures; album durability and general playback remain separate scopes. Reused
+blank data needs no host camera. A shared image-widget guard handles missing
+descriptors through the native no-image path; the preserved Home failure now
+completes Home/Menu/Back safely.
 See the [layout evidence](docs/devices/alcatel-ot756/shared-image-widget-layout.md)
 for the absent-image placeholder and unresolved native release timeout. OT-756 traps also appear
 immediately on console stderr, alongside their persistent window notice.

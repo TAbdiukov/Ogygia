@@ -31,10 +31,13 @@ three separate stages: cold reset to visible Home, saved Home to Menu, and
 Menu to normal shutdown through actual physical End contact handling. Fresh009
 records 4,473 safe Home observer samples, below its full stability criterion.
 The stages do not claim an uninterrupted final-tree reset-to-off run. The
-[28 October closure and follow-up](validation-2026-10-28.md) record native Camera
-initialization, JPEG capture/rendering, ordinary Back exit to Photo/Video and
-physical reopen with 2,000 settled epochs. Reopened-viewfinder LCD composition
-retains its documented limit. The [shared image-widget guard](shared-image-widget-layout.md)
+[28 October closure and follow-up](validation-2026-10-28.md) record native
+[Photo](camera.md) and [Video](video-camera.md) initialization, blank capture,
+ordinary Back exit to Photo/Video and physical reopen with 2,000 settled epochs
+and exact archive checks. Temporary captures are discarded by real native
+confirmation; album durability and general playback remain separate. Historical
+v1 LCD composition results retain their original scope.
+The [shared image-widget guard](shared-image-widget-layout.md)
 prevents the separate null-descriptor vector corruption and passes settled
 Home/Menu/Back from the preserved source; the native no-image placeholder and
 release timeout remain documented.
@@ -109,26 +112,28 @@ Java-player start routes remain separate acceptance requirements. The
 [sound-file inspection tool](sound-resource-boundaries.md) reconstructs logical
 files; earlier contiguous WAV carves crossed unrelated filesystem records.
 
-The [virtual blank camera](camera.md) implements the original processor's still
-preview, capture, stop/close and reopen wire protocol with RGB565 zero pixels
-and reusable black JPEGs. Saved native application stages initialize, save the
-JPEG, render all 128 black rows, clean up native JPEG allocations, exit and reopen.
-The verified exit route is **C in review → Select to confirm loss of the test
-shot → C from the resumed viewfinder**. This returns to Photo/Video; Select
-physically reopens Camera. The new preview is fully consumed and retained for
-2,000 further epochs with an exact archive replacement. This test discards its
-temporary shot; album-save durability is a separate scope. The captured photo
-renders black, while the reopened viewfinder LCD retains the prior menu despite
-its black native buffer. Short Deny/End (F11) reaches Home; the shared
-null-image guard now safely follows its original no-image redraw branch, with
-settled Home/Menu/Back coverage and a magenta absent-image placeholder. Native
-release timeouts remain separate. The current
-[Photo/Video stream policy](video-camera.md#virtual-stream-policy-v2) adds
-ACK-backed blank-frame delivery at a virtual3,280-raw-tick interval. Video
-uses its original128×96 planar YUV420 input, with zero luminance and neutral
-chroma. One unconsumed frame blocks another; scalar reads reuse bounded
-storage and the model issues no LCD writes. No host camera is used. The dated
-application results above retain their recorded source and scope.
+The [virtual Photo camera](camera.md) initializes, captures a black JPEG,
+renders it through native display operations, releases its JPEG allocations,
+exits and reopens. The discard route is C in Camera review, wait for the
+native loss confirmation, Select to discard the temporary shot, then C from the
+resumed viewfinder to return to Photo/Video. Select reopens Camera. Repeated C
+contacts while the question is appearing can cancel and reopen it; wait for the
+actual dialog. The [Video camera](video-camera.md) records neutral blank YUV420 frames
+through its original H.263 encoder; physical left soft key starts and stops
+recording. A positive-duration recording reaches the native retained-clip review.
+Its ordinary C/discard route and physical exit/reopen are checked separately
+from album-save durability or general playback. Reopened previews settle for
+2,000 epochs with exact archive checks.
+
+The processor policy supplies RGB565 zero previews, immutable black JPEGs and
+128×96 planar YUV420 recording input (Y=0, Cb=Cr=128). After the native complete
+read/ACK/0505 handshake, one future deadline 3,280 raw ticks later permits the next blank frame. One unconsumed frame blocks another. Scalar reads reuse bounded storage;
+the model issues no LCD writes and uses no host camera. This is virtual timing,
+not sensor calibration. Historical v1 stale-LCD results are retained in the
+camera evidence. Short Deny/End (F11) follows a separate Home route; its
+[shared absent-image guard](shared-image-widget-layout.md) prevents the preserved
+vector corruption. Native no-image placeholder and release timeout remain
+separate documented limits.
 
 The native initializer also updates two persistent [factory policy slots](factory-policy-slots.md).
 Their bounded 32-KiB program/erase units are separate from the 54-sector user
