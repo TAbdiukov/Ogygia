@@ -95,3 +95,43 @@ The ignored probe report
 `86b9f3d441f49dd32ca4332fd42b5c70e93f453db0e34d9d70a1fe95a5df7276`.
 Its saved Home flash state is also unsuitable for claiming an untouched
 original image.
+
+## Native UART read acceptance
+
+Run `015` uses the matching identity/reset inputs with **writable** NOR and
+retains every native write. It keeps the normal 2000-instruction/four-tick
+invocation policy. Register-only diagnostic hooks establish that command worker
+`100C` initializes successfully, publishes healthy status zero, and receives
+its native semaphore release. Its priority is 48; UART task `1005` has priority
+21. Higher-priority startup work continues before `100C` returns from its wait.
+There is no observed extra command-envelope or authentication requirement.
+
+The UART client negotiates selector `1E`/115200 with a 60-second quiet interval
+before ACK, then sends one command-3 read of 128 bytes at `02800000`. Native
+framing accepts and ACKs it. The client's 600-second response deadline expires
+before startup work finishes; it fails closed without retransmitting or
+resetting the request. Later native execution reaches `B471EA`, `B46D18`, the
+copy wrapper, response enqueue and UART transmit. A separate TCP receiver sends
+zero bytes and captures two identical, valid sequence-`02` retransmissions of
+that pending response. Each has native command/status/length validation and a
+128-byte data span.
+
+The acquired block's SHA-256 is
+`e9175db65a9789096ca9cb5524d3abc2107df03e3c9ba3af1aca628f9c5d3bd2`.
+A separate post-acquisition byte comparison finds **zero differences** from
+original file offsets `0..127`. The 292-byte raw wire capture has SHA-256
+`1d4dd446b501f251deff12b107dc8736ba6b032ae1cfd50f1efffff0a7bc50ca`.
+These are two retransmissions of **one independent native read**. They do not
+satisfy independent repeated-read acquisition, complete-image capture or
+whole-image equality. Writable run `015` has completed 24,539 native programs
+across seven sectors when deliberately stopped; its whole ARRAY must not be
+assumed identical to the reference.
+
+The ignored evidence is under
+`artifacts/devices/alcatel-ot756/uart-cold-acquisition-20261029/passive-015/`:
+`validated-wire-evidence.json`, `wire-rx.bin`, `pending-copy-0000.bin`, and
+`partial-original-comparison.json`. The last report has SHA-256
+`3e4b2d1e5be3b96b345b40f7ca58ddcaae535654b6651e1f5641f624ac331c24`.
+The original file is supplied only to that separate comparison, never to the
+UART receiver. No bytes are repaired, masked or obtained from emulator memory
+APIs.
