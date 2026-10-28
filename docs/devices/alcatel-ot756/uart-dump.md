@@ -161,3 +161,17 @@ the two controlled original-firmware checks. A closed TCP-port CLI smoke exits
 1 with a concise acquisition error and creates no output directory. These are
 the validation results for the client change; full regression and a complete
 native UART firmware acquisition were not run for this checkpoint.
+
+A separate bounded saved-route probe on 2026-10-29 starts at native Home
+(GUI identifier 28), enters `###000#` through public keypad contacts and presses
+Call. All eight press/release pairs reach the original input router; original
+`D055FE` runs twice. After 2000 further ordinary opportunities, GUI identifier
+93 is active, both UARTs remain unopened with no framing, and neither the
+engineering menu nor diagnostic initializer observer fires. This establishes
+an unsuccessful activation attempt, not a UART dump or general impossibility.
+The ignored report is
+`artifacts/shared/ot756-uart-dump-native-20261029/report.json`, SHA-256
+`4a189f7321ef1e3e65f3663910f661b966048188ffd1d2fd34a517143d1314e0`.
+Its matching archive/profile, firmware identity, physical input witnesses and
+passive observations are recorded there. No guest RAM, CPU, native function
+call or NV permission gate was injected for this probe.
