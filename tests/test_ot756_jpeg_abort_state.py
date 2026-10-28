@@ -8,7 +8,7 @@ import pytest
 from ot756 import state
 from ot756.profile import OT756Profile
 from phoneemu.savestates import _json,load_state,save_state
-from ot756_jpeg_state_helpers import before_jpeg_abort_variants
+from ot756_jpeg_state_helpers import before_jpeg_abort_variants,before_image_widget_variants
 from test_ot756_external_link_state import capture,write_fixture,protected
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
@@ -28,7 +28,7 @@ def test_v2_appends_exact_complete_v1_core_after_the_unchanged_catalog(external,
         virtual_frame_timebase='counter32768'if corrected else'legacy1024',
         virtual_epoch_policy='instruction-budget'if corrected else'legacy-yields')
     machine=SimpleNamespace(profile=profile)
-    current=state.configuration(machine);variants=state.configuration_variants(machine)
+    current=state.configuration(machine);variants=before_image_widget_variants(machine)
     assert current['jpeg_library_policy']==state._JPEG_ABORT_POLICY
     assert variants[:-1]==before_jpeg_abort_variants(machine)
     assert variants[-1]==state._before_jpeg_abort_configuration(current)

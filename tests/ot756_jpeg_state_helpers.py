@@ -1,10 +1,21 @@
 """Project only a wholly dormant JPEG adapter into exact older fixtures."""
 
 
-def before_jpeg_abort_variants(machine):
+def before_image_widget_variants(machine):
     from ot756 import state
     variants=state.configuration_variants(machine)
     current=state.configuration(machine)
+    layout_previous=state._before_image_widget_layout_configuration(current)
+    if layout_previous!=current:
+        assert variants[-1]==layout_previous
+        return variants[:-1]
+    return variants
+
+
+def before_jpeg_abort_variants(machine):
+    from ot756 import state
+    variants=before_image_widget_variants(machine)
+    current=state._before_image_widget_layout_configuration(state.configuration(machine))
     previous=state._before_jpeg_abort_configuration(current)
     if previous==current:return variants
     assert variants[-1]==previous

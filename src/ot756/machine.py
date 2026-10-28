@@ -20,7 +20,7 @@ from .rom_jpeg import JpegLibrary
 from .nor_byte_tail import NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
-from . import debug_channel, card_channel_pulse, ui_leaf_type
+from . import debug_channel, card_channel_pulse, ui_leaf_type, image_widget
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -229,6 +229,12 @@ class OT756Machine(CoreMachine):
                 self.pending = ('nor_property', prepared)
                 uc.emu_stop()
                 return
+        if address == image_widget.SITE:
+            prepared = image_widget.prepare(self, address, width)
+            if prepared is not None:
+                self.pending = ('image_widget_layout', prepared)
+                uc.emu_stop()
+                return
         if self.jpeg_library.recognizes(address):
             prepared = self.jpeg_library.prepare(address, width)
             if prepared is not None:
@@ -423,6 +429,8 @@ class OT756Machine(CoreMachine):
             self.gif_library.apply(value)
         elif kind == 'rom_jpeg':
             self.jpeg_library.apply(value)
+        elif kind == 'image_widget_layout':
+            image_widget.apply(self, value)
         elif kind == 'debug_channel':
             debug_channel.apply(self, value)
         elif kind == 'nor_byte_tail':
@@ -526,6 +534,7 @@ class OT756Machine(CoreMachine):
                     error_log_timestamp=self.board.error_log_timestamp.summary(),
                     property_word=self.board.property_word.summary(),
                     ui_leaf_type=ui_leaf_type.summary(),
+                    image_widget_layout=image_widget.summary(),
                     deadline_timer=self.board.deadline_timer.summary(),
                     queued_timer=self.board.queued_timer.summary(),
                     source0_timer=self.board.source0_timer.summary(),

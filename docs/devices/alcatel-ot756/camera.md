@@ -595,9 +595,9 @@ healthy parent remain preserved.
 
 Trial022 normally loads that healthy parent and observes the first actual
 vector writes before their effects. Original03E58900 stores71276FC2 to18;
-03E58914 stores72C6F04A to1C. At both stores R1 is the widget's NULL parent.
-The centering helper03E588D8 reads dimensions at parent+40/+44, thereby reading
-original low ARM words instead of a parent rectangle and calculating those
+03E58914 stores72C6F04A to1C. At both stores R1 is the widget's NULL local
+image descriptor. The centering helper03E588D8 reads dimensions at
+descriptor+0x40/+0x44, thereby reading original low ARM words and calculating those
 replacement values. The later free-counter guard stops at0001712C after the
 vector change; that resource traversal is not the writer. Its full report
 SHA-256 is
@@ -606,7 +606,7 @@ SHA-256 is
 The separate023 no-input control reaches the same writer at Q99975 and stops
 at Q99976/T399904, PC03B63A70, after478 epochs/616,213 completed instructions
 from the healthy parent. It sends no contact. Thus Select is not the cause:
-the natural post-exit Home redraw already reaches the NULL-parent path. Full
+the natural post-exit Home redraw already reaches the NULL-descriptor path. Full
 CPU, pre-effect writer registers, recent instructions, clocks, unchanged frozen
 runtime and ordinary RAM dumps are retained; neither failed CPU is saved or
 resumed. The surviving shared image-service handle at032D30E0 and its native
@@ -621,6 +621,13 @@ the same03160B78 singleton already in the pre-camera012 menu checkpoints.
 This preserves the distinct shared-image/Home lifecycle boundary without
 assigning its origin to JPEG decoding. The normal return-to-parent route below
 avoids entering that defective Home redraw and requires no model change.
+
+The later [shared image-widget audit](shared-image-widget-layout.md) identifies
+the local descriptor/global singleton distinction, records native cleanup that
+both succeeds and times out before Camera, and documents the caller-independent
+NULL-image layout safety policy. It does not clear the surviving singleton or
+claim that native stop/ownership failures are repaired. The failures above
+describe the original022–024 runtime before that layout policy.
 
 These ignored directories share the existing investigation root:
 `camera-jpeg-review-exit-reopen-native-019/` through `-023/`. Native MIDI work

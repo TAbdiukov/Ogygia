@@ -59,6 +59,7 @@ def configuration(machine):
     from .rom_library import POLICY as ROM_LIBRARY_POLICY
     from .rom_gif import POLICY as GIF_LIBRARY_POLICY
     from .rom_jpeg import POLICY as JPEG_LIBRARY_POLICY
+    from .image_widget import POLICY as IMAGE_WIDGET_LAYOUT_POLICY
     from .nor_byte_tail import POLICY as NOR_BYTE_TAIL_POLICY
     from .nor_property import POLICY as NOR_PROPERTY_POLICY
     from .serial_fifo import POLICY as SERIAL_POLICY
@@ -103,6 +104,7 @@ def configuration(machine):
                 timer_policy=TIMER_POLICY, bank2_timer_policy=BANK2_POLICY,
                 flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
                 gif_library_policy=GIF_LIBRARY_POLICY, jpeg_library_policy=JPEG_LIBRARY_POLICY,
+                image_widget_layout_policy=IMAGE_WIDGET_LAYOUT_POLICY,
                 nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
                 nor_property_policy=NOR_PROPERTY_POLICY,
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
@@ -186,7 +188,7 @@ def before_save(machine):
         raise ValueError('Release OT756 host keys before saving state')
     if getattr(machine.profile, 'virtual_external_port', False):
         machine.board.external_link.validate_state()
-    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel', 'rom_gif', 'rom_jpeg'):
+    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel', 'rom_gif', 'rom_jpeg', 'image_widget_layout'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
 
 
@@ -216,9 +218,15 @@ _JPEG_PREVIOUS_POLICY='ot756-jpeg-blank-catalog-library-v1'
 _JPEG_ABORT_POLICY='ot756-jpeg-blank-catalog-library-v2'
 
 
+def _before_image_widget_layout_configuration(config):
+    """The shared layout assist has no saved fields or resource adoption."""
+    result=dict(config);result.pop('image_widget_layout_policy',None)
+    return result
+
+
 def _before_jpeg_abort_configuration(config):
     """Keep the complete v1 JPEG identity and its unchanged raw session shape."""
-    result=dict(config)
+    result=_before_image_widget_layout_configuration(config)
     if result.get('jpeg_library_policy')==_JPEG_ABORT_POLICY:
         result['jpeg_library_policy']=_JPEG_PREVIOUS_POLICY
     return result
@@ -226,7 +234,7 @@ def _before_jpeg_abort_configuration(config):
 
 def _before_jpeg_configuration(config):
     """The complete preceding core has no JPEG adapter or active sessions."""
-    result=dict(config)
+    result=_before_image_widget_layout_configuration(config)
     result.pop('jpeg_library_policy',None)
     return result
 
@@ -1567,6 +1575,11 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    nodes=manifest['graph']['nodes']
+    root=nodes[manifest['graph']['root']['ref']]['attrs']
+    pending=_battery_graph_value(nodes,root.get('pending'))
+    if type(pending)in(tuple,list)and pending and pending[0]=='image_widget_layout':
+        raise ValueError('OT756 archive contains unfinished host image-widget work')
     _jpeg_saved_schema(machine,manifest,old='jpeg_library_policy'not in matched,
         legacy_v1=matched.get('jpeg_library_policy')==_JPEG_PREVIOUS_POLICY)
     _board_request_saved_schema(manifest,
@@ -1740,6 +1753,12 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
     current=configuration(machine)
+    previous=_before_image_widget_layout_configuration(current)
+    retained=_before_image_widget_layout_variants(machine,previous)
+    return (*retained,previous)if previous!=current else retained
+
+
+def _before_image_widget_layout_variants(machine,current):
     previous=_before_jpeg_abort_configuration(current)
     retained=_before_jpeg_abort_variants(machine,previous)
     return (*retained,previous)if previous!=current else retained
@@ -3333,6 +3352,8 @@ def after_load(machine):
         raise ValueError('OT756 archive contains unfinished host GIF work')
     if machine.pending and machine.pending[0]=='rom_jpeg':
         raise ValueError('OT756 archive contains unfinished host JPEG work')
+    if machine.pending and machine.pending[0]=='image_widget_layout':
+        raise ValueError('OT756 archive contains unfinished host image-widget work')
     if machine.pending and machine.pending[0] == 'debug_channel':
         raise ValueError('OT756 archive contains unfinished host debug-channel work')
     if (type(machine.milestones) is not dict or set(machine.milestones) - set(MILESTONES)
