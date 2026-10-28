@@ -78,8 +78,8 @@ class OT756Profile:
             raise ValueError('OT756 virtual_revision_id must be null, 0x1043 or 0x20C3')
         if type(self.hold_startup_contact) is not bool:
             raise ValueError('OT756 hold_startup_contact must be boolean')
-        if type(self.startup_latch) is not int or self.startup_latch not in (0, 0x10):
-            raise ValueError('OT756 startup_latch virtual policy must be 0 or 0x10')
+        if type(self.startup_latch) is not int or self.startup_latch not in (0, 8, 0x10):
+            raise ValueError('OT756 startup_latch virtual policy must be 0, 8 (RTC alarm) or 0x10')
         if self.virtual_boot_accessory is not None and (
                 type(self.virtual_boot_accessory) is not str
                 or self.virtual_boot_accessory not in ('diagnostic-uart0', 'diagnostic-uart1')):

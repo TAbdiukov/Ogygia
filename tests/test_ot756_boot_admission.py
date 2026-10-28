@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from ot756.machine import OT756Machine
+from ot756.profile import OT756Profile, load_profile
 from phoneemu.errors import Trap
 
 
@@ -32,7 +33,7 @@ def observer():
         contacts.remove(22)
     machine = SimpleNamespace(
         firmware=SimpleNamespace(data=image),
-        profile=SimpleNamespace(virtual_boot_accessory='diagnostic-uart0'),
+        profile=SimpleNamespace(virtual_boot_accessory='diagnostic-uart0', startup_latch=0),
         cpu=SimpleNamespace(cpsr=0x60000033, reg=lambda index: registers[index]),
         memory=SimpleNamespace(descriptors=(SimpleNamespace(base=0x1000, size=0x5F000, permissions='rwx'),)),
         board=SimpleNamespace(keypad=SimpleNamespace(set_contact=contact)),
@@ -49,14 +50,53 @@ def observer():
 
 
 @pytest.mark.parametrize('accessory', ('diagnostic-uart0', 'diagnostic-uart1'))
-def test_source1000_observation_marks_without_guest_or_contact_changes(observer, accessory):
+@pytest.mark.parametrize('rtc', (False, True))
+def test_boot_source_observation_marks_without_guest_or_contact_changes(observer, accessory, rtc):
     h = observer
     h.m.profile.virtual_boot_accessory = accessory
+    if rtc:
+        h.m.profile.startup_latch = 8
+        h.registers[4] = 0x1008
+        h.data[0x03167FE8, 2] = b'\x08\x10'
+        h.data[0x031680BE, 2] = b'\x18\0'
     before = deepcopy(h.registers), deepcopy(h.data), h.m.cpu.cpsr, list(h.contacts), h.m.startup_contact_phase
     OT756Machine._observe_startup_admission(h.m, 2)
     assert (h.registers, h.data, h.m.cpu.cpsr, h.contacts, h.m.startup_contact_phase) == before
     assert h.m.pending is None and h.m.milestones == {'STARTUP_ADMISSION': True}
     assert [event[0] for event in h.events] == ['mark']
+
+
+@pytest.mark.parametrize('change', ('latch', 'source', 'source-cell', 'accepted'))
+def test_alarm_source_requires_exact_native_publication_and_configured_input(observer, change):
+    h = observer
+    h.m.profile.startup_latch = 8
+    h.registers[4] = 0x1008
+    h.data[0x03167FE8, 2] = b'\x08\x10'
+    h.data[0x031680BE, 2] = b'\x18\0'
+    if change == 'latch': h.m.profile.startup_latch = 0
+    elif change == 'source': h.registers[4] = 0x1000
+    elif change == 'source-cell': h.data[0x03167FE8, 2] = b'\0\x10'
+    elif change == 'accepted': h.data[0x031680BE, 2] = b'\x08\0'
+    before = deepcopy(h.data), deepcopy(h.registers), list(h.contacts)
+    with pytest.raises(Trap, match='boot-accessory startup-admission'):
+        OT756Machine._observe_startup_admission(h.m, 2)
+    assert (h.data, h.registers, h.contacts) == before
+    assert not h.events and not h.m.milestones
+
+
+def test_explicit_alarm_input_roundtrips_without_changing_profile_defaults(tmp_path):
+    import json
+    profile = OT756Profile(startup_latch=8, virtual_boot_accessory='diagnostic-uart0')
+    path = tmp_path / 'alarm.json'
+    path.write_text(json.dumps(profile.snapshot()), encoding='utf-8')
+    assert load_profile(path) == profile
+    assert OT756Profile().startup_latch == 0
+
+
+@pytest.mark.parametrize('latch', (True, False, '8', 1, 4, 0x18, 0x1008))
+def test_other_cold_latch_inputs_remain_unsupported(latch):
+    with pytest.raises(ValueError, match='startup_latch'):
+        OT756Profile(startup_latch=latch)
 
 
 @pytest.mark.parametrize('change', ('mode', 'width', 'predecessor', 'source', 'owner', 'lr',

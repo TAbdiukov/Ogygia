@@ -266,7 +266,8 @@ class OT756Machine(CoreMachine):
 
         The contact path retains its original store witness and host contact
         release. A virtual boot cable uses original source-1000 acceptance,
-        the original branch predecessor and the actual caller's saved frame.
+        optionally with the RTC alarm source, the original branch predecessor
+        and the actual caller's saved frame.
         Neither path creates an accepted flag or advances guest execution.
         """
         accepted = int.from_bytes(self.read(0x031680BE, 2), 'little')
@@ -282,23 +283,25 @@ class OT756Machine(CoreMachine):
                 self.trace('key', 'startup_contact_released', logical_key=0x17,
                            sense=4, drive=2, evidence='original STRH published accepted mask 1')
             evidence = 'native contact checks and accepted-mask store'
-        elif (accepted == 8
+        elif (accepted in (8, 0x18)
                 and getattr(self.profile, 'virtual_boot_accessory', None)
                 in ('diagnostic-uart0', 'diagnostic-uart1')):
             expected = self.firmware.data[0xB48EB4:0xB48F68]
+            source = 0x1008 if accepted == 0x18 else 0x1000
             sp = self.cpu.reg(13)
             if (self.cpu.cpsr & 0x3F != 0x33 or width != 2
                     or self.last_instruction != (0x03B48F42, 2)
-                    or self.cpu.reg(4) != 0x1000 or self.cpu.reg(5) != 0x031680BC
+                    or self.cpu.reg(4) != source or self.cpu.reg(5) != 0x031680BC
+                    or accepted == 0x18 and getattr(self.profile, 'startup_latch', None) != 8
                     or self.cpu.reg(14) != 0x03B48EBB or sp & 3
                     or not any(region.base <= sp and sp + 24 <= region.base + region.size
                                and 'r' in region.permissions and 'w' in region.permissions
                                for region in self.memory.descriptors)
                     or self.read(sp + 20, 4) != (0x03B489ED).to_bytes(4, 'little')
-                    or self.read(0x03167FE8, 2) != b'\0\x10'
+                    or self.read(0x03167FE8, 2) != source.to_bytes(2, 'little')
                     or self.read(0x03B48EB4, len(expected)) != expected):
                 raise Trap('OT756 native boot-accessory startup-admission boundary guard failed')
-            evidence = 'native source-1000 accepted-mask-8 store and branch'
+            evidence = f'native source-{source:04X} accepted-mask-{accepted:X} store and branch'
         else:
             return False
         self.mark('STARTUP_ADMISSION', evidence=evidence, **self.context())

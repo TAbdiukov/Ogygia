@@ -42,6 +42,23 @@ The client still needs a real native diagnostic handshake and validated reads.
 An asserted virtual strap is not evidence that the complete boot/service route
 has run. See [UART acquisition](uart-dump.md) for protocol and integrity details.
 
+An explicit `startup_latch: 8` supplies the original RTC/alarm wake source,
+optionally combined with either cable. With the cable the hardware latch reads
+`1008`; firmware itself publishes accepted mask `18`. The unchanged capability
+field `1502` (decimal 5378), byte `87` at `02FFDCB1`, enables source 8 through its
+bit `02`. Original `B47818` preserves that source and calls `B5E50A`, whose only
+effect is the native store of alarm state 3 at `6026`. The same state is used
+by the original RTC compare-programming and fired-alarm routines; a physical
+power-on alarm latch's electrical implementation is not established.
+
+For this alarm route, original `B48F1E` adds accepted bit `10` after the cable's
+accepted bit 8. Original `B48830` tests accepted bit `10` and omits its early
+startup logo block. No host branch, PC, accepted word or LCD result changes.
+This is useful for exercising the native alarm cold start; it does not suppress
+the later unconditional `B3651E` filesystem/NOR initialization before accessory
+arbitration. All other startup latch values remain restricted to the retained
+0 and `10` inputs. The default and normal contact startup are unchanged.
+
 The 2026-10-29 focused board-input, retained clock-control and CLI-default
 selection passes **107 checks, zero failures/errors/skips**. These are input
 and configuration contracts, including read-width rejection, absence of guest
@@ -62,7 +79,20 @@ ordinary writable memory with the saved `B489ED` return and current leaf return
 or RAM nor releases a host contact on this path. The LCD startup-frame observer
 and its existing prerequisite checks remain in place.
 
+The combined alarm/cable observer additionally accepts exactly source `1008`
+and accepted mask `18` with explicit profile latch 8. The original helper byte
+span includes both stores at `B48F10` and `B48F1E`; the final predecessor remains
+`B48F42`, and the same native caller frame and return witnesses are required.
+The observer records admission only. It does not claim a skipped logo as an LCD
+startup frame.
+
 The focused passive-admission and boot-input selection passes **39 checks with
 zero failures/errors/skips**. Declared mock witnesses test rejection and
 observer side effects; no live firmware frame is injected. A complete original
 cold run must separately establish the actual path and UART service result.
+
+The alarm extension's focused admission, cable-input and CLI-profile selection
+passes **82 checks, zero failures/errors/skips**. It covers both cable choices,
+the combined input, unchanged defaults and rejection of mismatched native
+source/publication witnesses. These declared inputs and mock witnesses are
+separate from an actual cold-run acceptance.

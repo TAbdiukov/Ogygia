@@ -27,7 +27,7 @@ def test_unknown_or_mistyped_boot_cables_reject(value):
 
 
 @pytest.mark.parametrize('accessory,selector', (('diagnostic-uart0', 0x10), ('diagnostic-uart1', 0x18)))
-@pytest.mark.parametrize('latch', (0, 0x10))
+@pytest.mark.parametrize('latch', (0, 8, 0x10))
 def test_external_levels_do_not_create_driver_clock_irq_or_stored_state(clock_board, accessory, selector, latch):
     board = clock_board
     machine = board.machine
