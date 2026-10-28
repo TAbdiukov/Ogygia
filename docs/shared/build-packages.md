@@ -1,5 +1,8 @@
 # Building without removing user files
 
+The [28 October rebuild record](package-rebuild-2026-10-28.md) covers the current
+Debug/Release scalar-lookup packages and their packaged runtime checks.
+
 `scripts/build.ps1 debug` and `scripts/build.ps1 release` build each package in a
 new directory under `build/package-staging`. PyInstaller never receives the
 installed `dist/w5200emu-MODE` directory as its collection destination.

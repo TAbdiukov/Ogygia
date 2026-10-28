@@ -125,8 +125,10 @@ selection specifically exercises the Python lookup fallback in current code.
 
 Together with the 249 focused cases, this is 910 passing test executions
 (including the intentional older-helper repetition), no failures and no skips.
-There was no complete repository regression or packaged-executable build for
-this additive lookup change. Independent source review found no actionable
+The initial lookup validation did not include a complete repository regression
+or packaged-executable build. The subsequent
+[Debug/Release rebuild](../../shared/package-rebuild-2026-10-28.md) includes the
+new helper and separately records packaged checks. Independent source review found no actionable
 correctness issue in lookup/layout, capacity ordering or custom-accessor
 fallbacks. The rejected memory prototype's 79 checks remain historical
 experiment results and are excluded from these accepted-source totals.
