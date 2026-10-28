@@ -12,6 +12,7 @@ from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 from test_ot756_external_link_state import capture,write_fixture,protected
 from ot756_external_reset_state_helpers import before_external_reset_variants
+from ot756_jpeg_state_helpers import legacy_jpeg_projection
 
 ADDRESS=0x060028DC
 # Complete catalogs and current cores read from immutable runtime019 before
@@ -76,6 +77,7 @@ def test_request_latch_retains_full_cpu_graph_blobs_and_replacement(controlled_l
 
 
 def old_identity(m,manifest):
+    legacy_jpeg_projection(m,manifest)
     manifest['identity']['configuration_sha256']=sha256(_json(
         state._before_board_request_configuration(state.configuration(m)))).hexdigest()
 
@@ -117,6 +119,7 @@ def test_new_request_provenance_rejects_before_memory(controlled_library,tmp_pat
     items=configuration_items(manifest)
     if change.startswith('old-'):
         old_identity(m,manifest)
+        nodes=manifest['graph']['nodes']
     if change in ('old-zero','old-nonzero'):
         items.append([address,0 if change=='old-zero'else nonzero])
     elif change=='old-receipt':

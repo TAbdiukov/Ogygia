@@ -115,7 +115,7 @@ def test_foreign_or_unfinished_gif_schema_rejects_before_memory_and_adoption(con
     elif changed=='hidden-node':graph['nodes'].append(deepcopy(box))
     elif changed=='old-component-present':old_identity(m,manifest)
     elif changed=='old-hidden-node':
-        hidden=deepcopy(box);remove_pristine_gif(graph);graph['nodes'].append(hidden);old_identity(m,manifest)
+        hidden=deepcopy(box);remove_pristine_gif(graph);old_identity(m,manifest);graph['nodes'].append(hidden)
     elif changed=='foreign-policy':
         config=state.configuration(m);config['gif_library_policy']='foreign-GIF'
         manifest['identity']['configuration_sha256']=sha256(_json(config)).hexdigest()

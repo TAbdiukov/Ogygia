@@ -33,9 +33,11 @@ def project_power_graph(graph):
 
 
 def legacy_source0_power_projection(machine,manifest):
+    from ot756_jpeg_state_helpers import legacy_jpeg_projection
     # Only encoded fixture metadata changes. The real current source retains
     # its captured native byte and continues to validate under its own policy.
     project_power_graph(manifest['graph'])
+    legacy_jpeg_projection(machine,manifest)
 
 
 def legacy_power_expected(snapshot):

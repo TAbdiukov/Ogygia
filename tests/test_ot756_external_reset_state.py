@@ -14,6 +14,7 @@ from test_ot756_camera import camera_machine  # noqa:F401
 from test_ot756_external_link_state import capture,write_fixture,protected
 from ot756_external_reset_state_helpers import reset_boundary,finish_reset_boundary
 from ot756_external_shadow_state_helpers import before_external_shadow_variants
+from ot756_jpeg_state_helpers import legacy_jpeg_projection
 
 # Exact complete catalogs and cores from frozen023, before ExternalLink v2.
 EXPECTED={
@@ -57,12 +58,13 @@ def test_external_reset_keeps_exact_catalog_and_adds_only_available_previous_cor
     else:
         assert len(variants)==count
         assert sha256(_json(hashes)).hexdigest()==digest
-        assert sha256(_json(state.configuration(m))).hexdigest()==current
+        assert sha256(_json(state._before_jpeg_configuration(state.configuration(m)))).hexdigest()==current
         assert 'external_link_policy'not in state.configuration(m)
-        assert state._before_external_reset_configuration(state.configuration(m))==state.configuration(m)
+        assert state._before_external_reset_configuration(state.configuration(m))==state._before_jpeg_configuration(state.configuration(m))
 
 
 def previous_identity(m,manifest):
+    legacy_jpeg_projection(m,manifest)
     manifest['identity']['configuration_sha256']=sha256(_json(
         state._before_external_reset_configuration(state.configuration(m)))).hexdigest()
 
@@ -143,6 +145,7 @@ def test_declared_v1_completed_reset_remains_raw_closed_after_new_policy_load(li
         clone.board.external_link.observe_epoch()
         assert protected(clone)==clone_before
         saved,new_blobs=capture(clone,tmp_path/'resaved-current.ppst')
+        legacy_jpeg_projection(clone,saved)
         assert saved['cpu']==manifest['cpu']and saved['cpu_adapter']==manifest['cpu_adapter']
         assert saved['graph']==manifest['graph']and new_blobs==blobs
         assert protected(m)==source_before

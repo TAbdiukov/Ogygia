@@ -16,6 +16,7 @@ from .flash_execute import FlashExecute
 from .lcd import DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .rom_library import RomLibrary
 from .rom_gif import GifLibrary
+from .rom_jpeg import JpegLibrary
 from .nor_byte_tail import NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
@@ -86,6 +87,7 @@ class OT756Machine(CoreMachine):
         self.board.card_channel_transport.set_inserted(sim_inserted)
         self.rom_library = RomLibrary(self)
         self.gif_library = GifLibrary(self)
+        self.jpeg_library = JpegLibrary(self)
         self.nor_byte_tail = NorByteTail(self)
         self.nor_property = NorPropertyService(self)
         if self.profile.hold_startup_contact:
@@ -225,6 +227,12 @@ class OT756Machine(CoreMachine):
             prepared = self.nor_property.prepare(address, width)
             if prepared is not None:
                 self.pending = ('nor_property', prepared)
+                uc.emu_stop()
+                return
+        if self.jpeg_library.recognizes(address):
+            prepared = self.jpeg_library.prepare(address, width)
+            if prepared is not None:
+                self.pending = ('rom_jpeg', prepared)
                 uc.emu_stop()
                 return
         if self.gif_library.recognizes(address):
@@ -413,6 +421,8 @@ class OT756Machine(CoreMachine):
             self.rom_library.apply(value)
         elif kind == 'rom_gif':
             self.gif_library.apply(value)
+        elif kind == 'rom_jpeg':
+            self.jpeg_library.apply(value)
         elif kind == 'debug_channel':
             debug_channel.apply(self, value)
         elif kind == 'nor_byte_tail':
@@ -522,6 +532,7 @@ class OT756Machine(CoreMachine):
                     frame_power=self.board.frame_power.summary(),
                     rom_library=self.rom_library.summary(),
                     gif_library=self.gif_library.summary(),
+                    jpeg_library=self.jpeg_library.summary(),
                     debug_channel=dict(policy=debug_channel.POLICY, stateless=True,
                         scope='original output leaf and native BL provenance; virtual immediate drain; no RX'),
                     card_channel_pulse=dict(policy=card_channel_pulse.POLICY, stateless=True,

@@ -1,0 +1,34 @@
+"""Project only a wholly dormant JPEG adapter into exact older fixtures."""
+
+
+def before_jpeg_variants(machine):
+    from ot756 import state
+    variants=state.configuration_variants(machine)
+    previous=state._before_jpeg_configuration(state.configuration(machine))
+    assert variants[-1]==previous
+    assert all('jpeg_library_policy'not in c for c in variants)
+    return variants[:-1]
+
+
+def legacy_jpeg_projection(machine,manifest):
+    from ot756 import state
+    state._jpeg_live_state(machine,pristine=True)
+    graph=manifest['graph'];nodes=graph['nodes'];path=state._JPEG_PATH
+    root=next(n for n in nodes if n.get('cls')=='ot756.machine.OT756Machine')['attrs']
+    removed={i for i,n in enumerate(nodes)if n.get('cls')==state._JPEG_CLASS
+             or type(n.get('path'))is list and n['path'][:1]==path}
+    if 'jpeg_library'not in root:
+        assert not removed
+        return
+    state._jpeg_saved_schema(machine,manifest,old=False)
+    del root['jpeg_library']
+    mapping={old:new for new,old in enumerate(i for i in range(len(nodes))if i not in removed)}
+    graph['nodes']=[n for i,n in enumerate(nodes)if i not in removed]
+    def renumber(value):
+        if type(value)is dict:
+            if set(value)=={'ref'}:value['ref']=mapping[value['ref']]
+            else:
+                for child in value.values():renumber(child)
+        elif type(value)is list:
+            for child in value:renumber(child)
+    renumber(graph)

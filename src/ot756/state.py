@@ -6,7 +6,8 @@ from .machine import POLICY
 MODEL, VERSION = 'alcatel-ot756', 2
 CLASSES = ('ot756.machine.OT756Machine', 'ot756.flash.NorFlash', 'ot756.board.Board',
            'ot756.interrupts.InterruptController', 'ot756.timers.Timers',
-           'ot756.rom_library.RomLibrary', 'ot756.rom_gif.GifLibrary', 'ot756.serial_fifo.SerialFIFO',
+           'ot756.rom_library.RomLibrary', 'ot756.rom_gif.GifLibrary',
+           'ot756.rom_jpeg.JpegLibrary', 'ot756.serial_fifo.SerialFIFO',
            'ot756.serial_material_reply.SerialMaterialReply',
            'ot756.serial_query_reply.SerialQueryReply', 'ot756.serial_adc.SerialAdc',
            'ot756.uart.UartChannels', 'ot756.sound.SoundChip',
@@ -57,6 +58,7 @@ def configuration(machine):
     from .flash import POLICY as FLASH_POLICY
     from .rom_library import POLICY as ROM_LIBRARY_POLICY
     from .rom_gif import POLICY as GIF_LIBRARY_POLICY
+    from .rom_jpeg import POLICY as JPEG_LIBRARY_POLICY
     from .nor_byte_tail import POLICY as NOR_BYTE_TAIL_POLICY
     from .nor_property import POLICY as NOR_PROPERTY_POLICY
     from .serial_fifo import POLICY as SERIAL_POLICY
@@ -100,7 +102,8 @@ def configuration(machine):
                 coverage='reset-scatter-general-services-lcd-probe-v4', gate_policy=IRQ_POLICY,
                 timer_policy=TIMER_POLICY, bank2_timer_policy=BANK2_POLICY,
                 flash_policy=FLASH_POLICY, rom_library_policy=ROM_LIBRARY_POLICY,
-                gif_library_policy=GIF_LIBRARY_POLICY, nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
+                gif_library_policy=GIF_LIBRARY_POLICY, jpeg_library_policy=JPEG_LIBRARY_POLICY,
+                nor_byte_tail_policy=NOR_BYTE_TAIL_POLICY,
                 nor_property_policy=NOR_PROPERTY_POLICY,
                 serial_policy=SERIAL_POLICY, serial_rx_error_policy=SERIAL_RX_ERROR_POLICY, board_policy=BOARD_POLICY,
                 serial_material_policy=SERIAL_MATERIAL_POLICY,
@@ -165,6 +168,7 @@ def before_save(machine):
     if getattr(machine, '_legacy_window_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished address-field schema migration')
     _gif_live_state(machine)
+    _jpeg_live_state(machine)
     _battery_live_state(machine)
     if getattr(machine, '_legacy_battery_restore', False) is not False:
         raise ValueError('OT756 cannot save an unfinished battery policy adoption')
@@ -182,7 +186,7 @@ def before_save(machine):
         raise ValueError('Release OT756 host keys before saving state')
     if getattr(machine.profile, 'virtual_external_port', False):
         machine.board.external_link.validate_state()
-    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel', 'rom_gif'):
+    if machine.device_transaction is not None or machine.pending and machine.pending[0] in ('remap', 'rom_hle', 'nor_execute_retry', 'nor_byte_tail', 'nor_property', 'debug_channel', 'rom_gif', 'rom_jpeg'):
         raise ValueError('OT756 cannot save inside an unfinished bus/remap/import transaction')
 
 
@@ -210,9 +214,16 @@ _EXTERNAL_SHADOW_PREVIOUS_POLICY='ot756-external-link-available-service-v2'
 _EXTERNAL_SHADOW_CURRENT_POLICY='ot756-external-link-available-service-v3'
 
 
+def _before_jpeg_configuration(config):
+    """The complete preceding core has no JPEG adapter or active sessions."""
+    result=dict(config)
+    result.pop('jpeg_library_policy',None)
+    return result
+
+
 def _before_external_shadow_configuration(config):
     """Drop only the zero-shadow write capability; raw state is unchanged."""
-    result=dict(config)
+    result=_before_jpeg_configuration(config)
     if result.get('external_link_policy')==_EXTERNAL_SHADOW_CURRENT_POLICY:
         result['external_link_policy']=_EXTERNAL_SHADOW_PREVIOUS_POLICY
     return result
@@ -1546,6 +1557,7 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
+    _jpeg_saved_schema(machine,manifest,old='jpeg_library_policy'not in matched)
     _board_request_saved_schema(manifest,
         old=matched.get('board_policy')!=_REQUEST_BOARD_CURRENT_POLICY)
     _source0_power_saved_schema(manifest,old=matched.get('source0_timer_policy')!=_SOURCE0_POWER_CURRENT_POLICY)
@@ -1717,6 +1729,12 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
     current=configuration(machine)
+    previous=_before_jpeg_configuration(current)
+    retained=_before_jpeg_variants(machine,previous)
+    return (*retained,previous)if previous!=current else retained
+
+
+def _before_jpeg_variants(machine,current):
     previous=_before_external_shadow_configuration(current)
     retained=_before_external_shadow_variants(machine,previous)
     return (*retained,previous)if previous!=current else retained
@@ -2525,6 +2543,105 @@ def _gif_saved_schema(machine,manifest,*,old):
         raise ValueError('OT756 GIF state contains hidden unattached data')
 
 
+_JPEG_CLASS='ot756.rom_jpeg.JpegLibrary'
+_JPEG_FIELDS=frozenset(('machine','calls','bytes_read','sessions','active','history'))
+_JPEG_PATH=[['attr','jpeg_library']]
+
+
+def _jpeg_live_state(machine,*,pristine=False):
+    from .rom_jpeg import JpegLibrary
+    box=getattr(machine,'jpeg_library',None)
+    if (type(box) is not JpegLibrary or box.machine is not machine
+            or set(vars(box))!=_JPEG_FIELDS):
+        raise ValueError('OT756 JPEG library ownership or fields mismatch')
+    if box.active is not None:
+        raise ValueError('OT756 cannot save/restore an active JPEG native continuation')
+    if pristine:
+        if (type(box.calls) is not int or box.calls!=0
+                or type(box.bytes_read) is not int or box.bytes_read!=0
+                or type(box.sessions) is not dict or box.sessions
+                or type(box.history) is not deque or box.history.maxlen!=32 or box.history):
+            raise ValueError('Legacy OT756 state requires a pristine replacement JPEG library')
+    else:box.validate_state()
+
+
+def _jpeg_saved_schema(machine,manifest,*,old):
+    """No hidden component or executable/context data enters before hydration."""
+    graph=manifest['graph'];nodes=graph['nodes']
+    def ref(value):
+        if (type(value) is not dict or set(value)!={'ref'} or type(value['ref']) is not int
+                or not 0<=value['ref']<len(nodes)):
+            raise ValueError('Invalid OT756 JPEG attachment reference')
+        return value['ref']
+    root=ref(graph['root']);node=nodes[root]
+    if (node.get('kind')!='object' or node.get('cls')!='ot756.machine.OT756Machine'
+            or node.get('path')!=[] or type(node.get('attrs')) is not dict):
+        raise ValueError('Invalid OT756 JPEG machine attachment')
+    attrs=node['attrs']
+    pending=attrs.get('pending')
+    if pending is not None:
+        pending=_transport_graph_value(nodes,pending)
+        if type(pending) not in (tuple,list) or not pending or pending[0]=='rom_jpeg':
+            raise ValueError('OT756 archive contains unfinished host JPEG work')
+    owned=[i for i,n in enumerate(nodes) if n.get('cls')==_JPEG_CLASS
+           or type(n.get('path')) is list and n['path'][:1]==_JPEG_PATH]
+    if old:
+        if ('jpeg_library' in attrs or owned or attrs.get('pending') is not None
+                or attrs.get('device_transaction') is not None):
+            raise ValueError('Pre-JPEG OT756 state contains a JPEG component or unfinished host work')
+        _jpeg_live_state(machine,pristine=True)
+        return
+    index=ref(attrs.get('jpeg_library'));box=nodes[index]
+    if (set(box)!={'kind','cls','path','attrs'} or box['kind']!='object'
+            or box['cls']!=_JPEG_CLASS or box['path']!=_JPEG_PATH
+            or type(box['attrs']) is not dict or set(box['attrs'])!=_JPEG_FIELDS
+            or sum(n.get('cls')==_JPEG_CLASS for n in nodes)!=1
+            or sum(n.get('path')==_JPEG_PATH for n in nodes)!=1):
+        raise ValueError('OT756 current JPEG library schema must be explicit and unique')
+    values=box['attrs']
+    if (ref(values['machine'])!=root or values['active'] is not None
+            or any(type(values[k]) is not int or values[k]<0 for k in ('calls','bytes_read'))):
+        raise ValueError('Invalid OT756 JPEG scalar state or unfinished native continuation')
+    reference_counts = None
+    def uses(target):
+        nonlocal reference_counts
+        if reference_counts is None:
+            reference_counts = _encoded_reference_counts(nodes)
+        return reference_counts[target]
+    if uses(index)!=1:raise ValueError('Aliased OT756 JPEG component attachment')
+    visited=set()
+    def data(value):
+        if value is None or type(value) in (bool,int,str):return
+        if type(value) is not dict:raise ValueError('Nonprimitive OT756 JPEG saved data')
+        if set(value)=={'blob','mutable'}:
+            if (type(value['blob']) is not str or not value['blob'].startswith('blobs/')
+                    or value['mutable'] is not False):
+                raise ValueError('Invalid OT756 JPEG byte payload')
+            return
+        target=ref(value);n=nodes[target]
+        if target in visited or n.get('path',[])[:1]!=_JPEG_PATH or uses(target)!=1:
+            raise ValueError('Foreign, aliased or cyclic OT756 JPEG data')
+        visited.add(target)
+        kind=n.get('kind')
+        expected={'kind','path','items'}|({'maxlen'} if kind=='deque' else set())
+        if set(n)!=expected or kind not in ('dict','list','tuple','deque') or type(n['items']) is not list:
+            raise ValueError('Invalid OT756 JPEG data container')
+        if kind=='dict':
+            for pair in n['items']:
+                if type(pair) is not list or len(pair)!=2:raise ValueError('Invalid OT756 JPEG dictionary')
+                data(pair[0]);data(pair[1])
+        else:
+            for item in n['items']:data(item)
+    for field,kind in (('sessions','dict'),('history','deque')):
+        target=ref(values[field]);n=nodes[target]
+        if (n.get('kind')!=kind or n.get('path')!=_JPEG_PATH+[['attr',field]]
+                or kind=='deque' and n.get('maxlen')!=32):
+            raise ValueError('Invalid OT756 JPEG dedicated sessions/history storage')
+        data(values[field])
+    if set(owned)!={index,*visited}:
+        raise ValueError('OT756 JPEG state contains hidden unattached data')
+
+
 def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False,pre_transport=False,pre_queued_ack=False):
     """Check old missing fields before remap; full runtime validators follow."""
     graph=manifest.get('graph')
@@ -3193,6 +3310,8 @@ def after_load(machine):
         raise ValueError('OT756 archive contains unfinished host NOR work')
     if machine.pending and machine.pending[0]=='rom_gif':
         raise ValueError('OT756 archive contains unfinished host GIF work')
+    if machine.pending and machine.pending[0]=='rom_jpeg':
+        raise ValueError('OT756 archive contains unfinished host JPEG work')
     if machine.pending and machine.pending[0] == 'debug_channel':
         raise ValueError('OT756 archive contains unfinished host debug-channel work')
     if (type(machine.milestones) is not dict or set(machine.milestones) - set(MILESTONES)
@@ -3251,6 +3370,7 @@ def after_load(machine):
         raise ValueError('OT756 ROM HLE ownership mismatch')
     machine.rom_library.validate_state()
     _gif_live_state(machine)
+    _jpeg_live_state(machine)
     from .dsp_mailbox import DspMailbox
     if (type(machine.board.dsp_mailbox) is not DspMailbox
             or machine.board.dsp_mailbox.machine is not machine):

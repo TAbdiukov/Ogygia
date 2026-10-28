@@ -14,6 +14,7 @@ from test_ot756_camera import camera_machine,consume_camera_reply,preview_metada
 from test_ot756_external_link_state import capture,write_fixture,protected
 from test_ot756_external_link_mode_completion import request as wire_request
 from test_ot756_camera_shadow_zero import shadow_boundary,AFTER
+from ot756_jpeg_state_helpers import before_jpeg_variants,legacy_jpeg_projection
 
 # Complete pre-v3 catalogs and current cores, read from immutable runtime024.
 EXPECTED={
@@ -42,7 +43,7 @@ def test_zero_shadow_keeps_all_old_catalogs_and_only_appends_available_v2_core(f
     m=SimpleNamespace(profile=OT756Profile(virtual_external_port=external,
         virtual_full_battery=battery,virtual_sound=sound,
         virtual_frame_timebase='counter32768'if corrected else'legacy1024'))
-    variants=state.configuration_variants(m)
+    variants=before_jpeg_variants(m)
     hashes=[sha256(_json(v)).hexdigest()for v in variants]
     count,digest,current=EXPECTED[','.join(str(int(v))for v in flags)]
     assert len(set(hashes))==len(hashes)
@@ -54,7 +55,7 @@ def test_zero_shadow_keeps_all_old_catalogs_and_only_appends_available_v2_core(f
         assert state.configuration(m)['external_link_policy']==state._EXTERNAL_SHADOW_CURRENT_POLICY
     else:
         assert len(variants)==count and sha256(_json(hashes)).hexdigest()==digest
-        assert sha256(_json(state.configuration(m))).hexdigest()==current
+        assert sha256(_json(state._before_jpeg_configuration(state.configuration(m)))).hexdigest()==current
         assert 'external_link_policy'not in state.configuration(m)
 
 
@@ -63,6 +64,7 @@ def identity(m,manifest,version):
     projected=(state._before_external_reset_configuration(current)if version=='v1'else
                state._before_external_shadow_configuration(current)if version=='v2'else current)
     manifest['identity']['configuration_sha256']=sha256(_json(projected)).hexdigest()
+    if version!='current':legacy_jpeg_projection(m,manifest)
 
 
 @pytest.mark.parametrize('version',('v1','v2','current'))
@@ -91,6 +93,7 @@ def test_old_legal_3f03_read_selection_preserves_raw_mode_and_entire_archive(
         assert (clone.board.external_link.camera.mode,clone.board.external_link.camera.phase,
                 clone.board.external_link.camera.opens)==expected
         saved,new_blobs=capture(clone,tmp_path/'resaved-current.ppst')
+        if version!='current':legacy_jpeg_projection(clone,saved)
         assert saved['cpu']==manifest['cpu']and saved['cpu_adapter']==manifest['cpu_adapter']
         assert saved['graph']==manifest['graph']and new_blobs==blobs
     finally:

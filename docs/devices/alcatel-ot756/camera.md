@@ -4,7 +4,9 @@
 Physical trial014 passes native initialization, CONTROL121 publication, full
 blank-preview consumption and capture with native JPEG-save return0 and
 busy-clear/caller return. Exit and reopen remain unaccepted: the subsequent
-image-review path fetches an absent ROM import. The LCD still shows the prior
+image-review path fetched an absent ROM import. A catalog-only virtual JPEG
+service now covers that import family in controlled checks; the new full
+physical lifecycle repeat remains separate acceptance work. The LCD still shows the prior
 Photo/Video list, so a visible camera viewfinder is not accepted.
 
 The camera is an explicit virtual policy,
@@ -367,3 +369,67 @@ Ignored trial evidence is under
 At the user's end-of-day stop, further investigation, the remaining fresh-boot
 check and full regression are deferred. The focused checks above are not a
 completed final regression suite.
+
+## Catalog-only virtual JPEG review, 28 October 2026
+
+Policy `ot756-jpeg-blank-catalog-library-v1` supplies the missing v62
+decompressor ABI only for the six exact immutable `BLACK_JPEGS` camera outputs.
+It does not map instructions at0400xxxx or provide a general JPEG decoder.
+Modified JPEGs and unrelated images remain unsupported and retain a diagnostic
+stop. The external image and complete original import bridges are verified.
+
+The first original call at03B55118 supplies version62 and structure size460
+through03C01814 to absent ARM040076E4 (`jpeg_CreateDecompress`). The native
+common memory-manager initializer03B56F92 remains available and executes
+normally. The adapter retains its real allocation, pool callbacks and native
+source-manager setup. Header reading runs the original init/fill callbacks;
+the file or RAM source supplies its bytes through original instructions.
+Only a complete exact catalog match publishes the known image dimensions.
+
+Native start, scanline, finish and destroy imports retain their separate
+lifetimes. The adapter supports the original RGB output and scale denominators
+1,2,4,8. It writes black through a cached zero row into the native caller's
+leased JPEG row storage and advances the real output-scanline field. It never
+draws the LCD, supplies an application return or writes a host image file.
+The original source termination and memory-manager destructor execute as guest
+callbacks, including real heap cleanup; normal IRQs and device epochs remain
+active during every native continuation.
+
+Host storage is bounded to four live scalar JPEG sessions and32 return records.
+There is no retained input stream or decoded raster, growing preview buffer or
+per-frame JPEG encoding. The existing immutable catalog and cached zero rows
+are reused. Native JPEG pools remain guest-owned and their live allocation,
+used-list and pool extents must own each source or row buffer. Save states
+serialize only bounded session scalars; unfinished borrowed native callbacks
+cannot be saved. Every complete preceding configuration identity remains exact
+and may adopt only a wholly dormant JPEG constructor.
+
+`blank-jpeg-focused-final-20261028.xml` under the shared OT-756 artifacts passes
+40 checks with the external image/native backend, zero failures or skips,
+in43.60s. The24 geometry/scale cases execute original import veneers, scanline
+output and native source termination. Six exact-catalog cases execute the
+original RAM-source fill and its native memcpy; a modified-JPEG case rejects
+without header success. Nine negative cases retain target/code, allocation,
+version/size, scale, output-lease and completion guards. Their allocator/pool
+metadata are explicitly controlled fixtures, not executed allocation or phone
+boot evidence. Full application and final regression acceptance remain
+separate from these checks.
+
+The focused archive selection retains213 distinct selected cases. Its first
+complete result is190PASS/23FAIL/0SKIP; all23 failures are historical fixture
+projections imported before their dormant-JPEG helper correction. The exact
+affected rerun passes22 with one further hidden-node fixture ordering failure;
+that final affected case passes after projecting the old graph before adding
+its deliberately forged node. Reports `jpeg-state-focused-20261028-002.xml`,
+`jpeg-state-affected-20261028-007.xml` and
+`jpeg-gif-hidden-node-20261028-008.xml` preserve each result. Three additional
+header/scanning/finished-session cases pass in
+`jpeg-session-state-20261028-003.xml`, preserving complete CPU/banks/CP15,
+graph and blobs across normal replacement/resave and matching resumed imports.
+Their native heap/pool leases are declared synthetic prerequisites. The
+216 distinct selected cases pass after those fixture repairs; this is not one
+clean full-suite run. The48-case historical-catalog rerun overlaps them.
+An earlier15PASS/11FAIL selection exposed rejection occurring after memory
+preparation; the production validator now rejects the JPEG graph before saved
+memory preparation. That original report remains preserved as
+`jpeg-state-first-20261028.xml`.
