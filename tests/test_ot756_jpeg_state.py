@@ -9,7 +9,7 @@ import pytest
 from ot756 import state
 from ot756.profile import OT756Profile
 from phoneemu.savestates import _identity,_json,_matches_identity,load_state,save_state
-from ot756_jpeg_state_helpers import legacy_jpeg_projection
+from ot756_jpeg_state_helpers import legacy_jpeg_projection,before_jpeg_abort_variants
 from test_ot756_external_link_state import capture,write_fixture,protected
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
@@ -48,7 +48,7 @@ def test_catalog_retains_every_complete_predecessor_and_appends_one_exact_core(e
         virtual_epoch_policy='instruction-budget'if corrected else'legacy-yields')
     machine=SimpleNamespace(profile=profile,firmware=SimpleNamespace(sha256='a'*64),
         cpu=SimpleNamespace(model=SimpleNamespace(backend_model='TI925T')))
-    variants=state.configuration_variants(machine);count,catalog,core=PREVIOUS[external,corrected]
+    variants=before_jpeg_abort_variants(machine);count,catalog,core=PREVIOUS[external,corrected]
     assert len(variants)==count+1
     assert sha256(_json(variants[:-1])).hexdigest()==catalog
     assert sha256(_json(variants[-1])).hexdigest()==core
@@ -90,19 +90,21 @@ def test_current_explicit_component_roundtrip_keeps_entire_cpu_graph_and_blobs(c
     finally:state.dispose(clone)
 
 
-@pytest.mark.parametrize('phase',('header','scanning','finished'))
+@pytest.mark.parametrize('phase',('header','scanning','aborted'))
 def test_controlled_native_pool_session_roundtrip_and_resumed_import(controlled_library,tmp_path,phase):
     # These leases are declared synthetic prerequisites. The original import,
     # native term_source and state replacement execute; actual native heap/file
     # ownership has separate application-continuation evidence.
-    from test_ot756_rom_jpeg import session,call,CINFO,ROWS,ROW
+    from test_ot756_rom_jpeg import session,call,discard_controlled_image_pool,CINFO,ROWS,ROW
     machine=session(controlled_library)
     machine.w32(ROWS,ROW)
     if phase!='header':
         call(machine,'start',CINFO)
-        for _ in range(128 if phase=='finished'else 1):
+        for _ in range(128 if phase=='aborted'else 1):
             call(machine,'scanlines',CINFO,ROWS,1)
-        if phase=='finished':call(machine,'finish',CINFO)
+        if phase=='aborted':
+            discard_controlled_image_pool(machine)
+            call(machine,'abort',CINFO)
     before=protected(machine);target=tmp_path/(phase+'.ppst')
     manifest,blobs=capture(machine,target);clone=load_state(machine,target)
     try:

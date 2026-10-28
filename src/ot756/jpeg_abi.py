@@ -5,11 +5,11 @@ entries are unavailable ROM imports, not recovered instructions.
 """
 from types import MappingProxyType
 
-POLICY = 'ot756-jpeg-blank-catalog-library-v1'
+POLICY = 'ot756-jpeg-blank-catalog-library-v2'
 APIS = MappingProxyType({
     0x03C01820: (0x040076E4, 'create'),
     0x03C018A0: (0x04007D4C, 'destroy'),
-    0x03C018C0: (0x04007ED0, 'finish'),
+    0x03C018C0: (0x04007ED0, 'abort'),
     0x03C01980: (0x04009930, 'header'),
     0x03C019A0: (0x04009B28, 'scanlines'),
     0x03C019E0: (0x04009EF0, 'start'),

@@ -224,9 +224,6 @@ class JpegLibrary:
                     if s['phase'] != 'scanning' or not 1 <= cpu.reg(2) <= 160:
                         self._fail('scanline phase/count')
                     self._rows(s, cpu.reg(1), cpu.reg(2))
-                elif operation == 'finish':
-                    if s['phase'] != 'scanning' or s['row'] != self._dimensions(s)[1]:
-                        self._fail('unfinished native JPEG scanlines')
         return dict(cpu=cpu.snapshot(), address=address, returning=returning)
 
     def _dimensions(self, s):
@@ -293,10 +290,12 @@ class JpegLibrary:
                 self._word(source, data+count)
                 self._word(source+4, 0)
                 return self._finish(1)
-            if a['stage'] == 'source_term':
-                s['phase'] = 'finished'
+            if a['stage'] == 'abort_pool':
+                # Generic image close also aborts header-only queries. This
+                # void reset is not a successful decode/scanline completion.
+                s.update(phase='created', resolution=None, source=None, denominator=1, row=0)
                 self._word(pointer+20, 200)
-                return self._finish(1)
+                return self._finish(0)
             if a['stage'] == 'destroy_memory':
                 del self.sessions[pointer]
                 self._word(pointer+4, 0)
@@ -336,8 +335,8 @@ class JpegLibrary:
             s['row'] += len(rows)
             self._word(pointer+136, s['row'])
             return self._finish(len(rows))
-        if operation == 'finish':
-            return self._guest(m.u32(s['source']+24), (pointer,), 'source_term')
+        if operation == 'abort':
+            return self._guest(m.u32(s['memory']+36), (pointer, 1), 'abort_pool')
         if operation == 'destroy':
             return self._guest(m.u32(s['memory']+40), (pointer,), 'destroy_memory')
         self._fail('unknown JPEG operation')
@@ -394,7 +393,7 @@ class JpegLibrary:
                 raise ValueError('Invalid OT756 JPEG bounded session progress')
         for r in self.history:
             if (type(r) is not dict or set(r) != {'operation', 'result', 'pointer'}
-                    or r['operation'] not in {op for _, op in abi.APIS.values()}
+                    or r['operation'] not in {op for _, op in abi.APIS.values()} | {'finish'}
                     or any(type(r[k]) is not int or not 0 <= r[k] < 1 << 32 for k in ('result', 'pointer'))):
                 raise ValueError('Invalid OT756 JPEG return history')
 

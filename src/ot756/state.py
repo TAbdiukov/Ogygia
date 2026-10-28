@@ -212,6 +212,16 @@ _EXTERNAL_RESET_PREVIOUS_POLICY='ot756-external-link-available-service-v1'
 _EXTERNAL_RESET_CURRENT_POLICY='ot756-external-link-available-service-v2'
 _EXTERNAL_SHADOW_PREVIOUS_POLICY='ot756-external-link-available-service-v2'
 _EXTERNAL_SHADOW_CURRENT_POLICY='ot756-external-link-available-service-v3'
+_JPEG_PREVIOUS_POLICY='ot756-jpeg-blank-catalog-library-v1'
+_JPEG_ABORT_POLICY='ot756-jpeg-blank-catalog-library-v2'
+
+
+def _before_jpeg_abort_configuration(config):
+    """Keep the complete v1 JPEG identity and its unchanged raw session shape."""
+    result=dict(config)
+    if result.get('jpeg_library_policy')==_JPEG_ABORT_POLICY:
+        result['jpeg_library_policy']=_JPEG_PREVIOUS_POLICY
+    return result
 
 
 def _before_jpeg_configuration(config):
@@ -1557,7 +1567,8 @@ def validate_archive(machine,manifest,blobs):
     matched=next((c for c in (configuration(machine),*configuration_variants(machine))
                   if sha256(_json(c)).hexdigest()==saved),None)
     if matched is None:raise ValueError('Unrecognized OT756 battery component configuration')
-    _jpeg_saved_schema(machine,manifest,old='jpeg_library_policy'not in matched)
+    _jpeg_saved_schema(machine,manifest,old='jpeg_library_policy'not in matched,
+        legacy_v1=matched.get('jpeg_library_policy')==_JPEG_PREVIOUS_POLICY)
     _board_request_saved_schema(manifest,
         old=matched.get('board_policy')!=_REQUEST_BOARD_CURRENT_POLICY)
     _source0_power_saved_schema(manifest,old=matched.get('source0_timer_policy')!=_SOURCE0_POWER_CURRENT_POLICY)
@@ -1729,6 +1740,12 @@ _PRE_GENERAL_POLICIES = {
 def configuration_variants(machine):
     """Keep every preceding catalog byte-for-byte, then its complete core."""
     current=configuration(machine)
+    previous=_before_jpeg_abort_configuration(current)
+    retained=_before_jpeg_abort_variants(machine,previous)
+    return (*retained,previous)if previous!=current else retained
+
+
+def _before_jpeg_abort_variants(machine,current):
     previous=_before_jpeg_configuration(current)
     retained=_before_jpeg_variants(machine,previous)
     return (*retained,previous)if previous!=current else retained
@@ -2565,7 +2582,7 @@ def _jpeg_live_state(machine,*,pristine=False):
     else:box.validate_state()
 
 
-def _jpeg_saved_schema(machine,manifest,*,old):
+def _jpeg_saved_schema(machine,manifest,*,old,legacy_v1=False):
     """No hidden component or executable/context data enters before hydration."""
     graph=manifest['graph'];nodes=graph['nodes']
     def ref(value):
@@ -2640,6 +2657,10 @@ def _jpeg_saved_schema(machine,manifest,*,old):
         data(values[field])
     if set(owned)!={index,*visited}:
         raise ValueError('OT756 JPEG state contains hidden unattached data')
+    if legacy_v1:
+        history=_transport_graph_value(nodes,values['history'])
+        if any(type(row)is dict and row.get('operation')=='abort'for row in history):
+            raise ValueError('OT756 v1 JPEG identity contains v2 abort provenance')
 
 
 def _mailbox_saved_schema(manifest,*,legacy,pre_rx=False,pre_transport=False,pre_queued_ack=False):

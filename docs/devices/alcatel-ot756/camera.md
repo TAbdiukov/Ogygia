@@ -372,7 +372,7 @@ completed final regression suite.
 
 ## Catalog-only virtual JPEG review, 28 October 2026
 
-Policy `ot756-jpeg-blank-catalog-library-v1` supplies the missing v62
+Policy `ot756-jpeg-blank-catalog-library-v2` supplies the missing v62
 decompressor ABI only for the six exact immutable `BLACK_JPEGS` camera outputs.
 It does not map instructions at0400xxxx or provide a general JPEG decoder.
 Modified JPEGs and unrelated images remain unsupported and retain a diagnostic
@@ -386,14 +386,15 @@ source-manager setup. Header reading runs the original init/fill callbacks;
 the file or RAM source supplies its bytes through original instructions.
 Only a complete exact catalog match publishes the known image dimensions.
 
-Native start, scanline, finish and destroy imports retain their separate
+Native start, scanline, abort/reset and destroy imports retain their separate
 lifetimes. The adapter supports the original RGB output and scale denominators
 1,2,4,8. It writes black through a cached zero row into the native caller's
 leased JPEG row storage and advances the real output-scanline field. It never
 draws the LCD, supplies an application return or writes a host image file.
-The original source termination and memory-manager destructor execute as guest
-callbacks, including real heap cleanup; normal IRQs and device epochs remain
-active during every native continuation.
+The original source readers and memory-manager pool/free callbacks execute as
+guest instructions, including real heap cleanup; normal IRQs and device epochs
+remain active during every native continuation. Generic close aborts unfinished
+image work; it does not claim successful decode or terminate the source.
 
 Host storage is bounded to four live scalar JPEG sessions and32 return records.
 There is no retained input stream or decoded raster, growing preview buffer or
@@ -496,3 +497,57 @@ frame. Correcting those fixture positions requires no further production change.
 The independent offline pool proof reads the healthy016 archive without guest
 execution and retains unchanged CPU/clocks in
 `camera016-allocator-offline-proof/report.json`.
+
+## Generic header-only close is an abort, not decoded-frame completion
+
+Trial018 normally loads the healthy017 header checkpoint under frozen22c9e5f.
+Before any physical contact or decoder start/scanline call, the original generic
+image-handle close at03B53B2E invokes03B54BC2. That callback unconditionally
+calls03C018B4/ARM03C018C0 (absent04007ED0), ignores its return value, then calls
+the known destroy-decompress import03C01894 before freeing the native object
+and error manager. The header dimensions fit the native limits, and the
+successful initializer's status10002C86 remains intact. This is ordinary
+header-query disposal, not a failed dimension check.
+
+V1 incorrectly named04007ED0 `finish` and required all rows before this call.
+The trial stops at Q96473/T385892 with header phase/row0 and no new contact.
+Full CPU, pending state, native records and all ordinary RAM dumps remain
+preserved under `camera-jpeg-review-exit-reopen-native-018/`; no failed CPU is
+saved or resumed. Its report SHA-256 is
+`9fec9ae3b258bf91f85c5538130688f58ffb402cb1cb01cc360d32a2de47532b`.
+
+V2 assigns the observed void abort/reset contract. It executes the actual
+memory manager's `free_pool(cinfo,1)`, then resets native global state to200
+and clears the model's pending decoder session progress. It does not advance
+the native output-scanline field or call `term_source`. A later destroy still
+uses the original destructor to release permanent pools and its memory manager.
+The native caller establishes this cleanup contract; naming the absent entry
+`jpeg_abort_decompress` is an inference. The public libjpeg
+[decompressor abort wrapper](https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/main/src/jdapimin.c)
+and [common abort implementation](https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/main/src/jcomapi.c)
+corroborate that API behavior, not the unavailable physical ROM mapping.
+
+The complete v1 configuration is appended after the unchanged earlier archive
+identities. Genuine v1 `finish` history and `finished` raw sessions remain
+unchanged on replacement and resave; loading creates no pool cleanup, source
+callback, time step or invented return. Current abort receipts cannot be hidden
+inside an archive claiming the preceding v1 contract.
+
+`blank-jpeg-abort-v2-focused-20261028.xml` passes55 original-import/source/output
+and guard cases, zero failures/skips, in28.28s. Header-only and partial-row
+cases execute the real native `free_pool` entry with declared empty synthetic
+image pools, assert no source-termination entry, and retain the actual0/1
+decoded-row field. They establish the abort ABI without claiming executed
+allocation/free of the synthetic leases. Native application cleanup and
+exit/reopen remain separate continuation evidence.
+
+`jpeg-abort-state-focused-20261028-001.xml` passes53 cases without failures or
+skips in50.51s: eight v1 identity/adoption cases,29 current JPEG state cases
+and16 retained historical catalog cases. The separate
+`jpeg-v1-abort-provenance-20261028-002.xml` passes its one negative case,
+rejecting a v1 identity carrying a v2 abort receipt before memory preparation.
+The actual017 v1 header archive also loads and resaves through the normal v2
+replacement with identical CPU/banks/CP15, execution adapter, graph and all
+memory blobs. That zero-guest proof is
+`camera-jpeg-v2-admission-019/report.json`; it executes no instructions, epochs
+or contacts. No raw finished-session migration or cleanup is performed.

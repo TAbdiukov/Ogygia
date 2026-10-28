@@ -108,9 +108,19 @@ def call(m, operation, *args):
     return m.cpu.reg(0)
 
 
+def discard_controlled_image_pool(m):
+    """Declare empty synthetic image pools before real native free_pool runs.
+
+    These tests never executed allocation, so they cannot claim native free of
+    those leases. Full native source/row-pool cleanup has separate evidence.
+    """
+    m.w32(MEMORY+56, 0)
+    m.w32(MEMORY+64, 0)
+
+
 @pytest.mark.parametrize('resolution', tuple(camera.DIMENSIONS))
 @pytest.mark.parametrize('denominator', (1, 2, 4, 8))
-def test_native_import_start_scanlines_finish_preserve_architecture_and_boundaries(
+def test_native_import_start_scanlines_abort_preserve_architecture_and_boundaries(
         controlled_library, resolution, denominator):
     m = session(controlled_library, resolution)
     m.w32(CINFO+48, denominator)
@@ -126,10 +136,37 @@ def test_native_import_start_scanlines_finish_preserve_architecture_and_boundari
         assert m.read(ROW-1, w*3+2) == b'\xA5'+bytes(w*3)+b'\xA5'
         assert m.u32(CINFO+136) == n+1
     assert call(m, 'scanlines', CINFO, ROWS, 1) == 0
-    assert call(m, 'finish', CINFO) == 1
-    assert m.jpeg_library.sessions[CINFO]['phase'] == 'finished'
+    discard_controlled_image_pool(m)
+    assert call(m, 'abort', CINFO) == 0
+    assert m.jpeg_library.sessions[CINFO]['phase'] == 'created'
+    assert m.u32(CINFO+136) == h  # Abort did not invent more decoded rows.
     assert m.board.lcd.summary() == lcd
     m.jpeg_library.validate_state()
+
+
+@pytest.mark.parametrize('decoded_rows', (0, 1))
+def test_original_abort_frees_image_pool_without_finishing_or_source_termination(controlled_library, decoded_rows):
+    from unicorn import UC_HOOK_CODE
+    m = session(controlled_library)
+    if decoded_rows:
+        call(m, 'start', CINFO)
+        m.w32(ROWS, ROW)
+        call(m, 'scanlines', CINFO, ROWS, 1)
+    discard_controlled_image_pool(m)
+    entries = []
+    def observe(uc, pc, width, user): entries.append(pc)
+    hooks = [m.uc.hook_add(UC_HOOK_CODE, observe, begin=pc, end=pc)
+             for pc in (0x03B56EC8, 0x03B75AD8)]
+    try:
+        assert call(m, 'abort', CINFO) == 0
+        assert entries == [0x03B56EC8]
+        assert m.u32(CINFO+20) == 200 and m.u32(CINFO+136) == decoded_rows
+        assert m.jpeg_library.sessions[CINFO]['phase'] == 'created'
+        assert m.jpeg_library.sessions[CINFO]['resolution'] is None
+        assert m.jpeg_library.history[-1]['operation'] == 'abort'
+        m.jpeg_library.validate_state()
+    finally:
+        for hook in hooks: m.uc.hook_del(hook)
 
 
 @pytest.mark.parametrize('resolution', tuple(camera.DIMENSIONS))
@@ -224,7 +261,7 @@ def test_native_outputs_cannot_alias_borrowed_continuation_frame(controlled_libr
 
 
 @pytest.mark.parametrize('change', ('version', 'size', 'target', 'code', 'dead_heap', 'bad_scale',
-                                   'unknown_rows', 'scanline', 'early_finish', 'global-state', 'session-cap'))
+                                   'unknown_rows', 'scanline', 'global-state', 'session-cap'))
 def test_import_rejects_incompatible_requests_before_guest_mutation(controlled_library, change):
     m = session(controlled_library)
     op, args = 'start', (CINFO,)
@@ -240,10 +277,10 @@ def test_import_rejects_incompatible_requests_before_guest_mutation(controlled_l
         del m.jpeg_library.sessions[CINFO]
         m.jpeg_library.sessions.update({n: {} for n in range(4)})
         op, args = 'create', (CINFO, 62, 460)
-    elif change in ('unknown_rows', 'scanline', 'early_finish'):
+    elif change in ('unknown_rows', 'scanline'):
         call(m, 'start', CINFO)
         m.w32(ROWS, ROW)
-        op, args = ('finish', (CINFO,)) if change == 'early_finish' else ('scanlines', (CINFO, ROWS, 1))
+        op, args = 'scanlines', (CINFO, ROWS, 1)
         if change == 'unknown_rows':
             m.w32(ROWS, 0x57000)
         elif change == 'scanline':
