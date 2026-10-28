@@ -14,6 +14,7 @@ class OT756Profile:
     virtual_revision_id: int | None = 0x20C3
     hold_startup_contact: bool = False
     startup_latch: int = 0
+    virtual_boot_accessory: str | None = None
     reset_cause: int = 1
     counter_ticks_per_opportunity: int = 1
     virtual_startup_sample: bool = True
@@ -79,6 +80,10 @@ class OT756Profile:
             raise ValueError('OT756 hold_startup_contact must be boolean')
         if type(self.startup_latch) is not int or self.startup_latch not in (0, 0x10):
             raise ValueError('OT756 startup_latch virtual policy must be 0 or 0x10')
+        if self.virtual_boot_accessory is not None and (
+                type(self.virtual_boot_accessory) is not str
+                or self.virtual_boot_accessory not in ('diagnostic-uart0', 'diagnostic-uart1')):
+            raise ValueError('OT756 virtual_boot_accessory must be null, diagnostic-uart0 or diagnostic-uart1')
         if type(self.reset_cause) is not int or self.reset_cause not in (0, 1):
             raise ValueError('OT756 reset_cause virtual policy must be 0 or 1')
         if type(self.counter_ticks_per_opportunity) is not int or not 1 <= self.counter_ticks_per_opportunity <= 0xFFFF:
@@ -94,6 +99,8 @@ class OT756Profile:
             del result['virtual_sound']  # Keep historical profile hashes; state adds its own sound policy.
         if self.virtual_epoch_policy == 'legacy-yields':
             del result['virtual_epoch_policy']
+        if self.virtual_boot_accessory is None:
+            del result['virtual_boot_accessory']  # Preserve prior default/archive profile identity.
         return result
 
 

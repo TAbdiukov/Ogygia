@@ -90,6 +90,9 @@ POLICY = 'ot756-general-services-board-storage-v10'
 STORED_CONFIG = (RESET_CONFIG | frozenset(PLATFORM_CONFIG) |
                  frozenset(CLOCK_CONFIG_WRITE_SITES))
 WRITE_ONLY_CONFIG = frozenset((0x06000800, *WRITE_ONLY_PIN_SITES))
+# Original B4A13A samples selector bits3..5 and B4A17A samples bit15. These
+# optional external levels describe a virtual boot cable, not driver state.
+BOOT_ACCESSORY_SELECTORS = {'diagnostic-uart0': 2 << 3, 'diagnostic-uart1': 3 << 3}
 
 
 class Board:
@@ -245,6 +248,12 @@ class Board:
             raise Trap(f'OT756 configuration storage invalid halfword {address:#010x}')
         return value
 
+    def _boot_accessory(self):
+        value = getattr(self.machine.profile, 'virtual_boot_accessory', None)
+        if value is not None and (type(value) is not str or value not in BOOT_ACCESSORY_SELECTORS):
+            raise Trap('OT756 invalid virtual boot accessory input')
+        return value
+
     def _write_only_pin(self, address, width, value):
         self._storage_guard(address, width, write=True, value=value)
         # This records only the native store. It does not select an LCD driver,
@@ -253,6 +262,13 @@ class Board:
 
     def read(self, address, width):
         self._record('read', address, width)
+        if address in (0x060080D4, 0x060080B4):
+            accessory = self._boot_accessory()
+            if accessory is not None:
+                if address == 0x060080D4:
+                    self._storage_guard(address, width)
+                    return BOOT_ACCESSORY_SELECTORS[accessory]
+                return self._stored_read(address, width) | 0x8000
         if ui_leaf_type.handles(address):
             return ui_leaf_type.read(self.machine, address, width)
         if address in (0x060028A8, 0x060028AC) and type(self.interrupts) is InterruptController:
@@ -355,7 +371,7 @@ class Board:
             # ARM B6AECC reads a word; Thumb B477DC reads a halfword.
             # Both observe the same virtual latch, with no read acknowledgement.
             # Virtual cold-start latch, not an electrical factory reset value.
-            return self.machine.profile.startup_latch
+            return self.machine.profile.startup_latch | (0x1000 if self._boot_accessory() is not None else 0)
         if address == 0x06000818 and width == 2:
             # Original 03B4873E tests bit zero separately from the startup latch.
             return self.machine.profile.reset_cause
