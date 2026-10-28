@@ -153,3 +153,21 @@ measurements. The fixed-work harness accepts `--runtime-root`, `--firmware`,
 `--output`, `--checkpoint` and `--quanta`; fresh trials use `--fresh-boot
 --warmup 0 --quanta 12000`, optionally `--nor-deadline-clock`. Profiling and
 instruction metering are separate explicit modes.
+
+## Regression follow-up
+
+The broader selection initially exposed a stale display-cleanup assertion.
+The same `set_caption` failure reproduces against unchanged `827a5e7` sources:
+existing window centering calls `pygame.Window.from_display_module`, which can
+call `display.init` internally even after initialization. The cleanup test now
+stubs the placement helper so its exact call sequence tests initialization
+cleanup independently. Exception identity, `quit` and the final uninitialized
+display assertions remain. No production window code changed. The complete
+display/input file then passes **36 tests, zero skips**.
+
+An independent evidence check verifies 26 start/final archives and 20,124 blobs,
+complete same-policy equality and current source/native identities. Its
+machine-readable report is the ignored `verification.json`. Component tools
+record source/helper identities but lack a tool self-hash; the fixed-work tool
+records source and tool stability separately. The complete OT-715 regression
+selection and shared native/memory contract checks are recorded when finished.

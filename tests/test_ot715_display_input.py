@@ -247,6 +247,9 @@ def test_ot715_window_numeric_input_and_close_releases_keys(tmp_path, monkeypatc
 def test_ot715_window_initialization_failure_releases_display(monkeypatch, failure):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    # Isolate cleanup from pygame's placement adapter, which may call init
+    # again while wrapping an already initialized display window.
+    monkeypatch.setattr('phoneemu.window_placement.center_initial_window', lambda *args: None)
     import pygame
     pygame.display.quit()
     calls = []
