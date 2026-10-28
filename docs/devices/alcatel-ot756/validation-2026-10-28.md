@@ -152,7 +152,7 @@ and collects no tests. The prepared final full-suite command has no test filters
 its actual failures and skips remain unknown because it was not launched.
 The final fresh-Home check and full suite are deferred by the end-of-day stop.
 
-Both packages build successfully into the standard `dist/w5200emu-debug` and
+The earlier end-of-day packages built successfully into `dist/w5200emu-debug` and
 `dist/w5200emu-release` folders. Each staged and installed runtime self-test
 passes, checking native execution, copying and the bundled VOX decoder. These
 checks do not boot the external handset firmware or replace the full suite.
@@ -167,3 +167,32 @@ Build manifests are `build/package-staging/latest-debug.json` and
 `artifacts/shared/ot756-port/{debug,release}-package-build-20261028-001.log`.
 Final evidence documentation and capability prose are synchronized into both
 packages, with the runtime self-tests repeated after that synchronization.
+
+## Staged release follow-up, 29 October
+
+The updated release builds with `scripts/build.ps1 release -NoInstall`, keeping
+the installed executable, open run and original phone data untouched. Its
+compiled source is93b46dd, including the concurrent LG storage-default change;
+the Python sources are unchanged through457f108. Final README/device/status
+and Camera evidence match457f108 byte for byte in the package. This packaging
+record is copied afterward without changing executable code.
+
+The staged runtime self-test passes after metadata synchronization. A separate
+one-epoch run with the external OT-756 image loads JPEG policyv2 and ends at the
+expected `budget_exhausted`/exit2 boundary. That smoke check does not establish
+complete boot, Camera acceptance or a full regression result; the native stages
+above provide their own acceptance evidence.
+
+The complete portable package remains under ignored
+`build/package-staging/release-602704dbc4e64ebe8fc020a051d49019/dist/w5200emu-release/`.
+Its executable SHA-256 is
+`51c536ac9ca49c1fb72060f19523122b9587ff85b1a261bbf53bf72056fc368a`.
+The build, final self-test and smoke logs are under
+`artifacts/shared/ot756-port/`, named
+`virtual-camera-release-build-20261029-003.log`,
+`virtual-camera-release-final-selftest-20261029.log` and
+`virtual-camera-package-smoke-final-20261029.log`.
+`virtual-camera-release-closure-final-20261029.json` pins those logs, compiled
+module hashes and synchronized metadata; its SHA-256 is
+`73fd525c390f8405523551bbaf96bf50b438120402116e4c456aa42d07fda5be`.
+Full regression remains deferred and native MIDI investigation remains cancelled.
