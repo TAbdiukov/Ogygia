@@ -4,6 +4,7 @@
 /dist/
 /.venv/
 /artifacts/
+*.uartdump/
 __pycache__/
 *.pyc
 *.nv

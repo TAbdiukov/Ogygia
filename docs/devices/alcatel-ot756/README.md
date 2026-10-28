@@ -144,6 +144,9 @@ where separate native evidence exists.
 
 `scripts/inspect_ot756.py` inspects vectors/key tables;
 `scripts/inspect_ot756_resources.py` inspects bounded resource metadata.
+The experimental [UART acquisition client](uart-dump.md) reads explicit ranges
+through native binary diagnostics with checksums and repeated reads; complete
+menu-to-UART activation and full-image acquisition remain unverified.
 [Sound inspection](sound-resource-boundaries.md), [menu measurement](menu-measurement.md)
 and [custom MIDI rendering](host-midi.md) have separate procedures. The
 [offline ringtone anthology](ringtone-anthology.md) uses ffmpeg for compressed

@@ -1,5 +1,10 @@
 # OT756 UART and original wired AT service
 
+The separate experimental [UART acquisition client](uart-dump.md) uses recovered
+native binary diagnostic commands for memory copy/checksum. It requires an
+already active diagnostic service; basic AT acceptance below does not validate
+that mode or establish a complete firmware dump.
+
 **Interfacing** offers **Wired AT (original firmware)**, **UART 0 (raw bytes)**
 and **UART 1 (raw bytes)**. Each supports Console, Command line or TCP socket.
 Wired AT and raw UART 0 use the same UART bank and cannot have competing

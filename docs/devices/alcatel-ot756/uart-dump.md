@@ -1,0 +1,163 @@
+# UART firmware acquisition
+
+`scripts/dump_ot756_uart.py` reads bytes using the original OT756 binary
+diagnostic service. It supports a raw emulator TCP endpoint or a physical
+serial port. The client imports no emulator code, reads no local firmware,
+uses no fixed scratch RAM address and uploads no executable. Its only RPCs
+are native memory copy (command 3) and memory checksum (command 0x29).
+
+**Prerequisite:** the phone must have enabled its binary diagnostic service
+on the connected UART. Ordinary Wired AT is a different service. Raw UART
+transport, an AT `OK`, or the emulator's Force UART checkbox alone does not
+establish diagnostic readiness. The client rejects an echoed negotiation,
+unknown controls and ambiguous transactions instead of treating them as data.
+
+The native protocol and command grammar are recovered from the supported
+external image. Complete menu-to-UART activation and a full 16-MiB acquisition
+are not yet accepted runtime scenarios. This tool is experimental until that
+route is validated; its tests must not be described as a complete firmware
+dump. PCB pin-to-UART identity, electrical levels, other firmware versions,
+read protection and boot-ROM protocols remain unknown.
+
+## Run
+
+Use Python 3.11 or later. TCP needs only the standard library. For a physical
+port, install `pyserial==3.5`; the
+[pySerial API](https://pyserial.readthedocs.io/en/latest/pyserial_api.html)
+describes port names, baud settings and control lines.
+
+Start the emulator with the external image and attach a **raw UART** socket,
+for example `--serial-socket uart0=127.0.0.1:9000`. Enable diagnostics through
+the phone's native route before running the client. Avoid opening Wired AT
+on the same controller. UART 0's Force option can request AT initialization
+when unopened; it is not a diagnostic initializer. The script cannot switch
+an inactive or AT-only port to diagnostics merely by sending the handshake.
+
+First request a small, independently understood readable range:
+
+```powershell
+python scripts/dump_ot756_uart.py --tcp 127.0.0.1:9000 --region 0x03800000:0x100 --timeout 120 --output artifacts/devices/alcatel-ot756/uart-probe
+```
+
+The emulator's current lower flash bank is `0x02800000:0x800000`; the upper
+bank is `0x03800000:0x800000`. Concatenating them in that order gives its
+16-MiB image layout. This is an explicit emulator mapping, not an asserted
+physical handset alias or automatic size detection:
+
+```powershell
+python scripts/dump_ot756_uart.py --tcp 127.0.0.1:9000 --region 0x02800000:0x800000 --region 0x03800000:0x800000 --timeout 120 --output artifacts/devices/alcatel-ot756/uart-full
+```
+
+For a physical port whose diagnostics are already active:
+
+```powershell
+python scripts/dump_ot756_uart.py --port COM3 --baud 38400 --transfer-baud 38400 --region ADDRESS:SIZE --output C:/captures/ot756.uartdump
+```
+
+Replace `ADDRESS:SIZE` with an established address range. Each `--region`
+accepts decimal or `0x` numbers; repeat it in output order. There is no
+assumed flash size, signature search, address-space sweep or target hash.
+Neither the port name nor the client assigns UART 0/1: connect the actual
+endpoint under test. Try the other port or another user-triggered stage only
+after deliberately restarting the native diagnostic session.
+
+Native diagnostic initialization selects 38400/8N1 in the examined image.
+`--baud` controls the initial physical adapter rate; `--transfer-baud`
+negotiates one of the five evidenced rates. TCP transports decoded bytes and
+does not set a guest divisor. Host timeouts are configurable because emulation
+can be slow; they do not change guest execution or clock rates.
+
+## Integrity and outputs
+
+The native transport uses DLE framing, doubled payload DLE bytes, alternating
+sequence values 02/82, ACK/NAK and a payload XOR byte. The client bounds frame
+size, tolerates fragmentation, rejects corrupt frames, requests retransmission
+and ACKs/discards a repeated reply without counting it as a fresh sample.
+An explicit request NAK permits resending the same frame. A transaction timeout
+invalidates the session: an unnumbered ACK and one sequence bit cannot safely
+resolve an arbitrary late reply. Restart diagnostics and use a new acquisition
+directory after that failure.
+
+For each read, command 3 allocates its destination in the native reply buffer,
+copies the requested source bytes and returns status. A separate command 0x29
+computes the one's-complement 16-bit byte sum over the same source range. The
+client verifies both replies and compares that sum with the received bytes.
+This adds detection for some errors that preserve the transport XOR.
+
+By default, each block needs three valid independent reads and a strict
+majority of identical complete blocks, with at least two matches. Corrupt,
+failed or short reads do not vote. The maximum is five attempts per block.
+Disagreement causes further reads within that bound; the client never combines
+individual bytes from conflicting blocks or fills a missing range. Block size
+defaults to 128 and is configurable from 1 to 256 bytes. Progress is printed
+on the host; no unverified LCD command is sent.
+
+The output directory must be new. It contains:
+
+- `firmware.bin.part` while acquiring, or after failure/interruption.
+- `attempts.jsonl` with successful sample hashes, failures and accepted blocks.
+- `manifest.json` with requested ranges, parameters, block hashes, counts,
+  completed byte count and explicit incomplete/complete status.
+- `firmware.bin` only after every requested byte is acquired and its saved
+  block hashes and exact file length are rechecked; the manifest records the
+  final SHA-256.
+
+There is no resume mode. Existing acquisitions are never overwritten or reused
+against a possibly different target. Keep all outputs under ignored `artifacts/`
+or outside the checkout; `*.uartdump/` is also ignored.
+
+XOR, additive checksums and repeated reads do not prove authenticity or defeat
+systematic repeatable errors. SHA-256 protects the stored acquisition; it does
+not independently certify bytes sent by the phone. The result is the **current
+readable flash contents**, including current persistent data. A running phone
+can modify that data. The emulator also has documented factory/battery overlays
+and persistent NOR deltas. Historical original input bytes cannot be recovered
+from bytes already changed or hidden by a projection. Comparing with an
+independently held original image hash is a separate validation step.
+
+## Native evidence and validation
+
+The external supported image is 16 MiB, SHA-256
+`fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880`.
+Addresses below are evidence anchors for this image, not hardcoded client
+entry points or permission to assume physical memory aliases.
+
+| Evidence | Established behavior |
+| --- | --- |
+| Original `B3D932/B3D9B4`, `B3DED8`, `B3DE7E` instructions and reference inspection | Binary transport, escaping, raw XOR trailer, sequence/ACK policy and baud negotiation. Host sends `10 0A 10 selector`; native reply is `10 selector`, followed by host `10 06`. Selectors 0C/0D/0E/1F/1E map to 9600/19200/38400/57600/115200. |
+| Command table raw `B8A37C`, original dispatcher `B46D18` | Command 3 selects `B5D1A8`; command 0x29 selects `B47C06`. Typed parameters avoid assuming native buffer addresses. |
+| Original `B5D1A8` and copy import `AEEF40/EA572C` | Copy wrapper takes source, destination, byte count and swaps source/destination before the copy import. The emulator's existing memory-import HLE supplies the missing ROM copy implementation. |
+| Original `B47C06` | Byte sum over `[start,end)`, returned as `(0xFFFF - sum) & 0xFFFF`. |
+| Controlled original dispatcher execution | Actual encoded client requests run through original typed argument parsing, command dispatch and reply formatting. Only allocation and RTOS enqueue are declared fixture services; reply bytes and checksum results are not fabricated. 128-byte ROM and 256-byte command-table reads match their external backing. |
+| Original menu `D8A34E/D8A55C` and config producer `B3E0D0` | List indices 4/5 label UART Test/UART Norm and request diagnostic selection 0/1 through config 0x1003. This is binary/reference evidence, not accepted complete physical menu navigation or a working UART session. |
+
+Copy request payload:
+`C0 03 02 <source:u32LE> 05 <count:u16LE> 01 <count:u16LE> 08`.
+Tag 05 requests a native output-buffer allocation. The reply contains command
+header, bounded 0A alignment tags, `03 <count:u16LE> <data>`, then
+`08 <status:u32LE>`. Checksum request:
+`C0 29 02 <start:u32LE> 02 <end:u32LE> 07`; reply:
+`C0 29 07 <checksum:u16LE>`.
+
+Focused validation uses these files:
+
+```powershell
+$env:OT756_FIRMWARE='C:/firmware/ot756.bin'
+python -m pytest -q -p no:faulthandler tests/test_ot756_uart_protocol.py tests/test_ot756_uart_rpc.py tests/test_uart_acquisition.py tests/test_ot756_uart_dump_cli.py
+```
+
+Synthetic cases cover all byte values, frame splitting/noise/corruption,
+duplicates, NAKs, ambiguous timeout, checksummed-data mismatch, repeated reads,
+interruption/failure, saved-file corruption and noncontiguous ranges. A real
+loopback TCP integration runs the full CLI against an explicitly synthetic
+diagnostic peer and injects bad copied data with a valid transport checksum.
+These establish client behavior, not real-handset or full emulator acceptance.
+External firmware checks skip when `OT756_FIRMWARE` is unset; a configured
+missing/wrong image fails. No reference C is compiled or included in output.
+
+The 2026-10-29 focused run of those four files, with the external image explicitly
+configured, passes **99 checks with zero failures/errors/skips**. This includes
+the two controlled original-firmware checks. A closed TCP-port CLI smoke exits
+1 with a concise acquisition error and creates no output directory. These are
+the validation results for the client change; full regression and a complete
+native UART firmware acquisition were not run for this checkpoint.
