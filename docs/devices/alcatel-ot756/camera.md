@@ -1,25 +1,34 @@
 # Virtual blank camera
 
-**Recorded v1 native lifecycle:** initialization, full blank-preview
-consumption, temporary JPEG-save return0, busy-clear/caller return and visible
-black photo review pass. The actual review C → confirm discard → viewfinder C
-route closes Camera to its real Photo/Video parent; physical Select reopens it,
-followed by2,000 ordinary epochs without a trap and an exact save/load audit.
-The captured/reviewed frame is deterministic black. On that v1 run, viewfinder
-composition remains limited: even the settled reopened LCD retains the prior Photo/Video
-list although native camera RAM is fully black and consumed. Short physical
-Deny takes a different route to Home. The later
-[shared NULL-image layout policy](shared-image-widget-layout.md) prevents the
-reproduced low-vector corruption and passes bounded native Home/Menu/Back
-controls; the absent wallpaper and native stop/ownership timeout retain their
-documented limits. The original unguarded failure remains preserved below.
-The accepted saved-state chain, precise controls and historical stops follow.
+**Current v2 Photo lifecycle accepted:** the clean-Menu038/039 chain initializes
+Camera, displays a native black viewfinder, captures an exact246-byte black
+JPEG through original file-save return0, and completes visible native JPEG
+review and cleanup. Ordinary physical controls discard that isolated test shot,
+exit to the real Photo/Video parent and reopen Camera. The fresh reopened
+viewfinder is visibly black after2,000 ordinary settled epochs; exact zero-work
+replacement preserves all52 archive blobs, CPU, graph and clocks. No host camera
+or host image overlay is used. This proves temporary capture/review; saving a
+picture into an album is not part of the accepted route.
 
-The separate [Video preview lifecycle](video-camera.md) passes ordinary C exit
-to Photo/Video, physical reopen, full black-preview consumption,2,000 settled
-epochs and exact archive replacement on its frozen v1 source. That result
-establishes preview behavior; recording and saved-clip evidence have a separate
-scope.
+Open Photo/Video → Camera with Select, then use Select for the shutter. Wait for
+the native captured-image review. Press C and wait for the actual loss question
+before pressing Select to confirm discarding the test shot. Wait for the
+viewfinder, then C returns to Photo/Video and Select reopens Camera. Native UI
+transitions can take many host seconds; queued contacts can cancel a question
+that has not finished appearing. The exact extra C/cancel/reopen contacts in039
+are preserved below rather than presented as a required fixed key count.
+
+[Video camera evidence](video-camera.md) separately records its preview,
+native recording and retained-review lifecycle scopes. The
+[shared NULL-image layout policy](shared-image-widget-layout.md) prevents the
+reproduced Deny-to-Home low-vector corruption and passes bounded native
+Home/Menu/Back controls; absent wallpaper and the native stop/ownership timeout
+retain their documented limits.
+
+The dated v1 chain below remains historical evidence. It completed native
+capture, JPEG review and normal Back/reopen, but its one-shot preview left the
+reopened LCD showing the earlier Photo/Video list. That stale-composition result
+does not describe the inspected fresh and reopened v2 Camera checkpoints.
 
 The current camera is an explicit virtual policy,
 `ot756-virtual-camera-static-rgb565-yuv420-black-jpeg-v2`. It has no host-camera
@@ -823,3 +832,76 @@ Evidence remains under the ignored `photo-v2-native-038-20261029/` directory:
 | `05-native-photo-open-settled.ppst` | `7dd49c2088e27e740d2a5841940fff7f83ebf68997b2a2a0b1648295a38d25aa` |
 | `05-native-photo-open-settled.png` | `fcef44cda2faf8007391e5fbfc6c118492ecd5f7a0532b54b9fbc141b3015ce6` |
 | `06-physical-photo-capture.ppst` | `aab83f703f2ebea92f39c97d5b5d8b5832f3b1f63efc43a611ad75e687897cb6` |
+
+## V2 native review, discard, exit and reopen039
+
+Trial039 normally loads038's intact post-capture06 archive, preserving its full
+CPU/adapter and all original guest state. It uses the final pending-preview
+pure-zero shadow allowance, with camera/link/state source hashes pinned before
+execution. The frozen manifest is
+`6a9d1da196c0cb6f5b233a342beb1990952a830691cb4f99a7f6e345f3ec2ab8`.
+Its passive `rom_jpeg/library_return` trace records every completed operation
+directly, with a512-event bound. It does not reconstruct returns from the
+32-entry history and does not change a native callback, flag, return or clock.
+
+No additional shutter or C contact is sent before the deferred native review
+finishes. At Q45305/T574116 the actual Camera review is122/root36, with all128
+scanlines and original JPEG abort/destroy cleanup complete. Another2,000
+ordinary epochs reach Q47305/T582116; the inspected LCD shows a black native
+image region between the red top/bottom bands. The preceding image-loader
+control4095/root88 is an intermediate state, not the final accepted review.
+
+The exact physical contact sequence is retained:
+
+| Contact/result | Native evidence |
+| --- | --- |
+| First C, Q47305→48329 | Original03D61E30 requests the loss question at Q47822; the next contact begins before the modal has finished appearing. |
+| Second C, Q48329→49353 | Original03D639D2 handles cancellation at Q49058. Native review loads its image again; the checkpoint is the intermediate4095/root88. |
+| Third C, Q49353→50377 | Original03D61E30 requests the question again at Q49931; actual556/root183 is ready at Q50377/T594404. |
+| Select, Q50377→51401 | The exact native confirmation policy is checked, then03D639D2→03D6203E confirms discarding only the isolated test shot. |
+| Viewfinder, Q51763/T599948 | Original03D61AA6→03B2CB70 resumes preview and03D61A90 publishes Camera121/root36; the entire frame is consumed. |
+| C, Q51763→52787 | Original03D610FC/03B2CB34, lower close03B268B8 and destructor03D6166E execute; actual Photo/Video266/root82 retains Camera/node22. |
+| Select, Q52787→53811, then native initialization | The real Camera loading control4095/root36 appears. Fresh native open/configuration completes, reaching121/root36 with a full new preview at Q55518/T614968. |
+
+All six contacts have original press0x1680/release0x1684 receipts. The extra
+C/cancel cycle is an observer pacing result. Operating instructions should wait
+for the actual question rather than send those contacts by count or elapsed
+host time.
+
+The two genuine native128-row image renders account for278 JPEG operations:
+five each of create/header/abort/destroy, two starts and256 successful scanline
+returns. Original file input totals1,230 bytes; no JPEG session or borrowed
+callback remains. The count is below the512-event trace bound, with no dropped
+native entry records. The original post-capture activation progresses without
+an injected completion or native audio investigation.
+
+After reopen,2,000 further ordinary epochs finish at Q57518/T622968. Native
+Camera121/root36 remains active and its inspected LCD shows the black
+viewfinder and Capture/Options controls. All32,768 bytes of the latest RGB565
+frame are consumed, the next virtual deadline is624892, and no read or ACK is
+unfinished. Camera totals are opens5/closes2/previews8/captures1, generation9,
+with no retry. The038/039 accepted chain spans24,155 future opportunities,
+96,620 counter ticks and23,058,043 completed native instructions. This is a
+bounded native workflow result, not fresh cold-boot or full-regression coverage.
+
+The final healthy archive loads and resaves with zero guest work or contacts.
+A separate read-only ZIP audit compares every manifest field except the normal
+host `created_utc` timestamp and every one of52 archive blobs. CPU/banks/CP15,
+CPU adapter, identity, graph, memory descriptors, quanta and ticks are exact.
+The original low64 vector bytes also match across the initial clean Menu,
+038 post-capture source,039 final archive and replacement. All frozen runtime
+files and input hashes remain unchanged; no guest Trap or failed CPU is resumed.
+The temporary shot was discarded; album-save durability remains unverified.
+
+Evidence is under ignored `photo-v2-native-039-20261029/`:
+
+| File | SHA-256 |
+| --- | --- |
+| `report.json` | `9af996fe8af716e6a8fb3a7a83fa4bb69e8a83559d70faf3a15f2db16a3ccfb7` |
+| `08-native-photo-review-settled.ppst` | `ec2d37dec532ee2f1a8353820dde72e3ec218ed9635e79c06ed4b643a934c866` |
+| `08-native-photo-review-settled.png` | `ffcb6db770ac0884864a0ded9c7a27288887c4851c5648cb553053a0d692f602` |
+| `14-native-photo-video-parent.ppst` | `18ffb14b689fe099bc8097ea15590a034e124c59764140e459b4c14fcdc0a754` |
+| `17-native-camera-reopened-settled.ppst` | `bd6bce4e6bc7ed95cbc1030e487eafccbf0c87c53be402e30f4af4f07c29e01c` |
+| `17-native-camera-reopened-settled.png` | `fcef44cda2faf8007391e5fbfc6c118492ecd5f7a0532b54b9fbc141b3015ce6` |
+| `18-replacement-resaved.ppst` | `3d3cc281211a243c0eb8954c64817994dffb7b0e33aabcd2f9e5f012836bc610` |
+| `archive-replacement-audit.json` | `c9de44e68e24f1e6effa31f2cc9bd669c84da4318285f096d1adf1cd8f7a8881` |
