@@ -211,3 +211,23 @@ or M4 completion. Full regression remains user-deferred.
 
 Ignored closure evidence: `host-performance/native030-port-completion-closure-review.json`;
 controlled tests: [test_ot756_external_port_completion.py](../../../tests/test_ot756_external_port_completion.py).
+
+The 2026-10-29 original cold diagnostic-cable/alarm run007 reaches the same
+`B27D2E` read and `B27E25` return at the deeper SP `0314C110`. UART0 is already
+natively armed, but no UART traffic has yet been exchanged. This exposed the
+endpoint's obsolete fixed `0314C178` stack-depth check. The original `B27D1E`
+leaf uses a 24-byte PUSH frame; its stored CONTROL RMW has no dependency on a
+particular stack depth. Admission now proves an aligned current frame within
+the same original task1007 stack, with its actual `SP+14=B27E25` saved return.
+The exact TCB/profile/entry/R10, code, register operands, gate, shared-register
+state and transaction ownership checks remain. Only the existing stored
+halfword is read or updated; CPU, RAM, UART, IRQ, clocks, native callbacks and
+reported results are unchanged by this endpoint.
+
+The focused depth-witness and retained native-RMW/archive selection passes
+**27 checks, zero failures/errors/skips**, with the external supported image
+configured for the retained cases. Fifteen new pure host-witness cases cover
+both observed depths, frame bounds, alignment, caller/owner rejection and
+absence of register/memory effects. They have no CPU engine or live guest
+memory backing. Run007's original trap remains preserved; a later cold run
+must establish the repaired execution path and UART handshake separately.

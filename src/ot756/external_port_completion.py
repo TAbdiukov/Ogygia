@@ -5,7 +5,7 @@ transfer result, command reply, interrupt, callback or native return.
 """
 CONTROL,FIELD=0x0600E800,0x0600E810
 READ,WRITE,LR=0x03B27D2E,0x03B27D3A,0x03B27E25
-STACK,SIZE,ENTRY,SP=0x0314BC28,0x640,0x03B3D6A1,0x0314C178
+STACK,SIZE,ENTRY=0x0314BC28,0x640,0x03B3D6A1
 TCB=0x1F7C
 CODE=((0x03B27D1E,0x5A),(0x03B27DBE,0x6A),(0x03B27ED8,0x3C),
       (0x03B8490C,0x10),(0x03B3D6A0,0x44))
@@ -42,8 +42,10 @@ def _source(machine,pc,*,write=False):
             or port.configuration not in ({FIELD:0x2000,CONTROL:0x80},{FIELD:0x2000,CONTROL:0x2080})
             or channel.step not in (0,9) or channel.owner is not None or channel.pending is not None):
         fail('completed inactive startup/BC88 register owners')
+    sp=c.reg(13)
     if (m.remapped is not True or m.pending is not None or c.cpsr&0x3F!=0x33
-            or (c.reg(15),c.reg(14),c.reg(13),c.reg(10),c.reg(2))!=(pc,LR,SP,STACK,CONTROL)
+            or (c.reg(15),c.reg(14),c.reg(10),c.reg(2))!=(pc,LR,STACK,CONTROL)
+            or type(sp) is not int or sp&3
             or (c.reg(4),c.reg(5),c.reg(6),c.reg(7))!=(0x1928,0x1928,0x031639A8,0x031639C8)
             or type(b.interrupts.depth) is not int or b.interrupts.depth!=0):
         fail('original ordinary task1007 ThumbSVC RMW context')
@@ -60,10 +62,10 @@ def _source(machine,pc,*,write=False):
     library._ram(tcb,0x40,'external CONTROL current TCB')
     if (m.u32(tcb+0x18)!=STACK or m.u32(tcb+0x1C)!=SIZE or m.u32(STACK)!=ENTRY
             or any(STACK<a+n and a<STACK+SIZE for a,_,n in COPY_RANGES)
-            or not STACK+4<=SP<SP+0x18<=STACK+SIZE
+            or not STACK+4<=sp<sp+0x18<=STACK+SIZE
             or not any(r.base<=STACK and STACK+SIZE<=r.base+r.size
                        and 'r' in r.permissions and 'w' in r.permissions for r in m.memory.descriptors)
-            or m.u32(SP+0x14)!=LR):
+            or m.u32(sp+0x14)!=LR):
         fail('declared profile and initialized original B27E20 BL return')
     if write:
         if c.reg(1)!=0x2000:fail('original native bit13 mask operand')
