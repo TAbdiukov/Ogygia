@@ -96,7 +96,7 @@ records that stop, all544 retained events and the remaining M3 limits. The
 controlled loader fixture independently covers all original copy/transform
 stores, temporary allocation/free, reset and state behavior; its explicit
 manual entry remains fixture evidence, not another boot. Exact focused totals
-and repair history are in [status](OT756_STATUS.md#native-copied-code-ram-and-hash-tail-investigation).
+and repair history are in [historical status](status-history.md#native-copied-code-ram-and-hash-tail-investigation).
 
 ## Mapping and state limits
 

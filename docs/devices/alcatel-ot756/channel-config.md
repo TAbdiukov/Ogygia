@@ -181,7 +181,7 @@ This fixture stops before object registration and is not a reset-to-boot pass.
 After a test-only helper repair, all112 channel cases pass; all259 selected
 external-port/machine/lifecycle/board/signal cases pass on identical production
 code. The initial failed batch, exact commands, fingerprints, test counts and
-coverage limits are recorded in [status](OT756_STATUS.md#sparse-channel-configuration-checkpoint).
+coverage limits are recorded in [historical status](status-history.md#sparse-channel-configuration-checkpoint).
 Full repository regressions remain postponed by the user.
 
 ## Later native CC/C8 parameter pair

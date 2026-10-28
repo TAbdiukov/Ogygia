@@ -25,20 +25,15 @@ peripherals are listed below; audio and serial services remain model-specific.
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
 | [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [virtual battery](docs/devices/alcatel-ot756/battery.md) and [synthetic identity](docs/devices/alcatel-ot756/equipment-identity.md), [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs, [best-effort MIDI/WAVE sound and track switching](docs/devices/alcatel-ot756/sound.md), and [physical power-key shutdown retaining the window](docs/devices/alcatel-ot756/runtime-errors-and-power.md) | Multiple seconds per frame; virtual board/HLE policies and approximate voices; sound-menu/Java-player routing and clean game exit remain unverified; no live MP3/AMR decoding or confirmed MP4 playback; no cellular or optical IrDA service |
 
-OT-756 also has [native Infrared activation, disable and re-enable controls](docs/devices/alcatel-ot756/infrared.md).
-Recorded native continuations of its [Photo camera](docs/devices/alcatel-ot756/camera.md)
-and [Video camera](docs/devices/alcatel-ot756/video-camera.md) initialize,
-capture deterministic blank input, exit to Photo/Video and reopen. Photo
-renders its black JPEG and releases native JPEG allocations; Video uses its original
-encoder and reaches retained-clip review. Reopened previews settle for 2,000
-epochs with exact archive checks. The tested routes discard their temporary
-captures; album durability and general playback remain separate scopes. Reused
-blank data needs no host camera. A shared image-widget guard handles missing
-descriptors through the native no-image path; the preserved Home failure now
-completes Home/Menu/Back safely.
-See the [layout evidence](docs/devices/alcatel-ot756/shared-image-widget-layout.md)
-for the absent-image placeholder and unresolved native release timeout. OT-756 traps also appear
-immediately on console stderr, alongside their persistent window notice.
+OT-756's [Photo](docs/devices/alcatel-ot756/camera.md) and
+[Video](docs/devices/alcatel-ot756/video-camera.md) guides cover deterministic
+blank capture, native JPEG rendering/H.263 encoding, temporary-capture discard,
+exit and physical reopen. These saved-route results do not establish album
+durability or general playback. No host camera is used. Its
+[shared image layout](docs/devices/alcatel-ot756/shared-image-widget-layout.md)
+handles absent images through native logic; the placeholder and release timeout
+retain their documented limits. [Infrared controls](docs/devices/alcatel-ot756/infrared.md)
+have native evidence without an optical peer.
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
 and the [OT-715 status](docs/devices/alcatel-ot715/OT715_STATUS.md) and
@@ -63,8 +58,8 @@ OT-756 image; other images retain LG's loader. `--machine` selects any registere
 model explicitly. Filenames and extensions do not select a device; model/profile
 selectors must agree. OT-756 uses model-owned [HLE launch defaults](docs/devices/alcatel-ot756/launch-defaults.md)
 without a separate JSON file. Its startup inputs retain their historical Home
-evidence; the current clock has [separate staged validation](docs/devices/alcatel-ot756/clock-lifecycle-2026-10-27.md).
-Its corrected virtual clock uses four raw ticks
+evidence; the default clock has [separate staged validation](docs/devices/alcatel-ot756/clock-lifecycle-2026-10-27.md).
+Its virtual clock uses four raw ticks
 and a 2000-instruction allowance per device epoch, honoring short device
 deadlines more closely. `--legacy-clock` selects the legacy frame grid,
 yield-based device epochs, 32 raw ticks and 1000-instruction default; an explicit
@@ -301,7 +296,7 @@ results do not validate later changes automatically.
 - [Alcatel OT-756](docs/devices/alcatel-ot756/README.md): device operation, compatibility and validation.
 - [LG implementation status](docs/devices/lg-w5200/implementation-plan.md): supported coverage and remaining issues.
 - [OT-715 current status](docs/devices/alcatel-ot715/OT715_STATUS.md): supported coverage, compatibility policies and remaining issues.
-- [OT-756 current status](docs/devices/alcatel-ot756/OT756_STATUS.md) and [28 October validation](docs/devices/alcatel-ot756/validation-2026-10-28.md): native application/peripheral results, staged lifecycle evidence and deferred full regression.
+- [OT-756 compatibility status](docs/devices/alcatel-ot756/OT756_STATUS.md): supported routes, open limits and fixed validation records; [bring-up history](docs/devices/alcatel-ot756/status-history.md) preserves earlier checkpoints.
 - [v0.2.0 release notes](docs/releases/v0.2.0.md) and
   [historical v0.1.0 release](docs/releases/v0.1.0.md).
 
