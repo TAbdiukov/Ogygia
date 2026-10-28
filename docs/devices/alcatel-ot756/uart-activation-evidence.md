@@ -5,6 +5,14 @@ These observations use the external 16-MiB image with SHA-256
 Static analysis navigates the original binary with the reference C; no reference
 C is compiled. This evidence does not establish a complete UART acquisition.
 
+The failed cold runs below precede the
+[original-preserving board-input selection](uart-original-preservation-inputs.md).
+Later static analysis locates the first nineteen volume programs in startup
+history/counter updates after accessory initialization, and the factory updates
+in native identity correction. The unconditional filesystem initializer is not
+by itself proof that those writes are unavoidable. The newer input checkpoint
+opens UART 0 under read-only NOR without those program/erase operations.
+
 ## Cable startup and storage ordering
 
 The optional [boot accessory](boot-accessory.md) inputs reach original native

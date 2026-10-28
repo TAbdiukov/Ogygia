@@ -18,6 +18,10 @@ by original firmware; their existence alone does not establish UART readiness.
 The [activation investigation](uart-activation-evidence.md) records native cold
 admission, the storage ordering/write-protection obstacle, and the separate
 CPROT and CP14 magic-marker leads.
+The [original-preserving input evidence](uart-original-preservation-inputs.md)
+identifies reset bookkeeping and identity-correction writes, and records a
+protected cold run that opens UART 0 with neither program nor erase operations.
+That input checkpoint alone does not establish completed diagnostic reads.
 
 The native protocol and command grammar are recovered from the supported
 external image. Complete menu-to-UART activation and a full 16-MiB acquisition
