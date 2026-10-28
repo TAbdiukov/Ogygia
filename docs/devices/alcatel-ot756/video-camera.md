@@ -1,13 +1,26 @@
 # Virtual Video camera
 
-## Preview lifecycle scope
+## Current status and scope
 
-Trial009 verifies the original Video viewfinder's ordinary C exit to
-Photo/Video, physical reopen, complete black-preview consumption and2,000
-settled epochs. The inspected final LCD shows the native Video/MMS interface,
-black image area and Record/Options controls. This run uses the frozen v1
-camera transport and establishes preview lifecycle only. It supplies no new
-recording, saved-clip or playback result.
+The current v2 policy completes native Video initialization, deterministic
+blank RGB/YUV frames, six original encoded frames over a positive recording
+duration, physical Stop into retained review136, real discard confirmation,
+ordinary Back to Photo/Video and physical reopen. Trial019 then runs2,000
+settled epochs and exactly restores/resaves the complete native archive. Its
+inspected final LCD shows native Video/MMS, a black image area and
+Record/Options controls. No host camera supplies the result.
+
+This is a saved native route under the captured profile and explicit2000/4
+future invocation allowances, not a new uninterrupted cold-reset acceptance.
+It deliberately discards the retained test recording. Permanent album3GP save
+and playback remain unverified. The immediate Stop-review LCD still carries
+the earlier Stop/timer image; the actual review C handler draws the retained
+video warning and the later reopened viewfinder is visibly correct.
+
+Trials014/017/018/019 establish the retained-recording route. Separate final-v2
+trials015/015b/016 verify ordinary viewfinder exit/reopen and complete archive
+replacement independently. Historical009 below remains a frozen-v1,
+preview-only result and supplies no recording acceptance.
 
 The still-camera capture and JPEG-review evidence is in
 [virtual blank camera](camera.md). The shared NULL-descriptor Home layout rule
@@ -230,6 +243,79 @@ normal Back and reopen are checked as a following continuation.
 | `video-native-014-20261029/01-native-recording-after-one-virtual-second.ppst` | `0707d9bb637458d3ffee039c3f6598332a90144a5664e0c813b6ecb9b5f3c2a7` |
 | `video-native-017-20261029/report.json` | `69386017323ffd5d403952ee5c23604ceb51089ccaa071f609c32746e084c137` |
 | `video-native-017-20261029/02-native-recorded-clip-review.ppst` | `8c60b206ec0f25cd90c68d16baca82be5205bcef417da418ec770acc955fedf1` |
+
+## Retained recording discard, exit and reopen018/019
+
+Trial018 normally loads017's healthy retained review. Physical C executes the
+actual03DE1556 handler atQ56940 and displays the original loss confirmation,
+control556/root183, atQ57447/T622684. Its inspected Russian warning explicitly
+states that the video will be lost. An observer registration mistake later
+rejects missing callback rows after the guest has already restored131; this is
+a host-only assertion with no guest Trap. Its exact terminal evidence is
+preserved and is never resumed.
+
+Corrected019 starts from the intact018 confirmation archive, SHA-256
+`043a892b00241e955a7d92152719d034db7fd0d66f49b7b1d07f9398ace4a867`.
+It repeats only the physical Select confirmation and following lifecycle.
+The registered original03DE14F0 entry and03DE14F6 post-load observation both
+read result9 atQ58245. Original03E3C182 and03E3C140 return0, clear the native
+descriptor/global/owned byte and call03DDFD6A. Original03B2CB70 returns0.
+The real Video131/root37 viewfinder completely consumes its new24,576-byte
+RGB preview atQ59109/T629332.
+
+One ordinary C contact then executes03B2CB34, native lower close and the actual
+root37 destructor; each observed return is0. Photo/Video266/root82 is active
+atQ60133/T633428 with Video/node23 selected and the shared image engine
+unowned. Physical Select starts native loading4095/root37 atQ61157/T637524.
+Original initialization and a fresh full24,576-byte preview finish as native
+Video131 atQ63633/T647428. No Home, callback return, readiness byte, ownership
+flag or pixel is supplied by the observer.
+
+Another2,000 epochs,8,000 raw ticks, settle atQ65633/T655428 without a Trap.
+The actual final viewfinder remains131/root37, its RGB frame is fully consumed,
+the next bounded preview deadline is657328, and the shared image engine is
+unowned. Camera counters are opens3/closes2/previews24/retries9/generation33.
+The camera's `captures` counter is JPEG-command25 only; native Video encoding
+was proved by the retained six-frame index before its deliberate discard.
+All three019 contacts have actual native press0x1680/release0x1684 receipts.
+
+Normal replacement and resave execute no guest work. Complete CPU/banks/CP15,
+adapter, identity, graph, memory, blob metadata and all52 raw blob byte strings
+match. A separate ZIP-only audit checks the whole manifest except its creation
+timestamp, unchanged low vectors, all327 frozen runtime files and unchanged
+firmware/source/profile/runner inputs. The inspected final PNG has SHA-256
+`480c1f29c6a80ea08b15577b18737131ada6081949a32bb83e42cb67489d55b9`.
+The report status is `PASS_NATIVE_VIDEO_RECORD_REVIEW_DISCARD_EXIT_REOPEN`.
+
+| Preserved evidence | SHA-256 |
+| --- | --- |
+| `video-native-019-20261029/report.json` | `9d98e671207012072e3c3c478d3ae07292349414d8558bf573b2dc4e04aa60c6` |
+| `video-native-019-20261029/09-native-Video-settled-after-record-discard-exit-reopen.ppst` | `de3713684c457bb1d2ca8c720a1184ed1355e2e149b84a85a0e2fd94f7c7e27b` |
+| `video-native-019-20261029/10-zero-guest-replacement-resave.ppst` | `ea49d591d3f469b2e83111fdc2e0d66a077988a1682f9be07cd284aee5f4f7d2` |
+| `video-native-019-20261029/final-input-and-runtime-audit.json` | `0c32b61fab21f5439be023f208a2a67d1e017b73918c1373556d4e014a891ac3` |
+
+## Independent final-policy viewfinder lifecycle015/016
+
+The separate015 route starts from the healthy short-Stop013 archive. Native
+Video131 is established atQ48013, with descriptor/global/owned/busy all clear.
+Physical C returns to actual Photo/Video266/root82 atQ49037/T589044. Physical
+Select reaches the expected loading4095/root37 atQ50061/T593140. The first
+observer mistakenly rejects that intermediate loading control, without a guest
+Trap;015b continues the intact post-Select archive with no additional contact.
+Native camera open returns0 atQ52839 and Video131 fully consumes a new24,576-byte
+RGB preview atQ53190. Another2,000 epochs settle atQ55190/T613656, visibly
+showing the black native Video viewfinder with no active read/ACK/contact,
+busy engine, orphaned ownership or vector change.
+
+Trial016 restores/resaves that settled state with zero CPU runs. All51 raw
+blobs and the complete manifest except its creation timestamp match exactly.
+Inputs and frozen runtime are unchanged. The combined summary is
+`video-native-lifecycle-015-016-summary.json`, SHA-256
+`cc007a81ebbf4e913853415e81814e5dc0c410f8b707021dcde3c4e95d96977c`.
+Its final archive is `video-native-015b-20261029/06-native-Video-reopened-settled.ppst`,
+SHA-256 `946dac47c5dde67fc6b337e07afcb5c70b6589db38e31012b819cc2b62af95ec`.
+This independently checks final-policy ordinary Back/reopen; retained-recording
+acceptance belongs to the014/017/018/019 chain above.
 
 ## Native preview exit and reopen009
 
