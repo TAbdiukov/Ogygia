@@ -197,3 +197,21 @@ external image configured and no emulator guard changes. The ignored JUnit
 report is `artifacts/shared/ot756-uart-rpc-lower-flash.xml`. This confirms those
 controlled lower-bank transactions; it does not establish a full-image dump
 or solve diagnostic activation.
+
+A final targeted probe uses the distinct R5 Home archive
+`native-language-cold-nor-187-r5/progress-0014.ppst` and its matching profile.
+It enters `000000*`, waits 1500 ordinary opportunities, presses Call and waits
+2000 more. All physical key witnesses complete, but no secret-code parser,
+engineering or diagnostic initializer observer fires; final GUI is 4095. Its
+report is `artifacts/shared/ot756-uart-dump-native-r5-20261029/report.json`,
+SHA-256 `b4172dc1c21535e7a360bd9d202b20a23603f946312217de9cf9071fa3d38590`.
+
+R5 retains UART 1 controller framing, which prompted a separate read-only
+preflight. It finds both native driver-open records absent and diagnostic
+descriptor channel `FF`. UART 1's stored line 70/divisor 676 therefore does
+not establish a live diagnostic service. No endpoint, Force override,
+handshake or readback was attempted after that precondition failed. The report
+is `artifacts/shared/ot756-uart1-live-wire-20261029/report.json`, SHA-256
+`f994e4e867b6f17bc6dfe763ef3196fd58408756966897258feb55528fc21d6b`.
+Native diagnostic activation remains the unresolved prerequisite for actual
+UART acquisition in these saved routes.
