@@ -87,4 +87,4 @@ The original initializer still closes literal handle19 even though tag19's
 allocated handle differs; the firmware ignores that close error. This behavior
 has not been patched. The passing clock check does not imply a complete GUI
 boot or DSP self-test response; current status is in
-[OT715_STATUS.md](../../../OT715_STATUS.md).
+[OT715_STATUS.md](OT715_STATUS.md).

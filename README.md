@@ -25,7 +25,7 @@ peripherals are listed below; audio and serial services remain model-specific.
 | [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs, [best-effort MIDI/WAVE sound and track switching](docs/devices/alcatel-ot756/sound.md), and [physical power-key shutdown retaining the window](docs/devices/alcatel-ot756/runtime-errors-and-power.md) | Multiple seconds per frame; virtual board/HLE policies and approximate voices; sound-menu/Java-player routing and clean game exit remain unverified; no live MP3/AMR decoding or confirmed MP4 playback; no cellular or optical IrDA service |
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
-and the [OT-715 status](OT715_STATUS.md) and [OT-756 status](docs/devices/alcatel-ot756/status.md) distinguish supported routes,
+and the [OT-715 status](docs/devices/alcatel-ot715/OT715_STATUS.md) and [OT-756 status](docs/devices/alcatel-ot756/OT756_STATUS.md) distinguish supported routes,
 compatibility policies and open issues. OT-715's optional Cyberpoint hack adds a
 Games choice and is off by default. Recorded validation covers specific images
 and scenarios; it does not establish complete handset compatibility or physical
@@ -266,7 +266,7 @@ results do not validate later changes automatically.
 - [LG W5200](docs/devices/lg-w5200/README.md): device operation, compatibility and validation.
 - [Alcatel OT-715](docs/devices/alcatel-ot715/README.md): device operation, compatibility and validation.
 - [Alcatel OT-756](docs/devices/alcatel-ot756/README.md): device operation, compatibility and validation.
-- [LG implementation status](docs/devices/lg-w5200/implementation-plan.md) and [OT-715 current status](OT715_STATUS.md): supported coverage and remaining issues.
+- [LG implementation status](docs/devices/lg-w5200/implementation-plan.md) and [OT-715 current status](docs/devices/alcatel-ot715/OT715_STATUS.md): supported coverage and remaining issues.
 - [v0.2.0 release notes](docs/releases/v0.2.0.md) and
   [historical v0.1.0 release](docs/releases/v0.1.0.md).
 

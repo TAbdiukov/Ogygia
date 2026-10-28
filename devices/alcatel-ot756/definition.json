@@ -39,7 +39,7 @@
       "limits": "Reset-visible mapping and remap trigger are virtual policies; physical capacities unknown",
       "implementation": "src/ot756/machine.py:OT756Machine",
       "symbol_authority": "src/ot756/machine.py",
-      "evidence": ["docs/devices/alcatel-ot756/reset-evidence.md", "docs/devices/alcatel-ot756/status.md"]
+      "evidence": ["docs/devices/alcatel-ot756/reset-evidence.md", "docs/devices/alcatel-ot756/OT756_STATUS.md"]
     }
   ],
   "peripherals": [
@@ -128,7 +128,7 @@
       "virtual_policy": true,
       "limits": "Native startup pixels; canonical logical projection is virtual policy and does not establish Home or physical panel wiring",
       "implementation": "src/ot756/lcd.py:LCDController",
-      "evidence": ["docs/devices/alcatel-ot756/resources.md", "docs/devices/alcatel-ot756/status.md"]
+      "evidence": ["docs/devices/alcatel-ot756/resources.md", "docs/devices/alcatel-ot756/OT756_STATUS.md"]
     }
   ],
   "hle": [

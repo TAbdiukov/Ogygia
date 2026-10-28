@@ -27,12 +27,15 @@ def staged_package(tmp_path, monkeypatch):
     work.mkdir(parents=True)
     (stage / 'spec').mkdir()
     (work / 'Analysis-00.toc').write_text('synthetic package build inputs', encoding='utf8')
-    for name in ('README.md', 'OT715_STATUS.md'):
-        (tmp_path / name).write_text('Synthetic support document', encoding='utf8')
-        shutil.copy2(tmp_path / name, package / name)
     for name in verifier.SUPPORT_DIRECTORIES:
         (tmp_path / name).mkdir()
         (package / name).mkdir()
+    for name in ('README.md', 'docs/devices/alcatel-ot715/OT715_STATUS.md',
+                 'docs/devices/alcatel-ot756/OT756_STATUS.md'):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (package / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text('Synthetic support document', encoding='utf8')
+        shutil.copy2(tmp_path / name, package / name)
     executable = package / 'w5200emu-release.exe'
     executable.write_bytes(b'Synthetic package identity; never executed')
     (package / 'launcher-compatibility.json').write_text(json.dumps({

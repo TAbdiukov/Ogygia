@@ -47,7 +47,7 @@ native frame is `0x90` bytes. Its final `0x10` bytes, including saved outer
 `r7` at `S+0x88` and LR at `S+0x8C`, are **not captured in020**. No live
 allocation header/trailer, descriptor, class-owner pointer or consumed global
 record is captured in that run. Pointer geometry alone does not prove an
-allocated buffer. Whole020 remains FAIL, as recorded in [status](status.md).
+allocated buffer. Whole020 remains FAIL, as recorded in [status](OT756_STATUS.md).
 
 **STRONG INFERENCE — BINARY:** the original upper caller's BL at
 `0x03B2D8B8` uses the bridge above and predicts saved LR `0x03B2D8BD`.

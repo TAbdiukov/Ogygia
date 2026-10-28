@@ -338,7 +338,7 @@ profile `+22 | 0x33` (`0x0037` for this first profile). That exact original
 routine is now admitted as stored control traffic. Original-reset calibration
 setup subsequently observes the original epilogue `0x03B4B532` after that
 control write and native display-on flag retirement. Physical display-enable
-effects remain unmodeled. Later continuation results belong in [status](status.md).
+effects remain unmodeled. Later continuation results belong in [status](OT756_STATUS.md).
 
 **CONFIRMED — CONTROLLED NATIVE ROUTINE FIXTURE:** after original-reset driver
 initialization, original `0x03B4B536(x,y)` sets the logical origin and original

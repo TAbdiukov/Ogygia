@@ -4,7 +4,7 @@ These September 2026 checkpoints preserve the bring-up sequence, including
 then-pending rebuilds, stopped boundaries and next steps. They are closed
 historical records, not current instructions or release status. Subsequent
 native boot, Games, storage, sound and shutdown evidence is indexed by the
-[device guide](README.md) and [current status](../../../OT715_STATUS.md).
+[device guide](README.md) and [current status](OT715_STATUS.md).
 
 ## Shared-window checkpoint, 2026-09-27
 
@@ -28,7 +28,7 @@ checks passed with two existing Windows symlink skips. LG native-frame host
 output is byte-identical before/after extraction. New shared-window QA uses
 existing native captures and exact-pixel comparisons; it is separate from a
 fresh full boot with this renderer. Package checkpoint details are in
-[current status](../../../OT715_STATUS.md).
+[current status](OT715_STATUS.md).
 
 Native progress reached the Killer Expo launcher at tick27389 through mouse
 OK in the earlier host window. The retained diagnostic process then exited
@@ -57,7 +57,7 @@ Validation: 266 selected OT cases passed with two existing Windows symlink
 skips; after the stale-file reset fix, all 28 reset/SIM integration cases
 passed. The unchanged LG host/display/session selection passed 112 cases.
 Builds and later native Games/window evidence are tracked in the current
-[status](../../../OT715_STATUS.md); do not infer a playable game from its splash.
+[status](OT715_STATUS.md); do not infer a playable game from its splash.
 
 ## Resumed checkpoint, 2026-09-27
 
@@ -123,7 +123,7 @@ No ADC6 production change was made. The next boundary and unfinished fixture
 are documented in [ADC6 resume findings](ot715-adc6-resume.md). No further
 research or background continuation should run until the user resumes.
 
-Work resumed on 2026-09-24. See [OT715_STATUS.md](../../../OT715_STATUS.md) for the
+Work resumed on 2026-09-24. See [OT715_STATUS.md](OT715_STATUS.md) for the
 current milestone and limitation. A recognizable original startup frame now
 is proven from a fresh reset; an interactive menu is not established. LG and generic CPU production code remain unchanged.
 

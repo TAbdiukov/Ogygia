@@ -188,7 +188,7 @@ lazily. It changes neither guest operations nor virtual time nor the serialized
 guest format, so the memory-service policy remains v4. The cached implementation
 passes **197 focused tests**, including all previous 176 cases and 21 cache cases;
 the whole native table fixture also passes on that cached tree. The larger
-original-reset run's observed-state prefix comparison is recorded in [status](status.md).
+original-reset run's observed-state prefix comparison is recorded in [status](OT756_STATUS.md).
 
 ### Observed continuation and remaining imports
 
@@ -365,7 +365,7 @@ eight HLE fills totaling 328 bytes and reached a new strict stop: halfword store
 through original surrounding code **under the stated HLE policy**. It does not
 execute absent target instructions or establish native task dispatch, Home,
 LCD output or a later milestone. Run results and subsequent blockers belong in
-[status](status.md).
+[status](OT756_STATUS.md).
 
 **STRONG INFERENCE — BINARY:** 68 other systematic imports group into 20
 GIF-derived and 48 JPEG-derived decoder/utility APIs. Caller analysis supports
@@ -569,7 +569,7 @@ identity, remap lifetime, target, mode, original BL and extent guards.
 Unknown zero callers and other unproved hash update tails remain diagnostic.
 The original update return, final digest stores, context wiping, four byte
 transforms and later RAM-code calls are separate native execution observations.
-Focused and continuation results for this policy are recorded in [status](status.md).
+Focused and continuation results for this policy are recorded in [status](OT756_STATUS.md).
 
 ### Two owned resource fields in copied initialized data
 

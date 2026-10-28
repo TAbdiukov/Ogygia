@@ -254,7 +254,7 @@ at that checkpoint; its wrap-up004 was stopped at the user's request,
 so no current full-suite pass is claimed.
 Remaining conditional skips
 cannot establish coverage of their skipped scenarios.
-See [milestones and validation](status.md) for exact commands, results and blockers.
+See [milestones and validation](OT756_STATUS.md) for exact commands, results and blockers.
 
 An independent persistence validation procedure remains an acceptance test to
 implement: cold process A must change a native setting, retire its native queue
@@ -315,7 +315,7 @@ and read that setting natively. No successful procedure is claimed today.
 - [Native startup-contact admission and cold OFF](startup-inputs.md).
 - [Binary keypad matrix, numeric codes and unresolved IRQ routing](keypad-evidence.md).
 - [Host keypad layout, provisional physical bindings and numpad arrangement](host-window.md).
-- [Milestones, tests and current blocker](status.md).
+- [Milestones, tests and current blocker](OT756_STATUS.md).
 - [Shared device contracts](../../shared/device-contracts.md).
 - [Shared CPU limits](../../shared/cpu-backend.md).
 - [Shared state container](../../shared/save-states.md).
@@ -435,7 +435,7 @@ Native startup writes a complete 128×160 ALCATEL logo through the LCD controlle
 The logical projection uses documented virtual panel policy. Home, interactive
 menus, complete animation/gameplay and durable native settings remain unproved. A native
 No-SIM screen is an authorized partial criterion and is observed in114.
-The historical captures and exact validation scopes are in [status](status.md).
+The historical captures and exact validation scopes are in [status](OT756_STATUS.md).
 
 Boot investigation uses [saved progress](saved-boot-progress.md). Latest050 executes the original task1007
 logger but confirms an external-device initialization timeout; the earlier
@@ -470,7 +470,7 @@ focused015 passes59 checks on its recorded tree. Earlier channel/mailbox
 selections retain their own results in the linked status.
 The bounded polling optimization reduces repeated status reads with equal
 guest state in matched native trials; UI FPS is unmeasured. Validation and
-exact limits are recorded in [status](status.md). No-SIM and insertion remain
+exact limits are recorded in [status](OT756_STATUS.md). No-SIM and insertion remain
 unfinished; full regression remains deferred.
 
 The historical optional mailbox run completes both native

@@ -98,7 +98,7 @@ showing that slow host execution is additional to the internal timer mismatch.
 The corrected relative grid is 49152/325 counter ticks per frame, using integer
 floor/ceiling arithmetic. Existing archives retain their legacy policy rather
 than silently retiming active transactions. The current clock validation and
-runtime default are recorded in [status](status.md).
+runtime default are recorded in [status](OT756_STATUS.md).
 
 Neither this relative correction nor increased device ticks establishes
 real-time host pacing or a recovered oscillator frequency.

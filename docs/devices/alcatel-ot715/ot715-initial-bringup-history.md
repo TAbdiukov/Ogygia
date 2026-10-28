@@ -3,7 +3,7 @@
 This historical checkpoint was recorded on 2026-09-17 during shared emulator
 bring-up. It was moved from the LG runtime findings so each device owns its
 evidence. Its stopped boundaries, next steps and validation counts describe
-that source only; use [current status](../../../OT715_STATUS.md) for supported
+that source only; use [current status](OT715_STATUS.md) for supported
 behavior and limitations. Embedded LG regression results remain here as
 cross-device validation of that OT work.
 
@@ -39,7 +39,7 @@ dispatcher and exception return in ARM and Thumb, and the original NOR erase
 and program routines. These establish component behavior, not later normal-boot
 milestones. Unknown MMIO reads stop; no globally successful peripheral defaults,
 replacement scheduler, graphics/application rewrite, or modem/SIM HLE is active.
-See [OT-715 status](../../../OT715_STATUS.md) and [bring-up evidence](../alcatel-ot715/ot715-bringup.md)
+See [OT-715 status](OT715_STATUS.md) and [bring-up evidence](../alcatel-ot715/ot715-bringup.md)
 for confidence levels, remaining unknowns and reproducible commands.
 
 Writable executable aliases exposed a native cache-invalidation fault when
@@ -184,7 +184,7 @@ package tests with external firmware, before the later default-selection and
 auxiliary-port additions. Default-selection validation then passed 113 focused
 external-firmware checks. These are scoped checkpoints, not a new clean full
 suite or successful phone boot. Final continuation validation is recorded in
-[OT715_STATUS.md](../../../OT715_STATUS.md).
+[OT715_STATUS.md](OT715_STATUS.md).
 
 The subsequent native filesystem path identifies fifteen 64-KiB data sectors
 from `03A00000` to exclusive end `03AF0000`. The compatibility profile now permits

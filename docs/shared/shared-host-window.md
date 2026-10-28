@@ -386,7 +386,7 @@ selection without firmware environment variables. This covers original keypad
 ownership, host-only guides, global opt-in typing, cancelled/failed ROM selection,
 storage/cleanup before launching another ROM, and stopping input after closing.
 Native firmware validation and package results are recorded separately in
-[current status](../../OT715_STATUS.md). Hidden SDL visual checks used an original
+[current status](../devices/alcatel-ot715/OT715_STATUS.md). Hidden SDL visual checks used an original
 OT-715 home capture and an explicitly blank LG layout fixture; menu/guide text fits
 and the OT-715 C/Phone contacts remain on the Down row. Captures are ignored under
 `artifacts/shared/menu-bar-20261005/`.
@@ -417,7 +417,7 @@ checks skipped**. Its tests cover the OK/C/Phone labels, original contact
 translation, independent key ownership, reset latches, pixel bounds, shared
 menu/footer and display-failure cleanup. The full LG firmware regression was
 not repeated for each UI increment; the preceding full checkpoint remains
-documented in [status](../../OT715_STATUS.md).
+documented in [status](../devices/alcatel-ot715/OT715_STATUS.md).
 
 The historical debug and release packages from production commit `ca241cc` pass source
 identity checks for all 106 embedded project modules, native helper ABI/export

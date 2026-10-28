@@ -3,7 +3,7 @@
 This page records October 5 measurements at the configurations stated for each
 trial. Its scale-1 work allowances and diagnostic totals are historical. The
 current scale-1/2 profile and bounded elapsed input policy are described in
-[ringtone pacing](ot715-ringtone-pacing.md) and [current status](../../../OT715_STATUS.md).
+[ringtone pacing](ot715-ringtone-pacing.md) and [current status](OT715_STATUS.md).
 
 ## Fresh-reset evidence, October 5
 

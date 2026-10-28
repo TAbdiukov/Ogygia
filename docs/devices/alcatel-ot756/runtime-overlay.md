@@ -42,7 +42,7 @@ destination-byte store at `0x03FCBC62`: destination `0x033FE000`, source
 LR was `0x03CD75CD`, SP `0x0314E290`, CPSR `0x80000033`; the captured outer saved
 return was `0x03B48633`. The previous map rejected that store before it retired.
 This stopped run proves the native request, not successful copying or execution
-of the destination. Later validation belongs in [status](status.md).
+of the destination. Later validation belongs in [status](OT756_STATUS.md).
 
 **CONFIRMED — BINARY:** four following tag-`0x0060` records define distinct
 source/destination byte transforms. Each includes two 20-byte native input
@@ -96,7 +96,7 @@ records that stop, all544 retained events and the remaining M3 limits. The
 controlled loader fixture independently covers all original copy/transform
 stores, temporary allocation/free, reset and state behavior; its explicit
 manual entry remains fixture evidence, not another boot. Exact focused totals
-and repair history are in [status](status.md#native-copied-code-ram-and-hash-tail-investigation).
+and repair history are in [status](OT756_STATUS.md#native-copied-code-ram-and-hash-tail-investigation).
 
 ## Mapping and state limits
 

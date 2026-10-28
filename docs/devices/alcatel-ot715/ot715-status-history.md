@@ -5,7 +5,7 @@ consolidation on 2026-10-09. Each update, test count, stopped boundary and
 performance figure belongs to its recorded source and configuration. Words
 such as "current", "final" and "next" in the retained notes refer to that
 checkpoint; they do not establish the present release policy. See the
-[current status](../../../OT715_STATUS.md) and [device guide](README.md) for
+[current status](OT715_STATUS.md) and [device guide](README.md) for
 supported behavior, defaults and limitations.
 
 ## Retained status notes

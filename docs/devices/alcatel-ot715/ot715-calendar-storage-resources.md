@@ -58,4 +58,4 @@ and callbacks are unchanged. `--no-factory-resource-fallback` selects strict
 OT-715 execution, which still diagnoses the missing factory directory. The
 recorded bring-up run next stopped at analog1100. That historical dependency is
 now covered by [analog resources](ot715-analog-resources.md) and
-[virtual factory calibration](ot715-virtual-battery.md); see [current status](../../../OT715_STATUS.md).
+[virtual factory calibration](ot715-virtual-battery.md); see [current status](OT715_STATUS.md).

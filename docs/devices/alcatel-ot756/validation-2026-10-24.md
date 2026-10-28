@@ -99,7 +99,7 @@ cold persistence check: copy only the completed `ot756.nv`, select it with
 `--fresh-nvram`. Observe the native saved setting after boot. The detailed
 settings evidence records the exact source NOR identity and readback criteria.
 
-Full-device gaps remain documented in [status](status.md): unassisted/later
+Full-device gaps remain documented in [status](OT756_STATUS.md): unassisted/later
 game levels and clean return, ordinary power-key shutdown/windowed lifecycle,
 native HTML-worker text input, native AT, sound, optical IrDA and cellular
 connection are not supplied by these checks.

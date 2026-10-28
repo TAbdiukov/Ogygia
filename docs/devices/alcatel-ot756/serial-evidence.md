@@ -277,7 +277,7 @@ The original-reset investigation under the
 immutable record of the first stop. The named `hle-fifo-resume/` and
 `hle-fifo-cleanup-resume/` run folders retain their individual manifests. Controlled endpoint checks,
 later native continuation and their remaining stops are recorded in
-[status](status.md); neither a FIFO fixture nor this probe passes Home or
+[status](OT756_STATUS.md); neither a FIFO fixture nor this probe passes Home or
 scheduler acceptance.
 
 ## Exact platform E0 unavailable transaction

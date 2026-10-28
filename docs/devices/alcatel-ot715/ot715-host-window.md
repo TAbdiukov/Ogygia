@@ -140,5 +140,5 @@ See [Games and host-control evidence](ot715-games-ui-progress.md).
 The previous isolated-window checkpoint passed 266 selected OT checks with
 two existing Windows symlink skips, followed by 28 reset/SIM cases after a
 review fix. Current shared-shell validation is recorded in
-[OT715_STATUS.md](../../../OT715_STATUS.md). Firmware, raw captures, QA screenshots
+[OT715_STATUS.md](OT715_STATUS.md). Firmware, raw captures, QA screenshots
 and executables remain outside commits.

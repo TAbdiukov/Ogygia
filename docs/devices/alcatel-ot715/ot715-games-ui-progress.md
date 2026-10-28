@@ -4,7 +4,7 @@ This page retains revision-scoped menu/game/input observations from September
 27 through October 5. Earlier silent key tones and game-audio blockers were
 superseded by [native VOX playback](ot715-vox-playback.md) and the
 [held-C cue](ot715-c-key-sound.md). Complete game-event coverage and saved scores
-remain unproven; use [current status](../../../OT715_STATUS.md) for current policy.
+remain unproven; use [current status](OT715_STATUS.md) for current policy.
 
 The 2026-09-27 retained run starts from the real reset vector with the supplied
 `00028ebf...5462` firmware, default OT compatibility HLE and an inserted local

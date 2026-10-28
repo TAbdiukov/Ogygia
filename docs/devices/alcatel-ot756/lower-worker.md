@@ -40,7 +40,7 @@ LR `0x03B80EF3`, SP `0x03156350`, CPSR `0x20000033`. This is the seventh
 saved-entry load but only six saved-entry-plus-next-instruction pairs executed
 in that run. No C000 entry instruction executes in019. The terminal NOR mode
 was not captured. See [native contexts](native-contexts.md) for the unchanged
-whole-run failure and [status](status.md) for M3's partial acceptance.
+whole-run failure and [status](OT756_STATUS.md) for M3's partial acceptance.
 
 ## Original instruction closure
 
@@ -299,5 +299,5 @@ saved delta. The native128×160 logo remains SHA-256
 Ignored artifacts live under `m3-context-observation-020/`. The ordinary CLI
 manifest retains its generic no-task-dispatch-pass limitation; the passive
 observer establishes only the scoped paths above, not a complete M3 acceptance.
-The [status](status.md) remains M3 PARTIAL; Home, games, durable settings,
+The [status](OT756_STATUS.md) remains M3 PARTIAL; Home, games, durable settings,
 full regression and current packaging acceptance are not claimed.

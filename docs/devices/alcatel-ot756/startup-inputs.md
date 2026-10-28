@@ -66,7 +66,7 @@ preceding store. It then releases the host-owned contact and records
 `STARTUP_ADMISSION`. It writes neither accepted/source flags nor a success
 return, and uses no fixed hold delay. A manually entered function fixture cannot
 stand in for the original reset-to-admission route. Actual validation and later
-stops are recorded in [status](status.md).
+stops are recorded in [status](OT756_STATUS.md).
 
 ## Explicit investigation inputs
 

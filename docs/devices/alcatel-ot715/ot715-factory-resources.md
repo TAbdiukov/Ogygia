@@ -129,5 +129,5 @@ Code, resource and virtual factory ranges remained protected.
 That checkpoint established bounded boot progress; it did not yet validate a
 working phone UI, nonzero clock switching or coherent factory calibration.
 Subsequent implementations and validation are recorded in
-[OT715_STATUS.md](../../../OT715_STATUS.md), including the current clock and
+[OT715_STATUS.md](OT715_STATUS.md), including the current clock and
 virtual battery policies.

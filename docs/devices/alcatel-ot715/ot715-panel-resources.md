@@ -68,4 +68,4 @@ This proves consumption and initialization of the bounded panel resource.
 It does not establish panel enable, a recognizable frame, task scheduling or
 an interactive UI. Isolated native consumer tests exercise further contrast
 paths separately from normal boot. Current progress and the next dependency
-are recorded in [OT715_STATUS.md](../../../OT715_STATUS.md).
+are recorded in [OT715_STATUS.md](OT715_STATUS.md).

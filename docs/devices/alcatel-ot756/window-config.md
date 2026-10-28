@@ -166,7 +166,7 @@ The focused checkpoint covers200 distinct passing cases:199 in the initial
 batch, then its sole native-fixture failure after correcting shared-PC event
 labels. Production code is unchanged; all substantive resource/store/return
 assertions remain. Exact commands, counts and fingerprints are in
-[status](status.md#native-window-configuration-and-first-dispatch).
+[status](OT756_STATUS.md#native-window-configuration-and-first-dispatch).
 The controlled fixture executes original provider and configuration call
 fragments from a real reset/LCD seed, not a complete boot.
 

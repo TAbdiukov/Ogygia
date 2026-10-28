@@ -153,7 +153,7 @@ boundary under virtual policy; the physical peripheral remains UNKNOWN.
 
 The overall run stops diagnostically at a later unsupported zero-byte memory
 import, LR `0x03B74CDD`. It does not establish task dispatch, Home or a completed
-boot. See [current status](status.md) for exact commands, overlapping test
+boot. See [current status](OT756_STATUS.md) for exact commands, overlapping test
 counts and source identities.
 
 Focused validation with `OT756_FIRMWARE` configured passed172 cases across

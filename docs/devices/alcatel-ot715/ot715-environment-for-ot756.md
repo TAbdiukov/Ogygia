@@ -12,7 +12,7 @@ KK188451 raw image is `0x600000` bytes (6 MiB), SHA-256
 `00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462`.
 All addresses and resource IDs below describe that image and current OT-715
 implementation. They are search anchors for a port, not established OT-756
-addresses. [Current status](../../../OT715_STATUS.md) governs defaults;
+addresses. [Current status](OT715_STATUS.md) governs defaults;
 the [evidence catalog](EVIDENCE.md) distinguishes later policies from historical
 bring-up blockers and measurements.
 

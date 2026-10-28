@@ -8,7 +8,7 @@ model. Guarded factory-resource HLE is enabled by default because the supplied
 image has erased board data. The local SIM, virtual factory identity/battery and
 offline DSP/radio endpoints are explicit compatibility policies.
 
-[Current status](../../../OT715_STATUS.md) defines supported behavior, defaults
+[Current status](OT715_STATUS.md) defines supported behavior, defaults
 and remaining limits. Native Killer Expo, Run Run Run input/exit, English language
 persistence, startup/ringtone/VOX sound and scoped C/shutdown routes have recorded
 validation. Complete handset/game fidelity, cellular service and optical IrDA
@@ -132,7 +132,7 @@ separate CPython startup profile identifying callback/validation overhead.
 
 | Area | Documentation |
 | --- | --- |
-| Current implementation and validation | [Status and policy table](../../../OT715_STATUS.md), [classified evidence catalog](EVIDENCE.md), [repeatable native validation](ot715-milestone-validation.md) |
+| Current implementation and validation | [Status and policy table](OT715_STATUS.md), [classified evidence catalog](EVIDENCE.md), [repeatable native validation](ot715-milestone-validation.md) |
 | Bootstrap, runtime and RTOS | [Bring-up evidence](ot715-bringup.md), [native task resources](ot715-task-resources.md), [startup readiness](ot715-startup-readiness.md) |
 | Knowledge for related phone ports | [OT-715 environment knowledge for OT-756 support](ot715-environment-for-ot756.md): boot, resource ABI, HLE, peripherals and port validation; [OT-756-to-OT-715 optimization guide](ot756-to-ot715-optimization-guide.md): existing capabilities, porting candidates, evidence and validation |
 | Display, input and editors | [Display/input evidence](ot715-display-input.md), [observer performance review](observer-performance-review.md), [special keys](ot715-special-keys.md), [direct typing](ot715-direct-typing.md), [language](language-instructions.md) |

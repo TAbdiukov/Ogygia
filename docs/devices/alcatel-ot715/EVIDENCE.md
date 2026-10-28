@@ -1,6 +1,6 @@
 # Alcatel OT-715 evidence catalog
 
-The [device guide](README.md) is the operating entry point; [current status](../../../OT715_STATUS.md)
+The [device guide](README.md) is the operating entry point; [current status](OT715_STATUS.md)
 defines current defaults, supported behavior and remaining limitations. This
 catalog classifies the detailed notes so a historical stop, provisional model
 or isolated fixture is not read as a current device-wide result.

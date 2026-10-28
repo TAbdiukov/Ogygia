@@ -104,7 +104,7 @@ before accepting a replacement. Reset creates an empty fresh pair.
 The53 new tests pass after renaming a pytest-reserved import alias;275 selected
 channel/platform/IRQ/machine/lifecycle/board cases pass on equivalent production
 code. Failed setup results, exact commands, fingerprints and a comment-only
-source correction are retained in [status](status.md#native-interrupt-setup-checkpoint).
+source correction are retained in [status](OT756_STATUS.md#native-interrupt-setup-checkpoint).
 The controlled fixture executes the actual original platform BL from a real
 reset-to-LCD seed, then native handler installation, unmasking, both stores,
 RAM clear and POP. Its manual entry is not a boot.

@@ -145,7 +145,7 @@ $env:W5200_FIRMWARE='C:\firmware\w5200.bif'
 
 Tests without the corresponding external firmware skip; skipped checks are not
 passes. Firmware dumps, decompiler inputs, IDA files, NVRAM and captures remain
-ignored. [Current status](../../../OT715_STATUS.md) records the final reached milestone
+ignored. [Current status](OT715_STATUS.md) records the final reached milestone
 and validation result. [IRQ/timers](ot715-interrupts.md), [system state](ot715-system.md)
 and [flash](ot715-flash.md) carry device-specific evidence and uncertainty.
 [Synchronous serial](ot715-serial.md) records the bounded FIFO and explicit

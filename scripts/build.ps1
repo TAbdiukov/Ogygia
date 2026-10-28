@@ -124,7 +124,7 @@ if ($SkipRuntimeSelfTest) {
     & $taskExecutable --runtime-self-test
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
-foreach ($taskFile in @("README.md","OT715_STATUS.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
+foreach ($taskFile in @("README.md","LICENSE","THIRD_PARTY_NOTICES.md")) {
     if (Test-Path -LiteralPath $taskFile) { Copy-Item -LiteralPath $taskFile -Destination $taskPackage -Force }
 }
 foreach ($taskDirectory in @("licenses","profiles","examples","docs","devices")) {

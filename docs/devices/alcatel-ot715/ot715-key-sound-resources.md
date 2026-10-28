@@ -93,7 +93,7 @@ passed 49 tests, including all typed lengths and alignment checks. Current
 alternate-row/lifecycle validation is recorded below.
 
 Full reset and UI progress are recorded separately in
-[OT715_STATUS.md](../../../OT715_STATUS.md).
+[OT715_STATUS.md](OT715_STATUS.md).
 
 The integrated reset `artifacts/devices/alcatel-ot715/ot715-board-irq-reset` later reaches the native
 SIM-warning screen. Physical Select at 14041 produces exactly one 1708 getter,

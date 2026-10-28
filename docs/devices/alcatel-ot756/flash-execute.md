@@ -274,7 +274,7 @@ completion of the constructor sequence. Native016 subsequently records five
 original constructor entry/return pairs and the table/public return, with live
 ARRAY captured. Native019's later C000 saved-entry fetch stops before execution
 at `0x02EEF534`; it does not validate v2. Focused and native continuation
-results are recorded separately in [status](status.md).
+results are recorded separately in [status](OT756_STATUS.md).
 
 ## Bus and backend permissions
 

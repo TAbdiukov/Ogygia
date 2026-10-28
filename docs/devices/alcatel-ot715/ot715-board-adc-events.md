@@ -107,7 +107,7 @@ selector8 stores immediately before the RTOS send. Only the scheduler
 publication boundary is a fixture stand-in. No ADC handler or
 callback is replaced, and mapped NOR remains byte-identical. This bounded
 test is not a claim of full-reset callback delivery; fresh integrated
-progress is recorded in [OT715_STATUS.md](../../../OT715_STATUS.md).
+progress is recorded in [OT715_STATUS.md](OT715_STATUS.md).
 
 The integrated reset `artifacts/devices/alcatel-ot715/ot715-board-irq-reset` subsequently confirms
 the entire path without fixture stand-ins. Two source-3 events are delivered

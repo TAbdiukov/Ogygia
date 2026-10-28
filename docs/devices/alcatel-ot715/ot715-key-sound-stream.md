@@ -295,7 +295,7 @@ byte-counter wrap, successful/full/wrapped native queues and both cleanup/
 release completion orders, plus62 existing startup-cleanup checks.
 Fixtures for publication state are explicitly
 isolated checks, not claims of complete boot. Full reset and physical-key
-progress are recorded separately in[OT715_STATUS.md](../../../OT715_STATUS.md).
+progress are recorded separately in[OT715_STATUS.md](OT715_STATUS.md).
 LG regression was deferred as requested; this change touches only`ot715`
 production modules.
 

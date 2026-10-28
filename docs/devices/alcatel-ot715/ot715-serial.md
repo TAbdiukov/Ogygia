@@ -165,4 +165,4 @@ The original reset boot with optional factory data already completes
 `82 50 44`, `CC FF` and `C0 0D` write transactions. The ADC tests establish the
 bounded endpoint lifecycle; they do not establish recovered calibration,
 end-to-end native ADC boot progress, a completed scheduler or serial IRQs.
-Final integrated progress is recorded in [OT715_STATUS.md](../../../OT715_STATUS.md).
+Final integrated progress is recorded in [OT715_STATUS.md](OT715_STATUS.md).

@@ -174,6 +174,6 @@ NOR has no completed/pending operation or saved delta, and the native logo is
 unchanged. Native Home, menus, game execution and durable settings receive no
 additional acceptance. The two-field component pass is not whole initializer,
 complete M3 or boot acceptance. Full regressions remain deferred by the user;
-current packaging is NOT_RUN. [Status](status.md) and
+current packaging is NOT_RUN. [Status](OT756_STATUS.md) and
 [native contexts](native-contexts.md#original-reset-observation-019) retain the
 exact current blocker and the historical018 failure.

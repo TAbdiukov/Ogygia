@@ -91,4 +91,4 @@ optional [wired accessory profile](ot715-serial-accessory.md) admits its separat
 116B/116A caller and sample history.
 
 These are bounded integration checks. Full reset progress and the next
-actual blocker are recorded independently in [OT715_STATUS.md](../../../OT715_STATUS.md).
+actual blocker are recorded independently in [OT715_STATUS.md](OT715_STATUS.md).
