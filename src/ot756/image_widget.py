@@ -49,8 +49,8 @@ def prepare(machine, address, width):
     if widget & 3 or not widget:
         _fail(machine, 'invalid widget context')
     _ram(machine, widget, WIDGET_SIZE, 'image widget context')
-    if machine.u32(WIDGET_CONTEXT) != widget:
-        _fail(machine, 'native working widget context changed')
+    # Native R4 captured this context before the getter/IRQ opportunity. A later
+    # working-row change does not invalidate the helper's bounded local copy.
     # A real local descriptor keeps every original layout/start instruction.
     if machine.u32(widget) != 0:
         return None

@@ -102,6 +102,16 @@ def test_global_release_after_getter_does_not_disable_null_safety(controlled_lib
     assert m.cpu.reg(15) == widget.RESUME
 
 
+def test_working_row_change_keeps_the_native_captured_context(controlled_library):
+    m = controlled_library
+    enter(m); at_guard(m)
+    m.w32(widget.WIDGET_CONTEXT, CONTEXT+0x100)
+    before = protected(m)
+    widget.apply(m, widget.prepare(m, widget.SITE, 2))
+    assert m.cpu.reg(4) == CONTEXT and m.cpu.reg(15) == widget.RESUME
+    assert protected(m)[1:] == before[1:]
+
+
 def test_native_flagged_widget_remainder_still_takes_its_original_branch(controlled_library):
     m = controlled_library
     enter(m)
@@ -115,14 +125,14 @@ def test_native_flagged_widget_remainder_still_takes_its_original_branch(control
     assert m.read(0, 0x1000) == vectors and m.read(widget.IMAGE_SINGLETON, 4) == singleton
 
 
-@pytest.mark.parametrize('change', ('cpu', 'descriptor', 'working_context', 'code'))
+@pytest.mark.parametrize('change', ('cpu', 'descriptor', 'captured_context', 'code'))
 def test_completion_reproof_rejects_changed_inputs_before_any_effect(controlled_library, change):
     m = controlled_library
     enter(m); at_guard(m)
     ticket = widget.prepare(m, widget.SITE, 2)
     if change == 'cpu': m.cpu.set_reg(3, 123)
     elif change == 'descriptor': m.w32(CONTEXT, DESCRIPTOR)
-    elif change == 'working_context': m.w32(widget.WIDGET_CONTEXT, CONTEXT+4)
+    elif change == 'captured_context': m.cpu.set_reg(4, CONTEXT+4)
     else: m.memory.write_code(widget.SITE, b'\0\0')
     before = protected(m)
     with pytest.raises(Trap): widget.apply(m, ticket)
