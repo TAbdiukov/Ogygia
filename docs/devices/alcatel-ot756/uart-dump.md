@@ -175,3 +175,18 @@ The ignored report is
 Its matching archive/profile, firmware identity, physical input witnesses and
 passive observations are recorded there. No guest RAM, CPU, native function
 call or NV permission gate was injected for this probe.
+
+Two further probes independently reload the same native Home archive/profile,
+enter `###476#` or `000000*`, press Call and run the same 2000-opportunity tail.
+Each records all eight native press/release pairs and finishes at GUI 93 with
+both UARTs unopened and zero transferred bytes. The `###476#` route records
+two `D055FE` entries; the `000000*` route records none. Neither reaches the
+engineering menu or diagnostic initializer. Their ignored reports are:
+
+- `artifacts/shared/ot756-uart-dump-native476-20261029/report.json`, SHA-256
+  `712d74dd3b4d5edea7f954cf0482790d88289241dfc57f46bba105fdd5bd2d03`.
+- `artifacts/shared/ot756-uart-dump-native-zero-20261029/report.json`, SHA-256
+  `7af4464b8b00eb0aef724294f63b39baaf4ee1808792d5b01f1bf49831b8f9df`.
+
+These three bounded unsuccessful routes leave native diagnostic activation
+unresolved. They do not prove that every phone stage or menu route lacks it.
