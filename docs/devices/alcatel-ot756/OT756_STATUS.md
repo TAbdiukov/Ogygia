@@ -20,15 +20,25 @@ separates cold reset to visible Home, saved Home to Menu, and Menu to normal shu
 through actual physical End contact handling. Fresh009 has 4,473 safe Home
 observer samples, below its full stability criterion. This is staged evidence,
 not an uninterrupted final-tree cold cycle. The [28 October closure](validation-2026-10-28.md)
-records native Camera initialization and successful JPEG save, followed by an
-unsupported JPEG ROM-library stop before application exit/reopen. Visible
-viewfinder output remains unverified. The final fresh-Home check and configured
-full regression are deferred at the user's end-of-day stop. Native MIDI
+records native Camera initialization, JPEG save/rendering and short-Deny exit
+to Home, with a visible black native image area. Physical reopen remains
+unaccepted at a later Home-to-Menu vector change; the old missing-JPEG import
+stop is repaired. The final fresh-Home check and configured full regression
+remain deferred. Native MIDI
 investigation remains cancelled.
 The [synthetic equipment identity](equipment-identity.md) now has corrected
 packed digits, verified through the original formatter and checksum. This
 default change has controlled native-consumer coverage; historical Home runs
 and loaded old profiles retain their recorded identity inputs.
+
+[Runtime traps](runtime-errors-and-power.md) now flush their complete text to
+console stderr while retaining the persistent UI notice and stopped window.
+The [deadline counter](deadline-timer.md) permits ordinary halfword reads from
+any caller, rejecting unsafe transactions rather than unlisted PCs. The exact
+reported saved-slot failure is reproduced before the repair; its healthy source
+then runs2,000 further opportunities without a trap, with native countdown
+reads and a validated replacement archive. No saved clock or timer program is
+retimed.
 
 **[M4 native Home acceptance passes](home-acceptance.md)** on recorded tree
 `2d19f3d8...`: uninterrupted fresh144 executes original reset, Home's normal

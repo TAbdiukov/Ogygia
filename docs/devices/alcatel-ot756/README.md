@@ -30,10 +30,10 @@ three separate stages: cold reset to visible Home, saved Home to Menu, and
 Menu to normal shutdown through actual physical End contact handling. Fresh009
 records 4,473 safe Home observer samples, below its full stability criterion.
 The stages do not claim an uninterrupted final-tree reset-to-off run. The
-[28 October closure](validation-2026-10-28.md) records native Camera initialization
-and successful JPEG save, with exit/reopen blocked by an unsupported JPEG
-ROM-library entry and visible viewfinder output unverified. The final fresh-Home
-check and full regression are deferred at the user's end-of-day stop. Native
+[28 October closure](validation-2026-10-28.md) records native Camera initialization,
+JPEG save/rendering and short-Deny exit to Home, with a visible black native
+image area. Physical reopen remains unaccepted at a subsequent Home-to-Menu
+vector change. The final fresh-Home check and full regression remain deferred. Native
 MIDI investigation remains cancelled.
 
 **[Original reset to native Home is observed](home-acceptance.md).**
@@ -106,10 +106,12 @@ files; earlier contiguous WAV carves crossed unrelated filesystem records.
 
 The [virtual blank camera](camera.md) implements the original processor's still
 preview, capture, stop/close and reopen wire protocol with RGB565 zero pixels
-and a small reusable black JPEG. Controlled native transport and archive checks
-pass. Physical camera-application initialization, successful file save and its
-full exit/reopen route remain separate acceptance requirements; no host camera
-is used.
+and reusable black JPEGs. Saved native application stages initialize, save the
+JPEG, render all128 black rows, clean up native JPEG allocations and exit to Home
+using short Deny/End (F11). C in photo review opens the loss/delete confirmation;
+it is not the exit contact. Physical reopen remains unaccepted at the later
+Home-to-Menu vector change. No host camera is used and accepted previews do not
+recur automatically.
 
 The native initializer also updates two persistent [factory policy slots](factory-policy-slots.md).
 Their bounded 32-KiB program/erase units are separate from the 54-sector user

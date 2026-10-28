@@ -15,7 +15,8 @@ normal-shutdown stages do not claim an uninterrupted final-tree cold cycle.
 The earlier native248/254 logger and native266 reset-like stops retain their
 historical scope. Subsequent native ABI, factory/writer, IRQ-latch and Source0
 cleanup repairs pass their recorded focused and staged checks. They do not
-constitute native Camera application acceptance or the final full regression.
+constitute the separate [native Camera stage evidence](camera.md) or the final
+full regression. Camera reopen retains its documented limit.
 
 An optional Windows CPython companion accelerates only the retired-history
 scalar scan. It scans the current rows and mapping descriptors on every call;

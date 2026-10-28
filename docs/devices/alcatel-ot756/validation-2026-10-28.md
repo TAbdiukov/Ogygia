@@ -1,10 +1,33 @@
 # OT-756 checkpoint closure, 28 October 2026
 
-Work stopped at the user's end-of-day request. Corrected clocks, startup and
-shutdown repairs are committed; the minimal Camera reaches initialization and
-a successful native JPEG save. Camera application exit/reopen remain blocked.
-The final fresh-Home check and configured full regression were not run before
-this stop. Focused passes are not a full-suite pass.
+The earlier end-of-day stop preserved corrected clocks, startup/shutdown repairs
+and native Camera initialization/JPEG save. The subsequent follow-up adds
+immediate console trap reporting, passive deadline-counter reads and native
+black-JPEG review/cleanup. Short Deny/End exits Camera to Home; physical reopen
+remains unaccepted at a later Home-to-Menu vector change. The final fresh-Home
+check and configured full regression remain deferred. Focused passes are not a
+full-suite pass.
+
+## Trap reporting and the reported deadline read
+
+Retained window errors now flush their full text to console stderr independently
+of trace settings. The UI notice, paused guest, recoverable Reset/load controls
+and original LCD image remain. Consecutive duplicate presentation errors are
+suppressed, while the same trap after successful recovery prints again. The
+final integrated stopped-window/native-error selection passes41 checks with
+external firmware and no skips; see [runtime errors](runtime-errors-and-power.md).
+
+The exact reported `disabled18` failure occurs at native getter03B787FA reading
+the low deadline word, rather than configuration604C. Counter reads now accept
+any caller and blacklist malformed widths, unfinished programming and foreign
+or uninitialized backing. The remaining count uses the existing selected frame
+grid; reads do not advance time or acknowledge expiry. All103 distinct selected
+deadline checks pass after overlapping focused selections, with external
+firmware and no skips. The same preserved user slot reproduces the old failure
+after423 epochs, then completes2,000 repaired epochs and229 native getter reads
+without a trap. Its replacement archive validates. Original user slots and
+saved timing remain unchanged; [the full evidence](deadline-timer.md) pins both
+replays and the archive hashes.
 
 ## Implemented and checked
 
@@ -33,12 +56,35 @@ The external OT-756 image SHA-256 is
 Firmware, reference inputs, checkpoints, NVRAM and generated output remain
 outside commits. Native MIDI investigation remains cancelled.
 
-## Camera result and remaining blocker
+## Camera follow-up and historical stopping point
 
 The [virtual policy](camera.md) uses RGB565 zero preview bytes, a reused bounded
 window and six immutable black JPEGs. No host camera, repeated raster allocation
 or recurring accepted-preview redraw is introduced. Original requests, later
 epoch completion, IRQ10, native reads, sequence ACKs and responses still execute.
+
+The catalog-only JPEG service retains original file/RAM-source callbacks,
+native memory pools, black scanline output and real cleanup callbacks. Its v2
+reset/abort contract accepts the original header-only generic image close;
+it frees the native image pool without falsely completing a decode. Exact v1
+identities, raw sessions and legacy finished-history records remain loadable.
+The final v2 selections pass55 import/source/output checks and54 state/provenance
+checks with no skips. Earlier focused failures, repairs and overlapping counts
+remain in [camera.md](camera.md).
+
+Native stages015/017/019 execute initialization, successful JPEG save, original
+file-header reads, all128 rendered black rows and native abort/destructor
+cleanup. The settled native LCD has a black image region, replacing the stale
+Photo/Video list. Short Deny/End delivers the native root exit, original camera
+exit return0 and application teardown, reaching Home28/root11. C in review
+instead opens the native image-loss confirmation; its cancellation is not an
+application exit. Clean post-render and Home archives are retained. The later
+Home-to-Menu retry changes low-vector bytes before reopening is established;
+that stopping evidence is preserved and the first writer is being investigated.
+No failed guest CPU is adopted. These are saved-route stages, not an
+uninterrupted final-tree cold boot/lifecycle or a full regression result.
+
+The earlier trial014 result below retains its original pre-JPEG-service scope.
 
 ExternalLinkv2 fixes reset-mode readiness at the actual native63 response;
 v3 accepts the original idle mode1 zero-shadow store without new storage or
@@ -54,12 +100,13 @@ consumption pass. Physical capture reaches the native file API with bytes equal
 to the virtual JPEG, returns0, and executes its original busy-clear store and
 caller return. Healthy open and post-capture checkpoints are preserved.
 
-The next transition fails at Q96573/T386292 on ARM fetch040076E4, through the
-unsupported JPEG ROM-library path. Exit and reopen are not accepted. The failed
+Its next transition failed at Q96573/T386292 on ARM fetch040076E4, through the
+then-unsupported JPEG ROM-library path. That trial did not accept exit or reopen. The failed
 CPU is not saved or resumed. Preview data reaches the native128×128 framebuffer
 at03199024, and LCD writes increase, but the captured display retains the
-Photo/Video list. Visible viewfinder output and the layer-composition cause
-remain unresolved; an absent external overlay has not been established.
+Photo/Video list. Visible viewfinder output was unresolved at that checkpoint;
+an absent external overlay was not established. Later native JPEG/render stages
+above supersede that display limit without a host overlay.
 
 The exact failure evidence SHA-256 is
 `9304c18d326c8cdc84787cca97ca38dd867275e0fc95b7b73b286d62eb3c1876`.
