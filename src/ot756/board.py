@@ -4,7 +4,10 @@ Write acceptance here records configuration only. It does not manufacture
 status, timer progress, IRQ completion or successful peripheral operations.
 """
 from collections import deque
+from hashlib import sha256
+from weakref import WeakKeyDictionary
 from phoneemu.errors import Trap
+from phoneemu.firmware import FirmwareImage
 from .firmware import IMAGE_SHA256
 from .external_port import ExternalPort
 from . import external_port_completion, ui_leaf_type
@@ -93,6 +96,9 @@ WRITE_ONLY_CONFIG = frozenset((0x06000800, *WRITE_ONLY_PIN_SITES))
 # Original B4A13A samples selector bits3..5 and B4A17A samples bit15. These
 # optional external levels describe a virtual boot cable, not driver state.
 BOOT_ACCESSORY_SELECTORS = {'diagnostic-uart0': 2 << 3, 'diagnostic-uart1': 3 << 3}
+# Host-only cryptographic authorization, never an archived field or live-state
+# result. Foreign test-image owners retain their original per-access callback.
+_STORAGE_IMAGE_PINS = WeakKeyDictionary()
 
 
 class Board:
@@ -222,13 +228,30 @@ class Board:
                     (type(value) is not int or not 0 <= value < 1 << (8 * record['width']))):
                 raise ValueError('Invalid OT756 saved transaction value')
 
+    def _storage_image(self, firmware):
+        pin = _STORAGE_IMAGE_PINS.get(self)
+        if pin is not None:
+            return (firmware is pin[0] and type(firmware) is FirmwareImage
+                    and firmware.data is pin[1] and firmware.file_data is pin[2]
+                    and type(firmware.data) is bytes and firmware.data is firmware.file_data)
+        if type(firmware) is FirmwareImage:
+            data, raw = firmware.data, firmware.file_data
+            if (type(data) is not bytes or type(raw) is not bytes or data is not raw
+                    or sha256(raw).hexdigest() != IMAGE_SHA256):
+                return False
+            _STORAGE_IMAGE_PINS[self] = (firmware, data, raw)
+            return True
+        # Preserve callback/exception behavior for unpinned foreign test owners;
+        # they cannot inherit or replace canonical immutable authorization.
+        return firmware.sha256 == IMAGE_SHA256
+
     def _storage_guard(self, address, width, *, write=False, value=None):
         """Reject unsafe bus use, without interpreting the caller's ABI."""
         context = self.machine.context()
         firmware = getattr(self.machine, 'firmware', None)
         if (type(address) is not int or type(width) is not int or width != 2
                 or write and (type(value) is not int or not 0 <= value <= 0xFFFF)
-                or firmware is None or firmware.sha256 != IMAGE_SHA256):
+                or firmware is None or not self._storage_image(firmware)):
             raise Trap(f'OT756 configuration storage {address:#010x} width={width} '
                        f'value={value!r}; {context}')
         lease = getattr(self.machine, 'device_transaction', None)

@@ -167,6 +167,30 @@ native throughput. Its report is
 `artifacts/shared/ot756-uart-dump-runner-20261029/code-proof-benchmark/optimized-report.json`,
 SHA-256 `f1de02bb3f2c9b9eccaa43bd56640c566e24566c82ce96e1965a1a3b86f872a3`.
 
+General clock/GPIO/configuration storage uses the same immutable-image
+optimization independently of UART. `Board._storage_guard` hashes actual
+canonical `FirmwareImage` bytes once per Board, retaining authorization only in
+a host-only weak ownership map. Every access still checks the exact image,
+data and raw backing, bus arguments, current CPU context, pending transaction,
+architectural store lease and configuration dictionary. A pinned Board cannot
+adopt a replacement, mutable or fake owner. Public cache attributes and spoofed
+hash metadata cannot authorize canonical bytes. Fresh/restored Boards establish
+their own pin; no saved fields or state identities change. Unpinned foreign
+test-image owners retain their original SHA callback on every access and never
+acquire canonical authorization.
+
+This changes host validation cost only: native idle/power requests, register
+storage, clocks, CPU instructions and interrupts still execute normally. No
+native power command, sleep bypass, task pause or memory response is added.
+The focused pure image/clock/cable checks passed **105 tests**; the retained
+UART/general-services selection passed **54 tests** with the external image
+enabled and no skips. An isolated storage-guard benchmark measured median
+82.62 milliseconds before and 13.12 microseconds after, preserving CPU state,
+configuration and host memory-generation count. It executes no firmware or
+hardware write and does not measure full UART throughput. Report:
+`artifacts/shared/ot756-uart-dump-runner-20261029/board-storage-guard-benchmark/report.json`,
+SHA-256 `327dfa5cdb1c9d17cdbec715a0fdd94a7fc1926486310e2c79dfcffb73e76703`.
+
 ## Validation
 
 The external supported image was used for the following focused runs. Counts
