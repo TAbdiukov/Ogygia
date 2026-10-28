@@ -134,6 +134,39 @@ terminals and their staging buffers stay outside archives; reset and load
 close endpoints and rebind fresh model-owned adapters. Disconnecting an endpoint
 does not clear already accepted hardware/wire bytes.
 
+Each native UART register access still compares all **31 original code spans,
+4180 live bytes**, in their original failure order. Canonical immutable image,
+machine, library and address-space owners can batch these comparisons through
+`AddressSpace.first_mismatch`, using the shared-memory C comparator when
+available. Only immutable expected bytes are cached; current code spans, ROM
+layout, copy ranges and method ownership bind that cache. Custom readers or
+libraries, mutable images and unsupported translations keep the original
+per-span checks. Guest stores and alias writes are observed on every comparison,
+independently of the host write-generation counter. Native frame, IRQ, task and
+register checks remain in place.
+
+Actual immutable firmware bytes receive one SHA-256 check per UART controller.
+A host-only weak ownership pin authorizes later reuse; the public `firmware`
+tuple is metadata and cannot authorize coherently forged bytes. Every access
+checks the exact current image/raw backing and retained pin. Replacement,
+mutable or fake owners fail closed. Fresh and restored controllers establish
+their own cryptographic pin; successful live-code results are never cached.
+
+The focused proof/image suite passed **99 tests**, including guest stores,
+alias/remap changes, first-failure equivalence, custom callbacks, forged pins
+and spoofed hash metadata. The retained external-image native UART suite passed
+**36 tests**, and the configured native archive roundtrip passed separately.
+These are controlled checks, not a complete UART acquisition.
+
+A separate isolated external-image guard benchmark compared the same 31 spans
+and 4180 live bytes. Median code-proof time changed from 209.35 to 17.91
+microseconds. Including the prior repeated 16 MiB image hash, the measured
+image/code pair changed from 84.73 milliseconds to 19.18 microseconds. This
+benchmark executes no firmware, task, UART traffic or dump and does not measure
+native throughput. Its report is
+`artifacts/shared/ot756-uart-dump-runner-20261029/code-proof-benchmark/optimized-report.json`,
+SHA-256 `f1de02bb3f2c9b9eccaa43bd56640c566e24566c82ce96e1965a1a3b86f872a3`.
+
 ## Validation
 
 The external supported image was used for the following focused runs. Counts

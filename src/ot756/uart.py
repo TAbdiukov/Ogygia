@@ -6,10 +6,16 @@ parser, cable classifier, software-ring write or native return is supplied.
 """
 from collections import deque
 from hashlib import sha256
+from types import ModuleType
+from weakref import WeakKeyDictionary
+import sys
 
 from phoneemu.errors import Trap
 from phoneemu.firmware import FirmwareImage
+from phoneemu.machine import CoreMachine
+from phoneemu.memory import AddressSpace
 from .firmware import IMAGE_SHA256
+from .rom_library import RomLibrary
 from . import a800_serial
 
 POLICY = 'ot756-two-native-uart-byte-fifo-irq-v1'
@@ -65,6 +71,13 @@ SITES.update({0x03B49004: ('read',24,0,None,'modem'),
               0x03B48FCE: ('read',24,2,None,'opened-modem')})
 CODE += ((0x03B48FB8,0x28),(0x03B48FFC,0x2C),(0x03B77A50,0x4C),
          (0x03B420B0,0xD8),(0x03B42204,0x1C))
+# Immutable expected bytes only: every access still compares complete live code.
+# Weak host ownership leaves the archived controller grammar unchanged.
+_CODE_PROOFS = WeakKeyDictionary()
+_IMAGE_PINS = WeakKeyDictionary()
+_CODE_METHODS = (CoreMachine.read, AddressSpace.read, AddressSpace.first_mismatch,
+                 RomLibrary._original, RomLibrary._image)
+_MACHINE_MODULE = __package__+'.machine'
 
 
 def fresh_port():
@@ -102,12 +115,18 @@ class UartChannels:
     def _image(self):
         image = self.machine.firmware
         if (type(image) is not FirmwareImage or type(image.data) is not bytes
-                or image.data is not image.file_data or image.sha256 != IMAGE_SHA256):
+                or image.data is not image.file_data):
             self._fail('supported immutable original image required')
-        if self.firmware is None:
+        pin = _IMAGE_PINS.get(self)
+        if pin is None:
+            # The public archive-excluded tuple is metadata, not authorization.
+            # A fresh/restored controller must prove its actual bytes itself.
+            if self.firmware is not None:
+                self._fail('original image ownership changed')
             if sha256(image.data).hexdigest() != IMAGE_SHA256:self._fail('original image bytes')
-            self.firmware = (image, image.data)
-        elif self.firmware[0] is not image or self.firmware[1] is not image.data:
+            self.firmware = pin = (image, image.data)
+            _IMAGE_PINS[self] = pin
+        elif (self.firmware is not pin or pin[0] is not image or pin[1] is not image.data):
             self._fail('original image ownership changed')
 
     def _register(self, index, offset):
@@ -240,6 +259,74 @@ class UartChannels:
                                for r in m.memory.descriptors)):
                 self._fail('original UART ARM return mode/PC')
 
+    def _code(self, lib):
+        """After both image guards, batch only canonical original-code proofs."""
+        m = self.machine; memory = getattr(m, 'memory', None)
+        image = getattr(m, 'firmware', None); data = getattr(image, 'data', None)
+        layout = sys.modules.get(_MACHINE_MODULE)
+        if (type(self) is UartChannels and type(layout) is ModuleType
+                and type(m) is getattr(layout, 'OT756Machine', None)
+                and type(lib) is RomLibrary and lib.machine is m
+                and m.rom_library is lib and lib.nor is m.flash
+                and type(memory) is AddressSpace and memory.cpu is m.cpu
+                and memory.uc is m.uc
+                and type(image) is FirmwareImage and type(data) is bytes
+                and data is image.file_data
+                and getattr(m.read, '__func__', None) is _CODE_METHODS[0]
+                and getattr(memory.read, '__func__', None) is _CODE_METHODS[1]
+                and getattr(memory.first_mismatch, '__func__', None) is _CODE_METHODS[2]
+                and getattr(lib._original, '__func__', None) is _CODE_METHODS[3]
+                and getattr(lib._image, '__func__', None) is _CODE_METHODS[4]):
+            copies = layout.COPY_RANGES
+            rom = (layout.ROM_BASE, layout.ROM_OFFSET, layout.ROM_SIZE)
+            entry = _CODE_PROOFS.get(self)
+            if (entry is None or entry[0] is not data or entry[1] is not layout
+                    or entry[2] is not CODE or entry[3] is not copies or entry[4] != rom):
+                proofs = None
+                if (type(CODE) is tuple and 0 < len(CODE) <= 1024
+                        and all(type(row) is tuple and len(row) == 2
+                            and all(type(v) is int for v in row)
+                            and 0 <= row[0] < row[0]+row[1] <= 1 << 32 for row in CODE)
+                        and type(copies) is tuple
+                        and all(type(row) is tuple and len(row) == 3
+                            and all(type(v) is int for v in row)
+                            and row[0] >= 0 and row[1] >= 0 and row[2] > 0 for row in copies)
+                        and all(type(v) is int and v >= 0 for v in rom)):
+                    rows = []
+                    for address, size in CODE:
+                        if rom[0] <= address and address+size <= rom[0]+rom[2]:
+                            offset = address-rom[0]+rom[1]
+                        elif 0x02EC0000 <= address < address+size <= 0x03000000:
+                            # This distinct owner requires idle-NOR/ARRAY checks.
+                            break
+                        else:
+                            match = next(((a, b) for a, b, n in copies
+                                if a <= address and address+size <= a+n), None)
+                            if match is None:
+                                break
+                            offset = match[1]+address-match[0]
+                        expected = data[offset:offset+size]
+                        if len(expected) != size:
+                            break
+                        rows.append((address, expected))
+                    else:
+                        proofs = tuple(rows)
+                if proofs is None:
+                    _CODE_PROOFS.pop(self, None)
+                    entry = None
+                else:
+                    entry = (data, layout, CODE, copies, rom, proofs)
+                    _CODE_PROOFS[self] = entry
+            if entry is not None:
+                changed = memory.first_mismatch(entry[5])
+                if changed is not None:
+                    lib._fail(f'original code identity at {changed:#x}')
+                return
+        # Preserve callback behavior and exact first-failure order for custom
+        # readers/libraries, mutable images and unsupported translation grammar.
+        for address, size in CODE:
+            lib._original(address, size)
+
     def _start(self, index, at=None):
         p = self.ports[index]
         if not self._enabled(index): return
@@ -350,7 +437,7 @@ class UartChannels:
         if any(p['armed'] for p in self.ports) and (self.last_ticks,self.last_epoch) != (m.board.timers.elapsed_ticks,m.board.timers.epochs):
             self._fail('architectural access at an unobserved board epoch')
         lib = m.rom_library; lib._image()
-        for a,n in CODE:lib._original(a,n)
+        self._code(lib)
         state = 0x031645E8+index*0x10DC
         lib._ram(state,0x10DC,'UART original driver state')
         if m.u32(state) != BASES[index]:self._fail('native channel-to-bank publication')
