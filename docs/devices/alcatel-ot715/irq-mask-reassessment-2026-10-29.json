@@ -1,0 +1,853 @@
+{
+  "aggregate": {
+    "experiment": {
+      "gap_samples": {
+        "maximum": 60843,
+        "mean": 56875,
+        "median": 56875.0,
+        "minimum": 52907
+      },
+      "process_seconds": {
+        "maximum": 5.25,
+        "mean": 5.09375,
+        "median": 5.09375,
+        "minimum": 4.9375
+      },
+      "wall_seconds": {
+        "maximum": 5.297459900000831,
+        "mean": 5.120530300002429,
+        "median": 5.120530300002429,
+        "minimum": 4.943600700004026
+      }
+    },
+    "main": {
+      "gap_samples": {
+        "maximum": 32171,
+        "mean": 31531,
+        "median": 31531.0,
+        "minimum": 30891
+      },
+      "process_seconds": {
+        "maximum": 3.984375,
+        "mean": 3.9375,
+        "median": 3.9375,
+        "minimum": 3.890625
+      },
+      "wall_seconds": {
+        "maximum": 3.9785016999812797,
+        "mean": 3.9607933499792125,
+        "median": 3.9607933499792125,
+        "minimum": 3.9430849999771453
+      }
+    }
+  },
+  "audible_continuity": "All captures retain every exact chunk and natural EOF with no errors or cancellation, but all fail gap-free output. Experiment has more inserted silence.",
+  "configuration": {
+    "asynchronous_serial_model": "dual-pl010-byte-v1",
+    "auto_power_on": true,
+    "clock_control_reset": 0,
+    "cold_memory_flags": 0,
+    "cpu_work_scale": "1/2",
+    "elapsed_work_pacing": true,
+    "factory_integrity_policy": "ot715-virtual-factory-calibrated-tail-v1",
+    "factory_radio_layout": "ot715-virtual-rf-header-only-coefficients-v2",
+    "factory_resource_fallback": true,
+    "factory_resource_layout": "display-timer-130c-v1",
+    "factory_sound_layout": "native-voice-mode0-handsfree2-v3",
+    "factory_vox_clock_policy": "ot715-vox-stream1-activation4-client5-class1-v1",
+    "file_sound_cancel_policy": "ot715-native-file-cancellation-v2",
+    "flash_sector_size": null,
+    "flash_writable_ranges": null,
+    "frame_interval": 32,
+    "free_counter_ratio": "6144/325",
+    "ial_factory_tuning_policy": "ot715-ial1707-field-octave-v1",
+    "ial_waveform_policy": "ot715-ial-quarter-pulse-field-v1",
+    "key_sound_audio_policy": "ot715-1709-row0-modal-fit-v1",
+    "machine": "alcatel-ot715",
+    "melodic_reset_policy": "mseq-melodic-reset-piano-rom-kit-v2",
+    "native_irq_gate": true,
+    "native_shutdown_policy": "ot715-native-0129-tx-counter4-power-cut-v1",
+    "nor_completion_clock": "status-polls-or-board-time",
+    "nor_deadline_clock": false,
+    "percussion_synthesis_policy": "ot715-rom-kit-compact-generators-v1",
+    "quantum": 1000,
+    "reset_cause": 1,
+    "scale": "auto",
+    "serial_cable": false,
+    "service_status_policy": "native-dispatch-snapshot",
+    "sim_inserted": true,
+    "sim_operator_name": "NTS",
+    "sound_diagnostics": true,
+    "ticks_per_quantum": 1,
+    "timer0_board_clock": true,
+    "virtual_battery": {
+      "policy": "native-calibrated-virtual-battery-v4",
+      "sample": 800
+    },
+    "virtual_flash_identity": {
+      "identity": "9a091705000000313030303030303031",
+      "policy": "packed-equipment-identity-v1"
+    },
+    "vox_audio_policy": "native-vox-stream1-framed-v1:ot715-gsmhr-r5-preview16-v1:ot715-gsmhr-lsb16-importance-v1"
+  },
+  "correctness": {
+    "comparison": {
+      "changed_fields": [],
+      "equal": true,
+      "lcd": {
+        "changed_fields": [],
+        "equal": true
+      }
+    },
+    "controlled_captures": {
+      "experiment": {
+        "checkpoint_sha256": "b41169982951bf9ec41a557bcd59c3fb9b60730bd2b7689c569d2dd21d32e24d",
+        "contract_sha256": "7d39fb84a37dc6542db7ed9a5fe4cda88f6f76eaa2b32f654481b4c7045f013a",
+        "firmware_sha256": "00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462",
+        "lcd_contract_sha256": "1d3c47044e00a056de34df9bd1b83acaf323b85ea492557424b4ab0772f08ec7",
+        "media": {
+          "accepted_native_frames": 126,
+          "cancellations": 0,
+          "complete_resource": true,
+          "correct_prefix": true,
+          "correct_resource": true,
+          "correct_sample_rate": true,
+          "eof": true,
+          "errors": [],
+          "expected_frames": 126,
+          "expected_pcm_sha256": "18afca50c1732576bbfd98320bd681830bea6aacd0da59d9537f8505daff09f3",
+          "expected_samples": 20160,
+          "filename": "Cow.VOX",
+          "input_sample_rates": [
+            8000
+          ],
+          "output_error": null,
+          "phase": "idle",
+          "starts": 1
+        },
+        "mode": "policy-equivalence",
+        "source_unchanged": true,
+        "success": true,
+        "tool_unchanged": true,
+        "validation_passed": true
+      },
+      "main": {
+        "checkpoint_sha256": "b41169982951bf9ec41a557bcd59c3fb9b60730bd2b7689c569d2dd21d32e24d",
+        "contract_sha256": "7d39fb84a37dc6542db7ed9a5fe4cda88f6f76eaa2b32f654481b4c7045f013a",
+        "firmware_sha256": "00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462",
+        "lcd_contract_sha256": "1d3c47044e00a056de34df9bd1b83acaf323b85ea492557424b4ab0772f08ec7",
+        "media": {
+          "accepted_native_frames": 126,
+          "cancellations": 0,
+          "complete_resource": true,
+          "correct_prefix": true,
+          "correct_resource": true,
+          "correct_sample_rate": true,
+          "eof": true,
+          "errors": [],
+          "expected_frames": 126,
+          "expected_pcm_sha256": "18afca50c1732576bbfd98320bd681830bea6aacd0da59d9537f8505daff09f3",
+          "expected_samples": 20160,
+          "filename": "Cow.VOX",
+          "input_sample_rates": [
+            8000
+          ],
+          "output_error": null,
+          "phase": "idle",
+          "starts": 1
+        },
+        "mode": "policy-equivalence",
+        "source_unchanged": true,
+        "success": true,
+        "tool_unchanged": true,
+        "validation_passed": true
+      }
+    },
+    "description": "Existing controlled Cow comparison passes CPU/memory, device/DSP, clock/work, LCD and raw/host PCM contracts."
+  },
+  "date": "2026-10-29",
+  "disposition": "No Cow benefit. No repeat needed: both experiment timing results exceed both main results, substantially beyond observed within-variant variation. No Yeah, Cuckoo, Bird or window capture.",
+  "evaluation_scope": {
+    "abba_sequences": 1,
+    "additional_ringtones": 0,
+    "agents": 1,
+    "broad_regression": false,
+    "commits": false,
+    "controlled_cow_captures": 2,
+    "implementation_changes": false,
+    "measured_cow_captures": 4,
+    "merges": false,
+    "pushes": false,
+    "warmups": 2,
+    "window_captures": 0
+  },
+  "experiment_percent_change": {
+    "gap_samples": 80.37804065839967,
+    "process_seconds": 29.36507936507937,
+    "wall_seconds": 29.280420550829866
+  },
+  "host_conclusion": "During-capture total CPU and processor-performance averages are similar across variants; samples support the observed large regression in this batch. Short workload/frequency spikes and aggregate counters limit generalization.",
+  "inputs": {
+    "checkpoint_label": "Original reset/Home/physical Sounds contacts with default sound_diagnostics=true",
+    "checkpoint_relative_path": "artifacts/devices/alcatel-ot715/review-20261026/fresh-native-sounds-e91e66a-default/sounds.ppst",
+    "checkpoint_sha256": "b41169982951bf9ec41a557bcd59c3fb9b60730bd2b7689c569d2dd21d32e24d",
+    "compatibility_checks_bypassed": false,
+    "firmware_label": "KK188451 (BF51G-1CALCN1)",
+    "firmware_sha256": "00028ebf54a5b7dca4ae4d20336d89c74f2f7c354f36f3f19a381c79ac285462"
+  },
+  "known_guard_gap": "InterruptController._access replacement remains unguarded; no fix or override regression attempted.",
+  "machine": "alcatel-ot715",
+  "method": {
+    "abba_sequences": 1,
+    "additional_callback_replacements": false,
+    "controlled": "One 8000-phase policy-equivalence Cow capture per variant",
+    "host_monitor_scope": "One-second external Windows counters throughout each full capture process, plus three-second before/after brackets. During includes startup, contact selection, postmix-helper setup and reporting; not an exact alignment to the native DATA window. Queue is sampled instantaneously.",
+    "measurement_tool": "scripts/measure_ot715_vox_throughput.py",
+    "measurement_tool_sha256": "a4a1c7b7aef94bca5bac29c52fc754b23b4be36dc753718134669b5d7fe7c395",
+    "native_execution_scope": "Fast-write counts read after playback and disposal using GC inspection, without profiling or callback replacements by the wrapper. Counts include selection contacts and playback, not a first-to-last DATA delta.",
+    "profiled": false,
+    "sequence": [
+      "main",
+      "experiment",
+      "experiment",
+      "main"
+    ],
+    "warmup": "One complete realtime Cow capture per variant"
+  },
+  "processing_cost": "Both experiment captures are slower than both main captures. Native IRQ optimization executes; no Python fallback comparison.",
+  "raw_evidence": {
+    "capture_file_sha256": {
+      "abba1-1-main-cow/execution-evidence.json": "221e3653146710e7af7828f6f7ccaec2113c77fe9503b7e752a1f9e6390bc028",
+      "abba1-1-main-cow/measurement.json": "cd3e83114e6ca3cc80e73ef63b9dc6bbaa879504edd4ec59e735b47a1115d65e",
+      "abba1-1-main-cow/postmix.wav": "abb73cdaf8cbc1f9c3be4c79dbea9a9288b8afeb48fae45abd3f7b63a55fbd2e",
+      "abba1-2-experiment-cow/execution-evidence.json": "03e122881dfe68f72fe240d89ac986013dc51ca85ebabdb49579f653a3b14808",
+      "abba1-2-experiment-cow/measurement.json": "435ea872c64d3794b1cc9ffe1ab6a96e087a7cd9436d5caff65e1eee65848b23",
+      "abba1-2-experiment-cow/postmix.wav": "45f3b2bfe3bdda3f32079a021a80fa905da3389b9dec5de47a3883c909176eca",
+      "abba1-3-experiment-cow/execution-evidence.json": "03e122881dfe68f72fe240d89ac986013dc51ca85ebabdb49579f653a3b14808",
+      "abba1-3-experiment-cow/measurement.json": "ef475ddfd115388dad1c0b7bb955ffd2cb2db7180f8c0689681a99e1ca09b45a",
+      "abba1-3-experiment-cow/postmix.wav": "3a6018faad9cf8e5b73ef661634282883175b730975b67a43b87c468a5e5db5d",
+      "abba1-4-main-cow/execution-evidence.json": "221e3653146710e7af7828f6f7ccaec2113c77fe9503b7e752a1f9e6390bc028",
+      "abba1-4-main-cow/measurement.json": "3cc682dba37904ecd0fced6aab0d1c2da590636241014f223bdcce8eefd0b975",
+      "abba1-4-main-cow/postmix.wav": "98f8f83081aa5b1d71184498c208cdf48c3cdd864b76710639a87b09075349c6",
+      "policy-experiment-cow/execution-evidence.json": "f467f06981a37f569b92f361f5c97250d545a7790767f1073da3d2aec2eab171",
+      "policy-experiment-cow/measurement.json": "2b8b446ed6c16a13f0ae56bcbb368392c01a500a17817526d182360d9d3197cb",
+      "policy-main-cow/execution-evidence.json": "1db15dafddfe0db3692a1ec01fb946d62242b95100b4b8b33661f5646e29f9cf",
+      "policy-main-cow/measurement.json": "168c644fb1d79e29cd4f116cef5287c5b6067cd9f5ee4477796a3c5a654c00a5",
+      "warm-experiment-cow/execution-evidence.json": "03e122881dfe68f72fe240d89ac986013dc51ca85ebabdb49579f653a3b14808",
+      "warm-experiment-cow/measurement.json": "9bbff3cee87e53e6a56631df567019555f24a5b5e7211829b806527842b86f05",
+      "warm-experiment-cow/postmix.wav": "bf2dc690f1c6262b53f73da23291b15072c9ac015e63cb632397923975bcbdcc",
+      "warm-main-cow/execution-evidence.json": "221e3653146710e7af7828f6f7ccaec2113c77fe9503b7e752a1f9e6390bc028",
+      "warm-main-cow/measurement.json": "a6b2f05f78f5d7b1a742d1610e131e9bae3ad01c55bde7b76f47c6ec963035b3",
+      "warm-main-cow/postmix.wav": "da9358d7d5d4a2a7db56b5282ef473f3c4a8ad416aac15ab2a287fcd43b55c0e"
+    },
+    "directory": "artifacts/devices/alcatel-ot715/irq-reassessment-20261029-measured",
+    "file_sha256": {
+      "capture_evidence.py": "9aa2bcb0cd2d90442c77b8d6b6a740e38103ae1175f6eb9f86ee2dbdf3c77110",
+      "cow-policy-comparison.json": "e64f8290699ce33dbb5ca3f6182bb9e6adec8ee8a5546b7558f0c1ea1f32cfc5",
+      "host.jsonl": "893626ec7d9f92a0718376256a7fc8aebcd1e1dbb82cabdd0c1ccf86cad45ebe",
+      "monitor.ps1": "e23b5fb53552d1fde074a47fbdcfd7ee2069f645e531a18b697e020b4b470310",
+      "run_stage.py": "a0de0ccd28f7abc00c10ade16bb032402d1fad523270b6c35a9c154668014478",
+      "summarize.py": "461fd40ce9e5dc153f272efcd9bdfa80ae2648d831e880348b9de18c64e68305",
+      "summary.json": "6819f30421e138c90c1f218d04e9df33d3dc42a7bac3036815fe441fe0ab4884",
+      "verification-after.json": "64973987c49d3e3494229bec54d4e739adde5c1f2395ae8da068571f45a150ad",
+      "verification-before.json": "1d2231716148d60bf749e31289a8083e5393c5bea7a9628617311714e3a93d0e"
+    },
+    "publication": "Only summarized numeric evidence, identities and settings are committed. Captures, guest state, binaries, process snapshots and host paths remain ignored."
+  },
+  "runs": [
+    {
+      "audio_config": {
+        "buffer_frames": 256,
+        "click_duration_ms": 45,
+        "click_frequency": 1000,
+        "enabled": true,
+        "keyclick_fallback": false,
+        "playback": true,
+        "sample_rate": 22050,
+        "volume": 0.25,
+        "wav_dump": false
+      },
+      "cancellations": 0,
+      "chunks": 126,
+      "contiguous": false,
+      "errors": [],
+      "exact_captured_chunks": 126,
+      "gap_count": 109,
+      "gap_samples": 30891,
+      "guest_seconds": 2.5015384615384617,
+      "host": {
+        "after": {
+          "cpu_percent": {
+            "maximum": 39.34702122489098,
+            "mean": 27.0929451462375,
+            "median": 25.838109210746175,
+            "minimum": 16.093705003075343
+          },
+          "processor_performance_percent": {
+            "maximum": 162.71019488393856,
+            "mean": 142.72405873058304,
+            "median": 132.97921166466458,
+            "minimum": 132.48276964314599
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 3
+        },
+        "before": {
+          "cpu_percent": {
+            "maximum": 35.733871129862,
+            "mean": 23.598819376679028,
+            "median": 17.601560995366093,
+            "minimum": 17.46102600480899
+          },
+          "processor_performance_percent": {
+            "maximum": 161.65994061836517,
+            "mean": 147.3923922071746,
+            "median": 145.38157212241242,
+            "minimum": 135.13566388074622
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 3
+        },
+        "during": {
+          "cpu_percent": {
+            "maximum": 38.07106909858429,
+            "mean": 32.551246438309256,
+            "median": 33.44496792303693,
+            "minimum": 25.478272073646046
+          },
+          "processor_performance_percent": {
+            "maximum": 142.65513355378863,
+            "mean": 132.41314019822522,
+            "median": 131.55829548644408,
+            "minimum": 120.30666452545367
+          },
+          "processor_queue": {
+            "maximum": 1.0,
+            "mean": 0.1,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 10
+        }
+      },
+      "host_pcm_sha256": "fab54aa47eb7ca4667df6465d72c6f0c84f39e7f12f882a6cbc9e50239f94bdd",
+      "irq_mask_fast_writes": null,
+      "label": "main",
+      "name": "abba1-1-main-cow",
+      "natural_eof": true,
+      "output_error": null,
+      "process_seconds": 3.890625,
+      "profile": {
+        "auto_power_on": true,
+        "clock_control_reset": 0,
+        "cold_memory_flags": 0,
+        "cpu_slice_divisor": 1,
+        "cpu_work_scale": "1/2",
+        "enable_cyberpoint": false,
+        "factory_resource_fallback": true,
+        "flash_sector_size": null,
+        "flash_writable_ranges": null,
+        "frame_interval": 32,
+        "free_counter_ratio": "6144/325",
+        "machine": "alcatel-ot715",
+        "nor_deadline_clock": false,
+        "quantum": 1000,
+        "reset_cause": 1,
+        "scale": "auto",
+        "serial_cable": false,
+        "sim_inserted": true,
+        "sim_operator_name": "NTS",
+        "sound_diagnostics": true,
+        "ticks_per_quantum": 1,
+        "timer0_board_clock": true
+      },
+      "raw_pcm_sha256": "18afca50c1732576bbfd98320bd681830bea6aacd0da59d9537f8505daff09f3",
+      "starts": 1,
+      "validation_passed": false,
+      "wall_seconds": 3.9430849999771453
+    },
+    {
+      "audio_config": {
+        "buffer_frames": 256,
+        "click_duration_ms": 45,
+        "click_frequency": 1000,
+        "enabled": true,
+        "keyclick_fallback": false,
+        "playback": true,
+        "sample_rate": 22050,
+        "volume": 0.25,
+        "wav_dump": false
+      },
+      "cancellations": 0,
+      "chunks": 126,
+      "contiguous": false,
+      "errors": [],
+      "exact_captured_chunks": 126,
+      "gap_count": 124,
+      "gap_samples": 60843,
+      "guest_seconds": 2.5015384615384617,
+      "host": {
+        "after": {
+          "cpu_percent": {
+            "maximum": 40.53652916694056,
+            "mean": 27.48095487296413,
+            "median": 33.970960695737396,
+            "minimum": 7.935374756214431
+          },
+          "processor_performance_percent": {
+            "maximum": 173.70072447784997,
+            "mean": 144.38193324342862,
+            "median": 141.43223482038783,
+            "minimum": 118.01284043204805
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 3
+        },
+        "before": {
+          "cpu_percent": {
+            "maximum": 20.01632565999162,
+            "mean": 14.74024191536586,
+            "median": 16.280098855967708,
+            "minimum": 7.924301230138253
+          },
+          "processor_performance_percent": {
+            "maximum": 192.5023372636573,
+            "mean": 173.76157376448768,
+            "median": 164.7242934866031,
+            "minimum": 164.05809054320267
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 3
+        },
+        "during": {
+          "cpu_percent": {
+            "maximum": 40.994816997499626,
+            "mean": 33.98946684354201,
+            "median": 33.88125586682875,
+            "minimum": 28.612478467523083
+          },
+          "processor_performance_percent": {
+            "maximum": 153.46986192046498,
+            "mean": 130.17464769124456,
+            "median": 129.90695017534551,
+            "minimum": 118.78166150026523
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 14
+        }
+      },
+      "host_pcm_sha256": "fab54aa47eb7ca4667df6465d72c6f0c84f39e7f12f882a6cbc9e50239f94bdd",
+      "irq_mask_fast_writes": 4706,
+      "label": "experiment",
+      "name": "abba1-2-experiment-cow",
+      "natural_eof": true,
+      "output_error": null,
+      "process_seconds": 5.25,
+      "profile": {
+        "auto_power_on": true,
+        "clock_control_reset": 0,
+        "cold_memory_flags": 0,
+        "cpu_slice_divisor": 1,
+        "cpu_work_scale": "1/2",
+        "enable_cyberpoint": false,
+        "factory_resource_fallback": true,
+        "flash_sector_size": null,
+        "flash_writable_ranges": null,
+        "frame_interval": 32,
+        "free_counter_ratio": "6144/325",
+        "machine": "alcatel-ot715",
+        "nor_deadline_clock": false,
+        "quantum": 1000,
+        "reset_cause": 1,
+        "scale": "auto",
+        "serial_cable": false,
+        "sim_inserted": true,
+        "sim_operator_name": "NTS",
+        "sound_diagnostics": true,
+        "ticks_per_quantum": 1,
+        "timer0_board_clock": true
+      },
+      "raw_pcm_sha256": "18afca50c1732576bbfd98320bd681830bea6aacd0da59d9537f8505daff09f3",
+      "starts": 1,
+      "validation_passed": false,
+      "wall_seconds": 5.297459900000831
+    },
+    {
+      "audio_config": {
+        "buffer_frames": 256,
+        "click_duration_ms": 45,
+        "click_frequency": 1000,
+        "enabled": true,
+        "keyclick_fallback": false,
+        "playback": true,
+        "sample_rate": 22050,
+        "volume": 0.25,
+        "wav_dump": false
+      },
+      "cancellations": 0,
+      "chunks": 126,
+      "contiguous": false,
+      "errors": [],
+      "exact_captured_chunks": 126,
+      "gap_count": 123,
+      "gap_samples": 52907,
+      "guest_seconds": 2.5015384615384617,
+      "host": {
+        "after": {
+          "cpu_percent": {
+            "maximum": 34.932924148595454,
+            "mean": 22.07234044970163,
+            "median": 16.31161054355782,
+            "minimum": 14.972486656951622
+          },
+          "processor_performance_percent": {
+            "maximum": 151.50394878311016,
+            "mean": 145.41819499316287,
+            "median": 142.7262345997579,
+            "minimum": 142.02440159662058
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 3
+        },
+        "before": {
+          "cpu_percent": {
+            "maximum": 17.951592207251533,
+            "mean": 15.950906047527887,
+            "median": 15.770609568305293,
+            "minimum": 14.130516367026836
+          },
+          "processor_performance_percent": {
+            "maximum": 167.0826031784398,
+            "mean": 157.59271304440884,
+            "median": 160.75596467712685,
+            "minimum": 144.9395712776599
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 3
+        },
+        "during": {
+          "cpu_percent": {
+            "maximum": 45.14126621200772,
+            "mean": 32.76718451867759,
+            "median": 33.30635250767624,
+            "minimum": 9.507238336166013
+          },
+          "processor_performance_percent": {
+            "maximum": 166.42380729790528,
+            "mean": 131.8434711178814,
+            "median": 130.7074044565257,
+            "minimum": 120.04712393842293
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 15
+        }
+      },
+      "host_pcm_sha256": "fab54aa47eb7ca4667df6465d72c6f0c84f39e7f12f882a6cbc9e50239f94bdd",
+      "irq_mask_fast_writes": 4706,
+      "label": "experiment",
+      "name": "abba1-3-experiment-cow",
+      "natural_eof": true,
+      "output_error": null,
+      "process_seconds": 4.9375,
+      "profile": {
+        "auto_power_on": true,
+        "clock_control_reset": 0,
+        "cold_memory_flags": 0,
+        "cpu_slice_divisor": 1,
+        "cpu_work_scale": "1/2",
+        "enable_cyberpoint": false,
+        "factory_resource_fallback": true,
+        "flash_sector_size": null,
+        "flash_writable_ranges": null,
+        "frame_interval": 32,
+        "free_counter_ratio": "6144/325",
+        "machine": "alcatel-ot715",
+        "nor_deadline_clock": false,
+        "quantum": 1000,
+        "reset_cause": 1,
+        "scale": "auto",
+        "serial_cable": false,
+        "sim_inserted": true,
+        "sim_operator_name": "NTS",
+        "sound_diagnostics": true,
+        "ticks_per_quantum": 1,
+        "timer0_board_clock": true
+      },
+      "raw_pcm_sha256": "18afca50c1732576bbfd98320bd681830bea6aacd0da59d9537f8505daff09f3",
+      "starts": 1,
+      "validation_passed": false,
+      "wall_seconds": 4.943600700004026
+    },
+    {
+      "audio_config": {
+        "buffer_frames": 256,
+        "click_duration_ms": 45,
+        "click_frequency": 1000,
+        "enabled": true,
+        "keyclick_fallback": false,
+        "playback": true,
+        "sample_rate": 22050,
+        "volume": 0.25,
+        "wav_dump": false
+      },
+      "cancellations": 0,
+      "chunks": 126,
+      "contiguous": false,
+      "errors": [],
+      "exact_captured_chunks": 126,
+      "gap_count": 120,
+      "gap_samples": 32171,
+      "guest_seconds": 2.5015384615384617,
+      "host": {
+        "after": {
+          "cpu_percent": {
+            "maximum": 30.319296892336713,
+            "mean": 22.716488672285564,
+            "median": 30.145251183519516,
+            "minimum": 7.684917941000469
+          },
+          "processor_performance_percent": {
+            "maximum": 158.76280819724624,
+            "mean": 149.40487984793103,
+            "median": 155.31447828594887,
+            "minimum": 134.13735306059795
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 3
+        },
+        "before": {
+          "cpu_percent": {
+            "maximum": 35.57684728687709,
+            "mean": 27.05136806034637,
+            "median": 31.303721852047396,
+            "minimum": 14.273535042114627
+          },
+          "processor_performance_percent": {
+            "maximum": 168.29515312702915,
+            "mean": 144.78914785319293,
+            "median": 147.03875543623673,
+            "minimum": 119.03353499631292
+          },
+          "processor_queue": {
+            "maximum": 14.0,
+            "mean": 4.666666666666667,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 3
+        },
+        "during": {
+          "cpu_percent": {
+            "maximum": 41.22449836161124,
+            "mean": 32.60686532552605,
+            "median": 32.42790285098037,
+            "minimum": 22.688525453213472
+          },
+          "processor_performance_percent": {
+            "maximum": 163.34612804812082,
+            "mean": 134.07693658481145,
+            "median": 131.68120947267147,
+            "minimum": 122.17825337546682
+          },
+          "processor_queue": {
+            "maximum": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "minimum": 0.0
+          },
+          "samples": 10
+        }
+      },
+      "host_pcm_sha256": "fab54aa47eb7ca4667df6465d72c6f0c84f39e7f12f882a6cbc9e50239f94bdd",
+      "irq_mask_fast_writes": null,
+      "label": "main",
+      "name": "abba1-4-main-cow",
+      "natural_eof": true,
+      "output_error": null,
+      "process_seconds": 3.984375,
+      "profile": {
+        "auto_power_on": true,
+        "clock_control_reset": 0,
+        "cold_memory_flags": 0,
+        "cpu_slice_divisor": 1,
+        "cpu_work_scale": "1/2",
+        "enable_cyberpoint": false,
+        "factory_resource_fallback": true,
+        "flash_sector_size": null,
+        "flash_writable_ranges": null,
+        "frame_interval": 32,
+        "free_counter_ratio": "6144/325",
+        "machine": "alcatel-ot715",
+        "nor_deadline_clock": false,
+        "quantum": 1000,
+        "reset_cause": 1,
+        "scale": "auto",
+        "serial_cable": false,
+        "sim_inserted": true,
+        "sim_operator_name": "NTS",
+        "sound_diagnostics": true,
+        "ticks_per_quantum": 1,
+        "timer0_board_clock": true
+      },
+      "raw_pcm_sha256": "18afca50c1732576bbfd98320bd681830bea6aacd0da59d9537f8505daff09f3",
+      "starts": 1,
+      "validation_passed": false,
+      "wall_seconds": 3.9785016999812797
+    }
+  ],
+  "runtime": {
+    "compiler": "Zig 0.14.1",
+    "native": {
+      "experiment": {
+        "helpers": {
+          "hooks": {
+            "abi": 1,
+            "compiler_version": "0.14.1",
+            "dll_sha256": "42279064d4df405973b1729890bf07af456c4ceea0ff38494bd66021bde60bd1",
+            "source_sha256": "3b3a6685cd386f1f1d95e312fa875f122a76480b7b277291bfb3ec779510322f"
+          },
+          "lcd": {
+            "abi": 2,
+            "compiler_version": "0.14.1",
+            "library": "ot715_lcd_observer.dll",
+            "library_sha256": "e42c15bb78e064e9792fa693999473345ddc03ecf680f9f84cf6bc06a37eeabc",
+            "source_sha256": "50f59c82df6a60a13e000301f4130e9901a94832687ed700292eca9d1e9189a5"
+          },
+          "vox": {
+            "abi": 2,
+            "compiler_version": "0.14.1",
+            "library": "ot715_vox.dll",
+            "library_sha256": "51418f40f3fc56b3f1f3398d8bf619824c60ed211c2c4902a0de405fc8ec3a69",
+            "source_sha256": "7d6197892e4ab560eef28c1421e5bdb8659cfcbf3465d81f74109aee083ee606"
+          }
+        },
+        "source_identity_sha256": "480c023cb35d7df3881758519a472e502bbaf26472b409bba4a7b9a78223a85b"
+      },
+      "main": {
+        "helpers": {
+          "hooks": {
+            "abi": 1,
+            "compiler_version": "0.14.1",
+            "dll_sha256": "9eefcd419bd9f3767ca6a55c66f343bb5bb8aeab77d0b78725b61f6e1c70a61c",
+            "source_sha256": "c8dfb065576b504b6f9188ac0ccb65c0c9ff9f0eb2ed2f21efc6c80146d09db3"
+          },
+          "lcd": {
+            "abi": 2,
+            "compiler_version": "0.14.1",
+            "library": "ot715_lcd_observer.dll",
+            "library_sha256": "e42c15bb78e064e9792fa693999473345ddc03ecf680f9f84cf6bc06a37eeabc",
+            "source_sha256": "50f59c82df6a60a13e000301f4130e9901a94832687ed700292eca9d1e9189a5"
+          },
+          "vox": {
+            "abi": 2,
+            "compiler_version": "0.14.1",
+            "library": "ot715_vox.dll",
+            "library_sha256": "42bbfe1c362a32261a3900ac6c828a1b99d5c1026a6b332636ddba1a107da335",
+            "source_sha256": "7d6197892e4ab560eef28c1421e5bdb8659cfcbf3465d81f74109aee083ee606"
+          }
+        },
+        "source_identity_sha256": "14cb133c59d5440653414f04abee1e51d6c2c84fb0d947201a45a353e94e4489"
+      }
+    },
+    "python": "3.14.7 (tags/v3.14.7:823f032, Aug  5 2026, 10:51:32) [MSC v.1944 64 bit (AMD64)]"
+  },
+  "schema_version": 1,
+  "settings": {
+    "audio": {
+      "buffer_frames": 256,
+      "click_duration_ms": 45,
+      "click_frequency": 1000,
+      "enabled": true,
+      "keyclick_fallback": false,
+      "playback": true,
+      "sample_rate": 22050,
+      "volume": 0.25,
+      "wav_dump": false
+    },
+    "mode": "realtime",
+    "native_input_sample_rate": 8000,
+    "profile": {
+      "auto_power_on": true,
+      "clock_control_reset": 0,
+      "cold_memory_flags": 0,
+      "cpu_slice_divisor": 1,
+      "cpu_work_scale": "1/2",
+      "enable_cyberpoint": false,
+      "factory_resource_fallback": true,
+      "flash_sector_size": null,
+      "flash_writable_ranges": null,
+      "frame_interval": 32,
+      "free_counter_ratio": "6144/325",
+      "machine": "alcatel-ot715",
+      "nor_deadline_clock": false,
+      "quantum": 1000,
+      "reset_cause": 1,
+      "scale": "auto",
+      "serial_cable": false,
+      "sim_inserted": true,
+      "sim_operator_name": "NTS",
+      "sound_diagnostics": true,
+      "ticks_per_quantum": 1,
+      "timer0_board_clock": true
+    },
+    "profiled": false,
+    "sound_diagnostics": true,
+    "trace": "bootstrap,assertion,cpu,poll",
+    "window": false
+  },
+  "variants": {
+    "common_evaluation_baseline_sha": "68141e35caee8f1a47f833fe16837009654a2256",
+    "experiment_branch_sha": "786c272dbf14882b18e2cf0da8ed0ce2898958a3",
+    "experiment_original_base_sha": "f84c1f51794b5f473ab22a16d84823b9582b4797",
+    "experiment_patch_sha256": "c7650e889211bf2124046e3344e51760b48c0aa8bb6a34115dd4edab4329b6e2",
+    "main_sha": "68141e35caee8f1a47f833fe16837009654a2256",
+    "overlay": "Original experiment delta applied cleanly to common current-main baseline, without integration edits or commit."
+  },
+  "verdict": "regression",
+  "verdict_scope": "This bounded Cow batch on the user-accepted host; not a universal performance estimate."
+}

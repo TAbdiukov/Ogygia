@@ -66,6 +66,13 @@ guarded. Correctness test passes do not justify enabling this unproven
 optimization. The source and patch are preserved under the ignored review
 directory's `deferred-irq-mask/` for a future investigation.
 
+The later [IRQ-only reassessment, 29 October 2026](irq-mask-reassessment-2026-10-29.md)
+replays the preserved experiment on a common current-main baseline. Its bounded
+Cow comparison preserves the controlled CPU/device/LCD/PCM contracts but records
+29% more wall/process CPU time and more inserted output silence. The experiment
+remains outside main; the known `_access` guard gap remains unchanged. This later
+result does not turn the workload-affected historical measurements into evidence.
+
 ## Playback measurement corrections
 
 `scripts/measure_ot715_vox_throughput.py --window` now exercises the actual
