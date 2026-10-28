@@ -31,6 +31,21 @@ def test_execution_errors_keep_window_open_and_never_retry_guest(monkeypatch, tm
 
 
 @pytest.mark.parametrize('action', ('reset_requested', 'load_state_requested'))
+def test_same_trap_after_successful_recovery_is_reported_again(monkeypatch, tmp_path, capsys, action):
+    m, replacement, ui, calls, settings = window_fixture(
+        monkeypatch, tmp_path, [None, action, None])
+    def failed(count):
+        calls.append(('failed', count))
+        raise Trap('same native failure')
+    m.run = replacement.run = failed
+    _, result, status, host = session.run_windowed(m, settings, max_quanta=0)
+    assert status == 1 and result == 'same native failure'
+    assert calls == [('failed', 1)] * 2 and host['resets'] + host['loads'] == 1
+    assert len(host['errors']) == 1 and ui.notices[-1] == result
+    assert capsys.readouterr().err == '[emulator] same native failure\n' * 2
+
+
+@pytest.mark.parametrize('action', ('reset_requested', 'load_state_requested'))
 def test_reset_and_load_resume_after_a_retained_execution_error(monkeypatch, tmp_path, action):
     m, replacement, ui, calls, settings = window_fixture(
         monkeypatch, tmp_path, [None, None, action, None])

@@ -13,8 +13,9 @@ Backend cleanup failures remain persistent audio advisories.
 Execution traps and other runtime, interface or presentation errors leave a
 persistent notice in the emulator window and preserve the last native LCD image.
 The same full error is flushed immediately to console stderr, independently of
-trace settings and before waiting for window close. Repeated presentation errors
-already retained in the bounded host record do not flood the console. A closed
+trace settings and before waiting for window close. Consecutive identical
+presentation errors do not flood the console. A successful Reset/load starts a
+new error occurrence, so even the same trap is printed again. A closed
 or unavailable console leaves the UI recovery path usable. Rejected host actions
 and flagged native firmware error notices also report to stderr; ordinary native
 log messages remain silent. This keeps AT stdout available for native replies.
@@ -53,6 +54,13 @@ checks with the external OT-756 image, without failures or skips (9.58s;
 remains deferred. The checks assert full stderr text alongside
 the persistent UI notice, including a failed trace writer and native flagged
 logger output.
+
+The recovery follow-up passes all41 selected stopped-window/native-error cases
+with the external image and no skips, including identical traps before and
+after successful Reset or load. Its isolated result is
+`artifacts/shared/ot756-port/console-recovery-20261028/focused.xml`; the final
+integrated check is `console-recovery-integrated-20261028.xml` in the same
+shared OT-756 artifacts directory. Full regression remains deferred.
 
 Focused **114 passes all 178 selected checks**, with zero failures, errors or
 skips: 19 new stopped-window/error cases and 159 retained host, input and power

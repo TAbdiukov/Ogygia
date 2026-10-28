@@ -75,6 +75,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
     ui = OT756Window(machine, host_settings=settings)
     used = total = resets = loads = 0
     paused = None
+    last_error = None
     result, status = 'window_closed', 0
     host = dict(interactive=True, key_bindings='tentative virtual handset labels',
                 native_keypad_irq=False, open_firmware_path=None,
@@ -102,14 +103,17 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                 ui.set_notice('Audio: ' + reason, timeout=None)
 
     def retain_error(error, origin):
-        nonlocal result, paused
+        nonlocal result, paused, last_error
         reason = (str(error) if isinstance(error, (Trap, ValueError, OSError))
                   else f'{type(error).__name__}: {error}')
-        if paused is None or paused[1] != 1:
+        recovering = paused is None or paused[1] != 1
+        if recovering:
             result, paused = reason, (reason, 1)
         row = dict(origin=origin, reason=reason)
-        if row not in host['errors']:
+        if recovering or row != last_error:
             report_error(reason)
+        last_error = row
+        if row not in host['errors']:
             if len(host['errors']) < 16:
                 host['errors'].append(row)
         # An unavailable trace or input cleanup must not hide the first error
