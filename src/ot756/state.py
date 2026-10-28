@@ -927,7 +927,7 @@ def _uart_saved_schema(machine,manifest,*,old):
         if owned!={index,*subtree}:raise ValueError('Hidden unattached OT756 UART data')
     # A detached exact Board/IRQ pair lets the production pure validator prove
     # all scalar/framing/accounting/level joins without touching the replacement.
-    shadow=SimpleNamespace();shadow.board=Board.__new__(Board)
+    shadow=SimpleNamespace(profile=machine.profile);shadow.board=Board.__new__(Board)
     shadow.board.machine=shadow;shadow.board.uart=controller
     shadow.board.configuration=configuration_values
     shadow.board.interrupts=InterruptController.__new__(InterruptController)

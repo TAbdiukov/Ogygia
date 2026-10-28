@@ -94,6 +94,10 @@ opportunity advances six 8N1 characters at the native 115200 selection
 this arithmetic does not establish a successful dump or safe sustained rate.
 Nondefault timing binds the state identity exactly and cannot adopt historical
 timing archives. Select it before reset rather than changing a running profile.
+Archive preflight passes the already identity-validated profile to its detached
+hardware validator. Fresh reset archives with multipliers 1, 16 and 64 roundtrip
+and reject a receiver with a different multiplier (**3 external-image checks**,
+no guest execution or memory fixtures).
 
 The focused clock/profile/CLI run passed **146 tests**. A separate retained
 default UART catalog/identity and explicit ADC identity selection passed
