@@ -726,6 +726,26 @@ __declspec(dllexport) u32 phoneemu_live_scalar_repeated_size(void) {
     return (u32)sizeof(live_scalar_repeated_state);
 }
 
+/* Pure optional ABI1 lookup. Return the first matching current slot, or its
+ * table count on a miss. Python retains proof validation, capacity checks and
+ * publication; this stores no index or authorization between invocations. */
+__declspec(dllexport) u64 phoneemu_scalar_rule_indices(
+    const scalar_repeated_state *state, const counter_mmio_state *counter,
+    u32 pc, u32 cpsr, u64 offset)
+{
+    u32 poll_index, rule_index;
+    if (counter->poll_count > 128 || state->rule_count > 128) return ~(u64)0;
+    for (poll_index = 0; poll_index < counter->poll_count; ++poll_index) {
+        const counter_poll *poll = &counter->polls[poll_index];
+        if (poll->pc == pc && poll->offset == offset) break;
+    }
+    for (rule_index = 0; rule_index < state->rule_count; ++rule_index) {
+        const scalar_read_rule *rule = &state->rules[rule_index];
+        if (rule->pc == pc && rule->cpsr == cpsr && rule->offset == offset) break;
+    }
+    return (u64)poll_index | ((u64)rule_index << 32);
+}
+
 __declspec(dllexport) void phoneemu_scalar_begin(void *context) {
     scalar_repeated_state *state = (scalar_repeated_state *)context;
     u32 index, count = state->rule_count < 128 ? state->rule_count : 128;

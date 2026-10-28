@@ -17,9 +17,10 @@ from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_CPSR
 
 ABI_VERSION = 1
 DLL_NAME = "w5200_native.dll"
-_ARM_ADDRESS_REGISTERS = frozenset(
+_ARM_REGISTERS = tuple(
     [getattr(arm_const, f'UC_ARM_REG_R{n}') for n in range(13)]
     + [arm_const.UC_ARM_REG_SP, arm_const.UC_ARM_REG_LR, UC_ARM_REG_PC])
+_ARM_ADDRESS_REGISTERS = frozenset(_ARM_REGISTERS)
 
 
 def _callback_kind(callback, default='observer'):
@@ -199,6 +200,34 @@ class _ScalarRepeatedState(ctypes.Structure):
 
 class _LiveScalarRepeatedState(_ScalarRepeatedState):
     _fields_ = [('sources', ctypes.c_void_p * 128), ('shifts', ctypes.c_uint32 * 128)]
+
+
+_SCALAR_LOOKUP_COUNTER = (_CounterMMIOState.poll_count, _CounterMMIOState.polls)
+_SCALAR_LOOKUP_STATE = (_ScalarRepeatedState.rule_count, _ScalarRepeatedState.rules)
+_SCALAR_LOOKUP_POLL = (_CounterPoll.pc, _CounterPoll.offset)
+_SCALAR_LOOKUP_RULE = (_ScalarReadRule.pc, _ScalarReadRule.cpsr, _ScalarReadRule.offset)
+
+
+def _scalar_lookup_layout_unchanged():
+    """Foreign table accessors retain their original Python observation order."""
+    counter, state = vars(_CounterMMIOState), vars(_ScalarRepeatedState)
+    poll, rule = vars(_CounterPoll), vars(_ScalarReadRule)
+    live = vars(_LiveScalarRepeatedState)
+    return (counter.get('poll_count') is _SCALAR_LOOKUP_COUNTER[0]
+        and counter.get('polls') is _SCALAR_LOOKUP_COUNTER[1]
+        and state.get('rule_count') is _SCALAR_LOOKUP_STATE[0]
+        and state.get('rules') is _SCALAR_LOOKUP_STATE[1]
+        and live.get('rule_count', _SCALAR_LOOKUP_STATE[0]) is _SCALAR_LOOKUP_STATE[0]
+        and live.get('rules', _SCALAR_LOOKUP_STATE[1]) is _SCALAR_LOOKUP_STATE[1]
+        and poll.get('pc') is _SCALAR_LOOKUP_POLL[0]
+        and poll.get('offset') is _SCALAR_LOOKUP_POLL[1]
+        and rule.get('pc') is _SCALAR_LOOKUP_RULE[0]
+        and rule.get('cpsr') is _SCALAR_LOOKUP_RULE[1]
+        and rule.get('offset') is _SCALAR_LOOKUP_RULE[2]
+        and _CounterMMIOState.__getattribute__ is ctypes.Structure.__getattribute__
+        and _LiveScalarRepeatedState.__getattribute__ is ctypes.Structure.__getattribute__
+        and _CounterPoll.__getattribute__ is ctypes.Structure.__getattribute__
+        and _ScalarReadRule.__getattribute__ is ctypes.Structure.__getattribute__)
 
 
 class _ScalarValue(ctypes.Structure):
@@ -443,6 +472,13 @@ def _load_library():
         library.phoneemu_scalar_publish.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
                                                     ctypes.c_uint32]
         library.phoneemu_scalar_publish.restype = None
+        if hasattr(library, 'phoneemu_scalar_rule_indices'):
+            # This pure current-table scan must keep the GIL: no callback or
+            # other Python thread can change either table during the lookup.
+            library.phoneemu_scalar_rule_indices = ctypes.PYFUNCTYPE(
+                ctypes.c_uint64, ctypes.c_void_p, ctypes.c_void_p,
+                ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint64)(
+                    ('phoneemu_scalar_rule_indices', library))
     live_scalar_exports = ('phoneemu_live_scalar_repeated_size',
                            'phoneemu_live_scalar_repeated_read',
                            'phoneemu_live_committed_poll_read',
@@ -1406,6 +1442,7 @@ class RepeatedCounterMMIO(CounterMMIORead):
         self._store_callback = None
         self._helper = None
         self.scalar = _LiveScalarRepeatedState(repeated=ctypes.addressof(self.repeated))
+        self._scalar_lookup_state, self._scalar_lookup_counter = self.scalar, self.counter
         self.scalar_reads_available = False
         self.live_scalar_reads_available = False
         self._live_scalar_sources = {}
@@ -1564,24 +1601,42 @@ class RepeatedCounterMMIO(CounterMMIORead):
             rn, rd = (opcode >> 16) & 15, (opcode >> 12) & 15
             valid = valid and rn != 15 and rd != 15
             displacement = ((opcode >> 4) & 0xF0) | (opcode & 15)
-        registers = ([getattr(arm_const, f'UC_ARM_REG_R{n}') for n in range(13)]
-                     + [arm_const.UC_ARM_REG_SP, arm_const.UC_ARM_REG_LR, UC_ARM_REG_PC])
-        if not valid or registers[rn] != address_register or displacement != address_addend:
+        if not valid or _ARM_REGISTERS[rn] != address_register or displacement != address_addend:
             raise ValueError('Scalar MMIO instruction does not prove its address operand')
         if (not self.scalar_reads_available or not self.scalar.active
                 or (source is not None and not self.live_scalar_reads_available)):
             return False
         state, counter = self.scalar, self.counter
-        poll_index = next((i for i in range(counter.poll_count)
-            if counter.polls[i].pc == pc and counter.polls[i].offset == offset), None)
+        lookup = getattr(getattr(self._helper, 'library', None),
+                         'phoneemu_scalar_rule_indices', None)
+        native_lookup = (lookup is not None and type(state) is _LiveScalarRepeatedState
+                and type(counter) is _CounterMMIOState
+                and state is self._scalar_lookup_state and counter is self._scalar_lookup_counter
+                and _scalar_lookup_layout_unchanged()
+                and counter.poll_count <= 128 and state.rule_count <= 128)
+        if native_lookup:
+            # No retained index or successful proof: inspect the current exact
+            # tables each time, then keep publication and capacity handling in
+            # their original order below. A miss is the current table count.
+            indices = lookup(ctypes.byref(state), ctypes.byref(counter), pc, cpsr, offset)
+            poll_index, rule_index = indices & 0xFFFFFFFF, indices >> 32
+            if poll_index == counter.poll_count:
+                poll_index = None
+            if rule_index == state.rule_count:
+                rule_index = None
+        else:
+            poll_index = next((i for i in range(counter.poll_count)
+                if counter.polls[i].pc == pc and counter.polls[i].offset == offset), None)
+            rule_index = None
         if poll_index is None:
             if counter.poll_count == len(counter.polls):
                 return False
             poll_index = counter.poll_count
             counter.poll_count += 1
-        rule_index = next((i for i in range(state.rule_count)
-            if state.rules[i].pc == pc and state.rules[i].cpsr == cpsr
-                and state.rules[i].offset == offset), None)
+        if not native_lookup:
+            rule_index = next((i for i in range(state.rule_count)
+                if state.rules[i].pc == pc and state.rules[i].cpsr == cpsr
+                    and state.rules[i].offset == offset), None)
         if rule_index is None:
             if state.rule_count == len(state.rules):
                 return False
