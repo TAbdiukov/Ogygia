@@ -12,6 +12,10 @@ transport, an AT `OK`, or the emulator's Force UART checkbox alone does not
 establish diagnostic readiness. The client rejects an echoed negotiation,
 unknown controls and ambiguous transactions instead of treating them as data.
 
+The emulator now exposes optional [native boot accessory inputs](boot-accessory.md)
+for a diagnostic cable and RTC/alarm wake. They supply hardware inputs consumed
+by original firmware; their existence alone does not establish UART readiness.
+
 The native protocol and command grammar are recovered from the supported
 external image. Complete menu-to-UART activation and a full 16-MiB acquisition
 are not yet accepted runtime scenarios. This tool is experimental until that
@@ -78,18 +82,25 @@ invalidates the session: an unnumbered ACK and one sequence bit cannot safely
 resolve an arbitrary late reply. Restart diagnostics and use a new acquisition
 directory after that failure.
 
-For each read, command 3 allocates its destination in the native reply buffer,
+With the default `--integrity checksum-repeat`, command 3 allocates its destination in the native reply buffer,
 copies the requested source bytes and returns status. A separate command 0x29
 computes the one's-complement 16-bit byte sum over the same source range. The
 client verifies both replies and compares that sum with the received bytes.
 This adds detection for some errors that preserve the transport XOR.
+
+Explicit `--integrity repeat` omits the separate target checksum RPC. Native
+frame XOR, command/status/length validation and repeated complete-block
+agreement still apply. It never silently falls back from a failed checksum.
+Both modes require at least two independent valid reads; the default is three.
 
 By default, each block needs three valid independent reads and a strict
 majority of identical complete blocks, with at least two matches. Corrupt,
 failed or short reads do not vote. The maximum is five attempts per block.
 Disagreement causes further reads within that bound; the client never combines
 individual bytes from conflicting blocks or fills a missing range. Block size
-defaults to 128 and is configurable from 1 to 256 bytes. Progress is printed
+defaults to 128 and is configurable from 1 to 1000 bytes. The maximum follows
+the original dispatcher's allocation limit `0x405 - 29`; larger requests reject.
+Progress is printed
 on the host; no unverified LCD command is sent.
 
 The output directory must be new. It contains:
@@ -114,6 +125,15 @@ can modify that data. The emulator also has documented factory/battery overlays
 and persistent NOR deltas. Historical original input bytes cannot be recovered
 from bytes already changed or hidden by a projection. Comparing with an
 independently held original image hash is a separate validation step.
+
+After acquisition completes, the separate verifier compares every byte with
+an independently held original. It refuses incomplete or locally changed
+acquisitions, records all differing positions (with a bounded diagnostic sample)
+and never repairs or masks differences:
+
+```powershell
+python scripts/verify_uart_firmware.py --acquisition artifacts/devices/alcatel-ot756/uart-full --original C:/firmware/ot756.bin --report artifacts/devices/alcatel-ot756/uart-comparison.json
+```
 
 ## Native evidence and validation
 
