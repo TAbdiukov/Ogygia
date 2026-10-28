@@ -56,6 +56,12 @@ flags, RAM, ownership, IRQ state, LCD and virtual clock preserved. The native
 remaining widget logic and POP/return still execute. An invalid widget context
 continues to be an error; it is not treated as an absent image.
 
+R4 is the context captured by the original helper before its singleton getter.
+The later working-row value at032A6960 need not still match it. The follow-up
+in0febb07 removes only that extra equality requirement, retaining the bounded
+captured context, original code/literal proof and native frame checks. It does
+not consult an application or caller allowlist.
+
 ## Stop and release ancestry
 
 The singleton already exists in the pre-camera012 menu checkpoint, so its
@@ -130,7 +136,7 @@ the native MIDI investigation remains cancelled.
 
 ## Controlled native helper checks
 
-The guard selection closes27 distinct checks with external firmware and no
+The guard selection closes28 distinct checks with external firmware and no
 skips. Original helper instructions run with three different ordinary-RAM
 widget contexts and SVC, IRQ or System mode, execute their genuine return and
 preserve the low vectors and media ownership bytes. Separate checks retain the
@@ -143,7 +149,9 @@ The stronger bank-identity fixture initially treats User/System's shared bank
 as separate (`-002.xml`:23 passes/3 fixture failures). Its affected rerun passes
 all3 in `image-widget-layout-affected-20261029-003.xml`, with no production
 change. The additional original flagged-remainder case passes in
-`image-widget-native-remainder-20261029-004.xml`. These reports remain under
+`image-widget-native-remainder-20261029-004.xml`. The captured-context follow-up
+adds a working-row race case; its five affected/race checks pass in
+`image-widget-captured-context-20261029-005.xml`. These reports remain under
 `artifacts/shared/ot756-port/`; overlapping selections are not added together.
 
 ## State compatibility checks
@@ -165,6 +173,49 @@ The initial state selection had35 skips because the OT-756 fixture input was
 unset; those are not passes. The configured002 rerun supplies the required
 external image and has no skips.
 
+## Native Home controls and exact replacement033/035
+
+Trial033 normally loads the intact021 Home source used by the original023
+no-input failure, retaining its2,000-instruction/4-tick profile. It starts at
+Q99498/T397992 and runs2,000 ordinary epochs with no input through the former
+fault. The shared guard executes at Q99975. The original low vectors remain
+unchanged and the native Home28/root11 remains active at Q101498/T405992.
+Its passive before snapshot is taken at original untaken BEQ03E588E4, and the
+after snapshot at03E5891A, avoiding an observer-order gap at the intercepted
+instruction. This matched-context route is unchanged by the later0febb07
+availability refinement.
+
+Physical Select then opens the actual Menu264/root81 at Q102522, followed by
+2,000 ordinary settled epochs through Q104522. Physical C/Back returns to the
+actual Home28/root11 at Q105546. A second guard executes during this return at
+Q105302. Another2,000 ordinary epochs finish at Q107546/T430184. Both observed
+assists preserve the full CPU state except PC, every RAM region, IRQ and
+ownership state, and the virtual clock. The entire continuation completes
+11,398,197 native instructions with no guest Trap, vector change, dropped
+receipt or cleanup error. Its frozen runtime remains unchanged.
+
+The inspected settled LCD shows native Home date/time, status, shortcuts and
+softkeys. The absent image area remains the native magenta F81F placeholder;
+the rule does not recover wallpaper or an image-service descriptor. This
+accepts bounded Home/Menu/Back control and memory safety for the reproduced
+source. It does not establish an arbitrary duration of Home stability or a
+successful native stop/release for the earlier029 source.
+
+Trial035 loads and resaves the final033 healthy archive with zero guest run
+calls and zero contacts. Full CPU/banks/CP15, CPU adapter, identity, graph,
+memory descriptors and all51 memory blobs remain exact; Q107546/T430184 does
+not advance. Contacts are released and JPEG, camera wire and adapter services
+are inactive at the replacement boundary. The resaved archive has SHA-256
+`bed0b2bb7b99e7bf5ea86928e6152c4b04266f315b1445f8f0a5bba63d4cd7f9`.
+
+The preceding032 run also reaches2,000 safe Home epochs, unchanged vectors
+and one guard receipt, but its host evidence predicate fails: prepare/emu_stop
+prevents the later observer at the intercepted instruction from recording a
+before snapshot. Its healthy archive and original report remain preserved;
+this is not a guest Trap or a failed CPU continuation. Trial034 independently
+checks an exact zero-work replacement of033's initial Home+2,000 checkpoint.
+It adds no Menu/Back execution credit;035 verifies the final settled result.
+
 ## Preserved evidence
 
 All captures remain ignored under
@@ -179,3 +230,6 @@ reference input or runtime archive is committed.
 | `shared-home-widget-teardown-native-029/healthy-original-stop-wait.ppst` | `880cbd08bc1187c2affe5dfa70d4241b060fd12a77174e4cdf35f69c4fbac93b` |
 | `shared-home-widget-cancel-sleep-native-031/report.json` | `0f3e174c79b5189878973d013629d7d1368abbae5976b78121af82896cea4e6e` |
 | `shared-home-widget-cancel-sleep-native-031/healthy-after-teardown.ppst` | `c5c29299c3e8d7745ab0f19b3426744913e0d5b4f85a9a76e78539d4e539246a` |
+| `shared-home-widget-guard-native-033/report.json` | `f14f7d41706f9ec7826b17a13724743809a54f2543091fcfd5ba6e914641d079` |
+| `shared-home-widget-guard-native-033/06-native-Home-returned-settled.ppst` | `aa3da444f0086af01dcae55d4e95fbe8075a0850cabf73f8d5294122a3440f83` |
+| `shared-home-widget-roundtrip-native-035/report.json` | `f5b5a7dad6ebd1a59b0ae3257c8af474903b213a3ab748380000612146b470d0` |
