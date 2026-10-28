@@ -5,6 +5,8 @@ pending-event arbitration, nested native frames and same-quantum admission
 after a real final ACK. See the [current contract and evidence](source0-mailbox-availability.md).
 The v2 and v1 results below are historical.
 
+<a id="dual-timer-v2"></a>
+
 ## Historical dual timer V2
 
 The v2 policy was `ot756-owned-dual-timer-source0-status-frame-packet-v2`.

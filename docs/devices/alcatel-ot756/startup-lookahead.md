@@ -1,10 +1,15 @@
-# Remaining startup work
+# Historical startup lookahead
+
+This preserves the shortlist at native049. Its "current" and "remaining"
+descriptions apply to that early investigation, rather than the implemented
+runtime. Later [Home acceptance](home-acceptance.md), [local SIM](sim-card.md)
+and [compatibility status](OT756_STATUS.md) document subsequent coverage.
 
 This is one bounded look-ahead from restored031/native032, updated through
 native049. It is not a complete reachability proof or a fixed number of fixes.
 The supported image is the16MiB image identified in the [evidence ledger](evidence-ledger.json).
-No-SIM/Home and SIM insertion have not been observed. Full regression remains
-explicitly deferred.
+No-SIM/Home and SIM insertion had not been observed at that checkpoint. Full
+regression was explicitly deferred for those runs.
 
 | Family | Evidence and current decision |
 | --- | --- |

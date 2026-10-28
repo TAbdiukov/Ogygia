@@ -7,7 +7,7 @@ local SIM and [NOR persistence](settings-evidence.md) have separate execution
 evidence. Host-only layout checks and historical regression results remain
 in [keypad regression](keypad-regression.md); they are not substituted for
 native input proof. The captured Home→held-End shutdown and its retained off-state
-window are now confirmed; other starting states and exhaustive lifecycle coverage
+window have recorded acceptance; other starting states and exhaustive lifecycle coverage
 retain their documented limits.
 
 ## Layout and controls
@@ -108,7 +108,7 @@ available. **‹ Interfacing**, Escape or Left returns to the list. The window
 reserves space for one submenu rather than all three sets of options, keeping
 Auto scale from enlarging the window to fit the combined list.
 
-Select the device explicitly and omit `--headless` to open its window:
+Omit `--headless` to open the window; the supported image selects the device:
 
 ```powershell
 .\.venv\Scripts\python.exe run.py C:\firmware\ot756.bin --sim
@@ -126,7 +126,7 @@ off or trap, with Reset/state controls available. Waiting on that stopped
 window advances no guest time. Closing preserves budget-exhausted exit2,
 trap exit1 or the requested-stop result; ordinary close exits0.
 
-Native power-off now has an explicit **Phone is off** status. Execution and
+Native power-off has an explicit **Phone is off** status. Execution and
 interface errors remain visible as persistent notices while Reset/state/close
 controls stay available. Original flagged firmware error-log requests also
 produce advisory notices without replacing native error handling. See
@@ -151,7 +151,7 @@ host/manual ownership is excluded from archives; direct save attempts while
 host keys remain held reject rather than orphaning those holds after restore.
 Manual/scripted physical contacts retain their existing serialized form.
 
-The SIM menu/F9 now requests insertion or ejection through the model's public
+The SIM menu/F9 requests insertion or ejection through the model's public
 reset path. The replacement retains committed phone NOR and durable test-card
 data, then starts original reset with fresh wire/controller state. A failed
 reset keeps the existing session. See the [local test SIM](sim-card.md) for
@@ -171,4 +171,5 @@ Implementation: [input](../../../src/ot756/input.py),
 [contact ownership](../../../src/ot756/keypad.py) and
 [launcher](../../../src/ot756/cli.py). Packaging discovery already includes
 the model namespace. Package results are tied to the code identity recorded
-in [validation closure](validation-2026-10-24.md).
+in the [evidence index](README.md#evidence-index), including the historical
+package closures. An older package result does not validate later source changes.

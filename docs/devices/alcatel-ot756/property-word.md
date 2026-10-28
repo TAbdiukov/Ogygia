@@ -63,8 +63,9 @@ the audit. Full regression remains deferred.
 Status: the optional input has30 focused component cases plus7 selected
 integration checks PASS. Fresh original-reset continuation002 completes the
 first property's native consumer and then FAILS at a separate serial contract.
-Home and native No-SIM output remain unproved. Historical001's F804 failure
-and the committed M3 result remain unchanged.
+Home and native No-SIM output were unproved in those runs. Later
+[Home acceptance](home-acceptance.md) has separate evidence; historical001's
+F804 failure and the committed M3 result remain unchanged.
 
 Confidence: **TENTATIVE — MODEL_POLICY** for the virtual data value and its
 physical meaning; **CONFIRMED — BINARY** for the read/consumer; and
@@ -172,7 +173,9 @@ summary SHA-256:
 closed-run audit SHA-256:
 `e8fdcd7d76a8665c5373860c31207a1b017962794161f066773422cb0383911b`.
 No endpoint-only M4 milestone commit follows this continuation. Full G1,
-Home, input, gameplay, settings and current packaging remain separate limits.
+Home, input, gameplay, settings and packaging were outside this continuation's
+acceptance; [compatibility status](OT756_STATUS.md) links their separate results
+and limitations.
 
 Source: `src/ot756/property_word.py`, profile/Board/CLI/state integration and
 `tests/test_ot756_property_word.py`. The external image/reference C/runtime

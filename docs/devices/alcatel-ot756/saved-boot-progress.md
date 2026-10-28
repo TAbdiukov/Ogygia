@@ -1,9 +1,15 @@
-# Saved boot progress
+# Historical saved boot progress
 
-Boot investigation continues from save states. Another fresh-reset acceptance
-run is deferred until the native startup path works. A restored run retains its
-original-reset lineage; it does not establish a new cold boot, durable settings,
-Home or SIM behavior.
+This preserves the saved-state investigation before native Home acceptance.
+Its "latest" and "current" checkpoint descriptions refer to their recorded
+bring-up revisions, not a recommended checkpoint for later builds. Subsequent
+[native Home acceptance](home-acceptance.md), [SIM initialization](sim-card.md)
+and [NOR-only language persistence](settings-evidence.md) supersede the early
+unverified status below. For operation use [the device guide](README.md).
+
+A restored run retains its original-reset lineage; it does not establish a new
+cold boot or independent persistence acceptance. Exact firmware, profile and
+state-policy compatibility still apply when inspecting these archives.
 
 The nearest ordinary checkpoint is
 `native-nosim-resume-110/progress-0031.ppst`, SHA256

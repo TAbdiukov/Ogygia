@@ -423,4 +423,6 @@ This route retains the inserted synthetic SIM and starts isolated `ot756.nv`
 storage from the archive's completed NOR state. It is not a fresh boot or an
 independent settings-persistence check. That later check must retire a native
 settings change, close the process, and restart with only completed NOR deltas
-and the same image/profile, without a CPU/RAM archive. M7 remains NOT_RUN.
+and the same image/profile, without a CPU/RAM archive. M7 was NOT_RUN at that
+checkpoint; the later [language-persistence record](settings-evidence.md)
+completes the native write-retirement and independent cold-readback sequence.

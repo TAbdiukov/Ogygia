@@ -1,6 +1,6 @@
 # OT-756 best-effort sound
 
-Current sound support is best effort and bounded to the formats below. There
+Sound support is best effort and bounded to the formats below. There
 is no live MP3/AMR decoder and no confirmed MP4 playback. The separate
 [ringtone anthology exporter](ringtone-anthology.md) decodes AMR/MP3 with
 ffmpeg offline; those lossless exports do not add codecs to the running phone.
@@ -19,7 +19,7 @@ directions pass through the original upload/receipt paths. Original named WAVE
 files are recovered through their filesystem chains and match the native file
 reader. Phone Sound-menu/player routing and the Java player-start-to-device join
 remain unverified. Resource discovery never plays a score automatically.
-See [native player status](native-player-status.md) for the latest phone-route
+See [native player status](native-player-status.md) for the recorded phone-route
 and controlled MIDI-check boundaries.
 
 ## Native transport
@@ -93,6 +93,11 @@ Explicit sound-disabled profiles do not acquire invented historical identities.
 
 ## Validation
 
+The following batches and auditions are historical evidence with their own
+source/profile identities. Their test counts and intermediate failures describe
+those runs; they do not validate later revisions automatically. The supported
+formats and phone-route limits are stated above.
+
 The initial107 new focused sound checks pass:28 original transport/controller/host-output
 cases,41 codec/metadata/rendering cases, and38 archive/state cases. Eleven added
 host control/notice/cleanup cases also pass. A subsequent host-only change stops
@@ -116,7 +121,7 @@ Resolved and hardlink aliases cannot overwrite protected firmware/storage or
 configuration through `audio.wav`; the backend is not constructed on rejection.
 The direct controller API permits an unused colliding path when WAV dumping is
 disabled; the launcher always reserves its generated capture filename. Native
-status and bytes remain unchanged. See [current validation](validation-2026-10-26.md) for exact
+status and bytes remain unchanged. See [26 October validation](validation-2026-10-26.md) for exact
 commands, code/library fingerprints and preserved report hashes.
 
 The first joint118 run preserved322 passes and28 fixture failures. The affected

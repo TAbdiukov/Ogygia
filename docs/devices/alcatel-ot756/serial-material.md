@@ -9,7 +9,9 @@ retaining four completed transactions across the checkpoint lineage. Historical
 v1 has46 affected checks PASS after a fixture-only repair plus56 earlier
 byte-identical remaining checks; those are not102 new executions. Fresh
 original-reset003 under v1 completed its first B4/B2 pair before a protected
-upper-ROM query failure. Home and native No-SIM output remain unproved.
+upper-ROM query failure. Those runs did not establish Home or native No-SIM
+output; later [Home acceptance](home-acceptance.md) and
+[compatibility status](OT756_STATUS.md) have their own evidence.
 
 Confidence: **TENTATIVE — MODEL_POLICY** for reply values, physical meaning and
 completion timing; **CONFIRMED — BINARY / CONTROLLED_NATIVE_FIXTURE** for the
@@ -20,7 +22,9 @@ Synthetic fixture prerequisites remain distinct from the original-reset lineage.
 
 The second native material input is CD7EE0→CDA738→B4A62E. B4A62E calls B4A5FC first with selector14h (decimal20) and output+2, then selector12h (decimal18) and the original output. B4A5FC computes selector|A0h, producing commandB4 thenB2. It calls B6B1BC→copied162D8 with one outgoing command and two requested incoming data bytes.
 
-The profile's optional `virtual_property_pair` is disabled by default (`null`). An enabled input must be an exact integer0..FFFFFFFFh; booleans, floats and values outside that range are rejected. B4 receives its high16 bits and B2 its low16 bits, each serialized high byte then low byte on this virtual wire. The original LDRB/STRB drain and B4A61E..628 byte merge/STRH produce the native little-endian four-byte material. CDA738's later correction/allocation/free and all hash/verification instructions remain original. No physical identity, revision, OTP/fuse value or reset default is recovered by this option.
+The diagnostic profile's optional `virtual_property_pair` defaults to `null`/disabled.
+[Ordinary launch defaults](launch-defaults.md) enable the declared virtual pair.
+An enabled input must be an exact integer0..FFFFFFFFh; booleans, floats and values outside that range are rejected. B4 receives its high16 bits and B2 its low16 bits, each serialized high byte then low byte on this virtual wire. The original LDRB/STRB drain and B4A61E..628 byte merge/STRH produce the native little-endian four-byte material. CDA738's later correction/allocation/free and all hash/verification instructions remain original. No physical identity, revision, OTP/fuse value or reset default is recovered by this option.
 
 Configure the input through an external model `--config`; chosen values, runtime profiles, archives and captures remain outside commits. Matching factory check bits alone does not establish a unique input or the complete native integrity target. This endpoint does not compute a digest, correct a value or override a comparison.
 
@@ -110,7 +114,7 @@ Closed artifacts are under artifacts/devices/alcatel-ot756/m4-property-continuat
 The completed serial scope is native evidence under explicit virtual data, not
 complete hardware identity/integrity or GUI/Home/No-SIM/settings acceptance.
 M3 remains the completed milestone commit. Full G1 was deferred at that
-checkpoint; the latest requested wrap-up suite is pending. Historical002 remains
+checkpoint; these runs supply no completed full-suite result. Historical002 remains
 a distinct pre-reply FAIL.
 
 ## Restored continuation002: second material pass
@@ -136,8 +140,9 @@ Summary SHA-256 is
 passive property/NOR journal is
 `26369bba957d214bd006d6e8a7394462bf6a02ff57b22cd538140d7ef4e89f9c`.
 The closed integrity audit preserves ordinary FAIL1. There is no new text/LCD
-surface, No-SIM, Home or SIM-insertion claim. The latest single full-suite
-wrap-up is pending; the earlier deferral statements describe their checkpoints.
+surface, No-SIM, Home or SIM-insertion claim. The full-suite deferral statements
+describe their recorded checkpoints; see [validation status](OT756_STATUS.md)
+for the broader validation scope.
 
 
 Source: [serial endpoint](../../../src/ot756/serial_material_reply.py), [transport](../../../src/ot756/serial_fifo.py), [profile](../../../src/ot756/profile.py), [state adapter](../../../src/ot756/state.py) and [focused checks](../../../tests/test_ot756_serial_material_reply.py). External firmware/reference C, values, NVRAM and runtime artifacts are excluded from commits; reference C is not compiled.

@@ -1,8 +1,12 @@
 # Native M3 validation scenario
 
 **M3 PASS within the documented virtual scope: native043 plus supporting
-contracts. Full G1 regression is deferred; Home remains unproved.**
-This guide describes the new `native-m3` scenario of
+contracts.** This records the diagnostic dispatch/timer scenario, which does
+not classify Home. Later [Home acceptance](home-acceptance.md) and
+[compatibility status](OT756_STATUS.md) describe broader device coverage.
+The recorded M3 batches supplied no full G1 regression result.
+
+This guide describes the `native-m3` scenario of
 `scripts/validate_ot756_milestones.py`. It starts at original CPU reset with
 fresh writable NOR and a passive collector. Native041 already observes a
 scoped timer→source19→waiter resume→callback/free/poll chain, but its later
@@ -11,7 +15,9 @@ a result for this production scenario.
 
 ## Explicit diagnostic profile
 
-The periodic clock remains disabled by default. This scenario uses an explicit
+The milestone tool uses diagnostic profile defaults, where the periodic clock
+is disabled. Ordinary runtime defaults are [different](launch-defaults.md).
+This scenario uses an explicit
 opt-in profile: fixed period1024 virtual raw ticks,32 ticks per ordinary run
 opportunity and quantum1000. These are named virtual policies, not a physical
 clock frequency or a period adjusted to force startup completion. No saved CPU

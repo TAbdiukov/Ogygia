@@ -1,11 +1,14 @@
 # OT-756 shutdown caller contract
 
-The original power leaf now accepts its binary-verified normal cleanup caller
+The original power leaf accepts its binary-verified normal cleanup caller
 as well as the existing cold-start caller. Fourteen controlled native cases
 execute the actual normal caller's final BL and the complete power leaf.
 They declare the preceding cleanup complete. A physical power-key route,
-whole normal cleanup, shutdown storage flush and subsequent cold reopen remain
-**NOT_RUN**; this is not full lifecycle acceptance.
+whole normal cleanup, shutdown storage flush and subsequent cold reopen were
+**NOT_RUN in this caller-contract batch**. Later [normal cleanup and physical
+End-key evidence](runtime-errors-and-power.md) establishes those specific shutdown
+routes. [Corrected-clock lifecycle stages](clock-lifecycle-2026-10-27.md) have
+their own scope; this fragment check is not full lifecycle acceptance.
 
 ## Original instructions and virtual completion
 

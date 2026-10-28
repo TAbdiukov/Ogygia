@@ -143,7 +143,10 @@ state adapter `6d3f979f4ef91202d0780e8353e90769642a79dde3960334dae67be3b725eaf8`
 The controlled causal fixtures explicitly supply outer task/IRQ/list/cache
 prerequisites, execute original17658/17540 and final LDRH acknowledgment, and
 do not claim reset-to-screen or callback-delivery proof. Full regression stays
-deferred. SIM insertion remains unavailable pending its own implementation.
+deferred for this batch. SIM insertion was outside that revision; the later
+[local test SIM](sim-card.md) has its own implementation and native evidence.
+
+<a id="active-v2-and-source0-selection"></a>
 
 ## Historical active V2 and source0 selection
 

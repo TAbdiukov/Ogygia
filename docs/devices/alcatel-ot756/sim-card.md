@@ -1,5 +1,16 @@
 # OT-756 local test SIM
 
+The local test SIM supports native card initialization and the recorded
+[reset-to-Home route](home-acceptance.md). It starts absent; `--sim` inserts it
+before reset, and the SIM menu/F9 changes presence by restarting the phone while
+retaining committed NOR. The card is a bounded virtual policy and supplies no
+cellular service. Use [launch defaults](launch-defaults.md) for ordinary runs.
+
+## Historical startup evidence
+
+The runs below record the intermediate bring-up stops that preceded native144's
+Home acceptance. Their unresolved Home status applies to those runs only.
+
 Native114 reaches the original Russian "SIM card is absent or cannot be read"
 notice. Native116 continues3000Q with that same LCD image and no trap; its
 whole outcome is BUDGET_EXHAUSTED2. See the [native No-SIM evidence](boot-progress-2026-10-23.md#native-no-sim-partial-milestone).
@@ -8,13 +19,14 @@ ATR bytes through native IRQ8 and reaches the original ATR-complete routine.
 Its next timer-bank read stops that run. The [bank0 timer implementation](card-timer-bank.md)
 then lets118 execute94 native SIM commands and read13 files before a separate
 nested source1 context guard stops startup. Full handset readiness and Home
-remain unverified. The implementation below is a bounded **virtual
+were unverified at that checkpoint. The implementation below is a bounded **virtual
 policy**, not recovered electrical hardware or a radio service.
 The later [Source1 frame extension](source1-nesting.md) passes that guard;
 native120 runs20000Q without a trap and reaches113 commands,14 read file IDs,
 five SMS and five phonebook record reads. It ends BUDGET_EXHAUSTED2 at125992Q
 with the same camera animation frame. Card communication is proven; complete
-inserted startup and Home remain unverified.
+inserted startup and Home were unverified in native120. Native144 subsequently
+completed inserted-card startup and reached Home under its recorded policies.
 
 ## Bus and native ownership
 
@@ -85,11 +97,27 @@ loading creates no reset, byte, observation epoch or interrupt. Current states
 receive no missing-field defaults. Foreign, aliased and incompatible states
 reject before live-session adoption.
 
-Audio, AT, direct typing and radio services remain unavailable. The shared
+Host [audio](sound.md), [AT/UART](uart.md) and [direct typing](direct-typing.md)
+have independent implementations and acceptance scopes. Radio service is
+unavailable. The shared
 synthetic SIM backend returns explicit errors for unsupported commands; its
 authentication behavior is not a cellular-network implementation.
 
-## Reproduction and remaining acceptance
+<a id="reproduction-and-remaining-acceptance"></a>
+
+## Launch and historical reproduction
+
+Ordinary inserted-card launch requires no JSON profile:
+
+```powershell
+$env:OT756_FIRMWARE='C:\external-firmware\ot756.bin'
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim
+```
+
+To preserve the earlier investigation's virtual inputs and legacy clock, use
+the explicit profile below with `--legacy-clock`. This is a historical
+investigation recipe, rather than the ordinary runtime defaults or a promise
+to reproduce the old run's source/backend identity.
 
 For the inserted-card investigation, save the following explicit profile outside
 the repository, for example as `C:\external-config\ot756-sim.json`:
@@ -100,20 +128,20 @@ the repository, for example as `C:\external-config\ot756-sim.json`:
 
 ```powershell
 $env:OT756_FIRMWARE='C:\external-firmware\ot756.bin'
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --config C:\external-config\ot756-sim.json --sim --output artifacts/devices/alcatel-ot756/sim-investigation --max-quanta 100000 --lcd-capture
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --config C:\external-config\ot756-sim.json --legacy-clock --sim --output artifacts/devices/alcatel-ot756/sim-investigation --max-quanta 100000 --lcd-capture
 ```
 
 Omit `--sim` for absent-card startup. Omit `--fresh-nvram` when reusing completed
 phone NOR deltas. These are investigation commands, not a passed inserted-card
 or fresh-storage boot procedure. Exit2 means the work budget ended.
 
-Native settings durability still requires a separate acceptance: change a
-setting through native menus, observe its storage queue retire and all NOR work
-complete, then launch a separate process with a new output directory and only
-the earlier `ot756.nv` supplied through `--nvram`. Do not restore a state or
-carry RAM/CPU/card wire state into that process. Verify the setting through
-native UI there. That acceptance remains NOT_RUN; primitive NOR and card
-save-state checks do not satisfy it.
+Native language durability has [separate NOR-only cold-restart
+acceptance](settings-evidence.md). To validate another setting, change it through
+native menus, observe its storage queue retire and all NOR work complete, then
+launch a separate process with a new output directory and only the earlier
+`ot756.nv` supplied through `--nvram`. Do not restore a state or carry
+RAM/CPU/card wire state into that process. Verify the setting through native UI
+there. Primitive NOR and card save-state checks do not establish that result.
 
 ## Focused validation — 2026-10-23
 
@@ -248,7 +276,8 @@ run's original output identity.
 These controlled native fragments and archive checks establish the stated
 transport, host and persistence contracts. Native117 separately demonstrates
 natural IRQ8 dispatch and its first architectural return. Full inserted-card
-initialization, Home and independent-process settings durability remain unverified.
+initialization, Home and independent-process settings durability were unverified
+by these early batches; their later acceptance is linked above.
 
 Six additional selected cases cover the changed manual epoch helpers.031 has
 5PASS/1ERROR: the standalone signal fixture omitted its required profile.

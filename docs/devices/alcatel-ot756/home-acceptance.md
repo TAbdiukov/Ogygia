@@ -1,5 +1,11 @@
 # OT-756 native Home acceptance
 
+This records the native144 acceptance run under its captured legacy clock and
+profile. For ordinary launch use [launch defaults](launch-defaults.md); the
+corrected clock has [separate staged evidence](clock-lifecycle-2026-10-27.md).
+The counts, hashes and observations below describe native144, rather than every
+later source revision or runtime profile.
+
 **M4 PASS under the selected virtual board policies.** Native144 starts at
 the original reset vector with original NOR baseline and a pristine inserted
 test SIM. It loads no save state, prior NOR or durable card data. Original
@@ -35,7 +41,9 @@ Native card work completes113 commands and reads14 file IDs. Retained evidence
 includes ATR completion and eight complete architectural IRQ8 returns. NOR has
 238 completed operations and no pending transaction at the final boundary.
 This is test-card initialization, not cellular registration or native settings
-durability. Host audio, AT and typing remain unavailable.
+durability. Host audio, AT and direct typing were outside this run. Their
+implemented behavior and evidence are documented separately in [sound](sound.md),
+[UART/AT](uart.md) and [direct typing](direct-typing.md).
 
 ## Run identity and scope
 
@@ -54,7 +62,7 @@ finalization error. The separately reviewed native/display joins satisfy M4;
 the host stop does not imply later menus, gameplay, settings persistence or a
 full regression pass. No guest register, callback, readiness flag, message or
 device time is supplied by the observer. Expensive GUI checks start only after
-the observed normal return. Full regression remains deferred.
+the observed normal return. This run supplies no full regression result.
 
 Ignored evidence under `artifacts/devices/alcatel-ot756/`:
 
@@ -70,7 +78,18 @@ and saved-work equality, fresh-constructor provenance, original code pins and
 the actual Home capture. The healthy final checkpoint retains the inserted
 SIM, CPU, RAM, NOR and pending-device state for later normal continuation.
 
-## Reproducing display progress
+<a id="reproducing-display-progress"></a>
+
+## Capturing display progress
+
+For an ordinary capture with model-owned launch defaults:
+
+```powershell
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --sim --headless --fresh-nvram --output artifacts/devices/alcatel-ot756/home-cold --max-quanta 160000 --lcd-capture
+```
+
+To retain the earlier investigation's legacy clock instead, use its explicit
+profile and `--legacy-clock` together:
 
 Use the explicit JSON profile in the [SIM reproduction guide](sim-card.md),
 including its virtual periodic clock, startup contact, service inputs and
@@ -78,11 +97,12 @@ full battery. These are declared virtual inputs, not recovered factory values.
 Supply the supported image through `OT756_FIRMWARE` and choose a new output:
 
 ```powershell
-.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-sim.json --sim --fresh-nvram --output artifacts/devices/alcatel-ot756/home-cold --max-quanta 160000 --lcd-capture --trace bootstrap,assertion,cpu
+.\.venv\Scripts\python.exe run.py $env:OT756_FIRMWARE --machine alcatel-ot756 --headless --config C:\external-config\ot756-sim.json --legacy-clock --sim --fresh-nvram --output artifacts/devices/alcatel-ot756/home-legacy --max-quanta 160000 --lcd-capture --trace bootstrap,assertion,cpu
 ```
 
-This ordinary launcher command captures display progress; it does not install
-the temporary native144 observer or automatically classify M4. A budget exit2
+These launcher commands capture display progress; neither recreates native144's
+exact source/backend identity, installs its temporary observer or automatically
+classifies M4. A budget exit 2
 remains **BUDGET_EXHAUSTED**, even when its final capture shows Home. The
 milestone tool's `cold-home` automatic classifier remains unimplemented.
 Keep that tooling gap distinct from the native144 acceptance evidence.

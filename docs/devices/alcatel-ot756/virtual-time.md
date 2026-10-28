@@ -12,15 +12,17 @@ explicit `--quantum` remains effective. Diagnostic `OT756Profile()` and
 `load_profile()` retain their historical defaults; loading a checkpoint requires
 its captured profile and clock settings. No active archive is silently retimed.
 
-The [current lifecycle record](clock-lifecycle-2026-10-27.md) distinguishes the
+The [recorded lifecycle evidence](clock-lifecycle-2026-10-27.md) distinguishes the
 three separately audited stages: cold reset to visible Home, saved Home to Menu,
 and Menu to normal shutdown through actual physical End contact handling.
 Fresh009 has 4,473 safe Home observer samples, below its full stability criterion.
-These stages do not establish an uninterrupted final-tree reset-to-off run.
+These stages do not establish an uninterrupted reset-to-off run on later revisions.
 The [virtual camera](camera.md) has separate saved-route initialization,
 capture/render, normal Back exit and physical reopen evidence, including 2,000
-settled epochs on the unchanged profile. Its LCD-composition and Deny/Home
-limits remain explicit. The final configured regression remains deferred.
+settled epochs on its recorded profile. [Video](video-camera.md) separately
+records native encoding, retained-clip review, discard, exit and settled reopen.
+Photo/Video album durability and general playback retain their documented
+limits. See [compatibility status](OT756_STATUS.md) for validation gaps.
 Physical oscillator frequency remains unknown.
 
 The [native Home working-context verification](native-home-context.md) records

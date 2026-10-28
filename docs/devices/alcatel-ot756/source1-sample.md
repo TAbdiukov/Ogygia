@@ -115,8 +115,8 @@ replacement archives and malformed state/lifetime checks. The exact command,
 roster and hashes remain under artifacts/shared/ot756-port. Two earlier R2
 integration prechecks passed separately; these are not added to51. Static
 independent source/fixture review found no material issue at that checkpoint.
-Full regression was then deferred; the latest wrap-up suite is pending. This
-selected result is no new milestone.
+Full regression was deferred at that checkpoint. This selected result is no
+new milestone; see [validation status](OT756_STATUS.md) for the broader scope.
 
 That first batch used synthetic current flags4, an overstrict relation later
 disproved by the saved native frame. It is preserved as historical evidence,

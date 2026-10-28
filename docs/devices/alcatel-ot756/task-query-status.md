@@ -5,13 +5,16 @@ virtual input. The native request, RX loads, buffer stores, bit tests, cleanup
 and return remain executable firmware. A new-policy original-reset checkpoint
 is saved. After one guard correction, restored resume002 completes the first
 positive query and starts the second; a native deadline18 ISR then stops at a
-separate mailbox write before the second RX/cleanup. No-SIM, SIM insertion,
-Home, a complete cold boot and M4 acceptance remain unproved.
+separate mailbox write before the second RX/cleanup. Those runs did not establish
+No-SIM, SIM insertion, Home, a complete cold boot or M4 acceptance. Later
+[Home acceptance](home-acceptance.md) and [compatibility status](OT756_STATUS.md)
+document the independently accepted routes.
 
 ## Input and original consumers
 
 `OT756Profile.virtual_task_query_status` defaults to `null`, preserving the
-existing negative/error transport. An exact integer `0`, `64`, `128` or `192`
+existing negative/error transport in diagnostic construction. [Ordinary launch
+defaults](launch-defaults.md) enable value `0`. An exact integer `0`, `64`, `128` or `192`
 enables the two task1008 transactions. Zero is enabled data; Booleans, other
 integers, floats and strings are rejected. This is one field in an external
 diagnostic profile, not a complete boot configuration.
@@ -155,8 +158,8 @@ task-origin queued25 write; the new query input leaves that flag untouched.
 The normal timer-create path performs native RAM list insertion, so this
 feature does not widen the source1-only queued25 programmer permission.
 
-Only the first native positive-query cleanup is observed; the second remains
-pending after preemption. Focused checks and
-incremental commits are authorized; full regression runs are deferred for the
-next two milestones. G1 remains NOT_PASSED and prior failures/stops remain
-closed history. Reference C is evidence only and is not compiled.
+Only the first native positive-query cleanup was observed in this continuation;
+the second remained pending after preemption. Full regression was deferred at
+that checkpoint, whose G1 status was NOT_PASSED. Those failures/stops remain
+closed history; [validation status](OT756_STATUS.md) tracks the broader scope.
+Reference C is evidence only and is not compiled.

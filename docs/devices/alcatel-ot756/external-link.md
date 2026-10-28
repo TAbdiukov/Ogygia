@@ -332,7 +332,9 @@ policies, not recovered factory settings:
 ```
 
 This command is a bounded investigation route, not a No-SIM acceptance or a
-persistence-validation procedure. Native durable settings remain M7 NOT_RUN.
+persistence-validation procedure. Native durable settings were M7 NOT_RUN in
+this investigation; later [language persistence](settings-evidence.md) has a
+separate native retirement and NOR-only cold-restart result.
 
 ## Operations after reset completion
 

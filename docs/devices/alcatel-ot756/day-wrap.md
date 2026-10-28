@@ -1,8 +1,14 @@
 # OT-756 day-wrap evidence
 
-The latest observed continuation is **FAIL1**, not a completed phone boot.
-Native No-SIM, SIM insertion and Home are **NOT_OBSERVED**. The native startup
-logo remains the only established display surface. Existing M2/M3 scoped
+This is an early bring-up record. Its "latest" continuation and gate status
+refer to the captured revisions below. Later [Home acceptance](home-acceptance.md),
+[SIM initialization](sim-card.md) and [language persistence](settings-evidence.md)
+supersede its unresolved startup status. Use [compatibility status](OT756_STATUS.md)
+for supported routes and remaining limits.
+
+The last continuation in this record is **FAIL1**, not a completed phone boot.
+Native No-SIM, SIM insertion and Home were **NOT_OBSERVED** in these runs. The native startup
+logo was the only display surface established here. Existing M2/M3 scoped
 acceptance is preserved; no new milestone follows from endpoint-only work.
 
 Latest011 passes the [fourth finite header caller](startup-task-config.md#finite-task5001-header-field-caller)

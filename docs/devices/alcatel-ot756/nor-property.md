@@ -159,7 +159,8 @@ errors or skips in6.6269588 host seconds, unchanged current fingerprint
 prior byte-identical remaining checks. This is composed coverage, **not47
 newly rerun passes**, and the original failure remains evidence. Reports are
 ignored under `artifacts/shared/ot756-port/`; full regression was deferred at
-that checkpoint. The latest requested single wrap-up suite is pending.
+that checkpoint. These batches supply no completed full-suite result; see
+[validation status](OT756_STATUS.md) for the broader scope.
 
 ## Closed native003 and native004 continuation
 

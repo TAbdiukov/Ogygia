@@ -6,7 +6,8 @@
 source1's original halfword status read at `00016E3A`, address `06004010`,
 SP `0003C27C`, LR `00000214`, Thumb/SVC CPSR `60000033`. It has already
 processed94 SIM commands and read13 card files. Its LCD contains the
-camera-themed beginning of the native boot animation. Home remains unverified.
+camera-themed beginning of the native boot animation. Home was unverified in
+run118; later [Home acceptance](home-acceptance.md) has its own recorded scope.
 
 Passive119 normally loads the exact118p74 archive and reproduces the original
 stop at106738Q/23633719 instruction entries/3897 IRQ entries. It observes
@@ -161,8 +162,10 @@ runner, SHA256 `01034eb3199ecdd1b83c627ddc08f741c2597b137dc4744c289538f7dc0c1a03
 The source archive, sidecar, original observers and base runner are pinned.
 These ignored inputs are not packaged dependencies. The public
 [launch and independent NOR-only validation procedure](sim-card.md#reproduction-and-remaining-acceptance)
-remain separate; native settings durability is still unverified.
-Full repository regression remains deferred by the user.
+remain separate. Native settings durability was unverified in run120; later
+[language persistence](settings-evidence.md) establishes its native retirement
+and independent NOR-only cold-readback route. Full repository regression was
+deferred for this batch.
 
 Later native121 exposes a separate inherited-register assumption in the
 deadline helper. The [R10 correction](irq-registers.md) records the passive

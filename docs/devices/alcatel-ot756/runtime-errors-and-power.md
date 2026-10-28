@@ -1,12 +1,16 @@
 # Stopped phones and visible errors
 
 Native `POWER_OFF` stops the phone, while the emulator window remains open.
+Hold **F11 (Deny/End)** to request normal shutdown through the physical contact.
+The [recorded End-key route](#physical-end-key-normal-shutdown-2026-10-26) and
+[corrected-clock stages](clock-lifecycle-2026-10-27.md) describe the tested
+starting states and their limits; cleanup can require substantial native work.
 Its status reads **Phone is off — Reset to restart**. Reset, load/save controls
 and window close remain available. Waiting does not execute more instructions,
 advance device time or transfer host serial bytes into the stopped phone.
 Closing this normally stopped phone returns status 0. Native power-off already
 stops host audio at both fresh and restored off boundaries. Other successful
-stop points and the window's work-budget pause now stop host playback too,
+stop points and the window's work-budget pause stop host playback too,
 without changing native sound data, settings, clocks or return status.
 Backend cleanup failures remain persistent audio advisories.
 
@@ -47,6 +51,11 @@ to the window; rebind/close removes them, including during failed input cleanup.
 No OT-715 logger or shutdown ABI is reused.
 
 ## Validation and limits
+
+The results below preserve the source, profile and starting-state scope of each
+recorded check. Early bounded shutdown probes did not complete; later sections
+record normal completion and physical-key acceptance. Those early stops are
+historical evidence, not a claim that physical shutdown is unsupported.
 
 The 28 October console follow-up passes all39 stopped-window and native-error
 checks with the external OT-756 image, without failures or skips (9.58s;
@@ -133,7 +142,9 @@ preserved in
 `artifacts/devices/alcatel-ot756/hle-investigation/native272-semantic-audit/closed-settings-long-key-proof.json`,
 SHA-256 `71d8ee7ed585b856e6c13ce21d96d13f430c0ff9dc261028c0c2673ef2a841a9`.
 The native normal-off endpoint and host retention are supported; ordinary
-physical shutdown from Home/Settings remains unaccepted by these probes.
+physical shutdown from Home/Settings was not established by those probes. The
+later [physical End-key continuation](#physical-end-key-normal-shutdown-2026-10-26)
+records completion from its specified starting state.
 
 The separate read-only filesystem lookahead established no scheduling or
 filesystem defect or deadlock. In270 the original `SWPB` byte mutex at`0316084C` is locked; its
@@ -222,8 +233,8 @@ stay unchanged. The window shows
 **Phone is off — Reset to restart**, retains the last native LCD image, and
 accepts those host controls. Loading the off archive remains stopped; Reset
 starts a fresh guest. Each normal user close returns status 0. This connects the
-complete native shutdown result to the retained host window; physical shutdown
-from a key remains a separate acceptance condition.
+complete native shutdown result to the retained host window. Physical shutdown
+from a key is established separately by the following recorded route.
 
 Ignored closed evidence:
 
