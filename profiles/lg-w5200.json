@@ -175,7 +175,7 @@
     "base": 24117248,
     "size": 1048576,
     "sector_size": 65536,
-    "path": "phone.nv",
+    "path": "w5200.nv",
     "fresh": false,
     "read_only": false
   },

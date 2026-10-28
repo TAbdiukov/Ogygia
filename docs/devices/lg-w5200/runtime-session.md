@@ -1,10 +1,20 @@
 # Reset and saved phone data
 
-Without a storage override, LG uses `phone.nv` in the process working directory.
+Without a storage override, LG uses `w5200.nv` in the process working directory.
 Use `--nvram PATH` to choose another file. Captures default separately to
 `artifacts/devices/lg-w5200/latest`; `--output` does not move the NVRAM file.
 Complete [save-state slots](../../shared/save-states.md) are separate from both
 phone NVRAM and per-boot diagnostic output.
+
+The built-in and shipped JSON profiles use this model-specific name. To keep
+settings from the previous default, rename `phone.nv` to `w5200.nv` or select it
+explicitly with `--nvram phone.nv`; existing storage is not moved automatically.
+
+Filename-change validation (2026-10-28): loaded built-in and JSON profiles matched
+and selected `w5200.nv`; an explicit `nvram.path=phone.nv` override remained
+supported. The configuration, machine-selection and session checks reported
+90 passed and 3 skipped. Firmware checks skipped because `W5200_FIRMWARE` was
+unset; this validation does not claim an original-firmware run.
 
 Closing the emulator window is a successful host stop (exit code 0). The console
 prints a brief closure message and the session output directory. Writable NVRAM

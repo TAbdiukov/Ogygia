@@ -25,7 +25,7 @@ DEFAULT = {
     "sim": {"presence_detection": True, "inserted": False, "operator_name": DEFAULT_OPERATOR_NAME, "imsi": "001010123456789", "iccid": "89010000000000000001", "pin": "1234", "pin_required": False, "service_quantum": 1000},
     "network": {"local_registration": True},
     "battery": {"full": True},
-    "nvram": {"base": 0x1700000, "size": 0x100000, "sector_size": 0x10000, "path": "phone.nv", "fresh": False, "read_only": False},
+    "nvram": {"base": 0x1700000, "size": 0x100000, "sector_size": 0x10000, "path": "w5200.nv", "fresh": False, "read_only": False},
     "hle": {"services": {}, "quarantine_tasks": []},
     "milestones": {"gui_entry": 0x1144086, "gui_loop": 0x1143020},
 }

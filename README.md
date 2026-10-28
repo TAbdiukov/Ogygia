@@ -137,7 +137,7 @@ Defaults without profile or command-line overrides are:
 
 | Setting | LG W5200 | Alcatel OT-715 | Alcatel OT-756 |
 | --- | --- | --- | --- |
-| Phone storage | `phone.nv` in the working directory | `ot715.nv` under output | `ot756.nv` under output |
+| Phone storage | `w5200.nv` in the working directory | `ot715.nv` under output | `ot756.nv` under output |
 | Output | `artifacts/devices/lg-w5200/latest` | `artifacts/devices/alcatel-ot715/latest` | `artifacts/devices/alcatel-ot756/latest` |
 | Headless work budget | 2,000 quanta | 10,000 quanta | 10,000 quanta |
 | Windowed budget | Unlimited | Unlimited | Unlimited |
