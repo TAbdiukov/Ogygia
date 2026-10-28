@@ -9,9 +9,10 @@ reference C are never bundled or compiled into the emulator.
 ## Status and scope
 
 LG W5200 is highly playable, and Alcatel OT-715 is generally playable.
-OT-756 can take multiple seconds per frame and is primarily for development
-and investigation; its sound support is best effort. Shared launcher and host
-features do not imply equal performance or compatibility across the devices.
+OT-756 runs native Home, menus and selected applications; sound support is best
+effort. It can take multiple seconds per frame and is primarily for development
+and investigation. Shared launcher and host features do not imply equal
+performance or compatibility across the devices.
 
 LG W5200, Alcatel OT-715 and Alcatel OT-756 have device-specific keypads,
 local test SIMs, reset, persistent phone storage, five save-state slots and
@@ -22,10 +23,16 @@ peripherals are listed below; audio and serial services remain model-specific.
 | --- | --- | --- |
 | [LG W5200](docs/devices/lg-w5200/README.md) | Native menus, main and secondary displays, local SIM/registration, phone storage, text input, sampled-wave/Composer audio, ringtone cleanup and Native AT | Scoped hardware substitutions and incomplete peripheral/audio coverage; no cellular service |
 | [Alcatel OT-715](docs/devices/alcatel-ot715/README.md) | Native Home/menus, Killer Expo controls, language persistence, startup/SEQ/IAL sound, supported VOX/Games decoding, virtual battery/identity, held-C shutdown and Wired AT | Guarded virtual factory/DSP/radio policies; approximate SEQ/IAL timbres; incomplete timing/game/peripheral coverage; no cellular or optical IrDA service |
-| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs, [best-effort MIDI/WAVE sound and track switching](docs/devices/alcatel-ot756/sound.md), and [physical power-key shutdown retaining the window](docs/devices/alcatel-ot756/runtime-errors-and-power.md) | Multiple seconds per frame; virtual board/HLE policies and approximate voices; sound-menu/Java-player routing and clean game exit remain unverified; no live MP3/AMR decoding or confirmed MP4 playback; no cellular or optical IrDA service |
+| [Alcatel OT-756](docs/devices/alcatel-ot756/README.md) | Original reset to native Home, No-SIM output, physical menus, local test SIM, [virtual battery](docs/devices/alcatel-ot756/battery.md) and [synthetic identity](docs/devices/alcatel-ot756/equipment-identity.md), [number/SMS/browser URL typing](docs/devices/alcatel-ot756/direct-typing.md), practical Gulo's Tale first-level completion with shortcuts, NOR-only language persistence, virtual SOS/Hands-Free controls, native wired AT/raw UARTs, [best-effort MIDI/WAVE sound and track switching](docs/devices/alcatel-ot756/sound.md), and [physical power-key shutdown retaining the window](docs/devices/alcatel-ot756/runtime-errors-and-power.md) | Multiple seconds per frame; virtual board/HLE policies and approximate voices; sound-menu/Java-player routing and clean game exit remain unverified; no live MP3/AMR decoding or confirmed MP4 playback; no cellular or optical IrDA service |
+
+OT-756 also has [native Infrared activation, disable and re-enable controls](docs/devices/alcatel-ot756/infrared.md).
+Recorded runs of its [virtual blank camera](docs/devices/alcatel-ot756/camera.md)
+complete native initialization and save a black JPEG. Visible viewfinder output
+and the full camera exit/reopen route remain unverified.
 
 The [LG implementation status](docs/devices/lg-w5200/implementation-plan.md)
-and the [OT-715 status](docs/devices/alcatel-ot715/OT715_STATUS.md) and [OT-756 status](docs/devices/alcatel-ot756/OT756_STATUS.md) distinguish supported routes,
+and the [OT-715 status](docs/devices/alcatel-ot715/OT715_STATUS.md) and
+[OT-756 status](docs/devices/alcatel-ot756/OT756_STATUS.md) distinguish supported routes,
 compatibility policies and open issues. OT-715's optional Cyberpoint hack adds a
 Games choice and is off by default. Recorded validation covers specific images
 and scenarios; it does not establish complete handset compatibility or physical
@@ -58,15 +65,11 @@ whose physical-contact API has [native menu evidence](docs/devices/alcatel-ot756
 Known wrong-model selections fail. The local SIM is absent by default on all
 three phones; `--sim` inserts it before boot.
 
-The [OT-756 guide](docs/devices/alcatel-ot756/README.md) also provides optional
-diagnostic startup JSON and the named `lcd-startup` capture command. That route captures
-the original ALCATEL startup frame headlessly; it does not establish native Home.
-The separate [Home acceptance](docs/devices/alcatel-ot756/home-acceptance.md)
+The [OT-756 guide](docs/devices/alcatel-ot756/README.md) covers device-specific
+operation and diagnostic tools. Its [Home acceptance](docs/devices/alcatel-ot756/home-acceptance.md)
 records the uninterrupted native run and its explicit profile/reproduction scope.
-OT-756 exposes [Wired AT, UART 0 and UART 1](docs/devices/alcatel-ot756/uart.md)
-through Interfacing and console, terminal or TCP endpoints. Wired AT requests
-the original firmware service; its native parser and transmitter return `OK`.
-The raw UART entries transport bytes without interpreting commands.
+[Console boot progress](docs/devices/alcatel-ot756/console-progress.md) reports work
+counts and native stage notices during startup; these do not establish visible output.
 
 The supported source setup uses 64-bit CPython 3.11+:
 
@@ -74,6 +77,8 @@ The supported source setup uses 64-bit CPython 3.11+:
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe run.py C:\firmware\phone.bif --sim
+.\.venv\Scripts\python.exe run.py C:\firmware\ot715.dat --sim
+.\.venv\Scripts\python.exe run.py C:\firmware\ot756.bin --sim
 ```
 
 For OT-715 VOX playback from source, build the independent decoder with an existing
@@ -95,10 +100,12 @@ is an explicit example, including `rotation_controls=false`; loading it
 overrides OT-715's device default of visible rotation buttons.
 
 Model settings remain separate: LG accepts JSON/TOML `--config` and repeated
-`--set section.field=value`; OT-715 accepts a validated JSON `--config`. See
-[LG configuration](docs/devices/lg-w5200/configuration.md) and the
-[OT-715 guide](docs/devices/alcatel-ot715/README.md) for model defaults, timing,
-strict compatibility options and diagnostic experiments.
+`--set section.field=value`; both Alcatel models accept a validated JSON `--config`.
+OT-756 merges partial JSON overrides into its model-owned runtime defaults.
+See [LG configuration](docs/devices/lg-w5200/configuration.md), the
+[OT-715 guide](docs/devices/alcatel-ot715/README.md) and
+[OT-756 launch defaults](docs/devices/alcatel-ot756/launch-defaults.md) for model
+settings, timing, compatibility options and diagnostic experiments.
 
 ```powershell
 # Separate phone storage and host preferences
@@ -153,7 +160,7 @@ stays in one place. LG's storage path is configured independently of output.
 | --- | --- | --- | --- |
 | Arrows / Enter | Navigate / OK | Navigate / OK | Navigate / OK |
 | Softkeys | F1 / F11 | No separate binding | F5 / F6 |
-| Call | F10 | F10 Phone key | F10 Accept / F11 Deny |
+| Call | F10 | F10 Phone key | F10 Accept / F11 Deny/End |
 | Backspace | Clear | C | C |
 | Escape | End/Power | C/back | C/back |
 | PageUp / PageDown | Volume Up / Down | No dedicated binding | No dedicated binding |
@@ -167,6 +174,13 @@ Choose **Original** in **Emulation** to follow PC digit labels. OT-715 uses the
 native navigation key for volume where its current screen supports it. Its
 **Personal** button runs the configured shortcut. Device guides contain native
 menu routes, language instructions and game controls.
+
+Hold OT-756's **F11 (Deny/End)** for its
+[recorded native shutdown route](docs/devices/alcatel-ot756/runtime-errors-and-power.md#physical-end-key-normal-shutdown-2026-10-26).
+Reset and load remain available after power-off. Its
+[language instructions](docs/devices/alcatel-ot756/language-instructions.md) and
+[Gulo's Tale controls and shortcut scope](docs/devices/alcatel-ot756/games-evidence.md#native199-practical-first-level-playability-with-shortcuts)
+describe the corresponding native menu routes.
 
 The shared menu bar provides:
 
@@ -209,8 +223,10 @@ AT endpoints start Off unless requested:
 ```powershell
 .\w5200emu-release.exe --machine lg-w5200 --at-list-channels
 .\w5200emu-release.exe --machine alcatel-ot715 --at-list-channels
+.\w5200emu-release.exe --machine alcatel-ot756 --at-list-channels
 .\w5200emu-release.exe C:\firmware\phone.bif --at-console native
 .\w5200emu-release.exe C:\firmware\ot715.dat --sim --at-stdio wired
+.\w5200emu-release.exe C:\firmware\ot756.bin --sim --at-stdio wired
 .\w5200emu-release.exe C:\firmware\ot715.dat --headless --max-quanta 0 --at-socket wired=127.0.0.1:7150
 ```
 
@@ -223,7 +239,14 @@ and endpoints.
 OT-715 endpoint requests attach its boot-time virtual wired cable, which is
 exclusive with Infrared. The GUI's **Interfacing → Wired AT → Attach cable and
 reset…** / **Detach cable and reset…** actions retain storage and leave
-endpoints Off. Optical IrDA has no host AT endpoint. See
+endpoints Off.
+
+OT-756 exposes [Wired AT, UART 0 and UART 1](docs/devices/alcatel-ot756/uart.md)
+through Interfacing and console, command-line or TCP endpoints. Wired AT requests
+the original firmware service; its native parser and transmitter return `OK`.
+Wired AT and raw UART 0 share the same peripheral and cannot be opened together.
+Raw UARTs transport bytes without interpreting commands; UART 1 requires prior
+native driver initialization. Optical IrDA has no host AT endpoint. See
 [shared AT interfaces](docs/shared/at-interfaces.md).
 
 ## Validation and limitations
@@ -266,7 +289,9 @@ results do not validate later changes automatically.
 - [LG W5200](docs/devices/lg-w5200/README.md): device operation, compatibility and validation.
 - [Alcatel OT-715](docs/devices/alcatel-ot715/README.md): device operation, compatibility and validation.
 - [Alcatel OT-756](docs/devices/alcatel-ot756/README.md): device operation, compatibility and validation.
-- [LG implementation status](docs/devices/lg-w5200/implementation-plan.md) and [OT-715 current status](docs/devices/alcatel-ot715/OT715_STATUS.md): supported coverage and remaining issues.
+- [LG implementation status](docs/devices/lg-w5200/implementation-plan.md): supported coverage and remaining issues.
+- [OT-715 current status](docs/devices/alcatel-ot715/OT715_STATUS.md): supported coverage, compatibility policies and remaining issues.
+- [OT-756 current status](docs/devices/alcatel-ot756/OT756_STATUS.md) and [28 October validation](docs/devices/alcatel-ot756/validation-2026-10-28.md): native application/peripheral results, staged lifecycle evidence and deferred full regression.
 - [v0.2.0 release notes](docs/releases/v0.2.0.md) and
   [historical v0.1.0 release](docs/releases/v0.1.0.md).
 
