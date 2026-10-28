@@ -58,6 +58,29 @@ bits, plus a truncated payload. This checker is not a general H.263 decoder.
 No ffprobe/ffmpeg or Python codec package was available in the checked tool
 locations; no software was installed and no playback verification is claimed.
 
+## Frame index and native timing
+
+The saved native frame-index table at `03189028` contains one row:
+encoded offset0, length325 and timestamp delta0. Engine `03160B78+72`
+(`03160BC0`) is the sum of frame timestamp deltas; it is not the encoded byte
+length. Its zero value therefore does not contradict the completed 325-byte
+frame. Both healthy011 and the healthy013 physical-Stop archive retain that
+same row and frame count1.
+
+Original Thumb instructions distinguish these fields. `03B3297E` stores the
+encoded length at row+4. `03B32986` subtracts the previous timestamp from the
+current timestamp, `03B32988` stores the delta at row+8, and `03B32990` adds it
+to engine+72. For the first frame, `03B32914` sets the previous timestamp to
+the current timestamp before calling the encoder, so its delta is zero by
+construction. The later native increment at `03B329B4` updates frame count.
+
+The timestamp comes from the original native counter: `03B2C188` calls
+`03B5E620`, `03B2C192` saves a per-buffer sample, and `03B2CEAC` returns that
+sample with the frame buffer. `03B34ABE` adjusts it using the native baseline
+at `03160CA0`. This path supplies no evidence that the wire event's extra word
+should contain a timestamp. A longer retained recording and its final save
+remain separate lifecycle results.
+
 ## Retained evidence
 
 - [Native entry/return report](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/video-native-011-20261029/report.json).
@@ -66,6 +89,8 @@ locations; no software was installed and no playback verification is claimed.
 - [Independent bounded parser report](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/video-encoder-frame-audit-038/report.json),
   SHA-256 `233986b511a513e411335541b51fdf940cc9d84f790515b35901a345e747f5d0`.
 - [Ignored independent audit script](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/audit_video_h263_dc_038.py).
+- [Bounded original-binary and saved frame-index audit](../../../artifacts/devices/alcatel-ot756/camera-draft-20261026/video-frame-timing-audit-039/report.json),
+  SHA-256 `1aee95dc576dc820603bb23cf22886e40a179fc3e9504430830840ec97e41d9f`.
 
 Firmware, archives, encoded bytes and analytical reconstruction remain outside
 commits. The source archive is unchanged after the audit.
